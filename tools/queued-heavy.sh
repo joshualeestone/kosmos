@@ -142,8 +142,16 @@ if [ "${1:-}" = --withdraw ]; then
     fi
     # kosmos#10196: a live run under ANOTHER label is kept for the "no live run" answer below. The match is exact, and a
     # label read off a claim line or typed from memory misses by a word; the answer then shows the labels that are here.
-    [ "$_ql1" = "$_qw" ] || { _qoth="${_qoth:-}  pid $_q (${_ql2:-?}): $_ql1
-"; continue; }
+    # Review 1: only a run PROVEN to be this label's (a queued-heavy.sh, with the start time the label recorded), as the
+    # match below requires; a killed run's label under a reused pid would otherwise be offered and then refused, in a
+    # loop. Its label is printed without control characters (free text on a shared Mac must not drive a terminal).
+    if [ "$_ql1" != "$_qw" ]; then
+      case "$(ps -ww -o command= -p "$_q" 2>/dev/null)" in *queued-heavy.sh*)
+        [ -n "$_ql3" ] && [ "$(_qh_pid_start "$_q")" = "$_ql3" ] && _qoth="${_qoth:-}  pid $_q (${_ql2:-?}): $(printf '%s' "$_ql1" | LC_ALL=C tr -d '\000-\037\177')
+" ;;
+      esac
+      continue
+    fi
     _qcmd="$(ps -ww -o command= -p "$_q" 2>/dev/null)"; _qnow="$(_qh_pid_start "$_q")"
     # Review 3: an EMPTY live read (ps refused, a hidden /proc) is "cannot verify", never "not a run".
     # Review 4: every live match counts for --all (below), signalable, foreground or unverifiable; a PROVEN reused pid
@@ -546,7 +554,8 @@ _qh_glim=$(( 10#$CLAIM_MIN * 60 - 10#$RENEW_SEC )); [ "$_qh_glim" -ge 1 ] || _qh
 _qh_clear() {
   # kosmos#10196: asked on every poll of the wait, so an orphan gives up its place within one poll, not at its turn.
   # Not when _qh_take asks (its output is discarded there; it has just asked for itself).
-  [ -n "${QH_IN_TAKE:-}" ] || _qh_leave_if_orphan
+  # Test seam QH_TEST_CALLER_BLIND=poll (or "take"): this look is skipped, so the later ones can be shown alone.
+  if [ -z "${QH_IN_TAKE:-}" ] && [ -z "${QH_TEST_CALLER_BLIND:-}" ]; then _qh_leave_if_orphan || return 1; fi
   kosmos_refuse_if_machine_claimed "$WHAT" || return 1
   # #4911: no main turn starts beside a light run's side turn, whatever its class: a light one would make two light
   # runs, and a heavy one never passed the side turn's gate (two Playwright runs, say). A side turn ends in minutes.
@@ -581,12 +590,18 @@ esac
 if [ "$_qh_nc" = 1 ] && [ "${PPID:-1}" -gt 1 ] 2>/dev/null; then
   QH_CALLER_START="$(_qh_pid_start "$PPID")"
   [ -n "$QH_CALLER_START" ] && QH_CALLER="$PPID"
+  # Test seam, never set in production: the start time to hold the caller to, so a REUSED pid (alive, another start)
+  # can be shown without racing for one.
+  [ -n "$QH_CALLER" ] && [ -n "${QH_TEST_CALLER_START:-}" ] && QH_CALLER_START="$QH_TEST_CALLER_START"
 fi
-unset _qh_nc
+unset _qh_nc QH_IN_TAKE   # review 1: QH_IN_TAKE is this script's own, never the environment's
 _qh_caller_gone() {
   [ -n "$QH_CALLER" ] || return 1
   local e now
-  e="$(LC_ALL=C kill -0 "$QH_CALLER" 2>&1)" || { case "$e" in *"No such process"*) return 0 ;; *) return 1 ;; esac; }
+  e="$(LC_ALL=C kill -0 "$QH_CALLER" 2>&1)" || { case "$e" in *"No such process"*) return 0 ;; esac; }
+  # Alive, or a pid this user may not signal (reused by another user's process): a zombie is gone (review 1, as
+  # _qgone reads it), and so is a pid whose start time is no longer the one noted.
+  case "$(ps -o stat= -p "$QH_CALLER" 2>/dev/null)" in Z*) return 0 ;; esac
   now="$(_qh_pid_start "$QH_CALLER")"
   [ -n "$now" ] && [ "$now" != "$QH_CALLER_START" ] && return 0
   return 1
@@ -594,13 +609,16 @@ _qh_caller_gone() {
 # Leaves as a withdrawn run does: a TERM to this script's own pid, so the EXIT trap below runs in the script itself
 # (the label, the queue place, a claim just taken) and it ends 143. A TERM and not an `exit`, because the library's
 # wait asks _qh_clear inside a command substitution: an exit there ends only that subshell, and its output is the
-# wait's to keep or drop. For the same reason the line is written to fd 9, this run's own stderr kept aside for the
-# wait (opened here, closed after the wait loop so the command never inherits it). Returns 1 ("not clear") to a
-# subshell caller, which the TERM then overtakes.
-[ -n "$QH_CALLER" ] && exec 9>&2
+# wait's to keep or drop. For the same reason the line is written to fd 99, this run's own stderr kept aside for the
+# wait (opened here, closed after the wait loop so the command never inherits it; 99 and not a single digit, which a
+# starter may have handed over on purpose, review 1). Returns 1 to a subshell caller, and _qh_clear passes that on as
+# "not clear", so an orphan never reads a free box as its own even where the TERM does nothing (a TERM its starter
+# had ignored stays ignored in a non-interactive bash): it then leaves at its take, by the exit there.
+# The EXIT trap does not release a beside slot; that slot names this pid and is read as dead by the next reader.
+[ -n "$QH_CALLER" ] && exec 99>&2
 _qh_leave_if_orphan() {
   _qh_caller_gone || return 0
-  echo "QUEUED-HEAVY $(date '+%H:%M:%S') the process that started this run (pid $QH_CALLER) has gone while it waited; leaving the queue, nothing was run (kosmos#10196): $WHAT" >&9
+  echo "QUEUED-HEAVY $(date '+%H:%M:%S') the process that started this run (pid $QH_CALLER) has gone while it waited; leaving the queue, nothing was run (kosmos#10196): $WHAT" >&99
   kill -TERM $$ 2>/dev/null
   [ "${BASH_SUBSHELL:-0}" -gt 0 ] && return 1
   exit 143
@@ -697,7 +715,7 @@ _qh_take_lock() {   # <lock dir>
   echo "$$" > "$lock/pid"
 }
 _qh_take() {
-  _qh_leave_if_orphan   # kosmos#10196: before the lock, so an orphan never holds it
+  [ "${QH_TEST_CALLER_BLIND:-}" = take ] || _qh_leave_if_orphan   # kosmos#10196: before the lock, so an orphan never holds it
   local lock ; lock="$(_kosmos_marker_dir)/queued-heavy-take.lock"
   _qh_take_lock "$lock"
   local rc=1
@@ -932,7 +950,7 @@ until { { kosmos_wait_until_clear "$WHAT" --suite-queue ${SIDE_ARGS[@]+"${SIDE_A
   [ "${KOSMOS_WAIT_LANE:-main}" = side ] && sleep "${KOSMOS_WAIT_EVERY_S:-30}"
 done
 _qh_leave_if_orphan   # kosmos#10196: the last look before the command starts (a run going BESIDE a holder never took)
-[ -n "$QH_CALLER" ] && exec 9>&-   # its line's way out is no longer needed, and the command must not inherit it
+[ -n "$QH_CALLER" ] && exec 99>&-   # its line's way out is no longer needed, and the command must not inherit it
 if [ -n "$QH_BESIDE" ]; then   # kosmos#9139: no claim was taken; leave the queue, say so, note the start
   kosmos_unmark_suite_waiting
   unset QUEUED_HEAVY_CAP_S   # a queued-heavy inside a beside run has no claim to inherit, and would wait the cap again
