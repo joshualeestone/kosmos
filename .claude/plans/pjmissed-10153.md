@@ -56,3 +56,10 @@ The label "Missed run" is mine, not design's: Mona Lisa is asked. Changing it is
 - The summary's comment says it counts without the icon's needs-you map, and why that is harmless.
 - The route sat between the built-mark comment and its route; it now sits between two finished routes.
 - Accepted again: the summary's walk per projects list (measured in review 1).
+
+## Review 5
+- The iPhone's task history showed the bare word "missed-left": it now words it as the page and the CLI do. Tested.
+- The paused/archived guard on a leave had no failing test: one, with a control.
+- Closing a task (both paths) drops repeatMissedLeftAt with the rule. Tested.
+- kosmos task show's missedLine said "since then" of runs that were left: it says they were left.
+- The button sits right after "...or leave it for the next run.", not at the end of the line.
