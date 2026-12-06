@@ -1780,6 +1780,18 @@ function importsBoardCanAnswer(name) {
   try { return require('./trust').importsAnswerKey(workerDir(cleanName(name))).ok === true; } catch { return false; }
 }
 
+/* kosmos#10240: whether the files this screen's imports question lists are the ones the home folder's own instructions
+   import, for an agent on another Claude account (importsfrom.js has the rule). Read-only; the account folder is read
+   from the agent's launch job, as declineAgentImports reads it. Anything that cannot be read is false, and the page
+   then keeps its plain sentence. */
+function importsFromHome(name, screenText) {
+  try {
+    const job = readJobVerdict(cleanName(name)).job;
+    if (!job || (job.runner && job.runner !== 'claude') || !job.configDir) return false;
+    return require('./importsfrom').fromHomeInstructions(screenText, { configDir: job.configDir }) === true;
+  } catch { return false; }
+}
+
 /* kosmos#8039: the person chose to start this Claude agent without its outside imports. Written to the account the agent
    actually runs on, read from its job, as trustAgentFolder does. Claude only: only Claude Code asks this. */
 function declineAgentImports(name, opts) {
@@ -8562,7 +8574,7 @@ module.exports = {
   /* win32-agent-job-read: the job read with its reason, and the Trust & Restart
      trust step, which the route calls so its job read follows the platform. */
   readJobVerdict,
-  declineAgentImports, importsBoardCanAnswer, trustAgentFolder,
+  declineAgentImports, importsBoardCanAnswer, importsFromHome, trustAgentFolder,
   /* Exported for the sandbox guards in the adopt tests: a test that writes
      a codex trust entry must be able to ASK where that write will land, rather
      than infer it from which env vars it happens to have set (#1359). */

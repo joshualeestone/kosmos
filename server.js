@@ -24281,6 +24281,7 @@ const server = http.createServer(async (req, res) => {
     // denyOnly rides only the LAST unreported question row, which is the live one whenever withQuestionRow added it.
     let liveQ = -1;
     if (denyOnly && Array.isArray(servedRows)) servedRows.forEach((m, k) => { if (m && m.kind === 'question' && !m.reported) liveQ = k; });
+    const importsAskNow = !!(asking && !guideThread && card && String(card.runner || 'claude') === 'claude' && card.reachedByChannel !== true && view && typeof view.text === 'string' && importsDialogIn(view.text) && create.importsBoardCanAnswer(card.sessionName || name));   // kosmos#8039, read once for the two fields below
     sendJsonTagged(req, res, 200, {
       messages: permCard
         ? servedRows.map((m) => (m && m.kind === 'question' && !m.reported ? { ...m, permission: permCard } : m))
@@ -24306,7 +24307,10 @@ const server = http.createServer(async (req, res) => {
       codexHooks, // #4607
       /* kosmos#8039: Claude Code's external imports question, so the page offers "Continue without them". From the same
          fresh capture as the question. */
-      importsAsk: !!(asking && !guideThread && card && String(card.runner || 'claude') === 'claude' && card.reachedByChannel !== true && view && typeof view.text === 'string' && importsDialogIn(view.text) && create.importsBoardCanAnswer(card.sessionName || name)),
+      importsAsk: importsAskNow,
+      /* kosmos#10240: the listed files are the home folder's own instructions' imports, and this agent is on
+         another Claude account: the page then says where the question comes from. Same capture. */
+      importsFromHome: importsAskNow && create.importsFromHome(card.sessionName || name, view.text),
       /* #1629: the page draws a composer under a question, and for the trust
          dialog that invites the one keystroke that ends the session. The
          route says so up front, in the same sentence the send refusal uses,
