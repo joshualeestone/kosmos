@@ -468,8 +468,12 @@ function missedLine(t, now = Date.now(), downs = []) {
       : 'No run yet; ' + many + ' did not happen' + offWords + ', the latest due ' + latest + '.';
   }
   const since = 'The last run was ' + whenWords(lastRun, now) + '; ';
-  return single ? since + 'the run due ' + latest + ' did not happen' + offWords + '.'
-    : since + many + ' since then did not happen' + offWords + '.';
+  /* kosmos#10153 review 5: runs the person left (dueSlot's floor) are not counted, so "since then" would read as if
+     they had run: say they were left. */
+  const left = Date.parse(t.repeatMissedLeftAt || '');
+  const leftWords = Number.isFinite(left) && left > lastRun ? ' (earlier missed runs were left for the next run)' : '';
+  return single ? since + 'the run due ' + latest + ' did not happen' + offWords + leftWords + '.'
+    : since + many + (leftWords ? '' : ' since then') + ' did not happen' + offWords + leftWords + '.';
 }
 
 /* kosmos#4787 slice 1b: the fields a screen shows for a repeating task (its rule in words, its next run in this board's

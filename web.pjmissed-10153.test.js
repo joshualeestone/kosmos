@@ -43,7 +43,8 @@ test('#10153 Leave it: the row offers it only while it waits on the person for a
     (x) => x.projectId + '#' + x.number, () => '', (s) => s, tskRepeatSentence, tskRepeatMissed, [])(t, { depth: 0, crumb: false, kids: 0 });
   const t = { number: 4, sentence: 'Daily report', projectId: 'p1', projectName: 'Watch', createdAt: new Date().toISOString(), state: 'decision', who: 'ada',
     repeat: { every: 'day', at: '09:00' }, repeatWords: 'every day at 9am', repeatMissed: 1, repeatMissedWords: 'today at 9am', repeatMissedDown: true };
-  assert.match(row(t), /<button type="button" class="tsk-leave" data-leave-missed="p1#4" aria-label="Leave it: task 4 of Watch, for its next run">Leave it<\/button><\/div>/);
+  assert.match(row(t), /or leave it for the next run\. <button type="button" class="tsk-leave" data-leave-missed="p1#4" aria-label="Leave it: task 4 of Watch, for its next run">Leave it<\/button> Repeats every day at 9am\./,
+    'the button sits right after the sentence that offers it');
   assert.doesNotMatch(row({ ...t, repeatMissedDown: undefined }), /data-leave-missed/, 'a miss the owner answers');
   assert.doesNotMatch(row({ ...t, state: 'assigned' }), /data-leave-missed/, 'not in Needs Your Decision');
   // The click is wired, and the button keeps focus across a repaint like the row's other buttons.

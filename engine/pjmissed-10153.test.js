@@ -132,3 +132,34 @@ test('#10153 review 2: a refused leave writes nothing; a task nobody is on is re
   assert.match(mt.leaveMissed('no-such-project', 1, Date.now(), downs).error, /no project/);
   assert.equal(fs.readFileSync(path.join(require('./store').ROOT, 'projects.json'), 'utf8'), before, 'a refused leave wrote the store');
 });
+
+test('#10153 review 5: no leave on a paused or archived project (the person was never shown that wait); closing drops a leave', () => {
+  asleep();
+  const mt = require('./missedtell');
+  const downs = boardup.downs(Date.now());
+  for (const flag of ['paused', 'archived']) {
+    const { id, n } = missedTask('pjm leave ' + flag);
+    projects.mutate(id, (x) => ({ ...x, [flag]: true }));
+    assert.equal(mt.leaveMissed(id, n, Date.now(), downs).ok, false, 'left on a ' + flag + ' project');
+    projects.mutate(id, (x) => ({ ...x, [flag]: false }));
+    assert.equal(mt.leaveMissed(id, n, Date.now(), downs).ok, true, 'CONTROL: ' + flag + ' taken off');
+  }
+  const c = missedTask('pjm leave then close');
+  assert.equal(mt.leaveMissed(c.id, c.n, Date.now(), downs).ok, true);
+  assert.ok(tasks.close(c.id, c.n), 'fixture: close refused');
+  assert.equal('repeatMissedLeftAt' in tasks.byNumber(projects.readAll().find((x) => x.id === c.id), c.n), false, 'the leave outlived the closed rule');
+});
+
+test('#10153 review 5: after a leave, kosmos task show does not read as if the left runs ran', () => {
+  const taskrepeat = require('./taskrepeat');
+  const D = 24 * H;
+  const now = Date.parse('2026-12-10T18:00:00Z');
+  const t = { number: 1, repeat: { every: 'day', at: '09:00' }, repeatSetAt: new Date(now - 10 * D).toISOString(),
+    lastRunAt: new Date(now - 4 * D).toISOString() };
+  const before = taskrepeat.missedLine(t, now);
+  assert.match(before, /since then did not happen\.$/, 'CONTROL: ' + before);
+  const left = taskrepeat.missedRuns({ ...t }, now - D - 1).lastAt;   // the person left everything missed before yesterday's
+  const after = taskrepeat.missedLine({ ...t, repeatMissedLeftAt: new Date(left).toISOString() }, now);
+  assert.match(after, /\(earlier missed runs were left for the next run\)\.$/, after);
+  assert.doesNotMatch(after, /since then/);
+});

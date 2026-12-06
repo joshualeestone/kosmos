@@ -624,7 +624,7 @@ function writeParts(projectId, n, fn, { dropBuilt = false, by = null } = {}) {
        with the control hidden while it was closed). */
     if (closedNow && isOnHold(t)) { delete changed.onHold; delete changed.onHoldByPerson; delete changed.onHoldUntil; delete changed.onHoldBecause; delete changed.onHoldSuggest; delete changed.onHoldConfirmedAt; delete changed.onHoldForPerson; dropHoldTold(changed); heldDropped = true; }
     // kosmos#4787 review 2: nor does a repeat rule, when the task closes because its last part did (as setClosed).
-    if (closedNow && changed.repeat) { markRepeatEnded(changed, t, by); delete changed.repeat; delete changed.repeatByPerson; delete changed.repeatSetAt; dropRunStreak(changed); dropReviewer(changed); repeatDropped = true; }
+    if (closedNow && changed.repeat) { markRepeatEnded(changed, t, by); delete changed.repeat; delete changed.repeatByPerson; delete changed.repeatSetAt; delete changed.repeatMissedLeftAt; dropRunStreak(changed); dropReviewer(changed); repeatDropped = true; }
     /* ⚠️ `who` is DROPPED once parts are stored, not kept in step. Two fields
        answering "who is on this" is two things that disagree the first time
        one of them is edited, and every reader would then have to know which
@@ -1784,7 +1784,7 @@ function setClosed(projectId, n, closedAt, said = {}, { replacedBy = null, onlyI
     // #4771: nor does a hold: a reopen must not come back silently held, its control hidden while it was closed.
     if (after && isOnHold(t)) { delete changed.onHold; delete changed.onHoldByPerson; delete changed.onHoldUntil; delete changed.onHoldBecause; delete changed.onHoldSuggest; delete changed.onHoldConfirmedAt; delete changed.onHoldForPerson; dropHoldTold(changed); heldDropped = true; }
     // kosmos#4787 review 1: closing is how a recurring job ends; a reopen does not bring the rule back silently.
-    if (after && changed.repeat) { markRepeatEnded(changed, t, said.closedBy); delete changed.repeat; delete changed.repeatByPerson; delete changed.repeatSetAt; dropRunStreak(changed); dropReviewer(changed); repeatDropped = true; }
+    if (after && changed.repeat) { markRepeatEnded(changed, t, said.closedBy); delete changed.repeat; delete changed.repeatByPerson; delete changed.repeatSetAt; delete changed.repeatMissedLeftAt; dropRunStreak(changed); dropReviewer(changed); repeatDropped = true; }
     return {
       ...p,
       tasks: (p.tasks || []).map((x) => (x.number === changed.number ? changed : x)),

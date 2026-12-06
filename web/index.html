@@ -76883,7 +76883,12 @@ function tskRow(t, at) {
      clears this wait (the row, the project's pill and the app icon); a later miss brings it back. */
   const leaveBtn = t.repeatMissedDown === true && t.state === 'decision' && tskRepeatMissed(t)
     ? ' <button type="button" class="tsk-leave" data-leave-missed="' + esc(tskKey(t)) + '" aria-label="' + esc('Leave it: task ' + Number(t.number) + ' of ' + pjChainSpoken(rowChain) + ', for its next run') + '">Leave it</button>' : '';
-  const repeatLine = !t.repeat || t.state === 'closed' ? '' : '<div class="why tsk-repeat' + (tskRepeatMissed(t) ? ' missed' : '') + '">' + esc(tskRepeatSentence(t, Date.now())) + leaveBtn + '</div>';
+  /* Review 5: the button goes straight after the sentence that offers it, not at the end of the line. */
+  const repeatWords = !t.repeat || t.state === 'closed' ? '' : tskRepeatSentence(t, Date.now());
+  const offerEnd = leaveBtn ? repeatWords.indexOf('leave it for the next run.') : -1;
+  const cut = offerEnd < 0 ? repeatWords.length : offerEnd + 'leave it for the next run.'.length;
+  const repeatLine = !t.repeat || t.state === 'closed' ? '' : '<div class="why tsk-repeat' + (tskRepeatMissed(t) ? ' missed' : '') + '">'
+    + esc(repeatWords.slice(0, cut)) + leaveBtn + esc(repeatWords.slice(cut)) + '</div>';
   const wakeSaid = t.state === 'closed' || typeof tskWakeSentence !== 'function' ? '' : tskWakeSentence(t);   // kosmos#8669; typeof: tests lift this function alone
   const wakeLine = wakeSaid ? '<div class="why tsk-wake">' + esc(wakeSaid) + '</div>' : '';
   return '<div class="tsk-row' + (on ? ' sel' : '') + (place.depth ? ' d' + place.depth : '') + '" data-key="' + esc(tskKey(t)) + '">'
