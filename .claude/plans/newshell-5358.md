@@ -20,3 +20,12 @@ the installer's line, though the marker check does not depend on it.
 - Self-found: the grep pipe needs pipefail (GitHub's default bash -e has none). Measured: a kosmos that fails passes
   without it and fails with it. Arms: line present pass, line absent fail, broken kosmos fail (macOS bash 3.2,
   Ubuntu-like dotfiles in a temp HOME).
+
+## Review 2 (sonnet): 0 BLOCKER, 1 WARNING, 2 NIT, all fixed
+- With pipefail, a missing kosmos ended the step before "not found" printed: each capture now ends `|| true`, and the
+  gates are `test -n` and the version match. pipefail is dropped (nothing relies on it now).
+- Comment names the PATH coupling (the hide-node step's PATH is why the installer writes its line) and that MARK copies
+  the checkout's marker while the step installs the served build.
+- kosmos --version must name WANT_VERSION (catches a stale kosmos earlier on PATH).
+- Arms (temp HOMEs, Ubuntu-like dotfiles, bash -e): line present + right version pass; line absent fail; broken kosmos
+  fail; stale version fail; no kosmos fail with "<not found>" printed.
