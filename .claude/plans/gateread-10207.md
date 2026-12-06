@@ -31,7 +31,7 @@ line), and the same board's cold answer today. Reasoned: that run 1's body was t
 
 `tools/test-staging-agent-online-check.sh`
 - Fake board: accounts answers that change between reads, and three that are not an account list.
-- 17 cases, with controls: one read allowed reproduces the old outcome; a signed-out account and a missing
+- 25 cases (17, then 8 from review 1), with controls: one read allowed reproduces the old outcome; a signed-out account and a missing
   account are never read again; both signed in reads once.
 
 ## Calls
@@ -49,3 +49,12 @@ line), and the same board's cold answer today. Reasoned: that run 1's body was t
 - A Claude row is retried on `unknown` too (same rule); on a real board a Claude row waits for its check,
   so this is rarely met.
 - `tools/win-staging-verified.sh` and `promote-channel.sh` only read the exit code; unchanged.
+
+## Review round 1 (fixed)
+
+- A null row in the list ended the node step, and the new wording then said "no account" for both providers:
+  such a row is passed over.
+- A signed-in OpenAI row with no folder was said as "not signed in (state connected)": it has its own sentence.
+- A reject string that could never match the old sentence; "5s apart" said after one read; a 20-digit count
+  overflowing: all three fixed, each with a case.
+- Added cases: a signed-out account beside an unknown one; one provider unknown while the other is signed out.

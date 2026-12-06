@@ -469,9 +469,9 @@ first_reply() {
 # the board gives its own check), saying so each time. Nothing else is read again: a provider with no account, or one
 # the board says is NOT signed in (state "none"), is decided on the first read. And a provider that is still
 # "unknown" at the end is said as that, never as "not signed in".
-ACCT_READS="${KOSMOS_AOC_ACCT_READS:-7}"; case "$ACCT_READS" in ''|*[!0-9]*) ACCT_READS=7 ;; esac
+ACCT_READS="${KOSMOS_AOC_ACCT_READS:-7}"; case "$ACCT_READS" in ''|*[!0-9]*|?????*) ACCT_READS=7 ;; esac
 ACCT_READS=$((10#$ACCT_READS)); [ "$ACCT_READS" -ge 1 ] || ACCT_READS=1; [ "$ACCT_READS" -le 30 ] || ACCT_READS=30
-ACCT_GAP="${KOSMOS_AOC_ACCT_GAP:-5}"; case "$ACCT_GAP" in ''|*[!0-9]*) ACCT_GAP=5 ;; esac
+ACCT_GAP="${KOSMOS_AOC_ACCT_GAP:-5}"; case "$ACCT_GAP" in ''|*[!0-9]*|?????*) ACCT_GAP=5 ;; esac
 ACCT_GAP=$((10#$ACCT_GAP)); [ "$ACCT_GAP" -le 60 ] || ACCT_GAP=60
 acct_field() { printf '%s\n' "$PROV_DIRS" | awk -F'\t' -v k="$1" -v p="$2" -v f="$3" '$1==k && $2==p{print $f; exit}'; }
 ACCT_N=0
@@ -498,13 +498,14 @@ let s=""; process.stdin.on("data",d=>s+=d).on("end",()=>{
   const seen={};
   // kosmos#10207: what was read for each provider (every row, usable or not), and whether any row is one the board
   // itself answers as "unknown" (it does not know yet, or could not check).
-  const read={anthropic:[],openai:[]}, unknown={anthropic:false,openai:false};
+  const read={anthropic:[],openai:[]}, unknown={anthropic:false,openai:false}, nofolder={anthropic:false,openai:false};
   // kosmos#10086: the Claude account this check usually runs on (the default row, or with no row marked default the
   // first signed-in one listed), and why it was not used. Said only when another account is used in its place.
   let usual=null, used=null, firstSkipped=null, idx=-1;
   const clean = (v) => String(v || "").replace(/[^A-Za-z0-9_-]/g, "").slice(0, 40) || "not given";
   for (const r of rows) {
     idx++;
+    if (!r || typeof r!=="object") continue;   // kosmos#10207 review 1: a null row is no account, and must not end this step
     const prov = r.provider || r.kind || "";
     if (prov!=="anthropic" && prov!=="openai") continue;
     // The real GET /api/accounts connection shape (server.js /api/accounts + subscription.js
@@ -516,7 +517,9 @@ let s=""; process.stdin.on("data",d=>s+=d).on("end",()=>{
     const st = String(conn.state || "");
     const badge = String(conn.badge || "");
     const ok = st==="connected" || badge==="working" || badge==="signed_in_unverified";
-    read[prov].push("state "+clean(st)+(badge ? ", badge "+clean(badge) : "")+(conn.liveCheckPending===true ? ", being checked now" : ""));
+    const named = !!String(r.dir || r.account || r.accountDir || "");
+    read[prov].push("state "+clean(st)+(badge ? ", badge "+clean(badge) : "")+(conn.liveCheckPending===true ? ", being checked now" : "")+(named ? "" : ", no folder named"));
+    if (ok && !named) nofolder[prov]=true;
     if (!ok && st==="unknown") unknown[prov]=true;
     if (prov==="anthropic" && (r.isDefault===true ? !(usual && usual.isDefault) : (!usual && ok))) {
       const d0 = String(r.dir || r.account || r.accountDir || "").replace(/[\t\n\r]/g, " ") || "(no folder named)";
@@ -551,6 +554,7 @@ let s=""; process.stdin.on("data",d=>s+=d).on("end",()=>{
     process.stdout.write("read\t"+p+"\t"+read[p].length+"\t"+read[p].slice(0,8).join("; ")+"\n");
     const usable = !!seen[p] || (p==="anthropic" && firstSkipped!==null);
     if (!usable && unknown[p]) process.stdout.write("unsure\t"+p+"\n");
+    if (nofolder[p]) process.stdout.write("nofolder\t"+p+"\n");
   }
 })')"
 ACCT_UNSURE="$(printf '%s\n' "$PROV_DIRS" | awk -F'\t' '$1=="unsure"{printf " %s", $2}')"
@@ -611,9 +615,14 @@ if [ -n "$MISSING" ]; then
     if [ "$_n" = 0 ]; then
       say "NO ACCOUNT for $_p: the board's list of accounts has no $_p account at all. Sign $_p in on this machine first."
     elif [ -n "$(acct_field unsure "$_p" 2)" ]; then
-      say "COULD NOT READ WHETHER $_p IS SIGNED IN: the board lists $_n $_p account(s) and still answers 'unknown' after $ACCT_N read(s), ${ACCT_GAP}s apart ($_what)."
+      _apart=""; [ "$ACCT_N" -le 1 ] || _apart=", ${ACCT_GAP}s apart"
+      say "COULD NOT READ WHETHER $_p IS SIGNED IN: the board lists $_n $_p account(s) and still answers 'unknown' after $ACCT_N read(s)$_apart ($_what)."
       say "  That is the board not knowing (its own check did not finish, or could not reach the provider), not a sign-out."
       say "  Open Settings > Accounts on this board and press Check now, then run this again."
+    elif [ -n "$(acct_field nofolder "$_p" 2)" ] && [ "$_p" = openai ]; then
+      # review 1: a signed-in row with no folder cannot be used here, and is not a sign-out. (A Claude row with no
+      # folder is the default account and is used as it is, so this is the OpenAI arm's only.)
+      say "NO FOLDER NAMED for $_p: the board lists a signed-in $_p account but names no folder for it, so this check cannot make an agent on it ($_what)."
     else
       say "NOT SIGNED IN: $_p. The board lists $_n $_p account(s) and none reads as signed in ($_what). Sign $_p in on this machine first."
     fi

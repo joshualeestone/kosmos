@@ -121,7 +121,7 @@ case "$route" in
     a="${MOCK_ACCOUNTS:-both}"; rows=""; first=1
     # kosmos#10207: accounts answers that CHANGE between reads, or that are not the account list at all. AR is the
     # Nth read of /api/accounts in this case (kept beside the scenario state, removed with it).
-    case "$a" in openai-checking-then-ok|openai-unknown-forever|openai-none|claude-unknown-then-ok|accounts-garbage|accounts-null|accounts-noshape)
+    case "$a" in openai-checking-then-ok|openai-unknown-forever|openai-none|claude-unknown-then-ok|accounts-garbage|accounts-null|accounts-noshape|accounts-nullrow|openai-nofolder|openai-none-and-unknown|openai-unknown-claude-out)
       _ar="${STATE}.acctreads"; AR=$(cat "$_ar" 2>/dev/null || echo 0); AR=$((AR+1)); printf '%s' "$AR" > "$_ar"
       cl='{"provider":"anthropic","dir":"/x/.claude","connection":{"state":"connected","badge":"working"}}'
       oa='{"provider":"openai","dir":"/x/.codex","connection":{"state":"connected"}}'
@@ -133,6 +133,11 @@ case "$route" in
         # third read has the answer.
         openai-checking-then-ok) [ "$AR" -ge 3 ] || oa='{"provider":"openai","dir":"/x/.codex","authMode":"chatgpt","connection":{"state":"unknown","because":"checking this sign-in with ChatGPT now","liveCheckPending":true}}';;
         openai-unknown-forever) oa='{"provider":"openai","dir":"/x/.codex","authMode":"chatgpt","connection":{"state":"unknown","because":"we could not reach ChatGPT to check this sign-in"}}';;
+        accounts-nullrow) cl="null,$cl";;
+        openai-nofolder) oa='{"provider":"openai","connection":{"state":"connected"}}';;
+        # two OpenAI accounts, one signed out and one the board answers on the second read
+        openai-none-and-unknown) oa='{"provider":"openai","dir":"/x/.codex-out","connection":{"state":"none"}}'; if [ "$AR" -ge 2 ]; then oa="$oa,{\"provider\":\"openai\",\"dir\":\"/x/.codex\",\"connection\":{\"state\":\"connected\"}}"; else oa="$oa,{\"provider\":\"openai\",\"dir\":\"/x/.codex\",\"connection\":{\"state\":\"unknown\"}}"; fi;;
+        openai-unknown-claude-out) cl='{"provider":"anthropic","dir":"/x/.claude","connection":{"state":"none","badge":"signed_out"}}'; oa='{"provider":"openai","dir":"/x/.codex","connection":{"state":"unknown"}}';;
         openai-none) oa='{"provider":"openai","dir":"/x/.codex","connection":{"state":"none"}}';;
         claude-unknown-then-ok) [ "$AR" -ge 2 ] || cl='{"provider":"anthropic","dir":"/x/.claude","connection":{"state":"unknown"}}';;
       esac
@@ -667,8 +672,8 @@ run_case "Claude present but signed OUT -> cannot-tell"  2  MOCK_ACCOUNTS=claude
 
 # kosmos#10207: one cold read of a ChatGPT sign-in said "no signed-in account for: openai" on a signed-in machine.
 run_case "#10207: OpenAI being checked on the first two reads, signed in on the third: read again, PASS (0)" 0 --expect "the board does not know yet whether this provider is signed in (read 2 of 7: state unknown, being checked now)" MOCK_ACCOUNTS=openai-checking-then-ok MOCK_AGENT_STATE=idle
-run_case "#10207: ... and the old sentence is not said on the way" 0 --reject "SIGNED IN" MOCK_ACCOUNTS=openai-checking-then-ok MOCK_AGENT_STATE=idle
-run_case "#10207 CONTROL: the same board with ONE read allowed is the old fault: cannot-tell (2), said as could-not-read" 2 --expect "COULD NOT READ WHETHER openai IS SIGNED IN: the board lists 1 openai account(s) and still answers 'unknown' after 1 read(s)" KOSMOS_AOC_ACCT_READS=1 MOCK_ACCOUNTS=openai-checking-then-ok MOCK_AGENT_STATE=idle
+run_case "#10207: ... and the old sentence is not said on the way" 0 --reject "no signed-in account" MOCK_ACCOUNTS=openai-checking-then-ok MOCK_AGENT_STATE=idle
+run_case "#10207 CONTROL: the same board with ONE read allowed is the old fault: cannot-tell (2), said as could-not-read" 2 --expect "COULD NOT READ WHETHER openai IS SIGNED IN: the board lists 1 openai account(s) and still answers 'unknown' after 1 read(s) (state unknown, being checked now)" KOSMOS_AOC_ACCT_READS=1 MOCK_ACCOUNTS=openai-checking-then-ok MOCK_AGENT_STATE=idle
 run_case "#10207: OpenAI unknown on every read: cannot-tell (2), could not read, with what was read" 2 --expect "still answers 'unknown' after 7 read(s), 0s apart (state unknown)" MOCK_ACCOUNTS=openai-unknown-forever MOCK_AGENT_STATE=idle
 run_case "#10207: ... and never said as not signed in" 2 --reject "NOT SIGNED IN" MOCK_ACCOUNTS=openai-unknown-forever MOCK_AGENT_STATE=idle
 run_case "#10207: ... and no agent is made while a provider is unknown" 2 --reject "created 'verify2129" MOCK_ACCOUNTS=openai-unknown-forever MOCK_AGENT_STATE=idle
@@ -682,6 +687,14 @@ run_case "#10207: an accounts answer that is not JSON: could not read the accoun
 run_case "#10207: ... never said as an account missing or signed out" 2 --reject "NO ACCOUNT" MOCK_ACCOUNTS=accounts-garbage MOCK_AGENT_STATE=idle
 run_case "#10207: a JSON null for the accounts: could not read (2), no crash" 2 --expect "COULD NOT READ THE ACCOUNTS" MOCK_ACCOUNTS=accounts-null MOCK_AGENT_STATE=idle
 run_case "#10207: JSON with no account list in it: could not read (2)" 2 --expect "COULD NOT READ THE ACCOUNTS" MOCK_ACCOUNTS=accounts-noshape MOCK_AGENT_STATE=idle
+run_case "#10207 review 1: a null row in the list is passed over, the rest is read (0)" 0 --reject "NO ACCOUNT" MOCK_ACCOUNTS=accounts-nullrow MOCK_AGENT_STATE=idle
+run_case "#10207 review 1: a signed-in OpenAI row with no folder: said as that, never as not signed in (2)" 2 --expect "NO FOLDER NAMED for openai" MOCK_ACCOUNTS=openai-nofolder MOCK_AGENT_STATE=idle
+run_case "#10207 review 1: ... the other half" 2 --reject "NOT SIGNED IN" MOCK_ACCOUNTS=openai-nofolder MOCK_AGENT_STATE=idle
+run_case "#10207 review 1: one OpenAI account signed out, another unknown then signed in: read again, PASS (0)" 0 --expect "(read 1 of 7: state none; state unknown)" MOCK_ACCOUNTS=openai-none-and-unknown MOCK_AGENT_STATE=idle
+run_case "#10207 review 1: OpenAI unknown and Claude signed out: both said, each as what it is (2)" 2 --expect "NOT SIGNED IN: anthropic" MOCK_ACCOUNTS=openai-unknown-claude-out MOCK_AGENT_STATE=idle
+run_case "#10207 review 1: ... the OpenAI half" 2 --expect "COULD NOT READ WHETHER openai IS SIGNED IN" MOCK_ACCOUNTS=openai-unknown-claude-out MOCK_AGENT_STATE=idle
+run_case "#10207 review 1: one read: no 'apart' is said" 2 --reject "apart" KOSMOS_AOC_ACCT_READS=1 MOCK_ACCOUNTS=openai-unknown-forever MOCK_AGENT_STATE=idle
+run_case "#10207 review 1: a 20-digit read count is the default, not an overflow" 2 --expect "after 7 read(s)" KOSMOS_AOC_ACCT_READS=99999999999999999999 MOCK_ACCOUNTS=openai-unknown-forever MOCK_AGENT_STATE=idle
 run_case "#10207 CONTROL: both signed in on the first read: one read, nothing said about reading again (0)" 0 --reject "reading the accounts again" MOCK_ACCOUNTS=both MOCK_AGENT_STATE=idle
 
 # kosmos#6906: a board answering a create with ANOTHER name: cannot-tell, its own agent removed, the other never touched.
