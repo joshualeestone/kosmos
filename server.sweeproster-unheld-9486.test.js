@@ -164,17 +164,24 @@ test('#9486: start() runs the poll on its own timer at SWEEP_ROSTER_POLL_MS', ()
   assert.equal(sr.MARGIN_MAX < sr.TTL, true);
 });
 
-/* The proof Splinter asked for, at a size this Mac can run in a suite: a fake tmux whose list-panes sleeps 2 s (twice the
-   pass bound, so a busy machine's own pauses do not fail it: review 4) and whose capture sleeps 1 s (well inside the
+/* The proof Splinter asked for, at a size this Mac can run in a suite: a fake tmux whose list-panes sleeps 2 s and whose capture sleeps 1 s (well inside the
    gather's 2.5 s wait, so a slow spawn cannot push it to the synchronous fallback: review 5), the real
    unheld round reading it, and the board's thread watched by a setImmediate spin. CONTROL: the blocking safeRoster()
    on the same tmux holds the thread for at least one sleep, so the spin could have caught a held round.
    #10271: the thread is judged by order, not by a clock. Each fake tmux call leaves started-<id> before its sleep and,
-   after it, free-<id> only if seen-<id> appeared meanwhile; the spin writes seen-<id> for every started-<id> it finds.
+   after it, free-<id> only if seen-<id> appeared meanwhile, then done-<id>; the spin writes seen-<id> for every started-<id> it finds.
    A free thread gets at least one turn inside a 1 or 2 s sleep however busy the machine is; a held thread gets none,
    since the spin cannot run until the call returns. (The old bound, longest gap under 1000 ms, went red at 1856 ms on a
-   runner at load 6.) */
+   runner at load 6.) Free is compared with done, not started: the gather gives up on a capture after 2.5 s without
+   ending it, so on a slow machine a call can still be asleep when the round has ended (review 1).
+   Not covered, decided: a hold outside every tmux call (slow code in the round after the reads). A clock bound tight
+   enough to catch one under a second is the bound that went red here; the hold #9486 removed was a blocking tmux
+   call, which the handshake catches. */
+let lastScan = 0;
 function markSeen(dir) {   // the spin's half of the handshake: answer every call that has started and not been answered
+  const now = Date.now();
+  if (now - lastScan < 2) return;   // a few scans a millisecond would load the machine the fake tmux runs on (review 1)
+  lastScan = now;
   for (const n of fs.readdirSync(dir)) {
     if (!n.startsWith('started-')) continue;
     const seen = path.join(dir, 'seen-' + n.slice(8));
@@ -189,8 +196,8 @@ function slowTmux() {
   fs.writeFileSync(bin, `#!/bin/sh
 for a in "$@"; do
   case "$a" in
-    list-panes) : > "${dir}/started-lp$$"; sleep 2; [ -e "${dir}/seen-lp$$" ] && : > "${dir}/free-lp$$"; printf '%s\\n' '${line({ session: 'one-discord' })}'; exit 0 ;;
-    capture-pane) : > "${dir}/started-cp$$"; sleep 1; [ -e "${dir}/seen-cp$$" ] && : > "${dir}/free-cp$$"; printf 'Do you want to proceed?\\n\\342\\235\\257 1. Yes\\n  2. No\\n'; exit 0 ;;
+    list-panes) : > "${dir}/started-lp$$"; sleep 2; [ -e "${dir}/seen-lp$$" ] && : > "${dir}/free-lp$$"; : > "${dir}/done-lp$$"; printf '%s\\n' '${line({ session: 'one-discord' })}'; exit 0 ;;
+    capture-pane) : > "${dir}/started-cp$$"; sleep 1; [ -e "${dir}/seen-cp$$" ] && : > "${dir}/free-cp$$"; : > "${dir}/done-cp$$"; printf 'Do you want to proceed?\\n\\342\\235\\257 1. Yes\\n  2. No\\n'; exit 0 ;;
   esac
 done
 exit 0
@@ -216,12 +223,12 @@ test('#9486: a round through a slow tmux leaves the board\'s thread turning, and
     assert.ok(Date.now() - asked < 500, 'sweepRoster() waited for tmux');
     await sr.round();
     const turnsBefore = turns;
-    await new Promise((resolve) => { setImmediate(resolve); });   // the spin's turn after the round, which records a gap the round held
+    await new Promise((resolve) => { setImmediate(resolve); });   // the spin's turn after the round
     running = false;
-    assert.ok(turns > turnsBefore, 'CONTROL: the spin did not turn after the round, so a hold at its end went unmeasured');
-    const started = marks(dir, 'started');
-    assert.ok(started.some((id) => id.startsWith('lp')), `CONTROL: the round did not read the slow tmux at all, so the spin watched nothing (calls: ${started.join(', ') || 'none'})`);
-    assert.deepEqual(marks(dir, 'free'), started, 'the board\'s thread was held through a tmux call during a round: the spin never turned while it ran');
+    assert.ok(turns > turnsBefore, 'CONTROL: the spin did not turn after the round');
+    const done = marks(dir, 'done');
+    assert.ok(done.some((id) => id.startsWith('lp')), `CONTROL: the round did not read the slow tmux to the end, so the spin watched nothing (calls: ${marks(dir, 'started').join(', ') || 'none'})`);
+    assert.deepEqual(marks(dir, 'free'), done, 'the board\'s thread was held through a tmux call during a round: the spin never turned while it ran');
     const rows = sr.sweepRoster();
     assert.ok(Array.isArray(rows), 'the round left no reading');
     assert.deepEqual(rows.map((r) => r.sessionName), ['one']);
@@ -237,10 +244,10 @@ test('CONTROL #9486: the blocking read the round replaced holds the thread on th
   const { bin, dir } = slowTmux();
   const saved = process.env.AGENT_WORKFORCE_TMUX_BIN;
   process.env.AGENT_WORKFORCE_TMUX_BIN = bin;
+  let running = true;
   try {
     assert.equal(typeof _safeRosterUnheldForTest, 'function');
     const blocking = server._safeRosterForTest;
-    let running = true;
     const spin = () => { if (!running) return; markSeen(dir); setImmediate(spin); };
     setImmediate(spin);
     await new Promise((resolve) => { setImmediate(resolve); });   // the spin is turning before the read starts
@@ -250,10 +257,11 @@ test('CONTROL #9486: the blocking read the round replaced holds the thread on th
     await new Promise((resolve) => { setImmediate(resolve); });   // and gets its turn after, which is too late to count
     running = false;
     assert.ok(held >= 2000, `the blocking read held the thread only ${held} ms, so the spin above could not have seen it`);
-    assert.ok(marks(dir, 'started').some((id) => id.startsWith('lp')), 'CONTROL: the blocking read never called the slow tmux');
+    assert.ok(marks(dir, 'done').some((id) => id.startsWith('lp')), 'CONTROL: the blocking read never called the slow tmux');
     assert.deepEqual(marks(dir, 'free'), [], '#10271: the marks read "free" across a read that held the thread, so they cannot tell a held round from a free one');
     assert.deepEqual((rows || []).map((r) => r.sessionName), ['one'], 'the two reads do not see the same agents');
   } finally {
+    running = false;
     process.env.AGENT_WORKFORCE_TMUX_BIN = saved;
     fs.rmSync(dir, { recursive: true, force: true });
   }
