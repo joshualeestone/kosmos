@@ -1217,6 +1217,14 @@ test('kosmos#10018 item 4: a link from each added sign-in place, and from ~/.loc
   assert.ok(!host2.some((k) => k.startsWith('link:')), 'CONTROL: a ~/.cache link inside the sandbox was flagged: ' + JSON.stringify(host2));
 });
 
+test('kosmos#10018 review 4: a sandbox under the real ~/.cache is the sandbox\'s own; ~/.cache/huggingface is not', { skip: WIN }, () => {
+  const prof = roots.accountProfile();
+  const a = roots.realAnchors({ PATH: process.env.PATH }, process.platform);   // nothing is made under the real home
+  assert.equal(roots.trustedOwn(path.join(prof, '.cache', 'kosmos-sb'), a, process.platform), true, 'a sandbox under ~/.cache read as an account tree');
+  assert.equal(roots.trustedOwn(path.join(prof, '.cache', 'huggingface', 'x'), a, process.platform), false, 'a folder in the real Hugging Face place was trusted');
+  assert.equal(roots.trustedOwn(path.join(prof, '.config', 'x'), a, process.platform), false, 'CONTROL: a folder in ~/.config was trusted');
+});
+
 test('kosmos#10018 short loop: --json carries the outcome and the not-proof sentence; NOT A SANDBOX says stop', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'roots-9942-'));
   const run = (env) => cp.spawnSync(process.execPath, [path.join(__dirname, 'tools', 'print-roots.js'), '--json'], { env, encoding: 'utf8' });

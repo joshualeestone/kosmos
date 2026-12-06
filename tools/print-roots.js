@@ -115,8 +115,8 @@ const SIGNIN_PLACES = ['.claude', '.claude.json', '.codex', '.gemini', '.grok', 
      the one place in it that keeps a sign-in (the Hugging Face token). ~/.local/state is reached through ~/.local.
      Two side effects, both on the safe side (review 1): .gem and .terraform.d hold installed gems and plugins, so a
      sandbox that installed some can still read "cannot tell" there, as .cargo already can (and so can a CARGO_HOME or
-     GEM_HOME set inside the sandbox, review 3); and the nested entry makes
-     ~/.cache an account tree (realAnchors takes each place's top folder), so a sandbox folder under it counts as real. */
+     GEM_HOME set inside the sandbox, review 3). Only ~/.cache/huggingface is an account tree, not the rest of ~/.cache
+     (realAnchors takes each place itself, review 4), and a ~/.cache linked whole is judged above the walk. */
   '.gem', '.cloudflared', '.wrangler', '.vercel', '.terraform.d', '.cache/huggingface'];
 const LINK_WALK_DEPTH = 8, LINK_WALK_MAX_FOLDERS = 20000;
 /* kosmos#10018 items 1 and 2: a runner install under a walked folder setting (RUNNERS_DIR and the like) put node_modules
@@ -350,7 +350,10 @@ function realAnchors(env, platform) {
      agent program's dot folder). A sandbox folder at, around or inside one would make a real default look own. */
   const j = platform === 'win32' ? path.win32 : path.posix;
   const profile = accountProfile();
-  const tops = [...new Set(['Library', 'AppData', ...SIGNIN_PLACES.map((r) => r.split('/')[0])])];   // every sign-in place's top folder
+  /* every sign-in place itself (review 4 of kosmos#10018: not its top folder, which made the whole of ~/.cache an account
+     tree for .cache/huggingface, so a correct sandbox kept under ~/.cache read NOT A SANDBOX; .config/gh and
+     .local/share sit inside .config and .local, which are places themselves, so they change nothing) */
+  const tops = [...new Set(['Library', 'AppData', ...SIGNIN_PLACES])];
   const trees = tops.map((t) => j.join(profile, t));
   /* kosmos#10018: Windows keeps the account's temp folder inside AppData (AppData\Local\Temp), where os.tmpdir() and
      every throwaway folder land, the CI runner's included. A folder INSIDE it is the sandbox's own; the temp folder
