@@ -25,9 +25,9 @@ if ! ruby -ryaml -rjson -e '
   raise "the switch is read from vars" unless d["env"]["CI_RUNNER"] == "${{ vars.KOSMOS_CI_RUNNER }}"
   raise "head repo from the PR" unless d["env"]["HEAD_REPO"] == "${{ github.event.pull_request.head.repo.full_name }}"
   raise "this repo" unless d["env"]["THIS_REPO"] == "${{ github.repository }}"
-  raise "suite runs-on: a split pull request'"'"'s linux node share ubuntu-latest (kosmos#10135), else node takes scope'"'"'s choice (else macos-latest), the macOS shell job macos-latest, a linux shard its own (else ubuntu-latest) (#4601, #6791)" unless j["suite"]["runs-on"] == %q{${{ fromJSON(matrix.node_platform == '"'"'linux'"'"' && '"'"'"ubuntu-latest"'"'"' || matrix.part == '"'"'node'"'"' && needs.scope.outputs.mac_runner || matrix.part == '"'"'node'"'"' && '"'"'"macos-latest"'"'"' || matrix.platform == '"'"'mac'"'"' && '"'"'"macos-latest"'"'"' || matrix.shard == '"'"'1/2'"'"' && needs.scope.outputs.shell1_runner || matrix.shard == '"'"'2/2'"'"' && needs.scope.outputs.shell2_runner || '"'"'"ubuntu-latest"'"'"') }}}
+  raise "suite runs-on: a split pull request'"'"'s linux node share ubuntu-latest (kosmos#10135), else node takes scope'"'"'s choice (else macos-latest), the macOS shell job scope'"'"'s shellmac choice (else macos-latest, kosmos#10214), a linux shard its own (else ubuntu-latest) (#4601, #6791)" unless j["suite"]["runs-on"] == %q{${{ fromJSON(matrix.node_platform == '"'"'linux'"'"' && '"'"'"ubuntu-latest"'"'"' || matrix.part == '"'"'node'"'"' && needs.scope.outputs.mac_runner || matrix.part == '"'"'node'"'"' && '"'"'"macos-latest"'"'"' || matrix.platform == '"'"'mac'"'"' && needs.scope.outputs.shellmac_runner || matrix.platform == '"'"'mac'"'"' && '"'"'"macos-latest"'"'"' || matrix.shard == '"'"'1/2'"'"' && needs.scope.outputs.shell1_runner || matrix.shard == '"'"'2/2'"'"' && needs.scope.outputs.shell2_runner || '"'"'"ubuntu-latest"'"'"') }}}
   raise "the shard list is read from vars" unless d["env"]["CI_SHELL_SHARDS"] == "${{ vars.KOSMOS_CI_SHELL_SHARDS }}"
-  raise "scope outputs a runner for each shard" unless j["scope"]["outputs"]["shell1_runner"] == "${{ steps.decide.outputs.shell1_runner }}" && j["scope"]["outputs"]["shell2_runner"] == "${{ steps.decide.outputs.shell2_runner }}"
+  raise "scope outputs a runner for each shard" unless j["scope"]["outputs"]["shell1_runner"] == "${{ steps.decide.outputs.shell1_runner }}" && j["scope"]["outputs"]["shell2_runner"] == "${{ steps.decide.outputs.shell2_runner }}" && j["scope"]["outputs"]["shellmac_runner"] == "${{ steps.decide.outputs.shellmac_runner }}"
   # kosmos#10135: the matrix is an expression now (scope'"'"'s split list, else this literal, the full Mac shape); the literal is read.
   lit = j["suite"]["strategy"]["matrix"]["include"].to_s.match(/\|\| '"'"'(\[.*\])'"'"'\) \}\}\z/)
   raise "the suite matrix falls back to a literal list" unless lit
@@ -96,6 +96,15 @@ shard "shards '1/2, 2/2' (a space): shell 2/2 on the self-hosted Mac" "$SELF" on
 shard "shards 'all' (not a shard name): ubuntu-latest" "$LINUX" on push "" "all" shell1_runner
 shard "shards '1/2;2/2' (a wrong separator): ubuntu-latest" "$LINUX" on push "" "1/2;2/2" shell2_runner
 mkdir -p "$T/cwd/1" && : > "$T/cwd/1/2"   # a file a glob "?/?" would expand to, in the body's working directory
+# kosmos#10214: the macOS-only shell job, by the token mac, under the same switch and own-code rules.
+shard "shards unset: the macOS shell job on macos-latest" "$HOSTED" on push "" "" shellmac_runner
+shard "shards mac: the macOS shell job on the self-hosted Mac" "$SELF" on push "" "mac" shellmac_runner
+shard "shards 1/2,2/2,mac on an own PR: the macOS shell job on the self-hosted Mac" "$SELF" on pull_request owner/kosmos "1/2,2/2,mac" shellmac_runner
+shard "shards mac but a FORK PR: macos-latest" "$HOSTED" on pull_request someone/kosmos "mac" shellmac_runner
+shard "shards mac but the switch off: macos-latest" "$HOSTED" off push "" "mac" shellmac_runner
+shard "shards 1/2,2/2 (no mac): the macOS shell job stays on macos-latest" "$HOSTED" on push "" "1/2,2/2" shellmac_runner
+shard "shards 'macOS' (not the whole name mac): macos-latest" "$HOSTED" on push "" "macOS" shellmac_runner
+shard "shards mac alone: shell 1/2 stays on ubuntu-latest" "$LINUX" on push "" "mac" shell1_runner
 shard "shards '?/?' (a glob, not a name, even where it would match a file 1/2): ubuntu-latest" "$LINUX" on push "" "?/?" shell1_runner
 shard "shards with a tab and a newline: still read" "$SELF" on push "" "$(printf '1/2,\t\n2/2')" shell2_runner
 
@@ -124,8 +133,8 @@ if ! ruby -ryaml -e '
     end
     raise "no alternative chosen"
   end
-  out = { "mac_runner" => "M", "shell1_runner" => "S1", "shell2_runner" => "S2" }
-  none = { "mac_runner" => "", "shell1_runner" => "", "shell2_runner" => "" }
+  out = { "mac_runner" => "M", "shell1_runner" => "S1", "shell2_runner" => "S2", "shellmac_runner" => "SM" }
+  none = { "mac_runner" => "", "shell1_runner" => "", "shell2_runner" => "", "shellmac_runner" => "" }
   cases = [
     [{ "part" => "node", "shard" => "" }.merge(out), "M"],
     [{ "part" => "shell", "shard" => "1/2", "platform" => "linux" }.merge(out), "S1"],
@@ -133,7 +142,7 @@ if ! ruby -ryaml -e '
     [{ "part" => "node", "shard" => "" }.merge(none), "\"macos-latest\""],
     [{ "part" => "shell", "shard" => "1/2", "platform" => "linux" }.merge(none), "\"ubuntu-latest\""],
     [{ "part" => "shell", "shard" => "2/2", "platform" => "linux" }.merge(none), "\"ubuntu-latest\""],
-    [{ "part" => "shell", "shard" => "1/1", "platform" => "mac" }.merge(out), "\"macos-latest\""],
+    [{ "part" => "shell", "shard" => "1/1", "platform" => "mac" }.merge(out), "SM"],
     [{ "part" => "shell", "shard" => "1/1", "platform" => "mac" }.merge(none), "\"macos-latest\""],
     # kosmos#10135: a split pull request. Its linux node share is hosted ubuntu whatever scope chose (never the Mac);
     # its mac share, and a node job with no platform (the full shape), take the Mac as before.
@@ -147,7 +156,7 @@ if ! ruby -ryaml -e '
 ' "$WF" 2>"$T/ev.err"; then
   fail "suite runs-on, evaluated: $(head -2 "$T/ev.err")"
 else
-  pass "suite runs-on, evaluated: node takes mac_runner (else macos-latest), 1/2 shell1_runner and 2/2 shell2_runner (else ubuntu-latest), the macOS shell job always macos-latest (never the self-hosted Mac)"
+  pass "suite runs-on, evaluated: node takes mac_runner (else macos-latest), 1/2 shell1_runner and 2/2 shell2_runner (else ubuntu-latest), the macOS shell job shellmac_runner (else macos-latest, kosmos#10214)"
 fi
 
 # Both outputs must be JSON, or fromJSON fails the suite job before it starts.
