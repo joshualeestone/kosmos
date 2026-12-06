@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: roots-around-10122
-diff_hash: bbc2314d67f4f984472e9ec91be9c23233187b79e685cfb77edbebd3ee12c947
+diff_hash: 3fc96be927d50e59dfb605b8cb404d2367dcf7ace8179d25f32cf75dd9da5e15
 subdir_audit: not run (no CLAUDE.md in the diff)
 timestamp: 2026-12-05T20:37:25Z
 iterations: 2
@@ -42,3 +42,5 @@ converged: true
 - [WARNING] 1 raised (round 1), accepted and fixed.
 - [NIT] all recorded above: accepted, or filed as its own card.
 - Iteration 2 ended with no BLOCKER and no WARNING. Converged.
+
+Restamped 2026-12-05 22:38 CST after rebasing onto main 1ca270b00f (with #10171): the branch change is the same (git patch-id --stable 2ddde0a194 before and after), so no review round reruns. Release-tree reading (Baron, m10452): tools.print-roots-9942.test.js run with the working directory inside a copy of the tree at <account temp>/kosmos-release.<x>: 63 tests, 56 pass, 0 fail, 7 skipped. Control: the tree before #10171 (bad2427e73) run the same way fails 1, the cut's red.
