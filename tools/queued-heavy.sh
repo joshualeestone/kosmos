@@ -150,10 +150,11 @@ if [ "${1:-}" = --withdraw ]; then
     # Review 1: only a run PROVEN to be this label's (a queued-heavy.sh, with the start time the label recorded), as the
     # match below requires; a killed run's label under a reused pid would otherwise be offered and then refused, in a
     # loop. It is printed whole, less control characters. Review 3: not the C1 bytes, which are the middle of every
-    # non-ASCII character in UTF-8, and not shortened; the text shown has to be the text to type.
+    # non-ASCII character in UTF-8, and not shortened; the text shown has to be the text to type. In quotes, so a
+    # space at either end shows (review 7).
     if [ "$_ql1" != "$_qw" ]; then
       case "$(ps -ww -o command= -p "$_q" 2>/dev/null)" in *queued-heavy.sh*)
-        [ -n "$_ql3" ] && [ "$(_qh_pid_start "$_q")" = "$_ql3" ] && _qoth="${_qoth:-}  pid $_q ($(printf '%s' "${_ql2:-?}" | LC_ALL=C tr -d '\000-\037\177')): $(printf '%s' "$_ql1" | LC_ALL=C tr -d '\000-\037\177')
+        [ -n "$_ql3" ] && [ "$(_qh_pid_start "$_q")" = "$_ql3" ] && _qoth="${_qoth:-}  pid $_q ($(printf '%s' "${_ql2:-?}" | LC_ALL=C tr -d '\000-\037\177')): \"$(printf '%s' "$_ql1" | LC_ALL=C tr -d '\000-\037\177')\"
 " ;;
       esac
       continue
@@ -196,7 +197,7 @@ if [ "${1:-}" = --withdraw ]; then
     echo "QUEUED-HEAVY $(date '+%H:%M:%S') no live run labelled \"$_qw\" to withdraw (a run started by an older installed queued-heavy.sh records no label)"
     # kosmos#10196: the label must match exactly. Say which labels ARE live here, so a near miss is seen at once.
     if [ -n "${_qoth:-}" ]; then echo "  Live labelled runs here (the label must match exactly):"; printf '%s' "$_qoth"
-    else echo "  No other labelled run is live here."; fi
+    else echo "  No other labelled run could be confirmed live here."; fi
     exit 1
   fi
   # Review 3: the wait covers the longest grace a withdrawn holder recorded (its label's line 4), plus 30 s.
@@ -617,12 +618,14 @@ _qh_caller_gone() {
   return 1
 }
 # Leaves by a plain exit, always from the script's own shell (never a subshell), so the EXIT trap below runs: the
-# label, the queue place, a claim just taken. 129: its caller hung up. Three looks:
-#   - on every poll of the wait, and on every pass of the wait past the cap behind a cut (review 3: that loop sleeps
-#     on its own, and the card's run, capped at 900 s behind a cut, spent its last 45 minutes there). The library's wait runs its CHECK inside a command substitution, where an exit would
-#     end only that subshell, but it runs its SLEEP in this shell; so the look rides the sleep (review 2: the first
-#     version signalled itself from the check, which a TERM ignored by the starter would have defeated).
-#   - before the take's lock, and once more after the wait loop (a run going BESIDE a holder never takes).
+# label, the queue place, a claim just taken. 129: its caller hung up. Six looks:
+#   - poll: on every poll of the library's wait. That wait runs its CHECK inside a command substitution, where an
+#     exit would end only that subshell, but it runs its SLEEP in this shell; so the look rides the sleep (review 2:
+#     the first version signalled itself from the check, which a TERM ignored by the starter would have defeated).
+#   - cap, cut, side: before each sleep this script takes on its own, outside the library's wait. A capped run whose
+#     wait gave up early; every pass past the cap behind a cut (review 3: the card's run, capped at 900 s behind a
+#     cut, spent its last 45 minutes there); a side-lane run that lost its take.
+#   - take: before the take's lock. after: once more after the wait loop (a run going BESIDE a holder never takes).
 # It watches the DIRECT parent only (review 2). A CI step that starts this run through a wrapper that ends at once
 # (a subshell with &, nohup sh -c) must say QUEUED_HEAVY_NEEDS_CALLER=0, or the run reads as orphaned on its first
 # poll; a wrapper that outlives the step's shell (timeout) hides a dead step. The relay's deploy/ci-queued.sh execs
@@ -646,7 +649,8 @@ QH_WAIT_SLEEP_WAS="${KOSMOS_WAIT_SLEEP-}"
 case "$QH_WAIT_SLEEP_WAS" in _qh_poll_sleep) QH_WAIT_SLEEP_WAS="" ;; esac   # never itself (review 5: an inherited name would recurse)
 _qh_poll_sleep() { _qh_leave_if_orphan poll; "${QH_WAIT_SLEEP_WAS:-sleep}" "$@"; }
 # Not exported (review 6): a child started during the wait has no such function. A library older than
-# KOSMOS_WAIT_SLEEP never calls it; the orphan then keeps its place until the box frees, and the take's look ends it.
+# KOSMOS_WAIT_SLEEP never calls it; the orphan then keeps its place until one of the other looks runs (the take's,
+# when the box frees; the cap's and the cut's for a capped run).
 # A run already handed to a subreaper before it started (Linux) notes the subreaper, which lives: never judged gone.
 if [ -n "$QH_CALLER" ]; then KOSMOS_WAIT_SLEEP=_qh_poll_sleep; export -n KOSMOS_WAIT_SLEEP; fi
 echo "QUEUED-HEAVY $(date '+%H:%M:%S') waiting for a turn: $WHAT (class ${KOSMOS_QUEUE_CLASS:-heavy})"
@@ -943,6 +947,7 @@ _qh_cut_or_beside() {
   _qh_go_beside && return 0
   # Review 6: a slot that cannot be made (an unwritable marker dir, a full disk) and is not held sends this back with
   # no sleep anywhere in the cycle; one poll here, as a lost slot race costs the same.
+  _qh_leave_if_orphan cut   # kosmos#10196, review 7: this cycle sleeps here and nowhere in the library
   sleep "$every"; return 1
 }
 QH_JOINED="$(date +%s)"
