@@ -10,10 +10,11 @@
  *                             read (readListed: opened without following a link, the same file the walk saw, its real
  *                             path inside the root, at most MAX_FILE bytes)
  *   engine/backupscan.js      what may leave (scanFile): credential-shaped paths skipped, credentials masked in place,
- *                             compressed and unscannable files skipped. FAIL CLOSED, as in a backup.
+ *                             compressed and unscannable files skipped. FAIL CLOSED, as in a backup, except for
+ *                             compressed files on a Files page (kosmos#10157, onAFilesPage below).
  *   engine/zipwrite.js        the zip records (stored entries, UTF-8 names, no ZIP64)
  *
- * So the export holds exactly what a backup would hold, in a form that opens on any computer. What was left out, and
+ * So the export holds what a backup would hold, plus those compressed files, in a form that opens on any computer. What was left out, and
  * why, is written into the zip as LEFT-OUT.txt, and counted in the summary the page shows first.
  *
  * Each file is read and scanned ONCE, in memory (at most MAX_FILE), and its header written with the size and CRC of the
@@ -135,11 +136,10 @@ function onAFilesPage(rel, deps) {
     if (!n || pr.isScratchName(n) || n.includes('\\') || n.includes('\uFFFD')) return false;
     if (i < below.length - 1 && pr.LIST_SKIP_DIRS.has(n)) return false;
   }
-  // The project or agent folder's own name is a page's name too (a dot-named project is not listed).
-  return !pr.isScratchName(segs[base - 1]);
+  return !pr.isScratchName(segs[1]);   // the agent's or the project's own folder
 }
-/* The bytes are compressed AND every credential name rule passes but the compressed-name one. Never a name alone: a
-   `.zip` that holds text goes through the scan, whose name rule leaves it out. */
+/* backupscan.compressed's answer on the bytes (their first bytes, or a PDF's /FlateDecode), AND every credential name
+   rule but the compressed-name one. Keyed on the bytes, not the name; see dataexport-10157.test.js for what that keeps. */
 function keepAsIs(scan, rel, buf) {
   if (typeof scan.compressed !== 'function') return false;
   try { return scan.pathDecision(rel, { compressedOk: true }).include === true && scan.compressed(buf) === true; } catch { return false; }
@@ -241,8 +241,9 @@ function localDate(d) {
 function leftOutText(left, skipped, masked, extra, when, asIs = []) {
   const lines = [
     `What this download from Kosmos (${when}) did not include, and why.`,
-    'Credentials are never included: files shaped like keys, tokens or sign-in stores are left out, and a credential',
-    'found inside a text file is replaced in place, so the rest of the file is kept.',
+    'Files shaped like keys, tokens or sign-in stores are left out, and a credential found inside a text file is',
+    'replaced in place, so the rest of the file is kept. Compressed files from Files and project folders are the',
+    'exception: they are kept as they are, without being opened, and are listed below.',
     '',
   ];
   if (left.length) {
