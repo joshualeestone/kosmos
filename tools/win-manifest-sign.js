@@ -339,8 +339,9 @@ const realSigner = (...args) => spawnSync(process.execPath, [SIGNER, ...args], {
  *
  * kosmos#10233: a release cut from a pin behind main ships the pin PLUS ITS VERSION COMMIT, and that commit can never
  * be pushed to main (main has moved on). So a commit that is not on main is still accepted when it is exactly that
- * shape: ONE parent, the parent on the remote's main, and a diff against the parent that is one file, package.json,
- * one line, the "version" key, whose new value is the version being signed. Anything more is refused.
+ * shape: ONE parent, the parent on the remote's main, and a difference from the parent that is one path, the plain
+ * file package.json with its mode unchanged, one line, the top-level "version" key, whose new value is the version
+ * being signed. Anything more is refused.
  * `how`, when given, is told which arm accepted: how.arm is 'main' or 'version-commit' (then how.parent too).
  *
  * THE TRAP THIS DOES NOT CLOSE, AND MUST NOT BE ASKED TO: main can itself hold a version commit of the same version,
@@ -359,12 +360,28 @@ function commitRefusal(commit, version, { root = ROOT, fetch = true, how = null 
     const parents = row.status === 0 ? row.stdout.trim().split(/\s+/).slice(1) : [];
     if (parents.length !== 1 || !isSha40(parents[0])) return notMain + ', and it is not a version commit on a main commit (it has ' + parents.length + ' parents)';
     if (git('merge-base', '--is-ancestor', parents[0], MAIN_REF).status !== 0) return notMain + ', and neither is its parent ' + parents[0];
-    const names = git('diff', '--no-renames', '--name-only', parents[0], commit);
-    if (names.status !== 0 || names.stdout.trim() !== 'package.json') return notMain + ', and it changes more than package.json against its parent';
-    const body = git('diff', '--no-renames', '-U0', parents[0], commit, '--', 'package.json');
-    const changed = body.status === 0 ? body.stdout.split('\n').filter((l) => /^[+-]/.test(l) && !/^(\+\+\+|---) /.test(l)) : [];
-    const versionLine = (sign, l) => { const m = new RegExp('^\\' + sign + '\\s*"version":\\s*"([^"]*)",?\\s*$').exec(l || ''); return m ? m[1] : null; };
-    if (changed.length !== 2 || versionLine('-', changed[0]) === null || versionLine('+', changed[1]) !== version) return notMain + ', and its change to package.json is not the one line that sets the version to ' + version;
+    /* The whole difference, read as git's own raw tree records (plumbing: no pager, colour, external diff or text
+     * conversion can change it, and -z means a name is never trimmed or unquoted): exactly one record, a
+     * modification of the plain file package.json, mode 100644 on both sides. A second path of any name, a mode
+     * change, a symlink or a submodule is a different record or a second one. */
+    const raw = git('diff-tree', '-r', '-z', '--no-renames', '--no-commit-id', '--raw', '--full-index', parents[0], commit);
+    const rec = raw.status === 0 ? /^:100644 100644 ([0-9a-f]{40}) ([0-9a-f]{40}) M\0package\.json\0$/.exec(raw.stdout) : null;
+    if (!rec) return notMain + ', and it changes more than package.json against its parent';
+    /* Then the two blobs themselves. One line differs, at the same place, a "version" line on both sides (so a
+     * package.json written on one line is refused: its one line holds every key). And read as JSON, the top-level
+     * version was not this version before and is this version now. That is what makes it THE version key: with one
+     * line changed, a nested "version" line changed alone leaves the top level as it was, and is refused. */
+    const notOneLine = notMain + ', and its change to package.json is not the one line that sets the version to ' + version;
+    const was = git('cat-file', 'blob', rec[1]), now = git('cat-file', 'blob', rec[2]);
+    if (was.status !== 0 || now.status !== 0) return notOneLine;
+    const a = was.stdout.split('\n'), b = now.stdout.split('\n');
+    const differ = a.length === b.length ? a.map((l, i) => i).filter((i) => a[i] !== b[i]) : [];
+    const isVersionLine = (l) => /^\s*"version":\s*"[^"]*",?\r?$/.test(l);
+    if (differ.length !== 1 || !isVersionLine(a[differ[0]]) || !isVersionLine(b[differ[0]])) return notOneLine;
+    let before = null, after = null;
+    try { before = JSON.parse(was.stdout); after = JSON.parse(now.stdout); } catch { return notOneLine; }
+    const plain = (o) => o !== null && typeof o === 'object' && !Array.isArray(o);
+    if (!plain(before) || !plain(after) || after.version !== version || before.version === version) return notOneLine;
     if (how) { how.arm = 'version-commit'; how.parent = parents[0]; }
   } else if (how) { how.arm = 'main'; }
   const pkg = git('show', commit + ':package.json');
