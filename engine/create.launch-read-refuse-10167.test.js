@@ -24,13 +24,15 @@ const assert = require('node:assert/strict');
 const create = require('./create');
 const machine = require('./machine');
 const boardrestart = require('./boardrestart');
+const register = require('./register');
 
 const REAL = path.join(os.userInfo().homedir, 'Library', 'LaunchAgents');
 const UNDER_TEST = { NODE_TEST_CONTEXT: 'child-v8' };
 const SKIP_NOT_MAC = process.platform === 'darwin' ? false : 'the readers under test are the Mac arm (a plist in LaunchAgents)';
 
 /* Runs fn with the launch folder unset (so the engine falls back to the real one) and every fs reader recording
-   instead of reading anything under the real folder. Returns what fn threw and what was read there. */
+   instead of reading anything under the real folder. Returns what fn threw, what was read there, and the exit code the
+   refusal left on this process (then cleared, or this file would fail by the very mechanism it tests). */
 function withRealFolder(fn) {
   const names = ['statSync', 'readFileSync', 'readdirSync', 'existsSync'];
   const orig = {}; const reads = [];
@@ -42,12 +44,14 @@ function withRealFolder(fn) {
     };
   }
   delete process.env.AGENT_WORKFORCE_LAUNCH;
-  let threw = null;
+  let threw = null; let exitCode;
+  process.exitCode = undefined;
   try { fn(); } catch (e) { threw = e; } finally {
+    exitCode = process.exitCode; process.exitCode = undefined;
     process.env.AGENT_WORKFORCE_LAUNCH = BOX;
     for (const n of names) fs[n] = orig[n];
   }
-  return { threw, reads };
+  return { threw, reads, exitCode };
 }
 
 test('#10167: the refusal itself: real folder under test refuses, a sandbox does not, and outside a test nothing does', () => {
@@ -77,7 +81,7 @@ test('#10167: reading an agent\'s job refuses, and reads nothing', { skip: SKIP_
 });
 
 test('#10167: the board\'s self-restart check refuses, and reads nothing', { skip: SKIP_NOT_MAC }, () => {
-  const r = withRealFolder(() => boardrestart.canSelfRestart({ platform: 'darwin' }));
+  const r = withRealFolder(() => boardrestart.canSelfRestart('darwin'));
   assert.match(String(r.threw && r.threw.message), /kosmos#10167/);
   assert.deepEqual(r.reads, []);
 });
@@ -92,6 +96,38 @@ test('#10167: the planned model read refuses, and reads nothing', { skip: SKIP_N
   const r = withRealFolder(() => create.plannedModelArg('lbx10167'));
   assert.match(String(r.threw && r.threw.message), /kosmos#10167/);
   assert.deepEqual(r.reads, []);
+});
+
+test('#10167: the machine check\'s label look refuses, and reads nothing', { skip: SKIP_NOT_MAC }, () => {
+  const r = withRealFolder(() => machine.labelTruthCheck(() => ({ status: 1, stdout: '', stderr: '' })));
+  assert.match(String(r.threw && r.threw.message), /kosmos#10167/);
+  assert.deepEqual(r.reads, []);
+});
+
+test('#10167: the survey\'s "has a login job" refuses, and reads nothing', { skip: SKIP_NOT_MAC }, () => {
+  const r = withRealFolder(() => register.jobReader('darwin').of('lbx10167'));
+  assert.match(String(r.threw && r.threw.message), /kosmos#10167/);
+  assert.deepEqual(r.reads, []);
+});
+
+test('#10167: the look for someone else\'s starter refuses, and reads nothing', { skip: SKIP_NOT_MAC }, () => {
+  const r = withRealFolder(() => register.foreignStarter(SANDBOX, () => ({ status: 1, stdout: '', stderr: '' })));
+  assert.match(String(r.threw && r.threw.message), /kosmos#10167/);
+  assert.deepEqual(r.reads, []);
+});
+
+test('#10167: a caller that swallows the refusal still fails its test file: the exit code is set', { skip: SKIP_NOT_MAC }, () => {
+  // readJobVerdict's callers, discover, status and the server all catch everything around these readers.
+  const r = withRealFolder(() => { try { create.hasJob('lbx10167'); } catch { /* swallowed, as most callers do */ } });
+  assert.equal(r.threw, null);
+  assert.equal(r.exitCode, 1, 'node --test fails a file whose process exits non-zero, so the forgotten line is still loud');
+  assert.deepEqual(r.reads, []);
+});
+
+test('#10167: a refusal asked about another environment (as these tests ask) leaves this process\'s exit code alone', () => {
+  process.exitCode = undefined;
+  assert.throws(() => create.refuseRealLaunchReadUnderTest(path.join(REAL, 'x.plist'), UNDER_TEST), /kosmos#10167/);
+  assert.equal(process.exitCode, undefined);
 });
 
 test('#10167 CONTROL: with the launch folder in the sandbox the same asks answer', { skip: SKIP_NOT_MAC }, () => {
