@@ -39,3 +39,10 @@ root names its own anchor, so a person's own agents never do.
   with a product control, uninstall's report of removed and kept leftovers, the unreadable note, and a sandboxed
   uninstall touching nothing.
 - engine/win32uninstall.test.js: a full uninstall with a leftover (Windows only), and the pinned read shape.
+
+## Review notes
+- Review 1: removal is confirmed by the read uninstall already makes after the person's tasks go (the same rule as
+  theirs), not by what /Delete printed, so a non-English Windows reads "already gone" correctly. Any sandboxed
+  process, the fail-closed HOME-only one included, touches no leftover and reports nothing (it would otherwise have
+  told the person to delete that sandbox's own live agents). A failed first read adds no second note. Accepted: the
+  empty KosmosSandbox folder itself stays in Task Scheduler; it holds nothing and starts nothing.

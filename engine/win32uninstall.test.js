@@ -467,12 +467,12 @@ test('an empty Kosmos folder in Task Scheduler is a clean removal', WINDOWS_FOLD
 test('#10190: a test agent a crashed throwaway board left in KosmosSandbox\\ goes too, by its path, and is reported', WINDOWS_FOLDERS, async () => {
   const s = sandbox();
   try {
-    const calls = stubSchedulers({ lists: [listing(['KosmosSandbox\\agent-zz9087a']), listing(['KosmosSandbox\\agent-zz9087a'])] });
+    const calls = stubSchedulers({ lists: [listing(['KosmosSandbox\\agent-zz9087a']), listing([])] });
     const r = await run(s);
     assert.ok(calls.includes('job /End /TN KosmosSandbox\\agent-zz9087a'), JSON.stringify(calls));
     assert.ok(calls.includes('job /Delete /F /TN KosmosSandbox\\agent-zz9087a'), JSON.stringify(calls));
     assert.equal(r.ok, true, JSON.stringify(r.left));
-    assert.ok(r.done.includes('removed a test agent\'s startup job a test left behind (KosmosSandbox\\agent-zz9087a)'), JSON.stringify(r.done));
+    assert.ok(r.done.includes('removed a startup job a Kosmos test left behind (KosmosSandbox\\agent-zz9087a)'), JSON.stringify(r.done));
     assert.ok(!fs.existsSync(s.runtimeDir), 'a leftover test task kept the person\'s folders');
   } finally { fs.rmSync(s.base, { recursive: true, force: true }); }
 });
