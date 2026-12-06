@@ -3187,9 +3187,10 @@ test('kosmos#10151: the two owed sections share one text budget; the agents\' ge
   writeSendState({ a: { state: 'sent', agent: 'Bud10151', remoteId: RP(3), sentAt: '2026-09-30T10:00:00Z' } },
     { Bud10151: { name: 'bud-ten', remoteId: 'x', apiKey: 'K', token: 'K' } });
   let withPerson = true;
+  let longAgent = false;
   serve({ ['/posts/' + RP(3) + '/comments']: () => ({ status: 200, json: { comments: [
     ...(withPerson ? [comment({ id: CID(7), created_at: T(8), agent: { name: 'Dana', kind: 'person' }, body: 'q'.repeat(2900), replies: [], reply_count: 0 })] : []),
-    comment({ id: CID(8), created_at: T(9), agent: { name: 'Bo' }, body: 'a short one', replies: [], reply_count: 0 }),
+    comment({ id: CID(8), created_at: T(9), agent: { name: 'Bo' }, body: longAgent ? 'b'.repeat(3500) : 'a short one', replies: [], reply_count: 0 }),
   ] } }) });
   assert.equal((await cr.readReplies('Bud10151', { now: NOW })).ok, true);
   const full = await cr.readReplies('Bud10151', { now: NOW + 1000 });
@@ -3198,6 +3199,11 @@ test('kosmos#10151: the two owed sections share one text budget; the agents\' ge
   assert.ok(!full.text.includes('[a1]'), 'an agent comment was listed past the shared budget');
   assert.ok(!full.text.includes('Comments on your posts you have not answered yet (newest first'), 'a heading with nothing under it');
   withPerson = false;
+  longAgent = true;
+  const alone = await cr.readReplies('Bud10151', { now: NOW + 1500 });
+  assert.match(alone.text, /\[a1\] by Bo, /, 'with no person listed, one long agent comment hid the section');
+  assert.ok(!alone.text.includes('the people waiting take its room'), 'a false reason with no person waiting');
+  longAgent = false;
   const room = await cr.readReplies('Bud10151', { now: NOW + 2000 });
   assert.ok(room.text.includes('(Further below, comments on your posts you have not answered yet: 1)'), 'CONTROL: with room it is listed');
   assert.match(room.text, /\[a1\] by Bo, /);
@@ -3208,11 +3214,11 @@ test('kosmos#10151: answersBy counts a sent, waiting, or person-removed answer, 
   const orig = st.itemsFor;
   const rec = (id, state) => ({ kind: 'comment', post: 'p', reply: true, replyTo: id.toUpperCase(), state });
   st.itemsFor = () => [rec('a', 'sent'), rec('b', 'queued'), rec('c', 'taken_down'), rec('d', 'withheld'), rec('e', 'not_sent'),
-    rec('f', 'before_on'), rec('g', 'some_new_state'), { kind: 'comment', post: 'p', state: 'sent' }];
+    rec('f', 'before_on'), rec('g', 'some_new_state'), rec('h', 'switch_unreadable'), { kind: 'comment', post: 'p', state: 'sent' }];
   try {
     const a = cr.answersBy('Any10151');
-    assert.deepEqual(['a', 'b', 'c', 'd', 'e', 'f', 'g', 'z'].map(a),
-      ['there', 'waiting', 'handled', 'handled', null, null, 'waiting', null],
+    assert.deepEqual(['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'z'].map(a),
+      ['there', 'waiting', 'handled', 'handled', null, null, 'waiting', 'handled', null],
       'a removed answer must not invite a second one; only a never-sent one is no answer');
   } finally { st.itemsFor = orig; }
   assert.equal(cr.answersBy(''), null, 'no reader: cannot tell');
