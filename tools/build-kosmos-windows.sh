@@ -257,6 +257,12 @@ if [ "$_on_windows" = 1 ]; then
   }
 fi
 cp "$KOSMOS_CLI_EXE" "$STAGE/bin/kosmos.exe"
+# #10184: the same exe, ALONE in bin\terminal, is what Kosmos.exe puts on a person's own Path.
+# Beside kosmos.ps1, a person's PowerShell picks the script, and its default (Restricted)
+# execution policy refuses it; with only the exe in the folder, PowerShell runs the exe. It
+# finds kosmos-cli.js and the runtime from the bin folder above it. Agents keep <zip>\bin.
+mkdir -p "$STAGE/bin/terminal"
+cp "$KOSMOS_CLI_EXE" "$STAGE/bin/terminal/kosmos.exe"
 
 # 🔑 THE VERSION IS BAKED INTO THE PAGE, same as the Mac builder and for the same
 # reason (#269): a fact about the bundle must not require the bundle's API. The
