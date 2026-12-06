@@ -10158,6 +10158,13 @@ function codexLiveAuthFor(name, readJobFn, verdictFn) {
  * unresolvable pane is skipped, and any error keeps the last good value, never breaking snapshot. */
 const LOGIN_ADV_TTL_MS = 5 * 60 * 1000;
 const loginAdvCache = { at: 0, value: [] }; // mutated in place by loginexpiry.cachedAdvisories
+/* kosmos#10251: the login notices the last snapshot read, for the board's sign-in phone notice (engine/signinnotice.js),
+   or null when none was read within two TTLs (an empty list from an old read must not stand for "no sign-in ends soon"
+   either: null makes the sweep do nothing). A copy, so the caller cannot change the cache. */
+function loginAdvisoriesKept(nowMs = Date.now()) {
+  if (!loginAdvCache.at || nowMs - loginAdvCache.at < 0 || nowMs - loginAdvCache.at >= 2 * LOGIN_ADV_TTL_MS) return null;
+  return Array.isArray(loginAdvCache.value) ? loginAdvCache.value.slice() : null;
+}
 
 /* #9038: whether the refusal this agent is stopped on is from before its account's last sign-in (oldsigninline), and the
    account's last settled check said HEALTHY. `dir` is the account the check probes (null: the default). The tick waits on
@@ -11677,7 +11684,7 @@ function channelCardFor(name, runner) {
   };
 }
 
-module.exports = { identityOverride: (name) => (Object.hasOwn(IDENTITY_OVERRIDES, name) ? IDENTITY_OVERRIDES[name] : null) /* kosmos#9874 */, _loginAdvCacheForTests: () => loginAdvCache /* kosmos#9486 */, sessionsForGather /* kosmos#9486 slice 14 */, sessionsRefill, SESSION_REFILL_WITHIN_MS, setPaneLoginReaderForTests, importsLeftOutOf /* kosmos#8142 */, channelCardFor /* kosmos#9087 */, readPaneLogin /* kosmos#9038 */, panesWithCommands /* kosmos#8719 */, boardTmux /* kosmos#8719 */, isClaudeCommand /* kosmos#8719 */, paneLook /* kosmos#8640 */, paneFolders /* kosmos#8640 */, paneFoldersAsync /* kosmos#8644 */, setPaneFolderSource /* kosmos#8640, tests */, setWin32FolderSource /* kosmos#8640 Windows */, readWin32ProcessFolders, win32PathsIn, win32ReadText, win32LongForm, win32Powershell, twinSessions /* #8321 */, tailBytes /* #8293 */, oneStepOf /* kosmos#8286 */, neverTurnedOf /* #7786 */, reportsMissingOf /* kosmos#9422 */, reportsOffFields /* kosmos#10422 */, lostReportsCard /* kosmos#9539 */, cmdFromPsComm, logLoginAdvReads, modelInEarlierSession, splitModelReading,
+module.exports = { identityOverride: (name) => (Object.hasOwn(IDENTITY_OVERRIDES, name) ? IDENTITY_OVERRIDES[name] : null) /* kosmos#9874 */, _loginAdvCacheForTests: () => loginAdvCache /* kosmos#9486 */, loginAdvisoriesKept /* kosmos#10251 */, sessionsForGather /* kosmos#9486 slice 14 */, sessionsRefill, SESSION_REFILL_WITHIN_MS, setPaneLoginReaderForTests, importsLeftOutOf /* kosmos#8142 */, channelCardFor /* kosmos#9087 */, readPaneLogin /* kosmos#9038 */, panesWithCommands /* kosmos#8719 */, boardTmux /* kosmos#8719 */, isClaudeCommand /* kosmos#8719 */, paneLook /* kosmos#8640 */, paneFolders /* kosmos#8640 */, paneFoldersAsync /* kosmos#8644 */, setPaneFolderSource /* kosmos#8640, tests */, setWin32FolderSource /* kosmos#8640 Windows */, readWin32ProcessFolders, win32PathsIn, win32ReadText, win32LongForm, win32Powershell, twinSessions /* #8321 */, tailBytes /* #8293 */, oneStepOf /* kosmos#8286 */, neverTurnedOf /* #7786 */, reportsMissingOf /* kosmos#9422 */, reportsOffFields /* kosmos#10422 */, lostReportsCard /* kosmos#9539 */, cmdFromPsComm, logLoginAdvReads, modelInEarlierSession, splitModelReading,
   backgroundShellsIn, backgroundShellsOf /* kosmos#8846 */, composerText, unsentInputOf, deliveryStallOf, restartedOf /* kosmos#8979 */, unsentSweep, setAnsiCapture, resetUnsentForTests, UNSENT_SHOW_MS,   // #6249
   limitFor,   // kosmos#6051: the product shots read a Claude model's memory limit from here, not a typed copy
   waitingSinceFrom,   // kosmos#5942: the card's waitingSince, from the self-report's askedAt (#5943)

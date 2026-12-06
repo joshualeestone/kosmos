@@ -34074,6 +34074,31 @@ function start(port = PORT) {
       };
       const accountSweep = setInterval(accountTick, Number(process.env.AGENT_WORKFORCE_ACCOUNT_NOTIFY_MS) > 0 ? Number(process.env.AGENT_WORKFORCE_ACCOUNT_NOTIFY_MS) : 60 * 1000); // the env is the test seam only
       if (accountSweep && typeof accountSweep.unref === 'function') accountSweep.unref();
+      /* kosmos#10251: one phone notice a few days before an agent's Claude sign-in ends (engine/signinnotice.js), from
+         the login notices the shared reading's snapshot just read (status.loginAdvisoriesKept). Same gating as the sweeps
+         above, operator brake AGENT_WORKFORCE_SIGNIN_NOTICE_OFF=1, own ~1-min timer, unref'd, best-effort. */
+      const signinNotice = require('./engine/signinnotice');
+      let signinBusy = false;
+      const signinTick = async () => {
+        if (signinBusy) return;
+        if (!liveExecution.liveExecutionAllowed() || process.env.AGENT_WORKFORCE_SIGNIN_NOTICE_OFF === '1') return;
+        signinBusy = true;
+        try {
+          const cards = await sweepRosterWait();   // a fresh reading first, so the kept notices are this minute's
+          if (!Array.isArray(cards)) return;
+          signinNotice.sweepOnce({
+            advisories: require('./engine/status').loginAdvisoriesKept(Date.now()),
+            notify: (event) => {
+              const sent = phonenotify.happened(event);
+              if (sent) require('./engine/needsyouack').remember(event.session, event.id);
+              return sent;
+            },
+            log: (r, adv) => process.stdout.write(`signin-notice: told the phone that ${r.session}'s Claude sign-in ends ${new Date(adv.expiresAt).toISOString()}\n`),
+          });
+        } catch { /* best-effort, like the sweeps above */ } finally { signinBusy = false; }
+      };
+      const signinSweep = setInterval(signinTick, Number(process.env.AGENT_WORKFORCE_SIGNIN_NOTICE_MS) > 0 ? Number(process.env.AGENT_WORKFORCE_SIGNIN_NOTICE_MS) : 60 * 1000); // the env is the test seam only
+      if (signinSweep && typeof signinSweep.unref === 'function') signinSweep.unref();
       /* kosmos#7152 slice 1: read every Claude account's weekly and five-hour usage from the usage endpoint
          (engine/usagepoll.js), accounts with agents on them and (kosmos#8846) empty ones only while one is at risk, into each account folder, where accountsweekly reads it. Same
          gating as the sweeps above, ON with 2+ Claude accounts linked or AGENT_WORKFORCE_USAGE_POLL=1 (kosmos#8846; it was
