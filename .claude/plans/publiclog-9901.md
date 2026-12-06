@@ -9,11 +9,16 @@ A line written through `logToSystem` on a real Mac reads in `log show` as its te
 
 ## Built
 - native-app/main.swift: `import os`; `logToSystem` writes `os_log("%{public}@", s)` instead of NSLog, then logLine as before.
-- native-app.applog-5481.test.js: asserts the public os_log form, and that logToSystem no longer uses NSLog.
+- The #5311 dictation error line (error domains and codes) wrote NSLog directly; it goes through logToSystem now, so it
+  is readable too, and main.swift has no NSLog left.
+- The back-from-Settings line names the pane from a fixed pair (mic, speech) rather than the string the page sent.
+- native-app.applog-5481.test.js: asserts the public os_log form, no NSLog in main.swift, 10 callers, and the fixed pane
+  pair; each assertion was perturbed and goes red.
 
 ## Why public is safe
 logToSystem takes only fixed words, states, times and versions (#5481). The test already pins its callers (9, each
-checked by content) and keeps logLine, which carries the tokenized board URL, out of the unified log.
+checked by content) and keeps logLine, which carries the tokenized board URL, out of the unified log. Two voice lines are pinned by
+prefix, and their other parts (permission state names, event kinds) were read by hand, not tested.
 
 ## Measured
 - A scratch program logging both forms on this Mac: `os_log("%{public}@", s)` reads as its text, `NSLog("%@", s)` as
@@ -28,4 +33,4 @@ That no caller of logToSystem will ever pass a person's data. That is guarded by
 content test, not by this change.
 
 ## Side effect
-#5481's microphone lines were redacted the same way, so they become readable too.
+#5481's microphone lines and #5311's dictation error line were redacted the same way, so they become readable too.

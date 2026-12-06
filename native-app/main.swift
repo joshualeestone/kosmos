@@ -2546,7 +2546,7 @@ final class VoiceBridge: NSObject, WKScriptMessageHandler {
                                          mic: AVCaptureDevice.authorizationStatus(for: .audio), settingsId: settingsId)
         awaitingAllow = outcome.keepOpen
         // Says on the first real use whether the switch was seen without a relaunch (unmeasured until then).
-        logToSystem("voice: back from Settings (" + settingsPane + ", \(Int(Date().timeIntervalSince(at))) s): speech " + Self.statusName(SFSpeechRecognizer.authorizationStatus())
+        logToSystem("voice: back from Settings (" + (settingsPane == "mic" ? "mic" : "speech") + ", \(Int(Date().timeIntervalSince(at))) s): speech " + Self.statusName(SFSpeechRecognizer.authorizationStatus())
                 + ", microphone " + Self.statusName(AVCaptureDevice.authorizationStatus(for: .audio)) + " -> " + (outcome.event?["kind"] ?? (outcome.keepOpen ? "still open" : "closed")))
         if let event = outcome.event { emit(event) }
     }
@@ -2770,11 +2770,10 @@ final class VoiceBridge: NSObject, WKScriptMessageHandler {
             let said = "voice: ended, " + error.domain + " " + String(error.code)
                 + (under.map { ", under " + $0.domain + " " + String($0.code) } ?? "") + " -> " + (reason.isEmpty ? "(our own stop)" : reason)
             /* #5311: logLine writes to the test harness's log only when /tmp/kosmos-app-test exists, so on a person's
-               computer this error was recorded nowhere. NSLog reaches the unified log, every time (the installed app's
+               computer this error was recorded nowhere. logToSystem writes the unified log too (the installed app's
                process is "Kosmos": log show --predicate 'process == "Kosmos"'). Domain and code only, never words. */
-            NSLog("%@", said)
+            logToSystem(said)
             if !reason.isEmpty {
-                logLine(said)
                 emit(["kind": "error", "reason": reason])
             }
         }
