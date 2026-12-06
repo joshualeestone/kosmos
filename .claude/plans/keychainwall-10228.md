@@ -31,7 +31,11 @@ sign-in in the keychain: Codex and Grok.
   launchd plist is rewritten and a change takes effect at the agent's next start. Rejected: a new profile field and
   a page control in this slice; it doubles the size for a setting whose costs are not yet measured on a real turn.
 - **Fails toward off.** No file, a damaged file, no node, no engine, no sandbox-exec, off the Mac: the launch is
-  today's. When the agent IS listed and the wall cannot be built, the log says so.
+  today's. When the engine can be asked, the agent IS listed and the wall cannot be built, the log says so. With
+  no node or no engine nobody is known to be listed, so that case is silent.
+- **The wall is tried before it is used.** The engine starts `/usr/bin/true` behind the built words; if that fails
+  (a supervisor that is itself inside a sandbox), the agent starts without the wall and the log says so. Without
+  this a listed agent would never start, under a log line saying the wall was on (review round 1).
 - **The folder is the account's real one** (`os.userInfo().homedir`), not `$HOME`: a test board's HOME is a
   scratch folder and the keychain that matters belongs to the account.
 - **The profile takes the folder as a parameter**, as `engine/pdfpages.js` does, never spliced into the text.
@@ -48,11 +52,12 @@ sign-in in the keychain: Codex and Grok.
 | inside the wall: ls, a local git log, a file write, an https request, a Playwright headless browser | all work |
 | inside the wall: git over https to a private repo (password from the keychain) | FAILS |
 | inside the wall: starting another sandbox | refused ("sandbox_apply: Operation not permitted") |
+| inside the wall: `ps`, `top` (programs that run with another account's rights) | refused, rc 71; `ls` works |
 | inside the wall: asking the tmux server to do the read (`tmux run-shell`) | reads 13 bytes |
 
-Ten mutations of the new code: nine red, one green and equivalent (widening the supervisor's `case` to gemini
-changes nothing, because the engine refuses every runner but Codex and Grok and the Gemini launch line has no
-splice).
+Mutations of the new code are in the proof file. One is green and changes no launch: widening the supervisor's
+`case` to gemini (the engine refuses every runner but Codex and Grok, and the Gemini launch line has no splice). It
+would add a "covers Codex and Grok only" line to a listed Gemini agent's log, which today is silent.
 
 ## What it does not do, said here so nobody claims more
 
@@ -61,8 +66,15 @@ splice).
 - It is not measured on a real Codex or Grok turn. Grok's binary carries its own sandbox use; if Grok sandboxes the
   commands it runs, they will be refused inside this wall. That needs one real turn of a listed agent to learn, and
   is the first thing to measure after merge. The setting is off by default for exactly this reason.
-- Antigravity and the Gemini CLI are not covered: they sign in through the keychain. Slice 2.
-- Windows and Linux: no wall; a listed agent starts as before and its log says so.
+- Antigravity and the Gemini CLI are not covered: they sign in through the keychain. Slice 2. A listed agent of
+  theirs starts as before, and nothing is logged (the supervisor asks the engine for Codex and Grok only).
+- Linux: no wall; a listed agent starts as before and its log says so. Windows has its own launch path, which this
+  does not touch.
+- Only `~/Library/Keychains` is walled. The System keychain and a keychain file kept elsewhere are outside it.
+- A listed agent cannot run `ps`, `top`, `sudo` or any other setuid program (the table above). That is a real cost
+  for an agent that inspects processes, and a second reason the setting is off by default.
+- Not measured: whether Codex keeps a connector's (MCP) sign-in in the keychain.
+- A list entry that nearly matches (a display name, another case, the session name with `-discord`) is silent.
 
 ## Weakest premise
 
@@ -71,7 +83,7 @@ against a tool's own habits and an agent's ordinary commands; the code comment a
 
 ## Validation
 
-- `node --test supervisor.keychainwall-10228.test.js` (9 tests)
+- `node --test supervisor.keychainwall-10228.test.js` (12 tests), with web.membertold-8938 and web.accounts-add
 - the launch tests it sits beside: engine/create.test.js, engine/codex-docbytes-4477.test.js,
   supervisor.grokplugins-9897, supervisor.codexhook-5812, supervisor.grokhook-7976
 - browser-check gate and surface gate on the committed branch
