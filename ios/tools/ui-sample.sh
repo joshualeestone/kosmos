@@ -197,7 +197,7 @@ classes="$classes RoomQuickSendsUITests:7"
 # kosmos#8955: AgentActionsUITests, an agent page's AI Settings restarting and removing the agent on the phone, each
 #   asking first in the board's words and closed by its harmless answer (the sample board has no computer, so nothing is
 #   sent), and the footer naming only what still needs the board (1 check). It was opt-in and in no list, so no run had
-#   ever run it. Its own line, as above; in the lazy arm's 1/2 half (lazyfirst), the lighter one.
+#   ever run it. Its own line, as above; in the lazy arm's 1/2 half (lazyfirst), which has fewer classes.
 classes="$classes AgentActionsUITests:1"
 skip=""
 arm="lazy"

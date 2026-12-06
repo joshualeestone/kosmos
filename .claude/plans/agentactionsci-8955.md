@@ -9,7 +9,7 @@ run 45341038927 never name it. So the done-when has never been checked by anythi
 
 ## Change
 One line in ui-sample.sh, on its own line as the other single-class additions are:
-`classes="$classes AgentActionsUITests:1"`. It is named in lazyfirst, so it runs in the lazy arm's 1/2 half, which held 15 classes to 2/2's 25 (review 1). The UIKit
+`classes="$classes AgentActionsUITests:1"`. It is named in lazyfirst, so it runs in the lazy arm's 1/2 half, which held 14 classes to 2/2's 25 before it (review 1; by count, not measured minutes). The UIKit
 arm keeps its own list and does not take it (measured: UI_SAMPLE_PRINT_CLASSES=1 --uikit prints it 0 times); the test
 opens a chat only to reach AI Settings, so the chat list it draws does not matter.
 
@@ -17,7 +17,10 @@ opens a chat only to reach AI Settings, so the chat list it draws does not matte
 - ios.ui-sample-shard-9582.test.js (the lazy arm) confirms the halves are still the whole list, each class once; 8453
   (the UIKit arm) is unchanged and still passes.
 - The test now swipes until the footer below Remove is drawn before reading it (review 1: the list builds only rows
-  on screen, so a read right after Remove came into view could miss it on a slow runner).
+  on screen, so a read right after Remove came into view could miss it on a slow runner), then swipes back until
+  Remove can be tapped (review 2: the extra swipes may carry it under the navigation bar).
+- The sample board draws Remove: `applySample()` sets `removal = .can` (AgentInfoView.swift:818) and `load()` returns
+  before `loadRemoval` (:719), so no Mac call can change it.
 - The real proof is this PR's iOS CI: the test runs on a simulator for the first time, and its screenshots are kept
   (XCTAttachment, keepAlways) in the job's result bundle.
 
