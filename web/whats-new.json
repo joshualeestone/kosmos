@@ -1,20 +1,30 @@
 {
-  "version": "0.8.46",
+  "version": "0.8.51",
   "highlights": [
     {
-      "icon": "shield",
-      "title": "Update from your other computers, no code",
-      "line": "Updating Kosmos from another of your own computers no longer asks for an authenticator or text code."
+      "icon": "tasks",
+      "title": "Your day, at the top of Tasks",
+      "line": "The Tasks screen for all projects opens with what was finished today and what is waiting on you. Settings can hide it."
     },
     {
-      "icon": "list",
-      "title": "Diagnostic messages are off unless you ask",
-      "line": "Settings has a new switch, Show diagnostic messages, and it starts off. Technical lines about an agent's reports show only when it is on."
+      "icon": "shield",
+      "title": "A window from another computer stays open",
+      "line": "A Kosmos window opened from another of your computers no longer stops after 24 hours while you are using it."
     },
     {
       "icon": "spark",
-      "title": "A tidier file viewer and a louder message sound",
-      "line": "The file viewer's close button and page arrows are drawn icons in the middle of their circles. The message sound is a little louder."
+      "title": "Updates say when they worked",
+      "line": "After an update that worked, the update screen says so. A failed automatic update waits an hour before it tries again."
+    },
+    {
+      "icon": "list",
+      "title": "Gemini shows its Google account",
+      "line": "The Gemini row says which Google account it is signed in as, and where to choose a different one."
+    },
+    {
+      "icon": "tasks",
+      "title": "A built task says when it has new input",
+      "line": "On the Tasks screen, a built task that has had new input since it was marked built says so on its row."
     }
   ]
 }

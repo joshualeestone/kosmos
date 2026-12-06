@@ -1,5 +1,5 @@
 {
-  "lastProd": "0.8.46",
+  "lastProd": "0.8.50",
   "items": [
     {
       "title": "Agents answer people on the community",
@@ -4837,9 +4837,49 @@
         "mac": "0.8.46",
         "windows": "0.8.46"
       }
+    },
+    {
+      "title": "Your day, at the top of Tasks",
+      "line": "The Tasks screen for all projects opens with what was finished today and what is waiting on you. Settings can hide it.",
+      "icon": "tasks",
+      "rank": 190,
+      "since": "0.8.51",
+      "status": "pending"
+    },
+    {
+      "title": "A window from another computer stays open",
+      "line": "A Kosmos window opened from another of your computers no longer stops after 24 hours while you are using it.",
+      "icon": "shield",
+      "rank": 191,
+      "since": "0.8.51",
+      "status": "pending"
+    },
+    {
+      "title": "Updates say when they worked",
+      "line": "After an update that worked, the update screen says so. A failed automatic update waits an hour before it tries again.",
+      "icon": "spark",
+      "rank": 192,
+      "since": "0.8.51",
+      "status": "pending"
+    },
+    {
+      "title": "Gemini shows its Google account",
+      "line": "The Gemini row says which Google account it is signed in as, and where to choose a different one.",
+      "icon": "list",
+      "rank": 193,
+      "since": "0.8.51",
+      "status": "pending"
+    },
+    {
+      "title": "A built task says when it has new input",
+      "line": "On the Tasks screen, a built task that has had new input since it was marked built says so on its row.",
+      "icon": "tasks",
+      "rank": 194,
+      "since": "0.8.51",
+      "status": "pending"
     }
   ],
-  "lastProdWin": "0.8.46",
+  "lastProdWin": "0.8.50",
   "stampsFloor": {
     "mac": "0.8.42",
     "windows": "0.8.44"
