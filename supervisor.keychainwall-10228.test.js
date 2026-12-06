@@ -185,3 +185,16 @@ test('behind the wall a file in the walled folder cannot be read by its path; ou
   assert.equal(outside.stdout.length, 13, 'CONTROL, same run: outside the wall the same read returns its 13 bytes');
   assert.equal(fs.readFileSync(secret, 'utf8'), 'thirteen-byte', 'and the refused write changed nothing');
 });
+
+/* The ruling's step 4: one plain sentence in the place a person sets up a provider tool. Pinned from the shipped page. */
+test('the Add a provider dialog says, once and plainly, that an agent runs as the person', () => {
+  const page = fs.readFileSync(nodePath.join(__dirname, 'web', 'index.html'), 'utf8');
+  const start = page.indexOf('id="acct-add-modal"');
+  const dialog = page.slice(start, page.indexOf('id="acct-provider-field"', start));
+  assert.ok(start > 0 && dialog.length > 0 && dialog.length < 4000, 'the dialog\'s opening lines were found');
+  const m = /<p class="rm-small" id="acct-runs-as-you">([^<]+)<\/p>/.exec(dialog);
+  assert.ok(m, 'the sentence is in the dialog, above the provider picker');
+  assert.equal(m[1], 'An agent runs as you on this computer: it can read the files and the saved passwords that you can.');
+  assert.equal(page.split('id="acct-runs-as-you"').length - 1, 1, 'one such element on the page');
+  assert.ok(dialog.indexOf('id="acct-add-in"') < dialog.indexOf('id="acct-runs-as-you"'), 'after the intro');
+});
