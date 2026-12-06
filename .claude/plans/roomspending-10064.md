@@ -23,7 +23,9 @@ has a line). Files on a post are not ported: Android rooms have no attachments y
 - RoomsLogic: `Pending(id, words, line: String?, before: Set<String>, after: Long?, kept: Boolean)`, and
   `settledPosts(open, rows)`: which open posts a read shows, each matched to a different row, so two posts with the
   same words need two rows (the iPhone's Board.settledPosts). The single-post `settled` is kept for it to call.
-- RoomsPoller: `pending: StateFlow<Map<String, List<Pending>>>` replaces the private `unsure` map and `Box.sending`.
+- RoomsPoller: `pending: StateFlow<Map<String, List<Pending>>>` replaces the private `unsure` map. The box keeps its
+  `sending` flag and its line under the box as today (the Post button's "Sending…" and the one-post-at-a-time rule
+  read it); the list is beside it.
   - submit appends a Pending before the request leaves (before and after taken from the room as now).
   - Posted: marked kept; the room's next read drops it whether or not it matched (a kept post is kept, the board's
     #6168); a read that fails leaves it, so a kept post never vanishes while the room cannot be read.
@@ -31,8 +33,12 @@ has a line). Files on a post are not ported: Android rooms have no attachments y
   - Unsure: its line is the not-confirmed line; a read that shows it drops it, clears a box holding its words, and
     takes its words off the hand-back (today's settle, per post).
   - discard(project, id): Delete on a bubble.
-  - Still one post in the air per room (the board refuses a second while one is sending, PJ_POSTING): "sending" is
-    now "this room has a pending post with no line and not kept".
+  - Still one post in the air per room (the board refuses a second while one is sending, PJ_POSTING), by the box's
+    sending flag as today.
+  - Kept: `keptAt` is the number of the newest read started when the answer came, and only a read started after it
+    drops the bubble, so a read already on its way (which cannot show the post) never makes it flash away.
+  - A read that shows a post before its answer comes: not confirmed then says nothing (it went); refused means the
+    row was another post with the same words, so the bubble comes back, marked (the iPhone's settledByRead).
   - A switch of computer or account clears the lists, as drafts are cleared today.
 - RoomsScreen: after the rows, the room's pending list as faded own bubbles with the line under each, and Delete on
   those with a line; scroll to the end when one is added. The Post button reads "Sending…" from the list.

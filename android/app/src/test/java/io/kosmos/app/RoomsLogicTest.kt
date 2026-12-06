@@ -319,6 +319,28 @@ class RoomsLogicTest {
         assertFalse("other words", Rooms.settled("see you later", emptySet(), 1_000L, listOf(mine)))
     }
 
+    @Test fun eachPostOnItsWayIsSettledByARowOfItsOwn() {
+        val one = Rooms.Pending("p1", "hello", after = 1_000L)
+        val two = Rooms.Pending("p2", "hello", after = 1_000L)
+        val other = Rooms.Pending("p3", "bye", after = 1_000L)
+        val m8 = Row("m8", 2_000L, Kind.POST, null, true, "hello")
+        val m9 = Row("m9", 3_000L, Kind.POST, null, true, "hello")
+        assertEquals("one row with the words settles one post, the first", setOf("p1"), Rooms.settledPosts(listOf(one, two, other), listOf(m8)))
+        assertEquals("two rows settle both", setOf("p1", "p2"), Rooms.settledPosts(listOf(one, two, other), listOf(m8, m9)))
+        assertEquals("a row of theirs from before the press settles nothing", emptySet<String>(),
+            Rooms.settledPosts(listOf(one.copy(before = setOf("m8"))), listOf(m8)))
+        assertEquals("control: the same post with no before is settled by it", setOf("p1"), Rooms.settledPosts(listOf(one), listOf(m8)))
+    }
+
+    @Test fun onlyAPostOnItsWayOrNotConfirmedCanBeSettledByARead() {
+        val p = Rooms.Pending("p1", "hello")
+        assertTrue("on its way", Rooms.settles(p))
+        assertTrue("not confirmed", Rooms.settles(p.copy(line = Rooms.postLine(Rooms.PostResult.Unsure))))
+        assertFalse("refused: it did not go, so a row with its words is another post",
+            Rooms.settles(p.copy(line = Rooms.postLine(Rooms.PostResult.Refused("No.")))))
+        assertFalse("kept: it goes on the next read whatever that read shows", Rooms.settles(p.copy(keptAt = 3)))
+    }
+
     @Test fun wordsGivenBackAreTakenOnceAndNeverOverTypedWords() {
         assertEquals("into an empty box", "not posted", Rooms.takeReturnedInto("not posted", " "))
         assertEquals("already there (the draft carried them): taken as is, never again", "not  posted", Rooms.takeReturnedInto("not posted", "not  posted"))

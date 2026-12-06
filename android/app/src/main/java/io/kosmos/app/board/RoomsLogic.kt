@@ -608,6 +608,40 @@ object Rooms {
             (after == null || it.at == null || it.at > after)
     }
 
+    /**
+     * kosmos#10064: a post in the air or one that did not go, shown as the person's own faded bubble at the foot of the
+     * room (the iPhone's RoomStore.Pending). [line] is null while it is on its way, then what it came to ([postLine]).
+     * [before] and [after] are the room as it was when Post was pressed, so only a newer post of theirs settles it.
+     * [keptAt] is set when the Mac kept it: the number of the newest read started by then, so only a read started
+     * after it drops the bubble (a read already on its way cannot show the post yet).
+     */
+    data class Pending(
+        val id: String,
+        val words: String,
+        val line: String? = null,
+        val before: Set<String> = emptySet(),
+        val after: Long? = null,
+        val keptAt: Int? = null,
+    )
+
+    /** Whether a read can settle [p]: on its way, or not confirmed. A refused post never settles (it did not go). */
+    fun settles(p: Pending): Boolean = p.keptAt == null && (p.line == null || p.line == postLine(PostResult.Unsure))
+
+    /**
+     * The ids of [open] that [rows] show, each matched to a row of its own, in order (the iPhone's settledPosts): two
+     * posts with the same words need two rows.
+     */
+    fun settledPosts(open: List<Pending>, rows: List<Row>): Set<String> {
+        val used = mutableSetOf<String>()
+        val done = mutableSetOf<String>()
+        for (p in open) {
+            val row = rows.firstOrNull { it.id !in used && settled(p.words, p.before, p.after, listOf(it)) } ?: continue
+            used += row.id
+            done += p.id
+        }
+        return done
+    }
+
     /** No answer or a 5xx with no sentence is unsure; an error status or delivery.state could_not is refused. */
     fun postResult(status: Int, body: Map<String, Any?>?): PostResult {
         if (status == 0) return PostResult.Unsure

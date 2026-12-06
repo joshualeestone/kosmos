@@ -426,6 +426,7 @@ class RoomsPollerTest {
         assertEquals("the room shows it: the box is told it went", "hello", p.kept.value["spring"])
         assertEquals("and the kept words leave the draft", "", p.drafts.value["spring"])
         assertNull("the could-not-tell line goes", p.boxes.value["spring"]?.line)
+        assertTrue("and its bubble goes: the row replaces it", p.pending.value["spring"].isNullOrEmpty())
     }
 
     @Test fun aTabPressClosesTheRoomOnlyFromProjectsAndNeverPastABoardPage() {
@@ -559,5 +560,91 @@ class RoomsPollerTest {
         val f = RoomsPoller::class.java.getDeclaredField("_room").apply { isAccessible = true }
         @Suppress("UNCHECKED_CAST")
         (f.get(p) as kotlinx.coroutines.flow.MutableStateFlow<Rooms.RoomState?>).value = s
+    }
+
+    // MARK: kosmos#10064 the room's posts on their way and the ones that did not go
+
+    private fun mineRow(id: String, words: String, minute: Int) =
+        mapOf("kind" to "post", "id" to id, "operator" to true, "text" to words, "at" to "2026-10-22T15:%02d:00.000Z".format(minute))
+
+    @Test fun aPostShowsAtOnceAndWhatItCameToStaysUnderIt() = runBlocking {
+        val gate = CompletableDeferred<BoardReply>()
+        val answers = ArrayDeque(listOf(reply(null, 502), reply(mapOf("delivery" to mapOf("state" to "placed")))))
+        val p = RoomsPoller({ if (gate.isCompleted) answers.removeFirst() else gate.await() }, { "tok" }, sleep = { yield() })
+        val job = launch { p.submit(mac, "spring", "first") }
+        withTimeout(5_000) { while (p.boxes.value["spring"]?.sending != true) yield() }
+        assertEquals("shown at once, on its way", listOf("first" to null), p.pending.value["spring"]?.map { it.words to it.line })
+        gate.complete(reply(mapOf("error" to "it is quiet hours"), 403))
+        job.join()
+        p.submit(mac, "spring", "second")
+        assertEquals("two that did not go stand together, each with what it came to",
+            listOf("first" to "Not posted. It is quiet hours.", "second" to Rooms.postLine(Rooms.PostResult.Unsure)),
+            p.pending.value["spring"]?.map { it.words to it.line })
+        val first = p.pending.value["spring"]!!.first().id
+        p.discard("spring", first)
+        assertEquals("Delete takes only that one", listOf("second"), p.pending.value["spring"]?.map { it.words })
+        assertEquals("and leaves the other's words to come back", "second", p.returned.value["spring"])
+        p.discard("spring", p.pending.value["spring"]!!.first().id)
+        assertNull("Delete on the one whose words wait takes them too", p.returned.value["spring"])
+        p.submit(mac, "spring", "third")
+        val kept = p.pending.value["spring"]!!.single()
+        assertEquals("kept: it stays until a read shows the room", "third" to null, kept.words to kept.line)
+        assertTrue("marked kept", kept.keptAt != null)
+        assertFalse("and nothing kept is a refused or unsure bubble a read must match", Rooms.settles(kept))
+    }
+
+    @Test fun aKeptPostGoesOnlyOnAReadStartedAfterItWasKept() = runBlocking {
+        val reads = ArrayDeque(listOf(CompletableDeferred<BoardReply>(), CompletableDeferred(), CompletableDeferred()))
+        val started = mutableListOf<CompletableDeferred<BoardReply>>()
+        val p = RoomsPoller({ r ->
+            when {
+                r.url.endsWith("/seen") -> reply(mapOf("ok" to true))
+                r.method == "POST" -> reply(mapOf("delivery" to mapOf("state" to "placed")))
+                else -> reads.removeFirst().also { started.add(it) }.await()
+            }
+        }, { "tok" }, sleep = { awaitCancellation() })   // only a wake ends a wait
+        p.open("spring", emptyMap())
+        val job = launch { p.runRoom(mac) }
+        withTimeout(5_000) { while (started.size < 1) yield() }   // read 1 is on its way
+        p.submit(mac, "spring", "hello")   // kept; it wakes the loop for a read after this one
+        started[0].complete(room(postRow("m1", 1)))   // read 1 lands, from before the post was kept
+        withTimeout(5_000) { while (started.size < 2) yield() }   // read 1 landed and read 2 started
+        assertEquals("a read on its way before it was kept never drops it", listOf("hello"), p.pending.value["spring"]?.map { it.words })
+        started[1].complete(room(postRow("m1", 1)))   // read 2 lands without the post (the Mac kept it; any read after shows it)
+        withTimeout(5_000) { while (!p.pending.value["spring"].isNullOrEmpty()) yield() }
+        job.cancel()
+        assertTrue("the next read after it was kept drops it, matched or not (kept is kept)", p.pending.value["spring"].isNullOrEmpty())
+    }
+
+    @Test fun aRefusedPostNeverSettlesEvenWhenTheRoomShowsTheSameWords() = runBlocking {
+        val sleeping = CompletableDeferred<Unit>()
+        var posted = false
+        val p = RoomsPoller({ r ->
+            when {
+                r.url.endsWith("/seen") -> reply(mapOf("ok" to true))
+                r.method == "POST" -> { posted = true; reply(mapOf("error" to "the room is held"), 403) }
+                posted -> room(postRow("m1", 1), mineRow("m5", "hello", 5))   // someone else's same words, from another phone
+                else -> room(postRow("m1", 1))
+            }
+        }, { "tok" }, sleep = { sleeping.complete(Unit); awaitCancellation() })
+        p.open("spring", emptyMap())
+        val job = launch { p.runRoom(mac) }
+        withTimeout(5_000) { sleeping.await() }
+        p.submit(mac, "spring", "hello")
+        p.wake()
+        withTimeout(5_000) { while (p.room.value?.rows?.any { it.id == "m5" } != true) yield() }
+        job.cancel()
+        assertEquals("it did not go, so a row with its words is another post: the bubble stays",
+            listOf("hello" to "Not posted. The room is held."), p.pending.value["spring"]?.map { it.words to it.line })
+        assertNull("and no box is told it went", p.kept.value["spring"])
+    }
+
+    @Test fun anotherComputerClearsTheRoomsPosts() = runBlocking {
+        val p = RoomsPoller({ reply(null, 502) }, { "tok" }, sleep = { yield() })
+        p.macIs(mac)
+        p.submit(mac, "spring", "hello")
+        assertEquals(1, p.pending.value["spring"]?.size)
+        p.macIs("https://other.kosmosplus.com/")
+        assertTrue("posts for one computer are never shown under another", p.pending.value.isEmpty())
     }
 }

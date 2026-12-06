@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -37,6 +38,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
@@ -256,6 +258,10 @@ fun RoomScreen(
     onDraft: (String) -> Unit,
     /** A post on its way, and what the last one came to, for this room (the poller's Box). */
     box: RoomsPoller.Box,
+    /** This room's posts on their way and the ones that did not go, oldest first (kosmos#10064). */
+    pending: List<Rooms.Pending> = emptyList(),
+    /** Delete on a bubble that did not go. */
+    onDiscard: (String) -> Unit = {},
     /** Posts the words (run by the host, so the answer is kept if this screen goes). */
     onPost: (String) -> Unit,
     /** The board's own page for this room (Reopen, reactions and the rest are there). */
@@ -287,6 +293,12 @@ fun RoomScreen(
     }
     val timeFormat = remember(context) { android.text.format.DateFormat.getTimeFormat(context) }
     val listState = rememberLazyListState()
+    // A new post's bubble is shown at once: the list goes to its end (index 0, reversed) for a new one only.
+    var pendingCount by remember(project.id) { mutableStateOf(pending.size) }
+    LaunchedEffect(pending.size) {
+        if (pending.size > pendingCount) listState.animateScrollToItem(0)
+        pendingCount = pending.size
+    }
 
     // The list is reversed (newest at the bottom, index 0): reaching its far end reads the page before.
     // At the top once laid out with the oldest item in view (never before the first layout, which would read an
@@ -341,15 +353,16 @@ fun RoomScreen(
                 state.rows == null -> Text(Rooms.roomFirstUnreadable, color = p.secondary, fontSize = 15.sp, textAlign = TextAlign.Center,
                     modifier = Modifier.align(Alignment.Center).padding(24.dp))
                 // A project with nobody on it says so, as the iPhone's: a post there would reach nobody.
-                Rooms.roomEmpty(state, rows) -> Text(Rooms.emptyRoomLine(project.members), color = p.secondary, fontSize = 15.sp, textAlign = TextAlign.Center,
+                Rooms.roomEmpty(state, rows) && pending.isEmpty() -> Text(Rooms.emptyRoomLine(project.members), color = p.secondary, fontSize = 15.sp, textAlign = TextAlign.Center,
                     modifier = Modifier.align(Alignment.Center).padding(24.dp))
                 // Every post archived: not "Nothing here yet", the boundary alone.
-                rows.isEmpty() && Rooms.archiveBoundaryShown(state) -> Box(Modifier.align(Alignment.Center).padding(24.dp)) {
+                rows.isEmpty() && pending.isEmpty() && Rooms.archiveBoundaryShown(state) -> Box(Modifier.align(Alignment.Center).padding(24.dp)) {
                     ArchivedBoundary(p, onOpenBoard)
                 }
                 else -> LazyColumn(state = listState, reverseLayout = true, modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)) {
-                    // Reversed: item 0 is the newest, drawn at the bottom.
+                    // Reversed: item 0 is the newest, drawn at the bottom; the posts on their way are newer still.
+                    items(pending.asReversed(), key = { "pending:" + it.id }) { PendingBubble(p, it) { onDiscard(it.id) } }
                     val n = rows.size
                     itemsIndexed(rows.asReversed(), key = { _, r -> r.id }) { ri, row ->
                         val i = n - 1 - ri
@@ -394,7 +407,7 @@ fun RoomScreen(
                 },
                 enabled = canPost,
                 modifier = Modifier.heightIn(min = 48.dp),
-            ) { Text(if (sending) "Sending…" else "Post", fontWeight = FontWeight.SemiBold, color = if (canPost) p.primary else p.secondary) }
+            ) { Text(if (sending) SENDING_WORD else "Post", fontWeight = FontWeight.SemiBold, color = if (canPost) p.primary else p.secondary) }
         }
     }
 }
@@ -436,6 +449,24 @@ private fun RoomRow(p: AgentsPalette, row: Rooms.Row, first: Boolean, last: Bool
 }
 
 /**
+ * A post on its way or one that did not go (the iPhone's pendingView): the person's own bubble, faded, with "Sending…"
+ * or what it came to under it, and Delete once it has a line.
+ */
+@Composable
+private fun PendingBubble(p: AgentsPalette, item: Rooms.Pending, onDiscard: () -> Unit) {
+    Column(horizontalAlignment = Alignment.End, modifier = Modifier.fillMaxWidth().padding(top = 10.dp)) {
+        Box(Modifier.fillMaxWidth(BUBBLE_SHARE), contentAlignment = Alignment.CenterEnd) {
+            Text(item.words, color = p.card, fontSize = 15.sp,
+                modifier = Modifier.alpha(0.55f).background(p.primary, RoundedCornerShape(16.dp)).padding(horizontal = 12.dp, vertical = 8.dp))
+        }
+        Text(item.line ?: SENDING_WORD, color = p.secondary, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
+        if (item.line != null) TextButton(onClick = onDiscard, modifier = Modifier.heightIn(min = 48.dp)) {
+            Text(DELETE_WORD, color = p.primary, fontSize = 13.sp, modifier = Modifier.semantics { contentDescription = "Delete this post that was not posted" })
+        }
+    }
+}
+
+/**
  * The start of the live part with messages archived (the iPhone's archiveBoundary). The archive view is the board
  * page's, not built here, so its button opens this room there.
  */
@@ -449,6 +480,9 @@ private fun ArchivedBoundary(p: AgentsPalette, onOpenBoard: () -> Unit) {
 
 /** The button for the board's own page, on the list and in a room. */
 private const val BOARD_WORD = "Board"
+/** Under a post on its way (the iPhone's pendingView), and the button on one that did not go. */
+private const val SENDING_WORD = "Sending…"
+private const val DELETE_WORD = "Delete"
 
 /** The board's unread bubble (.pj-unread), and its grey for a quiet project (iOS systemGray, as the iPhone's). */
 private val UNREAD_RED = Color(0xFFD93A2F)
