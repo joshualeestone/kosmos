@@ -680,10 +680,13 @@ function pinnedRepo() {
   const offMain = commitOn(pin, { 'engine/a.js': 'not reviewed\n' });
   const onOffMain = commitOn(offMain, { 'package.json': pkg(VERSION) });
   const merge = commitOn(pin, { 'package.json': pkg(VERSION) }, before);
+  const spaceFile = commitOn(pin, { 'package.json': pkg(VERSION), ' ': 'a file whose name is one space\n' });
+  gitIn(clone, 'checkout', '-q', '--detach', pin); put(clone, { 'package.json': pkg(VERSION) }); fs.chmodSync(path.join(clone, 'package.json'), 0o755); gitIn(clone, 'add', '-A'); gitIn(clone, 'commit', '-q', '-m', 'c');
+  const modeChange = gitIn(clone, 'rev-parse', 'HEAD');
   const notPackage = commitOn(pin, { 'engine/a.js': 'a\n// "version": "' + VERSION + '",\n' });
   gitIn(clone, 'checkout', '-q', 'main');
   const asShipped = (s) => { s.zip['app/package.json'] = pkg(VERSION); s.zip['app/engine/a.js'] = 'a\n// the pin\n'; };   // the package the shipped commit's build makes
-  return { clone, origin, pin, shipped, asShipped, plusFile, plusLine, plusLater, otherVersion, onOffMain, merge, notPackage };
+  return { clone, origin, pin, shipped, asShipped, plusFile, plusLine, plusLater, otherVersion, onOffMain, merge, notPackage, spaceFile, modeChange };
 }
 test('a pinned release: the version commit of a main commit is accepted though it is not on main, and the arm is named (#10233)', () => {
   const r = pinnedRepo(), how = {};
@@ -701,6 +704,8 @@ const PINNED_REFUSALS = [
   ['a version commit whose parent is not on main', 'onOffMain', /neither is its parent/],
   ['a merge commit', 'merge', /it has 2 parents/],
   ['one changed file that is not package.json, though its line reads like the version', 'notPackage', /changes more than package\.json/],
+  ['the version line plus a file whose name is one space (a trimmed name list would not show it)', 'spaceFile', /changes more than package\.json/],
+  ['the version line plus package.json made executable', 'modeChange', /changes more than package\.json/],
 ];
 for (const [name, key, want] of PINNED_REFUSALS) {
   test('a pinned release, refused: ' + name, () => {
@@ -710,7 +715,42 @@ for (const [name, key, want] of PINNED_REFUSALS) {
     assert.deepEqual(how, {}, 'a refused commit names no arm');
   });
 }
-test('the pinned-release table has its 7 rows', () => { assert.equal(PINNED_REFUSALS.length, 7); });
+test('the pinned-release table has its 9 rows', () => { assert.equal(PINNED_REFUSALS.length, 9); });
+test('a pinned release: a nested "version" line changed alone is not THE version key, even when main already reads the version', () => {
+  const dir = fs.mkdtempSync(path.join(SCRATCH, 'n-'));
+  const origin = path.join(dir, 'origin.git'), clone = path.join(dir, 'clone');
+  const pkg = (inner) => JSON.stringify({ name: 'kosmos', version: VERSION, tool: { name: 'x',
+    version: inner } }, null, 2) + '\n';
+  fs.mkdirSync(origin); gitIn(origin, 'init', '-q', '--bare', '-b', 'main');
+  fs.mkdirSync(clone); gitIn(clone, 'init', '-q', '-b', 'main'); gitIn(clone, 'remote', 'add', 'origin', origin);
+  put(clone, { ...TREE(), 'package.json': pkg('1') }); gitIn(clone, 'add', '-A'); gitIn(clone, 'commit', '-q', '-m', 'main, already at the version');
+  gitIn(clone, 'push', '-q', 'origin', 'main');
+  gitIn(clone, 'checkout', '-q', '--detach'); put(clone, { 'package.json': pkg(VERSION) }); gitIn(clone, 'add', '-A'); gitIn(clone, 'commit', '-q', '-m', 'c');
+  const nested = gitIn(clone, 'rev-parse', 'HEAD');
+  assert.match(commitRefusal(nested, VERSION, { root: clone }), /not the one line that sets the version to 9\.9\.9/);
+  // the same nested change on a main commit one version back: refused by this rule, in its own words
+  const older = (inner) => pkg(inner).replace('"version": "' + VERSION + '",', '"version": "9.9.8",');
+  gitIn(clone, 'checkout', '-q', '--detach', 'main'); put(clone, { 'package.json': older('1') }); gitIn(clone, 'add', '-A'); gitIn(clone, 'commit', '-q', '-m', 'main, one back');
+  gitIn(clone, 'push', '-q', 'origin', 'HEAD:main');
+  put(clone, { 'package.json': older(VERSION) }); gitIn(clone, 'add', '-A'); gitIn(clone, 'commit', '-q', '-m', 'c');
+  assert.match(commitRefusal(gitIn(clone, 'rev-parse', 'HEAD'), VERSION, { root: clone }), /not the one line that sets the version to 9\.9\.9/);
+  // a package.json on ONE line: its only line holds every key, so the version cannot be shown to be all that changed
+  gitIn(clone, 'checkout', '-q', '--detach', 'origin/main'); put(clone, { 'package.json': '{"name":"kosmos","version":"9.9.8"}\n' }); gitIn(clone, 'add', '-A'); gitIn(clone, 'commit', '-q', '-m', 'main, on one line');
+  gitIn(clone, 'push', '-q', 'origin', 'HEAD:main');
+  put(clone, { 'package.json': '{"name":"other","version":"' + VERSION + '"}\n' }); gitIn(clone, 'add', '-A'); gitIn(clone, 'commit', '-q', '-m', 'c');
+  assert.match(commitRefusal(gitIn(clone, 'rev-parse', 'HEAD'), VERSION, { root: clone }), /not the one line that sets the version to 9\.9\.9/);
+  gitIn(clone, 'checkout', '-q', '--detach', 'origin/main~2'); gitIn(clone, 'push', '-q', '-f', 'origin', 'HEAD:main');
+  // and a commit that only respaces the version line of a main commit already at the version sets nothing
+  gitIn(clone, 'checkout', '-q', '--detach', 'main'); put(clone, { 'package.json': pkg('1').replace('"version": "' + VERSION + '"', '"version":  "' + VERSION + '"') }); gitIn(clone, 'add', '-A'); gitIn(clone, 'commit', '-q', '-m', 'c');
+  assert.match(commitRefusal(gitIn(clone, 'rev-parse', 'HEAD'), VERSION, { root: clone }), /not the one line that sets the version to 9\.9\.9/);
+});
+test('a pinned release: the signer\'s own git settings (colour, an external diff) neither refuse the real commit nor let another through', () => {
+  const r = pinnedRepo();
+  gitIn(r.clone, 'config', 'color.ui', 'always'); gitIn(r.clone, 'config', 'diff.external', '/usr/bin/true');
+  assert.equal(commitRefusal(r.shipped, VERSION, { root: r.clone }), null);
+  assert.match(commitRefusal(r.plusFile, VERSION, { root: r.clone }), /changes more than package\.json/);
+  assert.match(commitRefusal(r.plusLater, VERSION, { root: r.clone }), /not the one line/);
+});
 test('a pinned release: the shipped commit asked as another version is refused', () => {
   const r = pinnedRepo();
   assert.match(commitRefusal(r.shipped, '9.9.8', { root: r.clone }), /not the one line that sets the version to 9\.9\.8/);
