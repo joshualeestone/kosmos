@@ -510,14 +510,21 @@ test('#988 CONTROL: an accepted announce is silent', async () => {
 /* The clears now carry an owner-identity guard, so an arm must drive a child that
    is STILL the current attempt. The module-level CHILD was captured at load and a
    later beginInstall supersedes it, which is exactly what the guard suppresses. */
+/* kosmos#10142: an earlier fake install in this file leaves logs/install.started behind (a fake child never runs the
+   shell that removes it). On Linux a fresh marker this process does not hold reads as another installer under way, and
+   beginInstall throws before any child is wired; the catch below then hid it. A real run's shell removes the marker. */
+function clearInstallMarker() { const f = update.installStartedFile(); if (f) fs.rmSync(f, { force: true }); }   // null with no installed root set
 function freshChild() {
   update.resetCache();
   const handlers = {};
   update.setInstalledRoot(() => SANDBOX);
+  clearInstallMarker();
   update.setInstallRunner(() => ({ on(ev, fn) { handlers[ev] = fn; return this; } }));
   try { update.beginInstall({}); } catch { /* fake child shape is not under test */ }
   update.setInstallRunner(null);
   update.setInstalledRoot(null);
+  // After the two resets, so a failure here leaves no fake runner or sandbox root for the tests that follow.
+  assert.equal(typeof handlers.exit, 'function', 'the fixture wired no child: beginInstall refused or threw before the runner');
   return handlers;
 }
 
@@ -680,6 +687,7 @@ test('#988: the first-tick clear does NOT cancel a RUNNING install', async () =>
   update.resetCache();
   const calls = capture();
   update.setInstalledRoot(() => SANDBOX);
+  clearInstallMarker();
   const ticks = countTicks();
   const t = update.startPolling(20);
   update.setInstallRunner(() => ({ on() { return this; } }));

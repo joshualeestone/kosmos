@@ -1587,8 +1587,11 @@ test('#5683 slice 3 review 30: a check-only file idle past the window keeps no o
 test('#5683 slice 3 review 31: a big old file written again starts at its first line that counts, not at byte 0', { skip: SKIP_TICK_OFF }, async (t) => {
   const { root, tdir, c, flagged } = await enrolled(t, 'resume');
   const big = path.join(tdir, 'resume.jsonl');
-  const sources = { everyAgent: () => [], transcriptDirsOf: (d) => [d], guarded: () => true, agents: () => [], allAgents: () => ['Rex'], dirOf: () => '/w/rex', transcripts: async () => [big] };
-  await ae.tick({ root, remote: c, sources, now: Date.now(), manipulationCheck: true });   // the check turns on; no file yet
+  // kosmos#10142: Linux keeps a file's real birth time (utimes cannot move it back, as it does on a Mac), and the
+  // birth time is what the code reads. So the file is made BEFORE the check turns on and only listed after it: born
+  // before what counts on every platform.
+  let listed = false;
+  const sources = { everyAgent: () => [], transcriptDirsOf: (d) => [d], guarded: () => true, agents: () => [], allAgents: () => ['Rex'], dirOf: () => '/w/rex', transcripts: async () => (listed ? [big] : []) };
   // About 5 MB of a session from 9 days ago (more than one tick reads), idle since.
   const old = Date.now() - 9 * 86400 * 1000;
   const pad = 'x'.repeat(1000);
@@ -1605,6 +1608,12 @@ test('#5683 slice 3 review 31: a big old file written again starts at its first 
   fs.writeFileSync(big, lines.join('\n') + '\n');
   const then = new Date(old + 5000);
   fs.utimesSync(big, then, then);
+  // The turn-on is after the file's birth (a gap wider than a coarse disk's birth-time step would be safer; ubuntu's
+  // and a Mac's disks keep it far finer than this). On a Mac the birth time moved back with utimes, so there the file
+  // is old for that reason; on Linux it is old only because it was made first. Both reach the same branch.
+  await new Promise((r) => setTimeout(r, 50));
+  await ae.tick({ root, remote: c, sources, now: Date.now(), manipulationCheck: true });   // the check turns on; the file is not listed yet
+  listed = true;
   await new Promise((r) => setTimeout(r, 1100));
   // The session is resumed: Claude Code appends to the same file.
   fs.appendFileSync(big, injectLines('r1'));

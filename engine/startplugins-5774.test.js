@@ -18,7 +18,7 @@ process.env.AGENT_WORKFORCE_DATA = path.join(SANDBOX, 'support');
 process.env.AGENT_WORKFORCE_HOME = path.join(SANDBOX, 'home');
 process.env.AGENT_WORKFORCE_LAUNCH = path.join(SANDBOX, 'launch');   // job files go here, never the real LaunchAgents
 fs.mkdirSync(process.env.AGENT_WORKFORCE_LAUNCH, { recursive: true });
-process.env.AGENT_WORKFORCE_SYSTEMD_DIR = path.join(SANDBOX, 'systemd');   // review 1: a Linux job is a systemd unit (jobfixture)
+process.env.AGENT_WORKFORCE_SYSTEMD_DIR = path.join(SANDBOX, 'systemd');   // review 1: a Linux job is a systemd unit (the tests that run the Linux arm write one)
 fs.mkdirSync(process.env.AGENT_WORKFORCE_DATA, { recursive: true });
 fs.mkdirSync(process.env.AGENT_WORKFORCE_HOME, { recursive: true });
 
@@ -81,7 +81,10 @@ DEPS.tmpDir = path.join(SANDBOX, 'tmp-fixed');
 DEPS.tempRoots = [];
 fs.mkdirSync(DEPS.tmpDir, { recursive: true });
 const create = require('./create');
-const jobfix = require('../test-support/jobfixture');   // review 1: the platform's own job file (a plist on macOS, a unit on Linux)
+/* kosmos#10142: these tests run the guard's macOS arm (DEPS.platform), and that arm reads the plist. The shared fixture
+   writes the HOST's job (a systemd unit on Linux), which that arm never reads, so on Linux no job home was found and
+   four tests failed. The job is written the way the arm under test reads it, on every host. */
+const guardJob = { jobPath: (name) => create.plistPath(name), jobFor: (...a) => create.plistFor(...a) };
 
 test('#5774 route 5: the plugin folders the three variables name are denied whole, parsed as Claude Code does, from the environment', { skip: POSIX_GUARD }, () => {
   const abs = path.join(SANDBOX, 'pd-abs');
@@ -123,8 +126,8 @@ test('#5774 route 5: another agent\'s config home outside ~/.claude*, read from 
   fs.mkdirSync(other, { recursive: true });
   const sib = 'sib-r5';
   fs.mkdirSync(path.join(SANDBOX, 'workers', sib), { recursive: true });
-  fs.writeFileSync(jobfix.jobPath(sib), jobfix.jobFor(sib, '/usr/bin/true', '/usr/bin/true', null, other, 'claude'));
-  assert.equal((create.readJob(sib) || {}).configDir, other, 'the job file round-trips its config home');
+  fs.writeFileSync(guardJob.jobPath(sib), guardJob.jobFor(sib, '/usr/bin/true', '/usr/bin/true', null, other, 'claude'));
+  assert.equal(((create.readJobVerdict(sib, undefined, DEPS.platform) || {}).job || {}).configDir, other, 'the job file round-trips its config home');
   const d = agentDir('pilot-jobhome');
   const g = setup.guardTokenOnlyFolder(d, 'pilot-jobhome', { ...DEPS, env: ENV0 });
   assert.equal(g.ok, true, JSON.stringify(g));
@@ -133,7 +136,7 @@ test('#5774 route 5: another agent\'s config home outside ~/.claude*, read from 
     assert.ok(editDeniedBy(s.permissions.deny, t).length > 0, `${t}: file tools`);
   }
   assert.ok(sandboxDenies(s.sandbox.filesystem.denyWrite, path.join(other, 'settings.json')), 'settings.json: sandbox');
-  fs.rmSync(jobfix.jobPath(sib), { force: true });   // review 3: later tests do not inherit this home
+  fs.rmSync(guardJob.jobPath(sib), { force: true });   // review 3: later tests do not inherit this home
 });
 
 test('#5774 route 5 review 1: the startup files, other accounts\' homes, the runner filter, links and too-wide folders', { skip: POSIX_GUARD }, () => {
@@ -166,16 +169,16 @@ test('#5774 route 5 review 1: the startup files, other accounts\' homes, the run
   // A codex agent's job carries CODEX_HOME, not a Claude config home; a job home the rules cannot carry is named.
   const codexHome = path.join(SANDBOX, 'codex-home');
   fs.mkdirSync(path.join(SANDBOX, 'workers', 'sib-codex'), { recursive: true });
-  fs.writeFileSync(jobfix.jobPath('sib-codex'), jobfix.jobFor('sib-codex', '/usr/bin/true', '/usr/bin/true', null, codexHome, 'codex'));
+  fs.writeFileSync(guardJob.jobPath('sib-codex'), guardJob.jobFor('sib-codex', '/usr/bin/true', '/usr/bin/true', null, codexHome, 'codex'));
   const oddHome = path.join(SANDBOX, 'odd (home)');
   fs.mkdirSync(path.join(SANDBOX, 'workers', 'sib-odd'), { recursive: true });
-  fs.writeFileSync(jobfix.jobPath('sib-odd'), jobfix.jobFor('sib-odd', '/usr/bin/true', '/usr/bin/true', null, oddHome, 'claude'));
+  fs.writeFileSync(guardJob.jobPath('sib-odd'), guardJob.jobFor('sib-odd', '/usr/bin/true', '/usr/bin/true', null, oddHome, 'claude'));
   try {
     const d = agentDir('pilot-jobfilter');
     const g = setup.guardTokenOnlyFolder(d, 'pilot-jobfilter', { ...DEPS, env: ENV0 });
     assert.ok(JSON.stringify(g).includes('odd (home) (a config home an agent\'s job names'), JSON.stringify(g));
     assert.ok(!editDeniedBy(readSettings(d).permissions.deny, path.join(codexHome, 'settings.json')).length, 'a codex home taken as a Claude config home');
-  } finally { fs.rmSync(jobfix.jobPath('sib-odd'), { force: true }); fs.rmSync(jobfix.jobPath('sib-codex'), { force: true }); }
+  } finally { fs.rmSync(guardJob.jobPath('sib-odd'), { force: true }); fs.rmSync(guardJob.jobPath('sib-codex'), { force: true }); }
   // A linked plugin folder: its target is denied in both layers.
   const realPlug = path.join(SANDBOX, 'real-plug');
   fs.mkdirSync(realPlug, { recursive: true });
@@ -322,15 +325,15 @@ test('#5774 route 5 review 4: a quoted ~ is read; the startup files are read onc
   const linked = path.join(SANDBOX, 'workers', 'linked-r4');
   fs.rmSync(linked, { force: true }); fs.symlinkSync(realAgent, linked);
   const linkedHome = path.join(SANDBOX, 'linked-home-r4');
-  fs.writeFileSync(jobfix.jobPath('linked-r4'), jobfix.jobFor('linked-r4', '/usr/bin/true', '/usr/bin/true', null, linkedHome, 'claude'));
+  fs.writeFileSync(guardJob.jobPath('linked-r4'), guardJob.jobFor('linked-r4', '/usr/bin/true', '/usr/bin/true', null, linkedHome, 'claude'));
   fs.mkdirSync(path.join(SANDBOX, 'workers', 'homejob-r4'), { recursive: true });
-  fs.writeFileSync(jobfix.jobPath('homejob-r4'), jobfix.jobFor('homejob-r4', '/usr/bin/true', '/usr/bin/true', null, HOME, 'claude'));
+  fs.writeFileSync(guardJob.jobPath('homejob-r4'), guardJob.jobFor('homejob-r4', '/usr/bin/true', '/usr/bin/true', null, HOME, 'claude'));
   try {
     const d = agentDir('pilot-linkedagent');
     const g = setup.guardTokenOnlyFolder(d, 'pilot-linkedagent', { ...DEPS, env: ENV0 });
     assert.ok(editDeniedBy(readSettings(d).permissions.deny, path.join(linkedHome, 'settings.json')).length > 0, 'a linked agent folder\'s job home');
     assert.ok(JSON.stringify(g).includes('which is the root or the home folder itself'), JSON.stringify(g));
-  } finally { for (const n of ['linked-r4', 'homejob-r4']) fs.rmSync(jobfix.jobPath(n), { force: true }); fs.rmSync(linked, { force: true }); }
+  } finally { for (const n of ['linked-r4', 'homejob-r4']) fs.rmSync(guardJob.jobPath(n), { force: true }); fs.rmSync(linked, { force: true }); }
 });
 
 test('#5774 route 5 review 5: Kosmos\'s data is too wide as production runs (no deps.dataRoot); the prepend idiom; covered folders spend no budget; a job home holding the agent', { skip: POSIX_GUARD }, () => {
@@ -436,10 +439,9 @@ test('#5774 route 5 review 9: a plugin installed inside a cache folder is covere
 test('#5774 route 5 review 10: a job file that exists but cannot be read is named; a relative config home in a job is named', () => {
   const sib = 'sib-badjob';
   fs.mkdirSync(path.join(SANDBOX, 'workers', sib), { recursive: true });
-  /* kosmos#8378: the guard here reads the macOS arm (DEPS.platform), whose job is the plist. On a Windows host the
-     fixture's job is a Scheduled Task (test-support/jobfixture.js), which that arm never reads, so the folder goes where
-     the plist would be; on macOS and Linux this is the fixture's path, as before. */
-  const jp = process.platform === 'win32' ? create.plistPath(sib) : jobfix.jobPath(sib);
+  /* kosmos#8378, kosmos#10142: the guard here reads the macOS arm (DEPS.platform), whose job is the plist, so the
+     folder goes where the plist would be on every host. */
+  const jp = guardJob.jobPath(sib);
   fs.rmSync(jp, { recursive: true, force: true });
   fs.mkdirSync(jp, { recursive: true });   // a folder where the job file should be: it cannot be read as a job
   try {
