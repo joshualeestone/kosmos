@@ -214,6 +214,8 @@ function missedPushOwed(projectList, now = Date.now(), downs = []) {
         if (held) ack.push({ projectId: p.id, n: t.number, id: held, sent: t.missedPushSent === true, tries: Number(t.missedPushAckTries) || 0 });
         continue;
       }
+      // An ack still being retried for an earlier stall is finished first; the new stall is sent once it is.
+      if (held && Number(t.missedPushAckTries) > 0) { ack.push({ projectId: p.id, n: t.number, id: held, sent: t.missedPushSent === true, tries: Number(t.missedPushAckTries) || 0 }); continue; }
       if (held) continue;
       // A task that runs late now and then starts a new stall each time: one push an hour at most, as owed() (#6893).
       // A stall inside the hour is recorded unsent (quiet), as one the cooldown drops, so it is never sent late.

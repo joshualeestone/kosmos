@@ -241,3 +241,40 @@ test('#10152: the minute step skips on an unreadable down-time record, seeds onc
   assert.equal(mt.missedPushTick({ projects: st3.list, now: NOW, readDowns: () => ({ downs: [] }), seedMark, mutate: st3.mutate,
     happened: () => true, acked: () => true, nameOf: (x) => x }).sent, 0, 'control: a record with no down times does not');
 });
+
+test('#10152: every other way a task stops waiting acks the push: hold, close, archive, no holder, no person review', () => {
+  const ways = {
+    hold: (t) => ({ ...t, onHold: true }),
+    close: (t) => ({ ...t, isClosed: true, closedAt: iso(NOW) }),
+    'no holder': (t) => ({ ...t, parts: [] }),
+  };
+  for (const [name, change] of Object.entries(ways)) {
+    const st = store([daily()]);
+    const first = run(st);
+    st.list[0].tasks[0] = change(st.list[0].tasks[0]);
+    assert.deepEqual(run(st, NOW + 60 * 1000).acks, [first.sent[0].id], name);
+  }
+  const st = store([daily()]);
+  const first = run(st);
+  st.list[0] = { ...st.list[0], archived: true };
+  assert.deepEqual(run(st, NOW + 60 * 1000).acks, [first.sent[0].id], 'archive');
+  const rv = store([daily({ repeatReviewerPerson: true, repeatReviewerSetAt: iso(NOW - 30 * D) })]);
+  const rfirst = run(rv, NOW, []);
+  rv.list[0].tasks[0] = { ...rv.list[0].tasks[0], repeatReviewerPerson: false };
+  assert.deepEqual(run(rv, NOW + 60 * 1000, []).acks, [rfirst.sent[0].id], 'person review turned off');
+});
+
+test('#10152: an ack still being retried when the task waits again is finished first, then the new stall is sent', () => {
+  const st = store([daily()]);
+  const first = run(st);
+  st.list[0].tasks[0] = { ...st.list[0].tasks[0], lastRunAt: iso(NOW + 5 * 60 * 1000) };
+  run(st, NOW + 10 * 60 * 1000, ASLEEP, { ackOk: false });   // ran; the ack fails and is kept
+  const LATER = NOW + 3 * D;
+  const downs = [{ from: NOW + 0.5 * D, to: LATER - H }];
+  const retry = run(st, LATER, downs);   // waiting again: the earlier ack goes first
+  assert.deepEqual(retry.acks, [first.sent[0].id]);
+  assert.deepEqual(retry.sent, []);
+  const next = run(st, LATER + 60 * 1000, downs);
+  assert.equal(next.sent.length, 1, 'then the new stall');
+  assert.notEqual(next.sent[0].id, first.sent[0].id);
+});

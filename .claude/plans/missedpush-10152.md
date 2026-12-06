@@ -43,6 +43,10 @@ timer runs it.
   every stall unsent.
 - **The cooldown drops more than a missing phone:** two tasks with the same holder that start waiting in the same
   5 minutes buzz once; the second is recorded and not sent.
+- **Cost accepted, the cooldown and the email:** after a night asleep every daily task of one holder starts waiting in
+  the same minute; one buzzes, naming its project, and the rest are recorded unsent. When that one task runs, its ack
+  calls off the coordinator's email although the others still wait. They still show in Needs Your Decision and on the
+  app icon; the push is a pointer to that list, not a count of it.
 - **A holder already asking the person is not skipped** (missedForPersonCount skips it for the count): the question is
   about other work, and the push keeps its own cooldown.
 - **Cost accepted:** the coordinator emails at most one needs_you per agent a day, so a missed-run email uses that
