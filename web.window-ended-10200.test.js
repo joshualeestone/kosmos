@@ -23,6 +23,7 @@ function load() {
     + page.liftConst(SCRIPT, 'ORG_SIGNED_OUT_SENTENCE') + '\n'
     + page.liftConst(SCRIPT, 'SIGNED_OUT_SENTENCE') + '\n'
     + page.liftConst(SCRIPT, 'WINDOW_ENDED_SENTENCE') + '\n'
+    + page.liftConst(SCRIPT, 'WINDOW_ENDED_LONG') + '\n'
     + page.lift(SCRIPT, 'relaySignedOut') + '\n'
     + page.lift(SCRIPT, 'signedOutLead') + '\n'
     + page.lift(SCRIPT, 'signedOutLong') + '\n'
@@ -41,13 +42,15 @@ test('a plain signed-out answer keeps the signed-out sentences (#718 state 3 unc
 
 test('an ended window never says signed out, and says nobody signed the person out (#10200)', () => {
   const p = load();
-  assert.equal(p.relaySignedOut(401, { signed_out: true, window_ended: true, error: 'x' }), true);
+  // The relay's own body, verbatim (kosmos-relay words.rs WINDOW_ENDED_JSON on peerrenew-10200, "this Mac" filled in).
+  const RELAY_BODY = '{"signed_out":true,"window_ended":true,"error":"this window was opened from your other computer and this Mac has closed it; nobody signed you out"}';
+  assert.equal(p.relaySignedOut(401, JSON.parse(RELAY_BODY)), true);
   for (const s of [p.signedOutLead(), p.signedOutLong()]) {
     assert.doesNotMatch(s, /signed out of your Kosmos/, s);
     assert.match(s, /Nobody signed you out\./, s);
-    assert.match(s, /your other computer/, s);
+    assert.match(s, /another of your computers/, s);
     assert.match(s, /and your agents are fine\./, s);
-    assert.match(s, /Open it again from your other computer/, s);
+    assert.match(s, /Switch to it again from that computer/, s);
   }
   // Where there is no Sign in button (the long form), it says where the button is.
   assert.match(p.signedOutLong(), /sign in again from the Agents or Projects page\.$/);
@@ -120,11 +123,15 @@ test('a recovered projects page retires the ended-window note too (#10200 review
     + page.liftConst(SCRIPT, 'SIGNED_OUT_SENTENCE') + '\n'
     + page.liftConst(SCRIPT, 'OFFLINE_SENTENCE') + '\n'
     + page.liftConst(SCRIPT, 'WINDOW_ENDED_SENTENCE') + '\n'
+    + page.liftConst(SCRIPT, 'WINDOW_ENDED_LONG') + '\n'
     + page.lift(SCRIPT, 'signedOutLong') + '\n'
     + src + '\n'
-    + 'return { staleReadMsg, signedOutLong, end: () => { WINDOW_ENDED = true; } };')();
+    + 'return { staleReadMsg, signedOutLong, end: () => { WINDOW_ENDED = true; }, clear: () => { WINDOW_ENDED = false; } };')();
   p.end();
-  assert.equal(p.staleReadMsg(p.signedOutLong()), true, 'the ended-window note would stay after a recovery');
+  const shown = p.signedOutLong();
+  assert.equal(p.staleReadMsg(shown), true, 'the ended-window note would stay after a recovery');
+  p.clear();
+  assert.equal(p.staleReadMsg(shown), true, 'after a plain sign-out cleared the flag, the old note would stay (review 4)');
   assert.equal(p.staleReadMsg('Something else entirely'), false, 'CONTROL');
 });
 
@@ -139,4 +146,8 @@ test('every banner that wrote the signed-out sentence now asks signedOutLead or 
     && !/signedOut(Lead|Long)/.test(l)
     && !/t === SIGNED_OUT_SENTENCE/.test(l));
   assert.deepEqual(direct, [], 'a signed-out sentence painted without the #10200 check');
+  // And the sentence's own words typed in anywhere but its definition (review 4: a hard-coded copy in a painter).
+  const typed = SCRIPT.split('\n').filter((l) => /signed out of your Kosmos/.test(l)
+    && !/^const (ORG_)?SIGNED_OUT_SENTENCE =/.test(l.trim()) && !/^\s*(\/\/|\/?\*)/.test(l));
+  assert.deepEqual(typed, [], 'the signed-out sentence typed into a painter');
 });

@@ -45344,7 +45344,9 @@ function paintDetailSignedOut() {
       note.hidden = false;
       note.textContent = '';
       note.dataset.kind = kind;
-      const said = 'shows what it last read, and nothing on it can be saved until you sign in again; its model controls are paused.';
+      const said = kind === 'relay-ended' // kosmos#10200: no "sign in again" right after "Nobody signed you out"
+        ? 'shows what it last read, and nothing on it can be saved until the window is open again; its model controls are paused.'
+        : 'shows what it last read, and nothing on it can be saved until you sign in again; its model controls are paused.';
       const html = relay
         ? esc(typeof signedOutLead === 'function' ? signedOutLead() : ORG_SIGNED_OUT_SENTENCE) + ' This page ' + said + ' ' + DEVICE_SIGNIN_BUTTON
         : 'This page is signed out, so it ' + said + ' <a href="/">See how to sign in</a> on the board.';
@@ -45371,9 +45373,10 @@ function paintDetailSignedOut() {
 }
 function relaySignedOut(status, body) {
   const out = status === 401 && !!body && body.signed_out === true;
+  // The field name is the relay's: kosmos-relay crates/tunnel/src/words.rs WINDOW_ENDED_JSON (branch peerrenew-10200).
   // kosmos#10200: the tunnel says when this was a window opened from another computer that went a day unused. The
   // latest answer wins (review 2): after a real sign-out the tunnel stops saying it, and so must the page.
-  if (out) WINDOW_ENDED = body.window_ended === true;
+  if (out && typeof WINDOW_ENDED !== 'undefined') WINDOW_ENDED = body.window_ended === true; // a lift may lack the flag
   return out;
 }
 /* kosmos#10200 (Josh 12-06 01:08): a window opened from his own other computer ended, and the banner said "This phone or
@@ -45382,14 +45385,14 @@ function relaySignedOut(status, body) {
    signed-out sentence says what is true instead. Each signed-out answer sets it afresh, so a later real sign-out is
    never called "nobody signed you out". */
 let WINDOW_ENDED = false;
-const WINDOW_ENDED_SENTENCE = 'This window was opened from your other computer and has closed. Nobody signed you out. ' + hostMachineCap() + ' and your agents are fine. Open it again from your other computer, or sign in.';
+const WINDOW_ENDED_SENTENCE = 'This window was opened from Kosmos on another of your computers, and it has closed. Nobody signed you out. ' + hostMachineCap() + ' and your agents are fine. Switch to it again from that computer, or sign in.';
 function signedOutLead() {
   return WINDOW_ENDED ? WINDOW_ENDED_SENTENCE : ORG_SIGNED_OUT_SENTENCE;
 }
+// Built once (review 4), so staleReadMsg can recognise it after the flag has changed.
+const WINDOW_ENDED_LONG = WINDOW_ENDED_SENTENCE.replace(/, or sign in\.$/, ', or sign in again from the Agents or Projects page.');
 function signedOutLong() {
-  return WINDOW_ENDED
-    ? WINDOW_ENDED_SENTENCE.replace(/, or sign in\.$/, ', or sign in again from the Agents or Projects page.')
-    : SIGNED_OUT_SENTENCE;
+  return WINDOW_ENDED ? WINDOW_ENDED_LONG : SIGNED_OUT_SENTENCE;
 }
 const ORG_SIGNED_OUT_SENTENCE = 'This phone or computer was signed out of your Kosmos. ' + hostMachineCap() + ' and your agents are fine.';
 const DEVICE_SIGNIN_BUTTON = '<button class="btn" type="button" data-device-signin>Sign in</button>';
@@ -76202,7 +76205,8 @@ async function loadProjects() {
   const staleReadMsg = (t) => t.startsWith('We cannot read your projects right now')
     || t.startsWith('This board is not signed in')
     || t === SIGNED_OUT_SENTENCE || t === OFFLINE_SENTENCE // #718 states 3 and 1
-    || (typeof signedOutLong === 'function' && t === signedOutLong()); // kosmos#10200
+    || (typeof signedOutLong === 'function' && t === signedOutLong()) // kosmos#10200
+    || (typeof WINDOW_ENDED_LONG === 'string' && t === WINDOW_ENDED_LONG); // after the flag changed (review 4)
   const oneMsg = document.getElementById('pj-one-msg');
   if (oneMsg && staleReadMsg(oneMsg.textContent)) {
     oneMsg.textContent = '';
