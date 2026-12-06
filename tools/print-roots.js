@@ -26,7 +26,7 @@
  * and ~/.ssh (read through the passwd entry) are found from the uid, not the environment. Its other rows are what to
  * fix. What it does NOT cover: a sign-in kept in a variable or
  * file a tool reads by a name not listed below, and a copied or hard-linked sign-in file. It judges every name it knows (the engine's folder
- * settings, the common sign-in files, and any variable named like a token, key, secret, PAT or password), and links
+ * settings, the sign-in places in SIGNIN_PLACES (common ones, not every tool's), and any variable named like a token, key, secret, PAT or password), and links
  * inside the sandbox's sign-in places.
  *
  * Read-only: it loads the engine's modules (create.js among them, which start nothing), calls the engine's own
@@ -81,6 +81,8 @@ const SETTING_FOLDERS = [
   [['GIT_CONFIG_GLOBAL', 'GIT_CONFIG_SYSTEM'], 'the git settings and credential helper an agent\'s git uses', 'the programs the board starts'],
   [['AWS_SHARED_CREDENTIALS_FILE', 'AWS_CONFIG_FILE'], 'the AWS sign-in files (Claude Code on Bedrock reads them)', 'the programs the board starts'],
   [['KUBECONFIG', 'DOCKER_CONFIG', 'NETRC', 'NPM_CONFIG_USERCONFIG', 'GNUPGHOME', 'CLOUDSDK_CONFIG'], 'a sign-in file or folder a tool an agent runs reads', 'the programs the board starts'],
+  // kosmos#10018 review 2: the variables that move the sign-in places this file walks (SIGNIN_PLACES) somewhere else
+  [['HF_HOME', 'HF_TOKEN_PATH', 'CARGO_HOME', 'GEM_HOME', 'AZURE_CONFIG_DIR', 'PASSWORD_STORE_DIR', 'PGPASSFILE'], 'a folder or file that moves a sign-in place', 'the programs the board starts'],
   [['XDG_CACHE_HOME', 'XDG_STATE_HOME', 'XDG_RUNTIME_DIR'], 'a per-user folder the programs it starts write to', 'engine/childenv.js passes it on'],
   [['AGENT_WORKFORCE_VERCEL_CONFIG_DIR'], 'the Vercel sign-in folder', 'engine/signedin.js, engine/vercel.js'],
   [['AGENT_WORKFORCE_TRASH'], 'where the board moves deleted agent folders', 'engine/delete-leftover.js'],
@@ -107,7 +109,15 @@ const SIGNIN_SHAPE = /(^|_)(TOKEN|AUTHTOKEN|KEY|APIKEY|KEY_ID|SECRET|PAT|PASSWOR
 // Where the programs the board starts keep sign-ins and settings under a home, by default.
 const SIGNIN_PLACES = ['.claude', '.claude.json', '.codex', '.gemini', '.grok', '.config', '.config/gh', '.local', '.local/share',
   '.ssh', '.gitconfig', '.git-credentials', '.netrc', '.aws', '.docker', '.kube', '.npmrc',
-  '.gnupg', '.password-store', '.pgpass', '.pypirc', '.cargo', '.azure'];   // kosmos#10018: more sign-in places walked for links
+  '.gnupg', '.password-store', '.pgpass', '.pypirc', '.cargo', '.azure',   // kosmos#10018: more sign-in places walked for links
+  /* kosmos#10018 item 4: the rest of the review's list. Not the whole of ~/.cache: a used sandbox's cache (browsers,
+     pip, models) runs past LINK_WALK_MAX_FOLDERS and would read "cannot tell" for ever (item 1's failure again), so only
+     the one place in it that keeps a sign-in (the Hugging Face token). ~/.local/state is reached through ~/.local.
+     Two side effects, both on the safe side (review 1): .gem and .terraform.d hold installed gems and plugins, so a
+     sandbox that installed some can still read "cannot tell" there, as .cargo already can (and so can a CARGO_HOME or
+     GEM_HOME set inside the sandbox, review 3). Only ~/.cache/huggingface is an account tree, not the rest of ~/.cache
+     (realAnchors takes each place itself, review 4), and a ~/.cache linked whole is judged above the walk. */
+  '.gem', '.cloudflared', '.wrangler', '.vercel', '.terraform.d', '.cache/huggingface'];
 const LINK_WALK_DEPTH = 8, LINK_WALK_MAX_FOLDERS = 20000;
 /* kosmos#10018 items 1 and 2: a runner install under a walked folder setting (RUNNERS_DIR and the like) put node_modules
    past the depth limit and over the folder budget, so every used sandbox read cannot tell. A package folder is read at
@@ -340,7 +350,10 @@ function realAnchors(env, platform) {
      agent program's dot folder). A sandbox folder at, around or inside one would make a real default look own. */
   const j = platform === 'win32' ? path.win32 : path.posix;
   const profile = accountProfile();
-  const tops = [...new Set(['Library', 'AppData', ...SIGNIN_PLACES.map((r) => r.split('/')[0])])];   // every sign-in place's top folder
+  /* every sign-in place itself (review 4 of kosmos#10018: not its top folder, which made the whole of ~/.cache an account
+     tree for .cache/huggingface, so a correct sandbox kept under ~/.cache read NOT A SANDBOX; .config/gh and
+     .local/share sit inside .config and .local, which are places themselves, so they change nothing) */
+  const tops = [...new Set(['Library', 'AppData', ...SIGNIN_PLACES])];
   const trees = tops.map((t) => j.join(profile, t));
   /* kosmos#10018: Windows keeps the account's temp folder inside AppData (AppData\Local\Temp), where os.tmpdir() and
      every throwaway folder land, the CI runner's included. A folder INSIDE it is the sandbox's own; the temp folder
@@ -887,6 +900,25 @@ function report(env = process.env, platform = process.platform, opts = {}) {
       let names = []; try { names = fs.readdirSync(at); } catch { return; }
       for (const n of names) walk(path.join(at, n), depth - 1);
     };
+    /* kosmos#10018 review 2 (measured): a nested place (.cache/huggingface) is walked from inside its parent, and lstat
+       follows a link in a parent without a word, so a sandbox whose whole ~/.cache links to the real one passed. Each
+       folder above a nested place that is not itself a walked place is judged as a link the way the walk judges one.
+       (.config and .local are walked places, so their links are already seen.) */
+    for (const h of homes) {
+      for (const rel of SIGNIN_PLACES.filter((r) => r.includes('/'))) {
+        const parts = rel.split('/');
+        for (let i = 1; i < parts.length; i++) {
+          const up = parts.slice(0, i).join('/');
+          if (SIGNIN_PLACES.includes(up)) continue;
+          const at = path.join(h, up);
+          let st; try { st = fs.lstatSync(at); } catch { continue; }
+          if (!st.isSymbolicLink() || flagged.concat(unknown).some((x) => x.key === 'link:' + at)) continue;
+          let lands = null; try { lands = fs.realpathSync.native(at); } catch { /* a link to nothing */ }
+          if (!lands) unknown.push({ key: 'link:' + at, label: 'a link in a sign-in place that leads nowhere yet', value: at, source: 'the first sign-in writes through it, to wherever it points' });
+          else if (!stays(lands)) flagged.push({ key: 'link:' + at, label: 'a link in a sign-in place that leads out of the sandbox', value: at + ' -> ' + lands, source: 'a link out of the sandbox' });
+        }
+      }
+    }
     for (const at of starts) walk(at, LINK_WALK_DEPTH, true);
     if (cut) unknown.push({ key: 'link-walk', label: 'links in the sandbox\'s sign-in places', value: 'not all read', source: 'more than ' + LINK_WALK_MAX_FOLDERS + ' folders; the rest were not walked' });
     if (deep) unknown.push({ key: 'link-depth', label: 'links in the sandbox\'s sign-in places', value: 'not all read', source: 'folders deeper than ' + LINK_WALK_DEPTH + ' levels (first: ' + deep + ') were not walked' });

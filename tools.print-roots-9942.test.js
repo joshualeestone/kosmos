@@ -161,7 +161,9 @@ test('kosmos#9942: the command exits 1 when it finds something shared and 2 when
     // A stub with no socket folder of its own: reading the file cannot say whether it runs the real tmux.
     const noSock = { ...sandboxEnv(dir) }; delete noSock.TMUX_TMPDIR;
     const unsure = run(noSock);
-    assert.equal(unsure.status, MAC ? 1 : 2, unsure.stdout + unsure.stderr);   // a Mac also flags the shared sign-in
+    // kosmos#10018 item 6: the same exit as the run above, whose rows it keeps. It was 2 off a Mac, which only a bare Linux
+    // account gives: on a Linux machine with ~/.ssh or a Claude folder both runs exit 1.
+    assert.equal(unsure.status, ok.status, unsure.stdout + unsure.stderr);
     assert.match(unsure.stdout, /CANNOT TELL/);
     assert.doesNotMatch(unsure.stdout, /Isolated/i);
   }
@@ -1167,6 +1169,60 @@ test('kosmos#10018 review 10: the session bus, and the sign-in places a clean ac
   fs.symlinkSync(realGpg, path.join(sb.HOME, '.gnupg'));
   const host = roots.report(sb, process.platform, { uid: 1000, accountHasInstall: false }).flagged.map((x) => x.key);   // links are read on the host only
   assert.ok(host.includes('link:' + path.join(sb.HOME, '.gnupg')), 'a link from the sandbox home to the real .gnupg passed: ' + JSON.stringify(host));
+});
+
+test('kosmos#10018 item 4: a link from each added sign-in place, and from ~/.local/state, to a real folder is flagged', { skip: WIN }, () => {
+  const added = ['.gem', '.cloudflared', '.wrangler', '.vercel', '.terraform.d', '.cache/huggingface', '.local/state'];
+  for (const rel of [...added, '.not-a-sign-in-place']) {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'roots-9942-'));
+    const sb = sandboxEnv(dir);
+    const real = fs.mkdtempSync(path.join(os.tmpdir(), 'roots-9942-real-'));
+    const at = path.join(sb.HOME, rel);
+    fs.mkdirSync(path.dirname(at), { recursive: true });
+    fs.symlinkSync(real, at);
+    const host = roots.report(sb, process.platform, { uid: 1000, accountHasInstall: false }).flagged.map((x) => x.key);
+    if (rel === '.not-a-sign-in-place') assert.ok(!host.includes('link:' + at), 'CONTROL: a folder outside the list was walked, so the list decides nothing: ' + JSON.stringify(host));
+    else assert.ok(host.includes('link:' + at), `a link from the sandbox's ${rel} to a real folder passed: ` + JSON.stringify(host));
+  }
+  // Review 2 (measured): the whole ~/.cache linked to the real one, the common way the Hugging Face token is shared.
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'roots-9942-'));
+  const sb = sandboxEnv(dir);
+  const realCache = fs.mkdtempSync(path.join(os.tmpdir(), 'roots-9942-realcache-'));
+  fs.mkdirSync(path.join(realCache, 'huggingface'));
+  fs.writeFileSync(path.join(realCache, 'huggingface', 'token'), 'x');
+  fs.mkdirSync(sb.HOME, { recursive: true });
+  fs.symlinkSync(realCache, path.join(sb.HOME, '.cache'));
+  const host = roots.report(sb, process.platform, { uid: 1000, accountHasInstall: false }).flagged.map((x) => x.key);
+  assert.ok(host.includes('link:' + path.join(sb.HOME, '.cache')), 'a sandbox whose ~/.cache links to the real one passed: ' + JSON.stringify(host));
+  // Review 2: a variable that moves a sign-in place, pointed at the real one, is judged as a setting.
+  for (const name of ['HF_HOME', 'HF_TOKEN_PATH', 'CARGO_HOME', 'GEM_HOME', 'AZURE_CONFIG_DIR', 'PASSWORD_STORE_DIR', 'PGPASSFILE']) {
+    const out = roots.report({ ...sb, [name]: realCache }, 'linux', { uid: 1000, accountHasInstall: false }).flagged.map((x) => x.key);
+    assert.ok(out.includes('set:' + name), `${name} at a real folder passed: ` + JSON.stringify(out));
+    const inside = roots.report({ ...sb, [name]: path.join(sb.HOME, 'own') }, 'linux', { uid: 1000, accountHasInstall: false }).flagged.map((x) => x.key);
+    assert.ok(!inside.includes('set:' + name), `CONTROL: ${name} inside the sandbox was flagged`);
+  }
+  // Review 3: a ~/.cache link that leads nowhere yet is "cannot tell", never passed.
+  const dir3 = fs.mkdtempSync(path.join(os.tmpdir(), 'roots-9942-'));
+  const sb3 = sandboxEnv(dir3);
+  fs.mkdirSync(sb3.HOME, { recursive: true });
+  fs.symlinkSync(path.join(dir3, 'not-made-yet'), path.join(sb3.HOME, '.cache'));
+  const un = roots.report(sb3, process.platform, { uid: 1000, accountHasInstall: false }).unknown.map((x) => x.key);
+  assert.ok(un.includes('link:' + path.join(sb3.HOME, '.cache')), 'a ~/.cache link to nothing was not cannot tell: ' + JSON.stringify(un));
+  // CONTROL: a ~/.cache link that stays inside the sandbox is not flagged.
+  const dir2 = fs.mkdtempSync(path.join(os.tmpdir(), 'roots-9942-'));
+  const sb2 = sandboxEnv(dir2);
+  fs.mkdirSync(path.join(sb2.HOME, 'mycache', 'huggingface'), { recursive: true });
+  fs.symlinkSync(path.join(sb2.HOME, 'mycache'), path.join(sb2.HOME, '.cache'));
+  const host2 = roots.report(sb2, process.platform, { uid: 1000, accountHasInstall: false }).flagged.map((x) => x.key);
+  assert.ok(!host2.some((k) => k.startsWith('link:')), 'CONTROL: a ~/.cache link inside the sandbox was flagged: ' + JSON.stringify(host2));
+});
+
+test('kosmos#10018 review 4: a sandbox under the real ~/.cache is the sandbox\'s own; ~/.cache/huggingface is not', { skip: WIN }, () => {
+  const prof = roots.accountProfile();
+  const a = roots.realAnchors({ PATH: process.env.PATH }, process.platform);   // nothing is made under the real home
+  assert.equal(roots.trustedOwn(path.join(prof, '.cache', 'kosmos-sb'), a, process.platform), true, 'a sandbox under ~/.cache read as an account tree');
+  assert.equal(roots.trustedOwn(path.join(prof, '.cache', 'huggingface', 'x'), a, process.platform), false, 'a folder in the real Hugging Face place was trusted');
+  assert.equal(roots.trustedOwn(path.join(prof, '.config', 'x'), a, process.platform), false, 'CONTROL: a folder in ~/.config was trusted');
 });
 
 test('kosmos#10018 short loop: --json carries the outcome and the not-proof sentence; NOT A SANDBOX says stop', () => {
