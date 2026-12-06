@@ -83,7 +83,10 @@ function startClause(picksUp) {
 function sentence(name, wrote, back, RESTARTED, handoff = null, settled = null) {
   const ok = !!back && back.outcome === RESTARTED;
   const picksUp = ok && !!handoff && handoff.saved === true && handoff.pickup !== false;   // kosmos#9010 (review 3: not after a failed pickup)
-  const stopped = ok && !!settled && (settled.at === 'dialog' || settled.at === 'unsure') && !(handoff && handoff.pickup === true);
+  /* Review 8: a landed pickup overrides only a watch that RAN. When nobody could watch (settled.unwatched), the
+     delivery's own screen read may have failed too, so the stop is kept. */
+  const stopped = ok && !!settled && (settled.at === 'dialog' || settled.at === 'unsure')
+    && !(handoff && handoff.pickup === true && settled.unwatched !== true);
   /* Review 5: a watch that could not run at all (settled.unwatched) watched for no seconds, so it does not borrow the
      switch's "within N seconds": it says Kosmos could not watch. */
   const starting = !stopped ? startClause(picksUp)
@@ -259,7 +262,10 @@ async function settleAfter(deps, watch, back) {
     const got = await Promise.race([Promise.resolve(deps.settle.after(watch, back)), late]);
     if (got === null || got === undefined) return null;
     if (got === LATE) return { at: 'unsure', seconds: Math.round(capMs / 1000) };
-    return typeof got === 'object' && (got.at === 'prompt' || got.at === 'dialog' || got.at === 'unsure') ? got : { at: 'unsure', unwatched: true };
+    if (!(typeof got === 'object' && (got.at === 'prompt' || got.at === 'dialog' || got.at === 'unsure'))) return { at: 'unsure', unwatched: true };
+    /* Review 8: an 'unsure' that names no seconds is the watch's own fault path (switchsettle's catch), not a wait
+       that ran its budget, so it is worded as not watched and never names a wait that did not happen. */
+    return got.at === 'unsure' && !Number.isFinite(got.seconds) ? { ...got, unwatched: true } : got;
   } catch { return { at: 'unsure', unwatched: true }; }
   finally { clearTimeout(timer); }
 }
@@ -458,7 +464,7 @@ function startSteps(body, deps, step) {
                  claudeMenuRefusal, for a just-started idle card and a busy or asking one), which answers ok: false
                  here, and the stop is then kept. KNOWN: that gate types when its own screen read fails, so a pickup
                  can still land on a question it could not see; the same exposure every typed message has. */
-              if (ok && rec.reached) { rec.reached = 'prompt'; rec.settled = null; }
+              if (ok && rec.reached && !(rec.settled && rec.settled.unwatched === true)) { rec.reached = 'prompt'; rec.settled = null; }
             });
           } else if (a.handoff && a.handoff.asked && !(back && back.outcome === deps.RESTARTED)) {
             /* Review 2: not RESTARTED is not proof the restart did not happen (a late answer, a partial one), so the line

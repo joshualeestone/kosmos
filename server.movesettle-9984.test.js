@@ -242,3 +242,30 @@ test('review 7: a pane whose pid cannot be read before the restart is never watc
   assert.match(r.body.because, /Kosmos could not watch it reach its prompt/);
   assert.doesNotMatch(r.body.because, /look idle/);
 });
+
+test('review 8: the one-agent route keeps the same three answers: nothing to watch on Windows, a failed read is never "ready"', async (t) => {
+  world(t, { screen: NOTICE });
+  // Windows: no pane to read, so nothing to watch: the old words, as the several-agents move says there.
+  const realPlatform = Object.getOwnPropertyDescriptor(process, 'platform');
+  Object.defineProperty(process, 'platform', { ...realPlatform, value: 'win32' });
+  let r;
+  try { r = await moveOne({ watch: true }); } finally { Object.defineProperty(process, 'platform', realPlatform); }
+  assert.equal(r.body.reached, undefined, JSON.stringify(r.body));
+  assert.equal(r.body.because, 'mara runs on Spare now. ' + IDLE + ' Everything it has done comes with it.');
+  // CONTROL: the same move here, platform put back, is watched and says where it stopped.
+  r = await moveOne({ watch: true });
+  assert.equal(r.body.reached, 'dialog', JSON.stringify(r.body));
+  // A job that cannot be read when the pane is looked up: a failed read, said as not watched, never as ready.
+  create.readJob = () => { throw new Error('its launch job could not be read'); };
+  r = await moveOne({ watch: true });
+  assert.equal(r.body.outcome, 'changed', JSON.stringify(r.body));
+  assert.equal(r.body.reached, 'unsure', JSON.stringify(r.body));
+  assert.match(r.body.because, /Kosmos could not watch it reach its prompt/);
+  assert.doesNotMatch(r.body.because, /look idle/);
+  // And the source: the one-agent read tells a roster that could not be built from a card that is not there.
+  const src = fs.readFileSync(path.join(__dirname, 'server.js'), 'utf8');
+  const at = src.indexOf('function moveOneWatchBefore(name)');
+  assert.ok(at > 0, 'CONTROL: the one-agent read was not found');
+  assert.match(src.slice(at, at + 900), /if \(!Array\.isArray\(roster\)\) return \{ failed: true \};/);
+  assert.match(src.slice(at, at + 900), /if \(process\.platform === 'win32'\) return null;/);
+});

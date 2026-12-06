@@ -310,3 +310,35 @@ test('review 6: a dry-run restart is never worded from a failed watch (nothing r
   assert.ok(agents[0].because.includes(IDLE), agents[0].because);
   assert.equal('reached' in agents[0], false);
 });
+
+test('review 8: a pickup that landed does not override a watch nobody could run: the stop is kept', async () => {
+  const UNWATCHED = { at: 'unsure', unwatched: true };
+  const landed = say(UNWATCHED, { asked: true, saved: true, pickup: true });
+  assert.match(landed, /Kosmos could not watch it reach its prompt, so look at it before you send it anything\./);
+  assert.doesNotMatch(landed, /picks up from its handoff once its new session is up/);
+  // CONTROL: a watch that RAN and ran out of time is overridden by a landed pickup, as before.
+  assert.doesNotMatch(say(UNSURE, { asked: true, saved: true, pickup: true }), /did not see it reach|could not watch/);
+  // Through the move: the pane could not be read before the restart, and the pickup then reports it landed.
+  const d = deps({
+    handoff: () => ({ ask: async (n) => ({ asked: true, path: '/h/' + n + '.md', before: {} }), isFresh: () => true,
+      pickup: async () => ({ ok: true }), waitMs: 2000, pollMs: 5 }),
+    settle: () => ({ before: async () => { throw new Error('its pane could not be read'); }, after: async () => ({ at: 'prompt' }) }),
+  });
+  const { out } = await moved(d);
+  await until(() => /is pointed at it\.$/.test(accountmove.read(out.body.id).agents[0].because));
+  const a = accountmove.read(out.body.id).agents[0];
+  assert.equal(a.reached, 'unsure', 'a landed pickup called an unwatched session seen at its prompt');
+  assert.match(a.because, /Kosmos could not watch it reach its prompt/);
+});
+
+test('review 8: an unsure that names no seconds (the watch\'s own fault path) never names a wait', async () => {
+  const d = deps({ settle: () => ({ before: () => ({ target: 't' }), after: async () => ({ at: 'unsure' }) }) });
+  const { agents } = await moved(d);
+  assert.equal(agents[0].reached, 'unsure');
+  assert.match(agents[0].because, /Kosmos could not watch it reach its prompt/);
+  assert.doesNotMatch(agents[0].because, /seconds/);
+  // CONTROL: one that ran its budget names it.
+  accountmove.resetForTests();
+  const d2 = deps({ settle: () => ({ before: () => ({ target: 't' }), after: async () => UNSURE }) });
+  assert.match((await moved(d2)).agents[0].because, /within 25 seconds/);
+});
