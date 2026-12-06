@@ -747,8 +747,21 @@ if git -C "$REPO" rev-parse --verify --quiet origin/main >/dev/null 2>&1; then
     echo
     echo "Reconcile first, then cut. If the local commits are a stranded version bump:"
     echo "   git -C $REPO reset --hard origin/main && git -C $REPO cherry-pick <bump> && git -C $REPO push origin main"
-    echo "If that bump was cut from a commit behind main and is kept on the remote as the tag"
-    echo "archive/<its version>-app-commit (kosmos#10232), it does not belong on main: do the reset and stop there."
+    # kosmos#10232: a bump that a cut from a commit behind main kept under an archive tag does not belong on
+    # main, and the reset alone is right for it. Whether it IS kept is read from the remote here, by commit
+    # id, and only when exactly one commit is stranded: the reset drops everything listed under "only here".
+    _STRANDED="$(git -C "$REPO" rev-list origin/main..HEAD 2>/dev/null || true)"
+    _STRANDED_AS=""
+    case "$_STRANDED" in ''|*[!0-9a-f]*) ;; *)
+      _STRANDED_AS="$(git -C "$REPO" ls-remote origin 'refs/tags/archive/*' 2>/dev/null | awk -v s="$_STRANDED" '$1 == s { sub(/\^\{\}$/, "", $2); print $2 }' | tail -n 1 || true)" ;;
+    esac
+    if [ -n "$_STRANDED_AS" ]; then
+      echo "The one commit only here is ALSO on the remote, as the tag ${_STRANDED_AS#refs/tags/} (read just now)."
+      echo "If it is a bump from a cut made behind main (kosmos#10232) it does not belong on main: do the reset and stop there."
+    else
+      echo "No archive tag on the remote names what is only here (or there is more than one commit, or the remote"
+      echo "could not be read): after a reset it would be on no branch, here or anywhere."
+    fi
     exit 1
   fi
 fi
@@ -1145,23 +1158,29 @@ if ! git -C "$REPO" diff --quiet -- package.json; then
     # that cut the warning below was certain and the stamp stayed on one disk until somebody pushed a tag by
     # hand (0.7.20, 0.8.50). The bump is offered to the remote under the name those hand pushes already used,
     # refs/tags/archive/<version>-app-commit. Never forced: a tag of that name on another commit is somebody's
-    # record of an earlier cut of this version, and it is said, not replaced. Read back from the remote, so
-    # "kept" is what the remote answers and not what the push printed. Main is left alone either way.
+    # record of an earlier cut of this version, and it is said, not replaced; this cut's commit then goes under
+    # a second name that ends in its own first twelve characters, so a second cut of one version is kept too.
+    # Each name is read back from the remote, so "kept" is what the remote answers and not what the push
+    # printed. Main is left alone either way.
     # With no commit id nothing is pushed at all: an empty source in a refspec DELETES the name on the remote.
     # The read asks for the tag and for what it points at (the ^{} line, which sorts last and is there only for
     # an annotated tag), so an annotated tag is compared by its commit.
-    # The tag is somewhere the commit can be fetched from. It is NOT a statement of what shipped: a cut that
-    # stopped after this step leaves the same tag, and only the release's signed manifest names the commit.
+    # A tag is somewhere the commit can be fetched from. It is NOT a statement of what shipped: a cut that
+    # stopped after this step leaves one too, and only the release's signed manifest names the commit.
     _BUMP_SHA="$(git -C "$REPO" rev-parse HEAD 2>/dev/null || true)"
-    _BUMP_TAG="refs/tags/archive/$V-app-commit"
-    _BUMP_THERE=""
+    _BUMP_KEPT=""; _BUMP_OTHER=""
     if [ -n "$_BUMP_SHA" ]; then
-      git -C "$REPO" push -q origin "$_BUMP_SHA:$_BUMP_TAG" 2>/dev/null || true
-      _BUMP_THERE="$(git -C "$REPO" ls-remote origin "$_BUMP_TAG" "$_BUMP_TAG^{}" 2>/dev/null | tail -n 1 | cut -f1 || true)"   # a failed read is an empty answer (pipefail), which is the old warning
+      for _BUMP_TAG in "refs/tags/archive/$V-app-commit" "refs/tags/archive/$V-app-commit-${_BUMP_SHA:0:12}"; do
+        git -C "$REPO" push -q origin "$_BUMP_SHA:$_BUMP_TAG" 2>/dev/null || true
+        _BUMP_THERE="$(git -C "$REPO" ls-remote origin "$_BUMP_TAG" "$_BUMP_TAG^{}" 2>/dev/null | tail -n 1 | cut -f1 || true)"   # a failed read is an empty answer (pipefail), which is the old warning
+        if [ "$_BUMP_THERE" = "$_BUMP_SHA" ]; then _BUMP_KEPT="${_BUMP_TAG#refs/tags/}"; break; fi
+        [ -n "$_BUMP_OTHER" ] || _BUMP_OTHER="$_BUMP_THERE"
+      done
     fi
-    if [ -n "$_BUMP_SHA" ] && [ "$_BUMP_THERE" = "$_BUMP_SHA" ]; then
+    if [ -n "$_BUMP_KEPT" ]; then
       echo "   ⚠️  COULD NOT PUSH THE BUMP TO MAIN. It is kept on the remote as the tag"
-      echo "      archive/$V-app-commit ($_BUMP_SHA), so the stamp resolves there."
+      echo "      $_BUMP_KEPT ($_BUMP_SHA), so the stamp resolves there."
+      [ -z "$_BUMP_OTHER" ] || echo "      The tag archive/$V-app-commit names an earlier commit of this version ($_BUMP_OTHER) and was left as it is: THIS cut's commit is the one under the longer name."
       echo "      Main does NOT hold this release's commit. A cut from a commit behind main"
       echo "      never can put it there; any other cut should still get it onto main."
       echo "      This machine's main still holds the commit, so the next cut here refuses"
@@ -1169,7 +1188,7 @@ if ! git -C "$REPO" diff --quiet -- package.json; then
     else
       echo "   ⚠️  COULD NOT PUSH THE BUMP. The release continues, and the version"
       echo "      stamp resolves to a commit only this machine has until you do."
-      [ -z "$_BUMP_THERE" ] || echo "      The remote's tag archive/$V-app-commit names another commit ($_BUMP_THERE); it was left as it is."
+      [ -z "$_BUMP_OTHER" ] || echo "      The remote's tag archive/$V-app-commit names another commit ($_BUMP_OTHER); it was left as it is."
     fi
   fi
 fi

@@ -11,11 +11,15 @@
 ## In this branch
 - `tools/release.sh`, step 2, the arm where the push to main failed: the version commit is offered to the remote as
   `refs/tags/archive/<version>-app-commit` (no force), the tag is read back from the remote, and the line printed says
-  which happened: kept under the tag (and that main does NOT hold the release's commit), or the old warning, plus the
-  commit a tag of that name already holds when it is another one.
+  which happened: kept under the tag (and that main does NOT hold the release's commit), or the old warning. When a
+  tag of that name already holds another commit (a second cut of one version), it is left alone and this cut's commit
+  goes under `archive/<version>-app-commit-<its first twelve characters>`.
+- Step 1's refusal on a diverged main reads the remote: when the one stranded commit is under an archive tag it says
+  so and that the reset is enough; otherwise it says a reset would leave the commit on no branch.
 - `tools/test-release-bump-archive-10232.sh` extracts that block from release.sh and runs it against real local
   repositories: pinned, ordinary (control: no tag), tag taken by another commit, run twice, remote unreachable,
-  HEAD unreadable (nothing pushed, so nothing deleted), an annotated tag on the same commit. 33 checks; registered in
+  HEAD unreadable (nothing pushed, so nothing deleted), an annotated tag on the same commit, both names taken, and
+  the next cut's refusal (kept, kept nowhere, two stranded commits, a level main). 54 checks; registered in
   `test:shell`.
 
 ## Not in this branch (later slices of #10232)
@@ -29,8 +33,8 @@
 
 ## Weakest premise
 The tag says where a commit can be fetched, not what shipped. A cut that stops after step 2, or an ordinary cut whose
-push to main failed for a passing reason, leaves the same tag; a later cut of that version then finds the name taken
-and says so. Anything that reads the tag as "the release" would be wrong; the signed manifest is what names it.
+push to main failed for a passing reason, leaves the same tag; a later cut of that version then finds the name taken,
+says so, and uses the longer name. Anything that reads the tag as "the release" would be wrong; the signed manifest is what names it.
 
 That one ls-remote right after the push is a fair reading of the remote. A tag deleted or moved a second later is not
 seen; nothing here watches it afterwards.
