@@ -1372,6 +1372,32 @@ if [ -z "$adopt" ]; then
     PANE_ENV+=(-e "PATH=${_srv_path}:$(dirname "$NODE_BIN")")
     unset _srv_path
   fi
+  # kosmos#10228: the keychain wall, for an agent the person listed in agent-keychain-wall.json
+  # (engine/keychainwall.js says what it is, what it costs and what it does not stop). Off for
+  # everyone else: _KC_WALL stays empty and the launch lines below are exactly what they were.
+  # The engine answers one launch word per line (W) and its reason (Y); no node, no engine or any
+  # failure leaves the wall off and never fails the launch.
+  _KC_WALL=()
+  case "$RUNNER" in codex|grok)
+    if [ -n "${_eng:-}" ] && [ -n "${NODE_BIN:-}" ] && [ -f "$_eng/keychainwall.js" ]; then
+      _kc_why=""
+      while IFS= read -r _kc_line; do
+        case "$_kc_line" in
+          "W "?*) _KC_WALL+=("${_kc_line#W }") ;;
+          "Y "?*) _kc_why="${_kc_line#Y }" ;;
+        esac
+      done < <("$NODE_BIN" -e '
+          try {
+            const r = require(process.argv[1]).launchPrefix(process.argv[2], process.argv[3]);
+            const out = r.words.map((w) => "W " + w);
+            if (r.why) out.push("Y " + r.why);
+            if (out.length) process.stdout.write(out.join("\n") + "\n");
+          } catch (e) { /* off */ }
+        ' "$_eng/keychainwall.js" "$(token_roster_name)" "$RUNNER" 2>/dev/null || true)
+      [ -n "$_kc_why" ] && say "$_kc_why"
+      unset _kc_why _kc_line
+    fi ;;
+  esac
   if [ "$RUNNER" = codex ]; then
     # Self-reporting (#245 on #526): codex's notify hook runs the bridge
     # with one JSON argument per event, from INSIDE the agent's pane, so
@@ -1487,11 +1513,11 @@ if [ -z "$adopt" ]; then
       unset _mig_model _mig_next _mig_shared _a
     if [ "${#ENDPOINT_ARGS[@]}" -gt 0 ]; then
       # #5977: the endpoint's arguments carry their own -m (the account's model), so the agent's $MODEL is not used.
-      launch_pane "$CLAUDE" --dangerously-bypass-approvals-and-sandbox ${_codex_launch[@]+"${_codex_launch[@]}"} -c "$NOTIFY_CFG" -c "$DOCBYTES_CFG" "${ENDPOINT_ARGS[@]}" || exit 1
+      launch_pane ${_KC_WALL[@]+"${_KC_WALL[@]}"} "$CLAUDE" --dangerously-bypass-approvals-and-sandbox ${_codex_launch[@]+"${_codex_launch[@]}"} -c "$NOTIFY_CFG" -c "$DOCBYTES_CFG" "${ENDPOINT_ARGS[@]}" || exit 1
     elif [ -n "$MODEL" ]; then
-      launch_pane "$CLAUDE" --dangerously-bypass-approvals-and-sandbox ${_codex_launch[@]+"${_codex_launch[@]}"} -c "$NOTIFY_CFG" -c "$DOCBYTES_CFG" -m "$MODEL" || exit 1
+      launch_pane ${_KC_WALL[@]+"${_KC_WALL[@]}"} "$CLAUDE" --dangerously-bypass-approvals-and-sandbox ${_codex_launch[@]+"${_codex_launch[@]}"} -c "$NOTIFY_CFG" -c "$DOCBYTES_CFG" -m "$MODEL" || exit 1
     else
-      launch_pane "$CLAUDE" --dangerously-bypass-approvals-and-sandbox ${_codex_launch[@]+"${_codex_launch[@]}"} -c "$NOTIFY_CFG" -c "$DOCBYTES_CFG" || exit 1
+      launch_pane ${_KC_WALL[@]+"${_KC_WALL[@]}"} "$CLAUDE" --dangerously-bypass-approvals-and-sandbox ${_codex_launch[@]+"${_codex_launch[@]}"} -c "$NOTIFY_CFG" -c "$DOCBYTES_CFG" || exit 1
     fi
     unset _codex_launch
   elif [ "$RUNNER" = gemini ]; then
@@ -1699,7 +1725,7 @@ if [ -z "$adopt" ]; then
       -e "GROK_CODEX_MCPS_ENABLED=false" -e "GROK_CODEX_SESSIONS_ENABLED=false" \
       -e "GROK_SUBAGENTS=0"
     )
-    launch_pane ${_GROK_PREFIX[@]+"${_GROK_PREFIX[@]}"} "$CLAUDE" --permission-mode bypassPermissions --always-approve --trust -m "$GROK_MODEL" || exit 1
+    launch_pane ${_KC_WALL[@]+"${_KC_WALL[@]}"} ${_GROK_PREFIX[@]+"${_GROK_PREFIX[@]}"} "$CLAUDE" --permission-mode bypassPermissions --always-approve --trust -m "$GROK_MODEL" || exit 1
   elif [ "$RUNNER" = antigravity ]; then
     # #3568: the Antigravity runner (Google's agy). The board sets one up unless AGENT_WORKFORCE_ANTIGRAVITY=0, and a job set up while it was on keeps
     # launching here after it is turned off, including the trust write below. Launched with its documented flags only (agy 1.2.10 --help):
