@@ -28,11 +28,11 @@ function store(tasks, extra = {}) {
   const list = [{ id: 'garden', name: 'Garden', tasks, ...extra }];
   return { list, mutate: (id, fn) => { const i = list.findIndex((p) => p.id === id); list[i] = fn(list[i]); } };
 }
-function run(st, now = NOW, downs = ASLEEP, { reached = true } = {}) {
+function run(st, now = NOW, downs = ASLEEP, { reached = true, ackOk = true, seed = false } = {}) {
   const sent = [];
   const acks = [];
-  const out = mt.missedPushSweep({ projects: st.list, now, downs, mutate: st.mutate,
-    happened: (ev) => { sent.push(ev); return reached; }, acked: (id) => { acks.push(id); return true; },
+  const out = mt.missedPushSweep({ projects: st.list, now, downs, mutate: st.mutate, seed,
+    happened: (ev) => { sent.push(ev); return reached; }, acked: (id) => { acks.push(id); return ackOk; },
     nameOf: (sn) => (sn === 'ada-1' ? 'Ada' : sn) });
   return { sent, acks, out, task: st.list[0].tasks[0] };
 }
@@ -47,9 +47,10 @@ test('#10152: a task put on the person by a missed run sends one needs_you, name
   assert.equal(ev.session, 'ada-1');
   assert.equal(ev.project, 'Garden');
   assert.equal(ev.levelProjectId, 'garden');
+  assert.equal(ev.missed, true, 'its own cooldown class (board-side flag)');
   assert.match(ev.id, /^missedrun:\d{4}-\d\d-\d\dT[\d:.]+Z:garden#4$/);
   assert.equal(r.task.missedPushId, ev.id);
-  assert.ok(Date.parse(r.task.missedPushAt) < NOW);
+  assert.equal(r.task.missedPushSent, true);
   assert.deepEqual(r.acks, []);
 });
 
@@ -74,13 +75,14 @@ test('#10152: once the task runs, the push is acked and forgotten', () => {
   assert.deepEqual(after.sent, []);
   assert.deepEqual(after.acks, [first.sent[0].id]);
   assert.equal(after.task.missedPushId, undefined);
+  assert.equal(after.task.missedPushSent, undefined);
   assert.deepEqual(run(st, NOW + 11 * 60 * 1000).acks, [], 'acked once, not every minute');
 });
 
 test('#10152: Leave it (repeatMissedLeftAt) acks the push', () => {
   const st = store([daily()]);
   const first = run(st);
-  st.list[0].tasks[0] = { ...st.list[0].tasks[0], repeatMissedLeftAt: first.task.missedPushAt };
+  st.list[0].tasks[0] = { ...st.list[0].tasks[0], repeatMissedLeftAt: iso(require('./taskrepeat').missedRuns(st.list[0].tasks[0], NOW).lastAt) };
   const after = run(st, NOW + 60 * 1000);
   assert.deepEqual(after.sent, []);
   assert.deepEqual(after.acks, [first.sent[0].id]);
@@ -94,21 +96,77 @@ test('#10152: a paused project sends nothing, and a push already sent is acked',
   assert.deepEqual(run(st, NOW + 60 * 1000).acks, [first.sent[0].id]);
 });
 
-test('#10152: a later missed run sends again and acks the earlier push', () => {
+test('#10152: once per stall: a later missed run in the same stall sends nothing more', () => {
+  const st = store([daily()]);
+  run(st);
+  const LATER = NOW + 2 * D;   // two more 9am slots missed, still no run
+  const later = run(st, LATER, [{ from: NOW - 2.5 * D, to: LATER - H }]);
+  assert.deepEqual(later.sent, []);
+  assert.deepEqual(later.acks, []);
+});
+
+test('#10152: a new stall after a run sends again', () => {
   const st = store([daily()]);
   const first = run(st);
-  const LATER = NOW + 2 * D;   // two more 9am slots, missed in a second long sleep
-  const later = run(st, LATER, [...ASLEEP, { from: NOW + 0.5 * D, to: LATER - H }]);
-  assert.equal(later.sent.length, 1);
-  assert.notEqual(later.sent[0].id, first.sent[0].id);
-  assert.deepEqual(later.acks, [first.sent[0].id]);
+  st.list[0].tasks[0] = { ...st.list[0].tasks[0], lastRunAt: iso(NOW + 5 * 60 * 1000) };
+  run(st, NOW + 10 * 60 * 1000);   // ran: acked and cleared
+  const LATER = NOW + 3 * D;
+  const again = run(st, LATER, [{ from: NOW + 0.5 * D, to: LATER - H }]);
+  assert.equal(again.sent.length, 1);
+  assert.notEqual(again.sent[0].id, first.sent[0].id);
+});
+
+test('#10152: a person-reviewed task that repeats every 15 minutes, stalled all night, buzzes once', () => {
+  const every15 = daily({ repeat: { every: 'minutes', n: 15 }, repeatReviewerPerson: true, repeatReviewerSetAt: iso(NOW - 30 * D),
+    lastRunAt: iso(NOW - 10 * H) });
+  const st = store([every15]);
+  let n = 0;
+  for (let m = 0; m < 12 * 4; m += 1) n += run(st, NOW + m * 15 * 60 * 1000, []).sent.length;
+  assert.equal(n, 1);
+});
+
+test('#10152: the first sweep after an update records what already waits and sends nothing; a later stall sends', () => {
+  const st = store([daily()]);
+  const seeded = run(st, NOW, ASLEEP, { seed: true });
+  assert.deepEqual(seeded.sent, []);
+  assert.ok(seeded.task.missedPushId, 'recorded');
+  assert.deepEqual(run(st, NOW + 60 * 1000).sent, [], 'not sent on the next sweep either');
+  st.list[0].tasks[0] = { ...st.list[0].tasks[0], lastRunAt: iso(NOW + 5 * 60 * 1000) };
+  assert.deepEqual(run(st, NOW + 10 * 60 * 1000).acks, [], 'nothing went out, so nothing is acked');
+});
+
+test('#10152: an ack the board could not hand over is tried again, then let go', () => {
+  const st = store([daily()]);
+  const first = run(st);
+  st.list[0].tasks[0] = { ...st.list[0].tasks[0], lastRunAt: iso(NOW + 5 * 60 * 1000) };
+  for (let i = 1; i < mt.MAX_ACK_TRIES; i += 1) {
+    const r = run(st, NOW + (10 + i) * 60 * 1000, ASLEEP, { ackOk: false });
+    assert.deepEqual(r.acks, [first.sent[0].id]);
+    assert.equal(r.task.missedPushId, first.sent[0].id, 'kept for the next try');
+  }
+  const last = run(st, NOW + 30 * 60 * 1000, ASLEEP, { ackOk: false });
+  assert.equal(last.task.missedPushId, undefined, 'let go after MAX_ACK_TRIES');
+});
+
+test('#10152: the pushes a removed project still owes are found for its removal to ack', () => {
+  const st = store([daily(), daily({ number: 5, parts: [] })]);
+  const first = run(st);
+  assert.deepEqual(mt.sentPushIds(st.list), [first.sent[0].id]);
+  assert.deepEqual(mt.sentPushIds([{ id: 'x', tasks: [{ missedPushId: 'missedrun:a', missedPushSent: undefined }] }]), [], 'not one never sent');
+});
+
+test('#10152: a missed-run push keeps its own cooldown, apart from the agent\'s own needs_you', () => {
+  const pn = require('./phonenotify');
+  assert.equal(pn.routeFor({ kind: 'needs_you', session: 'ada-1', missed: true }).cls, 'needs_you_missed');
+  assert.equal(pn.routeFor({ kind: 'needs_you', session: 'ada-1' }).cls, 'needs_you');
 });
 
 test('#10152: a send that reached no phone still records the run, so it is never sent late', () => {
   const st = store([daily()]);
   const r = run(st, NOW, ASLEEP, { reached: false });
   assert.equal(r.out.sent, 0);
-  assert.ok(r.task.missedPushAt);
+  assert.ok(r.task.missedPushId);
+  assert.equal(r.task.missedPushSent, undefined);
   assert.deepEqual(run(st, NOW + 60 * 1000).sent, []);
 });
 
@@ -126,5 +184,8 @@ test('#10152: the board runs the sweep each minute with the phone sender and its
   assert.match(body, /missedtell\.missedPushSweep\(\{/);
   assert.match(body, /happened: \(ev\) => phonenotify\.happened\(ev\)/);
   assert.match(body, /acked: \(id\) => phonenotify\.acked\(id\)/);
-  assert.match(body, /require\('\.\/engine\/boardup'\)\.downs\(at\)/);
+  assert.match(body, /const downs = require\('\.\/engine\/boardup'\)\.downs\(at\);/, 'unreadable down times skip the sweep');
+  assert.match(body, /seed/);
+  const del = src.slice(src.indexOf("if (proj && req.method === 'DELETE')"));
+  assert.match(del.slice(0, 3000), /missedtell\.sentPushIds\([\s\S]*projects\.remove\(id\);\s*for \(const pid of missedPushes\) \{ try \{ phonenotify\.acked\(pid\)/);
 });
