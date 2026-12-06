@@ -260,3 +260,22 @@ test('#10227: a record that cannot be read is logged as a change from an unknown
   assert.equal(av.notice(w.bin), null, 'CONTROL: the record was written again, so the next look is quiet');
   assert.equal(w.log().length, 1);
 });
+
+test('#10227: the Windows sign-in looks at the binary when its agy run closes', async () => {
+  const w = world();
+  const { EventEmitter } = require('node:events');
+  const signin = require('./win32agysignin');
+  const child = Object.assign(new EventEmitter(), { pid: 0, stdout: new EventEmitter(), stderr: new EventEmitter(), stdin: { write() {} } });
+  signin.setSpawn(() => child);
+  const home = { root: path.join(w.root, 'si'), geminiDir: path.join(w.root, 'si', 'gemini'), workspace: path.join(w.root, 'si', 'ws'), tmp: path.join(w.root, 'si', 'tmp') };
+  try {
+    av.notice(w.bin);   // the baseline
+    const s = signin.start({ bin: w.bin, home, check: () => Promise.resolve({ signedIn: false }) });
+    assert.equal(s.ok, true, 'CONTROL: the sign-in started');
+    await new Promise((r) => setImmediate(r));
+    update(w, 'v2-binary-is-longer');
+    child.emit('close', 1);
+    assert.equal(w.log().length, 1, 'the Windows sign-in did not look at the binary after its agy run');
+    assert.equal(w.timers.length, 1, 'the Windows sign-in set no later look');
+  } finally { signin.resetForTests(); }
+});
