@@ -155,7 +155,7 @@ const say = (ok, label, extra) => { console.log((ok ? 'PASS  ' : 'FAIL  ') + lab
     for (const [what, reached, want] of [
       ['a question and a slow start', { 's-al': 'dialog', 's-bo': 'unsure', 's-cy': 'prompt' },
         'Moved 3 agents. They restart on the new account. Stopped at a startup question (Al): answer it in its terminal before you send it anything. '
-        + 'Not seen at its prompt yet (Bo): look at it before you send it anything.'],
+        + 'Not seen at its prompt (Bo): look at it before you send it anything.'],
       ['two at a question', { 's-al': 'dialog', 's-bo': 'dialog', 's-cy': 'prompt' },
         'Moved 3 agents. They restart on the new account. Stopped at a startup question (Al, Bo): answer it in their terminals before you send them anything.'],
       ['CONTROL every agent at its prompt', { 's-al': 'prompt', 's-bo': 'prompt', 's-cy': 'prompt' }, 'Moved 3 agents. They restart on the new account.'],

@@ -186,7 +186,10 @@ test('review 4: a watch that was tried and failed is "not seen at its prompt", n
     assert.deepEqual(d.events, [['restart', 'al']], what + ': a failed watch stopped the restart');
     assert.equal(agents[0].outcome, 'changed', what);
     assert.equal(agents[0].reached, 'unsure', what);
-    assert.match(agents[0].because, /Kosmos did not see it reach its prompt within \d+ seconds, so look at it before you send it anything\./, what);
+    // A watch that never ran watched for no seconds, so it names none; only a watch that ran to the cap names the cap's.
+    if (what === 'after never answers') assert.match(agents[0].because, /Kosmos did not see it reach its prompt within 0 seconds, so look at it before you send it anything\./, what);
+    else assert.match(agents[0].because, /^al runs on spare@example\.com now\. It is starting again, but Kosmos could not watch it reach its prompt, so look at it before you send it anything\. /, what + ': ' + agents[0].because);
+    if (what !== 'after never answers') assert.doesNotMatch(agents[0].because, /seconds/, what + ': named a time for a watch that never ran');
     assert.doesNotMatch(agents[0].because, /look idle/, what + ': called ready by a watch that saw nothing');
     assert.equal(accountmove.busy(), false, what + ': the move did not end');
     assert.equal(d.held.size, 0, what + ': left an agent held');

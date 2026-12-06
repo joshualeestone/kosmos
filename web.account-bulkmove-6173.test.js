@@ -133,11 +133,11 @@ test('#9984: a moved agent that stopped at a startup question, or was not seen a
   let { fn } = moveWith([{ status: 202, body: { id: 'q1', done: true, agents: [at('al', 'dialog'), at('bo', 'unsure'), at('cy', 'prompt')] } }]);
   assert.equal(await fn('/acct/busy', '/acct/spare', ['al', 'bo', 'cy'], () => {}, new Set()),
     'Moved 3 agents. They restart on the new account. Stopped at a startup question (Al): answer it in its terminal before you send it anything. '
-    + 'Not seen at its prompt yet (Bo): look at it before you send it anything.');
+    + 'Not seen at its prompt (Bo): look at it before you send it anything.');
   ({ fn } = moveWith([{ status: 202, body: { id: 'q2', done: true, agents: [at('al', 'dialog'), at('bo', 'dialog'), at('cy', 'unsure')] } }]));
   assert.equal(await fn('/acct/busy', '/acct/spare', ['al', 'bo', 'cy'], () => {}, new Set()),
     'Moved 3 agents. They restart on the new account. Stopped at a startup question (Al, Bo): answer it in their terminals before you send them anything. '
-    + 'Not seen at its prompt yet (Cy): look at it before you send it anything.');
+    + 'Not seen at its prompt (Cy): look at it before you send it anything.');
   // CONTROL: at its prompt, or a board that sends no `reached` (an older one), says the old words and nothing more.
   ({ fn } = moveWith([{ status: 202, body: { id: 'q3', done: true, agents: [at('al', 'prompt'), at('bo')] } }]));
   assert.equal(await fn('/acct/busy', '/acct/spare', ['al', 'bo'], () => {}, new Set()), 'Moved 2 agents. They restart on the new account.');
