@@ -48503,7 +48503,11 @@ async function paintTalk(sessionName, agentName) {
     if (qTrust) qTrust.hidden = false;
   } else if (body.asking && body.importsAsk && qImports) {
     /* kosmos#8039: it cannot start until this is answered. */
-    qlab.textContent = name + ' is waiting on one question. Its instructions use files from outside its folder. Continue without them and ' + name + ' starts now; it just will not read those files.';
+    /* kosmos#10240: when the files are the ones the home folder's own instructions point to (the server compared the
+       lists), say where the question comes from and what each answer does. Kosmos still answers nothing itself. */
+    qlab.textContent = body.importsFromHome
+      ? name + ' is waiting on one question. The files it asks about are the ones your first Claude account\u2019s instructions point to (the CLAUDE.md file in the .claude folder of your home folder). An agent on another Claude account reads that file as a shared one, and asks before using what it points to. Continue without them and ' + name + ' starts now; it just will not read those files. To let it read them, answer Yes in its terminal on the computer it runs on. Either answer is kept for this agent only, so a new agent on that account asks again.'
+      : name + ' is waiting on one question. Its instructions use files from outside its folder. Continue without them and ' + name + ' starts now; it just will not read those files.';
     qImports.hidden = false;
     if (qGlyph) { qGlyph.className = 'ask'; qGlyph.textContent = '?'; }
   } else if (body.asking && body.codexHooks && qCodex) {

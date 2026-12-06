@@ -1,4 +1,4 @@
-// Browser-check-surface: d-qask d-qask-lab d-qask-imports d-qask-imports-no d-qask-imports-msg importsAsk
+// Browser-check-surface: d-qask d-qask-lab d-qask-imports d-qask-imports-no d-qask-imports-msg importsAsk importsFromHome
 'use strict';
 
 /**
@@ -88,6 +88,17 @@ const chk = (cond, name, detail) => { if (cond) { passes += 1; console.log('PASS
     chk(!/terminal/i.test(a.label), `${t} it does not send the person to a terminal`, a.label);
     chk(a.glyph === 'ask', `${t} the calm question glyph, not the red hazard`, a.glyph);
     chk(a.trust === false, `${t} the folder-trust button stays hidden here`, JSON.stringify(a));
+
+    /* kosmos#10240: when the server says the listed files are the home instructions' own, the label says where the
+       question comes from and what each answer does; the button and the calm glyph are the same. */
+    const h = await paint({ ...base, importsAsk: true, importsFromHome: true });
+    chk(h.box && h.imports && h.button && h.buttonText === 'Continue without them' && h.glyph === 'ask', `${t} from the home instructions: the same box and button`, JSON.stringify(h));
+    chk(/^Sam is waiting on one question\. The files it asks about are the ones your first Claude account\u2019s instructions point to/.test(h.label), `${t} from the home instructions: the label says where the files come from`, h.label);
+    chk(/Continue without them and Sam starts now; it just will not read those files\./.test(h.label), `${t} from the home instructions: it still says what the button does`, h.label);
+    chk(/To let it read them, answer Yes in its terminal on the computer it runs on\./.test(h.label) && /a new agent on that account asks again\.$/.test(h.label), `${t} from the home instructions: it says what Yes takes and that the answer is per agent`, h.label);
+    chk(!/your first Claude account/.test(a.label), `${t} CONTROL: without importsFromHome the label does not name the home instructions`, a.label);
+    const hx = await paint({ ...base, importsFromHome: true });
+    chk(hx.imports === false && hx.box === false, `${t} CONTROL: importsFromHome alone shows nothing`, JSON.stringify(hx));
 
     const c = await paint({ ...base });
     chk(c.imports === false && c.box === false, `${t} CONTROL: the same thread without importsAsk shows neither`, JSON.stringify(c));

@@ -210,12 +210,47 @@ test('only the person\'s page can answer: no screen header, no answer', async ()
   assert.equal(restarts, before);
 });
 
+test('kosmos#10240: the thread says the files are the home instructions\' own only when every listed one is', async () => {
+  born('di-fromhome', account('acct-h'));
+  const homeClaude = nodePath.join(HOME, '.claude');
+  fs.mkdirSync(homeClaude, { recursive: true });
+  const notes = nodePath.join(homeClaude, 'NOTES.md');
+  fs.writeFileSync(notes, 'notes\n');
+  fs.writeFileSync(nodePath.join(homeClaude, 'CLAUDE.md'), '# Mine\n@NOTES.md\n');
+  try {
+    const ask = async (listed) => {
+      fs.writeFileSync(SCREEN, DIALOG.replace('    /Users/someone/.claude/NOTES.md', listed.map((p) => '    ' + p).join('\n')));
+      return (await fetch(base + '/api/agent/di-fromhome/thread')).json();
+    };
+    const yes = await ask([notes]);
+    assert.equal(yes.importsAsk, true, 'premise: the box is offered: ' + JSON.stringify({ asking: yes.asking, because: yes.questionBecause }));
+    assert.equal(yes.importsFromHome, true);
+    /* CONTROLS, each one thing away from the yes: a listed file the home instructions do not import; the same list
+       with nothing imported at home. The box is still offered in both. */
+    const mixed = await ask([notes, '/Users/someone/elsewhere/OWN.md']);
+    assert.equal(mixed.importsAsk, true);
+    assert.equal(mixed.importsFromHome, false, 'one listed file is not a home import');
+    fs.writeFileSync(nodePath.join(homeClaude, 'CLAUDE.md'), '# Mine\nno imports\n');
+    const none = await ask([notes]);
+    assert.equal(none.importsAsk, true);
+    assert.equal(none.importsFromHome, false, 'the home instructions import nothing');
+    /* And with no dialog up, neither field is set. */
+    fs.writeFileSync(SCREEN, '❯ \n');
+    const off = await (await fetch(base + '/api/agent/di-fromhome/thread')).json();
+    assert.equal(off.importsAsk, false);
+    assert.equal(off.importsFromHome, false);
+  } finally {
+    fs.rmSync(homeClaude, { recursive: true, force: true });
+  }
+});
+
 test('the thread offers the box only while the real dialog is on the screen', async () => {
   born('di-thread', account('acct-d'));
   fs.writeFileSync(SCREEN, DIALOG);
   const on = await (await fetch(base + '/api/agent/di-thread/thread')).json();
   assert.equal(on.asking, true, 'premise: it reads as asking: ' + JSON.stringify({ asking: on.asking, because: on.questionBecause }));
   assert.equal(on.importsAsk, true);
+  assert.equal(on.importsFromHome, false, 'kosmos#10240: a file nobody\'s home instructions import is not called theirs');
   fs.writeFileSync(SCREEN, '❯ \n');
   const off = await (await fetch(base + '/api/agent/di-thread/thread')).json();
   assert.equal(off.importsAsk, false, 'CONTROL: no dialog, no box');
