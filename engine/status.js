@@ -10160,9 +10160,11 @@ const LOGIN_ADV_TTL_MS = 5 * 60 * 1000;
 const loginAdvCache = { at: 0, value: [] }; // mutated in place by loginexpiry.cachedAdvisories
 /* kosmos#10251: the login notices the last snapshot read, for the board's sign-in phone notice (engine/signinnotice.js),
    or null when none was read within two TTLs (an empty list from an old read must not stand for "no sign-in ends soon"
-   either: null makes the sweep do nothing). A copy, so the caller cannot change the cache. */
+   either: null makes the sweep do nothing), or when a sign-in has happened since it was read (the cache's own
+   staleness rule, loginexpiry.cachedAdvisories). The list is a copy; its notices are the cache's own. */
 function loginAdvisoriesKept(nowMs = Date.now()) {
   if (!loginAdvCache.at || nowMs - loginAdvCache.at < 0 || nowMs - loginAdvCache.at >= 2 * LOGIN_ADV_TTL_MS) return null;
+  if (loginAdvCache.gen !== require('./loginexpiry').loginGeneration()) return null;
   return Array.isArray(loginAdvCache.value) ? loginAdvCache.value.slice() : null;
 }
 
