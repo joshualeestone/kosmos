@@ -129,7 +129,7 @@ function outcome(row, s, runsNow, sessionAnswer, id, since) {
    cannot say yet often can after the next turn ends) | no (nothing was typed to it, so it cannot answer).
    `unsure: true` on a waiting row, and only there: the status reader cannot say (or says only that it saw no turn
    start, or a turn start with no end), AND the agent's turn ends are not reported (`row.turnReports === false`, set by the caller from the roster:
-   turnReportsOf, today a Codex or Muse agent on a Mac or Linux, and an Antigravity one none of whose turn marks is on record). The check reads an answer from a turn's end, so for such an agent it has nothing to read either way.
+   turnReportsOf, today a Codex or Muse agent on a Mac or Linux, and an Antigravity one whose newest turn end on record was not marked: marksEndsNow). The check reads an answer from a turn's end, so for such an agent it has nothing to read either way.
    kosmos#9496: five healthy Codex agents read as "No answer". Such a row is neither an answer nor a missing one, and
    lines() says so. The same "cannot tell" for an agent whose runner does report turns (its history is cut, missing or
    unreadable, or a wait stood) stays a missing answer, as before: a hung or stopped agent can be behind it. Decided
@@ -233,14 +233,20 @@ function lines(agents, waitS, stopped) {
    "its turns are not reported to Kosmos" even if a start mark has just arrived. One of its turns that ends with an
    error leaves a start with no end, like a refused Gemini turn, though its card says the turn ended. */
 const MARKS_TURNS = Object.freeze(['gemini', 'grok']);
-const MARKS_TURNS_ONCE_SEEN = Object.freeze(['antigravity']);
+const MARKS_TURNS_WHILE_ENDS_MARKED = Object.freeze(['antigravity']);
 /* Whether a record shows its agent's tool marking turn ends now: its newest automatic idle row is an end mark.
-   Every turn's end writes an automatic idle, marked or not, and so does a launch (the bridge's launch report,
-   unmarked). So this is false for an agy that sends no end mark (an older one, or a changed payload that still
-   sends starts: review 2), and false from a launch until the first marked end after it, which is what keeps another
-   runner's old marks from counting after a switch of provider (the name and its record are kept; review 2). An
-   agent's own `kosmos report idle` (by 'agent') and a person's clear are not turn ends and are passed over.
-   Not covered: a switch whose launch report was lost keeps the old runner's last mark as the newest idle. */
+   A turn's end writes an automatic idle, marked or not (unless a question or block of the agent's own stands,
+   which refuses it), and so does a launch when the supervisor sends its launch report (unmarked; it is sent only
+   with the hooks in place, the folder trusted and the sign-in known), and a person answering an automatic
+   question from the page. So this is false for an agy that sends no end mark (an older one, or a changed payload
+   that still sends starts: review 2), and false from a reported launch until the first marked end after it, which
+   keeps another runner's old marks from counting after a switch of provider (the name and its record are kept;
+   review 2). An agent's own `kosmos report idle` (by 'agent') and a person's clear are not turn ends and are
+   passed over.
+   Not covered (review 3): a switch whose launch report was not sent, was refused over a standing wait, or was
+   lost. The old runner's last end is then the newest automatic idle, and for ONE check a healthy agent on an agy
+   that marks no ends reads "it has not started a turn"; the ping's own turn writes an unmarked idle, so the next
+   check reads "cannot tell". */
 function marksEndsNow(rows) {
   if (!Array.isArray(rows)) return false;
   for (let i = rows.length - 1; i >= 0; i--) {
@@ -252,7 +258,7 @@ function marksEndsNow(rows) {
 function turnReportsOf(card, isNonClaudeRunner, hasMarked) {
   const runner = card && card.runner;
   if (!isNonClaudeRunner(runner) || MARKS_TURNS.includes(runner) || Boolean(card && card.reachedByChannel === true)) return true;
-  if (!MARKS_TURNS_ONCE_SEEN.includes(runner) || typeof hasMarked !== 'function') return false;
+  if (!MARKS_TURNS_WHILE_ENDS_MARKED.includes(runner) || typeof hasMarked !== 'function') return false;
   try { return hasMarked(card) === true; } catch { return false; }
 }
 

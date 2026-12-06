@@ -47,8 +47,8 @@ const EVENTS = {
     /* The supervisor's launch report is an idle, not a session's start, so with the bridge as it was there is no mark
        at all in the record, and the reader says it cannot tell rather than "not read yet". */
     bornState: 'idle', controlStatus: STATUS.UNKNOWN,
-    /* And an Antigravity agent none of whose marks is on record is not read from marks at all (an older agy sends
-       none): "cannot tell", exit 4, as before this change, where a Gemini or Grok one is a missing answer. */
+    /* And an Antigravity agent whose newest turn end on record was not marked is not read from marks at all (an
+       older agy sends none): "cannot tell", exit 4, as before this change, where a Gemini or Grok one is a missing answer. */
     controlCode: 4 },
 };
 let n = 0;
@@ -169,7 +169,7 @@ test('#9496 the mark is kept only on an automatic working (start) or idle (end);
   assert.equal(kept({ state: 'idle', because: 'finished responding', auto: true }), 'end');
 });
 
-test('#9496 which cards the check reads turn ends for: Claude, Gemini and Grok anywhere, any Windows agent, and an Antigravity agent once it has marked a turn', () => {
+test('#9496 which cards the check reads turn ends for: Claude, Gemini and Grok anywhere, any Windows agent, and an Antigravity agent while its newest turn end was marked', () => {
   const nonClaude = require('./create').isNonClaudeRunner;
   for (const [card, want] of [[{ runner: 'claude' }, true], [{ runner: 'gemini' }, true], [{ runner: 'grok' }, true], [{ runner: 'codex' }, false],
     [{ runner: 'antigravity' }, false], [{ runner: 'muse' }, false], [{ runner: 'muse', reachedByChannel: true }, true], [null, true]]) {

@@ -452,11 +452,11 @@ test('#9496 a Gemini or Grok agent is read from the turn marks its bridge sends:
   }
 });
 
-// The Antigravity slice, through the real server: kai is an Antigravity agent. Until one of his turn marks is on
-// record he is not read from marks at all (an agy that sends none must not be listed as a missing answer), so he is
-// "cannot tell"; once one is, a turn he started and did not finish is a missing answer. The bodies are the ones the
-// bridge builds from the measured payloads (agy 1.5.25).
-test('#9496 an Antigravity agent is read from its turn marks once one is on record, and is "cannot tell" until then', async () => {
+// The Antigravity slice, through the real server: kai is an Antigravity agent. He is read from his turn marks only
+// while his newest turn end on record was marked (an agy that marks none, or starts only, must not be listed as a
+// missing answer); otherwise he is "cannot tell". While it was, a turn he started and did not finish is a missing
+// answer. The bodies are the ones the bridge builds from the measured payloads (agy 1.5.25).
+test('#9496 an Antigravity agent is read from its turn marks while its newest turn end was marked, and is "cannot tell" otherwise', async () => {
   const agy = require('./bin/agy-report-bridge');
   const dir = path.join(require('./engine/store').ROOT, 'selfreports');
   const away = dir + '.away4';
@@ -490,20 +490,22 @@ test('#9496 an Antigravity agent is read from its turn marks once one is on reco
       await until(async () => Object.values(await read()).every((a) => a.words !== 'being sent'));
       return read;
     };
-    // No mark on record (an agy that sends none): a turn after the message says nothing, and he is "cannot tell".
-    // One unmarked turn is on record BEFORE the check, so his history has rows and none is a mark: a read that took
-    // "has a history" for "has marked a turn" would read him from marks here and list him as a missing answer.
+    // His newest turn end on record is not a mark, though marks ARE on record: a whole marked turn, then a whole
+    // turn with none (as after a switch to an agy that sends none; review 3). A turn after the message then says
+    // nothing, and he is "cannot tell". A read that took "has a history", or "a mark is on record" (the review 1
+    // rule), for the rule would read him from marks here and list him as a missing answer.
+    await hooked('start'); await hooked('end');
     await hooked('start', true); await hooked('end', true);
     let read = await check();
     await hooked('start', true); await hooked('end', true);
     let by = await read();
     assert.equal(by.kai.kind, 'waiting', JSON.stringify(by));
     assert.equal(by.kai.unsure, true, 'not listed as a missing answer: ' + JSON.stringify(by));
-    // His first marked turn is read as the answer, though the check began before any mark was on record.
+    // His next marked turn is read as the answer, though the check began with him not read from marks.
     await hooked('start'); await hooked('end');
     by = await read();
     assert.deepEqual([by.kai.kind, by.kai.words], ['answered', 'answered'], JSON.stringify(by));
-    // A mark is on record now, so a turn started and not finished is a missing answer, not a "cannot tell".
+    // His newest turn end is a mark now, so a turn started and not finished is a missing answer, not a "cannot tell".
     read = await check();
     await hooked('start');
     by = await read();

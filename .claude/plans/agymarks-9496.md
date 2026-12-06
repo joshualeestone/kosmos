@@ -27,8 +27,9 @@ that marks none, it stays "cannot tell", as before this slice.
   takes it as its 9th argument and sends only the two words. `sendKeyFor(mapped)` is the throttle key, moved out of
   `main()` so it is tested; a start has NO key of its own (review 1: one would let a run of starts switch the
   throttle off inside agy's blocking loop). A start after a Stop is a change of state and always sent.
-- `engine/answercheck.js`: an Antigravity agent is read from its marks ONCE ONE OF ITS MARKS IS ON RECORD
-  (`turnReportsOf(card, isNonClaudeRunner, hasMarked)`; the server reads the agent's history). Until then it stays
+- `engine/answercheck.js`: an Antigravity agent is read from its marks ONLY WHILE ITS NEWEST TURN END ON RECORD
+  WAS MARKED (`turnReportsOf(card, isNonClaudeRunner, hasMarked)`; the server reads the agent's history through
+  `marksEndsNow`; review 1 had "once one mark is on record", which review 2 showed too wide). Otherwise it stays
   "cannot tell" (exit 4), as before. Why: the marks are measured on agy 1.5.25 only and Kosmos runs agy back to 1.1.9;
   an agy that sends none must not turn a healthy agent into a missing answer (review 1, M3).
 - Tests: `engine/turnmarks-9496.test.js` runs the whole chain for Antigravity as for Gemini and Grok, the mark's
@@ -64,8 +65,18 @@ that marks none, it stays "cannot tell", as before this slice.
   last turn end was marked reads "answered" when a NEW session finishes some other turn. The agent is alive; the
   message may have gone with the old session. Closing it needs the launch report to be read as a session mark by
   the status reader, which changes `kosmos msg --status` for every Antigravity agent and is its own change.
-- A switch of provider whose launch report was lost keeps the old runner's last mark as the newest idle, so the
-  agent is read from marks until its first Antigravity turn end.
+- A switch of provider with no launch report on record keeps the old runner's last end as the newest automatic
+  idle. That is not only a lost report (review 3, minor): the supervisor sends it only with the hooks in place, the
+  folder trusted and the sign-in known, and a standing question or block refuses it. For ONE check a healthy agent
+  on an agy that marks no ends then reads "it has not started a turn" (exit 1); the ping's own turn writes an
+  unmarked idle, so the next check reads "cannot tell".
+- **`kosmos msg --status` has no such gate (review 3, minor).** It reads the same marks, so for an agy that marks
+  starts and no ends it says "was already in a turn when your message arrived" for every message, where before
+  this slice it said it cannot tell. The gate is the check's because the check knows the runner; the status reader
+  is handed a history only. Gating it is a change to msgstatus's interface and belongs to its own slice; until
+  then the wrong sentence needs an agy whose Stop is not the measured shape.
+- A subagent's or background loop's Stop, if it fires the hook with the measured shape while the parent is still in
+  its turn, would mark the parent's turn ended (review 3, nit; the bridge's header already lists it as unmeasured).
 - Two parts of the server's one line are held by no test (review 2, nit): reading the long tail, not the short
   one, and reading by session name, not shown name. The test's agent has one name for both and a short record.
 
@@ -104,3 +115,12 @@ idle, so a switch or a relaunch falls back to "cannot tell" until the first mark
 reviewer's two states, each with its control. Mutant (any mark counts, the old rule): turnmarks 15 pass, 1 fail.
 Clean: engine files 70 pass, server file 11 pass. Minors: two answered in comments (the bridge's "sends no mark at
 all", the cost sentence), the rest stated under "Known and left".
+
+Review 3 (blind): 0 blocker, 1 major, 3 minor, 4 nit. The major: the new rule was held at the function and not at
+the server's one call, so the old rule put back in server.js passed all 11 server tests. The server test's first
+phase now starts from that state (a whole marked turn, then a whole unmarked one, then the check: "cannot tell"). The
+minors: stale names and comments from the review 1 rule are corrected (`MARKS_TURNS_WHILE_ENDS_MARKED`, test
+titles, this plan's "The change"); the comment on what writes an automatic idle now says when a launch report is
+not sent; the two that are behaviour (`msg --status`, the unreported launch) are stated under "Known and left".
+The read's cost (23 ms on a 5 MB record, per Antigravity agent, per check) is left: a check starts at most once a
+minute.
