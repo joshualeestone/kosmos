@@ -143,25 +143,23 @@ function unreviewedMissedDown(t, now = Date.now(), downs = []) {
 function leaveMissed(projectId, n, now = Date.now(), downs = []) {
   const projects = require('./projects');
   const tasks = require('./tasks');
-  let out = { ok: false, error: 'there is no task by that number' };
-  try {
-    projects.mutate(projectId, (p) => {
-      const list = Array.isArray(p.tasks) ? p.tasks : [];
-      const t = list.find((x) => x && Number(x.number) === Number(n));
-      if (!t) return p;
-      if (tasks.progressOf(t).closed) { out = { ok: false, error: 'that task is closed' }; return p; }
-      if (!unreviewedMissedDown({ ...t, projectPaused: p.paused === true, projectArchived: p.archived === true }, now, downs)) {
-        out = { ok: false, error: 'that task is not waiting on you for a missed run' };
-        return p;
-      }
-      const last = taskrepeat.missedRuns(t, now).lastAt;
-      out = { ok: true, leftAt: new Date(last).toISOString() };
-      return { ...p, tasks: list.map((x) => (x === t ? { ...x, repeatMissedLeftAt: out.leftAt } : x)) };
-    });
-  } catch (e) {
-    out = { ok: false, error: /no project/.test(String(e && e.message)) ? 'there is no project by that name' : 'we could not save that' };
+  /* Review 2: every check reads first, so a refused leave writes nothing (mutate always writes the store). Reading and
+     writing are synchronous, so nothing lands between them. */
+  let p;
+  try { p = projects.readAll().find((x) => x && x.id === projectId) || null; } catch { return { ok: false, error: 'we could not save that' }; }
+  if (!p) return { ok: false, error: 'there is no project by that name' };
+  const t = (Array.isArray(p.tasks) ? p.tasks : []).find((x) => x && Number(x.number) === Number(n));
+  if (!t) return { ok: false, error: 'there is no task by that number' };
+  if (tasks.progressOf(t).closed) return { ok: false, error: 'that task is closed' };
+  if (tasks.whoOf(t).length === 0
+    || !unreviewedMissedDown({ ...t, projectPaused: p.paused === true, projectArchived: p.archived === true }, now, downs)) {
+    return { ok: false, error: 'that task is not waiting on you for a missed run' };
   }
-  return out;
+  const leftAt = new Date(taskrepeat.missedRuns(t, now).lastAt).toISOString();
+  try {
+    projects.mutate(projectId, (x) => ({ ...x, tasks: x.tasks.map((y) => (y && Number(y.number) === Number(n) ? { ...y, repeatMissedLeftAt: leftAt } : y)) }));
+  } catch { return { ok: false, error: 'we could not save that' }; }
+  return { ok: true, leftAt };
 }
 
 /* kosmos#10146: how many open tasks wait on the person for a missed run (personReviewMissed, or unreviewedMissedDown),
