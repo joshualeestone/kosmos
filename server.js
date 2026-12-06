@@ -14449,8 +14449,12 @@ const server = http.createServer(async (req, res) => {
      token and nothing else, and decide who is asking with the code a session outside the sandbox runs
      (engine/feedbackverbs.js). WHAT IT GAINS a token holder: what `kosmos feedback` already gives any agent on this
      computer, and no more: its own report and day, and `show --all`, which prints every agent's report as it does
-     from the CLI. The answer is the verb's exit code and text. */
+     from the CLI. The answer is the verb's exit code and text. Closed to another site and to a remote session: a
+     report is about work on the computer it is written on, and a remote agent's own Kosmos keeps its own. */
   if (pathname === '/api/feedback/run' && req.method === 'POST') {
+    const refusedRun = crossSiteRead(req)
+      || (isRemoteRequest(req) ? 'a feedback report is written on the computer the agent runs on, so it is saved there too' : null);
+    if (refusedRun) { sendJson(res, 403, { error: refusedRun }); return; }
     readBody(req, 1024 * 1024)
       .then(async (buf) => {
         let body;

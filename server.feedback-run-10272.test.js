@@ -140,6 +140,13 @@ test('#10272 nobody is named by the request: no token, a token in the body, a wr
   assert.doesNotMatch(feedback.showText(feedback.today(), 'otto', true), /otto after the end/);
 });
 
+test('#10272 another site cannot use an agent\'s token to write its report', async (t) => {
+  const w = world(t);
+  const r = await run('write', { body: 'from another site 10272' }, { ...asAgent(w.nina), origin: 'https://example.invalid', 'sec-fetch-site': 'cross-site' });
+  assert.equal(r.status, 403, r.text);
+  assert.doesNotMatch(feedback.showText(feedback.today(), 'nina', true), /from another site 10272/);
+});
+
 test('#10272 an unknown verb and a malformed request are answered, never run', async (t) => {
   const w = world(t);
   const unknown = await run('pull', {}, asAgent(w.mara));
