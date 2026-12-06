@@ -157,3 +157,5 @@ Older runs first; the latest, which covers the code, is under "Verified after th
 - 2026-12-06 13:16, at 325975333f (the guard strips comments, reads either targetSdk form): 550 tests, 0 failures
   (EdgeToEdgeGuardTest 4 of 4). Test code and this plan only since the Android 15 reading at d38a81235b.
   550 is the `@Test` count in app/src/test at that commit (`grep -rh '@Test' android/app/src/test | wc -l`).
+- 2026-12-06 13:19, at 1ef5d8eb00 (review round 3 nits: test code and comments): 550 tests, 0 failures, 550 = the
+  `@Test` count in app/src/test.
