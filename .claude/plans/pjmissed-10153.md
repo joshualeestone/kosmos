@@ -33,3 +33,9 @@ The label "Missed run" is mine, not design's: Mona Lisa is asked. Changing it is
 - Writing to the agent does not clear it (Mona: if the agent never runs it, the row is the only thing still saying so).
   If people wonder why it stays, add "Asked" beside it then, not now.
 - Not done: the iPhone shows the sentence but has no button yet; its row actions are app work, filed on the card.
+
+## Review 2
+- A refused leave wrote the project store (mutate always writes): checks now read first, mutate only on success. Tested.
+- A task nobody is on could be left (it has no row): refused, as missedForPersonCount skips it. Tested.
+- tskLeaveMissed was covered only by source regexes: lifted and run with a stubbed fetch (URL, method, messages,
+  repaint, busy guard).
