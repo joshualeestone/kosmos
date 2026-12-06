@@ -27166,8 +27166,8 @@ const server = http.createServer(async (req, res) => {
     try { missedPushes = missedtell.sentPushIds(projects.readAll().filter((p) => p && p.id === id)); } catch { missedPushes = []; }
     try {
       gone = projects.remove(id);
-      for (const pid of missedPushes) { try { phonenotify.acked(pid); } catch { /* best effort */ } }
       try { filepreview.sweep(); } catch { /* #5254: best effort; the hourly sweep follows */ }
+      for (const pid of missedPushes) { try { phonenotify.acked(pid); } catch { /* best effort */ } }
       /* #3311: its seat and its link go with it NOW. Project ids are name slugs
          and a freed one is reused, so a later local project of the same name
          would otherwise inherit a room outside this Mac. */
