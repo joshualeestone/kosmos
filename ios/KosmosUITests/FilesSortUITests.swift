@@ -26,7 +26,14 @@ final class FilesSortUITests: XCTestCase {
     private func row(_ app: XCUIApplication, _ name: String, _ screen: String) -> XCUIElement? {
         let all = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name))
         XCTAssertTrue(all.firstMatch.waitForExistence(timeout: 10), "\(name) is not listed (\(screen))")
-        let shown = all.allElementsBoundByIndex.filter { $0.isHittable }
+        // A push settles over a moment: poll until exactly one row can be tapped, rather than read the tree once mid-push
+        // (0 before the new page draws, 2 while both are on screen).
+        var shown = all.allElementsBoundByIndex.filter { $0.isHittable }
+        let deadline = Date().addingTimeInterval(10)
+        while shown.count != 1 && Date() < deadline {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.25))
+            shown = all.allElementsBoundByIndex.filter { $0.isHittable }
+        }
         XCTAssertEqual(shown.count, 1, "\(screen): \(shown.count) rows on screen for \(name), not 1")
         return shown.first
     }
