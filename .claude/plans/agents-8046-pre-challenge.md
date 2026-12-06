@@ -2,11 +2,11 @@
 pre_challenge: true
 method: challenge-loop
 branch: agents-8046
-diff_hash: a98cba4859b2788d3f9094f93e5f60be541cc13400c55bb58bc7aa6982bf4053
-validation: passed (Android unit suite at 722a6ca87a after the android-shell-8046 merge: 312 tests, 0 failures; see the post-merge section)
+diff_hash: 4f433a39f68d4626d178209db92b0ff1cf3935c1f3a7f7a937dceb07c3d251f8
+validation: passed (Android unit suite after the #10041 merge: 385 tests, 0 failures; see the iteration 10 section)
 subdir_audit: passed
-timestamp: 2026-12-05T22:00:00Z
-iterations: 9
+timestamp: 2026-12-06T01:04:33Z
+iterations: 10
 converged: false
 ---
 
@@ -162,3 +162,6 @@ Nothing on this branch has run on a phone or an emulator. The plan's device-chec
 - The rules port the iPhone's BoardLogic.swift line for line, and the header lists every Swift rule deliberately not ported (iterations 5, 7, 8).
 - Cookie handling: one shared isCookieToken rule for both the cookie read and the cookie sent, Mac host checks, no redirects followed, and session names validated before use in a path (iterations 4 to 8).
 - Every decision is a pure, JVM-tested step. The poller only puts steps in order, with network, clock and sleep injected, and the tests include real controls (iterations 2, 6, 7).
+
+## Merge of #10041 (text size) (iteration 10)
+Merged origin/textsize-8046 at 767c6f978b (approved delta 013a8bf215 + 767c6f978b) into agents-8046 ahead of its merge into android-shell-8046, which waits for the fleet merge hold. Conflicts in MainActivity.kt and BoardWeb.kt were resolved as a union: the agents layout (native list, poller-held load state, Close row) keeps its shape; the text-size hooks (onMainFrameStarted, onMainFrameNotOk, afterLoad after the poller's loadFinished, and BoardTextSizeScript set up before the first load) are wired into its one BoardWebViewClient; BoardWeb.kt keeps both new parameters, and onReceivedError both marks the failed main frame and reports it not-OK. The WebView keeps one chrome client, the remembered one, assigned once. ChromeClientGuardTest caught a trailing comment on that line in the first run (the guard compares the whole line), which was removed. Android unit suite after the fix: 385 tests, 0 failures, every result file fresh. Review cap: Splinter's 8-round rule (m510) applies, so converged stays false.
