@@ -33671,8 +33671,19 @@ function start(port = PORT) {
          roster is read only when an AGENT reviewer is owed a line, so a quiet board costs one projects read a minute. */
       const TELL_TYPED = new Map();   // kosmos#8581: session -> when the missed-run or due-run tell last typed into it
       const missedTellTick = setInterval(() => {
+        let projs;
+        try { projs = projects.readAll(); } catch { return; }   // one read a minute for both
+        /* kosmos#10152: a phone notification when a repeating task starts waiting on the person for a missed run, and its
+           ack once it no longer does (engine/missedtell.js missedPushSweep). Its own try: it runs whatever the tell does. */
         try {
-          const projs = projects.readAll();
+          const at = Date.now();
+          let downs = [];
+          try { downs = require('./engine/boardup').downs(at); } catch { downs = []; }
+          missedtell.missedPushSweep({ projects: projs, now: at, downs,
+            happened: (ev) => phonenotify.happened(ev), acked: (id) => phonenotify.acked(id),
+            nameOf: (sn) => { try { const c = safeRoster().find((a) => a && a.sessionName === sn); return (c && c.name) || sn; } catch { return sn; } } });
+        } catch { /* best-effort, as the tell below */ }
+        try {
           const owed = missedtell.owed(projs);
           if (!owed.length) return;
           const allowed = agentnudge.nudgeEnabled(liveExecution.liveExecutionAllowed(), process.env);

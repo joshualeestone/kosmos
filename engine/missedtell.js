@@ -185,6 +185,73 @@ function missedForPersonCount(projectList, now = Date.now(), downs = [], asking 
   return n;
 }
 
+/* kosmos#10152: a phone notification when a repeating task starts waiting on the person for a missed run (the rule
+   missedForPersonCount counts: personReviewMissed, or unreviewedMissedDown), so it reaches someone who is away. One per
+   task per missed run that put it there: the task keeps the slot it was sent for (missedPushAt) and the push's id
+   (missedPushId), and a later miss is sent again. It goes as needs_you, the kind the coordinator already words ("<Agent>
+   needs you in <Project>"), so no coordinator change: that kind is emailed when nobody deals with it within 30 minutes,
+   which is how it reaches a person away from their phone too. Once the task no longer waits on the person (it ran, the
+   person pressed Leave it, it was held, closed or paused), the push is acked so its email is called off. Pure: returns
+   what to send and what to ack; missedPushSweep acts. `projectList` as projects.readAll() gives it. */
+function missedPushOwed(projectList, now = Date.now(), downs = []) {
+  const projects = require('./projects');
+  const tasks = require('./tasks');
+  const send = [];
+  const ack = [];
+  for (const p of Array.isArray(projectList) ? projectList : []) {
+    if (!p) continue;
+    const off = p.archived === true || projects.isPaused(p);
+    for (const t of Array.isArray(p.tasks) ? p.tasks : []) {
+      if (!t) continue;
+      const waiting = !off && !!t.repeat && !tasks.progressOf(t).closed && tasks.whoOf(t).length > 0
+        && (personReviewMissed(t, now) || unreviewedMissedDown(t, now, downs));
+      const pushedId = typeof t.missedPushId === 'string' && t.missedPushId ? t.missedPushId : null;
+      if (!waiting) {
+        if (pushedId) ack.push({ projectId: p.id, n: t.number, id: pushedId });
+        continue;
+      }
+      const missed = taskrepeat.missedRuns(t, now);
+      if (!missed || !Number.isFinite(missed.lastAt)) continue;
+      const pushed = Date.parse(t.missedPushAt || '');
+      if (Number.isFinite(pushed) && missed.lastAt <= pushed) continue;
+      const who = tasks.claimWho(t) || tasks.whoOf(t)[0];
+      send.push({ projectId: p.id, project: typeof p.name === 'string' && p.name ? p.name : p.id, n: t.number, slot: missed.lastAt, who,
+        id: 'missedrun:' + new Date(missed.lastAt).toISOString() + ':' + p.id + '#' + t.number, replaces: pushedId });
+    }
+  }
+  return { send, ack };
+}
+
+/* kosmos#10152: acts on missedPushOwed. `happened` is phonenotify.happened, `acked` phonenotify.acked, `nameOf` an agent's
+   shown name. The slot is recorded whether or not a phone was reached (notices off, no phone yet, the per-agent cooldown):
+   a miss is not sent late, an hour after the person turned notices on. Returns { sent, acked } counts. */
+function missedPushSweep({ projects: projectList, now = Date.now(), downs = [], happened, acked, nameOf = (s) => s, mutate = null } = {}) {
+  const projects = require('./projects');
+  const write = typeof mutate === 'function' ? mutate : (id, fn) => projects.mutate(id, fn);
+  const { send, ack } = missedPushOwed(projectList, now, downs);
+  const setOn = (item, fields) => write(item.projectId, (x) => ({ ...x, tasks: x.tasks.map((y) => {
+    if (!y || Number(y.number) !== Number(item.n)) return y;
+    const out = { ...y, ...fields };
+    for (const k of Object.keys(fields)) if (fields[k] === undefined) delete out[k];
+    return out;
+  }) }));
+  let nSent = 0;
+  let nAcked = 0;
+  for (const item of ack) {
+    try { if (typeof acked === 'function') acked(item.id); } catch { /* an ack is never a reason to fail the sweep */ }
+    try { setOn(item, { missedPushId: undefined }); nAcked += 1; } catch { /* tried again next sweep */ }
+  }
+  for (const item of send) {
+    try { if (item.replaces && typeof acked === 'function') acked(item.replaces); } catch { /* as above */ }
+    try {
+      if (typeof happened === 'function' && happened({ kind: 'needs_you', id: item.id, agent: nameOf(item.who) || item.who,
+        session: item.who, project: item.project, levelProjectId: item.projectId })) nSent += 1;
+    } catch { /* a notification is never a reason to fail the sweep */ }
+    try { setOn(item, { missedPushAt: new Date(item.slot).toISOString(), missedPushId: item.id }); } catch { /* sent again next sweep */ }
+  }
+  return { sent: nSent, acked: nAcked };
+}
+
 /* kosmos#8586: a reviewer who cannot be reached (off the project, or switched off in it) is recorded once per stall,
    not once per missed slot. The task keeps which reviewer and why, and when; while that holds (no run since, neither
    the rule nor the reviewer changed), a later miss is not recorded again. markTold recording any other outcome clears
@@ -307,4 +374,4 @@ function sweep(o) {
   return { results };
 }
 
-module.exports = { owed, tellText, personReviewMissed, unreviewedMissedDown, missedForPersonCount, joinedDowns, leaveMissed, markTold, sweep, MAX_TRIES };
+module.exports = { owed, tellText, personReviewMissed, unreviewedMissedDown, missedForPersonCount, missedPushOwed, missedPushSweep, joinedDowns, leaveMissed, markTold, sweep, MAX_TRIES };
