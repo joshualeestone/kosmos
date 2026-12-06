@@ -110,6 +110,31 @@ class PushLogicTest {
         assertFalse(PushLogic.offersAsk(granted = true, asked = false, agentsCurrent = true, dismissed = false))
     }
 
+    /** kosmos#10105: Android asks from API 33 (POST_NOTIFICATIONS); below it notices are on from install. */
+    @Test fun notificationsNeedThePermissionOnlyFromAndroid13() {
+        assertFalse(PushLogic.asksAtRunTime(32))
+        assertTrue(PushLogic.asksAtRunTime(33))
+        assertTrue("below 33 there is nothing to ask", PushLogic.granted(sdkInt = 32, permissionGranted = false))
+        assertFalse(PushLogic.granted(sdkInt = 33, permissionGranted = false))
+        assertTrue(PushLogic.granted(sdkInt = 33, permissionGranted = true))
+        // So the ask is never offered below 33, and is offered from 33 until allowed.
+        assertFalse(PushLogic.offersAsk(PushLogic.granted(32, false), asked = false, agentsCurrent = true, dismissed = false))
+        assertTrue(PushLogic.offersAsk(PushLogic.granted(36, false), asked = false, agentsCurrent = true, dismissed = false))
+    }
+
+    /** kosmos#10105: an answer in Android's box ends the ask; no box at all (or none answered) opens the settings. */
+    @Test fun aRequestAndroidAnsweredWithoutItsBoxOpensTheNotificationSettings() {
+        assertEquals(PushLogic.AfterAsk.DONE, PushLogic.afterAsk(granted = true, rationaleBefore = false, rationaleAfter = false))
+        assertEquals("first refusal in the box", PushLogic.AfterAsk.DONE,
+            PushLogic.afterAsk(granted = false, rationaleBefore = false, rationaleAfter = true))
+        assertEquals("second refusal in the box (Android clears the flag)", PushLogic.AfterAsk.DONE,
+            PushLogic.afterAsk(granted = false, rationaleBefore = true, rationaleAfter = false))
+        assertEquals("box closed unanswered after one refusal (flag stays set)", PushLogic.AfterAsk.DONE,
+            PushLogic.afterAsk(granted = false, rationaleBefore = true, rationaleAfter = true))
+        assertEquals("no box, or closed unanswered", PushLogic.AfterAsk.OPEN_SETTINGS,
+            PushLogic.afterAsk(granted = false, rationaleBefore = false, rationaleAfter = false))
+    }
+
     /** A tap goes through the coordinator's front door (sw.js frontDoorUrl's form), never with a credential in it. */
     @Test fun aTapOpensTheFrontDoorNotTheMacWithASession() {
         val coord = "login.kosmosplus.com"
