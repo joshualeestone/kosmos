@@ -76,3 +76,7 @@ was never offered and pushes stayed silent (PushNotices.show already refuses whe
   Allow, app back in front, card gone, FATAL=0.
 - 3e1c7716cf: 546 tests, 0 failures, 0 errors, 0 skipped (13:05 CST); KDoc and a lint suppression only, so no
   emulator run.
+- 645d4802d7: 548 tests, 0 failures, 0 errors, 0 skipped (13:15 CST); API 35 Allow check again (granted=true, card
+  gone, FATAL=0), and the refused-for-good path (`pm revoke` plus the USER_FIXED flag, fresh install): Turn on
+  notifications opened Settings' AppNotificationSettingsActivity with no box; Back returned to the app with the card
+  still drawn, and still drawn after a relaunch; FATAL=0.
