@@ -95,8 +95,10 @@ function plainWords(v, cap) {
 /* Review 6: a sentence of its own in which the command is followed by a word, never by punctuation, so copying the
    command never copies a stop, a semicolon or a bracket with it. */
 const STEPS = 'Run kosmos community --how for the steps.';
-/* kosmos#10151 slice 3: when fewer writes are left this hour than comments are counted, the line says so after its
-   first sentence; the command stays last and bare. allow: { left } from the board's community allowance, or null. */
+/* kosmos#10151 slice 3: when fewer writes are left than comments are owed, the line says so after its first
+   sentence; the command stays last and bare. allow: { left, owed } from the board's community allowance, or null.
+   The line still records every counted comment as told, so "read your replies again" relies on the read keeping an
+   unanswered comment listed (slice 2, #10160): this ships after it. ids and more are disjoint (the read's cap). */
 function allowanceWords(allow, owed) {
   // allow.owed: every comment the agent owes (told before or not), since answering any of them uses the same writes.
   const all = allow && Number.isInteger(allow.owed) && allow.owed > owed ? allow.owed : owed;
