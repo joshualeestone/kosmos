@@ -17,6 +17,8 @@ Part of #8046. Branch `chatwire-8046`, from origin/chat-8046 (#10089, 1fe66e363d
 
 - Commit after the wiring (base 33def5a150): `./gradlew --no-daemon :app:testDebugUnitTest :app:assembleDebug` through
   tools/queued-heavy.sh, exit 0; test XML 396 tests, 0 failures, 0 errors, 0 skipped (396 = `@Test` in app/src/test).
+- After the iteration 5 fixes: Gradle exit 0, 396 tests, 0 failures, 0 errors, 0 skipped; the keyboard shots before
+  and after and the window manager's readings in android/evidence/chatwire-8046/.
 
 ## Decisions
 
@@ -25,19 +27,25 @@ Part of #8046. Branch `chatwire-8046`, from origin/chat-8046 (#10089, 1fe66e363d
   `listShown`, `closeBoard`, `afterRead`) see it and stay tested in one place. Rejected: a separate `remember` in
   AgentsHost, which the list's reads could not see. `Agents.openChat` stays as the web-chat path (the hand-back, and a
   row whose session is not an agent's, which opens the board home as before, so no row is a dead tap).
-- The tab bar is hidden while the native chat shows (`Agents.tabBarShown`), so the chat has the whole screen and the
-  keyboard to itself. Measured on the emulator through ChatFixtureActivity: drawn inside the Scaffold above the tab bar,
-  the window slid the chat's header off screen with the keyboard open, whether or not the Scaffold's padding was
-  consumed, and whether the window's keyboard mode read resize (16, set by an experiment since removed) or the default
-  (0); drawn full screen, the header stays and the box sits on the keyboard, in both modes. Rejected: keeping the tabs and finding why, which is open-ended with no device to try fixes on. Weakest
-  part: the cause inside the tabs is not understood, only avoided. What would change it: a device study that finds it,
-  or a ruling that the chat must keep the tabs (the iPhone keeps them). MainActivity's hunks: the account-change clear
-  (m8197, m8199), this bottom-bar condition, and `consumeWindowInsets` on the Scaffold content (kept: correct for any
-  screen inside that pads for bars itself). Sent to Scorpion before the PR.
-- Not added: setting the window's keyboard mode to resize while the chat shows. Tried and measured with a control: full
-  screen, the shot with the default mode is the same as with resize, so it changed nothing and was taken out; ChatScreen
-  is as #10089 left it.
-- A board page over the tab (a tapped notification) hides the chat; closing that page shows the chat again.
+- The keyboard: while the chat is drawn on Android 15 and later, the window does nothing for the keyboard
+  (`ChatScreen.KeyboardLeftToTheChat`), so the chat's own imePadding alone lifts the box. Measured on the emulator
+  through ChatFixtureActivity: inside BoardHost's layout (a Column with a weighted Box) Android also slid the window,
+  the keyboard was counted twice and the header left the screen; taking one piece away at a time showed the weighted
+  Box is what triggers it, not the tab bar or the Scaffold's insets. The change is posted (set from the composition it
+  never reached the window manager) and the old mode is posted back on leaving, as pan when it was unspecified, since
+  Android ignores unspecified and the window manager had chosen pan; dumpsys read nothing while open and pan after.
+  The tabs stay under the chat, as on the iPhone. Rejected: hiding the tab bar under the chat (an earlier iteration),
+  which did not fix it, as a fixture matching the shipped layout showed. Weakest part: Android 14 and earlier are
+  not measured and the setting does not run there (there the app is not drawn edge to edge, so imePadding may not see
+  the keyboard); the window's own handling, as before this branch, applies. What would change it: a device check on
+  Android 14, which needs an emulator other than the one I am cleared for. MainActivity's hunks: the account-change
+  clear and `consumeWindowInsets` on the Scaffold content (the same line is on rooms-8046, m8209).
+- The Agents list keeps its scroll place under the chat: AgentsHost holds the list state outside the branch that draws
+  one or the other.
+- A tapped notification's board page closes an open native chat, so Close lands on the list, not on another agent's
+  conversation (the iPhone starts the tapped agent's chat afresh, kosmos#7418).
+- A session gone from the list counts as not running in the chat, so a failed send does not offer a retry to an agent
+  that is gone.
 - The hand-back: ChatHost's `onOpenBoard` (signed out, or Open on the board) opens the agent's web chat as a board
   page, as a tap did before, so the board's own sign-in takes over. It is a page the person is in, so unlike the list's
   own hand-back the loop does not read under it or take it down; Close returns to the list, which reads again.
@@ -69,7 +77,3 @@ Part of #8046. Branch `chatwire-8046`, from origin/chat-8046 (#10089, 1fe66e363d
 - #10129 (m8182): below API 33 a phone with notifications switched off never gets the ask. Not here: it changes the
   ask's behaviour on old Android (the button would go straight to the settings), so it gets its own small PR once
   #10129 lands, rather than riding in the chat wiring.
-- After the iteration 3 fixes (8b14079460): Gradle exit 0, 396 tests, 0 failures, 0 errors, 0 skipped; keyboard shots
-  in android/evidence/chatwire-8046/.
-- The keyboard control after iteration 4: the same fixture built without the resize setting, window mode logged 0,
-  full screen identical to the resize build; inside the tabs the same slide as before.

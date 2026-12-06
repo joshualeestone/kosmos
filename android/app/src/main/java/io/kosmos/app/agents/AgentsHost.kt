@@ -108,6 +108,8 @@ fun AgentsHost(
     // Outside the list's `if`, so Android's answer still arrives (and the settings fallback still runs) when a board page or
     // another tab covers the list while its box is up.
     val notifyAsk = rememberNotifyAsk(agentsCurrent = Agents.agentsCurrent(state.feed))
+    // Kept here, outside the branch below, so the list keeps its scroll place while a chat is open over it.
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
     val chat = Agents.chatShown(state)
     if (Agents.listShown(agentsTab, state) && chat != null) {
         // kosmos#8046: a tapped agent's native chat, over the list (which does not read under it, Agents.polls). Its
@@ -119,7 +121,8 @@ fun AgentsHost(
             name = agent?.name ?: chat.session,
             onOpenBoard = { poller.chatHandedBack(chat.session)?.let(onEffect) },
             onClose = { poller.closeChat() },
-            agentRunning = agent?.running ?: true,
+            // A session gone from the list is not running as far as the app knows: a failed send says so.
+            agentRunning = agent?.running ?: false,
             modifier = modifier,
         )
     } else if (Agents.listShown(agentsTab, state)) {
@@ -132,6 +135,7 @@ fun AgentsHost(
             onRetry = { runs++ },
             modifier = modifier,
             notifyAsk = notifyAsk,
+            listState = listState,
         )
     }
 }

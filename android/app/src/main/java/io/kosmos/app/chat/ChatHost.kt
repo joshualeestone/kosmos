@@ -44,8 +44,8 @@ object ChatDrafts {
 @Composable
 fun rememberChatPoller(mac: String, session: String): ChatPoller =
     // reopen() is in the remember block on purpose: it must clear a flag left from last time BEFORE the host first reads
-    // the state, or the hand-back below fires on it. It runs once per opening (and again after a rotation, which costs
-    // at most one more read and one more seen), not on every recomposition.
+    // the state, or the hand-back below fires on it. It runs once per opening, not on every recomposition (a rotation
+    // closes the chat today, kosmos#8046 wiring, so it is a new opening then).
     remember(mac, session) { ChatPollers.get(mac, session).also { it.reopen() } }
 
 /** One poller per Mac and agent for the app's process, so a rotation (the activity rebuilt) keeps the conversation and

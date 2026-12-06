@@ -2,18 +2,26 @@
 
 Taken 2026-12-05 on a read-only boot of the `moto-g-play-2024-api35` AVD (Android 15; port 5590, never kosmos718),
 through tools/queued-heavy.sh, from the debug-only `ChatFixtureActivity` (fixed rows, no sign-in), with the keyboard
-opened by a tap in the message box.
+opened by a tap in the message box. `--ez tabs true` draws the chat as MainActivity's BoardHost does: a Scaffold with
+the tab bar, a padded and consumed Column, the chat in a weighted Box.
 
 | Shot | What it shows |
 |---|---|
-| chat-keyboard-full-screen | the chat drawn full screen, as the app now draws it (tab bar hidden): the header stays, the box sits on the keyboard |
-| chat-keyboard-inside-tabs | the same chat drawn inside the tabs' Scaffold (`--ez tabs true`), padding consumed: the header is slid off screen and the box floats above the keyboard |
+| inside-tabs-keyboard-before | inside the tabs, before the fix: the window slid up as well as the chat's own keyboard padding, so the header is off screen and the box floats far above the keyboard |
+| inside-tabs-keyboard-after | the same layout with the fix: the header stays and the box sits on the keyboard |
+| full-screen-keyboard-after | the chat on its own with the fix, unchanged from before it |
 
-Each case was run twice: once with the window's keyboard mode set to resize while the chat showed (an experiment, logged
-as 16) and once with the default (logged as 0). Inside the tabs, the header slid off in every run, with and without the
-padding consumed. Full screen, the result was the same in both modes, so the resize setting was taken out. That is why
-the app hides the tab bar under the chat rather than keep it. The two shots here are from the resize build; the
-default-mode shots matched them by eye and were not kept.
+How the cause was found, by taking one piece away at a time (shots not kept): the chat alone and the chat in a
+Scaffold alone were right; the chat in a Column with a weighted Box slid, with or without the Scaffold, the tab bar
+and the consumed padding. Setting the window to do nothing for the keyboard at the activity's start fixed every one.
 
-Not shown: the tap on a real Agents list opening the chat, which needs a signed-in Mac (no emulator sign-ins with the
-review account, Liu Kang m8113).
+What the window manager read (`dumpsys window`, the `sim=` of the fixture's window), with the fix:
+
+- chat open, full screen and inside the tabs (padding consumed or not): `adjust=nothing`;
+- after the chat's back arrow (the fixture leaves the activity up, as AgentsHost does): `adjust=pan`, as before the chat.
+
+Set without posting, from the composition, the change never reached the window manager (it still read
+`adjust=pan`), which is why ChatScreen posts it.
+
+Not shown: Android 14 and earlier (the fix does not run there and nothing was measured), and the tap on a real Agents
+list, which needs a signed-in Mac (no emulator sign-ins with the review account, Liu Kang m8113).

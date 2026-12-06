@@ -4,11 +4,14 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -45,17 +48,23 @@ class ChatFixtureActivity : ComponentActivity() {
         }
         setContent {
             MaterialTheme {
+                // The back arrow closes the chat and leaves the activity up, as AgentsHost does, so the window's keyboard
+                // mode can be read after the chat has gone.
+                var open by remember { mutableStateOf(true) }
                 var draft by remember { mutableStateOf(if (show == "conversation") "Thanks, that looks right" else "") }
                 val screen: @Composable () -> Unit = {
                     ChatScreen(
                         name = "Dana", state = state, draft = draft, onDraft = { draft = it },
-                        onSend = { true }, onRetryPending = {}, onRetryRow = {}, onDelete = {}, onOpenBoard = {}, onBack = { finish() }, currentDraft = { draft },
+                        onSend = { true }, onRetryPending = {}, onRetryRow = {}, onDelete = {}, onOpenBoard = {}, onBack = { open = false }, currentDraft = { draft },
                         now = now,
                     )
                 }
-                if (!tabs) screen() else Scaffold(bottomBar = { BoardTabBar(selected = AppTabs.Tab.AGENTS, tasksTab = false) {} }) { ip ->
+                if (!open) Text("Chat closed") else if (!tabs) screen() else Scaffold(bottomBar = { BoardTabBar(selected = AppTabs.Tab.AGENTS, tasksTab = false) {} }) { ip ->
+                    // As MainActivity's BoardHost lays out its content: a padded Column, the screen in a weighted Box.
                     val inner = Modifier.fillMaxSize().padding(ip)
-                    Box(if (consume) inner.consumeWindowInsets(ip) else inner) { screen() }
+                    Column(if (consume) inner.consumeWindowInsets(ip) else inner) {
+                        Box(Modifier.fillMaxWidth().weight(1f)) { screen() }
+                    }
                 }
             }
         }

@@ -1,5 +1,6 @@
 package io.kosmos.app.chat
 
+import android.view.WindowManager
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -35,6 +36,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -139,6 +141,7 @@ fun ChatScreen(
     val time: (Long) -> String = remember(timeFormat) { { ms: Long -> timeFormat.format(java.util.Date(ms)) } }
     var blocked by rememberSaveable { mutableStateOf<String?>(null) }   // kept across a rotation, as the draft is
 
+    KeyboardLeftToTheChat()
     Column(modifier.fillMaxSize().background(p.ground).statusBarsPadding().imePadding()) {
         TopBar(name, p, onBack)
         HorizontalDivider(color = p.separator, thickness = 0.5.dp)
@@ -472,4 +475,47 @@ private fun Composer(name: String, draft: String, p: ChatPalette, note: String?,
             }
         }
     }
+}
+
+/**
+ * While the chat is drawn, the window does nothing for the keyboard: the chat's own imePadding lifts the message box.
+ * Without it, inside the app's tabs (a Column with a weighted Box, MainActivity's BoardHost) Android also slides the
+ * window up, so the keyboard is counted twice and the header leaves the screen; measured on an Android 15 emulator
+ * through ChatFixtureActivity, with the same layout without this as the control (kosmos#8046, evidence in
+ * android/evidence/chatwire-8046). Android 15 and later only: there the app is drawn edge to edge (targetSdk 36), so
+ * imePadding sees the keyboard. Below that the window's own handling is left as it was, not measured. The old mode
+ * is put back when the chat leaves.
+ */
+@Composable
+private fun KeyboardLeftToTheChat() {
+    if (android.os.Build.VERSION.SDK_INT < 35) return
+    val window = LocalContext.current.findActivity()?.window ?: return
+    DisposableEffect(window) {
+        val before = window.attributes.softInputMode
+        // Posted: set while the frame is being drawn, the change stays on this side and never reaches the window
+        // manager (measured: dumpsys still read adjust=pan).
+        val set = Runnable {
+            @Suppress("DEPRECATION")
+            window.setSoftInputMode((before and WindowManager.LayoutParams.SOFT_INPUT_MASK_ADJUST.inv()) or
+                WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING)
+        }
+        window.decorView.post(set)
+        onDispose {
+            window.decorView.removeCallbacks(set)
+            // Posted for the same reason, so the board under the chat gets its keyboard handling back. Android ignores an
+            // unspecified mode (it keeps the current one), so unspecified goes back as pan, what the window manager had
+            // chosen for it before the chat (measured: dumpsys read adjust=pan).
+            val adjust = before and WindowManager.LayoutParams.SOFT_INPUT_MASK_ADJUST
+            @Suppress("DEPRECATION")
+            val back = if (adjust != WindowManager.LayoutParams.SOFT_INPUT_ADJUST_UNSPECIFIED) before
+                else before or WindowManager.LayoutParams.SOFT_INPUT_ADJUST_PAN
+            window.decorView.post { window.setSoftInputMode(back) }
+        }
+    }
+}
+
+private tailrec fun android.content.Context.findActivity(): android.app.Activity? = when (this) {
+    is android.app.Activity -> this
+    is android.content.ContextWrapper -> baseContext.findActivity()
+    else -> null
 }

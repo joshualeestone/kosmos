@@ -22,7 +22,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
@@ -79,6 +81,8 @@ fun AgentsScreen(
     modifier: Modifier = Modifier,
     /** The notification ask's two answers, when the host offers it (PushLogic.offersAsk); null draws no ask. */
     notifyAsk: NotifyAsk? = null,
+    /** The list's scroll place; the host keeps it so a chat opened and closed over the list returns to the same place. */
+    listState: LazyListState = rememberLazyListState(),
 ) {
     val p = agentsPalette()
     Box(modifier = modifier.fillMaxSize().background(p.ground)) {
@@ -86,7 +90,7 @@ fun AgentsScreen(
             Agents.Screen.REACHING -> Reaching(p)
             Agents.Screen.NO_AGENTS -> NoAgents(p)
             Agents.Screen.UNREACHABLE -> Unreachable(p, onRetry)
-            Agents.Screen.LIST -> AgentList(feed, images, p, onOpen, notifyAsk)
+            Agents.Screen.LIST -> AgentList(feed, images, p, onOpen, notifyAsk, listState)
         }
     }
 }
@@ -185,10 +189,11 @@ private fun AgentList(
     p: AgentsPalette,
     onOpen: (Agents.Agent) -> Unit,
     notifyAsk: NotifyAsk?,
+    listState: LazyListState,
 ) {
     val stale = feed.stale
     val context = LocalContext.current
-    LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp)) {
+    LazyColumn(state = listState, modifier = Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp)) {
         // Above the list, as the iPhone's first section (AgentsView.list). The host offers it only over a current list.
         if (notifyAsk != null) item(key = Agents.notifyAskKey) { NotifyAskCard(notifyAsk, p) }
         if (stale) {

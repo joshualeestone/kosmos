@@ -705,22 +705,14 @@ object Agents {
 
     /**
      * kosmos#8046: a tapped row's native chat, over the list, for the list's Mac only, and only for an agent's session
-     * (as [chatUrl] allows); anything else changes nothing. The tab bar is hidden while it shows ([tabBarShown]), so
-     * no tab change happens under it.
+     * (as [chatUrl] allows); anything else changes nothing. The chat stays open across a tab change, as on the iPhone,
+     * where it is pushed onto the Agents tab's own stack.
      */
     fun chatOpened(state: TabState, session: String): TabState {
         val mac = state.listMac ?: return state
         if (!isAgentSession(session)) return state
         return state.copy(chat = OpenChat(mac, session))
     }
-
-    /**
-     * The tab bar shows unless the native chat is drawn: the chat takes the whole screen, as a conversation does on
-     * Android, so it alone answers the keyboard (measured on an emulator: inside the tabs, the window still slid up over
-     * the chat's header with the keyboard open; full screen, the box sits on the keyboard). Leaving the chat brings the
-     * tabs back.
-     */
-    fun tabBarShown(agentsTab: Boolean, state: TabState): Boolean = !(listShown(agentsTab, state) && chatShown(state) != null)
 
     /** The chat left (Back, Close, or handed to the board): the list again, and the loop reads again. */
     fun chatClosed(state: TabState): TabState = if (state.chat == null) state else state.copy(chat = null)
@@ -763,7 +755,9 @@ object Agents {
      * and for a later tap ([pushTapped]).
      */
     fun pushOpened(state: TabState, agentsTab: Boolean): TabState =
-        if (agentsTab) state.copy(boardOver = true, handBack = false) else state
+        // An open native chat goes: the tap is for its own agent's page, so Close lands on the list, not on a
+        // conversation with another agent (the iPhone starts the tapped agent's chat afresh, kosmos#7418).
+        if (agentsTab) state.copy(boardOver = true, handBack = false, chat = null) else state
 
     /** A notification tapped while the app is open: its page loaded into the WebView, in view ([pushOpened]), with the
      *  loader and without any earlier failure. */

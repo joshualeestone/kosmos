@@ -139,11 +139,6 @@ class AgentsTabTest {
         assertNull(Agents.chatShown(closed))
         assertTrue(Agents.polls(true, closed, true))
         assertSame("closing nothing changes nothing", s, Agents.chatClosed(s))
-        assertFalse("the chat has the whole screen: no tab bar", Agents.tabBarShown(true, open))
-        assertTrue(Agents.tabBarShown(true, closed))
-        assertTrue("the list alone keeps the tab bar", Agents.tabBarShown(true, s))
-        assertTrue("a board page over the chat brings the tabs back", Agents.tabBarShown(true, Agents.pushOpened(open, agentsTab = true)))
-        assertTrue("on another tab the chat is not drawn", Agents.tabBarShown(false, open))
         // The board page settling on another Mac starts the tab over: the chat for the first Mac goes with it.
         assertNull(Agents.pageSettled(open, "https://other.kosmosplus.com/", false, host).chat)
     }
@@ -170,14 +165,16 @@ class AgentsTabTest {
         }
         // A session that ends while a chat is kept but not drawn takes the chat with it, so the list coming back for
         // that Mac never brings back a chat the person had lost.
+        // Synthetic: no step builds a kept chat for another Mac today; this pins the defensive clear only.
         val kept = open.copy(chat = Agents.OpenChat("https://other.kosmosplus.com/", "dana"))
         val ended = Agents.afterRead(kept, mac, gatePage, 3)
         assertTrue(ended.state.handBack)
         assertNull(ended.state.chat)
-        // A board page over the tab (a tapped notification) hides the chat; closing it brings the chat back.
+        // A tapped notification's page over the tab closes the chat, so Close lands on the list, not on another agent's
+        // conversation (the iPhone starts the tapped agent's chat afresh).
         val board = Agents.pushOpened(open, agentsTab = true)
-        assertNull(Agents.chatShown(board))
-        assertEquals(Agents.OpenChat(mac, "dana"), Agents.chatShown(Agents.closeBoard(board, agentsTab = true)))
+        assertNull(board.chat)
+        assertNull(Agents.chatShown(Agents.closeBoard(board, agentsTab = true)))
     }
 
     // kosmos#8046 slice 3's hand-back from the chat: the chat closes and the agent's web chat opens as a board page.
@@ -190,6 +187,9 @@ class AgentsTabTest {
         assertTrue(step.state.boardOver)
         assertFalse(Agents.listShown(true, step.state))
         assertFalse("the loop does not read under a page the person is in", Agents.polls(true, step.state, true))
+        val again = Agents.chatHandedBack(step.state, "dana", host)
+        assertNull("handed back once: a second call in the same frame loads nothing", again.effect)
+        assertSame(step.state, again.state)
         assertTrue("it reads again once the page is closed", Agents.polls(true, Agents.closeBoard(step.state, agentsTab = true), true))
     }
 
