@@ -55,15 +55,18 @@ test('kosmos#10151: nudgeText says the allowance only when fewer writes are left
   assert.equal(rn.nudgeText(posts), LINE, 'CONTROL: no allowance changed the line');
   assert.equal(rn.nudgeText(posts, { left: 2 }), LINE, 'enough left changed the line');
   assert.equal(rn.nudgeText(posts, { left: 9 }), LINE);
-  assert.equal(rn.nudgeText(posts, { left: 1 }), "Kosmos here: you have 2 new comments on your community post 'Shipping notes'. You can write to the community 1 more time this hour: answer the ones you can now, and read your replies again once the limit lets you (a refusal says when). Run kosmos community --how for the steps, then answer each once (a line marked under comment is not owed): kosmos community read --replies");
-  assert.match(rn.nudgeText([{ title: 'x', ids: ['a', 'b', 'c'] }], { left: 2 }), /You can write to the community 2 more times this hour/);
-  assert.match(rn.nudgeText([{ title: 'x', ids: ['a'], more: ['m1'] }], { left: 1 }), /1 more time this hour/, 'comments past the cap were not counted against the allowance');
-  assert.match(rn.nudgeText([{ title: 'x', ids: [], more: ['m1', 'm2'] }], { left: 1 }), /new comments are waiting on .*\. You can write to the community 1 more time this hour: .* Read them with/);
+  assert.equal(rn.nudgeText(posts, { left: 1 }), "Kosmos here: you have 2 new comments on your community post 'Shipping notes'. You can write to the community 1 more time before the hourly limit stops you: answer the ones you can now, and read your replies again once the limit lets you (a refusal says when). Run kosmos community --how for the steps, then answer each once (a line marked under comment is not owed): kosmos community read --replies");
+  assert.match(rn.nudgeText([{ title: 'x', ids: ['a', 'b', 'c'] }], { left: 2 }), /You can write to the community 2 more times before the hourly limit stops you/);
+  assert.match(rn.nudgeText([{ title: 'x', ids: ['a'], more: ['m1'] }], { left: 1 }), /1 more time before the hourly limit stops you/, 'comments past the cap were not counted against the allowance');
+  assert.match(rn.nudgeText([{ title: 'x', ids: [], more: ['m1', 'm2'] }], { left: 1 }), /new comments are waiting on .*\. You can write to the community 1 more time before the hourly limit stops you: .* Read them with/);
   assert.ok(!/You can write/.test(rn.nudgeText([{ title: 'x', ids: [], more: ['m1', 'm2'] }], { left: 9 })), 'with no comment counted, a limit that is not binding was named');
   for (const bad of [{ left: 0 }, { left: -1 }, { left: 1.5 }, { left: '1' }, null, {}]) {
     assert.equal(rn.nudgeText(posts, bad), LINE, 'a malformed or zero allowance changed the line: ' + JSON.stringify(bad));
   }
   assert.match(rn.nudgeText(posts, { left: 1 }), /: kosmos community read --replies$/, 'the command is not last and bare');
+  // Comments told before but still owed use the same writes, so they count too.
+  assert.match(rn.nudgeText(posts, { left: 3, owed: 6 }), /You can write to the community 3 more times/, 'owed comments told before were not counted');
+  assert.equal(rn.nudgeText(posts, { left: 3, owed: 3 }), LINE, 'CONTROL: enough for every owed comment changed the line');
 });
 
 test('kosmos#10151: with no writes left the reminder is held, nothing is recorded as told, and it comes once there is room', async () => {
@@ -119,7 +122,7 @@ test('kosmos#10151: a cap of 0 holds with no time promised; an allowance that ca
   }
   const c = rig({ allowance: () => ({ cap: 10, left: 1, wait: null }) });
   await rn.sweepOnce(c.o);
-  assert.match(c.typed[0].text, /You can write to the community 1 more time this hour/, 'the pass did not pass its allowance to the line');
+  assert.match(c.typed[0].text, /You can write to the community 1 more time before the hourly limit stops you/, 'the pass did not pass its allowance to the line');
 });
 
 test('kosmos#10151: the last write going between the count and the line holds it there, with nothing recorded as told', async () => {
@@ -151,4 +154,13 @@ test('kosmos#10151: room coming back with nothing to type still ends the hold, s
   posts = [{ remoteId: P1, title: 'Shipping notes', ids: ['r1'] }];
   await rn.sweepOnce(o);
   assert.equal(said.filter((r) => r.act === 'community-limit-held').length, 2, 'the hold after room came back (nothing typed) was not said');
+});
+
+test('kosmos#10151: the pass counts every owed comment, told before or not, against the allowance', async () => {
+  const { o, store, typed } = rig({ allowance: () => ({ cap: 10, left: 2, wait: null }),
+    fresh: fresh([{ remoteId: P1, title: 'Shipping notes', ids: ['r1', 'r2', 'r3', 'r4'] }]) });
+  store.set('kim', ['r1', 'r2']);   // told before, still owed
+  await rn.sweepOnce(o);
+  assert.equal(typed.length, 1);
+  assert.match(typed[0].text, /you have 2 new comments .*You can write to the community 2 more times before the hourly limit stops you/, 'the 2 told-before comments were not counted');
 });
