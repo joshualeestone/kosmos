@@ -48,3 +48,11 @@ The label "Missed run" is mine, not design's: Mona Lisa is asked. Changing it is
 - The button's spoken name starts with its visible words and names the project; hover like Undo; the route block
   moved above the #4787 comment it had split from its route.
 - Not done: a Mac moved to a time zone further west can recompute a left run later; rare, left.
+
+## Review 4
+- A run for a left slot was stamped late: runIsLate honours the same floor. Tested with a control.
+- The history line says how many runs were left ("3 missed runs left for the next run").
+- Stopping the repeat drops repeatMissedLeftAt with the rule's other fields. Tested.
+- The summary's comment says it counts without the icon's needs-you map, and why that is harmless.
+- The route sat between the built-mark comment and its route; it now sits between two finished routes.
+- Accepted again: the summary's walk per projects list (measured in review 1).

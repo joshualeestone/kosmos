@@ -106,7 +106,13 @@ test('#10153 Leave it: clears the wait for the runs missed so far; refused for a
   const ev = require('./taskchat').read(id, n).find((e) => e.kind === 'missed-left');
   assert.ok(ev, 'no history line for the leave');
   assert.equal(ev.via, 'screen');
-  assert.equal(require('./taskactphrase').phrase(ev), 'Missed run left for the next run');
+  assert.equal(ev.count, 2, 'yesterday\'s and today\'s runs');
+  assert.equal(require('./taskactphrase').phrase(ev), '2 missed runs left for the next run');
+  // Review 4: a run recorded now answers a left slot, so it is not late; stopping the repeat takes the leave with it.
+  assert.equal(taskrepeat.runIsLate(t, Date.now()), false, 'a run for a left slot was called late');
+  assert.equal(taskrepeat.runIsLate({ ...t, repeatMissedLeftAt: undefined }, Date.now()), true, 'CONTROL: late without the leave');
+  tasks.setRepeat(id, n, null);
+  assert.equal('repeatMissedLeftAt' in tasks.byNumber(projects.readAll().find((x) => x.id === id), n), false, 'the leave outlived its rule');
   assert.equal(mt.leaveMissed(id, n, Date.now(), downs).ok, false, 'nothing is waiting now');
   assert.match(mt.leaveMissed(id, 999, Date.now(), downs).error, /no task/);
   awake();
