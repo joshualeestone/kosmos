@@ -16,7 +16,8 @@ f3c711bf0b (code 6's tip) in 987b641e71. The PR goes into android-shell-8046.
 
 ## Verified
 
-Older runs first; the latest, which covers the code, is under "Verified after the shell merge" at the end.
+Earlier runs, in the order they were written (not strictly by date); the latest, which covers the code, is under
+"Verified after the shell merge" at the end.
 
 - Commit after the wiring (base 33def5a150): `./gradlew --no-daemon :app:testDebugUnitTest :app:assembleDebug` through
   tools/queued-heavy.sh, exit 0; test XML 396 tests, 0 failures, 0 errors, 0 skipped (396 = `@Test` in app/src/test

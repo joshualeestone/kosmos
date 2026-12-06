@@ -74,8 +74,9 @@ class EdgeToEdgeGuardTest {
 
     /**
      * Kotlin or Java source with its string literals emptied, then its block and line comments taken out, so a MIME
-     * pattern with a slash and a star, or a URL's double slash, cannot start a comment. A Kotlin raw string is read as
-     * empty strings and kept.
+     * pattern with a slash and a star, or a URL's double slash, cannot start a comment. A Kotlin raw string is not
+     * recognised: its body stays in, so a comment marker inside it is misread (the line-by-line read in [changers]
+     * covers that).
      */
     fun withoutComments(code: String): String =
         code.replace(Regex(""""(?:\\.|[^"\\\n])*""""), "\"\"")
@@ -86,7 +87,7 @@ class EdgeToEdgeGuardTest {
 
     /** Edge to edge is enforced from targetSdk 35 on Android 15; a lower target would undo the stand-in. */
     @Test fun theTargetKeepsEdgeToEdgeOn15() {
-        val target = targetSdk(File(appDir(), "build.gradle").readText())
+        val target = targetSdk(withoutComments(File(appDir(), "build.gradle").readText()))
         assertTrue("targetSdk $target", target != null && target >= 35)
     }
 
@@ -124,6 +125,8 @@ class EdgeToEdgeGuardTest {
         assertEquals(listOf("t.xml"), changers(mapOf("t.xml" to """<item name="android:windowTranslucentNavigation">true</item>"""), emptyMap()))
         assertEquals(34, targetSdk("defaultConfig {\n        targetSdk 34\n}"))
         assertEquals(35, targetSdk("defaultConfig {\n        targetSdk = 35\n}"))
+        assertEquals("a comment above is not the target", 36,
+            targetSdk(withoutComments("// targetSdk 34 was the old one\ndefaultConfig {\n        targetSdk 36\n}")))
         assertEquals(null, mainActivityKeyboardMode("<activity android:name=\".MainActivity\" android:exported=\"true\">"))
         assertEquals("adjustPan", mainActivityKeyboardMode(
             "<activity android:name=\"io.kosmos.app.MainActivity\"\n android:windowSoftInputMode=\"adjustPan\">"))
