@@ -13,7 +13,7 @@
 - The folder is appended at the end, so the person's own folders still win.
 
 ## Not changed
-- Other runners (codex, gemini, grok, antigravity, muse) do not get it from this change in their own supervisor. One case is not under this change's control: when a claude agent's supervisor is the one that starts the tmux server (the first launch at boot), the server's global PATH carries the folder at its end. The codex/gemini/grok arm then builds its pane PATH from that, and those panes get it too. That is harmless, because it is appended last.
+- Other runners (codex, gemini, grok, antigravity, muse) do not get it: their supervisor's PATH is left as it was, and their panes inherit that.
 - No plist rewrite: plists are never rewritten (#2955), so the fix has to be at start time.
 
 ## Test
@@ -23,10 +23,11 @@
 - The function and wiring tests fail without the change; the scan test checks the guard takes such a folder whole; the pin test was seen to fail with an extra claude PATH line.
 
 ## Weakest premise
-The fix rests on a new pane inheriting the PATH of the client that runs `new-session`. That was measured on a private socket with the two tmux builds this fleet runs on macOS: Homebrew's 3.6a and Kosmos's bundled 3.5a. Both gave the pane the client's PATH, with or without `-e PATH`. It is not measured on Linux or on older tmux; there a pane might take the server's PATH, and a server started by a non-claude supervisor would lack the folder.
+The fix rests on a new pane inheriting the PATH of the client that runs `new-session`. That was measured on a private socket with the two tmux builds this fleet runs on macOS: Homebrew's 3.6a and Kosmos's bundled 3.5a. Both gave the pane the client's PATH, with or without `-e PATH`. It is not measured on Linux or on older tmux. A review reasoned from the tmux source that it is ordinary spawn behaviour and so likely the same there; that is reasoned, not measured. If a pane took the server's PATH instead, a server started by a non-claude supervisor would lack the folder.
 The fix restores bun for the plugin, but a session-level proof (a real Kosmos restart of an agent showing the plugin loaded) waits on a release carrying it.
 
 ## Follow-up
+- The #5516 and #3953 comments about where a pane's PATH comes from are left as main has them. A separate card covers what the measurement means for them, and this branch makes no claim about them.
 - `engine/launchpath-5516.test.js` anchors on the guard line, so its anchor follows the new spelling.
 - The supervisor's own later bare lookups (`command -v tmux`, the PATH node fallback) also search the folder, last.
 - Done 12-06: #9535 has a comment saying this was a blocker for the move.

@@ -213,7 +213,8 @@ MODEL="${6:-}"
 # to the runner binary" -- for a codex agent, create.js writes the codex
 # path there, so this script needs no second binary argument.
 RUNNER="${7:-claude}"
-# kosmos#10231: a claude pane inherits this PATH (see with_tool_dirs), so it gets the tool folder here.
+# kosmos#10231: a claude pane inherits this PATH (see with_tool_dirs), so it gets the tool folder here. This
+# supervisor's own later bare lookups (command -v tmux, the PATH node fallback) then search it too, last.
 if [ "$RUNNER" = claude ]; then PATH="$(with_tool_dirs "$PATH")"; export PATH; fi
 # #4417: the launch-time idle's inputs start empty on EVERY path (adopt included), so only this run's own agy launch
 # arm can set them; a value inherited from the environment can never satisfy the gate after the session claim.
@@ -807,9 +808,9 @@ if [ -z "$adopt" ]; then
         # started is not run unguarded until the next board start. Unchanged guards are not rewritten. A guard that
         # cannot be written is said in this log; the launch goes on, as the switch's other failures do.
         if [ -f "$_eng/setup-assistant.js" ]; then
-          # #5516: the tmux server's PATH, with empty and relative entries removed, is given to the pane AND to the guard,
-          # so the guard covers exactly the folders the pane uses. (kosmos#10231: a pane otherwise inherits this job's
-          # PATH, so the tool folder goes in here too.)
+          # #5516: the PATH the pane starts with (the tmux server's), with empty and relative entries removed, is given to
+          # the pane AND to the guard, so the guard covers exactly the folders the pane uses. kosmos#10231: the tool
+          # folder goes into it too, as it goes into this job's own PATH.
           _guard_path="$("$TMUX_BIN" show-environment -g PATH 2>/dev/null || true)"
           case "$_guard_path" in PATH=?*) _guard_path="${_guard_path#PATH=}" ;; *) _guard_path="$PATH" ;; esac
           # kosmos#10231: the tool folder too, before the cleaner, so the guard covers it exactly as the pane gets it.
@@ -1356,9 +1357,8 @@ if [ -z "$adopt" ]; then
   fi
   # #3953: the codex, gemini and grok report bridges are node scripts their runner starts by name
   # (codex through the bridge's `#!/usr/bin/env node`, gemini and grok through a `node "<bridge>"`
-  # hook), so they need node on the PANE's PATH. A pane inherits the PATH of the client that made
-  # it (this job's: measured on tmux 3.6a in kosmos#10231), and that PATH, like the server's read
-  # below, has no node when launchd started the server or Kosmos is the only node on the Mac, and then those
+  # hook), so they need node on the PANE's PATH. A pane inherits the tmux server's PATH, which has
+  # no node when launchd started the server or Kosmos is the only node on the Mac, and then those
   # agents' self-reports fail silently. APPEND the directory of the node this script resolved (on an
   # install, Kosmos's runtime/bin, so its npm/npx come too) after the server's own PATH, so a
   # person's own node and npm still come first. This -e comes last, so it replaces any PATH the
