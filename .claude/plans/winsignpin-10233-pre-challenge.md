@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: winsignpin-10233
-diff_hash: a945b0cba3bc6924ad3c7f9bf6f920207e26bbde123eba1d626ce4c71bcc9556
+diff_hash: d8f5b4f58c5ae8285ee67c4e4ad9d6e0a81ebbc431d07e212e65e6b70c8a7c0f
 validation: passed
 subdir_audit: passed
 timestamp: 2026-12-06T18:35:47Z
@@ -46,3 +46,5 @@ Six blind rounds, one reviewer at a time; round 6 said the change converges, wit
 
 #### After CI (12-06): Windows shard 1 red on the fixture only (a file named one space cannot exist on a Windows disk).
 The two fixture commits are built in the index now; test file 158 pass; no product change, so no new review round.
+Second Windows red (13:25): git for Windows refuses that path in the index as well. Both commits are tree objects now
+(mktree, commit-tree). Whether mktree accepts the name on Windows is NOT measured here; CI is the test.
