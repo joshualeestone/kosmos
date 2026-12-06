@@ -1,0 +1,225 @@
+'use strict';
+require('../test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
+/* kosmos#10229: an agy the board started for a sign-in on 12-03 ran on for three days after the sign-in ended: ending
+   it killed the tmux session only, and agy outlived its terminal. These tests drive the agy and Muse sign-ins through a
+   REAL tmux on private sockets, with a stand-in program that ignores SIGHUP (so it outlives its pane, as agy did), and
+   show the program is gone after each way a sign-in ends, and after a board restart. Nothing here touches a real agy,
+   a real muse, Google or Meta. Every process signalled is one this file started. */
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { execFileSync } = require('node:child_process');
+const { eventually } = require('../test-support/eventually');
+
+const DATA = fs.mkdtempSync(path.join(os.tmpdir(), 'signinend-10229-'));
+process.env.AGENT_WORKFORCE_DATA = DATA;
+process.env.AGENT_WORKFORCE_HOME = path.join(DATA, 'home');
+
+function findTmux() {
+  for (const p of [process.env.AGENT_WORKFORCE_TMUX_BIN, '/opt/homebrew/bin/tmux', '/usr/local/bin/tmux', '/usr/bin/tmux']) {
+    if (p && fs.existsSync(p)) return p;
+  }
+  try { return execFileSync('/bin/sh', ['-c', 'command -v tmux'], { encoding: 'utf8' }).trim() || null; } catch { return null; }
+}
+const TMUX = process.platform === 'win32' ? null : findTmux();
+const skip = TMUX ? false : 'no tmux here (the tmux sign-ins do not run on Windows; CI installs tmux in test.yml)';
+
+const tmuxsignin = require('./tmuxsignin');
+const gate = require('./live-execution');
+
+/* Every pid a stand-in wrote, so none outlives this file whatever a test does. */
+const STARTED = [];
+function alive(pid) { try { process.kill(pid, 0); return true; } catch { return false; } }
+test.after(() => {
+  for (const pid of STARTED) { try { process.kill(pid, 'SIGKILL'); } catch { /* gone */ } }
+  fs.rmSync(DATA, { recursive: true, force: true });
+});
+
+/* The stand-in: writes its pid, ignores SIGHUP (and, for one arm, TERM too), and waits. bash, so the trap holds. */
+function standIn(dir, name, ignoreTerm) {
+  const pidFile = path.join(dir, name + '.pid');
+  const bin = path.join(dir, name);
+  fs.writeFileSync(bin, '#!/bin/bash\ntrap \'\' HUP' + (ignoreTerm ? ' TERM' : '') + '\necho $$ > ' + JSON.stringify(pidFile)
+    + '\nwhile :; do sleep 0.2; done\n', { mode: 0o755 });
+  return { bin, pidFile };
+}
+async function pidOf(pidFile) {
+  const pid = await eventually(() => {
+    try { const n = Number(fs.readFileSync(pidFile, 'utf8').trim()); return Number.isInteger(n) && n > 1 ? n : null; } catch { return null; }
+  }, (v) => v, { timeoutMs: 15000, stepMs: 100, describe: () => 'the stand-in to write its pid' });
+  STARTED.push(pid);
+  return pid;
+}
+async function gone(pid, what) {
+  await eventually(() => !alive(pid), (v) => v, { timeoutMs: 15000, stepMs: 100, describe: () => what });
+}
+function killServer(socket) {
+  try { execFileSync(TMUX, ['-L', socket, 'kill-server'], { stdio: 'ignore' }); } catch { /* none */ }
+}
+
+function setupAgy(flow) {
+  const dir = fs.mkdtempSync(path.join(DATA, 'agy-'));
+  process.env.AGENT_WORKFORCE_TMUX_BIN = TMUX;
+  process.env.AGENT_WORKFORCE_AGY_SIGNIN_SOCKET = 'kosmos-agy-signinend-test-' + process.pid + '-' + flow;
+  const signin = require('./agysignin');
+  signin.resetForTests();
+  gate.allowLiveExecution();   // a real tmux on a private socket, and signals only to this file's stand-ins
+  tmuxsignin.setForTests({ killAfterMs: 300 });
+  let clock = Date.now();
+  signin.setForTests({
+    folderRoot: () => dir,
+    confirmSignedIn: async () => ({ signedIn: false }),
+    tickMs: 3600000,   // only this file's own ticks run
+    now: () => clock,
+  });
+  const cleanup = () => {
+    killServer(process.env.AGENT_WORKFORCE_AGY_SIGNIN_SOCKET);
+    signin.resetForTests();
+    tmuxsignin.resetForTests();
+    gate.resetForTests();
+  };
+  return { signin, dir, cleanup, advance: (ms) => { clock += ms; } };
+}
+
+test('#10229 CONTROL: the stand-in outlives its tmux session being killed, as agy did', { skip }, async () => {
+  const dir = fs.mkdtempSync(path.join(DATA, 'control-'));
+  const socket = 'kosmos-signinend-control-' + process.pid;
+  const s = standIn(dir, 'standin');
+  try {
+    execFileSync(TMUX, ['-L', socket, '-f', '/dev/null', 'new-session', '-d', '-s', 'x', 'exec ' + s.bin]);
+    const pid = await pidOf(s.pidFile);
+    execFileSync(TMUX, ['-L', socket, 'kill-session', '-t', 'x']);
+    await new Promise((r) => setTimeout(r, 1000));
+    assert.equal(alive(pid), true, 'the stand-in died with its session, so it cannot show the defect: every test below would pass on the old code');
+    process.kill(pid, 'SIGKILL');
+  } finally { killServer(socket); }
+});
+
+test('#10229 agy: a Stop ends agy itself, not only its session, and forgets the record', { skip }, async () => {
+  const t = setupAgy('stop');
+  try {
+    const s = standIn(t.dir, 'agy');
+    t.signin.setForTests({ agyBin: () => ({ installed: true, bin: s.bin }) });
+    const r = t.signin.start();
+    assert.equal(r.ok, true, 'the sign-in did not start: ' + JSON.stringify(r));
+    const pid = await pidOf(s.pidFile);
+    const record = path.join(t.dir, 'agy-signin', tmuxsignin.RECORD);
+    assert.equal(JSON.parse(fs.readFileSync(record, 'utf8')).pid, pid, 'the record does not name the pane\'s program');
+    assert.equal(t.signin.stop(r.id).ok, true);
+    await gone(pid, 'agy to be gone after Stop');
+    assert.equal(fs.existsSync(record), false, 'the record outlived the sign-in');
+  } finally { t.cleanup(); }
+});
+
+test('#10229 agy: the half-hour give-up ends agy', { skip }, async () => {
+  const t = setupAgy('giveup');
+  try {
+    const s = standIn(t.dir, 'agy');
+    t.signin.setForTests({ agyBin: () => ({ installed: true, bin: s.bin }) });
+    t.signin.start();
+    const pid = await pidOf(s.pidFile);
+    t.advance(31 * 60000);
+    t.signin.tickForTests();
+    assert.equal(t.signin.status().state, 'failed', 'the give-up did not end the sign-in');
+    await gone(pid, 'agy to be gone after the give-up');
+  } finally { t.cleanup(); }
+});
+
+test('#10229 agy: the next Sign in ends the earlier agy and keeps the new one', { skip }, async () => {
+  const t = setupAgy('next');
+  try {
+    const a = standIn(t.dir, 'agy-a');
+    t.signin.setForTests({ agyBin: () => ({ installed: true, bin: a.bin }) });
+    t.signin.start();
+    const first = await pidOf(a.pidFile);
+    const b = standIn(t.dir, 'agy-b');
+    t.signin.setForTests({ agyBin: () => ({ installed: true, bin: b.bin }) });
+    const r = t.signin.start();
+    const second = await pidOf(b.pidFile);
+    await gone(first, 'the earlier agy to be gone after the next Sign in');
+    assert.equal(alive(second), true, 'the new sign-in\'s agy was ended too');
+    t.signin.stop(r.id);
+    await gone(second, 'the second agy to be gone after its Stop');
+  } finally { t.cleanup(); }
+});
+
+test('#10229 agy: one that ignores TERM as well is killed', { skip }, async () => {
+  const t = setupAgy('noterm');
+  try {
+    const s = standIn(t.dir, 'agy', true);
+    t.signin.setForTests({ agyBin: () => ({ installed: true, bin: s.bin }) });
+    const r = t.signin.start();
+    const pid = await pidOf(s.pidFile);
+    t.signin.stop(r.id);
+    await gone(pid, 'a TERM-ignoring agy to be killed');
+  } finally { t.cleanup(); }
+});
+
+test('#10229 agy: after a board restart, the leftover is found by its record and ended', { skip }, async () => {
+  const t = setupAgy('restart');
+  try {
+    const s = standIn(t.dir, 'agy');
+    t.signin.setForTests({ agyBin: () => ({ installed: true, bin: s.bin }) });
+    t.signin.start();
+    const pid = await pidOf(s.pidFile);
+    // The board goes away: its memory of the sign-in is lost, and so is the tmux server (agy's state on 12-06).
+    t.signin.resetForTests();
+    killServer(process.env.AGENT_WORKFORCE_AGY_SIGNIN_SOCKET);
+    await new Promise((r) => setTimeout(r, 500));
+    assert.equal(alive(pid), true, 'CONTROL: the stand-in did not outlive its server, so this proves nothing');
+    t.signin.setForTests({ folderRoot: () => t.dir });
+    t.signin.endLeftover();
+    await gone(pid, 'the leftover agy to be gone after the board\'s start-up sweep');
+    assert.equal(fs.existsSync(path.join(t.dir, 'agy-signin', tmuxsignin.RECORD)), false, 'the record was kept');
+  } finally { t.cleanup(); }
+});
+
+test('#10229 a record whose pid now belongs to another program leaves that program alone', { skip }, async () => {
+  const dir = fs.mkdtempSync(path.join(DATA, 'reused-'));
+  const s = standIn(dir, 'other');
+  const { spawn } = require('node:child_process');
+  const child = spawn(s.bin, [], { stdio: 'ignore', detached: true });
+  child.unref();
+  const pid = await pidOf(s.pidFile);
+  gate.allowLiveExecution();
+  try {
+    fs.writeFileSync(path.join(dir, tmuxsignin.RECORD), JSON.stringify({ pid, started: 'Thu Dec  3 08:26:13 2026' }));
+    tmuxsignin.endLeftover('signinend-test', dir);
+    await new Promise((r) => setTimeout(r, 800));
+    assert.equal(alive(pid), true, 'a program that only shares the recorded pid was signalled');
+    assert.equal(fs.existsSync(path.join(dir, tmuxsignin.RECORD)), false, 'the stale record was kept');
+    // The positive arm, the same instrument: the right start time does end it.
+    const started = execFileSync('/bin/ps', ['-o', 'lstart=', '-p', String(pid)], { encoding: 'utf8' }).trim();
+    fs.writeFileSync(path.join(dir, tmuxsignin.RECORD), JSON.stringify({ pid, started }));
+    tmuxsignin.endLeftover('signinend-test', dir);
+    await gone(pid, 'the recorded program to be gone when its start time matches');
+  } finally { gate.resetForTests(); try { process.kill(pid, 'SIGKILL'); } catch { /* gone */ } }
+});
+
+test('#10229 Muse: a Stop ends muse login and the shell around it, not only the session', { skip }, async () => {
+  process.env.AGENT_WORKFORCE_TMUX_BIN = TMUX;
+  process.env.AGENT_WORKFORCE_MUSE_SIGNIN_SOCKET = 'kosmos-muse-signinend-test-' + process.pid;
+  process.env.AGENT_WORKFORCE_MUSE = '1';
+  const signin = require('./musesignin');
+  signin.resetForTests();
+  gate.allowLiveExecution();
+  tmuxsignin.setForTests({ killAfterMs: 300 });
+  const dir = fs.mkdtempSync(path.join(DATA, 'muse-'));
+  try {
+    const s = standIn(dir, 'muse');
+    signin.setForTests({ museBin: () => ({ installed: true, bin: s.bin }), tickMs: 3600000 });
+    const r = signin.start();
+    assert.equal(r.ok, true, 'the Muse sign-in did not start: ' + JSON.stringify(r));
+    const pid = await pidOf(s.pidFile);
+    assert.equal(signin.stop(r.id).ok, true);
+    await gone(pid, 'muse login to be gone after Stop');
+  } finally {
+    killServer(process.env.AGENT_WORKFORCE_MUSE_SIGNIN_SOCKET);
+    signin.resetForTests();
+    tmuxsignin.resetForTests();
+    gate.resetForTests();
+    delete process.env.AGENT_WORKFORCE_MUSE;
+  }
+});

@@ -187,7 +187,8 @@ function end(state, because) {
   S.state = state;
   S.because = because || null;
   logLine('ended ' + state + (because ? ' (' + because + ')' : '') + ' at step ' + (S.step || 'none'));
-  try { tmux(['kill-session', '-t', SESSION]); } catch { /* already gone */ }
+  /* #10229: the session AND agy. Killing the session alone left an agy running for three days. */
+  tmuxsignin.endSession('agysignin', tmux, SESSION, S.folder);
   // The throwaway window script goes with the session (the remembered sign-in lives elsewhere, agystatus).
   try { fs.rmSync(path.join(S.folder, 'show-sign-in.command'), { force: true }); } catch { /* none */ }
 }
@@ -701,12 +702,14 @@ function start(opts) {
   }
   const folder = signinFolder();
   try { fs.mkdirSync(folder, { recursive: true, mode: 0o700 }); } catch { return { ok: false, because: 'Kosmos could not make a folder for the sign-in' }; }
-  try { tmux(['kill-session', '-t', SESSION]); } catch { /* none running */ }
+  /* #10229: anything left on the socket, or recorded by an earlier board, ends with what runs in it. */
+  tmuxsignin.endSession('agysignin', tmux, SESSION, folder);
   try {
     /* -f /dev/null: this private server never reads the person's ~/.tmux.conf (a remain-on-exit
        there would keep a dead agy's pane, and the exit would never be seen). The program is quoted
        for the shell tmux runs it with, so a path with a space still starts. */
     tmux(['-f', '/dev/null', 'new-session', '-d', '-s', SESSION, '-x', String(PANE_COLS), '-y', String(PANE_ROWS), '-c', folder, 'exec ' + shq(inst.bin)]);
+    tmuxsignin.recordPane('agysignin', tmux, SESSION, folder);   // #10229: so a later board can end it
   } catch (e) {
     logLine('could not start (' + ((e && (e.code || e.message)) || 'unknown') + ')');
     return { ok: false, because: 'Kosmos could not start Antigravity\'s sign-in just now' };
@@ -800,6 +803,12 @@ function stop(id) {
   return { ok: true };
 }
 
+/** #10229: at the board's start, an agy an earlier board's sign-in left running is ended (by its record only). */
+function endLeftover() {
+  if (process.platform === 'win32') return;
+  tmuxsignin.endLeftover('agysignin', signinFolder());
+}
+
 /* ---- tests ------------------------------------------------------------------------------ */
 function setForTests(o) {
   if (o.tmux) tmux = o.tmux;
@@ -821,5 +830,5 @@ function resetForTests() {
   tickMs = TICK_MS;
 }
 
-module.exports = { start, status, code, agree, show, stop, socket, SESSION, SCREENS, CODE_RE, MAX_CHECKS, MAX_KEY_FAILURES, NOT_MINE, LOGOUT_PICK, SIGN_OUT_IN_WINDOW, screenOf,
+module.exports = { start, status, code, agree, show, stop, endLeftover, socket, SESSION, SCREENS, CODE_RE, MAX_CHECKS, MAX_KEY_FAILURES, NOT_MINE, LOGOUT_PICK, SIGN_OUT_IN_WINDOW, screenOf,
   urlFrom, markedLine, trustFolder, termsOf, seenOf, setForTests, tickForTests, resetForTests };

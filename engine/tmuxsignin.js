@@ -6,6 +6,8 @@
  * under them lives here.
  */
 const crypto = require('node:crypto');
+const fs = require('node:fs');
+const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 
 /* One tmux call's limit: a slow machine is a retry on the next tick, not a hang. */
@@ -57,4 +59,114 @@ function deliveryUnknown(e) { return !!(e && (e.code === 'ETIMEDOUT' || e.signal
 /* One argument quoted for /bin/sh. */
 function shq(v) { return "'" + String(v).replace(/'/g, "'\\''") + "'"; }
 
-module.exports = { homeSocket, tmuxBin, forgetTmuxBin, live, runTmux, deliveryUnknown, shq };
+/* ---- #10229: a sign-in that ends also ends the program it started -------------------------------
+   Killing the tmux session closes the pane's terminal, and what the program does then is up to it: an
+   agy started on 12-03 kept running for three days after its sign-in ended, its tmux server gone. So the
+   pane's own process, and every process under it, is ended by pid (never by name: the person's own agy
+   or muse must never be touched). Its pid and start time are kept in the sign-in's folder, so a leftover
+   from an earlier board is found after a restart, and a pid the system has since given to another
+   program is left alone. */
+const RECORD = 'signin-process.json';
+const KILL_AFTER_MS = 2000;   // TERM first (it ended the real agy within a second); KILL for one that ignores TERM
+let killAfterMs = KILL_AFTER_MS;
+
+function ps(owner, args) {
+  if (!live(owner, '/bin/ps', args)) throw new Error('live execution is off');
+  return execFileSync('/bin/ps', args, { encoding: 'utf8', timeout: TMUX_CALL_MS, stdio: ['ignore', 'pipe', 'pipe'] });
+}
+/* The start time ps prints for a pid, or null when it is not running (or ps could not say). */
+function startedAt(owner, pid) {
+  try { return ps(owner, ['-o', 'lstart=', '-p', String(pid)]).trim() || null; } catch { return null; }
+}
+function isPid(pid) { return Number.isInteger(pid) && pid > 1 && pid !== process.pid; }
+/* pid and every process under it, read in one listing BEFORE any signal: once a parent dies its children
+   belong to launchd and no longer look like its children. */
+function treeOf(owner, pid) {
+  let rows;
+  try { rows = ps(owner, ['-A', '-o', 'pid=,ppid=']); } catch { return [pid]; }
+  const kids = new Map();
+  for (const line of rows.split('\n')) {
+    const m = line.trim().match(/^(\d+)\s+(\d+)$/);
+    if (!m) continue;
+    const parent = Number(m[2]);
+    if (!kids.has(parent)) kids.set(parent, []);
+    kids.get(parent).push(Number(m[1]));
+  }
+  const out = [];
+  const queue = [pid];
+  while (queue.length) {
+    const p = queue.shift();
+    if (out.includes(p) || !isPid(p)) continue;
+    out.push(p);
+    for (const k of kids.get(p) || []) queue.push(k);
+  }
+  return out;
+}
+function signal(owner, pid, sig) {
+  if (!isPid(pid)) return;
+  if (!live(owner, '/bin/kill', ['-' + sig, String(pid)])) return;
+  try { process.kill(pid, sig); } catch { /* already gone */ }
+}
+/* The tree and each member's start time, read while the tree is still whole. */
+function snapshot(owner, pid, knownStart) {
+  if (!isPid(pid)) return [];
+  return treeOf(owner, pid).map((p) => ({ pid: p, started: p === pid && knownStart ? knownStart : startedAt(owner, p) }))
+    .filter((m) => m.started);
+}
+/* TERM to the whole tree now; KILL later to any of it still running with the same start time. */
+function endTree(owner, members) {
+  if (!members.length) return;
+  for (const m of members) signal(owner, m.pid, 'SIGTERM');
+  const t = setTimeout(() => {
+    for (const m of members) if (startedAt(owner, m.pid) === m.started) signal(owner, m.pid, 'SIGKILL');
+  }, killAfterMs);
+  if (t.unref) t.unref();
+}
+/* The pane's process (the program, or the shell that runs it), through the sign-in's own tmux call, so a
+   test that stands tmux in never reaches a real process: anything but a pid there means none. */
+function panePid(tmux, session) {
+  let out;
+  try { out = tmux(['list-panes', '-t', session, '-F', '#{pane_pid}']); } catch { return null; }
+  const first = String(out == null ? '' : out).split('\n')[0].trim();
+  return /^\d+$/.test(first) ? Number(first) : null;
+}
+function recordFile(folder) { return path.join(folder, RECORD); }
+function readRecord(folder) {
+  try {
+    const r = JSON.parse(fs.readFileSync(recordFile(folder), 'utf8'));
+    return r && isPid(r.pid) && typeof r.started === 'string' && r.started ? r : null;
+  } catch { return null; }
+}
+function forgetRecord(folder) { try { fs.rmSync(recordFile(folder), { force: true }); } catch { /* none */ } }
+
+/** After new-session: keep the pane's pid and start time in the sign-in's folder. */
+function recordPane(owner, tmux, session, folder) {
+  const pid = panePid(tmux, session);
+  if (!pid) return;
+  const started = startedAt(owner, pid);
+  if (!started) return;
+  try { fs.writeFileSync(recordFile(folder), JSON.stringify({ pid, started }) + '\n', { mode: 0o600 }); } catch { /* the session still ends; only a restart cannot find it */ }
+}
+/** The recorded program, if it is still the same one (same pid AND start time), is ended; the record goes. */
+function endLeftover(owner, folder, except) {
+  const r = readRecord(folder);
+  forgetRecord(folder);
+  if (!r || r.pid === except) return;
+  if (startedAt(owner, r.pid) === r.started) endTree(owner, snapshot(owner, r.pid, r.started));
+}
+/** Ends a sign-in's session AND what ran in it: the pane's process tree, then anything the record still names. */
+function endSession(owner, tmux, session, folder) {
+  const pid = panePid(tmux, session);
+  /* Read BEFORE the session is killed: its death ends a shell in the pane at once, and the program under that shell
+     then belongs to launchd and is no longer found under it (measured: Muse's sh -c ... muse login). */
+  const members = pid ? snapshot(owner, pid) : [];
+  try { tmux(['kill-session', '-t', session]); } catch { /* already gone */ }
+  endTree(owner, members);
+  if (folder) endLeftover(owner, folder, pid);
+}
+
+function setForTests(o) { if (o.killAfterMs) killAfterMs = o.killAfterMs; }
+function resetForTests() { killAfterMs = KILL_AFTER_MS; }
+
+module.exports = { homeSocket, tmuxBin, forgetTmuxBin, live, runTmux, deliveryUnknown, shq,
+  endSession, recordPane, endLeftover, RECORD, setForTests, resetForTests };
