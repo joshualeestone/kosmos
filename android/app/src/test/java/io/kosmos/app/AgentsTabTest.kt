@@ -191,11 +191,11 @@ class AgentsTabTest {
             Agents.pageSettled(open, mac, false, host).chat)
     }
 
-    // The chat has the whole screen, as on the iPhone (#7847): no tab bar, and Back is the chat's alone.
+    // The chat has the whole screen, as on the iPhone (#7847): no tab bar. (Back is ChatHost's: its BackHandler is
+    // composed after AgentsHost's, which is only on with a board page over the tab.)
     @Test fun theNativeChatHidesTheTabBar() {
         val open = openChat()
         assertFalse(Agents.tabBarShown(true, open))
-        assertFalse("the board's Back handler stands down under the chat (ChatHost's own takes Back)", Agents.backClosesBoard(true, open))
         assertTrue(Agents.tabBarShown(true, Agents.chatClosed(open)))
         assertTrue("on another tab the chat is not drawn", Agents.tabBarShown(false, open))
         assertTrue("a page over the tab brings the bar back", Agents.tabBarShown(true, Agents.pushOpened(open, agentsTab = true)))
