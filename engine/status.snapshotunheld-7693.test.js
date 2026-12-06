@@ -1,5 +1,6 @@
 'use strict';
 require('../test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
+process.env.AGENT_WORKFORCE_LAUNCH = require('node:path').join(require('node:os').tmpdir(), 'launch-jobs');   // kosmos#10167: never this computer's real launch jobs (this file's own temp folder)
 const test = require('node:test');
 const SKIP_POSIX_TMUX = require('../test-support/skip-on-win32').skipOnWin32('it fakes a slow tmux with a #!/bin/sh script run by its shebang line; the board reads no tmux on Windows');   // kosmos#8378
 const assert = require('node:assert/strict');

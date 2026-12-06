@@ -1,5 +1,6 @@
 'use strict';
 require('../test-support/tmpscope');   // #4273: this file's temp dirs are removed when it exits
+process.env.AGENT_WORKFORCE_LAUNCH = require('node:path').join(require('node:os').tmpdir(), 'launch-jobs');   // kosmos#10167: never this computer's real launch jobs (this file's own temp folder)
 
 /**
  * kosmos#7212 (#7615 item 1, Josh's 0.7.75 report: an agent unreachable for ten days, and nobody told): every card

@@ -1,5 +1,6 @@
 'use strict';
 require('../test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
+process.env.AGENT_WORKFORCE_LAUNCH = require('node:path').join(require('node:os').tmpdir(), 'launch-jobs');   // kosmos#10167: never this computer's real launch jobs (this file's own temp folder)
 /* kosmos#9486 slice 3: GET /api/status's snapshot (snapshotUnheld) asks tmux nothing for the session list. A working,
    tied Claude card's one-step line reads its session's start (oneStepOf -> sessionStartedAtFromTmux), which ran a
    blocking `tmux list-sessions` on the status page's own path (12-01: status.js:10917 frames in the stalls). It is now

@@ -1,5 +1,6 @@
 'use strict';
 require('./test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
+process.env.AGENT_WORKFORCE_LAUNCH = require('node:path').join(require('node:os').tmpdir(), 'launch-jobs');   // kosmos#10167: never this computer's real launch jobs (this file's own temp folder)
 
 /**
  * 🛑 THE LINE THIS FILE WAS WRITTEN FOR IS GONE, and its removal is the point.
