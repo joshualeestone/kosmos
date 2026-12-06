@@ -2722,7 +2722,7 @@ class KosmosLauncher
     // PowerShell's Restricted policy refuses it, and Kosmos does not change that policy).
 
     // HKCU\<this>: where Windows keeps a person's own environment. Not const only so the probe a test compiles
-    // beside this file can point it at HKCU\Software\KosmosTest\<guid>.
+    // beside this file can point it at HKCU\Software\KosmosTest\<guid>\Env.
     internal static string userEnvironmentKey = "Environment";
     // In the Apps entry: the Path entry Kosmos added, so a move or an uninstall takes off that one and no other.
     internal const string PathEntryValueName = "KosmosPathEntry";
@@ -2800,7 +2800,11 @@ class KosmosLauncher
                 string problem = WriteUserPath(add, stale.ToArray(), true, out added);
                 if (problem != null)
                 {
-                    if (!settled) { if (recorded != null) entry.SetValue(PathEntryValueName, recorded, RegistryValueKind.String); else entry.DeleteValue(PathEntryValueName, false); }
+                    // No room for the new entry: the old ones still come off (that only shortens the Path), so a new
+                    // terminal never runs a Kosmos left in the old folder.
+                    bool oldOff = stale.Count > 0 && WriteUserPath(null, stale.ToArray(), false, out added) == null;
+                    if (oldOff) entry.DeleteValue(PathEntryValueName, false);
+                    else if (!settled) { if (recorded != null) entry.SetValue(PathEntryValueName, recorded, RegistryValueKind.String); else entry.DeleteValue(PathEntryValueName, false); }
                     return problem;
                 }
                 // Kosmos's when this call added it or the record already named it; one the person typed stays theirs.
@@ -2876,8 +2880,9 @@ class KosmosLauncher
         return null;
     }
 
-    // Tells Explorer the environment changed, so a terminal opened from now on reads the new Path. Best effort: a
-    // window that does not answer within 5 seconds is skipped (SMTO_ABORTIFHUNG), and a sign-out does it anyway.
+    // Tells Explorer the environment changed, so a terminal opened from now on reads the new Path. Best effort: each
+    // window gets up to 5 seconds, one Windows already counts as hung is skipped (SMTO_ABORTIFHUNG), and a sign-out
+    // does it anyway.
     static void BroadcastEnvironmentChange()
     {
         try
