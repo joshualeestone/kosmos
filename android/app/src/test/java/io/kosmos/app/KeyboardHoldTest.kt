@@ -55,6 +55,10 @@ class KeyboardHoldTest {
         assertEquals(LayoutParams.SOFT_INPUT_ADJUST_UNSPECIFIED, h.restoreDue())
     }
 
+    @Test(expected = IllegalStateException::class) fun lettingGoOfAHoldNeverTakenFailsLoudly() {
+        KeyboardHold().leave()
+    }
+
     @Test fun onlyTheAdjustPartChanges() {
         val visible = LayoutParams.SOFT_INPUT_STATE_VISIBLE or LayoutParams.SOFT_INPUT_IS_FORWARD_NAVIGATION
         assertEquals(visible or nothing, KeyboardHold.withAdjust(visible or pan, nothing))

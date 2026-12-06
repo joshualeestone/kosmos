@@ -301,8 +301,8 @@ private fun Conversation(
         else if (!onlyOlder) unseen = true
     }
     // The keyboard coming up shrinks the list from below: a reader who was at the end stays there (the iPhone keeps
-    // the newest row in view too). "At the end" is the reading from before the shrink. Any shrink counts (a banner,
-    // a rotation), and a reader inside a last bubble taller than the screen lands at its end, next to the box.
+    // the newest row in view too). "At the end" is the reading from before the shrink. Any shrink in place counts (the
+    // not-answering banner too), and a reader inside a last bubble taller than the screen lands at its end, by the box.
     LaunchedEffect(list) {
         var viewportWas = 0
         var atEndWas = true
@@ -500,9 +500,10 @@ private fun Composer(name: String, draft: String, p: ChatPalette, note: String?,
  * ChatFixtureActivity on a read-only emulator, API 34 and 35; shots in android/evidence/chat-8046):
  * - Android 15 and later: the app is drawn edge to edge (targetSdk 36; the app's themes set no opt-out), so the
  *   chat's imePadding lifts the box and the window does nothing. Without it, inside the app's tabs (a Column with a
- *   weighted Box, MainActivity's BoardHost, on the wiring branch) Android also slides the window up, so the keyboard is counted twice and
- *   the header leaves the screen. The version stands in for "drawn edge to edge": if the app ever opts in earlier
- *   (enableEdgeToEdge below 15), resize would count the keyboard twice there, so revisit this then.
+ *   weighted Box, MainActivity's BoardHost, on the wiring branch) Android also slides the window up, so the keyboard
+ *   is counted twice and the header leaves the screen. The version stands in for "drawn edge to edge": if the app
+ *   ever opts in earlier (enableEdgeToEdge below 15), resize would count the keyboard twice there, so revisit this
+ *   then.
  * - Android 14 and earlier: the window fits the system bars, imePadding reads nothing, and Android panned the window,
  *   header off the top, full screen too; the window resizes instead (measured on 14; 13 and earlier not measured).
  * The window's own mode is put back when the last chat leaves, unspecified included, which Android resolves again on
