@@ -2762,50 +2762,66 @@ class KosmosLauncher
         return after == before ? null : after;
     }
 
+    // The Path entries the Apps entry records as Kosmos's: one, or two while a move is being written. A Path entry
+    // cannot hold ";", so the record is a ";" list.
+    static string[] RecordedEntries(string recorded)
+    {
+        List<string> entries = new List<string>();
+        foreach (string part in (recorded ?? "").Split(';')) { if (part.Trim().Length > 0) entries.Add(part); }
+        return entries.ToArray();
+    }
+
     // Null when the Path holds `add` (now or already) and nothing else of Kosmos's, or what went wrong.
     internal static string AddBinToUserPath(string root)
     {
         string add = Path.Combine(root, "bin");
         try
         {
-            // The Apps entry is opened FIRST: with nowhere to remember the entry, the Path is not touched, since a
-            // later move or uninstall could not find it again.
+            // The Apps entry is opened FIRST: with nowhere to record the entry, the Path is not touched.
             using (RegistryKey entry = Registry.CurrentUser.OpenSubKey(uninstallKeyParent + "\\" + UninstallKeyName, true))
             {
                 if (entry == null) return "the Apps entry, where Kosmos remembers its Path entry, is missing, so the Path was left alone";
-                string remembered = entry.GetValue(PathEntryValueName) as string;
-                bool swapping = !SamePathEntry(remembered, add);
-                // Remembered BEFORE the Path is written, so no moment leaves an entry on the Path with no record of it.
-                if (swapping) entry.SetValue(PathEntryValueName, add, RegistryValueKind.String);
+                string recorded = entry.GetValue(PathEntryValueName) as string;
+                string[] ours = RecordedEntries(recorded);
+                bool alreadyOurs = false;
+                List<string> stale = new List<string>();
+                foreach (string e in ours) { if (SamePathEntry(e, add)) alreadyOurs = true; else stale.Add(e); }
+                bool settled = alreadyOurs && stale.Count == 0;
+                // Before the Path is written: the old entries AND the new one, so the record covers the Path whatever
+                // point a crash stops at.
+                if (!settled) entry.SetValue(PathEntryValueName, string.Join(";", stale.ToArray()) + (stale.Count > 0 ? ";" : "") + add, RegistryValueKind.String);
                 bool added;
-                string problem = WriteUserPath(add, remembered == null ? new string[0] : new[] { remembered }, true, out added);
-                if (problem != null || (swapping && !added))
+                string problem = WriteUserPath(add, stale.ToArray(), true, out added);
+                if (problem != null)
                 {
-                    // Nothing was written, or the entry was already there (typed by the person: it stays theirs).
-                    if (problem != null && remembered != null) entry.SetValue(PathEntryValueName, remembered, RegistryValueKind.String);
-                    else if (swapping) entry.DeleteValue(PathEntryValueName, false);
+                    if (!settled) { if (recorded != null) entry.SetValue(PathEntryValueName, recorded, RegistryValueKind.String); else entry.DeleteValue(PathEntryValueName, false); }
+                    return problem;
                 }
-                return problem;
+                // Kosmos's when this call added it or the record already named it; one the person typed stays theirs.
+                if (added || alreadyOurs) { if (!settled) entry.SetValue(PathEntryValueName, add, RegistryValueKind.String); }
+                else entry.DeleteValue(PathEntryValueName, false);
+                return null;
             }
         }
         catch (Exception e) { return e.Message; }
     }
 
-    // Uninstall: takes off the entry Kosmos remembers adding. Null when done, or what was left behind.
+    // Uninstall: takes off the entries Kosmos records adding. Null when done, or what was left behind.
     internal static string RemoveBinFromUserPath()
     {
-        string remembered;
+        string recorded;
         try
         {
             using (RegistryKey entry = Registry.CurrentUser.OpenSubKey(uninstallKeyParent + "\\" + UninstallKeyName))
             {
-                remembered = entry == null ? null : entry.GetValue(PathEntryValueName) as string;
+                recorded = entry == null ? null : entry.GetValue(PathEntryValueName) as string;
             }
         }
         catch (Exception e) { return "the kosmos command's folder in your Path, because Kosmos could not read which one it added (" + e.Message + ")"; }
-        if (remembered == null) return null;
+        string[] ours = RecordedEntries(recorded);
+        if (ours.Length == 0) return null;
         bool added;
-        string problem = WriteUserPath(null, new[] { remembered }, false, out added);
+        string problem = WriteUserPath(null, ours, false, out added);
         return problem == null ? null : "the kosmos command's folder in your Path, which could not be taken off (" + problem + ")";
     }
 
