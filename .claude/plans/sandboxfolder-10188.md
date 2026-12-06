@@ -39,6 +39,8 @@ all go through taskName; uninstall is the product's. Not run on Windows.
 - Review 1: with its own folder, a sandbox's presence read no longer saw the person's agent of the same name, so
   create's duplicate-name refusal no longer stopped it, and a second supervisor would share that agent's pipe.
   installPlan now refuses it (sandboxSameNameRefusal, from the locale-free whole task list; unreadable refuses).
+- Review 2: one rule (prefixFor) serves the names and the roster; a product test with HOME set to the account's own
+  home pins the person's folder. A sandbox's install reads the whole task list once more (the same-name check).
 - Review 1, deferred: taskName now asks guardBoot each call. For the product it is one test-run check and a
   null return (no data root, no HOME); a board with HOME set to the account's own home pays realpath reads, which
   production never sets. Would change my mind: a measured slowdown of the board's poll.
