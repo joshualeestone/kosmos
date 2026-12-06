@@ -82,3 +82,22 @@ test('#4416: a rollout written AFTER the job names the model (control: the norma
   fs.utimesSync(file, t - 10, t - 10);
   assert.equal(status.readCodexSession('steady').model, 'gpt-5.6-sol');
 });
+
+/* kosmos#9880 review 1: the same "written before the job" rule ends a failed turn's block. A Codex agent whose last
+   turn failed reads blocked; once its job is rewritten (an account reconnect or move) the old session's failure no
+   longer speaks for the run that is starting. Here because this file has the job-and-session fixture. */
+test('#9880: a failed turn in a session written BEFORE the job says nothing; AFTER the job it blocks the card', (t) => {
+  t.after(() => status.setSessionSource(null));
+  status.setSessionSource(() => '');   // no session list: the run's start is not known, so only the job decides
+  const failedAt = new Date(Date.now() - 300 * 1000).toISOString();
+  const sessFor = (file) => ({ found: true, file, turnFailedAt: failedAt, turnFailedCode: '401 other' });
+  const now = Date.now();
+  const before = codexAgentWithRollout('refused-then-reconnected', 'gpt-5.6-sol');
+  fs.utimesSync(before.file, now / 1000 - 300, now / 1000 - 300);
+  fs.utimesSync(before.plist, now / 1000 - 10, now / 1000 - 10);
+  assert.deepEqual(status.codexFailedTurnOf({ name: 'refused-then-reconnected' }, { found: false }, sessFor(before.file), now), { found: false });
+  const after = codexAgentWithRollout('refused-and-still-there', 'gpt-5.6-sol');
+  fs.utimesSync(after.plist, now / 1000 - 600, now / 1000 - 600);
+  fs.utimesSync(after.file, now / 1000 - 300, now / 1000 - 300);
+  assert.equal(status.codexFailedTurnOf({ name: 'refused-and-still-there' }, { found: false }, sessFor(after.file), now).state, 'blocked');
+});

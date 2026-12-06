@@ -59,3 +59,33 @@ Rejected:
 - Weakest premise: that the newest session file for the agent's folder is the conversation it is in. A second Codex
   run started by hand in the same folder would be read instead (the reader's existing rule).
 - What would change my mind: a Codex version that writes a failed turn another way, or a healthy agent shown blocked.
+
+## Review round 1 (blind, read only): 0 BLOCKER, 1 MAJOR, 3 MINOR, 3 NIT. "Ship: no" until the MAJOR is settled
+
+- MAJOR, fixed: a repaired and restarted Codex agent stayed blocked with nothing to end it. Codex writes its session
+  file at the first turn, not at launch, so after a restart the newest file is still the old run's; a restarted Codex
+  agent files no report until a turn completes; and automatic work (the Assigner, the nudges) is handed to idle cards
+  only. Before this branch that agent read Idle and was fed. Now the failure is dropped when the agent's run started
+  after it (the tmux session's creation time, which the sweep's own session list already holds) or when its job file
+  was rewritten after the session file (the existing `writtenBeforeJob` rule: an account reconnect or move, a model or
+  provider change). Both are read only for a session that holds a failure. Tests through the session-list seam and
+  the job fixture; 8 mutations, all red.
+  **Left, and said:** where the run's start cannot be read (no tmux: Windows) and the job was not rewritten, a
+  restarted agent keeps the block until its next turn. A person's or a room's message still reaches it and ends it.
+- MINOR, left and said: a `codex exec` run by hand in the agent's own folder and Codex home writes a newer session; if
+  that run fails, the agent's card reads blocked while the agent is fine (the reviewer measured it, and that the block
+  outranks a working screen). The session's `source` cannot settle it: a Windows per-turn agent IS an exec run. It
+  ends when the agent's own next turn completes. The reviewer found no exec session inside a Kosmos-owned Codex home
+  on this Mac (17 of 46 session files were exec, all elsewhere).
+- MINOR, left for its own card: the measured case, a 401, reads as a general provider block ("401 other"), not as a
+  sign-in problem, so the sign-in hold and the account notice do not engage. Turning a derived reading into a sign-in
+  hold needs its release proved first (a held agent takes no turn, and a turn is what ends this block).
+- MINOR, left: a turn that fails within moments of a good one can be hidden by that good turn's late idle report
+  (its time is when the board received it). A miss, the old behaviour, never a false block.
+- NIT, fixed: the test's title said "whatever its screen shows"; it now names and asserts idle, unread and working.
+  The reviewer measured that the screen still wins for a question, a usage limit, a sign-in problem, a lost
+  connection and a stopped agent.
+- NIT, left: the Gemini-words check in the first test does nothing until that bridge's branch lands.
+- A side effect the reviewer named: with a restart on record, the first tick after the pane returns can read blocked
+  where it read unknown, which ends the restart record a tick sooner. With the fix above a restart drops the failure,
+  so this needs a failure newer than the restart.

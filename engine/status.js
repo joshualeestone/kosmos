@@ -9165,13 +9165,22 @@ function conversationRefusedReport(reported) {
    words. Nothing is written: it is read again every tick, and it ends by itself when the session file shows a new
    turn (codexsession clears it at task_started). A report the record holds that is as new as the failure, or newer,
    stands instead: the agent or the person has spoken since. The same residual as those hooks: it replaces an older
-   wait the agent filed on purpose, until the next turn. A record whose time cannot be read is left alone. */
+   wait the agent filed on purpose, until the next turn. A record whose time cannot be read is left alone.
+   Review 1: only while the run that failed is the one still running. Codex writes its session file at the first turn,
+   not at launch, so after a restart the newest file is still the old run's, failure and all, and nothing would end the
+   block: a restarted Codex agent sends no report until a turn completes, and automatic work is not handed to a
+   blocked card. So the failure is dropped when the agent's run started after it (`runStartedMs`, the tmux session's
+   creation, which a restart renews) or when its job was rewritten after the session file was last written
+   (`jobIsNewer`: an account reconnect or move, a model or provider change). Where the start cannot be read (no tmux:
+   Windows) and the job was not rewritten, a restarted agent keeps the block until its next turn. */
 const CODEX_FAILED_TURN_ON = 'provider api (api_error)';
 const CODEX_FAILED_TURN_WORDS = 'Its last turn failed, so it is not answering';
-function codexFailedTurnReport(reported, codexSess) {
+function codexFailedTurnReport(reported, codexSess, { runStartedMs = null, jobIsNewer = false } = {}) {
   if (!codexSess || codexSess.found !== true || typeof codexSess.turnFailedAt !== 'string') return reported;
   const failedMs = Date.parse(codexSess.turnFailedAt);
   if (!Number.isFinite(failedMs)) return reported;
+  if (jobIsNewer === true) return reported;
+  if (typeof runStartedMs === 'number' && Number.isFinite(runStartedMs) && runStartedMs > failedMs) return reported;
   if (reported && reported.found === true) {
     const saidMs = Date.parse(reported.at);
     if (!Number.isFinite(saidMs) || saidMs >= failedMs) return reported;
@@ -9182,6 +9191,17 @@ function codexFailedTurnReport(reported, codexSess) {
     on: CODEX_FAILED_TURN_ON, owner: 'provider',
     because: CODEX_FAILED_TURN_WORDS + (code ? ': ' + code : ''),
   };
+}
+
+/* The sweep's call of it: when this agent's run started and whether its job is newer than the session file are read
+   only for a session that holds a failure (one cached list of sessions, one stat), so a healthy agent costs nothing. */
+function codexFailedTurnOf(pane, reported, codexSess, now) {
+  if (!codexSess || codexSess.found !== true || typeof codexSess.turnFailedAt !== 'string') return reported;
+  let runStartedMs = null;
+  let jobIsNewer = false;
+  try { runStartedMs = sessionStartedAtFromTmux(pane.name, now); } catch { runStartedMs = null; }
+  try { jobIsNewer = !!codexSess.file && writtenBeforeJob(codexSess.file, pane.name) === true; } catch { jobIsNewer = false; }
+  return codexFailedTurnReport(reported, codexSess, { runStartedMs, jobIsNewer });
 }
 
 // #4588 part 3: not pure for an Antigravity quota report: it also reads agyquota's pool memory (see the quota block).
@@ -10700,7 +10720,7 @@ function snapshot() {
     const codexSess = (isNamedOurs(pane) && isCodexPane) ? readCodexSession(pane.name) : null;
     /* kosmos#9880: a Codex agent whose last turn ended in an error reads as blocked on its provider. The card's state
        is reconciled from this; `reportNow` itself stays what the agent's record holds (waitCleared reads that). */
-    const reportForCard = codexFailedTurnReport(reportNow, codexSess);
+    const reportForCard = codexFailedTurnOf(pane, reportNow, codexSess, now);
     const reconcileWith = (scrape) => reconcileReport(reportForCard, scrape, now, liveAuth, disruptionRec, codexLiveAuth, activityFresh, cardRunnerOf(pane));   // #5948: the card's own runner
     /* #5949: A HELD READING IS A MEMORY, SO IT NEVER OUTRANKS A REPORT. reconcileReport lets a screen lead a report (a
        working screen over an idle report, #188), which is right for a look taken this tick and wrong for a remembered
@@ -11644,7 +11664,7 @@ module.exports = { identityOverride: (name) => (Object.hasOwn(IDENTITY_OVERRIDES
   tmuxRepick, tmuxPanes, launcherTmux, readerTmux, attachTmux, ownTmux, setOwnTmux: (p) => { TMUX_OWN_SEAM = p; }, setTmuxCandidates: (c) => { TMUX_CANDIDATES_SEAM = c; TMUX_REPICK_MISSED_AT = 0; TMUX_LAST_SEARCH = 'none'; }, setLauncherTmux: (v) => { TMUX_LAUNCHER_SEAM = v; TMUX_SWITCHED_TO = null; TMUX_LAST_SEARCH = 'none'; TMUX_READ_BY = null; }, shDetail,
   /* #188's third verb: one state from two witnesses. Exported so the suite
      can pin every precedence rule without standing up a fleet. */
-  reconcileReport, codexFailedTurnReport /* kosmos#9880 */, waitClearedOf, WAIT_CLEARED_SHOW_MS, limitResetAt, limitResetTimeOnlyAt, claudeLimitUntil, noteLimitRows, limitFirstSeenOf, limitCaptureSweep, resetLimitFirstSeenForTests, retireResetLimits, turnDoneAt, claudeLimitMenuUp, providerLimitReport, quotaPauseUntil, quotaResetOf, QUOTA_REPORT_PREFIX, QUOTA_RESUME_WINDOW_MS, REPORT_WORKING_DECAY_MS, liveAuthForAuthFailed, claudeSignedOutConfirmed, codexLiveAuthFor,
+  reconcileReport, codexFailedTurnReport /* kosmos#9880 */, codexFailedTurnOf /* kosmos#9880 */, waitClearedOf, WAIT_CLEARED_SHOW_MS, limitResetAt, limitResetTimeOnlyAt, claudeLimitUntil, noteLimitRows, limitFirstSeenOf, limitCaptureSweep, resetLimitFirstSeenForTests, retireResetLimits, turnDoneAt, claudeLimitMenuUp, providerLimitReport, quotaPauseUntil, quotaResetOf, QUOTA_REPORT_PREFIX, QUOTA_RESUME_WINDOW_MS, REPORT_WORKING_DECAY_MS, liveAuthForAuthFailed, claudeSignedOutConfirmed, codexLiveAuthFor,
   freshestActivity, activeWhileWaitingFrom, authErrorLineCount,
   PANE_FORMAT, PANE_COLUMNS, STATE, CONFIDENCE, CONTEXT_LIMITS,
   /* ⚠️ EXPORTED for the restart-survival repair, which has to put the model an
