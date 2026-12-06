@@ -146,3 +146,17 @@ test('#10190: in ANY sandboxed process uninstall touches no leftover, the fail-c
   assert.equal(uninstall.removeSandboxLeftovers(found(['KosmosSandbox\\agent-zz9087a'])).length, 1);
   assert.equal(calls.length, 2);
 });
+
+test('#10190 review 3: a task in KosmosSandbox\\ that is not a test agent\'s is named in a note, never tried, never left', () => {
+  const calls = stub();
+  const notes = [];
+  const tried = uninstall.removeSandboxLeftovers(found(['KosmosSandbox\\other', 'KosmosSandbox\\x\\y', 'KosmosSandbox\\agent-zz9087a']), notes);
+  assert.deepEqual(tried.map((t) => t.path), ['KosmosSandbox\\agent-zz9087a']);
+  assert.ok(!calls.some((c) => c.includes('other') || c.includes('x\\y')), JSON.stringify(calls));
+  assert.match(notes[0], /holds tasks Kosmos does not recognise \(KosmosSandbox\\other, KosmosSandbox\\x\\y\), so it left them in place\.$/);
+  const done = [];
+  const left = [];
+  uninstall.reportSandboxLeftovers(tried, found(['KosmosSandbox\\other', 'KosmosSandbox\\x\\y']), done, left, notes);
+  assert.deepEqual(left, [], 'a task Kosmos chose not to touch kept the removal unfinished');
+  assert.equal(done.length, 1);
+});
