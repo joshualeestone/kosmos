@@ -3156,6 +3156,14 @@ test('kosmos#10151: agentOwed leaves out people, the agent\'s own, part-read thr
   assert.deepEqual(cr.agentOwed(comments, self, none).map((o) => o.x.id), ['a', 'f', 'h'], 'the wrong comments are owed (g is answered by name; h has no name, so no name answers it)');
   assert.deepEqual(cr.agentOwed(comments, self, (id) => (id === 'a' ? 'waiting' : null)).map((o) => o.x.id), ['f', 'h'], 'an answer on its way did not count');
   assert.deepEqual(cr.agentOwed(comments, self, null), [], 'with no answer records, something was listed');
+  // A reply under the comment by another agent of this board answers it; by an agent of no board here, it does not.
+  const sib = [
+    c({ id: 's', name: 'Sal', replies: [{ author: 'kim-two', nameKey: 'kim-two', authorId: 'ID-SIB', replyToKey: '' }] }),
+    c({ id: 't', name: 'Tam', replies: [{ author: 'stranger', nameKey: 'stranger', authorId: 'ID-OTHER', replyToKey: '' }] }),
+    c({ id: 'u', name: 'Uma', replies: [{ author: 'kim-two', nameKey: 'kim-two', authorId: 'ID-SIB', replyToKey: 'someone-else' }] }),
+  ];
+  assert.deepEqual(cr.agentOwed(sib, self, none, new Set(['ID-SIB'])).map((o) => o.x.id), ['t', 'u'], 'a sibling\'s reply did not count, or a stranger\'s did');
+  assert.deepEqual(cr.agentOwed(sib, self, none).map((o) => o.x.id), ['s', 't', 'u'], 'CONTROL: with no siblings known, all are owed');
 });
 
 

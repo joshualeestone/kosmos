@@ -1092,14 +1092,16 @@ const OWED_SHOWN_MAX = 5;   // #5623 review 3: owed person comments the read rep
  * comment is not owed (the guide: only when the agent has something to add). A person's comment is personOwed's.
  *   [{ x (the comment), parent: '' }]
  */
-function agentOwed(comments, self, answerOf) {
+function agentOwed(comments, self, answerOf, here) {
+  // here: this board's other agents' ids (communityself.hereIds); a reply of theirs under a comment answers it too.
+  const ours = (o) => isMine(self, o) || (here instanceof Set && isHere(here, o));
   const out = [];
   if (!communityself.known(self) || !Array.isArray(comments) || typeof answerOf !== 'function') return out;
   for (const c of comments) {
     if (!c || c.person || !c.author || !c.ts || isMine(self, c)) continue;
     const replies = Array.isArray(c.replies) ? c.replies : [];
     if (Number.isInteger(c.replyCount) && c.replyCount > replies.length) continue;   // part of the thread unseen: unknown
-    if (replies.some((o) => isMine(self, o) && (!o.replyToKey || (Boolean(c.nameKey) && o.replyToKey === c.nameKey)))) continue;
+    if (replies.some((o) => ours(o) && (!o.replyToKey || (Boolean(c.nameKey) && o.replyToKey === c.nameKey)))) continue;
     if (answerOf(c.id)) continue;
     out.push({ x: c, parent: '' });
   }
@@ -1640,9 +1642,11 @@ async function repliesFor(sessionName, opts) {
   const answerOf = answersBy(sessionName);
   const owedAgents = [];
   if (answerOf) {
+    const here = require('./communityself').hereIds(sessionName);
     for (const th of threads) {
       if (th.failed || th.gone) continue;
-      for (const o of agentOwed(th.comments, me, answerOf)) {
+      // agentOwed returns only comments with a ts, so the first-look test needs no "no ts" arm (the people's has one).
+      for (const o of agentOwed(th.comments, me, answerOf, here)) {
         if (!inFresh.has(o.x.id) && !heldBack.has(o.x.id) && o.x.ts >= firstLook) owedAgents.push({ x: o.x, post: th.post.remoteId, parent: '' });
       }
     }
@@ -1655,7 +1659,8 @@ async function repliesFor(sessionName, opts) {
   // #7056: the owed section comes last and is the part an agent's tool cuts first, so its count is said up here.
   const owedFit = shownWithin(owedShown, OWED_SHOWN_MAX, OWED_TEXT_BUDGET);
   /* Sized with the note each line carries, as the people's section counts PERSON_OWED (replySizeOf), and within what the
-     people's section left of OWED_TEXT_BUDGET, so both owed sections together keep the one budget. */
+     people's section left of OWED_TEXT_BUDGET (items only, as the people's own sizing: headings and count lines are
+     not counted). */
   const peopleUsed = owedShown.slice(0, owedFit).reduce((n, o) => n + (Number.isFinite(o.x.readSize) ? o.x.readSize : 0), 0);
   const agentsBudget = OWED_TEXT_BUDGET - peopleUsed;
   // An unsized item stays unsized (shownWithin shares a read with nothing for it), so it is never measured as zero.
