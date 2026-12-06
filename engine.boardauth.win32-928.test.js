@@ -139,11 +139,21 @@ const compact = (port, headers = {}) => fetch('http://127.0.0.1:' + port + '/api
   method: 'POST', headers, signal: AbortSignal.timeout(10000),
 }).then((r) => r.status);
 const REFUSED = [401, 403];
+/* #10269: on Windows a file in the sandbox can stay locked for a moment after the board has stopped (a process it
+   started, or a virus scan), and rmSync then throws EPERM. Run 47708886819 went red on exactly that, after every assertion
+   had passed. So the removal is retried (rmSync's own retries, for EBUSY, EPERM and ENOTEMPTY), and a folder still locked
+   after them is left to tmpscope, which removes this process's temp folder when it exits: a locked leftover is not what
+   this file tests. It also keeps a cleanup failure from replacing a boot failure's own error. */
+function cleanup(sb) {
+  try { fs.rmSync(sb, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); } catch (e) {
+    console.log('wintoken-928: the sandbox stayed locked after retries (' + e.code + '), left to tmpscope: ' + sb);
+  }
+}
 
 test('relay#928 (Windows): a fully sandboxed throwaway refuses a tokenless call, and takes its own token', { skip: process.platform !== 'win32' }, async () => {
   const sb = fs.mkdtempSync(path.join(os.tmpdir(), 'wintoken-928-'));
   let b;
-  try { b = await boot(sb, {}); } catch (e) { fs.rmSync(sb, { recursive: true, force: true }); throw e; }
+  try { b = await boot(sb, {}); } catch (e) { cleanup(sb); throw e; }
   try {
     const bare = await compact(b.port);
     assert.ok(REFUSED.includes(bare), 'a tokenless compact must be refused, got ' + bare + '\n' + b.log().slice(-1500));
@@ -156,19 +166,19 @@ test('relay#928 (Windows): a fully sandboxed throwaway refuses a tokenless call,
     assert.equal(withToken, 404, 'with the board token the call passes the check and meets "no such agent"');
   } finally {
     assert.ok(await stopBoard(b.child), 'the board stopped');
-    fs.rmSync(sb, { recursive: true, force: true });
+    cleanup(sb);
   }
 });
 
 test('relay#928 (Windows) CONTROL: the same board with the test runners\' sentence answers a tokenless call', { skip: process.platform !== 'win32' }, async () => {
   const sb = fs.mkdtempSync(path.join(os.tmpdir(), 'wintoken-928c-'));
   let b;
-  try { b = await boot(sb, OFF); } catch (e) { fs.rmSync(sb, { recursive: true, force: true }); throw e; }
+  try { b = await boot(sb, OFF); } catch (e) { cleanup(sb); throw e; }
   try {
     const bare = await compact(b.port);
     assert.equal(bare, 404, 'with the sentence the tokenless call passes the check and meets "no such agent"');
   } finally {
     assert.ok(await stopBoard(b.child), 'the board stopped');
-    fs.rmSync(sb, { recursive: true, force: true });
+    cleanup(sb);
   }
 });
