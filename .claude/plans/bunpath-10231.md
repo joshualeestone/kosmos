@@ -17,12 +17,13 @@
 - No plist rewrite: plists are never rewritten (#2955), so the fix has to be at start time.
 
 ## Test
-- `engine/supervisor-bunpath-10231.test.js`: 7 tests.
+- `engine/supervisor-bunpath-10231.test.js`: 7 tests, covering these arms:
 - It runs the function from the supervisor's own text (append, already present, trailing slash, empty PATH, longer-name sibling, missing folder, switched off, override) and runs the RUNNER line for claude and, as a control, for codex.
 - It checks that a child finds a program in the folder by bare name, and that the guard path is wired.
 - The function and wiring tests fail without the change; the scan test checks the guard takes such a folder whole; the pin test was seen to fail with an extra claude PATH line.
 
 ## Weakest premise
+The fix rests on a new pane inheriting the PATH of the client that runs `new-session`. That was measured on a private socket with the two tmux builds this fleet runs on macOS: Homebrew's 3.6a and Kosmos's bundled 3.5a. Both gave the pane the client's PATH, with or without `-e PATH`. It is not measured on Linux or on older tmux; there a pane might take the server's PATH, and a server started by a non-claude supervisor would lack the folder.
 The fix restores bun for the plugin, but a session-level proof (a real Kosmos restart of an agent showing the plugin loaded) waits on a release carrying it.
 
 ## Follow-up
