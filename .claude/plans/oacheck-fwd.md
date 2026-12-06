@@ -23,6 +23,11 @@ on loopback, arm A) is unchanged: it must keep the policy and ask no other compu
 ## Proof
 - Without the headers, main 479fde8936: 18 passed, 32 failed.
 - With them: 50 passed, 0 failed.
+- After review 1 the control arm also asserts the Mac's own window keeps the policy: 52 passed, 0 failed.
+- Mutants, each run with the check as committed: the board's lift removed (headers still sent), 20 passed, 32 failed;
+  the board's policy removed, 50 passed, 2 failed (the two new control assertions).
+- render-allagents-4812 uses the same harness and is NOT changed: it is green on main with #8909 (the red CI run
+  47647122739 lists render-otheraccounts-6178 as its only failure, and the 0.8.50 cut's page layer passed it).
 
 ## Weakest premise
 The stand-in now matches the header NAMES and shapes the tunnel sends, read from source, not from a live capture.
