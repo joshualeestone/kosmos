@@ -2683,8 +2683,8 @@ class KosmosLauncher
         return null;
     }
 
-    // Every launch of a real build: point the Start menu shortcut and the Settings > Apps entry
-    // at the folder Kosmos runs from now. Refreshing each time is what repairs both after
+    // Every launch of a real build: point the Start menu shortcut, the Settings > Apps entry and
+    // the user's Path entry (#5358) at the folder Kosmos runs from now. Refreshing each time is what repairs both after
     // Kosmos is extracted to, or moved to, another folder.
     // No box on a problem: a person who opened Kosmos to use it is not interrupted about its
     // shortcut on every launch, and neither one affects Kosmos running. --console says it.
@@ -2999,7 +2999,7 @@ class KosmosLauncher
     // 🛑 THE CONFIRM COMES BEFORE ANY ACTION, and without a person there is no confirm, so
     // nothing happens at all -- QuietUninstallString asks too, because a destructive act never
     // runs unconfirmed. The removing is the engine's (engine/win32uninstall.js); this asks,
-    // takes away the two things this file made (the shortcut and the Apps entry), and says
+    // takes away what this file made (its Path entry, the shortcut and the Apps entry), and says
     // what happened. It never schedules deleting its own folder.
     internal static int Uninstall(string here, string node)
     {
@@ -3040,13 +3040,17 @@ class KosmosLauncher
         // way to try again.
         if (leftBehind.Count == 0)
         {
+            // #5358: first, so a Path that cannot be edited leaves the shortcut and the Apps entry (which remembers
+            // which Path entry is Kosmos's) for another try, as the note below says.
+            string pathProblem = RemoveBinFromUserPath(here);
+            if (pathProblem != null) leftBehind.Add(pathProblem);
+        }
+        if (leftBehind.Count == 0)
+        {
             string shortcutProblem = RemoveStartMenuShortcut();
             if (shortcutProblem != null) leftBehind.Add(shortcutProblem);
             string memoryProblem = ForgetKeptPlaces();
             if (memoryProblem != null) leftBehind.Add(memoryProblem);
-            // #5358: before the Apps entry, which remembers which Path entry is Kosmos's.
-            string pathProblem = RemoveBinFromUserPath(here);
-            if (pathProblem != null) leftBehind.Add(pathProblem);
         }
         if (leftBehind.Count == 0)
         {
