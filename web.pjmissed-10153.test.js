@@ -51,3 +51,35 @@ test('#10153 Leave it: the row offers it only while it waits on the person for a
   assert.match(SCRIPT, /const TSK_FOCUS_KEYS = \[[^\]]*'data-leave-missed'/);
   assert.match(SCRIPT, /'\/task\/' \+ number \+ '\/missed-leave'/);
 });
+
+test('#10153 review 2: tskLeaveMissed posts the leave, says what happened, and repaints either way', async () => {
+  const run = async (answer) => {
+    const calls = [];
+    const msg = { textContent: '', tabIndex: 0, focus() { this.focused = true; } };
+    let loads = 0;
+    const TSK = { busy: false };
+    const fetch = async (url, opts) => { calls.push({ url, opts }); if (answer === 'down') throw new Error('offline'); return { ok: answer.ok, json: async () => answer.body }; };
+    const fn = new Function('TSK', 'fetch', 'document', 'tskLoad', 'asSentence',
+      page.liftAll(SCRIPT, ['tskLeaveMissed']) + '\nreturn tskLeaveMissed;')(TSK, fetch, { getElementById: () => msg }, () => { loads++; }, (s) => s.charAt(0).toUpperCase() + s.slice(1) + '.');
+    await fn('p 1#7');
+    return { calls, msg, loads, TSK };
+  };
+  const ok = await run({ ok: true, body: { ok: true } });
+  assert.equal(ok.calls.length, 1);
+  assert.equal(ok.calls[0].url, '/api/project/p%201/task/7/missed-leave');
+  assert.equal(ok.calls[0].opts.method, 'POST');
+  assert.equal(ok.msg.textContent, 'Left task 7 for its next run.');
+  assert.equal(ok.loads, 1);
+  assert.equal(ok.TSK.busy, false, 'busy is released');
+  const no = await run({ ok: false, body: { error: 'that task is not waiting on you for a missed run' } });
+  assert.equal(no.msg.textContent, 'That task is not waiting on you for a missed run.');
+  assert.equal(no.loads, 1, 'a refused leave still repaints, so a stale row goes');
+  const down = await run('down');
+  assert.equal(down.msg.textContent, 'We could not reach Kosmos, so nothing was changed.');
+  // A second click while one is in flight sends nothing.
+  const calls = [];
+  const busy = new Function('TSK', 'fetch', 'document', 'tskLoad', 'asSentence', page.liftAll(SCRIPT, ['tskLeaveMissed']) + '\nreturn tskLeaveMissed;')(
+    { busy: true }, async (u) => { calls.push(u); return { ok: true, json: async () => ({}) }; }, { getElementById: () => ({}) }, () => {}, (s) => s);
+  await busy('p1#7');
+  assert.equal(calls.length, 0);
+});
