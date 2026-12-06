@@ -912,9 +912,12 @@ func downloadUpdatedWords(connect: Bool, losing: Bool, elsewhere: Bool) -> Strin
 
 /// #5167 (11-06): PURE. A failed download for the unified log, in domains and numbers only (logToSystem's rule: no address,
 /// no file): "NSURLErrorDomain -3000, NSPOSIXErrorDomain 13", or the one domain when nothing lies under it.
+/// An error domain as the unified log may show it: ASCII letters, digits and dots only (kosmos#9901 review 2 shares it).
+func logSafeDomain(_ d: String) -> String { d.filter { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == ".") } }
+
 func downloadFailureCodes(_ error: Error) -> String {
     let ns = error as NSError
-    func one(_ e: NSError) -> String { e.domain.filter { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == ".") } + " " + String(e.code) }
+    func one(_ e: NSError) -> String { logSafeDomain(e.domain) + " " + String(e.code) }
     // Review 2: down to the same three levels the alert reads, so a POSIX reason under a Cocoa file error is logged too.
     var parts = [one(ns)]
     var under = ns.userInfo[NSUnderlyingErrorKey] as? NSError
@@ -2945,8 +2948,8 @@ final class VoiceBridge: NSObject, WKScriptMessageHandler {
                 let deeper = Self.endReason(domain: under.domain, code: under.code)
                 if !deeper.isEmpty && deeper != "recognizer" { reason = deeper }
             }
-            let said = "voice: ended, " + error.domain + " " + String(error.code)
-                + (under.map { ", under " + $0.domain + " " + String($0.code) } ?? "") + " -> " + (reason.isEmpty ? "(our own stop)" : reason)
+            let said = "voice: ended, " + logSafeDomain(error.domain) + " " + String(error.code)
+                + (under.map { ", under " + logSafeDomain($0.domain) + " " + String($0.code) } ?? "") + " -> " + (reason.isEmpty ? "(our own stop)" : reason)
             /* #5311: logLine writes to the test harness's log only when /tmp/kosmos-app-test exists, so on a person's
                computer this error was recorded nowhere. logToSystem writes the unified log too (the installed app's
                process is "Kosmos": log show --predicate 'process == "Kosmos"'). Domain and code only, never words. */
