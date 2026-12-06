@@ -39,7 +39,7 @@ a test that stands tmux in never reaches a real process):
 - `agysignin.endLeftover()` and `musesignin.endLeftover()` (both `atBoot`), called by the board at start-up after live
   execution is on (`server.js`, beside `worldstarts.drainAtBoot()`).
 
-One `ps -A -o pid= -o ppid= -o lstart=` gives the tree and every start time (review 1: one call per process ran on the
+One `ps -A -o pid= -o ppid= -o pgid= -o lstart=` gives the tree and every start time (review 1: one call per process ran on the
 board's event loop), in `TZ=UTC LC_ALL=C` so a board started by launchd and one started from a shell read the same
 start time for the same process. Every `ps` and signal goes through the live-execution gate. Not on Windows: the tmux
 sign-ins do not run there.
@@ -58,6 +58,8 @@ sign-ins do not run there.
 - **Overlapping boards, a residual kept** (review 3): a board that boots while the previous board is still shutting
   down leaves that board's live sign-in alone, and nothing ends a sign-in when a board exits. Its program is then ended
   at the next Sign in or the next start-up, not at once. Ending another board's live sign-in is the worse error.
+  Only the start-up sweep spares another board's record. A Sign in or an end ends whatever the record names, as the
+  session kill already did on the one socket a macOS account's boards share: a new sign-in replaces any other.
 
 ## Weakest premise
 That the pane's process tree is the whole of what a sign-in started. A program that double-forks out of its tree

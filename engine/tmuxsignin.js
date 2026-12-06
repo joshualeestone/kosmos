@@ -93,6 +93,8 @@ function table(owner) {
 function startedAt(owner, pid) {
   try { return ps(owner, ['-o', 'lstart=', '-p', String(pid)]).trim() || null; } catch { return null; }
 }
+/* ps prints UTC (PS_ENV); read it as UTC, never in the board's zone (a DST gap would move it). NaN fails closed. */
+function utc(text) { return text ? Date.parse(text + ' UTC') : NaN; }
 function isPid(pid) { return Number.isInteger(pid) && pid > 1 && pid !== process.pid; }
 /* pid and every process under it, each with its start time, read while the tree is still whole: once a parent dies
    its children belong to launchd and no longer look like its children. `knownStart`, when given, must match. */
@@ -106,11 +108,11 @@ function snapshot(owner, pid, knownStart, given) {
      that group. A group's number is never given to a new process while the group has members, so after the pane's
      shell has died (Muse: sh -c ... muse login, its tmux server gone) the group still finds muse login. Only members
      started no earlier than the pane count, against a number reused long after (review 3). */
-  const since = knownStart ? Date.parse(knownStart) : root ? Date.parse(root.started) : NaN;
+  const since = utc(knownStart || (root && root.started));
   if (!root && !Number.isFinite(since)) return [];
   const queue = [];
   if (root) queue.push(pid);
-  for (const [p, row] of rows) if (row.pgid === pid && p !== pid && Date.parse(row.started) >= since) queue.push(p);
+  for (const [p, row] of rows) if (row.pgid === pid && p !== pid && utc(row.started) >= since) queue.push(p);
   const out = [];
   while (queue.length) {
     const p = queue.shift();
