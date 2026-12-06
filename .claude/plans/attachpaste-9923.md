@@ -48,11 +48,14 @@ Paste never shows for it and the hold (pieces 1, 3) is the answer for that route
 - LogicTests/composer: the read type (a Files PDF past Files' private type, a picture; CONTROLS: words, a file:// address,
   a web address, HTML, the private type alone, nothing), the names. A mutant that drops the text rule fails 3.
 - PasteFileUITests (sample chat and room, 3 checks): a PDF on the pasteboard, Paste in the tray, the file waiting, no
-  "Allow Paste"; CONTROL: words copied as Safari copies them (with a web archive) offer no Paste. Added to ui-sample.sh.
+  "Allow Paste" (looked for on SpringBoard only, so the chip is the real evidence); the chip matched by its .pdf, not
+  the name iOS gives the item; CONTROL: words copied as Safari copies them (with a web archive) offer no Paste. Added to
+  ui-sample.sh.
+- LogicTests/composer `PastedFile.plan` (what one paste adds, the limit, a picture next to words), and LogicTests/main:
+  the `.pasted` pick through `BoardClient.attach`, and `Board.loadPasted`/`removeUnsent` with real `NSItemProvider`s
+  (a `../escape.pdf` name kept in its folder, over 100 MB refused, the uploads root never removed).
 
 ## Known, not covered here
-- The items of one paste are read one at a time, each after the one before has gone up, as picks are. That a
-  PasteButton's items stay readable that long is not measured (a real phone, three items, a copy made meanwhile).
 - A file whose type the phone does not know (an unknown extension) shows no Paste: such a file goes in through Files.
 - A file over 100 MB is refused with the limit's words before Kosmos copies it; iOS has already written its own copy
   for the handler by then (loadFileRepresentation), which it removes. The items of one paste are read at once, so a
