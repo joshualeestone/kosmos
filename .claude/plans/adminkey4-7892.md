@@ -10,6 +10,8 @@ key, the person saw a Touch ID or password prompt for a signature that was then 
   prefix, else usage exit 2), the key this run loaded is compared with it after `load()` and before the signature; a
   mismatch exits 1 with "the key file holds a different key from the enrolled one" and prints nothing on stdout.
   The three-argument form is unchanged.
+  What is measured is the order in the code and its output (exit 1, empty stdout). That a PRESENCE key prompts only
+  at the signature, and so never for a refused key, is not measured: the tests use `none` keys (see Weakest premise).
 - `engine/seadmin.js`: `signOne` makes ONE run, `sign <keyfile> <enrolled hex>`, and no `pub` run. The result is still
   verified under the enrolled key, so a helper that skipped the comparison cannot pass a wrong key. The helper's new
   sentence joins `HELPER_SAYS`, so it reaches a screen as itself.
@@ -42,8 +44,13 @@ measured with a person at the screen.
 - The control now asserts the exact generic sentence; a stale test title renamed; two header comments that said nothing
   calls this code yet are corrected (the bundle builds kosmos-se, build-kosmos-bundle.sh, and enrolsign.helperPath
   resolves the app's own copy).
-- Version skew: the bundle compiles kosmos-se from the same tree and the release freeze pins its sha, so a new engine
+- Version skew: the bundle compiles kosmos-se from the same tree (build-kosmos-bundle.sh), and the release freeze
+  requires it in the sealed bundle and checks its code signature (its sha only when the cut passes one), so a new engine
   meets an old helper only in a developer checkout with a stale bin/kosmos-se. There an old helper given four
   arguments exits 2 (usage) and the person sees the generic sentence: it fails closed.
 - Not taken: making the caller tests' stand-ins (enrolsign, handoversign) refuse a mismatched key. They test their
   callers, and seadmin's final verify under the enrolled key still guards them.
+
+## Review round 3 (Sonnet, whole branch)
+- WARNING taken: the Change section now says which half is measured and which is the unmeasured premise.
+- NIT taken: the freeze claim corrected (it checks the signature; the sha only when given).
