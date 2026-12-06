@@ -3967,6 +3967,13 @@ function oneLine(value) {
 function projectPostKey(id) {
   return ` post ${oneLine(String(id))} "your message"`;
 }
+/* kosmos#10277: a room post can carry a file (`kosmos post --file`, #9242), and an agent's instructions never said so:
+   the only --file they named was a direct reply's. So agents handed a room "saved in the project folder, go look".
+   One line under the post line, with the form and what replyfile.js takes for a room post: one file, from the
+   agent's Files folder or THIS project's folder (another of its projects is refused), up to 100 MB. */
+function projectPostFileLine(cliShown, id) {
+  return `\n  - To hand the room a file, attach it to a post, not only "it is in the folder": \`${cliShown} post --file <path> ${oneLine(String(id))} "what it is"\` (one file, from this project's folder or your Files folder, up to 100 MB)`;
+}
 /** The project ids from `ids` that the managed block of `text` lists (none when there is no single block). */
 function projectsInBlock(text, ids) {
   const src = String(text == null ? '' : text);
@@ -4046,6 +4053,7 @@ function blockBody(projects, sessionName) {
     const testLine = isTestOnly(p) ? '\n  - ' + TEST_PROJECT_LINE : isStarter(p) ? '\n  - ' + STARTER_PROJECT_LINE : '';
     const head = `- **${oneLine(p.name)}**: \`${oneLine(p.folder)}\`` + testLine + (p.id
       ? `\n  - Post to the room (it wakes only the members it addresses: start with 'YourName -> Name:', @-name them, or use @all): \`${cliShown}${projectPostKey(p.id)}\``   // kosmos#7246 slice 2: an agent's post wakes only who it addresses
+        + projectPostFileLine(cliShown, p.id)
         + taskLine
       : '');
     const mine = (sessionName && Array.isArray(p.tasks))

@@ -3227,3 +3227,19 @@ test('#7916: a held question carries stateHeld onto the member and counts in nee
   const all = projects.list(cards([fleet.agent('claudebot', { state: 'needs_you' }), fleet.agent('mara', { state: 'needs_you' })])).find((p) => p.id === q.id);
   assert.equal(all.summary.needsYouHeld, 2);
 });
+
+// kosmos#10277: a room post can carry a file, and an agent's instructions said so nowhere (only a direct reply's
+// --file was named), so agents told rooms "it is in the folder". The line sits right under the post line.
+test('#10277: an agent\'s project lines say a room post can carry a file, with the form, under the post line', () => {
+  const dir = folder('pf-10277');
+  const block = projects.blockBody([{ id: 'pf1', name: 'Post file', folder: dir, agents: ['kai'], tasks: [] }], 'kai');
+  const lines = block.split('\n');
+  const post = lines.findIndex((l) => /Post to the room/.test(l));
+  assert.ok(post >= 0, block);
+  assert.match(lines[post + 1], /^  - To hand the room a file, attach it to a post/, block);
+  assert.match(lines[post + 1], / post --file <path> pf1 "what it is"`/, 'the form, with this project\'s id: ' + lines[post + 1]);
+  assert.match(lines[post + 1], /this project's folder or your Files folder, up to 100 MB/);
+  // A project with no id has no room to post to, so no file line either.
+  const none = projects.blockBody([{ name: 'No room', folder: dir, agents: ['kai'], tasks: [] }], 'kai');
+  assert.doesNotMatch(none, /attach it to a post/, none);
+});
