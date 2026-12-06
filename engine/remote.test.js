@@ -418,6 +418,8 @@ if (args[0] === 'retire' && mode.includes('retire-401-other')) { process.stderr.
 if (args[0] === 'retire' && mode.includes('retire-403-retired')) { process.stderr.write('Error: Kosmos+ refused this Mac: this computer was retired; set Kosmos up again to give it a new key (HTTP 403 on /v1/mac/retire)\\n'); process.exit(1); }
 // kosmos#6390: the coordinator's sentence for a computer removed on the account page (relay auth.rs).
 if (args[0] === 'retire' && mode.includes('retire-already')) { process.stderr.write('Error: Kosmos+ refused this Mac: this computer was retired; set Kosmos up again to give it a new key (HTTP 401 on /v1/mac/retire)\\n'); process.exit(1); }
+// kosmos#6390 review 3: the line today's tunnel prints on every platform since relay #8029 ("this computer", a plain line end).
+if (args[0] === 'retire' && mode.includes('retire-mac-now')) { process.stderr.write('Error: Kosmos+ refused this computer: this computer was retired; set Kosmos up again to give it a new key (HTTP 401 on /v1/mac/retire)\\n'); process.exit(1); }
 if (args[0] === 'retire' && mode.includes('retire-down')) { process.stderr.write('Error: Kosmos+ unreachable for /v1/mac/retire: connection refused\\n'); process.exit(1); }
 if (args[0] === 'retire' && mode.includes('retire-429')) { process.stderr.write('Error: Kosmos+ refused this Mac: too many requests; wait a minute (HTTP 429 on /v1/mac/retire)\\n'); process.exit(1); }
 // A gateway's error page: the tunnel prints the raw body, many lines, when it is not the API's JSON.
@@ -3183,7 +3185,7 @@ test('#3827: after Kosmos+ refused to retire a half identity, its "already in us
     /* kosmos#6390: an earlier sign-in already removed on the account page (refused as retired, both wordings) is
        cleared, not stranded: a "name in use" after it is left as the coordinator said it, and the log says it was
        removed already, never "until it is removed there". Control: the stranded arms above use another final refusal. */
-    for (const mode of ['retire-already', 'retire-refused', 'retire-win-already']) {
+    for (const mode of ['retire-already', 'retire-refused', 'retire-win-already', 'retire-mac-now']) {
       await fresh();
       const said = [];
       process.stderr.write = (c) => { said.push(String(c)); return true; };
@@ -3724,7 +3726,7 @@ test('#6390: a Forget whose retire is refused because the computer was already r
   await remote.signinVerify('her@example.com', '111111');
   assert.equal((await remote.signinRegister('hers')).ok, true, 'fixture: registered');
   // Both wordings of the coordinator's answer: "this computer was retired", and the older "this Mac was retired".
-  for (const mode of ['retire-already', 'retire-refused', 'retire-win-already']) {
+  for (const mode of ['retire-already', 'retire-refused', 'retire-win-already', 'retire-mac-now']) {
     if (mode !== 'retire-already') {
       await remote.signinStart('her@example.com');
       await remote.signinVerify('her@example.com', '111111');

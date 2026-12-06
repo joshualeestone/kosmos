@@ -22,3 +22,7 @@ the coordinator's sentence, not ours. Its live check is the card's other half (a
 
 ## Review 2 (sonnet): 0 BLOCKER, 0 WARNING, 1 NIT, fixed
 - The setup arm now asserts the coordinator's sentence is kept and the "cleared here" log line.
+
+## Review 3 (opus): 0 BLOCKER, 0 WARNING, 1 NIT, fixed
+- A fixture with the line today's tunnel prints on every platform (retire-mac-now), in both removed-already loops.
+- Live, 12-05 19:17 CST: a removal on the account page ended the tunnel in 9 s and Forget answered retired (card comment).
