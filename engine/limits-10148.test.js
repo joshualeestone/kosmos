@@ -84,6 +84,11 @@ const ROWS = [
   ['task check', /kosmos task check <project-id>[^\n]*how you checked it is one line, up to (\d+) characters\)/, tasks.CHECK_HOW_MAX],
 ];
 
+test('task ran names one number for the run note and the reading, so the two limits must stay equal', () => {
+  // Review 1: the ran row is read once for both. If the two limits ever differ, the usage wording must split first.
+  assert.equal(taskrepeat.NOTE_MAX, taskrepeat.VALUE_MAX, 'the run note and reading limits differ: give each its own number in the task ran usage');
+});
+
 for (const [cli, text] of [['the Mac CLI', MAC], ['the Windows CLI', WIN]]) {
   test(`${cli}: every text verb's usage names the engine's limit`, (t) => {
     for (const [verb, re, max] of ROWS) {

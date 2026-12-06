@@ -18,3 +18,6 @@ runner hides stderr, this change makes the stderr sentence better but the runner
 ## Not done
 task add's usage (title 200 / detail 2000) is not given a limit: the title is shortened, not refused (#6921), so the
 limit an agent hits is the detail's, and that refusal now says the length.
+
+## Iterations
+1. Sonnet, whole branch: no defects. Nits taken: bulk-close note refusal says its length too (server.js); a test holds NOTE_MAX equal to VALUE_MAX, since task ran names one number for both. Not taken: the webhook refusals (not an agent CLI path).
