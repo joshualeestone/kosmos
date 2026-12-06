@@ -120,7 +120,8 @@ test('the move reads the pane BEFORE the restart, watches after it, and says whe
 });
 
 test('CONTROL: a move whose new session reaches its prompt says the old words, and the record says prompt', async () => {
-  const d = deps({ settle: () => ({ before: () => ({ target: 't', pid: '1' }), after: async () => ({ at: 'prompt' }) }) });
+  // `before` answers a promise here, as the board's does (its reads run off the board's thread).
+  const d = deps({ settle: () => ({ before: async () => ({ target: 't', pid: '1' }), after: async () => ({ at: 'prompt' }) }) });
   const { agents } = await moved(d);
   assert.equal(agents[0].reached, 'prompt');
   assert.ok(agents[0].because.includes(IDLE), agents[0].because);
@@ -175,6 +176,8 @@ test('a watch that throws, rejects, answers nonsense or never answers is "not wa
     'after answers nonsense': { before: () => ({ target: 't' }), after: async () => ({ at: 'elsewhere' }) },
     'after answers null': { before: () => ({ target: 't' }), after: async () => null },
     'after never answers': { before: () => ({ target: 't' }), after: () => new Promise(() => {}) },
+    'before never answers': { before: () => new Promise(() => {}), after: async () => DIALOG },
+    'before rejects': { before: async () => { throw new Error('tmux'); }, after: async () => DIALOG },
     'no after at all': { before: () => ({ target: 't' }) },
   };
   for (const [what, settle] of Object.entries(cases)) {

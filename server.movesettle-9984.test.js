@@ -167,11 +167,33 @@ test('the move\'s deps: nothing to watch for another runner or an agent with no 
   world(t, { screen: NOTICE });
   const d = boardModule._accountMoveDepsForTest();
   assert.equal(typeof d.settle.before, 'function');
-  const watch = d.settle.before('mara');
+  const watch = await d.settle.before('mara');
   assert.ok(watch && watch.target && watch.pid === '100', JSON.stringify(watch));
-  assert.equal(d.settle.before('nobody-here'), null, 'an agent with no card has no pane to watch');
+  assert.equal(await d.settle.before('nobody-here'), null, 'an agent with no card has no pane to watch');
   assert.equal(await d.settle.after(watch, { outcome: removal.OUTCOME.RESTARTED, dryRun: true }), null, 'a dry run restarted nothing');
   assert.equal(await d.settle.after(null, { outcome: removal.OUTCOME.RESTARTED }), null);
   create.readJob = () => ({ runner: 'codex' });
-  assert.equal(d.settle.before('mara'), null, 'the startup dialogs and the input box are Claude Code\'s');
+  assert.equal(await d.settle.before('mara'), null, 'the startup dialogs and the input box are Claude Code\'s');
+});
+
+test('the several-agents move reads the pane off the board\'s thread: no synchronous tmux read during its watch', async (t) => {
+  world(t, { screen: NOTICE });
+  /* The synchronous readers are the ones that hold the board (execFileSync). With the seams taken off, a call to
+     either would go to the real synchronous shell; they are replaced here so a call is counted instead. */
+  const real = { captureAnsi: status.captureAnsi, panePid: status.panePid };
+  let sync = 0;
+  status.captureAnsi = (...a) => { sync += 1; return real.captureAnsi(...a); };
+  status.panePid = (...a) => { sync += 1; return real.panePid(...a); };
+  t.after(() => Object.assign(status, real));
+  const src = fs.readFileSync(path.join(__dirname, 'server.js'), 'utf8');
+  const at = src.indexOf('async function moveWatchBefore(name)');
+  assert.ok(at > 0, 'CONTROL: the move\'s own readers were not found');
+  const body = src.slice(at, src.indexOf('\n/*', at + 10));
+  assert.match(body, /panePidAsync\(target\)/);
+  assert.match(body, /captureAnsiAsync\(t\)/);
+  assert.match(body, /await safeRosterUnheld\(\)/, 'the roster is built holding the board');
+  assert.doesNotMatch(body, /switchWatchBefore\(|[^.]panePid\(|safeRoster\(\)/, 'the move reads a pane synchronously');
+  const a = await moveSeveral();
+  assert.equal(a.reached, 'dialog', JSON.stringify(a));
+  assert.equal(sync, 0, 'the several-agents move made ' + sync + ' synchronous pane reads through engine/status');
 });

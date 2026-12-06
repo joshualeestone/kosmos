@@ -319,7 +319,7 @@ test('no watch at all (another runner, a Windows agent) keeps the old words', ()
 
 /* The routes, from source, beside server.switch-model-5429's end-to-end drive of both: each reads the pane BEFORE its
    restart, settles AFTER it, words the start with startWords, and sends `reached` for the page. */
-test('the callers that wait (the page, both CLIs) ask for the watch; the routes watch only when asked', () => {
+test('the callers that wait (the page, both CLIs) ask for the watch; a route that holds its answer watches only when asked', () => {
   const read = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
   const page = read('web/index.html');
   assert.match(page, /body: JSON\.stringify\(\{ model: want, watch: true \}\)/, 'the page\'s model switch does not ask for the watch');

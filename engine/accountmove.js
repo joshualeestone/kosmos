@@ -225,12 +225,20 @@ async function saveFirst(deps, name, stopped) {
    and its pid, read before the restart) or null for an agent with nothing to watch; after(watch, back) -> Promise of
    switchsettle.settle's answer ({ at: 'prompt' | 'dialog' | 'unsure', ... }) or null }. Without it the move says what
    it always said. The board's `after` bounds itself (switchsettle's budget, 25 s) and never rejects; SETTLE_CAP_MS is
-   a backstop above it for one that never answers, so the watch can never hold the move. Every fault is "not watched". */
-const SETTLE_CAP_MS = 60 * 1000;
-function settleBefore(deps, name) {
+   a backstop above it for one that never answers, so the watch can never hold the move. `before` may answer a promise
+   (the board's reads run off its thread). Every fault is "not watched". */
+/* 45 s, so the callers' wait for one agent still covers every cap: the handoff's 120 s, the restart's 330 s backstop,
+   the pane read before it (10 s) and this (45 s) come to 505 s, inside the 510 s the page and both CLIs wait. */
+const SETTLE_CAP_MS = 45 * 1000;
+const SETTLE_BEFORE_CAP_MS = 10 * 1000;
+async function settleBefore(deps, name) {
   const s = deps && deps.settle;
   if (!s || typeof s.before !== 'function' || typeof s.after !== 'function') return null;
-  try { return s.before(name) || null; } catch { return null; }
+  const capMs = Number.isFinite(deps.settleCapMs) ? deps.settleCapMs : SETTLE_BEFORE_CAP_MS;   // a read that never answers must not hold the restart
+  let timer = null;
+  const late = new Promise((resolve) => { timer = setTimeout(() => resolve(null), capMs); if (timer && typeof timer.unref === 'function') timer.unref(); });
+  try { return (await Promise.race([Promise.resolve(s.before(name)), late])) || null; } catch { return null; }
+  finally { clearTimeout(timer); }
 }
 async function settleAfter(deps, watch, back) {
   if (!watch) return null;
@@ -391,7 +399,8 @@ function startSteps(body, deps, step) {
           }
           /* kosmos#9984: the pane this restart replaces, read BEFORE it (after the handoff wait, so it is the session the
              restart ends), so the watch afterwards reads only the new session. null: nothing to watch. */
-          const watch = settleBefore(deps, a.name);
+          /* Awaited only when the move has a watch: without one the restart is called at once, not a tick later, as before. */
+          const watch = deps.settle ? await settleBefore(deps, a.name) : null;
           let back;
           let timer = null;
           const late = new Promise((resolve) => {
@@ -428,10 +437,11 @@ function startSteps(body, deps, step) {
               rec.handoff.pickup = ok;
               // Either way the words are rewritten: "will be pointed" becomes "is pointed" or "could not point".
               try { rec.because = sentence(rec.name, rec.wrote, back, deps.RESTARTED, rec.handoff, rec.settled).because; } catch { /* keep the words */ }
-              /* kosmos#9984: a pickup that landed was typed at its prompt, after the watch's answer. It cannot have been
-                 typed into the question: the board's delivery reads the screen right before its keystrokes and refuses
-                 at a startup dialog (chat.js claudeMenuRefusal, for a just-started idle card and a busy or asking one),
-                 which answers ok: false here, and the stop is then kept. */
+              /* kosmos#9984: a pickup that landed was typed at its prompt, after the watch's answer. The board's
+                 delivery reads the screen right before its keystrokes and refuses at a startup dialog (chat.js
+                 claudeMenuRefusal, for a just-started idle card and a busy or asking one), which answers ok: false
+                 here, and the stop is then kept. KNOWN: that gate types when its own screen read fails, so a pickup
+                 can still land on a question it could not see; the same exposure every typed message has. */
               if (ok && rec.reached) rec.reached = 'prompt';
             });
           } else if (a.handoff && a.handoff.asked && !(back && back.outcome === deps.RESTARTED)) {
