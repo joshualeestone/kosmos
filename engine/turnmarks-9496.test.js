@@ -106,7 +106,7 @@ for (const runner of ['gemini', 'grok']) {
 }
 
 test('#9496 a gemini turn the provider refused (measured: AfterAgent with "[no response text]" and no session file) is not a finished turn', async () => {
-  const refused = await play('gemini', async (h, e) => { await h(e.start); await h({ hook_event_name: 'AfterAgent', prompt: 'x', prompt_response: '[no response text]', transcript_path: path.join(os.tmpdir(), 'kosmos-9496-never-written.jsonl') }); });
+  const refused = await play('gemini', async (h, e) => { await h(e.start); await h({ hook_event_name: 'AfterAgent', prompt: 'x', prompt_response: '[no response text]', transcript_path: path.join(process.env.AGENT_WORKFORCE_DATA, 'never-written.jsonl') }); });
   assert.equal(refused.s.status, STATUS.READING, JSON.stringify(refused.s));   // started, and no end was marked
   assert.notEqual(refused.row.kind, 'answered');
   assert.equal(refused.said.code, 1);
