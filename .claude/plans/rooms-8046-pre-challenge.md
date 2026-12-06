@@ -3,7 +3,7 @@ pre_challenge: true
 method: challenge-loop
 branch: rooms-8046
 diff_hash: 0d56f726177e527ba7c2cf40e9a57fb1d69c00eece6dc2fb8c8b3345565eacc6
-validation: pending
+validation: passed
 subdir_audit: passed
 timestamp: 2026-12-06T07:16:23Z
 iterations: 40
@@ -26,13 +26,18 @@ three poller tests made able to fail. W4 (the needs-you notice, the working line
 the plan with a reason, as the PM allowed.
 
 **All seven rounds (34 to 40) ran on uncompiled code**: Mortals is the 0.8.49 cut box and no Gradle may run until
-staging serves. Gradle and the pre-PR validation at the final head are owed before the push (below); if the build
-forces a code fix, that fix gets one blind round (m8026) and this file says so.
+staging serves. Gradle and the pre-PR validation then ran at the final head before the push and passed with no
+code change (below), so no extra blind round (m8026) was owed.
 
-### Gradle and validation at the final head (owed)
+### Gradle and validation at the final head (run after staging served, m8292)
 
-- Gradle (heavy queue, JDK 21) at 57f03e7b48: pending, waits for the PM's word that staging serves.
-- validation_log_run_or_skip: pending, same reason.
+- Gradle (heavy queue, JDK 21) at 57f03e7b48, turn 03:49 to 03:50 CST: `:app:testDebugUnitTest :app:assembleDebug`
+  END rc=0, BUILD SUCCESSFUL. Fresh test XML: 451 tests, 0 failures, 0 errors, 0 skipped in 41 classes
+  (RoomsLogicTest 26, RoomsPollerTest 36, RoomsPushTapGuardTest 4); the source's @Test count is 451.
+- validation_log_run_or_skip at the same head: PASSED for hash 0d56f726177e (pre-pr: 497 tests, 496 pass, 0 fail,
+  1 skipped; exit 0). Subdir CLAUDE.md audit: rc 0.
+- The build forced no code change, so no extra blind round was owed (m8026). Rounds run uncompiled: 7 (34 to 40),
+  all compiled clean on the first build.
 
 kosmos#8046, the rooms piece: a native Android Projects list and room, ported from ios/Kosmos (BoardRoom.swift),
 stacked on agents-8046. 27 blind iterations on the piece itself, then 6 more (28 to 33) after agents-8046 brought in
