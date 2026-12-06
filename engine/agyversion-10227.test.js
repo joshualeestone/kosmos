@@ -77,10 +77,10 @@ test('#10227: within the minute it does not look again, unless forced (the check
   assert.ok(av.notice(w.bin, { force: true }), 'a forced look did not see the change');
 });
 
-test('#10227: a link is followed to the real file, and an unreadable binary leaves the record alone', () => {
+test('#10227: a link is followed to the real file, and an unreadable binary leaves the record alone', (t) => {
   const w = world();
   const link = path.join(w.root, 'bin', 'agy-link');
-  fs.symlinkSync(w.bin, link);
+  try { fs.symlinkSync(w.bin, link); } catch (e) { t.skip('this computer will not make a link (' + e.code + ')'); return; }
   av.notice(link);
   update(w, 'v2-binary-is-longer');
   w.tick(av.EVERY_MS);
