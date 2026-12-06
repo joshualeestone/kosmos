@@ -588,7 +588,7 @@ enum Tasks {
     // leaveBtn and tskLeaveMissed (kosmos#10153): the same rule that offers it in repeatSentence, so the button is never
     // shown without the sentence that offers it, nor the sentence without the button.
     static func offersLeaveMissed(_ t: Board.TaskRow) -> Bool {
-        t.repeatMissedDown && t.state == "decision" && !repeatMissed(t).isEmpty
+        t.repeating && t.repeatMissedDown && t.state == "decision" && !repeatMissed(t).isEmpty   // repeating: rowLine's gate for the sentence
     }
 
     // POST /api/project/<id>/task/<n>/missed-leave, body {}. The route takes the person's screen only (isViaScreen); every

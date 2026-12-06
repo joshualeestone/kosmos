@@ -20,3 +20,6 @@ main once that merges. She confirmed (m10398) the phone side is this card's and 
 ## Weakest premise
 Not seen on a phone: no simulator may boot on this Mac while Josh uses Kosmos (Splinter 15:41). Verified by the logic
 tests and an app build; the look and the tap are unmeasured.
+
+## Iterations
+1. Sonnet: no blocker. Taken: the show rule also needs `repeating` (rowLine's gate), with a non-repeating fixture; a row-level VoiceOver action "Leave it for the next run"; the button is disabled and dimmed while one is in the air. Logic 194/194; app builds.

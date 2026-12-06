@@ -43,7 +43,7 @@ struct TasksTab: View {
                               answersOnBoard: { who in Board.opensBoardFor(who, agents: client.agents) && client.chatURL(session: who) != nil },   // review 6: only when the tap can open it
                               refresh: { await client.refreshTasks() },
                               newTask: { picked in notice = nil; newTaskFor = NewTaskStart(picked: picked) },
-                              leaveMissed: leaveMissed,
+                              leaveMissed: leaveMissed, leavingMissed: leaving,
                               notice: notice, switcher: AnyView(MacSwitcher(client: client)), project: $listProject)
                 }
             }
@@ -161,6 +161,7 @@ struct TasksView: View {
     // sheet leaves after a create ("Added task 12 to Launch."). Both optional, so the samples and checks need neither.
     var newTask: ((String?) -> Void)? = nil
     var leaveMissed: ((Board.TaskRow) -> Void)? = nil   // kosmos#10161: optional, so the samples and checks need none
+    var leavingMissed = false   // review 1: one is in the air, so the buttons say so instead of doing nothing
     var notice: String? = nil
     // kosmos#7343: the computer switcher for the shared bar (TasksTab passes it; previews and tests need none).
     var switcher: AnyView? = nil
@@ -394,6 +395,7 @@ struct TasksView: View {
                     + (crumb ? ", " + Tasks.partOf(t) : ""))
                 .accessibilityHint("Opens the task")
                 .modifier(AnswerAction(on: decision) { answer(t) })
+                .modifier(LeaveMissedAction(on: leaveMissed != nil && Tasks.offersLeaveMissed(t)) { leaveMissed?(t) })
             if decision {
                 Button { answer(t) } label: {
                     answerWord(onBoard: t.waitingOn.first.map { answersOnBoard($0.who) } ?? false)
@@ -417,6 +419,8 @@ struct TasksView: View {
                         .frame(minHeight: 44).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .disabled(leavingMissed)
+                .opacity(leavingMissed ? 0.5 : 1)
                 .accessibilityLabel("Leave it: task \(t.number), for its next run")
             }
         }
@@ -503,6 +507,14 @@ private func answerWord(onBoard: Bool) -> Text {
 }
 
 // A decision row's Answer, also as a custom accessibility action (the spec), only on a row that has one.
+// kosmos#10161 review 1: Leave it as a VoiceOver action on the row too, beside Answer, so it is reached from the row.
+private struct LeaveMissedAction: ViewModifier {
+    let on: Bool
+    let run: () -> Void
+    @ViewBuilder func body(content: Content) -> some View {
+        if on { content.accessibilityAction(named: Text("Leave it for the next run"), run) } else { content }
+    }
+}
 private struct AnswerAction: ViewModifier {
     let on: Bool
     let run: () -> Void

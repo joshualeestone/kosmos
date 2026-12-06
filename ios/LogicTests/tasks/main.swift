@@ -387,7 +387,9 @@ check(!Tasks.offersLeaveMissed(missedDownNotDecision), "control: not under Needs
 let downNoMiss = row(1, "decision") { $0.repeating = true; $0.repeatMissedDown = true }
 check(!Tasks.offersLeaveMissed(downNoMiss), "control: no missed run to name, no button (the offering sentence is absent too)")
 // The button and the sentence that offers it are one rule: each offered row's line carries the offer, and no other does.
-for (r, label) in [(missedDown, "down"), (missedReview, "review"), (missedDownNotDecision, "scheduled"), (downNoMiss, "no miss")] {
+let notRepeating = row(1, "decision") { $0.repeatMissed = 1; $0.repeatMissedWords = "today at 9am"; $0.repeatMissedDown = true }
+check(!Tasks.offersLeaveMissed(notRepeating), "review 1: not a repeating task, no button (rowLine has no sentence for it)")
+for (r, label) in [(missedDown, "down"), (missedReview, "review"), (missedDownNotDecision, "scheduled"), (downNoMiss, "no miss"), (notRepeating, "not repeating")] {
     let offers = Tasks.rowLine(r, now: now, name: name).contains("leave it for the next run")
     check(offers == Tasks.offersLeaveMissed(r), "the button and its sentence agree: \(label)")
 }
