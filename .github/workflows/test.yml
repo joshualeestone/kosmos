@@ -106,6 +106,7 @@ jobs:
       mac_runner: ${{ steps.decide.outputs.mac_runner }}
       shell1_runner: ${{ steps.decide.outputs.shell1_runner }}
       shell2_runner: ${{ steps.decide.outputs.shell2_runner }}
+      shellmac_runner: ${{ steps.decide.outputs.shellmac_runner }}
       suite_matrix: ${{ steps.decide.outputs.suite_matrix }}
     steps:
       # Full history without PAST file contents (only the checked-out tree's files download): the
@@ -178,25 +179,31 @@ jobs:
           # test:shell commands measured to pass on Linux (every one not in tools/shell-macos-only.txt), and GitHub's
           # Linux pool is far larger than its macOS one. The macOS-only commands run in their own job (see suite).
           s1='"ubuntu-latest"'; s2='"ubuntu-latest"'
+          # kosmos#10214: the macOS-only shell job (shard name `mac` in the same variable) joins the node part on the
+          # self-hosted Mac the same way, through the same switch; otherwise it stays on macos-latest. If that Mac is
+          # offline, a routed job waits exactly as the node part already does there, until KOSMOS_CI_RUNNER is not `on`.
+          sm='"macos-latest"'
           # Whole tokens only, split on commas and whitespace: "1/2x" or "v1/2" name no shard. Only the names that
           # matched are logged, so the log line can never carry a workflow command. Shell builtins only (no tr), so
           # the parse the route test runs on a Mac is the parse this ubuntu job runs; set -f keeps a "*" literal.
           shards=""
           set -f
           for tok in ${CI_SHELL_SHARDS//,/ }; do
-            case "$tok" in 1/2|2/2) shards="$shards,$tok" ;; esac
+            case "$tok" in 1/2|2/2|mac) shards="$shards,$tok" ;; esac
           done
           set +f
           if [ "$mac" != '"macos-latest"' ]; then
             case ",$shards," in *,1/2,*) s1="$mac" ;; esac
             case ",$shards," in *,2/2,*) s2="$mac" ;; esac
+            case ",$shards," in *,mac,*) sm="$mac" ;; esac
           fi
           echo "shell1_runner=$s1" >> "$GITHUB_OUTPUT"
           echo "shell2_runner=$s2" >> "$GITHUB_OUTPUT"
+          echo "shellmac_runner=$sm" >> "$GITHUB_OUTPUT"
           # Said in the log, so a misspelt value (one that routes nothing) is visible without echoing the value itself.
-          echo "shell shards: 1/2 -> $s1, 2/2 -> $s2 (shard names read from KOSMOS_CI_SHELL_SHARDS: '${shards#,}')"
+          echo "shell shards: 1/2 -> $s1, 2/2 -> $s2, macOS -> $sm (shard names read from KOSMOS_CI_SHELL_SHARDS: '${shards#,}')"
           if [ -n "${CI_SHELL_SHARDS//[[:space:],]/}" ] && [ -z "$shards" ]; then
-            echo "KOSMOS_CI_SHELL_SHARDS is set but names no shard (only 1/2 and 2/2 count), so both shell shards stay on ubuntu-latest"
+            echo "KOSMOS_CI_SHELL_SHARDS is set but names no shard (only 1/2, 2/2 and mac count), so the shell jobs stay where they were"
           fi
           # kosmos#10135: the suite's matrix (tools/ci-suite-matrix.js). On a PULL REQUEST, while the repo variable
           # KOSMOS_CI_NODE_SPLIT is `on`, the node files that run anywhere go to hosted ubuntu in three jobs and only
@@ -269,14 +276,15 @@ jobs:
     # #5488 part b: scope's choice (see there); for the node part, macos-latest whenever scope gave none (it failed or
     # timed out). #5488 part c: the node part takes scope's choice. #4601: a linux shell shard takes it too, only when
     # named in KOSMOS_CI_SHELL_SHARDS (see scope); otherwise, and whenever scope gave none, ubuntu-latest (#6791). The
-    # macOS-only shell job is always macos-latest.
+    # macOS-only shell job is macos-latest unless KOSMOS_CI_SHELL_SHARDS names `mac`, when it takes scope's choice too
+    # (kosmos#10214), and macos-latest whenever scope gave none.
     # Measured 2026-10-07: the self-hosted Mac runs the node part in 4.3 min (GitHub: 22.2) but is ONE runner,
     # and every Mac job routed to it ran serially (about 1.8 runs an hour, against about 4.2 on GitHub's 5).
     # (kosmos#9526: those figures are for one node job. Routed there, the node shards share its runners, so the split
     # makes a red shard cheaper to rerun but does not make a run finish sooner; each job repeats the checkout and guards.)
     # With node alone the self-hosted Mac stayed short of being the queue (numbers on #5488); #4601 lets a shell
     # shard join it by a repo variable, off by default (one Mac cannot carry a shard at peak: numbers on #4601).
-    runs-on: ${{ fromJSON(matrix.node_platform == 'linux' && '"ubuntu-latest"' || matrix.part == 'node' && needs.scope.outputs.mac_runner || matrix.part == 'node' && '"macos-latest"' || matrix.platform == 'mac' && '"macos-latest"' || matrix.shard == '1/2' && needs.scope.outputs.shell1_runner || matrix.shard == '2/2' && needs.scope.outputs.shell2_runner || '"ubuntu-latest"') }}
+    runs-on: ${{ fromJSON(matrix.node_platform == 'linux' && '"ubuntu-latest"' || matrix.part == 'node' && needs.scope.outputs.mac_runner || matrix.part == 'node' && '"macos-latest"' || matrix.platform == 'mac' && needs.scope.outputs.shellmac_runner || matrix.platform == 'mac' && '"macos-latest"' || matrix.shard == '1/2' && needs.scope.outputs.shell1_runner || matrix.shard == '2/2' && needs.scope.outputs.shell2_runner || '"ubuntu-latest"') }}
     # run-tests.sh boots boards and servers; bound a hung run rather than let it
     # sit on the 360-minute default. The suite now runs ~14m (#3499; it has grown well
     # past the old "~2-3 min"), so 15 left almost no margin -- a single slow run could
