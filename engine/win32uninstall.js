@@ -149,8 +149,9 @@ function removeAgentTasks(tasks, said) {
   }
 }
 
-/* kosmos#10190: ends and removes every task in KosmosSandbox\, the folder throwaway (test) boards register their
-   agents in (kosmos#10188), as uninstall's first read found them (kosmosFolderTasks' sandboxPaths). Returns what it
+/* kosmos#10190: ends and removes every TEST-AGENT task (KosmosSandbox\agent-<leaf>, win32job.isSandboxAgentTask) in
+   the folder throwaway (test) boards register their agents in (kosmos#10188); anything else there is named in a note
+   and left alone, as uninstall's first read found them (kosmosFolderTasks' sandboxPaths). Returns what it
    tried, for reportSandboxLeftovers to confirm against the read after. Only the product does this: in any sandboxed
    process (guardBoot not null, the fail-closed one included) it touches nothing and reports nothing, as it would
    reach another live test's agents. */
@@ -173,7 +174,7 @@ function removeSandboxLeftovers(found, notes) {
 /* kosmos#10190: whether each one went is READ, as for the person's tasks: gone from the read after is removed. One
    still there is a note with how to delete it by hand, never `left` (review 4): these are not the person's agents,
    so they neither hold the person's folders back nor keep the person's removal unfinished. */
-function reportSandboxLeftovers(tried, after, done, left, notes) {
+function reportSandboxLeftovers(tried, after, done, notes) {
   if (!tried.length) return;
   if (!after || !after.known) {
     notes.push('Kosmos tried to remove startup jobs a Kosmos test left behind (' + tried.map((t) => t.path).join(', ')
@@ -873,7 +874,7 @@ async function uninstall(opts) {
       }
       everyTaskGone = after.paths.length === 0;
     }
-    reportSandboxLeftovers(sandboxTried, after, done, left, notes);   // after the person's own tasks (review 3)
+    reportSandboxLeftovers(sandboxTried, after, done, notes);   // after the person's own tasks (review 3)
   }
 
   /* A board that started while the tasks went (or answers now for any reason) keeps every folder. */
