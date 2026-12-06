@@ -4855,8 +4855,8 @@
       "status": "pending"
     },
     {
-      "title": "Updates say when they worked",
-      "line": "After an update that worked, the update screen says so. An automatic update that fails now waits an hour, not seconds, to try again.",
+      "title": "Updates no longer look failed when they worked",
+      "line": "An update that worked is no longer shown as failed. An automatic update that does fail waits an hour, not seconds, to try again.",
       "icon": "spark",
       "rank": 192,
       "since": "0.8.51",
