@@ -77,3 +77,13 @@ docs for print-roots).
 - A reader that throws ended the report: it is no reading now. Text handed back by a caller's run is counted.
 - Left, and said: a found item whose access list excludes `security` could raise a Keychain dialog. Not seen on
   this Mac in either read. The usage header says to answer Deny, and the row then reads CANNOT TELL.
+
+## Review round 3 (fixed; no blocker, no path to a false "none", no path that prints the item)
+
+- The product-environment control could not fail once a throwing reader became "no reading": it now counts
+  reads and looks in both lists. Linux the same.
+- A control read that failed was worded "finds nothing either": it now says the control gave no answer, and why.
+- A HOME that is not a full path is never read with: undecided, said as that.
+- The usage header warns against Always Allow, and says the read is given up after 5 seconds.
+- Left: where a read under another HOME finds an item, the row calls it "the real one". If that HOME had a
+  keychain of its own the item could be the sandbox's. Over-reporting, the safe direction; not shown possible.
