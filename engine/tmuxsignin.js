@@ -69,23 +69,24 @@ function shq(v) { return "'" + String(v).replace(/'/g, "'\\''") + "'"; }
 const RECORD = 'signin-process.json';
 const KILL_AFTER_MS = 2000;   // TERM first (it ended the real agy within a second); KILL for one that ignores TERM
 let killAfterMs = KILL_AFTER_MS;
-const GROUP_WINDOW_MS = 10000;
+const GROUP_WINDOW_MS = 10000;   // see snapshot(): a dead pane's group counts only what started this soon after it
 /* Start times this close are the same process's: lstart is per second, and on Linux procps derives it from a boot
-   time that can move by a second between two reads (review 6). Used for every start-time comparison (review 7). */
+   time that can move by a second between two reads. Used for every start-time comparison. */
 const START_SLACK_MS = 2000;
-/* One line in the board's log, so a process left running can be explained from the log alone (review 7). */
-function note(owner, what) { try { console.error(owner + ': ' + what); } catch { /* nothing to log to */ } }   // see snapshot(): a dead pane's group counts only what started this soon after it
+/* One line in the board's log, so a process left running can be explained from the log alone. */
+const LOG_PREFIX = { agysignin: 'agy sign-in', musesignin: 'muse sign-in' };   // the sign-ins' own log prefixes
+function note(owner, what) { try { console.error((LOG_PREFIX[owner] || owner) + ': ' + what); } catch { /* nothing to log to */ } }
 
-/* ps in one fixed time zone and locale (review 1): a start time is compared across board restarts, and a board
+/* ps in one fixed time zone and locale: a start time is compared across board restarts, and a board
    started by launchd and one started from a shell must print the same words for the same process. */
 const PS_ENV = Object.freeze({ PATH: '/usr/bin:/bin', TZ: 'UTC', LC_ALL: 'C' });
 function ps(owner, args) {
   if (!live(owner, '/bin/ps', args)) throw new Error('live execution is off');
   return execFileSync('/bin/ps', args, { encoding: 'utf8', timeout: TMUX_CALL_MS, stdio: ['ignore', 'pipe', 'pipe'], env: PS_ENV,
-    maxBuffer: 16 * 1024 * 1024 });   // a large host's process table must not read as "ps failed" (review 7)
+    maxBuffer: 16 * 1024 * 1024 });   // a large host's process table must not read as "ps failed"
 }
-/* Every process's parent and start time, in ONE ps (review 1: one call per process ran on the board's event loop).
-   null when ps could not run (review 2): "ps failed" is not "the process is gone", and only the second may drop a record. */
+/* Every process's parent and start time, in ONE ps (one call per process ran on the board's event loop).
+   null when ps could not run: "ps failed" is not "the process is gone", and only the second may drop a record. */
 function table(owner) {
   const rows = new Map();
   let out;
@@ -100,7 +101,7 @@ function table(owner) {
   return rows;
 }
 /* Two start times are the same process's when within 2 s: lstart is per second, and on Linux procps derives it
-   from the boot time, which can move by a second between calls (review 6). A reused pid would have to start within
+   from the boot time, which can move by a second between calls. A reused pid would have to start within
    those 2 s of the recorded one. Unparseable text compares only as equal strings. */
 function sameStart(a, b) {
   if (a === b) return true;
@@ -122,7 +123,7 @@ function snapshot(owner, pid, knownStart, given) {
      that group. A group's number is never given to a new process while the group has members, so after the pane's
      shell has died (Muse: sh -c ... muse login, its tmux server gone) the group still finds muse login.
      With the pane's process gone, its number may since have led an unrelated group, whose members started later
-     (review 5). So then only members started within GROUP_WINDOW_MS of the pane count: muse login starts within
+    . So then only members started within GROUP_WINDOW_MS of the pane count: muse login starts within
      milliseconds of its shell. With the pane's process alive and its start time matching, the group is ours. */
   const since = utc(knownStart || (root && root.started));
   if (!root && !Number.isFinite(since)) return [];
@@ -144,7 +145,7 @@ function snapshot(owner, pid, knownStart, given) {
 }
 function signal(owner, pid, sig) {
   if (!isPid(pid)) return;
-  /* The gate's report throws in a test process (review 2): never out of end(), start() or the KILL timer. */
+  /* The gate's report throws in a test process: never out of end(), start() or the KILL timer. */
   try { if (!live(owner, '/bin/kill', ['-' + sig, String(pid)])) return; process.kill(pid, sig); } catch { /* gone, or refused */ }
 }
 /* TERM to the whole tree now; KILL later to any of it still running with the same start time. */
@@ -153,7 +154,7 @@ function endTree(owner, members) {
   for (const m of members) signal(owner, m.pid, 'SIGTERM');
   const t = setTimeout(() => {
     try {
-      const rows = table(owner);   // one ps for every member (review 3)
+      const rows = table(owner);   // one ps for every member
       if (rows) for (const m of members) { const r = rows.get(m.pid); if (r && sameStart(r.started, m.started)) signal(owner, m.pid, 'SIGKILL'); }
     } catch { /* nothing escapes a timer */ }
   }, killAfterMs);
@@ -163,7 +164,7 @@ function endTree(owner, members) {
    test that stands tmux in never reaches a real process: anything but a pid there means none. */
 function panePid(tmux, session) {
   let out;
-  // '=' (review 2): this session by its exact name, never a prefix or pattern match.
+  // '=': this session by its exact name, never a prefix or pattern match.
   try { out = tmux(['list-panes', '-t', '=' + session, '-F', '#{pane_pid}']); } catch { return null; }
   const first = String(out == null ? '' : out).split('\n')[0].trim();
   return /^\d+$/.test(first) ? Number(first) : null;
@@ -180,7 +181,7 @@ function forgetRecord(folder) { try { fs.rmSync(recordFile(folder), { force: tru
 /** After new-session: keep the pane's pid and start time, and the board's own, in the sign-in's folder. */
 function recordPane(owner, tmux, session, folder) {
   /* A record still here was kept because its process could not be checked: never overwrite it, or that leftover
-     becomes unfindable (review 7). This sign-in is still ended through its pane. */
+     becomes unfindable. This sign-in is still ended through its pane. */
   if (readRecord(folder)) { note(owner, 'an earlier sign-in\'s record is kept; this one is not recorded'); return; }
   const pid = panePid(tmux, session);
   if (!pid) return;
@@ -194,16 +195,16 @@ function recordPane(owner, tmux, session, folder) {
 }
 /** The recorded program, if it is still the same one (same pid AND start time), is ended; the record goes.
     opts.except: a pid already ended. opts.replacing: a new Sign in, which replaces another running board's sign-in
-    (several boards can share one data folder); the start-up sweep and an end() leave that one alone (reviews 1, 6). */
+    (several boards can share one data folder); the start-up sweep and an end() leave that one alone. */
 function endLeftover(owner, folder, opts) {
   const o = opts || {};
   const r = readRecord(folder);
   if (!r) { forgetRecord(folder); return; }
   const rows = o.rows || table(owner);
-  /* ps could not run: keep the record for the next start or start-up (review 2: dropping it here made the leftover
+  /* ps could not run: keep the record for the next start or start-up (dropping it here made the leftover
      unfindable, the three-day orphan again). */
   if (!rows) { note(owner, 'kept the sign-in record: its process could not be checked'); return; }
-  /* Another board still running owns this sign-in, and only a new Sign in replaces it (review 6): the start-up
+  /* Another board still running owns this sign-in, and only a new Sign in replaces it: the start-up
      sweep and an end() leave it. A board whose start time was not read counts as running while its pid does.
      (A record this board wrote names process.pid, which isPid() excludes, so it is never spared.) */
   if (!o.replacing && isPid(r.board)) {
@@ -220,11 +221,11 @@ function endSession(owner, tmux, session, folder, opts) {
   const pid = panePid(tmux, session);
   /* Read BEFORE the session is killed: its death ends a shell in the pane at once, and the program under that shell
      then belongs to launchd and is no longer found under it (measured: Muse's sh -c ... muse login). */
-  const rows = pid ? table(owner) : null;   // one ps for the pane's tree and the record both (review 2)
+  const rows = pid ? table(owner) : null;   // one ps for the pane's tree and the record both
   const members = pid ? snapshot(owner, pid, null, rows) : [];
   try { tmux(['kill-session', '-t', session]); } catch { /* already gone */ }
   endTree(owner, members);
-  /* `except` only when the pane's tree was found and ended: otherwise the record must still end it (reviews 3, 7). */
+  /* `except` only when the pane's tree was found and ended: otherwise the record must still end it. */
   const replacing = !!(opts && opts.replacing);
   if (folder) endLeftover(owner, folder, members.length ? { except: pid, rows, replacing } : rows ? { rows, replacing } : { replacing });
 }

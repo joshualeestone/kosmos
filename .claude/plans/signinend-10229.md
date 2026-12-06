@@ -73,11 +73,22 @@ That the pane's process tree is the whole of what a sign-in started. A program t
 91214 when it was read (no children), so it was not measured.
 
 ## Tests
-`engine/signinend-10229.test.js`, through a real tmux on private sockets: a stand-in that ignores SIGHUP (and one that
-also ignores TERM) outlives its pane (the CONTROL arm shows it), and is gone after each of these: agy Stop, give-up and
-the next Sign in, Muse Stop (Mac only, as the Muse flag is), and a leftover after a board restart. A reused pid is left
-alone, and at start-up another running board's record is left alone until that board is gone.
-Measured: with main's agysignin.js and musesignin.js, 6 arms fail (agy Stop, give-up, next Sign in, TERM-ignoring,
-restart, Muse Stop); the 6 that pass are the CONTROL and five arms that call the helper directly (reused pid, two
-boards, ps failing, a program found by its process group after its pane shell died, a reused group number left alone). The two-boards arm fails with the running-board check turned off, and the ps-failing arm with
-the keep-the-record check turned off, the process-group arm with the group match turned off, and the reused-group arm with the 10-second window removed.
+`engine/signinend-10229.test.js`, 13 tests, through a real tmux on private sockets. A stand-in that ignores SIGHUP
+(and one that also ignores TERM) outlives its pane, as the CONTROL arm shows, and is gone after each of these: agy
+Stop, give-up and the next Sign in, Muse Stop (Mac only, as the Muse flag is), and a leftover after a board restart.
+
+Measured against main's agysignin.js and musesignin.js:
+- 6 arms fail: agy Stop, give-up, next Sign in, TERM-ignoring, restart, Muse Stop.
+- 7 pass: the CONTROL, and six arms that call the helper directly (a reused pid, two boards, ps failing, a program
+  found by its process group after its pane shell died, a reused group number, a kept record not overwritten).
+Each of those six fails with its own guard turned off: the running-board check (and the replacing rule), the
+keep-the-record check, the group match, the 10-second window, and the no-overwrite check (the reused-pid arm has a
+positive arm on the same instrument).
+
+The test only signals a process it started, and only while that process still has the start time it had then.
+
+## Known residuals
+- A host whose `ps` cannot print `pgid` or `lstart` (BusyBox) logs "could not read the process table" on each end and
+  start, and ends nothing beyond the session, as before this change. The record is kept.
+- A sign-in whose record could not be written (an earlier record kept, or the board's own start time unread) is
+  ended through its pane while this board runs, but not found after this board dies.
