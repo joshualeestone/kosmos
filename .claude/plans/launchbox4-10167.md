@@ -58,3 +58,15 @@ through a path the engine gave it, and reads the sandbox now.
   is read from the pull request's own checks.
 - NITs: the test's call shape, the control's title, the message naming both shapes: FIXED. The second refusal in
   boardrestart.js is kept (the function can gain another caller).
+
+## Review round 2 (sonnet): 0 BLOCKER, 2 WARNING, 2 NIT
+- A board or program a test starts inherits "under test", so with no launch folder in its environment it now throws
+  where it used to read quietly: NOT CHANGED in code; it is what the refusal is for. Whether any test does that is
+  answered by the whole suite with the refusal (below): such a test goes red there.
+- agyrefresh.js's silent path: a duplicate of round 1's, deferred there.
+- NITs: the unguarded whole-folder scan and the Linux skip, both as written in the code.
+
+## Whole suite with the refusal
+The whole node suite on the fleet Mac at 3fb75d9c5d, with the recorder: 34,845 tests, 0 fail, 0 reads of the real
+launch folder. The refusal's line is printed 8 times in the whole run, which is exactly the 8 throws its own test
+file provokes; so no other test, and no board or program a test starts, reached a refused read (round 2's question).
