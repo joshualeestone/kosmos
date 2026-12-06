@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: winsignpin-10233
-diff_hash: a7268e10e13b11ab316b3973c504c6bcc62b50710c8c47ff2f40ee696b46d1fc
+diff_hash: a945b0cba3bc6924ad3c7f9bf6f920207e26bbde123eba1d626ce4c71bcc9556
 validation: passed
 subdir_audit: passed
 timestamp: 2026-12-06T18:35:47Z
@@ -43,3 +43,6 @@ Six blind rounds, one reviewer at a time; round 6 said the change converges, wit
   redundant check, since removed. The last three runs had no survivor. The real 0.8.50 commit returns null by the version-commit arm.
 - test file: 158 pass. yarn test:pre-pr: rc=0 at 12:34 CST on 98ee7552f7; the two commits after it change one comment,
   one test row and these plan files.
+
+#### After CI (12-06): Windows shard 1 red on the fixture only (a file named one space cannot exist on a Windows disk).
+The two fixture commits are built in the index now; test file 158 pass; no product change, so no new review round.
