@@ -7,6 +7,19 @@ sort both screens; control: A to Z matches today's agent list. Run every LogicTe
 ## What exists
 - #8649 (merged 11-17) built the sort: `FilesLogic.swift` (`FilesSort`, `filesSorted`, labels, per-screen key) and the
   menu in `FilesView.swift`. `ios/LogicTests/files/main.swift` pins the sort itself.
+- Nothing drives the screens: the menu, the default, the order drawn, the choice kept per screen across a relaunch.
+
+## This slice
+`ios/KosmosUITests/FilesSortUITests.swift`, on the sample board (`KOSMOS_SAMPLE_FILES=1`, two files an hour and a day
+old), added to `ios/tools/ui-sample.sh` so CI's sample-board jobs run it:
+1. The agent's Files (agent page, Files, View All): Newest first by default; Oldest first, Z to A, A to Z and Newest
+   first each change the file on top, and the sort button names each; A to Z is kept across a relaunch.
+2. The project's Files (room info, Files): the same four picks; the agent's A to Z, seen to take, does not move the
+   project's default (one key per screen); Z to A is kept across a relaunch.
+With two files the top file cannot tell Oldest first from A to Z (or Newest first from Z to A); the button's label
+does, and each comparator is pinned by ios/LogicTests/files. Each check ends on Newest first, and starts from a launch that forgets both saved orders
+(KOSMOS_SAMPLE_FILES_SORT_UNSET=1, Debug only), so a run killed before its teardown cannot fail the next; after a
+failure a teardown launch with the same variable puts both back for CI's retry on the same simulator.
 
 ## Calls
 - **Sample board, not a real board.** The UI test needs no account and runs in CI on every iOS change. Rejected: a
@@ -23,8 +36,9 @@ plain ISO, or epoch ms), which LogicTests pin; a board sending another shape wou
 The done-when's control, A to Z matching the agent list's order, is the comparator's and lives in the Files logic tests:
 `ios/LogicTests/files/main.swift:190` checks A to Z is the server's byName, the order the board's lists use.
 The rows are read by polling until exactly one row on screen can be tapped (10 s), not in one read, so a push still
-settling on a slow runner (0 rows drawn, or 2 on screen) is waited out rather than failed (post-rebase review). Measured: this branch's earlier CI run (47513710687) passed the lazy 2/2 job with this class
-in it in 56 min, against its 75-min limit.
+settling on a slow runner (0 rows drawn, or 2 on screen) is waited out rather than failed (post-rebase review).
+Measured: this branch's earlier CI run (47513710687) passed the lazy 2/2 job with this class in it in 56 min, against
+its 75-min limit.
 
 ## What is left after this
 The done-when's "on a phone against a real board" look, for a person, once build 85 or later is on TestFlight.
