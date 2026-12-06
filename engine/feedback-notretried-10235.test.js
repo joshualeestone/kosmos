@@ -14,6 +14,8 @@ process.env.AGENT_WORKFORCE_DATA = fs.mkdtempSync(path.join(os.tmpdir(), 'kosmos
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const t = require('./feedback-triage');
+// kosmos#10235: the parser triage calls is parseSections; these tests read only the item texts.
+const parseItems = (body) => t.parseSections(body).map((x) => x.text);
 
 const FIXED = 'The export button crashes the board every time a project has more than a hundred files.';
 const NEW = 'Saving a task with an emoji in its title fails with an error every time.';
@@ -121,7 +123,7 @@ test('#10235 nothing new hides inside a carried item: a plain line or a sub-poin
   assert.deepEqual(wrapped.notRetried.map((n) => n.text), [FIXED, SECOND], 'an indented wrap broke the section');
   assert.equal(wrapped.summary.items, 0);
   // Control: outside the section, a sub-point still folds into its parent as it always has.
-  assert.deepEqual(t.parseItems('- parent item\n  - its sub-point'), ['parent item its sub-point']);
+  assert.deepEqual(parseItems('- parent item\n  - its sub-point'), ['parent item its sub-point']);
 });
 
 test('#10235 a note added later ends the section even before its first bullet', () => {
