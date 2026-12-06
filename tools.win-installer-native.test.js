@@ -273,6 +273,9 @@ class InstallerProbe {
         string folder = Path.GetDirectoryName(a[7]);
         KosmosLauncher.startMenuProgramsFolder = () => a[4];
         KosmosLauncher.uninstallKeyParent = a[5];
+        /* #5358: the uninstall takes this folder's bin\\ off the user's Path: never the runner's real one. */
+        KosmosLauncher.userEnvironmentKey = a[5] + "\\\\Env";
+        KosmosLauncher.broadcastEnvironmentChange = () => { };
         KosmosLauncher.keptPlacesFile = () => a[6];
         KosmosLauncher.RefreshStartMenuShortcut(a[7], folder);
         KosmosLauncher.RegisterUninstallEntry(a[7], folder, "1.0.0", 1);
@@ -295,6 +298,19 @@ class InstallerProbe {
         using (Microsoft.Win32.RegistryKey k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(a[5] + "\\\\Kosmos")) { key = k != null; }
         Console.Write("code=" + code + "\\nasked=" + askedCount + "\\nhelper=" + helperArguments + "\\nshortcut=" + File.Exists(KosmosLauncher.StartMenuShortcutPath())
           + "\\nkey=" + key + "\\nkept=" + File.Exists(a[6]) + "\\nwindow=" + window + "\\ntold=" + told);
+        return 0;
+      }
+      case "userpath": {
+        /* #5358. a[1] the registry parent (the Apps entry goes under it, the stand-in for HKCU\\Environment at
+           a[1]\\Env), a[2] add|remove, a[3] the Kosmos folder, a[4] how long the machine's Path is (a stand-in). */
+        if (!a[1].StartsWith(@"Software\\KosmosTest\\", StringComparison.Ordinal)) { Console.Write("REFUSED"); return 3; }
+        KosmosLauncher.uninstallKeyParent = a[1];
+        KosmosLauncher.userEnvironmentKey = a[1] + "\\\\Env";
+        KosmosLauncher.machinePath = () => new string('x', int.Parse(a[4]));
+        int broadcasts = 0;
+        KosmosLauncher.broadcastEnvironmentChange = () => { broadcasts++; };
+        string result = a[2] == "add" ? KosmosLauncher.AddBinToUserPath(a[3]) : KosmosLauncher.RemoveBinFromUserPath(a[3]);
+        Console.Write("result=" + (result ?? "OK") + "\\nbroadcasts=" + broadcasts);
         return 0;
       }
       case "comparetimeout": {
@@ -470,6 +486,135 @@ test('W-27b probe: the Apps entry is written under HKCU\\Software\\KosmosTest, e
     after = realInstallFootprint();
   }
   assertFootprintUnchanged(t, before, after);
+});
+
+/* ---- #5358: a terminal the person opens finds `kosmos` -------------------------------------------------------- */
+
+test('#5358 source: the Path is the user\'s, read unexpanded, written as the kind it was, never through setx, and a move or an uninstall takes off only Kosmos\'s entry', () => {
+  const write = method('WriteUserPath');
+  assert.match(write, /Registry\.CurrentUser\.CreateSubKey\(userEnvironmentKey\)/, 'not the user\'s own environment');
+  assert.match(SOURCE, /internal static string userEnvironmentKey = "Environment";/);
+  assert.match(write, /GetValue\("Path", null, RegistryValueOptions\.DoNotExpandEnvironmentNames\)/, 'the Path is read expanded, so %USERPROFILE% entries would be written back as one person\'s folder');
+  assert.match(write, /env\.SetValue\("Path", after, kind\);/, 'the Path is not written back as the kind it was');
+  assert.doesNotMatch(CODE, /setx/i, 'setx cuts a Path at 1024 characters');
+  assert.doesNotMatch(CODE, /SetEnvironmentVariable\("Path"/, 'SetEnvironmentVariable(User) expands nothing and rewrites the kind');
+  assert.match(method('RefreshWindowsRegistration'), /RegisterUninstallEntry\([^\n]*\n[^\n]*\n\s*string pathProblem = AddBinToUserPath\(root\);/, 'the Path entry is not added after the Apps entry that remembers it');
+  const uninstall = method('Uninstall');
+  assert.ok(uninstall.indexOf('RemoveBinFromUserPath(here)') > -1, 'the uninstall leaves the kosmos command on the Path');
+  assert.ok(uninstall.indexOf('RemoveBinFromUserPath(here)') < uninstall.indexOf('RemoveUninstallEntry()'), 'the Apps entry, which remembers the Path entry, goes first');
+});
+
+/* A zip-shaped folder for a NEW terminal: bin\ with the shipped kosmos.exe and kosmos.ps1 and a stub kosmos-cli.js that
+   says its words, runtime\node.exe. */
+function stageCliZip(base) {
+  const root = path.join(base, 'Programs', 'Kosmos');
+  const bin = path.join(root, 'bin');
+  fs.mkdirSync(bin, { recursive: true });
+  fs.mkdirSync(path.join(root, 'runtime'));
+  fs.copyFileSync(path.join(REPO, 'tools', 'windows', 'cli', 'kosmos.exe'), path.join(bin, 'kosmos.exe'));
+  fs.copyFileSync(path.join(REPO, 'tools', 'windows', 'kosmos.ps1'), path.join(bin, 'kosmos.ps1'));
+  fs.writeFileSync(path.join(bin, 'kosmos-cli.js'), [
+    "const a = process.argv.slice(2);",
+    "const i = a.indexOf('--kosmos-argv-file');",
+    "const words = i === -1 ? a : JSON.parse(require('fs').readFileSync(a[i + 1], 'utf8'));",
+    "console.log('KOSMOS-STUB ' + JSON.stringify(words));",
+  ].join('\n'));
+  try { fs.linkSync(process.execPath, path.join(root, 'runtime', 'node.exe')); }
+  catch { fs.copyFileSync(process.execPath, path.join(root, 'runtime', 'node.exe')); }
+  return root;
+}
+
+test('#5358 probe: install adds bin\\ to the user\'s Path once and keeps everything else; a move swaps it; uninstall takes it off; a full Path is left alone; and a NEW terminal then finds kosmos', WINDOWS_ONLY, (t) => {
+  const run = probe(t);
+  if (!run) return;
+  const reg = (...args) => spawnSync('reg.exe', args, { encoding: 'utf8', windowsHide: true });
+  const realPath = () => { const r = reg('query', 'HKCU\\Environment', '/v', 'Path'); return r.status + '|' + String(r.stdout); };
+  const realBefore = realPath();
+  const parent = 'Software\\KosmosTest\\' + crypto.randomUUID();
+  const envKey = 'HKCU\\' + parent + '\\Env';
+  const userPath = () => {
+    const r = reg('query', envKey, '/v', 'Path');
+    if (r.status !== 0) return null;
+    const m = /^\s{4}Path\s{4}(REG_\w+)\s{4}(.*)$/m.exec(String(r.stdout));
+    return m ? m[1] + ' ' + m[2] : 'REG? ' + r.stdout;
+  };
+  const remembered = () => {
+    const r = reg('query', 'HKCU\\' + parent + '\\Kosmos', '/v', 'KosmosPathEntry');
+    const m = /KosmosPathEntry\s{4}REG_SZ\s{4}(.*)$/m.exec(String(r.stdout));
+    return m ? m[1].trim() : null;
+  };
+  const base = scratch();
+  try {
+    assert.equal(run('userpath', 'Environment', 'add', 'C:\\K', '0').code, 3, 'the probe would write the REAL environment');
+    const first = stageCliZip(base);
+    const second = path.join(base, 'D', 'Kosmos');
+    const exe = path.join(first, 'Kosmos.exe');
+    assert.deepEqual(run('register', parent, exe, first, '1.0.0', '1'), { code: 0, out: 'OK' });
+    // The person's own Path: an expandable entry, another folder, and a trailing semicolon, all of which must survive.
+    const own = '%USERPROFILE%\\tools;C:\\Other Tools;';
+    assert.equal(reg('add', envKey, '/v', 'Path', '/t', 'REG_EXPAND_SZ', '/d', own, '/f').status, 0);
+    assert.equal(userPath(), 'REG_EXPAND_SZ ' + own, 'CONTROL: the seeded Path is not what this arm starts from');
+
+    // A NEW terminal's Path, as Windows builds one: the machine's, then the user's, expanded.
+    const terminalEnv = () => {
+      const user = (userPath() || '').replace(/^REG_\w+ /, '').replace(/%USERPROFILE%/gi, os.userInfo().homedir);
+      // The runner's own variables, less every spelling of Path (so only this one is read) and PSModulePath (a PowerShell
+      // 7 parent's stops 5.1 loading its Security module, measured for #5385).
+      const env = {};
+      for (const [k, v] of Object.entries(process.env)) if (!['PATH', 'PSMODULEPATH'].includes(k.toUpperCase())) env[k] = v;
+      env.Path = path.join(process.env.SystemRoot, 'System32') + ';' + path.join(process.env.SystemRoot, 'System32', 'WindowsPowerShell', 'v1.0') + ';' + user;
+      return env;
+    };
+    const STUB = /KOSMOS-STUB \["--version"\]/;
+    const cmd = () => spawnSync('cmd.exe', ['/d', '/c', 'kosmos --version'], { encoding: 'utf8', windowsHide: true, timeout: 30000, env: terminalEnv() });
+    const ps = (policy) => spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', policy, '-Command', 'kosmos --version'],
+      { encoding: 'utf8', windowsHide: true, timeout: 60000, env: terminalEnv() });
+    // CONTROL: before the duty, a new terminal does not find it (the person's report, 11-24).
+    assert.doesNotMatch(String(cmd().stdout), STUB, 'CONTROL: a new cmd found kosmos before Kosmos added it to the Path');
+
+    assert.deepEqual(fields(run('userpath', parent, 'add', first, '0').out), { result: 'OK', broadcasts: '1' });
+    assert.equal(userPath(), 'REG_EXPAND_SZ ' + own + path.join(first, 'bin'), 'bin\\ is not appended once, or the person\'s entries or the value\'s kind changed');
+    assert.equal(remembered(), path.join(first, 'bin'), 'the Apps entry does not remember which Path entry is Kosmos\'s');
+
+    // The point of the card: a NEW terminal finds it. cmd runs kosmos.exe.
+    const c = cmd();
+    assert.match(String(c.stdout), STUB, 'a new cmd does not find kosmos: ' + c.stdout + c.stderr);
+    // PowerShell picks kosmos.ps1: it runs where scripts may (RemoteSigned, which these local files pass), and a stock
+    // Restricted policy refuses it. Kosmos does not change a person's policy; this arm records the limit, so a change
+    // that makes PowerShell work under Restricted shows up here as a red to update, not as silence.
+    const allowed = ps('RemoteSigned');
+    assert.match(String(allowed.stdout), STUB, 'a new PowerShell that allows scripts does not find kosmos: ' + allowed.stdout + allowed.stderr);
+    const restricted = ps('Restricted');
+    assert.doesNotMatch(String(restricted.stdout), STUB, 'kosmos ran under Restricted: update the card and this note, PowerShell now works for everyone');
+    assert.match(String(restricted.stderr), /kosmos\.ps1/i, 'under Restricted, PowerShell did not even find kosmos.ps1: ' + restricted.stderr);
+
+    // Once: a second launch writes nothing and tells nobody.
+    assert.deepEqual(fields(run('userpath', parent, 'add', first, '0').out), { result: 'OK', broadcasts: '0' });
+    assert.equal(userPath(), 'REG_EXPAND_SZ ' + own + path.join(first, 'bin'));
+
+    // Kosmos moved: the old entry goes, the new one comes, nothing else changes.
+    assert.deepEqual(fields(run('userpath', parent, 'add', second, '0').out), { result: 'OK', broadcasts: '1' });
+    assert.equal(userPath(), 'REG_EXPAND_SZ ' + own + path.join(second, 'bin'), 'a move left the old entry or lost the person\'s');
+    assert.equal(remembered(), path.join(second, 'bin'));
+
+    // A Path with no room: nothing is written, and it says why.
+    const full = fields(run('userpath', parent, 'add', first, '32700').out);
+    assert.match(full.result, /nearly full/, 'a full Path was written past its limit');
+    assert.equal(full.broadcasts, '0');
+    assert.equal(userPath(), 'REG_EXPAND_SZ ' + own + path.join(second, 'bin'), 'a refused add changed the Path');
+
+    // Uninstall: exactly the person's own Path again, trailing semicolon included.
+    assert.deepEqual(fields(run('userpath', parent, 'remove', second, '0').out), { result: 'OK', broadcasts: '1' });
+    assert.equal(userPath(), 'REG_EXPAND_SZ ' + own, 'the uninstall did not give back exactly the person\'s Path');
+    assert.deepEqual(fields(run('userpath', parent, 'remove', second, '0').out), { result: 'OK', broadcasts: '0' }, 'a second removal wrote or broadcast');
+    assert.doesNotMatch(String(cmd().stdout), STUB, 'a new cmd still finds kosmos after the uninstall');
+  } finally {
+    fs.rmSync(base, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+    reg('delete', 'HKCU\\' + parent, '/f');
+    const rest = reg('query', 'HKCU\\Software\\KosmosTest');
+    if (rest.status === 0 && !/HKEY_CURRENT_USER\\Software\\KosmosTest\\/.test(String(rest.stdout))) reg('delete', 'HKCU\\Software\\KosmosTest', '/f');
+  }
+  assert.equal(realPath(), realBefore, 'CONTROL: the runner\'s REAL user Path changed while the probe ran');
 });
 
 /**
