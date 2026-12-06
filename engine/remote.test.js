@@ -3447,9 +3447,15 @@ test('#3827: the Settings setup gets the same stranded-name answer', async () =>
     process.env.AGENT_WORKFORCE_REGISTER_TIMEOUT_MS = '20000'; process.env.AGENT_WORKFORCE_RETIRE_TIMEOUT_MS = '20000';   // #6140
     await remote.setupStart('her@example.com');
     process.env.FAKE_TUNNEL_MODE = 'retire-already,setup-409';
+    const said = [];
+    process.stderr.write = (c) => { said.push(String(c)); return true; };
     const rGone = await remote.setupComplete('123456', 'hers');
+    process.stderr.write = () => true;
     assert.equal(rGone.ok, false, 'fixture (removed): the name is held');
     assert.doesNotMatch(rGone.because, /earlier sign-in on this computer/, 'an attempt already removed was blamed: ' + rGone.because);
+    // Review 2: the coordinator's own sentence is what is kept, and the log says it was removed already.
+    assert.match(rGone.because, /already in use by a (?:Mac|computer) on this account/i, rGone.because);
+    assert.ok(said.some((l) => /already removed from your Kosmos\+ account; cleared here/.test(l)), JSON.stringify(said));
   } finally {
     process.stderr.write = orig;
     delete process.env.FAKE_TUNNEL_MODE;
