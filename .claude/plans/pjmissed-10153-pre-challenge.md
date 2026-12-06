@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: pjmissed-10153
-diff_hash: bae55eb07d11e3f22327f7cc69bb08f43eebb4381de2ffe52383a107ac39f81f
+diff_hash: 3bbffaf16570d55aecde8795e3ccaf9894335c61494e1de0647c3d5cd1de92f3
 validation: passed
 subdir_audit: passed
 timestamp: 2026-12-06T00:41:30Z
@@ -91,3 +91,8 @@ converged: false
 
 ### Mutants (each guard removed once; a named test failed every time)
 pill, tile, Question-held suppression, person-reviewed count, route screen check, leave honoured, write-on-refusal, whoOf guard, r.ok branch, 409 wording, fallback placement, dueSlot floor, history record, runIsLate floor, clear on stop, paused/archived guard, missedLine left words (both branches), run-list late floor.
+
+### Addendum: server.test.js unread list (test only)
+CI's Windows shard 2 failed "no field the board sends is unknown to the page": #10146 listed missedForYou as unread on
+purpose, and this branch's project tile reads it. Taken off the list; server.test.js 371 tests, 0 failed (370 pass, 1
+skipped). No product code changed; diff_hash recomputed.
