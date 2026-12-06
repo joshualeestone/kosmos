@@ -9086,11 +9086,28 @@ function moveSettled(watch, back) {
   const st = require('./engine/status');
   return switchSettled(watch, back, { read: (t) => st.captureAnsiAsync(t), pid: (t) => st.panePidAsync(t) });
 }
-/* kosmos#9984, the one-agent route: where the new session got to, or null. Review 7: a pane whose pid could not be read
-   before the restart is not watched at all (the watch would take the old session's last frame for the new one), and
-   a restart that happened is then said as not watched, never as ready. */
+/* kosmos#9984, the one-agent route (its restart is synchronous, so its one read before it is too). The same three
+   answers as moveWatchBefore above, by the same rules (review 8): null is NOTHING TO WATCH and only that (Windows, no
+   job, another runner, no window of ours); { failed: true } is a read that FAILED (the job, the agents, the pane's pid:
+   with no pid the watch would take the old session's last frame for the new one); else the pane and its pid. */
+function moveOneWatchBefore(name) {
+  if (process.platform === 'win32') return null;
+  try {
+    const job = create.readJob(name);
+    if (!job || (job.runner && job.runner !== 'claude')) return null;
+    const roster = safeRoster();
+    if (!Array.isArray(roster)) return { failed: true };
+    const card = chat.resolveCard(roster, name);
+    if (!card || card.isNamedOurs !== true || card.reachedByChannel === true || !card.target) return null;
+    const target = chat.paneTarget(card);
+    const pid = panePid(target);
+    return pid ? { target, pid } : { failed: true };
+  } catch { return { failed: true }; }
+}
+/* Where the new session got to, or null. A failed read before a restart that happened is said as not watched, never
+   as ready; a dry-run restart did nothing, so there is nothing to be unsure about. */
 async function moveOneSettled(watch, back) {
-  if (watch && !watch.pid) return back && back.outcome === removal.OUTCOME.RESTARTED && back.dryRun !== true ? { at: 'unsure', unwatched: true } : null;
+  if (watch && watch.failed === true) return back && back.outcome === removal.OUTCOME.RESTARTED && back.dryRun !== true ? { at: 'unsure', unwatched: true } : null;
   return switchSettled(watch, back);
 }
 /* kosmos#9948: the watch holds the switch's answer for up to 25 s, so only a caller that asks for it (`watch: true`) gets
@@ -19492,7 +19509,7 @@ const server = http.createServer(async (req, res) => {
           return;
         }
         /* kosmos#9984: the pane the restart replaces, read before it, only for a caller that asks (`watch: true`). */
-        const watch = switchWatchWanted(body) && runsClaudeCode(name) ? switchWatchBefore(name) : null;
+        const watch = switchWatchWanted(body) ? moveOneWatchBefore(name) : null;
         try { observed.forgetAgent(name); } catch { /* #5959: a move keeps the name, not its sighting */ }
         automove.personMoved(AUTOBALANCE_RECORD, [name], body && body.dir);   // kosmos#7548 rule 7: a person's move wins for a day
         const back = restartForMove(name, fromDir);   // #6174: also notes an agent left running on its old account
