@@ -4825,6 +4825,15 @@ ok
 # '# export ...' and any person-owned export of that shape anywhere in the file.) STICKY across every marker
 # occurrence: a scan that latched on the first marker never recognized the repaired pair below an orphan, so each
 # rerun appended another pair, unbounded.
+# bin_dir_safe_for_profile: BIN_DIR has none of the characters that would corrupt (or execute inside) a file sourced
+# at every login. One definition for every profile write, so the two writes cannot disagree.
+bin_dir_safe_for_profile() {
+  case "$BIN_DIR" in
+    *"
+"*|*'"'*|*'$'*|*'`'*|*'\'*|*':'*) return 1 ;;
+  esac
+  return 0
+}
 profile_is_wired() { # FILE: holds the marker with an export-shaped line directly after it
   [ -f "$1" ] \
     && awk -v m="$PATH_MARKER" '
@@ -4888,26 +4897,20 @@ case ":$PATH:" in
       # An empty $SHELL falls through to wiring: the macOS default is zsh.
       info "note: typing 'kosmos' in Terminal will not work yet on this computer (your login shell is ${SHELL##*/}, and this installer only knows how to wire zsh); the app icon step below and the closing lines cover how to open Kosmos"
     else
-      case "$BIN_DIR" in
-        *"
-"*|*'"'*|*'$'*|*'`'*|*'\'*|*':'*)
-          # Same class as the KOSMOS_HOME guard above: these characters
-          # would corrupt (or execute inside) a file sourced at every
-          # login. Refuse the write, keep the honest note.
-          info "note: typing 'kosmos' in Terminal will not work yet on this computer (the bin folder's name contains a character unsafe to write into ${PROFILE_FILE##*/}); the app icon step below and the closing lines cover how to open Kosmos"
-          ;;
-        *)
-          # wire_profile_file (above the profile choice) says what "already wired" means.
-          wire_profile_file "$PROFILE_FILE" "typing 'kosmos' works in NEW Terminal windows (windows already open keep their old PATH)"
-          ;;
-      esac
+      if ! bin_dir_safe_for_profile; then
+        # Same class as the KOSMOS_HOME guard above. Refuse the write, keep the honest note.
+        info "note: typing 'kosmos' in Terminal will not work yet on this computer (the bin folder's name contains a character unsafe to write into ${PROFILE_FILE##*/}); the app icon step below and the closing lines cover how to open Kosmos"
+      else
+        # wire_profile_file (above the profile choice) says what "already wired" means.
+        wire_profile_file "$PROFILE_FILE" "typing 'kosmos' works in NEW Terminal windows (windows already open keep their old PATH)"
+      fi
     fi
     ;;
 esac
 
 # kosmos#10237: a login bash (ssh, a console login, bash -l) reads only the FIRST of ~/.bash_profile, ~/.bash_login
-# and ~/.profile. When a person has their own ~/.bash_profile or ~/.bash_login (nvm and rvm write one; so does the
-# GitHub ubuntu-24.04 image), the same two lines go there too, ALWAYS, rather than guessing whether it reaches the
+# and ~/.profile. When a person has their own ~/.bash_profile or ~/.bash_login (rvm writes one, nvm does when there is
+# no ~/.bashrc, and the GitHub ubuntu-24.04 image ships one), the same two lines go there too, ALWAYS, rather than guessing whether it reaches the
 # profile above:
 # - a file that sources ~/.bashrc still misses it in a non-interactive login shell (bash -l -c, a script over ssh),
 #   because stock ~/.bashrc returns before its last lines when not interactive;
@@ -4917,20 +4920,18 @@ esac
 # Linux only: on a Mac the line is in ~/.zprofile, which a login zsh reads. Not when KOSMOS_PROFILE_FILE names the
 # file (that run asked for one file), nor in a sandboxed run (PROFILE_FILE is then empty), and uninstall matches.
 if [ -n "$PROFILE_FILE" ] && [ "$(uname -s)" = "Linux" ] && [ -z "${KOSMOS_PROFILE_FILE:-}" ]; then
-  case "$BIN_DIR" in
-    *"
-"*|*'"'*|*'$'*|*'`'*|*'\'*|*':'*) ;;   # refused above, with its note
-    *)
-      LOGIN_FILE=""
-      for _lf in "$HOME/.bash_profile" "$HOME/.bash_login"; do
-        [ -f "$_lf" ] && { LOGIN_FILE="$_lf"; break; }
-      done
-      if [ -n "$LOGIN_FILE" ] && [ "$LOGIN_FILE" != "$PROFILE_FILE" ]; then
-        wire_profile_file "$LOGIN_FILE" "a login shell (ssh, a console login) finds kosmos too" \
-          "note: a login shell (ssh, a console login) will not find the kosmos command yet (could not write ${LOGIN_FILE##*/})"
-      fi
-      ;;
-  esac
+  LOGIN_FILE=""
+  for _lf in "$HOME/.bash_profile" "$HOME/.bash_login"; do
+    [ -f "$_lf" ] && { LOGIN_FILE="$_lf"; break; }
+  done
+  if [ -n "$LOGIN_FILE" ] && [ "$LOGIN_FILE" != "$PROFILE_FILE" ]; then
+    if ! bin_dir_safe_for_profile; then
+      info "note: a login shell (ssh, a console login) will not find the kosmos command yet (the bin folder's name contains a character unsafe to write into ${LOGIN_FILE##*/})"
+    else
+      wire_profile_file "$LOGIN_FILE" "a login shell (ssh, a console login) finds kosmos" \
+        "note: a login shell (ssh, a console login) will not find the kosmos command yet (could not write ${LOGIN_FILE##*/})"
+    fi
+  fi
 fi
 
 # ---- the front door -----------------------------------------------------------
