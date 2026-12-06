@@ -20,13 +20,13 @@ kosmos_whats_new_optout_reason_missing() {
 }
 
 kosmos_whats_new_last_line() {
-  local tree="$1" v="$2" unsaid="${3:-none was given}" rc=0 why
+  local tree="$1" v="$2" unsaid="${3:-No reason was given at the cut.}" rc=0 why
   node "$tree/tools/whats-new-check.js" "$v" "$tree/web/whats-new.json" --platform=mac >/dev/null 2>&1 || rc=$?
   why="$(printf '%s' "${KOSMOS_CUT_NO_WHATS_NEW_WHY:-}" | tr '\n\r\t' '   ')"
-  case "$why" in *[![:space:]]*) ;; *) why="$unsaid" ;; esac
+  case "$why" in *[![:space:]]*) why="Reason given at the cut: $why" ;; *) why="$unsaid" ;; esac
   case "$rc" in
     0) echo "What's New: $v shows the \"Kosmos has been updated\" window on the Mac." ;;
-    3) echo "THIS RELEASE SHIPS WITH NO WHAT'S NEW WINDOW: nobody who updates to $v on the Mac is shown what changed. Reason given at the cut: $why" ;;
+    3) echo "THIS RELEASE SHIPS WITH NO WHAT'S NEW WINDOW: nobody who updates to $v on the Mac is shown what changed. $why" ;;
     *) echo "WHETHER THIS RELEASE SHOWS A WHAT'S NEW WINDOW IS NOT KNOWN: the highlights check could not run on what shipped (exit $rc). Read web/whats-new.json at the cut's commit before any promote of $v." ;;
   esac
 }

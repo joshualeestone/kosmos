@@ -15,7 +15,7 @@
   list and check: the plain "What's New: X shows ...", or in capitals "THIS RELEASE SHIPS WITH NO WHAT'S NEW WINDOW"
   with the reason, or in capitals that it is not known when the check could not run. It does not read the switch.
 - Every test that runs release.sh with the opt-out gives a reason; docs/releasing.md says the rule.
-- `tools/test-whats-new-optout-10252.sh` (33 checks, real whats-new-check.js) and three arms in
+- `tools/test-whats-new-optout-10252.sh` (45 checks, the EXIT trap run with stand-ins, real whats-new-check.js) and three arms in
   `tools/test-whats-new-early-7349.sh`.
 
 ## Rejected
