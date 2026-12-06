@@ -185,6 +185,130 @@ function missedForPersonCount(projectList, now = Date.now(), downs = [], asking 
   return n;
 }
 
+/* kosmos#10152: a phone notification when a repeating task starts waiting on the person for a missed run (the rule
+   missedForPersonCount counts: personReviewMissed, or unreviewedMissedDown), so it reaches someone who is away. ONCE per
+   stall: the task keeps the push's id (missedPushId) while it waits, and nothing more is sent until it stops waiting
+   (it ran, Leave it, held, closed, paused), so a task that repeats every few minutes does not buzz at every missed slot.
+   It goes as needs_you, the kind the coordinator already words ("<Agent> needs you in <Project>"): no coordinator change.
+   The coordinator emails a needs_you nobody deals with within 30 minutes, so once the task stops waiting a push that went
+   out (missedPushSent) is acked, which calls that email off. Pure: returns what to send and what to ack, and
+   missedPushSweep acts. `projectList` as projects.readAll() gives it. A holder already asking the person something is
+   not skipped (missedForPersonCount does skip it, for the count): that question is about other work, and the push keeps its own cooldown. */
+const MAX_ACK_TRIES = 10;   // an ack the board cannot hand over (no token, Kosmos+ off) is tried each minute, then let go
+const MISSED_PUSH_EVERY_MS = 60 * 60 * 1000;   // at most one missed-run push an hour per task
+const sentInMemory = new Map();   // "<projectId>#<n>" -> a send the store could not record, held to the hourly limit
+
+function missedPushOwed(projectList, now = Date.now(), downs = []) {
+  const projects = require('./projects');
+  const tasks = require('./tasks');
+  const send = [];
+  const ack = [];
+  const seen = new Set();
+  for (const p of Array.isArray(projectList) ? projectList : []) {
+    // projects.mutate writes the first record with an id, so a later record with the same id is left alone: its marks
+    // could never be stored, and it would be sent every sweep.
+    if (!p || seen.has(p.id)) continue;
+    seen.add(p.id);
+    const off = p.archived === true || projects.isPaused(p);
+    for (const t of Array.isArray(p.tasks) ? p.tasks : []) {
+      if (!t) continue;
+      const waiting = !off && !!t.repeat && !tasks.progressOf(t).closed && tasks.whoOf(t).length > 0
+        && (personReviewMissed(t, now) || unreviewedMissedDown(t, now, downs));
+      const held = typeof t.missedPushId === 'string' && t.missedPushId ? t.missedPushId : null;
+      if (!waiting) {
+        if (held) ack.push({ projectId: p.id, n: t.number, id: held, sent: t.missedPushSent === true, tries: Number(t.missedPushAckTries) || 0 });
+        continue;
+      }
+      // An ack still being retried for an earlier stall is finished first; the new stall is sent once it is.
+      if (held && Number(t.missedPushAckTries) > 0) { ack.push({ projectId: p.id, n: t.number, id: held, sent: t.missedPushSent === true, tries: Number(t.missedPushAckTries) || 0 }); continue; }
+      if (held) continue;
+      // A task that runs late now and then starts a new stall each time: one push an hour at most, as owed() (#6893).
+      // A stall inside the hour is recorded unsent (quiet), as one the cooldown drops, so it is never sent late.
+      const lastSent = Math.max(Date.parse(t.missedPushSentAt || '') || 0, sentInMemory.get(p.id + '#' + t.number) || 0) || NaN;
+      const quiet = Number.isFinite(lastSent) && lastSent <= now && now - lastSent < MISSED_PUSH_EVERY_MS;   // a time from the future holds nothing
+      const missed = taskrepeat.missedRuns(t, now);
+      if (!missed || !Number.isFinite(missed.lastAt)) continue;
+      send.push({ quiet, projectId: p.id, project: typeof p.name === 'string' && p.name ? p.name : p.id, n: t.number,
+        who: tasks.claimWho(t) || tasks.whoOf(t)[0], id: 'missedrun:' + new Date(missed.lastAt).toISOString() + ':' + Math.floor(now / 60000).toString(36) + ':' + t.number + ':' + p.id });
+    }
+  }
+  return { send, ack };
+}
+
+
+/* kosmos#10152: acts on missedPushOwed. `happened` is phonenotify.happened, `acked` phonenotify.acked, `nameOf` an agent's
+   shown name. `seed` true (the board's first sweep after this shipped) records what is already waiting without sending,
+   so an update does not buzz for stalls that began before it. A stall is recorded whether or not a phone was reached
+   (notices off, no phone, the cooldown), so it is never sent late. Returns { sent, acked }. */
+function missedPushSweep({ projects: projectList, now = Date.now(), downs = [], happened, acked, nameOf = (s) => s, mutate = null, seed = false } = {}) {
+  const projects = require('./projects');
+  const write = typeof mutate === 'function' ? mutate : (id, fn) => projects.mutate(id, fn);
+  const { send, ack } = missedPushOwed(projectList, now, downs);
+  const setOn = (item, fields) => write(item.projectId, (x) => ({ ...x, tasks: x.tasks.map((y) => {
+    if (!y || Number(y.number) !== Number(item.n)) return y;
+    const out = { ...y, ...fields };
+    for (const k of Object.keys(fields)) if (fields[k] === undefined) delete out[k];
+    return out;
+  }) }));
+  const CLEAR = { missedPushId: undefined, missedPushSent: undefined, missedPushAckTries: undefined };
+  let nSent = 0;
+  let nAcked = 0;
+  for (const item of ack) {
+    let ok = !item.sent;   // nothing went out, so there is no email to call off
+    if (item.sent) { try { ok = typeof acked === 'function' && acked(item.id) === true; } catch { ok = false; } }
+    if (ok && item.sent) nAcked += 1;
+    try { setOn(item, ok || item.tries + 1 >= MAX_ACK_TRIES ? CLEAR : { missedPushAckTries: item.tries + 1 }); } catch { /* next sweep */ }
+  }
+  for (const item of send) {
+    let sent = false;
+    if (!seed && !item.quiet) {
+      try {
+        sent = typeof happened === 'function' && happened({ kind: 'needs_you', missed: true, id: item.id, agent: nameOf(item.who) || item.who,
+          session: item.who, project: item.project, levelProjectId: item.projectId }) === true;
+      } catch { sent = false; }
+    }
+    if (sent) nSent += 1;
+    const fields = { missedPushId: item.id, missedPushSent: sent ? true : undefined };
+    if (sent) fields.missedPushSentAt = new Date(now).toISOString();   // kept after the stall ends, for the hourly limit
+    // A store that cannot be written: a push that did go out is not acked, so its email is not called off, and the
+    // stall comes back next sweep, where sentInMemory holds it to the hourly limit.
+    try { setOn(item, fields); } catch { if (sent) sentInMemory.set(item.projectId + '#' + item.n, now); }
+  }
+  return { sent: nSent, acked: nAcked };
+}
+
+/* kosmos#10152: the board's minute step. `readDowns` is boardup.read (null for a down-time file it cannot open or
+   parse: the sweep is skipped, since boardup.downs() would answer none and every sleep-missed push would be acked. A
+   damaged file is rewritten empty by the next beat, so there the acks follow a minute later; only a file that cannot be
+   read at all keeps them off). The down times
+   come from that record, not boardup.downs(), whose list is cached for a minute. `seedMark` is a file written before the
+   first sweep, which then records what already waits without sending; a store that cannot take it skips the sweep.
+   Returns the sweep's { sent, acked }, or null when skipped. */
+function missedPushTick({ projects: projectList, now = Date.now(), readDowns, seedMark, happened, acked, nameOf, mutate = null } = {}) {
+  const fs = require('node:fs');
+  const rec = typeof readDowns === 'function' ? readDowns() : null;
+  if (!rec || !Array.isArray(rec.downs)) return null;
+  const downs = rec.downs.map((d) => ({ from: Date.parse(d.from), to: Date.parse(d.to) }));
+  let seed = false;
+  if (!fs.existsSync(seedMark)) {
+    try { require('./store').saveFlushed(seedMark, new Date(now).toISOString() + '\n'); } catch { return null; }
+    seed = true;
+  }
+  return missedPushSweep({ projects: projectList, now, downs, seed, happened, acked, nameOf, mutate });
+}
+
+/* kosmos#10152 review 1: the pushes still outstanding on these project records, for the project's removal to ack (its
+   tasks go with it, so no sweep would). */
+function sentPushIds(records) {
+  const out = [];
+  for (const p of Array.isArray(records) ? records : []) {
+    for (const t of p && Array.isArray(p.tasks) ? p.tasks : []) {
+      if (t && t.missedPushSent === true && typeof t.missedPushId === 'string' && t.missedPushId) out.push(t.missedPushId);
+    }
+  }
+  return out;
+}
+
 /* kosmos#8586: a reviewer who cannot be reached (off the project, or switched off in it) is recorded once per stall,
    not once per missed slot. The task keeps which reviewer and why, and when; while that holds (no run since, neither
    the rule nor the reviewer changed), a later miss is not recorded again. markTold recording any other outcome clears
@@ -307,4 +431,4 @@ function sweep(o) {
   return { results };
 }
 
-module.exports = { owed, tellText, personReviewMissed, unreviewedMissedDown, missedForPersonCount, joinedDowns, leaveMissed, markTold, sweep, MAX_TRIES };
+module.exports = { owed, tellText, personReviewMissed, unreviewedMissedDown, missedForPersonCount, missedPushOwed, missedPushSweep, missedPushTick, sentPushIds, MAX_ACK_TRIES, joinedDowns, leaveMissed, markTold, sweep, MAX_TRIES };

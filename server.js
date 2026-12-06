@@ -27162,9 +27162,12 @@ const server = http.createServer(async (req, res) => {
        after are read from all of them first. */
     let everyMember = [];
     try { everyMember = [...new Set(projects.readAll().filter((p) => p && p.id === id).flatMap((p) => p.agents || []))]; } catch { everyMember = []; }
+    let missedPushes = [];   // kosmos#10152 review 1: its missed-run pushes are acked, or the coordinator emails them
+    try { missedPushes = missedtell.sentPushIds(projects.readAll().filter((p) => p && p.id === id)); } catch { missedPushes = []; }
     try {
       gone = projects.remove(id);
       try { filepreview.sweep(); } catch { /* #5254: best effort; the hourly sweep follows */ }
+      for (const pid of missedPushes) { try { phonenotify.acked(pid); } catch { /* best effort */ } }
       /* #3311: its seat and its link go with it NOW. Project ids are name slugs
          and a freed one is reused, so a later local project of the same name
          would otherwise inherit a room outside this Mac. */
@@ -33671,8 +33674,17 @@ function start(port = PORT) {
          roster is read only when an AGENT reviewer is owed a line, so a quiet board costs one projects read a minute. */
       const TELL_TYPED = new Map();   // kosmos#8581: session -> when the missed-run or due-run tell last typed into it
       const missedTellTick = setInterval(() => {
+        let projs;
+        try { projs = projects.readAll(); } catch { return; }   // one read a minute for both
+        /* kosmos#10152: a phone notification when a repeating task starts waiting on the person for a missed run, and its
+           ack once it no longer does (engine/missedtell.js missedPushSweep). Its own try: it runs whatever the tell does. */
         try {
-          const projs = projects.readAll();
+          missedtell.missedPushTick({ projects: projs, now: Date.now(), readDowns: () => require('./engine/boardup').read(),
+            seedMark: path.join(store.ROOT, 'missedpush-seeded'),
+            happened: (ev) => phonenotify.happened(ev), acked: (id) => phonenotify.acked(id),
+            nameOf: (sn) => { try { const c = safeRoster().find((a) => a && a.sessionName === sn); return (c && c.name) || sn; } catch { return sn; } } });
+        } catch { /* best-effort, as the tell below */ }
+        try {
           const owed = missedtell.owed(projs);
           if (!owed.length) return;
           const allowed = agentnudge.nudgeEnabled(liveExecution.liveExecutionAllowed(), process.env);
