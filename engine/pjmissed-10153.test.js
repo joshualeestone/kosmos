@@ -96,7 +96,17 @@ test('#10153 Leave it: clears the wait for the runs missed so far; refused for a
   // A later miss, also while Kosmos was off, puts it back: the leave covers the runs missed so far, not the next.
   const later = Date.now() + 24 * H + 2 * H;
   const longer = [{ from: Date.now() - 3 * 24 * H, to: later - H - 1 }];
-  assert.equal(mt.unreviewedMissedDown(t, later, longer), true, 'a later missed run stays left');
+  assert.equal(mt.unreviewedMissedDown(t, later, longer), true, 'a later missed run comes back');
+  // Review 3: the left run is not missed (the row is not red) and not due (its agent is not nudged for it).
+  const taskrepeat = require('./taskrepeat');
+  assert.equal(taskrepeat.missedRuns(t, Date.now()), null, 'the row still says the left run was missed');
+  assert.ok(taskrepeat.dueSlot(t, Date.now()) > Date.parse(t.repeatMissedLeftAt), 'the agent is still due the left run');
+  assert.equal(taskrepeat.waitingForNextRun(t, Date.now()), true);
+  // ...and the person's choice is in the task's history, worded on both sides.
+  const ev = require('./taskchat').read(id, n).find((e) => e.kind === 'missed-left');
+  assert.ok(ev, 'no history line for the leave');
+  assert.equal(ev.via, 'screen');
+  assert.equal(require('./taskactphrase').phrase(ev), 'Missed run left for the next run');
   assert.equal(mt.leaveMissed(id, n, Date.now(), downs).ok, false, 'nothing is waiting now');
   assert.match(mt.leaveMissed(id, 999, Date.now(), downs).error, /no task/);
   awake();

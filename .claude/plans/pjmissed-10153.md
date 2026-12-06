@@ -39,3 +39,12 @@ The label "Missed run" is mine, not design's: Mona Lisa is asked. Changing it is
 - A task nobody is on could be left (it has no row): refused, as missedForPersonCount skips it. Tested.
 - tskLeaveMissed was covered only by source regexes: lifted and run with a stubbed fetch (URL, method, messages,
   repaint, busy guard).
+
+## Review 3
+- After Leave it the row stayed red and the agent was still nudged for the left run: the leave is now a floor in
+  taskrepeat.dueSlot, so the left runs are neither due nor missed, as if they had run. unreviewedMissedDown's own check
+  is gone (missedRuns answers it). A rule set later already measures past the leave. Tested (row, icon, due, missed).
+- The leave is in the task's history ('missed-left', "Missed run left for the next run"), page and engine phrasers.
+- The button's spoken name starts with its visible words and names the project; hover like Undo; the route block
+  moved above the #4787 comment it had split from its route.
+- Not done: a Mac moved to a time zone further west can recompute a left run later; rare, left.
