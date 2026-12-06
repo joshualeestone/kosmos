@@ -530,7 +530,7 @@ if [ -n "$QH_INHERITED_MAIN" ]; then
   if command -v kosmos_holds_machine_claim >/dev/null && kosmos_holds_machine_claim; then
     echo "QUEUED-HEAVY $(date '+%H:%M:%S') $WHAT runs now, inside the turn that already holds the box (it claims and releases nothing)"
     # Review 13: the same clean command environment an ordinary turn gives (no queue controls, no side labels).
-    unset ${KOSMOS_WAIT_CONTROL_VARS:-KOSMOS_NO_WAIT} KOSMOS_SIDE_CAPABLE KOSMOS_SIDE_AWARE QH_TEST_LOSE_TAKES QH_TEST_LOST_PAUSE_S QH_TEST_PS QH_TEST_PS_NAME QH_TEST_CWD QH_TEST_MOVE_FAIL QH_TEST_RESTORE_FAIL QH_CALLER_NOTE QUEUED_HEAVY_NEEDS_CALLER QH_TEST_CALLER_BLIND QH_TEST_CALLER_START QH_TEST_GONE_BLIND 2>/dev/null
+    unset ${KOSMOS_WAIT_CONTROL_VARS:-KOSMOS_NO_WAIT} KOSMOS_SIDE_CAPABLE KOSMOS_SIDE_AWARE QH_TEST_LOSE_TAKES QH_TEST_LOST_PAUSE_S QH_TEST_PS QH_TEST_PS_NAME QH_TEST_CWD QH_TEST_MOVE_FAIL QH_TEST_RESTORE_FAIL QH_CALLER_NOTE QUEUED_HEAVY_NEEDS_CALLER QH_TEST_CALLER_BLIND QH_TEST_CALLER_START QH_TEST_GONE_BLIND KOSMOS_WAIT_SLEEP 2>/dev/null
     exec "$@"
   fi
   unset KOSMOS_MACHINE_CLAIM_COOKIE   # a cookie whose claim is gone names nothing; this run takes its own
@@ -645,7 +645,10 @@ _qh_leave_if_orphan() {
 QH_WAIT_SLEEP_WAS="${KOSMOS_WAIT_SLEEP-}"
 case "$QH_WAIT_SLEEP_WAS" in _qh_poll_sleep) QH_WAIT_SLEEP_WAS="" ;; esac   # never itself (review 5: an inherited name would recurse)
 _qh_poll_sleep() { _qh_leave_if_orphan poll; "${QH_WAIT_SLEEP_WAS:-sleep}" "$@"; }
-[ -n "$QH_CALLER" ] && KOSMOS_WAIT_SLEEP=_qh_poll_sleep
+# Not exported (review 6): a child started during the wait has no such function. A library older than
+# KOSMOS_WAIT_SLEEP never calls it; the orphan then keeps its place until the box frees, and the take's look ends it.
+# A run already handed to a subreaper before it started (Linux) notes the subreaper, which lives: never judged gone.
+if [ -n "$QH_CALLER" ]; then KOSMOS_WAIT_SLEEP=_qh_poll_sleep; export -n KOSMOS_WAIT_SLEEP; fi
 echo "QUEUED-HEAVY $(date '+%H:%M:%S') waiting for a turn: $WHAT (class ${KOSMOS_QUEUE_CLASS:-heavy})"
 # kosmos#9118 item 1: this run's label, for --withdraw. Removed on every exit: here while it waits (a TERM ends the wait
 # through this trap, which also takes this run's place out of the queue), and in _qh_end once it holds the turn.
@@ -1240,7 +1243,7 @@ fi
 # Review 4: the queue's own wait settings were for THIS script's wait; the command (a page layer, say) must wait on a
 # side turn on its own terms, not inherit KOSMOS_NO_WAIT and refuse beside one. The lib names them.
 unset ${KOSMOS_WAIT_CONTROL_VARS:-KOSMOS_NO_WAIT} 2>/dev/null
-unset KOSMOS_WAIT_KEEP_MARK KOSMOS_SIDE_CAPABLE KOSMOS_SIDE_AWARE QH_TEST_LOSE_TAKES QH_TEST_LOST_PAUSE_S QH_TEST_PS QH_TEST_PS_NAME QH_TEST_CWD QH_TEST_MOVE_FAIL QH_TEST_RESTORE_FAIL QH_CALLER_NOTE QUEUED_HEAVY_NEEDS_CALLER QH_TEST_CALLER_BLIND QH_TEST_CALLER_START QH_TEST_GONE_BLIND   # review 5: a command that queues on its own must not claim to be one of these
+unset KOSMOS_WAIT_KEEP_MARK KOSMOS_SIDE_CAPABLE KOSMOS_SIDE_AWARE QH_TEST_LOSE_TAKES QH_TEST_LOST_PAUSE_S QH_TEST_PS QH_TEST_PS_NAME QH_TEST_CWD QH_TEST_MOVE_FAIL QH_TEST_RESTORE_FAIL QH_CALLER_NOTE QUEUED_HEAVY_NEEDS_CALLER QH_TEST_CALLER_BLIND QH_TEST_CALLER_START QH_TEST_GONE_BLIND KOSMOS_WAIT_SLEEP   # review 5: a command that queues on its own must not claim to be one of these
 if [ "$LANE" = side ]; then
   # Round 20 (Opus): the stop file and the descendants list exist BEFORE the command starts, so a full disk refuses the
   # turn before anything ran, and a stop is recorded by WRITING to a file that exists (an empty file: not stopped).
