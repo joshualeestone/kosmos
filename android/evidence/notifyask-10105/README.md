@@ -48,6 +48,6 @@ it was:
 
 Not checked here: the ask over a live Mac's list (needs a sign-in, which waits for a separate test account), and
 Android 12 or older. There the ask is offered only when the app's notifications are switched off in settings (and,
-as everywhere, until the person was asked or said Not now), and Turn on notifications opens those settings (a later
-change, notifyoff-10105; pinned by `PushLogicTest` and `PushNoticesTest`; the AgentsHost wiring between them has
+as everywhere, until the person answered in Android's box or said Not now), and Turn on notifications opens those
+settings (a later change, notifyoff-10105; pinned by `PushLogicTest` and `PushNoticesTest`; the AgentsHost wiring between them has
 no test, and none of it has run on a device below 33).

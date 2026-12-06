@@ -20,6 +20,8 @@ was never offered and pushes stayed silent (PushNotices.show already refuses whe
 - `PushLogic.tapAllow(...)`: nothing when notices are already on (noticesOn); otherwise the order of a tap's steps
   (with no box only the settings open, nothing is marked; with a box, marked asked, then the box), unit-tested with
   recording lambdas, so the host only supplies the Android calls.
+- `PushLogic.afterAnswer(result, unmarkAsked, openSettings)` and `NotifyAskStore.clearAsked()`: a box that settled
+  nothing unmarks the ask before the settings open (recording-lambda and store tests).
 - `PushNotices.openSettings(context, sdkInt, start)`: the page choice and the fallback, Robolectric-tested through an
   injected start (PushNoticesTest), at the cached API 36 runtime with sdkInt passed in.
 - `AgentsHost.rememberNotifyAsk`: reads the switch through NotificationManagerCompat (again at each tap, since a
@@ -40,8 +42,12 @@ was never offered and pushes stayed silent (PushNotices.show already refuses whe
   the card stays until notices are on or the person says Not now. Rejected: marking asked when a page opened (the
   first version): below 33 nothing was asked, so a person who backed out of settings would lose the card with
   notices still off (raised by three blind reviews). The box path keeps marking asked first, because Android stops
-  showing its box after two refusals. What would change my mind: a ruling that the card must never show twice.
-- A person who went through Android's box (asked kept) and later switches the app's notifications off is not
+  showing its box after two refusals, and `PushLogic.afterAnswer` unmarks it when the box settled nothing (no box
+  shown, closed unanswered, or allowed with the switch still off): on 33+ a person refused for good earlier (through
+  the web app, say) gets no box, and backing out of the settings would otherwise lose the card the same way (review
+  iteration 15). Each later tap for that person launches a request Android refuses at once, then opens the settings.
+  What would change my mind: a ruling that the card must never show twice.
+- A person who answered in Android's box (asked kept) and later switches the app's notifications off is not
   offered the card again: `asked` is permanent, the rule #10129 shipped for 33+. This change only covers a person who
   was never asked (below 33, where there was no box). Rejected: clearing `asked` when notices go off, which would
   re-offer a box Android may refuse to show. What would change my mind: a ruling that the card should come back.

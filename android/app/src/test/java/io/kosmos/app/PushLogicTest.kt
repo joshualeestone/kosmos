@@ -135,6 +135,7 @@ class PushLogicTest {
     /** A second tap on Turn on notifications within a second of the last is dropped; the first tap never is. */
     @Test fun aQuickSecondTapIsDropped() {
         assertFalse("no tap yet", PushLogic.repeatTap(now = 5_000, last = 0))
+        assertTrue("the same instant", PushLogic.repeatTap(now = 5_000, last = 5_000))
         assertTrue(PushLogic.repeatTap(now = 5_500, last = 5_000))
         assertTrue(PushLogic.repeatTap(now = 5_999, last = 5_000))
         assertFalse(PushLogic.repeatTap(now = 6_000, last = 5_000))
@@ -170,6 +171,17 @@ class PushLogicTest {
         assertEquals(listOf("asked", "box"), tap(36, permission = false))
         assertEquals("notices already on: nothing", emptyList<String>(), tap(32, permission = false, noticesOn = true))
         assertEquals(emptyList<String>(), tap(36, permission = true, noticesOn = true))
+    }
+
+    /** kosmos#10105: a box that settled nothing unmarks the ask before the settings open; an answer keeps it marked. */
+    @Test fun aBoxThatSettledNothingKeepsTheCard() {
+        fun answer(result: PushLogic.AfterAsk): List<String> {
+            val steps = mutableListOf<String>()
+            PushLogic.afterAnswer(result, unmarkAsked = { steps += "unmarked" }, openSettings = { steps += "settings" })
+            return steps
+        }
+        assertEquals(listOf("unmarked", "settings"), answer(PushLogic.AfterAsk.OPEN_SETTINGS))
+        assertEquals(emptyList<String>(), answer(PushLogic.AfterAsk.DONE))
     }
 
     /** The app's notification page exists from API 26; minSdk 24 and 25 get the app's details page. */

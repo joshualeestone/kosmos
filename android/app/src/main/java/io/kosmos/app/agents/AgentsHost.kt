@@ -149,9 +149,14 @@ fun rememberNotifyAsk(agentsCurrent: Boolean): NotifyAsk? {
         val after = context.findActivity()?.shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)
         // Defensive (a Compose tree in an Activity always finds one): with no activity to ask, treat the refusal as an
         // answer rather than open the settings on a guess.
-        if (PushLogic.afterAsk(ok, rationaleBefore, after ?: true, noticesOn = granted) == PushLogic.AfterAsk.OPEN_SETTINGS) {
-            openSettings(context)
-        }
+        PushLogic.afterAnswer(
+            PushLogic.afterAsk(ok, rationaleBefore, after ?: true, noticesOn = granted),
+            unmarkAsked = {
+                store.clearAsked()
+                asked = false
+            },
+            openSettings = { openSettings(context) },
+        )
     }
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->

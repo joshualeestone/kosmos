@@ -129,7 +129,7 @@ object PushLogic {
      * What a tap on Turn on notifications does (kosmos#10105). Nothing when notices are already on ([noticesOn]).
      * With no box ([allow] OPEN_SETTINGS) the settings open and the ask is not marked asked: it stays until notices are
      * on or the person says Not now. With a box the ask is marked asked first, so it is offered once (Android's box
-     * cannot be shown again after two refusals), then shown.
+     * cannot be shown again after two refusals), then shown; [afterAnswer] unmarks it when the box settled nothing.
      */
     fun tapAllow(
         sdkInt: Int,
@@ -146,6 +146,18 @@ object PushLogic {
         }
         markAsked()
         showBox()
+    }
+
+    /**
+     * After Android's box (kosmos#10105): when [afterAsk] says the box settled nothing (no box shown, closed
+     * unanswered, or allowed with the app's switch still off), the ask is unmarked before the settings open, so backing
+     * out of them keeps the card, as below 33. An answer in the box keeps it marked: Android stops showing its box
+     * after two refusals.
+     */
+    fun afterAnswer(result: AfterAsk, unmarkAsked: () -> Unit, openSettings: () -> Unit) {
+        if (result != AfterAsk.OPEN_SETTINGS) return
+        unmarkAsked()
+        openSettings()
     }
 
     /** How close two taps on Turn on notifications are taken as one (ms). */
