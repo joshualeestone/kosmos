@@ -194,8 +194,8 @@ test('a slow profile leaves the older posts to the next read, and says so', asyn
   aborted = 0;
   slowServed = 0;
   /* #10261: the limit asked for (50 ms) must be the one kept, not the code's own 1000 ms ceiling. A marker timer at
-     600 ms reads the abort count when it fires. It is armed when the profile is asked for, which is after the
-     read's own 50 ms timer is armed or in the same turn, so setup time before that cannot use up its slack. Timers
+     600 ms reads the abort count when it fires. It is armed when the profile is asked for, which is in the same
+     synchronous turn as the read's own 50 ms timer (just before it), so setup time before that cannot use up its slack. Timers
      run in the order they expire, however late the loop is, and the abort follows the 50 ms timer in microtasks,
      so this holds under load where a wall-clock deadline did not. */
   let abortedAtMarker = -1;
