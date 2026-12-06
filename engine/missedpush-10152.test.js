@@ -295,3 +295,10 @@ test('#10152: a last push time from the future (the clock went back) does not ho
   const st = store([daily({ missedPushSentAt: iso(NOW + 5 * H) })]);
   assert.equal(run(st).sent.length, 1);
 });
+
+test('#10152: a second project record with the same id is skipped, not sent every sweep', () => {
+  const st = store([daily()]);
+  st.list.push({ id: 'garden', name: 'Garden', tasks: [daily({ number: 9 })] });
+  assert.equal(run(st).sent.length, 1, 'the first record only');
+  assert.deepEqual(run(st, NOW + 60 * 1000).sent, [], 'and nothing more on the next sweep');
+});

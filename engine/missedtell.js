@@ -202,8 +202,12 @@ function missedPushOwed(projectList, now = Date.now(), downs = []) {
   const tasks = require('./tasks');
   const send = [];
   const ack = [];
+  const seen = new Set();
   for (const p of Array.isArray(projectList) ? projectList : []) {
-    if (!p) continue;
+    // projects.mutate writes the first record with an id, so a later record with the same id is left alone: its marks
+    // could never be stored, and it would be sent every sweep.
+    if (!p || seen.has(p.id)) continue;
+    seen.add(p.id);
     const off = p.archived === true || projects.isPaused(p);
     for (const t of Array.isArray(p.tasks) ? p.tasks : []) {
       if (!t) continue;
@@ -270,8 +274,10 @@ function missedPushSweep({ projects: projectList, now = Date.now(), downs = [], 
   return { sent: nSent, acked: nAcked };
 }
 
-/* kosmos#10152: the board's minute step. `readDowns` is boardup.read (null for a down-time file it cannot read: the
-   sweep is skipped, since boardup.downs() would answer none and every sleep-missed push would be acked). The down times
+/* kosmos#10152: the board's minute step. `readDowns` is boardup.read (null for a down-time file it cannot open or
+   parse: the sweep is skipped, since boardup.downs() would answer none and every sleep-missed push would be acked. A
+   damaged file is rewritten empty by the next beat, so there the acks follow a minute later; only a file that cannot be
+   read at all keeps them off). The down times
    come from that record, not boardup.downs(), whose list is cached for a minute. `seedMark` is a file written before the
    first sweep, which then records what already waits without sending; a store that cannot take it skips the sweep.
    Returns the sweep's { sent, acked }, or null when skipped. */

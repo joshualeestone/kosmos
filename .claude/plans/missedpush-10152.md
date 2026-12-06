@@ -38,7 +38,10 @@ timer runs it.
 - **No burst on update:** the board's first sweep after this ships records what already waits without sending
   (a `missedpush-seeded` mark in the store).
 - **Down times that cannot be read skip the sweep** (boardup.read() null), rather than reading as none and acking every
-  sleep-missed push.
+  sleep-missed push. That holds for a file that cannot be read; a damaged file is rewritten empty at the next beat, so
+  there the down times are lost and the acks come a minute later (the Tasks route stops showing those tasks too).
+- **A second project record with the same id is skipped:** projects.mutate writes only the first, so its marks could
+  never be stored.
 - **The seed mark is written before the sweep**, so a store that cannot take it skips the sweep rather than recording
   every stall unsent.
 - **The cooldown drops more than a missing phone:** two tasks with the same holder that start waiting in the same
