@@ -12,7 +12,7 @@
  *     to the sender after it;
  *   - the recipient's report history (engine/selfreport.history): the report hook writes `working` "answering a
  *     prompt" when a prompt starts a turn and `idle` "finished responding" when the turn ends (both by:'auto').
- *     kosmos#9496: the Gemini and Grok bridges mark the same two moments on their own reports (`turn`), which the
+ *     kosmos#9496: the Gemini, Grok and Antigravity bridges mark the same two moments on their own reports (`turn`), which the
  *     history reads beside those two sentences.
  *
  * Derived on read, never written: a status is a view of two records that already exist, so it cannot drift from them.

@@ -61,10 +61,12 @@ that marks none, it stays "cannot tell", as before this slice.
   shared with Codex and Muse rows and another test pins it, so it is left, and it errs to "cannot tell".
 - The read is made when the check starts and kept for that check (review 2, minor).
 - **A relaunch between the ping and the next turn is not seen (review 2, minor):** the Antigravity record holds no
-  session mark (agy has no session hooks; the launch report is a plain idle), so a check started while the agent's
+  session mark (Kosmos hooks no session start for agy; the launch report is a plain idle), so a check started while the agent's
   last turn end was marked reads "answered" when a NEW session finishes some other turn. The agent is alive; the
-  message may have gone with the old session. Closing it needs the launch report to be read as a session mark by
-  the status reader, which changes `kosmos msg --status` for every Antigravity agent and is its own change.
+  message may have gone with the old session. Closing it needs either the launch report read as a session mark by
+  the status reader, or agy's own SessionStart hooked and reported as `started` (it fired on 1.5.25; older versions
+  are not known to fire it). Either changes `kosmos msg --status` for every Antigravity agent and is its own slice
+  (review 4 corrected my reason here: the hook exists, it is not hooked).
 - A switch of provider with no launch report on record keeps the old runner's last end as the newest automatic
   idle. That is not only a lost report (review 3, minor): the supervisor sends it only with the hooks in place, the
   folder trusted and the sign-in known, and a standing question or block refuses it. For ONE check a healthy agent
@@ -83,9 +85,11 @@ that marks none, it stays "cannot tell", as before this slice.
 - **Weakest premise:** that a Stop with `NO_TOOL_CALL` and an empty `error` is a reply. Measured once, on a good turn.
   A turn Google refuses is expected to set `error` (the bridge already words it); a refused turn that does not is
   not measured, and would read "answered".
-- A turn that ends with an error leaves a start with no end, so that agent reads "started its turn and has not
-  finished it" though the turn is over, the same as a refused Gemini turn.
-- A quota pause (error set) is no end, so the agent reads as a missing answer until its next good turn.
+- A turn that ends with an error, or a quota pause (error set), is no end. For the check that was running, the
+  agent reads "started its turn and has not finished it" though the turn is over, as a refused Gemini turn does.
+  A check started AFTER it reads "cannot tell" (exit 4) until the agent's next marked end, because the failed Stop
+  is itself an unmarked idle (review 4, measured). So during a shared quota pause a check of Antigravity agents
+  exits 4 for each, as before this slice.
 - An agent whose hooks file still carries an older Kosmos entry gets the new marks with no rewrite: the marks come
   from the bridge, and the hooks entry already runs PreInvocation and Stop. The bridge copy is refreshed when the
   board starts (create.installSupervisor), as for the other providers.
@@ -124,3 +128,9 @@ titles, this plan's "The change"); the comment on what writes an automatic idle 
 not sent; the two that are behaviour (`msg --status`, the unreported launch) are stated under "Known and left".
 The read's cost (23 ms on a 5 MB record, per Antigravity agent, per check) is left: a check starts at most once a
 minute.
+
+Review 4 (blind): 0 blocker, 0 major, 3 minor, 4 nit; all answered. Texts corrected (the two bullets above, the
+session hook reason, three comments outside the diff that named only Gemini and Grok). Tests added for the four
+mutants that survived: `fullyIdle` missing or of another type, three more termination reasons, a Stop carrying
+`invocationNum: 0`, and a person's clear after a marked turn.
+

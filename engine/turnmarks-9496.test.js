@@ -207,6 +207,7 @@ test('#9496 which cards the check reads turn ends for: Claude, Gemini and Grok a
   selfreport.record('agy-own-idle', { state: 'working', because: '', auto: true, turn: 'start' });
   selfreport.record('agy-own-idle', { state: 'idle', because: '', auto: true, turn: 'end' });
   selfreport.record('agy-own-idle', { state: 'idle', because: 'done for now' });
+  selfreport.record('agy-own-idle', { state: 'idle', because: 'cleared', by: 'operator' });
   assert.equal(ac.turnReportsOf({ runner: 'antigravity' }, nonClaude, marked('agy-own-idle')), true);
   for (const bad of [null, undefined, 'x', [null], [{ by: 'auto', state: 'working', turn: 'end' }]]) assert.equal(ac.marksEndsNow(bad), false, JSON.stringify(bad));
 });
@@ -225,7 +226,9 @@ test('#9496 an Antigravity mark: only the turn\'s first model call starts it, an
   assert.equal(mark('Stop', { ...AGY_STOP, continuationActive: true }), undefined);
   // Exactly the measured shape: a field that is missing, or of another type, is no end (a changed agy, not a reply).
   for (const odd of [{ error: undefined }, { error: null }, { error: ' ' }, { error: 0 }, { continuationActive: undefined },
-    { continuationActive: 'false' }, { continuationActive: 0 }, { continuationActive: null }, { kosmosFailed: 'boom' }]) {
+    { continuationActive: 'false' }, { continuationActive: 0 }, { continuationActive: null }, { kosmosFailed: 'boom' },
+    { fullyIdle: undefined }, { fullyIdle: 'true' }, { fullyIdle: 1 }, { fullyIdle: null },
+    { terminationReason: '' }, { terminationReason: null }, { terminationReason: 'TOOL_CALL' }]) {
     assert.equal(mark('Stop', { ...AGY_STOP, ...odd }), undefined, JSON.stringify(odd));
   }
   // A payload that is no object at all still maps, with no mark and no throw.
@@ -233,6 +236,8 @@ test('#9496 an Antigravity mark: only the turn\'s first model call starts it, an
   assert.equal(mark('PreInvocation', null), undefined);
   assert.equal(mark('PreInvocation', 'x'), undefined);
   assert.equal(mark('Stop', { ...AGY_STOP, fullyIdle: false }), undefined);
+  // A start is a PreInvocation's only: a Stop that carried the count would still be read as a Stop (review 4).
+  assert.equal(mark('Stop', { ...AGY_STOP, invocationNum: 0 }), 'end');
   assert.equal(mark('Stop', { ...AGY_STOP, terminationReason: 'MAX_STEPS' }), undefined);
   assert.equal(mark('Stop', { ...AGY_STOP, terminationReason: undefined }), undefined);
   // The Muse front sends PreInvocation and Stop through this bridge with neither field: no mark, as before.

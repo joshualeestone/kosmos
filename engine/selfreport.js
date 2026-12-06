@@ -257,7 +257,7 @@ function lineUnderProviderBlock(sessionName, goneRuns) {
    proof of that), as an ISO time no later than a minute after this report and no older than a week. Anything else is
    dropped: the field says only when, never why. */
 const MISSED_MAX_AGE_MS = 7 * 24 * 3600 * 1000;
-/* kosmos#9496: a turn's start or end, as a hook that fires at exactly those two moments says it (the Gemini and Grok
+/* kosmos#9496: a turn's start or end, as a bridge says it from its hooks (the Gemini, Grok and Antigravity
    bridges: their working and idle carry the agent's own words or none, so the two sentences history() knows a Claude
    turn by are not there to read). Kept only on an automatic working ('start') or an automatic idle ('end'); anything
    else is dropped, so a report the agent chose to make (`kosmos report`) never carries one. Not a wall against an
@@ -831,7 +831,7 @@ function history(sessionName, tailBytes, opts) {
     const held = row.state === 'needs_you' && row.held === true;
     /* kosmos#8961: the report hook's turn marks, by the same rule toolloop.endsTurn reads them (its prompt sentence
        starts a turn, its idle ends one), so engine/msgstatus.js can tell a turn's start and end from other reports. */
-    /* kosmos#9496: or the mark the hook itself put on the row (turnOf: a Gemini or Grok bridge's, whose words differ). */
+    /* kosmos#9496: or the mark the hook itself put on the row (turnOf: a Gemini, Grok or Antigravity bridge's, whose words differ). */
     const turn = by !== 'auto' ? null : (row.state === 'working' && (row.because === TURN_START_TEXT || row.turn === 'start') ? 'start'
       : row.state === 'idle' && (row.because === TURN_END_TEXT || row.turn === 'end') ? 'end' : null);
     const fields = !withFields ? {} : Object.fromEntries(['because', 'on', 'owner', 'until', 'project']
