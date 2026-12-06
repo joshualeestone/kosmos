@@ -14,26 +14,35 @@
  *   - the question's own list is on the screen and names at least one file,
  *   - EVERY listed file is one the home instructions name with an `@` word (as written, or by its real path;
  *     whether the named file exists is not asked),
- *   - the agent's account folder is known, is a whole path, and is not the home folder's own .claude,
+ *   - the agent's account folder is known, is a whole path, is not the home folder's own .claude, and its own
+ *     CLAUDE.md is not the home one through a link (Claude Code then already has that file as the account's own
+ *     instructions and does not ask because of it: measured 2026-12-06, so the question has another cause),
  *   - the agent's own folder, when the caller gives it, is really under the home folder (otherwise Claude Code never reads
  *     the home instructions as a parent folder's file, and the question has another cause).
  * Anything else is no, and the page keeps the plain sentence.
  *
  * What the `@` reading does and does not promise (review rounds 1 and 2). An import Claude Code reads and this does
  * not only makes the answer no. The other way is not a guarantee: this reads some `@` words Claude Code may not
- * (prose such as "@-addresses"), which adds paths to the set. Fenced code, indented code (four spaces or a tab),
- * code spans and HTML comments are skipped. A path in the set matters only if the question itself lists it. The
- * wrong yes that remains: the home instructions name a file in a place Claude Code does not read as an import, and
- * the agent's own instructions really import that same file.
+ * (prose such as "@-addresses"), which adds paths to the set. Skipped: fenced code (also inside a quote), indented
+ * code (four spaces or a tab), a code span on one row between single backticks, and an HTML comment (one that
+ * never closes takes the rest of the file). NOT skipped (review round 3): a code span between double backticks or
+ * over two rows, a <pre> block, a comment closed any other way than "-->". A path in the set matters only if the
+ * question itself lists it. The wrong yes that remains: the home instructions name a file in a place Claude Code
+ * does not read as an import, and the agent's own instructions really import that same file.
  *
- * The list on screen is taken only when it is whole and is the live dialog's own: the question row stands above its
- * heading with no path between them, the list ends at a blank row with at most MAX_LISTED rows, exactly one
- * "Yes, allow external imports" row follows, and between the list and that row there is no other path and no second
- * question row. A row this does not model ("and 3 more", a path that is not absolute), or a heading scrolled out of
- * the capture, is no.
+ * The list on screen is taken only when it is whole and is the live dialog's own, in the one shape Claude Code
+ * 2.1.337 draws: the question row stands above its heading with no path between them; the list ends at a blank row
+ * with at most MAX_LISTED rows; then the "Important:" paragraph, a blank row, the "No, disable external imports"
+ * row and the "Yes, allow external imports" row straight after it, and no second Yes row anywhere below the
+ * heading. Any other row in any of those places ("and 3 more", a path that is not absolute, other text), or a
+ * heading scrolled out of the capture, is no. A later Claude Code that draws it differently gets the plain sentence.
  *
- * Only files under the home folder are opened or resolved through links, from either list: a path on a slow or dead
- * disk would hold the server, and this runs on a page read that repeats.
+ * Every pass over a file's text is linear in its length (review rounds 2 and 3: three separate passes were not, and
+ * each could hold the server for seconds on one large file; this runs on a page read that repeats).
+ *
+ * Only files whose REAL path is under the home folder are opened, from either list. That keeps a link to another
+ * disk from being followed. It does not make a hang impossible: resolving a path that crosses a dead mount under
+ * the home folder can itself wait, and nothing here can bound that.
  */
 const fs = require('node:fs');
 const os = require('node:os');
@@ -55,6 +64,7 @@ const strip = (line) => String(line).replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, '').t
 
 const YES_ROW = /(^|[\s>❯›])Yes, allow external imports$/;
 const QUESTION_ROW = /Allow external CLAUDE\.md file imports\?/;
+const NO_ROW = /(^|[\s>❯›])No, disable external imports$/;
 const isAbs = (row) => path.posix.isAbsolute(row) || path.win32.isAbsolute(row);
 
 /** The absolute paths under the live dialog's "External imports:" row, in order. An empty list unless the list is
@@ -81,12 +91,18 @@ function listedImports(screenText) {
     if (out.length >= MAX_LISTED) return [];
     out.push(row);
   }
-  if (i >= rows.length) return [];   // the screen ended inside the list
-  // Between the list and the answer rows: no other path and no second question row. Either one means the answer
-  // rows belong to another dialog, drawn under this heading without one of its own.
-  for (i += 1; i < rows.length && !YES_ROW.test(rows[i]); i += 1) {
-    if (isAbs(rows[i]) || QUESTION_ROW.test(rows[i])) return [];
+  // After the list (review round 3: stopping the check at the blank row let "and 3 more" through one row lower):
+  // blank rows, the "Important:" paragraph, blank rows, then the No row and the Yes row straight after it. Any
+  // other row means the list was cut, or the answer rows belong to another dialog.
+  const skipBlank = () => { while (i < rows.length && rows[i] === '') i += 1; };
+  skipBlank();
+  if (i >= rows.length || !/^Important:/.test(rows[i])) return [];
+  while (i < rows.length && rows[i] !== '') {
+    if (isAbs(rows[i]) || QUESTION_ROW.test(rows[i]) || NO_ROW.test(rows[i]) || YES_ROW.test(rows[i])) return [];
+    i += 1;
   }
+  skipBlank();
+  if (i + 1 >= rows.length || !NO_ROW.test(rows[i]) || !YES_ROW.test(rows[i + 1])) return [];
   return out;
 }
 
@@ -94,10 +110,25 @@ function listedImports(screenText) {
  *  is not an import. A fence closes only on the same mark at least as long as the one that opened it. A row that
  *  starts with four spaces or a tab is dropped whole, which also drops a deeply indented list row: reading less only
  *  makes the answer no. */
+/* HTML comments out, by position and never by a pattern that searches again from each opener (review round 3: that
+   was quadratic on a file of openers with no closer). A comment that never closes takes the rest of the text. */
+function withoutComments(text) {
+  let out = '';
+  let at = 0;
+  for (;;) {
+    const open = text.indexOf('<!--', at);
+    if (open === -1) return out + text.slice(at);
+    out += text.slice(at, open) + ' ';
+    const close = text.indexOf('-->', open + 4);
+    if (close === -1) return out;
+    at = close + 3;
+  }
+}
 function withoutCode(text) {
   const kept = [];
   let fence = null;
-  for (const line of String(text).replace(/<!--[\s\S]*?-->/g, ' ').split('\n')) {
+  for (const raw of withoutComments(String(text)).split('\n')) {
+    const line = raw.replace(/^(?: {0,3}> ?)+/, '');   // a quote's marks, so a fence inside a quote is a fence
     const m = /^ {0,3}(```+|~~~+)/.exec(line);
     if (m) {
       if (fence === null) { fence = m[1]; continue; }
@@ -105,7 +136,7 @@ function withoutCode(text) {
     }
     if (fence !== null) continue;
     if (/^( {4}|\t)/.test(line)) continue;
-    kept.push(line.replace(/`[^`\n]*`/g, ' '));
+    kept.push(line.indexOf('`') === -1 ? line : line.replace(/`[^`\n]*`/g, ' '));
   }
   return kept.join('\n');
 }
@@ -114,13 +145,16 @@ function withoutCode(text) {
  *  target must look like a path. The code is taken out ONCE (review round 2: doing it per match cost 18 seconds on
  *  one large file). */
 function importTokens(text, max) {
-  const cap = Number.isInteger(max) && max >= 0 ? max : MAX_TARGETS;
+  const cap = max === undefined ? MAX_TARGETS : (Number.isInteger(max) && max > 0 ? max : 0);
   const out = [];
   const plain = withoutCode(text);
   const re = /(^|[\s(])@((?:~\/|\.{1,2}\/|\/|[A-Za-z0-9_.-])[^\s`'"<>()]*)/g;
   let m;
   while (out.length < cap && (m = re.exec(plain)) !== null) {
-    const token = m[2].replace(/[.,;:!?]+$/, '');
+    // Trailing punctuation off, from the end (review round 3: a pattern for it was quadratic on one long word).
+    let end = m[2].length;
+    while (end > 0 && '.,;:!?'.includes(m[2][end - 1])) end -= 1;
+    const token = m[2].slice(0, end);
     if (token && /[A-Za-z0-9]/.test(token)) out.push(token);
   }
   return out;
@@ -165,7 +199,7 @@ const stamp = (files) => files.map((f) => { try { const st = fs.statSync(f); ret
 function keptTargets(base) {
   const top = path.join(base, '.claude', 'CLAUDE.md');
   const had = kept.get(base);
-  if (had && clock() - had.at < KEEP_MS && stamp(had.files) === had.key) return had.out;
+  if (had && Math.abs(clock() - had.at) < KEEP_MS && stamp(had.files) === had.key) return had.out;   // abs: a clock set back must not keep it for ever
   const { out, files } = walkHome(base);
   if (!files.includes(top)) files.unshift(top);
   kept.delete(base);
@@ -182,16 +216,25 @@ function walkHome(base) {
   const files = [];
   let taken = 0;
   const top = path.join(base, '.claude', 'CLAUDE.md');
+  const realBase = real(base) || path.resolve(base);
   const walk = (file, depth) => {
-    if (depth > MAX_DEPTH || files.length >= MAX_FILES || seen.has(file)) return;
+    if (depth > MAX_DEPTH || files.length >= MAX_FILES || taken >= MAX_TARGETS || seen.has(file)) return;
     seen.add(file);
-    // Only the home file itself and files under the home folder are opened or resolved through links.
-    if (file !== top && !under(file, base)) return;
+    // Only the home file itself, and files spelled AND really under the home folder, are opened (review round 3:
+    // by spelling alone, a link under the home folder to another disk was followed).
+    if (file !== top) {
+      if (!under(file, base)) return;
+      const r = real(file);
+      if (r === null || !under(r, realBase)) return;
+    }
     const text = readCapped(file);
     if (text === null) return;
     counts.reads += 1;
     files.push(file);
+    // The cap is on `@` words in ALL files (review round 3: it was per file, and a spent budget turned back into
+    // a full one).
     for (const token of importTokens(text, MAX_TARGETS - taken)) {
+      if (taken >= MAX_TARGETS) return;
       taken += 1;
       const target = resolveToken(token, path.dirname(file), base);
       out.add(target);
@@ -218,6 +261,10 @@ function fromHomeInstructions(screenText, opts) {
     // A folder that is not a whole path ("~/.claude" unexpanded, a relative one) cannot be told from the home one.
     if (!configDir || typeof configDir !== 'string' || !path.isAbsolute(configDir)) return false;
     if (sameFolder(configDir, path.join(home, '.claude'))) return false;
+    // Review round 3: an account whose own CLAUDE.md IS the home one (a link). Claude Code does not ask because of
+    // the home file there, so a question on that account comes from somewhere else.
+    const mine = real(path.join(configDir, 'CLAUDE.md'));
+    if (mine !== null && mine === real(path.join(home, '.claude', 'CLAUDE.md'))) return false;
     if (opts && opts.agentDir !== undefined) {
       const dir = opts.agentDir;
       if (typeof dir !== 'string' || !path.isAbsolute(dir)) return false;
@@ -228,7 +275,6 @@ function fromHomeInstructions(screenText, opts) {
     const listed = listedImports(screenText);
     if (!listed.length) return false;
     const targets = keptTargets(home);
-    if (!targets.size) return false;
     // A listed path is resolved through links only when it is under the home folder: these rows come off the
     // agent's screen, and a path on a slow or dead disk would hold the server.
     return listed.every((p) => {

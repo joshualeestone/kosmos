@@ -32,8 +32,8 @@ what each answer does. Otherwise the sentence is today's, unchanged.
   for its account folder, passes the agent's own folder, and asks the module. Any failure is false.
 - `server.js`: the agent page's GET carries `importsFromHome` beside `importsAsk`, from the same fresh capture.
 - `web/index.html`: when `importsFromHome`, the label reads (name filled in):
-  "<name> is waiting on one question. The files it asks about are the ones named in the CLAUDE.md file in the .claude
-  folder of your home folder. An agent that runs on another account reads that file as a shared one, and asks before
+  "<name> is waiting on one question. The files it asks about are the ones that the CLAUDE.md file in the .claude
+  folder of your home folder brings in. An agent that runs on another account reads that file as a shared one, and asks before
   using what it names. Continue without them and <name> starts now; it just will not read those files. To let it read
   them, answer Yes in its terminal on the computer it runs on. Either answer is kept for this agent's folder only; an
   agent in another folder is asked for itself."
@@ -77,7 +77,7 @@ then says no, and the person gets today's sentence).
 
 ## Validation
 
-- `engine/importsfrom.test.js` (new, 13 tests): the listed paths and the shapes that are refused; the targets
+- `engine/importsfrom.test.js` (new, 16 tests): the listed paths and the shapes that are refused; the targets
   (relative, `~/`, absolute, nested, code skipped); the limits (depth, size, count, the cap, the kept reading); the
   refusals of `fromHomeInstructions` (a listed file not in the set, the default account, an account folder that is
   not a whole path, an agent folder outside the home folder, a listed path outside the home folder that links in).
@@ -105,8 +105,11 @@ account in a folder under it.
   folder (it imports other files); a home whose file names three of the four (yes again when the fourth is added);
   an agent folder outside the parent.
 - Answered No in the terminal: Claude Code went to its prompt and recorded the answer under that one folder's entry
-  in the account's config. The other folder's entry was untouched. That is what "kept for this agent's folder only"
-  rests on.
+  in the account's config.
+- Started again in a second folder under the same parent, same account: it asked again, for itself. Answered Yes
+  there: recorded as allowed under the second folder's entry only; the first folder's entry still says not allowed.
+  That is what "kept for this agent's folder only; an agent in another folder is asked for itself" rests on, for
+  both answers.
 - The real home instructions through the module: the four import lines are found, five files read, 2 ms.
 Not part of it: the board, the page, and the button. Those are the server test and the browser check, on fixtures.
 
@@ -137,6 +140,41 @@ Not part of it: the board, the page, and the button. Those are the server test a
   "Weakest premise", and "name with an `@` word" where it said "import").
 - NIT, fixed: a file outside the home folder named by the home instructions is counted but never opened or resolved.
 - NIT, said above: the Windows job read on each page read.
+
+## Review round 3 (2026-12-06, blind, read only): 0 BLOCKER, 2 MAJOR, 6 MINOR, 3 NIT
+
+- MAJOR, fixed: taking trailing punctuation off an `@` word by pattern was quadratic on one long word (34 seconds at
+  255 KB, the reviewer's measurement). It is cut from the end by position.
+- MAJOR, fixed: taking HTML comments out by pattern was quadratic on openers with no closer (2 seconds at 255 KB).
+  They are taken out by position, and one that never closes takes the rest of the file.
+  Both are the round 2 MAJOR's class one step over, which I fixed by the instance. This time every pass over a
+  file's text was read for its cost, and one test feeds six hostile 255 KB texts through the reader with a bound.
+- MINOR, fixed: the cap on `@` words was per file, and a spent budget turned back into a full one (16,190 taken
+  where the plan said 256). It is on all files together.
+- MINOR, fixed: an account whose own CLAUDE.md is a link to the home one got the new sentence. Claude Code does not
+  ask because of the home file there (what "The real arm" measured on this computer), so that is now a no.
+- MINOR, fixed: the whole-list rule stopped checking at the blank row under the list. The rows after it must be the
+  dialog's own, in order: the Important paragraph, the No row, the Yes row straight after. A later Claude Code that
+  draws it differently gets the plain sentence.
+- MINOR, fixed: "only files under the home folder are opened" was judged by spelling, so a link to another disk was
+  followed. It is judged by real path too. The module's comment no longer says a hang cannot happen: resolving a
+  path across a dead mount under the home folder can still wait.
+- MINOR, fixed in part and said: a fence inside a quote is now skipped. NOT skipped, and now said in the module: a
+  code span between double backticks or over two rows, a `<pre>` block, a comment closed another way.
+- MINOR, fixed: seven mutations the tests did not catch. Five now go red (the colour codes, the box marks, the cap,
+  the kept-homes limit, the account folder as a link). One line was dead and one check was redundant; both are
+  gone. Left pinned by nothing, and said here: the real-path arm of the account-folder comparison (the linked
+  CLAUDE.md rule now refuses the same case first), and the spelling check that keeps a file outside the home folder
+  from being resolved at all (its effect is which disk is touched, which no test here observes).
+- NIT, fixed: the default-account arm of the server test had no premise (the box was never offered to it). It is
+  offered now and asserted.
+- NIT, fixed: a clock set back kept the reading for as long as the clock stayed back. Left: a link repointed to a
+  file the reading did not open is seen up to ten seconds late.
+- NIT, fixed in words: "named in the CLAUDE.md file" also covered files that only an imported file names; it now
+  says the files that file "brings in". The Yes half of "either answer is kept for this agent's folder" is now
+  measured (see "The real arm").
+- Mutations after this round: 31 of the module and one of create.js, all red, each refused if its target is not
+  found exactly once.
 
 ## Review round 1 (2026-12-06, blind, read only): 0 BLOCKER, 1 MAJOR, 8 MINOR, 3 NIT
 

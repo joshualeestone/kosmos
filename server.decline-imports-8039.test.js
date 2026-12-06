@@ -229,8 +229,25 @@ test('kosmos#10240: the thread says the files are the home instructions\' own on
   fs.writeFileSync(notes, 'notes\n');
   fs.writeFileSync(nodePath.join(homeClaude, 'CLAUDE.md'), '# Mine\n@NOTES.md\n');
   try {
+    /* The dialog as Claude Code 2.1.337 draws it (a real capture, 2026-12-06): the list is taken only in that shape. */
+    const drawn = (listed) => [
+      '────────────────────────────────',
+      '  Allow external CLAUDE.md file imports?',
+      '',
+      "  This project's CLAUDE.md or .claude/rules imports files outside the current working directory. Never allow this for third-party repositories.",
+      '',
+      '  External imports:',
+      ...listed.map((p) => '    ' + p),
+      '',
+      '  Important: Only use Claude Code with files you trust. Accessing untrusted files may pose security risks https://code.claude.com/docs/en/security',
+      '',
+      '  ❯ No, disable external imports',
+      '    Yes, allow external imports',
+      '',
+      '  Enter to confirm · Esc to disable',
+    ].join('\n');
     const ask = async (listed, who) => {
-      fs.writeFileSync(SCREEN, DIALOG.replace('    /Users/someone/.claude/NOTES.md', () => listed.map((p) => '    ' + p).join('\n')));
+      fs.writeFileSync(SCREEN, drawn(listed));
       return (await fetch(base + '/api/agent/' + (who || 'di-fromhome') + '/thread')).json();
     };
     const yes = await ask([notes]);
@@ -254,15 +271,27 @@ test('kosmos#10240: the thread says the files are the home instructions\' own on
     const outside = await ask([notes], 'di-outhome');
     assert.equal(outside.importsAsk, true);
     assert.equal(outside.importsFromHome, false, 'an agent folder outside the home folder');
+    /* The default account keeps its config in the home folder; without that file the box is not offered at all. */
+    fs.writeFileSync(nodePath.join(HOME, '.claude.json'), JSON.stringify({ projects: {} }), 'utf8');
     bornUnderHome('di-default', null);
     const dflt = await ask([notes], 'di-default');
+    assert.equal(dflt.importsAsk, true, 'premise: the box is offered to it');
     assert.equal(dflt.importsFromHome, false, 'the default account');
+    /* Review round 3: the older, shorter drawing of the dialog (this file's DIALOG, with no Important paragraph) is
+       not the shape the list is taken from, so the same agent and the same file get the plain sentence. */
+    fs.writeFileSync(PANES, fleet.line({ session: 'di-fromhome-discord', title: 'working' }) + '\n');   // each born() left only its own pane
+    assert.equal((await ask([notes])).importsFromHome, true, 'CONTROL: drawn the real way, this agent and this file are a yes');
+    fs.writeFileSync(SCREEN, DIALOG.replace('    /Users/someone/.claude/NOTES.md', () => '    ' + notes));
+    const older = await (await fetch(base + '/api/agent/di-fromhome/thread')).json();
+    assert.equal(older.importsAsk, true);
+    assert.equal(older.importsFromHome, false, 'a dialog drawn another way');
     /* And with no dialog up, neither field is set. */
     fs.writeFileSync(SCREEN, '❯ \n');
     const off = await (await fetch(base + '/api/agent/di-fromhome/thread')).json();
     assert.equal(off.importsAsk, false);
     assert.equal(off.importsFromHome, false);
   } finally {
+    fs.rmSync(nodePath.join(HOME, '.claude.json'), { force: true });
     fs.rmSync(homeClaude, { recursive: true, force: true });
   }
 });
