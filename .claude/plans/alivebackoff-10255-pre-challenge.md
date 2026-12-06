@@ -25,20 +25,20 @@ Baseline (6.0): validation passed (test:pre-pr 1094 tests, fail 0; build) and su
 **Reviewer model:** opus
 **New findings:** 0 BLOCKERs, 2 WARNINGs, 0 CONVENTIONs, 3 NITs
 **Self-generated:** 0 of the above (ITER_COMMITS was empty)
-- [WARNING] engine/update-alivebackoff-10255.test.js:52 — the test fed the failing code on the child's exit; production's child exits 0 and the code comes from install.status, so a broken realCode wiring passed --> FIXED (a8f48b07b2); mutation check: noteAutoEndedAlive(code) now turns 2 tests red
-- [WARNING] engine/update.js:1661 — the spawn-error path (noteAutoEndedAlive(null)) was untested --> FIXED (a8f48b07b2); mutation check: null to 0 turns the new test red
-- [NIT] engine/update.js:1049 — stamp timed from the attempt start while autoFailedAt is the failure time --> recorded; matches seedAutoFailure
-- [NIT] engine/update.js:1046 — no usable start kept no stamp, unlike seedAutoFailure's from-now --> FIXED (a8f48b07b2)
-- [NIT] engine/update.js:1038 — comment named only 96/97 --> FIXED (a8f48b07b2), then superseded in iteration 2
+- [WARNING] engine/update-alivebackoff-10255.test.js:52 -- the test fed the failing code on the child's exit; production's child exits 0 and the code comes from install.status, so a broken realCode wiring passed --> FIXED (a8f48b07b2); mutation check: noteAutoEndedAlive(code) now turns 2 tests red
+- [WARNING] engine/update.js:1661 -- the spawn-error path (noteAutoEndedAlive(null)) was untested --> FIXED (a8f48b07b2); mutation check: null to 0 turns the new test red
+- [NIT] engine/update.js:1049 -- stamp timed from the attempt start while autoFailedAt is the failure time --> recorded; matches seedAutoFailure
+- [NIT] engine/update.js:1046 -- no usable start kept no stamp, unlike seedAutoFailure's from-now --> FIXED (a8f48b07b2)
+- [NIT] engine/update.js:1038 -- comment named only 96/97 --> FIXED (a8f48b07b2), then superseded in iteration 2
 
 #### Iteration 2
 **Reviewer model:** sonnet
 **New findings:** 0 BLOCKERs, 2 WARNINGs, 0 CONVENTIONs, 4 NITs
 **Self-generated:** 2 of the above (both warnings cite comment lines blamed to a8f48b07b2)
-- [WARNING] engine/update.js:1038 — the comment said "any non-zero end", but a failure the shell could not record in install.status reads as code 0 and keeps no stamp --> FIXED (d9347ea0bc): SELF prose claim deleted; the comment now names only what the test file guards; the residual is in the plan
-- [WARNING] engine/update.js:1038 — the comment did not say Windows is out (win32 early return) --> FIXED (d9347ea0bc): same deletion; Windows recorded in the plan as not covered (#9987)
-- [NIT] engine/update.js:1049 — an already-expired stamp is still written --> recorded; seedAutoFailure removes it on read
-- [NIT] engine/update-alivebackoff-10255.test.js:55 — compared the stamp time as a string --> FIXED (d9347ea0bc), compared as a time
+- [WARNING] engine/update.js:1038 -- the comment said "any non-zero end", but a failure the shell could not record in install.status reads as code 0 and keeps no stamp --> FIXED (d9347ea0bc): SELF prose claim deleted; the comment now names only what the test file guards; the residual is in the plan
+- [WARNING] engine/update.js:1038 -- the comment did not say Windows is out (win32 early return) --> FIXED (d9347ea0bc): same deletion; Windows recorded in the plan as not covered (#9987)
+- [NIT] engine/update.js:1049 -- an already-expired stamp is still written --> recorded; seedAutoFailure removes it on read
+- [NIT] engine/update-alivebackoff-10255.test.js:55 -- compared the stamp time as a string --> FIXED (d9347ea0bc), compared as a time
 - [NIT] tests missing a landed-version case and a no-start case --> FIXED (d9347ea0bc); mutation check: dropping the notLanded guard turns the landed test red
 - [NIT] tests do not assert a person's press is never held --> recorded; the person path never calls noteAutoEndedAlive
 
@@ -47,7 +47,7 @@ Baseline (6.0): validation passed (test:pre-pr 1094 tests, fail 0; build) and su
 **New findings:** 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 3 NITs
 **Self-generated:** 0 of the above
 **Duplicates of prior findings (confirmed resolved):** 1 (the start-time timing NIT, as iteration 1)
-**Converged** — no new actionable findings.
+**Converged** -- no new actionable findings.
 
 ### Final Ledger
 
@@ -62,11 +62,11 @@ Baseline (6.0): validation passed (test:pre-pr 1094 tests, fail 0; build) and su
 - none
 
 ### NITs (non-blocking, across all iterations)
-- [NIT] engine/update.js — the stamp is timed from the attempt's start, the in-memory hold from its end; same as seedAutoFailure (iterations 1, 3)
-- [NIT] engine/update.js — an already-expired stamp is written and then removed on read (iteration 2)
-- [NIT] tests — a person's press never held is not asserted (iteration 2)
-- [NIT] engine/update.js:949 — seedAutoFailure's doc block names one writer of install.auto.failed (iteration 3)
-- [NIT] engine/update-alivebackoff-10255.test.js:81 — the code-0 case is a regression guard and passes on main too (iteration 3)
+- [NIT] engine/update.js -- the stamp is timed from the attempt's start, the in-memory hold from its end; same as seedAutoFailure (iterations 1, 3)
+- [NIT] engine/update.js -- an already-expired stamp is written and then removed on read (iteration 2)
+- [NIT] tests -- a person's press never held is not asserted (iteration 2)
+- [NIT] engine/update.js:949 -- seedAutoFailure's doc block names one writer of install.auto.failed (iteration 3)
+- [NIT] engine/update-alivebackoff-10255.test.js:81 -- the code-0 case is a regression guard and passes on main too (iteration 3)
 
 ### Strengths (across all iterations)
 - One stamp format and one reader: the alive branch writes what seedAutoFailure already ages, removes on landing and reports once (iterations 1, 3)
