@@ -567,7 +567,7 @@ test('#9549: a sandboxed board refuses to remove a task it did not create, says 
     const out = remove.remove(name, { platform: 'win32' });
     assert.equal(out.outcome, remove.OUTCOME.REFUSED, out.because);
     assert.equal(out.refusedBy, 'sandbox');
-    assert.match(out.because, /did not create the startup job Kosmos\\agent-winrealrm/);
+    assert.match(out.because, /did not create the startup job KosmosSandbox\\agent-winrealrm/);
     assert.match(out.because, /Nothing has changed/);
     assert.deepEqual(jobCalls.filter((c) => ACTS.test(c)).concat(calls.filter((c) => ACTS.test(c))), [],
       'a refused removal still changed a task or ended a process');

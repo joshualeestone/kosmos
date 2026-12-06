@@ -5,8 +5,9 @@ require('../test-support/tmpscope'); // this file's temp dirs, removed when it e
  * it created, and lists only those. "Created here" is read from the task itself: its line runs THIS anchor's
  * supervisor-boot.js (engine/win32job.js sandboxRefusal). The product, in any world, is unchanged.
  *
- * Every arm runs against a STAND-IN schtasks (setRunner); nothing here can reach Task Scheduler. The refused arm
- * names a real agent's task exactly as the real install registers it.
+ * Every arm runs against a STAND-IN schtasks (setRunner); nothing here can reach Task Scheduler. Since kosmos#10188 a
+ * sandbox names its agents' tasks in its own folder (KosmosSandbox\\), so the refused arm is a task in that folder whose
+ * line runs the REAL install's shim (another board's, as a sandbox started from an older build could leave).
  *
  *   node --test engine/win32job.sandbox-9549.test.js
  */
@@ -58,7 +59,7 @@ function standIn(tasks, extra) {
     calls.push(args);
     if (args[0] === '/Query' && args.includes('/XML')) {
       const tn = args[args.indexOf('/TN') + 1];
-      const name = tn.replace(/^Kosmos\\agent-/, '');
+      const name = tn.replace(/^KosmosSandbox\\agent-/, '');   // #10188: a sandbox names only its own folder's tasks
       const x = tasks[name];
       if (x === undefined || x === null) return { ok: false, out: 'ERROR: The system cannot find the file specified.' };
       if (x === false) return { ok: false, out: 'ERROR: Access is denied.' };
@@ -90,7 +91,7 @@ test("#9549: a sandboxed board refuses every act on a REAL agent's task, and say
     assert.equal(r.ok, false, act + ' went ahead on a task this board did not create');
     assert.equal(r.refused, 'sandbox', act + ': the refusal must say it is the sandbox guard');
     assert.match(r.because, /sandbox/);
-    assert.match(r.because, /Kosmos\\agent-homer/, act + ': the sentence names the task it left alone');
+    assert.match(r.because, /KosmosSandbox\\agent-homer/, act + ': the sentence names the task it left alone');
     assert.match(r.because, /another Kosmos's agent/);
   }
   assert.deepEqual(mutated(calls), [], 'no /Change, /End, /Run or /Delete reached schtasks: ' + JSON.stringify(mutated(calls)));
@@ -153,8 +154,8 @@ test('#9549: control: the product (no sandbox) acts exactly as before, with no e
 
 /* The verbose listing (/V /FO CSV /NH): 28 fields, the task path in the second, Status in the fourth, Task To Run
    in the ninth, its own quotes RAW, as measured on the Windows box (89 of 89 real rows read whole this way). */
-function verboseRow(task, status, line) {
-  const f = ['HOST', '\\Kosmos\\' + task, 'N/A', status, 'Interactive only', '11/30/2026 8:30:00 AM', '0', 'person', line];
+function verboseRow(task, status, line, folder) {
+  const f = ['HOST', '\\' + (folder || 'KosmosSandbox') + '\\' + task, 'N/A', status, 'Interactive only', '11/30/2026 8:30:00 AM', '0', 'person', line];
   while (f.length < 28) f.push('N/A');
   // As schtasks writes it: every field quoted, a quote INSIDE a field left raw (not doubled).
   return f.map((x) => '"' + String(x) + '"').join(',');
@@ -180,6 +181,7 @@ test("#9549: a sandboxed board's roster lists only the tasks it created", () => 
   assert.equal(l.known, true);
   assert.deepEqual([...l.names], ['zzmine'], 'the sandbox listed a task it did not create');
   assert.ok(asked.some((a) => a.includes('/V')), 'the sandbox read the verbose listing');
+  assert.deepEqual(asked.map((a) => a[2]), ['KosmosSandbox\\'], "#10188: the sandbox lists its own folder, never the person's");
 });
 
 test('#9549: control: the product lists every agent task with the same plain query as before', () => {
@@ -209,7 +211,7 @@ test('#9549: verboseCsvFields reads a real verbose row whole, raw quotes and all
   const row = verboseRow('agent-homer', 'Running', run);
   const f = job.verboseCsvFields(row);
   assert.equal(f.length, 28);
-  assert.equal(f[1], '\\Kosmos\\agent-homer');
+  assert.equal(f[1], '\\KosmosSandbox\\agent-homer');
   assert.equal(f[3], 'Running');
   assert.equal(f[8], run, 'the command line came back cut or changed');
   assert.ok(job.csvFields(row).length < 28, 'control: the plain parser stops at the command line, as its own comment says');
@@ -229,7 +231,7 @@ test("#9549 review 1: install (/Create /F) over a REAL agent's task is refused b
     const r = job.install(spec('homer'));
     assert.equal(r.ok, false, 'a model or account change would have overwritten the real task');
     assert.equal(r.refused, 'sandbox');
-    assert.match(r.because, /Kosmos\\agent-homer/);
+    assert.match(r.because, /KosmosSandbox\\agent-homer/);
     assert.equal(calls.filter((a) => a[0] === '/Create').length, 0, 'a /Create reached schtasks for a task this board did not create');
     const it = job.installSteps(spec('homer'));
     const first = it.next();
@@ -258,7 +260,7 @@ test('#9549 review 4: on another Windows language an absent task is known absent
   });
   assert.equal(job.sandboxRefusal('zznew'), null, 'a task the whole machine list does not have is absent: a new task of its own must install');
   // Control: the same German answer for a task the machine DOES list stays refused (unreadable, so not shown to be its own).
-  listed = listed.concat(['\\Kosmos\\agent-homer']);
+  listed = listed.concat(['\\KosmosSandbox\\agent-homer']);
   const r = job.sandboxRefusal('homer');
   assert.equal(r && r.refused, 'sandbox');
   assert.match(r.because, /could not read what it runs/);
