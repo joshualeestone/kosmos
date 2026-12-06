@@ -55,6 +55,11 @@ Paste never shows for it and the hold (pieces 1, 3) is the answer for that route
   the `.pasted` pick through `BoardClient.attach`, and `Board.loadPasted`/`removeUnsent` with real `NSItemProvider`s
   (a `../escape.pdf` name kept in its folder, over 100 MB refused, the uploads root never removed).
 
+Measured on a hosted runner (CI run 47512217390, head ee7789af6d, before the rebase): all three PasteFileUITests
+checks passed, about 21 s each, and the lazy 2/2 job holding them took 52 min against its 75-min limit. Main has since
+added classes to 2/2, so this PR's own run is the current figure; move the class to 1/2 (lazyfirst) if 2/2 comes near
+its limit.
+
 ## Known, not covered here
 - A file whose type the phone does not know (an unknown extension) shows no Paste: such a file goes in through Files.
 - A file over 100 MB is refused with the limit's words before Kosmos copies it; iOS has already written its own copy
