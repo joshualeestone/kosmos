@@ -163,32 +163,38 @@ case "$GUARD" in
 esac
 guard() { OUT="$(bash -c 'set -euo pipefail; REPO="$1"; eval "$2"; echo GUARD-LET-IT-THROUGH' _ "$R" "$GUARD" 2>&1)"; RC=$?; }
 
-# 8. After a pinned cut whose bump was kept: the refusal finds it on the remote and says the reset is enough.
+# 8. One stranded commit that is a version bump: the refusal prints the check to run, with this commit's id, as the
+#    other choice beside the old recipe. It reads nothing from the remote itself.
 arm next moved; run
 git -C "$R" fetch -q origin
+git -C "$R" remote set-url origin "$T/no-such-remote.git"   # the refusal must not need the remote
 guard
 chk "next: the cut is refused (rc 1)" test "$RC" = 1
 chk "next: nothing ran past the refusal" hasnt "$OUT" "GUARD-LET-IT-THROUGH"
-chk "next: it says the stranded commit is also on the remote, and under which tag" has "$OUT" "ALSO on the remote, as the tag archive/$V-app-commit "
-chk "next: it does not say no tag names it" hasnt "$OUT" "No archive tag on the remote names"
+chk "next: the old recipe is still there, for a bump that belongs on main" has "$OUT" "that belongs on main:"
+chk "next: the other choice is offered, saying the line above is wrong for it" has "$OUT" "the line above is wrong for it"
+chk "next: it prints the check with this commit's id" has "$OUT" "ls-remote origin 'refs/tags/archive/*' | grep $BUMP"
+chk "next: it says what to do when nothing is printed" has "$OUT" "Do not reset; push it to a tag first."
+git -C "$R" remote set-url origin "$ORIGIN"
+chk "next: the printed check, run by hand, finds the kept commit" test "$(git -C "$R" ls-remote origin 'refs/tags/archive/*' | grep -c "$BUMP")" = 1
 
-# 9. CONTROL: the same divergence with the bump kept nowhere: the refusal says a reset would strand it.
+# 9. CONTROL: one stranded commit that is NOT a version bump: the reset-only choice is not offered.
 arm lost moved
+git -C "$R" commit -q --amend -m "a fix somebody made here"
 git -C "$R" fetch -q origin
 guard
 chk "lost: the cut is refused (rc 1)" test "$RC" = 1
-chk "lost: it says no archive tag names it" has "$OUT" "No archive tag on the remote names"
-chk "lost: it does not say it is on the remote" hasnt "$OUT" "ALSO on the remote"
+chk "lost: the old recipe is printed" has "$OUT" "that belongs on main:"
+chk "lost: the reset-only choice is not offered" hasnt "$OUT" "the line above is wrong for it"
 
-# 10. Two stranded commits, the newer one kept under a tag: the reset would drop the other, so it is not offered.
+# 10. Two stranded commits, the older one a bump: the reset would drop the other, so the choice is not offered.
 arm two moved; run
-printf 'more\n' > "$R/more.txt"; git -C "$R" add -A; git -C "$R" commit -q -m "a second local commit"
-git -C "$R" push -q origin "HEAD:refs/tags/archive/$V-app-commit-second"
+printf 'more\n' > "$R/more.txt"; git -C "$R" add -A; git -C "$R" commit -q -m "v0908 -- version"
 git -C "$R" fetch -q origin
 guard
 chk "two: the cut is refused (rc 1)" test "$RC" = 1
-chk "two: the reset is not offered as enough" hasnt "$OUT" "ALSO on the remote"
-chk "two: it says why not" has "$OUT" "more than one commit"
+chk "two: the reset-only choice is not offered" hasnt "$OUT" "the line above is wrong for it"
+chk "two: both commits are listed as only here" has "$OUT" "v0908 -- version"
 
 # 11. CONTROL: a main that has not diverged passes the guard.
 arm level still
@@ -198,4 +204,4 @@ chk "level: the guard lets a level main through (rc 0)" test "$RC" = 0
 chk "level: and the script goes on" has "$OUT" "GUARD-LET-IT-THROUGH"
 
 echo "test-release-bump-archive-10232: $PASS passed, $FAIL failed"
-[ "$FAIL" = 0 ] && [ "$PASS" = 54 ]
+[ "$FAIL" = 0 ] && [ "$PASS" = 57 ]

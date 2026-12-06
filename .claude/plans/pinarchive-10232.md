@@ -14,12 +14,13 @@
   which happened: kept under the tag (and that main does NOT hold the release's commit), or the old warning. When a
   tag of that name already holds another commit (a second cut of one version), it is left alone and this cut's commit
   goes under `archive/<version>-app-commit-<its first twelve characters>`.
-- Step 1's refusal on a diverged main reads the remote: when the one stranded commit is under an archive tag it says
-  so and that the reset is enough; otherwise it says a reset would leave the commit on no branch.
+- Step 1's refusal on a diverged main reads nothing from the remote (a refusal must not wait on the network). When
+  exactly one commit is stranded and its subject is a version bump, it prints a second choice beside the old recipe:
+  the ls-remote check to run with that commit's id, reset only if a line is printed, and do not reset if none is.
 - `tools/test-release-bump-archive-10232.sh` extracts that block from release.sh and runs it against real local
   repositories: pinned, ordinary (control: no tag), tag taken by another commit, run twice, remote unreachable,
   HEAD unreadable (nothing pushed, so nothing deleted), an annotated tag on the same commit, both names taken, and
-  the next cut's refusal (kept, kept nowhere, two stranded commits, a level main). 54 checks; registered in
+  the next cut's refusal (one bump, one commit that is not a bump, two stranded commits, a level main). 57 checks; registered in
   `test:shell`.
 
 ## Not in this branch (later slices of #10232)
