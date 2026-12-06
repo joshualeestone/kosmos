@@ -111,7 +111,8 @@ fun AgentsHost(
     // another tab covers the list while its box is up.
     val notifyAsk = rememberNotifyAsk(agentsCurrent = Agents.agentsCurrent(state.feed))
     // Kept here, outside the branch below, so the list keeps its scroll place while a chat is open over it.
-    // Keyed on the list's Mac, so another Mac's list starts at its top rather than at this one's place.
+    // Keyed on the list's Mac, so another Mac's list starts at its top rather than at this one's place; the same Mac's
+    // list after a hand-back (listMac null, then back) starts at its top too.
     val listState = key(state.listMac) { rememberLazyListState() }
     val chat = Agents.chatShown(state)
     // Both: listShown says the Agents tab and its list are up; chatShown, that the chat is for that list's Mac.

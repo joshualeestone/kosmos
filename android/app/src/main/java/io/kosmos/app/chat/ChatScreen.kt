@@ -77,6 +77,9 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import io.kosmos.app.board.Chat
 import io.kosmos.app.board.ChatPoller
 import io.kosmos.app.sweep.SweepDots
@@ -492,7 +495,8 @@ private fun KeyboardLeftToTheChat() {
     // Edge to edge from Android 15 for targetSdk 35 and later; the app sets no windowOptOutEdgeToEdgeEnforcement.
     if (android.os.Build.VERSION.SDK_INT < 35) return
     val window = LocalContext.current.findActivity()?.window ?: return
-    DisposableEffect(window) {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(window, lifecycle) {
         val held = KeyboardHolds.forWindow(window)
         // The window's own mode is read once, by the first chat to hold it, and kept until the last lets go: a chat
         // closing and another opening in one frame would otherwise read the first one's setting as the original.
@@ -503,7 +507,14 @@ private fun KeyboardLeftToTheChat() {
         // manager (measured: dumpsys still read adjust=pan).
         val set = Runnable { if (held.count > 0) window.setAdjust(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING) }
         window.decorView.post(set)
+        // Set again each time the app comes back to the front: Android may decide the mode afresh from the window's
+        // first one when its views are shown again (reasoned from its source; the Home and back reading is queued).
+        val again = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) { window.decorView.removeCallbacks(set); window.decorView.post(set) }
+        }
+        lifecycle.addObserver(again)
         onDispose {
+            lifecycle.removeObserver(again)
             held.count--
             window.decorView.removeCallbacks(set)
             // Posted for the same reason, and only once no chat holds it, so the board gets its handling back.
@@ -511,12 +522,15 @@ private fun KeyboardLeftToTheChat() {
                 val original = held.original
                 if (held.count == 0 && original != null) {
                     held.original = null
-                    // Through the attributes: setSoftInputMode drops an unspecified mode on this side. Put back as
-                    // it was, Android resolves unspecified again itself on the next view visibility change (the board
-                    // WebView's, between the list and a board page), as it did before the chat.
+                    // Through the attributes: setSoftInputMode drops an unspecified mode on this side. For an unspecified
+                    // original this only clears the hold: Android keeps nothing until the next view visibility change
+                    // (the board WebView's, between the list and a board page) decides afresh, as before the chat
+                    // (measured: nothing after Back onto the list, resize once a scroll container shows). A copy, so
+                    // the change does not rest on the window's own params object being compared with itself.
                     val mask = WindowManager.LayoutParams.SOFT_INPUT_MASK_ADJUST
-                    window.attributes = window.attributes.also {
-                        it.softInputMode = (it.softInputMode and mask.inv()) or (original and mask)
+                    window.attributes = WindowManager.LayoutParams().apply {
+                        copyFrom(window.attributes)
+                        softInputMode = (softInputMode and mask.inv()) or (original and mask)
                     }
                 }
             }
