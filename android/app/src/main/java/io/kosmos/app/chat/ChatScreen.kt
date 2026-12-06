@@ -317,6 +317,7 @@ private fun Conversation(
     // The keyboard coming up shrinks the list from below: a reader who was at the end stays there (the iPhone keeps
     // the newest row in view too). "At the end" is the reading from before the shrink. Any shrink in place counts (the
     // not-answering banner too), and a reader inside a last bubble taller than the screen lands at its end, by the box.
+    // "At the end" is the loose test the follow-down uses, so a reader one line short of the end is brought down too.
     LaunchedEffect(list) {
         var viewportWas = 0
         var atEndWas = true
