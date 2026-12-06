@@ -106,8 +106,9 @@ jobs:
         # really meets (the bash 3.2 parse is covered on the Mac by install.linux-board-4920.test.js).
         # kosmos#10237: a person's own ~/.bash_profile must not hide the kosmos command from a login shell. The test
         # writes its own (one line of the person's, sourcing nothing), so it does not depend on the runner image's,
-        # which is an nvm loader on ubuntu-24.04 today. The installer wires its line only when ~/.local/bin is not on ITS PATH, as for a person,
-        # so it runs with that one folder taken out (system node, which this job installs with, stays on PATH).
+        # which is an nvm loader on ubuntu-24.04 today. The installer wires ~/.bashrc only when ~/.local/bin is not on
+        # ITS PATH (the login file is wired either way, a later step checks that), so this install runs with that one
+        # folder taken out, as for a person; system node, which this job installs with, stays on PATH.
         run: |
           printf 'export KOSMOS_TEST_OWN_LOGIN_FILE=1\n' > "$HOME/.bash_profile"
           rm -f "$HOME/.bash_login"
