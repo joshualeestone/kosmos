@@ -77,3 +77,11 @@ The label "Missed run" is mine, not design's: Mona Lisa is asked. Changing it is
 - The run list (occurrences) called a run late that runIsLate did not, after a leave: it applies the same floor. Tested
   with a control.
 - The pill's "?" glyph: Mona Lisa approved "Missed run" knowing it uses the calm Question style (m10393, m10394).
+
+## Review 8 (the last round, by the 8-round cap)
+- On a touch screen the 44px inline-flex rule made "Leave it" grow its mid-sentence line (45px to 66px, measured in a
+  touch context): it now takes a 50px tap area from padding cancelled by margins, and the line stays 45px.
+- Deferred, as intended and already stated: a person-reviewed missed run counts on the project pill with no Leave it
+  (it clears when the task runs or its reviewer changes); the summary counts without the icon's needs-you map.
+- CI's browser-check gate (#1720): render-tasks-view-3559.js presses Leave it in a real browser (light and dark): the row
+  leaves Needs Your Decision and the red, and the page says so. Both gates pass locally.
