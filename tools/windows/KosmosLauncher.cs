@@ -2780,7 +2780,7 @@ class KosmosLauncher
         {
             // As for a move with no room: the old entries still come off.
             if (RemoveBinFromUserPath() == null) ForgetPathEntries();
-            return "the folder Kosmos is in has a \";\" in its name, so Kosmos did not add it to your Path";
+            return "the path to the folder Kosmos is in has a \";\" in it, so Kosmos did not add it to your Path";
         }
         try
         {
