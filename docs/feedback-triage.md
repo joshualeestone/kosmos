@@ -56,17 +56,19 @@ decides.
      Ranked recurring-first.
    - **Likely already carded** - items that resemble an open card, with the card
      title and the overlap. Confirm before re-filing; usually these are not new.
-   - **Below the bar** - fragments and pure sentiment, with the reason. Shown,
-     not hidden, so a reviewer can rescue a mis-scored one.
    - **Carried from an earlier report, not retried** (kosmos#10235) - the bullet
      items under a heading that says only `## Not retried on <version>`, the form
      the daily ask gives a reporter for an item it copied from its earlier report
      without trying it again. They are listed with their date and version, never
      as candidates and never as raised again: a carried item says nothing about
      whether the thing is still broken. A heading that says more ("Not retried,
-     still broken") is an ordinary heading. The section ends at any other heading,
-     a bare paragraph, or a note added later, which are ordinary items again. The
-     #admin post counts them.
+     still broken") is an ordinary heading. Only the section's own bullet lines
+     are carried: an intro line before them, a sub-bullet or a plain line under
+     one, and a note added later are ordinary items. A plain line, a paragraph
+     after the bullets, a note added later, or any other heading ends the
+     section. The #admin post counts carried items. Printed before Below the bar.
+   - **Below the bar** - fragments and pure sentiment, with the reason. Shown,
+     not hidden, so a reviewer can rescue a mis-scored one.
 
    Each item also names the Kosmos version and platform its report was **last
    written on** (kosmos#9924): "last written on: 0.8.45 mac" under a candidate or
