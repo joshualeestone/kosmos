@@ -953,14 +953,17 @@ AGENT_RESTART_COOLDOWN_S=300
 _busy_wait() {
   case "${KOSMOS_BUSY_WAIT:-}" in ''|*[!0-9]*) printf '%s' "$BUSY_WAIT_DEFAULT_S" ;; *) printf '%s' "$KOSMOS_BUSY_WAIT" ;; esac
 }
-# #10275: an update restarts the board, and for those seconds nothing listens, so the probe reads "down". These are the
-# two marks an update leaves while it runs: its start stamp (under 30 minutes old, the same rule `kosmos update` uses)
-# and a live installer's pause on the board. Read-only.
+# #10275: an update restarts the board, and for those seconds nothing listens, so the probe reads "down". An update in
+# flight is a live installer's pause on the board: kosmos_live_pause checks that installer is still running. The start
+# stamp (logs/install.started) alone is not enough: it is also what an interrupted install leaves (engine/update.js),
+# and then the board really is down and needs starting (review 1). Read-only.
 _update_in_flight() {
-  [ -n "$(find "$LOG_DIR/install.started" -mmin -30 2>/dev/null)" ] && return 0
   kosmos_live_pause >/dev/null 2>&1
 }
 HEALTH_UPDATING=""   # #10275: set by healthy() when its last "down" came while an update was in flight; say_not_up reads it
+# #10275: a command that starts the board, or whose exit code a supervisor reads, sets _HEALTH_NO_UPDATE_WAIT (a local):
+# healthy() then still records HEALTH_UPDATING for the words but never waits on it. The installer starts the new board
+# with `kosmos start` while its pause is held, so a wait there would delay every update (review 1).
 healthy() {
   _HEALTH_OWNER=""
   HEALTH_UPDATING=""
@@ -979,7 +982,7 @@ healthy() {
     # #10275: "down" during an update is a restart under way, not a stopped board: wait for it as for a busy one.
     # HEALTH_STATE stays "down", so every other reader of it (start, restart, the supervisor checks) is unchanged.
     if [ "$HEALTH_STATE" = down ] && _update_in_flight; then HEALTH_UPDATING=1; else HEALTH_UPDATING=""; fi
-    if [ "$HEALTH_STATE" != busy ] && [ -z "$HEALTH_UPDATING" ]; then return 1; fi
+    if [ "$HEALTH_STATE" != busy ] && { [ -z "$HEALTH_UPDATING" ] || [ -n "${_HEALTH_NO_UPDATE_WAIT:-}" ]; }; then return 1; fi
     _left=$(( _limit - (SECONDS - _start) ))
     if [ "$_left" -le 0 ]; then return 1; fi
     # #6682: said only from the SECOND busy reading on. One slow answer that the next probe catches is an ordinary
@@ -989,8 +992,8 @@ healthy() {
     if [ -n "$HEALTH_UPDATING" ]; then
       if [ -z "$_said" ]; then printf '%sKosmos is updating itself, waiting...\n' "${KOSMOS_SAY_INDENT:-  }" >&2; _said=1; fi
     else
-    _busy=$(( _busy + 1 ))
-    if [ -z "$_said" ] && [ "$_busy" -ge 2 ]; then printf '%sKosmos is busy, retrying...\n' "${KOSMOS_SAY_INDENT:-  }" >&2; _said=1; fi
+      _busy=$(( _busy + 1 ))
+      if [ -z "$_said" ] && [ "$_busy" -ge 2 ]; then printf '%sKosmos is busy, retrying...\n' "${KOSMOS_SAY_INDENT:-  }" >&2; _said=1; fi
     fi
     # A busy reading can come back FAST (a reset or empty reply, an older board's 5xx page): wait out the
     # rest of this probe's budget before the next one, so a board already too loaded to answer is not hit
@@ -2081,6 +2084,7 @@ _listener_is_our_board() {
   printf '%s' "$_mine"
 }
 cmd_start() {
+  local _HEALTH_NO_UPDATE_WAIT=1   # #10275: the installer starts the board this way mid-update; never wait on its own pause
   # #2955: clear the deliberate-stop marker EARLY -- before the healthy check and
   # the bind below that can fail. Starting means "I want it running", which retires
   # the stop intent whatever happens next. This ORDER is load-bearing: a start that
@@ -2627,6 +2631,7 @@ cmd_stop() {
 
 cmd_status() {
   local _st_pid
+  local _HEALTH_NO_UPDATE_WAIT=1   # #10275: bin/board-watchdog.sh reads this exit code; the words change, the timing and code do not
   # kosmos#6358: an installed Kosmos (app/server.js present) that cannot run the board proof sends its token
   # without it. Said first because most branches below exit; a source checkout never proves, so it is not said there.
   # An agent is told to pass it on rather than reinstall: changing the install is the person's call, as with the
@@ -2666,6 +2671,11 @@ cmd_status() {
     # second probe could read busy the next moment and fall through to the start advice below.
     say "Kosmos is not running, and another app is using port $PORT, so 'kosmos start' will refuse. Quit that app first."
     exit 1
+  elif [ -n "${HEALTH_UPDATING:-}" ]; then
+    # #10275: an installer holds the board's pause, so it is restarting for an update. Exit 1 as before (not running at
+    # this moment, and the watchdog already leaves a paused board alone); only the words lose the start advice.
+    say "Kosmos is updating itself and is not answering yet. Try again in a minute; do not restart it."
+    exit 1
   else
     say "Kosmos is not running. Start it with: kosmos start"
     exit 1
@@ -2673,6 +2683,7 @@ cmd_status() {
 }
 
 cmd_open() {
+  local _HEALTH_NO_UPDATE_WAIT=1   # #10275: open goes on to start a down board, so it must not wait first
   # #4466: a busy board is running, so do not start one (#1765: open still refuses if its proof or nonce runs out
   # of time); a down board is started
   # through the same agent guard as `kosmos start`.
