@@ -104,15 +104,13 @@ jobs:
       - name: Execute install/setup.sh
         # sh, not bash: people run curl ... | sh, and on Ubuntu sh is dash, so the installer is tested in the shell it
         # really meets (the bash 3.2 parse is covered on the Mac by install.linux-board-4920.test.js).
-        # kosmos#10237: a person's own ~/.bash_profile that sources neither ~/.profile nor ~/.bashrc (the ubuntu-24.04
-        # image ships one, an nvm loader; one is written here if an image ever stops) must not hide the kosmos command
-        # from a login shell. The installer wires its line only when ~/.local/bin is not on ITS PATH, as for a person,
+        # kosmos#10237: a person's own ~/.bash_profile must not hide the kosmos command from a login shell. The test
+        # writes its own (one line of the person's, sourcing nothing), so it does not depend on the runner image's,
+        # which is an nvm loader on ubuntu-24.04 today. The installer wires its line only when ~/.local/bin is not on ITS PATH, as for a person,
         # so it runs with that one folder taken out (system node, which this job installs with, stays on PATH).
         run: |
-          [ -f "$HOME/.bash_profile" ] || printf 'export KOSMOS_TEST_OWN_LOGIN_FILE=1\n' > "$HOME/.bash_profile"
-          if grep -qE '(^|[;&|]|then)[[:space:]]*(\.|source)[[:space:]]+[^#]*\.(profile|bashrc)([^A-Za-z0-9_.-]|$)' "$HOME/.bash_profile"; then
-            echo "FAIL: this runner's ~/.bash_profile sources ~/.profile or ~/.bashrc, so it no longer tests kosmos#10237" >&2; exit 1
-          fi
+          printf 'export KOSMOS_TEST_OWN_LOGIN_FILE=1\n' > "$HOME/.bash_profile"
+          rm -f "$HOME/.bash_login"
           cp "$HOME/.bash_profile" "$RUNNER_TEMP/bash_profile.before"
           cp "$HOME/.bashrc" "$RUNNER_TEMP/bashrc.before"
           PATH="$(printf '%s\n' "$PATH" | tr ':' '\n' | grep -vxF "$HOME/.local/bin" | paste -sd: -)" sh install/setup.sh
@@ -292,7 +290,7 @@ jobs:
           MARK='# kosmos: PATH for the kosmos command (removed by --uninstall)'
           cmp "$HOME/.bash_profile" "$RUNNER_TEMP/bash_profile.before"
           # A common shape: the login file sources ~/.bashrc. With ~/.local/bin on PATH the installer writes nothing to
-          # ~/.bashrc, so sourcing it reaches no line, and the login file still needs its own.
+          # ~/.bashrc, so sourcing it reaches no line, and the login file still needs its own (it gets one always).
           printf '[ -f ~/.bashrc ] && . ~/.bashrc\n' >> "$HOME/.bash_profile"
           cp "$HOME/.bash_profile" "$RUNNER_TEMP/bash_profile.sourcing"
           mkdir -p "$HOME/.local/bin"
