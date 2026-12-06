@@ -57,13 +57,13 @@ test('a check that uses the whole budget ends in a definite no, and nothing is w
 
 test('a slow check leaves the conversation only what is left of the budget', async () => {
   const h = await silent();
-  // Budget 600 + 600 = 1200 ms; the check takes ~900, so the conversation may wait only ~300, not its own 600
-  // (which would end near 1500 ms, the old behaviour).
-  const r = await ask('budget-b', h.addr, { timeoutMs: 600, checkBudgetMs: 600, checkServer: mine(900) });
+  // Budget 1000 + 1000 = 2000 ms; the check takes ~1300, so the conversation may wait only ~700 (over the 500 ms
+  // floor), not its own 1000 (which would end near 2300 ms, the old behaviour). Wide margins for a slow runner.
+  const r = await ask('budget-b', h.addr, { timeoutMs: 1000, checkBudgetMs: 1000, checkServer: mine(1300) });
   assert.equal(r.v.ok, false);
   assert.equal(r.v.unsure, true, 'the request was written and nothing came back');
   assert.match(h.got.join(''), /"type":"say"/);
-  assert.ok(r.ms < 1350, 'the helper ended within its 1200 ms budget, took ' + r.ms + ' ms');
+  assert.ok(r.ms < 2200, 'the helper ended within its 2000 ms budget, took ' + r.ms + ' ms');
 });
 
 test('control: a fast check leaves the conversation its whole bound', async () => {
@@ -85,7 +85,16 @@ test('the budget is read from the clock seam, not the wall: a check that took "f
   assert.equal(h.got.join(''), '');
 });
 
-test('with no owner check (off Windows by default) the budget is the conversation bound alone', async () => {
+test('a sliver of time left after the check writes nothing: a definite no, never a likely "unsure"', async () => {
+  const h = await silent();
+  // Budget 1000 + 1000 = 2000 ms; the check takes ~1700, leaving ~300, under the 500 ms floor.
+  const r = await ask('budget-f', h.addr, { timeoutMs: 1000, checkBudgetMs: 1000, checkServer: mine(1700) });
+  assert.equal(r.v.ok, false);
+  assert.notEqual(r.v.unsure, true);
+  assert.equal(h.got.join(''), '', 'the channel received nothing');
+});
+
+test('control: with no owner check (off Windows by default) the conversation keeps its own bound', async () => {
   const h = await silent();
   const r = await ask('budget-e', h.addr, { timeoutMs: 250, checkServer: null });
   assert.equal(r.v.unsure, true);

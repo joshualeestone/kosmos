@@ -671,7 +671,10 @@ function clientMain(name, text, opts) {
       const refused = ownerRefusal(answer);
       if (refused) { finish({ ok: false, because: refused }); return; }
       const left = budget - (now() - started);
-      if (!(left > 0)) { finish({ ok: false, because: 'reaching it and checking its channel used up the time we had, so we did not type anything' }); return; }
+      /* Review 1: a sliver of time left would still write and then, almost surely, end "unsure" before the
+         supervisor answers: the case where a delivered message is sent twice. So below a floor (half the
+         conversation's bound, at most 1.5 s) nothing is written and the answer is a definite no. */
+      if (!(left >= Math.min(1500, Math.floor(timeout / 2)))) { finish({ ok: false, because: 'reaching it and checking its channel used up the time we had, so we did not type anything' }); return; }
       sock.setTimeout(Math.min(timeout, left));
       send();
     }, (e) => {
@@ -696,7 +699,16 @@ if (require.main === module) {
     let text = '';
     try { text = fs.readFileSync(0, 'utf8'); } catch { text = ''; }
     const ms = Number(process.env.KOSMOS_CHANNEL_TIMEOUT_MS);
-    clientMain(who, text, { pipe: where || undefined, timeoutMs: Number.isFinite(ms) && ms > 0 ? ms : undefined });
+    /* #1765 item 4, review 1: exit once the verdict is out. On Windows a connect waiting on a busy pipe can
+       leave a pending request that a destroyed socket waits for, which would keep this helper (and say()
+       blocked on it) alive past the verdict. */
+    clientMain(who, text, {
+      pipe: where || undefined,
+      timeoutMs: Number.isFinite(ms) && ms > 0 ? ms : undefined,
+      onDone: (payload) => {
+        process.stdout.write(JSON.stringify(payload) + '\n', () => process.exit(payload && payload.ok ? 0 : 1));
+      },
+    });
   }
 }
 
