@@ -1035,18 +1035,19 @@ function noteAutoUpdateAtBoot() {
   autoLog(line);
   return line;
 }
-/* kosmos#10255: a failed automatic attempt that left this board alive (exit 96 or 97, a refusal before setup.sh) holds
-   THIS board life through autoFailedAt, but the record noteAutoEndedAlive removes was the only thing a later board life
-   could hold from, so a person's restart, the watchdog or a reboot installed again at once (measured 3 minutes after the
-   failure, served 0.8.50). Keep the same stamp seedAutoFailure keeps, from the attempt's own start. A code of 0, a
-   version that landed, or a record with no usable start keeps nothing: those are not failures this backoff is for. */
+/* kosmos#10255: a failed automatic attempt that left this board alive (any non-zero end: exit 96 or 97, a refusal before
+   setup.sh, an installer that could not be started) holds THIS board life through autoFailedAt, but the record
+   noteAutoEndedAlive removes was the only thing a later board life could hold from, so a person's restart, the
+   watchdog or a reboot installed again at once (measured 3 minutes after the failure, served 0.8.50). Keep the stamp
+   seedAutoFailure keeps, timed from the attempt's start (no usable start: from now). A code of 0 or a version that
+   landed keeps nothing. */
 function keepAliveFailure(rec, code) {
   if (code === 0 || !rec || typeof rec !== 'object' || !notLanded(rec.to)) return;
-  const t = Date.parse(rec.startedAt);
-  if (!Number.isFinite(t)) return;
   const stampFile = autoFailedFile();
   if (!stampFile) return;
-  const at = Math.min(t, Date.now());   // a stamp from the future is read as the clock going back and removed
+  const now = Date.now();
+  const t = Date.parse(rec.startedAt);
+  const at = Number.isFinite(t) && t <= now ? t : now;
   try { require('./store').saveFlushed(stampFile, JSON.stringify({ to: rec.to, at: new Date(at).toISOString() }) + '\n'); } catch { /* this life still holds */ }
 }
 /* kosmos#8421: an automatic installer that ended while this board was still alive did not restart it (a refusal before

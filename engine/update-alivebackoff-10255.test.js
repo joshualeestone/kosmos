@@ -47,13 +47,15 @@ function clear() {
 }
 test.after(() => { for (const r of roots) fs.rmSync(r, { recursive: true, force: true }); });
 
-/* The automatic install starts and its installer ends with `code` while this board is still alive. */
+/* The automatic install starts and its installer ends with `code` while this board is still alive. As in production,
+   the installer's code reaches the board through install.status, and the wrapping shell itself exits 0 (its last
+   command is the clean-up of the downloaded setup file), so the child's own exit code carries no failure. */
 async function endedAlive(b, code) {
   await update.refresh();
   assert.equal(b.children.length, 1, 'control: the first look did not start the automatic install');
   const at = JSON.parse(fs.readFileSync(b.record, 'utf8')).startedAt;
   fs.writeFileSync(b.status, `${code} ${at}\n`);
-  b.children[0].emit('exit', code);
+  b.children[0].emit('exit', 0);
   assert.ok(b.said.some((l) => l.includes('did not finish and the board did not stop')), 'control: the alive branch did not run: ' + JSON.stringify(b.said));
   assert.equal(fs.existsSync(b.record), false, 'control: the alive branch no longer removes the record');
   return at;
@@ -93,5 +95,20 @@ test('kosmos#10255: the kept stamp stops holding once the hour has passed', asyn
     const next = boardLife(first.root);
     await update.refresh();
     assert.equal(next.children.length, 1, 'a stamp over an hour old still held the install back');
+  } finally { clear(); }
+});
+
+test('kosmos#10255: an automatic installer that could not even be started holds the next board life too', async () => {
+  try {
+    const first = boardLife();
+    await update.refresh();
+    assert.equal(first.children.length, 1, 'control: the first look did not start the automatic install');
+    const at = JSON.parse(fs.readFileSync(first.record, 'utf8')).startedAt;
+    first.children[0].emit('error', new Error('spawn EMFILE'));
+    assert.equal(fs.existsSync(first.record), false, 'control: the spawn-error branch no longer removes the record');
+    assert.deepEqual(JSON.parse(fs.readFileSync(first.stamp, 'utf8')), { to: '99.0.0', at }, 'no backoff stamp was kept after a spawn error');
+    const next = boardLife(first.root);
+    await update.refresh();
+    assert.equal(next.children.length, 0, 'the next board life installed again after an installer that could not be started');
   } finally { clear(); }
 });
