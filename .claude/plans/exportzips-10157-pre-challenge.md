@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: exportzips-10157
-diff_hash: 48101ca4462e82cbe77307aeebd9267357f2d5e2fb2f444543ae4ed792337148
+diff_hash: d26bc1ab4801dc9b4238e9498b5412760227e54c711f480a66e9d5d4d9c11fb6
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-06T03:27:19Z
+timestamp: 2026-12-06T10:08:09Z
 iterations: 8
 converged: false
 ---
@@ -105,3 +105,6 @@ Stopped here: wording only, at the cap of 8.
 - The weekly backup is unchanged: nothing it calls passes the option, and a test checks both arms (all iterations)
 - Only the compressed-name rule is waived, by identity, at the walk, the near check, the read and the write (all iterations)
 - Every test carries a control that can come out the other way (all iterations)
+
+### Rebase after #10136 merged (12-06 04:1x CST)
+The base (#10136) merged into main, so the branch was rebased onto main and retargeted. `git range-diff` shows all 10 commits patch-identical (`=`); no code changed. The hash was 48101ca4462e82cb against the stacked base and is now d26bc1ab4801dc9b against main.
