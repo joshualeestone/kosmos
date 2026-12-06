@@ -248,6 +248,14 @@ function graceFor(rule) {
    when there is no time to measure from (no rule, no stamp, or a run stamped in the future). Shared by
    waitingForNextRun, missedRuns and recordRun's late mark, so the three can never disagree about which slot is due. */
 function dueSlot(t, now = Date.now()) {
+  const due = dueSlotByRun(t, now);
+  /* kosmos#10153 review 3: a run the person left for the next run ("Leave it", repeatMissedLeftAt) is not due, so it is
+     not missed (the row is not red) and its agent is not nudged for it, as if it had run. A rule set or changed after the
+     leave already measures past it. */
+  const left = t && t.repeat ? Date.parse(t.repeatMissedLeftAt || '') : NaN;
+  return due !== null && Number.isFinite(left) && due <= left ? nextAfter(t.repeat, left) : due;
+}
+function dueSlotByRun(t, now) {
   if (!t || !t.repeat) return null;
   // review 4: with no run yet, from when the RULE was set (a rule put on an old task is not due at once).
   const raw = Date.parse(t.lastRunAt || t.repeatSetAt || t.createdAt || '');
@@ -339,6 +347,9 @@ function runIsLate(t, at) {
   const from = Date.parse(t.repeatSetAt || t.createdAt || '');
   if (!Number.isFinite(from)) return false;
   const ans = answeredSlot(t.repeat, nextAfter(t.repeat, from), at);
+  // kosmos#10153 review 4: a slot the person left for the next run (dueSlot's floor) is not one a run can be late for.
+  const left = Date.parse(t.repeatMissedLeftAt || '');
+  if (ans !== null && Number.isFinite(left) && ans <= left) return false;
   return ans !== null && ans <= at && at - ans >= missGraceFor(t.repeat);
 }
 /* The first slot the last run did not answer: dueSlot, or the slot after it when the last run was reported up to the miss
@@ -452,13 +463,18 @@ function missedLine(t, now = Date.now(), downs = []) {
   const lastRun = Date.parse(t.lastRunAt || '');
   const ruleFrom = Date.parse(t.repeatSetAt || t.createdAt || '');
   const ranUnderRule = Number.isFinite(lastRun) && !(Number.isFinite(ruleFrom) && lastRun < ruleFrom);
+  /* kosmos#10153 reviews 5 and 7: runs the person left (dueSlot's floor) are not counted, so the count would read as if
+     they had run: say they were left. */
+  const left = Date.parse(t.repeatMissedLeftAt || '');
   if (!ranUnderRule) {
-    return single ? 'No run yet; the run due ' + latest + ' did not happen' + offWords + '.'
-      : 'No run yet; ' + many + ' did not happen' + offWords + ', the latest due ' + latest + '.';
+    const leftNoRun = Number.isFinite(left) ? ' (earlier missed runs were left for the next run)' : '';
+    return single ? 'No run yet; the run due ' + latest + ' did not happen' + offWords + leftNoRun + '.'
+      : 'No run yet; ' + many + ' did not happen' + offWords + leftNoRun + ', the latest due ' + latest + '.';
   }
   const since = 'The last run was ' + whenWords(lastRun, now) + '; ';
-  return single ? since + 'the run due ' + latest + ' did not happen' + offWords + '.'
-    : since + many + ' since then did not happen' + offWords + '.';
+  const leftWords = Number.isFinite(left) && left > lastRun ? ' (earlier missed runs were left for the next run)' : '';
+  return single ? since + 'the run due ' + latest + ' did not happen' + offWords + leftWords + '.'
+    : since + many + (leftWords ? '' : ' since then') + ' did not happen' + offWords + leftWords + '.';
 }
 
 /* kosmos#4787 slice 1b: the fields a screen shows for a repeating task (its rule in words, its next run in this board's
@@ -541,6 +557,7 @@ function occurrences(t, rows, now = Date.now(), max = OCCURRENCES_MAX) {
     if (!Number.isFinite(from)) return [];
     const first = nextAfter(rule, from);
     const grace = missGraceFor(rule);
+    const leftMs = Date.parse(t.repeatMissedLeftAt || '');
     const flag = (v) => v === true || v === 'true';
     /* Review 4: a closed task stops at its close, as missedRuns does: no slot after it is missed. */
     const closedAt = Date.parse(t.closedAt || '');
@@ -593,7 +610,8 @@ function occurrences(t, rows, now = Date.now(), max = OCCURRENCES_MAX) {
       const review = rev ? { review: rev.review, ...(rev.who ? { who: rev.who } : {}) } : {};
       if (run) {
         // Review 3 NIT: late is computed from the slot (runIsLate's rule), so a record from before the late field reads right.
-        out.push({ kind: 'delivered', due: iso(slot), at: iso(run.at), late: run.at - slot >= grace,
+        // kosmos#10153 review 7: and, as runIsLate, a slot the person left is not one a run can be late for.
+        out.push({ kind: 'delivered', due: iso(slot), at: iso(run.at), late: !(Number.isFinite(leftMs) && slot <= leftMs) && run.at - slot >= grace,
           ...(run.person ? { person: true } : (run.by ? { by: run.by } : {})), ...review });
       } else if (!skewed && slot + grace <= end) {
         out.push({ kind: 'missed', due: iso(slot), ...review });

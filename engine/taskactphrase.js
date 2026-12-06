@@ -71,6 +71,8 @@ function phrase(ev, nameOfMember, opts) {
         : ev.untilCleared === true ? ', no longer waiting for anything' : '')
       // kosmos#7788: an agent's hold that waits on the person, or one that stopped waiting on them.
       + (ev.forPerson === true ? ', waiting on ' + (agent ? 'the person' : 'you') : ev.forPersonCleared === true ? ', no longer waiting on ' + (agent ? 'the person' : 'you') : '');
+    // kosmos#10153: the person left the runs missed while Kosmos was not running for the next run.
+    case 'missed-left': return ev.more === true ? 'More than ' + Number(ev.count) + ' missed runs left for the next run' : Number(ev.count) > 1 ? Number(ev.count) + ' missed runs left for the next run' : 'Missed run left for the next run';
     case 'hold-cleared': return ev.via === 'agent' ? 'Taken off hold by an agent' : ev.via === 'close' ? 'Taken off hold, as it was closed' : 'Taken off hold';
     // #3861: a task put under another task on its project, or taken out from under one.
     case 'parent-set': return ev.parent ? 'Put under task ' + ev.parent : 'Put under another task';

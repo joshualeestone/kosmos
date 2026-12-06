@@ -30289,6 +30289,26 @@ const server = http.createServer(async (req, res) => {
     });
     return;
   }
+  /* kosmos#10153: "Leave it" on a row waiting on the person for a run missed while Kosmos was not running. The person's
+     choice only: an agent cannot clear what the person is being told. */
+  const taskLeave = pathname.match(/^\/api\/project\/([^/]+)\/task\/(\d+)\/missed-leave$/);
+  if (taskLeave && req.method === 'POST') {
+    const id = decodeSegment(taskLeave[1]);
+    if (id === null) { sendJson(res, 400, { error: 'that is not a name we can read' }); return; }
+    readBody(req).then((raw) => {
+      let body = null;
+      try { body = JSON.parse(raw || '{}'); } catch { body = null; }
+      if (!body || typeof body !== 'object' || Array.isArray(body)) { sendJson(res, 400, { error: 'we could not read that request' }); return; }
+      if (!isViaScreen(req, body)) { sendJson(res, 403, { error: 'only the person can leave a missed run' }); return; }   // refuses any agent token too
+      const at = Date.now();
+      let downs = [];
+      try { downs = require('./engine/boardup').downs(at); } catch { downs = []; }
+      const out = missedtell.leaveMissed(id, Number(taskLeave[2]), at, downs);
+      if (!out.ok) { sendJson(res, /no project|no task/.test(out.error) ? 404 : out.error === 'we could not save that' ? 503 : 409, { error: out.error }); return; }
+      sendJson(res, 200, { ok: true, leftAt: out.leftAt });
+    }).catch(() => sendJson(res, 400, { error: 'we could not read that request' }));
+    return;
+  }
 
   /* #3951: mark a task built, waiting to ship (Josh's "Built but waiting" tile), or take the mark off. Body
      { note?, clear?, from_pane?, fingerprint?, file_path?, commit?, files?, check? } (files, check: kosmos#9105). Who marked it: the screen is the person (builtByPerson); a process is named by its agent token

@@ -133,6 +133,35 @@ function unreviewedMissedDown(t, now = Date.now(), downs = []) {
   return Number.isFinite(last) && long.some((d) => last >= d.from && last <= d.to);
 }
 
+/* kosmos#10153 (Mona Lisa's "Leave it", 12-05): the person leaves the runs missed so far for the next run. Records the
+   latest missed run as left (repeatMissedLeftAt), so the row, the project's pill and the icon let it go; a later miss
+   puts it back. Only a task on the person for this reason (unreviewedMissedDown), so no other wait is cleared by it.
+   Returns { ok, error }. */
+function leaveMissed(projectId, n, now = Date.now(), downs = []) {
+  const projects = require('./projects');
+  const tasks = require('./tasks');
+  /* Review 2: every check reads first, so a refused leave writes nothing (mutate always writes the store). Reading and
+     writing are synchronous, so nothing lands between them. */
+  let p;
+  try { p = projects.readAll().find((x) => x && x.id === projectId) || null; } catch { return { ok: false, error: 'we could not save that' }; }
+  if (!p) return { ok: false, error: 'there is no project by that name' };
+  const t = (Array.isArray(p.tasks) ? p.tasks : []).find((x) => x && Number(x.number) === Number(n));
+  if (!t) return { ok: false, error: 'there is no task by that number' };
+  if (tasks.progressOf(t).closed) return { ok: false, error: 'that task is closed' };
+  if (tasks.whoOf(t).length === 0
+    || !unreviewedMissedDown({ ...t, projectPaused: p.paused === true, projectArchived: p.archived === true }, now, downs)) {
+    return { ok: false, error: 'that task is not waiting on you for a missed run' };
+  }
+  const missed = taskrepeat.missedRuns(t, now);
+  const leftAt = new Date(missed.lastAt).toISOString();
+  try {
+    projects.mutate(projectId, (x) => ({ ...x, tasks: x.tasks.map((y) => (y && Number(y.number) === Number(n) ? { ...y, repeatMissedLeftAt: leftAt } : y)) }));
+  } catch { return { ok: false, error: 'we could not save that' }; }
+  // Review 3: the person's choice is in the task's history, as a hold they set is.
+  try { require('./taskchat').record(projectId, Number(n), { kind: 'missed-left', slot: leftAt, count: missed.count, ...(missed.more ? { more: true } : {}), via: 'screen' }); } catch { /* the leave stands */ }
+  return { ok: true, leftAt };
+}
+
 /* kosmos#10146: how many open tasks wait on the person for a missed run (personReviewMissed, or unreviewedMissedDown),
    for the app icon's count (status.waitingTotal), with the Tasks route's own rules. `projectList` as the status route
    reads it (projects.readAll()): its tasks carry no projectPaused, so a paused or archived project is skipped here.
@@ -278,4 +307,4 @@ function sweep(o) {
   return { results };
 }
 
-module.exports = { owed, tellText, personReviewMissed, unreviewedMissedDown, missedForPersonCount, joinedDowns, markTold, sweep, MAX_TRIES };
+module.exports = { owed, tellText, personReviewMissed, unreviewedMissedDown, missedForPersonCount, joinedDowns, leaveMissed, markTold, sweep, MAX_TRIES };

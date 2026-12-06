@@ -1568,6 +1568,20 @@ function describe(project, roster, all) {
          there, so the pill and the need-you tile never disagree. */
       heldForYou: project.archived === true ? 0 : (Array.isArray(project.tasks) ? project.tasks : []).filter((t) => t && require('./tasks').isOnHold(t)
         && t.onHoldForPerson === true && !require('./tasks').progressOf(t).closed).length,
+      /* kosmos#10153: open repeating tasks of this project waiting on the person for a missed run (Needs Your Decision on
+         the Tasks page, and the app icon's counts.missedForYou), by the icon's own rule (missedtell.missedForPersonCount).
+         Review 4: without the icon's needs-you map, which only keeps the icon from counting one task twice; a task whose
+         agent already asks the person is counted here, and its project shows that Question first anyway.
+         No roster needed, as heldForYou; none on an archived or paused project. Never throws: a summary always builds. */
+      missedForYou: (() => {
+        if (project.archived === true) return 0;
+        try {
+          const at = Date.now();
+          let downs = [];
+          try { downs = require('./boardup').downs(at); } catch { downs = []; }
+          return require('./missedtell').missedForPersonCount([project], at, downs);
+        } catch { return 0; }
+      })(),
       /* kosmos#9011 part 2: open tasks of this project marked built (`kosmos task built`): Josh's "Built but waiting"
          (#3951, the task state of the same name), waiting on a review, a release (#8934) or the person. A project whose
          queue is all built read as idle; its card says so instead when nothing outranks it. No roster needed, as
