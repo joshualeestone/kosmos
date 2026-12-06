@@ -365,6 +365,16 @@ test('#9496: an AfterAgent with no words is a turn\'s end only when the session 
   assert.equal(end({ prompt_response: '[no response text]', transcript_path: file([head, user(-900), reply(-500, { toolCalls: [{ id: 'c' }] }), { id: 't', timestamp: at(-300), type: 'user', content: [{ functionResponse: {} }] }, { id: 'g2', timestamp: at(-30), type: 'gemini', content: [], thoughts: [], tokens: { input: 9, output: 0, total: 9 } }]) }).turn, 'end');
   // A reply row bigger than what is read: its line is cut, nothing before it is believed either way; no mark (the safe side).
   assert.equal('turn' in end({ prompt_response: '[no response text]', transcript_path: file([head, user(-900), reply(-40, { content: 'x'.repeat(300 * 1024) })]) }), false);
+  // Review 3: a reply that calls a tool is not the turn's last word (the call after its result never went out).
+  assert.equal('turn' in end({ prompt_response: '[no response text]', transcript_path: file([head, user(-900), reply(-40, { toolCalls: [{ id: 'c' }] })]) }), false);
+  assert.equal(end({ prompt_response: '[no response text]', transcript_path: file([head, user(-900), reply(-40, { toolCalls: [] })]) }).turn, 'end', 'an empty list of calls is a plain reply');
+  // Review 3: a person's row whose text is empty is no prompt, so an AfterAgent naming none cannot match it.
+  assert.equal('turn' in end({ prompt_response: '[no response text]', prompt: '', transcript_path: file([head, { id: 'e', timestamp: at(-900), type: 'user', content: [{ text: ' ' }] }, reply(-40)]) }), false);
+  // Review 3: the ordinary long session. The file is bigger than what is read, so the piece read begins inside a
+  // line; the walk finds this turn's prompt and its reply at the end and never reaches that torn line.
+  const long = file([head, { id: 'old', timestamp: at(-99000), type: 'gemini', content: 'y'.repeat(400 * 1024) }, user(-900), reply(-40)]);
+  assert.ok(fs.statSync(long).size > 256 * 1024, 'the control: bigger than the tail');
+  assert.equal(end({ prompt_response: '[no response text]', transcript_path: long }).turn, 'end');
   // A read that fails is "did not come back", and never reaches the caller.
   const boom = { statSync: () => ({ isFile: () => true }), openSync: () => { throw new Error('no'); } };
   assert.deepEqual(reportFor({ hook_event_name: 'AfterAgent', prompt_response: '', transcript_path: silent }, {}, { fs: boom, now: NOW }), { state: 'idle', text: '' });

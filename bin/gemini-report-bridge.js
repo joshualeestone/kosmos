@@ -161,8 +161,9 @@ function reportFor(event, env, seams) {
      call with no tool, where only a failure in the middle of the reply fits.
    - AfterAgent also fires for a turn that returns before any model call (the context is full, the session's turn
      limit, a loop caught), with nothing written, and whether a refused turn's prompt is written to a file that
-     already exists is not measured. So the reply row must also answer THIS prompt (review 2, below): the one way
-     left to a mark not earned is the same words sent twice inside RECENT_REPLY_MS, the second one refused.
+     already exists is not measured. So the reply row must also answer THIS prompt, and must not be one that calls
+     a tool (below). A way left to a mark not earned: the same words sent twice inside RECENT_REPLY_MS, the second
+     one refused.
    Only the file's last TRANSCRIPT_TAIL bytes are read, once; only a regular file is opened (a pipe there would hold
    the hook, and the hook runs inside the agent's turn); any failure reads as "did not come back". */
 const NO_RESPONSE_TEXT = '[no response text]';
@@ -203,13 +204,17 @@ function cameBack(event, seams) {
       if (row.type !== 'gemini') return false;   // the last message is the person's, a tool's result, or a notice
       const at = Date.parse(row.timestamp || '');
       if (!(Number.isFinite(at) && at <= now + CLOCK_SKEW_MS && now - at <= RECENT_REPLY_MS)) return false;
+      /* A reply that calls a tool is not the turn's last word: its result comes back and the model is asked again.
+         If that next call never went out (the context is full, the turn limit, a loop caught), this row is still
+         the last one, and the turn did not finish. */
+      if (Array.isArray(row.toolCalls) && row.toolCalls.length) return false;
       replied = true;
       continue;
     }
     if (row.type !== 'user') continue;   // an earlier reply of the same turn (one that called a tool)
     const words = userWords(row);
     if (words === null) continue;   // a tool's result, handed back in the person's name
-    return words === asked;   // an AfterAgent that names no prompt matches nothing: a row's words are never empty
+    return words === asked;   // an AfterAgent that names no prompt matches nothing: userWords never returns ''
   }
   return false;
 }
@@ -219,7 +224,7 @@ function userWords(row) {
   if (typeof c === 'string') return c.trim() || null;
   if (!Array.isArray(c)) return null;
   const parts = c.filter((x) => x && typeof x.text === 'string').map((x) => x.text);
-  return parts.length ? parts.join('').trim() : null;
+  return (parts.length && parts.join('').trim()) || null;
 }
 
 /* #5812: just before gemini writes (write_file) or edits (replace) a file, the board is asked to keep a copy (#5153,
