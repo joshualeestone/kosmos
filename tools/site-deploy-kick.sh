@@ -93,8 +93,11 @@ say() { LAST_LINE="$*"; printf '%s %s\n' "$(date '+%Y-%m-%d %H:%M:%S %Z')" "$*";
 note() { [ "$CHECK" = 1 ] && say "check: $*"; return 0; }
 # BSD date on macOS (Mortals); GNU date's -d only on Linux, where the tests also run (on macOS -d means
 # something else, so it is never tried there).
-if [ "$(uname -s)" = Darwin ]; then epoch() { date -u -j -f '%Y-%m-%dT%H:%M:%SZ' "$1" +%s 2>/dev/null; }
-else epoch() { date -u -d "$1" +%s 2>/dev/null; }; fi
+# kosmos#10142: the shape is checked first, the same on both. GNU date -d reads free text ("x" is a time zone letter,
+# "now" a time), so on Linux a garbled time came back as a real one and the tick went quiet.
+iso_shape() { case "$1" in [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]:[0-9][0-9]Z) return 0 ;; *) return 1 ;; esac; }
+if [ "$(uname -s)" = Darwin ]; then epoch() { iso_shape "$1" || return 1; date -u -j -f '%Y-%m-%dT%H:%M:%SZ' "$1" +%s 2>/dev/null; }
+else epoch() { iso_shape "$1" || return 1; date -u -d "$1" +%s 2>/dev/null; }; fi
 # every tick leaves its result (exit code and its last line) in last-result, beside the heartbeat, so a
 # failing backstop is one file to look at, and --check shows it. Heartbeat and trap come first, so even a
 # tick that cannot make its temporary file leaves both.
