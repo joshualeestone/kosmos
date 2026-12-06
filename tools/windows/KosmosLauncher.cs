@@ -2712,14 +2712,15 @@ class KosmosLauncher
     // ---- #5358: the person's own terminals find `kosmos` ----------------------
     // An agent's shell already finds it (engine/win32launch.childEnv puts bin\ first on the agent's Path). A
     // terminal the PERSON opens did not: nothing put bin\ on their Path. So every launch of a real build makes
-    // sure <this folder>\bin is on the user's Path (HKCU\Environment, so no admin prompt), and takes off the one
-    // it added for an earlier folder when Kosmos moved. Uninstall takes off the entries it recorded adding.
+    // sure <this folder>\bin\terminal is on the user's Path (HKCU\Environment, so no admin prompt), and takes off
+    // the one it added for an earlier folder when Kosmos moved, or the plain bin\ an earlier build added (#10184).
+    // Uninstall takes off the entries it recorded adding.
     // 🛑 NEVER setx: it cuts the value at 1024 characters. The value is read UNEXPANDED and written back as the
     // kind it was (REG_EXPAND_SZ stays expandable, so %USERPROFILE%\... entries keep working), and every other
     // entry is kept exactly as it was, empty ones included. Nothing is written when nothing changes.
-    // What bin\ holds decides what finds it: cmd.exe runs kosmos.exe; Git Bash the extensionless shim; PowerShell
-    // picks kosmos.ps1, which runs only where the person's execution policy allows scripts (a stock Windows
-    // PowerShell's Restricted policy refuses it, and Kosmos does not change that policy).
+    // Why bin\terminal and not bin\ (#10184): bin\ also holds kosmos.ps1, and PowerShell picks the script over
+    // the exe, so a stock Windows PowerShell (Restricted execution policy, which Kosmos does not change) refused
+    // `kosmos`. bin\terminal holds kosmos.exe alone, which cmd.exe and every PowerShell run.
 
     // HKCU\<this>: where Windows keeps a person's own environment. Not const only so the probe a test compiles
     // beside this file can point it at HKCU\Software\KosmosTest\<guid>\Env.
@@ -2779,7 +2780,7 @@ class KosmosLauncher
     // Null when the Path holds `add` (now or already) and nothing else of Kosmos's, or what went wrong.
     internal static string AddBinToUserPath(string root)
     {
-        string add = Path.Combine(root, "bin");
+        string add = Path.Combine(root, "bin", "terminal");
         // Unquoted, ";" would split it into two entries, one of which may be a folder of the person's.
         if (add.IndexOf(';') >= 0)
         {

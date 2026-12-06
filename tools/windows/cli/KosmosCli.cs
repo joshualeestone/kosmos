@@ -1,6 +1,8 @@
 // kosmos.exe: the Windows agent's `kosmos` command for callers that are NOT a shell
 // with its own shim (kosmos#8770). Shipped as <zip>\bin\kosmos.exe beside kosmos.ps1
 // (PowerShell) and the extensionless kosmos (Git Bash), by tools/build-kosmos-windows.sh.
+// A second copy ships alone in <zip>\bin\terminal for a person's own Path (#10184): there
+// it is the only `kosmos`, so their PowerShell runs it rather than a script it may refuse.
 //
 // WHO RUNS THIS ONE (measured on the Windows box, all three files in one folder):
 // Windows PowerShell 5.1 and pwsh 7 still resolve a bare `kosmos` to kosmos.ps1, and
@@ -52,7 +54,11 @@ static class KosmosCli
         Console.CancelKeyPress += (s, e) => { if (e.SpecialKey == ConsoleSpecialKey.ControlC) e.Cancel = true; };
         try
         {
+            // <zip>\bin\kosmos.exe for agents and other launchers, or <zip>\bin\terminal\kosmos.exe, the copy on a
+            // person's Path with no kosmos.ps1 beside it, so their PowerShell runs this exe whatever its
+            // execution policy (#10184). The second finds kosmos-cli.js in the bin folder above it.
             string bin = AppDomain.CurrentDomain.BaseDirectory;
+            if (!File.Exists(Path.Combine(bin, "kosmos-cli.js"))) bin = Path.GetFullPath(Path.Combine(bin, ".."));
             string node = Path.GetFullPath(Path.Combine(bin, @"..\runtime\node.exe"));
             string cli = Path.Combine(bin, "kosmos-cli.js");
             if (!File.Exists(node)) return Fail("the runtime is missing (" + node + ")");

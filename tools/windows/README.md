@@ -543,6 +543,12 @@ It lives in `cli\` because `kosmos.exe` and `Kosmos.exe` are the same name on a 
 
 It is not in win32update's `REQUIRED_ENTRIES`, because a build from before #8770 is still a whole build.
 
+### A second copy for a person's own Path (#10184)
+
+The same `kosmos.exe` also ships alone in `bin\terminal\`, and that is the folder `Kosmos.exe` puts on a person's own Path (#5358). In `bin\` a person's PowerShell would pick `kosmos.ps1`, and a stock Windows PowerShell (execution policy Restricted) refuses every script. In `bin\terminal\` the exe is the only `kosmos`, so cmd.exe and every PowerShell run it. Kosmos does not change anyone's execution policy.
+
+From `bin\terminal\` the exe does not find `kosmos-cli.js` beside it, so it uses the `bin\` folder above it. That one source change is why `KosmosCli.cs` and `kosmos.exe` were rebuilt for #10184. Agents keep `bin\` first on their Path, unchanged.
+
 ## The port
 
 `DefaultPort` in the source is a **third copy** of the board's default port — the

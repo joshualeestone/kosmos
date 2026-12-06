@@ -524,14 +524,26 @@ test('#5358 source: the Path is the user\'s, read unexpanded, written as the kin
   assert.ok(uninstall.indexOf('RemoveBinFromUserPath()') < uninstall.indexOf('RemoveUninstallEntry()'), 'the Apps entry, which remembers the Path entry, goes first');
 });
 
+test('#10184 source: the Path names bin\\terminal, the build ships kosmos.exe alone there, and kosmos.exe finds its CLI from it', () => {
+  assert.match(CODE, /string add = Path\.Combine\(root, "bin", "terminal"\);/, 'the Path entry is not bin\\terminal');
+  const build = fs.readFileSync(path.join(REPO, 'tools', 'build-kosmos-windows.sh'), 'utf8');
+  assert.match(build, /^cp "\$KOSMOS_CLI_EXE" "\$STAGE\/bin\/terminal\/kosmos\.exe"$/m, 'the build does not put kosmos.exe in bin\\terminal');
+  const terminalLines = build.split('\n').filter((l) => /\$STAGE\/bin\/terminal\b/.test(l));
+  assert.deepEqual(terminalLines, ['mkdir -p "$STAGE/bin/terminal"', 'cp "$KOSMOS_CLI_EXE" "$STAGE/bin/terminal/kosmos.exe"'], 'something besides kosmos.exe goes in bin\\terminal, and PowerShell may pick it');
+  const cli = fs.readFileSync(path.join(REPO, 'tools', 'windows', 'cli', 'KosmosCli.cs'), 'utf8').replace(/\/\/[^\n]*/g, '');
+  assert.match(cli, /if \(!File\.Exists\(Path\.Combine\(bin, "kosmos-cli\.js"\)\)\) bin = Path\.GetFullPath\(Path\.Combine\(bin, "\.\."\)\);/, 'kosmos.exe does not look one folder up for kosmos-cli.js');
+});
+
 /* A zip-shaped folder for a NEW terminal: bin\ with the shipped kosmos.exe and kosmos.ps1 and a stub kosmos-cli.js that
-   says its words, runtime\node.exe. */
+   says its words, bin\terminal\ with kosmos.exe alone (what a person's Path names, #10184), runtime\node.exe. */
 function stageCliZip(base) {
   const root = path.join(base, 'Programs', 'Kosmos');
   const bin = path.join(root, 'bin');
   fs.mkdirSync(bin, { recursive: true });
   fs.mkdirSync(path.join(root, 'runtime'));
   fs.copyFileSync(path.join(REPO, 'tools', 'windows', 'cli', 'kosmos.exe'), path.join(bin, 'kosmos.exe'));
+  fs.mkdirSync(path.join(bin, 'terminal'));
+  fs.copyFileSync(path.join(REPO, 'tools', 'windows', 'cli', 'kosmos.exe'), path.join(bin, 'terminal', 'kosmos.exe'));
   fs.copyFileSync(path.join(REPO, 'tools', 'windows', 'kosmos.ps1'), path.join(bin, 'kosmos.ps1'));
   fs.writeFileSync(path.join(bin, 'kosmos-cli.js'), [
     "const a = process.argv.slice(2);",
@@ -599,29 +611,34 @@ test('#5358 probe: install adds bin\\ to the user\'s Path once and keeps everyth
     assert.doesNotMatch(String(cmd().stdout), STUB, 'CONTROL: a new cmd found kosmos before Kosmos added it to the Path');
 
     assert.deepEqual(fields(run('userpath', parent, 'add', first, '0').out), { result: 'OK', broadcasts: '1' });
-    assert.equal(userPath(), 'REG_EXPAND_SZ ' + own + path.join(first, 'bin') + ';', 'bin\\ is not added once before the trailing ";", or the person\'s entries or the value\'s kind changed');
-    assert.equal(remembered(), path.join(first, 'bin'), 'the Apps entry does not remember which Path entry is Kosmos\'s');
+    assert.equal(userPath(), 'REG_EXPAND_SZ ' + own + path.join(first, 'bin', 'terminal') + ';', 'bin\\ is not added once before the trailing ";", or the person\'s entries or the value\'s kind changed');
+    assert.equal(remembered(), path.join(first, 'bin', 'terminal'), 'the Apps entry does not remember which Path entry is Kosmos\'s');
 
     // The point of the card: a NEW terminal finds it. cmd runs kosmos.exe.
     const c = cmd();
     assert.match(String(c.stdout), STUB, 'a new cmd does not find kosmos: ' + c.stdout + c.stderr);
-    // PowerShell picks kosmos.ps1: it runs where scripts may (RemoteSigned, which these local files pass), and a stock
-    // Restricted policy refuses it. Kosmos does not change a person's policy; this arm records the limit, so a change
-    // that makes PowerShell work under Restricted shows up here as a red to update, not as silence.
-    const allowed = ps('RemoteSigned');
-    assert.match(String(allowed.stdout), STUB, 'a new PowerShell that allows scripts does not find kosmos: ' + allowed.stdout + allowed.stderr);
-    const restricted = ps('Restricted');
-    assert.doesNotMatch(String(restricted.stdout), STUB, 'kosmos ran under Restricted: update the card and this note, PowerShell now works for everyone');
-    assert.match(String(restricted.stderr), /kosmos\.ps1/i, 'under Restricted, PowerShell did not even find kosmos.ps1: ' + restricted.stderr);
+    // #10184: the Path names bin\terminal, where kosmos.exe is alone, so PowerShell runs the exe whatever its execution
+    // policy, the stock Restricted one included (bin\ beside it holds kosmos.ps1, which Restricted refuses).
+    for (const policy of ['RemoteSigned', 'Restricted']) {
+      const r = ps(policy);
+      assert.match(String(r.stdout), STUB, 'a new PowerShell (' + policy + ') does not run kosmos: ' + r.stdout + r.stderr);
+    }
 
     // Once: a second launch writes nothing and tells nobody.
     assert.deepEqual(fields(run('userpath', parent, 'add', first, '0').out), { result: 'OK', broadcasts: '0' });
-    assert.equal(userPath(), 'REG_EXPAND_SZ ' + own + path.join(first, 'bin') + ';');
+    assert.equal(userPath(), 'REG_EXPAND_SZ ' + own + path.join(first, 'bin', 'terminal') + ';');
+
+    // #10184: an earlier build put bin\ itself on the Path and recorded it. The next launch swaps it for bin\terminal.
+    assert.equal(reg('add', 'HKCU\\' + parent + '\\Kosmos', '/v', 'KosmosPathEntry', '/t', 'REG_SZ', '/d', path.join(first, 'bin'), '/f').status, 0);
+    assert.equal(reg('add', envKey, '/v', 'Path', '/t', 'REG_EXPAND_SZ', '/d', own + path.join(first, 'bin') + ';', '/f').status, 0);
+    assert.deepEqual(fields(run('userpath', parent, 'add', first, '0').out), { result: 'OK', broadcasts: '1' });
+    assert.equal(userPath(), 'REG_EXPAND_SZ ' + own + path.join(first, 'bin', 'terminal') + ';', 'an earlier build\'s bin\\ entry was not swapped for bin\\terminal');
+    assert.equal(remembered(), path.join(first, 'bin', 'terminal'));
 
     // Kosmos moved: the old entry goes, the new one comes, nothing else changes.
     assert.deepEqual(fields(run('userpath', parent, 'add', second, '0').out), { result: 'OK', broadcasts: '1' });
-    assert.equal(userPath(), 'REG_EXPAND_SZ ' + own + path.join(second, 'bin') + ';', 'a move left the old entry or lost the person\'s');
-    assert.equal(remembered(), path.join(second, 'bin'));
+    assert.equal(userPath(), 'REG_EXPAND_SZ ' + own + path.join(second, 'bin', 'terminal') + ';', 'a move left the old entry or lost the person\'s');
+    assert.equal(remembered(), path.join(second, 'bin', 'terminal'));
 
     // A Path with no room: nothing is written, and it says why.
     const full = fields(run('userpath', parent, 'add', first, '32700').out);
@@ -643,25 +660,25 @@ test('#5358 probe: install adds bin\\ to the user\'s Path once and keeps everyth
     assert.match(semi.result, /";"/, 'a folder with ";" in its name was added');
     assert.equal(userPath(), before);
     // Review 9: a move INTO such a folder still takes the old entry off, as a move with no room does.
-    assert.equal(reg('add', 'HKCU\\' + parent + '\\Kosmos', '/v', 'KosmosPathEntry', '/t', 'REG_SZ', '/d', path.join(second, 'bin'), '/f').status, 0);
-    assert.equal(reg('add', envKey, '/v', 'Path', '/t', 'REG_EXPAND_SZ', '/d', own + path.join(second, 'bin') + ';', '/f').status, 0);
+    assert.equal(reg('add', 'HKCU\\' + parent + '\\Kosmos', '/v', 'KosmosPathEntry', '/t', 'REG_SZ', '/d', path.join(second, 'bin', 'terminal'), '/f').status, 0);
+    assert.equal(reg('add', envKey, '/v', 'Path', '/t', 'REG_EXPAND_SZ', '/d', own + path.join(second, 'bin', 'terminal') + ';', '/f').status, 0);
     assert.match(fields(run('userpath', parent, 'add', path.join(base, 'Tools;x', 'Kosmos'), '0').out).result, /";"/);
     assert.equal(userPath(), before, 'a move into a folder with ";" left the old folder on the Path');
     assert.equal(remembered(), null);
-    assert.equal(reg('add', 'HKCU\\' + parent + '\\Kosmos', '/v', 'KosmosPathEntry', '/t', 'REG_SZ', '/d', path.join(second, 'bin'), '/f').status, 0);
+    assert.equal(reg('add', 'HKCU\\' + parent + '\\Kosmos', '/v', 'KosmosPathEntry', '/t', 'REG_SZ', '/d', path.join(second, 'bin', 'terminal'), '/f').status, 0);
 
     // Review 5: a move stopped after the record was written and before the Path was (a crash, a sign-out). The record
     // names both folders, so the next launch still finds the old entry and takes it off.
-    assert.equal(reg('add', 'HKCU\\' + parent + '\\Kosmos', '/v', 'KosmosPathEntry', '/t', 'REG_SZ', '/d', path.join(second, 'bin') + ';' + path.join(first, 'bin'), '/f').status, 0);
-    assert.equal(reg('add', envKey, '/v', 'Path', '/t', 'REG_EXPAND_SZ', '/d', own + path.join(second, 'bin') + ';', '/f').status, 0);
+    assert.equal(reg('add', 'HKCU\\' + parent + '\\Kosmos', '/v', 'KosmosPathEntry', '/t', 'REG_SZ', '/d', path.join(second, 'bin', 'terminal') + ';' + path.join(first, 'bin', 'terminal'), '/f').status, 0);
+    assert.equal(reg('add', envKey, '/v', 'Path', '/t', 'REG_EXPAND_SZ', '/d', own + path.join(second, 'bin', 'terminal') + ';', '/f').status, 0);
     assert.deepEqual(fields(run('userpath', parent, 'add', first, '0').out), { result: 'OK', broadcasts: '1' });
-    assert.equal(userPath(), 'REG_EXPAND_SZ ' + own + path.join(first, 'bin') + ';', 'a move interrupted before the Path write left the old entry');
-    assert.equal(remembered(), path.join(first, 'bin'));
+    assert.equal(userPath(), 'REG_EXPAND_SZ ' + own + path.join(first, 'bin', 'terminal') + ';', 'a move interrupted before the Path write left the old entry');
+    assert.equal(remembered(), path.join(first, 'bin', 'terminal'));
 
     // Uninstall: exactly the person's own Path again, trailing semicolon included.
     // Uninstall in the middle of a move (both recorded): both come off.
-    assert.equal(reg('add', 'HKCU\\' + parent + '\\Kosmos', '/v', 'KosmosPathEntry', '/t', 'REG_SZ', '/d', path.join(second, 'bin') + ';' + path.join(first, 'bin'), '/f').status, 0);
-    assert.equal(reg('add', envKey, '/v', 'Path', '/t', 'REG_EXPAND_SZ', '/d', own + path.join(second, 'bin') + ';' + path.join(first, 'bin') + ';', '/f').status, 0);
+    assert.equal(reg('add', 'HKCU\\' + parent + '\\Kosmos', '/v', 'KosmosPathEntry', '/t', 'REG_SZ', '/d', path.join(second, 'bin', 'terminal') + ';' + path.join(first, 'bin', 'terminal'), '/f').status, 0);
+    assert.equal(reg('add', envKey, '/v', 'Path', '/t', 'REG_EXPAND_SZ', '/d', own + path.join(second, 'bin', 'terminal') + ';' + path.join(first, 'bin', 'terminal') + ';', '/f').status, 0);
     assert.deepEqual(fields(run('userpath', parent, 'remove', first, '0').out), { result: 'OK', broadcasts: '1' });
     assert.equal(userPath(), 'REG_EXPAND_SZ ' + own, 'the uninstall did not give back exactly the person\'s Path');
     assert.deepEqual(fields(run('userpath', parent, 'remove', first, '0').out), { result: 'OK', broadcasts: '0' }, 'a second removal wrote or broadcast');
@@ -671,14 +688,14 @@ test('#5358 probe: install adds bin\\ to the user\'s Path once and keeps everyth
     assert.equal(reg('delete', envKey, '/v', 'Path', '/f').status, 0);
     assert.equal(userPath(), null, 'CONTROL: the Path value is still there');
     assert.deepEqual(fields(run('userpath', parent, 'add', first, '0').out), { result: 'OK', broadcasts: '1' });
-    assert.equal(userPath(), 'REG_EXPAND_SZ ' + path.join(first, 'bin'), 'a new Path is not just the entry, expandable');
+    assert.equal(userPath(), 'REG_EXPAND_SZ ' + path.join(first, 'bin', 'terminal'), 'a new Path is not just the entry, expandable');
     assert.deepEqual(fields(run('userpath', parent, 'remove', first, '0').out), { result: 'OK', broadcasts: '1' });
     assert.equal(userPath(), null, 'the uninstall left an empty Path value where the person had none');
 
     // Review 3: bin\ the person typed in themselves is not Kosmos's: it is not remembered, so a move or an uninstall
     // leaves it.
     reg('delete', 'HKCU\\' + parent + '\\Kosmos', '/v', 'KosmosPathEntry', '/f');
-    const typed = 'C:\\Mine;' + path.join(first, 'bin');
+    const typed = 'C:\\Mine;' + path.join(first, 'bin', 'terminal');
     assert.equal(reg('add', envKey, '/v', 'Path', '/t', 'REG_EXPAND_SZ', '/d', typed, '/f').status, 0);
     assert.deepEqual(fields(run('userpath', parent, 'add', first, '0').out), { result: 'OK', broadcasts: '0' });
     assert.equal(remembered(), null, 'an entry the person typed was remembered as Kosmos\'s');
@@ -686,14 +703,14 @@ test('#5358 probe: install adds bin\\ to the user\'s Path once and keeps everyth
     assert.equal(userPath(), 'REG_EXPAND_SZ ' + typed, 'the uninstall took off an entry the person typed');
     // Review 11: typed with a variable, it is still the same folder.
     const local = process.env.LOCALAPPDATA;
-    if (local && path.join(first, 'bin').toLowerCase().startsWith(local.toLowerCase() + '\\')) {
-      const viaVar = 'C:\\Mine;%LOCALAPPDATA%' + path.join(first, 'bin').slice(local.length);
+    if (local && path.join(first, 'bin', 'terminal').toLowerCase().startsWith(local.toLowerCase() + '\\')) {
+      const viaVar = 'C:\\Mine;%LOCALAPPDATA%' + path.join(first, 'bin', 'terminal').slice(local.length);
       assert.equal(reg('add', envKey, '/v', 'Path', '/t', 'REG_EXPAND_SZ', '/d', viaVar, '/f').status, 0);
       assert.deepEqual(fields(run('userpath', parent, 'add', first, '0').out), { result: 'OK', broadcasts: '0' }, 'an entry typed with %LOCALAPPDATA% got a second copy');
       assert.equal(remembered(), null);
     } else t.diagnostic('the test folder is not under LOCALAPPDATA, so the variable arm did not run');
     // Review 9: typed in quotes, it is still the same folder: no second copy.
-    const quoted = 'C:\\Mine;"' + path.join(first, 'bin') + '"';
+    const quoted = 'C:\\Mine;"' + path.join(first, 'bin', 'terminal') + '"';
     assert.equal(reg('add', envKey, '/v', 'Path', '/t', 'REG_EXPAND_SZ', '/d', quoted, '/f').status, 0);
     assert.deepEqual(fields(run('userpath', parent, 'add', first, '0').out), { result: 'OK', broadcasts: '0' }, 'a quoted entry for the same folder got a second copy');
     assert.equal(remembered(), null);
