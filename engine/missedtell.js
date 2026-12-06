@@ -196,6 +196,7 @@ function missedForPersonCount(projectList, now = Date.now(), downs = [], asking 
    not skipped, as missedForPersonCount skips it: that question is about other work, and the push keeps its own cooldown. */
 const MAX_ACK_TRIES = 10;   // an ack the board cannot hand over (no token, Kosmos+ off) is tried each minute, then let go
 const MISSED_PUSH_EVERY_MS = 60 * 60 * 1000;   // at most one missed-run push an hour per task
+const sentInMemory = new Map();   // "<projectId>#<n>" -> a send the store could not record, held to the hourly limit
 
 function missedPushOwed(projectList, now = Date.now(), downs = []) {
   const projects = require('./projects');
@@ -223,7 +224,7 @@ function missedPushOwed(projectList, now = Date.now(), downs = []) {
       if (held) continue;
       // A task that runs late now and then starts a new stall each time: one push an hour at most, as owed() (#6893).
       // A stall inside the hour is recorded unsent (quiet), as one the cooldown drops, so it is never sent late.
-      const lastSent = Date.parse(t.missedPushSentAt || '');
+      const lastSent = Math.max(Date.parse(t.missedPushSentAt || '') || 0, sentInMemory.get(p.id + '#' + t.number) || 0) || NaN;
       const quiet = Number.isFinite(lastSent) && lastSent <= now && now - lastSent < MISSED_PUSH_EVERY_MS;   // a time from the future holds nothing
       const missed = taskrepeat.missedRuns(t, now);
       if (!missed || !Number.isFinite(missed.lastAt)) continue;
@@ -269,9 +270,9 @@ function missedPushSweep({ projects: projectList, now = Date.now(), downs = [], 
     if (sent) nSent += 1;
     const fields = { missedPushId: item.id, missedPushSent: sent ? true : undefined };
     if (sent) fields.missedPushSentAt = new Date(now).toISOString();   // kept after the stall ends, for the hourly limit
-    // A store that cannot be written: the stall is tried again next sweep under a new id, and a push that did go out is
-    // not acked, so its email is not called off.
-    try { setOn(item, fields); } catch { /* as above */ }
+    // A store that cannot be written: a push that did go out is not acked, so its email is not called off, and the
+    // stall comes back next sweep, where sentInMemory holds it to the hourly limit.
+    try { setOn(item, fields); } catch { if (sent) sentInMemory.set(item.projectId + '#' + item.n, now); }
   }
   return { sent: nSent, acked: nAcked };
 }

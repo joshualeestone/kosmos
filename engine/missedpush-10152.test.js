@@ -309,3 +309,12 @@ test('#10152: a second project record with the same id is skipped, not sent ever
   assert.equal(run(st).sent.length, 1, 'the first record only');
   assert.deepEqual(run(st, NOW + 60 * 1000).sent, [], 'and nothing more on the next sweep');
 });
+
+test('#10152: a store that cannot record a send still holds the task to the hourly limit', () => {
+  const list = [{ id: 'shed', name: 'Shed', tasks: [daily({ number: 7 })] }];
+  const sent = [];
+  const once = (now) => mt.missedPushSweep({ projects: list, now, downs: ASLEEP, mutate: () => { throw new Error('read-only'); },
+    happened: (ev) => { sent.push(ev); return true; }, acked: () => true, nameOf: (x) => x });
+  for (let m = 0; m < 30; m += 1) once(NOW + m * 60 * 1000);
+  assert.equal(sent.length, 1);
+});
