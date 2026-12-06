@@ -229,3 +229,37 @@ The reviewer measured every pass. The file passes were clean (82 hostile runs, 1
 Mutations after round 4: eight new ones red (row limit, long row as blank, total cap, size not counted, the
 importing account, the frame bar, the cap line, the linked account); 29 of the earlier 31 red again; the other two
 name lines this round rewrote, and their cases are among the eight.
+
+## Review round 5 (blind, read only, at 6530d2419a): 0 BLOCKER, 3 MAJOR, 3 MINOR, 2 NIT
+
+Round 4's own fix was the first finding. Four rounds running had a cost defect one step from the last fix, so this
+round's fix is one choke point and not another instance.
+
+1. **MAJOR, fixed.** Round 4's new refusal read the account's CLAUDE.md and resolved up to 256 of its `@` words
+   through links on EVERY call, kept nowhere (1.4 seconds with paths 460 folders deep, even with no dialog drawn).
+2. **MAJOR, fixed.** The same lines resolved paths anywhere on disk, so an ordinary `@/Volumes/NAS/team.md` in the
+   account file on a dead share would hold the server on every poll.
+3. **MAJOR, fixed.** Deep real-path lookups in the walk and for the listed rows, older than round 4 and never
+   measured: 841 ms cold, 212 ms on every call, 1.8 seconds with everything at once.
+
+   **The fix for all three:** `real()` is the only place a path is resolved through links, and it now refuses any
+   path over 256 characters (such a path has no real path here, which is a no; it still counts as written). The
+   account check no longer resolves anything: it asks only whether the account's own CLAUDE.md has ANY `@` import,
+   reads that file only when it is really under the home folder, and keeps the answer until the file's size or time
+   changes (one stat per call). Test: 250 imports and 60 listed rows 900 characters deep, one call under 400 ms.
+4. MINOR, fixed by the stricter rule. The round 4 refusal was one level deep and capped (the home file as the 257th
+   word, or reached through another file, still got yes). Any import at all in the account's CLAUDE.md is now a no.
+   **This is a known wrong no, and the real arm shows it:** the account Claude Code really ran on there has a
+   CLAUDE.md with imports, Claude Code asked all the same, and the reader now says no for it. A person whose second
+   account has an importing CLAUDE.md of its own keeps the old sentence.
+5. MINOR, fixed. The header said only files under the home folder are opened; it now names the account's file too.
+6. MINOR, fixed. An account folder or an agent folder INSIDE the home `.claude` got yes and was never measured:
+   both are a no now, each with a control.
+7. NITs, left and said. A link under the home folder to a file that is never opened can be repointed and still
+   answer yes for up to ten seconds. The row length limit counts colour codes before removing them (a wrong no,
+   and the capture carries none today).
+
+Mutations for this round: seven, all red (the length limit, the account refusal, its refresh, both folders inside
+the home `.claude`, an account file outside the home folder vouched for; the last was green until a test for it
+was added). The real captures read again under these rules: yes for an account with no CLAUDE.md of its own, no
+for the four controls and for the importing account (`realarm-10240/probe-r5.js`).

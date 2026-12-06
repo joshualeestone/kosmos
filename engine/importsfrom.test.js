@@ -205,6 +205,24 @@ test('the files of one walk are capped together at about a megabyte (review roun
   assert.ok(t.size >= 20, 'every import the home file names is still listed, opened or not');
 });
 
+test('paths hundreds of folders deep cost nothing: none is resolved through links (review round 5: 1.8 seconds)', { skip: process.platform === 'win32' ? 'paths this long need a prefix on Windows' : false }, () => {
+  const home = homeWith('', {});
+  let deep = path.join(home, 'd');
+  while (deep.length < 900) deep = path.join(deep, 'a');
+  fs.mkdirSync(deep, { recursive: true });
+  const words = [];
+  for (let i = 0; i < 250; i += 1) { fs.writeFileSync(path.join(deep, `F${i}.md`), 'x\n'); words.push('@' + path.join(deep, `F${i}.md`)); }
+  fs.writeFileSync(path.join(home, '.claude', 'CLAUDE.md'), words.join('\n') + '\n');
+  const second = path.join(home, '.claude-second');
+  fs.mkdirSync(second);
+  const listed = Array.from({ length: 60 }, (_, i) => path.join(deep, `F${i}.md`));
+  const t0 = process.hrtime.bigint();
+  const answer = importsfrom.fromHomeInstructions(dialog(listed), { home, configDir: second });
+  const ms = Number(process.hrtime.bigint() - t0) / 1e6;
+  assert.ok(ms < 400, `took ${ms.toFixed(0)} ms`);
+  assert.equal(answer, true, 'a long path still counts as written; it is only never resolved through links');
+});
+
 test('the home instructions imports are followed, relative to the file that names them', () => {
   const home = homeWith('@DOMAIN.md\n@~/notes/far.md\n', {
     '.claude/DOMAIN.md': 'words\n@deeper/NESTED.md\n',
@@ -335,8 +353,25 @@ test('yes only when every listed file is a home import and the agent is on anoth
     assert.equal(ask([d, b], brings), false, 'an account whose CLAUDE.md imports the home one');
     const bringsOther = path.join(home, '.claude-brings-other');
     fs.mkdirSync(bringsOther);
-    fs.writeFileSync(path.join(bringsOther, 'CLAUDE.md'), '@~/.claude/DOMAIN.md\n');
-    assert.equal(ask([d, b], bringsOther), true, 'CONTROL: importing another file from there is not importing the home one');
+    fs.writeFileSync(path.join(bringsOther, 'CLAUDE.md'), '@~/elsewhere/MID.md\n');
+    assert.equal(ask([d, b], bringsOther), false, 'an account whose CLAUDE.md imports anything at all (round 5: it may reach the home one through that file)');
+    // The reading is kept until the file changes: taking the import out is seen at once.
+    fs.writeFileSync(path.join(bringsOther, 'CLAUDE.md'), 'no imports here, and a longer file\n');
+    assert.equal(ask([d, b], bringsOther), true, 'CONTROL: the same account once its CLAUDE.md imports nothing');
+    // Round 5: an account whose CLAUDE.md really lives outside the home folder is not opened, and not vouched for.
+    const away = fs.mkdtempSync(path.join(SANDBOX, 'away-'));
+    fs.writeFileSync(path.join(away, 'CLAUDE.md'), 'no imports\n');
+    const linkedAway = path.join(home, '.claude-away');
+    fs.mkdirSync(linkedAway);
+    fs.symlinkSync(path.join(away, 'CLAUDE.md'), path.join(linkedAway, 'CLAUDE.md'));
+    assert.equal(ask([d, b], linkedAway), false, 'an account whose CLAUDE.md is a link to a file outside the home folder');
+    // Round 5: an account folder inside the home .claude was never measured.
+    const inside = path.join(home, '.claude', 'accounts', 'second');
+    fs.mkdirSync(inside, { recursive: true });
+    assert.equal(ask([d, b], inside), false, 'an account folder inside the home .claude');
+    assert.equal(importsfrom.fromHomeInstructions(dialog([d, b]), { home, configDir: second, agentDir: path.join(home, '.claude', 'accounts') }), false, 'an agent folder inside the home .claude');
+    fs.mkdirSync(path.join(home, 'agents', 'one'), { recursive: true });
+    assert.equal(importsfrom.fromHomeInstructions(dialog([d, b]), { home, configDir: second, agentDir: path.join(home, 'agents', 'one') }), true, 'CONTROL: an agent folder elsewhere under the home folder');
   }
   // Review round 2: an account folder that is not a whole path cannot be told from the home one.
   assert.equal(ask([d, b], '~/.claude'), false, 'an unexpanded ~');
