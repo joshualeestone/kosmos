@@ -348,16 +348,18 @@ from a night in this codebase, kosmos#2616.)
    `bounded_run` in `tools/lib/app-port-selftest.sh`, is templated directly. `ios/tools/test-*.sh`
    is a separate iOS build lane the kosmos suite never runs, so it is outside this guard's scope.
 
-### This list is intentionally incomplete
-
-9. **Never run the installed app bundle's binary, not even a self-test. Run self-tests through
-   `app/bin/kosmos-app`.** macOS marks `~/.local/share/kosmos/app/Kosmos.app` the first time its
-   binary (`Contents/MacOS/Kosmos`) runs, and App Management then refuses the board's updater, so
-   that computer's next automatic update fails until someone pastes the install line in Terminal
+9. **Never run the installed app bundle's binary from a shell, not even a self-test. Run self-tests
+   through `app/bin/kosmos-app`.** macOS marks `~/.local/share/kosmos/app/Kosmos.app` when its binary
+   (`Contents/MacOS/Kosmos`) is run, and App Management then refuses the board's updater, so that
+   computer's next automatic update fails until someone pastes the install line in Terminal
    (kosmos#10082: one self-test cost a Mac its update). The same program is installed as a plain
-   file, `~/.local/share/kosmos/app/bin/kosmos-app`; a self-test through that marks nothing
-   (measured with a control on kosmos#10144). The app says so on stderr when it is run the wrong
-   way (`selftestFromOwnBundleWarning` in `native-app/main.swift`), but by then the copy is marked.
+   file, `~/.local/share/kosmos/app/bin/kosmos-app`; a self-test through that left the bundle
+   unmarked (measured once, with a control, on kosmos#10144). The app prints a line on stderr when
+   it is run from `app/Kosmos.app` with any `--kosmos-app-` flag (`ownBundleRunWarning` in
+   `native-app/main.swift`), but by then the copy is marked. `tools/build-kosmos-bundle.sh` runs the
+   stage's sealed copy once on purpose, and requires that line.
+
+### This list is intentionally incomplete
 
 The first five come from the account and removal lanes one agent happened to be in. They almost
 certainly miss what the frontend and installer lanes would each put first. This section is
