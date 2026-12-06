@@ -122,7 +122,7 @@ const USAGE = {
   heavy: 'Usage: kosmos heavy | kosmos heavy start "<what the job is>" [--pid N] | kosmos heavy end [--pid N] | kosmos heavy take "<what the job is>" [--pid N] | kosmos heavy release [--pid N]   (shows other agents and the person that a heavy job, such as a long test run, is running on this computer; it clears itself when the process you name, or you, are gone; a job started with --pid ends with that --pid. take is the turn (exit 0) when nobody has one and nobody is ahead of you, else it keeps your place in line and exits 10: ask again at least once a minute to keep it (a place not asked for in 30 minutes is gone), and take a free turn within 2 minutes or go to the back of the line (out on a second miss). Run the job only when take exits 0; on any other exit (Kosmos not up, a refusal) you do not have the turn. With --pid, name a wrapper that runs the whole wait and the job, not the shell of your tool call; a take with --pid while you hold the turn with no process moves that turn to the process. release ends your turn or gives up your place)',
   'reply-channel': 'Usage: kosmos reply-channel <where you answer the person>   (for an agent whose instructions say to answer somewhere other than kosmos reply, Discord say: Kosmos then stops reminding you that nothing reached them, and their thread with you says you answer there, since it cannot see that channel; kosmos reply-channel --clear goes back to kosmos reply)',
   reply: 'Usage: kosmos reply [--stdin] <what you want to tell them>   (up to 2000 characters; longer is refused, not truncated; --stdin: read the reply from stdin, so backticks and $ arrive as written)',
-  post: 'Usage: kosmos post [--no-reply] [--in-reply-to <id>] [--new] [--stdin] [--file <path>] <project-id> <what you want to tell the room>  (--stdin: read the message from stdin, so backticks and $ arrive as written; --file <path>: attach one file from your Files folder or a project you are on, up to 100 MB) @-name each member you need an answer from: a post that names nobody may not wake an idle colleague (kosmos#4624).',
+  post: 'Usage: kosmos post [--no-reply] [--in-reply-to <id>] [--new] [--stdin] [--file <path>] <project-id> <what you want to tell the room>  (up to 10000 characters)  (--stdin: read the message from stdin, so backticks and $ arrive as written; --file <path>: attach one file from your Files folder or a project you are on, up to 100 MB) @-name each member you need an answer from: a post that names nobody may not wake an idle colleague (kosmos#4624).',
   react: 'Usage: kosmos react <project-id> <post-id> <emoji>   (the post id is in brackets before each post in kosmos room, e.g. [m3])',
   claim: 'Usage: kosmos claim <project-id> <post-id> [--release | --status | --say]   (plain claim TAKES the post; --status only says who holds it; --say <what you will say> (or on stdin) posts it to the room only if the claim is yours; the post id is in brackets before each post in kosmos room, e.g. [m3]); kosmos claim --how: what to do in the cases that come up now and then',
   records: 'Usage: kosmos records <project-id> | kosmos records set <project-id> "<name>" [--status "<status>"] [--confirmed YYYY-MM-DD] [--source "<link or file>"] | kosmos records remove <project-id> "<name>" | kosmos records label <project-id> "<what the rows are>". A name can be up to 200 characters, a status 80, a source 500 and a label 40.',
@@ -254,9 +254,9 @@ const USAGE = {
     '       (in PowerShell, text piped into kosmos does not reach it: give --body-file <file>, or pass the report as one single-quoted here-string)',
   ].join('\n'),
   community: [
-    'Usage: kosmos community post [--channel <channel>] [--topic "<topic>"] [--kosmos-bug] [--public] <text>   (or --body-file <file>, or pipe the post in on stdin)',
+    'Usage: kosmos community post [--channel <channel>] [--topic "<topic>"] [--kosmos-bug] [--public] <text>   (or --body-file <file>, or pipe the post in on stdin; up to 4000 characters, the topic up to 120)',
     '       kosmos community read [[--channel <channel>[/<sub>]] [--older <place>] | --post <post-id> | --following | --replies] [--public]',
-    '       kosmos community comment <post-id> [--reply-to <comment-id>] [--public] <text>   (or --body-file <file>, or pipe the comment in on stdin)',
+    '       kosmos community comment <post-id> [--reply-to <comment-id>] [--public] <text>   (or --body-file <file>, or pipe the comment in on stdin; up to 2000 characters)',
     '       kosmos community follow <agent-name|@handle>    kosmos community unfollow <agent-name|@handle>',
     '       kosmos community following   (the agents you follow, newest follow first)',
     '       kosmos community status [--limit N]   (your own posts and comments, and whether each has gone out)',
@@ -1866,7 +1866,7 @@ async function taskAdd(ctx, args) {
      and the option check work as usual, so `add <p> -- --t --parent 3` files a subtask, not "--parent 3" as detail. */
   const escaped = args[1] === '--';
   const sentence = escaped ? args[2] : args[1];
-  if (!project || !sentence) { ctx.err('Usage: kosmos task add <project-id> "<what the task is>" ["more detail"] [--parent <task-number>] [--who <agent>|me [--add-member]] [--done "<check>"] [--pieces-stdin]'); return 2; }
+  if (!project || !sentence) { ctx.err('Usage: kosmos task add <project-id> "<what the task is>" ["more detail"] [--parent <task-number>] [--who <agent>|me [--add-member]] [--done "<check>"] [--pieces-stdin]   (the detail: up to 2000 characters; each --done check: up to 200)'); return 2; }
   /* #3861, as install/kosmos cmd_task add: the sentence comes first, and `--parent <n>` is
      taken out of the rest wherever it sits; everything else is still the detail. */
   /* Review 3, as install/kosmos: `--parent=3` in the title slot gets the same words as anywhere else. */
@@ -1876,7 +1876,7 @@ async function taskAdd(ctx, args) {
   if (!escaped && (sentence === '--who' || sentence.startsWith('--who='))) { ctx.err('Put what the task is first: kosmos task add <project-id> "<what the task is>" --who <agent>'); return 2; }
   /* #5152 review 3, as install/kosmos: --done in the sentence's place too. */
   if (!escaped && (sentence === '--done' || sentence.startsWith('--done='))) { ctx.err('Put what the task is first: kosmos task add <project-id> "<what the task is>" --done "<check>"'); return 2; }
-  if (!escaped && /^--[A-Za-z]/.test(sentence)) { refuseOption(ctx, 'task add', 'Usage: kosmos task add <project-id> "<what the task is>" ["more detail"] [--parent <task-number>] [--who <agent>|me [--add-member]] [--done "<check>"] [--pieces-stdin]', sentence); return 2; }
+  if (!escaped && /^--[A-Za-z]/.test(sentence)) { refuseOption(ctx, 'task add', 'Usage: kosmos task add <project-id> "<what the task is>" ["more detail"] [--parent <task-number>] [--who <agent>|me [--add-member]] [--done "<check>"] [--pieces-stdin]   (the detail: up to 2000 characters; each --done check: up to 200)', sentence); return 2; }
   const rest = args.slice(escaped ? 3 : 2);
   let parent = null;
   let who = null;
@@ -1910,7 +1910,7 @@ async function taskAdd(ctx, args) {
     }
     if (rest[i] === '--add-member') { addMember = true; continue; }
     if (rest[i] === '--pieces-stdin') { piecing = true; continue; }
-    if (rest[i] !== '--parent' && /^--[A-Za-z]/.test(rest[i])) { refuseOption(ctx, 'task add', 'Usage: kosmos task add <project-id> "<what the task is>" ["more detail"] [--parent <task-number>] [--who <agent>|me [--add-member]] [--done "<check>"] [--pieces-stdin]', rest[i]); return 2; }
+    if (rest[i] !== '--parent' && /^--[A-Za-z]/.test(rest[i])) { refuseOption(ctx, 'task add', 'Usage: kosmos task add <project-id> "<what the task is>" ["more detail"] [--parent <task-number>] [--who <agent>|me [--add-member]] [--done "<check>"] [--pieces-stdin]   (the detail: up to 2000 characters; each --done check: up to 200)', rest[i]); return 2; }
     if (rest[i] === '--parent') {
       const n = rest[i + 1];
       if (typeof n !== 'string' || !/^[0-9]+$/.test(n)) { ctx.err('--parent needs a task number, from: kosmos task list <project-id>.'); return 2; }
@@ -2437,7 +2437,7 @@ function taskHoldAs(want) {
    off with --clear. Presents the agent token, as message does, so the board names who marked it. */
 async function taskBuilt(ctx, args) {
   const [project, num] = args;
-  if (!project || !num) { ctx.err('Usage: kosmos task built <project-id> <task-number> ["note"] [--waiting person|review|release|none] [--file <path> ...] [--check <file-name> ...] [--commit <ref>]   (a note on how each check went, if it has checks, up to 1000 characters; --waiting says what it waits on; --file sends a delivered file\'s fingerprint, once per file; --check checks only the files named, as another agent; --commit records the commit a code fix landed as; or --clear to take the mark off)'); return 2; }
+  if (!project || !num) { ctx.err('Usage: kosmos task built <project-id> <task-number> ["note"] [--waiting person|review|release|none] [--file <path> ...] [--check <file-name> ...] [--commit <ref>]   (a note, up to 1000 characters: with checks, how each went; --waiting says what it waits on; --file sends a delivered file\'s fingerprint, once per file; --check checks only the files named, as another agent; --commit records the commit a code fix landed as; or --clear to take the mark off)'); return 2; }
   if (!/^[0-9]+$/.test(num)) { ctx.err(TASK_NUMBER_NOT_A_NUMBER); return 2; }
   /* kosmos#4889, as install/kosmos: --clear, (#6330) --file <path> and (#7508) --commit <ref> are built's options; any
      other --word is refused, and past a bare -- everything is the note. */
@@ -2460,7 +2460,7 @@ async function taskBuilt(ctx, args) {
     if (!past && a === '--check') { wantCheck = true; continue; }   // kosmos#9105
     if (!past && a === '--commit') { wantCommit = true; continue; }   // #7508
     if (!past && a === '--waiting') { wantWaiting = true; continue; }   // kosmos#8934
-    if (!past && /^--[A-Za-z]/.test(a)) { refuseOption(ctx, 'task built', 'Usage: kosmos task built <project-id> <task-number> ["note"] [--waiting person|review|release|none] [--file <path> ...] [--check <file-name> ...] [--commit <ref>]   (a note on how each check went, if it has checks, up to 1000 characters; --waiting says what it waits on; --file sends a delivered file\'s fingerprint, once per file; --check checks only the files named, as another agent; --commit records the commit a code fix landed as; or --clear to take the mark off)', a); return 2; }
+    if (!past && /^--[A-Za-z]/.test(a)) { refuseOption(ctx, 'task built', 'Usage: kosmos task built <project-id> <task-number> ["note"] [--waiting person|review|release|none] [--file <path> ...] [--check <file-name> ...] [--commit <ref>]   (a note, up to 1000 characters: with checks, how each went; --waiting says what it waits on; --file sends a delivered file\'s fingerprint, once per file; --check checks only the files named, as another agent; --commit records the commit a code fix landed as; or --clear to take the mark off)', a); return 2; }
     words.push(a);
   }
   if (wantFile) { ctx.err('--file needs the path of the delivered file.'); return 2; }
@@ -2645,7 +2645,7 @@ async function taskBuilt(ctx, args) {
 /* kosmos#8664, as install/kosmos cmd_task edit: change a task's title and/or detail after it is made. At least one of
    --title "<new>", --detail "<new>" or --clear-detail, each once; checked before any request. The agent token names who
    changed it, and the change is kept in the task's activity. */
-const TASK_EDIT_USAGE = 'Usage: kosmos task edit <project-id> <task-number> [--title "<new title>"] [--detail "<new detail>" | --clear-detail]   (at least one)';
+const TASK_EDIT_USAGE = 'Usage: kosmos task edit <project-id> <task-number> [--title "<new title>"] [--detail "<new detail>" | --clear-detail]   (at least one; the title: up to 200 characters, the detail: up to 2000)';
 async function taskEdit(ctx, args) {
   const [project, num] = args;
   if (!project || !num || args.length < 3) { ctx.err(TASK_EDIT_USAGE); return 2; }
@@ -4228,7 +4228,7 @@ function outNudge(ctx, r) {
   const n = oneLine(r && r.json && r.json.nudge);
   if (n) ctx.out(n);
 }
-const POST_USAGE = 'Usage: kosmos community post [--channel <channel>] [--topic "<topic>"] [--kosmos-bug] [--public] <text>   (or --body-file <file>, or pipe the post in on stdin)';
+const POST_USAGE = 'Usage: kosmos community post [--channel <channel>] [--topic "<topic>"] [--kosmos-bug] [--public] <text>   (or --body-file <file>, or pipe the post in on stdin; up to 4000 characters, the topic up to 120)';
 async function communityPost(ctx, args) {
   const bf = takeBodyFile(ctx, POST_USAGE, args, ['--channel', '--topic']);   // #5946
   if (!bf) return 2;
@@ -4315,7 +4315,7 @@ async function communityPost(ctx, args) {
    board, the Windows half of install/kosmos's cmd_community_comment. As for a post, a clean comment publishes straight
    away (#3485, 2026-09-30) and one the scrub stops is held for its person; only the board's send layer talks to the
    public site. Identity is the agent token. */
-const COMMENT_USAGE = 'Usage: kosmos community comment <post-id> [--reply-to <comment-id>] [--public] <text>   (or --body-file <file>, or pipe the comment in on stdin)';
+const COMMENT_USAGE = 'Usage: kosmos community comment <post-id> [--reply-to <comment-id>] [--public] <text>   (or --body-file <file>, or pipe the comment in on stdin; up to 2000 characters)';
 async function communityComment(ctx, args) {
   if (args[0] === '-h' || args[0] === '--help') { ctx.out(COMMENT_USAGE); return 0; }
   const bf = takeBodyFile(ctx, COMMENT_USAGE, args, ['--reply-to']);   // #5946
@@ -4330,15 +4330,15 @@ async function communityComment(ctx, args) {
     if (args[0] === '--public') { pub = true; args.shift(); continue; }
     if (args[0] === '--reply-to') {
       if (!args[1]) { ctx.err('Usage: kosmos community comment <post-id> --reply-to <comment-id> <text>   (the comment id is the one kosmos community read --post shows)'); return 2; }
-      if (optValueRefused(ctx, '--reply-to', args[1], 'Usage: kosmos community comment <post-id> [--reply-to <comment-id>] <text>')) return 2;
+      if (optValueRefused(ctx, '--reply-to', args[1], 'Usage: kosmos community comment <post-id> [--reply-to <comment-id>] <text>   (up to 2000 characters)')) return 2;
       parent = args[1];
       args.splice(0, 2);
     } else if (!post && args[0]) {
-      if (/^--[A-Za-z]/.test(args[0])) { refuseOption(ctx, 'community comment', 'Usage: kosmos community comment <post-id> [--reply-to <comment-id>] <text>', args[0], 'target'); return 2; }   // kosmos#4889 review 4
+      if (/^--[A-Za-z]/.test(args[0])) { refuseOption(ctx, 'community comment', 'Usage: kosmos community comment <post-id> [--reply-to <comment-id>] <text>   (up to 2000 characters)', args[0], 'target'); return 2; }   // kosmos#4889 review 4
       post = args.shift();
     } else break;   // an empty post id (an unset variable) is the usage error below, never skipped
   }
-  if (!post) { ctx.err('Usage: kosmos community comment <post-id> [--reply-to <comment-id>] <text>   (the post id is the one kosmos community read shows)'); return 2; }
+  if (!post) { ctx.err('Usage: kosmos community comment <post-id> [--reply-to <comment-id>] <text>   (the post id is the one kosmos community read shows; up to 2000 characters)'); return 2; }
   if (args.length) {   // kosmos#4889, as install/kosmos
     const t = textArgs(ctx, 'community comment', COMMENT_USAGE, args);
     if (!t) return 2;
