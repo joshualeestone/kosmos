@@ -96,28 +96,51 @@ test('#10190: removeSandboxTask never reaches a task outside KosmosSandbox\\, an
   assert.equal(calls.length, 2, 'CONTROL: the product did not remove the leftover');
 });
 
-test('#10190: uninstall removes every leftover it found and reports each; one Windows keeps is left with how to remove it', () => {
-  stub({ '/Delete /F /TN KosmosSandbox\\agent-zz9087b': { ok: false, out: 'ERROR: Access is denied.' } });
+const found = (paths) => ({ known: true, paths: ['Kosmos\\agent-ava'], sandboxPaths: paths });
+
+test('#10190: uninstall removes each leftover it found, and reports it by the read after: gone is removed, still there is left', () => {
+  const calls = stub({ '/Delete /F /TN KosmosSandbox\\agent-zz9087b': { ok: false, out: 'ERROR: Access is denied.' } });
+  const tried = uninstall.removeSandboxLeftovers(found(['KosmosSandbox\\agent-zz9087a', 'KosmosSandbox\\agent-zz9087b', 'KosmosSandbox\\agent-zz9087c']));
+  assert.ok(calls.includes('/Delete /F /TN KosmosSandbox\\agent-zz9087a') && !calls.some((c) => c.includes('Kosmos\\agent-ava')), JSON.stringify(calls));
   const done = [];
   const left = [];
   const notes = [];
-  uninstall.removeSandboxLeftovers({ known: true, paths: ['Kosmos\\agent-ava'], sandboxPaths: ['KosmosSandbox\\agent-zz9087a', 'KosmosSandbox\\agent-zz9087b'] }, done, left, notes);
-  assert.deepEqual(done, ['removed a test agent\'s startup job a test left behind (KosmosSandbox\\agent-zz9087a)']);
-  assert.equal(left.length, 1);
-  assert.match(left[0], /\(KosmosSandbox\\agent-zz9087b\), which was not removed because Task Scheduler would not remove it \(ERROR: Access is denied\.\)\. Delete it in Task Scheduler \(Task Scheduler Library, then KosmosSandbox\)$/);
+  // zz9087c's delete said SUCCESS but it is still listed: the read decides, not the delete.
+  uninstall.reportSandboxLeftovers(tried, found(['KosmosSandbox\\agent-zz9087b', 'KosmosSandbox\\agent-zz9087c']), done, left, notes);
+  assert.deepEqual(done, ['removed a startup job a Kosmos test left behind (KosmosSandbox\\agent-zz9087a)']);
+  assert.equal(left.length, 2, JSON.stringify(left));
+  assert.match(left[0], /\(KosmosSandbox\\agent-zz9087b\), which is still in Task Scheduler \(Task Scheduler would not remove it \(ERROR: Access is denied\.\)\)\. Delete it in Task Scheduler \(Task Scheduler Library, then KosmosSandbox\)$/);
+  assert.match(left[1], /\(KosmosSandbox\\agent-zz9087c\), which is still in Task Scheduler\. Delete it/);
   assert.deepEqual(notes, []);
 });
 
-test('#10190: a list uninstall could not read is a note, not something left; a sandboxed uninstall touches nothing', () => {
+test('#10190: a read after that fails is a note; nothing tried is silent; a first read that failed tries nothing', () => {
   const calls = stub();
   const done = [];
   const left = [];
   const notes = [];
-  uninstall.removeSandboxLeftovers({ known: false, paths: [], sandboxPaths: [], because: 'ERROR: Access is denied.' }, done, left, notes);
+  uninstall.reportSandboxLeftovers([{ path: 'KosmosSandbox\\agent-zz9087a', because: null }], { known: false, paths: [], sandboxPaths: [], because: 'x' }, done, left, notes);
   assert.deepEqual([done, left], [[], []]);
-  assert.match(notes[0], /could not check Task Scheduler's KosmosSandbox folder .*\(ERROR: Access is denied\.\)/);
+  assert.match(notes[0], /could not read Task Scheduler again to check/);
+  uninstall.reportSandboxLeftovers([], found([]), done, left, notes);
+  assert.equal(notes.length, 1);
+  assert.deepEqual(uninstall.removeSandboxLeftovers({ known: false, paths: [], sandboxPaths: [], because: 'x' }), []);
+  assert.deepEqual(calls, []);
+});
+
+test('#10190: in ANY sandboxed process uninstall touches no leftover, the fail-closed (HOME-only) one included', () => {
+  const calls = stub();
   job.setSandboxGuard(true);
-  process.env.AGENT_WORKFORCE_DATA = sandboxDir;
-  uninstall.removeSandboxLeftovers({ known: true, paths: [], sandboxPaths: ['KosmosSandbox\\agent-zz9087a'] }, done, left, notes);
-  assert.deepEqual([calls, done, left, notes.length], [[], [], [], 1], 'a sandboxed uninstall acted on another test\'s agents');
+  process.env.AGENT_WORKFORCE_DATA = sandboxDir;   // a sandbox that names its anchor
+  assert.deepEqual(uninstall.removeSandboxLeftovers(found(['KosmosSandbox\\agent-zz9087a'])), []);
+  delete process.env.AGENT_WORKFORCE_DATA;
+  process.env.AGENT_WORKFORCE_HOME = sandboxDir;   // HOME moved, no data root: the fail-closed sandbox (#9557)
+  assert.equal(job.guardBoot(), '', 'this arm is not the fail-closed sandbox it means to test');
+  assert.deepEqual(uninstall.removeSandboxLeftovers(found(['KosmosSandbox\\agent-zz9087a'])), []);
+  delete process.env.AGENT_WORKFORCE_HOME;
+  assert.deepEqual(calls, [], 'a sandboxed uninstall acted on another test\'s agents');
+  // CONTROL: the product with the guard on does remove it.
+  assert.equal(job.guardBoot(), null);
+  assert.equal(uninstall.removeSandboxLeftovers(found(['KosmosSandbox\\agent-zz9087a'])).length, 1);
+  assert.equal(calls.length, 2);
 });
