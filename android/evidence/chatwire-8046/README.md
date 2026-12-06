@@ -10,6 +10,7 @@ the tab bar, a padded and consumed Column, the chat in a weighted Box.
 | inside-tabs-keyboard-before | inside the tabs, before the fix: the window slid up as well as the chat's own keyboard padding, so the header is off screen and the box floats far above the keyboard |
 | inside-tabs-keyboard-after | the same layout with the fix: the header stays and the box sits on the keyboard |
 | full-screen-keyboard-after | the chat on its own with the fix, unchanged from before it |
+| as-shipped-keyboard | as the app draws it: inside BoardHost's layout with the tab bar left out (`--ez bar false`, as on the iPhone, #7847), with the fix |
 
 How the cause was found, by taking one piece away at a time (shots not kept): the chat alone and the chat in a
 Scaffold alone were right; the chat in a Column with a weighted Box slid, with or without the Scaffold, the tab bar
@@ -21,9 +22,10 @@ What the window manager read (`dumpsys window`, the `sim=` of the fixture's wind
 - before the chat: `adjust=pan` (the fixture's mode is unspecified and Android resolved it to pan);
 - after the chat's back arrow (the fixture leaves the activity up, as AgentsHost does): the window's own unspecified
   mode is put back, and Android resolves it again on the next view visibility change. With `--ez board true` (a scroll
-  container that shows in the same composition the chat leaves, as the board WebView does on Back and on a tab press
-with a chat open) it read `adjust=resize`; without one, nothing
-  changes visibility and it still read `adjust=nothing`.
+  container that shows in the same composition the chat leaves, as the board WebView does when the chat hands back to the
+board or a notification is tapped) it read `adjust=resize`; without one, nothing
+  changes visibility and it still read `adjust=nothing`, which is Back onto the Agents list (the WebView stays hidden;
+  the list has no text box, and any way to the board shows the WebView).
 
 Set without posting, from the composition, the change never reached the window manager (it still read
 `adjust=pan`), which is why ChatScreen posts it.

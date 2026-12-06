@@ -201,7 +201,9 @@ private fun BoardHost(session: String?, pushTap: PushTap? = null) {
     }
 
     Scaffold(
-        bottomBar = {
+        bottomBar = bottomBar@{
+            // None under the native chat, as on the iPhone (#7847, Agents.tabBarShown): Back leaves it.
+            if (!Agents.tabBarShown(agentsTab, tabState)) return@bottomBar
             BoardTabBar(selected = selected, tasksTab = false) { tab ->
                 selected = tab
                 // A tab press closes a board page opened over the tabs (the iPhone's Close presses the tab underneath).

@@ -170,16 +170,37 @@ class AgentsTabTest {
         val ended = Agents.afterRead(kept, mac, gatePage, 3)
         assertTrue(ended.state.handBack)
         assertNull(ended.state.chat)
-        // A tapped notification's page over the tab closes the chat, so Close lands on the list, not on another agent's
-        // conversation (the iPhone starts the tapped agent's chat afresh).
+    }
+
+    private fun openChat(): TabState {
+        var s = Agents.startRun(Agents.pageSettled(TabState(), mac, false, host), 100_000)
+        s = Agents.afterRead(s, mac, list("dana"), 1).state
+        return Agents.chatOpened(s, "dana")
+    }
+
+    // A tapped notification's page closes the chat, so Close lands on the list, not on another agent's conversation
+    // (the iPhone starts the tapped agent's chat afresh, kosmos#7418).
+    @Test fun aTappedNotificationClosesTheNativeChat() {
+        val open = openChat()
         val board = Agents.pushOpened(open, agentsTab = true)
         assertNull(board.chat)
         assertNull(Agents.chatShown(Agents.closeBoard(board, agentsTab = true)))
-        assertNull("a tap made on another tab drops the kept chat too", Agents.pushOpened(open, agentsTab = false).chat)
-        // Kept across a tab change and drawn again on Agents, as the iPhone keeps a pushed chat on its tab's stack.
-        assertFalse(Agents.listShown(false, open))
-        assertEquals(Agents.OpenChat(mac, "dana"), Agents.chatShown(open))
+        assertNull("a tap made on another tab drops the chat too", Agents.pushOpened(open, agentsTab = false).chat)
         assertNull("never drawn under a board page", Agents.chatShown(open.copy(boardOver = true)))
+    }
+
+    // The chat has the whole screen, as on the iPhone (#7847): no tab bar, and Back is the chat's alone.
+    @Test fun theNativeChatHidesTheTabBar() {
+        val open = openChat()
+        assertFalse(Agents.tabBarShown(true, open))
+        assertFalse("Back is ChatHost's, not the board's", Agents.backClosesBoard(true, open))
+        assertTrue(Agents.tabBarShown(true, Agents.chatClosed(open)))
+        assertTrue("on another tab the chat is not drawn", Agents.tabBarShown(false, open))
+        assertTrue("a page over the tab brings the bar back", Agents.tabBarShown(true, Agents.pushOpened(open, agentsTab = true)))
+    }
+
+    // The chat's running state is the row's rule.
+    @Test fun theChatSaysRunningAsTheRowDoes() {
         val a = Agents.Agent(session = "dana", name = "Dana", role = null, state = "restarting", running = false)
         assertTrue("restarting is not not-running, as on the row", Agents.runningForChat(a))
         assertFalse(Agents.runningForChat(a.copy(state = "stopped")))

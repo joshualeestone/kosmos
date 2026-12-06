@@ -708,14 +708,20 @@ object Agents {
 
     /**
      * kosmos#8046: a tapped row's native chat, over the list, for the list's Mac only, and only for an agent's session
-     * (as [chatUrl] allows); anything else changes nothing. The chat stays open across a tab change, as on the iPhone,
-     * where it is pushed onto the Agents tab's own stack.
+     * (as [chatUrl] allows); anything else changes nothing. The tab bar is hidden while it shows ([tabBarShown]), as
+     * on the iPhone (#7847).
      */
     fun chatOpened(state: TabState, session: String): TabState {
         val mac = state.listMac ?: return state
         if (!isAgentSession(session)) return state
         return state.copy(chat = OpenChat(mac, session))
     }
+
+    /**
+     * The tab bar shows unless the native chat is drawn: an open chat has no tab bar on a phone, as on the iPhone
+     * (TwoPanes.swift, #7847). So no tab change happens under a chat; a tapped notification closes it (pushOpened).
+     */
+    fun tabBarShown(agentsTab: Boolean, state: TabState): Boolean = !(listShown(agentsTab, state) && chatShown(state) != null)
 
     /** The chat left (Back, Close, or handed to the board): the list again, and the loop reads again. */
     fun chatClosed(state: TabState): TabState = if (state.chat == null) state else state.copy(chat = null)

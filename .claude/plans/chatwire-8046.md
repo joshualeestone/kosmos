@@ -17,8 +17,9 @@ Part of #8046. Branch `chatwire-8046`, from origin/chat-8046 (#10089, 1fe66e363d
 
 - Commit after the wiring (base 33def5a150): `./gradlew --no-daemon :app:testDebugUnitTest :app:assembleDebug` through
   tools/queued-heavy.sh, exit 0; test XML 396 tests, 0 failures, 0 errors, 0 skipped (396 = `@Test` in app/src/test).
-- After the iteration 5 fixes: Gradle exit 0, 396 tests, 0 failures, 0 errors, 0 skipped; the keyboard shots before
-  and after and the window manager's readings in android/evidence/chatwire-8046/.
+- After the iteration 11 fixes (the commit that adds this line): Gradle exit 0, 399 tests, 0 failures, 0 errors, 0
+  skipped (399 = `@Test` in app/src/test); on the emulator the keyboard shots before and after, the shipped layout, and
+  the window manager's readings in android/evidence/chatwire-8046/.
 
 ## Decisions
 
@@ -46,12 +47,15 @@ Part of #8046. Branch `chatwire-8046`, from origin/chat-8046 (#10089, 1fe66e363d
   of the mode is changed, so a restore never shows or hides the keyboard. The original mode is kept per window by the
   first chat to hold it and put back when the last lets go, so a close and an open in one frame cannot leave the app
   on nothing.
-  The tabs stay under the chat, as on the iPhone. Rejected: hiding the tab bar under the chat (an earlier iteration),
-  which did not fix it, as a fixture matching the shipped layout showed. Weakest part: Android 14 and earlier are
+  The keyboard fix does not depend on the tab bar: measured with it and without it. Weakest part: Android 14 and earlier are
   not measured and the setting does not run there (there the app is not drawn edge to edge, so imePadding may not see
   the keyboard); the window's own handling, as before this branch, applies. What would change it: a device check on
   Android 14, which needs an emulator other than the one I am cleared for. MainActivity's hunks: the account-change
   clear and `consumeWindowInsets` on the Scaffold content (the same line is on rooms-8046, m8209).
+- The tab bar is hidden while the native chat shows (`Agents.tabBarShown`), as on the iPhone, where an open chat has
+  no tab bar on a phone (TwoPanes.swift, #7847). So no tab change happens under a chat, and Back (ChatHost's handler, the
+  only one while it shows) or its back arrow returns to the list and the tabs. MainActivity's bottomBar returns early
+  for it, so rooms-8046's tab-press lambda keeps its indentation (m8209).
 - The Agents list keeps its scroll place under the chat: AgentsHost holds the list state outside the branch that draws
   one or the other, keyed on the list's Mac (another Mac's list starts at its top). It now also keeps its place across
   a board page or a tab change, where it used to return to the top. The place is the scroll offset: the first read after the chat may re-sort the list (a new run
@@ -84,8 +88,6 @@ Part of #8046. Branch `chatwire-8046`, from origin/chat-8046 (#10089, 1fe66e363d
   sees them only on the same Mac. What would change it: a native sign-out path, or the board telling the app the account
   changed. In the other direction, a native sign-in after a session expired clears the same account's unsent drafts
   too: the app cannot tell the accounts apart there, and dropping a draft is the safe side.
-- Pressing Agents again while its chat is open does not return to the list (the iPhone's tab pops to its root). Back
-  and the chat's back arrow do. What would change it: a tab-reselect step in AgentsLogic, a small follow-up.
 - Open on the board, on the chat's failure screen, closes the native chat (Agents.chatHandedBack), so closing the web
   page lands on the list; the iPhone keeps the chat under it.
 

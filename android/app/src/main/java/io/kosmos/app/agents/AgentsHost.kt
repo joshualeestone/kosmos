@@ -120,8 +120,9 @@ fun AgentsHost(
         // row gives the name and whether the agent runs, so the chat says what the row says; a session gone from the
         // list keeps its name as the session's.
         val agent = state.feed.agents.firstOrNull { it.session == chat.session }
+        val chatPoller = rememberChatPoller(chat.mac, chat.session)
         ChatHost(
-            poller = rememberChatPoller(chat.mac, chat.session),
+            poller = chatPoller,
             name = agent?.name ?: chat.session,
             onOpenBoard = { poller.chatHandedBack(chat.session)?.let(onEffect) },
             onClose = { poller.closeChat() },

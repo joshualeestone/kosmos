@@ -29,7 +29,10 @@ import io.kosmos.app.shell.AppTabs
  * (kosmos#8046 slice 3). `am start -n io.kosmos.app/.chat.ChatFixtureActivity --es show <conversation|empty|loading|failed>`.
  * Sends here go nowhere: the box clears and nothing is shown. `--ez tabs true` draws it as MainActivity does, inside the
  * Scaffold above the tab bar, with the content padding consumed; `--ez consume false` leaves it unconsumed, the layout
- * before that fix, as a control.
+ * before that fix, as a control. `--ez closed true` starts with the chat closed (the back arrow closes it and leaves
+ * the activity up, as AgentsHost does); `--ez board true` adds a scroll container that shows when the chat closes, as
+ * the board WebView does, for reading the window's keyboard mode after the chat. `--ez bar false` leaves the tab bar out,
+ * as the app draws the chat (Agents.tabBarShown).
  */
 class ChatFixtureActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -38,6 +41,7 @@ class ChatFixtureActivity : ComponentActivity() {
         val tabs = intent.getBooleanExtra("tabs", false)
         val consume = intent.getBooleanExtra("consume", true)
         val board = intent.getBooleanExtra("board", false)
+        val bar = intent.getBooleanExtra("bar", true)
         val now = Agents.isoDate("2026-12-05T15:20:00Z")!!
         val state = when (show) {
             "empty" -> ChatPoller.State(thread = Chat.Thread(emptyList(), 0))
@@ -67,7 +71,7 @@ class ChatFixtureActivity : ComponentActivity() {
                     update = { it.visibility = if (open) android.view.View.INVISIBLE else android.view.View.VISIBLE },
                     modifier = Modifier.fillMaxSize(),
                 )
-                if (!open) Text("Chat closed") else if (!tabs) screen() else Scaffold(bottomBar = { BoardTabBar(selected = AppTabs.Tab.AGENTS, tasksTab = false) {} }) { ip ->
+                if (!open) Text("Chat closed") else if (!tabs) screen() else Scaffold(bottomBar = { if (bar) BoardTabBar(selected = AppTabs.Tab.AGENTS, tasksTab = false) {} }) { ip ->
                     // As MainActivity's BoardHost lays out its content: a padded Column, the screen in a weighted Box.
                     val inner = Modifier.fillMaxSize().padding(ip)
                     Column(if (consume) inner.consumeWindowInsets(ip) else inner) {
