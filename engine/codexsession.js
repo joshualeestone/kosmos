@@ -90,6 +90,7 @@ function rollouts(home) {
  * for never re-reading a rollout head; a periodic prune can be added if that ever matters.
  */
 const META_CACHE = new Map();   // file -> payload | null
+const HEAD_UNREAD = new Set();  // files whose head could not be opened or read at the last try (kosmos#9496)
 
 /**
  * The first line of a rollout is its `session_meta`, which carries the folder
@@ -102,6 +103,7 @@ const META_CACHE = new Map();   // file -> payload | null
 function metaOf(file) {
   if (META_CACHE.has(file)) return META_CACHE.get(file);
   const r = metaOfUncached(file);
+  if (r.unread) HEAD_UNREAD.add(file); else HEAD_UNREAD.delete(file);
   /* Cache only a CLEAN read (a parsed payload, or a confirmed-null non-session_meta head). A transient
      open/read failure (the file briefly gone, too many fds) is NOT cached: a rollout head never changes,
      so caching a transient null would hide a real session until a board restart. It is retried next call. */
@@ -110,10 +112,11 @@ function metaOf(file) {
 }
 function metaOfUncached(file) {
   let fd;
-  try { fd = fs.openSync(file, 'r'); } catch { return { ok: false, payload: null }; }
+  try { fd = fs.openSync(file, 'r'); } catch { return { ok: false, payload: null, unread: true }; }
   try {
     const buf = Buffer.alloc(64 * 1024);
-    const n = fs.readSync(fd, buf, 0, buf.length, 0);
+    let n;
+    try { n = fs.readSync(fd, buf, 0, buf.length, 0); } catch { return { ok: false, payload: null, unread: true }; }
     const first = buf.slice(0, n).toString('utf8').split('\n')[0];
     const row = JSON.parse(first);
     if (!row || row.type !== 'session_meta') return { ok: true, payload: null };
@@ -345,7 +348,140 @@ function read(dir, home) {
   };
 }
 
-/* Test seam (#5054): clear the caches so a test reads a rollout fresh from zero. */
-function _resetForTests() { ROLLOUT_CACHE.clear(); META_CACHE.clear(); }
+/* kosmos#9496: did this agent take a message in, and finish a turn after it? Measured on five real Codex agents
+   (12-05): the session file records the message as the agent received it (a response_item, role user, its text
+   whole), then the agent's words (a response_item, role assistant), then a task_complete when the turn ends. The
+   token_count mark is NOT an answer on its own (a turn must also end well after it): Codex writes one after each tool result, and one landed 6 ms BEFORE a message
+   sent into a running turn was recorded.
+   Review 1 and 2: a turn end counts only when the agent SAID something in that turn after the message, and the turn
+   did not fail. Measured on the 35 real session files on one Mac (12-05, Codex 0.149 and 0.169): a turn that fails
+   (a wrong key, a refused request) writes a task_complete that carries an `error` (an object there; any value but null
+   is taken as one here), 4 of 26 turn ends; a healthy
+   one has no such key (and 3 healthy ones had no last_agent_message, so that field is not the test). An interrupted
+   turn writes turn_aborted. Words from a turn that was aborted, or that ended in an error, do not count for a later
+   turn's end. A later turn that does end well still is an answer. An event_msg of type error or stream_error also
+   clears the words: no such row was seen in those files, it is kept only as a guard.
+   Review 6: the check's message tells the agent there is nothing to reply, so an agent that obeys in silence writes no
+   words. A count of what its model sent back (an event_msg token_count whose last_token_usage has output tokens)
+   stands in for words: measured, all 22 healthy turn ends had one in the turn and none of the 4 failed ends did.
+   Review 7: only a NEW count. Codex writes the last count again without a new reply (9 of the 106 real count rows
+   repeat the one before, 3 of them after a user message with no model reply between), so a count is taken only when its
+   total_token_usage differs from the count before it in what is read, or when it is the first count of a file read
+   from its start. Not measured, and said so: the 4 failed ends were all a FIRST model call failing in a new session
+   on 0.149; what a turn writes when a later call fails after a good one (a limit reached mid-turn) is not known, and
+   the `error` on its end is the only thing this reader has for it.
+   `failedAt`: the turn end after the message that carried an error, while nothing has happened since (no good end,
+   no interruption, no new turn). `quietAt` (review 4): the same for a turn that ended with no error and nothing back
+   from the agent's model (no words, no count), and `abortedAt` (review 5) for a turn that was interrupted (10 of the 36 real turn ends). None is an
+   answer; each is there so the caller's words are true (the turn did end).
+   Review 2 and 3: if a NEW turn starts after the message while one is still open, and the part of the file that is
+   read holds no turn end this reader knows (no task_complete, no turn_aborted, before the message or after), this
+   reader is not seeing turn ends in this file (a Codex that names them otherwise), so it says it found nothing to
+   read, which the caller shows as "cannot tell". With one known end anywhere, a start over an open turn is a turn
+   that died without writing its end: the agent has the message and has not finished, a missing answer.
+   Review 4, kept on purpose and known: in a session with no earlier turn end at all (the first turn after a relaunch),
+   a turn that dies and a new one started on the same file read as "cannot tell", not as a missing answer. No real file
+   showed a start over an open turn (0 of 36), so both sides of this rule are rare; "cannot tell" is the side that
+   claims nothing.
+   `needle` is words only that message holds (the check's own id). Returns { found: false } when no session file
+   can be read for the folder, when one could not be opened or read and the message was not found, and when this
+   reader cannot see turn ends in the file (below); else { found: true, receivedAt, completeAt, failedAt, quietAt, abortedAt }, each an ISO time or null.
+   Which file (review 1): the newest session for the folder first, as read() takes; when it does not hold the message,
+   the next few for the same folder (a run the agent started in its own folder writes a newer one), ANSWER_FILES at most.
+   Only each file's last ANSWER_TAIL bytes are read. An agent that wrote more than that since the message reads as
+   not having it: a healthy agent shown as missing, so the caller keeps an answer once it has read one. */
+const ANSWER_TAIL = 4 * 1024 * 1024;
+const ANSWER_FILES = 5;
+const ANSWER_CLOCK_SLACK_MS = 60 * 1000;
+function answerIn(file, want, tail) {
+  const st = fs.statSync(file);
+  const from = Math.max(0, st.size - tail);
+  // A read that starts inside a line leaves a piece of one first: it does not parse, so it is no row (no need to drop it,
+  // and dropping it would lose a whole row when the read starts exactly on one).
+  const text = readBytes(file, from, st.size).toString('utf8');
+  let receivedAt = null;
+  let completeAt = null;
+  let failedAt = null;
+  let quietAt = null;
+  let abortedAt = null;
+  let lastTotal = null;  // the total of the last count row seen, before the message too
+  let said = false;      // in the turn now open, since the message: the agent's words, or a count of what its model sent back
+  let open = false;      // since the message, or the last turn start, no turn end has been seen
+  let overOpen = false;  // a turn started while one was still open
+  let knownEnd = false;  // a turn end this reader knows, anywhere in what is read
+  const totalOf = (row) => (row && row.type === 'event_msg' && row.payload && row.payload.type === 'token_count' && row.payload.info && row.payload.info.total_token_usage ? JSON.stringify(row.payload.info.total_token_usage) : null);
+  const isEnd = (row) => row && row.type === 'event_msg' && row.payload && (row.payload.type === 'task_complete' || row.payload.type === 'turn_aborted');
+  for (const line of text.split('\n')) {
+    if (receivedAt === null && !line.includes(want)) {
+      // Before the message only one thing matters: whether this file shows a turn end at all.
+      if (!knownEnd && (line.includes('task_complete') || line.includes('turn_aborted'))) { try { knownEnd = isEnd(JSON.parse(line)); } catch { /* not a row */ } }
+      if (line.includes('token_count')) { try { const t = totalOf(JSON.parse(line)); if (t !== null) lastTotal = t; } catch { /* not a row */ } }
+      continue;
+    }
+    if (receivedAt !== null && !(line.includes('task_complete') || line.includes('assistant') || line.includes('token_count') || line.includes('error') || line.includes('task_started') || line.includes('turn_aborted'))) continue;
+    let row;
+    try { row = JSON.parse(line); } catch { continue; }
+    if (!row || typeof row !== 'object' || !row.payload || typeof row.timestamp !== 'string' || !Number.isFinite(Date.parse(row.timestamp))) continue;
+    const p = row.payload;
+    if (receivedAt === null) {
+      // The agent's own words can quote the id; only a message it was GIVEN counts.
+      if (row.type === 'response_item' && p.type === 'message' && p.role === 'user' && Array.isArray(p.content)
+        && p.content.some((c) => c && c.type === 'input_text' && typeof c.text === 'string' && c.text.includes(want))) { receivedAt = row.timestamp; open = true; }
+    } else if (row.type === 'response_item' && p.type === 'message' && p.role === 'assistant') { said = true; }
+    else if (row.type === 'event_msg' && p.type === 'token_count') {
+      const t = totalOf(row);
+      if (t !== null) {
+        if (p.info.last_token_usage && p.info.last_token_usage.output_tokens > 0 && (lastTotal === null ? from === 0 : t !== lastTotal)) said = true;
+        lastTotal = t;
+      }
+    }
+    else if (row.type !== 'event_msg' || typeof p.type !== 'string') { continue; }
+    else if (p.type === 'task_complete') {
+      knownEnd = true;
+      if (said && p.error == null) { completeAt = row.timestamp; failedAt = null; quietAt = null; abortedAt = null; break; }
+      failedAt = p.error == null ? null : row.timestamp;
+      quietAt = p.error == null ? row.timestamp : null;
+      abortedAt = null;
+      said = false; open = false;
+    } else if (p.type === 'turn_aborted') { knownEnd = true; failedAt = null; quietAt = null; abortedAt = row.timestamp; said = false; open = false; }
+    else if (p.type === 'task_started') { if (open) overOpen = true; failedAt = null; quietAt = null; abortedAt = null; said = false; open = true; }
+    else if (p.type === 'error' || p.type === 'stream_error') { said = false; }
+  }
+  return { receivedAt, completeAt, failedAt, quietAt, abortedAt, blind: overOpen && !knownEnd };   // a good end is a known end, so blind is never set beside one
+}
+function answerTo(dir, home, needle, tail, since) {
+  const want = String(needle || '');
+  if (!want || !dir) return { found: false };
+  const mine = trust.canonicalOnDisk(path.resolve(dir));
+  let read = 0;
+  let unreadable = false;
+  let stale = false;
+  for (const file of rollouts(home)) {
+    const meta = metaOf(file);
+    // Review 5: a session whose head could not be opened or read may be the one that holds the message, so it counts
+    // as unreadable too. Review 6: only that. A head that was read and is no session start (an empty file, a first
+    // line cut at the head reader's limit) is passed over as before, or one such file would hide every missing answer.
+    // Review 7: a session not written since the check began cannot hold its message. It is passed over and not
+    // counted, so finished older runs in the same folder neither use up the five nor get read on every poll.
+    // The message is known not to be in such a file, which is still "not there" (an agent it never reached).
+    // Review 8: asked BEFORE the head is judged, so an old file that cannot be opened hides nothing. Both times are
+    // this computer's clock; a minute is allowed for one set back just after the check began.
+    let old = false;
+    if (since > 0) { try { old = fs.statSync(file).mtimeMs < since - ANSWER_CLOCK_SLACK_MS; } catch { /* the read below says so */ } }
+    if (!meta) { if (!old && HEAD_UNREAD.has(file)) unreadable = true; continue; }
+    if (!meta.cwd || trust.canonicalOnDisk(meta.cwd) !== mine) continue;
+    if (old) { stale = true; continue; }
+    let a;
+    // Review 4: a session that cannot be read is passed over, and then nothing is claimed about a message not found.
+    try { a = answerIn(file, want, tail > 0 ? tail : ANSWER_TAIL); } catch { unreadable = true; read += 1; if (read >= ANSWER_FILES) break; continue; }
+    read += 1;
+    if (a.receivedAt) return a.blind ? { found: false } : { found: true, receivedAt: a.receivedAt, completeAt: a.completeAt, failedAt: a.failedAt, quietAt: a.quietAt, abortedAt: a.abortedAt };
+    if (read >= ANSWER_FILES) break;
+  }
+  return (read || stale) && !unreadable ? { found: true, receivedAt: null, completeAt: null, failedAt: null, quietAt: null, abortedAt: null } : { found: false };
+}
 
-module.exports = { read, forWorkdir, rollouts, metaOf, SESSIONS, _resetForTests };
+/* Test seam (#5054): clear the caches so a test reads a rollout fresh from zero. */
+function _resetForTests() { ROLLOUT_CACHE.clear(); META_CACHE.clear(); HEAD_UNREAD.clear(); }
+
+module.exports = { read, forWorkdir, rollouts, metaOf, SESSIONS, answerTo, _resetForTests };

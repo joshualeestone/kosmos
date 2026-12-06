@@ -81,6 +81,43 @@ function start(o) {
 
 const secs = (from, to) => Math.max(0, Math.round((Date.parse(to) - Date.parse(from)) / 1000));
 
+const NOT_REPORTED = 'cannot tell: its turns are not reported to Kosmos';
+/* kosmos#9496, the next slice: for an agent whose turn ends are not reported, the caller may be able to read its own
+   session file (`sessionAnswer(session, needle, since)`, `since` being when the check began; today a Codex agent's: engine/codexsession.js answerTo). Measured on
+   five real Codex agents (12-05): the file holds the check's message as the agent received it and a turn-complete
+   entry when that turn ends. So: both there, answered; the message there and no turn end after it, a missing answer
+   (a hung turn writes none); the file read and the message not in it, a missing answer too (a message left unsent in
+   the input box moved nothing in it for 50 s). No file to read: as before, not known.
+   Review 1: the file only adds to what the message's own record says, and never overrules it. An answer the record
+   shows stays one; so do a message seen left unsent, one never typed, a session that ended, and a question or block
+   standing for the agent (a bridge reports a failed turn as a block). And an answer read from the file is kept on
+   the row: a later read that no longer finds it (the file grew past what is read, a new session began) changes nothing,
+   and nor does a block the record learns of afterwards (review 2: it did answer). */
+function fromSession(s, a) {
+  if (!a || a.found !== true) return null;
+  const sent = s && s.found === true && Number.isFinite(Date.parse(s.at)) ? s.at : a.receivedAt;
+  if (a.receivedAt && a.completeAt) return { kind: 'answered', secs: secs(sent, a.completeAt), words: 'answered' };
+  if (a.receivedAt && a.failedAt) return { kind: 'waiting', words: 'no answer: its turn ended with an error' };   // review 3: it did finish, by failing
+  if (a.receivedAt && a.quietAt) return { kind: 'waiting', words: 'no answer: its turn ended with nothing back from its model' };   // review 4 and 6: it ended, with no words and no count of any
+  if (a.receivedAt && a.abortedAt) return { kind: 'waiting', words: 'no answer: its turn was interrupted' };   // review 5: it ended, and the agent may be idle
+  if (a.receivedAt) return { kind: 'waiting', words: 'has the message and has not finished its turn' };
+  return { kind: 'waiting', words: 'no answer: the message has not reached its session' };
+}
+/* In this order: an answer already read from the session file (kept), what the message's own record says, then the file. */
+function outcome(row, s, runsNow, sessionAnswer, id, since) {
+  if (row.answered) return row.answered;
+  const old = fromRecord(row, s, runsNow);
+  if (old.kind === 'answered' || row.turnReports !== false || !row.msg || row.refused || typeof sessionAnswer !== 'function') return old;
+  if (s && s.found === true && (s.unsubmitted === true || s.waitStanding === true || s.status === 'not_delivered' || s.status === 'session_ended')) return old;
+  let a = null;
+  try { a = sessionAnswer(row.session, 'Answer check ' + id + ',', since); } catch { a = null; }
+  const read = fromSession(s, a);
+  if (!read) return old;
+  if (read.kind === 'answered') { row.answered = read; return read; }
+  // A window that is no longer a running agent is a missing answer whatever its file holds, unless it had answered.
+  if (typeof runsNow === 'function' && runsNow(row.session) === false) return old;
+  return read;
+}
 /* One agent's outcome, from its message's status. `kind`: answered | waiting (more waiting can change it: a history that
    cannot say yet often can after the next turn ends) | no (nothing was typed to it, so it cannot answer).
    `unsure: true` on a waiting row, and only there: the status reader cannot say (or says only that it saw no turn
@@ -90,8 +127,7 @@ const secs = (from, to) => Math.max(0, Math.round((Date.parse(to) - Date.parse(f
    lines() says so. The same "cannot tell" for an agent whose runner does report turns (its history is cut, missing or
    unreadable, or a wait stood) stays a missing answer, as before: a hung or stopped agent can be behind it. Decided
    by the runner, not by the shape of the history: a history says nothing by being long, cut, or absent. */
-const NOT_REPORTED = 'cannot tell: its turns are not reported to Kosmos';
-function outcome(row, s, runsNow) {
+function fromRecord(row, s, runsNow) {
   const blind = row.turnReports === false;   // nothing reports this agent's turn ends
   /* For such an agent: unknown, unless Kosmos can see that its window is no longer a running agent (some runners report
      no session end either), which is a missing answer. */
@@ -126,17 +162,18 @@ function outcome(row, s, runsNow) {
 }
 
 /**
- * view(id, asker, statusOf, runsNow) -> { ok, id, done, agents: [{ name, session, kind, unsure, secs, words }] } or { ok:false, status, because }
+ * view(id, asker, statusOf, runsNow, sessionAnswer) -> { ok, id, done, agents: [{ name, session, kind, unsure, secs, words }] } or { ok:false, status, because }
  * Only the agent that started a check reads it. `done`: nothing more can change by waiting. `runsNow(session)`, when
  * given, says whether that agent is a running agent window right now (false: it is not).
+ * `sessionAnswer(session, needle, since)`, when given, reads that agent's own session file for the check's message (fromSession).
  */
-function view(id, asker, statusOf, runsNow) {
+function view(id, asker, statusOf, runsNow, sessionAnswer) {
   const c = ID_RE.test(String(id || '')) ? checks.get(id) : null;
   if (!c || c.asker !== asker) return { ok: false, status: 404, because: 'there is no answer check ' + (ID_RE.test(String(id || '')) ? id + ' ' : '') + 'started by you (a restart of the board forgets them)' };
   const agents = c.rows.map((row) => {
     let s = null;
     if (row.msg) { try { s = statusOf(row.msg); } catch { s = null; } }
-    return { name: row.name, session: row.session, ...outcome(row, s, runsNow) };
+    return { name: row.name, session: row.session, ...outcome(row, s, runsNow, sessionAnswer, c.id, c.at) };
   });
   return { ok: true, id: c.id, done: !c.sending && agents.every((a) => a.kind !== 'waiting'), agents, stopped: c.stopped };
 }

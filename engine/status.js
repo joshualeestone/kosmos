@@ -7218,14 +7218,9 @@ function readContext(agentName, model, exactSession) {
  * case-divergent launch folder matches its rollout. That door -- the #2406 class --
  * was closed by the #2417 canonicalOnDisk sweep.
  */
-/* #2413: resolve a codex agent's launch folder to its rollout session, ONCE. Both the
-   OpenAI liveness overlay (codexCompletionAt) and the context ring (readCodexContext)
-   need it, and codexsession.read WALKS THE SESSIONS TREE (rollouts() + a metaOf on each
-   file) to match by workdir -- so deriving it twice per codex pane per sweep is real
-   avoidable work. snapshot() reads it once and threads it into both. Mirrors the read
-   readCodexContext used to do inline, including the {found:false} fallbacks for an
-   unresolvable folder or a read that throws. */
-function readCodexSession(agentName) {
+/* Where a Codex agent's session files are: its launch folder and its own Codex home, or null when it has none to
+   read (not a Codex agent, or its job cannot be read). Shared by readCodexSession and codexAnswerTo (kosmos#9496). */
+function codexSessionPlace(agentName) {
   const create = require('./create');
   let dir;
   try { dir = create.workerDir(agentName); } catch { dir = null; }
@@ -7239,7 +7234,7 @@ function readCodexSession(agentName) {
      codex agent, which resolves through defaultAgentCodexHome() (never the board's). */
   let job;
   try { job = create.readJob(agentName); } catch { job = null; }
-  if (!dir || !job || job.runner !== 'codex') return { found: false };
+  if (!dir || !job || job.runner !== 'codex') return null;
   /* #4592: launched agents now write rollouts into a private runtime home, not
      the selected account home. Fall back to the account home only until an
      existing agent has been relaunched and its runtime directory exists. Once
@@ -7248,10 +7243,33 @@ function readCodexSession(agentName) {
   const home = fs.existsSync(runtimeHome)
     ? runtimeHome
     : (job.configDir || create.defaultAgentCodexHome());
+  return { dir, home };
+}
+
+/* #2413: resolve a codex agent's launch folder to its rollout session, ONCE. Both the
+   OpenAI liveness overlay (codexCompletionAt) and the context ring (readCodexContext)
+   need it, and codexsession.read WALKS THE SESSIONS TREE (rollouts() + a metaOf on each
+   file) to match by workdir -- so deriving it twice per codex pane per sweep is real
+   avoidable work. snapshot() reads it once and threads it into both. Mirrors the read
+   readCodexContext used to do inline, including the {found:false} fallbacks for an
+   unresolvable folder or a read that throws. */
+function readCodexSession(agentName) {
+  const at = codexSessionPlace(agentName);
+  if (!at) return { found: false };
   let sess;
-  try { sess = require('./codexsession').read(dir, home); }
+  try { sess = require('./codexsession').read(at.dir, at.home); }
   catch { return { found: false }; }
   return withoutModelFromBeforeJob(sess, agentName);
+}
+
+/* kosmos#9496: whether a Codex agent took in the message holding `needle` and finished a turn after it, read from
+   the same folder and Codex home as readCodexSession (codexsession.answerTo, which may read a few of its sessions). { found: false } for an agent that is not a
+   Codex one, or whose file cannot be read. */
+function codexAnswerTo(agentName, needle, since) {
+  const at = codexSessionPlace(agentName);
+  if (!at) return { found: false };
+  try { return require('./codexsession').answerTo(at.dir, at.home, needle, undefined, since); }
+  catch { return { found: false }; }
 }
 
 /* #4416 (iteration 5): codex creates its rollout LAZILY, on the first turn, not at launch (measured 2026-09-28,
@@ -11556,7 +11574,7 @@ module.exports = { _loginAdvCacheForTests: () => loginAdvCache /* kosmos#9486 */
   setClientUpdateSeamsForTests: (seams) => { clientUpdateSeams = seams || null; clientUpdateWarm.clear(); clientUpdateReads = new Set(); clientUpdateStarts = { key: '', at: -Infinity, map: null }; },
   readWithStart,
   startsOfPids,
-  rank, paneOrder, modelDisplayName, readGeminiSession, readIdentity, transcriptFor, readCodexContext, readCodexSession, claudeAccountDirOf, ownsFor,
+  rank, paneOrder, modelDisplayName, readGeminiSession, readIdentity, transcriptFor, readCodexContext, readCodexSession, codexAnswerTo, claudeAccountDirOf, ownsFor,
   codexLastCompletionAt,
   // #3296 observability follow-on: the Gemini completion-time helper (wired into
   // snapshot's GOOGLE observation arm; exported for the direct-caller/test path).

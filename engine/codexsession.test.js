@@ -224,3 +224,293 @@ test('#2417: a case-divergent launch folder still matches its rollout (canonical
   assert.ok(found, 'a case-variant launch folder did not match its rollout');
   assert.equal(found.meta.cwd, onDisk, 'matched the wrong rollout');
 });
+
+// kosmos#9496: the session file's own record of a message taken in and the turn end after it (measured 12-05).
+const ANS_T = (s) => new Date(Date.parse('2026-12-05T13:11:00.000Z') + s * 1000).toISOString();
+const ansEv = (s, type) => ({ timestamp: ANS_T(s), type: 'event_msg', payload: { type } });
+const ansUser = (s, text) => ({ timestamp: ANS_T(s), type: 'response_item', payload: { type: 'message', role: 'user', content: [{ type: 'input_text', text }] } });
+const ansSaid = (s, text) => ({ timestamp: ANS_T(s), type: 'response_item', payload: { type: 'message', role: 'assistant', content: [{ type: 'output_text', text }] } });
+// The shape all 106 real count rows have: what the last reply used, and the running total.
+const ansCount = (s, total) => ({ timestamp: ANS_T(s), type: 'event_msg', payload: { type: 'token_count', info: { last_token_usage: { input_tokens: 5, output_tokens: 7 }, total_token_usage: { input_tokens: 50, output_tokens: total === undefined ? Math.round(s * 1000) : total } } } });
+const NEED = 'Answer check c0123abcd,';
+let ansFiles = 0;
+function ansFolder() { return fs.mkdtempSync(nodePath.join(os.tmpdir(), 'aw-codex-ans-')); }
+// Each call writes one more session for the folder, later by name than the last.
+function ansWrite(wd, rows) { ansFiles += 1; codex._resetForTests(); return writeRollout('rollout-2026-12-05T13-11-' + String(ansFiles).padStart(2, '0') + '-ans.jsonl', wd, rows); }
+const ansRead = (rows) => { const wd = ansFolder(); ansWrite(wd, rows); return codex.answerTo(wd, undefined, NEED); };
+
+test('answerTo: a message the agent was given, then its words, then a turn end', () => {
+  const t = ANS_T;
+  // As measured: a mark from the turn in flight lands BEFORE the message; the turn end comes after the answer.
+  assert.deepEqual(ansRead([ansEv(0, 'task_started'), ansUser(1, 'Run sleep 20'), ansCount(12.767), ansUser(12.773, NEED + ' asked for by Writer'), ansSaid(52.376, 'ok'), ansCount(52.38), ansEv(52.386, 'task_complete')]),
+    { found: true, receivedAt: t(12.773), completeAt: t(52.386), failedAt: null, quietAt: null, abortedAt: null });
+  // Taken in, the turn not over: marks and words after it are not a turn end.
+  assert.deepEqual(ansRead([ansEv(0, 'task_started'), ansUser(1, NEED), ansCount(2), ansSaid(3, 'working on it: task_complete soon')]), { found: true, receivedAt: t(1), completeAt: null, failedAt: null, quietAt: null, abortedAt: null });
+  // A turn that ended BEFORE the message is not its answer; nor is a mark newer than it.
+  assert.deepEqual(ansRead([ansEv(0, 'task_started'), ansSaid(0.5, 'earlier'), ansEv(1, 'task_complete'), ansUser(2, NEED), ansCount(3)]), { found: true, receivedAt: t(2), completeAt: null, failedAt: null, quietAt: null, abortedAt: null });
+  // Not in the file: another check's message, the agent's own words quoting the id, an event naming it.
+  assert.deepEqual(ansRead([ansUser(1, 'Answer check c9999ffff, asked'), ansSaid(2, NEED), { timestamp: t(3), type: 'event_msg', payload: { type: 'user_message', message: NEED } }, ansEv(4, 'task_complete')]),
+    { found: true, receivedAt: null, completeAt: null, failedAt: null, quietAt: null, abortedAt: null });
+  // Only words the agent was GIVEN: not its own, whatever the part is called, and not a part that is not typed text.
+  assert.deepEqual(ansRead([{ timestamp: t(1), type: 'response_item', payload: { type: 'message', role: 'assistant', content: [{ type: 'input_text', text: NEED }] } }, ansSaid(1.5, 'x'), ansEv(2, 'task_complete')]),
+    { found: true, receivedAt: null, completeAt: null, failedAt: null, quietAt: null, abortedAt: null });
+  assert.deepEqual(ansRead([{ timestamp: t(1), type: 'response_item', payload: { type: 'message', role: 'user', content: [{ type: 'input_image', text: NEED }] } }, ansSaid(1.5, 'x'), ansEv(2, 'task_complete')]),
+    { found: true, receivedAt: null, completeAt: null, failedAt: null, quietAt: null, abortedAt: null });
+  // A row with no readable time is not counted either way.
+  assert.deepEqual(ansRead([{ type: 'response_item', payload: ansUser(1, NEED).payload }, ansSaid(1.5, 'x'), ansEv(2, 'task_complete')]), { found: true, receivedAt: null, completeAt: null, failedAt: null, quietAt: null, abortedAt: null });
+  // No session for the folder, or nothing to look for.
+  assert.deepEqual(codex.answerTo(ansFolder(), undefined, NEED), { found: false });
+  const wd = ansFolder(); ansWrite(wd, [ansUser(1, NEED)]);
+  assert.deepEqual(codex.answerTo(wd, undefined, ''), { found: false });
+  assert.deepEqual(codex.answerTo('', undefined, NEED), { found: false });
+});
+
+// Review 1 and 2. The failure row here is the one Codex writes (measured on 35 real session files, 12-05): a task_complete
+// carrying an `error` object. The `error` and `stream_error` event rows further down are INVENTED: none was seen.
+const ansFailed = (s) => ({ timestamp: ANS_T(s), type: 'event_msg', payload: { type: 'task_complete', last_agent_message: null, error: { message: 'unexpected status 401 Unauthorized', codex_error_info: 'other' } } });
+test('answerTo: a turn that failed, was interrupted, or ended with no words from the agent is not an answer', () => {
+  const t = ANS_T;
+  const got = (s, failed, quiet, cut) => ({ found: true, receivedAt: t(s), completeAt: null, failedAt: failed == null ? null : t(failed), quietAt: quiet == null ? null : t(quiet), abortedAt: cut == null ? null : t(cut) });
+  // As measured: started, the message, a failed end. And the healthy control beside it, whose end has no error key.
+  assert.deepEqual(ansRead([ansEv(0.9, 'task_started'), ansUser(1, NEED), ansFailed(1.2)]), got(1, 1.2));
+  assert.deepEqual(ansRead([ansEv(0.9, 'task_started'), ansUser(1, NEED), ansSaid(1.1, 'ok'), { timestamp: t(1.2), type: 'event_msg', payload: { type: 'task_complete', last_agent_message: null } }]),
+    { found: true, receivedAt: t(1), completeAt: t(1.2), failedAt: null, quietAt: null, abortedAt: null }, 'a healthy end with no last message is still an end (3 real ones)');
+  // The message lands in a running turn, the agent says something, then the turn fails.
+  assert.deepEqual(ansRead([ansEv(0, 'task_started'), ansUser(0.1, 'a job'), ansSaid(0.5, 'on it'), ansUser(1, NEED), ansSaid(2, 'more'), ansFailed(3)]), got(1, 3));
+  // Words from an interrupted turn do not count for the end of a later, failed or wordless, one.
+  assert.deepEqual(ansRead([ansEv(0, 'task_started'), ansUser(1, NEED), ansSaid(2, 'x'), ansEv(3, 'turn_aborted'), ansEv(4, 'task_started'), ansUser(5, 'hello'), ansFailed(6)]), got(1, 6));
+  assert.deepEqual(ansRead([ansEv(0, 'task_started'), ansUser(1, NEED), ansSaid(2, 'x'), ansEv(3, 'turn_aborted'), ansEv(4, 'task_started'), ansUser(5, 'hello'), ansEv(6, 'task_complete')]), got(1, null, 6));
+  // Nor words from a turn that failed, for the wordless end of the next.
+  assert.deepEqual(ansRead([ansEv(0, 'task_started'), ansUser(1, NEED), ansSaid(2, 'x'), ansFailed(3), ansEv(4, 'task_started'), ansUser(5, 'hello'), ansEv(6, 'task_complete')]), got(1, null, 6));
+  // The same two with no turn start written between (the start row is not what clears the words).
+  assert.deepEqual(ansRead([ansEv(0, 'task_started'), ansUser(1, NEED), ansSaid(2, 'x'), ansEv(3, 'turn_aborted'), ansUser(5, 'hello'), ansEv(6, 'task_complete')]), got(1, null, 6));
+  assert.deepEqual(ansRead([ansEv(0, 'task_started'), ansUser(1, NEED), ansSaid(2, 'x'), ansFailed(3), ansUser(5, 'hello'), ansEv(6, 'task_complete')]), got(1, null, 6));
+  // No words at all, and the agent's words from BEFORE the message.
+  assert.deepEqual(ansRead([ansUser(1, NEED), ansEv(1.2, 'task_complete')]), got(1, null, 1.2));
+  assert.deepEqual(ansRead([ansSaid(0.5, 'earlier'), ansUser(1, NEED), ansEv(1.2, 'task_complete')]), got(1, null, 1.2));
+  // Words, the turn dies with no end written, a new turn starts and ends with nothing said: the new start cleared them.
+  assert.deepEqual(ansRead([ansEv(0, 'task_started'), ansEv(0.5, 'turn_aborted'), ansEv(0.9, 'task_started'), ansUser(1, NEED), ansSaid(2, 'x'), ansEv(4, 'task_started'), ansEv(6, 'task_complete')]), got(1, null, 6));
+  // A turn end with no readable time is no end (its time is what the answer is timed by).
+  assert.deepEqual(ansRead([ansEv(0, 'task_started'), ansUser(1, NEED), ansSaid(2, 'ok'), { type: 'event_msg', payload: { type: 'task_complete' } }]), got(1));
+  assert.deepEqual(ansRead([ansEv(0, 'task_started'), ansUser(1, NEED), ansSaid(2, 'ok'), { timestamp: 'soon', type: 'event_msg', payload: { type: 'task_complete' } }]), got(1));
+  // A later turn that ends well is an answer (the agent is back).
+  assert.deepEqual(ansRead([ansEv(0, 'task_started'), ansUser(1, NEED), ansFailed(1.2), ansEv(4, 'task_started'), ansUser(5, 'hello'), ansSaid(6, 'hi'), ansEv(7, 'task_complete')]),
+    { found: true, receivedAt: t(1), completeAt: t(7), failedAt: null, quietAt: null, abortedAt: null });
+  // INVENTED rows, kept as a guard: an event whose type names an error clears the words.
+  assert.deepEqual(ansRead([ansUser(1, NEED), ansSaid(1.05, 'let me'), ansEv(1.1, 'stream_error'), ansEv(1.2, 'task_complete')]), got(1, null, 1.2));
+  assert.deepEqual(ansRead([ansUser(1, NEED), ansSaid(1.05, 'let me'), ansEv(1.1, 'error'), ansEv(1.2, 'task_complete')]), got(1, null, 1.2));
+});
+
+// Review 2 and 3: a Codex that names its turn ends otherwise reads as "cannot tell"; a turn that died does not.
+test('answerTo: a new turn over an open one means the reader is blind only when the file shows no turn end it knows', () => {
+  const t = ANS_T;
+  const otherEnd = (s) => ansEv(s, 'turn_finished');   // a name this reader does not know
+  const got = (s, failed, quiet, cut) => ({ found: true, receivedAt: t(s), completeAt: null, failedAt: failed == null ? null : t(failed), quietAt: quiet == null ? null : t(quiet), abortedAt: cut == null ? null : t(cut) });
+  assert.deepEqual(ansRead([ansEv(0, 'task_started'), ansUser(1, NEED), ansSaid(2, 'ok'), otherEnd(3), ansEv(9, 'task_started'), ansUser(10, 'next'), ansSaid(11, 'ok'), otherEnd(12)]), { found: false });
+  // The control: the same rows with the end this reader knows.
+  assert.deepEqual(ansRead([ansEv(0, 'task_started'), ansUser(1, NEED), ansSaid(2, 'ok'), ansEv(3, 'task_complete'), ansEv(9, 'task_started'), ansUser(10, 'next')]), { found: true, receivedAt: t(1), completeAt: t(3), failedAt: null, quietAt: null, abortedAt: null });
+  // One open turn alone is an agent that has not finished, which is what a hung one looks like: still a missing answer.
+  assert.deepEqual(ansRead([ansEv(0, 'task_started'), ansUser(1, NEED), ansSaid(2, 'ok'), otherEnd(3)]), got(1));
+  // A turn that died without writing its end, then a new one, in a file that shows a known end BEFORE the message:
+  // this reader does see ends here, so that is a hung agent, not a blind reader.
+  assert.deepEqual(ansRead([ansEv(0, 'task_started'), ansSaid(0.2, 'x'), ansEv(0.5, 'task_complete'), ansEv(0.9, 'task_started'), ansUser(1, NEED), ansEv(4, 'task_started'), ansUser(5, 'continue')]), got(1));
+  assert.deepEqual(ansRead([ansEv(0, 'task_started'), ansEv(0.5, 'turn_aborted'), ansEv(0.9, 'task_started'), ansUser(1, NEED), ansEv(4, 'task_started'), ansUser(5, 'continue')]), got(1));
+  // The agent's words NAMING a turn end before the message are not one.
+  assert.deepEqual(ansRead([ansEv(0, 'task_started'), ansSaid(0.2, 'task_complete and turn_aborted'), ansUser(1, NEED), ansEv(4, 'task_started'), ansUser(5, 'continue')]), { found: false });
+  // A known end seen AFTER the start over an open turn says the same: not blind.
+  assert.deepEqual(ansRead([ansEv(0, 'task_started'), ansUser(1, NEED), ansEv(2, 'task_started'), ansSaid(2.5, 'x'), ansEv(3, 'turn_aborted'), ansEv(4, 'task_started'), ansUser(5, 'x')]), got(1));
+  assert.deepEqual(ansRead([ansEv(0, 'task_started'), ansUser(1, NEED), ansEv(2, 'task_started'), ansFailed(3), ansEv(4, 'task_started'), ansUser(5, 'x')]), { found: true, receivedAt: t(1), completeAt: null, failedAt: null, quietAt: null, abortedAt: null });
+  // An interrupted turn, then a new one: ends ARE seen.
+  assert.deepEqual(ansRead([ansEv(0, 'task_started'), ansUser(1, NEED), ansEv(3, 'turn_aborted'), ansEv(4, 'task_started'), ansUser(5, 'x')]), got(1));
+  // Unknown ends, then a known good one: an answer after all.
+  assert.deepEqual(ansRead([ansEv(0, 'task_started'), ansUser(1, NEED), otherEnd(3), ansEv(4, 'task_started'), ansUser(5, 'x'), ansSaid(6, 'ok'), ansEv(7, 'task_complete')]), { found: true, receivedAt: t(1), completeAt: t(7), failedAt: null, quietAt: null, abortedAt: null });
+});
+
+// Review 6: the check tells the agent there is nothing to reply. A count of what its model sent back stands in for words.
+test('answerTo: a turn that ended with no words but a count of what the model sent back is an answer', () => {
+  const t = ANS_T;
+  const count = (s, info) => (info === undefined ? ansCount(s) : { timestamp: t(s), type: 'event_msg', payload: { type: 'token_count', info } });
+  const end = (rows) => { const a = ansRead(rows); return [a.completeAt, a.failedAt, a.quietAt]; };
+  assert.deepEqual(end([ansEv(0, 'task_started'), ansUser(1, NEED), count(2), ansEv(3, 'task_complete')]), [t(3), null, null]);
+  // The control: no count, no words.
+  assert.deepEqual(end([ansEv(0, 'task_started'), ansUser(1, NEED), ansEv(3, 'task_complete')]), [null, null, t(3)]);
+  // A count that names nothing sent back is not one.
+  assert.deepEqual(end([ansEv(0, 'task_started'), ansUser(1, NEED), count(2, null), ansEv(3, 'task_complete')]), [null, null, t(3)]);
+  assert.deepEqual(end([ansEv(0, 'task_started'), ansUser(1, NEED), count(2, { total_token_usage: { output_tokens: 9 } }), ansEv(3, 'task_complete')]), [null, null, t(3)]);
+  assert.deepEqual(end([ansEv(0, 'task_started'), ansUser(1, NEED), count(2, { last_token_usage: { output_tokens: 0 }, total_token_usage: { output_tokens: 9 } }), ansEv(3, 'task_complete')]), [null, null, t(3)]);
+  // A count from before the message, or from a turn that was interrupted or died, is not this turn's.
+  assert.deepEqual(end([ansEv(0, 'task_started'), count(0.5), ansUser(1, NEED), ansEv(3, 'task_complete')]), [null, null, t(3)]);
+  assert.deepEqual(end([ansEv(0, 'task_started'), ansUser(1, NEED), count(2), ansEv(3, 'turn_aborted'), ansEv(4, 'task_started'), ansEv(5, 'task_complete')]), [null, null, t(5)]);
+  assert.deepEqual(end([ansEv(0, 'task_started'), ansUser(1, NEED), count(2), ansEv(4, 'task_started'), ansEv(5, 'task_complete')]), [null, null, t(5)]);
+  // A count, then the turn fails: not an answer.
+  assert.deepEqual(end([ansEv(0, 'task_started'), ansUser(1, NEED), count(2), ansFailed(3)]), [null, t(3), null]);
+  // Review 7: Codex writes the last count again with no new reply (9 of 106 real rows). A repeat is not the model coming back.
+  assert.deepEqual(end([ansEv(0, 'task_started'), ansUser(0.2, 'a job'), ansSaid(0.5, 'on it'), ansCount(0.9, 40), ansUser(1, NEED), ansCount(1.003, 40), ansEv(3, 'task_complete')]), [null, null, t(3)]);
+  // The control: the same rows with a count that moved.
+  assert.deepEqual(end([ansEv(0, 'task_started'), ansUser(0.2, 'a job'), ansSaid(0.5, 'on it'), ansCount(0.9, 40), ansUser(1, NEED), ansCount(1.003, 41), ansEv(3, 'task_complete')]), [t(3), null, null]);
+  // A repeat, then one that moved.
+  assert.deepEqual(end([ansEv(0, 'task_started'), ansCount(0.9, 40), ansUser(1, NEED), ansCount(1.003, 40), ansCount(2, 44), ansEv(3, 'task_complete')]), [t(3), null, null]);
+  // One that moved, then repeats of it: still the model's reply.
+  assert.deepEqual(end([ansEv(0, 'task_started'), ansCount(0.9, 40), ansUser(1, NEED), ansCount(2, 44), ansCount(2.5, 44), ansEv(3, 'task_complete')]), [t(3), null, null]);
+  // Invented order (in the 9 real cases the repeat comes just before the interruption): a repeat after an interrupted turn is no reply.
+  assert.deepEqual(end([ansEv(0, 'task_started'), ansCount(0.9, 40), ansUser(1, NEED), ansCount(2, 44), ansEv(2.5, 'turn_aborted'), ansEv(2.6, 'task_started'), ansCount(2.7, 44), ansEv(3, 'task_complete')]), [null, null, t(3)]);
+  // A count with no running total cannot be told from a repeat: not taken.
+  assert.deepEqual(end([ansEv(0, 'task_started'), ansUser(1, NEED), count(2, { last_token_usage: { output_tokens: 12 } }), ansEv(3, 'task_complete')]), [null, null, t(3)]);
+  // A read that does not start at the file's start, with no count before the message in it: the first one may be a repeat.
+  {
+    const wd = ansFolder();
+    const file = ansWrite(wd, [ansEv(0, 'task_started'), ansCount(0.9, 40), ansUser(1, NEED), ansCount(1.003, 40), ansEv(3, 'task_complete')]);
+    const text = fs.readFileSync(file, 'utf8');
+    const fromUser = Buffer.byteLength(text) - Buffer.byteLength(text.slice(0, text.indexOf('{"timestamp":"' + t(1))));
+    const cut = codex.answerTo(wd, undefined, NEED, fromUser);
+    assert.deepEqual([cut.receivedAt, cut.completeAt, cut.quietAt], [t(1), null, t(3)]);
+    const whole = codex.answerTo(wd, undefined, NEED);
+    assert.deepEqual([whole.receivedAt, whole.completeAt, whole.quietAt], [t(1), null, t(3)], 'read whole, it is seen to be a repeat');
+    const wd2 = ansFolder();
+    const file2 = ansWrite(wd2, [ansEv(0, 'task_started'), ansUser(1, NEED), ansCount(1.5, 40), ansEv(3, 'task_complete')]);
+    const text2 = fs.readFileSync(file2, 'utf8');
+    const fromUser2 = Buffer.byteLength(text2) - Buffer.byteLength(text2.slice(0, text2.indexOf('{"timestamp":"' + t(1))));
+    assert.equal(codex.answerTo(wd2, undefined, NEED, fromUser2).completeAt, null, 'cut: the first count is not taken');
+    assert.equal(codex.answerTo(wd2, undefined, NEED).completeAt, t(3), 'control: whole, the first count of the file is the reply');
+  }
+  // A response_item that merely holds the word is not a count.
+  assert.deepEqual(end([ansEv(0, 'task_started'), ansUser(1, NEED), { ...ansCount(2), type: 'response_item' }, ansEv(3, 'task_complete')]), [null, null, t(3)]);
+});
+
+// Review 7: a session not written since the message was sent cannot hold it, and does not use up the five.
+test('answerTo: sessions not written since the send are passed over and not counted', () => {
+  const t = ANS_T;
+  const wd = ansFolder();
+  const mine = ansWrite(wd, [ansEv(0, 'task_started'), ansUser(1, NEED), ansSaid(2, 'ok'), ansEv(3, 'task_complete')]);
+  const old = [];
+  for (let i = 0; i < 5; i += 1) old.push(ansWrite(wd, [ansEv(0, 'task_started'), ansUser(1, 'a finished run'), ansSaid(2, 'ok'), ansEv(3, 'task_complete')]));
+  const sent = Date.now();
+  for (const f of old) fs.utimesSync(f, new Date(sent - 600000), new Date(sent - 600000));
+  assert.deepEqual(codex.answerTo(wd, undefined, NEED), { found: true, receivedAt: null, completeAt: null, failedAt: null, quietAt: null, abortedAt: null }, 'control: with no send time the five newer ones are all that is read');
+  assert.equal(codex.answerTo(wd, undefined, NEED, undefined, sent).completeAt, t(3));
+  // The agent's own session not written since the send either: the message cannot be in it, so it is "not there"
+  // (an agent the message never reached), not "cannot tell".
+  fs.utimesSync(mine, new Date(sent - 600000), new Date(sent - 600000));
+  assert.deepEqual(codex.answerTo(wd, undefined, NEED, undefined, sent), { found: true, receivedAt: null, completeAt: null, failedAt: null, quietAt: null, abortedAt: null });
+  // Review 8: an OLD session that cannot be opened hides nothing; one written since the check began still does.
+  const realOpen = fs.openSync;
+  const blocked = ansWrite(wd, [ansEv(0, 'task_started'), ansUser(1, 'another run')]);
+  try {
+    fs.openSync = (f, ...rest) => { if (f === blocked) throw new Error('no access'); return realOpen(f, ...rest); };
+    codex._resetForTests();
+    assert.deepEqual(codex.answerTo(wd, undefined, NEED, undefined, sent), { found: false }, 'control: written since, cannot be opened');
+    fs.utimesSync(blocked, new Date(sent - 600000), new Date(sent - 600000));
+    codex._resetForTests();
+    assert.deepEqual(codex.answerTo(wd, undefined, NEED, undefined, sent), { found: true, receivedAt: null, completeAt: null, failedAt: null, quietAt: null, abortedAt: null });
+  } finally { fs.openSync = realOpen; codex._resetForTests(); fs.unlinkSync(blocked); }
+  // Within the minute allowed for clocks, a file is still read.
+  fs.utimesSync(mine, new Date(sent - 30000), new Date(sent - 30000));
+  assert.equal(codex.answerTo(wd, undefined, NEED, undefined, sent).completeAt, t(3));
+});
+
+// Review 3 and 4: which end it was, and the guards no wider than they say.
+test('answerTo: failedAt and quietAt name the last end only while nothing has happened since; other event names clear nothing', () => {
+  const t = ANS_T;
+  const end = (rows) => { const a = ansRead(rows); return [a.completeAt, a.failedAt, a.quietAt, a.abortedAt || null]; };
+  // A failed end, then an interrupted turn: no longer "ended with an error".
+  assert.deepEqual(end([ansEv(0, 'task_started'), ansUser(1, NEED), ansFailed(2), ansEv(3, 'task_started'), ansEv(4, 'turn_aborted')]), [null, null, null, t(4)]);
+  // A failed end, then a wordless good one: the error is not the last end, the quiet one is.
+  assert.deepEqual(end([ansEv(0, 'task_started'), ansUser(1, NEED), ansFailed(2), ansEv(3, 'task_started'), ansEv(4, 'task_complete')]), [null, null, t(4), null]);
+  // A quiet end, then a failed one: the other way round.
+  assert.deepEqual(end([ansEv(0, 'task_started'), ansUser(1, NEED), ansEv(2, 'task_complete'), ansEv(3, 'task_started'), ansFailed(4)]), [null, t(4), null, null]);
+  // A failed or a quiet end, then a new turn now running: the agent is working again, neither is said.
+  assert.deepEqual(end([ansEv(0, 'task_started'), ansUser(1, NEED), ansFailed(2), ansEv(3, 'task_started'), ansUser(4, 'x'), ansSaid(5, 'on it')]), [null, null, null, null]);
+  assert.deepEqual(end([ansEv(0, 'task_started'), ansUser(1, NEED), ansEv(2, 'task_complete'), ansEv(3, 'task_started'), ansUser(4, 'x')]), [null, null, null, null]);
+  // A quiet end, then an interrupted turn.
+  assert.deepEqual(end([ansEv(0, 'task_started'), ansUser(1, NEED), ansEv(2, 'task_complete'), ansEv(3, 'task_started'), ansEv(4, 'turn_aborted')]), [null, null, null, t(4)]);
+  // The same with no turn start written between (the start row is not the only thing that clears them).
+  assert.deepEqual(end([ansEv(0, 'task_started'), ansUser(1, NEED), ansEv(2, 'task_complete'), ansEv(4, 'turn_aborted')]), [null, null, null, t(4)]);
+  assert.deepEqual(end([ansEv(0, 'task_started'), ansUser(1, NEED), ansEv(2, 'task_complete'), ansFailed(4)]), [null, t(4), null, null]);
+  // An interrupted turn, then a failed or a quiet end with no start written between: the later end is the one named.
+  assert.deepEqual(end([ansEv(0, 'task_started'), ansUser(1, NEED), ansEv(2, 'turn_aborted'), ansFailed(4)]), [null, t(4), null, null]);
+  assert.deepEqual(end([ansEv(0, 'task_started'), ansUser(1, NEED), ansEv(2, 'turn_aborted'), ansEv(4, 'task_complete')]), [null, null, t(4), null]);
+  assert.deepEqual(end([ansEv(0, 'task_started'), ansUser(1, NEED), ansEv(2, 'turn_aborted'), ansSaid(3, 'ok'), ansEv(4, 'task_complete')]), [t(4), null, null, null]);
+  // An interrupted turn, then a new one now running: not said.
+  assert.deepEqual(end([ansEv(0, 'task_started'), ansUser(1, NEED), ansSaid(1.5, 'x'), ansEv(2, 'turn_aborted'), ansEv(3, 'task_started'), ansUser(4, 'x')]), [null, null, null, null]);
+  assert.deepEqual(end([ansEv(0, 'task_started'), ansUser(1, NEED), ansEv(2, 'turn_aborted'), ansEv(3, 'task_started'), ansSaid(4, 'ok'), ansEv(5, 'task_complete')]), [t(5), null, null, null]);
+  // A good end after either clears both.
+  assert.deepEqual(end([ansEv(0, 'task_started'), ansUser(1, NEED), ansFailed(2), ansEv(3, 'task_started'), ansSaid(4, 'ok'), ansEv(5, 'task_complete')]), [t(5), null, null, null]);
+  // An error of null is a healthy end (the key present, nothing in it).
+  assert.deepEqual(end([ansEv(0, 'task_started'), ansUser(1, NEED), ansSaid(2, 'ok'), { timestamp: t(3), type: 'event_msg', payload: { type: 'task_complete', error: null } }]), [t(3), null, null, null]);
+  // An event whose name merely holds the word does not clear the agent's words.
+  assert.deepEqual(end([ansEv(0, 'task_started'), ansUser(1, NEED), ansSaid(2, 'ok'), ansEv(2.5, 'error_recovered'), ansEv(3, 'task_complete')]), [t(3), null, null, null]);
+});
+
+// Review 4: a session that cannot be read is passed over, and nothing is then claimed about a message not found.
+test('answerTo: an unreadable session does not end the search, and "not there" is not said past one', () => {
+  const t = ANS_T;
+  const wd = ansFolder();
+  const older = ansWrite(wd, [ansEv(0, 'task_started'), ansUser(1, NEED), ansSaid(2, 'ok'), ansEv(3, 'task_complete')]);
+  const newer = ansWrite(wd, [ansEv(9, 'task_started'), ansUser(10, 'something else')]);
+  const real = fs.statSync;
+  const failing = (bad) => { fs.statSync = (f, ...rest) => { if (f === bad) throw new Error('unreadable'); return real(f, ...rest); }; };
+  try {
+    assert.deepEqual(codex.answerTo(wd, undefined, NEED), { found: true, receivedAt: t(1), completeAt: t(3), failedAt: null, quietAt: null, abortedAt: null }, 'control: both read');
+    failing(newer);   // the newest cannot be read: the older one still answers
+    assert.deepEqual(codex.answerTo(wd, undefined, NEED), { found: true, receivedAt: t(1), completeAt: t(3), failedAt: null, quietAt: null, abortedAt: null });
+    failing(older);   // the one that may hold it cannot be read: nothing is claimed
+    assert.deepEqual(codex.answerTo(wd, undefined, NEED), { found: false });
+  } finally { fs.statSync = real; }
+  // Review 6: a file that was read and is no session start (empty here) is passed over: "not there" is still said.
+  const empty = nodePath.join(nodePath.dirname(newer), 'rollout-2026-12-06T00-00-00-empty.jsonl');
+  fs.writeFileSync(empty, '');
+  codex._resetForTests();
+  assert.deepEqual(codex.answerTo(wd, undefined, 'Answer check cffffffff,'), { found: true, receivedAt: null, completeAt: null, failedAt: null, quietAt: null, abortedAt: null });
+  fs.unlinkSync(empty);
+  // Review 5: the same when the session cannot be OPENED and its head is not already known (a board just started).
+  const realOpen = fs.openSync;
+  try {
+    codex._resetForTests();
+    fs.openSync = (f, ...rest) => { if (f === older) throw new Error('no access'); return realOpen(f, ...rest); };
+    assert.deepEqual(codex.answerTo(wd, undefined, NEED), { found: false }, 'the one that may hold it cannot be opened');
+    codex._resetForTests();
+    fs.openSync = (f, ...rest) => { if (f === newer) throw new Error('no access'); return realOpen(f, ...rest); };
+    assert.equal(codex.answerTo(wd, undefined, NEED).completeAt, t(3), 'the newest cannot be opened: the older still answers');
+  } finally { fs.openSync = realOpen; codex._resetForTests(); }
+  assert.deepEqual(codex.answerTo(wd, undefined, 'Answer check cffffffff,'), { found: true, receivedAt: null, completeAt: null, failedAt: null, quietAt: null, abortedAt: null }, 'control: all read, not there');
+});
+
+// Review 1: a newer session for the same folder (a run the agent started there) must not hide the one holding the message.
+test('answerTo: the message is looked for in the next few sessions for the folder, not only the newest', () => {
+  const t = ANS_T;
+  const wd = ansFolder();
+  ansWrite(wd, [ansUser(1, NEED), ansSaid(2, 'ok'), ansEv(3, 'task_complete')]);
+  ansWrite(wd, [ansUser(10, 'something else'), ansSaid(11, 'ok'), ansEv(12, 'task_complete')]);
+  assert.deepEqual(codex.answerTo(wd, undefined, NEED), { found: true, receivedAt: t(1), completeAt: t(3), failedAt: null, quietAt: null, abortedAt: null });
+  // The newest that holds it wins: a later session with the message not yet answered is the live one.
+  ansWrite(wd, [ansUser(20, NEED)]);
+  assert.deepEqual(codex.answerTo(wd, undefined, NEED), { found: true, receivedAt: t(20), completeAt: null, failedAt: null, quietAt: null, abortedAt: null });
+  // Another folder's session is never read, however new.
+  const other = ansFolder();
+  ansWrite(other, [ansUser(30, 'not it')]);
+  assert.deepEqual(codex.answerTo(other, undefined, NEED), { found: true, receivedAt: null, completeAt: null, failedAt: null, quietAt: null, abortedAt: null });
+  // Five at most: with the message six sessions back it reads as not there.
+  const deep = ansFolder();
+  ansWrite(deep, [ansUser(1, NEED), ansSaid(2, 'ok'), ansEv(3, 'task_complete')]);
+  for (let i = 0; i < 4; i += 1) ansWrite(deep, [ansUser(40 + i, 'later')]);
+  assert.equal(codex.answerTo(deep, undefined, NEED).receivedAt, t(1), 'the fifth file back is read');
+  ansWrite(deep, [ansUser(50, 'later still')]);
+  assert.deepEqual(codex.answerTo(deep, undefined, NEED), { found: true, receivedAt: null, completeAt: null, failedAt: null, quietAt: null, abortedAt: null });
+});
+
+// Review 1: only the end of a long file is read.
+test('answerTo: only the end of the file is read, and a line cut at the start of that is not a row', () => {
+  const t = ANS_T;
+  const wd = ansFolder();
+  const pad = ansUser(4, 'x'.repeat(3000));
+  const file = ansWrite(wd, [ansUser(1, NEED), ansSaid(2, 'ok'), ansEv(3, 'task_complete'), pad]);
+  assert.deepEqual(codex.answerTo(wd, undefined, NEED), { found: true, receivedAt: t(1), completeAt: t(3), failedAt: null, quietAt: null, abortedAt: null }, 'control: the whole file holds it');
+  // Past the part that is read: not there.
+  assert.deepEqual(codex.answerTo(wd, undefined, NEED, 2000), { found: true, receivedAt: null, completeAt: null, failedAt: null, quietAt: null, abortedAt: null });
+  // A read that starts INSIDE the message's own line does not take the rest of that line for a row.
+  const size = fs.statSync(file).size;
+  const startOfUser = fs.readFileSync(file, 'utf8').indexOf(JSON.stringify(ansUser(1, NEED)));
+  assert.ok(startOfUser > 0);
+  assert.deepEqual(codex.answerTo(wd, undefined, NEED, size - startOfUser - 5), { found: true, receivedAt: null, completeAt: null, failedAt: null, quietAt: null, abortedAt: null });
+  assert.deepEqual(codex.answerTo(wd, undefined, NEED, size - startOfUser), { found: true, receivedAt: t(1), completeAt: t(3), failedAt: null, quietAt: null, abortedAt: null }, 'a read starting exactly on the line reads the whole row');
+});
