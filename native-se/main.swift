@@ -4,7 +4,7 @@
 // ECDSA P-256 in Apple's MESSAGE mode: the message, not a digest, is what this helper is handed, and it is hashed
 // with SHA-256 on this side of the call. escrowd checks it with coordinator/src/roster.rs verify_se, which takes a DER
 // signature over the raw message. This helper is the only code that touches the key; engine/seadmin.js decides WHAT
-// may be signed and is meant to be the only production caller (nothing calls either yet; the tests call this directly).
+// may be signed and is meant to be the only production caller.
 //
 // The private key never leaves the Secure Enclave. What is stored is CryptoKit's dataRepresentation: a blob the
 // Enclave wrapped under a key of its own, usable only by THIS Mac's Enclave. So the file needs no keychain access
@@ -19,7 +19,8 @@
 // Usage:
 //   kosmos-se create <keyfile> presence|none   make a key; refuses if <keyfile> exists. Prints the public key.
 //   kosmos-se pub <keyfile>                    print the public key
-//   kosmos-se sign <keyfile>                   read the message on stdin, print the DER signature
+//   kosmos-se sign <keyfile> [<key hex>]       read the message on stdin, print the DER signature; with <key hex>,
+//                                              refuse (exit 1, nothing printed) if the key file holds another key
 // Output is lowercase hex on one line; a public key is 65 bytes of uncompressed SEC1 (04 || x || y).
 //
 // sign refuses a message that does not start with one of SIGNABLE_TAGS, as a second fence behind engine/seadmin.js
@@ -92,7 +93,7 @@ func readMessage() -> Data {
 }
 
 let args = CommandLine.arguments
-let usage = "usage: kosmos-se create <keyfile> presence|none | pub <keyfile> | sign <keyfile>"
+let usage = "usage: kosmos-se create <keyfile> presence|none | pub <keyfile> | sign <keyfile> [<enrolled public key, hex>]"
 guard args.count >= 3 else { fail(usage, 2) }
 let (verb, path) = (args[1], args[2])
 
@@ -132,7 +133,13 @@ case "pub":
     guard args.count == 3 else { fail(usage, 2) }
     print(hex(load(path).publicKey.x963Representation))
 case "sign":
-    guard args.count == 3 else { fail(usage, 2) }
+    // kosmos#7892 item 2: the board names the key it expects (65 bytes of uncompressed SEC1, as hex); the key this run
+    // loaded is compared with it before the signature below.
+    guard args.count == 3 || args.count == 4 else { fail(usage, 2) }
+    let expected: String? = args.count == 4 ? args[3] : nil
+    if let e = expected {
+        guard e.count == 130, e.hasPrefix("04"), e.allSatisfy({ "0123456789abcdef".contains($0) }) else { fail(usage, 2) }
+    }
     // The message and its reason first, so the context carries the reason before the key is ever bound to it.
     let message = readMessage()
     guard let tag = SIGNABLE_TAGS.first(where: { message.starts(with: Data($0.utf8)) }), let reason = SIGN_REASONS[tag] else {
@@ -141,6 +148,9 @@ case "sign":
     let context = LAContext()
     context.localizedReason = reason
     let key = load(path, context)
+    if let e = expected, hex(key.publicKey.x963Representation) != e {
+        fail("the key file holds a different key from the enrolled one")
+    }
     // The prompt, if the key asks for one, appears at the signature below.
     do { print(hex(try key.signature(for: message).derRepresentation)) }
     catch { fail("the Secure Enclave refused to sign") }
