@@ -1180,6 +1180,21 @@ test('kosmos#10018 review 10: the session bus, and the sign-in places a clean ac
   assert.ok(host.includes('link:' + path.join(sb.HOME, '.gnupg')), 'a link from the sandbox home to the real .gnupg passed: ' + JSON.stringify(host));
 });
 
+test('kosmos#10018 item 4: a link from each added sign-in place, and from ~/.local/state, to a real folder is flagged', { skip: WIN }, () => {
+  const added = ['.gem', '.cloudflared', '.wrangler', '.vercel', '.terraform.d', '.cache/huggingface', '.local/state'];
+  for (const rel of [...added, '.not-a-sign-in-place']) {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'roots-9942-'));
+    const sb = sandboxEnv(dir);
+    const real = fs.mkdtempSync(path.join(os.tmpdir(), 'roots-9942-real-'));
+    const at = path.join(sb.HOME, rel);
+    fs.mkdirSync(path.dirname(at), { recursive: true });
+    fs.symlinkSync(real, at);
+    const host = roots.report(sb, process.platform, { uid: 1000, accountHasInstall: false }).flagged.map((x) => x.key);
+    if (rel === '.not-a-sign-in-place') assert.ok(!host.includes('link:' + at), 'CONTROL: a folder outside the list was walked, so the list decides nothing: ' + JSON.stringify(host));
+    else assert.ok(host.includes('link:' + at), `a link from the sandbox's ${rel} to a real folder passed: ` + JSON.stringify(host));
+  }
+});
+
 test('kosmos#10018 short loop: --json carries the outcome and the not-proof sentence; NOT A SANDBOX says stop', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'roots-9942-'));
   const run = (env) => cp.spawnSync(process.execPath, [path.join(__dirname, 'tools', 'print-roots.js'), '--json'], { env, encoding: 'utf8' });
