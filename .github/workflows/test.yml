@@ -137,6 +137,8 @@ jobs:
           # would run tests side by side, sharing tmux, ports and launchd), and (2) someone has read what each shell
           # shard command touches outside its temp folder (some sweep processes by pattern, some touch launchd) and
           # confirmed the CI user is not the machine owner's user. Two mini-only shell 2/2 failures are unexplained.
+          # All of this applies to the token `mac` (the macOS-only job, kosmos#10214) most of all: its commands are the
+          # launchd, pmset, codesign and process-sweep set.
           CI_SHELL_SHARDS: ${{ vars.KOSMOS_CI_SHELL_SHARDS }}
           HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
           THIS_REPO: ${{ github.repository }}
