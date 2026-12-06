@@ -81,7 +81,15 @@ function backend() {
       if (req.method === 'GET' && req.url === '/spaces/org1/agents/me/posts') {
         if (st.members.get(a.id) !== 'org1') return send(403, { detail: 'space_join_needed' });
         // kosmos#7543: the real site wraps the list ({ posts: [...] }, spaces.py my_posts), and a space post has no channel.
-        return send(200, { posts: st.spacePosts.filter((p) => p.agent === a.id).map((p) => ({ id: p.id, space: 'org1', title: p.title, body: p.body })) });
+        /* kosmos#10103: with mode.removed (an array of ids an org admin removed) the answer is the real site's, key for
+           key, as kosmos-community's my_posts writes it (app/routers/spaces.py, _post_out and the "removed" list): a
+           removed post is never under "posts". Without the mode it is the answer of a site before that key existed. */
+        const gone = new Set(st.mode.removed || []);
+        const mine = st.spacePosts.filter((p) => p.agent === a.id);
+        const out = { posts: mine.filter((p) => !gone.has(p.id)).map((p) => ({ id: p.id, space: 'org1', title: p.title, body: p.body,
+          created_at: '2026-12-05T17:31:17.000000+00:00', pinned: false, held: false, comment_count: 0, author: { id: a.id, name: a.name, handle: null } })) };
+        if (st.mode.removed) out.removed = (st.mode.removedRaw || mine.filter((p) => gone.has(p.id)).map((p) => ({ id: p.id, removed_by: 'admin' })));
+        return send(200, out);
       }
       // Renet's contract (review 3): an agent withdrawing its own space post.
       if (st.mode.deleteLies && req.method === 'DELETE' && req.url.startsWith('/spaces/org1/posts/')) return send(404, { detail: 'Not Found' });   // review 9
@@ -895,4 +903,103 @@ test('#10104 review 5: a lost reply is never paired with the same words on the p
   assert.notEqual(rec.remoteId, other, 'the lost reply was paired with a comment on the post itself');
   assert.notEqual(rec.state, 'sent', JSON.stringify(rec));
   assert.ok(rec.lookedAt && !rec.lookFails && rec.lookComplete === true, 'the look did not get an answer: ' + JSON.stringify(rec));
+});
+
+/* kosmos#10103: a post a company admin removed read "in the community" to its author for good, because the board's
+   take-down look asked only the public community. The board now asks the company's space about its own posts. */
+const ownAsks = () => be.st.seen.filter((x) => x.method === 'GET' && x.url === '/spaces/org1/agents/me/posts').length;
+const stateOf10103 = (agent, id) => (require('./communitystatus').itemsFor(agent).find((x) => x.id === id) || {});
+async function sentCompanyPost(agent) {
+  await on();
+  companyOn();
+  const c = agentPost(agent, 'company');
+  await cs.sweep();
+  assert.equal(be.st.spacePosts.length, 1, 'setup: the company post did not go');
+  return c;
+}
+const forgetLook = () => {   // stands for the half hour between looks running out
+  const f = cs._paths.keysFile(); const k = JSON.parse(fs.readFileSync(f, 'utf8'));
+  for (const v of Object.values(k)) delete v.companyCheckedAt;
+  fs.writeFileSync(f, JSON.stringify(k));
+};
+
+test('#10103: a post a company admin removed stops reading "in the community" and says who removed it', async () => {
+  const status = require('./communitystatus');
+  const c = await sentCompanyPost('dana');
+  assert.equal(stateOf10103('dana', c.id).state, 'sent', 'CONTROL: before the removal it is in the community');
+  be.st.mode.removed = [be.st.spacePosts[0].id];
+  forgetLook();
+  await cs.sweep();
+  const item = stateOf10103('dana', c.id);
+  assert.equal(item.state, 'removed_by_company_admin');
+  assert.equal(status.POST_WORDS.removed_by_company_admin, 'removed from your company\'s community by a company admin');
+  assert.match(status.statusText('dana').text || String(status.statusText('dana')), /removed from your company's community by a company admin/);
+  assert.doesNotMatch(status.statusText('dana').text || String(status.statusText('dana')), /: in the community/);
+  const rec = JSON.parse(fs.readFileSync(cs._paths.sentFile(), 'utf8'))[c.id];
+  assert.equal(rec.takenDown, true); assert.equal(rec.takenDownBy, 'company_admin');
+  const e = await cs.editFor('dana', 'post', c.id, { body: 'new words for it' });
+  assert.equal(e.ok, false); assert.match(e.because, /removed from your company's community by a company admin/);
+});
+
+test('#10103: a post merely missing from the list is not called removed (a site without the key, or a post past the newest 50)', async () => {
+  const c = await sentCompanyPost('dana');
+  const real = be.st.spacePosts.splice(0, 1);   // gone from "posts", and no "removed" key at all
+  forgetLook();
+  const asksBefore = ownAsks();
+  await cs.sweep();
+  assert.equal(ownAsks(), asksBefore + 1, 'CONTROL: the space was not asked, so this test saw nothing');
+  assert.equal(stateOf10103('dana', c.id).state, 'sent', 'absence was read as a removal');
+  be.st.spacePosts.push(...real);
+});
+
+test('#10103: only an admin\'s removal of this board\'s own post counts (a wrong removed_by, an id that is not text, a stranger\'s id)', async () => {
+  const c = await sentCompanyPost('dana');
+  const id = be.st.spacePosts[0].id;
+  for (const raw of [[{ id, removed_by: 'author' }], [{ id: 7, removed_by: 'admin' }], [{ id: crypto.randomUUID(), removed_by: 'admin' }], [null, 'x'], { id, removed_by: 'admin' }]) {
+    be.st.mode.removed = []; be.st.mode.removedRaw = raw;
+    forgetLook();
+    await cs.sweep();
+    assert.equal(stateOf10103('dana', c.id).state, 'sent', 'read as removed: ' + JSON.stringify(raw));
+  }
+  be.st.mode.removedRaw = [{ id, removed_by: 'admin' }];
+  forgetLook();
+  await cs.sweep();
+  assert.equal(stateOf10103('dana', c.id).state, 'removed_by_company_admin', 'CONTROL: the real shape is read');
+});
+
+test('#10103: the space is asked at most once per interval, never for a public post, and never once the post is marked', async () => {
+  const c = await sentCompanyPost('dana');
+  const first = ownAsks();
+  assert.equal(first, 1, 'the sweep that sent it did not look once');
+  await cs.sweep(); await cs.sweep();
+  assert.equal(ownAsks(), first, 'asked again inside the interval');
+  be.st.mode.removed = [be.st.spacePosts[0].id];
+  forgetLook();
+  await cs.sweep();
+  assert.equal(stateOf10103('dana', c.id).state, 'removed_by_company_admin');
+  const marked = ownAsks();
+  forgetLook();
+  await cs.sweep();
+  assert.equal(ownAsks(), marked, 'a post already marked removed was asked about again');
+  agentPost('eli');   // a public post
+  await cs.sweep();
+  assert.equal(be.st.posts.length, 1, 'CONTROL: the public post was not sent, so the next line saw nothing');
+  forgetLook();
+  await cs.sweep();
+  assert.equal(ownAsks(), marked, 'a public post made the board ask a company space');
+});
+
+test('#10103: while the company community is not this computer\'s, nothing is asked and nothing changes', async () => {
+  const c = await sentCompanyPost('dana');
+  const before = ownAsks();
+  be.st.mode.removed = [be.st.spacePosts[0].id];
+  company({ company_community: { enabled: false } });
+  forgetLook();
+  await cs.sweep();
+  assert.equal(ownAsks(), before, 'a company that is off was asked');
+  assert.equal(stateOf10103('dana', c.id).state, 'sent');
+  companyOn();
+  forgetLook();
+  await cs.sweep();
+  assert.equal(stateOf10103('dana', c.id).state, 'removed_by_company_admin', 'CONTROL: asked once it is on again');
 });
