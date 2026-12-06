@@ -54,6 +54,15 @@ quoted on the card stops at "deploy shell". So the likelier fault is a near-miss
 - `QH_TEST_CALLER_BLIND` is a list of looks (poll, take, after); any other value blinds nothing. The take arm blinds
   the other two looks, so it fails if the take's look is gone. New arm: an orphan that ignores TERM.
 
+## After review round 3
+- The card's own run was capped (900 s) behind a cut. Past the cap the script waits in its own loop, which the
+  per-poll look never reached: the orphan could not take or run, but kept its place for the rest of the cut. The
+  look now runs on every pass there, before the capped wait's own sleep, and before the side lane's sleep. Tested.
+- The caller is noted at the very top of the script (pid and start time), before the lock wait and the checkout.
+  "Gone" also means: this process now has another parent than the one noted.
+- The withdraw list prints a label whole, less C0 control characters and DEL only.
+- The new knobs and the note are unset before the command starts.
+
 ## Reaching the machines
 The copy agents and relay CI run is `~/.cache/claude-handoffs/queued-heavy.sh` on each Mac, installed by hand
 (write beside, then mv; never edit in place). Mortals' copy (Nov 27) is already older than main's. This change does
