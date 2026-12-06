@@ -384,7 +384,22 @@ function ownerCheckFailure(stderr, code) {
 
 /* Review 5: `onChild`, when given, is handed the Windows PowerShell process as soon as it starts, so a client that
    already has its answer can end it rather than wait (and keep the board's say() waiting) for it to finish. */
-function serverOwnerOf(at, timeoutMs, onChild) {
+/* #1765 item 1: the native owner check (tools/windows/owner/KosmosPipeOwner.cs), about 45 ms against Windows
+   PowerShell's 240 ms measured on the Windows box, for the same answer. Shipped as <zip>\bin\kosmos-pipe-owner.exe
+   (tools/build-kosmos-windows.sh); a source checkout has it under tools\windows\owner. Missing (an older build's
+   folder, a checkout that never built it), the PowerShell check runs as before. */
+const OWNER_EXE = 'kosmos-pipe-owner.exe';
+function ownerExePath(opts) {
+  const o = opts || {};
+  const exists = typeof o.exists === 'function' ? o.exists : (p) => { try { return fs.statSync(p).isFile(); } catch { return false; } };
+  const here = typeof o.dir === 'string' ? o.dir : __dirname;
+  for (const p of [path.join(here, '..', '..', 'bin', OWNER_EXE), path.join(here, '..', 'tools', 'windows', 'owner', OWNER_EXE)]) {
+    if (exists(p)) return p;
+  }
+  return null;
+}
+
+function serverOwnerOf(at, timeoutMs, onChild, opts) {
   return new Promise((resolve, reject) => {
     const full = String(at || '');
     if (!full.toLowerCase().startsWith(PIPE_ROOT) || full.length === PIPE_ROOT.length) {
@@ -396,13 +411,15 @@ function serverOwnerOf(at, timeoutMs, onChild) {
     /* An inherited PowerShell 7 module path is what makes 5.1 load the wrong modules
        (engine/win32update.js authenticodeOf); nothing here needs one. */
     for (const key of Object.keys(env)) if (key.toLowerCase() === 'psmodulepath') delete env[key];
-    const child = cp.execFile(ps, ['-NoProfile', '-NonInteractive', '-Command', OWNER_SCRIPT], {
+    const native = (opts && 'ownerExe' in opts) ? opts.ownerExe : ownerExePath();
+    const [file, args] = native ? [native, []] : [ps, ['-NoProfile', '-NonInteractive', '-Command', OWNER_SCRIPT]];
+    const child = cp.execFile(file, args, {
       encoding: 'utf8', timeout: timeoutMs, windowsHide: true, maxBuffer: 64 * 1024, env,
     }, (err, stdout, stderr) => {
       if (err) {
         if (err.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER') { reject(new Error('Windows answered in a form Kosmos could not read')); return; }
         if (err.killed || err.signal || err.code === 'ETIMEDOUT') { reject(new Error('Windows did not say in time')); return; }
-        if (err.code === 'ENOENT') { reject(new Error('Windows PowerShell is not where Windows keeps it')); return; }
+        if (err.code === 'ENOENT') { reject(new Error(native ? 'Kosmos could not find its owner check program' : 'Windows PowerShell is not where Windows keeps it')); return; }
         reject(ownerCheckFailure(stderr, err.code));
         return;
       }
@@ -645,7 +662,7 @@ function clientMain(name, text, opts) {
      passes its own `checkServer`, or null for none. Off Windows there is no named pipe to ask about:
      the address is a unix socket, which only a test uses. */
   const checkServer = o.checkServer !== undefined ? o.checkServer
-    : (process.platform === 'win32' ? (where, onChild) => serverOwnerOf(where, OWNER_CHECK_TIMEOUT_MS, onChild) : null);
+    : (process.platform === 'win32' ? (where, onChild) => serverOwnerOf(where, OWNER_CHECK_TIMEOUT_MS, onChild, ('ownerExe' in o) ? { ownerExe: o.ownerExe } : undefined) : null);
   /* #1765 item 4: the whole of this helper's life fits the time say() gives it (the conversation's
      bound, plus the check's own bound when there is a check), so a slow busy-pipe connect followed by
      a slow check can no longer outlast say() and be read there as "unsure". The connect and the check
@@ -718,5 +735,5 @@ if (require.main === module) {
 
 module.exports = {
   PIPE_PREFIX, MAX_REQUEST_BYTES, SAY_TIMEOUT_MS, OWNER_CHECK_TIMEOUT_MS, TRUSTED_PIPE_OWNERS,
-  pipePath, secretPath, ensureSecret, sameSecret, serve, say, clientMain, serverOwnerOf, ownerRefusal, ownerCheckFailure,
+  pipePath, secretPath, ensureSecret, sameSecret, serve, say, clientMain, serverOwnerOf, ownerExePath, OWNER_EXE, ownerRefusal, ownerCheckFailure,
 };
