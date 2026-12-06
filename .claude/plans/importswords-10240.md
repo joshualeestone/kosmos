@@ -295,3 +295,35 @@ reason and set the product's budget only where the budget is the subject.
 
 Mutations for this round: the budget never started, a refusal not remembered, a remembered refusal ignored, and
 `real()` not asking the budget: all red.
+
+## Review round 7 (blind, read only, at 48ec5d1b73): 0 BLOCKER, 2 MAJOR, 4 MINOR, 3 NIT
+
+The budget held for one agent: worst single call 333 ms on the worst fixture (one lookup alone is 160 ms there),
+about 1.1 to 1.3 seconds a minute. An ordinary setup: 1.9 ms cold, 0.15 ms warm, yes both times. No refusal was
+skipped by reading the screen first.
+
+1. **MAJOR, fixed.** `real()` still turned every failure into "nothing there". A short link to a folder whose real
+   path is too long to return fails to resolve while its file opens and reads, so two refusals were skipped (a
+   wrong yes, measured). Only "no such file" and "not a folder" are a null now; any other failure is a no for the
+   call. Test: an account folder that is a loop of links is a no; a folder that is simply not there is still
+   another account.
+2. **MAJOR, fixed.** The ten-second hold was eight wide, so nine stuck agents evicted one another and each paid
+   again every poll (2 to 3 seconds a round, measured). It is 512 wide. Test: twelve refused agents, none touches
+   the disk in the next round.
+3. MINOR, fixed. A call that finished just under the budget was never held and paid again on every poll (2.5
+   seconds a minute, measured). Any call that takes 30 ms or more now has its answer held for ten seconds for that
+   agent and that list. An ordinary call takes a millisecond or two and is never held, so a change on disk is
+   still seen at once there. **Unpinned:** no test makes a call slow on purpose; the two mutations of the hold
+   that are tested are the refusal ones.
+4. MINOR, said. A cut walk keeps nothing, so on a STEADILY slow disk (5 ms or more for every operation: a network
+   home folder) the answer is a permanent no, and with jitter the sentence can change in ten-second blocks. Both
+   sentences are true; the plain one is the fallback. Not fixed: keeping half a walk is how a wrong yes gets in.
+5. MINOR, fixed. The exported reader no longer throws. A home file with one `@` word over 1,024 characters still
+   refuses the whole call (a permanent wrong no for that home; not an ordinary one).
+6. MINOR, fixed. A held answer ages by the absolute time difference, so a clock set back cannot hold it for the
+   size of the jump.
+7. NITs. The read after a stat asks the budget again. The hold's key is joined with a character no path holds.
+   The screen is still scanned before the budget starts; it is linear and the capture caps its size.
+
+Mutations for this round: every lookup failure a null; the hold eight wide; a refused agent not held; the exported
+reader throwing. All four red (two were green until their tests were tightened).
