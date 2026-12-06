@@ -15,12 +15,14 @@ was never offered and pushes stayed silent (PushNotices.show already refuses whe
   otherwise OPEN_SETTINGS (below 33 there is no box; allowed with the switch off, a request changes nothing).
 - `PushLogic.settingsPage(sdkInt)`: the app's notification page from API 26, its app-details page below (minSdk 24;
   ACTION_APP_NOTIFICATION_SETTINGS and EXTRA_APP_PACKAGE are API 26).
+- `PushLogic.afterAsk(..., noticesOn)`: allowed in the box while the app's switch is still off also opens the settings.
 - `PushLogic.tapAllow(...)`: the order of a tap's steps (with no box only the settings open, nothing is marked; with a
   box, marked asked, then the box), unit-tested with recording lambdas, so the host only supplies the Android calls.
 - `PushNotices.openSettings(context, sdkInt, start)`: the page choice and the fallback, Robolectric-tested through an
   injected start (PushNoticesTest), at the cached API 36 runtime with sdkInt passed in.
 - `AgentsHost.rememberNotifyAsk`: reads the switch through NotificationManagerCompat and wires tapAllow to the store,
-  PushNotices.openSettings and Android's box. The box path is unchanged.
+  PushNotices.openSettings and Android's box. A quick second tap on the settings path is ignored until the app is back
+  in front (the settings path does not mark asked, so the `asked` guard does not cover it).
 - Docs: NotifyAsk KDoc, android/evidence/notifyask-10105/README.md's below-33 line.
 
 ## Done when
@@ -46,3 +48,4 @@ was never offered and pushes stayed silent (PushNotices.show already refuses whe
 - Gradle testDebugUnitTest + assembleDebug through queued-heavy, counted from the result XML, base android-shell-8046
   f3c711bf0b. Each run below is at the named commit; the latest one is the one that covers the code.
 - f3639cc43c: 545 tests, 0 failures, 0 errors, 0 skipped (12:19 CST).
+- 11b4307add: 545 tests, 0 failures, 0 errors, 0 skipped (12:21 CST).
