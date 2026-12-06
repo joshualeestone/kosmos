@@ -2752,7 +2752,8 @@ class KosmosLauncher
             kept.Add(part);
         }
         string after = before.Length == 0 && kept.Count == 1 && kept[0].Length == 0 ? "" : string.Join(";", kept.ToArray());
-        if (add != null && !hasAdd) after = after.Length == 0 ? add : (after.EndsWith(";", StringComparison.Ordinal) ? after + add : after + ";" + add);
+        // A Path ending in ";" gets the entry before that ";", so taking the entry off gives back the same text.
+        if (add != null && !hasAdd) after = after.Length == 0 ? add : (after.EndsWith(";", StringComparison.Ordinal) ? after + add + ";" : after + ";" + add);
         return after == before ? null : after;
     }
 
@@ -2773,14 +2774,16 @@ class KosmosLauncher
     internal static string AddBinToUserPath(string root)
     {
         string add = Path.Combine(root, "bin");
-        string remembered = RememberedPathEntry();
-        string problem = WriteUserPath(add, remembered == null ? new string[0] : new[] { remembered }, true);
-        if (problem != null) return problem;
         try
         {
+            // The Apps entry is opened FIRST: with nowhere to remember the entry, the Path is not touched, since a
+            // later move or uninstall could not find it again.
             using (RegistryKey entry = Registry.CurrentUser.OpenSubKey(uninstallKeyParent + "\\" + UninstallKeyName, true))
             {
-                if (entry == null) return "the Apps entry, where Kosmos remembers its Path entry, is missing";
+                if (entry == null) return "the Apps entry, where Kosmos remembers its Path entry, is missing, so the Path was left alone";
+                string remembered = entry.GetValue(PathEntryValueName) as string;
+                string problem = WriteUserPath(add, remembered == null ? new string[0] : new[] { remembered }, true);
+                if (problem != null) return problem;
                 if (!SamePathEntry(remembered, add)) entry.SetValue(PathEntryValueName, add, RegistryValueKind.String);
             }
             return null;
@@ -2814,7 +2817,9 @@ class KosmosLauncher
                 if (after == null) return null;
                 if (checkLength && machinePath().Length + 1 + Environment.ExpandEnvironmentVariables(after).Length > MaxPathLength)
                     return "your Path is nearly full, so Kosmos did not add " + add + " to it";
-                env.SetValue("Path", after, kind);
+                // Empty is the same Path as none, and none is what a person who had no Path of their own started with.
+                if (after.Length == 0) env.DeleteValue("Path", false);
+                else env.SetValue("Path", after, kind);
             }
         }
         catch (Exception e) { return e.Message; }
