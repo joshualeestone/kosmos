@@ -26,3 +26,6 @@ the coordinator's sentence, not ours. Its live check is the card's other half (a
 ## Review 3 (opus): 0 BLOCKER, 0 WARNING, 1 NIT, fixed
 - A fixture with the line today's tunnel prints on every platform (retire-mac-now), in both removed-already loops.
 - Live, 12-05 19:17 CST: a removal on the account page ended the tunnel in 9 s and Forget answered retired (card comment).
+
+## Review 4 (sonnet): 0 BLOCKER, 0 WARNING, 1 NIT, fixed
+- The two loop comments now name all four modes (wordings, prefixes, line ends).

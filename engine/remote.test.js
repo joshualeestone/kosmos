@@ -3182,7 +3182,7 @@ test('#3827: after Kosmos+ refused to retire a half identity, its "already in us
     // A half identity that WAS retired: the same answer is left as it is.
     const retired = await halfThen('register-409');
     assert.doesNotMatch(retired.because, /earlier sign-in on this computer/, 'a 409 after a working retire was blamed on this computer');
-    /* kosmos#6390: an earlier sign-in already removed on the account page (refused as retired, both wordings) is
+    /* kosmos#6390: an earlier sign-in already removed on the account page (refused as retired: both wordings, both tunnel prefixes, both line ends) is
        cleared, not stranded: a "name in use" after it is left as the coordinator said it, and the log says it was
        removed already, never "until it is removed there". Control: the stranded arms above use another final refusal. */
     for (const mode of ['retire-already', 'retire-refused', 'retire-win-already', 'retire-mac-now']) {
@@ -3725,7 +3725,8 @@ test('#6390: a Forget whose retire is refused because the computer was already r
   await remote.signinStart('her@example.com');
   await remote.signinVerify('her@example.com', '111111');
   assert.equal((await remote.signinRegister('hers')).ok, true, 'fixture: registered');
-  // Both wordings of the coordinator's answer: "this computer was retired", and the older "this Mac was retired".
+  // Both wordings of the coordinator's answer ("this computer was retired", and the older "this Mac was retired"), under
+  // both tunnel prefixes and both line ends (retire-win-already, and retire-mac-now: today's line on every platform).
   for (const mode of ['retire-already', 'retire-refused', 'retire-win-already', 'retire-mac-now']) {
     if (mode !== 'retire-already') {
       await remote.signinStart('her@example.com');
