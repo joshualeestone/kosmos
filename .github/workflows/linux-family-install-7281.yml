@@ -119,7 +119,7 @@ jobs:
           for how in -lc -ic; do
             got="$(env -i HOME="$HOME" USER="$USER" TERM=dumb PATH=/usr/bin:/bin bash "$how" 'command -v kosmos' </dev/null 2>/dev/null | tail -n 1 || true)"
             echo "bash $how: ${got:-<not found>}"
-            test -n "$got"
+            case "$got" in */kosmos) ;; *) false ;; esac   # a path to kosmos, not any line a dotfile printed
             said="$(env -i HOME="$HOME" USER="$USER" TERM=dumb PATH=/usr/bin:/bin bash "$how" 'kosmos --version; echo "kosmos-rc=$?"' </dev/null 2>&1 \
               | grep -v -e 'no job control in this shell' -e 'cannot set terminal process group' || true)"
             echo "bash $how, kosmos --version (want $WANT_VERSION): ${said:-<nothing>}"

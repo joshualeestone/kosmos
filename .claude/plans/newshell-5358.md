@@ -8,7 +8,7 @@ One step in .github/workflows/linux-family-install-7281.yml (hand-run, installs 
 - Rejected: the login shell alone (stock Ubuntu's ~/.profile adds ~/.local/bin by itself, so it passes untested).
 
 ## Weakest premise
-The runner's ~/.bashrc and ~/.profile are stock Ubuntu's; a runner image with other dotfiles changes which shell tests
+The runner's ~/.bashrc and ~/.profile are stock Ubuntu's, and it has no ~/.bash_profile or ~/.bash_login (either would stop a login shell reading ~/.profile); a runner image with other dotfiles changes which shell tests
 the installer's line, though the marker check does not depend on it.
 
 ## Review 1 (opus): 0 BLOCKER, 2 WARNING, 2 NIT, all fixed
@@ -37,3 +37,7 @@ the installer's line, though the marker check does not depend on it.
 - Version anchored on the first word (WANT 0.8.4 vs 0.8.48 -> fails; it passed before).
 - The log line names the wanted version.
 - This plan's review 2 arm list corrected above.
+
+## Review 4 (sonnet): 0 BLOCKER, 0 WARNING, 2 NIT, both fixed
+- `command -v` must name a path ending /kosmos, not any last line (a dotfile's stray echo read as found).
+- Weakest premise names ~/.bash_profile and ~/.bash_login.
