@@ -83,12 +83,19 @@ test('#10167: the board\'s self-restart check refuses, and reads nothing', { ski
 });
 
 test('#10167: the machine check\'s start-at-login look refuses, and reads nothing', { skip: SKIP_NOT_MAC }, () => {
-  const r = withRealFolder(() => machine.boardAutostartCheck({ runner: () => ({ status: 1, stdout: '', stderr: '' }) }));
+  const r = withRealFolder(() => machine.boardAutostartCheck(() => ({ status: 1, stdout: '', stderr: '' }), {}));
   assert.match(String(r.threw && r.threw.message), /kosmos#10167/);
   assert.deepEqual(r.reads, []);
 });
 
-test('#10167 CONTROL: with the launch folder in the sandbox the same asks answer and never touch the real folder', { skip: SKIP_NOT_MAC }, () => {
+test('#10167: the planned model read refuses, and reads nothing', { skip: SKIP_NOT_MAC }, () => {
+  const r = withRealFolder(() => create.plannedModelArg('lbx10167'));
+  assert.match(String(r.threw && r.threw.message), /kosmos#10167/);
+  assert.deepEqual(r.reads, []);
+});
+
+test('#10167 CONTROL: with the launch folder in the sandbox the same asks answer', { skip: SKIP_NOT_MAC }, () => {
   assert.equal(create.hasJob('lbx10167'), false);
   assert.equal(create.jobMissing('lbx10167'), true);
+  assert.equal(create.plannedModelArg('lbx10167'), null);
 });

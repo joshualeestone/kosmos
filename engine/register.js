@@ -202,6 +202,7 @@ function jobReader(platform) {
       whyNull: (name) => NULL_WHY.get(name) || 'unread',
       mac: true,   // #6320: only the Mac's nulls mean "a login job could not be read"; the unknown list is Mac-only
       of: (name) => {
+        create.refuseRealLaunchReadUnderTest(create.plistPath(name));   // kosmos#10167
         if (fs.existsSync(create.plistPath(name))) return true;
         if (!foreign) {
           foreign = foreignLoginFolders();
@@ -403,6 +404,7 @@ function foreignLoginFolders() {
   const suspects = [];
   let unknownAll = false;
   let names;
+  create.refuseRealLaunchReadUnderTest(create.AGENTS_DIR);   // kosmos#10167
   try { names = fs.readdirSync(create.AGENTS_DIR); } catch (e) { return { dirs, texts: [], suspects, unknownAll: !(e && e.code === 'ENOENT'), sig: 'none:' + (e && e.code) }; }
   plutilLeft = PLUTIL_BUDGET;
   const seen = new Set();
@@ -476,6 +478,7 @@ function foreignLoginFolders() {
    it stays as simple as the survey's own reading. A job that cannot be read counts as none: today's behaviour. */
 function foreignStarter(dir, runner) {
   let names;
+  create.refuseRealLaunchReadUnderTest(create.AGENTS_DIR);   // kosmos#10167
   try { names = fs.readdirSync(create.AGENTS_DIR); } catch { return null; }
   const real = (p) => { try { return fs.realpathSync.native(p); } catch { return path.resolve(String(p)); } };
   const want = real(dir);
