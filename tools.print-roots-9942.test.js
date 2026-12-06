@@ -1183,3 +1183,43 @@ test('kosmos#10018 short loop: --json carries the outcome and the not-proof sent
   const o2 = []; roots.print(roots.report(base), (l) => o2.push(l));
   assert.match(o2[o2.length - 1], /^NOT A SANDBOX: .* Stop:/);
 });
+
+test('kosmos#10122: a sandbox folder at a known per-user or system temp folder keeps the temp folder inside it real', () => {
+  const has = (r, k) => r.flagged.some((x) => x.key === k);
+  /* Linux, pam_tmpdir: the person's TMPDIR is /tmp/user/<uid>. A sandbox data folder set around it made that temp folder
+     read as the sandbox's own (a strictly-inside temp folder is dropped from the real ones), a false safe. */
+  const lx = { PATH: '/usr/bin:/bin', HOME: '/srv/zz10122/home', AGENT_WORKFORCE_PROJECTS: '/srv/zz10122/p', AGENT_WORKFORCE_WORKERS: '/srv/zz10122/w', AGENT_WORKFORCE_LAUNCH: '/srv/zz10122/l', PORT: '29999', KOSMOS_PORT: '29999' };
+  const pam = roots.report({ ...lx, AGENT_WORKFORCE_DATA: '/tmp/user', TMPDIR: '/tmp/user/1000' }, 'linux');
+  assert.ok(has(pam, 'tmpdir:TMPDIR'), 'pam_tmpdir: the person\'s /tmp/user/<uid> read as the sandbox\'s own temp folder');
+  assert.ok(has(pam, 'own:AGENT_WORKFORCE_DATA'), 'pam_tmpdir: a data folder at /tmp/user passed as the sandbox\'s own');
+  // control: a temp folder inside a data folder of its own stays the sandbox's (the advice on the TMPDIR row)
+  const lxOwn = roots.report({ ...lx, AGENT_WORKFORCE_DATA: '/srv/zz10122/data', TMPDIR: '/srv/zz10122/data/tmp' }, 'linux');
+  assert.ok(!has(lxOwn, 'tmpdir:TMPDIR') && !has(lxOwn, 'own:AGENT_WORKFORCE_DATA'), 'CONTROL: a temp folder inside the sandbox\'s own data folder read as real');
+  // review 2: and a sandbox INSIDE the new anchor is still its own (only at or around it is refused)
+  const lxIn = roots.report({ ...lx, AGENT_WORKFORCE_DATA: '/tmp/user/1000/sb', TMPDIR: '/tmp/user/1000/sb/tmp' }, 'linux');
+  assert.ok(!has(lxIn, 'tmpdir:TMPDIR') && !has(lxIn, 'own:AGENT_WORKFORCE_DATA'), 'CONTROL: a sandbox inside /tmp/user/<uid> was refused');
+  /* Windows: a company C:\Temp, and the system's own Temp folder, each with the person's TEMP inside. */
+  const w = { PATH: 'C:\\Windows\\system32', USERPROFILE: 'D:\\zz10122\\home', HOME: 'D:\\zz10122\\home', APPDATA: 'D:\\zz10122\\home\\AppData\\Roaming', LOCALAPPDATA: 'D:\\zz10122\\home\\AppData\\Local', SystemRoot: 'C:\\Windows', PORT: '29999', KOSMOS_PORT: '29999', AGENT_WORKFORCE_PROJECTS: 'D:\\zz10122\\p', AGENT_WORKFORCE_WORKERS: 'D:\\zz10122\\w', AGENT_WORKFORCE_LAUNCH: 'D:\\zz10122\\l' };
+  for (const at of ['C:\\Temp', 'C:\\Windows\\Temp']) {
+    const r = roots.report({ ...w, AGENT_WORKFORCE_DATA: at, TEMP: at + '\\me', TMP: at + '\\me' }, 'win32');
+    assert.ok(has(r, 'tmpdir:TEMP') && has(r, 'tmpdir:TMP'), at + '\\me read as the sandbox\'s own temp folder');
+    assert.ok(has(r, 'own:AGENT_WORKFORCE_DATA'), 'a data folder at ' + at + ' passed as the sandbox\'s own');
+  }
+  const wOwn = roots.report({ ...w, AGENT_WORKFORCE_DATA: 'D:\\zz10122\\data', TEMP: 'D:\\zz10122\\data\\tmp', TMP: 'D:\\zz10122\\data\\tmp' }, 'win32');
+  assert.ok(!has(wOwn, 'tmpdir:TEMP') && !has(wOwn, 'own:AGENT_WORKFORCE_DATA'), 'CONTROL: a TEMP inside the sandbox\'s own data folder read as real');
+  for (const inside of ['C:\\Temp\\x', 'C:\\Windows\\Temp\\x']) {   // review 2: inside an anchor stays the sandbox's own
+    const r = roots.report({ ...w, AGENT_WORKFORCE_DATA: inside, TEMP: inside + '\\tmp', TMP: inside + '\\tmp' }, 'win32');
+    assert.ok(!has(r, 'tmpdir:TEMP') && !has(r, 'own:AGENT_WORKFORCE_DATA'), 'CONTROL: a sandbox inside ' + inside + ' was refused');
+  }
+  // review 2: the system drive's Temp when it is not C:
+  const sd = roots.report({ ...w, SystemDrive: 'D:', AGENT_WORKFORCE_DATA: 'D:\\Temp', TEMP: 'D:\\Temp\\me', TMP: 'D:\\Temp\\me' }, 'win32');
+  assert.ok(has(sd, 'tmpdir:TEMP'), 'SystemDrive D: its Temp folder was not refused');
+  // the system Temp follows SystemRoot when it is a drive path, and C:\\Windows\\Temp is refused whatever SystemRoot says
+  const moved = roots.report({ ...w, SystemRoot: 'E:\\Win', AGENT_WORKFORCE_DATA: 'E:\\Win\\Temp', TEMP: 'E:\\Win\\Temp\\me', TMP: 'E:\\Win\\Temp\\me' }, 'win32');
+  assert.ok(has(moved, 'tmpdir:TEMP'), 'a SystemRoot on another drive: its Temp folder was not refused');
+  for (const sr of ['E:\\Win', '\\Windows', 'Windows', '', undefined]) {   // review 1: a rooted SystemRoot with no drive matched nothing
+    const e = { ...w, AGENT_WORKFORCE_DATA: 'C:\\Windows\\Temp', TEMP: 'C:\\Windows\\Temp\\me', TMP: 'C:\\Windows\\Temp\\me' };
+    if (sr === undefined) delete e.SystemRoot; else e.SystemRoot = sr;
+    assert.ok(has(roots.report(e, 'win32'), 'tmpdir:TEMP'), 'SystemRoot ' + JSON.stringify(sr) + ': C:\\Windows\\Temp\\me read as the sandbox\'s own');
+  }
+});
