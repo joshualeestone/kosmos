@@ -37,4 +37,7 @@ was never offered and pushes stayed silent (PushNotices.show already refuses whe
   PushNotices.show reads channel state; outside this change.
 
 ## Verified
-- 2026-12-06 12:03, through queued-heavy at f3c711bf0b plus this change (uncommitted then, same bytes as the first commit): Gradle testDebugUnitTest + assembleDebug, 542 tests, 0 failures, 0 errors, 0 skipped (result XML count; 540 on the base plus the 2 new PushLogicTest cases, both present in the XML).
+- Gradle testDebugUnitTest + assembleDebug through queued-heavy, counted from the result XML: 542 tests, 0 failures
+  at 49b7754c2a (the first commit); 543 tests, 0 failures, 0 errors, 0 skipped at 5f865e793f (adds the settings-page
+  test). Base android-shell-8046 f3c711bf0b. If the base moves before merge, check these with git merge-base
+  --is-ancestor and run again.
