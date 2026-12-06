@@ -37,8 +37,8 @@
  *
  * LAUNCHD'S JOB LIST (Mona Lisa again, the same day). launchd answered any process with the arguments of every job
  * it manages (637 jobs on the Mac this was measured on, 428 with arguments; no environments on that call). Behind
- * the four process-information rules it refuses. Measured by hand with her probe, NOT pinned by a test here (the
- * probe is a small C program). Measured cost of the four rules: none found. Node, Python, git, Codex, Grok and the
+ * the four process-information rules it refuses. Measured by hand with her probe, and pinned by a test (the same
+ * question asked from the system Python, so no compiler). Measured cost of the four rules: none found. Node, Python, git, Codex, Grok and the
  * Gemini CLI start; a walled process still reads its own child and lists its own open files. Not probed: the newer
  * launchd interface that `launchctl print` uses, which can show a job's environment.
  *
