@@ -80,9 +80,9 @@ helper notices on the session name itself, so for a name with a capital or a dot
 | Work ready for you | an agent (not the person) marks a task built, when that changes the task | `<Agent> has work ready for you` | `in <Project>`, or no body | When work is ready for my check, on | at most once per agent per 5 minutes |
 | Test notice | someone running Kosmos+ sends a test from the coordinator (iPhone only; a tap opens nothing) | `Kosmos has something for you` | `in Kosmos` | none (operator only) | on demand |
 
-The first four "needs you" rows share ONE 5-minute window per agent. The stuck-messages row keeps its own, so it and a
-permission prompt never swallow each other, and the sign-in row keeps its own as well. The stuck-messages row is told at most once a day per agent (twice when the first push may not
-have arrived). A stall whose push went out within the
+The first four "needs you" rows share ONE 5-minute window per agent. The stuck-messages row and the sign-in row each
+keep their own, so neither swallows a permission prompt or is swallowed by one. The stuck-messages row is told at most
+once a day per agent (twice when the first push may not have arrived). A stall whose push went out within the
 day and still stands holds back a later idle-nudge give-up, and a give-up whose push went out within the day and still
 stands holds back the stall. The agents whose stalls are due at the
 same minute are one push, named for the first and how many more, and there is at most one such push every 15 minutes,
