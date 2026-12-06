@@ -33,6 +33,8 @@ hasnt() { case "$1" in *"$2"*) return 1 ;; *) return 0 ;; esac; }
 
 T="$(mktemp -d "${TMPDIR:-/tmp}/relarch.XXXXXX")"
 trap 'rm -rf "$T"' EXIT
+# The person's own git settings (signing, hooks, a default branch name) stay out of the throwaway repositories.
+GIT_CONFIG_GLOBAL=/dev/null; GIT_CONFIG_NOSYSTEM=1; export GIT_CONFIG_GLOBAL GIT_CONFIG_NOSYSTEM
 V=0.9.07
 TAG="refs/tags/archive/$V-app-commit"
 
@@ -61,6 +63,8 @@ arm() {
   REMOTE_MAIN="$(git -C "$ORIGIN" rev-parse refs/heads/main)"
 }
 run() { OUT="$(bash -c 'set -euo pipefail; REPO="$1"; V="$2"; eval "$3"' _ "$R" "$V" "$BLOCK" 2>&1)"; RC=$?; }
+# The same, with a git that cannot say what HEAD is (every other call is the real git).
+run_no_head() { OUT="$(bash -c 'set -euo pipefail; git() { case "$*" in *"rev-parse HEAD"*) return 1 ;; esac; command git "$@"; }; REPO="$1"; V="$2"; eval "$3"' _ "$R" "$V" "$BLOCK" 2>&1)"; RC=$?; }
 remote_tag() { git -C "$ORIGIN" rev-parse -q --verify "$TAG" 2>/dev/null || true; }
 
 # 1. THE CASE: the remote's main moved after the pin. The bump cannot go to main; it is kept as the tag.
@@ -105,5 +109,26 @@ chk "gone: the plain warning is given" has "$OUT" "only this machine has"
 chk "gone: it does not claim the commit is kept" hasnt "$OUT" "It is kept on the remote"
 chk "gone: it names no other commit" hasnt "$OUT" "names another commit"
 
+# 6. HEAD cannot be read: nothing is pushed. (An empty source in the refspec would DELETE the remote's tag.)
+arm nohead moved
+git -C "$ORIGIN" update-ref "$TAG" "$REMOTE_MAIN"
+run_no_head
+chk "nohead: rc 0" test "$RC" = 0
+chk "nohead: the remote's tag is still there, as it was" test "$(remote_tag)" = "$REMOTE_MAIN"
+chk "nohead: the plain warning is given" has "$OUT" "only this machine has"
+chk "nohead: it does not claim the commit is kept" hasnt "$OUT" "It is kept on the remote"
+
+# 7. An ANNOTATED tag of that name on this same commit (pushed by hand earlier): read by its commit, so kept.
+arm annot moved
+git -C "$R" tag -a -m "by hand" "archive/$V-app-commit" "$BUMP"
+git -C "$R" push -q origin "$TAG"
+git -C "$R" tag -d "archive/$V-app-commit" >/dev/null
+TAGOBJ="$(remote_tag)"
+run
+chk "annot: the control holds (the remote's tag is a tag object, not the commit)" test "$TAGOBJ" != "$BUMP"
+chk "annot: the remote's tag is left as it was" test "$(remote_tag)" = "$TAGOBJ"
+chk "annot: it says kept, naming the commit" has "$OUT" "archive/$V-app-commit ($BUMP)"
+chk "annot: it does not say the tag names another commit" hasnt "$OUT" "names another commit"
+
 echo "test-release-bump-archive-10232: $PASS passed, $FAIL failed"
-[ "$FAIL" = 0 ] && [ "$PASS" = 23 ]
+[ "$FAIL" = 0 ] && [ "$PASS" = 31 ]
