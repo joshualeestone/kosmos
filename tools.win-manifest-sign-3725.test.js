@@ -680,11 +680,16 @@ function pinnedRepo() {
   const offMain = commitOn(pin, { 'engine/a.js': 'not reviewed\n' });
   const onOffMain = commitOn(offMain, { 'package.json': pkg(VERSION) });
   const merge = commitOn(pin, { 'package.json': pkg(VERSION) }, before);
-  // These two are made in the index, never on disk: Windows cannot hold a file named one space, nor an executable bit.
-  const viaIndex = (...change) => { gitIn(clone, 'checkout', '-q', '-f', '--detach', pin); put(clone, { 'package.json': pkg(VERSION) }); gitIn(clone, 'add', 'package.json'); gitIn(clone, ...change); gitIn(clone, 'commit', '-q', '-m', 'c'); const c = gitIn(clone, 'rev-parse', 'HEAD'); gitIn(clone, 'reset', '-q', '--hard'); return c; };
-  const spaceFile = viaIndex('update-index', '--add', '--cacheinfo', '100644,' + gitIn(clone, 'rev-parse', pin + ':engine/a.js') + ', ');
-  const modeChange = viaIndex('update-index', '--chmod=+x', 'package.json');
-  assert.match(gitIn(clone, 'ls-tree', spaceFile), /\t $/m); assert.match(gitIn(clone, 'ls-tree', modeChange, 'package.json'), /^100755 /);
+  // These two are made as tree objects, never on disk and never in the index: Windows cannot hold a file named one
+  // space or an executable bit, and its git refuses such a path in the index too.
+  const viaTree = (edit) => {
+    const made = spawnSync('git', ['-C', clone, 'mktree', '-z'], { input: edit(gitIn(clone, 'ls-tree', '-z', shipped).split('\0').filter(Boolean)).map((l) => l + '\0').join(''), encoding: 'utf8' });
+    assert.equal(made.status, 0, 'git mktree: ' + made.stderr);
+    return gitIn(clone, 'commit-tree', made.stdout.trim(), '-p', pin, '-m', 'c');
+  };
+  const spaceFile = viaTree((rows) => rows.concat(['100644 blob ' + gitIn(clone, 'rev-parse', pin + ':engine/a.js') + '\t ']));
+  const modeChange = viaTree((rows) => rows.map((l) => (/\tpackage\.json$/.test(l) ? l.replace(/^100644 /, '100755 ') : l)));
+  assert.match(gitIn(clone, 'ls-tree', '-z', spaceFile), /\t \0/); assert.match(gitIn(clone, 'ls-tree', modeChange, 'package.json'), /^100755 /);
   const notPackage = commitOn(pin, { 'engine/a.js': 'a\n// "version": "' + VERSION + '",\n' });
   gitIn(clone, 'checkout', '-q', '-f', 'main');
   const asShipped = (s) => { s.zip['app/package.json'] = pkg(VERSION); s.zip['app/engine/a.js'] = 'a\n// the pin\n'; };   // the package the shipped commit's build makes
