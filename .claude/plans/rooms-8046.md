@@ -54,8 +54,10 @@ Compose, over the board client in `io.kosmos.app.board`, in the way the Agents l
 - The parent/child tree and its connector lines, and the members' faces: the list is flat, newest first. A sub-project
   is listed as its own row. The iPhone's default order is also newest first, so the order matches; the nesting does not.
 - A held room says so in the iPhone's words (heldNotice), but without the Reopen button (Board, then Reopen there).
-- The archive moving under an open room (the iPhone's archivedCount and archiveMoved, kosmos#7365 slice 3c): when
-  the Mac archives rows while a room is open, those rows stay shown and the earlier-page count is off until the room
+- The archive moving under an open room (the iPhone's archiveMoved, kosmos#7365 slice 3c). The route's archivedCount
+  is read (Johnny Cage's review of #10091): a room whose posts are all archived says "Older messages are archived."
+  with a button to the board page's archive, never "Nothing here yet", and the same boundary heads the live part once
+  its start is reached. What is not ported is the move itself: when the Mac archives rows while a room is open, those rows stay shown and the earlier-page count is off until the room
   is opened again. It belongs with the archive view, which is not in this piece either.
 - Day lines: a post's time is the clock time only, so a run from another day does not say which day.
 - The iPhone's one automatic retry of a failed earlier page: here the first failure shows Try again.
@@ -73,6 +75,18 @@ Compose, over the board client in `io.kosmos.app.board`, in the way the Agents l
   shown as read; the next newest read replaces it.
 - The project folder's state line (the iPhone's folderState / folderProblem, the board's pjFolderLine): a project whose
   folder is missing or unreadable is listed like any other; the board page says what is wrong with it.
+- Deferred to a follow-up card (Johnny Cage's review of #10091, W4; Liu Kang's call to defer with a reason): the
+  needs-you notice in the room (the iPhone's RoomView needs line), the working line (who is working on a reply), and
+  the pending bubble with Sending and Not posted. Here the box clears on Post and the post shows on the next read
+  (at once on a kept post, which wakes the room's read), the Post button says Sending and the line under the room says what a post came to, and the
+  list row's status word says Question. Each is its own piece of state the room route carries and the iPhone draws
+  with its own rules; together they are more than an evening, and the pending list goes with #10064's per-room
+  list of not-confirmed posts.
+- The board-page text size inside native rooms: post text is plain sp, as the Agents list's is; making both follow
+  the board's text size is one follow-up, not this piece.
+- The archived date on an archived project's row (the iPhone's "Archived <date>"): the row says Archived only.
+- Fixtures with members: the copied iPhone fixtures carry `"agents": []`, so member names and the quiet bubble are
+  tested with hand-built maps only.
 - **Report and block (to check before Play release, not assumed):** the iPhone added them for App Store guideline 1.2
   (#8625). Google Play has its own policy on apps with user-generated content. Whether it applies to a room the person
   shares with their own agents and outside members is to be measured and written on #8046, not assumed here.
@@ -144,6 +158,18 @@ Mac. The plan's device list below is what still needs a phone.
   failing until a newest read replaces the rows. Named with the archive-move deferral, not fixed here.
 - adjustResize and consumeWindowInsets(innerPadding) apply to every tab, not only Projects: check the board page's own
   fields (sign-in, search) and the Agents screens with the keyboard up (no Agents screen uses imePadding today).
+- Deliberate departures from the iPhone, so a later port does not undo them: a 2xx post answer with no delivery state
+  is Unsure here, not refused (RoomsLogic.postResult: the Mac kept it, so calling it refused invites a second copy);
+  a Kosmos line with no key falls back to an id from its time, kind and words, not its place on the page (which
+  shifts and draws the line twice); a newest page with no drawable rows never clears the rows shown (refresh's
+  non-empty guard). The iPhone gaps are #10063. An archived project's row opens the board page (the iPhone's row is
+  not a button), as Android has no archive view.
+- Review of #10091 (Johnny Cage, fixed): Back from a room reads the list at once (its unread bubble is stale
+  otherwise; the iPhone reloads on close); an empty room on a project with nobody on it says to put an agent on it;
+  a room whose posts are all archived is not "Nothing here yet"; the push-tap wiring has a source guard
+  (RoomsPushTapGuardTest, as ChromeClientGuardTest); three poller tests now fail when the wake they name is removed
+  (a refused post, an unsure post found in the room, a wake left from another room); open() no longer drops a stale
+  wake, which runRoom already drops as it starts, so the test guards the one that remains.
 - TalkBack reading a post as one sentence (who, the words, the lines under it, the time).
 - Words given back after a refused post returning to the box (a one-shot hand-off the screen takes).
 - The Projects list with no Agents-tab visit first: the Mac comes from the board page's own settled address

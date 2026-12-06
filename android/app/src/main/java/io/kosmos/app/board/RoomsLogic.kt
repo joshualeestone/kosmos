@@ -220,6 +220,8 @@ object Rooms {
         val heldUntil: Long? = null,
         /** The route's whole-room `unanswered`, names shown; null when the Mac did not send it. */
         val silent: Map<String, List<String>>? = null,
+        /** How many of the room's messages are archived (the route's archivedCount; 0 when the Mac did not say). */
+        val archivedCount: Int = 0,
     )
 
     const val unverifiedLine = "Arrived while this computer was waiting to be let in, so it may not be from anyone in this project."
@@ -308,6 +310,7 @@ object Rooms {
             held = body["held"] is Map<*, *>,
             heldUntil = Agents.isoDate((body["held"] as? Map<*, *>)?.get("until") as? String),
             silent = silent,
+            archivedCount = maxOf(0, int(body["archivedCount"]) ?: 0),
         )
     }
 
@@ -434,6 +437,27 @@ object Rooms {
 
     /** An empty room, in the iPhone's words. */
     const val emptyRoom = "Nothing here yet. Post below and everyone on this project receives it; use @name to hand someone a request."
+    /** An empty room on a project with nobody on it (the iPhone's emptyRoom): a post would reach nobody. */
+    const val emptyRoomNoMembers = "Put an agent on this project and the room opens."
+    fun emptyRoomLine(members: Map<String, String>): String = if (members.isEmpty()) emptyRoomNoMembers else emptyRoom
+
+    /** The start of the live part with messages archived (the iPhone's Board.Archive.boundary, the board's own words). */
+    const val archivedBoundary = "Older messages are archived."
+    /** Its button: the archive view is the board page's (not built here), so it opens the room there. */
+    const val archivedOnBoard = "View archive on the board"
+
+    /**
+     * The archive boundary shows at the start of the live part: nothing earlier left to read and messages archived (the
+     * iPhone's Board.Archive.boundaryShown, never while searching, which this screen has not).
+     */
+    fun archiveBoundaryShown(state: RoomState): Boolean = state.rows != null && state.older?.cursor == null && state.archivedCount > 0
+
+    /**
+     * "Nothing here yet" only when the room really is empty: read, nothing drawn, no earlier page, and nothing archived
+     * (the iPhone's `rows.isEmpty && archivedCount == 0`; a room whose posts are all archived is not empty).
+     */
+    fun roomEmpty(state: RoomState, drawn: List<Row>): Boolean =
+        state.rows != null && drawn.isEmpty() && state.older?.cursor == null && state.archivedCount == 0
 
     /** The box's placeholder, as the iPhone's. */
     fun placeholder(projectName: String) = "Message $projectName"
@@ -518,6 +542,8 @@ object Rooms {
         val landed: Int = 0,
         /** When 401s began under a read room (the list's grace, so a moment's gap never closes the room). */
         val unauthorizedSince: Long? = null,
+        /** How many of the room's messages are archived, as of the newest read. */
+        val archivedCount: Int = 0,
     )
 
     /** Read number [read] of the newest page, answered. */
@@ -539,7 +565,7 @@ object Rooms {
         // A re-read that replaced the rows moved the earlier page's cursor: a Try again for the old one no longer holds.
         val olderFailed = state.olderFailed && older.cursor == state.older?.cursor
         return state.copy(rows = rows, older = older, held = page.held, heldUntil = page.heldUntil, failed = false, ended = false,
-            landed = read, unauthorizedSince = null, olderFailed = olderFailed)
+            landed = read, unauthorizedSince = null, olderFailed = olderFailed, archivedCount = page.archivedCount)
     }
 
     /** Whether there is an earlier page to read now. */

@@ -130,8 +130,9 @@ fun ProjectsScreen(
                             .padding(vertical = 12.dp),
                     )
                 }
-                // An archived project is not a live room: its row says so and opens on the board page (the iPhone's
-                // ArchivedRow and openRequested, which never open an archived room).
+                // An archived project is not a live room (the iPhone's openRequested never opens one). Its row says so,
+                // as the iPhone's ArchivedRow, and here also opens the project on the board page, which the iPhone's row
+                // does not (it is not a button there): Android has no archive view, so the board's is the way in.
                 if (showArchived) itemsIndexed(shown.archived, key = { _, pr -> "archived:" + pr.id }) { i, project ->
                     CardRow(p, first = i == 0, last = i == shown.archived.lastIndex) {
                         ArchivedRow(p, project) { onOpenArchived(project) }
@@ -339,8 +340,13 @@ fun RoomScreen(
                 // Nothing read yet and the first read failed: said in the middle (nothing shown, so nothing "behind").
                 state.rows == null -> Text(Rooms.roomFirstUnreadable, color = p.secondary, fontSize = 15.sp, textAlign = TextAlign.Center,
                     modifier = Modifier.align(Alignment.Center).padding(24.dp))
-                rows.isEmpty() && state.rows != null && state.older?.cursor == null -> Text(Rooms.emptyRoom, color = p.secondary, fontSize = 15.sp, textAlign = TextAlign.Center,
+                // A project with nobody on it says so, as the iPhone's: a post there would reach nobody.
+                Rooms.roomEmpty(state, rows) -> Text(Rooms.emptyRoomLine(project.members), color = p.secondary, fontSize = 15.sp, textAlign = TextAlign.Center,
                     modifier = Modifier.align(Alignment.Center).padding(24.dp))
+                // Every post archived: not "Nothing here yet", the boundary alone.
+                rows.isEmpty() && Rooms.archiveBoundaryShown(state) -> Box(Modifier.align(Alignment.Center).padding(24.dp)) {
+                    ArchivedBoundary(p, onOpenBoard)
+                }
                 else -> LazyColumn(state = listState, reverseLayout = true, modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)) {
                     // Reversed: item 0 is the newest, drawn at the bottom.
@@ -350,6 +356,8 @@ fun RoomScreen(
                         RoomRow(p, row, first = Rooms.startsRun(rows, i), last = i == n - 1 || Rooms.startsRun(rows, i + 1),
                             name = Rooms.senderName(row, project.members), time = row.at?.let { timeFormat.format(java.util.Date(it)) })
                     }
+                    // Reversed, so this last item is the top: the start of the live part with messages archived.
+                    if (Rooms.archiveBoundaryShown(state)) item(key = "meta:archived") { ArchivedBoundary(p, onOpenBoard) }
                     if (state.loadingOlder || state.olderFailed) item(key = "meta:older") {
                         Box(Modifier.fillMaxWidth().padding(8.dp), contentAlignment = Alignment.Center) {
                             if (state.olderFailed) TextButton(onClick = onLoadOlder) { Text(Rooms.olderFailed, color = p.primary) }
@@ -424,6 +432,18 @@ private fun RoomRow(p: AgentsPalette, row: Rooms.Row, first: Boolean, last: Bool
         if (row.unverified) Text(Rooms.unverifiedLine, color = p.secondary, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 6.dp))
         Rooms.silenceLine(row)?.let { Text(it, color = p.secondary, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 6.dp)) }
         if (last && time != null) Text(time, color = p.secondary, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
+    }
+}
+
+/**
+ * The start of the live part with messages archived (the iPhone's archiveBoundary). The archive view is the board
+ * page's, not built here, so its button opens this room there.
+ */
+@Composable
+private fun ArchivedBoundary(p: AgentsPalette, onOpenBoard: () -> Unit) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+        Text(Rooms.archivedBoundary, color = p.secondary, fontSize = 13.sp, textAlign = TextAlign.Center)
+        TextButton(onClick = onOpenBoard, modifier = Modifier.heightIn(min = 48.dp)) { Text(Rooms.archivedOnBoard, color = p.primary) }
     }
 }
 

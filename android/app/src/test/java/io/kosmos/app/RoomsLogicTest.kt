@@ -271,8 +271,7 @@ class RoomsLogicTest {
     @Test fun anIdGivenTwiceIsOneRow() {
         val twice = Rooms.parseRoom(BoardJson.parse("""{"rows":[{"kind":"post","id":"m1","text":"a","at":"2026-10-22T15:01:00.000Z"},{"kind":"post","id":"m2","text":"b","at":"2026-10-22T15:02:00.000Z"},{"kind":"post","id":"m1","text":"a2","at":"2026-10-22T15:01:00.000Z"}]}"""))!!
         assertEquals("one row per id, in place, with its last reading", listOf("m1" to "a2", "m2" to "b"), twice.rows.map { it.id to it.text })
-        val (first, _) = Rooms.refresh(null, null, twice)
-        assertEquals("a first read (taken as it is) is never given the same key twice", 2, first.map { it.id }.toSet().size)
+        // A first read is taken as parseRoom gave it (refresh does not dedupe), so the parse above is the one guard.
         val projects = Rooms.parseProjects(BoardJson.parse("""{"projects":[{"id":"a","name":"A"},{"id":"a","name":"A again"}]}"""))!!
         assertEquals(listOf("A again"), projects.projects.map { it.name })
     }
@@ -324,5 +323,29 @@ class RoomsLogicTest {
     @Test fun aCountOutOfRangeIsNotRead() {
         val page = Rooms.parseRoom(BoardJson.parse("""{"rows":[],"olderCount":9999999999,"olderCursor":"c"}"""))!!
         assertEquals("never wrapped round into a wrong count", 0, page.olderCount)
+    }
+
+    @Test fun aRoomWhosePostsAreAllArchivedIsNotEmpty() {
+        fun read(body: String) = Rooms.roomAfterRead(Rooms.RoomState("spring"), 1,
+            io.kosmos.app.board.BoardReply(200, BoardJson.parse(body), contentType = "application/json"), emptyMap(), 0L)
+        val archived = read("""{"rows":[],"olderCount":0,"olderCursor":null,"archivedCount":12}""")
+        assertEquals("the route's archivedCount is read", 12, archived.archivedCount)
+        assertFalse("every post archived: not \"Nothing here yet\"", Rooms.roomEmpty(archived, Rooms.drawn(archived)))
+        assertTrue("the boundary says older messages are archived", Rooms.archiveBoundaryShown(archived))
+        val empty = read("""{"rows":[],"olderCount":0,"olderCursor":null}""")
+        assertEquals("no archivedCount from an older Mac: none", 0, empty.archivedCount)
+        assertTrue("CONTROL: really empty", Rooms.roomEmpty(empty, Rooms.drawn(empty)))
+        assertFalse(Rooms.archiveBoundaryShown(empty))
+        val more = read("""{"rows":[],"olderCount":3,"olderCursor":"c1","archivedCount":12}""")
+        assertFalse("an earlier page still to read: the boundary waits for the start of the live part", Rooms.archiveBoundaryShown(more))
+        assertFalse("and it is not empty either", Rooms.roomEmpty(more, Rooms.drawn(more)))
+        assertFalse("nothing read yet: neither", Rooms.archiveBoundaryShown(Rooms.RoomState("spring", archivedCount = 3)))
+        assertEquals("a count out of range is none", 0, Rooms.parseRoom(BoardJson.parse("""{"rows":[],"archivedCount":-4}"""))!!.archivedCount)
+    }
+
+    @Test fun anEmptyRoomWithNobodyOnItSaysSo() {
+        assertEquals("Put an agent on this project and the room opens.", Rooms.emptyRoomLine(emptyMap()))
+        assertEquals(Rooms.emptyRoom, Rooms.emptyRoomLine(mapOf("eli" to "Eli")))
+        assertTrue("CONTROL: the two differ", Rooms.emptyRoom != Rooms.emptyRoomNoMembers)
     }
 }

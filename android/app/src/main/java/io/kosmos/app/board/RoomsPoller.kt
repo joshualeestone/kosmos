@@ -90,16 +90,19 @@ class RoomsPoller(
     /** Numbers every newest-page read, across rooms; never reset, as each new RoomState starts at landed 0. */
     private var reads = 0
     private val wakeUp = Channel<Unit>(Channel.CONFLATED)
+    /** The list loop's own wake: Back from a room reads the list at once (its unread bubble is stale). */
+    private val listWakeUp = Channel<Unit>(Channel.CONFLATED)
 
     /** Reads [mac]'s projects every [Rooms.pollEveryMs] until cancelled (the tab hidden, the board page over it, the app away). */
     suspend fun runList(mac: String) {
         macIs(mac)
         _list.value = Rooms.listRunStarts(_list.value)
+        listWakeUp.tryReceive()   // a Back while no list loop ran: this loop reads at once anyway
         while (coroutineContext.isActive) {
             val reply = guarded { Rooms.projectsRequest(mac, cookie(mac))?.let { send(it) } }
             coroutineContext.ensureActive()
             _list.value = Rooms.listAfterRead(_list.value, mac, reply, now())
-            sleep(Rooms.pollEveryMs)
+            waitOrWake(listWakeUp)
         }
     }
 
@@ -135,11 +138,19 @@ class RoomsPoller(
     fun open(project: String, members: Map<String, String>) {
         if (_room.value?.project != project) _room.value = Rooms.RoomState(project)
         names = members
-        wakeUp.tryReceive()   // a wake left over from another room must not cut this one's first wait short
+        // A wake left over from another room is dropped by the room's loop as it starts (runRoom), which the host starts
+        // after every open; dropping it here too guarded nothing a test could tell apart (Johnny Cage's review of #10091).
     }
 
-    /** Back from the room. */
-    fun close() { _room.value = null }
+    /**
+     * Back from the room: the list is read again at once, as the iPhone's (ProjectsView reloads it when the room
+     * closes), so the room just read loses its unread bubble now rather than at the next poll. A Back with no list
+     * loop running (the tab away) leaves the wake for the next one, whose first read is at once anyway.
+     */
+    fun close() {
+        _room.value = null
+        listWakeUp.trySend(Unit)
+    }
 
     fun setDraft(project: String, words: String) {
         _drafts.value = _drafts.value + (project to words)
@@ -156,7 +167,9 @@ class RoomsPoller(
         var seenOnce = false
         var lastSeen: String? = null
         var seenJob: Job? = null
-        wakeUp.tryReceive()   // a wake from a post landed while no loop ran: this loop reads at once anyway
+        // A wake from a post that landed while no loop ran, or one left from another room: this loop reads at once
+        // anyway, and the old wake must not cut its first wait short.
+        wakeUp.tryReceive()
         while (isActive) {
             val project = _room.value?.project ?: break
             val read = ++reads
@@ -177,7 +190,7 @@ class RoomsPoller(
                 // which holds up nothing: the next loop is its own coroutine, and this one reads no more.
                 seenJob = launch { guarded { Rooms.seenRequest(mac, project, cookie(mac))?.let { request -> send(request) } } }
             }
-            waitOrWake()
+            waitOrWake(wakeUp)
         }
         seenJob?.cancel()
     }
@@ -194,12 +207,12 @@ class RoomsPoller(
         BoardReply(0, null)
     }
 
-    /** The wait between reads ([sleep], which the tests script), cut short by a [wake]. */
-    private suspend fun waitOrWake() = coroutineScope {
+    /** The wait between reads ([sleep], which the tests script), cut short by a wake on [wake]. */
+    private suspend fun waitOrWake(wake: Channel<Unit>) = coroutineScope {
         val waited = launch { sleep(Rooms.pollEveryMs) }
         select<Unit> {
             waited.onJoin { }
-            wakeUp.onReceive { }
+            wake.onReceive { }
         }
         waited.cancel()
     }
