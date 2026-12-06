@@ -399,7 +399,11 @@ function ownerExePath(opts) {
      else (a source checkout) only the copy inside the checkout counts: guessing a bin folder beside the checkout
      could pick one another account made at the root of a drive. */
   /* Review 2: the folder's NAME alone is not the shape (a checkout cloned to C:\app would pass it): the zip's root
-     also holds Kosmos.exe and its runtime, and is never a drive's root. */
+     also holds Kosmos.exe and its runtime, and is never a drive's root. Review 4, stated: a shape is all this or
+     win32board.bundleRoot can check, so a checkout at D:\src\app under a folder another account can write could
+     be given a fake shape beside it. That gives them nothing new: the same inherited rights already let them
+     change this file, which makes the decision. An installed build's folder is the one Kosmos.exe refuses to run
+     from when others can change it (UnsafeRunFolderReason). */
   const root = path.resolve(here, '..', '..');
   const shipped = path.basename(path.dirname(here)).toLowerCase() === 'app'
     && path.parse(root).root.toLowerCase() !== (root.toLowerCase().endsWith(path.sep) ? root.toLowerCase() : root.toLowerCase() + path.sep)
@@ -420,7 +424,11 @@ function serverOwnerOf(at, timeoutMs, onChild, opts) {
     /* An inherited PowerShell 7 module path is what makes 5.1 load the wrong modules
        (engine/win32update.js authenticodeOf); nothing here needs one. */
     for (const key of Object.keys(env)) if (key.toLowerCase() === 'psmodulepath') delete env[key];
-    const native = (opts && 'ownerExe' in opts) ? opts.ownerExe : ownerExePath();
+    const named = Boolean(opts && 'ownerExe' in opts);
+    const native = named ? opts.ownerExe : ownerExePath();
+    /* Review 4: an exe the finder saw and that is gone when started (an update swapping bin\ in between) falls
+       back to PowerShell for that one delivery, as a folder without it would. One named by a caller does not. */
+    const vanished = () => { serverOwnerOf(at, timeoutMs, onChild, { ownerExe: null }).then(resolve, reject); };
     const [file, args] = native ? [native, []] : [ps, ['-NoProfile', '-NonInteractive', '-Command', OWNER_SCRIPT]];
     /* Review 1 and 3: Windows refusing to START the native check (an application control policy that blocks
        programs under this profile, or a file that is not a program) is its own sentence. Node reports some of
@@ -439,7 +447,11 @@ function serverOwnerOf(at, timeoutMs, onChild, opts) {
       if (err) {
         if (err.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER') { reject(new Error('Windows answered in a form Kosmos could not read')); return; }
         if (err.killed || err.signal || err.code === 'ETIMEDOUT') { reject(new Error('Windows did not say in time')); return; }
-        if (err.code === 'ENOENT') { reject(new Error(native ? 'Kosmos could not find its owner check program' : 'Windows PowerShell is not where Windows keeps it')); return; }
+        if (err.code === 'ENOENT') {
+          if (native && !named) { vanished(); return; }
+          reject(new Error(native ? 'Kosmos could not find its owner check program' : 'Windows PowerShell is not where Windows keeps it'));
+          return;
+        }
         if (native && (err.code === 'EPERM' || err.code === 'EACCES' || err.code === 'UNKNOWN')) { reject(refusedToStart(err.code)); return; }
         reject(ownerCheckFailure(stderr, err.code, native ? OWNER_EXE : null));
         return;
@@ -454,6 +466,7 @@ function serverOwnerOf(at, timeoutMs, onChild, opts) {
     });
     } catch (e) {
       const code = (e && e.code) || 'unknown';
+      if (native && code === 'ENOENT' && !named) { vanished(); return; }
       if (native) { reject(code === 'ENOENT' ? new Error('Kosmos could not find its owner check program') : refusedToStart(code)); return; }
       reject(new Error(code === 'ENOENT' ? 'Windows PowerShell is not where Windows keeps it' : 'Windows PowerShell could not be started (' + code + ')'));
       return;
