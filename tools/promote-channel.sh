@@ -699,7 +699,7 @@ if [ "$FAMILY" = mac ]; then
   # run's #3011 guard (it did, 2026-10-22, on Mortals). So by default it takes a real turn in the machine's suite queue
   # (tools/queued-heavy.sh, or KOSMOS_PROMOTE_AGENT_QUEUE: waits for no suite to be running and holds the machine claim
   # while it runs). An explicit KOSMOS_PROMOTE_AGENT_GATE_CMD runs as given, with no queue.
-  # 🛑 The queue's OWN exit codes overlap the gate's (it exits 2, 3, 4, 75 for its own reasons, before the gate runs), so
+  # 🛑 The queue's OWN exit codes overlap the gate's (it exits 2, 3, 4, 7, 75 for its own reasons, before the gate runs; 7 is a nearly full disk, #10262), so
   # the verdict is the gate's only when the queue's "QUEUED-HEAVY ... END rc=<n>" line says the gate ran and what it
   # answered. No such line: the gate never got a turn, which is cannot-tell (2), never PARTIAL and never a refusal.
   _pc_repo="$(cd "$(dirname "$0")/.." && pwd)"
