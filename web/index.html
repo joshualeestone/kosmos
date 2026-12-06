@@ -30008,9 +30008,10 @@ async function tick() {
     if (BOARD_SIGNED_OUT) {
       /* Compared by what the note HOLDS, not by innerHTML: the browser serializes the bare
          attribute back as data-device-signin="", so a string compare never matched. */
+      const lead = typeof signedOutLead === 'function' ? signedOutLead() : ORG_SIGNED_OUT_SENTENCE;   // kosmos#10200
       const kept = orgNote.querySelector && orgNote.querySelector('[data-device-signin]')
-        && orgNote.textContent.startsWith(ORG_SIGNED_OUT_SENTENCE + ' ');
-      if (!kept) orgNote.innerHTML = esc(ORG_SIGNED_OUT_SENTENCE) + ' ' + DEVICE_SIGNIN_BUTTON;
+        && orgNote.textContent.startsWith(lead + ' ');
+      if (!kept) orgNote.innerHTML = esc(lead) + ' ' + DEVICE_SIGNIN_BUTTON;
     } else orgNote.textContent = BOARD_DEVICE_OFFLINE ? OFFLINE_SENTENCE
       : BOARD_NEEDS_SIGNIN ? SIGNIN_SENTENCE
       : 'We cannot read the agents right now, so this is not drawn. It is not saying there are none.';
@@ -45226,7 +45227,7 @@ function paintDetailSignedOut() {
       note.dataset.kind = kind;
       const said = 'shows what it last read, and nothing on it can be saved until you sign in again; its model controls are paused.';
       const html = relay
-        ? esc(ORG_SIGNED_OUT_SENTENCE) + ' This page ' + said + ' ' + DEVICE_SIGNIN_BUTTON
+        ? esc(typeof signedOutLead === 'function' ? signedOutLead() : ORG_SIGNED_OUT_SENTENCE) + ' This page ' + said + ' ' + DEVICE_SIGNIN_BUTTON
         : 'This page is signed out, so it ' + said + ' <a href="/">See how to sign in</a> on the board.';
       const put = () => { if (!note.hidden && note.dataset.kind === kind) note.innerHTML = html; };
       // A frame later when the page is on screen; at once when it is not (a background tab runs no frames).
@@ -45250,7 +45251,23 @@ function paintDetailSignedOut() {
   }
 }
 function relaySignedOut(status, body) {
-  return status === 401 && !!body && body.signed_out === true;
+  const out = status === 401 && !!body && body.signed_out === true;
+  // kosmos#10200: the tunnel says when this was a window opened from another computer that went a day unused.
+  if (out && body.window_ended === true) { try { WINDOW_ENDED = true; } catch {} }
+  return out;
+}
+/* kosmos#10200 (Josh 12-06 01:08): a window opened from his own other computer ended, and the banner said "This phone or
+   computer was signed out", which he never did. When the tunnel says the window ended (window_ended), every
+   signed-out sentence says what is true instead. Set once and kept: the page reloads to come back in. */
+let WINDOW_ENDED = false;
+const WINDOW_ENDED_SENTENCE = 'This window, opened from your other computer, went a day without use, so it closed. Nobody signed you out. ' + hostMachineCap() + ' and your agents are fine.';
+function signedOutLead() {
+  return (typeof WINDOW_ENDED !== 'undefined' && WINDOW_ENDED) ? WINDOW_ENDED_SENTENCE : ORG_SIGNED_OUT_SENTENCE;
+}
+function signedOutLong() {
+  return (typeof WINDOW_ENDED !== 'undefined' && WINDOW_ENDED)
+    ? WINDOW_ENDED_SENTENCE + ' Open it again from your own computer, or sign in here.'
+    : SIGNED_OUT_SENTENCE;
 }
 const ORG_SIGNED_OUT_SENTENCE = 'This phone or computer was signed out of your Kosmos. ' + hostMachineCap() + ' and your agents are fine.';
 const DEVICE_SIGNIN_BUTTON = '<button class="btn" type="button" data-device-signin>Sign in</button>';
@@ -45307,7 +45324,7 @@ const SIGNED_OUT_SENTENCE = 'This phone or computer was signed out of your Kosmo
 function deviceSignedOutHtml(what) {
   return '<div class="pj-empty boardfail">'
     + '<p><b>Sign in again to see your ' + (what === 'projects' ? 'projects' : 'agents') + '.</b><br>'
-    + esc(ORG_SIGNED_OUT_SENTENCE) + '</p>'
+    + esc(typeof signedOutLead === 'function' ? signedOutLead() : ORG_SIGNED_OUT_SENTENCE) + '</p>'
     + DEVICE_SIGNIN_BUTTON
     + '</div>';
 }
@@ -75975,7 +75992,7 @@ async function loadProjects() {
     // A screen asserting a state nobody checked is the failure this whole app
     // is built against, and it had crept back in through an error path.
     const note = BOARD_DEVICE_OFFLINE ? OFFLINE_SENTENCE
-      : BOARD_SIGNED_OUT ? SIGNED_OUT_SENTENCE : BOARD_NEEDS_SIGNIN ? SIGNIN_SENTENCE
+      : BOARD_SIGNED_OUT ? (typeof signedOutLong === 'function' ? signedOutLong() : SIGNED_OUT_SENTENCE) : BOARD_NEEDS_SIGNIN ? SIGNIN_SENTENCE
       : 'We cannot read your projects right now. This is not saying you have none, it is saying we cannot see them.';
     // ⚠️ Through the SAME change-guard as the success path. The poll re-enters
     // here every 5 seconds while the store stays unreadable, and these are
@@ -76050,7 +76067,8 @@ async function loadProjects() {
   // not-signed-in, signed-out, offline), so a recovered board does not keep a stale one.
   const staleReadMsg = (t) => t.startsWith('We cannot read your projects right now')
     || t.startsWith('This board is not signed in')
-    || t === SIGNED_OUT_SENTENCE || t === OFFLINE_SENTENCE; // #718 states 3 and 1
+    || t === SIGNED_OUT_SENTENCE || t === OFFLINE_SENTENCE // #718 states 3 and 1
+    || (typeof signedOutLong === 'function' && t === signedOutLong()); // kosmos#10200
   const oneMsg = document.getElementById('pj-one-msg');
   if (oneMsg && staleReadMsg(oneMsg.textContent)) {
     oneMsg.textContent = '';
@@ -90826,7 +90844,7 @@ function paintAddAgents() {
     return;
   }
   if (BOARD_SIGNED_OUT) {
-    setLive(box, '<p class="fhint">' + SIGNED_OUT_SENTENCE + '</p>');
+    setLive(box, '<p class="fhint">' + (typeof signedOutLong === 'function' ? signedOutLong() : SIGNED_OUT_SENTENCE) + '</p>');
     return;
   }
   if (BOARD_NEEDS_SIGNIN) {
