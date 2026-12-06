@@ -33,7 +33,7 @@ test('the finder takes the layout it is in: the zip\'s bin beside app, or a chec
   // Review 2: a folder named app is not enough; without Kosmos.exe and its runtime beside it, it is a checkout.
   assert.equal(channel.ownerExePath({ dir: zipDir, exists: (p) => p === path.resolve(zipExe) }), null, 'named app, not shaped like the zip');
   // Review 1: a checkout at C:\kosmos never looks in C:\bin, which another account could have made.
-  const coDir = path.join('C:', 'kosmos', 'engine');
+  const coDir = path.resolve(SANDBOX, 'kosmos', 'engine');   // review 5: an absolute path, not a drive-relative one
   const coOutside = path.join(coDir, '..', '..', 'bin', channel.OWNER_EXE);
   const coOwn = path.join(coDir, '..', 'tools', 'windows', 'owner', channel.OWNER_EXE);
   assert.equal(channel.ownerExePath({ dir: coDir, exists: (p) => p === coOutside || p === coOwn }), coOwn, 'its own copy, not the one outside it');
@@ -133,7 +133,7 @@ test('a refusal that comes back through the callback (EACCES) is worded the same
   assert.equal(e.detail, 'starting kosmos-pipe-owner.exe failed (EACCES)');
 });
 
-test('an exe the finder saw that is gone when started falls back to PowerShell for that delivery', WINDOWS_ONLY, async () => {
+test('an exe the finder saw that is gone when started falls back to PowerShell for that delivery', NEEDS_EXE, async () => {
   const cp = require('node:child_process');
   const real = cp.execFile;
   const seen = [];
@@ -148,4 +148,23 @@ test('an exe the finder saw that is gone when started falls back to PowerShell f
   assert.equal(seen[0], channel.OWNER_EXE, 'the native one was tried first (the repo copy is built here)');
   assert.equal(seen[1], 'powershell.exe', 'then PowerShell');
   assert.equal(r.owner, 'S-1-5-21-1-2-3-1001');
+});
+
+test('a found check Windows will not start falls back to PowerShell; a named one is refused', NEEDS_EXE, async () => {
+  const cp = require('node:child_process');
+  const real = cp.execFile;
+  const seen = [];
+  cp.execFile = (file, args, opts, cb) => {
+    seen.push(path.basename(file).toLowerCase());
+    if (path.basename(file).toLowerCase() === channel.OWNER_EXE) { setImmediate(() => cb(Object.assign(new Error('blocked'), { code: 'EPERM' }), '', '')); return { kill() {} }; }
+    setImmediate(() => cb(null, '{"owner":"S-1-5-21-1-2-3-1001","me":"S-1-5-21-1-2-3-1001"}', '')); return { kill() {} };
+  };
+  let found; let namedErr;
+  try {
+    found = await channel.serverOwnerOf(String.raw`\\.\pipe\kosmos-test-policy`, 3000, null);
+    namedErr = await channel.serverOwnerOf(String.raw`\\.\pipe\kosmos-test-policy`, 3000, null, { ownerExe: REPO_EXE }).then(() => null, (x) => x);
+  } finally { cp.execFile = real; }
+  assert.equal(found.owner, 'S-1-5-21-1-2-3-1001', 'the found one fell back');
+  assert.deepEqual(seen.slice(0, 2), [channel.OWNER_EXE, 'powershell.exe']);
+  assert.match(String(namedErr && namedErr.message), /would not start Kosmos's owner check program/);
 });
