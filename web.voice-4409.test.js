@@ -22,6 +22,7 @@ const path = require('node:path');
    rule: a hand-built card is free to carry fields the producer never emits). Sandboxed data root first. */
 const SANDBOX = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'voice-4409-')));
 process.env.AGENT_WORKFORCE_DATA = SANDBOX;
+process.env.AGENT_WORKFORCE_LAUNCH = require('node:path').join(process.env.AGENT_WORKFORCE_DATA, 'launch-jobs');   // kosmos#10167: never this computer's real launch jobs
 process.on('exit', () => { try { fs.rmSync(SANDBOX, { recursive: true, force: true }); } catch { /* best effort */ } });
 const fleet = require('./test-support/fleet');
 const BOARD = fleet.install([fleet.agent('april'), fleet.agent('casey')]);

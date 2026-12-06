@@ -6,6 +6,7 @@ const os = require('node:os');
 const path = require('node:path');
 const SANDBOX = fs.mkdtempSync(path.join(os.tmpdir(), 'kt-instructionreread-'));
 process.env.AGENT_WORKFORCE_DATA = path.join(SANDBOX, 'data');
+process.env.AGENT_WORKFORCE_LAUNCH = require('node:path').join(process.env.AGENT_WORKFORCE_DATA, 'launch-jobs');   // kosmos#10167: never this computer's real launch jobs
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const ir = require('./instructionreread');

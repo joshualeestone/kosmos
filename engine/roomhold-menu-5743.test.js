@@ -13,6 +13,7 @@ const fs = require('node:fs');
 
 const SANDBOX = path.join(os.tmpdir(), 'kosmos-roomhold-menu-5743-' + process.pid);
 process.env.AGENT_WORKFORCE_DATA = SANDBOX;
+process.env.AGENT_WORKFORCE_LAUNCH = require('node:path').join(process.env.AGENT_WORKFORCE_DATA, 'launch-jobs');   // kosmos#10167: never this computer's real launch jobs
 process.env.AGENT_WORKFORCE_WORKERS = path.join(SANDBOX, 'workers');
 delete process.env.AGENT_WORKFORCE_ROOM_HOLD_OFF;
 

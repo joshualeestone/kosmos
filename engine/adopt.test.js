@@ -13,6 +13,7 @@ const path = require('node:path');
    looks identical in both cases. */
 const SB = fs.mkdtempSync(path.join(os.tmpdir(), 'renet-adopt-'));
 process.env.AGENT_WORKFORCE_DATA = SB;
+process.env.AGENT_WORKFORCE_LAUNCH = require('node:path').join(process.env.AGENT_WORKFORCE_DATA, 'launch-jobs');   // kosmos#10167: never this computer's real launch jobs
 process.on('exit', () => { try { fs.rmSync(SB, { recursive: true, force: true }); } catch {} });
 
 const fleet = require('../test-support/fleet');

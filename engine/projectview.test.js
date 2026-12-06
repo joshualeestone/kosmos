@@ -7,6 +7,7 @@ const path = require('node:path');
 
 const DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'projectview-4581-'));
 process.env.AGENT_WORKFORCE_DATA = path.join(DIR, 'data');
+process.env.AGENT_WORKFORCE_LAUNCH = require('node:path').join(process.env.AGENT_WORKFORCE_DATA, 'launch-jobs');   // kosmos#10167: never this computer's real launch jobs
 process.env.AGENT_WORKFORCE_WORKERS = path.join(DIR, 'workers');
 process.env.AGENT_WORKFORCE_PROJECTS = path.join(DIR, 'projects');
 process.env.AGENT_WORKFORCE_DRY_RUN = '1';

@@ -355,6 +355,26 @@ function refuseRealLaunchWriteUnderTest(file, env = process.env) {
   try { process.stderr.write(msg + '\n'); } catch { /* the throw still carries it */ }
   throw new Error(msg);
 }
+/* kosmos#10167: the same for a READ. A test that reads this computer's real launch jobs passes or fails on which
+   agents the computer happens to run: kosmos#10166 was a fixture name that a real agent also had, and 160 test files
+   were reading the real folder when this was added. Refused at the read, by the same test of "real" and "under test"
+   as the write above. Called OUTSIDE the readers' own try blocks, which treat any error as "no job".
+   MOST CALLERS CATCH EVERYTHING around these readers (readJobVerdict, discover.js, status.js, server.js, agyrefresh.js
+   and more) and carry on with their fallback answer, so the throw alone would be silent for them. That is why the
+   refusal also sets process.exitCode: `node --test` fails a test file whose process exits non-zero, whatever its
+   tests reported, so a file that forgets the line goes red even when every caller swallowed the throw, and the line
+   on stderr names the file's read. Nothing is read either way. Covered: the lookups by agent name here, register.js's
+   and setup-assistant.js's, machine.js's two checks and boardrestart.js's. Not covered: register.js's whole-folder scan for other people's jobs (readRoot, inside a try that reads any error as
+   "could not look"), and any reader added later that does not call this. */
+function refuseRealLaunchReadUnderTest(file, env = process.env) {
+  if (!isRealLaunchTargetUnderTest(file, env)) return;
+  const msg = `kosmos#10167: refused to read ${path.basename(String(file))} in the real ${realLaunchAgentsDir()} from a test. ` +
+    'Set process.env.AGENT_WORKFORCE_LAUNCH to a folder inside this test file\'s sandbox: right after the line that sets its data folder, ' +
+    'or, in a file that sets none, to a folder under os.tmpdir() right after it loads test-support/tmpscope.';
+  try { process.stderr.write(msg + '\n'); } catch { /* the throw still carries it */ }
+  if (env === process.env) process.exitCode = 1;   // the caller may swallow the throw; the test file still fails (see above)
+  throw new Error(msg);
+}
 // #3605: under test, never delete a job file in the real LaunchAgents (it may be a real
 // agent's). Returns whether it tried the delete.
 function removeJobFileForRollback(file) {
@@ -920,6 +940,7 @@ function jobPresence(name, platform, worldId) {
       return (e && e.code === 'ENOENT') ? 'no' : 'unknown';
     }
   }
+  refuseRealLaunchReadUnderTest(plistPath(name, worldId));
   try { fs.statSync(plistPath(name, worldId)); return 'yes'; } catch (e) {
     // Only ENOENT is evidence of absence; EACCES and a broken directory are not.
     return (e && e.code === 'ENOENT') ? 'no' : 'unknown';
@@ -1396,6 +1417,7 @@ function plannedModelArg(name) {
      is not a guarantee, it is a coincidence we would inherit. */
   if (!NAME_RE.test(String(name == null ? '' : name))) return null;
   let text;
+  refuseRealLaunchReadUnderTest(plistPath(name));
   try {
     text = fs.readFileSync(plistPath(name), 'utf8');
   } catch {
@@ -1804,6 +1826,7 @@ function declineAgentImports(name, opts) {
 function plistArgs(name, worldId) {
   if (!NAME_RE.test(String(name == null ? '' : name))) return null;
   let text;
+  refuseRealLaunchReadUnderTest(plistPath(name, worldId));
   try { text = fs.readFileSync(plistPath(name, worldId), 'utf8'); } catch { return null; }
   const block = text.match(/<key>ProgramArguments<\/key>\s*<array>([\s\S]*?)<\/array>/);
   const args = block ? [...block[1].matchAll(/<string>([\s\S]*?)<\/string>/g)].map((x) => unxml(x[1])) : [];
@@ -8568,6 +8591,7 @@ module.exports = {
   // #4353: engine/agyrefresh.js reads a plist's own launch folder through this one reader.
   plistArgs,
   refuseRealLaunchWriteUnderTest,
+  refuseRealLaunchReadUnderTest,
   isRealLaunchTargetUnderTest,
   removeJobFileForRollback,
   writePlistFile,

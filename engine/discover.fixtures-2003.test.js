@@ -36,6 +36,7 @@ const read = (name) => fs.readFileSync(path.join(FIX, name), 'utf8');
 const SB = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-fixtures-2003-'));
 process.env.AGENT_WORKFORCE_CONFIG_ROOT = path.join(SB, 'claude');
 process.env.AGENT_WORKFORCE_DATA = path.join(SB, 'data');
+process.env.AGENT_WORKFORCE_LAUNCH = require('node:path').join(process.env.AGENT_WORKFORCE_DATA, 'launch-jobs');   // kosmos#10167: never this computer's real launch jobs
 const CONFIG = process.env.AGENT_WORKFORCE_CONFIG_ROOT;
 const DISK = path.join(SB, 'disk');
 fs.mkdirSync(path.join(CONFIG, 'projects'), { recursive: true });

@@ -1835,6 +1835,7 @@ function labelTruthCheck(runner) {
      (#332's law: a test must not be green or red by what the operator's machine
      happens to hold). Shared with boardAutostartCheck via launchAgentsDir(). */
   const launchDir = launchAgentsDir();
+  create.refuseRealLaunchReadUnderTest(launchDir);   // kosmos#10167
   let labels = [];
   try {
     labels = fs.readdirSync(launchDir)
@@ -1966,6 +1967,7 @@ function boardAutostartCheck(runner, opts) {
      missing plist -- whether the file or its whole dir is gone -- is the honest
      answer that it will not, so this check reports it rather than declining to. */
   let present;
+  create.refuseRealLaunchReadUnderTest(launchDir);   // kosmos#10167
   try {
     fs.statSync(path.join(launchDir, `${BOARD_LABEL}.plist`));
     present = true;

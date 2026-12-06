@@ -1,5 +1,6 @@
 'use strict';
 require('../test-support/tmpscope'); // required first in every suite file (#9104)
+process.env.AGENT_WORKFORCE_LAUNCH = require('node:path').join(require('node:os').tmpdir(), 'launch-jobs');   // kosmos#10167: never this computer's real launch jobs (this file's own temp folder)
 /* kosmos#8048: the account of a running agent Kosmos did not start, read from its own session. */
 const test = require('node:test');
 const assert = require('node:assert/strict');

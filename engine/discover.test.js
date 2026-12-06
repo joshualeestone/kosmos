@@ -11,6 +11,7 @@ process.env.AGENT_WORKFORCE_CONFIG_ROOT = path.join(SB, 'claude');
 // The dismiss flag is a data-dir file; without this the test below would write
 // the operator's real "never show found agents again" answer.
 process.env.AGENT_WORKFORCE_DATA = path.join(SB, 'data');
+process.env.AGENT_WORKFORCE_LAUNCH = require('node:path').join(process.env.AGENT_WORKFORCE_DATA, 'launch-jobs');   // kosmos#10167: never this computer's real launch jobs
 
 const discover = require('./discover');
 
