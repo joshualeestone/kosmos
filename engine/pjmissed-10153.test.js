@@ -103,3 +103,16 @@ test('#10153 Leave it: clears the wait for the runs missed so far; refused for a
   const w = missedTask('pjm leave awake');
   assert.equal(mt.leaveMissed(w.id, w.n, Date.now(), []).ok, false, 'a miss while Kosmos ran is not the person\'s to leave');
 });
+
+test('#10153 review 2: a refused leave writes nothing; a task nobody is on is refused', () => {
+  asleep();
+  const mt = require('./missedtell');
+  const { id, n } = missedTask('pjm refused');
+  const downs = boardup.downs(Date.now());
+  projects.mutate(id, (x) => ({ ...x, tasks: x.tasks.map((t) => (t.number === n ? { ...t, parts: [], who: undefined } : t)) }));
+  const before = fs.readFileSync(path.join(require('./store').ROOT, 'projects.json'), 'utf8');
+  assert.equal(mt.leaveMissed(id, n, Date.now(), downs).error, 'that task is not waiting on you for a missed run', 'nobody is on it');
+  assert.match(mt.leaveMissed(id, 999, Date.now(), downs).error, /no task/);
+  assert.match(mt.leaveMissed('no-such-project', 1, Date.now(), downs).error, /no project/);
+  assert.equal(fs.readFileSync(path.join(require('./store').ROOT, 'projects.json'), 'utf8'), before, 'a refused leave wrote the store');
+});
