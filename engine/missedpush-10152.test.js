@@ -1,7 +1,8 @@
 'use strict';
 require('../test-support/tmpscope'); // this file's temp dirs, removed when it exits (#4273: CI fails a run that leaves them)
-/* kosmos#10152: a phone notification (needs_you) when a repeating task starts waiting on the person for a missed run, one
- * per task per missed run, and its ack once the task no longer waits (missedtell.missedPushOwed, missedPushSweep).
+/* kosmos#10152: a phone notification (needs_you) when a repeating task starts waiting on the person for a missed run, once
+ * per stall and at most one an hour per task, and its ack once the task no longer waits (missedtell.missedPushOwed,
+ * missedPushSweep, missedPushTick).
  *   node --test engine/missedpush-10152.test.js */
 const os = require('node:os');
 const fs = require('node:fs');
