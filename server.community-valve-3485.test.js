@@ -103,3 +103,22 @@ test('kosmos#10151: the wait is when the oldest write holding the cap leaves the
   assert.equal(v.wait('Slider', now, 0), null, 'cap 0: no wait is named');
   v.set('Slider', []);
 });
+
+// kosmos#10151 slice 3: the reply reminder's allowance, from the same sliding hour. Cap is 2 here.
+test('kosmos#10151: communityAllowance counts the hour, never goes below 0, and gives a wait only at none left', () => {
+  const { _communityValveWaitForTest: v } = require('./server');
+  const now = Date.parse('2026-12-05T23:00:00Z');
+  const min = 60000;
+  v.set('Allow', []);
+  assert.deepEqual(v.allowance('Allow', now), { cap: 2, left: 2, wait: null }, 'no writes: the whole cap is left');
+  v.set('Allow', [now - 90 * min, now - 10 * min]);
+  assert.deepEqual(v.allowance('Allow', now), { cap: 2, left: 1, wait: null }, 'a write older than the hour still counted');
+  v.set('Allow', [now - 50 * min, now - 10 * min]);
+  assert.deepEqual(v.allowance('Allow', now), { cap: 2, left: 0, wait: { secs: 601, mins: 11 } }, 'at the cap: none left, and the wait is the valve\'s');
+  v.set('Allow', [now - 50 * min, now - 10 * min, now - 1 * min]);
+  assert.equal(v.allowance('Allow', now).left, 0, 'over the cap went below 0');
+  assert.deepEqual(v.allowance('Allow', now, 0), { cap: 0, left: 0, wait: null }, 'cap 0: none left and no time promised');
+  assert.deepEqual(v.allowance('Allow', now, 2.5), { cap: 3, left: 0, wait: { secs: 601, mins: 11 } }, 'cap 2.5 is the valve\'s 3');
+  assert.equal(v.allowance('Allow', now, 4).left, 1, 'CONTROL: a larger cap leaves room');
+  v.set('Allow', []);
+});
