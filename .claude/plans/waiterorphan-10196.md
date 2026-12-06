@@ -34,6 +34,15 @@ quoted on the card stops at "deploy shell". So the likelier fault is a near-miss
   ends only that subshell (my first version did exactly that, and the test showed the waiter living on). Its one
   line goes to the run's own stderr through a kept descriptor, closed before the command starts.
 
+## After review round 1
+- `_qh_clear` passes the orphan's "not clear" on, so a free box is never read as its own where the TERM does nothing.
+- The withdraw's list shows only a run proven to be a queued-heavy with the label's start time, without control characters.
+- A zombie caller, and a pid this user may not signal whose start time changed, read as gone.
+- The kept descriptor is 99, not 9. `QH_IN_TAKE` is unset at the start.
+- Tests: a box freed as the caller dies; the take's look and the look after the wait, each alone (test seam
+  `QH_TEST_CALLER_BLIND`); a reused caller pid (test seam `QH_TEST_CALLER_START`). `test-prepush-wait-6756.sh` stands
+  in the new function it lifts `_qh_clear` without.
+
 ## Reaching the machines
 The copy agents and relay CI run is `~/.cache/claude-handoffs/queued-heavy.sh` on each Mac, installed by hand
 (write beside, then mv; never edit in place). Mortals' copy (Nov 27) is already older than main's. This change does
