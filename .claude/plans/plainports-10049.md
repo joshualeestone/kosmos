@@ -1,0 +1,44 @@
+# plainports-10049: the plain-browser half of kosmos#10049
+
+Card: kosmos#10049 (the Mac app half shipped in PR #10113). Detail held privately (kosmos-relay #917).
+
+## Finished looks like
+
+A board page opened on this computer in a plain browser cannot make the browser load anything from another port on
+this computer over plain http: no image, media, font, frame, object, script or style, and no form post. Every such
+load is refused by the page's own policy, which the board sends on every response made on this computer (where it
+already sends connect-src 'self'), and which the service worker puts back on a page served from its cache. The page's
+own loads (its icons, avatars, previews through /api/, embedded data: and blob: pictures, inline script and style)
+all still work, and so does everything over https (the Kosmos+ address and the other-computers read).
+
+## Built
+
+- One policy string, BOARD_PAGE_POLICY, in server.js and the same string in web/sw.js (a test holds them equal):
+  connect-src 'self'; img-src 'self' data: blob: https:; media-src 'self' data: blob: https:; font-src 'self' data:
+  https:; frame-src 'self' data: blob: https:; object-src 'none'; script-src 'self' 'unsafe-inline' 'unsafe-eval'
+  blob: https:; style-src 'self' 'unsafe-inline' data: blob: https:; form-action 'self' https:
+- script-src and style-src keep 'unsafe-inline' and 'unsafe-eval': the page is one file of inline script and style,
+  and this card is about where loads go, not about inline script.
+- Tests: the existing #8909 tests read the new string; a test that the server's and the worker's strings are equal;
+  a test that each directive above is present.
+
+## Audit (web/index.html, web/sw.js, origin/main)
+
+The page loads only its own paths (/icons, /api/...: avatars, link-preview pictures through the board), data: images,
+and inline script and style. No iframe, no external script or font. Forms post to /_kosmos/ paths.
+
+## Not built, and why
+
+- A top-level navigation (a clicked link, or script setting location) to another local port is not a load the page's
+  policy can refuse (navigate-to never shipped). A clicked link is the person's own choice to their own app (the
+  ruling on the card); a scripted navigation needs script already running in the page.
+- https to another port on this computer is still allowed (CSP cannot name hosts to exclude while allowing https:
+  generally). A loopback service on https is rare; stated, not fixed.
+- Another NAME that resolves to this computer is not a loopback address; the cookie is tied to the host it was set
+  for, so such a load does not carry it.
+
+## Weakest premise
+
+That no page the board serves on this computer loads something over plain http from elsewhere. The audit covered
+web/index.html and web/sw.js; other HTML the server writes inline (sign-in, error pages) is covered only by the
+existing browser-check suite.
