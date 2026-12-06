@@ -18,10 +18,10 @@ A line written through `logToSystem` on a real Mac reads in `log show` as its te
   pair; each assertion was perturbed and goes red.
 
 ## Why public is safe
-logToSystem takes only fixed words, states, times and versions (#5481). The test already pins its callers (9, each
+logToSystem takes only fixed words, states, times and versions (#5481). The test already pins its callers (10, each
 checked by content) and keeps logLine, which carries the tokenized board URL, out of the unified log. The voice-ended line is pinned
-whole. The back-from-Settings and speech-permission lines are pinned by prefix, and their other parts (permission
-state names, event kinds) were read by hand, not tested.
+whole. The back-from-Settings and speech-permission lines may add only their listed values (state names, event
+kinds, numbers); the test fails on any other.
 
 ## Measured
 - A scratch program logging both forms on this Mac: `os_log("%{public}@", s)` reads as its text, `NSLog("%@", s)` as

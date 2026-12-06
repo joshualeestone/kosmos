@@ -910,11 +910,11 @@ func downloadUpdatedWords(connect: Bool, losing: Bool, elsewhere: Bool) -> Strin
         + (elsewhere ? " Or choose another place to save it now." : "")
 }
 
-/// #5167 (11-06): PURE. A failed download for the unified log, in domains and numbers only (logToSystem's rule: no address,
-/// no file): "NSURLErrorDomain -3000, NSPOSIXErrorDomain 13", or the one domain when nothing lies under it.
 /// An error domain as the unified log may show it: ASCII letters, digits and dots only (kosmos#9901 review 2 shares it).
 func logSafeDomain(_ d: String) -> String { d.filter { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == ".") } }
 
+/// #5167 (11-06): PURE. A failed download for the unified log, in domains and numbers only (logToSystem's rule: no address,
+/// no file): "NSURLErrorDomain -3000, NSPOSIXErrorDomain 13", or the one domain when nothing lies under it.
 func downloadFailureCodes(_ error: Error) -> String {
     let ns = error as NSError
     func one(_ e: NSError) -> String { logSafeDomain(e.domain) + " " + String(e.code) }

@@ -60,7 +60,7 @@ test('#5481: logToSystem writes the unified log with a fixed format, and the har
   assert.match(body, /logLine\(s\)/, 'the harness file no longer gets the line');
 });
 
-test('#5481: only the microphone permission lines, the tls-pin lines (kosmos#6589) and the failed-download line (kosmos#5167) go to the unified log, and none carries a URL, title, name or path', () => {
+test('#5481: only the fixed-word lines go to the unified log (voice, tls-pin, failed download, #8121, the #9901 restart), and none carries a URL, title, name or path', () => {
   const calls = systemCalls();
   assert.equal(calls.length, 11, 'logToSystem has ' + calls.length + ' callers; each new one needs its content checked and this count raised:\n' + calls.join('\n'));
   assert.ok(calls.some((c) => c.startsWith('logToSystem("voice: back from Settings (')), 'the return-from-Settings line is not one of them');
@@ -70,13 +70,26 @@ test('#5481: only the microphone permission lines, the tls-pin lines (kosmos#658
   const back = calls.find((c) => c.startsWith('logToSystem("voice: back from Settings ('));
   assert.ok(back.startsWith('logToSystem("voice: back from Settings (" + (settingsPane == "mic" ? "mic" : "speech") + ", '), 'the back-from-Settings line writes the page-chosen pane as it came: ' + back);
   assert.equal((back.match(/settingsPane/g) || []).length, 1, 'settingsPane reaches the line other than through the fixed pair: ' + back);
+  /* review 3: the two voice permission lines may add only these values (fixed state names, fixed event kinds, numbers);
+     with them and every string literal taken out, nothing but + may be left. */
+  const onlyAllowed = (call, allowed) => {
+    let rest = call;
+    for (const a of allowed) rest = rest.split(a).join('');
+    rest = rest.replace(/"[^"\\]*"/g, '');
+    return /^logToSystem\([\s+]*\)$/.test(rest) ? '' : rest;
+  };
+  assert.equal(onlyAllowed(back, ['(settingsPane == "mic" ? "mic" : "speech")', '\\(Int(Date().timeIntervalSince(at)))', 'Self.statusName(SFSpeechRecognizer.authorizationStatus())',
+    'Self.statusName(AVCaptureDevice.authorizationStatus(for: .audio))', '(outcome.event?["kind"] ?? (outcome.keepOpen ? "still open" : "closed"))']), '', 'the back-from-Settings line adds a value besides the fixed ones');
+  const perm = calls.find((c) => c.startsWith('logToSystem("voice: speech permission '));
+  assert.equal(onlyAllowed(perm, ['Self.statusName(speechBefore)', 'Self.statusName(status)', '\\(Int(Date().timeIntervalSince(asked) * 1000))']), '', 'the speech permission line adds a value besides the fixed ones');
   // kosmos#9901 review 1 (#5311): the dictation error line, error domains and codes only, was NSLog and so unreadable.
   assert.ok(calls.some((c) => c === 'logToSystem(said)'), 'the #5311 voice-ended line is not one of them');
   /* review 2: `said` is built from filtered error domains, codes and the fixed reason words, nothing else. */
-  const MAIN = fs.readFileSync(path.join(__dirname, 'native-app', 'main.swift'), 'utf8');
-  assert.ok(MAIN.includes('let said = "voice: ended, " + logSafeDomain(error.domain) + " " + String(error.code)\n                + (under.map { ", under " + logSafeDomain($0.domain) + " " + String($0.code) } ?? "") + " -> " + (reason.isEmpty ? "(our own stop)" : reason)'), 'the voice-ended line is built from something besides filtered domains, codes and the reason');
-  assert.match(MAIN, /func logSafeDomain\(_ d: String\) -> String \{ d\.filter \{ \$0\.isASCII && \(\$0\.isLetter \|\| \$0\.isNumber \|\| \$0 == "\."\) \} \}/, 'logSafeDomain no longer keeps only ASCII letters, digits and dots');
-  assert.equal((fs.readFileSync(path.join(__dirname, 'native-app', 'main.swift'), 'utf8').match(/NSLog\(/g) || []).length, 0, 'an NSLog call is left in main.swift; its argument reaches the unified log as <private>');
+  /* Compared with all whitespace removed, so rewrapping the statement does not matter. */
+  const squash = (x) => x.replace(/\s+/g, '');
+  assert.ok(squash(SRC).includes(squash('let said = "voice: ended, " + logSafeDomain(error.domain) + " " + String(error.code) + (under.map { ", under " + logSafeDomain($0.domain) + " " + String($0.code) } ?? "") + " -> " + (reason.isEmpty ? "(our own stop)" : reason)')), 'the voice-ended line is built from something besides filtered domains, codes and the reason');
+  assert.match(SRC, /func logSafeDomain\(_ d: String\) -> String \{ d\.filter \{ \$0\.isASCII && \(\$0\.isLetter \|\| \$0\.isNumber \|\| \$0 == "\."\) \} \}/, 'logSafeDomain no longer keeps only ASCII letters, digits and dots');
+  assert.equal((SRC.split('\n').filter((l) => !/^\s*(\/\/|\/?\*)/.test(l)).join('\n').match(/NSLog\(/g) || []).length, 0, 'an NSLog call is left in main.swift; its argument reaches the unified log as <private>');
   // kosmos#6589 follow-up: an S-7c refusal and an unanswered pin ask, in fixed words (no host), so a person's Mac keeps them.
   assert.ok(calls.some((c) => c.startsWith('logToSystem(mismatch ? "tls-pin: refused a computer: ')), 'the tls-pin refusal line is not one of them');
   assert.ok(calls.some((c) => c.startsWith('logToSystem("tls-pin: the board did not answer (status ')), 'the tls-pin unanswered-ask line is not one of them');
@@ -101,7 +114,6 @@ test('#5481: only the microphone permission lines, the tls-pin lines (kosmos#658
   assert.ok(calls.some((c) => c === "logToSystem(line)"), "the #9901 restart line is not one of them");
   // Its `line` is a local that only relaunchLogLine fills, inside noteRelaunch, which takes the parts and never a string;
   // relaunchLogLine writes nothing unless both versions are a.b.c (its rows in the stale self-test).
-  const SRC = require('node:fs').readFileSync(require('node:path').join(__dirname, 'native-app', 'main.swift'), 'utf8');
   const note = SRC.match(/private func noteRelaunch\(([^)]*)\) \{\n([\s\S]*?)\n    \}/);
   assert.ok(note, 'noteRelaunch is gone');
   assert.doesNotMatch(note[1], /: String\?|_ line/, 'noteRelaunch takes a line from its caller, so the caller decides what reaches the unified log');
