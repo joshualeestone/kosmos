@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: autobash-10023
-diff_hash: e0918acf050ebc7f54d6e540fc7eb396ed568fc21951877e4eebaef0fad21dc5
+diff_hash: 397697b3143bd1e60f52c4fc861149af84dc3c9b5d46ee91dd7c4f2a9182713f
 validation: failed (helper unavailable on this box: no npm/yarn on PATH for the repo type-check step; validated instead by the startcommands, hookscripts and policy test files with the no-schtasks preload)
 subdir_audit: passed
 timestamp: 2026-12-05T22:29:50Z
