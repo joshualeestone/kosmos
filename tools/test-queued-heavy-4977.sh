@@ -1213,7 +1213,7 @@ orph10196() {
   local n=$1; shift
   mkdir -p $S/m10196-$n; printf '%s-%s-1 %s %s host queued run (not a cut): fake heavy\n' $H $((NOW-300)) $H $((NOW+1800)) > $S/m10196-$n/machine-claim
   rm -f $S/o10196-$n.pid $S/o10196-$n.log
-  ( cd /tmp && export KOSMOS_RUN_MARKER_DIR=$S/m10196-$n "$@" && exec perl -MPOSIX -e 'POSIX::setsid(); exec @ARGV or die' /bin/sh -c '/bin/bash "$1" "$4" sh -c "echo STARTED-$4" > "$2" 2>&1 & echo $! > "$3"; wait' x $QH $S/o10196-$n.log $S/o10196-$n.pid "o10196-$n" ) </dev/null >/dev/null 2>&1 & OS=$!; BG="$BG $OS"
+  ( cd /tmp && export KOSMOS_RUN_MARKER_DIR=$S/m10196-$n "$@" && exec perl -MPOSIX -e 'POSIX::setsid(); exec @ARGV or die' /bin/sh -c '[ -z "$ORPH_IGN_TERM" ] || trap "" TERM; /bin/bash "$1" "$4" sh -c "echo STARTED-$4" > "$2" 2>&1 & echo $! > "$3"; wait' x $QH $S/o10196-$n.log $S/o10196-$n.pid "o10196-$n" ) </dev/null >/dev/null 2>&1 & OS=$!; BG="$BG $OS"
   until_true 30 '[ -s $S/o10196-'$n'.pid ] && grep -q "waiting for a turn: o10196-'$n' " $S/o10196-'$n'.log && [ -e $S/m10196-'$n'/suitewait.$(cat $S/o10196-'$n'.pid) ] && [ -e $S/m10196-'$n'/qh-label.$(cat $S/o10196-'$n'.pid) ]'; OQ=$?
   OW=$(cat $S/o10196-$n.pid 2>/dev/null); BG="$BG $OW"
 }
@@ -1229,20 +1229,28 @@ kill -KILL $OS 2>/dev/null; wait $OS 2>/dev/null; rm -f $S/m10196-free/machine-c
 until_true 30 '! kill -0 $OW 2>/dev/null'; og=$?; sleep 1
 o="$(cat $S/o10196-free.log)"
 ok "#10196: an orphan on a box that has just come free takes no claim and runs nothing" '[ "$OQ" = 0 ] && [ "$og" = 0 ] && [ ! -e $S/m10196-free/machine-claim ] && [[ "$o" == *"has gone while it waited"* && "$o" != *STARTED-o10196-free* && "$o" != *"TURN: running"* ]]'
-# Review 1: the two later looks, each shown alone by blinding the earlier ones (test seam). The poll is blind: the
-# orphan stays while the box is held, and its TAKE catches it when the box frees.
-orph10196 take QUEUED_HEAVY_NEEDS_CALLER=1 QH_TEST_CALLER_BLIND=poll
+# Review 1 and 2: the two later looks, each shown ALONE by blinding the other two (test seam). Poll and after blind:
+# the orphan stays while the box is held, and only its TAKE can stop it when the box frees (were that look gone, it
+# would run its command, and STARTED would show).
+orph10196 take QUEUED_HEAVY_NEEDS_CALLER=1 QH_TEST_CALLER_BLIND=poll,after
 kill -KILL $OS 2>/dev/null; wait $OS 2>/dev/null; sleep 4
 ot1=1; kill -0 $OW 2>/dev/null && [[ "$(cat $S/o10196-take.log)" != *"has gone while it waited"* ]] && ot1=0
 rm -f $S/m10196-take/machine-claim; until_true 30 '! kill -0 $OW 2>/dev/null'; og=$?; sleep 1
 o="$(cat $S/o10196-take.log)"
 ok "#10196: with the poll's look blinded, the look before the take lock stops the orphan: no claim, no lock left, nothing run" '[ "$OQ" = 0 ] && [ "$ot1" = 0 ] && [ "$og" = 0 ] && [ ! -e $S/m10196-take/machine-claim ] && [ ! -e $S/m10196-take/queued-heavy-take.lock ] && [[ "$o" == *"has gone while it waited"* && "$o" != *STARTED-o10196-take* ]]'
 # Poll and take both blind: it WINS the claim, and the look after the wait loop ends it; the EXIT trap frees the claim.
-orph10196 after QUEUED_HEAVY_NEEDS_CALLER=1 QH_TEST_CALLER_BLIND=take
+orph10196 after QUEUED_HEAVY_NEEDS_CALLER=1 QH_TEST_CALLER_BLIND=poll,take
 kill -KILL $OS 2>/dev/null; wait $OS 2>/dev/null; sleep 2
 rm -f $S/m10196-after/machine-claim; until_true 30 '! kill -0 $OW 2>/dev/null'; og=$?; sleep 1
 o="$(cat $S/o10196-after.log)"
 ok "#10196: with both earlier looks blinded, the look after the wait ends an orphan that had won the claim, and the claim is released" '[ "$OQ" = 0 ] && [ "$og" = 0 ] && [ ! -e $S/m10196-after/machine-claim ] && [ ! -e $S/m10196-after/suitewait.$OW ] && [ ! -e $S/m10196-after/qh-label.$OW ] && [[ "$o" == *"has gone while it waited"* && "$o" != *STARTED-o10196-after* && "$o" != *"TURN: running"* ]]'
+# Review 2: a TERM the starter had ignored stays ignored in the waiter. The orphan still leaves, by a plain exit,
+# on a free box, with no claim and nothing run; and a seam value that names no look blinds nothing.
+orph10196 ign QUEUED_HEAVY_NEEDS_CALLER=1 ORPH_IGN_TERM=1 QH_TEST_CALLER_BLIND=polls
+kill -KILL $OS 2>/dev/null; wait $OS 2>/dev/null; rm -f $S/m10196-ign/machine-claim
+until_true 30 '! kill -0 $OW 2>/dev/null'; og=$?; sleep 1
+o="$(cat $S/o10196-ign.log)"
+ok "#10196: an orphan that ignores TERM still leaves within a poll (a plain exit), with no claim, no place and nothing run" '[ "$OQ" = 0 ] && [ "$og" = 0 ] && [ ! -e $S/m10196-ign/machine-claim ] && [ ! -e $S/m10196-ign/suitewait.$OW ] && [ ! -e $S/m10196-ign/qh-label.$OW ] && [[ "$o" == *"has gone while it waited"* && "$o" != *STARTED-o10196-ign* ]]'
 # A REUSED pid: the caller is alive, but its start time is not the one noted (test seam sets the noted one). The
 # starter is never killed here; it waits on the waiter and ends only after it, so it was alive when the waiter left.
 orph10196 reused QUEUED_HEAVY_NEEDS_CALLER=1 "QH_TEST_CALLER_START=Mon Jan 1 00:00:00 2001"
@@ -1279,9 +1287,9 @@ o=$(cd /tmp && KOSMOS_RUN_MARKER_DIR=$S/m10196-alive /bin/bash $QH --withdraw "o
 ok "#10196 CONTROL: the exact label withdraws it" '[ "$rw" = 0 ] && [[ "$o" == *"withdrew 1 run"* ]] && ! kill -0 $OW 2>/dev/null'
 mkdir -p $S/m10196-empty; o=$(cd /tmp && KOSMOS_RUN_MARKER_DIR=$S/m10196-empty /bin/bash $QH --withdraw "nobody" 2>&1); rw=$?
 ok "#10196: with no labelled run at all it says so" '[ "$rw" = 1 ] && [[ "$o" == *"No other labelled run is live here."* ]]'
-kill -KILL $OS 2>/dev/null; for n in nogha; do kill $(cat $S/o10196-$n.pid 2>/dev/null) 2>/dev/null; done
+kill -KILL $OS 2>/dev/null; wait $OS 2>/dev/null; for n in off nogha alive; do kill $(cat $S/o10196-$n.pid 2>/dev/null) 2>/dev/null; done
 
-EXPECTED=237   # thirteen #10196 arms (a waiter whose caller is gone leaves; on a box just freed it takes no claim; the take's look and the look after the wait, each alone; a reused caller pid; the controls with the watch off, unset outside CI and with a live caller; --withdraw lists the live labels on a miss), seven #9246 arms (an NBSP before -x under a C locale is refused as a leading -, the real marker folder named with a trailing slash, a symlink to it, another folder under the same HOME stays quiet, control characters in a name, separators and marks under a C locale, every character the board refuses or trims); one #9217 shim control (unset markers under a HOME not this test's); fourteen #9217 announce arms (a main turn and its pid, off, unset under private markers, real markers on, real markers opted out, no agent named, a leading dash, a light run, a light suite run, a long name, a noisy failing kosmos, a slow board, a script path in the name, a beside run); three #9191 arms (kill_waiters, joiner_under, the #5923 call sites); two #9139 review-8 arms (an unrelated leaderless group, an EPERM holder); two #9139 review-7 arms (no spin at KOSMOS_WAIT_MAX_S=0, a reused slot pid); one #9139 review-6 arm (the next run waits for a SIGKILLed wrapper's command); three #9139 review-5 arms (one beside run at a time, no spin beside a cut, a dead slot), 74 arms seeded from #4911's dry harness, the shim control, the killed wrapper's temp files, three lib arms, six #5446 lib-fallback arms, three #5064 arms, three #5331 arms, two #5332 arms, twelve #5467 arms, thirty-seven #5923 lib-drift arms, twenty #9118 main-turn stop arms, thirteen #9118 withdraw arms, sixteen #9139 cap arms
+EXPECTED=238   # fourteen #10196 arms (an orphan that ignores TERM; a waiter whose caller is gone leaves; on a box just freed it takes no claim; the take's look and the look after the wait, each alone; a reused caller pid; the controls with the watch off, unset outside CI and with a live caller; --withdraw lists the live labels on a miss), seven #9246 arms (an NBSP before -x under a C locale is refused as a leading -, the real marker folder named with a trailing slash, a symlink to it, another folder under the same HOME stays quiet, control characters in a name, separators and marks under a C locale, every character the board refuses or trims); one #9217 shim control (unset markers under a HOME not this test's); fourteen #9217 announce arms (a main turn and its pid, off, unset under private markers, real markers on, real markers opted out, no agent named, a leading dash, a light run, a light suite run, a long name, a noisy failing kosmos, a slow board, a script path in the name, a beside run); three #9191 arms (kill_waiters, joiner_under, the #5923 call sites); two #9139 review-8 arms (an unrelated leaderless group, an EPERM holder); two #9139 review-7 arms (no spin at KOSMOS_WAIT_MAX_S=0, a reused slot pid); one #9139 review-6 arm (the next run waits for a SIGKILLed wrapper's command); three #9139 review-5 arms (one beside run at a time, no spin beside a cut, a dead slot), 74 arms seeded from #4911's dry harness, the shim control, the killed wrapper's temp files, three lib arms, six #5446 lib-fallback arms, three #5064 arms, three #5331 arms, two #5332 arms, twelve #5467 arms, thirty-seven #5923 lib-drift arms, twenty #9118 main-turn stop arms, thirteen #9118 withdraw arms, sixteen #9139 cap arms
 echo "queued-heavy-4977: $oks OK, $bads BAD (expected $EXPECTED OK)"
 [ "$bads" = 0 ] && [ "$oks" = "$EXPECTED" ] || { echo "FAIL  tools/test-queued-heavy-4977.sh"; exit 1; }
 echo "PASS  tools/test-queued-heavy-4977.sh"
