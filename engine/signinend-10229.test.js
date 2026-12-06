@@ -55,6 +55,14 @@ async function pidOf(pidFile) {
 async function gone(pid, what) {
   await eventually(() => !alive(pid), (v) => v, { timeoutMs: 15000, stepMs: 100, describe: () => what });
 }
+/* A start time as the helper reads it: UTC, C locale. */
+function lstart(pid) {
+  return execFileSync('/bin/ps', ['-o', 'lstart=', '-p', String(pid)], { encoding: 'utf8', env: { PATH: '/usr/bin:/bin', TZ: 'UTC', LC_ALL: 'C' } }).trim();
+}
+function detached(bin) {
+  const child = require('node:child_process').spawn(bin, [], { stdio: 'ignore', detached: true });
+  child.unref();
+}
 function killServer(socket) {
   try { execFileSync(TMUX, ['-L', socket, 'kill-server'], { stdio: 'ignore' }); } catch { /* none */ }
 }
@@ -191,14 +199,40 @@ test('#10229 a record whose pid now belongs to another program leaves that progr
     assert.equal(alive(pid), true, 'a program that only shares the recorded pid was signalled');
     assert.equal(fs.existsSync(path.join(dir, tmuxsignin.RECORD)), false, 'the stale record was kept');
     // The positive arm, the same instrument: the right start time does end it.
-    const started = execFileSync('/bin/ps', ['-o', 'lstart=', '-p', String(pid)], { encoding: 'utf8' }).trim();
+    const started = lstart(pid);
     fs.writeFileSync(path.join(dir, tmuxsignin.RECORD), JSON.stringify({ pid, started }));
     tmuxsignin.endLeftover('signinend-test', dir);
     await gone(pid, 'the recorded program to be gone when its start time matches');
   } finally { gate.resetForTests(); try { process.kill(pid, 'SIGKILL'); } catch { /* gone */ } }
 });
 
-test('#10229 Muse: a Stop ends muse login and the shell around it, not only the session', { skip }, async () => {
+test('#10229 at start-up, a record whose board is still running is that board\'s live sign-in: left alone until it is gone', { skip }, async () => {
+  const dir = fs.mkdtempSync(path.join(DATA, 'twoboards-'));
+  const prog = standIn(dir, 'agy');
+  const other = standIn(dir, 'board');
+  detached(prog.bin);
+  detached(other.bin);
+  const pid = await pidOf(prog.pidFile);
+  const board = await pidOf(other.pidFile);
+  gate.allowLiveExecution();
+  try {
+    const record = path.join(dir, tmuxsignin.RECORD);
+    fs.writeFileSync(record, JSON.stringify({ pid, started: lstart(pid), board, boardStarted: lstart(board) }));
+    tmuxsignin.endLeftover('signinend-test', dir, { atBoot: true });
+    await new Promise((r) => setTimeout(r, 800));
+    assert.equal(alive(pid), true, 'a board starting up ended another running board\'s sign-in');
+    assert.equal(fs.existsSync(record), true, 'the running board\'s record was dropped');
+    // The other board goes; the next start-up ends what it left.
+    process.kill(board, 'SIGKILL');
+    await gone(board, 'the other board to be gone');
+    tmuxsignin.endLeftover('signinend-test', dir, { atBoot: true });
+    await gone(pid, 'the gone board\'s leftover to be ended at start-up');
+    assert.equal(fs.existsSync(record), false, 'the record was kept');
+  } finally { gate.resetForTests(); for (const p of [pid, board]) { try { process.kill(p, 'SIGKILL'); } catch { /* gone */ } } }
+});
+
+const skipMuse = skip || (process.platform !== 'darwin' && 'the Muse sign-in is Mac only (musestatus.enabled)');
+test('#10229 Muse: a Stop ends muse login and the shell around it, not only the session', { skip: skipMuse }, async () => {
   process.env.AGENT_WORKFORCE_TMUX_BIN = TMUX;
   process.env.AGENT_WORKFORCE_MUSE_SIGNIN_SOCKET = 'kosmos-muse-signinend-test-' + process.pid;
   process.env.AGENT_WORKFORCE_MUSE = '1';

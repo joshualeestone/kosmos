@@ -18,19 +18,25 @@ exec sleep 3600'`. Both `start()`s also kill any session left on the socket the 
 survives that too. After a board restart, nothing knows the program exists at all.
 
 ## Change
-`engine/tmuxsignin.js` (shared by both sign-ins, convention 5) gains:
-- `endSession(owner, socketName, session, folder)`: reads the pane's process (`list-panes -F '#{pane_pid}'`), kills
-  the session, then ends that process and every process under it: TERM now, KILL after a short wait for any still
-  there with the same start time. It then forgets the record. Used by both `end()`s and by both `start()`s'
-  clear-the-socket step.
-- `recordPane(owner, socketName, session, folder)`: after `new-session`, writes the pane's pid and its start time
-  (`ps -o lstart=`) to `<sign-in folder>/signin-process.json`.
-- `endLeftover(owner, folder)`: ends the recorded process if it is still the same one (same pid AND start time, so a
-  reused pid is never touched), then removes the record.
-- `agysignin.endLeftover()` and `musesignin.endLeftover()`. `start()` calls them, and so does the board at start-up,
-  after live execution is on (`server.js`, beside `worldstarts.drainAtBoot()`).
+`engine/tmuxsignin.js` (shared by both sign-ins, convention 5) gains, each taking the sign-in's own `tmux` function (so
+a test that stands tmux in never reaches a real process):
+- `endSession(owner, tmux, session, folder)`: reads the pane's process (`list-panes -F '#{pane_pid}'`) and, BEFORE the
+  session is killed, that process's tree with each member's start time (a shell in the pane dies with the session, and
+  its child then belongs to launchd: measured on Muse's `sh -c ... muse login`). Then kills the session, sends TERM to
+  the tree, and KILL after a short wait to any member still there with the same start time. Then `endLeftover`.
+  Used by both `end()`s and by both `start()`s' clear-the-socket step.
+- `recordPane(owner, tmux, session, folder)`: after `new-session`, writes the pane's pid and start time, and the
+  board's own pid and start time, to `<sign-in folder>/signin-process.json` (flushed temp-then-rename, #8718).
+- `endLeftover(owner, folder, { except, atBoot })`: ends the recorded process if it is still the same one (same pid
+  AND start time), then removes the record. At the board's start-up (`atBoot`), a record whose board is still running
+  is that board's live sign-in (several boards can share one data folder) and is left alone.
+- `agysignin.endLeftover()` and `musesignin.endLeftover()` (both `atBoot`), called by the board at start-up after live
+  execution is on (`server.js`, beside `worldstarts.drainAtBoot()`).
 
-Every signal and `ps` goes through the live-execution gate. Not on Windows: the tmux sign-ins do not run there.
+One `ps -A -o pid= -o ppid= -o lstart=` gives the tree and every start time (review 1: one call per process ran on the
+board's event loop), in `TZ=UTC LC_ALL=C` so a board started by launchd and one started from a shell read the same
+start time for the same process. Every `ps` and signal goes through the live-execution gate. Not on Windows: the tmux
+sign-ins do not run there.
 
 ## Calls
 - **End by pid, not by name.** The card forbids pkill, and a name could match the person's own agy. Only the pane's
@@ -39,8 +45,10 @@ Every signal and `ps` goes through the live-execution gate. Not on Windows: the 
   per second; a different process on the same pid in the same second is the residual.
 - **TERM, then KILL.** TERM ended the real agy (measured). KILL is for a program that ignores TERM, and is sent only to
   a pid whose start time is still the recorded one.
-- **Descendants listed before any signal.** Once the parent dies its children are reparented to launchd and no longer
-  look like its children.
+- **The whole tree, not only the pane's process** (review 1 warned the other way). Muse's pane is a shell, so the
+  program IS a descendant. Known risk, kept: a child the program starts on purpose to outlive the sign-in (a browser
+  on Linux started through xdg-open, a shared daemon) is ended too. On a Mac `open` hands a browser to launchd, so it
+  is not a descendant; agy 91214 had no children at all when read.
 
 ## Weakest premise
 That the pane's process tree is the whole of what a sign-in started. A program that double-forks out of its tree
@@ -48,6 +56,10 @@ That the pane's process tree is the whole of what a sign-in started. A program t
 91214 when it was read (no children), so it was not measured.
 
 ## Tests
-`engine/signinend-10229.test.js`, through a real tmux on a private socket: a stand-in that ignores SIGHUP (and one that
-also ignores TERM) outlives its pane on today's code, and is gone after each of these: agy end (Stop, give-up, the next
-start), Muse end, a leftover from an earlier board (`endLeftover`), and a reused pid is left alone.
+`engine/signinend-10229.test.js`, through a real tmux on private sockets: a stand-in that ignores SIGHUP (and one that
+also ignores TERM) outlives its pane (the CONTROL arm shows it), and is gone after each of these: agy Stop, give-up and
+the next Sign in, Muse Stop (Mac only, as the Muse flag is), and a leftover after a board restart. A reused pid is left
+alone, and at start-up another running board's record is left alone until that board is gone.
+Measured: with main's agysignin.js and musesignin.js, 6 arms fail (agy Stop, give-up, next Sign in, TERM-ignoring,
+restart, Muse Stop); the 3 that pass are the CONTROL and two arms that call the helper directly (reused pid, two
+boards). The two-boards arm fails with the running-board check turned off.
