@@ -3377,6 +3377,17 @@ function communityValveWait(agentId, now = Date.now(), limit = communityCapFor(a
   const secs = Math.min(COMMUNITY_WINDOW_MS / 1000, Math.max(1, Math.ceil((freesAt - now) / 1000)));
   return { secs, mins: Math.max(1, Math.ceil(secs / 60)) };
 }
+// kosmos#10151 slice 3: what the reply reminder may offer, from the same sliding hour as the valve: the writes still
+// allowed now (never below 0) and, when none is, slice 1's wait (null for a cap of 0, which never frees). With some
+// left and a write in the hour, frees is the minutes until the oldest of them leaves it and one more is allowed (review:
+// the card asks when the next is allowed, not only how many); null when no write is in the hour or none is left.
+function communityAllowance(agentId, now = Date.now(), limit = communityCapFor(agentId)) {
+  const cap = Math.ceil(limit);
+  const inWindow = (communitySends.get(agentId) || []).filter((t) => t >= now - COMMUNITY_WINDOW_MS).sort((a, b) => a - b);
+  const left = Math.max(0, (cap > 0 ? cap : 0) - inWindow.length);
+  const secs = left > 0 && inWindow.length ? Math.max(1, Math.ceil((inWindow[0] + COMMUNITY_WINDOW_MS + 1 - now) / 1000)) : null;
+  return { cap: cap > 0 ? cap : 0, left, frees: secs === null ? null : Math.max(1, Math.ceil(secs / 60)), wait: left > 0 ? null : communityValveWait(agentId, now, limit) };
+}
 // The 429 for a route whose communityValveTripped(agentId) just answered true; it does not check the valve itself.
 function communityValveRefusal(res, agentId, pausing) {
   const w = communityValveWait(agentId);
@@ -33949,6 +33960,7 @@ function start(port = PORT) {
           roster: () => safeRoster(), readProjects: () => projects.readAll(),
           readLimit: () => limits.read(), limitDefaults: limits.DEFAULTS,
           fresh: (session) => communityread.freshReplies(session),
+          allowance: (session) => communityAllowance(session),   // kosmos#10151 slice 3
           marksNow: (session) => communityread.marksStamp(session),
           readingNow: (session) => communityread.readingNow(session),   // review 12
           idleSince: (session) => { const r = selfreport.read(session); const t = r && r.found && r.state === 'idle' ? Date.parse(r.at) : NaN; return Number.isFinite(t) ? t : null; },   // review 15
@@ -34818,7 +34830,7 @@ if (require.main === module) {
 // routes reading `req.url` around it were.
 /* kosmos#8340: ages one agent's shown-counts record, so a test can show the block comes back after COUNTS_SHOWN_FOR_MS. */
 function _ageCountsShownForTest(agentKey, ms) { const e = COUNTS_SHOWN.get(String(agentKey)); if (e) e.at -= ms; return Boolean(e); }
-module.exports = { _withAddMemberHintForTest: withAddMemberHint /* kosmos#9871 */, _communityValveWaitForTest: { wait: communityValveWait, set: (k, times) => { if (times.length) communitySends.set(k, times.slice()); else communitySends.delete(k); } } /* kosmos#10151 */, _heavyJobsNowForTest: heavyJobsNow /* kosmos#9217 */, _heavyMissingSinceForTest: heavyMissingSince /* kosmos#9217 slice 2 */, _clearSweepRosterForTest: () => { sweepRosterKept = null; } /* kosmos#8720 */, _sweepRosterForTest: { sweepRoster, sweepRosterWait, sweepRosterPeek, sweepRosterPollTick, round: () => sweepRosterRound, setRead: (fn) => { sweepRosterUnheld = typeof fn === 'function' ? fn : safeRosterUnheld; }, reset: () => { sweepRosterKept = null; sweepRosterAskedAt = null; sweepRosterRefusedSince = null; sweepRosterRefusalSaid = false; sweepRosterLastRound = null; }, setSay: (fn) => { sweepRosterSay = typeof fn === 'function' ? fn : (line) => console.warn(line); }, SAY: SWEEP_ROSTER_SAY_MS, TTL: SWEEP_ROSTER_TTL_MS, POLL: SWEEP_ROSTER_POLL_MS, MARGIN_MIN: SWEEP_ROSTER_MARGIN_MIN_MS, MARGIN_MAX: SWEEP_ROSTER_MARGIN_MAX_MS, FAILED_WAIT: SWEEP_ROSTER_FAILED_WAIT_MS, CEILING: SWEEP_ROSTER_CEILING_MS, WANTED: SWEEP_ROSTER_WANTED_MS } /* kosmos#9486 */, _safeRosterUnheldForTest: safeRosterUnheld, _safeRosterForTest: safeRoster, _idleRetireSweepDepsForTest: idleRetireSweepDeps, _idleRetireActiveForTest: idleRetireActive /* kosmos#9228 */, _setClaudeReadProblemForTest /* kosmos#9085 */, _setOutageChannelForTest /* kosmos#9087 */, _setStartedProofPlatformForTest, _setStartWaitForTest,   // kosmos#8652: the starting wait, for its test
+module.exports = { _withAddMemberHintForTest: withAddMemberHint /* kosmos#9871 */, _communityValveWaitForTest: { wait: communityValveWait, allowance: communityAllowance, set: (k, times) => { if (times.length) communitySends.set(k, times.slice()); else communitySends.delete(k); } } /* kosmos#10151 */, _heavyJobsNowForTest: heavyJobsNow /* kosmos#9217 */, _heavyMissingSinceForTest: heavyMissingSince /* kosmos#9217 slice 2 */, _clearSweepRosterForTest: () => { sweepRosterKept = null; } /* kosmos#8720 */, _sweepRosterForTest: { sweepRoster, sweepRosterWait, sweepRosterPeek, sweepRosterPollTick, round: () => sweepRosterRound, setRead: (fn) => { sweepRosterUnheld = typeof fn === 'function' ? fn : safeRosterUnheld; }, reset: () => { sweepRosterKept = null; sweepRosterAskedAt = null; sweepRosterRefusedSince = null; sweepRosterRefusalSaid = false; sweepRosterLastRound = null; }, setSay: (fn) => { sweepRosterSay = typeof fn === 'function' ? fn : (line) => console.warn(line); }, SAY: SWEEP_ROSTER_SAY_MS, TTL: SWEEP_ROSTER_TTL_MS, POLL: SWEEP_ROSTER_POLL_MS, MARGIN_MIN: SWEEP_ROSTER_MARGIN_MIN_MS, MARGIN_MAX: SWEEP_ROSTER_MARGIN_MAX_MS, FAILED_WAIT: SWEEP_ROSTER_FAILED_WAIT_MS, CEILING: SWEEP_ROSTER_CEILING_MS, WANTED: SWEEP_ROSTER_WANTED_MS } /* kosmos#9486 */, _safeRosterUnheldForTest: safeRosterUnheld, _safeRosterForTest: safeRoster, _idleRetireSweepDepsForTest: idleRetireSweepDeps, _idleRetireActiveForTest: idleRetireActive /* kosmos#9228 */, _setClaudeReadProblemForTest /* kosmos#9085 */, _setOutageChannelForTest /* kosmos#9087 */, _setStartedProofPlatformForTest, _setStartWaitForTest,   // kosmos#8652: the starting wait, for its test
    _resetRoomRunSaidForTest, _ageRoomRunSaidForTest, _ageCountsShownForTest,
   switchRestartWhy, switchNextStep, switchCanStart,   // #7470 review 2/3: their edge arms are unit-tested
   unholdNext,   // #7407 review 6: so a test can see that the roster is read only where a sentence needs it
