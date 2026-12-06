@@ -9064,14 +9064,19 @@ async function switchSettled(watch, back, opts) {
 /* kosmos#9984: the same two steps for the several-agents account move, which watches one new session after another:
    every read here goes through execFile, so a move of many agents never holds the board's thread on tmux (as its
    other pane reads do not; Liu Kang m5607). The roster is the one built without holding the board. */
+/* Review 6: null means NOTHING TO WATCH, and only that: no pane on Windows, no job, another runner, a card with no
+   window of ours. A read that FAILS (the job, the roster) throws instead, which the move reads as a watch that was
+   tried and failed ("could not watch"), never as ready. */
 async function moveWatchBefore(name) {
-  try {
-    if (!runsClaudeCode(name)) return null;
-    const card = chat.resolveCard((await safeRosterUnheld()) || [], name);
-    if (!card || card.isNamedOurs !== true || card.reachedByChannel === true || !card.target) return null;
-    const target = chat.paneTarget(card);
-    return { target, pid: await require('./engine/status').panePidAsync(target) };
-  } catch { return null; }
+  if (process.platform === 'win32') return null;   // no tmux pane to read, so no roster is built for it either
+  const job = create.readJob(name);   // a throw is a failed read
+  if (!job || (job.runner && job.runner !== 'claude')) return null;
+  const roster = await safeRosterUnheld();
+  if (!Array.isArray(roster)) throw new Error('the agents could not be read');
+  const card = chat.resolveCard(roster, name);
+  if (!card || card.isNamedOurs !== true || card.reachedByChannel === true || !card.target) return null;
+  const target = chat.paneTarget(card);
+  return { target, pid: await require('./engine/status').panePidAsync(target) };
 }
 function moveSettled(watch, back) {
   const st = require('./engine/status');
@@ -19475,12 +19480,12 @@ const server = http.createServer(async (req, res) => {
           sendJson(res, 400, { outcome: 'refused', because: wrote.because });
           return;
         }
-        try { observed.forgetAgent(name); } catch { /* #5959: a move keeps the name, not its sighting */ }
-        automove.personMoved(AUTOBALANCE_RECORD, [name], body && body.dir);   // kosmos#7548 rule 7: a person's move wins for a day
         /* kosmos#9984: the pane the restart replaces, read before it, for a caller that waits for the watch (`watch:
            true`, the rule the model and provider switches keep: the watch holds the answer for up to 25 s, so a
            caller that does not ask is answered at once, as before). */
         const watch = switchWatchWanted(body) && runsClaudeCode(name) ? switchWatchBefore(name) : null;
+        try { observed.forgetAgent(name); } catch { /* #5959: a move keeps the name, not its sighting */ }
+        automove.personMoved(AUTOBALANCE_RECORD, [name], body && body.dir);   // kosmos#7548 rule 7: a person's move wins for a day
         const back = restartForMove(name, fromDir);   // #6174: also notes an agent left running on its old account
         const settled = await switchSettled(watch, back);   // kosmos#9984: where the new session got to, or null
         /* #6173: the sentence lives in accountmove, so this route and the several-agents one cannot word it apart. */

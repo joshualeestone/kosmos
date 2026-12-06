@@ -270,7 +270,11 @@ test('review 3: a Stop pressed while the pane is read before the restart is hono
   }) }), readAccount: () => '/acct/spare', putBack: (n, dir) => { puts.push([n, dir]); return { outcome: 'changed' }; } };
   const out = accountmove.start({ dir: '/acct/spare', names: ['al', 'bo'] }, d);
   await until(() => answer !== null);
-  assert.equal(accountmove.stop().status, 200);
+  const stopped = accountmove.stop();
+  assert.equal(stopped.status, 200);
+  // Review 6: al will be put back, not restarted, so the stop's answer must not name it as "restarting" (waitingFor).
+  assert.equal(stopped.body.waitingFor, undefined, 'the stop named an agent as restarting that is only having its pane read');
+  assert.equal(accountmove.read(out.body.id).waitingFor, undefined);
   answer({ target: 'al' });
   await out.done;
   assert.deepEqual(d.events, [['before', 'al']], 'restarted or watched after the stop: ' + JSON.stringify(d.events));
@@ -285,4 +289,24 @@ test('CONTROL: the same move with no Stop restarts and watches both', async () =
   const { agents } = await moved(d, ['al', 'bo']);
   assert.deepEqual(d.events, [['before', 'al'], ['restart', 'al'], ['after'], ['before', 'bo'], ['restart', 'bo'], ['after']]);
   assert.deepEqual(agents.map((a) => a.outcome), ['changed', 'changed']);
+});
+
+test('CONTROL: a Stop pressed during the restart itself still names the agent it waits for', async () => {
+  let finish = null;
+  const d = { ...deps({ restart: () => new Promise((r) => { finish = r; }),
+    settle: () => ({ before: async () => ({ target: 't' }), after: async () => ({ at: 'prompt' }) }) }),
+  readAccount: () => '/acct/spare', putBack: () => ({ outcome: 'changed' }) };
+  const out = accountmove.start({ dir: '/acct/spare', names: ['al', 'bo'] }, d);
+  await until(() => finish !== null);
+  assert.equal(accountmove.stop().body.waitingFor, 'al');
+  finish({ outcome: RESTARTED, steps: [] });
+  await out.done;
+});
+
+test('review 6: a dry-run restart is never worded from a failed watch (nothing restarted, so nothing to be unsure about)', async () => {
+  const d = deps({ restart: async () => ({ outcome: RESTARTED, dryRun: true, steps: [] }),
+    settle: () => ({ before: async () => { throw new Error('the agents could not be read'); }, after: async () => DIALOG }) });
+  const { agents } = await moved(d);
+  assert.ok(agents[0].because.includes(IDLE), agents[0].because);
+  assert.equal('reached' in agents[0], false);
 });

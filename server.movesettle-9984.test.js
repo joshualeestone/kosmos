@@ -174,6 +174,34 @@ test('the move\'s deps: nothing to watch for another runner or an agent with no 
   assert.equal(await d.settle.after(null, { outcome: removal.OUTCOME.RESTARTED }), null);
   create.readJob = () => ({ runner: 'codex' });
   assert.equal(await d.settle.before('mara'), null, 'the startup dialogs and the input box are Claude Code\'s');
+  // Review 6: null is "nothing to watch" only. A read that fails rejects, which the move words as "could not watch".
+  create.readJob = () => null;
+  assert.equal(await d.settle.before('mara'), null, 'an agent with no job has nothing to watch');
+  create.readJob = () => { throw new Error('its launch job could not be read'); };
+  await assert.rejects(Promise.resolve().then(() => d.settle.before('mara')), /could not be read/, 'a job that cannot be read was taken for nothing to watch');
+  create.readJob = () => ({ runner: 'claude' });
+  const realPlatform = Object.getOwnPropertyDescriptor(process, 'platform');
+  Object.defineProperty(process, 'platform', { ...realPlatform, value: 'win32' });
+  try { assert.equal(await d.settle.before('mara'), null, 'a Windows agent has no pane: nothing to watch, and nothing read'); }
+  finally { Object.defineProperty(process, 'platform', realPlatform); }
+  assert.ok(await d.settle.before('mara'), 'CONTROL: the same agent is watched here once the platform is put back');
+});
+
+test('review 6: a board that cannot read its agents before the restart says it could not watch, never "idle"', async (t) => {
+  world(t, { screen: BOX });
+  const src = fs.readFileSync(path.join(__dirname, 'server.js'), 'utf8');
+  const at = src.indexOf('async function moveWatchBefore(name)');
+  const body = src.slice(at, src.indexOf('\n}', at));
+  assert.match(body, /if \(!Array\.isArray\(roster\)\) throw new Error\(/, 'a roster that could not be built is taken for no card');
+  assert.doesNotMatch(body, /catch/, 'a failed read is swallowed into "nothing to watch"');
+  // The same fault end to end, through the move: its job cannot be read when the pane is looked up.
+  let reads = 0;
+  create.readJob = () => { reads += 1; if (reads > 1) throw new Error('its launch job could not be read'); return { runner: 'claude', configDir: '/acct/old' }; };
+  const a = await moveSeveral();
+  assert.equal(a.outcome, 'changed', JSON.stringify(a));
+  assert.equal(a.reached, 'unsure', JSON.stringify(a));
+  assert.match(a.because, /Kosmos could not watch it reach its prompt, so look at it before you send it anything\./);
+  assert.doesNotMatch(a.because, /look idle/);
 });
 
 test('the several-agents move reads the pane off the board\'s thread: no synchronous tmux read during its watch', async (t) => {

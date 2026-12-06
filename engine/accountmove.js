@@ -31,7 +31,8 @@ const KEEP_MAX = 20;
      promise never settles at all, so one agent can never hold the move longer than this.
    - the whole move: after MOVE_CAP_MS no further agent is started; the ones not reached are said as not restarted.
    So a move ends within MOVE_CAP_MS + HANDOFF_WAIT_MS + AGENT_CAP_MS (67.5 minutes; kosmos#9010 added the handoff
-   wait before each restart), and releases every hold when it does. A restart
+   wait before each restart; kosmos#9984 adds the last agent's pane read and watch, at most 55 s more), and releases
+   every hold when it does. A restart
    given up on keeps its own hold in remove.js until its last command has ended (each is bounded by its own limit). */
 const AGENT_CAP_MS = 330 * 1000;
 const MOVE_CAP_MS = 60 * 60 * 1000;
@@ -146,7 +147,9 @@ function view(m) {
   return {
     id: m.id,
     done: m.done,
-    ...(m.stopped ? { stopped: true, ...(m.current && !m.done ? { waitingFor: m.current, ...(m.waitingForHandoff ? { waitingForHandoff: true } : {}) } : {}) } : {}),
+    /* Review 6 (kosmos#9984): no waitingFor while the pane is read before a restart (m.readingPane): a Stop then
+       leaves that agent unrestarted and puts it back, so "once X has finished restarting" would be false. */
+    ...(m.stopped ? { stopped: true, ...(m.current && !m.done && !m.readingPane ? { waitingFor: m.current, ...(m.waitingForHandoff ? { waitingForHandoff: true } : {}) } : {}) } : {}),
     agents: m.agents.map((a) => ({ name: a.name, outcome: a.outcome, ...(a.because ? { because: a.because } : {}),
       ...(a.account ? { account: a.account } : {}),
       // kosmos#9984: where its new session got to ('prompt', 'dialog' or 'unsure'); absent when nothing was watched.
@@ -254,6 +257,7 @@ async function settleBefore(deps, name) {
 }
 async function settleAfter(deps, watch, back) {
   if (!watch) return null;
+  if (back && back.dryRun === true) return null;   // a dry-run restart did nothing: there is no new session to be unsure about
   if (watch === WATCH_FAILED) return { at: 'unsure', unwatched: true };   // the pane could not be read before the restart, so nothing can tell the new session from the old
   const capMs = Number.isFinite(deps.settleCapMs) ? deps.settleCapMs : SETTLE_CAP_MS;   // tests shorten it
   let timer = null;
@@ -416,7 +420,8 @@ function startSteps(body, deps, step) {
           /* kosmos#9984: the pane this restart replaces, read BEFORE it (after the handoff wait, so it is the session the
              restart ends), so the watch afterwards reads only the new session. null: nothing to watch. */
           /* Awaited only when the move has a watch: without one the restart is called at once, not a tick later, as before. */
-          const watch = deps.settle ? await settleBefore(deps, a.name) : null;
+          let watch = null;
+          if (deps.settle) { m.readingPane = true; try { watch = await settleBefore(deps, a.name); } finally { m.readingPane = false; } }
           /* Review 3: a Stop pressed during that read is honoured for THIS agent too (it has not been restarted): it
              stays pending, so the tail puts it back, exactly as a Stop during the handoff wait above. */
           if (m.stopped) { a.keepHeld = true; carryOn(deps, a); break; }

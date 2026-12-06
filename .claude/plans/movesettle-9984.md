@@ -23,7 +23,8 @@ a message sent to it would answer that question.
      until the watch answers. The record gains `reached`. An agent with nothing to watch says the old words; a watch that was
      tried and failed (a throw, a cap) says "did not see it reach its prompt" (review 4). A 45 s backstop bounds it.
 2. `server.js`
-   - `accountMoveDeps()` wires `settle` to #9948's `switchWatchBefore` and `switchSettled` (Claude Code agents only).
+   - `accountMoveDeps()` wires `settle` to `moveWatchBefore` and `moveSettled`: #9948's watch with reads that do not
+     hold the board's thread (Claude Code agents with a pane only; null on Windows at once).
    - The one-agent route watches for a caller that sends `watch: true`, and answers `reached`.
 3. `web/index.html`
    - The agent page's Move sends `watch: true` (it shows the board's sentence verbatim already).
@@ -43,6 +44,13 @@ a message sent to it would answer that question.
   move today, so there is no hello to hold back.
 
 ## Known, and left
+- The agent page's Move holds its request for the watch (about 25 s at most). A board restart in that window makes
+  the request fail in the browser, though the account was saved; the model switch has the same exposure.
+- `switchsettle.settle`'s own catch answers `unsure` with no seconds, which `startWords` words with the budget. Left
+  as #9948 wrote it; the async reads this move hands it do not reject.
+- Found in review, not this card's: the page's `stopAccountMove` drops `waitingForHandoff` from the stop's answer, so
+  its offer can say "once X has finished restarting" during a handoff wait. This change avoids the same fault for its
+  own new wait by not naming the agent at all.
 - A very large move. Each agent's watch runs before the next restart, so a healthy move adds a few seconds per agent
   and an unhealthy one up to 25 s. The move's 60 minute cap is unchanged: a move of well over a hundred agents whose
   sessions all start slowly can now reach it sooner, and the agents it did not reach are said as not reached (as
