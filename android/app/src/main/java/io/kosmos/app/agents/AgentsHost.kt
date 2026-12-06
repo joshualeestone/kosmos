@@ -128,7 +128,7 @@ fun AgentsHost(
             images = state.feed.agents.mapNotNull { a ->
                 images[a.session]?.second?.takeIf { Agents.pictureShown(a, state.pictures[a.session]) != null }?.let { a.session to it }
             }.toMap(),
-            onOpen = { agent -> poller.showChat(agent.session) },
+            onOpen = { agent -> poller.rowTapped(agent.session)?.let(onEffect) },
             onRetry = { runs++ },
             modifier = modifier,
             notifyAsk = notifyAsk,

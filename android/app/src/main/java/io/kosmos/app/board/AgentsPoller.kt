@@ -49,8 +49,13 @@ class AgentsPoller(
 
     fun loadFinished() { _state.value = Agents.loadFinished(_state.value) }
 
-    /** kosmos#8046: a row tapped: its native chat over the list (Agents.chatOpened). */
-    fun showChat(session: String) { _state.value = Agents.chatOpened(_state.value, session) }
+    /** kosmos#8046: a row tapped: its native chat over the list, or the board for a session that is not an agent's
+     *  (Agents.rowTapped); the effect to apply to the WebView, or null. */
+    fun rowTapped(session: String): Agents.Effect? {
+        val step = Agents.rowTapped(_state.value, session, coordinatorHost)
+        _state.value = step.state
+        return step.effect
+    }
 
     /** The native chat closed (Agents.chatClosed). */
     fun closeChat() { _state.value = Agents.chatClosed(_state.value) }

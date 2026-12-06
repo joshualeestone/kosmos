@@ -147,6 +147,12 @@ class AgentsTabTest {
         var s = Agents.startRun(Agents.pageSettled(TabState(), mac, false, host), 100_000)
         s = Agents.afterRead(s, mac, list("dana"), 1).state
         assertNull("not an agent's session", Agents.chatOpened(s, "../etc").chat)
+        // Its row is still no dead tap: it opens the board, as a tap did before the native chat.
+        val other = Agents.rowTapped(s, "Not.An-Agent", host)
+        assertNull(other.state.chat)
+        assertEquals(Effect.LoadBoard(mac), other.effect)
+        assertEquals(Agents.OpenChat(mac, "dana"), Agents.rowTapped(s, "dana", host).state.chat)
+        assertNull("an agent's row loads nothing", Agents.rowTapped(s, "dana", host).effect)
         val open = Agents.chatOpened(s, "dana")
         // A read already in the air when the chat opened, even one saying the session ended, changes nothing and ends
         // that loop; the chat's own reads find an ended session and hand back.
@@ -176,6 +182,8 @@ class AgentsTabTest {
         assertNull(step.state.chat)
         assertTrue(step.state.boardOver)
         assertFalse(Agents.listShown(true, step.state))
+        assertFalse("the loop does not read under a page the person is in", Agents.polls(true, step.state, true))
+        assertTrue("it reads again once the page is closed", Agents.polls(true, Agents.closeBoard(step.state, agentsTab = true), true))
     }
 
     @Test fun picturesArePrunedAndTakenOnlyForTheListedAgent() {

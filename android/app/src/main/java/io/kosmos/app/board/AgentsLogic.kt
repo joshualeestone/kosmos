@@ -700,6 +700,13 @@ object Agents {
      * (as [chatUrl] allows); anything else changes nothing. The chat stays open across a tab change, as on the iPhone,
      * where it is pushed onto the Agents tab's own stack.
      */
+    /**
+     * A row tapped: an agent's session opens the native chat ([chatOpened]); any other session the list carries opens
+     * the board as before ([openChat]: the Mac's home), so no row is a dead tap.
+     */
+    fun rowTapped(state: TabState, session: String, coordinatorHost: String): Step =
+        if (isAgentSession(session)) Step(chatOpened(state, session)) else openChat(state, session, coordinatorHost)
+
     fun chatOpened(state: TabState, session: String): TabState {
         val mac = state.listMac ?: return state
         if (!isAgentSession(session)) return state
@@ -719,7 +726,10 @@ object Agents {
     /**
      * The native chat hands over to the board (kosmos#8046 slice 3): its Mac's session ended, or the person pressed Open
      * on the board on its failure screen. The chat closes and that agent's web chat opens as a board page, as a tapped
-     * row did before, so the board's own sign-in takes over; closing that page lands on the list.
+     * row did before, so the board's own sign-in takes over; closing that page lands on the list. Unlike the list's own
+     * hand-back (afterRead), the page is one the person is in, so the loop does not read under it and does not take it
+     * down; it reads again once the page is closed. A Mac that cannot make an address returns no effect: the chat has
+     * closed onto the list, which is all that is left to show.
      */
     fun chatHandedBack(state: TabState, session: String, coordinatorHost: String): Step =
         openChat(chatClosed(state), session, coordinatorHost)

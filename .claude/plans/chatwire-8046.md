@@ -20,16 +20,19 @@ Part of #8046. Branch `chatwire-8046`, from origin/chat-8046 (#10089, 1fe66e363d
 
 ## Decisions
 
-- Where the open chat lives: `TabState.chat` (the session, or null), stepped by `Agents.openChat` / `Agents.closeChat`,
-  so the existing rules (`polls`, `listShown`, `closeBoard`) see it and stay tested in one place. Rejected: a separate
-  `remember` in AgentsHost, which the tab press in MainActivity could not reach.
+- Where the open chat lives: `TabState.chat`, an `OpenChat(mac, session)` or null, stepped by `Agents.rowTapped` /
+  `chatOpened` / `chatClosed` / `chatHandedBack` and drawn when `chatShown` says so, so the existing rules (`polls`,
+  `listShown`, `closeBoard`, `afterRead`) see it and stay tested in one place. Rejected: a separate `remember` in
+  AgentsHost, which the list's reads could not see. `Agents.openChat` stays as the web-chat path (the hand-back, and a
+  row whose session is not an agent's, which opens the board home as before, so no row is a dead tap).
 - The chat stays open across a tab change, as on the iPhone, where it is pushed on the Agents tab's own stack; it is
   drawn only on the Agents tab (`listShown`). So MainActivity gains no tab-press change. Its one hunk is the
   account-change clear in BoardApp's onSignedIn (sent to Scorpion first, m8197; clear of rooms-8046 apart from the
   imports, m8199).
 - A board page over the tab (a tapped notification) hides the chat; closing that page shows the chat again.
-- The hand-back: ChatHost's `onOpenBoard` (signed out) opens the agent's web chat as a board page, as a tap did before,
-  so the board's own sign-in takes over.
+- The hand-back: ChatHost's `onOpenBoard` (signed out, or Open on the board) opens the agent's web chat as a board
+  page, as a tap did before, so the board's own sign-in takes over. It is a page the person is in, so unlike the list's
+  own hand-back the loop does not read under it or take it down; Close returns to the list, which reads again.
 - `agentRunning` comes from the list's row for that session (`Agent.running`), so the chat shows the same not-running
   state the row does.
 
