@@ -93,3 +93,5 @@ was never offered and pushes stayed silent (PushNotices.show already refuses whe
   device checks at 645d4802d7.
 - ddd2991ffb: 548 tests, 0 failures, 0 errors, 0 skipped (13:22 CST); API 35 Allow (granted=true, card gone) and
   refused-for-good (settings opened with the new extras, card still drawn after Back and after a relaunch); FATAL=0.
+- 351626b19d (final validation): 548 tests, 0 failures, 0 errors, 0 skipped (13:24 CST), 548 = the `@Test` count in
+  app/src/test; comments only since the device checks at ddd2991ffb.
