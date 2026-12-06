@@ -299,3 +299,19 @@ test('#10227: a run that ends while a later look is pending moves that look to A
   assert.equal(w.log().length, 1, 'the later look did not look at the newest run\'s binary');
   assert.equal(JSON.parse(w.log()[0]).to.size, 'other'.length);
 });
+
+test('#10227: the Windows sign-in looks at the binary after its agy models check, even when that ends it (already signed in)', async () => {
+  const w = world();
+  const signin = require('./win32agysignin');
+  let spawned = 0;
+  signin.setSpawn(() => { spawned += 1; throw new Error('no sign-in run expected'); });
+  const home = { root: path.join(w.root, 'si'), geminiDir: path.join(w.root, 'si', 'gemini'), workspace: path.join(w.root, 'si', 'ws'), tmp: path.join(w.root, 'si', 'tmp') };
+  try {
+    av.notice(w.bin);   // the baseline
+    const s = signin.start({ bin: w.bin, home, check: () => { update(w, 'v2-binary-is-longer'); return Promise.resolve({ signedIn: true }); } });
+    assert.equal(s.ok, true, 'CONTROL: the sign-in started');
+    for (let i = 0; i < 5; i += 1) await new Promise((r) => setImmediate(r));
+    assert.equal(spawned, 0, 'CONTROL: already signed in, so no sign-in run');
+    assert.equal(w.log().length, 1, 'the update made by the models check was not recorded');
+  } finally { signin.resetForTests(); }
+});

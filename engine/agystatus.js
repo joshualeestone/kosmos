@@ -26,7 +26,7 @@ const PROMPT = 'Reply with the single word ok';
 const CAP_SECONDS = 30;   // agy's own --print-timeout
 const KILL_MS = 40000;    // our backstop if agy ignores its own timeout
 
-/** { installed, bin }: cheap, safe to call on every render. */
+/** { installed, bin }: cheap, safe to call on every render; at most once a minute it also records a change of the agy file (kosmos#10227). */
 function installed() {
   const r = runners.resolveBin('antigravity');
   // kosmos#10227: agy replaces itself on any networked start; a change of the file is recorded (once a minute at most).
