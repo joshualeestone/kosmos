@@ -26,3 +26,6 @@ Stacked on roots-forms-10128 (#10132, on #10127): same file. Rebased onto main a
 ## Weakest premise
 Item 6's fix is reasoned: this Mac exits 1 either way, so the old and new expectation cannot be told apart here. Linux CI
 (a bare runner) gives 2 and 2.
+
+## Iterations
+1. Sonnet: no blocker. Taken (wording): .gem and .terraform.d can still read "cannot tell" on a sandbox that installed gems or plugins (safe side, as .cargo); .cache/huggingface makes ~/.cache an account tree (realAnchors takes top folders), safe side. Both said in the code comment. Confirmed: items 3 and 5 on main; .local/state reached; the item 6 equality fails when the tool is wrong except where "cannot tell" cannot show in the exit (Linux with an install). Test file 57 pass, 0 fail, 7 Windows-only skipped.
