@@ -152,12 +152,13 @@ function leaveMissed(projectId, n, now = Date.now(), downs = []) {
     || !unreviewedMissedDown({ ...t, projectPaused: p.paused === true, projectArchived: p.archived === true }, now, downs)) {
     return { ok: false, error: 'that task is not waiting on you for a missed run' };
   }
-  const leftAt = new Date(taskrepeat.missedRuns(t, now).lastAt).toISOString();
+  const missed = taskrepeat.missedRuns(t, now);
+  const leftAt = new Date(missed.lastAt).toISOString();
   try {
     projects.mutate(projectId, (x) => ({ ...x, tasks: x.tasks.map((y) => (y && Number(y.number) === Number(n) ? { ...y, repeatMissedLeftAt: leftAt } : y)) }));
   } catch { return { ok: false, error: 'we could not save that' }; }
   // Review 3: the person's choice is in the task's history, as a hold they set is.
-  try { require('./taskchat').record(projectId, Number(n), { kind: 'missed-left', slot: leftAt, via: 'screen' }); } catch { /* the leave stands */ }
+  try { require('./taskchat').record(projectId, Number(n), { kind: 'missed-left', slot: leftAt, count: missed.count, ...(missed.more ? { more: true } : {}), via: 'screen' }); } catch { /* the leave stands */ }
   return { ok: true, leftAt };
 }
 

@@ -347,6 +347,9 @@ function runIsLate(t, at) {
   const from = Date.parse(t.repeatSetAt || t.createdAt || '');
   if (!Number.isFinite(from)) return false;
   const ans = answeredSlot(t.repeat, nextAfter(t.repeat, from), at);
+  // kosmos#10153 review 4: a slot the person left for the next run (dueSlot's floor) is not one a run can be late for.
+  const left = Date.parse(t.repeatMissedLeftAt || '');
+  if (ans !== null && Number.isFinite(left) && ans <= left) return false;
   return ans !== null && ans <= at && at - ans >= missGraceFor(t.repeat);
 }
 /* The first slot the last run did not answer: dueSlot, or the slot after it when the last run was reported up to the miss

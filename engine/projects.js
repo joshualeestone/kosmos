@@ -1570,6 +1570,8 @@ function describe(project, roster, all) {
         && t.onHoldForPerson === true && !require('./tasks').progressOf(t).closed).length,
       /* kosmos#10153: open repeating tasks of this project waiting on the person for a missed run (Needs Your Decision on
          the Tasks page, and the app icon's counts.missedForYou), by the icon's own rule (missedtell.missedForPersonCount).
+         Review 4: without the icon's needs-you map, which only keeps the icon from counting one task twice; a task whose
+         agent already asks the person is counted here, and its project shows that Question first anyway.
          No roster needed, as heldForYou; none on an archived or paused project. Never throws: a summary always builds. */
       missedForYou: (() => {
         if (project.archived === true) return 0;

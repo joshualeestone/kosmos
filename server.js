@@ -30289,23 +30289,6 @@ const server = http.createServer(async (req, res) => {
     });
     return;
   }
-
-  /* #3951: mark a task built, waiting to ship (Josh's "Built but waiting" tile), or take the mark off. Body
-     { note?, clear?, from_pane?, fingerprint?, file_path?, commit?, files?, check? } (files, check: kosmos#9105). Who marked it: the screen is the person (builtByPerson); a process is named by its agent token
-     (a token that does not resolve is refused, as the message route does) or else its pane. The pane name is
-     advisory, as on the message route: a local process can claim any pane, so the builder it names is a label, not
-     a proof (an enforcing board still needs the board token, or the agent's own token via
-     AGENT_TOKEN_ROUTE_PATTERNS (#4491), to reach this at all). An identified agent may mark or
-     clear only tasks in projects it is on (any task there: membership is per project, as for task messages), and
-     only the screen changes the person's own mark, clearing or re-marking (review rounds 5 and 7). A
-     process the board cannot name (no token, no known pane) is not held to membership: it is refused nothing the
-     message route would refuse it, it is valved, and it is recorded as builtBy null (review round 6); its mark frees
-     no agent (review round 11). The real
-     boundary is the board token or the agent's own token, and the person's own mark rests on the screen posture (isViaScreen), advisory
-     as on the bulk-close route: a local process that claims to be the screen is taken at its word (review round 13). A
-     process is valved (builtMarkRefusal, the runaway breaker); the same mark again records nothing and is not counted. Marking a closed
-     task is refused (409); clearing one is a no-op answered `changed: false` (review round 10), since closing
-     already cleared the mark. The block is not re-synced: the mark changes nothing on an agent's instructions list. */
   /* kosmos#10153: "Leave it" on a row waiting on the person for a run missed while Kosmos was not running. The person's
      choice only: an agent cannot clear what the person is being told. */
   const taskLeave = pathname.match(/^\/api\/project\/([^/]+)\/task\/(\d+)\/missed-leave$/);
@@ -30326,6 +30309,23 @@ const server = http.createServer(async (req, res) => {
     }).catch(() => sendJson(res, 400, { error: 'we could not read that request' }));
     return;
   }
+
+  /* #3951: mark a task built, waiting to ship (Josh's "Built but waiting" tile), or take the mark off. Body
+     { note?, clear?, from_pane?, fingerprint?, file_path?, commit?, files?, check? } (files, check: kosmos#9105). Who marked it: the screen is the person (builtByPerson); a process is named by its agent token
+     (a token that does not resolve is refused, as the message route does) or else its pane. The pane name is
+     advisory, as on the message route: a local process can claim any pane, so the builder it names is a label, not
+     a proof (an enforcing board still needs the board token, or the agent's own token via
+     AGENT_TOKEN_ROUTE_PATTERNS (#4491), to reach this at all). An identified agent may mark or
+     clear only tasks in projects it is on (any task there: membership is per project, as for task messages), and
+     only the screen changes the person's own mark, clearing or re-marking (review rounds 5 and 7). A
+     process the board cannot name (no token, no known pane) is not held to membership: it is refused nothing the
+     message route would refuse it, it is valved, and it is recorded as builtBy null (review round 6); its mark frees
+     no agent (review round 11). The real
+     boundary is the board token or the agent's own token, and the person's own mark rests on the screen posture (isViaScreen), advisory
+     as on the bulk-close route: a local process that claims to be the screen is taken at its word (review round 13). A
+     process is valved (builtMarkRefusal, the runaway breaker); the same mark again records nothing and is not counted. Marking a closed
+     task is refused (409); clearing one is a no-op answered `changed: false` (review round 10), since closing
+     already cleared the mark. The block is not re-synced: the mark changes nothing on an agent's instructions list. */
   /* kosmos#4787: a recurring task. POST .../repeat { every, at?, on?, minute?, clear? } sets, changes or stops its rule;
      POST .../ran { note?, unchanged? } records that its job ran (unchanged: it found nothing new, kosmos#5643). Either from the screen (the person) or from an agent on the project,
      identified the way the built mark is (its token, else its pane); an agent off the project is refused. The rule is
