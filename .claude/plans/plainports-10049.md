@@ -38,7 +38,9 @@ and inline script and style. No iframe, no external script or font. Forms post t
   policy can refuse (navigate-to never shipped). A clicked link is the person's own choice to their own app (the
   ruling on the card). Script already running in the page CAN navigate there (window.open, location), and the
   navigation carries the cookie: the other ports on 127.0.0.1 are the same site, so SameSite=Strict does not stop it.
-  So this change closes injected markup (an image, a link, a form, an object), not script that is already running;
+  Injected markup can navigate there too with no click: a meta refresh (<meta http-equiv="refresh">) acts when it is
+  inserted, and no page policy can refuse it. So this change closes injected markup that LOADS (an image, a <link>, a
+  form post, an object), not a navigation, and not script that is already running;
   #8909 plus #10049 do not close the script case, and no page policy can.
 - https to another port on this computer is still allowed (CSP cannot name hosts to exclude while allowing https:
   generally). A loopback service on https is rare; stated, not fixed.

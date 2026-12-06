@@ -108,12 +108,16 @@ const FALLBACK_KINDS = ['prefetch'];
            more for any load that went out anyway. */
         await page.waitForFunction(({ kinds, dir, other }) => kinds.every((k) => window.__violations.some((v) => v.startsWith(dir[k]) && v.includes(other))),
           { kinds: KINDS, dir: DIRECTIVE, other: OTHER }, { timeout: 8000 }).catch(() => {});
+        /* Chromium makes the prefetch (P4 shows it), so its refusal is waited for, with the same 8 s, and asserted below. */
+        const pfRefused = () => page.evaluate((other) => window.__violations.some((v) => v.startsWith('default-src') && v.includes(other + '/p2-prefetch')), OTHER);
+        if (engineName === 'chromium') await page.waitForFunction((other) => window.__violations.some((v) => v.startsWith('default-src') && v.includes(other + '/p2-prefetch')), OTHER, { timeout: 8000 }).catch(() => {});
         await page.waitForTimeout(1000);
         const got = heard.filter((u) => u.startsWith('p2-'));
         chk(got.length === 0, `${E} P2 nothing the page loads reaches another port on this computer`, JSON.stringify(got));
         const seen = await page.evaluate(() => window.__violations.slice());
         const named = KINDS.filter((k) => seen.some((v) => v.startsWith(DIRECTIVE[k]) && v.includes(OTHER)));
         chk(named.length === KINDS.length, `${E} P2 the browser reports the refused loads (${named.length} of ${KINDS.length})`, JSON.stringify(seen));
+        if (engineName === 'chromium') chk(await pfRefused(), `${E} P2 the prefetch is refused by default-src`, JSON.stringify(seen.filter((v) => v.startsWith('default-src'))));
 
         const ownIcon = await page.evaluate(() => new Promise((res) => {
           const i = new Image(); i.onload = () => res(i.naturalWidth > 0); i.onerror = () => res(false); i.src = '/icons/kosmos-16.png?bc=' + Date.now();
