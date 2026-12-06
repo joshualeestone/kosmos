@@ -1,9 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Debug build only (kosmos#8046 text size, Liu Kang's review of #10041 item 3): a gallery of native screens that need
-     a signed-in account to reach on a phone, so their layout can be looked at on an emulator at a large text size
-     without signing in. Exported so adb can open it; it is never in a release build. -->
+<!-- Debug builds only, never in a release build. Exported so `adb shell am start -n` can open them.
+     - AgentsFixtureActivity: the Agents list over fixed rows, for the notification ask's device check (kosmos#10105).
+     - TextSizeGalleryActivity (kosmos#8046 text size, Liu Kang's review of #10041 item 3): a gallery of native screens
+       that need a signed-in account to reach on a phone, so their layout can be looked at on an emulator at a large
+       text size without signing in. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <application>
+        <activity
+            android:name="io.kosmos.app.agents.AgentsFixtureActivity"
+            android:exported="true"
+            android:theme="@style/KosmosLauncherTheme" />
         <activity
             android:name="io.kosmos.app.TextSizeGalleryActivity"
             android:exported="true"

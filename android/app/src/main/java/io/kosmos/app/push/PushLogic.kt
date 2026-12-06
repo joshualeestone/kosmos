@@ -93,10 +93,34 @@ object PushLogic {
     /**
      * Whether to offer the notification ask (iOS PushBridgeLogic.offersAsk, kosmos#7222): never at launch or sign-in,
      * where a refusal turned notices off for good, but on the Agents screen once a connected Mac's agents are on it,
-     * and only until the person has been asked or said not now. The Agents screen is a later increment of the shell.
+     * and only until the person has been asked or said not now. Drawn by AgentsScreen's NotifyAsk (kosmos#10105).
      */
     fun offersAsk(granted: Boolean, asked: Boolean, agentsCurrent: Boolean, dismissed: Boolean): Boolean =
         !granted && !asked && agentsCurrent && !dismissed
+
+    /**
+     * Whether this Android version asks the person before a notification shows (POST_NOTIFICATIONS, API 33). Below
+     * that, an app's notifications are on from install, and there is no box to show.
+     */
+    fun asksAtRunTime(sdkInt: Int): Boolean = sdkInt >= 33
+
+    /** Whether notices may show, as far as the permission goes: always below API 33, else only once allowed. */
+    fun granted(sdkInt: Int, permissionGranted: Boolean): Boolean = !asksAtRunTime(sdkInt) || permissionGranted
+
+    /** What follows Android's answer to the ask's permission request. */
+    enum class AfterAsk { DONE, OPEN_SETTINGS }
+
+    /**
+     * kosmos#10105: after the request returns, from Android's shouldShowRequestPermissionRationale read just before
+     * ([rationaleBefore]) and just after ([rationaleAfter]) it. Android sets it after a first refusal in its box and
+     * clears it after a second, so a refusal is an answer when either read is true: true after is a first refusal, and
+     * true before means the box could show, so false after is a second refusal in it. Refused with both false means
+     * Android showed no box (refused for good earlier, for example through the web app's notifications) or its box was
+     * closed unanswered: the person asked to turn notifications on and nothing happened, so the app's notification
+     * settings open, where the switch is.
+     */
+    fun afterAsk(granted: Boolean, rationaleBefore: Boolean, rationaleAfter: Boolean): AfterAsk =
+        if (granted || rationaleBefore || rationaleAfter) AfterAsk.DONE else AfterAsk.OPEN_SETTINGS
 
     /** The words a notification shows. The coordinator sends who and where, never the message (apns.rs payload()). */
     data class Notice(val title: String, val body: String?, val address: String?, val session: String?, val id: String?)
