@@ -136,7 +136,7 @@ function refresh(now = Date.now()) {
       try {
         runAgy(inst.bin, (err, out) => {
           // kosmos#10227: this reading is itself a start of agy, which can update it: look at the file again now.
-          require('./agyversion').notice(inst.bin, { force: true });
+          require('./agyversion').afterRun(inst.bin);
           if (done) return;
           done = true; clearTimeout(cap);
           if (gen !== generation) { resolve(null); return; }   // the sign-in changed while it ran (review 2): not this row's

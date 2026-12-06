@@ -7,10 +7,9 @@
  * This records it. It never runs agy (agy --version is itself a start, and not measured to be update-free): it reads
  * the file's size, date and file id, follows a link to the real file, and when they differ from the last reading it
  * appends one line to <data>/agy-account/binary-changes.log and keeps the new reading. The first reading is only a
- * baseline. Read at most once a minute, so agystatus.installed() can call it on every render.
+ * baseline. Read at most once a minute unless forced.
  *
- * It looks only when Kosmos looks at agy (agystatus.installed() and its own sign-in check); nothing runs on a timer.
- * So noticedAt is when Kosmos noticed, which can be long after the change; to.mtimeMs is when the file was written.
+ * noticedAt is when Kosmos looked and saw the change, not when the file changed; to.mtimeMs is when the file was written.
  *
  * Kosmos does not pin agy (the decision on the card): the binary is the person's own install, agy has no switch for
  * its updater, and a pinned copy would also hold back Google's sign-in fixes. A recorded change is something a later
@@ -23,11 +22,15 @@ const path = require('node:path');
 
 const EVERY_MS = 60 * 1000;
 const KEEP_LINES = 50;
+const AFTER_RUN_MS = 90 * 1000;   // agy updates from a background process of its own, which can outlive the run that started it
 
 let dirForTests = null;
 let nowForTests = null;
 let lastAt = -Infinity;
 let lastBin = null;
+let later = (fn, ms) => { const h = setTimeout(fn, ms); if (h.unref) h.unref(); return h; };
+const REAL_LATER = later;
+let pending = null;
 
 function now() { return nowForTests ? nowForTests() : Date.now(); }
 function dir() {
@@ -64,7 +67,7 @@ function appendChange(d, change) {
     try { keep = fs.readFileSync(file, 'utf8').split('\n').filter(Boolean); } catch { /* first one */ }
     let prev = null;
     try { prev = keep.length ? JSON.parse(keep[keep.length - 1]) : null; } catch { /* not ours */ }
-    if (prev && same(prev.to, change.to) && same(prev.from, change.from)) return true;   // logged already, the record write after it failed
+    if (prev && same(prev.to, change.to) && same(prev.from, change.from)) return 'already';
     keep.push(JSON.stringify(change));
     require('./store').saveFlushed(file, keep.slice(-KEEP_LINES).join('\n') + '\n');
     return true;
@@ -90,15 +93,27 @@ function notice(bin, { force = false } = {}) {
     const noticedAt = new Date(t).toISOString();
     if (!was) { writeRecord(d, { ...cur, noticedAt }); return null; }   // the first reading is a baseline, not a change
     const change = { noticedAt, from: { size: was.size, mtimeMs: was.mtimeMs, ino: was.ino, real: was.real }, to: { size: cur.size, mtimeMs: cur.mtimeMs, ino: cur.ino, real: cur.real } };
-    if (!appendChange(d, change)) return null;   // the record keeps the old reading
+    const logged = appendChange(d, change);
+    if (!logged) return null;   // the record keeps the old reading
     writeRecord(d, { ...cur, noticedAt });
+    if (logged === 'already') return null;
     const how = was.size === cur.size ? 'replaced, same size' : was.size + ' to ' + cur.size + ' bytes';
     console.log('agy: the Antigravity program changed (' + how + '); recorded in agy-account/binary-changes.log (kosmos#10227)');
     return change;
   } catch { return null; }
 }
 
-function setDirForTests(d) { dirForTests = d || null; lastAt = -Infinity; lastBin = null; }
+/** After a run of agy that Kosmos started: look now, and once more AFTER_RUN_MS later (one look pending at a time). */
+function afterRun(bin) {
+  notice(bin, { force: true });
+  try {
+    if (!bin || pending || !dir()) return;
+    pending = later(() => { pending = null; notice(bin, { force: true }); }, AFTER_RUN_MS);
+  } catch { pending = null; }
+}
+
+function setDirForTests(d) { dirForTests = d || null; lastAt = -Infinity; lastBin = null; pending = null; }
+function setLaterForTests(fn) { later = fn || REAL_LATER; pending = null; }
 function setNowForTests(fn) { nowForTests = fn || null; }
 
-module.exports = { notice, setDirForTests, setNowForTests, EVERY_MS, KEEP_LINES };
+module.exports = { notice, afterRun, setDirForTests, setNowForTests, setLaterForTests, EVERY_MS, KEEP_LINES, AFTER_RUN_MS };

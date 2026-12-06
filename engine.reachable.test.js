@@ -21,8 +21,6 @@ const path = require('node:path');
 /* Test seams and re-exports, excused BY NAME WITH A REASON. An entry here is
    a claim someone can check; do not add names to quiet the test without one. */
 const EXCUSED = {
-  setDirForTests: 'test seam (kosmos#10227): engine/agyversion.js keeps its record of the agy binary in <data>/agy-account, and in a test run with no folder set it does nothing; engine/agyversion-10227.test.js stands a temp folder in for it. Production leaves it null.',
-  setNowForTests: 'test seam (kosmos#10227): engine/agyversion.js looks at the agy binary at most once a minute; engine/agyversion-10227.test.js steps its clock past that minute instead of waiting. Production leaves it null and reads Date.now().',
   _pasteForTest: 'test seam (kosmos#9486 slice 15): engine/chat.js pastes a line into a pane through pasteWire, pasteWireAsync and their steps; engine/chat.asyncpaste-9486.test.js drives them with a recording tmux to show the async paste keeps the same steps and order as the sync one. Production calls them inside the send path, never through this object.',
   setReadForTests: 'test seam (kosmos#9450): engine/commitments.js reads a record through an lstat and a read retried on win32; engine/commitments-winread-9450.test.js stands in a platform, a refusing lstat or read, and a recording pause, to show a sharing refusal at a rename is ridden out on every platform. Production leaves the real calls in place.',
   typedForTests: 'test seam (kosmos#9947): engine/chat.js records a hash of each long line it pastes (rememberTyped) and matches a box against it (typedWhole); engine/chat.stuckinput-6717.test.js calls both to pin the length floor, the caps and expiry without a tmux pane',
@@ -336,6 +334,11 @@ const EXCUSED = {
    read the module). Keyed by FILE, like TRIAGED_5548, because several names are generic (setClock, setBin, _lock):
    a by-name excuse would also hide a real orphan of the same name in another module (#5548 review 2). */
 const SEAMS_5548 = {
+  // kosmos#10227: engine/agyversion-10227.test.js stands in a temp folder for the record, a clock it steps past the minute,
+  // and a timer it fires by hand for the look after an agy run. Production leaves all three alone.
+  setDirForTests: 'engine/agyversion.js',
+  setNowForTests: 'engine/agyversion.js',
+  setLaterForTests: 'engine/agyversion.js',
   // kosmos#8640: the pane-folder source, so engine/delete-leftover.running-8640.test.js can say which folder a pane works in
   // without the real tmux, as setPaneSource does for the listing. Production reads tmux; only tests call it.
   setPaneFolderSource: 'engine/status.js',
