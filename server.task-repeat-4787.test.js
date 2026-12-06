@@ -475,6 +475,10 @@ test('kosmos#10153: "Leave it" is the person\'s: an agent is refused, the screen
   boardup.atStart(Date.now());
   const rowOf = async () => (await (await fetch(base + '/api/tasks?view=tasks&project=' + encodeURIComponent(projectId), { headers: screen })).json()).tasks.find((t) => t.number === n);
   assert.equal((await rowOf()).state, 'decision', 'precondition: waiting on the person');
+  // Review 3: the icon counts it before the leave and not after (another test's task may count too, so the difference).
+  const iconCount = async () => (await (await fetch(base + '/api/status', { headers: screen })).json()).counts.missedForYou;
+  const before = await iconCount();
+  assert.ok(before >= 1, 'precondition: the icon counts it');
   r = await post(`/api/project/${projectId}/task/${n}/missed-leave`, {}, { 'x-kosmos-agent-token': mona.token });
   assert.equal(r.status, 403, 'an agent cleared what the person is being told');
   r = await post(`/api/project/${projectId}/task/${n}/missed-leave`, {}, { ...screen, 'x-kosmos-agent-token': mona.token });
@@ -485,6 +489,8 @@ test('kosmos#10153: "Leave it" is the person\'s: an agent is refused, the screen
   const row = await rowOf();
   assert.notEqual(row.state, 'decision');
   assert.equal('repeatMissedDown' in row, false);
+  assert.equal(row.repeatMissed, undefined, 'the row still says the left run was missed (red)');
+  assert.equal(await iconCount(), before - 1, 'the icon still counts it');
   r = await post(`/api/project/${projectId}/task/${n}/missed-leave`, {}, screen);
   assert.equal(r.status, 409, 'nothing waiting now');
   r = await post(`/api/project/${projectId}/task/99999/missed-leave`, {}, screen);

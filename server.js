@@ -30306,13 +30306,6 @@ const server = http.createServer(async (req, res) => {
      process is valved (builtMarkRefusal, the runaway breaker); the same mark again records nothing and is not counted. Marking a closed
      task is refused (409); clearing one is a no-op answered `changed: false` (review round 10), since closing
      already cleared the mark. The block is not re-synced: the mark changes nothing on an agent's instructions list. */
-  /* kosmos#4787: a recurring task. POST .../repeat { every, at?, on?, minute?, clear? } sets, changes or stops its rule;
-     POST .../ran { note?, unchanged? } records that its job ran (unchanged: it found nothing new, kosmos#5643). Either from the screen (the person) or from an agent on the project,
-     identified the way the built mark is (its token, else its pane); an agent off the project is refused. The rule is
-     checked whole in the engine (taskrepeat.repeatProblem), so a bad one is a 400 with the sentence, never stored. */
-  /* kosmos#5836: POST .../ran also takes { value } (the run's reading, kept as last verified) and answers how it compares
-     with what the person was last told (`vs_told`); POST .../told { value? } records what the person was told (default:
-     the last verified reading). Same callers and checks as ran. */
   /* kosmos#10153: "Leave it" on a row waiting on the person for a run missed while Kosmos was not running. The person's
      choice only: an agent cannot clear what the person is being told. */
   const taskLeave = pathname.match(/^\/api\/project\/([^/]+)\/task\/(\d+)\/missed-leave$/);
@@ -30333,6 +30326,13 @@ const server = http.createServer(async (req, res) => {
     }).catch(() => sendJson(res, 400, { error: 'we could not read that request' }));
     return;
   }
+  /* kosmos#4787: a recurring task. POST .../repeat { every, at?, on?, minute?, clear? } sets, changes or stops its rule;
+     POST .../ran { note?, unchanged? } records that its job ran (unchanged: it found nothing new, kosmos#5643). Either from the screen (the person) or from an agent on the project,
+     identified the way the built mark is (its token, else its pane); an agent off the project is refused. The rule is
+     checked whole in the engine (taskrepeat.repeatProblem), so a bad one is a 400 with the sentence, never stored. */
+  /* kosmos#5836: POST .../ran also takes { value } (the run's reading, kept as last verified) and answers how it compares
+     with what the person was last told (`vs_told`); POST .../told { value? } records what the person was told (default:
+     the last verified reading). Same callers and checks as ran. */
   const taskRepeat = pathname.match(/^\/api\/project\/([^/]+)\/task\/(\d+)\/(repeat|ran|told)$/);
   if (taskRepeat && req.method === 'POST') {
     const id = decodeSegment(taskRepeat[1]);

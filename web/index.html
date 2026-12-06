@@ -4877,7 +4877,7 @@ li.tsk-day-more { font-size: .8125rem; color: var(--k-ink-2); padding: 4px 0 0; 
 /* #3951: "Undo" on a built row, a quiet text action like the row's other buttons. A verb (kosmos#8158): "Not built yet" read as a second state. */
 .tsk-row .tsk-unbuild { border: 0; background: none; padding: 0 0 0 4px; font: inherit; font-weight: 600; color: var(--k-ink); cursor: pointer; }
 .tsk-row .tsk-leave { border: 0; background: none; padding: 0 0 0 4px; font: inherit; font-weight: 600; color: var(--k-ink); cursor: pointer; }   /* kosmos#10153 */
-.tsk-row .tsk-unbuild:hover { text-decoration: underline; text-decoration-color: var(--gold); }
+.tsk-row :is(.tsk-unbuild, .tsk-leave):hover { text-decoration: underline; text-decoration-color: var(--gold); }
 .tsk-row .tsk-unbuild-own { display: block; padding-left: 0; }   /* kosmos#8158 (Mona Lisa): after an agent's note it starts its own line, or it reads as the note's last word */
 .tsk-row .why { font-size: .8125rem; color: var(--k-ink-2); margin-top: 4px; }
 /* kosmos#4787 slice 2: a repeating task's line turns the error red while a run is missed (row and task page alike). */
@@ -76882,7 +76882,7 @@ function tskRow(t, at) {
   /* kosmos#10153 (Mona Lisa): the row's "leave it for the next run" as a button, beside the sentence that offers it. It
      clears this wait (the row, the project's pill and the app icon); a later miss brings it back. */
   const leaveBtn = t.repeatMissedDown === true && t.state === 'decision' && tskRepeatMissed(t)
-    ? ' <button type="button" class="tsk-leave" data-leave-missed="' + esc(tskKey(t)) + '" aria-label="' + esc('Leave task ' + Number(t.number) + ' for its next run') + '">Leave it</button>' : '';
+    ? ' <button type="button" class="tsk-leave" data-leave-missed="' + esc(tskKey(t)) + '" aria-label="' + esc('Leave it: task ' + Number(t.number) + ' of ' + pjChainSpoken(rowChain) + ', for its next run') + '">Leave it</button>' : '';
   const repeatLine = !t.repeat || t.state === 'closed' ? '' : '<div class="why tsk-repeat' + (tskRepeatMissed(t) ? ' missed' : '') + '">' + esc(tskRepeatSentence(t, Date.now())) + leaveBtn + '</div>';
   const wakeSaid = t.state === 'closed' || typeof tskWakeSentence !== 'function' ? '' : tskWakeSentence(t);   // kosmos#8669; typeof: tests lift this function alone
   const wakeLine = wakeSaid ? '<div class="why tsk-wake">' + esc(wakeSaid) + '</div>' : '';
@@ -77930,6 +77930,8 @@ function tkActPhrase(ev, p) {
         : ev.untilCleared === true ? ', no longer waiting for anything' : '')
       // kosmos#7788: an agent's hold that waits on the person, or one that stopped waiting on them.
       + (ev.forPerson === true ? ', waiting on you' : ev.forPersonCleared === true ? ', no longer waiting on you' : '');
+    // kosmos#10153: the person left the runs missed while Kosmos was not running for the next run.
+    case 'missed-left': return 'Missed run left for the next run';
     case 'hold-cleared': return ev.via === 'agent' ? 'Taken off hold by an agent' : ev.via === 'close' ? 'Taken off hold, as it was closed' : 'Taken off hold';
     // #3861: a task put under another task on its project, or taken out from under one.
     case 'parent-set': return ev.parent ? 'Put under task ' + ev.parent : 'Put under another task';
