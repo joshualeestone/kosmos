@@ -76,8 +76,9 @@
 # in kosmos-ci's own home, so a job the guard admits could rewrite it for later jobs (a persistent runner, as on the
 # mini). Likewise the runner's PATH ends with kosmos-ci's ~/.local/bin (the fallback for a tmux built from source),
 # which a job can write. The guard refuses everything but this repo's own code; that is the boundary.
-# KOSMOS_CI_RUNNER (the kill switch) is READ here, never written. KOSMOS_CI_SHELL_SHARDS must route no shard here
-# (#4601: one runner cannot carry a shell shard): preflight and verify refuse when it names one test.yml would route.
+# KOSMOS_CI_RUNNER (the kill switch) is READ here, never written. KOSMOS_CI_SHELL_SHARDS must route no shell job here
+# (#4601: one runner cannot carry a shell shard; kosmos#10214: nor the macOS-only job, token mac): preflight and verify
+# refuse when it names one test.yml would route.
 set -euo pipefail
 
 APPLY=0
@@ -409,7 +410,7 @@ shards_check() {
   set -f   # as test.yml's parse: a "*" stays literal
   for tok in $(printf '%s' "$v" | tr ',' ' '); do case "$tok" in 1/2|2/2|mac) routed="$routed $tok" ;; esac; done
   set +f
-  if [ -n "$routed" ]; then problem "KOSMOS_CI_SHELL_SHARDS is '$v', which could route shell shard(s)$routed here: one runner cannot carry a shell shard (#4601); unset it first"
+  if [ -n "$routed" ]; then problem "KOSMOS_CI_SHELL_SHARDS is '$v', which could route shell job(s)$routed here: one runner cannot carry a shell shard (#4601), and the macOS-only job touches launchd and sweeps processes (kosmos#10214); unset it first"
   else ok "KOSMOS_CI_SHELL_SHARDS is set to '$v', which names no shard (test.yml routes none)"; fi
 }
 
