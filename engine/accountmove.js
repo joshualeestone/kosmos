@@ -428,7 +428,10 @@ function startSteps(body, deps, step) {
               rec.handoff.pickup = ok;
               // Either way the words are rewritten: "will be pointed" becomes "is pointed" or "could not point".
               try { rec.because = sentence(rec.name, rec.wrote, back, deps.RESTARTED, rec.handoff, rec.settled).because; } catch { /* keep the words */ }
-              /* kosmos#9984: a pickup that landed was typed at its prompt, after the watch's answer. */
+              /* kosmos#9984: a pickup that landed was typed at its prompt, after the watch's answer. It cannot have been
+                 typed into the question: the board's delivery reads the screen right before its keystrokes and refuses
+                 at a startup dialog (chat.js claudeMenuRefusal, for a just-started idle card and a busy or asking one),
+                 which answers ok: false here, and the stop is then kept. */
               if (ok && rec.reached) rec.reached = 'prompt';
             });
           } else if (a.handoff && a.handoff.asked && !(back && back.outcome === deps.RESTARTED)) {
