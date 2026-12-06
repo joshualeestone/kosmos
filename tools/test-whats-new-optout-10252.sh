@@ -4,7 +4,6 @@
 # small trees. (The refusal's place in release.sh, before the marker, is tested in tools/test-whats-new-early-7349.sh.)
 set -u
 HERE="$(cd "$(dirname "$0")" && pwd)"
-. "$HERE/lib/test-scratch.sh" 2>/dev/null || true
 T="$(mktemp -d "${TMPDIR:-/tmp}/test-whats-new-optout-10252.XXXXXX")"
 trap 'rm -rf "$T"' EXIT
 PASS=0; FAIL=0
@@ -69,17 +68,22 @@ chk "opt-out set to 0: not missing (only 1 opts out)" eval '! m 0 -'
 
 # 7. Wiring: both tools end on the line, read from the tree that shipped, and release.sh refuses before the marker.
 R="$HERE/release.sh"; S8="$HERE/release-step8-rerun.sh"
-chk "release.sh: the line is the last thing printed before the cut is marked finished" \
-  test "$(grep -B4 -n '^_REL_FINISHED=1$' "$R" | grep -c 'kosmos_whats_new_last_line "\$BUILD" "\$V"$')" = 1
-chk "release.sh: nothing runs between the line and the finish mark (comments only)" \
-  test "$(awk '/^kosmos_whats_new_last_line "\$BUILD" "\$V"$/{f=1; next} f && /^[[:space:]]*#/{next} f{print; exit}' "$R")" = "_REL_FINISHED=1"
-chk "release.sh: nothing is printed after the finish mark" test -z "$(awk '/^_REL_FINISHED=1$/{f=1; next} f && /^[[:space:]]*(echo|printf) /' "$R")"
+TRAP="$(grep -E "^trap '.*' EXIT\$" "$R" | grep 'release_thaw')"
+chk "release.sh: one full EXIT trap (the anchor is real)" test "$(printf '%s\n' "$TRAP" | grep -c .)" = 1
+chk "release.sh: the trap prints the line only for a finished cut, right after the wall-time lines" \
+  has "$TRAP" 'cut_record_done "$_rc"; [ "$_rc" != 0 ] || kosmos_whats_new_last_line "$BUILD" "$V" || true;'
+chk "release.sh: and before the frozen tree is thawed and removed" \
+  has "${TRAP#*kosmos_whats_new_last_line}" 'release_thaw "$MAIN_REPO" "$BUILD"; rm -rf "$BUILD_ROOT"'
+chk "release.sh: nothing after it in the trap prints" hasnt "${TRAP#*kosmos_whats_new_last_line}" 'echo'
 chk "release-step8-rerun.sh: ends on it too" \
-  test "$(grep -B3 -n '^_RERUN_FINISHED=1$' "$S8" | grep -c 'kosmos_whats_new_last_line "\$BUILD" "\$V"')" = 1
+  test "$(grep -B3 -n '^_RERUN_FINISHED=1$' "$S8" | grep -c 'kosmos_whats_new_last_line "\$BUILD" "\$V" ')" = 1
+OUT="$(kosmos_whats_new_last_line "$T/none" 9.9.01 "not passed to this rerun (the cut's own log has it)")"
+chk "a rerun with no reason in its environment does not say none was given" hasnt "$OUT" "none was given"
+chk "...it says the reason was not passed to it" has "$OUT" "Reason given at the cut: not passed to this rerun"
 chk "release.sh: the reason is asked for before the cut marks itself" \
   test "$(awk '/^if kosmos_whats_new_optout_reason_missing; then$/{print "reason"} /^kosmos_mark_run /{print "mark"}' "$R" | head -n 1)" = reason
 chk "release.sh: and it does mark itself somewhere after (the anchor above is real)" \
   test "$(grep -c '^kosmos_mark_run ' "$R")" -ge 1
 
 echo "test-whats-new-optout-10252: $PASS passed, $FAIL failed"
-[ "$FAIL" = 0 ] && [ "$PASS" = 30 ]
+[ "$FAIL" = 0 ] && [ "$PASS" = 33 ]
