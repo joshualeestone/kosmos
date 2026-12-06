@@ -1,5 +1,6 @@
 'use strict';
 require('../test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
+process.env.AGENT_WORKFORCE_LAUNCH = require('node:path').join(require('node:os').tmpdir(), 'launch-jobs');   // kosmos#10167: never this computer's real launch jobs (this file's own temp folder)
 /* kosmos#7152 slice 2: which agents WOULD move off a Claude account that is running out, and where (engine/autobalance.js),
    and its setting (engine/autobalance-setting.js). Pure: rows in the /api/accounts shape, no files but the setting's. */
 const test = require('node:test');

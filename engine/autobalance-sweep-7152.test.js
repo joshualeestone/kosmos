@@ -1,5 +1,6 @@
 'use strict';
 require('../test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
+process.env.AGENT_WORKFORCE_LAUNCH = require('node:path').join(require('node:os').tmpdir(), 'launch-jobs');   // kosmos#10167: never this computer's real launch jobs (this file's own temp folder)
 /* kosmos#7152 slice 3: the auto-balance sweep's record (engine/autobalance-sweep.js) and the rule changes slice 3 brought
    to engine/autobalance.js. Every effect is a dep; the only file is the record, in a temp folder. Real board cards from
    test-support/fleet (fixture-discipline.test.js). */

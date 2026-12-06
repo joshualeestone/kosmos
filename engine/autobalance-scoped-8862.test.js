@@ -1,5 +1,6 @@
 'use strict';
 require('../test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
+process.env.AGENT_WORKFORCE_LAUNCH = require('node:path').join(require('node:os').tmpdir(), 'launch-jobs');   // kosmos#10167: never this computer's real launch jobs (this file's own temp folder)
 /* kosmos#8862: a model's own weekly limit can be full while the account's overall one is not. The usage reader keeps
    those limits and the decision judges each agent by its own model, both for being at risk and for a target. The
    answer below is the one Splinter's probe read for account c on 2026-11-21 (overall 55%, Fable 100%). */
