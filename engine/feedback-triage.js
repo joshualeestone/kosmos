@@ -216,6 +216,14 @@ function tokens(text) {
   return seen;
 }
 
+/* kosmos#10235: the heading the report form asks for over items carried from an earlier report and not tried again on
+   this version ("## Not retried on 0.8.50"). The WHOLE heading must say only that (a version, in parentheses or after
+   "on", may follow), so "Not retried, still broken" stays an ordinary heading and its items stay candidates. */
+const NOT_RETRIED = /^\s*#{1,6}\s+(?:\*+\s*)?not\s+(?:re-?tried|tried\s+again)(?:\s*\*+)?(?:\s+on\s+v?[0-9][\w.+-]*|\s*\(\s*v?[0-9][\w.+-]*\s*\))?(?:\s*\*+)?\s*[:.]?\s*$/i;
+/* A line `kosmos feedback note` writes before an addition (engine/feedback.js): what follows is new, so it ends a
+   not-retried section. */
+const ADDED_LATER = /^\s*Added later \(/;
+
 /**
  * Split one report body into candidate items.
  *
@@ -226,13 +234,10 @@ function tokens(text) {
  * candidate. Headings are dropped (they label, they do not suggest). A list
  * item's wrapped continuation lines and sub-bullets fold into it.
  */
-/* kosmos#10235: a heading the report form asks for over items carried from an earlier report and not tried again on
-   this version ("Not retried on 0.8.50"). Its items are kept apart: they say nothing about whether the thing is still
-   broken. */
-const NOT_RETRIED = /^\s*#{1,6}\s+(?:\*+\s*)?not\s+(?:re-?tried|tried\s+again)\b/i;
 function parseItems(body) { return parseSections(body).map((x) => x.text); }
-/* Items with the heading they sit under: { text, notRetried }. A heading ends an item; another heading ends the
-   not-retried section. */
+/* Items with the section they sit in: [{ text, notRetried }]. A not-retried section holds only its bullet items (and
+   their wrapped lines): any heading, a bare paragraph, or an "Added later (" line ends it, so a note added afterwards
+   or a closing paragraph is an ordinary item again. */
 function parseSections(body) {
   const lines = String(body == null ? '' : body).split(/\r?\n/);
   const items = [];
@@ -252,6 +257,7 @@ function parseSections(body) {
     const line = raw.replace(/\s+$/, '');
     if (line.trim() === '') { push(); continue; }
     if (heading.test(line)) { push(); notRetried = NOT_RETRIED.test(line); continue; }
+    if (notRetried && ADDED_LATER.test(line)) { push(); notRetried = false; }
     const m = line.match(bullet);
     if (m) {
       // A bullet more indented than the CURRENT item's bullet is a sub-point
@@ -272,6 +278,7 @@ function parseSections(body) {
       // second line).
       current += ' ' + line.trim();
     } else {
+      notRetried = false;   // kosmos#10235: a paragraph is not one of the section's bullet items
       // A bare paragraph line with no bullet: start a paragraph item. Reset the
       // fold baseline to 0 so a stale currentIndent from an earlier deeply-
       // indented bullet cannot make a following bullet fold into this paragraph.
@@ -684,7 +691,8 @@ function adminSummary(reports, cardsText, adminUrl) {
      for him, and "No card was opened" as final, on a day an agent had triaged them and filed four cards). */
   const lines = ['Daily reports: ' + fresh.length + ' new since the last digest. Not yet triaged into cards.',
     'Automatic first pass: ' + res.candidates.length + ' look like problems, '
-    + res.duplicatesOfOpenCards.length + ' match open cards, ' + res.noise.length + ' below the bar.'];
+    + res.duplicatesOfOpenCards.length + ' match open cards, ' + res.noise.length + ' below the bar'
+    + (res.notRetried.length ? ', ' + res.notRetried.length + ' carried from an earlier report, not retried' : '') + '.'];   // kosmos#10235
   /* Report text is written by any install on the internet and lands where agents read, under the bot's name: each
      line goes in as inline code (backticks swapped out), so a markdown link does not render and nothing reads as the
      bot's own words. */

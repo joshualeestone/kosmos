@@ -7,6 +7,10 @@ require('../test-support/tmpscope'); // this file's temp dirs, removed when it e
  *
  *   node --test engine/feedback-notretried-10235.test.js
  */
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+process.env.AGENT_WORKFORCE_DATA = fs.mkdtempSync(path.join(os.tmpdir(), 'kosmos-notretried-'));   // before the store is read
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const t = require('./feedback-triage');
@@ -39,7 +43,8 @@ test('#10235 the heading is matched in the spellings a reporter writes, and a la
   for (const h of ['## Not retried on 0.8.50', '### not re-tried (0.8.50)', '## **Not tried again** on 0.8.51', '# Not retried']) {
     assert.equal(t.triage([report(body(h))]).notRetried.length, 1, h);
   }
-  for (const h of ['## Retried on 0.8.50: still broken', '## Notes', '## Not fixed yet']) {
+  for (const h of ['## Retried on 0.8.50: still broken', '## Notes', '## Not fixed yet', '## Not retried, still broken on 0.8.50',
+    '## Not tried again but confirmed still failing']) {
     assert.equal(t.triage([report(body(h))]).notRetried.length, 0, 'not the not-retried heading: ' + h);
   }
   const after = t.triage([report(body('## Not retried on 0.8.50') + '\n\n## Is anything broken?\n- ' + NEW.replace('emoji', 'accent'))]);
@@ -61,5 +66,29 @@ test('#10235 the daily ask names the heading triage reads, so the two cannot dri
   assert.ok(m, 'the daily ask no longer names the not-retried heading');
   const written = m[1].replace('<version>', '0.8.50');
   assert.equal(t.triage([report(body(written))]).notRetried.length, 1, 'triage does not read the heading the ask gives');
-  assert.match(ask, /try it again on this version/);
+});
+
+test('#10235 a note added later, or a closing paragraph, after the section is an ordinary item again', () => {
+  const fb = require('./feedback');
+  assert.ok(fb.dir().startsWith(process.env.AGENT_WORKFORCE_DATA), 'CONTROL: the store is the throwaway folder');
+  const DAY = '2026-12-06';
+  const LATER = 'Pasting an image into a chat now freezes the composer until the page is reloaded.';
+  fb.write(body('## Not retried on 0.8.50'), { from: 'mara', date: DAY });
+  const r = fb.note('mara', LATER, DAY, Date.UTC(2026, 11, 6, 20, 0));
+  assert.ok(r && r.ok !== false, 'the note was not added: ' + JSON.stringify(r));
+  const written = fs.readFileSync(fb.pathFor(DAY), 'utf8');
+  assert.match(written, /Added later \(/, 'CONTROL: the note is marked as the board writes it');
+  const t1 = t.triage([{ date: DAY, body: written }]);
+  assert.deepEqual(t1.notRetried.map((n) => n.text), [FIXED], 'the note was swallowed into the not-retried section');
+  assert.ok(t1.candidates.some((c) => c.text.includes('freezes the composer')), 'the note added later is a candidate');
+  // A bare closing paragraph after the section is ordinary too.
+  const closing = body('## Not retried on 0.8.50') + '\n\nEverything else worked, but the settings page now crashes on save every time.';
+  const t2 = t.triage([report(closing)]);
+  assert.equal(t2.notRetried.length, 1);
+  assert.ok(t2.candidates.some((c) => c.text.includes('crashes on save')), 'a closing paragraph was swallowed');
+});
+
+test('#10235 the #admin post counts the carried items, so a day of them never reads as empty', () => {
+  const s = t.adminSummary([report(body('## Not retried on 0.8.50'))], '', '');
+  assert.match(String(s.text || s), /1 carried from an earlier report, not retried/);
 });

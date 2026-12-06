@@ -14,6 +14,11 @@ work, the third report in a row to do so.
   version), never to the candidates, and are not counted as items raised again. The digest lists them in their own
   section, "Carried from an earlier report, not retried", and the summary line counts them. `parseItems` keeps its
   shape (strings) for its other callers.
+- The heading must say only "Not retried" (or "Not re-tried", "Not tried again"), with an optional version after
+  "on" or in parentheses: "Not retried, still broken" stays an ordinary heading. The section holds only its bullet
+  items; any other heading, a bare paragraph, or the "Added later (" line `kosmos feedback note` writes ends it, so a
+  note added later the same day is an ordinary item again (review 1).
+- The #admin post (`adminSummary`) and docs/feedback-triage.md name the new section.
 
 ## Calls
 - **A heading, not a per-item field.** The card suggests a "tried again: yes / no" field per item. The report is
@@ -29,4 +34,5 @@ test pins only that the ask names the heading triage reads.
 ## Tests
 `engine/feedback-notretried-10235.test.js`: a not-retried item is kept apart (control: the same item under another
 heading is a candidate); the heading's spellings, and a later heading ends the section; the digest section; the ask
-names the heading triage reads. All 4 fail on main's two files.
+names the heading triage reads; a note added later with `feedback note`, and a closing paragraph, are ordinary items
+again (fails with the section-ending checks removed); the #admin post counts carried items.
