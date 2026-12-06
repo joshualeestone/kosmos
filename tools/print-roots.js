@@ -47,8 +47,9 @@
  * does not check (the Windows update anchor, the agents' task files, the Claude account folder).
  *
  * Two Windows facts it states rather than guesses, because both have produced wrong test results:
- *   - agents' scheduled tasks always live in the ONE real Task Scheduler (\Kosmos\agent-<name>); a sandbox board's agents
- *     get real tasks too. Only where the board READS each task's file moves with AGENT_WORKFORCE_LAUNCH, to a folder
+ *   - agents' scheduled tasks always live in the ONE real Task Scheduler; a sandbox board's agents get real
+ *     tasks too, in a folder of their own (\KosmosSandbox\agent-<name>, kosmos#10188) beside the person's
+ *     \Kosmos\agent-<name>. Only where the board READS each task's file moves with AGENT_WORKFORCE_LAUNCH, to a folder
  *     nothing writes, so anything keyed on that file reads "no job" there (kosmos#9891);
  *   - with no AGENT_WORKFORCE_DATA, the update anchor follows LOCALAPPDATA. A Kosmos.exe started with a redirected
  *     LOCALAPPDATA hands off to the INSTALLED copy, which re-registers the real board tasks against that anchor
@@ -602,7 +603,13 @@ function report(env = process.env, platform = process.platform, opts = {}) {
   if (inherited) notes.push('This environment is a named Kosmos (' + (env.KOSMOS_WORLD || 'a world') + ') of ' + (sandboxed ? 'a sandbox' : 'this install') + ': its folders sit under that one\'s.');
   else if (marker) notes.push('A named Kosmos marker (' + worlds.PRE_WORLD_ROOTS_ENV_VAR + ') is inherited, but its folders were set over it, so the board uses the folders listed here.');
   if (platform === 'win32') {
-    notes.push('Scheduled tasks: always the one real Task Scheduler (\\Kosmos\\...). A sandbox board\'s agents get real tasks named after them, so in the default world a sandbox agent with a real agent\'s name REPLACES that agent\'s task: use names no real agent has.');
+    /* kosmos#10188: the folder is the engine's own answer (win32job.sandboxBootPath, which prefixFor reads): only a
+       sandbox that names its own anchor uses KosmosSandbox\ and refuses a real agent's name; any other isolation still
+       shares the person's \Kosmos\ folder. */
+    let ownFolder = false;
+    try { ownFolder = Boolean(require(path.join(ENGINE, 'win32job')).sandboxBootPath(env)); } catch { ownFolder = false; }
+    if (ownFolder) notes.push('Scheduled tasks: always the one real Task Scheduler. This board\'s agents get real tasks in their own folder (\\KosmosSandbox\\..., kosmos#10188), and it refuses an agent whose name a real agent already has.');
+    else notes.push('Scheduled tasks: always the one real Task Scheduler (\\Kosmos\\...). A sandbox board\'s agents get real tasks named after them, so in the default world a sandbox agent with a real agent\'s name REPLACES that agent\'s task: use names no real agent has. (A board with its own AGENT_WORKFORCE_DATA uses \\KosmosSandbox\\ instead, kosmos#10188.)');
     if (!env.AGENT_WORKFORCE_DATA && env.LOCALAPPDATA) notes.push('The update anchor follows LOCALAPPDATA here. Never launch Kosmos.exe with a changed LOCALAPPDATA to test: it hands off to the installed copy, which re-registers the real board tasks against that anchor (kosmos#9985).');
   }
   if (platform !== 'win32' && cliRepicks(env) && !launcherPick(env)) {

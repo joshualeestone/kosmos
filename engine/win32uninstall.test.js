@@ -464,6 +464,31 @@ test('an empty Kosmos folder in Task Scheduler is a clean removal', WINDOWS_FOLD
   } finally { fs.rmSync(s.base, { recursive: true, force: true }); }
 });
 
+test('#10190: a test agent a crashed throwaway board left in KosmosSandbox\\ goes too, by its path, and is reported', WINDOWS_FOLDERS, async () => {
+  const s = sandbox();
+  try {
+    const calls = stubSchedulers({ lists: [listing(['KosmosSandbox\\agent-zz9087a']), listing([])] });
+    const r = await run(s);
+    assert.ok(calls.includes('job /End /TN KosmosSandbox\\agent-zz9087a'), JSON.stringify(calls));
+    assert.ok(calls.includes('job /Delete /F /TN KosmosSandbox\\agent-zz9087a'), JSON.stringify(calls));
+    assert.equal(r.ok, true, JSON.stringify(r.left));
+    assert.ok(r.done.includes('removed a startup job a Kosmos test left behind (KosmosSandbox\\agent-zz9087a)'), JSON.stringify(r.done));
+    assert.ok(!fs.existsSync(s.runtimeDir), 'a leftover test task kept the person\'s folders');
+  } finally { fs.rmSync(s.base, { recursive: true, force: true }); }
+});
+
+test('#10190 review 4: a leftover Windows keeps is a note with how to remove it; the removal finishes and the folders go', WINDOWS_FOLDERS, async () => {
+  const s = sandbox();
+  try {
+    stubSchedulers({ lists: [listing(['KosmosSandbox\\agent-zz9087b']), listing(['KosmosSandbox\\agent-zz9087b'])],
+      fail: { '/Delete /F /TN KosmosSandbox\\agent-zz9087b': { ok: false, out: 'ERROR: Access is denied.' } } });
+    const r = await run(s);
+    assert.equal(r.ok, true, JSON.stringify(r.left));
+    assert.ok(r.notes.some((l) => l.includes('(KosmosSandbox\\agent-zz9087b) is still in Task Scheduler')), JSON.stringify(r.notes));
+    assert.ok(!fs.existsSync(s.runtimeDir), 'a leftover test task kept the person\'s folders');
+  } finally { fs.rmSync(s.base, { recursive: true, force: true }); }
+});
+
 test('#2988: the board\'s watchdog on its own (its board task already gone) is Kosmos\'s, so it is removed, never left as unrecognised', WINDOWS_FOLDERS, async () => {
   const s = sandbox();
   try {
@@ -637,12 +662,12 @@ test('win32job.kosmosFolderTasks reads the whole task list, every Kosmos; an unr
   win32job.setRunner((args) => (args.includes('/TN')
     ? { ok: true, out: [row('Kosmos\\board'), row('Kosmos\\agent-ava'), row('Kosmos\\agent-bo+qa')].join('\r\n') }
     : listing(['Kosmos\\board', 'Kosmos\\agent-ava', 'Kosmos\\agent-ava', 'Kosmos\\agent-bo+qa', 'KosmosOther\\x'])));
-  assert.deepEqual(win32job.kosmosFolderTasks(), { known: true, paths: ['Kosmos\\board', 'Kosmos\\agent-ava', 'Kosmos\\agent-bo+qa'] });
+  assert.deepEqual(win32job.kosmosFolderTasks(), { known: true, paths: ['Kosmos\\board', 'Kosmos\\agent-ava', 'Kosmos\\agent-bo+qa'], sandboxPaths: [] });   // #10190
   assert.deepEqual([...win32job.list().names], ['ava']);
   win32job.setRunner(() => ({ ok: true, out: '\r\n' }));
   assert.equal(win32job.kosmosFolderTasks().known, false, 'an empty list was taken for "no Kosmos tasks"');
   win32job.setRunner(() => ({ ok: false, out: 'ERROR: Access is denied.' }));
-  assert.deepEqual(win32job.kosmosFolderTasks(), { known: false, paths: [], because: 'ERROR: Access is denied.' });
+  assert.deepEqual(win32job.kosmosFolderTasks(), { known: false, paths: [], sandboxPaths: [], because: 'ERROR: Access is denied.' });
   assert.equal(win32job.list().known, false);
 });
 

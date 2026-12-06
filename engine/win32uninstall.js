@@ -128,6 +128,67 @@ function classifyTask(taskPath) {
   return { kind: 'other', path: at };
 }
 
+/* kosmos#10188: a sandboxed process names agents' tasks in KosmosSandbox\ (win32job.taskPrefix), while the tasks this
+   uninstall found are the person's Kosmos\ ones; acting on them by name would reach the sandbox's own folder instead
+   (a "removed" for a task never touched, or the sandbox's own agent of that name). So it leaves them, and says why. */
+function agentsLeftBySandbox() {
+  return win32job.taskPrefix() === win32job.TASK_PREFIX ? null
+    : 'this runs in a sandbox, whose agents live in another Task Scheduler folder, so it leaves the person\'s agents alone';
+}
+
+/* Switches off, ends and removes each agent task uninstall found, recording why one was not removed in `said` (path ->
+   sentence). In a sandbox it touches none of them (agentsLeftBySandbox) and records that reason instead. */
+function removeAgentTasks(tasks, said) {
+  const sandboxNote = agentsLeftBySandbox();
+  for (const task of tasks.filter((t) => t.kind === 'agent')) {
+    if (sandboxNote) { said.set(task.path.toLowerCase(), sandboxNote); continue; }
+    win32job.disable(task.name, task.worldId);
+    win32job.end(task.name, task.worldId);
+    const removed = win32job.remove(task.name, task.worldId);
+    if (!removed.ok) said.set(task.path.toLowerCase(), removed.because);
+  }
+}
+
+/* kosmos#10190: ends and removes every TEST-AGENT task (KosmosSandbox\agent-<leaf>, win32job.isSandboxAgentTask) in
+   the folder throwaway (test) boards register their agents in (kosmos#10188); anything else there is named in a note
+   and left alone, as uninstall's first read found them (kosmosFolderTasks' sandboxPaths). Returns what it
+   tried, for reportSandboxLeftovers to confirm against the read after. Only the product does this: in any sandboxed
+   process (guardBoot not null, the fail-closed one included) it touches nothing and reports nothing, as it would
+   reach another live test's agents. */
+function removeSandboxLeftovers(found, notes) {
+  if (win32job.guardBoot() !== null || !found || !found.known) return [];
+  const paths = found.sandboxPaths || [];
+  /* Review 3: a task there that is not a test agent's is named in a note and left alone. Reported as left it would
+     keep every removal unfinished, and a second removal would refuse it the same way. */
+  const strange = paths.filter((at) => !win32job.isSandboxAgentTask(at));
+  if (strange.length && notes) {
+    notes.push('Task Scheduler\'s KosmosSandbox folder holds ' + (strange.length === 1 ? 'a task' : 'tasks') + ' Kosmos does not recognise ('
+      + strange.join(', ') + '), so it left ' + (strange.length === 1 ? 'it' : 'them') + ' in place.');
+  }
+  return paths.filter((at) => win32job.isSandboxAgentTask(at)).map((at) => {
+    const r = win32job.removeSandboxTask(at);
+    return { path: at, because: r.ok ? null : r.because };
+  });
+}
+
+/* kosmos#10190: whether each one went is READ, as for the person's tasks: gone from the read after is removed. One
+   still there is a note with how to delete it by hand, never `left` (review 4): these are not the person's agents,
+   so they neither hold the person's folders back nor keep the person's removal unfinished. */
+function reportSandboxLeftovers(tried, after, done, notes) {
+  if (!tried.length) return;
+  if (!after || !after.known) {
+    notes.push('Kosmos tried to remove startup jobs a Kosmos test left behind (' + tried.map((t) => t.path).join(', ')
+      + ') but could not read Task Scheduler again to check. If they are still there, delete them in Task Scheduler (Task Scheduler Library, then KosmosSandbox).');
+    return;
+  }
+  const remaining = new Set((after.sandboxPaths || []).map((at) => at.toLowerCase()));
+  for (const t of tried) {
+    if (!remaining.has(t.path.toLowerCase())) done.push('removed a startup job a Kosmos test left behind (' + t.path + ')');
+    else notes.push('A startup job a Kosmos test left behind (' + t.path + ') is still in Task Scheduler' + (t.because ? ' (' + t.because + ')' : '')
+      + '. Delete it in Task Scheduler (Task Scheduler Library, then KosmosSandbox).');
+  }
+}
+
 function agentLabel(task) {
   const inWorld = launchidentity.isDefaultWorld(task.worldId) ? '' : ' in the Kosmos "' + task.worldId + '"';
   return 'the startup job for the agent "' + task.name + '"' + inWorld + ' (' + task.path + ')';
@@ -768,12 +829,7 @@ async function uninstall(opts) {
       }
       return stillOpen();
     }
-    for (const task of tasks.filter((t) => t.kind === 'agent')) {
-      win32job.disable(task.name, task.worldId);
-      win32job.end(task.name, task.worldId);
-      const removed = win32job.remove(task.name, task.worldId);
-      if (!removed.ok) said.set(task.path.toLowerCase(), removed.because);
-    }
+    removeAgentTasks(tasks, said);
     let boardRemoval = null;
     if (board) {
       /* #2988: remove() takes the watchdog first, then the board. */
@@ -785,6 +841,8 @@ async function uninstall(opts) {
       const gone = win32board.removeWatchdog();
       if (!gone.ok) said.set(watchdog.path.toLowerCase(), gone.because);
     }
+    /* kosmos#10190: test agents a crashed throwaway board left in KosmosSandbox\ go too, confirmed by the same read. */
+    const sandboxTried = removeSandboxLeftovers(before, notes);
     const after = win32job.kosmosFolderTasks();
     if (!after.known) {
       left.push('the startup jobs in Task Scheduler\'s Kosmos folder, which we could not read again to see they were gone (' + after.because + ')');
@@ -816,6 +874,7 @@ async function uninstall(opts) {
       }
       everyTaskGone = after.paths.length === 0;
     }
+    reportSandboxLeftovers(sandboxTried, after, done, notes);   // after the person's own tasks (review 3)
   }
 
   /* A board that started while the tasks went (or answers now for any reason) keeps every folder. */
@@ -1047,7 +1106,7 @@ async function cliMain(argv, deps) {
 
 module.exports = {
   _undoGeminiWrites: undoGeminiWrites, _geminiWroteRecords: geminiWroteRecords, _deleteAllExcept: deleteAllExcept,   // kosmos#8377, for its test
-  uninstall, cliMain, classifyTask, folderRefusal, keptRoots, reportText, retirePc, defaultTunnelBin,
+  uninstall, cliMain, classifyTask, agentsLeftBySandbox, removeAgentTasks /* kosmos#10188 */, removeSandboxLeftovers, reportSandboxLeftovers /* kosmos#10190 */, folderRefusal, keptRoots, reportText, retirePc, defaultTunnelBin,
   FOLDER_DELETE_TRIES, FOLDER_DELETE_WAIT_MS, BOARD_GONE_WAIT_MS, BOARD_GONE_CLOCK_MS, MAX_NAMED_LEFTOVERS, REREGISTER_SETTLE_MS, RETIRE_TIMEOUT_MS, RETIRE_TIMEOUT_MAX_MS,
   DEFAULT_COORDINATOR, CONNECTOR_EXE,
   KOSMOS_STILL_OPEN, STARTUP_UNREADABLE, STARTUP_WOULD_NOT_SWITCH_OFF,
