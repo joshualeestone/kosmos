@@ -26,7 +26,10 @@ function load() {
     + page.lift(SCRIPT, 'relaySignedOut') + '\n'
     + page.lift(SCRIPT, 'signedOutLead') + '\n'
     + page.lift(SCRIPT, 'signedOutLong') + '\n'
-    + 'return { relaySignedOut, signedOutLead, signedOutLong, ORG_SIGNED_OUT_SENTENCE, SIGNED_OUT_SENTENCE };')();
+    + page.liftConst(SCRIPT, 'DEVICE_SIGNIN_BUTTON') + '\n'
+    + page.lift(SCRIPT, 'esc') + '\n'
+    + page.lift(SCRIPT, 'deviceSignedOutHtml') + '\n'
+    + 'return { relaySignedOut, signedOutLead, signedOutLong, deviceSignedOutHtml, ORG_SIGNED_OUT_SENTENCE, SIGNED_OUT_SENTENCE };')();
 }
 
 test('a plain signed-out answer keeps the signed-out sentences (#718 state 3 unchanged)', () => {
@@ -44,10 +47,33 @@ test('an ended window never says signed out, and says nobody signed the person o
     assert.match(s, /Nobody signed you out\./, s);
     assert.match(s, /your other computer/, s);
     assert.match(s, /and your agents are fine\./, s);
+    assert.match(s, /Open it again from your other computer/, s);
   }
-  // Kept once seen: a later plain 401 in the same page does not flip it back.
+  // Where there is no Sign in button (the long form), it says where the button is.
+  assert.match(p.signedOutLong(), /sign in again from the Agents or Projects page\.$/);
+  assert.match(p.signedOutLead(), /, or sign in\.$/);
+  // The sign-in box: no bold "Sign in again" above "Nobody signed you out".
+  const html = p.deviceSignedOutHtml('agents');
+  assert.match(html, /<b>This window closed\.<\/b>/);
+  assert.match(html, /Nobody signed you out/);
+  assert.doesNotMatch(html, /signed out of your Kosmos|Sign in again to see/);
+  // Review 2: the latest answer wins. A later plain 401 (a real Sign out everywhere, an unpairing) brings back the
+  // signed-out sentence, so the page never says "nobody signed you out" about a real sign-out.
   p.relaySignedOut(401, { signed_out: true });
-  assert.match(p.signedOutLead(), /Nobody signed you out/);
+  assert.equal(p.signedOutLead(), p.ORG_SIGNED_OUT_SENTENCE);
+  assert.match(p.deviceSignedOutHtml('agents'), /Sign in again to see your agents\./);
+});
+
+test('the model line and the member picker do not say signed out for a closed window (#10200 review 2)', () => {
+  const model = SCRIPT.match(/return \(typeof WINDOW_ENDED !== 'undefined' && WINDOW_ENDED\) \? 'Window closed: open it again to see its model'/);
+  assert.ok(model, 'the model line no longer branches on WINDOW_ENDED');
+  const picker = SCRIPT.match(/BOARD_SIGNED_OUT \? \(\(typeof WINDOW_ENDED !== 'undefined' && WINDOW_ENDED\)[^\n]*\n\s*\? 'this window closed after a day unused'/);
+  assert.ok(picker, 'the member picker no longer branches on WINDOW_ENDED');
+  // A retired projects read must not set the flag: relaySignedOut comes after the generation check.
+  const at = SCRIPT.indexOf("const res = await fetch('/api/projects');");
+  const seg = SCRIPT.slice(at, at + 2000);
+  assert.ok(seg.indexOf('if (mine !== PJ_GEN) return false;') < seg.indexOf('relaySignedOut(res.status, body)'),
+    'relaySignedOut runs before the generation check');
 });
 
 test('window_ended counts only on a 401 that is a sign-out (#10200)', () => {
@@ -62,7 +88,9 @@ test('a recovered projects page retires the ended-window note too (#10200 review
   // staleReadMsg is a const arrow inside loadProjects: taken from the line that defines it, with the page's helpers.
   const at = SCRIPT.indexOf('const staleReadMsg = (t) =>');
   assert.ok(at > 0, 'staleReadMsg moved');
-  const src = SCRIPT.slice(at, SCRIPT.lastIndexOf(';', SCRIPT.indexOf('// kosmos#10200', at)) + 1);
+  const end = SCRIPT.indexOf(';', SCRIPT.indexOf('signedOutLong()', at));
+  const src = SCRIPT.slice(at, end + 1);
+  assert.ok(src.startsWith('const staleReadMsg =') && src.includes('signedOutLong()'), 'staleReadMsg changed shape: ' + src);
   const p = new Function(page.liftAll(SCRIPT, page.PLATFORM_COPY_FNS) + '\n'
     + 'let WINDOW_ENDED = false;\n'
     + page.liftConst(SCRIPT, 'SIGNED_OUT_SENTENCE') + '\n'
