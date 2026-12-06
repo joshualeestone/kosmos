@@ -270,6 +270,12 @@ private fun Conversation(
     // Follow a new message down only when the reader was at the end before it came; otherwise offer the capsule. "At
     // the end" is measured against the count BEFORE the change: the layout may not be measured yet for the new count.
     val atEnd by remember { derivedStateOf { list.layoutInfo.visibleItemsInfo.lastOrNull()?.index?.let { it >= list.layoutInfo.totalItemsCount - 2 } ?: true } }
+    // Strictly at the end: the last line wholly on screen. It shows and clears the capsule after a follow that another
+    // scroll took over, where the loose test above would miss a single new line.
+    val lastShown by remember { derivedStateOf {
+        val info = list.layoutInfo
+        info.visibleItemsInfo.lastOrNull()?.let { it.index == info.totalItemsCount - 1 && it.offset + it.size <= info.viewportEndOffset + 1 } ?: true
+    } }
     var unseen by remember { mutableStateOf(false) }
     // The failed count too: a send turning failed adds its not-sent line, which follows down like any new line.
     val follow = Chat.followKey(thread) + "|" + state.pending.size + "|" + state.pending.count { it.failed }
@@ -295,15 +301,15 @@ private fun Conversation(
         pendingCount = state.pending.size
         newestShown = newest
         if (!opened || wasAtEnd || ownSend) {
-            // From the lines, not the measured count: the layout may not have them yet. Another scroll can take this
-            // one over (the person's drag, or the keyboard follow below): then, once the new lines are laid out, the
-            // capsule shows unless the list is at the end, by the same test that clears it.
+            // From the lines, not the measured count: the layout may not have them yet. The person's drag or fling,
+            // or the capsule's own scroll, can take this one over: then, once the new lines are laid out, the capsule
+            // shows unless the last line is on screen, by the same test that clears it.
             val there = list.toTheEnd(lines.size - 1)
             opened = true; unseen = false
             if (!there) {
                 // Ends when the lines are laid out, or with this effect when the next change arrives.
                 snapshotFlow { list.layoutInfo.totalItemsCount >= lineCount }.first { it }
-                unseen = !atEnd
+                unseen = !lastShown
             }
         }
         else if (!onlyOlder) unseen = true
@@ -318,15 +324,17 @@ private fun Conversation(
             val shrank = viewport < viewportWas
             val endBefore = atEndWas
             viewportWas = viewport; atEndWas = end
-            // A drag cancelling this scroll is caught in toTheEnd, so the watch carries on for the next shrink.
+            // A drag or fling refusing this scroll is caught in toTheEnd, so the watch carries on for the next shrink.
             // After a follow the list is at the end, whatever was read before it: the keyboard's animation on Android
             // 15 shrinks the list over several frames, and each later frame is followed too.
-            // Aimed at the newest line, measured or not yet: a row arriving in the same frame is not left below.
+            // Aimed at the newest line, measured or not yet, so a row arriving in the same frame is not left below (the
+            // list clamps an index past its measured items).
             val last = maxOf(list.layoutInfo.totalItemsCount, lineCount) - 1
             if (shrank && endBefore && opened && list.toTheEnd(last)) atEndWas = true
         }
     }
     LaunchedEffect(atEnd) { if (atEnd) unseen = false }
+    LaunchedEffect(lastShown) { if (lastShown) unseen = false }
     val maxWidth = (LocalConfiguration.current.screenWidthDp * if (LocalConfiguration.current.fontScale > 1.3f) 0.85f else 0.78f).dp
 
     Box(Modifier.fillMaxSize()) {
@@ -510,12 +518,12 @@ private fun Composer(name: String, draft: String, p: ChatPalette, note: String?,
 /**
  * While the chat is drawn, the window keeps the header on screen with the keyboard up (kosmos#8046, measured through
  * ChatFixtureActivity on a read-only emulator, API 34 and 35; shots in android/evidence/chat-8046):
- * - Android 15 and later: the app is drawn edge to edge (targetSdk 36; the app's themes set no opt-out), so the
- *   chat's imePadding lifts the box and the window does nothing. Without it, inside the app's tabs (a Column with a
- *   weighted Box, MainActivity's BoardHost, on the wiring branch) Android also slides the window up, so the keyboard
- *   is counted twice and the header leaves the screen. The version stands in for "drawn edge to edge": if the app
- *   ever opts in earlier (enableEdgeToEdge below 15), measure those versions again, since the window's handling of
- *   the keyboard there changes with it.
+ * - Android 15 and later (measured on 15): the app is drawn edge to edge (targetSdk 36; the app's themes set no opt-
+ *   out), so the chat's imePadding lifts the box and the window does nothing. Without it, inside the app's tabs (a
+ *   Column with a weighted Box, MainActivity's BoardHost, on the wiring branch) Android also slides the window up,
+ *   so the keyboard is counted twice and the header leaves the screen. The version stands in for "drawn edge to
+ *   edge": if the app ever opts in earlier (enableEdgeToEdge below 15), measure those versions again, since the
+ *   window's handling of the keyboard there changes with it.
  * - Android 14 and earlier: the window fits the system bars, imePadding reads nothing, and Android panned the window,
  *   header off the top, full screen too; the window resizes instead (measured on 14; 13 and earlier not measured).
  * When the last chat leaves the hold is cleared: a set original comes back at once, and an unspecified one is decided
