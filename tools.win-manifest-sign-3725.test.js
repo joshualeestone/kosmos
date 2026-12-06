@@ -116,13 +116,13 @@ test('the command reads the build script as written here: exactly these files co
 });
 test('the real build script of this checkout can be followed, and stages the files the command calls unverifiable', () => {
   const dir = fs.mkdtempSync(path.join(SCRATCH, 'real-'));
-  for (const f of ['tools/build-kosmos-windows.sh', 'server.js', 'package.json', 'tools/kosmos-open-board.js', 'tools/windows/kosmos-cli.js', 'tools/windows/kosmos.ps1', 'tools/windows/kosmos.sh', 'tools/windows/Kosmos.exe', 'tools/windows/cli/kosmos.exe']) {
+  for (const f of ['tools/build-kosmos-windows.sh', 'server.js', 'package.json', 'tools/kosmos-open-board.js', 'tools/windows/kosmos-cli.js', 'tools/windows/kosmos.ps1', 'tools/windows/kosmos.sh', 'tools/windows/Kosmos.exe', 'tools/windows/cli/kosmos.exe', 'tools/windows/owner/kosmos-pipe-owner.exe']) {
     fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true }); fs.copyFileSync(path.join(__dirname, f), path.join(dir, f));
   }
   put(dir, { 'engine/x.js': 'x', 'web/index.html': PAGE });
   for (const f of fs.readdirSync(path.join(__dirname, 'bin'))) put(dir, { ['bin/' + f]: 'b' });
   const want = [...expectedFromCommit(dir).keys()];
-  for (const p of ['app/server.js', 'app/package.json', 'app/engine/x.js', 'app/web/index.html', 'open-board.js', 'bin/kosmos', 'bin/kosmos-cli.js', 'bin/kosmos.ps1', 'app/bin/agent-supervisor.sh', 'Kosmos.exe', 'bin/kosmos.exe']) assert.ok(want.includes(p), p);
+  for (const p of ['app/server.js', 'app/package.json', 'app/engine/x.js', 'app/web/index.html', 'open-board.js', 'bin/kosmos', 'bin/kosmos-cli.js', 'bin/kosmos.ps1', 'app/bin/agent-supervisor.sh', 'Kosmos.exe', 'bin/kosmos.exe', 'bin/kosmos-pipe-owner.exe']) assert.ok(want.includes(p), p);
   const text = fs.readFileSync(path.join(__dirname, 'tools', 'build-kosmos-windows.sh'), 'utf8');
   for (const u of [...UNVERIFIED, ...Object.values(RUNTIME)]) assert.ok(text.includes('"$STAGE/' + u + '"'), 'the build script no longer stages ' + u);
   assert.equal(UNVERIFIED.length, 2);
