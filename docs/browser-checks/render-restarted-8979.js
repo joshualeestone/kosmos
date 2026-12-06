@@ -8,8 +8,9 @@
  *
  * Drives the real card() builder with the golden card shape, in Chromium and WebKit, at desktop and phone width.
  * NEGATIVE ARM: the same idle card with no restarted says nothing about a restart.
- * kosmos#10195: the earlier-today arm is now minus 7 minutes, clamped to today's midnight; the other arms are fixed offsets
- * from midnight (it was red from 00:00 to 00:07 when the today arm fell on yesterday). Arms: earlier today (the time
+ * kosmos#10195: the earlier-today arm is now minus 7 minutes, clamped to today's midnight; yesterday and eight days are
+ * offsets from midnight, the two six-day-rule arms offsets from now (it was red from 00:00 to 00:07 when the today arm
+ * fell on yesterday). Arms: earlier today (the time
  * alone), yesterday and 5 days ago (weekday and time), 6 days and 1 hour ago and 8 days ago (weekday, month, day and time).
  * Every engine and width also runs with the page clock pinned to 00:03.
  *

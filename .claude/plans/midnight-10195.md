@@ -23,6 +23,8 @@ restart is yesterday, and the page (correctly) adds the weekday. The 0.8.49 cut 
 ## Weakest premise
 The pinned pass relies on page.clock.setFixedTime covering both Date.now() and new Date() in the page, as the other
 checks using it assume. The control (the old "now minus 7 min" line, run at the pinned 00:03) must go red to show it.
-Measured 02:00 CST 12-06 (queued-heavy turn): the fixed check passed 56 of 56; a copy with the old line restored failed
-exactly the 8 pinned-00:03 assertions ("Restarted at Tue 11:56 PM" where the time alone was expected), so the pin does
-reach the page's new Date(). Re-run after the six-day arms were added: see the PR body.
+Measured 02:00 CST 12-06, before the six-day arms existed: the check passed all its assertions, and a copy with the
+old line restored failed exactly the 8 pinned-00:03 assertions on the today arm ("Restarted at Tue 11:56 PM" where the
+time alone was expected), so the pin does reach the page's new Date(). The run with the six-day arms is in the PR body.
+- Residual: an unpinned pass that straddles midnight within the milliseconds between the check reading the clock and the
+  page rendering can still see the today arm as yesterday. Accepted; the pinned passes cannot.
