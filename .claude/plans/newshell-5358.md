@@ -27,5 +27,13 @@ the installer's line, though the marker check does not depend on it.
 - Comment names the PATH coupling (the hide-node step's PATH is why the installer writes its line) and that MARK copies
   the checkout's marker while the step installs the served build.
 - kosmos --version must name WANT_VERSION (catches a stale kosmos earlier on PATH).
-- Arms (temp HOMEs, Ubuntu-like dotfiles, bash -e): line present + right version pass; line absent fail; broken kosmos
-  fail; stale version fail; no kosmos fail with "<not found>" printed.
+- Arms (temp HOMEs, Ubuntu-like dotfiles, bash -e): line present + right version pass; line absent fail; a kosmos that
+  prints no version fail; stale version fail; no kosmos fail with "<not found>" printed. (Corrected in review 3: with
+  pipefail gone, a kosmos that printed the version and then failed passed; see below.)
+
+## Review 3 (opus): 0 BLOCKER, 1 WARNING, 3 NIT, all fixed
+- kosmos --version's exit status was unchecked after pipefail went: it now echoes kosmos-rc=$? and the step requires 0.
+  Arm: prints 0.8.48 then exits 3 -> fails (it passed before).
+- Version anchored on the first word (WANT 0.8.4 vs 0.8.48 -> fails; it passed before).
+- The log line names the wanted version.
+- This plan's review 2 arm list corrected above.

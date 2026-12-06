@@ -109,7 +109,8 @@ jobs:
         # The installer writes its line only when ~/.local/bin is not on ITS PATH: the hide-node step above sets a PATH
         # without it, which is what makes check 1 meaningful here. MARK is a copy of the checkout's PATH_MARKER, and this
         # installs the SERVED build, so a change to the marker's words needs a served build before this step passes.
-        # kosmos --version must name the version the pointer named (WANT_VERSION, from the first step).
+        # kosmos --version must exit 0 and its first word must be the version the pointer named (WANT_VERSION, from the
+        # first step), so neither a stale kosmos nor one that prints and then fails passes.
         run: |
           MARK='# kosmos: PATH for the kosmos command (removed by --uninstall)'
           held="$(grep -lxF "$MARK" "$HOME/.bashrc" "$HOME/.profile" 2>/dev/null || true)"
@@ -119,10 +120,11 @@ jobs:
             got="$(env -i HOME="$HOME" USER="$USER" TERM=dumb PATH=/usr/bin:/bin bash "$how" 'command -v kosmos' </dev/null 2>/dev/null | tail -n 1 || true)"
             echo "bash $how: ${got:-<not found>}"
             test -n "$got"
-            said="$(env -i HOME="$HOME" USER="$USER" TERM=dumb PATH=/usr/bin:/bin bash "$how" 'kosmos --version' </dev/null 2>&1 \
+            said="$(env -i HOME="$HOME" USER="$USER" TERM=dumb PATH=/usr/bin:/bin bash "$how" 'kosmos --version; echo "kosmos-rc=$?"' </dev/null 2>&1 \
               | grep -v -e 'no job control in this shell' -e 'cannot set terminal process group' || true)"
-            echo "bash $how, kosmos --version: ${said:-<nothing>}"
-            printf '%s\n' "$said" | grep -qF "$WANT_VERSION"
+            echo "bash $how, kosmos --version (want $WANT_VERSION): ${said:-<nothing>}"
+            printf '%s\n' "$said" | grep -qx 'kosmos-rc=0'
+            printf '%s\n' "$said" | grep -qE "^${WANT_VERSION//./[.]}( |\$)"
           done
 
       - name: The board serves
