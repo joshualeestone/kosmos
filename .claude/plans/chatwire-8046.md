@@ -165,3 +165,5 @@ Earlier runs, in the order they were written (not strictly by date); the latest,
 - 2026-12-06 13:27, at da93df5590 (review round 5: the guard reads code twice, scans debug too; comments): 550 tests,
   0 failures (EdgeToEdgeGuardTest 4 of 4), 550 = the `@Test` count.
 - 2026-12-06 13:28, at 0ae11ad99f (review round 6: guard KDoc only): 550 tests, 0 failures, 550 = the `@Test` count.
+- 2026-12-06 13:31, at 5d47147080 (final validation): 550 tests, 0 failures, 0 errors, 0 skipped, 550 = the `@Test`
+  count. Test code, comments and this plan only since the Android 15 reading at d38a81235b.
