@@ -18,17 +18,20 @@ fail() { printf 'FAIL %s\n' "$1"; fails=$((fails + 1)); }
 if ! command -v ruby >/dev/null 2>&1; then
   echo "skip test-ci-runner-route-5488: no ruby to parse YAML (tools.shell-shard-4317.test.js skips the same way)"; exit 0
 fi
-if ! ruby -ryaml -e '
+if ! ruby -ryaml -rjson -e '
   j = YAML.load_file(ARGV[0])["jobs"]
   d = j["scope"]["steps"].find { |x| x["id"] == "decide" }
   raise "scope outputs mac_runner" unless j["scope"]["outputs"]["mac_runner"] == "${{ steps.decide.outputs.mac_runner }}"
   raise "the switch is read from vars" unless d["env"]["CI_RUNNER"] == "${{ vars.KOSMOS_CI_RUNNER }}"
   raise "head repo from the PR" unless d["env"]["HEAD_REPO"] == "${{ github.event.pull_request.head.repo.full_name }}"
   raise "this repo" unless d["env"]["THIS_REPO"] == "${{ github.repository }}"
-  raise "suite runs-on: node takes scope'"'"'s choice (else macos-latest), the macOS shell job macos-latest, a linux shard its own (else ubuntu-latest) (#4601, #6791)" unless j["suite"]["runs-on"] == %q{${{ fromJSON(matrix.part == '"'"'node'"'"' && needs.scope.outputs.mac_runner || matrix.part == '"'"'node'"'"' && '"'"'"macos-latest"'"'"' || matrix.platform == '"'"'mac'"'"' && '"'"'"macos-latest"'"'"' || matrix.shard == '"'"'1/2'"'"' && needs.scope.outputs.shell1_runner || matrix.shard == '"'"'2/2'"'"' && needs.scope.outputs.shell2_runner || '"'"'"ubuntu-latest"'"'"') }}}
+  raise "suite runs-on: a split pull request'"'"'s linux node share ubuntu-latest (kosmos#10135), else node takes scope'"'"'s choice (else macos-latest), the macOS shell job macos-latest, a linux shard its own (else ubuntu-latest) (#4601, #6791)" unless j["suite"]["runs-on"] == %q{${{ fromJSON(matrix.node_platform == '"'"'linux'"'"' && '"'"'"ubuntu-latest"'"'"' || matrix.part == '"'"'node'"'"' && needs.scope.outputs.mac_runner || matrix.part == '"'"'node'"'"' && '"'"'"macos-latest"'"'"' || matrix.platform == '"'"'mac'"'"' && '"'"'"macos-latest"'"'"' || matrix.shard == '"'"'1/2'"'"' && needs.scope.outputs.shell1_runner || matrix.shard == '"'"'2/2'"'"' && needs.scope.outputs.shell2_runner || '"'"'"ubuntu-latest"'"'"') }}}
   raise "the shard list is read from vars" unless d["env"]["CI_SHELL_SHARDS"] == "${{ vars.KOSMOS_CI_SHELL_SHARDS }}"
   raise "scope outputs a runner for each shard" unless j["scope"]["outputs"]["shell1_runner"] == "${{ steps.decide.outputs.shell1_runner }}" && j["scope"]["outputs"]["shell2_runner"] == "${{ steps.decide.outputs.shell2_runner }}"
-  inc = j["suite"]["strategy"]["matrix"]["include"]
+  # kosmos#10135: the matrix is an expression now (scope'"'"'s split list, else this literal, the full Mac shape); the literal is read.
+  lit = j["suite"]["strategy"]["matrix"]["include"].to_s.match(/\|\| '"'"'(\[.*\])'"'"'\) \}\}\z/)
+  raise "the suite matrix falls back to a literal list" unless lit
+  inc = JSON.parse(lit[1])
   shards = inc.select { |x| x["platform"] == "linux" }.map { |x| x["shard"] }.sort
   raise "the routing names exactly the linux matrix shards (1/2, 2/2): got #{shards}" unless shards == ["1/2", "2/2"]
   macs = inc.select { |x| x["platform"] == "mac" }.map { |x| x["shard"] }
@@ -132,8 +135,15 @@ if ! ruby -ryaml -e '
     [{ "part" => "shell", "shard" => "2/2", "platform" => "linux" }.merge(none), "\"ubuntu-latest\""],
     [{ "part" => "shell", "shard" => "1/1", "platform" => "mac" }.merge(out), "\"macos-latest\""],
     [{ "part" => "shell", "shard" => "1/1", "platform" => "mac" }.merge(none), "\"macos-latest\""],
+    # kosmos#10135: a split pull request. Its linux node share is hosted ubuntu whatever scope chose (never the Mac);
+    # its mac share, and a node job with no platform (the full shape), take the Mac as before.
+    [{ "part" => "node", "shard" => "", "node_platform" => "linux" }.merge(out), "\"ubuntu-latest\""],
+    [{ "part" => "node", "shard" => "", "node_platform" => "linux" }.merge(none), "\"ubuntu-latest\""],
+    [{ "part" => "node", "shard" => "", "node_platform" => "mac" }.merge(out), "M"],
+    [{ "part" => "node", "shard" => "", "node_platform" => "mac" }.merge(none), "\"macos-latest\""],
+    [{ "part" => "node", "shard" => "", "node_platform" => "" }.merge(out), "M"],
   ]
-  cases.each { |ctx, want| got = ev.call(ctx); raise "#{ctx["part"]} #{ctx["shard"]}: want #{want}, got #{got}" unless got == want }
+  cases.each { |ctx, want| got = ev.call(ctx); raise "#{ctx["part"]} #{ctx["shard"]} #{ctx["node_platform"]}: want #{want}, got #{got}" unless got == want }
 ' "$WF" 2>"$T/ev.err"; then
   fail "suite runs-on, evaluated: $(head -2 "$T/ev.err")"
 else
