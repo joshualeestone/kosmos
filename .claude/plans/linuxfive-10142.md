@@ -38,3 +38,10 @@ on a disk that reports no birth time a resumed old session is read from its star
 - clearInstallMarker would throw on a null path if called before the installed root is set: FIXED (guarded).
 - NITs not changed: the fixture's assert names the exit handler; the 20 ms gap is below a coarse disk's birth-time
   resolution (fine on ubuntu and on a Mac); the shape check changes nothing on a Mac.
+
+## Review round 2 (opus): 0 BLOCKER, 1 WARNING, 5 NIT
+- With the split on, server.update-pause-6620 runs on a pull request only on ubuntu, through the Linux arm, with the
+  Linux service check stood in for; its Mac path is then covered only by main's full Mac run. NOT CHANGED in code: that
+  is the split's design (kosmos#10135) and holds for every file off the list. Said here and in the pull request.
+- Two stale comments in startplugins, the fixture's assert placed after its resets, the list's alphabetical order:
+  FIXED. The manipcheck gap widened to 50 ms and its comment says what each platform relies on.

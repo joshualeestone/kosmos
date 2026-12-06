@@ -18,7 +18,7 @@ process.env.AGENT_WORKFORCE_DATA = path.join(SANDBOX, 'support');
 process.env.AGENT_WORKFORCE_HOME = path.join(SANDBOX, 'home');
 process.env.AGENT_WORKFORCE_LAUNCH = path.join(SANDBOX, 'launch');   // job files go here, never the real LaunchAgents
 fs.mkdirSync(process.env.AGENT_WORKFORCE_LAUNCH, { recursive: true });
-process.env.AGENT_WORKFORCE_SYSTEMD_DIR = path.join(SANDBOX, 'systemd');   // review 1: a Linux job is a systemd unit (jobfixture)
+process.env.AGENT_WORKFORCE_SYSTEMD_DIR = path.join(SANDBOX, 'systemd');   // review 1: a Linux job is a systemd unit (the tests that run the Linux arm write one)
 fs.mkdirSync(process.env.AGENT_WORKFORCE_DATA, { recursive: true });
 fs.mkdirSync(process.env.AGENT_WORKFORCE_HOME, { recursive: true });
 
@@ -439,9 +439,8 @@ test('#5774 route 5 review 9: a plugin installed inside a cache folder is covere
 test('#5774 route 5 review 10: a job file that exists but cannot be read is named; a relative config home in a job is named', () => {
   const sib = 'sib-badjob';
   fs.mkdirSync(path.join(SANDBOX, 'workers', sib), { recursive: true });
-  /* kosmos#8378: the guard here reads the macOS arm (DEPS.platform), whose job is the plist. On a Windows host the
-     fixture's job is a Scheduled Task (test-support/jobfixture.js), which that arm never reads, so the folder goes where
-     the plist would be; on macOS and Linux this is the fixture's path, as before. */
+  /* kosmos#8378, kosmos#10142: the guard here reads the macOS arm (DEPS.platform), whose job is the plist, so the
+     folder goes where the plist would be on every host. */
   const jp = guardJob.jobPath(sib);
   fs.rmSync(jp, { recursive: true, force: true });
   fs.mkdirSync(jp, { recursive: true });   // a folder where the job file should be: it cannot be read as a job

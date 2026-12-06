@@ -1608,7 +1608,10 @@ test('#5683 slice 3 review 31: a big old file written again starts at its first 
   fs.writeFileSync(big, lines.join('\n') + '\n');
   const then = new Date(old + 5000);
   fs.utimesSync(big, then, then);
-  await new Promise((r) => setTimeout(r, 20));   // the turn-on is strictly after the file's birth
+  // The turn-on is after the file's birth (a gap wider than a coarse disk's birth-time step would be safer; ubuntu's
+  // and a Mac's disks keep it far finer than this). On a Mac the birth time moved back with utimes, so there the file
+  // is old for that reason; on Linux it is old only because it was made first. Both reach the same branch.
+  await new Promise((r) => setTimeout(r, 50));
   await ae.tick({ root, remote: c, sources, now: Date.now(), manipulationCheck: true });   // the check turns on; the file is not listed yet
   listed = true;
   await new Promise((r) => setTimeout(r, 1100));
