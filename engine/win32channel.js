@@ -58,7 +58,7 @@ const launchidentity = require('./launchidentity');
 const PIPE_PREFIX = '\\\\.\\pipe\\kosmos-agent-';
 
 /* The wire is one line each way. A request bigger than this is not a message
-   somebody typed -- chat.js caps a person's text at 2000 characters -- so it is
+   somebody typed -- chat.js caps a person's text at 10000 characters -- so it is
    refused rather than buffered, which is what stops a connection nobody
    authenticated from growing the supervisor's heap. */
 const MAX_REQUEST_BYTES = 128 * 1024;

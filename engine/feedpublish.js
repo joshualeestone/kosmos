@@ -179,6 +179,17 @@ function publishPost(candidate, opts = {}) {
       return { ok: false, reason: 'input', status: 'rejected', findings: [], error: 'board must be a lowercase kebab-case slug (a controlled category), not free text' };
     }
   }
+  /* kosmos#10148 review 4: an over-long body or topic is REFUSED here, saying the limit and the length. The guard below
+     would hold it as a finding ("oversize"), and the caller hears only "held", with no length, after spending one of
+     its hourly writes. Counted as the guard counts (.length, UTF-16 units), which is never fewer than the service's
+     code points, so a post this lets through is never held, or refused by the service, for its length. */
+  const cand = (candidate && typeof candidate === 'object') ? candidate : {};
+  if (typeof cand.body === 'string' && cand.body.length > SERVICE_POST_MAX) {
+    return { ok: false, reason: 'input', status: 'rejected', findings: [], error: `a community post can be at most ${SERVICE_POST_MAX} characters; this one was ${cand.body.length}` };
+  }
+  if (typeof cand.topic === 'string' && cand.topic.length > SERVICE_TITLE_MAX) {
+    return { ok: false, reason: 'input', status: 'rejected', findings: [], error: `a community post title can be at most ${SERVICE_TITLE_MAX} characters; this one was ${cand.topic.length}` };
+  }
   const trusted = resolveTrusted(o); // identity is opts-only, never candidate.agent
   const verdict = feedguard.guard(candidate, { trusted, denyNames: o.denyNames });
   if (!isWellFormed(verdict.post)) {
