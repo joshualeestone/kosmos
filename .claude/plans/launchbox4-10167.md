@@ -92,3 +92,13 @@ per-file summary upload is on kosmos#10135's branch, not main). Windows: the pul
   next test that does.
 - NITs: canSelfRestart's call shape FIXED. If the shared scope ever failed to make its temp folder, the 28 files
   would share one launch folder under the system temp root: not changed. The doubled refusal in boardrestart.js: kept.
+
+## Review round 4 (sonnet): 0 BLOCKER, 3 WARNING, 3 NIT. No code change; converged.
+- A program a test starts would fail by its exit code, with the stderr line as the pointer: as designed; none does today.
+- agyrefresh.js relies on the exit code: a duplicate of rounds 1 and 2; that is the mechanism.
+- On Linux and Windows a test reaching the self-restart check with no launch folder now throws: answered by the
+  ubuntu run, whose log holds the refusal's line 3 times, exactly the three direct calls in its own test file (the
+  Mac-only tests skip there). So no test on ubuntu reached a refused read, swallowed or not. Windows: the pull
+  request's checks.
+- NITs: comment wrapping; the test's fs swap assumes tests in a file run one at a time (they do); a guard that reads
+  as if Windows could reach it (it cannot).
