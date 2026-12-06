@@ -19,7 +19,7 @@ key, the person saw a Touch ID or password prompt for a signature that was then 
   the right key, refuses the wrong one with no stdout, and refuses malformed or extra arguments as usage.
 
 ## Measured
-- All admin-key test files: 71/71 on this Mac, 0 skipped (the real Enclave tests ran with `none` keys).
+- All admin-key test files: 72/72 on this Mac after review, 0 skipped (the real Enclave tests ran with `none` keys).
 - Mutants: Swift comparison disabled -> 2 fail; old two-run JS restored -> 2 fail.
 
 ## Not in this slice
