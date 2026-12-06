@@ -2,15 +2,37 @@
 pre_challenge: true
 method: challenge-loop
 branch: rooms-8046
-diff_hash: 4bd4f310aed4d1bd2fed2fb663743563a798e4e35afcddb2f3f3ce05d2bdda6e
-validation: passed
+diff_hash: 0d56f726177e527ba7c2cf40e9a57fb1d69c00eece6dc2fb8c8b3345565eacc6
+validation: pending
 subdir_audit: passed
-timestamp: 2026-12-05T19:44:06Z
-iterations: 33
-converged: true
+timestamp: 2026-12-06T07:16:23Z
+iterations: 40
+converged: false
 ---
 
 ## [CHALLENGE-LOOP] Summary
+
+**Not converged: stopped at iteration 40 by the PM (Liu Kang, m8274), on Splinter's cap on review rounds (m510).**
+Iteration 40 reached the loop's own valve (STOP-ITERATION-VALVE, iteration count = 40) and found one item, a comment
+wrapped mid-sentence, fixed in 57f03e7b48. Rounds 34 to 40 (the fixes for Johnny Cage's review of #10091) found no
+BLOCKER; every WARNING they raised is fixed or named in the plan. Iterations 1 to 33 converged at 33, as below.
+
+### Johnny Cage's review of #10091 and the merge of agents-8046 ad90f90622 (iterations 34 to 40)
+
+752f6f97e9 merged origin/agents-8046 at ad90f90622 (no rebase, no conflict). 67b3716069 answered the review: Back
+from a room re-reads the list; a memberless room says to put an agent on it; archivedCount is read, so a room whose
+posts are all archived shows the archive boundary, not "Nothing here yet"; a source guard for the push-tap wiring;
+three poller tests made able to fail. W4 (the needs-you notice, the working line, the pending bubble) is deferred in
+the plan with a reason, as the PM allowed.
+
+**All seven rounds (34 to 40) ran on uncompiled code**: Mortals is the 0.8.49 cut box and no Gradle may run until
+staging serves. Gradle and the pre-PR validation at the final head are owed before the push (below); if the build
+forces a code fix, that fix gets one blind round (m8026) and this file says so.
+
+### Gradle and validation at the final head (owed)
+
+- Gradle (heavy queue, JDK 21) at 57f03e7b48: pending, waits for the PM's word that staging serves.
+- validation_log_run_or_skip: pending, same reason.
 
 kosmos#8046, the rooms piece: a native Android Projects list and room, ported from ios/Kosmos (BoardRoom.swift),
 stacked on agents-8046. 27 blind iterations on the piece itself, then 6 more (28 to 33) after agents-8046 brought in
@@ -38,7 +60,7 @@ Final Gradle at 4ab77538d4 (2026-12-05 13:39 CST, heavy queue, JDK 21): `./gradl
 :app:assembleDebug` exit 0; test XML fresh, 370 tests, 0 failures, 0 errors, 0 skipped (RoomsPollerTest 34); the
 source's @Test count is 370.
 
-### Final validation (6j)
+### Final validation (6j) at 4ab77538d4 (the iteration-33 head, superseded)
 
 validation_log_run_or_skip on the clean committed tree at 4ab77538d4: type-check, lint-fix, test:pre-pr (485 tests,
 484 pass, 0 fail, 1 skipped) and build, PASSED, hash 4bd4f310aed4. The node pre-pr suite chooses no tests for the
@@ -86,6 +108,18 @@ Fixes per iteration are in the commit messages "rooms-8046 -- address challenge-
 - Iteration 33: no BLOCKER, WARNING or CONVENTION. Converged. Its wording nit fixed in 4ab77538d4.
 - Deferred or declined with reasons in the plan: Projects pressed mid-redirect (#10064), a bare page after Close on a
   new computer until its list answers (the tab's rule), two timing nits that cost one hidden reload.
+
+#### Iterations 34 to 40 (the review fixes, uncompiled during the 0.8.49 cut)
+- [WARNING] 34 to 36: the push-tap guard matched comments and only ordered the strings (now comment-free and checks
+  the call sits inside the tap's block); the one-key-per-row assertion ran off the loop's path (now through
+  roomAfterRead); the archive button promised a view it does not open ("Open on the board").
+- [WARNING] 35: the seen call can race the Back re-read (named in the plan, the iPhone's same window).
+- [WARNING] 37: every close() woke the list, including the app's own closes (only the person's Back does, back()).
+- [WARNING] 38: nothing pinned which call sites use back() and which close() (a second source guard).
+- [WARNING] 39: a Projects press with no room open read the list (back() needs a room open); a comment overstated
+  when the seen call is cancelled.
+- [CONVENTION] 35 to 39: plan wording and wrap, guard limits named, no review names in code.
+- Iteration 40: one CONVENTION (a comment wrap), fixed. Stopped there (above).
 
 ### Final Ledger
 
