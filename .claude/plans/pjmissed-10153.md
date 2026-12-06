@@ -24,3 +24,12 @@ The label "Missed run" is mine, not design's: Mona Lisa is asked. Changing it is
   repeating tasks with 200 long down times, 1 ms with none. Join the down times once per list if it ever shows.
 
 ## Design (Mona Lisa, 12-05 17:55): "Missed run" is right, and its ranking.
+
+## "Leave it" (Mona Lisa, 12-05 17:55): the row's own words as a button
+- The row waiting on the person for a run missed while Kosmos was off has a "Leave it" button beside its sentence.
+  POST /api/project/:id/task/:n/missed-leave, the screen only (an agent token is refused): it stores the latest missed
+  run as repeatMissedLeftAt, and unreviewedMissedDown lets that run and earlier ones go. A later miss brings it back.
+  The row, the project's pill and the icon all clear, since they share the rule.
+- Writing to the agent does not clear it (Mona: if the agent never runs it, the row is the only thing still saying so).
+  If people wonder why it stays, add "Asked" beside it then, not now.
+- Not done: the iPhone shows the sentence but has no button yet; its row actions are app work, filed on the card.

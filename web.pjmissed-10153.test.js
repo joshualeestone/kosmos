@@ -34,3 +34,20 @@ test('#10153: the Issue tile counts the project (pjNeedsPerson), and not while t
   assert.equal(pjNeedsPerson(proj({}), false), false, 'CONTROL');
   assert.equal(pjNeedsPerson(proj({ missedForYou: 1 }), true), false, 'as for a held task, the tile says nothing it cannot read');
 });
+
+test('#10153 Leave it: the row offers it only while it waits on the person for a run missed while Kosmos was off', () => {
+  const { tskRepeatSentence, tskRepeatMissed } = new Function('tskAgentName',
+    page.liftAll(SCRIPT, ['agoWords', 'tskRepeatMissed', 'tskToldSentence', 'tskRepeatSentence']) + '\nreturn { tskRepeatSentence, tskRepeatMissed };')((s) => s);
+  const row = (t) => new Function('TSK', 'LAST', 'esc', 'agoWords', 'tskKey', 'claimNotReported', 'tskAgentName', 'tskRepeatSentence', 'tskRepeatMissed', 'TSK_GROUPS',
+    page.liftAll(SCRIPT, ['pjChainText', 'pjChainSpoken', 'tskChainOf', 'tskRow']) + '\nreturn tskRow;')({ sel: new Set(), by: 'status', fold: new Set() }, [], (s) => String(s), () => 'just now',
+    (x) => x.projectId + '#' + x.number, () => '', (s) => s, tskRepeatSentence, tskRepeatMissed, [])(t, { depth: 0, crumb: false, kids: 0 });
+  const t = { number: 4, sentence: 'Daily report', projectId: 'p1', projectName: 'Watch', createdAt: new Date().toISOString(), state: 'decision', who: 'ada',
+    repeat: { every: 'day', at: '09:00' }, repeatWords: 'every day at 9am', repeatMissed: 1, repeatMissedWords: 'today at 9am', repeatMissedDown: true };
+  assert.match(row(t), /<button type="button" class="tsk-leave" data-leave-missed="p1#4" aria-label="Leave task 4 for its next run">Leave it<\/button><\/div>/);
+  assert.doesNotMatch(row({ ...t, repeatMissedDown: undefined }), /data-leave-missed/, 'a miss the owner answers');
+  assert.doesNotMatch(row({ ...t, state: 'assigned' }), /data-leave-missed/, 'not in Needs Your Decision');
+  // The click is wired, and the button keeps focus across a repaint like the row's other buttons.
+  assert.match(SCRIPT, /if \(\(b = el\('\[data-leave-missed\]'\)\)\) \{ tskLeaveMissed\(b\.dataset\.leaveMissed\); return; \}/);
+  assert.match(SCRIPT, /const TSK_FOCUS_KEYS = \[[^\]]*'data-leave-missed'/);
+  assert.match(SCRIPT, /'\/task\/' \+ number \+ '\/missed-leave'/);
+});

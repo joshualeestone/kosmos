@@ -130,7 +130,38 @@ function unreviewedMissedDown(t, now = Date.now(), downs = []) {
      the callers, which both skip it first. */
   const missed = taskrepeat.missedRuns(t, now);
   const last = missed && missed.lastAt;
+  // kosmos#10153: the person chose "Leave it" for this run (or a later one): not on them again until a later miss.
+  const left = Date.parse(t.repeatMissedLeftAt || '');
+  if (Number.isFinite(left) && Number.isFinite(last) && left >= last) return false;
   return Number.isFinite(last) && long.some((d) => last >= d.from && last <= d.to);
+}
+
+/* kosmos#10153 (Mona Lisa's "Leave it", 12-05): the person leaves the runs missed so far for the next run. Records the
+   latest missed run as left (repeatMissedLeftAt), so the row, the project's pill and the icon let it go; a later miss
+   puts it back. Only a task on the person for this reason (unreviewedMissedDown), so no other wait is cleared by it.
+   Returns { ok, error }. */
+function leaveMissed(projectId, n, now = Date.now(), downs = []) {
+  const projects = require('./projects');
+  const tasks = require('./tasks');
+  let out = { ok: false, error: 'there is no task by that number' };
+  try {
+    projects.mutate(projectId, (p) => {
+      const list = Array.isArray(p.tasks) ? p.tasks : [];
+      const t = list.find((x) => x && Number(x.number) === Number(n));
+      if (!t) return p;
+      if (tasks.progressOf(t).closed) { out = { ok: false, error: 'that task is closed' }; return p; }
+      if (!unreviewedMissedDown({ ...t, projectPaused: p.paused === true, projectArchived: p.archived === true }, now, downs)) {
+        out = { ok: false, error: 'that task is not waiting on you for a missed run' };
+        return p;
+      }
+      const last = taskrepeat.missedRuns(t, now).lastAt;
+      out = { ok: true, leftAt: new Date(last).toISOString() };
+      return { ...p, tasks: list.map((x) => (x === t ? { ...x, repeatMissedLeftAt: out.leftAt } : x)) };
+    });
+  } catch (e) {
+    out = { ok: false, error: /no project/.test(String(e && e.message)) ? 'there is no project by that name' : 'we could not save that' };
+  }
+  return out;
 }
 
 /* kosmos#10146: how many open tasks wait on the person for a missed run (personReviewMissed, or unreviewedMissedDown),
@@ -278,4 +309,4 @@ function sweep(o) {
   return { results };
 }
 
-module.exports = { owed, tellText, personReviewMissed, unreviewedMissedDown, missedForPersonCount, joinedDowns, markTold, sweep, MAX_TRIES };
+module.exports = { owed, tellText, personReviewMissed, unreviewedMissedDown, missedForPersonCount, joinedDowns, leaveMissed, markTold, sweep, MAX_TRIES };

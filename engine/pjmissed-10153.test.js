@@ -81,3 +81,25 @@ test('#10153: an unreadable down-time record leaves the summary whole', () => {
   assert.equal(s.missedForYou, 0);
   assert.equal(typeof s.total, 'number', 'the summary still built');
 });
+
+test('#10153 Leave it: clears the wait for the runs missed so far; refused for a task not waiting for one', () => {
+  asleep();
+  const mt = require('./missedtell');
+  const { id, n } = missedTask('pjm leave');
+  assert.equal(summaryOf(id).missedForYou, 1, 'CONTROL');
+  const downs = boardup.downs(Date.now());
+  const out = mt.leaveMissed(id, n, Date.now(), downs);
+  assert.equal(out.ok, true, JSON.stringify(out));
+  assert.equal(summaryOf(id).missedForYou, 0, 'left, still counted');
+  const t = tasks.byNumber(projects.get(id), n);
+  assert.equal(mt.unreviewedMissedDown(t, Date.now(), downs), false);
+  // A later miss, also while Kosmos was off, puts it back: the leave covers the runs missed so far, not the next.
+  const later = Date.now() + 24 * H + 2 * H;
+  const longer = [{ from: Date.now() - 3 * 24 * H, to: later - H - 1 }];
+  assert.equal(mt.unreviewedMissedDown(t, later, longer), true, 'a later missed run stays left');
+  assert.equal(mt.leaveMissed(id, n, Date.now(), downs).ok, false, 'nothing is waiting now');
+  assert.match(mt.leaveMissed(id, 999, Date.now(), downs).error, /no task/);
+  awake();
+  const w = missedTask('pjm leave awake');
+  assert.equal(mt.leaveMissed(w.id, w.n, Date.now(), []).ok, false, 'a miss while Kosmos ran is not the person\'s to leave');
+});

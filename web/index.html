@@ -4809,7 +4809,7 @@ li.tsk-day-more { font-size: .8125rem; color: var(--k-ink-2); padding: 4px 0 0; 
   #panel-tasks #tsk-bnote { min-height: 44px; }
   #panel-tasks .tsk-row .tsk-hit { padding: 11px 14px 17px; margin: -11px -14px -17px; }   /* 11 above stays inside the row's padding; 44 tall and wide */
   /* Short one-line buttons grow to 44px themselves. */
-  #panel-tasks :is(.tsk-row .meta button:not(.tsk-chip), .tsk-row .tsk-unbuild, .tsk-crumb button) { display: inline-flex; align-items: center; min-height: 44px; vertical-align: middle; }
+  #panel-tasks :is(.tsk-row .meta button:not(.tsk-chip), .tsk-row .tsk-unbuild, .tsk-row .tsk-leave, .tsk-crumb button) { display: inline-flex; align-items: center; min-height: 44px; vertical-align: middle; }
   #panel-tasks .tsk-row .tsk-unbuild { min-width: 44px; }   /* kosmos#8158: "Undo" is shorter than 44px on its own */
   #panel-tasks .tsk-row .why .tsk-unbuild.tsk-unbuild-own { display: flex; }   /* specific enough to beat the :is() rule above */
   /* The title stays an inline button, so a long one wraps like text on the line of its #12 (review: flex, and then
@@ -4876,6 +4876,7 @@ li.tsk-day-more { font-size: .8125rem; color: var(--k-ink-2); padding: 4px 0 0; 
 .tsk-row .meta button:hover { text-decoration: underline; text-decoration-color: var(--gold); }
 /* #3951: "Undo" on a built row, a quiet text action like the row's other buttons. A verb (kosmos#8158): "Not built yet" read as a second state. */
 .tsk-row .tsk-unbuild { border: 0; background: none; padding: 0 0 0 4px; font: inherit; font-weight: 600; color: var(--k-ink); cursor: pointer; }
+.tsk-row .tsk-leave { border: 0; background: none; padding: 0 0 0 4px; font: inherit; font-weight: 600; color: var(--k-ink); cursor: pointer; }   /* kosmos#10153 */
 .tsk-row .tsk-unbuild:hover { text-decoration: underline; text-decoration-color: var(--gold); }
 .tsk-row .tsk-unbuild-own { display: block; padding-left: 0; }   /* kosmos#8158 (Mona Lisa): after an agent's note it starts its own line, or it reads as the note's last word */
 .tsk-row .why { font-size: .8125rem; color: var(--k-ink-2); margin-top: 4px; }
@@ -76878,7 +76879,11 @@ function tskRow(t, at) {
   /* kosmos#4787: a recurring job's row says how often it runs, when it last ran and who ran it, and when it runs next,
      so automated work shows its owner and its rhythm instead of looking idle or ownerless. The rule's words and the next
      run come from the board (taskrepeat.describe / nextAfter), never worked out again here. */
-  const repeatLine = !t.repeat || t.state === 'closed' ? '' : '<div class="why tsk-repeat' + (tskRepeatMissed(t) ? ' missed' : '') + '">' + esc(tskRepeatSentence(t, Date.now())) + '</div>';
+  /* kosmos#10153 (Mona Lisa): the row's "leave it for the next run" as a button, beside the sentence that offers it. It
+     clears this wait (the row, the project's pill and the app icon); a later miss brings it back. */
+  const leaveBtn = t.repeatMissedDown === true && t.state === 'decision' && tskRepeatMissed(t)
+    ? ' <button type="button" class="tsk-leave" data-leave-missed="' + esc(tskKey(t)) + '" aria-label="' + esc('Leave task ' + Number(t.number) + ' for its next run') + '">Leave it</button>' : '';
+  const repeatLine = !t.repeat || t.state === 'closed' ? '' : '<div class="why tsk-repeat' + (tskRepeatMissed(t) ? ' missed' : '') + '">' + esc(tskRepeatSentence(t, Date.now())) + leaveBtn + '</div>';
   const wakeSaid = t.state === 'closed' || typeof tskWakeSentence !== 'function' ? '' : tskWakeSentence(t);   // kosmos#8669; typeof: tests lift this function alone
   const wakeLine = wakeSaid ? '<div class="why tsk-wake">' + esc(wakeSaid) + '</div>' : '';
   return '<div class="tsk-row' + (on ? ' sel' : '') + (place.depth ? ' d' + place.depth : '') + '" data-key="' + esc(tskKey(t)) + '">'
@@ -77258,6 +77263,29 @@ async function tskCloseParent(key) {
   msg.focus();
   tskLoad();
 }
+/* kosmos#10153: "Leave it" on a row waiting on the person for a run missed while Kosmos was not running. */
+async function tskLeaveMissed(key) {
+  if (TSK.busy) return;
+  const msg = document.getElementById('tsk-msg');
+  const i = key.lastIndexOf('#');
+  const projectId = key.slice(0, i);
+  const number = Number(key.slice(i + 1));
+  TSK.busy = true;
+  try {
+    const r = await fetch('/api/project/' + encodeURIComponent(projectId) + '/task/' + number + '/missed-leave', {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}',
+    });
+    const body = await r.json().catch(() => ({}));
+    msg.textContent = r.ok ? 'Left task ' + number + ' for its next run.' : asSentence(body.error || 'that was not saved');
+  } catch {
+    msg.textContent = 'We could not reach Kosmos, so nothing was changed.';
+  } finally {
+    TSK.busy = false;
+  }
+  msg.tabIndex = -1;
+  msg.focus();
+  tskLoad();
+}
 /* #3951 (review round 1): take the built mark off one task, from the screen. The task stays open. */
 async function tskUnbuild(key) {
   if (TSK.busy) return;
@@ -77335,7 +77363,7 @@ async function tskBulkClose() {
    same control: an agent's button repeats on every row it holds, and a row and its checkbox share a
    key. The dropdowns (#3949: project, Created:, Group by, Sort) keep their own focus, since a repaint
    replaces only their options. */
-const TSK_FOCUS_KEYS = ['data-day-open', 'data-day-task', 'data-day-agent', 'data-day-more', 'data-fold', 'data-close-parent', 'data-unbuild', 'data-open-task', 'data-open-project', 'data-agent', 'data-tile', 'data-proj', 'data-key'];
+const TSK_FOCUS_KEYS = ['data-day-open', 'data-day-task', 'data-day-agent', 'data-day-more', 'data-fold', 'data-close-parent', 'data-leave-missed', 'data-unbuild', 'data-open-task', 'data-open-project', 'data-agent', 'data-tile', 'data-proj', 'data-key'];
 function tskFocusMark(el) {
   const panel = document.getElementById('panel-tasks');
   if (!el || !panel || !panel.contains(el)) return null;
@@ -77381,6 +77409,7 @@ document.getElementById('panel-tasks').addEventListener('click', (e) => {
   if ((b = el('[data-tile]'))) { TSK.tile = TSK.tile === b.dataset.tile ? null : b.dataset.tile; tskPaintKeepingFocus(b); return; }
   if ((b = el('[data-fold]'))) { const k = b.dataset.fold; if (b.getAttribute('aria-expanded') === 'true') { TSK.fold.add(k); TSK.opened.delete(k); } else { TSK.opened.add(k); TSK.fold.delete(k); } tskPaintKeepingFocus(b); return; }
   if ((b = el('[data-close-parent]'))) { tskCloseParent(b.dataset.closeParent); return; }
+  if ((b = el('[data-leave-missed]'))) { tskLeaveMissed(b.dataset.leaveMissed); return; }   // kosmos#10153
   if ((b = el('[data-unbuild]'))) { tskUnbuild(b.dataset.unbuild); return; }
   if ((b = el('[data-open-task]'))) { tskOpenTask(b.dataset.openTask); return; }
   if ((b = el('[data-day-open]'))) { tskOpenTask(b.dataset.dayOpen); return; }   // kosmos#9944: the Your day band
