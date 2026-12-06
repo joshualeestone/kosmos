@@ -384,7 +384,7 @@ struct PhotoTray: View {
             // stay, dimmed, with the limit's hint: iOS draws Paste's words and they cannot be dimmed, so it goes). The system's PasteButton, so the paste is
             // the person's own and iOS never asks "Allow Paste".
             if let onPaste, pasteHoldsFile, !atLimit {
-                // iOS draws its words and they cannot shrink as the row's others do, so at the accessibility sizes it is
+                // iOS draws its words and they cannot shrink as the row's others do, so from xxLarge up it is
                 // the icon alone (VoiceOver still hears Paste), and the row still fits (review 3).
                 Group {
                     // Icon only from xxLarge (review 8): its words, unlike Photos' and Files', cannot shrink to fit.
