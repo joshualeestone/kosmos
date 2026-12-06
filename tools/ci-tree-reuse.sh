@@ -62,6 +62,9 @@ scope_id=""; suites=0
 while read -r jid concl name; do
   case "$name" in
     scope) scope_id="$jid" ;;
+    # kosmos#10135: a pull request run split by KOSMOS_CI_NODE_SPLIT ran most node files on ubuntu and only the listed
+    # ones on a Mac. Main's run is the full Mac run for that tree, so such a verdict is never reused.
+    "suite (node linux"*|"suite (node macOS"*) say "run $id split the node files between ubuntu and a Mac (kosmos#10135): run the suite"; exit 0 ;;
     "suite ("*) suites=$((suites + 1)); if [ "$concl" != success ]; then say "run $id's '$name' is $concl: run the suite"; exit 0; fi ;;
   esac
 done <<EOF

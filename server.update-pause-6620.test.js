@@ -59,7 +59,9 @@ async function offer(version) {
      arm, which finds its build through win32board rather than setInstalledRoot, so nothing was on offer. The pause is
      asked first and refused after the platform arms, so the Windows arm's refusal is reasoned to be the same; not shown. */
   if (process.platform === 'win32') update.setPlatform('darwin');   // Windows only: Linux keeps its own arm (review round 5)
-  update.setFetcher(async () => ({ ok: true, json: async () => ({ version }) }));
+  // kosmos#10142: a pointer every arm can read. The Mac arm needs only the version; the Linux arm (its own, as said
+  // above) also needs a sha256 and the Linux build's name, and with the bare version nothing was on offer there.
+  update.setFetcher(async () => ({ ok: true, json: async () => ({ version, sha256: 'a'.repeat(64), versioned: update.linuxBuildName(version) }) }));
   update.setInstalledRoot(() => path.join(SANDBOX, 'kosmos-install-root'));
   update.setAutoPref(() => ({ on: false, ok: true }));
   update.setInstallRunner(() => ({ on() {}, unref() {} }));

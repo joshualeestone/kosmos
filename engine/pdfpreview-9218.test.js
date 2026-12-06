@@ -220,7 +220,7 @@ test('Windows: ERR range names the page count (exit 2); an empty picture, a fail
   assert.deepEqual(fs.readdirSync(d).filter((x) => x.startsWith('kosmos-preview-')), [], 'a failed draw left its folders behind');
 });
 
-for (const kind of RENDERERS) test(`--out over an existing PNG replaces it whole; a failed draw leaves it as it was and nothing beside it (${kind})`, async () => {
+for (const kind of RENDERERS) test(`--out over an existing PNG replaces it whole; a failed draw leaves it as it was and nothing beside it (${kind})`, async (t) => {
   const d = fresh();
   const src = fakePdf(d);
   const out = path.join(d, 'keep.png');
@@ -243,7 +243,7 @@ for (const kind of RENDERERS) test(`--out over an existing PNG replaces it whole
     assert.equal(self.code, 2);
     assert.match(self.err[0], /the PDF itself/);
     assert.ok(fs.readFileSync(odd, 'latin1').startsWith('%PDF-'), 'the PDF was overwritten');
-  } else test.diagnostic('this disk tells case apart; the ODD.PNG arm did not run');
+  } else t.diagnostic('this disk tells case apart; the ODD.PNG arm did not run');
   const linked = await pdfpreview.main([src, '--out', link], rendererDeps(kind, d, async () => assert.fail('ran')));
   assert.equal(linked.code, 2);
   assert.match(linked.err[0], /is a link/);

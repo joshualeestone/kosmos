@@ -85,6 +85,8 @@ test('run-tests.sh keeps the coverage assertion that refuses to run a subset (#1
   // #6668: and the per-test timeout, which node applies only before the files (after them it was ignored, measured) and
   // which narrows nothing: a test that hits it is red, never skipped.
   // kosmos#9703: and the cut's failing-files reporter, which only writes a report beside the run and also narrows nothing.
-  assert.match(runner, /^node --test (?:--(?:require|import) "[^"\n]*" )*(?:\$\{_rt_report_args\[@\]\+"\$\{_rt_report_args\[@\]\}"\} )?(?:--test-timeout="\$RT_TEST_TIMEOUT_MS" )?"\$\{KOSMOS_TEST_FILES\[@\]\}"/m,
+  // kosmos#10135: and the per-file summary reporter, in a list of its own that holds reporter options only
+  // (test-support.file-summary-reporter-10135.test.js pins its three assignments).
+  assert.match(runner, /^node --test (?:--(?:require|import) "[^"\n]*" )*(?:\$\{_rt_summary_args\[@\]\+"\$\{_rt_summary_args\[@\]\}"\} )?(?:\$\{_rt_report_args\[@\]\+"\$\{_rt_report_args\[@\]\}"\} )?(?:--test-timeout="\$RT_TEST_TIMEOUT_MS" )?"\$\{KOSMOS_TEST_FILES\[@\]\}"/m,
     'run-tests.sh no longer runs the SAME counted set it asserted on, so the count and the run can drift apart (#1934)');
 });

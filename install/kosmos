@@ -8217,7 +8217,7 @@ KOSMOS_PIECES
         --data "{\"who\":\"$esc_who\",\"from_pane\":\"$esc_pane\"${part:+,\"part\":$part}${addm:+,\"addMember\":true}}" 2>/dev/null) || rc=$?
       [ "$rc" -eq 0 ] || { say_unreached "move that task" "$rc" write; exit 1; }
       # The board puts the new owner first: {"who":"<name>"|null,"part":<n>,"task":...}.
-      local _now="" _w
+      local _now="" _w=""   # kosmos#10139: given a value, or bash 4 and later (every Linux) refuse the read below when the answer is nobody
       case "$body" in
         '{"who":null,'*) _now="now has nobody on it" ;;
         '{"who":"'*)
