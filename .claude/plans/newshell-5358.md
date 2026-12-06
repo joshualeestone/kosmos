@@ -5,7 +5,7 @@ One step in .github/workflows/linux-family-install-7281.yml (hand-run, installs 
 ## The call
 - The installer's PATH line (install/setup.sh PATH_MARKER) must be in ~/.bashrc or ~/.profile: a hard check.
 - From a bare environment, bash -lc and bash -ic must each find a path to kosmos; kosmos --version must exit 0 (its
-  last line) and its first word must be WANT_VERSION. Each check that stops the step says FAIL and why.
+  last line) and a line of its output must start with WANT_VERSION. Each check that stops the step says FAIL and why.
 - Rejected: the login shell alone (stock Ubuntu's ~/.profile adds ~/.local/bin by itself, so it passes untested).
 
 ## Weakest premise
@@ -56,3 +56,9 @@ the installer's line, though the marker check does not depend on it.
 - Both shells' answers print before any check (a red -lc no longer hides -ic).
 - An answer that is not a path to kosmos prints as <not found>, not as the dotfile's text.
 - Each check says FAIL and why, as the workflow's other steps do. "The call" above updated to the gates the step has.
+
+## Review 8 (sonnet, the 8-round cap): 0 BLOCKER, 0 WARNING, 2 NIT, both fixed (comment wording only)
+- "before any check runs" -> "before the per-shell checks" (the WANT_VERSION and marker checks come first).
+- "first word" -> "a line that starts with the version" (the check reads every line; a dotfile line starting with the
+  version would pass, judged not worth filtering).
+Stopped at the cap (Splinter's 8-round rule): no BLOCKER or WARNING since round 3.
