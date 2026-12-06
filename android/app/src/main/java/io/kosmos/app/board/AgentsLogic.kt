@@ -771,6 +771,7 @@ object Agents {
         // An open native chat goes, from any tab: the tap is for its own agent's page, so neither Close nor a later
         // press of Agents lands on a conversation with another agent (the iPhone starts the tapped agent's chat
         // afresh, kosmos#7418).
+        // (Another tab with a chat kept is defensive: the tab bar is hidden under a chat, so no tab change reaches it.)
         if (agentsTab) state.copy(boardOver = true, handBack = false, chat = null)
         else if (state.chat != null) state.copy(chat = null) else state
 
