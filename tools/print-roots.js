@@ -6,6 +6,9 @@
  *
  *   node tools/print-roots.js            (run it with exactly the environment the board will get)
  *   node tools/print-roots.js --json
+ *   node tools/print-roots.js --read-keychain   (macOS, kosmos#10210: also makes the read Claude Code makes for its sign-in,
+ *                                             /usr/bin/security find-generic-password, with the agents' HOME, and says
+ *                                             whether it finds the item; the item is counted, never shown)
  *   node tools/print-roots.js --probe-tmux   (also runs the configured tmux, and the real one, with list-sessions to compare them;
  *                                             the only mode that runs anything, and it hands the configured program this environment)
  *
@@ -565,6 +568,25 @@ function probeTmux(env, run = require('node:child_process').spawnSync, places = 
   return { verdict: 'no-real-found', why: 'AGENT_WORKFORCE_TMUX_BIN lists none of the real server\'s ' + real.length + ' sessions' };
 }
 
+/* kosmos#10210: the Keychain read Claude Code itself makes for its sign-in, under `home`. Returns { bytes } (0 when
+   the item is not found: security exits 44) or { error }. The bytes are counted, wiped and never kept; stderr is not
+   read. KOSMOS_PRINT_ROOTS_SECURITY_BIN names another program in place of /usr/bin/security, for tests. */
+function readKeychainItem(home, item, env = process.env, run = require('node:child_process').spawnSync) {
+  const bin = env.KOSMOS_PRINT_ROOTS_SECURITY_BIN || '/usr/bin/security';
+  let r;
+  try { r = run(bin, ['find-generic-password', '-s', item, '-w'], { env: { ...env, HOME: home }, timeout: 5000, stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true }); }
+  catch (e) { return { error: 'the read could not be started (' + ((e && e.code) || 'error') + ')' }; }
+  if (!r) return { error: 'no result' };
+  let bytes = 0;
+  if (r.stdout && r.stdout.length) { bytes = String(r.stdout).replace(/\r?\n$/, '').length; if (typeof r.stdout.fill === 'function') r.stdout.fill(0); }
+  if (r.error) return { error: r.error.code === 'ENOENT' ? bin + ' is not on this computer' : r.error.code === 'ETIMEDOUT' ? 'no answer in 5 seconds' : 'the read failed (' + (r.error.code || 'error') + ')' };
+  if (r.signal) return { error: 'the read was ended by ' + r.signal };
+  if (r.status === 0 && bytes > 0) return { bytes };
+  if (r.status === 44) return { bytes: 0 };   // errSecItemNotFound: no such item in the keychains this HOME searches
+  if (r.status === 0) return { bytes: 0 };
+  return { error: 'security ended with ' + r.status };
+}
+
 function report(env = process.env, platform = process.platform, opts = {}) {
   /* a pane in a named Kosmos inherits that world's roots (under the real data root) and a marker
      recording the roots before it. The engine's own worlds.preWorldEnv puts those back; whether this is a sandbox at all
@@ -667,11 +689,38 @@ function report(env = process.env, platform = process.platform, opts = {}) {
   /* macOS keeps a Claude sign-in in the Keychain under a name from CLAUDE_CONFIG_DIR alone, not HOME
      (engine/loginexpiry.js serviceNameFor), and a default-account agent's plist passes none (engine/create.js), so a
      sandbox's default-account agents sign in as, and refresh the token of, the person's own default account. */
+  /* kosmos#10210: the NAME is shared, but whether an agent can READ the item is another matter, and the row said "the
+     real one" from the name alone. Claude Code reads it by running /usr/bin/security find-generic-password -s <item> -w,
+     and which keychains that searches follows HOME: under a sandbox HOME it finds nothing (measured 2026-12-06: exit 44,
+     0 bytes; under the account's own HOME, the item), so those agents have NO Claude sign-in, the opposite of the row.
+     The row now says only what it knows. Run plainly, this tool starts no process (round 9), so:
+       the agents' HOME is the account's own  -> flagged as before: the read is the account's own read
+       any other HOME                         -> CANNOT TELL, with how to find out
+     and with --read-keychain (opts.readKeychain) the read is MADE, the way Claude Code makes it, under the HOME the
+     agents get (readKeychainItem: bytes are counted and wiped, never kept or printed), and the row says what it found:
+       found      -> flagged (a Mac whose keychain search does not follow HOME)
+       not found  -> a note: the agents have no Claude sign-in here. Not shared, so not counted.
+       no answer  -> cannot tell (the tool could not run, or did not answer). */
   if (sandboxed && platform === 'darwin') {
     let item = 'Claude Code-credentials';
     try { item = require(path.join(ENGINE, 'loginexpiry')).serviceNameFor(null); } catch { /* the engine's name, as above */ }
-    flagged.push({ key: 'login', label: 'the Claude sign-in its default-account agents use (the Keychain item ' + item + ')', value: 'the real one',
-      source: 'a default-account agent gets no CLAUDE_CONFIG_DIR, and the Keychain item is named by that alone; an agent on its own account has its own' });
+    const label = 'the Claude sign-in its default-account agents use (the Keychain item ' + item + ')';
+    const named = 'a default-account agent gets no CLAUDE_CONFIG_DIR, and the Keychain item is named by that alone; an agent on its own account has its own';
+    const agentsHome = env.AGENT_WORKFORCE_HOME || homeUnder;   // the HOME a default-account agent's plist sets (rootsFor)
+    const ownHome = samePath(agentsHome, accountProfile(), platform);
+    const got = opts.readKeychain ? (opts.keychainRead || readKeychainItem)(agentsHome, item, env) : null;
+    const how = 'read as Claude Code reads it (security find-generic-password) with the agents\' HOME, ' + agentsHome;
+    if (!got && ownHome) {
+      flagged.push({ key: 'login', label, value: 'the real one', source: named + '. The agents\' HOME (' + agentsHome + ') is the account\'s own, so the read Claude Code makes finds the account\'s item (not read here; --read-keychain makes the read)' });
+    } else if (!got) {
+      unknown.push({ key: 'login', label, value: 'cannot tell', source: named + '. But Claude Code reads it with security find-generic-password, which searches the keychains of HOME, and the agents\' HOME here is ' + agentsHome + ', not the account\'s: where that was measured the read found nothing, so the agents had no Claude sign-in at all (kosmos#10210). Run again with --read-keychain to make the read (it starts /usr/bin/security; the item is counted, never shown)' });
+    } else if (Number.isFinite(got.bytes) && got.bytes > 0) {
+      flagged.push({ key: 'login', label, value: 'the real one', source: named + '. ' + how + ': the item is there (' + got.bytes + ' bytes, not shown)' });
+    } else if (got && got.bytes === 0) {
+      notes.push('Claude sign-in: none for default-account agents. The Keychain item ' + item + ' is named the same for every board, but ' + how + ', finds nothing, so an agent here on the default account cannot make a model call (and cannot use the real account\'s sign-in). An agent on its own account has its own.');
+    } else {
+      unknown.push({ key: 'login', label, value: 'cannot tell', source: named + '. ' + how + ', gave no answer (' + ((got && got.error) || 'no reading') + ')' });
+    }
   }
   /* Linux: what the account shares with any board it runs, which no environment moves: the keyring (the D-Bus Secret
      Service gh and other programs read, found at /run/user/<uid>/bus from the uid alone), the per-user runtime folder
@@ -898,7 +947,7 @@ function print(r, write = (s) => process.stdout.write(s + '\n')) {
 
 if (require.main === module) {
   try {
-    const r = report(process.env, process.platform, { probeTmux: process.argv.includes('--probe-tmux') });
+    const r = report(process.env, process.platform, { probeTmux: process.argv.includes('--probe-tmux'), readKeychain: process.argv.includes('--read-keychain') });
     /* kosmos#10018: the JSON carries the same two outcomes as the text, so a caller never works out its own verdict from an empty list. */
     if (process.argv.includes('--json')) process.stdout.write(JSON.stringify({ ...r, result: exitCodeOf(r) === 1 ? (r.sandboxed ? 'SHARED' : 'NOT A SANDBOX') : 'NO SHARED FOLDER FOUND', exit: exitCodeOf(r), notProof: NOT_PROOF }, null, 2) + '\n');
     else print(r);
@@ -910,4 +959,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { realAnchors, SIGNIN_VARS, SIGNIN_SHAPE, SETTING_FOLDERS, trustedOwn, rootsFor, report, print, withoutSandbox, samePath, relation, tmuxVerdict, probeTmux, exitCodeOf, accountProfile, SANDBOX_VARS, REAL_TMUX_PLACES };
+module.exports = { realAnchors, SIGNIN_VARS, SIGNIN_SHAPE, SETTING_FOLDERS, trustedOwn, rootsFor, report, print, withoutSandbox, samePath, relation, tmuxVerdict, probeTmux, readKeychainItem, exitCodeOf, accountProfile, SANDBOX_VARS, REAL_TMUX_PLACES };
