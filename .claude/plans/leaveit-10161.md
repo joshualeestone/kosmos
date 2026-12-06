@@ -23,3 +23,4 @@ tests and an app build; the look and the tap are unmeasured.
 
 ## Iterations
 1. Sonnet: no blocker. Taken: the show rule also needs `repeating` (rowLine's gate), with a non-repeating fixture; a row-level VoiceOver action "Leave it for the next run"; the button is disabled and dimmed while one is in the air. Logic 194/194; app builds.
+2. Opus: BLOCKER, measured: Board.isProjectId is in BoardRoom.swift, which 14 runners that compile TasksLogic.swift do not compile (run-ready, in CI, failed). Fixed by encoding the id as encodeURIComponent does, no dependency; run-tasks.sh reverted; every runner that compiles TasksLogic.swift passes. Should-fix taken: the tab's line clears when the person returns (as tskLoad). Nits taken: no VoiceOver action while one is in the air; a source check that the row uses the rule and the request.

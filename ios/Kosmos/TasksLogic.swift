@@ -594,8 +594,12 @@ enum Tasks {
     // POST /api/project/<id>/task/<n>/missed-leave, body {}. The route takes the person's screen only (isViaScreen); every
     // request BoardClient sends to the Mac says it is the board's own (#7075), so nothing is added here.
     static func leaveMissedRequest(mac: URL, project: String, number: Int) -> URLRequest? {
-        guard Board.isProjectId(project), number >= 1,
-              let url = URL(string: "/api/project/\(project)/task/\(number)/missed-leave", relativeTo: mac) else { return nil }
+        // The id encoded as the page's encodeURIComponent does, so this file needs nothing outside the files every logic
+        // runner compiles with it (review 2: Board.isProjectId is in BoardRoom.swift, which 14 runners do not compile).
+        var unreserved = CharacterSet.alphanumerics.intersection(CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"))
+        unreserved.insert(charactersIn: "-_.!~*'()")
+        guard !project.isEmpty, number >= 1, let id = project.addingPercentEncoding(withAllowedCharacters: unreserved),
+              let url = URL(string: "/api/project/\(id)/task/\(number)/missed-leave", relativeTo: mac) else { return nil }
         var r = URLRequest(url: url.absoluteURL)
         r.httpMethod = "POST"
         r.setValue("application/json", forHTTPHeaderField: "Accept")

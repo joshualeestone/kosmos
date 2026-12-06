@@ -48,6 +48,9 @@ struct TasksTab: View {
                 }
             }
         } open: { opened }
+        // kosmos#10161 review 2: as the page's tskLoad, a line from an earlier visit is not news: it goes when the person comes
+        // back to the tab (a later miss can put the same task back, under a line saying it was left).
+        .onAppear { if !leaving && newTaskFor == nil { notice = nil } }
         // On the tab, not its list: a fold moves the list (kosmos#9002), and would close a sheet on it.
         .sheet(item: $newTaskFor) { start in Group {
             NewTaskView(client: client, tasks: client.tasksList, picked: start.picked, draft: $newTaskDraft,
@@ -395,7 +398,7 @@ struct TasksView: View {
                     + (crumb ? ", " + Tasks.partOf(t) : ""))
                 .accessibilityHint("Opens the task")
                 .modifier(AnswerAction(on: decision) { answer(t) })
-                .modifier(LeaveMissedAction(on: leaveMissed != nil && Tasks.offersLeaveMissed(t)) { leaveMissed?(t) })
+                .modifier(LeaveMissedAction(on: leaveMissed != nil && !leavingMissed && Tasks.offersLeaveMissed(t)) { leaveMissed?(t) })   // review 2: not while one is in the air
             if decision {
                 Button { answer(t) } label: {
                     answerWord(onBoard: t.waitingOn.first.map { answersOnBoard($0.who) } ?? false)

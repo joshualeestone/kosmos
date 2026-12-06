@@ -397,7 +397,8 @@ let mac = URL(string: "http://127.0.0.1:7777")!
 let leave = Tasks.leaveMissedRequest(mac: mac, project: "launch-2", number: 4)
 check(leave?.url?.absoluteString == "http://127.0.0.1:7777/api/project/launch-2/task/4/missed-leave", "the route the page posts to")
 check(leave?.httpMethod == "POST" && leave?.httpBody == Data("{}".utf8), "a POST with an empty JSON body, as the page sends")
-check(Tasks.leaveMissedRequest(mac: mac, project: "../x", number: 4) == nil, "an id that is not a project id builds no request")
+check(Tasks.leaveMissedRequest(mac: mac, project: "a/b c", number: 4)?.url?.absoluteString == "http://127.0.0.1:7777/api/project/a%2Fb%20c/task/4/missed-leave", "the id is encoded as encodeURIComponent does: it stays one path segment")
+check(Tasks.leaveMissedRequest(mac: mac, project: "", number: 4) == nil, "no project, no request")
 check(Tasks.leaveMissedRequest(mac: mac, project: "launch", number: 0) == nil, "no task 0")
 check(Tasks.leaveMissedWords(number: 4, status: 200, body: Data(#"{"ok":true,"leftAt":"x"}"#.utf8)) == "Left task 4 for its next run.", "200: the page's words")
 check(Tasks.leaveMissedWords(number: 4, status: 409, body: Data(#"{"error":"that task is not waiting on you for a missed run"}"#.utf8)) == "Task 4 is no longer waiting on you.", "409 not waiting: another device or the run got there first, never an error")
@@ -405,6 +406,8 @@ check(Tasks.leaveMissedWords(number: 4, status: 409, body: Data(#"{"error":"that
 check(Tasks.leaveMissedWords(number: 4, status: 404, body: Data(#"{"error":"there is no task by that number"}"#.utf8)) == "There is no task by that number.", "404: the Mac's words")
 check(Tasks.leaveMissedWords(number: 4, status: 0, body: nil) == "We could not reach Kosmos, so nothing was changed.", "no answer: nothing was changed")
 check(Tasks.leaveMissedWords(number: 4, status: 500, body: nil) == "That was not saved.", "an answer with no words")
+let tasksView = repoText("ios/Kosmos/TasksView.swift")
+check(tasksView.contains("if let leaveMissed, Tasks.offersLeaveMissed(t) {") && tasksView.contains("Tasks.leaveMissedRequest(mac: $0"), "review 2: the row draws the button by this rule and sends this request")
 // The page's own words, read from it, so the phone cannot drift from them.
 check(page.contains("'Left task ' + number + ' for its next run.'") && page.contains("'Task ' + number + ' is no longer waiting on you.'") && page.contains("/missed-leave"), "premise: the page says the same and posts to the same route")
 
