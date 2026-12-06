@@ -32,7 +32,8 @@ import io.kosmos.app.shell.AppTabs
  * before that fix, as a control. `--ez closed true` starts with the chat closed (the back arrow closes it and leaves
  * the activity up, as AgentsHost does); `--ez board true` adds a scroll container that shows when the chat closes, as
  * the board WebView does, for reading the window's keyboard mode after the chat. `--ez bar false` leaves the tab bar out,
- * as the app draws the chat (Agents.tabBarShown).
+ * as the app draws the chat (Agents.tabBarShown). `--ez resize true` gives the window adjustResize before the chat opens,
+ * as MainActivity's manifest entry declares it, so the hold's restore can be read with a declared original.
  */
 class ChatFixtureActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -42,6 +43,8 @@ class ChatFixtureActivity : ComponentActivity() {
         val consume = intent.getBooleanExtra("consume", true)
         val board = intent.getBooleanExtra("board", false)
         val bar = intent.getBooleanExtra("bar", true)
+        @Suppress("DEPRECATION")
+        if (intent.getBooleanExtra("resize", false)) window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         val now = Agents.isoDate("2026-12-05T15:20:00Z")!!
         val state = when (show) {
             "empty" -> ChatPoller.State(thread = Chat.Thread(emptyList(), 0))

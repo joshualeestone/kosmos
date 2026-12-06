@@ -9,14 +9,15 @@ import java.io.File
  * kosmos#8046, Kano's review of #10089: the chat's keyboard hold (ChatScreen.KeyboardLeftToTheChat) picks its window
  * mode by Android version, SDK_INT >= 35 standing in for "the app is drawn edge to edge". That holds only while the
  * app opts neither out of edge to edge on 15 nor into it earlier. This guard fails if either changes, so the hold is
- * looked at again with it.
+ * looked at again with it. It also pins MainActivity's declared keyboard mode (adjustResize), which the hold reads as
+ * the window's original and puts back when the chat closes.
  */
 class EdgeToEdgeGuardTest {
     private fun appDir(): File {
         var dir: File? = File(System.getProperty("user.dir") ?: ".").absoluteFile
         while (dir != null) {
-            File(dir, "src/main").takeIf { File(it, "java").isDirectory }?.let { return dir }
-            File(dir, "android/app/src/main").takeIf { File(it, "java").isDirectory }?.let { return File(dir, "android/app") }
+            if (File(dir, MAIN_ACTIVITY).isFile) return dir
+            if (File(dir, "android/app/$MAIN_ACTIVITY").isFile) return File(dir, "android/app")
             dir = dir.parentFile
         }
         error("no android/app above ${System.getProperty("user.dir")}")
@@ -50,10 +51,25 @@ class EdgeToEdgeGuardTest {
     }
 
     /** Edge to edge is enforced from targetSdk 35 on Android 15; a lower target would undo the stand-in. */
+    fun targetSdk(gradle: String): Int? = Regex("""targetSdk\s+(\d+)""").find(gradle)?.groupValues?.get(1)?.toInt()
+
     @Test fun theTargetKeepsEdgeToEdgeOn15() {
-        val gradle = File(appDir(), "build.gradle").readText()
-        val target = Regex("""targetSdk\s+(\d+)""").find(gradle)?.groupValues?.get(1)?.toInt()
+        val target = targetSdk(File(appDir(), "build.gradle").readText())
         assertTrue("targetSdk $target", target != null && target >= 35)
+    }
+
+    /** MainActivity's own keyboard mode, as the manifest declares it (null when it declares none). */
+    fun mainActivityKeyboardMode(manifest: String): String? {
+        val activity = Regex("""<activity\b[^>]*android:name="\.?(?:io\.kosmos\.app\.)?MainActivity"[^>]*>""").find(manifest)?.value
+            ?: error("no MainActivity in the manifest")
+        return Regex("""android:windowSoftInputMode="([^"]*)"""").find(activity)?.groupValues?.get(1)
+    }
+
+    @Test fun mainActivityDeclaresAdjustResize() {
+        assertEquals(
+            "MainActivity's keyboard mode changed: look at ChatScreen.KeyboardLeftToTheChat's restore again",
+            "adjustResize", mainActivityKeyboardMode(File(appDir(), "src/main/AndroidManifest.xml").readText()),
+        )
     }
 
     @Test fun theGuardCanFail() {
@@ -61,5 +77,13 @@ class EdgeToEdgeGuardTest {
         assertEquals(listOf("M.kt"), changers(emptyMap(), mapOf("M.kt" to "override fun onCreate() { enableEdgeToEdge() }")))
         assertEquals(listOf("W.kt"), changers(emptyMap(), mapOf("W.kt" to "WindowCompat.setDecorFitsSystemWindows(window, false)")))
         assertEquals("a comment is not a call", emptyList<String>(), changers(emptyMap(), mapOf("C.kt" to "// an enableEdgeToEdge( for earlier")))
+        assertEquals(34, targetSdk("defaultConfig {\n        targetSdk 34\n}"))
+        assertEquals(null, mainActivityKeyboardMode("<activity android:name=\".MainActivity\" android:exported=\"true\">"))
+        assertEquals("adjustPan", mainActivityKeyboardMode(
+            "<activity android:name=\"io.kosmos.app.MainActivity\"\n android:windowSoftInputMode=\"adjustPan\">"))
+    }
+
+    private companion object {
+        const val MAIN_ACTIVITY = "src/main/java/io/kosmos/app/MainActivity.kt"
     }
 }
