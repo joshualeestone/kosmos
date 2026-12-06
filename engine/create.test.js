@@ -5737,13 +5737,45 @@ test('#4426 #4446: the Mac grok launch turns off every claude- and cursor-compat
   const launch = arm.slice(0, arm.indexOf('"$CLAUDE" --permission-mode bypassPermissions --always-approve --trust'));
   const onMac = {};
   for (const m of launch.matchAll(/-e "(GROK_[A-Z]+_[A-Z]+_ENABLED)=([^"]*)"/g)) onMac[m[1]] = m[2];
-  const { GROK_COMPAT_OFF } = require('./win32keyed');
-  assert.deepEqual(onMac, { ...GROK_COMPAT_OFF });
+  const { GROK_COMPAT_OFF, GROK_COMPAT_OFF_REST } = require('./win32keyed');
+  assert.deepEqual(onMac, { ...GROK_COMPAT_OFF, ...GROK_COMPAT_OFF_REST });
   for (const vendor of ['CLAUDE', 'CURSOR']) {   // #4446: both vendor families grok reads by default
     for (const cell of ['HOOKS', 'AGENTS', 'RULES', 'SKILLS', 'MCPS']) {
       assert.ok(`GROK_${vendor}_${cell}_ENABLED` in onMac, `the grok launch must turn off ${vendor.toLowerCase()}'s ${cell.toLowerCase()} cell`);
     }
   }
+});
+
+test('kosmos#9897: the Mac grok launch turns off all eighteen cells grok names, and the two lists share none', () => {
+  // grok's binary names three families times six cells. The eight the first list leaves out (two SESSIONS, the
+  // Codex family) do nothing today (measured closed, grok 1.0.100); they are off before a grok update wires them.
+  const script = supervisorText();
+  const arm = script.slice(script.indexOf('GROK_MODEL="${MODEL:-grok-4.6}"'));
+  const launch = arm.slice(0, arm.indexOf('"$CLAUDE" --permission-mode bypassPermissions --always-approve --trust'));
+  const onMac = {};
+  for (const m of launch.matchAll(/-e "(GROK_[A-Z]+_[A-Z]+_ENABLED)=([^"]*)"/g)) {
+    assert.ok(!(m[1] in onMac), `${m[1]} is set twice; tmux keeps the last, so the first is a lie`);
+    onMac[m[1]] = m[2];
+  }
+  const want = [];
+  for (const vendor of ['CLAUDE', 'CURSOR', 'CODEX']) {
+    for (const cell of ['SKILLS', 'RULES', 'AGENTS', 'MCPS', 'HOOKS', 'SESSIONS']) want.push(`GROK_${vendor}_${cell}_ENABLED`);
+  }
+  assert.deepEqual(Object.keys(onMac).sort(), want.sort());
+  for (const k of want) assert.equal(onMac[k], k === 'GROK_CLAUDE_HOOKS_ENABLED' ? '0' : 'false', k);
+  const { GROK_COMPAT_OFF, GROK_COMPAT_OFF_REST } = require('./win32keyed');
+  assert.deepEqual(Object.keys(GROK_COMPAT_OFF).filter((k) => k in GROK_COMPAT_OFF_REST), []);
+  assert.equal(Object.keys(GROK_COMPAT_OFF).length + Object.keys(GROK_COMPAT_OFF_REST).length, 18);
+});
+
+test('kosmos#9897: the grok pin stays at 1.0.41 until the subagent gap is closed', () => {
+  // Measured closed, 2026-12-06: from grok 1.0.77 a subagent file in the person's ~/.claude/agents has its name and
+  // description sent with every request, and no compat cell gates it (GROK_SUBAGENTS=0, or a per-name toggle in
+  // the grok home, did). 1.0.41 does not do this. So moving the pin opens it. Whoever moves the pin: measure it on
+  // the new version, close it in the launcher, and then change this line.
+  const { MANIFEST } = require('./runners');
+  assert.equal(MANIFEST.grok.version, '1.0.41',
+    'the grok pin moved: read kosmos#9897 (the subagent gap) before changing this test');
 });
 
 test('#245: openai refuses a model choice, an account choice, a missing runner, and an unknown provider refuses outright', () => {
