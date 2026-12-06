@@ -4274,7 +4274,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         connectBusySince = Self.connectBusyClock(since: connectBusySince, now: now, heldBusyOnly: connectUnused(idle: idle))
         guard let since = connectBusySince, !connectPromiseDropped, now - since >= Self.connectBusyCeiling else { return }
         connectPromiseDropped = true
-        logLine("#10116: nobody has used this Mac for 24 hours of uptime and the restart still waits (\(why)); the bar now says to restart")
+        logLine("#10116: nobody has used this computer for 24 hours of uptime and the restart still waits (\(why)); the bar now says to restart")
         if installedUpdate == v { showInstalledOffer(v) }
     }
 
@@ -4397,7 +4397,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         connectLastWhy = nil
         connectBusySince = nil
         connectPromiseDropped = false
-        logLine("#10116: \(v) is installed; restarting onto it once nobody has used this Mac for \(Int(Self.connectRestartIdle)) s (\(Int(max(Self.connectRestartIdle, Self.relaunchWhatsNewAttended))) s with Kosmos in front) and the page says nothing would be lost")
+        logLine("#10116: \(v) is installed; restarting onto it once nobody has used this computer for \(Int(Self.connectRestartIdle)) s (\(Int(max(Self.connectRestartIdle, Self.relaunchWhatsNewAttended))) s with Kosmos in front) and the page says nothing would be lost")
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.connectRestartPoll) { [weak self] in self?.stepConnectRestart(to: v) }
     }
 
@@ -4450,7 +4450,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
                                            "pid": Int(ProcessInfo.processInfo.processIdentifier)], forKey: Self.connectReturnKey)
             } else { UserDefaults.standard.removeObject(forKey: Self.connectReturnKey) }
             UserDefaults.standard.synchronize()   // review 2: as carryWhatsNewKey, written before this process goes
-            logLine("#10116: nobody has used this Mac for \(Int(NSApp.isActive ? max(Self.connectRestartIdle, Self.relaunchWhatsNewAttended) : Self.connectRestartIdle)) s and the page says nothing would be lost; restarting onto \(v)")
+            logLine("#10116: nobody has used this computer for \(Int(NSApp.isActive ? max(Self.connectRestartIdle, Self.relaunchWhatsNewAttended) : Self.connectRestartIdle)) s and the page says nothing would be lost; restarting onto \(v)")
             logToSystem("#10116: restarting onto an installed update while idle")
             self.connectRestartFor = nil
             self.relaunch(mine: self.runningAppVersion() ?? "unknown", theirs: v, target: target, waited: 0, asked: false, askedBefore: true)
