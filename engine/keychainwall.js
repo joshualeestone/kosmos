@@ -34,7 +34,8 @@
  * different case or a display name does not match, and nothing says so), in the store root the agent's own world
  * uses, beside the token-only list it is modelled on (sendertoken.tokenOnlyFor). No file, an unreadable file or
  * a wrong shape all read as nobody listed: the setting only ever narrows an agent, so failing toward off is
- * failing toward what every agent does today. A file that is THERE and cannot be read as a list (a stray comma)
+ * failing toward what every agent does today. A file that is THERE and cannot be read as a list of names (a stray
+ * comma, an entry that is not a name)
  * is said in the log of every Codex and Grok agent at its start, because the person who wrote it meant somebody.
  * The supervisor asks at every launch, so a change takes effect at the agent's next start and needs no plist
  * rewrite.
@@ -52,16 +53,19 @@ const PROFILE = '(version 1)(allow default)(deny file-read* file-write* (subpath
 const RUNNERS = ['codex', 'grok'];
 
 function wallFile() { return path.join(store.ROOT, 'agent-keychain-wall.json'); }
-/* `{ agents, damaged }`: `damaged` is true when the file is there and is not a list this can read. */
+/* `{ agents, damaged }`: `damaged` is true when something is at the list's path and it is not a list of names this
+   can read: not JSON, the wrong shape, or an entry that is not a name (the person who wrote `{"name": "a"}` meant
+   somebody). No file, and no folder for it to be in, is simply nobody listed. */
 function readWall() {
   let text;
   try { text = fs.readFileSync(wallFile(), 'utf8'); } catch (e) {
-    return { agents: [], damaged: !(e && e.code === 'ENOENT') };
+    return { agents: [], damaged: !(e && (e.code === 'ENOENT' || e.code === 'ENOTDIR')) };
   }
   let j;
   try { j = JSON.parse(text); } catch { return { agents: [], damaged: true }; }
   if (!j || !Array.isArray(j.agents)) return { agents: [], damaged: true };
-  return { agents: j.agents.filter((a) => typeof a === 'string' && a), damaged: false };
+  const agents = j.agents.filter((a) => typeof a === 'string' && a);
+  return { agents, damaged: agents.length !== j.agents.length };
 }
 function wallList() { return readWall().agents; }
 function listed(agents, name) {
@@ -105,10 +109,16 @@ function wallStarts(words) {
  * believing in a wall that is not there. The supervisor cannot say that when it has no node or no engine to ask:
  * then nobody is known to be listed, the wall is off, and the log is silent.
  */
-function launchPrefix(name, runner, { platform = process.platform, exists = fs.existsSync, realpath = fs.realpathSync, starts = wallStarts } = {}) {
+function launchPrefix(name, runner, seams) {
+  const r = decide(name, runner, seams);
+  /* The supervisor reads this answer line by line, so the reason is kept to one line: a line break in it (the
+     list's own path is quoted in one reason) would otherwise be read as a second line, even as a launch word. */
+  return { words: r.words, why: String(r.why).replace(/[\r\n]+/g, ' ') };
+}
+function decide(name, runner, { platform = process.platform, exists = fs.existsSync, realpath = fs.realpathSync, starts = wallStarts } = {}) {
   const wall = readWall();
   if (wall.damaged) {
-    return { words: [], why: 'the keychain wall\'s list (' + wallFile() + ') is there but cannot be read as a list, so nobody is behind the wall; this agent starts without it' };
+    return { words: [], why: 'the keychain wall\'s list (' + wallFile() + ') could not be read as a list of names, so nobody is behind the wall; this agent starts without it' };
   }
   if (!listed(wall.agents, name)) return { words: [], why: '' };
   if (!RUNNERS.includes(runner)) {
@@ -133,4 +143,4 @@ function launchPrefix(name, runner, { platform = process.platform, exists = fs.e
   return { words, why: 'the keychain wall is on: this agent\'s tool cannot read ' + dir };
 }
 
-module.exports = { wallFile, wallList, wallFor, wordsFor, launchPrefix, PROFILE, SANDBOX_EXEC, RUNNERS };
+module.exports = { wallFile, wallFor, wordsFor, launchPrefix, PROFILE };
