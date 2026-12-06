@@ -34,7 +34,7 @@ function budgetMs() {
 /**
  * Watch one pane. `target` is the tmux target (chat.paneTarget), `pidBefore` its pane pid read before the restart ('' if
  * unread: then any readable pid counts). The waits, the clock and both reads are injectable so the decision is tested
- * without tmux. Never throws: any fault reads as 'unsure'.
+ * without tmux; a read may answer a promise (kosmos#9984: the account move's reads run off the board's thread). Never throws: any fault reads as 'unsure'.
  */
 async function settle(target, pidBefore, opts = {}) {
   const read = opts.read || ((t) => status.captureAnsi(t));
@@ -51,9 +51,9 @@ async function settle(target, pidBefore, opts = {}) {
   let pidSeen = null;   // the first new pid; a second change (a second restart that respawns the pane, such as a second switch) starts the watch over; a relaunch inside the same pane keeps its pid and is not seen
   try {
     for (;;) {
-      const p = pid(target);
+      const p = await pid(target);   // kosmos#9984: awaited, so a caller may hand in reads that do not hold the board's thread
       // No pid yet (the new session is not up), or still the old one: nothing to read this pass; wait and ask again.
-      const text = p && p !== pidBefore ? read(target) : null;
+      const text = p && p !== pidBefore ? await read(target) : null;
       if (text !== null && p !== pidSeen) { if (pidSeen !== null) { boxSince = null; dialogRun = 0; lastDialog = null; } pidSeen = p; }
       if (typeof text === 'string' && text) {
         const dialog = status.startupMenuIn(text);

@@ -20,7 +20,7 @@ a message sent to it would answer that question.
      words the model and provider switches already say. A pickup that landed drops the watch's older answer.
    - The several-agents move takes an optional `deps.settle { before(name), after(watch, back) }`: the pane is read
      before the restart (after the handoff wait), the new session is watched after it, and the agent stays `pending`
-     until the watch answers. The record gains `reached`. Every fault is "not watched"; a 60 s backstop bounds it.
+     until the watch answers. The record gains `reached`. Every fault is "not watched"; a 45 s backstop bounds it.
 2. `server.js`
    - `accountMoveDeps()` wires `settle` to #9948's `switchWatchBefore` and `switchSettled` (Claude Code agents only).
    - The one-agent route watches for a caller that sends `watch: true`, and answers `reached`.
@@ -37,12 +37,17 @@ a message sent to it would answer that question.
   on a healthy start). Rejected: writing the outcome at once and rewriting it when the watch answers, because a read
   in between would say "it will look idle" about a session nobody had looked at, which is the card's fault.
 - Weakest premise: that a longer bulk move is an acceptable price. Each agent is still bounded (the watch's own 25 s
-  budget, the 60 s backstop), and the move's 60 minute cap is unchanged.
+  budget, the 45 s backstop), and the move's 60 minute cap is unchanged.
 - Not done here: Kosmos answers nothing on the agent's behalf (as #9948 decided), and the page sends no hello after a
   move today, so there is no hello to hold back.
 
 ## Known, and left
-- A Stop pressed while an agent's new session is being watched takes effect when the watch answers (up to 25 s, 60 s
+- The several-agents move's pane reads (before the restart, and each look of the watch) go through execFile, off the
+  board's thread, as the move's other pane reads do (review 2). The one-agent route keeps the switches' synchronous
+  reads: one agent per request.
+- The notices say "answer it in its terminal" for every startup question, as `switchsettle.startWords` does. For the
+  imports question the agent's page can also answer; the terminal is the place that is always true.
+- A Stop pressed while an agent's new session is being watched takes effect when the watch answers (up to 25 s, 45 s
   at the backstop), as a Stop pressed during a restart waits for that restart. The watch is not cut short: the agent
   has already restarted, and cutting it would say the idle words about a session nobody looked at.
 - The one-agent route holds its answer for the watch without holding the agent, as the model and provider switches

@@ -4000,8 +4000,8 @@ function accountMoveDeps() {
        move says how it went, so one that stopped at a Claude Code startup question is not called ready. The move's
        record is read by polling (Settings, both CLIs, the automatic mover), so every caller can wait for it. */
     settle: {
-      before: (n) => (runsClaudeCode(n) ? switchWatchBefore(n) : null),
-      after: (watch, back) => switchSettled(watch, back),
+      before: (n) => moveWatchBefore(n),
+      after: (watch, back) => moveSettled(watch, back),
     },
   };
 }
@@ -8916,10 +8916,26 @@ function switchWatchBefore(name) {
   } catch { return null; }
 }
 /* kosmos#9948: where the restarted agent got to (switchsettle.settle), or null with no watch. Never rejects. */
-async function switchSettled(watch, back) {
+async function switchSettled(watch, back, opts) {
   /* A dry-run restart did nothing, so the pane is the old session: never watched. */
   if (!watch || !back || back.outcome !== removal.OUTCOME.RESTARTED || back.dryRun === true) return null;
-  try { return await switchsettle.settle(watch.target, watch.pid); } catch { return null; }
+  try { return await switchsettle.settle(watch.target, watch.pid, opts); } catch { return null; }
+}
+/* kosmos#9984: the same two steps for the several-agents account move, which watches one new session after another:
+   every read here goes through execFile, so a move of many agents never holds the board's thread on tmux (as its
+   other pane reads do not; Liu Kang m5607). The roster is the one built without holding the board. */
+async function moveWatchBefore(name) {
+  try {
+    if (!runsClaudeCode(name)) return null;
+    const card = chat.resolveCard((await safeRosterUnheld()) || [], name);
+    if (!card || card.isNamedOurs !== true || card.reachedByChannel === true || !card.target) return null;
+    const target = chat.paneTarget(card);
+    return { target, pid: await require('./engine/status').panePidAsync(target) };
+  } catch { return null; }
+}
+function moveSettled(watch, back) {
+  const st = require('./engine/status');
+  return switchSettled(watch, back, { read: (t) => st.captureAnsiAsync(t), pid: (t) => st.panePidAsync(t) });
 }
 /* kosmos#9948: the watch holds the switch's answer for up to 25 s, so only a caller that asks for it (`watch: true`) gets
    it: the board page and the kosmos CLI, which wait minutes. Any other client answers as before, at once: the iPhone app
