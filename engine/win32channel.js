@@ -362,8 +362,8 @@ function powershellReason(stderr) {
  * Constrained Language Mode, the pipe type cannot be created and every message is refused, so the reason has to
  * name that, or the outage cannot be told apart from a slow one. Pure, so a test pins each wording.
  */
-function ownerCheckFailure(stderr, code) {
-  const detail = powershellReason(stderr) || ('Windows PowerShell ended with code ' + code);
+function ownerCheckFailure(stderr, code, program) {
+  const detail = powershellReason(stderr) || ((program || 'Windows PowerShell') + ' ended with code ' + code);
   const said = String(stderr || '');
   let because = 'Windows could not say who holds it';
   if (/language mode|Only core types are supported/i.test(said)) {
@@ -393,10 +393,14 @@ function ownerExePath(opts) {
   const o = opts || {};
   const exists = typeof o.exists === 'function' ? o.exists : (p) => { try { return fs.statSync(p).isFile(); } catch { return false; } };
   const here = typeof o.dir === 'string' ? o.dir : __dirname;
-  for (const p of [path.join(here, '..', '..', 'bin', OWNER_EXE), path.join(here, '..', 'tools', 'windows', 'owner', OWNER_EXE)]) {
-    if (exists(p)) return p;
-  }
-  return null;
+  /* Review 1: only the layout this file is in decides where to look. In the shipped zip the engine is
+     <zip>\app\engine, so the check is <zip>\bin, a folder Kosmos.exe has already refused to run from if other
+     people on the PC can change it (UnsafeRunFolderReason), and no more writable than this file itself. Anywhere
+     else (a source checkout) only the copy inside the checkout counts: guessing a bin folder beside the checkout
+     could pick one another account made at the root of a drive. */
+  const shipped = path.basename(path.dirname(here)).toLowerCase() === 'app';
+  const p = shipped ? path.join(here, '..', '..', 'bin', OWNER_EXE) : path.join(here, '..', 'tools', 'windows', 'owner', OWNER_EXE);
+  return exists(p) ? p : null;
 }
 
 function serverOwnerOf(at, timeoutMs, onChild, opts) {
@@ -420,7 +424,15 @@ function serverOwnerOf(at, timeoutMs, onChild, opts) {
         if (err.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER') { reject(new Error('Windows answered in a form Kosmos could not read')); return; }
         if (err.killed || err.signal || err.code === 'ETIMEDOUT') { reject(new Error('Windows did not say in time')); return; }
         if (err.code === 'ENOENT') { reject(new Error(native ? 'Kosmos could not find its owner check program' : 'Windows PowerShell is not where Windows keeps it')); return; }
-        reject(ownerCheckFailure(stderr, err.code));
+        /* Review 1: Windows refusing to START the native check (an application control policy that blocks
+           programs under this profile) is its own sentence, not "could not say". */
+        if (native && (err.code === 'EPERM' || err.code === 'EACCES' || err.code === 'UNKNOWN')) {
+          const e = new Error('Windows would not start Kosmos\'s owner check program on this computer');
+          e.detail = 'starting ' + OWNER_EXE + ' failed (' + err.code + ')';
+          reject(e);
+          return;
+        }
+        reject(ownerCheckFailure(stderr, err.code, native ? OWNER_EXE : null));
         return;
       }
       let j = null;

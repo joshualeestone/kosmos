@@ -23,13 +23,17 @@ const WINDOWS_ONLY = { skip: process.platform !== 'win32' && 'asks Windows about
 const REPO_EXE = path.join(__dirname, '..', 'tools', 'windows', 'owner', channel.OWNER_EXE);
 const NEEDS_EXE = { skip: (process.platform !== 'win32' && 'Windows only') || (!fs.existsSync(REPO_EXE) && 'the native check is not built here') };
 
-test('the finder looks beside the installed app first, then in a source checkout, else none', () => {
-  const dir = path.join('C:', 'K', 'app', 'engine');
-  const zip = path.join(dir, '..', '..', 'bin', channel.OWNER_EXE);
-  const src = path.join(dir, '..', 'tools', 'windows', 'owner', channel.OWNER_EXE);
-  assert.equal(channel.ownerExePath({ dir, exists: (p) => p === zip || p === src }), zip, 'the shipped one wins');
-  assert.equal(channel.ownerExePath({ dir, exists: (p) => p === src }), src);
-  assert.equal(channel.ownerExePath({ dir, exists: () => false }), null, 'none: PowerShell runs');
+test('the finder takes the layout it is in: the zip\'s bin beside app, or a checkout\'s own copy, never a guess', () => {
+  const zipDir = path.join('C:', 'K', 'app', 'engine');
+  const zipExe = path.join(zipDir, '..', '..', 'bin', channel.OWNER_EXE);
+  assert.equal(channel.ownerExePath({ dir: zipDir, exists: (p) => p === zipExe }), zipExe, 'the shipped layout');
+  assert.equal(channel.ownerExePath({ dir: zipDir, exists: () => false }), null, 'shipped without it: PowerShell runs');
+  // Review 1: a checkout at C:\kosmos never looks in C:\bin, which another account could have made.
+  const coDir = path.join('C:', 'kosmos', 'engine');
+  const coOutside = path.join(coDir, '..', '..', 'bin', channel.OWNER_EXE);
+  const coOwn = path.join(coDir, '..', 'tools', 'windows', 'owner', channel.OWNER_EXE);
+  assert.equal(channel.ownerExePath({ dir: coDir, exists: (p) => p === coOutside || p === coOwn }), coOwn, 'its own copy, not the one outside it');
+  assert.equal(channel.ownerExePath({ dir: coDir, exists: (p) => p === coOutside }), null, 'a bin outside the checkout never counts');
 });
 
 let seq = 0;
@@ -78,5 +82,6 @@ test('a native check that is missing writes nothing and says so', WINDOWS_ONLY, 
 
 test('the native check words a failure as the PowerShell one did (a pipe nobody opened)', NEEDS_EXE, async () => {
   await assert.rejects(channel.serverOwnerOf('\\\\.\\pipe\\kosmos-test-nobody-' + process.pid, 1500, null, { ownerExe: REPO_EXE }),
-    (e) => /did not say in time|closed before Windows could say/.test(e.message));
+    // Review 1: the detail proves the sentence came from the program's own words, not from node killing a hang.
+    (e) => /did not say in time|closed before Windows could say/.test(e.message) && /^(TimeoutException|IOException|FileNotFoundException):/.test(String(e.detail)));
 });
