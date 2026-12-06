@@ -168,27 +168,44 @@ test('a restart that did not happen is not watched', async () => {
   assert.equal('reached' in agents[0], false);
 });
 
-test('a watch that throws, rejects, answers nonsense or never answers is "not watched", and never holds the move', async () => {
+test('review 4: a watch that was tried and failed is "not seen at its prompt", never "ready", and never holds the move', async () => {
   const cases = {
-    'before throws': { before: () => { throw new Error('tmux'); }, after: async () => DIALOG },
+    'before throws': { before: () => { throw new Error('tmux'); }, after: async () => ({ at: 'prompt' }) },
+    'before rejects': { before: async () => { throw new Error('tmux'); }, after: async () => ({ at: 'prompt' }) },
+    'before never answers': { before: () => new Promise(() => {}), after: async () => ({ at: 'prompt' }) },
     'after throws': { before: () => ({ target: 't' }), after: () => { throw new Error('boom'); } },
     'after rejects': { before: () => ({ target: 't' }), after: async () => { throw new Error('boom'); } },
     'after answers nonsense': { before: () => ({ target: 't' }), after: async () => ({ at: 'elsewhere' }) },
-    'after answers null': { before: () => ({ target: 't' }), after: async () => null },
+    'after answers a string': { before: () => ({ target: 't' }), after: async () => 'prompt' },
     'after never answers': { before: () => ({ target: 't' }), after: () => new Promise(() => {}) },
-    'before never answers': { before: () => new Promise(() => {}), after: async () => DIALOG },
-    'before rejects': { before: async () => { throw new Error('tmux'); }, after: async () => DIALOG },
-    'no after at all': { before: () => ({ target: 't' }) },
   };
   for (const [what, settle] of Object.entries(cases)) {
     accountmove.resetForTests();
     const d = { ...deps({ settle: () => settle }), settleCapMs: 40, settleBeforeCapMs: 40 };
     const { agents } = await moved(d);
+    assert.deepEqual(d.events, [['restart', 'al']], what + ': a failed watch stopped the restart');
+    assert.equal(agents[0].outcome, 'changed', what);
+    assert.equal(agents[0].reached, 'unsure', what);
+    assert.match(agents[0].because, /Kosmos did not see it reach its prompt within \d+ seconds, so look at it before you send it anything\./, what);
+    assert.doesNotMatch(agents[0].because, /look idle/, what + ': called ready by a watch that saw nothing');
+    assert.equal(accountmove.busy(), false, what + ': the move did not end');
+    assert.equal(d.held.size, 0, what + ': left an agent held');
+  }
+});
+
+test('CONTROL: nothing to watch is not a failed watch: the old words, and no reached', async () => {
+  const cases = {
+    'before answers null (another runner, no window)': { before: () => null, after: async () => DIALOG },
+    'before answers undefined': { before: async () => undefined, after: async () => DIALOG },
+    'after answers null (the board, for a dry-run restart)': { before: () => ({ target: 't' }), after: async () => null },
+    'no after at all (not a watch)': { before: () => ({ target: 't' }) },
+  };
+  for (const [what, settle] of Object.entries(cases)) {
+    accountmove.resetForTests();
+    const { agents } = await moved(deps({ settle: () => settle }));
     assert.equal(agents[0].outcome, 'changed', what);
     assert.ok(agents[0].because.includes(IDLE), what + ': ' + agents[0].because);
     assert.equal('reached' in agents[0], false, what);
-    assert.equal(accountmove.busy(), false, what + ': the move did not end');
-    assert.equal(d.held.size, 0, what + ': left an agent held');
   }
 });
 

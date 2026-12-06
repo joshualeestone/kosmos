@@ -178,8 +178,10 @@ test('the move\'s deps: nothing to watch for another runner or an agent with no 
 
 test('the several-agents move reads the pane off the board\'s thread: no synchronous tmux read during its watch', async (t) => {
   world(t, { screen: NOTICE });
-  /* The synchronous readers are the ones that hold the board (execFileSync). With the seams taken off, a call to
-     either would go to the real synchronous shell; they are replaced here so a call is counted instead. */
+  /* Two guards, each for what the other cannot see. The COUNTER sees the watch's own reads (switchsettle reads through
+     status.captureAnsi and status.panePid when it is handed none; measured: 4 calls with the async reads taken away).
+     It cannot see a read server.js makes through its own imported panePid, or a snapshot built holding the board, so
+     the SOURCE check below is the only guard for the read before the restart. */
   const real = { captureAnsi: status.captureAnsi, panePid: status.panePid };
   let sync = 0;
   status.captureAnsi = (...a) => { sync += 1; return real.captureAnsi(...a); };
