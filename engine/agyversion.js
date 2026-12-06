@@ -9,6 +9,9 @@
  * appends one line to <data>/agy-account/binary-changes.log and keeps the new reading. The first reading is only a
  * baseline. Read at most once a minute, so agystatus.installed() can call it on every render.
  *
+ * It looks only when Kosmos looks at agy (agystatus.installed() and its own sign-in check); nothing runs on a timer.
+ * So noticedAt is when Kosmos noticed, which can be long after the change; to.mtimeMs is when the file was written.
+ *
  * Kosmos does not pin agy (the decision on the card): the binary is the person's own install, agy has no switch for
  * its updater, and a pinned copy would also hold back Google's sign-in fixes. A recorded change is something a later
  * breakage can be tied to.
@@ -48,14 +51,11 @@ function readRecord(d) {
   try { const r = JSON.parse(fs.readFileSync(path.join(d, 'binary.json'), 'utf8')); return r && typeof r.size === 'number' ? r : null; } catch { return null; }
 }
 function writeRecord(d, rec) {
-  const file = path.join(d, 'binary.json');
-  const tmp = file + '.' + process.pid + '.tmp';
   try {
     fs.mkdirSync(d, { recursive: true, mode: 0o700 });
-    fs.writeFileSync(tmp, JSON.stringify(rec), { mode: 0o600 });
-    fs.renameSync(tmp, file);
+    require('./store').saveFlushed(path.join(d, 'binary.json'), JSON.stringify(rec));
     return true;
-  } catch { try { fs.rmSync(tmp, { force: true }); } catch { /* none */ } return false; }
+  } catch { return false; }
 }
 function appendChange(d, line) {
   const file = path.join(d, 'binary-changes.log');
@@ -63,13 +63,13 @@ function appendChange(d, line) {
     let keep = [];
     try { keep = fs.readFileSync(file, 'utf8').split('\n').filter(Boolean); } catch { /* first one */ }
     keep.push(line);
-    fs.writeFileSync(file, keep.slice(-KEEP_LINES).join('\n') + '\n', { mode: 0o600 });
+    require('./store').saveFlushed(file, keep.slice(-KEEP_LINES).join('\n') + '\n');
   } catch { /* best effort, as the sign-in record */ }
 }
 
 /**
  * Look at bin now (or skip if looked within the minute, for the same bin). Returns the change when one was just
- * recorded ({ at, from, to }), otherwise null. Never throws.
+ * recorded ({ noticedAt, from, to }), otherwise null. Never throws.
  */
 function notice(bin, { force = false } = {}) {
   try {
@@ -83,27 +83,18 @@ function notice(bin, { force = false } = {}) {
     if (!cur) return null;   // gone or unreadable: says nothing about a version, so the record stands
     const was = readRecord(d);
     if (same(was, cur)) return null;
-    const at = new Date(t).toISOString();
-    if (!writeRecord(d, { ...cur, at })) return null;
+    const noticedAt = new Date(t).toISOString();
+    if (!writeRecord(d, { ...cur, noticedAt })) return null;
     if (!was) return null;   // the first reading is a baseline, not a change
-    const change = { at, from: { size: was.size, mtimeMs: was.mtimeMs, ino: was.ino, real: was.real }, to: { size: cur.size, mtimeMs: cur.mtimeMs, ino: cur.ino, real: cur.real } };
+    const change = { noticedAt, from: { size: was.size, mtimeMs: was.mtimeMs, ino: was.ino, real: was.real }, to: { size: cur.size, mtimeMs: cur.mtimeMs, ino: cur.ino, real: cur.real } };
     appendChange(d, JSON.stringify(change));
-    console.log('agy: the Antigravity program changed (' + was.size + ' to ' + cur.size + ' bytes); recorded in agy-account/binary-changes.log (kosmos#10227)');
+    const how = was.size === cur.size ? 'replaced, same size' : was.size + ' to ' + cur.size + ' bytes';
+    console.log('agy: the Antigravity program changed (' + how + '); recorded in agy-account/binary-changes.log (kosmos#10227)');
     return change;
-  } catch { return null; }
-}
-
-/** The most recent recorded change, or null. */
-function lastChange() {
-  const d = dir();
-  if (!d) return null;
-  try {
-    const lines = fs.readFileSync(path.join(d, 'binary-changes.log'), 'utf8').split('\n').filter(Boolean);
-    return lines.length ? JSON.parse(lines[lines.length - 1]) : null;
   } catch { return null; }
 }
 
 function setDirForTests(d) { dirForTests = d || null; lastAt = -Infinity; lastBin = null; }
 function setNowForTests(fn) { nowForTests = fn || null; }
 
-module.exports = { notice, lastChange, reading, setDirForTests, setNowForTests, EVERY_MS, KEEP_LINES };
+module.exports = { notice, setDirForTests, setNowForTests, EVERY_MS, KEEP_LINES };

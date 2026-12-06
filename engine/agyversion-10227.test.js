@@ -9,14 +9,20 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+/* Sandbox the data root BEFORE anything reads it, so the no-folder arm below can look at the real-record path and a
+   regressed test-run gate would write into a temp folder, never the person's own. */
+process.env.AGENT_WORKFORCE_DATA = fs.mkdtempSync(path.join(os.tmpdir(), 'agyv-data-'));
 const av = require('./agyversion');
+const agystatus = require('./agystatus');
+test.after(() => { av.setDirForTests(null); av.setNowForTests(null); agystatus.resetForTests(); });
 
 function world() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'agyv-'));
   const d = path.join(root, 'agy-account');
-  const bin = path.join(root, 'bin', 'agy');
+  // runners.resolveBin takes only a runnable file named agy, agy.exe where node itself is a .exe
+  const bin = path.join(root, 'bin', 'agy' + path.extname(process.execPath));
   fs.mkdirSync(path.dirname(bin), { recursive: true });
-  fs.writeFileSync(bin, 'v1-binary');
+  fs.writeFileSync(bin, 'v1-binary', { mode: 0o755 });
   let t = 1_800_000_000_000;
   av.setDirForTests(d);
   av.setNowForTests(() => t);
@@ -25,7 +31,7 @@ function world() {
 /* An update as measured: a new file renamed over the old (new size, new date, new file id). */
 function update(w, body) {
   const tmp = w.bin + '.new';
-  fs.writeFileSync(tmp, body);
+  fs.writeFileSync(tmp, body, { mode: 0o755 });
   fs.utimesSync(tmp, new Date(), new Date(Date.now() + 60_000));
   fs.renameSync(tmp, w.bin);
 }
@@ -49,7 +55,7 @@ test('#10227: an unchanged binary records nothing, a replaced one records one ch
   assert.equal(c.from.size, 'v1-binary'.length);
   assert.equal(c.to.size, 'v2-binary-is-longer'.length);
   assert.equal(w.log().length, 1);
-  assert.deepEqual(av.lastChange(), c);
+  assert.deepEqual(JSON.parse(w.log()[0]), c);
   w.tick(av.EVERY_MS);
   assert.equal(av.notice(w.bin), null, 'the same change is recorded once, not on every look');
 });
@@ -93,16 +99,44 @@ test('#10227: the log keeps the last KEEP_LINES changes', () => {
   assert.equal(w.log().length, av.KEEP_LINES);
 });
 
-test('#10227: in a test run with no folder set, nothing is read or written', () => {
+test('#10227: in a test run with no folder set, nothing is written to the real record', () => {
+  const realDir = path.join(require('./store').ROOT, 'agy-account');
+  const w = world();
   av.setDirForTests(null);
-  assert.equal(av.notice('/bin/sh', { force: true }), null);
-  assert.equal(av.lastChange(), null);
+  av.notice(w.bin, { force: true });
+  update(w, 'v2-binary-is-longer');
+  assert.equal(av.notice(w.bin, { force: true }), null);
+  assert.equal(fs.existsSync(path.join(realDir, 'binary.json')), false, 'a test run wrote the real record');
+  assert.equal(fs.existsSync(path.join(realDir, 'binary-changes.log')), false, 'a test run wrote the real change log');
 });
 
-test('#10227: agystatus looks at the binary on installed() and again right after its own agy run', () => {
-  const src = fs.readFileSync(path.join(__dirname, 'agystatus.js'), 'utf8');
-  const inst = src.slice(src.indexOf('function installed()'), src.indexOf('function platform()'));
-  assert.match(inst, /require\('\.\/agyversion'\)\.notice\(r\.bin\)/, 'installed() does not look at the binary');
-  const once = src.slice(src.indexOf('function checkOnce()'), src.indexOf('const shared = inflight.collapse(checkOnce)'));
-  assert.match(once, /runAgy\(inst\.bin, \(err, out, win\) => \{\n\s*\/\/[^\n]*\n\s*require\('\.\/agyversion'\)\.notice\(inst\.bin, \{ force: true \}\);/, 'the check does not look again after its own run');
+/* agystatus finds agy through AGENT_WORKFORCE_ANTIGRAVITY_BIN (runners.resolveBin); the basename must be agy. */
+function withAgyAt(bin, fn) {
+  const was = process.env.AGENT_WORKFORCE_ANTIGRAVITY_BIN;
+  process.env.AGENT_WORKFORCE_ANTIGRAVITY_BIN = bin;
+  return Promise.resolve().then(fn).finally(() => {
+    if (was === undefined) delete process.env.AGENT_WORKFORCE_ANTIGRAVITY_BIN; else process.env.AGENT_WORKFORCE_ANTIGRAVITY_BIN = was;
+  });
+}
+
+test('#10227: agystatus.installed() records a replaced binary', () => {
+  const w = world();
+  return withAgyAt(w.bin, () => {
+    assert.equal(agystatus.installed().installed, true, 'CONTROL: agystatus found the stand-in agy');
+    update(w, 'v2-binary-is-longer');
+    w.tick(av.EVERY_MS);
+    agystatus.installed();
+    assert.equal(w.log().length, 1, 'installed() did not record the replaced binary');
+  });
+});
+
+test('#10227: the sign-in check records an update its own agy run made, within the minute', () => {
+  const w = world();
+  agystatus.setPlatformForTests('darwin');   // offered on a Mac; the check's own path is the same everywhere
+  agystatus.setRunnerForTests((bin, done) => { update(w, 'v2-binary-is-longer'); done(null, 'ok\n'); });
+  return withAgyAt(w.bin, async () => {
+    const r = await agystatus.check();
+    assert.equal(r.installed, true, 'CONTROL: the check ran agy');
+    assert.equal(w.log().length, 1, 'the update made by the check\'s own agy run was not recorded');
+  }).finally(() => agystatus.resetForTests());
 });
