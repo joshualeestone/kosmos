@@ -245,3 +245,18 @@ test('#10227: the sign-in check sets the later look', async () => {
   w.timers[0].fn();
   assert.equal(w.log().length, 1);
 });
+
+test('#10227: a record that cannot be read is logged as a change from an unknown reading, not taken as a new baseline', () => {
+  const w = world();
+  av.notice(w.bin);
+  fs.writeFileSync(path.join(w.d, 'binary.json'), '{"size": 9, "mti');   // cut short
+  update(w, 'v2-binary-is-longer');
+  w.tick(av.EVERY_MS);
+  const c = av.notice(w.bin);
+  assert.ok(c, 'a change behind an unreadable record left no trace');
+  assert.equal(c.from, null);
+  assert.equal(c.to.size, 'v2-binary-is-longer'.length);
+  w.tick(av.EVERY_MS);
+  assert.equal(av.notice(w.bin), null, 'CONTROL: the record was written again, so the next look is quiet');
+  assert.equal(w.log().length, 1);
+});
