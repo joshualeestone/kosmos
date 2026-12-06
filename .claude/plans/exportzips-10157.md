@@ -6,7 +6,7 @@ Stacked on #10136 (exportdata-10088, Ice Cream Kitty). Card owner handed it over
 An export keeps, byte for byte, a compressed file (a zip archive, an Office document, a PDF with compressed streams,
 any content backupscan's `compressed()` recognises) when it sits where the board's Files pages already hand it out
 unscanned: an agent's Files folder, or a project folder. Everywhere else a compressed file stays left out, as today.
-LEFT-OUT.txt lists the kept ones under their own heading ("kept as they are, not checked for credentials"), and the
+LEFT-OUT.txt lists the kept ones under their own heading ("Compressed files kept as they are, from Files and project folders", saying they were not checked for credentials), and the
 page's summary sentence no longer says Files and project compressed files are left out.
 
 ## The rule (copied from the board's Files pages, not invented)
