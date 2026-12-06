@@ -22,20 +22,31 @@ const { status, STATUS } = require('./msgstatus');
 const ac = require('./answercheck');
 const gemini = require('../bin/gemini-report-bridge');
 const grok = require('../bin/grok-report-bridge');
+const agy = require('../bin/agy-report-bridge');
 
 const pause = () => new Promise((done) => setTimeout(done, 4));   // so each row's time is after the one before
 // What the report route does with a bridge's body (server.js POST /api/report): the words, the automatic flag, the mark.
 async function hook(who, bridge, event, drop) {
   await pause();
-  const r = bridge.reportFor(event, {});
+  // The agy bridge takes the event's name apart from its payload (agy's payload does not name its own event).
+  const r = bridge === agy ? bridge.reportFor(event.name, event.payload, Date.now()) : bridge.reportFor(event, {});
   assert.ok(r, JSON.stringify(event));
-  const body = bridge === grok ? bridge.buildBody(r.state, r.text, {}, r.on, r.owner, r.turn) : bridge.buildBody(r.state, r.text, {}, r.turn);
+  const body = bridge === grok ? bridge.buildBody(r.state, r.text, {}, r.on, r.owner, r.turn)
+    : bridge === agy ? bridge.buildBody(r.state, r.text, {}, r.waiting, r.final, r.until, r.on, r.owner, r.turn)
+      : bridge.buildBody(r.state, r.text, {}, r.turn);
   if (drop) delete body.turn;   // the bridge as it was before this change
   return selfreport.record(who, { state: body.state, because: body.text, on: body.on, owner: body.owner, auto: body.auto === true, turn: body.turn });
 }
+const AGY_PRE = Object.freeze({ invocationNum: 0, initialNumSteps: 1, lastUserInput: 'ok', hookEventName: 'PreInvocation' });
+const AGY_STOP = Object.freeze({ fullyIdle: true, error: '', terminationReason: 'NO_TOOL_CALL', continuationActive: false, executionNum: 0, lastUserInput: 'ok', hookEventName: 'Stop' });
 const EVENTS = {
   gemini: { bridge: gemini, start: { hook_event_name: 'BeforeAgent', prompt: 'x' }, end: { hook_event_name: 'AfterAgent', prompt: 'x', prompt_response: 'Nothing to add.' }, born: { hook_event_name: 'SessionStart', source: 'startup' } },
   grok: { bridge: grok, start: { hook_event_name: 'UserPromptSubmit', prompt: 'x' }, end: { hook_event_name: 'Stop', reason: 'end_turn', lastAssistantMessage: 'Nothing to add.' }, born: { hook_event_name: 'SessionStart', source: 'new' } },
+  // The measured shapes (agy 1.5.25, card comment 7459923261), cut to the fields the bridge reads and the prompt.
+  antigravity: { bridge: agy, start: { name: 'PreInvocation', payload: AGY_PRE }, end: { name: 'Stop', payload: AGY_STOP }, born: { name: agy.LAUNCH_EVENT, payload: {} },
+    /* The supervisor's launch report is an idle, not a session's start, so with the bridge as it was there is no mark
+       at all in the record, and the reader says it cannot tell rather than "not read yet". */
+    bornState: 'idle', controlStatus: STATUS.UNKNOWN },
 };
 let n = 0;
 // One agent, and one check's message typed to it now; `after(h, e)` plays the hooks that follow. Returns what the
@@ -61,7 +72,7 @@ async function play(runner, after, drop) {
   return { s: read(), row, said: ac.lines([row], 30) };
 }
 
-for (const runner of ['gemini', 'grok']) {
+for (const runner of ['gemini', 'grok', 'antigravity']) {
   test('#9496 a ' + runner + ' agent\'s record keeps the turn marks its bridge sends, and the history reads them', async () => {
     const e = EVENTS[runner];
     const who = runner + '-marks';
@@ -69,13 +80,14 @@ for (const runner of ['gemini', 'grok']) {
     await hook(who, e.bridge, e.start);
     await hook(who, e.bridge, e.end);
     const hist = selfreport.history(who);
-    assert.deepEqual(hist.map((r) => [r.state, r.turn || null]), [['started', null], ['working', 'start'], ['idle', 'end']]);
+    const born = e.bornState || 'started';
+    assert.deepEqual(hist.map((r) => [r.state, r.turn || null]), [[born, null], ['working', 'start'], ['idle', 'end']]);
     // The control: the same three events from the bridge as it was (no mark) leave no turn in the history.
     const old = runner + '-nomarks';
     await hook(old, e.bridge, e.born, true);
     await hook(old, e.bridge, e.start, true);
     await hook(old, e.bridge, e.end, true);
-    assert.deepEqual(selfreport.history(old).map((r) => [r.state, r.turn || null]), [['started', null], ['working', null], ['idle', null]]);
+    assert.deepEqual(selfreport.history(old).map((r) => [r.state, r.turn || null]), [[born, null], ['working', null], ['idle', null]]);
   });
 
   test('#9496 a ' + runner + ' agent that takes the message in and finishes its turn reads as read, and the check calls it answered', async () => {
@@ -86,7 +98,7 @@ for (const runner of ['gemini', 'grok']) {
     assert.match(said.lines.join('\n'), /1 of 1 running agents answered\./);
     // The control: the same hooks from the bridge as it was. Nothing marks a turn, so no turn is seen to start or end.
     const before = await play(runner, async (h, e) => { await h(e.start); await h(e.end); }, true);
-    assert.equal(before.s.status, STATUS.NOT_YET, JSON.stringify(before.s));
+    assert.equal(before.s.status, EVENTS[runner].controlStatus || STATUS.NOT_YET, JSON.stringify(before.s));
     assert.notEqual(before.row.kind, 'answered');
     assert.equal(before.said.code, 1);
   });
@@ -151,10 +163,47 @@ test('#9496 the mark is kept only on an automatic working (start) or idle (end);
   assert.equal(kept({ state: 'idle', because: 'finished responding', auto: true }), 'end');
 });
 
-test('#9496 which cards the check reads turn ends for: Claude, Gemini and Grok anywhere, and any Windows agent', () => {
+test('#9496 which cards the check reads turn ends for: Claude, Gemini, Grok and Antigravity anywhere, and any Windows agent', () => {
   const nonClaude = require('./create').isNonClaudeRunner;
   for (const [card, want] of [[{ runner: 'claude' }, true], [{ runner: 'gemini' }, true], [{ runner: 'grok' }, true], [{ runner: 'codex' }, false],
-    [{ runner: 'antigravity' }, false], [{ runner: 'muse' }, false], [{ runner: 'muse', reachedByChannel: true }, true], [null, true]]) {
+    [{ runner: 'antigravity' }, true], [{ runner: 'muse' }, false], [{ runner: 'muse', reachedByChannel: true }, true], [null, true]]) {
     assert.equal(ac.turnReportsOf(card, nonClaude), want, JSON.stringify(card));
   }
+});
+
+test('#9496 an Antigravity mark: only the turn\'s first model call starts it, and only a Stop on the model\'s reply ends it', () => {
+  const mark = (name, payload) => { const r = agy.reportFor(name, payload, Date.now()); return r ? r.turn : 'unmapped'; };
+  assert.equal(mark('PreInvocation', AGY_PRE), 'start');
+  assert.equal(mark('Stop', AGY_STOP), 'end');
+  // The rest of the same turn's model calls are the heartbeat, not new turns.
+  assert.equal(mark('PreInvocation', { ...AGY_PRE, invocationNum: 1 }), undefined);
+  assert.equal(mark('PreInvocation', { ...AGY_PRE, invocationNum: '0' }), undefined);
+  assert.equal(mark('PreInvocation', { lastUserInput: 'ok' }), undefined);
+  // A Stop that is not a reply: an error (also a quota pause), a tool still pending, not fully idle, a reason nobody has seen.
+  assert.equal(mark('Stop', { ...AGY_STOP, error: 'API error: INTERNAL' }), undefined);
+  assert.equal(mark('Stop', { ...AGY_STOP, error: 'API error: RESOURCE_EXHAUSTED (code 429): Individual quota reached. Resets in 24m54s.' }), undefined);
+  assert.equal(mark('Stop', { ...AGY_STOP, continuationActive: true }), undefined);
+  assert.equal(mark('Stop', { ...AGY_STOP, fullyIdle: false }), undefined);
+  assert.equal(mark('Stop', { ...AGY_STOP, terminationReason: 'MAX_STEPS' }), undefined);
+  assert.equal(mark('Stop', { ...AGY_STOP, terminationReason: undefined }), undefined);
+  // The Muse front sends PreInvocation and Stop through this bridge with neither field: no mark, as before.
+  assert.equal(mark('PreInvocation', { kosmosWaiting: { n: 1, yours: 1 } }), undefined);
+  assert.equal(mark('Stop', { kosmosFinal: { text: 'Done.', startedAt: new Date().toISOString() } }), undefined);
+  assert.equal(mark('Stop', {}), undefined);
+  // The body carries it, and only the two words.
+  assert.equal(agy.buildBody('working', '', {}, undefined, undefined, '', '', '', 'start').turn, 'start');
+  assert.equal('turn' in agy.buildBody('working', '', {}, undefined, undefined, '', '', '', 'middle'), false);
+  assert.equal('turn' in agy.buildBody('idle', '', {}), false);
+});
+
+test('#9496 an Antigravity turn\'s start is never held back as a repeat working, and its heartbeat still is', () => {
+  const env = { TMUX_PANE: '%9496-' + process.pid + '-' + Date.now(), KOSMOS_PORT: '1' };
+  const t0 = Date.now();
+  const start = agy.reportFor('PreInvocation', AGY_PRE, t0);
+  const beat = agy.reportFor('PreInvocation', { ...AGY_PRE, invocationNum: 1 }, t0);
+  assert.equal(agy.shouldSend('working', t0, env, agy.sendKeyFor(start, t0)), true);
+  assert.equal(agy.shouldSend('working', t0 + 1000, env, agy.sendKeyFor(beat, t0 + 1000)), true);   // a new key once
+  assert.equal(agy.shouldSend('working', t0 + 2000, env, agy.sendKeyFor(beat, t0 + 2000)), false);  // CONTROL: a repeat is held
+  // The next turn's start, within the minute and with no Stop between: still sent.
+  assert.equal(agy.shouldSend('working', t0 + 3000, env, agy.sendKeyFor(start, t0 + 3000)), true);
 });
