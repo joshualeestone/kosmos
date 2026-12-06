@@ -193,7 +193,7 @@ function missedForPersonCount(projectList, now = Date.now(), downs = [], asking 
    The coordinator emails a needs_you nobody deals with within 30 minutes, so once the task stops waiting a push that went
    out (missedPushSent) is acked, which calls that email off. Pure: returns what to send and what to ack, and
    missedPushSweep acts. `projectList` as projects.readAll() gives it. A holder already asking the person something is
-   not skipped, as missedForPersonCount skips it: that question is about other work, and the push keeps its own cooldown. */
+   not skipped (missedForPersonCount does skip it, for the count): that question is about other work, and the push keeps its own cooldown. */
 const MAX_ACK_TRIES = 10;   // an ack the board cannot hand over (no token, Kosmos+ off) is tried each minute, then let go
 const MISSED_PUSH_EVERY_MS = 60 * 60 * 1000;   // at most one missed-run push an hour per task
 const sentInMemory = new Map();   // "<projectId>#<n>" -> a send the store could not record, held to the hourly limit
