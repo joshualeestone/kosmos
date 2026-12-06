@@ -477,14 +477,14 @@ test('#10190: a test agent a crashed throwaway board left in KosmosSandbox\\ goe
   } finally { fs.rmSync(s.base, { recursive: true, force: true }); }
 });
 
-test('#10190 review 2: a leftover Windows keeps is left with how to remove it, and the person\'s folders still go', WINDOWS_FOLDERS, async () => {
+test('#10190 review 4: a leftover Windows keeps is a note with how to remove it; the removal finishes and the folders go', WINDOWS_FOLDERS, async () => {
   const s = sandbox();
   try {
     stubSchedulers({ lists: [listing(['KosmosSandbox\\agent-zz9087b']), listing(['KosmosSandbox\\agent-zz9087b'])],
       fail: { '/Delete /F /TN KosmosSandbox\\agent-zz9087b': { ok: false, out: 'ERROR: Access is denied.' } } });
     const r = await run(s);
-    assert.equal(r.ok, false);
-    assert.ok(r.left.some((l) => l.includes('(KosmosSandbox\\agent-zz9087b), which is still in Task Scheduler')), JSON.stringify(r.left));
+    assert.equal(r.ok, true, JSON.stringify(r.left));
+    assert.ok(r.notes.some((l) => l.includes('(KosmosSandbox\\agent-zz9087b) is still in Task Scheduler')), JSON.stringify(r.notes));
     assert.ok(!fs.existsSync(s.runtimeDir), 'a leftover test task kept the person\'s folders');
   } finally { fs.rmSync(s.base, { recursive: true, force: true }); }
 });

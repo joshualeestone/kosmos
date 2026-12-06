@@ -11,7 +11,7 @@ sign-in; the removal's report names each one it removed or could not remove.
 - Uninstall's first whole-list read (win32job.kosmosFolderTasks) also returns `sandboxPaths`, the tasks in
   KosmosSandbox\. No second query, so no existing call sequence changes.
 - win32uninstall.removeSandboxLeftovers ends and deletes each by its exact path (win32job.removeSandboxTask), and
-  reports each in `done`, or in `left` with the Task Scheduler steps when Windows keeps one.
+  reports each in `done`, or in a note with the Task Scheduler steps when Windows keeps one (review 4).
 - These are not the person's agents and need none of the person's folders, so a failure here keeps nothing back
   (folders still go) and an unreadable list is a note.
 - removeSandboxTask refuses any path outside KosmosSandbox\ (and any with a quote), and refuses in a sandboxed
@@ -53,3 +53,6 @@ root names its own anchor, so a person's own agents never do.
   left, so it cannot keep every removal unfinished. The test leftovers are reported after the person's own tasks.
   Accepted: a sandbox task registered during the removal is not checked by the settle re-read (stated above); a
   machine with many leftovers gets one line each (they are rare, and each line is something the person can verify).
+- Review 4: a leftover Windows keeps is a note, not `left`: a test artifact does not keep the person's removal
+  unfinished (and the Start menu entry for removing Kosmos again). Weakest point: that kept task still starts at
+  sign-in until the person deletes it by the note's steps.

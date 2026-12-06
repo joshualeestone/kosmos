@@ -170,9 +170,9 @@ function removeSandboxLeftovers(found, notes) {
   });
 }
 
-/* kosmos#10190: whether each one went is READ, as for the person's tasks: gone from the read after is removed, still
-   there is left with how to delete it by hand. These are not the person's agents and need none of their folders, so
-   nothing here holds the folders back, and a read that failed is a note. */
+/* kosmos#10190: whether each one went is READ, as for the person's tasks: gone from the read after is removed. One
+   still there is a note with how to delete it by hand, never `left` (review 4): these are not the person's agents,
+   so they neither hold the person's folders back nor keep the person's removal unfinished. */
 function reportSandboxLeftovers(tried, after, done, left, notes) {
   if (!tried.length) return;
   if (!after || !after.known) {
@@ -183,8 +183,8 @@ function reportSandboxLeftovers(tried, after, done, left, notes) {
   const remaining = new Set((after.sandboxPaths || []).map((at) => at.toLowerCase()));
   for (const t of tried) {
     if (!remaining.has(t.path.toLowerCase())) done.push('removed a startup job a Kosmos test left behind (' + t.path + ')');
-    else left.push('a startup job a Kosmos test left behind (' + t.path + '), which is still in Task Scheduler' + (t.because ? ' (' + t.because + ')' : '')
-      + '. Delete it in Task Scheduler (Task Scheduler Library, then KosmosSandbox)');
+    else notes.push('A startup job a Kosmos test left behind (' + t.path + ') is still in Task Scheduler' + (t.because ? ' (' + t.because + ')' : '')
+      + '. Delete it in Task Scheduler (Task Scheduler Library, then KosmosSandbox).');
   }
 }
 

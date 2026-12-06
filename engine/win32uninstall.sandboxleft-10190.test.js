@@ -100,7 +100,7 @@ test('#10190: removeSandboxTask never reaches a task outside KosmosSandbox\\, an
 
 const found = (paths) => ({ known: true, paths: ['Kosmos\\agent-ava'], sandboxPaths: paths });
 
-test('#10190: uninstall removes each leftover it found, and reports it by the read after: gone is removed, still there is left', () => {
+test('#10190: uninstall removes each leftover it found, and reports it by the read after: gone is removed, still there is a note, never left', () => {
   const calls = stub({ '/Delete /F /TN KosmosSandbox\\agent-zz9087b': { ok: false, out: 'ERROR: Access is denied.' } });
   const tried = uninstall.removeSandboxLeftovers(found(['KosmosSandbox\\agent-zz9087a', 'KosmosSandbox\\agent-zz9087b', 'KosmosSandbox\\agent-zz9087c']));
   assert.ok(calls.includes('/Delete /F /TN KosmosSandbox\\agent-zz9087a') && !calls.some((c) => c.includes('Kosmos\\agent-ava')), JSON.stringify(calls));
@@ -110,10 +110,10 @@ test('#10190: uninstall removes each leftover it found, and reports it by the re
   // zz9087c's delete said SUCCESS but it is still listed: the read decides, not the delete.
   uninstall.reportSandboxLeftovers(tried, found(['KosmosSandbox\\agent-zz9087b', 'KosmosSandbox\\agent-zz9087c']), done, left, notes);
   assert.deepEqual(done, ['removed a startup job a Kosmos test left behind (KosmosSandbox\\agent-zz9087a)']);
-  assert.equal(left.length, 2, JSON.stringify(left));
-  assert.match(left[0], /\(KosmosSandbox\\agent-zz9087b\), which is still in Task Scheduler \(Task Scheduler would not remove it \(ERROR: Access is denied\.\)\)\. Delete it in Task Scheduler \(Task Scheduler Library, then KosmosSandbox\)$/);
-  assert.match(left[1], /\(KosmosSandbox\\agent-zz9087c\), which is still in Task Scheduler\. Delete it/);
-  assert.deepEqual(notes, []);
+  assert.deepEqual(left, [], 'a test leftover kept the person\'s removal unfinished');
+  assert.equal(notes.length, 2, JSON.stringify(notes));
+  assert.match(notes[0], /\(KosmosSandbox\\agent-zz9087b\) is still in Task Scheduler \(Task Scheduler would not remove it \(ERROR: Access is denied\.\)\)\. Delete it in Task Scheduler \(Task Scheduler Library, then KosmosSandbox\)\.$/);
+  assert.match(notes[1], /\(KosmosSandbox\\agent-zz9087c\) is still in Task Scheduler\. Delete it/);
 });
 
 test('#10190: a read after that fails is a note; nothing tried is silent; a first read that failed tries nothing', () => {
