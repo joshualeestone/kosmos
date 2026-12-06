@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: adminremoved-10103
-diff_hash: 957f3f4149570ae9cb027fc85c40f612658a2de90b21822ebfb8bae38d6e4cd3
+diff_hash: 607c22ef1ef5edc919b4a6e08f109f712289ec95ecb894dddd08012257bf255b
 validation: passed
 subdir_audit: passed
 timestamp: 2026-12-05T17:40:44Z
@@ -42,3 +42,5 @@ converged: true
 - [MINOR] the public-post arm of one test could not fail --> FIXED in part: a control that the public post was sent
 - [MINOR] three review-1 additions have no failing test --> said above
 - [NIT] x6 (no pause after a 500 or 429 answer, as the public look; look time unsaved if a later ask throws; the retired copy is whole-object; "removed" is the newest 50; the node expression is a copy; the interval is up to about 35 minutes) --> left, none changes what a person sees
+
+After the rounds: rebased onto main 32d452e2ef. One conflict, in engine/communitysend-space-7541.test.js: main (#10104) and this branch each added tests at the end of the file. Both kept, main's first. The file passes 50 of 50, and the branch's changed test files with engine/communitystatus.test.js pass 92 of 92. Not reviewed again: no code line changed.
