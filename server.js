@@ -23226,7 +23226,7 @@ const server = http.createServer(async (req, res) => {
         const others = roster.filter((c) => c && c.isNamedOurs === true && c.sessionName !== me);
         const targets = others.filter(runs)
           .map((c) => ({ session: c.sessionName, name: c.name || c.sessionName, turnReports: answercheck.turnReportsOf(c, create.isNonClaudeRunner,
-            (card) => selfreport.history(card.sessionName, selfreport.HISTORY_MAX_BYTES).some((r) => Boolean(r.turn))) }));   // #9496
+            (card) => answercheck.marksEndsNow(selfreport.history(card.sessionName, selfreport.HISTORY_MAX_BYTES))) }));   // #9496
         const out = answercheck.start({ asker: me, askerName: caller.card.name || me, targets, stopped: others.filter((c) => !runs(c)).map((c) => c.name || c.sessionName),
           send: (to, text) => messages.sendAsync({ sender: { ok: true, card: caller.card }, to, text, replyExpected: false, neverHold: true }, roster) });
         if (!out.ok) sendJson(res, out.status, { error: out.because });

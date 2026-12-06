@@ -52,8 +52,8 @@ const EVENTS = {
     controlCode: 4 },
 };
 let n = 0;
-// The server's read for turnReportsOf (server.js /api/agents/check): is a turn mark of this agent on record.
-const marked = (who) => () => selfreport.history(who, selfreport.HISTORY_MAX_BYTES).some((r) => Boolean(r.turn));
+// The server's read for turnReportsOf (server.js /api/agents/check): was this agent's newest turn end marked.
+const marked = (who) => () => ac.marksEndsNow(selfreport.history(who, selfreport.HISTORY_MAX_BYTES));
 // One agent, and one check's message typed to it now; `after(h, e)` plays the hooks that follow. Returns what the
 // status reader says of that message, and the check's own row and printed lines for the agent.
 async function play(runner, after, drop) {
@@ -183,12 +183,32 @@ test('#9496 which cards the check reads turn ends for: Claude, Gemini and Grok a
   // A seen mark is Antigravity's question only: it does not make a Codex or Muse agent read as reporting.
   assert.equal(ac.turnReportsOf({ runner: 'codex' }, nonClaude, yes), false);
   assert.equal(ac.turnReportsOf({ runner: 'muse' }, nonClaude, yes), false);
-  // The read the server makes: a record with a mark, and one without.
-  selfreport.record('agy-seen', { state: 'working', because: '', auto: true, turn: 'start' });
-  selfreport.record('agy-unseen', { state: 'working', because: '', auto: true });
-  assert.equal(ac.turnReportsOf({ runner: 'antigravity' }, nonClaude, marked('agy-seen')), true);
-  assert.equal(ac.turnReportsOf({ runner: 'antigravity' }, nonClaude, marked('agy-unseen')), false);
-  assert.equal(ac.turnReportsOf({ runner: 'antigravity' }, nonClaude, marked('agy-no-record')), false);
+  // The read the server makes (marksEndsNow): the agent's newest automatic idle row is an end mark.
+  const rec = (who, rows) => { for (const r of rows) selfreport.record(who, { because: '', auto: true, ...r }); return marked(who); };
+  const agyTurns = (who, rows) => ac.turnReportsOf({ runner: 'antigravity' }, nonClaude, rec(who, rows));
+  const S = { state: 'working', turn: 'start' }, E = { state: 'idle', turn: 'end' }, s0 = { state: 'working' }, e0 = { state: 'idle' };
+  assert.equal(agyTurns('agy-whole', [e0, S, E]), true, 'a launch, then one whole marked turn');
+  assert.equal(agyTurns('agy-whole-then-start', [e0, S, E, S]), true, 'and a turn started since: a hang here is a missing answer');
+  assert.equal(agyTurns('agy-unseen', [e0, s0, e0]), false, 'an agy that sends no mark');
+  assert.equal(agyTurns('agy-no-record', []), false);
+  // Review 2: a start alone is not evidence that ends are marked (the two are decided apart in the bridge).
+  assert.equal(agyTurns('agy-start-only', [e0, S]), false, 'a first turn started, no end yet');
+  assert.equal(agyTurns('agy-starts-no-ends', [e0, S, e0, S, e0]), false, 'starts are marked and ends are not');
+  // Review 2: another runner's marks from before a switch of provider do not count. The record is kept by name, and
+  // the Antigravity launch report (an unmarked idle) is newer than them.
+  const claude = [{ state: 'started' }, { state: 'working', because: 'answering a prompt' }, { state: 'idle', because: 'finished responding' }];
+  assert.equal(agyTurns('agy-after-claude', [...claude, e0, s0, e0]), false, 'switched from Claude to an agy that sends none');
+  assert.equal(agyTurns('agy-after-claude-marking', [...claude, e0, S, E]), true, 'switched, and its own turn end is marked');
+  assert.equal(ac.marksEndsNow(selfreport.history('agy-after-claude', selfreport.HISTORY_MAX_BYTES).slice(0, 3)), true, 'the control: the Claude rows alone do read as marked');
+  // A marked turn, then one whose end was not marked (a shape nobody measured): back to "cannot tell".
+  assert.equal(agyTurns('agy-then-unmarked', [e0, S, E, s0, e0]), false);
+  // The agent's own idle report and a person's clear are not turn ends: they are passed over.
+  selfreport.record('agy-own-idle', { state: 'idle', because: '', auto: true });
+  selfreport.record('agy-own-idle', { state: 'working', because: '', auto: true, turn: 'start' });
+  selfreport.record('agy-own-idle', { state: 'idle', because: '', auto: true, turn: 'end' });
+  selfreport.record('agy-own-idle', { state: 'idle', because: 'done for now' });
+  assert.equal(ac.turnReportsOf({ runner: 'antigravity' }, nonClaude, marked('agy-own-idle')), true);
+  for (const bad of [null, undefined, 'x', [null], [{ by: 'auto', state: 'working', turn: 'end' }]]) assert.equal(ac.marksEndsNow(bad), false, JSON.stringify(bad));
 });
 
 test('#9496 an Antigravity mark: only the turn\'s first model call starts it, and only a Stop on the model\'s reply ends it', () => {

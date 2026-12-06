@@ -223,15 +223,32 @@ function lines(agents, waitS, stopped) {
    it used to be set apart as "cannot tell" (exit 4). The bridges of the rest (Codex, Muse) mark none.
    Antigravity's bridge marks them too (a PreInvocation with invocationNum 0, and a Stop that ended on the model's
    reply: bin/agy-report-bridge.js turnOf), but that is measured on agy 1.5.25 only, and Kosmos runs older ones whose
-   payloads were not seen to carry those fields. So an Antigravity agent is read from its marks only once one of its
-   marks is on record (`hasMarked(card) === true`, the caller's read of its history): until then it stays "cannot
-   tell" (exit 4), as before, and a healthy agent on an agy that sends none is never listed as a missing answer. This
-   is evidence about the agent's tool, not about the message, so it does not break "decided by the runner": an agent
-   that has marked a turn and then hangs is still a missing answer. The cost: one that hangs before its first whole
-   turn reads "cannot tell". One of its turns that ends with an error leaves a start with no end, like a refused
-   Gemini turn. */
+   payloads were not seen to carry those fields. So an Antigravity agent is read from its marks only while its
+   record shows its tool marking turn ENDS now (`hasMarked(card) === true`, the caller's read of its history through
+   marksEndsNow below): otherwise it stays "cannot tell" (exit 4), as before. This is evidence about the agent's
+   tool, not about the message, so it does not break "decided by the runner": an agent whose last finished turn was
+   marked and which then hangs is still a missing answer. It is read when the check starts and kept for that check.
+   The cost, all on the side of "cannot tell": an agent that hangs in its first turn after a launch, or in the turn
+   after one whose end was not marked (a turn that used tools was not measured), reads "cannot tell", with the words
+   "its turns are not reported to Kosmos" even if a start mark has just arrived. One of its turns that ends with an
+   error leaves a start with no end, like a refused Gemini turn, though its card says the turn ended. */
 const MARKS_TURNS = Object.freeze(['gemini', 'grok']);
 const MARKS_TURNS_ONCE_SEEN = Object.freeze(['antigravity']);
+/* Whether a record shows its agent's tool marking turn ends now: its newest automatic idle row is an end mark.
+   Every turn's end writes an automatic idle, marked or not, and so does a launch (the bridge's launch report,
+   unmarked). So this is false for an agy that sends no end mark (an older one, or a changed payload that still
+   sends starts: review 2), and false from a launch until the first marked end after it, which is what keeps another
+   runner's old marks from counting after a switch of provider (the name and its record are kept; review 2). An
+   agent's own `kosmos report idle` (by 'agent') and a person's clear are not turn ends and are passed over.
+   Not covered: a switch whose launch report was lost keeps the old runner's last mark as the newest idle. */
+function marksEndsNow(rows) {
+  if (!Array.isArray(rows)) return false;
+  for (let i = rows.length - 1; i >= 0; i--) {
+    const r = rows[i];
+    if (r && r.by === 'auto' && r.state === 'idle') return r.turn === 'end';
+  }
+  return false;
+}
 function turnReportsOf(card, isNonClaudeRunner, hasMarked) {
   const runner = card && card.runner;
   if (!isNonClaudeRunner(runner) || MARKS_TURNS.includes(runner) || Boolean(card && card.reachedByChannel === true)) return true;
@@ -249,4 +266,4 @@ function waitSeconds(v) {
 
 function resetForTests() { checks.clear(); starts = []; }
 
-module.exports = { start, view, lines, waitSeconds, pingText, turnReportsOf, resetForTests };
+module.exports = { start, view, lines, waitSeconds, pingText, turnReportsOf, marksEndsNow, resetForTests };
