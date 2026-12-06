@@ -40,7 +40,9 @@ Part of #8046. Branch `chatwire-8046`, from origin/chat-8046 (#10089, 1fe66e363d
   copy of Android's rule run at close (the WebView is hidden then, so it would pin pan), and an explicit mode in the
   manifest (changes the board's keyboard for everyone, unmeasured: the board needs a sign-in). The app cannot read the
   mode Android resolved (attributes and the decor view's params both read 0). Weakest part of this piece: the board's
-  own keyboard after a chat is not measured on MainActivity's window, which needs a sign-in. Only the adjust part
+  own keyboard after a chat is not measured on MainActivity's window, which needs a sign-in. The per-window hold count
+  (a close and an open in one frame) is reasoned, not tested: it needs a window, so a Robolectric or device test,
+  not a plain unit test. Only the adjust part
   of the mode is changed, so a restore never shows or hides the keyboard. The original mode is kept per window by the
   first chat to hold it and put back when the last lets go, so a close and an open in one frame cannot leave the app
   on nothing.

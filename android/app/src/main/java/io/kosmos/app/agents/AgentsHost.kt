@@ -114,6 +114,7 @@ fun AgentsHost(
     // Keyed on the list's Mac, so another Mac's list starts at its top rather than at this one's place.
     val listState = key(state.listMac) { rememberLazyListState() }
     val chat = Agents.chatShown(state)
+    // Both: listShown says the Agents tab and its list are up; chatShown, that the chat is for that list's Mac.
     if (Agents.listShown(agentsTab, state) && chat != null) {
         // kosmos#8046: a tapped agent's native chat, over the list (which does not read under it, Agents.polls). Its
         // row gives the name and whether the agent runs, so the chat says what the row says; a session gone from the

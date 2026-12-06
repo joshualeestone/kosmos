@@ -199,6 +199,9 @@ class AgentsTabTest {
         val again = Agents.chatHandedBack(step.state, "dana", host)
         assertNull("handed back once: a second call in the same frame loads nothing", again.effect)
         assertSame(step.state, again.state)
+        val other = Agents.chatHandedBack(Agents.chatOpened(s, "dana"), "ravi", host)
+        assertNull("a late hand-back from another agent's chat changes nothing", other.effect)
+        assertEquals(Agents.OpenChat(mac, "dana"), other.state.chat)
         assertTrue("it reads again once the page is closed", Agents.polls(true, Agents.closeBoard(step.state, agentsTab = true), true))
     }
 

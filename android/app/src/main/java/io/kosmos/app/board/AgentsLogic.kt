@@ -740,7 +740,8 @@ object Agents {
      */
     fun chatHandedBack(state: TabState, session: String, coordinatorHost: String): Step =
         // Once only: the session ending and Open on the board in the same frame load the page once.
-        if (state.chat == null) Step(state) else openChat(chatClosed(state), session, coordinatorHost)
+        // Only for the chat that is open: a late hand-back from another agent's chat changes nothing.
+        if (state.chat?.session != session) Step(state) else openChat(chatClosed(state), session, coordinatorHost)
 
     /** A new run (the tab back on screen, the app back in front, Try again); see [Feed.start]. */
     fun startRun(state: TabState, now: Long): TabState = state.copy(feed = state.feed.start(now))
