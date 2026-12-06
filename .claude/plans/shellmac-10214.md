@@ -44,12 +44,30 @@ red; deleting the runs-on alternative made the text pin red.
   already needs it, so routing this job adds no new way for `test` to hang.
 - Whether the macOS-only commands all pass on the self-hosted Mac is unmeasured: they ran there inside `test:shell`
   before #6791 split them off, but not since. The first routed run is the first reading.
-- The blob:none partial checkout this job uses on hosted runs on the self-hosted Mac too (the step's `filter:` keys on
-  the platform). Unmeasured there.
+- Pull requests lose the cut's shape for the macOS-only commands once routed: run-tests.sh runs the shell part plain on
+  any runner that is not GitHub-hosted (#6977), and these commands run nowhere else on a pull request. A failure that
+  shows only inside a cut then surfaces at a cut's step 3 rather than on its pull request. Shards 1/2 and 2/2 already
+  accept this when routed; `mac` extends it.
+
+## Review 1 (fixed)
+
+- The checkout's `blob:none` filter now applies only on a GitHub-hosted runner: a self-hosted runner reuses its
+  workspace, and a partial fetch into it would leave the clone partial for the node jobs after it. Pinned in the guard.
+- The suite comment that said the macOS-only commands never run on the self-hosted Mac now says when they can.
+- The "set but names no shard" log line says where each job stays.
+
+## Before setting `mac` (the #4601 conditions at the variable apply to it, and most to it)
+
+The token is one of the shard names #4601's comment covers: leave it unset until (1) a second kosmos-ci runner is on
+another Mac, or at least another user, and (2) someone has read what each command in tools/shell-macos-only.txt
+touches outside its temp folder and confirmed the CI user is not the machine owner's. `mac` is the riskiest shard for
+(2): its list is the launchd, pmset, plutil, codesign and process-sweep set, including tests of the CI runner's own
+setup. That read is not done here; it is the first step of turning `mac` on, owned by whoever sets the variable.
 
 ## Weakest premise
 
-That nothing on the self-hosted Mac differs from a hosted macOS image in a way the macOS-only commands need. Measure it
+That the macOS-only commands neither disturb the shared Mac and the node job running beside them, nor need something
+the hosted image has and the self-hosted Mac lacks. Neither is measured; the #4601 read above covers the first. Measure it
 with one routed run, after telling Baron, before leaving the token set.
 
 ## What would change my mind

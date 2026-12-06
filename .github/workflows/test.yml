@@ -203,7 +203,7 @@ jobs:
           # Said in the log, so a misspelt value (one that routes nothing) is visible without echoing the value itself.
           echo "shell shards: 1/2 -> $s1, 2/2 -> $s2, macOS -> $sm (shard names read from KOSMOS_CI_SHELL_SHARDS: '${shards#,}')"
           if [ -n "${CI_SHELL_SHARDS//[[:space:],]/}" ] && [ -z "$shards" ]; then
-            echo "KOSMOS_CI_SHELL_SHARDS is set but names no shard (only 1/2, 2/2 and mac count), so the shell jobs stay where they were"
+            echo "KOSMOS_CI_SHELL_SHARDS is set but names no shard (only 1/2, 2/2 and mac count), so 1/2 and 2/2 stay on ubuntu-latest and macOS on macos-latest"
           fi
           # kosmos#10135: the suite's matrix (tools/ci-suite-matrix.js). On a PULL REQUEST, while the repo variable
           # KOSMOS_CI_NODE_SPLIT is `on`, the node files that run anywhere go to hosted ubuntu in three jobs and only
@@ -268,11 +268,12 @@ jobs:
     # #6791: test:shell is different, and MEASURED: originally each of its 264 commands run alone on ubuntu-latest
     # (probe run 39535595626), 238 passed, 8 of them only by skipping their macOS work (probe run 39538876370). The
     # rest run on ubuntu-latest in shells 1/2 and 2/2; those that need macOS are listed, each with its reason, in
-    # tools/shell-macos-only.txt (its header has how many it lists) and run in `shell macOS` on macos-latest, never the
-    # self-hosted Mac (#4601: some shell tests touch launchd and sweep processes by pattern). `shell macOS` also runs
+    # tools/shell-macos-only.txt (its header has how many it lists) and run in `shell macOS` on macos-latest. They can
+    # reach the self-hosted Mac only when KOSMOS_CI_SHELL_SHARDS names `mac` (kosmos#10214), under #4601's conditions at
+    # that variable (some shell tests touch launchd and sweep processes by pattern). `shell macOS` also runs
     # every syntax-only check (`sh -n` / `bash -n`, about no time), because macOS /bin/sh is bash 3.2 and Linux sh is
     # dash, which accepts shapes bash 3.2 refuses (review 3). A run now holds one hosted macOS runner for test:shell
-    # instead of two.
+    # instead of two (none when `mac` is named and routed).
     # #5488 part b: scope's choice (see there); for the node part, macos-latest whenever scope gave none (it failed or
     # timed out). #5488 part c: the node part takes scope's choice. #4601: a linux shell shard takes it too, only when
     # named in KOSMOS_CI_SHELL_SHARDS (see scope); otherwise, and whenever scope gave none, ubuntu-latest (#6791). The
@@ -310,10 +311,12 @@ jobs:
       # (plain ref, cutoff filtering) pass shallow; only the range-base one needs it.
       # #9889 lever 5: the shell macOS job only checks out as a partial clone (blob:none, as the scope job does):
       # full history, past file contents fetched when read. The node and Linux shell jobs keep every blob.
+      # kosmos#10214: only on a GitHub-hosted runner. A self-hosted runner reuses its workspace, and a partial fetch
+      # into it would leave the clone partial for the node jobs that run there next.
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-          filter: ${{ matrix.platform == 'mac' && 'blob:none' || '' }}
+          filter: ${{ matrix.platform == 'mac' && runner.environment == 'github-hosted' && 'blob:none' || '' }}
       # #1794: install tmux. run-tests.sh boots boards, and last-look's healthy test
       # starts its own tmux server (#5073) and reads it through status.snapshot();
       # macos-latest ships no tmux, so without this that test cannot start a server.
