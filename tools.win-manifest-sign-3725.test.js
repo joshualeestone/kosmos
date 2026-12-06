@@ -652,6 +652,89 @@ test('the command: an app commit of another version, or one this checkout does n
   assert.match(commitRefusal([R.onMain], VERSION, { root: R.clone }), /names no app commit/);
 });
 
+// kosmos#10233: a release cut from a pin behind main. Main holds the tree one version back (package.json on several
+// lines, as the real one is) and has moved on by one commit; the release is the pin plus its version commit, which
+// is on no branch of the remote. Every other commit here is a shape that must stay refused.
+function pinnedRepo() {
+  const dir = fs.mkdtempSync(path.join(SCRATCH, 'p-'));
+  const origin = path.join(dir, 'origin.git'), clone = path.join(dir, 'clone');
+  const pkg = (version, name = 'kosmos') => JSON.stringify({ name, version, private: true }, null, 2) + '\n';
+  fs.mkdirSync(origin); gitIn(origin, 'init', '-q', '--bare', '-b', 'main');
+  fs.mkdirSync(clone); gitIn(clone, 'init', '-q', '-b', 'main'); gitIn(clone, 'remote', 'add', 'origin', origin);
+  const commitOn = (base, files, extraParent = null) => {
+    gitIn(clone, 'checkout', '-q', '--detach', base); put(clone, files); gitIn(clone, 'add', '-A');
+    if (extraParent) { const tree = gitIn(clone, 'write-tree'); return gitIn(clone, 'commit-tree', tree, '-p', base, '-p', extraParent, '-m', 'c'); }
+    gitIn(clone, 'commit', '-q', '-m', 'c'); return gitIn(clone, 'rev-parse', 'HEAD');
+  };
+  put(clone, { ...TREE(), 'package.json': pkg('9.9.8') }); gitIn(clone, 'add', '-A'); gitIn(clone, 'commit', '-q', '-m', 'before the pin');
+  const before = gitIn(clone, 'rev-parse', 'HEAD');
+  put(clone, { 'engine/a.js': 'a\n// the pin\n' }); gitIn(clone, 'add', '-A'); gitIn(clone, 'commit', '-q', '-m', 'the pin');
+  const pin = gitIn(clone, 'rev-parse', 'HEAD');
+  put(clone, { 'server.js': 'server, after the pin\n' }); gitIn(clone, 'add', '-A'); gitIn(clone, 'commit', '-q', '-m', 'main moved on');
+  gitIn(clone, 'push', '-q', 'origin', 'main');
+  const shipped = commitOn(pin, { 'package.json': pkg(VERSION) });
+  const plusFile = commitOn(pin, { 'package.json': pkg(VERSION), 'engine/extra.js': 'x\n' });
+  const plusLine = commitOn(pin, { 'package.json': pkg(VERSION, 'kosmosx') });
+  const otherVersion = commitOn(pin, { 'package.json': pkg('9.9.7') });
+  const offMain = commitOn(pin, { 'engine/a.js': 'not reviewed\n' });
+  const onOffMain = commitOn(offMain, { 'package.json': pkg(VERSION) });
+  const merge = commitOn(pin, { 'package.json': pkg(VERSION) }, before);
+  const notPackage = commitOn(pin, { 'engine/a.js': 'a\n// "version": "' + VERSION + '",\n' });
+  gitIn(clone, 'checkout', '-q', 'main');
+  const asShipped = (s) => { s.zip['app/package.json'] = pkg(VERSION); s.zip['app/engine/a.js'] = 'a\n// the pin\n'; };   // the package the shipped commit's build makes
+  return { clone, origin, pin, shipped, asShipped, plusFile, plusLine, otherVersion, onOffMain, merge, notPackage };
+}
+test('a pinned release: the version commit of a main commit is accepted though it is not on main, and the arm is named (#10233)', () => {
+  const r = pinnedRepo(), how = {};
+  assert.equal(commitRefusal(r.shipped, VERSION, { root: r.clone, how }), null);
+  assert.deepEqual(how, { arm: 'version-commit', parent: r.pin });
+  const onMain = {};
+  assert.equal(commitRefusal(R.onMain, VERSION, { root: R.clone, how: onMain }), null);
+  assert.deepEqual(onMain, { arm: 'main' }, 'control: a commit on main is accepted by the first arm, as before');
+});
+const PINNED_REFUSALS = [
+  ['the version line plus another file', 'plusFile', /changes more than package\.json/],
+  ['the version line plus another line of package.json', 'plusLine', /not the one line that sets the version to 9\.9\.9/],
+  ['one line, the version key, but another version', 'otherVersion', /not the one line that sets the version to 9\.9\.9/],
+  ['a version commit whose parent is not on main', 'onOffMain', /neither is its parent/],
+  ['a merge commit', 'merge', /it has 2 parents/],
+  ['one changed file that is not package.json, though its line reads like the version', 'notPackage', /changes more than package\.json/],
+];
+for (const [name, key, want] of PINNED_REFUSALS) {
+  test('a pinned release, refused: ' + name, () => {
+    const r = pinnedRepo(), how = {};
+    const said = commitRefusal(r[key], VERSION, { root: r.clone, how });
+    assert.match(said, /is not on the remote's main/); assert.match(said, want);
+    assert.deepEqual(how, {}, 'a refused commit names no arm');
+  });
+}
+test('the pinned-release table has its 6 rows', () => { assert.equal(PINNED_REFUSALS.length, 6); });
+test('a pinned release: the shipped commit asked as another version is refused', () => {
+  const r = pinnedRepo();
+  assert.match(commitRefusal(r.shipped, '9.9.8', { root: r.clone }), /not the one line that sets the version to 9\.9\.8/);
+});
+test('the command: a pinned release is signed, and the log line says the commit is not on main and names its parent', () => {
+  const r = pinnedRepo();
+  const s = staged(r, r.asShipped, r.shipped), f = fakeSigner();
+  const q = runIn(s, { signer: f.fn });
+  assert.equal(q.rc, 0, q.errs.join('\n'));
+  const record = q.out.find((l) => l.startsWith('record: '));
+  assert.match(record, new RegExp('the commit the Mac release names, NOT on the remote\'s main: the version commit of ' + r.pin.slice(0, 12) + ', which is on it;'));
+  assert.deepEqual(signedBefore(s.logFile, VERSION), [s.mSha]);
+});
+test('the command: an ordinary release\'s log line still says on the remote\'s main', () => {
+  const s = staged(R), q = runIn(s, { signer: fakeSigner().fn });
+  assert.match(q.out.find((l) => l.startsWith('record: ')), /the commit the Mac release names, on the remote's main;/);
+});
+test('the command: a pinned version commit that the Mac release does not name is refused before either arm is asked (the stopped-cut trap is the test of a commit on main above)', () => {
+  const r = pinnedRepo();
+  const s = staged(r, r.asShipped, r.shipped, r.pin);   // the Mac release names another commit
+  const q = runIn(s, { signer: fakeSigner().fn });
+  assert.equal(q.rc, 3);
+  assert.match(q.errs.join('\n'), /is not the commit 9\.9\.9 was cut from/);
+  assert.equal(fs.existsSync(s.sig), false);
+});
+
 test('the command: hashes that are not the staged files\' are refused', () => {
   const s = staged(R), f = fakeSigner();
   const q = runIn(s, { signer: f.fn }, [VERSION, '0'.repeat(64), s.zipSha, '--out', s.out]);
