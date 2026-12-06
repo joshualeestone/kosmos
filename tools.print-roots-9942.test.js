@@ -1200,25 +1200,35 @@ test('kosmos#10210: the Keychain sign-in is called real only where the read find
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'roots-10210-'));
   const sb = sandboxEnv(dir);
   const calls = [];
-  const rep = (answer, env = sb) => roots.report(env, 'darwin', { readKeychain: true, keychainRead: (home, item) => { calls.push([home, item]); return answer; } });
-  // found nothing: not shared, not undecided, and said in a note
+  // `answer` is what the read with the agents' HOME gives; `own` what the same read with the account's own HOME gives.
+  const rep = (answer, env = sb, own = { bytes: 701 }) => roots.report(env, 'darwin', { readKeychain: true, keychainRead: (home, item) => { calls.push([home, item]); return home === env.AGENT_WORKFORCE_HOME ? answer : own; } });
+  const NONE = /Claude sign-in: no Keychain sign-in for default-account agents/;
+  // found nothing, and the control finds the item: not shared, not undecided, and said in a note
   const none = rep({ bytes: 0 });
   assert.ok(!none.flagged.some((x) => x.key === 'login') && !none.unknown.some((x) => x.key === 'login'), JSON.stringify([none.flagged, none.unknown]));
-  assert.ok(none.notes.some((n) => /Claude sign-in: none for default-account agents/.test(n) && n.includes(sb.AGENT_WORKFORCE_HOME)), JSON.stringify(none.notes));
-  assert.deepEqual(calls[0], [sb.AGENT_WORKFORCE_HOME, 'Claude Code-credentials'], 'the read is made with the HOME the agents get, for the engine\'s item');
+  assert.ok(none.notes.some((n) => NONE.test(n) && n.includes(sb.AGENT_WORKFORCE_HOME) && /\(the control\)/.test(n)), JSON.stringify(none.notes));
+  assert.deepEqual(calls, [[sb.AGENT_WORKFORCE_HOME, 'Claude Code-credentials'], [roots.accountProfile(), 'Claude Code-credentials']], 'the read with the HOME the agents get, then the control with the account\'s own');
+  // review 2: found nothing and the control finds nothing either (a session that cannot reach the Keychain): undecided, never "none"
+  for (const own of [{ bytes: 0 }, { error: 'security ended with 36' }, null, { bytes: 701, standIn: '/x/fake' }]) {
+    const r = rep({ bytes: 0 }, sb, own);
+    assert.ok(r.unknown.some((x) => x.key === 'login' && /finds nothing either/.test(x.source)) && !r.notes.some((n) => NONE.test(n)) && !r.flagged.some((x) => x.key === 'login'), JSON.stringify(own));
+  }
+  // review 2: a reader that throws is no reading, and the report still comes
+  assert.ok(roots.report(sb, 'darwin', { readKeychain: true, keychainRead: () => { throw new Error('boom'); } }).unknown.some((x) => x.key === 'login' && /the read threw/.test(x.source)));
+  calls.length = 2;
   // CONTROL: found: flagged, with the count and never the item
   const there = rep({ bytes: 701 });
   const row = there.flagged.find((x) => x.key === 'login');
   assert.ok(row && row.value === 'the real one' && /701 bytes, not shown/.test(row.source), JSON.stringify(there.flagged));
-  assert.ok(!there.notes.some((n) => /Claude sign-in: none/.test(n)));
+  assert.ok(!there.notes.some((n) => NONE.test(n)));
   // no answer: undecided, with why; never flagged, never "none"
   const dunno = rep({ error: 'no answer in 5 seconds' });
-  assert.ok(dunno.unknown.some((x) => x.key === 'login' && /no answer in 5 seconds/.test(x.source)) && !dunno.flagged.some((x) => x.key === 'login') && !dunno.notes.some((n) => /Claude sign-in: none/.test(n)));
+  assert.ok(dunno.unknown.some((x) => x.key === 'login' && /no answer in 5 seconds/.test(x.source)) && !dunno.flagged.some((x) => x.key === 'login') && !dunno.notes.some((n) => NONE.test(n)));
   for (const odd of [null, undefined, {}, { bytes: NaN }, { bytes: -1 }]) assert.ok(rep(odd).unknown.some((x) => x.key === 'login'), 'an answer that is no reading is undecided: ' + JSON.stringify(odd));
   // review 1: a stand-in program's answer is never a reading, whatever it says
   for (const a of [{ bytes: 0, standIn: '/x/fake' }, { bytes: 701, standIn: '/x/fake' }, { error: 'e', standIn: '/x/fake' }]) {
     const r = rep(a);
-    assert.ok(r.unknown.some((x) => x.key === 'login' && /\/x\/fake was asked in place of \/usr\/bin\/security/.test(x.source)) && !r.flagged.some((x) => x.key === 'login') && !r.notes.some((n) => /Claude sign-in: none/.test(n)), JSON.stringify(a));
+    assert.ok(r.unknown.some((x) => x.key === 'login' && /\/x\/fake was asked in place of \/usr\/bin\/security/.test(x.source)) && !r.flagged.some((x) => x.key === 'login') && !r.notes.some((n) => NONE.test(n)), JSON.stringify(a));
   }
   // review 1: with the flag and the account's own HOME, an answer that is no reading is undecided, never "not read here"
   { const own = { ...sb, HOME: roots.accountProfile(), AGENT_WORKFORCE_HOME: roots.accountProfile() }; const r = rep(null, own); assert.ok(r.unknown.some((x) => x.key === 'login') && !r.flagged.some((x) => x.key === 'login'), JSON.stringify(r.flagged)); }
@@ -1231,8 +1241,9 @@ test('kosmos#10210: the Keychain sign-in is called real only where the read find
   const kept = { ...sb, HOME: roots.accountProfile(), AGENT_WORKFORCE_HOME: roots.accountProfile() };
   const k = roots.report(kept, 'darwin');
   assert.ok(k.flagged.some((x) => x.key === 'login' && /is the account's own/.test(x.source)), JSON.stringify([k.flagged.map((x) => x.key), k.unknown.map((x) => x.key)]));
-  // ... and with the flag, what the read finds there decides it
-  assert.ok(!rep({ bytes: 0 }, kept).flagged.some((x) => x.key === 'login'));
+  // ... and with the flag there: found is flagged; nothing found has no control to stand on, so it is undecided (review 2)
+  assert.ok(rep({ bytes: 9 }, kept).flagged.some((x) => x.key === 'login'));
+  { const r = rep({ bytes: 0 }, kept); assert.ok(r.unknown.some((x) => x.key === 'login' && /no second read to compare/.test(x.source)) && !r.flagged.some((x) => x.key === 'login') && !r.notes.some((n) => NONE.test(n)), JSON.stringify([r.flagged, r.notes])); }
   // CONTROL: Linux and the product's own environment have no such row at all
   assert.ok(!roots.report(sb, 'linux', { uid: 1000, readKeychain: true, keychainRead: () => { throw new Error('read on Linux'); } }).unknown.some((x) => x.key === 'login'));
   assert.ok(!roots.report(roots.withoutSandbox(base), 'darwin', { readKeychain: true, keychainRead: () => { throw new Error('read for the product'); } }).flagged.some((x) => x.key === 'login'));
@@ -1259,6 +1270,7 @@ test('kosmos#10210: the read itself: what each answer of the program means, and 
   assert.equal(roots.readKeychainItem('/h', 'It', { KOSMOS_PRINT_ROOTS_SECURITY_BIN: '/x/fake' }, run({ status: 0, stdout: Buffer.from('x\n') })).standIn, '/x/fake');
   assert.equal(roots.readKeychainItem('/h', 'It', { KOSMOS_PRINT_ROOTS_SECURITY_BIN: '/x/fake' }, () => { throw new Error('x'); }).standIn, '/x/fake');
   assert.equal(roots.readKeychainItem('/h', 'It', {}, run({ status: 44, stdout: null })).standIn, undefined, 'CONTROL: the real program\'s answer is not marked');
+  assert.deepEqual(roots.readKeychainItem('/h', 'It', {}, run({ status: 0, stdout: 'ab\n' })), { bytes: 2 }, 'text handed back by a caller\'s run is counted too');
 });
 
 test('kosmos#10210: --read-keychain on the command line: the read is made with the agents\' HOME, its answer reaches the row, and the item is never printed', { skip: WIN ? 'a #!/bin/sh stand-in for /usr/bin/security; the row is macOS-only' : !MAC ? 'the tool reports this row for the platform it runs on, and it is macOS-only' : false }, () => {
@@ -1276,7 +1288,7 @@ test('kosmos#10210: --read-keychain on the command line: the read is made with t
     assert.equal(none.status, 2, none.stdout + none.stderr);
     assert.equal(fs.readFileSync(path.join(dir, 'asked.txt'), 'utf8'), path.join(dir, 'home'), 'the stand-in is asked with the agents\' HOME');
     assert.match(none.stdout, /Keychain item[^\n]*was asked in place of \/usr\/bin\/security[^\n]*answered: nothing found[^\n]*CANNOT TELL/);
-    assert.doesNotMatch(none.stdout, /Claude sign-in: none/, 'a stand-in\'s "nothing" was taken as the Keychain\'s');
+    assert.doesNotMatch(none.stdout, /no Keychain sign-in for default-account agents/, 'a stand-in\'s "nothing" was taken as the Keychain\'s');
     const there = run('printf "TOPSECRETITEM\\n"');
     assert.equal(there.status, 2, there.stdout + there.stderr);
     assert.match(there.stdout, /answered: the item is there \(13 bytes, not shown\)[^\n]*CANNOT TELL/);
