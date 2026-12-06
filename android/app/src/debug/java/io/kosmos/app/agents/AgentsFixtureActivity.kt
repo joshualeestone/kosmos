@@ -18,8 +18,9 @@ import io.kosmos.app.push.PushNotices
  *
  * It answers the ask in the app's own NotifyAskStore, so on a debug install it also hides the real Agents tab's ask;
  * check from a fresh install. Below API 33 the card shows only once the app's notifications are switched off in
- * Android's settings (they are on from install), and, as on 33+, only until the person was asked or said Not now. It
- * draws edge to edge with no top inset, unlike the real host's tabs.
+ * Android's settings (they are on from install), and stays until they are switched on or the person says Not now:
+ * there is no box below 33, so nothing marks it asked. It draws edge to edge with no top inset, unlike the real host's
+ * tabs.
  */
 class AgentsFixtureActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
