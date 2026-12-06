@@ -1198,7 +1198,8 @@ function isSandboxAgentTask(taskPath) {
 /**
  * kosmos#10190: ends and removes one sandbox-folder task by its exact path. Only the product does this (a sandbox
  * would reach another live sandbox's agents), and only for a path in KosmosSandbox\: the person's own tasks are
- * never reached by path. A task already gone counts as removed.
+ * never reached by path. A task already gone counts as removed on an English Windows only (NO_SUCH_TASK); uninstall
+ * decides by its read after, not by this answer.
  */
 function removeSandboxTask(taskPath) {
   const at = String(taskPath || '');
@@ -1615,5 +1616,5 @@ module.exports = {
   install, installSteps, disable, enable, end, start, endSteps, startSteps, runningSteps, win32StepResult, remove, status, presence, list, machineTaskPaths, kosmosFolderTasks, configDirFor, taskSpec, taskFilePath,
   cachedTaskSpec, cachedTaskSpecAsync /* kosmos#9403 */, switchedOffNames, taskEnabled, taskEnabledFromQuery, taskEnabledSteps, csvFields, commandsAreReal, REFUSED_IN_TEST,
   schtasksMayRunInThisProcess,
-  sandboxBootPath, sandboxRefusal, sandboxSameNameRefusal /* kosmos#10188 */, removeSandboxTask, isSandboxAgentTask, guardBoot /* kosmos#10190 */, setSandboxGuard, verboseCsvFields /* kosmos#9549 */, sandboxAnchoredPath, foreignTaskRefusal /* kosmos#9557 */,
+  sandboxBootPath, sandboxRefusal, sandboxSameNameRefusal /* kosmos#10188 */, removeSandboxTask, isSandboxAgentTask, guardBoot /* kosmos#10190: for win32uninstall's own sandbox check only */, setSandboxGuard, verboseCsvFields /* kosmos#9549 */, sandboxAnchoredPath, foreignTaskRefusal /* kosmos#9557 */,
   setRunner, setAnchorer, setLiveness, setRunningClock, setPresenceTtl, PRESENCE_TTL_MS, statusAsync, presenceAsync, runAsync /* kosmos#9403 */, taskEnabledAsync, startAsync /* kosmos#9705 */ };

@@ -47,8 +47,8 @@ root names its own anchor, so a person's own agents never do.
   told the person to delete that sandbox's own live agents). A failed first read adds no second note. Accepted: the
   empty KosmosSandbox folder itself stays in Task Scheduler; it holds nothing and starts nothing.
 - Review 2: removeSandboxTask accepts only KosmosSandbox\agent-<leaf>, a leaf with no backslash, slash, quote or
-  '..'. A full-uninstall arm (Windows) pins that a kept leftover makes the removal unfinished while the person's
-  folders still go.
+  '..'. A full-uninstall arm (Windows) pins a kept leftover (as revised in review 4: a note, the removal
+  finishes and the folders go).
 - Review 3: only tasks of the test-agent shape are tried; anything else in KosmosSandbox\ is named in a note and
   left, so it cannot keep every removal unfinished. The test leftovers are reported after the person's own tasks.
   Accepted: a sandbox task registered during the removal is not checked by the settle re-read (stated above); a
@@ -56,3 +56,6 @@ root names its own anchor, so a person's own agents never do.
 - Review 4: a leftover Windows keeps is a note, not `left`: a test artifact does not keep the person's removal
   unfinished (and the Start menu entry for removing Kosmos again). Weakest point: that kept task still starts at
   sign-in until the person deletes it by the note's steps.
+- Review 5: comments say the removal reaches test-agent tasks only; reportSandboxLeftovers no longer takes `left`
+  (it never writes it). The full-uninstall arms run on Windows CI (tools/windows-rest.js runs every engine test the
+  windows.yml shards do not), not on the Mac.
