@@ -425,7 +425,8 @@ function serverOwnerOf(at, timeoutMs, onChild, opts) {
     /* An inherited PowerShell 7 module path is what makes 5.1 load the wrong modules
        (engine/win32update.js authenticodeOf); nothing here needs one. */
     for (const key of Object.keys(env)) if (key.toLowerCase() === 'psmodulepath') delete env[key];
-    const named = Boolean(opts && 'ownerExe' in opts);
+    // Review 7: only a value names the program; a key holding undefined is the finder's choice, as no key is.
+    const named = Boolean(opts && opts.ownerExe !== undefined);
     const native = named ? opts.ownerExe : ownerExePath();
     /* Review 4: an exe the finder saw and that is gone when started (an update swapping bin\ in between) falls
        back to PowerShell for that one delivery, as a folder without it would. One named by a caller does not. */
@@ -712,7 +713,7 @@ function clientMain(name, text, opts) {
      passes its own `checkServer`, or null for none. Off Windows there is no named pipe to ask about:
      the address is a unix socket, which only a test uses. */
   const checkServer = o.checkServer !== undefined ? o.checkServer
-    : (process.platform === 'win32' ? (where, onChild) => serverOwnerOf(where, OWNER_CHECK_TIMEOUT_MS, onChild, ('ownerExe' in o) ? { ownerExe: o.ownerExe } : undefined) : null);
+    : (process.platform === 'win32' ? (where, onChild) => serverOwnerOf(where, OWNER_CHECK_TIMEOUT_MS, onChild, { ownerExe: o.ownerExe }) : null);
   /* #1765 item 4: the whole of this helper's life fits the time say() gives it (the conversation's
      bound, plus the check's own bound when there is a check), so a slow busy-pipe connect followed by
      a slow check can no longer outlast say() and be read there as "unsure". The connect and the check
