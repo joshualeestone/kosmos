@@ -131,6 +131,7 @@ test('#10157: only what a Files page shows: depth, scratch names and skipped fol
   assert.strictEqual(on('workers/ada/Files'), false);
   assert.strictEqual(on('workers/Files/x.zip'), false, 'Files must be one level under the agent');
   assert.strictEqual(on('elsewhere/shed/x.zip'), true);
+  assert.strictEqual(on('workers/.x/Files/a.zip'), false, 'a dot-named agent folder is not listed either');
   assert.strictEqual(on('sessions/ada/x.zip'), false, 'transcripts are not a Files page');
 });
 
@@ -170,5 +171,18 @@ test('#10157: the weekly backup is unchanged: the same Files zip is still left o
     assert.ok(plain.skipped.some((x) => x.path === 'workers/ada/Files/photos.zip'), 'and said');
     const waived = await snap.listRoots(roots, fs, null, { compressedOk: (p) => p === 'workers/ada/Files/photos.zip' });
     assert.ok(waived.files.some((f) => f.path === 'workers/ada/Files/photos.zip' && f.compressedOk === true), 'CONTROL: the waiver lists it');
+  } finally { w.done(); }
+});
+
+test('#10157 accepted, pinned: bytes that START like a zip are kept unopened on a Files page, whatever follows', async () => {
+  // The rule keys on backupscan.compressed, which reads the first bytes. The Files pages hand this file out unscanned
+  // too, so this is the same exposure, said in LEFT-OUT.txt; a change to it should be a decision, so it fails here.
+  const fake = Buffer.concat([Buffer.from('504b0304', 'hex'), Buffer.from(`the key is ${KEY}\n`)]);
+  const w = world({ 'workers/ada/Files/notes.txt': fake, 'workers/ada/notes.txt': fake });
+  try {
+    const { files, left } = await zipOf(w.input);
+    assert.deepStrictEqual(files.get('Kosmos/workers/ada/Files/notes.txt'), fake);
+    assert.ok(!files.has('Kosmos/workers/ada/notes.txt'), 'CONTROL: outside Files it is left out');
+    assert.match(left, /Compressed files from Files and project folders are the\nexception/);
   } finally { w.done(); }
 });

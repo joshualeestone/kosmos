@@ -20,8 +20,11 @@ node_modules, build...; a backslash; U+FFFD).
 Then it is kept unscanned only when BOTH hold:
 1. backupscan.pathDecision(rel, { compressedOk: true }) includes it: every credential path rule still applies
    (`.env.zip`, `secrets/x.zip`, `id_rsa (1).zip` stay out); only the compressed-container name rule is waived.
-2. Its BYTES are compressed (backupscan.compressed). A `.zip`-named file holding plain text goes through the normal
-   scan, whose name rule leaves it out as before, so text is never carried unscanned.
+2. Its BYTES are compressed (backupscan.compressed, which reads the first bytes, or a PDF's /FlateDecode). A
+   `.zip`-named file holding plain text goes through the normal scan, whose name rule leaves it out as before.
+   Accepted (review 1): a file whose first bytes are a zip's (or a `%PDF-` with /FlateDecode in it) is kept unopened
+   whatever it holds, a stored zip included. The Files pages hand out the same file unscanned, so nothing leaves the
+   export that does not already leave by them. A test pins it.
 
 ## Decisions
 - Keyed on the bytes, not the name. Rejected: keeping every file whose name is compressed-shaped (a renamed text
