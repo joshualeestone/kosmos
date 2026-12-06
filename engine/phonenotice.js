@@ -14,6 +14,8 @@
  *   reply:<at>:<session>    an agent's direct reply, kept in its direct thread (chat.DIRECT) with `at` and `from`
  *   post:<post id>          kosmos#7032: an agent's post in a project room, kept in the room log by its id (m<digits>);
  *                           the agent is the post's own `from`, never the person's own post
+ *   signin:<ends>:<session> kosmos#10251: an agent's Claude sign-in ends at <ends>; its words are made from that date alone
+ *                           (engine/signinnotice.js words), so nothing is looked up and nothing is stored
  * Nothing new is stored: the words are found where they already are, by that exact time and agent, or that post.
  */
 const fs = require('node:fs');
@@ -33,7 +35,7 @@ function parseId(id) {
   const kind = id.slice(0, first);
   const at = id.slice(first + 1, last);
   const session = id.slice(last + 1);
-  if (kind !== 'report' && kind !== 'reply') return null;
+  if (kind !== 'report' && kind !== 'reply' && kind !== 'signin') return null;
   if (!session || !at || Number.isNaN(Date.parse(at))) return null;
   return { kind, at, session };
 }
@@ -139,7 +141,7 @@ function idRef(id) {
  *  at that time), 'no-reply', 'no-post', or 'mask-failed'. The board logs `why` so a plain notice explains itself. */
 function explain(id, deps = {}) {
   const p = parseId(id);
-  if (!p) return { got: null, why: ['report', 'reply', 'post'].includes(idKind(id)) ? 'malformed-id' : 'unaskable' };
+  if (!p) return { got: null, why: ['report', 'reply', 'post', 'signin'].includes(idKind(id)) ? 'malformed-id' : 'unaskable' };
   let raw;
   if (p.kind === 'post') {
     const w = postWords(p.postId, deps);
@@ -147,6 +149,9 @@ function explain(id, deps = {}) {
     p.session = w.session;   // the post's own author, never anything the id says
     p.project = w.project;
     raw = w.text;
+  } else if (p.kind === 'signin') {
+    raw = require('./signinnotice').words(p.at);   // kosmos#10251: the date in the id is the whole message
+    if (raw === null) return { got: null, why: 'malformed-id' };
   } else {
     raw = p.kind === 'report' ? reportNote(p.session, p.at, deps) : replyText(p.session, p.at, deps);
   }

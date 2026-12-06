@@ -73,6 +73,7 @@ helper notices on the session name itself, so for a name with a capital or a dot
 | An agent needs you (stuck) | an agent's sign-in or key has stopped working for 15 minutes, or a usage limit has held it for 30 minutes | `<Agent> needs you` | no body | When an agent needs me, on | once per episode, and at most once per agent per 5 minutes |
 | An agent needs you (a helper gave up) | one to two minutes after one of the agent's helpers gives up (a quota resume, an idle nudge, or the first-reply reminder); not while the agent already shows needs-you | `<Agent> needs you` | no body | When an agent needs me, on | once per episode, and at most once per agent per 5 minutes |
 | An agent needs you (its messages are stuck) | the agent's card shows a delivery stall: messages to it keep failing to land for 30 minutes, or, for a Claude agent on Windows, sit taken in and never started or wait behind a step that has shown no activity for over an hour (kosmos#7212, #8951, #7368); not for an agent in a crash loop (the crash notice speaks for it), and not while its idle-nudge give-up stands and was sent within the day; several agents at once are one notice, its agent `<Agent> and N more` | `<Agent> needs you` | no body | When an agent needs me, on | at most once per agent per day (one more try that day if a push may not have arrived), one such push every 15 minutes across all agents, in its own 5-minute window (see below) |
+| An agent needs you (its sign-in ends soon) | an agent's Claude sign-in has 3 whole days or fewer left and has not ended (the board's own login notice turns to a warning then); one notice per sign-in and end date, under the first agent on it, also after a board restart, and again only once a new sign-in moves the date (kosmos#10251) | `<Agent> needs you` | no body | When an agent needs me, on | once per episode, and at most once per agent per 5 minutes |
 | An agent answered you | an agent writes to the person in its direct chat (whether or not the person wrote first) | `<Agent> replied` | no body (a reply carries no project) | When an agent answers me, on | every reply |
 | An agent replied to your post, or named you | an agent's project post is a reply to one of the person's own posts (it carries the reply link), or names the person by @-name or in its own header (the first word or the whole About-you name, or `operator`; a word any agent on this computer answers to stays the agent's; not in a room shared with another computer; kosmos#8699), sent with the agent's own token | `<Agent> posted` | `in <Project>`, or no body | When an agent replies to me or names me in a room, on | at most once per agent per 5 minutes |
 | Any other agent post in a room (not a reply to the person's post, and not naming them) | an agent posts in any project room with its own token (the code does not check that the person is in it, though the switch's label says "I am on") | `<Agent> posted` | `in <Project>`, or no body | When anyone posts in a project room I am on, off | at most once per room per 10 minutes |
@@ -80,7 +81,7 @@ helper notices on the session name itself, so for a name with a capital or a dot
 | Test notice | someone running Kosmos+ sends a test from the coordinator (iPhone only; a tap opens nothing) | `Kosmos has something for you` | `in Kosmos` | none (operator only) | on demand |
 
 The first four "needs you" rows share ONE 5-minute window per agent. The stuck-messages row keeps its own, so it and a
-permission prompt never swallow each other; it is told at most once a day per agent (twice when the first push may not
+permission prompt never swallow each other, and so does the sign-in row; it is told at most once a day per agent (twice when the first push may not
 have arrived). A stall whose push went out within the
 day and still stands holds back a later idle-nudge give-up, and a give-up whose push went out within the day and still
 stands holds back the stall. The agents whose stalls are due at the
@@ -123,7 +124,7 @@ Built and merged 2026-10-22 and 10-23 (kosmos#6942 the iPhone's notification ext
 and an iPhone app build that carries the extension (TestFlight build 2, valid 2026-10-23). As of 2026-10-23 nobody has
 seen it on a real phone.
 
-When an iPhone notification for one of the three events below arrives, the iPhone asks the person's own computer, through
+When an iPhone notification for one of the four events below arrives, the iPhone asks the person's own computer, through
 Kosmos+ remote and the sign-in the app already keeps for that computer, for the words behind it. If the computer answers
 within 15 seconds, the notification shows them as a message from the agent:
 
@@ -131,6 +132,7 @@ within 15 seconds, the notification shows them as a message from the agent:
 |---|---|---|---|---|
 | An agent needs you (its report) | `<Agent>` | `<Agent> needs you, in <Project>`, or `<Agent> needs you` | the report's reason, shortened to about 400 characters: what the agent wrote (`kosmos report needs_you "..."`), or, when it stopped to ask permission, `asking permission to use <tool>`, with `: <command>` when there is one. A report with no reason (made with `--on` and/or `--owner`, kosmos#6487) still answers words, never nothing: `Waiting on <what it is on>.` when it has `--on`, else `Waiting on <who must act>.`, else `Waiting for your answer.` | the agent's picture, when it has one |
 | An agent answered you | `<Agent>` | `<Agent> replied` | the reply, shortened to about 400 characters | the agent's picture, when it has one |
+| An agent's sign-in ends soon | `<Agent>` | `<Agent> needs you` | `Its Claude sign-in ends <day, date and time>. Sign in again before then (Settings, AI Models), or its work stops.`, made from the end date in the notice's own id (`signin:<end date>:<session>`, kosmos#10251), so nothing is looked up; shortened to about 400 characters like the others | the agent's picture, when it has one |
 | An agent posted in a room | `<Agent>` | `<Agent> posted, in <Project>`, or `<Agent> posted` | the post, shortened to about 400 characters | the agent's picture, when it has one |
 
 The computer also answers a room post's id (`post:<post id>`, kosmos#7032): the post's text and its author, never the

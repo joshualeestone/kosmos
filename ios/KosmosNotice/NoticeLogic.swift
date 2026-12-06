@@ -91,8 +91,9 @@ enum PhoneNotice {
 
     // Only the push ids the computer answers (engine/phonenotice.js parseId); any other notice is left as it came.
     // kosmos#7032: a room post's id (`post:<post id>`) too, so a room notice shows what was said.
+    // kosmos#10251: and a sign-in about to end (`signin:<end date>:<session>`), so the notice names the date.
     static func isAskable(id: String) -> Bool {
-        id.count <= 300 && (id.hasPrefix("report:") || id.hasPrefix("reply:") || id.hasPrefix("post:"))
+        id.count <= 300 && (id.hasPrefix("report:") || id.hasPrefix("reply:") || id.hasPrefix("post:") || id.hasPrefix("signin:"))
     }
 
     // A host name and nothing else: the address goes into a URL's host, so no scheme, port, path or user part.
