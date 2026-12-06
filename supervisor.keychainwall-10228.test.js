@@ -197,7 +197,9 @@ test('a listed agent whose wall cannot be built starts without it and says why',
   assert.deepEqual(out.unlisted, { words: [], why: '' });
 });
 
-test('a reason is one line, whatever the list\'s path holds', () => {
+// Windows refuses a line break in a folder's name, so the arm cannot be built there (the same skip as
+// engine/delete-leftover.running-8640.test.js); the engine code it covers is the same on every platform.
+test('a reason is one line, whatever the list\'s path holds', { skip: require('./test-support/skip-on-win32').skipOnWin32('it makes a folder whose name holds a line break, which Windows refuses') }, () => {
   const dir = fs.mkdtempSync(nodePath.join(SANDBOX, 'line\nW break-'));
   const code = `
     process.env.AGENT_WORKFORCE_DATA = ${JSON.stringify(dir)};
