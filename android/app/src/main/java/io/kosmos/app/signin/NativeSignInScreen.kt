@@ -1,6 +1,7 @@
 package io.kosmos.app.signin
 
 import android.content.Context
+import io.kosmos.app.shell.exactSp
 import io.kosmos.app.board.AllowList
 import io.kosmos.app.board.Board
 import io.kosmos.app.board.UrlBoardNet
@@ -117,6 +118,9 @@ fun NativeSignInScreen(
     companyReturn: String? = null,
     onCompanyReturnTaken: () -> Unit = {},
     companyReturns: Boolean = false,
+    /** The step it opens on: the email step, except in the debug build's text size gallery (src/debug), which opens
+     *  a later step to look at its layout at a large text size without signing in. */
+    startAt: NativeSignIn.Screen = NativeSignIn.Screen.Email,
 ) {
     val http = remember(origin) {
         SignInHttp(origin = origin, deviceName = Build.MODEL ?: "Android", key = { KeystoreDeviceKey.orCreate() })
@@ -126,7 +130,7 @@ fun NativeSignInScreen(
 
     // The step and the address survive the activity being recreated (a rotation, a theme or font change, the process
     // ended behind a Custom Tab); the typed code and password do not.
-    var screen by rememberSaveable(stateSaver = screenSaver) { mutableStateOf<NativeSignIn.Screen>(NativeSignIn.Screen.Email) }
+    var screen by rememberSaveable(stateSaver = screenSaver) { mutableStateOf<NativeSignIn.Screen>(startAt) }
     var email by rememberSaveable { mutableStateOf("") }
     // Set when this app opens a company's page, cleared when a return is taken: a return nobody here asked for (a link
     // carrying someone else's pass) is never spent with this phone's key.
@@ -1047,7 +1051,7 @@ private fun SixBoxes(
                         Box(
                             modifier = Modifier
                                 .weight(1f)
-                                .height(58.dp)
+                                .heightIn(min = 58.dp) // grows with a large text size rather than cutting the digit
                                 .background(p.surface, RoundedCornerShape(12.dp))
                                 .border(if (active) 2.dp else 1.dp, if (active) p.ink else p.fieldLine, RoundedCornerShape(12.dp)),
                             contentAlignment = Alignment.Center,
@@ -1135,6 +1139,22 @@ private fun letBoardIn(macUrl: String, cookie: String) {
     }
 }
 
+/** The Allow step's list as the screen draws it (its theme, ground and padding), for the debug build's text size
+ *  gallery: the list needs a signed-in account to reach on a phone. In main, not src/debug, because the theme and the
+ *  list are private to this file; it is a few lines of dead code in a release build. */
+@Composable
+internal fun AllowListPreview(state: AllowList.State) {
+    SignInTheme {
+        val p = LocalPalette.current
+        DotField(modifier = Modifier.fillMaxSize().background(p.ground))
+        Column(
+            modifier = Modifier.fillMaxSize().systemBarsPadding().verticalScroll(rememberScrollState())
+                .padding(horizontal = 24.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) { AllowListSteps(state, state.code, skip = {}, again = {}, finish = {}) }
+    }
+}
+
 /** Screen 10, as the iPhone's allowListSteps (SignInView.swift): the code, the computers one per row, and the way on. */
 @Composable
 private fun AllowListSteps(
@@ -1205,8 +1225,9 @@ private fun AllowRowLine(row: Board.AllowRow, skip: () -> Unit) {
             Box(Modifier.size(32.dp), contentAlignment = Alignment.Center) {
                 when (row.state) {
                     Board.AllowState.ASKING -> Dots()
-                    Board.AllowState.ALLOWED -> Text("\u2713", style = TextStyle(fontSize = 20.sp, fontWeight = FontWeight.Bold), color = p.gold)
-                    Board.AllowState.SAID_NO -> Text("\u2715", style = TextStyle(fontSize = 18.sp), color = p.secondary)
+                    // Marks, not words: drawn at a fixed size so they stay inside their 32 dp box at any text size.
+                    Board.AllowState.ALLOWED -> Text("\u2713", style = TextStyle(fontSize = exactSp(20.dp), fontWeight = FontWeight.Bold), color = p.gold)
+                    Board.AllowState.SAID_NO -> Text("\u2715", style = TextStyle(fontSize = exactSp(18.dp)), color = p.secondary)
                     else -> Box(Modifier.size(10.dp).background(p.fieldLine, CircleShape))
                 }
             }
