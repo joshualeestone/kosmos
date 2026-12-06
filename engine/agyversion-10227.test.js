@@ -140,3 +140,30 @@ test('#10227: the sign-in check records an update its own agy run made, within t
     assert.equal(w.log().length, 1, 'the update made by the check\'s own agy run was not recorded');
   }).finally(() => agystatus.resetForTests());
 });
+
+test('#10227: a look that cannot read the binary does not spend the minute', () => {
+  const w = world();
+  av.notice(w.bin);
+  w.tick(av.EVERY_MS);
+  fs.rmSync(w.bin);   // agy mid-replace: briefly no file
+  assert.equal(av.notice(w.bin), null);
+  update(w, 'v2-binary-is-longer');
+  w.tick(1000);
+  assert.ok(av.notice(w.bin), 'the failed look spent the minute, so the new binary was not looked at');
+});
+
+test('#10227: a change whose log line cannot be written is not lost: the record keeps the old reading, and the next look records it', () => {
+  const w = world();
+  av.notice(w.bin);
+  const rec = fs.readFileSync(path.join(w.d, 'binary.json'), 'utf8');
+  const logPath = path.join(w.d, 'binary-changes.log');
+  fs.mkdirSync(logPath);   // a folder where the log goes: the append fails
+  update(w, 'v2-binary-is-longer');
+  w.tick(av.EVERY_MS);
+  assert.equal(av.notice(w.bin), null, 'a change was reported whose line was not written');
+  assert.equal(fs.readFileSync(path.join(w.d, 'binary.json'), 'utf8'), rec, 'the record moved on without the log line');
+  fs.rmSync(logPath, { recursive: true });
+  w.tick(av.EVERY_MS);
+  assert.ok(av.notice(w.bin), 'the change was not recorded once the log could be written');
+  assert.equal(w.log().length, 1);
+});

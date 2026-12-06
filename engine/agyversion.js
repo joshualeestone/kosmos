@@ -64,7 +64,8 @@ function appendChange(d, line) {
     try { keep = fs.readFileSync(file, 'utf8').split('\n').filter(Boolean); } catch { /* first one */ }
     keep.push(line);
     require('./store').saveFlushed(file, keep.slice(-KEEP_LINES).join('\n') + '\n');
-  } catch { /* best effort, as the sign-in record */ }
+    return true;
+  } catch { return false; }
 }
 
 /**
@@ -76,18 +77,18 @@ function notice(bin, { force = false } = {}) {
     if (!bin) return null;
     const t = now();
     if (!force && bin === lastBin && t - lastAt < EVERY_MS) return null;
-    lastAt = t; lastBin = bin;
     const d = dir();
     if (!d) return null;
     const cur = reading(bin);
     if (!cur) return null;   // gone or unreadable: says nothing about a version, so the record stands
+    lastAt = t; lastBin = bin;
     const was = readRecord(d);
     if (same(was, cur)) return null;
     const noticedAt = new Date(t).toISOString();
-    if (!writeRecord(d, { ...cur, noticedAt })) return null;
-    if (!was) return null;   // the first reading is a baseline, not a change
+    if (!was) { writeRecord(d, { ...cur, noticedAt }); return null; }   // the first reading is a baseline, not a change
     const change = { noticedAt, from: { size: was.size, mtimeMs: was.mtimeMs, ino: was.ino, real: was.real }, to: { size: cur.size, mtimeMs: cur.mtimeMs, ino: cur.ino, real: cur.real } };
-    appendChange(d, JSON.stringify(change));
+    if (!appendChange(d, JSON.stringify(change))) return null;   // the record keeps the old reading
+    writeRecord(d, { ...cur, noticedAt });
     const how = was.size === cur.size ? 'replaced, same size' : was.size + ' to ' + cur.size + ' bytes';
     console.log('agy: the Antigravity program changed (' + how + '); recorded in agy-account/binary-changes.log (kosmos#10227)');
     return change;
