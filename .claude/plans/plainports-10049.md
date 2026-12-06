@@ -48,6 +48,9 @@ and inline script and style. No iframe, no external script or font. Forms post t
 - Not measured: a Chromium speculation-rules prefetch (an inline script of type speculationrules); markup added
   through innerHTML never runs a script element, so injected markup cannot add one.
 
+- The page served through the Kosmos+ tunnel carries none of this policy: liftConnectPolicyIfForwarded drops the
+  whole page policy there, as it already did for #8909's connect-src, so the other-computers read keeps working.
+
 ## Weakest premise
 
 That a browser applies default-src to every load type it has no named directive for, in the versions people use.
