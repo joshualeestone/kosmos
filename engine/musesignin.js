@@ -269,7 +269,7 @@ function start() {
   const folder = musestatus.signinFolder();
   try { fs.mkdirSync(folder, { recursive: true, mode: 0o700 }); } catch { return { ok: false, because: NO_FOLDER }; }
   /* #10229: anything left on the socket, or recorded by an earlier board, ends with what runs in it. */
-  tmuxsignin.endSession('musesignin', tmux, SESSION, folder);
+  tmuxsignin.endSession('musesignin', tmux, SESSION, folder, { replacing: true });   // a new Sign in replaces any other
   try {
     // -f /dev/null: this private server never reads the person's ~/.tmux.conf.
     /* Not exec (round 1): when muse exits, the shell prints the exit line and waits, so its last screen
@@ -311,7 +311,7 @@ function retry(id) {
 /** #10229: at the board's start, a muse login an earlier board's sign-in left running is ended (by its record only). */
 function endLeftover() {
   if (process.platform === 'win32') return;
-  tmuxsignin.endLeftover('musesignin', musestatus.signinFolder(), { atBoot: true });
+  tmuxsignin.endLeftover('musesignin', musestatus.signinFolder());
 }
 
 function stop(id) {

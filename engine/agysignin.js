@@ -703,7 +703,7 @@ function start(opts) {
   const folder = signinFolder();
   try { fs.mkdirSync(folder, { recursive: true, mode: 0o700 }); } catch { return { ok: false, because: 'Kosmos could not make a folder for the sign-in' }; }
   /* #10229: anything left on the socket, or recorded by an earlier board, ends with what runs in it. */
-  tmuxsignin.endSession('agysignin', tmux, SESSION, folder);
+  tmuxsignin.endSession('agysignin', tmux, SESSION, folder, { replacing: true });   // a new Sign in replaces any other
   try {
     /* -f /dev/null: this private server never reads the person's ~/.tmux.conf (a remain-on-exit
        there would keep a dead agy's pane, and the exit would never be seen). The program is quoted
@@ -806,7 +806,7 @@ function stop(id) {
 /** #10229: at the board's start, an agy an earlier board's sign-in left running is ended (by its record only). */
 function endLeftover() {
   if (process.platform === 'win32') return;
-  tmuxsignin.endLeftover('agysignin', signinFolder(), { atBoot: true });
+  tmuxsignin.endLeftover('agysignin', signinFolder());
 }
 
 /* ---- tests ------------------------------------------------------------------------------ */
