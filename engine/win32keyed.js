@@ -88,6 +88,28 @@ const GROK_COMPAT_OFF = Object.freeze({
   GROK_CURSOR_SKILLS_ENABLED: 'false',
   GROK_CURSOR_MCPS_ENABLED: 'false',
 });
+/* kosmos#9897 (2026-12-06): grok's binary names EIGHTEEN cells, three families (CLAUDE, CURSOR, CODEX) times six
+   (SKILLS, RULES, AGENTS, MCPS, HOOKS, SESSIONS). These are the eight the list above does not hold: the two
+   SESSIONS cells and the Codex family. Measured closed on grok 1.0.100: they do nothing yet (its guide: sessions
+   cells "staged; no scanner consumer yet", Codex cells "reserved and currently inert"), and with every cell at its
+   default nothing from a ~/.codex or from Claude's transcripts reached a request. They are set off anyway, so they
+   are already off on the day a grok update gives them something to read; that corrects the note above, written
+   when the Codex cells had no environment name. The Mac launcher sets both lists (create.test.js pins it). The
+   Windows turn env still sets only the first: adding these there is the Windows owner's change, and it is one
+   line (the loop over GROK_COMPAT_OFF in turnEnv).
+   WHAT NO CELL STOPS, on either list: a plugin enabled for Claude (engine/grokplugins.js names them instead), and,
+   from grok 1.0.77 (not on the pinned 1.0.41), a subagent file in ~/.claude/agents, whose name and description go
+   out with every request. create.test.js holds the pin to 1.0.41 until that is closed. */
+const GROK_COMPAT_OFF_REST = Object.freeze({
+  GROK_CLAUDE_SESSIONS_ENABLED: 'false',
+  GROK_CURSOR_SESSIONS_ENABLED: 'false',
+  GROK_CODEX_HOOKS_ENABLED: 'false',
+  GROK_CODEX_AGENTS_ENABLED: 'false',
+  GROK_CODEX_RULES_ENABLED: 'false',
+  GROK_CODEX_SKILLS_ENABLED: 'false',
+  GROK_CODEX_MCPS_ENABLED: 'false',
+  GROK_CODEX_SESSIONS_ENABLED: 'false',
+});
 
 function isKeyedRunner(runner) { return KEYED_RUNNERS.includes(String(runner || '')); }
 
@@ -549,7 +571,7 @@ function turnEnv(runner, base, configDir, deps) {
 
 module.exports = {
   CANON_READS,
-  KEYED_RUNNERS, DEFAULT_MODEL, KEY_VAR, GROK_COMPAT_OFF, isKeyedRunner,
+  KEYED_RUNNERS, DEFAULT_MODEL, KEY_VAR, GROK_COMPAT_OFF, GROK_COMPAT_OFF_REST, isKeyedRunner,
   turnArgs, parseTurn, runKeyedTurn, turnEnv, setSpawn, defaultGrokBridge,
   GROK_SIGNED_OUT, GEMINI_SIGNED_OUT, GROK_QUOTA, GEMINI_QUOTA, heldSentence, heldKindOf,
 };
