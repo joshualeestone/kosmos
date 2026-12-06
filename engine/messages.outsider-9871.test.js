@@ -57,7 +57,7 @@ const note = (text, agents, members) => send({ text }, agents, members).ambiguou
 test.beforeEach(() => { chat.resetForTests(); messages.resetForTests(); roomloop.resetForTests(); try { fs.rmSync(messages.LOG, { force: true }); } catch { /* fresh */ } });
 test.after(() => { chat.setRunner(null); chat.setDryRun(true); try { fs.rmSync(SANDBOX, { recursive: true, force: true }); } catch { /* best effort */ } });
 
-const OUTSIDE = " If it is someone outside Kosmos, no room reaches them: for a task that waits on them, use kosmos task hold <project-id> <task-number> --for-you --because '<what you need>'.";
+const OUTSIDE = " If it is someone outside Kosmos, no room reaches them: for a task that waits on them, use kosmos task hold " + PROJECT + " <task-number> --for-you --because '<what you need>'.";
 
 test('an @-name no member has is told, as a header name is, alone or inside a sentence', () => {
   for (const [text, name] of [['@Marla can you sign it', '@Marla'], ['Hi @Marla, can you sign it?', '@Marla'], ['done, @Marla.', '@Marla']]) {
@@ -72,6 +72,23 @@ test('an @-name no member has is told, as a header name is, alone or inside a se
   assert.match(send({ text: '@Иван, @Пётр: sign it' }).ambiguousNote, /^@Иван and @Пётр are not names/, 'two names in another script stay two');
   assert.match(send({ text: '@Иван, @Иван: sign it' }).ambiguousNote, /^@Иван is not the name/, 'one name in another script said twice is said once');
   assert.match(send({ text: 'the lease is ready\n@Marla, can you sign it' }).ambiguousNote, /^@Marla is not the name/, 'a post of lines still speaks before a comma');
+  assert.match(send({ text: 'Thanks. @Marla, @Quist, can you both sign it' }).ambiguousNote, /^@Marla and @Quist are not names/, 'kosmos#9872: a run of @-names after a sentence is still addressed');
+  assert.match(send({ text: 'ok @Marla, can you sign it' }).ambiguousNote, /^@Marla is not the name/, 'kosmos#9872: after a greeting word');
+  assert.match(send({ text: '@Marla, I need you to sign it' }).ambiguousNote, /^@Marla is not the name/, 'kosmos#9872: one name before a comma keeps the placement rule');
+  assert.match(send({ text: 'mail bob@x.com, @Marla: please' }).ambiguousNote, /^@Marla is not the name/, 'kosmos#9872: an e-mail domain is no @-word of a run');
+  assert.match(send({ text: 'see @Marla. @Quist: please' }).ambiguousNote, /@Quist/, 'kosmos#9872: a full stop ends a run');
+  assert.match(send({ text: '@Marla AND @Quist: please' }).ambiguousNote, /^@Marla and @Quist are not names/, 'kosmos#9872: a joining word in capitals');
+  assert.match(send({ text: '@Marla and @Quist please sign it' }).ambiguousNote, /^@Marla and @Quist are not names/, 'kosmos#9872: a run before a lower-case word');
+  assert.match(send({ text: 'Thanks. @Marla, @Quist can you sign' }).ambiguousNote, /^@Marla and @Quist are not names/, 'kosmos#9872: after a sentence, before a lower-case word');
+  assert.match(send({ text: '@Marla, @Quist, I need you to sign' }).ambiguousNote, /^@Marla and @Quist are not names/, 'kosmos#9872: a run, a comma and a capitalised word');
+  { const text = 'Hi @Marla, @Quist,\nCan you both sign the lease?'; assert.match(send({ text }).ambiguousNote, /^@Marla and @Quist are not names/, 'kosmos#9872: ' + text); }
+  { const text = 'cc @Marla, @Quist'; assert.match(send({ text }).ambiguousNote, /^@Marla and @Quist are not names/, 'kosmos#9872: ' + text); }
+  { const text = 'Hi team, @Marla and @Quist: sign'; assert.match(send({ text }).ambiguousNote, /^@Marla and @Quist are not names/, 'kosmos#9872: ' + text); }
+  { const text = 'Good morning @Marla and @Quist, can you sign'; assert.match(send({ text }).ambiguousNote, /^@Marla and @Quist are not names/, 'kosmos#9872: ' + text); }
+  { const text = 'Hi all, @Marla and @Quist, can you sign'; assert.match(send({ text }).ambiguousNote, /^@Marla and @Quist are not names/, 'kosmos#9872: ' + text); }
+  { const text = 'Team, @Marla and @Quist please sign'; assert.match(send({ text }).ambiguousNote, /^@Marla and @Quist are not names/, 'kosmos#9872: ' + text); }
+  { const text = 'bump deps, etc. @Marla, @Quist can you sign'; assert.match(send({ text }).ambiguousNote, /^@Marla and @Quist are not names/, 'kosmos#9872: ' + text); }
+  assert.match(send({ text: '@Marla, @scope/pkg: please' }).ambiguousNote, /^@Marla is not the name/, 'kosmos#9872: a package joins no run');
   assert.match(send({ text: 'Leo -> Marla: and @Marla' }).ambiguousNote, /^Marla is not the name/, 'one name said both ways is said once');
   assert.match(send({ text: 'Leo -> Marla: sign it' }).ambiguousNote, new RegExp(OUTSIDE.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')), 'the header form says the outside sentence too');
 });
@@ -87,7 +104,12 @@ test('CONTROL: an @-name that is not a name, or may mean a member, or woke someo
     // before a lower-case word reads as '@Marla can you' does and is told: a known residual, written in the plan.)
     'the fix:\n@Transactional\npublic void x() {}', '@GetMapping("/x")\nhandler', '@RestController Foo', 'fixed it\n@State private var x',
     // Round 6: either end of a pasted block of lines.
-    '@Published var x\nvar y = 1', 'add this:\n@Transactional', '@MainActor func f()\n{}']) {
+    '@Published var x\nvar y = 1', 'add this:\n@Transactional', '@MainActor func f()\n{}',
+    // kosmos#9872: a comma-separated list of annotations mid-sentence is code, not addresses.
+    'added @Transactional, @Cacheable and @Async to the service', 'marked it @MainActor, @Sendable for now',
+    'added @Transactional, @Cacheable and @Async', 'fix:\n@Transactional, @Cacheable\nclass X {}',
+    'add these:\n@Transactional, @Cacheable', 'e.g. @Transactional, @Cacheable or @Async are fine',
+    'see this:\n@Service @Transactional public class Foo {\n}']) {
     assert.equal(send({ text }).ambiguousNote, undefined, text);
   }
   assert.ok(send({ text: '@Marla x' }).ambiguousNote, 'CONTROL: the same room speaks of @Marla');
@@ -100,4 +122,89 @@ test('an agent off the project gets the outsider sentence only, not this one too
 
 test('a room with no member but the poster says nothing (as for a header name)', () => {
   assert.equal(send({ text: '@Marla x' }, [fleet.agent('leo', { state: 'idle' })], ['leo']).ambiguousNote, undefined, 'only the poster');
+});
+
+test('kosmos#9872: the @-names of a post are read in time linear in the post (patterns that backtracked or rescanned took seconds)', () => {
+  // Every word followed by a comma reaches the run reading, the case a quadratic loop pays for. The time at the post's
+  // length cap is checked against the time at a tenth of it, floored at 5 ms. Measured 12-04: this code about 9 ms at the
+  // cap, under 2x; the same code reading the runs once per word about 200 ms, about 40x.
+  // Each sample is a different text and must come back with the note: the room answers a repeated post as a duplicate
+  // without reading its @-names, so repeating one text timed a path that never reached them (measured 12-04: the slow
+  // version took 2 ms through send that way, and 200 ms when it was actually read).
+  let sample = 0;
+  const once = (n, sep, end) => {
+    sample += 1;
+    const text = ('@Ab' + sep).repeat(n) + end + ' ' + sample; const t0 = process.hrtime.bigint(); const sent = send({ text });
+    const ms = Number(process.hrtime.bigint() - t0) / 1e6;
+    assert.match(sent.ambiguousNote || '', /@Zed/, 'the @-names were read');
+    return ms;
+  };
+  const time = (n, sep, end = 'x @Zed, hi') => Math.min(once(n, sep, end), once(n, sep, end), once(n, sep, end));   // the best of three, so a pause on a busy machine is not read as growth
+  for (const sep of [', ', ',  ', '  ', ' and ']) {
+    const n = Math.floor(9000 / (3 + sep.length));
+    time(n, sep);   // warm
+    const small = Math.max(time(Math.floor(n / 10), sep), 5);   // a 5 ms floor: below it, send's own cost is noise
+    const big = time(n, sep);
+    assert.ok(big < 1000, 'separator ' + JSON.stringify(sep) + ': ' + n + ' words took ' + big.toFixed(0) + ' ms');
+    // 20, not 12: linear code on a slow runner was projected at about 10.6x once the small sample clears the floor.
+    assert.ok(big / small < 20, 'separator ' + JSON.stringify(sep) + ': ' + (big / small).toFixed(1) + 'x for 10x the words');
+  }
+});
+
+test('kosmos#9874: in a post of several lines, a run before a lower-case word is told only when the word reads as a request', () => {
+  { const text = 'Hi all\n@Marla and @Quist please sign'; assert.match(send({ text }).ambiguousNote, /^@Marla and @Quist are not names/, text); }
+  { const text = '@Marla and @Quist can you sign this?\nThanks'; assert.match(send({ text }).ambiguousNote, /^@Marla and @Quist are not names/, text); }
+  { const text = 'Hi\n@Marla and @Quist let me know if it works'; assert.match(send({ text }).ambiguousNote, /^@Marla and @Quist are not names/, text); }
+  { const text = 'Hi\n@Marla and @Quist can you sign the form(s)?'; assert.match(send({ text }).ambiguousNote, /^@Marla and @Quist are not names/, text); }
+  { const text = 'Hi\n@Marla, @Quist, can you check that x = 2 in prod'; assert.match(send({ text }).ambiguousNote, /^@Marla and @Quist are not names/, text); }
+  { const text = 'see this:\n@Service @Transactional public class Foo {\n}'; assert.equal(send({ text }).ambiguousNote, undefined, 'CONTROL: ' + text); }
+  { const text = 'fix:\n@IBOutlet @Published weak var label: UILabel!'; assert.equal(send({ text }).ambiguousNote, undefined, 'CONTROL: ' + text); }
+  { const text = 'fix:\n@Test @Composable fun render() {'; assert.equal(send({ text }).ambiguousNote, undefined, 'CONTROL: ' + text); }
+  { const text = 'fix:\n@Serializable @Immutable data object Empty'; assert.equal(send({ text }).ambiguousNote, undefined, 'CONTROL: ' + text); }
+  { const text = 'fix:\n@NotNull @Valid final UserDto dto,'; assert.equal(send({ text }).ambiguousNote, undefined, 'CONTROL: ' + text); }
+  { const text = 'fix:\n@MainActor @Sendable let handler: Handler'; assert.equal(send({ text }).ambiguousNote, undefined, 'CONTROL: ' + text); }
+  { const text = 'fix:\n@Input @Optional readonly foo: string'; assert.equal(send({ text }).ambiguousNote, undefined, 'CONTROL: ' + text); }
+  { const text = 'fix:\n@Sendable @MainActor any Foo'; assert.equal(send({ text }).ambiguousNote, undefined, 'CONTROL: ' + text); }
+  // Accepted, the quiet side: a request that opens with another verb is silent in a post of several lines.
+  assert.equal(send({ text: 'Hi\n@Marla and @Quist open the PR when ready' }).ambiguousNote, undefined);
+});
+
+/* kosmos#9874: the note names the room's own id in the hold step, so it can be run as written. An id that is not a
+   plain one keeps the placeholder: a shell character, a space, a leading - (read as an option), upper case (no room id
+   has it), empty, over 128, or not a string. So no command it prints runs anything but the hold. */
+test('kosmos#9874: the hold step names this room by its id, and only a plain id', () => {
+  const roster = [];
+  const note = (pid) => messages.unmatchedNote('@Marla: sign', ['kano'], roster, 'leo', '@Marla: sign', [], false, pid);
+  assert.match(note('henderson-lease'), /kosmos task hold henderson-lease <task-number> --for-you/);
+  assert.match(note('fleet_2'), /kosmos task hold fleet_2 <task-number>/);
+  assert.match(note('_x'), /kosmos task hold _x <task-number>/);
+  assert.ok(note('x'.repeat(128)).includes('kosmos task hold ' + 'x'.repeat(128) + ' <task-number>'), 'a 128-character id is printed');
+  for (const pid of ['a;rm -rf x', 'two words', '$(id)', '-x', '--help', 'Fleet', '', undefined, null, 7, 'x'.repeat(129)]) {
+    const n = note(pid);
+    assert.match(n, /kosmos task hold <project-id> <task-number>/, 'kosmos#9874: ' + JSON.stringify(pid) + ': ' + n);
+  }
+});
+
+test('kosmos#9872 review 10/12: after a weak opener only a request counts; a run ending a post is silent, since placement cannot tell code', () => {
+  const told = (text) => assert.match(send({ text }).ambiguousNote || '', /^@Marla and @Quist are not names/, text);
+  const quiet = (text) => assert.equal(send({ text }).ambiguousNote, undefined, text);
+  // Weak openers (so, ok, okay, a bare short phrase and a comma): an annotation list after them is silent (it spoke).
+  quiet('So @Transactional and @Cacheable fix it');
+  quiet('Also, @Transactional and @Cacheable are needed');
+  quiet('done, @Marla and @Quist.');   // commalist-9872.md: silent; a later opener rule had made it speak
+  // ...but a request after a weak opener still speaks, as do a real greeting and a plain clause start.
+  told('So @Marla and @Quist can you sign');
+  told('Hi team, @Marla and @Quist review this');
+  told('Thanks. @Marla, @Quist, can you sign');
+  told('Thanks all, @Marla and @Quist.');
+  // Review 12, measured: the end of a post, thanks and a dash were tried and reverted. Each pair stands in the same place,
+  // so telling the first would tell the second; the rule stays silent on both (the plan's side).
+  for (const [person, code] of [
+    ['lgtm @Marla @Quist', 'LGTM @Transactional @Cacheable'],
+    ['Can you two check the lease draft @Marla, @Quist?', 'Can you add @Transactional and @Cacheable?'],
+    ['thanks for the review @Marla and @Quist', 'Thanks for the fix @Transactional and @Cacheable'],
+    ['@Marla @Quist - can you sign', '@Transactional, @Cacheable - can you explain the difference?'],
+  ]) { quiet(person); quiet(code); }
+  // CONTROL: kosmos#9872's own shape.
+  quiet('added @Transactional, @Cacheable and @Async');
 });

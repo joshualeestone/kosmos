@@ -2710,11 +2710,86 @@ function outsidersNote(cleaned, recipients, roster, from, raw) {
    . ' - and single spaces, one to three words). The caller asks only when the post woke no member, and not in a room
    shared with another computer or for a person's post. Never throws; '' when there is nothing to say. */
 const UNMATCHED_SHOWN_MAX = 8;
+/* kosmos#9872: the @-words of a post, in order, each with its run (@-words joined only by a comma, spaces, or and / or
+   / &) and whether that run reads as an address. Only a run of two or more is judged; a single @-word keeps the
+   placement rule in unmatchedNote. A run is an address when it starts a clause (the post's opening, a line break, after
+   . ! ? ; : not after e.g. i.e. or cf., or a greeting such as hi, cc or please, each of which may be followed by a
+   short phrase and a comma: 'Hi all, @Marla and @Quist, can you') and is followed, on the same
+   line, by ? or !, by a comma and a letter or a line break, by a lower-case word (in a post of several lines, only a
+   word that reads as a request, AT_REQUEST_NEXT, so '@Service @Transactional public class Foo {' is code, kosmos#9874),
+   or, in a post of one line,
+   by the end of the post; or, wherever it stands, by a colon. 'Thanks. @Marla, @Quist, can you' and '@Marla, @Quist: please' are addresses; 'added
+   @Transactional, @Cacheable and @Async' and a line of annotations in a pasted block are not. One pass over the post
+   finds the @-words; each regex then reads a bounded slice (a gap of 16 characters at most, 64 characters either side
+   of a run), and the end-of-post test trims the rest of a one-line post once per run. AT_ADDR must be the pattern
+   unmatchedNote's loop uses, so the n-th entry here is the n-th @-word there. */
+const AT_ADDR = /(^|[^\p{L}\p{N}._-])@([\p{L}\p{N}._'-]+)(\/?)/gu;
+const AT_GAP = /^[ \t]*(?:,[ \t]*)?(?:(?:and|or|&)[ \t]+)?$/i;
+const CLAUSE_START = /(?:^|\n|[.!?;:])[ \t>*-]*(?:(?:hi|hey|hello|thanks|thank you|dear|ok|okay|so|cc|fyi|please|good morning|good afternoon|good evening)[,!]?[ \t]+)?(?:[\p{L}'][\p{L}' ]{0,23},[ \t]+)?$/iu;
+const CLAUSE_START_MID = /(?:\n|[.!?;:])[ \t>*-]*(?:(?:hi|hey|hello|thanks|thank you|dear|ok|okay|so|cc|fyi|please|good morning|good afternoon|good evening)[,!]?[ \t]+)?(?:[\p{L}'][\p{L}' ]{0,23},[ \t]+)?$/iu;
+// kosmos#9874: in a post of several lines, a lower-case word after a run of @-words counts only when it reads as a
+// request to people. Annotations above code are followed by a keyword or a type (public, final, data object, let
+// handler), and every list of those either missed a language or caught English; a list of request words fails only
+// toward silence. Words that also start code after an annotation (do, is, any) are left out.
+const AT_REQUEST_NEXT = /^[ \t]*(?:please|pls|kindly|can|could|would|will|should|does|did|are|were|have|has|need|needs|you|both|let(?:'s|[ \t]+(?:me|us))|thanks|thank|when|what|how|where|why|who)\b/i;
+const NOT_CLAUSE_END = /\b(?:e\.g|i\.e|cf)\.[ \t]*$/i;   // an abbreviation's full stop ends no sentence
+/* Review 10 (whole branch, after main moved): "so", "ok", "okay" and a bare short phrase with a comma ("Also, ", "In the
+   service class, ") start prose as often as they start an address, so after them a lower-case word counts only when it
+   reads as a request (AT_REQUEST_NEXT): 'So @Transactional and @Cacheable fix it' is silent. A plain clause start, or a
+   real greeting with or without a short phrase ('Hi team, @Marla and @Quist review this'), keeps any lower-case word. */
+const PLAIN_START = /(?:^|\n|[.!?;:])[ \t>*-]*(?:(?:hi|hey|hello|thanks|thank you|dear|cc|fyi|please|good morning|good afternoon|good evening)[,!]?[ \t]+(?:[\p{L}'][\p{L}' ]{0,23},[ \t]+)?)?$/iu;
+const PLAIN_START_MID = /(?:\n|[.!?;:])[ \t>*-]*(?:(?:hi|hey|hello|thanks|thank you|dear|cc|fyi|please|good morning|good afternoon|good evening)[,!]?[ \t]+(?:[\p{L}'][\p{L}' ]{0,23},[ \t]+)?)?$/iu;
+// Review 10: after a weak opener ('So ', 'Also, ') in a post of one line, only words that ask something of people count;
+// 'are', 'has', 'need' and the like read as prose about the annotations ('Also, @Transactional and @Cacheable are needed').
+const AT_ASK_STRICT = /^[ \t]*(?:please|pls|kindly|can|could|would|will|should|you|both|let(?:'s|[ \t]+(?:me|us))|thanks|thank)\b/i;
+function atRuns(text, oneLine) {
+  const words = [];
+  for (const m of text.matchAll(AT_ADDR)) {
+    const start = m.index + m[1].length;
+    // An @scope/pkg is counted too, so the n-th entry stays the n-th match of the loop (which skips it); it joins no run.
+    words.push({ start, end: start + 1 + m[2].replace(/[._'-]+$/, '').length, pkg: Boolean(m[3]) });
+  }
+  const out = new Array(words.length);
+  let l = 0;
+  while (l < words.length) {
+    let r = l;
+    while (r < words.length - 1) {
+      const gap = text.slice(words[r].end, words[r + 1].start);
+      if (words[r].pkg || words[r + 1].pkg || gap.length > 16 || !AT_GAP.test(gap)) break;
+      r += 1;
+    }
+    const at = words[l].start;
+    const before = text.slice(Math.max(0, at - 64), at);
+    const startsClause = (at <= 64 ? CLAUSE_START.test(before) : CLAUSE_START_MID.test(before)) && !NOT_CLAUSE_END.test(before);
+    const plainStart = startsClause && (at <= 64 ? PLAIN_START.test(before) : PLAIN_START_MID.test(before));
+    const rest = text.slice(words[r].end, words[r].end + 64);
+    const left = r > l && oneLine && startsClause ? text.slice(words[r].end).trim() : null;   // trim is linear; a regex here was not
+    // Review 10: after a weak opener, only a word that asks something of people (AT_ASK_STRICT), after an optional comma.
+    // Review 12: ends of posts, dashes and thanks were tried in rounds 10 and 11 and reverted: 'lgtm @Marla @Quist' and
+    // 'LGTM @Transactional @Cacheable' stand in the same place, so placement cannot tell them apart; silence is the side.
+    const strictAsk = AT_ASK_STRICT.test(rest.replace(/^[ \t]*,[ \t]*/, ''));
+    // A colon straight after the run addresses it wherever it stands ('Hi team, @Marla and @Quist: sign'); the other
+    // signals count only at a clause start.
+    const addressed = /^[ \t]*:/.test(rest) || (startsClause && (/^[ \t]*[?!]/.test(rest)
+      || (oneLine ? ((plainStart && /^[ \t]*,?[ \t]*\p{Ll}/u.test(rest)) || strictAsk) : (/^[ \t]*,[ \t]*\p{Ll}/u.test(rest) || AT_REQUEST_NEXT.test(rest)))
+      || /^[ \t]*,[ \t]*(?:\p{Lu}|\r?\n)/u.test(rest) || (plainStart && (left === '' || left === '.'))));
+    for (let k = l; k <= r; k += 1) out[k] = { size: r - l + 1, addressed };
+    l = r + 1;
+  }
+  return out;
+}
 // kosmos#9871: words that follow @ in code (Java and TypeScript annotations, JSDoc tags, CSS at-rules), never a name.
 const AT_CODE_WORDS = new Set(['override', 'deprecated', 'param', 'returns', 'return', 'throws', 'see', 'since', 'author', 'type',
   'media', 'import', 'keyframes', 'font-face', 'supports', 'test', 'before', 'after', 'component', 'injectable', 'input',
   'output', 'inject', 'autowired', 'entity', 'bean', 'get', 'post', 'put', 'delete', 'prop', 'watch', 'ignore', 'all', 'everyone']);
-function unmatchedNote(cleaned, recipients, roster, from, raw, personKeys, reachHint) {
+/* kosmos#9874: the project id to print in a `kosmos task hold <id> ...` step, or the placeholder. Only chat.js's
+   PROJECT_ID shape (lower-case letters, digits, - and _, up to 128; store.safeKey makes the set) and never a leading -,
+   which the command would read as an option. So a printed command carries no shell character and runs only the hold.
+   Shared by this note and server.js's not-an-agent refusal, so the two steps cannot drift. */
+function holdStepId(projectId) {
+  return typeof projectId === 'string' && /^[a-z0-9_][a-z0-9_-]{0,127}$/.test(projectId) ? projectId : '<project-id>';
+}
+function unmatchedNote(cleaned, recipients, roster, from, raw, personKeys, reachHint, projectId) {
   try {
     const nameKey = require('./agentnames').nameKey;
     const members = (Array.isArray(recipients) ? recipients : []).filter((m) => typeof m === 'string' && m);
@@ -2745,7 +2820,19 @@ function unmatchedNote(cleaned, recipients, roster, from, raw, personKeys, reach
        outsidersNote reads an @-word, and over a wider alphabet: not in a code span, not an e-mail address, not a package
        path (@scope/name), one word, capitalised, not a code word, and placed as an address. */
     const said = String(cleaned || '').replace(/`[^`]*`/g, ' ');
-    for (const m of said.matchAll(/(^|[^\p{L}\p{N}._-])@([\p{L}\p{N}._'-]+)(\/?)/gu)) {
+    const rawText = String(raw || '').replace(/`[^`]*`/g, ' ');
+    const oneLine = !/\n/.test(String(raw || ''));
+    // kosmos#9872: runs are read in the raw text, which keeps its line breaks. The cleaned text only collapses
+    // whitespace and trims, which no @-word contains, so both hold the same @-words in order; the count check is a
+    // backstop that falls back to the cleaned text if that ever stops being true.
+    // oneLine comes from the raw post, before code spans are blanked, so a multi-line code span still makes it multi-line.
+    const saidRuns = atRuns(said, oneLine);
+    const rawRuns = atRuns(rawText, oneLine);
+    const runs = rawRuns.length === saidRuns.length ? rawRuns : saidRuns;
+    const seen = new Set(unmatched.map((u) => nameKey(u) || u.toLowerCase()));
+    let nth = -1;
+    for (const m of said.matchAll(AT_ADDR)) {
+      nth += 1;
       if (m[3]) continue;   // @scope/name: a package, not a name
       // Only an @-word placed as an address counts: followed by a comma, a colon, a ? or !; or, in a post of one line,
       // at its end or opening it before a lower-case word ('@Marla can you sign it'). Anywhere else, and at either end
@@ -2753,19 +2840,24 @@ function unmatchedNote(cleaned, recipients, roster, from, raw, personKeys, reach
       // code words is complete.
       const at = m.index + m[1].length;
       const after = said.slice(at + 1 + m[2].length);
-      const oneLine = !/\n/.test(String(raw || ''));
       const opens = oneLine && /^[ \t>*-]*$/.test(said.slice(0, at)) && /^[ \t]+\p{Ll}/u.test(after);
       const ends = oneLine && /^[.]?\s*$/.test(after);
-      if (!opens && !ends && !/^[ \t]*[,:?!]/.test(after)) continue;
+      // kosmos#9872: an @-word in a run of several (a list) is judged by its run, as atRuns reads it.
+      const run = runs[nth];
+      if (run && run.size > 1 ? !run.addressed : (!opens && !ends && !/^[ \t]*[,:?!]/.test(after))) continue;
       const bare = m[2].replace(/[._'-]+$/, '');
       // A person's name is written capitalised, which keeps @media or @param silent; the commonest capitalised code
       // words after @ (@Override, @Deprecated) are excluded by name.
-      if (!/^\p{Lu}[\p{L}.'-]*$/u.test(bare) || AT_CODE_WORDS.has(bare.toLowerCase()) || mayMean(bare)) continue;
-      if (outsiderNamed(nameKey(bare.replace(/'s$/i, '')), outside, roster)) continue;
-      if (personInTarget(bare, personKeys)) continue;
+      if (!/^\p{Lu}[\p{L}.'-]*$/u.test(bare) || AT_CODE_WORDS.has(bare.toLowerCase())) continue;
       const shown = '@' + bare.replace(/'s$/i, '').slice(0, 60);
       const key = nameKey(shown) || shown.toLowerCase();   // a name in another script has no a-z key of its own
-      if (!unmatched.some((u) => (nameKey(u) || u.toLowerCase()) === key)) unmatched.push(shown);
+      // kosmos#9874: one name (one key) is judged once, by its first spelling, before the roster lookups below.
+      if (seen.has(key)) continue;
+      seen.add(key);
+      if (mayMean(bare)) continue;
+      if (outsiderNamed(nameKey(bare.replace(/'s$/i, '')), outside, roster)) continue;
+      if (personInTarget(bare, personKeys)) continue;
+      unmatched.push(shown);
     }
     if (!unmatched.length) return '';
     const handle = (m) => (/^[A-Za-z0-9._-]+$/.test(m) ? m : '');
@@ -2785,7 +2877,10 @@ function unmatchedNote(cleaned, recipients, roster, from, raw, personKeys, reach
       + ' (the person still sees every post here).' + (list ? ' Members you can address: ' + list + '.' : '')
       /* kosmos#9871: someone outside Kosmos is never reached by a room, however often it is said; the wait is made visible
          by parking the task on the person who runs this computer, which the idle nudge then leaves alone. */
-      + " If it is someone outside Kosmos, no room reaches them: for a task that waits on them, use kosmos task hold <project-id> <task-number> --for-you --because '<what you need>'."
+      /* kosmos#9874: the room's own id, so the step can be run as written (holdStepId). */
+      + ' If it is someone outside Kosmos, no room reaches them: for a task that waits on them, use kosmos task hold '
+      + holdStepId(projectId)
+      + " <task-number> --for-you --because '<what you need>'."
       /* kosmos#8699: the name may be the person's, unsaved in About you, and a room never reaches them. Review 1: only when
          About you has no name (with one saved, a name that is not it is someone else) and the post did not name the
          person (personNote then says it), so the pointer is given once. */
@@ -3255,7 +3350,7 @@ function sendPostWithDelivery({ fromPane, sender: resolvedSender, senderByToken,
     // Only for a post that woke no member at all, which is when nothing else tells the poster why: no @-name, header
     // name or @all reached anyone, and it is not a reply (a reply can wake the author it answers; skipping every reply
     // is broader than that rule, the quiet side). Not in a room with no member but the poster, where there is no one.
-    quietRoom ? '' : unmatchedNote(cleaned, recipients, roster, from, text, personKeys, !personWord && !personNameSaved(personKeys)),
+    quietRoom ? '' : unmatchedNote(cleaned, recipients, roster, from, text, personKeys, !personWord && !personNameSaved(personKeys), projectId),
     /* kosmos#8699: any agent post that names the person, whatever else it woke (12-01: the sender must learn at once that
        the room does not reach them, and how to). Not a reply to the person's own post: that one reaches them as the
        names-you notice a reply gets (repliesToPerson). personWord is null when personOff. */
@@ -5500,5 +5595,5 @@ module.exports = {
   suspectedMisrouteCount, confirmedNewPostCount,
   resolveSender, paneSession, paneClaim, send, sendAsync, logRefusedSend, sendPost, sendPostAsync, reopenRoom, roomHeld, roomHeldForOne, list, pairCount, readLog, record, roomNote, NOTE_AUDIENCE_AGENTS, externalPost, externalKeptOn, markerProblem,
   unreadAll, unread, markSeen, seenRead, SEEN,
-  setRunner, resetForTests, mentionedMembers, addressedMembers, reachedCount, ambiguousNote, outsidersNote, unmatchedNote,
+  setRunner, resetForTests, mentionedMembers, addressedMembers, reachedCount, ambiguousNote, outsidersNote, unmatchedNote, holdStepId,
 };

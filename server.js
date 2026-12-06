@@ -8240,14 +8240,35 @@ function rosterNameFor(name, roster) {
   return byKey.length === 1 ? byKey[0] : null;
 }
 /* kosmos#9871: the roster holds only running agents, so a stopped agent Kosmos still knows is looked
-   up among the registered ones too. Unreadable counts as named: a refusal must never call a real agent no agent. */
+   up among the registered ones too. Unreadable counts as named: a refusal must never call a real agent no agent.
+   kosmos#9874: from the profiles and the removed list, not register.survey, which also reads every agent's startup job
+   synchronously; any agent could repeat that with a made-up name. A profile's shown name is its displayName; only a
+   profile without one falls back to register.shownName, which may read the agent's job (a schtasks call on Windows
+   when its task is not cached). survey's other rows are leftovers with no profile: a folder of that name under the
+   workers root keeps the old line too (one stat, wider than survey's rule, which also asks the create log); a folder
+   typed by its shown name or named on disk in capitals, or a job alone, is not checked, and a running one is on the
+   roster, which is read first. Those leftovers are the known exception to never calling a real agent no agent. The
+   wider rule also means a folder that shares the typed name (even a person's) keeps the old line: the safe side. */
 function registeredAnyNamed(name) {
   if (typeof name !== 'string' || !name.trim()) return true;
   const typed = name.trim();
   try {
-    const known = register.survey();
-    if (!known || !known.ok || !Array.isArray(known.agents)) return true;
-    return known.agents.some((k) => k && !k.removed && [k.name, k.shownAs].some((v) => typeof v === 'string' && v && sameAgentName(v, typed, true)));
+    const known = register.known();
+    const rem = removal.removedNames();
+    if (!known || !known.ok || !Array.isArray(known.names) || !rem || !rem.ok || !Array.isArray(rem.names)) return true;
+    const removed = new Set(rem.names);
+    // status's override first (claudebot shows as Splinter), then the recorded displayName, then register.shownName,
+    // the order status.readIdentity reads them in.
+    const shownOf = (n) => {
+      const over = require('./engine/status').identityOverride(n);
+      if (over && typeof over.displayName === 'string' && over.displayName.trim()) return over.displayName.trim();
+      const p = store.readProfile(n); const d = p && typeof p.displayName === 'string' ? p.displayName.trim() : '';
+      return d || register.shownName(n);
+    };
+    if (known.names.some((n) => !removed.has(n) && (sameAgentName(n, typed, true) || sameAgentName(shownOf(n), typed, true)))) return true;
+    const slug = create.slugFor(typed);
+    if (!slug || !create.NAME_RE.test(slug) || removed.has(slug)) return false;
+    try { return fs.statSync(path.join(create.WORKERS_DIR, slug)).isDirectory(); } catch { return false; }
   } catch { return true; }
 }
 /* kosmos#9871: whether any agent on the roster answers to the name, even ambiguously (two agents share it), so a name
@@ -8358,9 +8379,10 @@ function withAddMemberHint(msg, typed, roster, { tokenOnly = false, viaScreen = 
    what waits on them, and the idle nudge skips a held task). Null when the name is not printable, so the old line stays.
    No double quote in it: the Mac CLI reads `error` with sed up to the first one. */
 function notAnAgentRefusal(typed, projectId, number) {
-  const shown = typeof typed === 'string' ? oneLinePlain(typed.trim()).replace(/["'`$\\]/g, '').slice(0, 40).trim() : '';
+  // Cut first, then drop a high surrogate the cut left alone, so no half of a character shows (kosmos#9874).
+  const shown = typeof typed === 'string' ? oneLinePlain(typed.trim().slice(0, 40).replace(/[\uD800-\uDBFF]$/, '')).replace(/["'`$\\]/g, '').trim() : '';
   if (!shown || /^(me|nobody)$/i.test(shown)) return null;
-  const pid = typeof projectId === 'string' && /^[A-Za-z0-9._-]+$/.test(projectId) ? projectId : '<project-id>';
+  const pid = messages.holdStepId(projectId);   // kosmos#9874: the note's own rule, so a leading - is never printed
   // task assign names a task that exists; a refused task add made none, so it is added first (to the caller).
   const given = Number.isSafeInteger(number) && number > 0;
   return shown + ' is not an agent on this computer, so this work cannot be given to them: it goes only to an agent on the project.'
