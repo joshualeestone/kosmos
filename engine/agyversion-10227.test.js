@@ -228,6 +228,7 @@ test('#10227: an update agy finishes after its run returns is caught by the look
   assert.equal(w.timers[0].ms, av.AFTER_RUN_MS);
   av.afterRun(w.bin);
   assert.equal(w.timers.length, 1, 'a second run set a second later look while one was pending');
+  w.tick(av.AFTER_RUN_MS);
   update(w, 'v2-binary-is-longer');   // the updater finishes
   w.timers[0].fn();
   assert.equal(w.log().length, 1, 'the later look did not record the update');
@@ -242,6 +243,7 @@ test('#10227: the sign-in check sets the later look', async () => {
   await withAgyAt(w.bin, () => agystatus.check()).finally(() => agystatus.resetForTests());
   assert.equal(w.timers.length, 1, 'the sign-in check set no later look');
   update(w, 'v2-binary-is-longer');
+  w.tick(av.AFTER_RUN_MS);
   w.timers[0].fn();
   assert.equal(w.log().length, 1);
 });
@@ -278,4 +280,22 @@ test('#10227: the Windows sign-in looks at the binary when its agy run closes', 
     assert.equal(w.log().length, 1, 'the Windows sign-in did not look at the binary after its agy run');
     assert.equal(w.timers.length, 1, 'the Windows sign-in set no later look');
   } finally { signin.resetForTests(); }
+});
+
+test('#10227: a run that ends while a later look is pending moves that look to AFTER_RUN_MS after it, on its binary', () => {
+  const w = world();
+  av.notice(w.bin);
+  const other = path.join(w.root, 'bin', 'agy2' + path.extname(process.execPath));
+  fs.writeFileSync(other, 'other', { mode: 0o755 });
+  av.afterRun(w.bin);
+  w.tick(80 * 1000);
+  av.afterRun(other);   // a second run, of the agy at another path, 80 s into the first one's wait
+  w.tick(10 * 1000);
+  w.timers[0].fn();     // the first look is due: 10 s after the second run, too soon for it
+  assert.equal(w.timers.length, 2, 'the look did not wait for the newer run');
+  assert.equal(w.timers[1].ms, 80 * 1000);
+  w.tick(80 * 1000);
+  w.timers[1].fn();
+  assert.equal(w.log().length, 1, 'the later look did not look at the newest run\'s binary');
+  assert.equal(JSON.parse(w.log()[0]).to.size, 'other'.length);
 });

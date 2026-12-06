@@ -31,6 +31,8 @@ let lastBin = null;
 let later = (fn, ms) => { const h = setTimeout(fn, ms); if (h.unref) h.unref(); return h; };
 const REAL_LATER = later;
 let pending = null;
+let runBin = null;     // the newest run's binary and when it ended: the later look is AFTER_RUN_MS after that one
+let runAt = 0;
 
 function now() { return nowForTests ? nowForTests() : Date.now(); }
 function dir() {
@@ -107,13 +109,22 @@ function notice(bin, { force = false } = {}) {
   } catch { return null; }
 }
 
-/** After a run of agy that Kosmos started: look now, and once more AFTER_RUN_MS later (one look pending at a time). */
+/** After a run of agy that Kosmos started: look now, and once more AFTER_RUN_MS after the newest such run. */
 function afterRun(bin) {
   notice(bin, { force: true });
   try {
-    if (!bin || pending || !dir()) return;
-    pending = later(() => { pending = null; notice(bin, { force: true }); }, AFTER_RUN_MS);
+    if (!bin || !dir()) return;
+    runBin = bin; runAt = now();
+    if (!pending) arm(AFTER_RUN_MS);
   } catch { pending = null; }
+}
+function arm(ms) {
+  pending = later(() => {
+    pending = null;
+    const left = runAt + AFTER_RUN_MS - now();
+    if (left > 0) { arm(left); return; }   // a run ended since this was set
+    notice(runBin, { force: true });
+  }, ms);
 }
 
 function setDirForTests(d) { dirForTests = d || null; lastAt = -Infinity; lastBin = null; pending = null; }
