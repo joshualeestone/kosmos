@@ -2708,7 +2708,7 @@ class KosmosLauncher
     // An agent's shell already finds it (engine/win32launch.childEnv puts bin\ first on the agent's Path). A
     // terminal the PERSON opens did not: nothing put bin\ on their Path. So every launch of a real build makes
     // sure <this folder>\bin is on the user's Path (HKCU\Environment, so no admin prompt), and takes off the one
-    // it added for an earlier folder when Kosmos moved. Uninstall takes off exactly what it added.
+    // it added for an earlier folder when Kosmos moved. Uninstall takes off the entries it recorded adding.
     // 🛑 NEVER setx: it cuts the value at 1024 characters. The value is read UNEXPANDED and written back as the
     // kind it was (REG_EXPAND_SZ stays expandable, so %USERPROFILE%\... entries keep working), and every other
     // entry is kept exactly as it was, empty ones included. Nothing is written when nothing changes.
@@ -2757,8 +2757,8 @@ class KosmosLauncher
         return after == before ? null : after;
     }
 
-    // The Path entries the Apps entry records as Kosmos's: one, or two while a move is being written. A Path entry
-    // cannot hold ";", so the record is a ";" list.
+    // The Path entries the Apps entry records as Kosmos's: one, or two while a move is being written, as a ";" list
+    // (AddBinToUserPath never adds a folder whose name holds ";").
     static string[] RecordedEntries(string recorded)
     {
         List<string> entries = new List<string>();
@@ -2770,6 +2770,8 @@ class KosmosLauncher
     internal static string AddBinToUserPath(string root)
     {
         string add = Path.Combine(root, "bin");
+        // Unquoted, ";" would split it into two entries, one of which may be a folder of the person's.
+        if (add.IndexOf(';') >= 0) return "the folder Kosmos is in has a \";\" in its name, so Kosmos did not add it to your Path";
         try
         {
             // The Apps entry is opened FIRST: with nowhere to record the entry, the Path is not touched.
@@ -2782,9 +2784,13 @@ class KosmosLauncher
                 List<string> stale = new List<string>();
                 foreach (string e in ours) { if (SamePathEntry(e, add)) alreadyOurs = true; else stale.Add(e); }
                 bool settled = alreadyOurs && stale.Count == 0;
-                // Before the Path is written: the old entries AND the new one, so the record covers the Path whatever
-                // point a crash stops at.
-                if (!settled) entry.SetValue(PathEntryValueName, string.Join(";", stale.ToArray()) + (stale.Count > 0 ? ";" : "") + add, RegistryValueKind.String);
+                // Already on the Path and not recorded: the person typed it, and it is never recorded as Kosmos's.
+                bool typed = !alreadyOurs && UserPathHas(add);
+                // Before the Path is written: the old entries AND the new one (unless the person's), so the record
+                // covers the Path whatever point a crash stops at.
+                List<string> covering = new List<string>(stale);
+                if (!typed) covering.Add(add);
+                if (!settled) { if (covering.Count > 0) entry.SetValue(PathEntryValueName, string.Join(";", covering.ToArray()), RegistryValueKind.String); else entry.DeleteValue(PathEntryValueName, false); }
                 bool added;
                 string problem = WriteUserPath(add, stale.ToArray(), true, out added);
                 if (problem != null)
@@ -2799,6 +2805,21 @@ class KosmosLauncher
             }
         }
         catch (Exception e) { return e.Message; }
+    }
+
+    // Whether the user's Path already holds `entry`; false when it cannot be read (then the write that follows says why).
+    static bool UserPathHas(string entry)
+    {
+        try
+        {
+            using (RegistryKey env = Registry.CurrentUser.OpenSubKey(userEnvironmentKey))
+            {
+                string current = env == null ? null : env.GetValue("Path", null, RegistryValueOptions.DoNotExpandEnvironmentNames) as string;
+                foreach (string part in (current ?? "").Split(';')) { if (SamePathEntry(part, entry)) return true; }
+            }
+        }
+        catch { /* the write reports it */ }
+        return false;
     }
 
     // Uninstall: takes off the entries Kosmos records adding. Null when done, or what was left behind.
