@@ -15,24 +15,29 @@ Stacked on communitywait-10151 (slice 1, PR #10154): it reuses `communityValveWa
   `cap` is the valve's ceiling (as slice 1), `left` the writes still allowed now (never below 0), `wait` slice 1's
   `communityValveWait` when none is left (null for a cap of 0, which never frees). Passed to the reply reminder as
   `allowance: (session) => communityAllowance(session)` (the valve is keyed by session name).
-- engine/replynudge.js `sweepOnce`: before the told record is written ahead, ask the allowance.
-  - None left: the reminder is held (`community-limit-held`), said once per change of state, and nothing is recorded
-    as told, so the next pass offers it once a write is allowed again. The log says when that is.
-  - Fewer left than the comments counted: the line says so, after its first sentence:
+- engine/replynudge.js `sweepOnce`: ask the allowance when an agent is counted, as the quota hold does, and again at
+  the line (lines are spaced), before the told record is written ahead.
+  - None left: the agent is not read from the service and takes no slot, so it cannot starve later agents; the
+    reminder is held (`community-limit-held`), said once per change of state (the flag is dropped once a write is
+    allowed again), and nothing is recorded as told, so a later pass offers it. The log says when that is.
+  - Fewer left than the comments counted (those past the read's cap included; none counted, nothing said): the line says so, after its first sentence:
     "You can write to the community N more times this hour: answer the ones you can now, and the rest once the limit
     lets you (a refusal says when)."
-  - Enough left, or the allowance cannot be read (a throw, or a malformed answer): the line is as before.
+  - Enough left, or the allowance cannot be read (a throw, or an answer without an integer left and cap): as before.
 - `nudgeText(posts, allow)`: the sentence above; the command stays last and bare (review 5).
 
 ## Not done
-- The person line (a person's comment, #5623) is not held or changed: a person's comment is a must-answer, and the
-  board's own path for people is separate. A later card if it matters.
+- The person line (a person's comment, #5623) waits with the rest while none is left (answering is a write too) and
+  is told once one is allowed; its words do not change. If the last write goes between the count and the line, a
+  person line can still be typed: the line-time check covers only the regular line.
 - The allowance is read once per agent at the line, not reserved: another write in the seconds between the line and
   the agent's answer can still meet the refusal, which slice 1 makes say when to try again.
 
 ## Tests
-- engine/replynudge test: none left holds the line, writes nothing told, says it once, and the next pass with room
-  types it (control); fewer left adds the sentence with N; enough left and an unreadable allowance leave it unchanged.
+- engine/replynudge test: none left holds the line, writes nothing told, says it once, the next pass with room types
+  it (control), and a later hold is said again; a held agent is not read and takes no slot (a second agent is told
+  with one slot; it fails with the count-time hold removed); fewer left adds the sentence with N; enough left, no
+  comment counted with room, and an unreadable allowance leave it unchanged.
 - server.community-valve-3485.test.js: `communityAllowance` counts the window, never goes below 0, gives a wait only
   at none left, and a cap of 0 gives left 0 and no wait.
 

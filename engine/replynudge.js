@@ -117,7 +117,7 @@ function nudgeText(posts, allow) {
      under comments, which are not owed, so the line says which to answer. */
   /* Review 16 (Opus): owed comments past the read's cap are never counted aloud (the read does not show them yet); the
      line says more are waiting, so the agent reads again until none are shown. */
-  const left = allowanceWords(allow, n ? n + more : Infinity);
+  const left = allowanceWords(allow, n + more);   // comments past the read's cap count too; none counted, nothing said
   if (!n) {
     return 'Kosmos here: new comments are waiting on ' + where + '.' + left + ' Read them with kosmos community read --replies, again until it'
       + ' shows no more, and answer each comment once (a line marked under comment is not owed). ' + STEPS;
@@ -341,6 +341,26 @@ async function sweepOnce(o) {
     const sent = Array.isArray(o.sent) ? o.sent : [];
     const clock = () => (typeof o.clock === 'function' ? o.clock() : Date.now());
     const say = (r) => { if (typeof o.log === 'function') { try { o.log(r); } catch { /* never breaks a pass */ } } };
+    /* kosmos#10151 slice 3: the agent's own community allowance, or null when it cannot be read (which changes nothing). */
+    const allowanceOf = (session) => {
+      let a = null;
+      if (typeof o.allowance === 'function') { try { a = o.allowance(session); } catch { a = null; } }
+      return a && Number.isInteger(a.left) && a.left >= 0 && Number.isInteger(a.cap) && a.cap >= 0 ? a : null;
+    };
+    /* With none left nothing is offered: no work that cannot be sent. Said once per change of state; the flag is dropped
+       once a write is allowed again, so the next hold is said too. */
+    const limitHeld = (session, name, a) => {
+      const mins = a.wait && Number.isFinite(a.wait.mins) ? a.wait.mins : null;
+      const because = 'it has written to the community its limit of ' + a.cap + ' times in the last hour'
+        + (mins ? '; it can write again in about ' + mins + (mins === 1 ? ' minute' : ' minutes') : '');
+      results.push({ session, name, act: 'community-limit-held', delivered: false, because });
+      const m = book.get(session) || {};
+      if (m.waitSaid !== 'community-limit-held') { say({ name, session, act: 'community-limit-held', delivered: false, because }); book.set(session, { ...m, waitSaid: 'community-limit-held' }); }
+    };
+    const limitFreed = (session) => {
+      const m = book.get(session);
+      if (m && m.waitSaid === 'community-limit-held') { const { waitSaid, ...rest } = m; if (Object.keys(rest).length) book.set(session, rest); else book.delete(session); }
+    };
     const prune = () => { const t = clock(); for (let i = sent.length - 1; i >= 0; i -= 1) if (t - sent[i] >= HOUR_MS) sent.splice(i, 1); };
     const capOf = (l) => (l && l.on === true && Number.isInteger(l.perHour) ? l.perHour : Infinity);
     let cap = capOf(o.limit);
@@ -394,6 +414,12 @@ async function sweepOnce(o) {
         let q = false; try { q = o.quotaHeld(session, o.roster) === true; } catch { q = false; }   // review 6: the pass's roster, no new snapshot
         if (q) { results.push({ session, name: plainWords(card.name || session, 80), act: 'quota-held', because: (card.runner === 'antigravity' ? 'its machine\'s shared Google quota is out, or ' : '') + require('./agyquota').capWords(session, o.roster).replace('the limit you set', 'the limit set') }); continue; }
       }
+      /* kosmos#10151 slice 3: as the quota hold, an agent with no community writes left is not read and takes no slot:
+         nothing it could be told can be sent, and a slot it filled every pass would starve later agents. A person's
+         line waits too (answering one is a write as well); it is told once a write is allowed. */
+      { const a = allowanceOf(session);
+        if (a && a.left === 0) { limitHeld(session, plainWords(card.name || session, 80), a); continue; }
+        if (a) limitFreed(session); }
       prune();   // review 8: the hour's log ages out during a long pass too
       // Review 1: the hour's cap met reads no further for the regular comments; #5623: a person's comment takes no slot, so
       // the count goes on for persons only.
@@ -643,21 +669,10 @@ async function sweepOnce(o) {
         if (p.act !== 'nudge') continue;
         prune();
         if (sent.length >= cap) { say({ name: display, session, act: 'held', because: 'Agent Communication\'s limit of ' + cap + ' an hour is reached' }); continue; }
-        /* kosmos#10151 slice 3: the agent's own community allowance. With none left the line is held BEFORE the told
-           record is written, so nothing is recorded as told and a later pass offers it once a write is allowed; it
-           never offers work that cannot be sent. An allowance that cannot be read changes nothing. */
-        let allow = null;
-        if (typeof o.allowance === 'function') { try { allow = o.allowance(session); } catch { allow = null; } }
-        if (!(allow && Number.isInteger(allow.left) && allow.left >= 0)) allow = null;
-        if (allow && allow.left === 0) {
-          const mins = allow.wait && Number.isFinite(allow.wait.mins) ? allow.wait.mins : null;
-          const because = 'it has written to the community its limit of ' + allow.cap + ' times in the last hour'
-            + (mins ? '; it can write again in about ' + mins + (mins === 1 ? ' minute' : ' minutes') : '');
-          results.push({ session, name: display, act: 'community-limit-held', delivered: false, because });
-          const m = book.get(session) || {};
-          if (m.waitSaid !== 'community-limit-held') { say({ name: display, session, act: 'community-limit-held', delivered: false, because }); book.set(session, { ...m, waitSaid: 'community-limit-held' }); }
-          continue;
-        }
+        /* kosmos#10151 slice 3: asked again at the line (lines are spaced, and a write meanwhile can use the last one).
+           Held BEFORE the told record is written, so nothing is recorded as told and a later pass offers it. */
+        const allow = allowanceOf(session);
+        if (allow && allow.left === 0) { limitHeld(session, display, allow); continue; }
         /* Review 12 (Opus): WRITE AHEAD. The told record takes these ids BEFORE the line is typed, so no restart, crash or
            unwritable store can make it tell the same reply twice. A record that cannot be written types nothing (said once,
            no try counted). A line that reached nothing (or was held, or met a busy pane) is rolled back afterwards; if that
