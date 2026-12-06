@@ -7596,14 +7596,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
 // when it changes that bundle (kosmos#10082: a Mac lost an automatic update to one self-test). That happens as the
 // program starts, so this cannot refuse; it says so and names the copy to run instead. app/bin/kosmos-app is this
 // same program as a plain file, in no bundle (measured once, on kosmos#10144: running it left the bundle unmarked).
-// Any --kosmos-app- flag counts: each is a run from a shell, and nothing in Kosmos starts this copy that way. The
+// Only a self-test flag counts. The app starts this same binary itself, under its own tmux, with --kosmos-app-axcheck,
+// -scan, -axprompt and -fileaccessprompt (spawnAxHatchUnderTmux), on every install, and those runs must stay quiet;
+// no part of Kosmos runs a self-test from the installed copy, so a self-test there is a person or an agent at a shell. The
 // path is compared without regard to capitals, as the disk does. It reads no attribute: a build stage or an unpacked
 // copy shaped the same way gets the same line, which is why the line says "if this is the installed Kosmos".
 func ownBundleRunWarning(arguments: [String], bundlePath: String) -> String? {
-    guard arguments.dropFirst().contains(where: { $0.hasPrefix("--kosmos-app-") }) else { return nil }
+    guard arguments.dropFirst().contains(where: { $0.hasPrefix("--kosmos-app-") && $0.hasSuffix("selftest") }) else { return nil }
     guard bundlePath.lowercased().hasSuffix("/app/kosmos.app") else { return nil }
     let plain = String(bundlePath.dropLast("Kosmos.app".count)) + "bin/kosmos-app"
-    return "kosmos-app: this ran from a Kosmos install's own copy of the app (\(bundlePath)). macOS marks a copy that is run this way. If this is the installed Kosmos, its next automatic update on this computer will be refused until the install line is pasted in Terminal. Run self-tests and other checks through \(plain): it is the same program, and running it did not mark anything when measured (kosmos#10144)."
+    return "kosmos-app: this ran from a Kosmos install's own copy of the app (\(bundlePath)). macOS marks a copy that is run this way. If this is the installed Kosmos, its next automatic update on this computer will be refused until the install line is pasted in Terminal. Run self-tests through \(plain): it is the same program, and running it did not mark anything when measured (kosmos#10144)."
 }
 if let warning = ownBundleRunWarning(arguments: CommandLine.arguments, bundlePath: Bundle.main.bundlePath) {
     FileHandle.standardError.write(Data((warning + "\n").utf8))
@@ -7614,7 +7616,7 @@ if CommandLine.arguments.contains("--kosmos-app-ownbundle-selftest") {
     let rows: [(String, [String], String)] = [
         ("own copy, a self-test", ["k", "--kosmos-app-mode-selftest"], home + "/app/Kosmos.app"),
         ("own copy, another self-test", ["k", "--kosmos-app-selftest"], home + "/app/Kosmos.app"),
-        ("own copy, a flag that is not a self-test", ["k", "--kosmos-app-axcheck"], home + "/app/Kosmos.app"),
+        ("own copy, a check the app starts itself", ["k", "--kosmos-app-axcheck"], home + "/app/Kosmos.app"),
         ("own copy, spelled in other capitals", ["k", "--kosmos-app-selftest"], home + "/APP/kosmos.app"),
         ("own copy, opened with no flag", ["k"], home + "/app/Kosmos.app"),
         ("own copy, a flag that is not Kosmos's", ["k", "-NSDocumentRevisionsDebugMode"], home + "/app/Kosmos.app"),
