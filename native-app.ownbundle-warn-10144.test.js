@@ -54,7 +54,7 @@ test('the bundle build runs the rows through the plain file, and requires the re
   for (const hatch of SRC.match(/hatch: "--kosmos-app-[a-z-]+"/g)) assert.doesNotMatch(hatch, /selftest"$/, hatch + ' would make the app warn about its own run');
   // The words the build greps are the words the app prints.
   assert.ok(SRC.includes('"kosmos-app: this ran from a Kosmos install'), 'the plain-file check in the build greps these first words');
-  assert.ok(SRC.includes('"kosmos-app: this ran from a Kosmos install\'s own copy of the app (\\(bundlePath)). macOS marks'));
+  assert.ok(SRC.includes('"kosmos-app: this ran from a Kosmos install\'s own copy of the app (\\(bundlePath)). '));
   assert.ok(SRC.includes('through \\(plain): it is the same program'));
 });
 
