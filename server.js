@@ -27162,8 +27162,11 @@ const server = http.createServer(async (req, res) => {
        after are read from all of them first. */
     let everyMember = [];
     try { everyMember = [...new Set(projects.readAll().filter((p) => p && p.id === id).flatMap((p) => p.agents || []))]; } catch { everyMember = []; }
+    let missedPushes = [];   // kosmos#10152 review 1: its missed-run pushes are acked, or the coordinator emails them
+    try { missedPushes = missedtell.sentPushIds(projects.readAll().filter((p) => p && p.id === id)); } catch { missedPushes = []; }
     try {
       gone = projects.remove(id);
+      for (const pid of missedPushes) { try { phonenotify.acked(pid); } catch { /* best effort */ } }
       try { filepreview.sweep(); } catch { /* #5254: best effort; the hourly sweep follows */ }
       /* #3311: its seat and its link go with it NOW. Project ids are name slugs
          and a freed one is reused, so a later local project of the same name
@@ -33677,11 +33680,15 @@ function start(port = PORT) {
            ack once it no longer does (engine/missedtell.js missedPushSweep). Its own try: it runs whatever the tell does. */
         try {
           const at = Date.now();
-          let downs = [];
-          try { downs = require('./engine/boardup').downs(at); } catch { downs = []; }
-          missedtell.missedPushSweep({ projects: projs, now: at, downs,
+          // Review 1: down times that cannot be read skip this sweep: read as none, every sleep-missed task would look dealt with.
+          const downs = require('./engine/boardup').downs(at);
+          // Review 1: the first sweep after this shipped records what already waits without sending (no burst on update).
+          const seedMark = path.join(store.ROOT, 'missedpush-seeded');
+          const seed = !fs.existsSync(seedMark);
+          missedtell.missedPushSweep({ projects: projs, now: at, downs, seed,
             happened: (ev) => phonenotify.happened(ev), acked: (id) => phonenotify.acked(id),
             nameOf: (sn) => { try { const c = safeRoster().find((a) => a && a.sessionName === sn); return (c && c.name) || sn; } catch { return sn; } } });
+          if (seed) fs.writeFileSync(seedMark, new Date(at).toISOString() + '\n');
         } catch { /* best-effort, as the tell below */ }
         try {
           const owed = missedtell.owed(projs);

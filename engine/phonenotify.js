@@ -665,7 +665,8 @@ function routeFor(event) {
        prompt's buzz and a stall's do not swallow each other. How often a stall is told is deliverystreak.pushDue's. */
     /* kosmos#9705: an agent's supervisor that stopped (board-side flag `stopped`, never in the payload) keeps its own window
        too, so a stop notice and the agent's own needs-you buzz do not swallow each other. */
-    case 'needs_you': return { sw: 'needsYou', cls: event.stall === true ? 'needs_you_stall' : event.stopped === true ? 'needs_you_stopped' : 'needs_you', key: agentKey, ms: NEEDS_YOU_COOLDOWN_MS };
+    /* kosmos#10152: a missed repeating run (board-side flag `missed`, never in the payload) keeps its own window as well. */
+    case 'needs_you': return { sw: 'needsYou', cls: event.stall === true ? 'needs_you_stall' : event.stopped === true ? 'needs_you_stopped' : event.missed === true ? 'needs_you_missed' : 'needs_you', key: agentKey, ms: NEEDS_YOU_COOLDOWN_MS };
     case 'replied': return { sw: 'replied', cls: null };
     case 'ready': return { sw: 'ready', cls: 'ready', key: agentKey, ms: READY_COOLDOWN_MS };
     case 'posted': return event.namesPerson

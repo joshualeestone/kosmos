@@ -6,8 +6,9 @@ Card: kosmos#10152 (follow-up to #10146). Taken from Ice Cream Kitty 12-05 19:15
 ## Finished means
 When a repeating task starts waiting on the person for a missed run (missedtell.personReviewMissed, or
 unreviewedMissedDown: the rule the Tasks route and the app icon use), the board sends one phone notification for it,
-one per task per missed run that put it there. Once the task no longer waits (it ran, Leave it, held, closed, paused),
-the notification is acked so its deferred email is called off. Tests pin each arm with controls, and the board's minute
+once per stall: nothing more is sent until the task stops waiting (it ran, Leave it, held, closed, paused). Then a push
+that went out is acked so its deferred email is called off; an ack that cannot be handed over is retried for 10 minutes.
+A removed project's outstanding pushes are acked at the removal. Tests pin each arm with controls, and the board's minute
 timer runs it.
 
 ## Decisions
@@ -22,8 +23,15 @@ timer runs it.
 - **When:** when the task starts waiting on the person, not at the wake. #10146 review 3 put an hour's grace after the
   wake before a missed run waits on the person, so the push follows the same rule rather than buzzing for a run the
   owner restarts in that hour.
-- **Recorded whether or not a phone was reached** (notices off, no phone, the per-agent cooldown): a miss is not sent
-  hours late after the person turns notices on.
+- **Recorded whether or not a phone was reached** (notices off, no phone, the cooldown): a miss is not sent hours late
+  after the person turns notices on.
+- **Its own cooldown class** (`needs_you_missed`, a board-side flag as #7212's stall and #9705's stop), so it neither
+  swallows nor is swallowed by the agent's own needs_you buzz.
+- **No burst on update:** the board's first sweep after this ships records what already waits without sending
+  (a `missedpush-seeded` mark in the store).
+- **Down times that cannot be read skip the sweep**, rather than reading as none and acking every sleep-missed push.
+- **Cost accepted:** the coordinator emails at most one needs_you per agent a day, so a missed-run email uses that
+  agent's email for the day; a real question from the same agent later that day is pushed but not emailed.
 - **Agent named:** the task's first open holder (tasks.claimWho), else the first named.
 
 ## Weakest premise
