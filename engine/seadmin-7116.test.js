@@ -142,6 +142,15 @@ test('#7116: sign refuses a signature that does not verify under the helper\'s o
   await assert.rejects(se.sign(se.prepare('cancel', hex(V.bytes.cancel)), { helper: FAKE, keyFile: '/k1', expectedKey: FAKE_PUB }), /does not verify/);
 });
 
+test('#7892 item 2: a signature is one helper run, which is given the enrolled key; the key is never read in a run of its own', { skip: FAKE ? false : 'needs a POSIX shell' }, async () => {
+  const argv = path.join(FAKE_DIR, 'argv');
+  fs.rmSync(argv, { force: true });
+  // The stand-in's signature is made by another key, so this rejects; what matters here is what the helper was asked.
+  await assert.rejects(se.sign(se.prepare('cancel', hex(V.bytes.cancel)), { helper: FAKE, keyFile: '/k1', expectedKey: FAKE_PUB }), /does not verify under the enrolled key/);
+  assert.deepStrictEqual(fs.readFileSync(argv, 'utf8').trim().split('\n'), ['sign /k1 ' + FAKE_PUB.toString('hex')],
+    'expected exactly one run, a sign naming the enrolled key (a pub run before it is the window item 2 closes)');
+});
+
 // Part 2: the real Enclave.
 const swiftc = spawnSync('/usr/bin/xcrun', ['--find', 'swiftc'], { encoding: 'utf8' });
 let HELPER = null, DIR = null, BROKEN = null;
@@ -221,6 +230,28 @@ test('#7116: kosmos-se refuses to overwrite a key, and refuses bytes that are no
   const dead = { helper: '/nonexistent/kosmos-se', keyFile };
   await assert.rejects(se.sign({ ...se.prepare('cancel', hex(V.bytes.cancel)) }, dead), /only what prepare returned/);
   await assert.rejects(se.sign(hex(V.bytes.cancel), dead), /only what prepare returned/);
+});
+
+test('#7892 item 2: kosmos-se signs only when the key it loaded is the one it was told to expect, and says so before any signature', { skip: SKIP }, async () => {
+  whole();
+  const keyFile = path.join(DIR, 'probe');
+  const mine = (await se.publicKey({ helper: HELPER, keyFile })).toString('hex');
+  const other = (await se.createKey({ helper: HELPER, keyFile: path.join(DIR, 'other-7892'), presence: false })).toString('hex');
+  assert.notStrictEqual(mine, other, 'CONTROL: the two key files hold two keys');
+  const msg = hex(V.bytes.cancel);
+  const right = spawnSync(HELPER, ['sign', keyFile, mine], { input: msg });
+  assert.strictEqual(right.status, 0, right.stderr.toString());
+  assert.ok(verifyDer(hex(mine), msg, hex(right.stdout.toString().trim())), 'the named key signs, and its signature verifies');
+  const wrong = spawnSync(HELPER, ['sign', keyFile, other], { input: msg });
+  assert.strictEqual(wrong.status, 1);
+  assert.strictEqual(wrong.stdout.length, 0, 'no signature is printed for a key that is not the expected one');
+  assert.match(wrong.stderr.toString(), /^kosmos-se: the key file holds a different key from the enrolled one$/m);
+  for (const bad of ['', mine.toUpperCase(), mine.slice(2), '05' + mine.slice(2), mine + '00', mine.slice(0, -1) + 'g']) {
+    const r = spawnSync(HELPER, ['sign', keyFile, bad], { input: msg });
+    assert.strictEqual(r.status, 2, 'a malformed expected key is a usage error: ' + JSON.stringify(bad.slice(0, 8)));
+    assert.strictEqual(r.stdout.length, 0);
+  }
+  assert.strictEqual(spawnSync(HELPER, ['sign', keyFile, mine, 'extra'], { input: msg }).status, 2, 'a fifth argument is a usage error');
 });
 
 test('#7116: kosmos-se refuses a key file that is readable by others, or is a symlink, and makes no key without a policy', { skip: SKIP }, () => {
