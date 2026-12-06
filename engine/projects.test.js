@@ -3236,10 +3236,15 @@ test('#10277: an agent\'s project lines say a room post can carry a file, with t
   const lines = block.split('\n');
   const post = lines.findIndex((l) => /Post to the room/.test(l));
   assert.ok(post >= 0, block);
-  assert.match(lines[post + 1], /^  - To hand the room a file, attach it to a post/, block);
-  assert.match(lines[post + 1], / post --file <path> pf1 "what it is"`/, 'the form, with this project\'s id: ' + lines[post + 1]);
-  assert.match(lines[post + 1], /this project's folder or your Files folder, up to 100 MB/);
+  const file = lines[post + 1];
+  // Review 1: only an agent Kosmos started can attach (it needs its own agent token), and the line says so first.
+  assert.match(file, /^  - If Kosmos started you \(an agent Kosmos started has its own agent token\), you can hand the room a file by attaching it to a post/, block);
+  assert.match(file, / post --file <path> pf1 "what it is"`/, 'the form, with this project\'s id: ' + file);
+  // The same command text as the post line above it (the full path on a stock install), on any machine.
+  const cmdOf = (l) => l.slice(l.indexOf('`') + 1, l.indexOf(' post '));
+  assert.ok(cmdOf(lines[post]).length > 0 && cmdOf(file) === cmdOf(lines[post]), 'the form names another command than the post line: ' + file);
+  assert.match(file, /\(one file, from this project's folder or directly in your Files folder, up to 100 MB\)$/);
   // A project with no id has no room to post to, so no file line either.
   const none = projects.blockBody([{ name: 'No room', folder: dir, agents: ['kai'], tasks: [] }], 'kai');
-  assert.doesNotMatch(none, /attach it to a post/, none);
+  assert.doesNotMatch(none, /attaching it to a post/, none);
 });
