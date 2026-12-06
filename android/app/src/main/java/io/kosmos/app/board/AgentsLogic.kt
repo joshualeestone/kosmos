@@ -701,8 +701,9 @@ object Agents {
      * list, and the loop does not read under it, so the list never covers it. On any other tab this returns [state]
      * unchanged: it selects no tab and covers nothing, so the page is seen only where that tab shows the WebView (every
      * other tab does today; a tab that puts a native screen over the WebView needs its own step).
-     * Called when the app opens on a tapped notification's page (AgentsPoller.pushOpened, from MainActivity), and by
-     * [pushTapped] for a tap while the app is open.
+     * Called when the app opens on a tapped notification's page (AgentsPoller.pushOpened, from BoardHost in
+     * MainActivity.kt; the app always launches on Agents, so that call takes the Agents arm), and by [pushTapped] for a
+     * tap while the app is open, which can come on any tab.
      */
     fun pushOpened(state: TabState, agentsTab: Boolean): TabState =
         if (agentsTab) state.copy(boardOver = true, handBack = false) else state
