@@ -228,7 +228,7 @@ function missedPushOwed(projectList, now = Date.now(), downs = []) {
       const missed = taskrepeat.missedRuns(t, now);
       if (!missed || !Number.isFinite(missed.lastAt)) continue;
       send.push({ quiet, projectId: p.id, project: typeof p.name === 'string' && p.name ? p.name : p.id, n: t.number,
-        who: tasks.claimWho(t) || tasks.whoOf(t)[0], id: 'missedrun:' + new Date(missed.lastAt).toISOString() + ':' + p.id + '#' + t.number + ':' + Math.floor(now / 60000).toString(36) });
+        who: tasks.claimWho(t) || tasks.whoOf(t)[0], id: 'missedrun:' + new Date(missed.lastAt).toISOString() + ':' + Math.floor(now / 60000).toString(36) + ':' + p.id + '#' + t.number });
     }
   }
   return { send, ack };

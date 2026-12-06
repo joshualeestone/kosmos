@@ -30,7 +30,8 @@ timer runs it.
   one the cooldown drops, so it is not sent late.
 - **The minute step is missedtell.missedPushTick** (the down-time record check and the seed mark), so the tests run it
   rather than reading server.js.
-- **Each stall has its own id** (the missed slot, the task, and the minute the stall began): the coordinator drops an
+- **Each stall has its own id** (the missed slot, the minute the stall began, then the task, so a cut to the
+  coordinator's 120 characters takes the project id's tail and never the part that tells stalls apart): the coordinator drops an
   id it has stored, so a stall that ends (pause, hold, a holder removed) and comes back for the same missed slot sends a
   new push, within the hourly limit, rather than one the coordinator would drop.
 - **Its own cooldown class** (`needs_you_missed`, a board-side flag as #7212's stall and #9705's stop), so it neither
@@ -46,6 +47,10 @@ timer runs it.
   every stall unsent.
 - **The cooldown drops more than a missing phone:** two tasks with the same holder that start waiting in the same
   5 minutes buzz once; the second is recorded and not sent.
+- **Marks are saved with projects.mutate**, which stamps the project's updatedAt, as the missed-run tell's marks
+  already do; nothing found reads a project's updatedAt for ordering.
+- **Cost accepted, a damaged down-time file:** the board rewrites it empty, so sleep-missed pushes are acked a minute
+  later and their emails called off. The Tasks route stops showing those tasks at the same moment.
 - **Cost accepted, the cooldown and the email:** after a night asleep every daily task of one holder starts waiting in
   the same minute; one buzzes, naming its project, and the rest are recorded unsent. When that one task runs, its ack
   calls off the coordinator's email although the others still wait. They still show in Needs Your Decision and on the
