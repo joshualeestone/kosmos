@@ -58,19 +58,23 @@ decides.
    - **Likely already carded** - items that resemble an open card, with the card
      title and the overlap. Confirm before re-filing; usually these are not new.
    - **Carried from an earlier report, not retried** (kosmos#10235) - the bullet
-     items under a heading that says only `## Not retried on <version>`, the form
-     the daily ask gives a reporter for an item it copied from its earlier report
-     without trying it again. They are listed with their date and version, never
-     as candidates and never as raised again: a carried item says nothing about
-     whether the thing is still broken. A heading that says more ("Not retried,
-     still broken") is an ordinary heading. Only the section's own bullet items
-     are carried, with their wrapped lines indented past the bullet: an intro
-     line before them, a sub-bullet, a plain line not indented past its bullet,
-     and a note added later are ordinary items. Such a plain line, a paragraph
-     after the bullets, a note added later, or any other heading ends the
-     section, so wrap a carried bullet with an indent. The #admin post counts carried items. The section rests on the
-     reporter's word, and a report can place a new problem under the heading, so
-     it is listed in full and needs the same read as the candidates.
+     items under a heading that says only `## Not retried on <version>`, the
+     form the daily ask gives a reporter for an item it copied from its earlier
+     report without trying it again. They are listed with their date and
+     version, never as candidates and never as raised again: a carried item
+     says nothing about whether the thing is still broken. A heading that says
+     more ("Not retried, still broken") is an ordinary heading.
+
+     Only the section's own bullet items are carried, with their wrapped lines
+     indented past the bullet. An intro line before them, a sub-bullet, a plain
+     line not indented past its bullet, and a note added later are ordinary
+     items. Such a plain line, a paragraph after the bullets, a note added
+     later, or any other heading ends the section; the bullets after it are
+     ordinary items, as before this section existed.
+
+     The section rests on the reporter's word, and a report can place a new
+     problem under the heading, so it is listed in full, the #admin post counts
+     it, and it needs the same read as the candidates.
    - **Below the bar** - fragments and pure sentiment, with the reason. Shown,
      not hidden, so a reviewer can rescue a mis-scored one.
 

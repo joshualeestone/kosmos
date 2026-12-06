@@ -250,10 +250,12 @@ function parseSections(body) {
   let currentIndent = 0;
   // Three flags: notRetried is set by a "Not retried" heading and cleared by any other heading, an "Added later (" line,
   // a plain line under a carried item, or a paragraph after the section's first bullet; sectionBullet records that
-  // first bullet; carried marks the item being built, and only a top-level bullet inside the section sets it.
+  // first bullet; carried marks the item being built, and only a top-level bullet inside the section sets it;
+  // underCarried marks a sub-point of a carried item, so a plain line after it ends the section too.
   let notRetried = false;
   let sectionBullet = false;
   let carried = false;
+  let underCarried = false;   // the item being built is a sub-point of a carried item
   const push = () => {
     if (current != null) {
       const t = current.trim();
@@ -281,6 +283,7 @@ function parseSections(body) {
         push();
         current = m[1].trim();
         carried = false;
+        underCarried = true;
       } else if (current != null && indent > currentIndent) {
         current += ' ' + m[1].trim();
       } else {
@@ -288,14 +291,16 @@ function parseSections(body) {
         current = m[1].trim();
         currentIndent = indent;
         carried = notRetried;
+        underCarried = false;
         if (notRetried) sectionBullet = true;
       }
-    } else if (current != null && carried && (line.match(/^\s*/) || [''])[0].length <= currentIndent) {
+    } else if (current != null && (carried || underCarried) && (line.match(/^\s*/) || [''])[0].length <= currentIndent) {
       // kosmos#10235: a plain line not indented under a carried item is not folded into it (it may be new); it is an
       // ordinary item and ends the section. One indented past the bullet is that bullet's own wrapped text.
       push();
       notRetried = false;
       carried = false;
+      underCarried = false;
       current = line.trim();
       currentIndent = 0;
     } else if (current != null) {
@@ -305,6 +310,7 @@ function parseSections(body) {
     } else {
       if (sectionBullet) notRetried = false;   // kosmos#10235: a paragraph after the section's bullets ends it
       carried = false;                          // and is never carried itself
+      underCarried = false;
       // A bare paragraph line with no bullet: start a paragraph item. Reset the
       // fold baseline to 0 so a stale currentIndent from an earlier deeply-
       // indented bullet cannot make a following bullet fold into this paragraph.

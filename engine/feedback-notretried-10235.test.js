@@ -110,6 +110,11 @@ test('#10235 nothing new hides inside a carried item: a plain line or a sub-poin
   const sub = t.triage([report(body('## Not retried on 0.8.50') + '\n  - ' + NEWLINE + '\n- The second carried item still shows an old warning banner on start.')]);
   assert.deepEqual(sub.notRetried.map((n) => n.text), [FIXED, 'The second carried item still shows an old warning banner on start.']);
   assert.ok(sub.candidates.some((c) => c.text === NEWLINE), 'a sub-point under a carried item was carried with it');
+  // A plain line after a sub-point of a carried item ends the section too, and stands alone.
+  const afterSub = t.triage([report(body('## Not retried on 0.8.50') + '\n  - a sub-point of the old item\n' + NEWLINE
+    + '\n- The second carried item still shows an old warning banner on start.')]);
+  assert.deepEqual(afterSub.notRetried.map((n) => n.text), [FIXED], 'the section stayed open after a plain line');
+  assert.ok(afterSub.candidates.some((c) => c.text === NEWLINE), 'the plain line was folded into the sub-point');
   // An indented wrap is the carried bullet's own text: it folds in, and the bullets after it stay carried.
   const SECOND = 'The second carried item still shows an old warning banner on start.';
   const wrapped = t.triage([report('## Not retried on 0.8.50\n- The export button crashes the board every time a project\n  has more than a hundred files.\n- ' + SECOND)]);

@@ -25,7 +25,8 @@ work, the third report in a row to do so.
   wrapped lines indented past the bullet: a sub-bullet, or a plain line not indented past it, is an ordinary item, and
   such a plain line ends the section, so nothing new hides inside a carried item (reviews 3 and 5). The cost: a
   carried bullet wrapped onto an UNINDENTED second line shows that line as an ordinary item and ends the section, so
-  the carried bullets after it are read as ordinary items again (the behaviour before this change).
+  the carried bullets after it are read as ordinary items again (the behaviour before this change). A plain
+  line after a sub-point of a carried item ends the section the same way (review 6).
 - Not matched, deliberately: a heading worded otherwise ("Items not retried", "Carried over, not retried"). Its items
   stay candidates, as before this change, which is the safe direction.
 - The #admin post (`adminSummary`) and docs/feedback-triage.md name the new section.
