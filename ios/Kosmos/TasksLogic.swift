@@ -37,6 +37,7 @@ extension Board {
         var builtByPerson = false
         var builtNote: String? = nil
         var builtWaitingOn: String? = nil   // kosmos#8939: #8934's fixed value (person, review, release), shown through Tasks.builtWaitsWords
+        var builtInputAt: String? = nil     // kosmos#9945: when new input last arrived since the latest built mark; nil when the board sent none
         var subtasks: Subtasks? = nil
         var repeatWords: String? = nil
         var repeating = false
@@ -146,6 +147,7 @@ extension Board {
             t.builtByPerson = (row["builtByPerson"] as? Bool) == true
             t.builtNote = str(row, "builtNote")
             t.builtWaitingOn = str(row, "builtWaitingOn")
+            t.builtInputAt = str(row, "builtInputAt")
             if let s = row["subtasks"] as? [String: Any], let total = (s["total"] as? NSNumber)?.intValue, total > 0 {
                 t.subtasks = TaskRow.Subtasks(done: int(s, "done"), total: total, built: int(s, "built"))
             }
@@ -575,6 +577,18 @@ enum Tasks {
         return s
     }
 
+    // kosmos#9945, tskRow's "New input" sentence: new input has arrived on the task since it was last marked built (the
+    // board works it out and sends builtInputAt; any later mark that restamps the built time clears it). Only the fact,
+    // as the web row: "New input 10 minutes ago." A time ahead of this device's clock says "New input." with no stray
+    // space, as the mark's own ago. Nothing when the board sent no time, one that is no date, on a row with no mark, or
+    // on a closed row. It is the row's own line and not part of builtLine: that line is cut at two lines, so after a
+    // long note the sentence would never be seen (the web row shortens the note instead).
+    static func newInputLine(_ t: Board.TaskRow, now: Date) -> String {
+        guard t.builtAt != nil, t.state != "closed", let at = t.builtInputAt, parseISO(at) != nil else { return "" }
+        let a = ago(at, now: now)
+        return "New input" + (a.isEmpty ? "" : " " + a) + "."
+    }
+
     // tskRepeatMissed.
     static func repeatMissed(_ t: Board.TaskRow) -> String {
         guard t.repeatMissed >= 1, let words = t.repeatMissedWords else { return "" }
@@ -638,6 +652,20 @@ enum Tasks {
         return " Its latest check found \u{201C}" + v + "\u{201D}. You were last told \u{201C}" + told.value + "\u{201D} (" + when + ")."
     }
 
+    // kosmos#9945 review 1: the row's separate lines (its line, who is left, new input) as one text for `spoken`. A line
+    // that another follows ends its sentence first, so a built note with no stop does not run into "New input".
+    static func spokenLines(_ lines: [String]) -> String {
+        let kept = lines.filter { !$0.isEmpty }
+        // As the web row's rule: a stop, with or without a closing quote or bracket after it, an ellipsis, or a colon.
+        let closers: Set<Character> = ["\"", "'", "\u{201D}", "\u{2019}", ")", "]"]
+        func ended(_ l: String) -> Bool {
+            if l.hasSuffix(":") { return true }
+            var s = Substring(l)
+            while let c = s.last, closers.contains(c) { s = s.dropLast() }
+            return s.hasSuffix(".") || s.hasSuffix("!") || s.hasSuffix("?") || s.hasSuffix("\u{2026}")
+        }
+        return kept.enumerated().map { i, l in i < kept.count - 1 && !ended(l) ? l + "." : l }.joined(separator: "\n")
+    }
     // The row as one accessibility element (the spec): "<Title>. <Project>. <row line>."
     static func spoken(_ t: Board.TaskRow, line: String, projectShown: Bool) -> String {
         var parts = [t.sentence]

@@ -26379,7 +26379,7 @@ const server = http.createServer(async (req, res) => {
         return twice; })() : null;
       const activityOf = listing ? (t) => {
         if (!t) return t;
-        const extra = { lastActivityAt: tasks.lastActivityOf(t.projectId, t) || null };
+        const extra = { lastActivityAt: tasks.lastActivityOf(t.projectId, t, builtRead.get(String(t.projectId) + '\u0000' + String(t.number))) || null };   // kosmos#9945: a marked row's transcript is read once
         if (t.onHold === true && t.onHoldUntil) {
           // No project found, or one id stored twice (#8577): no answer at all, never a guess, which could read a hold on
           // a task as met because the task is not in the record it was checked against.
@@ -26388,7 +26388,44 @@ const server = http.createServer(async (req, res) => {
         }
         return Object.assign({}, t, extra);
       } : (t) => t;
-      sendJson(res, 200, { tasks: rows.map(withRepeatWords).map(withWakeWords).map(mineMark).map(memberMark).map(taskseen ? seenOf : (t) => t).map(activityOf), count: rows.length, project: projectScope, ...(listOnly ? { listState: listOnly } : {}), ...keptSaid, ...(allProjects ? { all: true } : {}), ...(mineCaller ? { mine: true } : {}) });   // kosmos#4787, kosmos#7992
+      /* kosmos#9945 slice 2: on the lists named here, when new input last arrived on a row since
+         its latest built mark (tasks.builtInputSinceOf, the Tasks view's own rule), so the list can print "new input
+         since built": the built and held groups asked for in the list's order (order=state with state=built or
+         state=held: --built, --blocked, --state built, --state held; a task both held and marked built is in the held
+         group, review 1) and the across lists (--all, --mine and one project's own, which read each open row's
+         transcript for its last activity). One transcript read per row that carries a mark and is not closed; on an
+         across row the same read serves its last activity, so that row is still read once. `kosmos task files` asks for
+         state=built with no order and prints none of it, so it still pays nothing (review 1). The plain long list
+         (no state, or order=state alone) still reads no transcript and carries no such field (slice 1's rule, pinned in
+         server.tasks-builtinput-9945.test.js). The field is left out when there is none, and anything the read throws
+         says nothing. Review 2: the one-project held lists read no file per row before this and now read one per held
+         row that carries a mark; the built list already read a seen file per row, the across lists a transcript. A
+         row's transcript is kept only until that row's last activity is worked out, never for the whole answer. */
+      /* Review 3: nor on a row whose mark does not cover the caller (mineMark's builtForCaller false, kosmos#9177): the
+         task is not built for that reader, so no reader of this answer should be told of input since built. */
+      const builtRead = new Map();   // a marked row's transcript, by project and number, for activityOf below
+      const inputOn = (listOrder && (listOnly === 'built' || listOnly === 'held')) || listing;
+      const inputCaller = inputOn ? (mineCaller || agentTokenCaller(req)) : null;   // review 5: read once, never per row
+      const inputOf = (t) => {
+        if (!inputOn || !t || t.builtForCaller === false || typeof t.builtAt !== 'string' || !t.builtAt || t.isClosed === true || tasks.progressOf(t).closed) return t;
+        let events = null;
+        try { events = require('./engine/taskchat').read(t.projectId, t.number) || []; } catch { events = null; }
+        if (!events) return t;
+        if (listing) builtRead.set(String(t.projectId) + '\u0000' + String(t.number), events);
+        let at = null;
+        /* Review 4: to the agent reading the list, its own message or edit is not new input, even when a later
+           marker's mark covers it (builtInputSinceOf leaves out only the latest marker's own). Review 5: on every list
+           it reads with its own token, not only mine=1, or --built and --mine --built would disagree about one task.
+           Names as mine=1 matches them (heldByCaller): a named token exactly, or by its key when no other agent
+           shares that key; an old key-only token by key. Two known edges, both left as mine=1 has them: a key-only
+           token can leave out a differently spelt agent's row (it says nothing), and a named token whose key has a
+           twin is not matched to a row stored under the key, so its own message can still light its row. A caller the
+           token does not name (the person's terminal, the board token) is nobody: every row counts. */
+        const others = inputCaller ? events.filter((e) => !(e && typeof e.by === 'string' && e.by && heldByCaller(e.by, inputCaller))) : events;
+        try { at = tasks.builtInputSinceOf(t, others); } catch { at = null; }
+        return at ? Object.assign({}, t, { builtInputAt: at }) : t;
+      };
+      sendJson(res, 200, { tasks: rows.map(withRepeatWords).map(withWakeWords).map(mineMark).map(memberMark).map(taskseen ? seenOf : (t) => t).map((t) => { const r = activityOf(inputOf(t)); builtRead.clear(); return r; }), count: rows.length, project: projectScope, ...(listOnly ? { listState: listOnly } : {}), ...keptSaid, ...(allProjects ? { all: true } : {}), ...(mineCaller ? { mine: true } : {}) });   // kosmos#4787, kosmos#7992
       return;
     }
     /* #3559: the Tasks view groups by WHERE THE WORK IS, and the engine derives

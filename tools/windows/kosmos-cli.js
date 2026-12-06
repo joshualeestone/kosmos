@@ -1840,8 +1840,8 @@ async function taskList(ctx, args) {
     const rw = rs.length ? ' [' + rmet + ' of ' + x.doneWhen.length + ' checks reported met' + (rnot ? ', ' + rnot + ' reported not met' : '')
       + (rrep ? ', ' + rrep + ' reported before a file was replaced' : '') + ']' : '';
     const dw = Array.isArray(x.doneWhen) && x.doneWhen.length ? '    done when' + setBy + ': ' + x.doneWhen.map((c, i) => (i + 1) + ') ' + fold(c)).join(' ') + rw : '';
-    ctx.out('[' + (x.number != null ? x.number : '?') + '] ' + (x.isClosed ? (Number.isInteger(x.replacedBy) ? '[replaced by ' + x.replacedBy + '] ' : x.closedUnrun === true ? '[not run] ' : '[done] ') :   /* #6923 */ (x.onHold === true ? '[on hold' + holdUntilWords(x) + '] ' + (x.builtAt ? builtTag(x) : '')   // #5864: the marks name the group first; kosmos#8934: and what built waits on
-      : x.builtAt ? builtTag(x) + (x.projectPaused === true ? '[project paused] ' : '')
+    ctx.out('[' + (x.number != null ? x.number : '?') + '] ' + (x.isClosed ? (Number.isInteger(x.replacedBy) ? '[replaced by ' + x.replacedBy + '] ' : x.closedUnrun === true ? '[not run] ' : '[done] ') :   /* #6923 */ (x.onHold === true ? '[on hold' + holdUntilWords(x) + '] ' + (x.builtAt ? builtTag(x) + builtInputTag(x) : '')   // #5864: the marks name the group first; kosmos#8934: and what built waits on
+      : x.builtAt ? builtTag(x) + builtInputTag(x) + (x.projectPaused === true ? '[project paused] ' : '')
         : x.projectPaused === true ? '[on hold] ' : '')) + words + who + by + up + kids + rep + wk);
     if (dw) ctx.out(dw);
     // kosmos#8137, as install/kosmos: on its own indented line, as done-when, so a task's words cannot print it.
@@ -2329,6 +2329,12 @@ async function taskMessage(ctx, args) {
 function builtTag(x) {
   const w = { person: ', waiting on the person', review: ', waiting on a review', release: ', waiting on a release' };
   return '[built' + (Object.hasOwn(w, String(x.builtWaitingOn)) ? w[x.builtWaitingOn] : '') + '] ';
+}
+/* kosmos#9945, as install/kosmos's list: after the [built] tag, that new input has arrived on the task since its latest
+   built mark (the board's builtInputAt: a message or a change that is not the marker's own). A fact only; no time, as
+   the other marks. Nothing on a board from before it, which sends no such field. */
+function builtInputTag(x) {
+  return x && x.builtAt && x.builtForCaller !== false && typeof x.builtInputAt === 'string' && Number.isFinite(Date.parse(x.builtInputAt)) ? '[new input since built] ' : '';
 }
 /* kosmos#7180, as install/kosmos's task list: what a held task waits for, as the board stored it, or nothing. */
 function holdUntilWords(x) {

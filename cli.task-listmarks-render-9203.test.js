@@ -91,11 +91,12 @@ const FIXTURES = [
   { isClosed: true, closedUnrun: true },
   { onHold: true },
   { onHold: true, onHoldUntil: { task: 4 } },
+  { onHold: true, builtAt: BUILT, builtInputAt: '2026-11-22T10:00:00.000Z' },   // kosmos#9945 review 3: held rows say the mark with it
   { onHold: true, onHoldUntil: { at: '2099-01-01 09:00' }, onHoldByPerson: true, onHoldForPerson: true, projectPaused: true, builtAt: BUILT },
   { onHold: true, onHoldUntil: { at: '2000-01-01 09:00' }, holdUntilMet: true, onHoldByPerson: true, onHoldForPerson: true },
   { builtAt: BUILT },
   { builtAt: BUILT, builtWaitingOn: 'person', projectPaused: true, seenByPerson: '2026-11-21T10:00:00.000Z' },
-  { builtAt: BUILT, builtWaitingOn: 'review', seenByPerson: null },
+  { builtAt: BUILT, builtWaitingOn: 'review', seenByPerson: null, builtInputAt: '2026-11-22T10:00:00.000Z' },   // kosmos#9945: new input since built
   { builtAt: BUILT, builtWaitingOn: 'release', builtByPerson: true, seenByPerson: null },
   { builtAt: BUILT, builtForCaller: false, projectPaused: true },
   { builtAt: BUILT, builtFingerprint: FP, builtFingerprintBy: 'otto', builtFiles: [{ fingerprint: FP }, { fingerprint: FP }], builtFilesAt: BUILT },
