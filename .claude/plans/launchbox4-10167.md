@@ -5,7 +5,8 @@ test went red on that computer only).
 
 ## Finished looks like
 No test file reads the real launch folder, and one that starts to through the engine's lookups by agent name, the
-machine checks or the self-restart check is refused at the read, by name, with the line to add.
+machine checks or the self-restart check reads nothing and FAILS: the refusal names the read on stderr and sets the
+process exit code, so the file goes red even when the caller swallowed the throw (most do).
 
 ## Measured first
 The whole node suite on main with a recorder on every read under the real launch folder: 160 test files read it,
@@ -70,3 +71,24 @@ through a path the engine gave it, and reads the sandbox now.
 The whole node suite on the fleet Mac at 3fb75d9c5d, with the recorder: 34,845 tests, 0 fail, 0 reads of the real
 launch folder. The refusal's line is printed 8 times in the whole run, which is exactly the 8 throws its own test
 file provokes; so no other test, and no board or program a test starts, reached a refused read (round 2's question).
+
+## Hosted ubuntu (the only Linux reading)
+linux.yml on 3fb75d9c5d (run 47601957204): 24 failing files, 80 failing tests. A main-based run the same evening
+(47589772599): the same 24 files with the same count each. Main is red there by design until kosmos#10135 lands; this
+branch adds none. Skips 934 against 928: the refusal test's Mac-only tests. Compared from the two job logs (the
+per-file summary upload is on kosmos#10135's branch, not main). Windows: the pull request's own checks.
+
+## Review round 3 (opus): 0 BLOCKER, 4 WARNING, 3 NIT
+- Most callers catch everything around these readers, so the throw is silent for them and a file that forgets the
+  line would not go red: FIXED. The refusal now sets process.exitCode, which fails the test file whatever its tests
+  report. Shown three ways: a test of a swallowing caller; that test fails with the line removed; and a scratch test
+  file that forgot the launch line behind readJobVerdict exits 1 with the refusal's line (file not kept).
+- Readers with a refusal and no test: FIXED for the label check, the survey's job look and the look for someone
+  else's starter. setup-assistant.js's read sits behind readJobVerdict, which refuses first, so its own line is not
+  reachable alone and has no test.
+- No Linux result in the plan: added above.
+- A file with only the launch folder set makes a board it starts "half-sandboxed" (it refuses to start): true for
+  the 28 files of steps 2 and 3. None starts a board today (whole suite green). It is loud, and named here for the
+  next test that does.
+- NITs: canSelfRestart's call shape FIXED. If the shared scope ever failed to make its temp folder, the 28 files
+  would share one launch folder under the system temp root: not changed. The doubled refusal in boardrestart.js: kept.
