@@ -2742,15 +2742,6 @@ const PLAIN_START_MID = /(?:\n|[.!?;:])[ \t>*-]*(?:(?:hi|hey|hello|thanks|thank 
 // Review 10: after a weak opener ('So ', 'Also, ') in a post of one line, only words that ask something of people count;
 // 'are', 'has', 'need' and the like read as prose about the annotations ('Also, @Transactional and @Cacheable are needed').
 const AT_ASK_STRICT = /^[ \t]*(?:please|pls|kindly|can|could|would|will|should|you|both|let(?:'s|[ \t]+(?:me|us))|thanks|thank)\b/i;
-// Review 10/11: a one-line post whose run comes straight after thanks or approval, and ends the post, names those people
-// ('lgtm @Marla @Quist', 'thanks for the review @Marla and @Quist'). Only the run straight after it: 'Thanks for adding
-// @Transactional and @Cacheable.' is about code (review 11, measured).
-const THANKS_LEAD = /^[ \t]*(?:thanks|thank you|thx|lgtm|great work|nice work|good work|well done|congrats|congratulations|kudos)(?:[ \t]+for[ \t]+the[ \t]+(?:review|reviews|help|fix|fixes|quick fix|update|updates))?[ \t]*[,!]?[ \t]*$/i;
-// Review 11: a run that ends a one-line post with ? or ! counts only in a post that opens by asking people ('Can you two
-// check the lease draft @Marla, @Quist?'); 'Is it @Transactional or @Cacheable?' and 'It needs @Transactional!' are prose.
-const ASK_LEAD = /^[ \t]*(?:(?:can|could|would|will)[ \t]+you|please|pls|kindly)\b/i;
-// Review 11: after a dash, a modal counts only with 'you' ('- can you sign'); '- will do' after annotations is prose.
-const DASH_ASK = /^[ \t]*(?:(?:can|could|would|will|should)[ \t]+you|please|pls|kindly|you|both|let(?:'s|[ \t]+(?:me|us))|thanks|thank)\b/i;
 function atRuns(text, oneLine) {
   const words = [];
   for (const m of text.matchAll(AT_ADDR)) {
@@ -2773,20 +2764,14 @@ function atRuns(text, oneLine) {
     const plainStart = startsClause && (at <= 64 ? PLAIN_START.test(before) : PLAIN_START_MID.test(before));
     const rest = text.slice(words[r].end, words[r].end + 64);
     const left = r > l && oneLine && startsClause ? text.slice(words[r].end).trim() : null;   // trim is linear; a regex here was not
-    // Review 10/11: a run that ends a one-line post, after a post that opens by asking (ends with ? or !) or straight after
-    // thanks (ends bare, with . or !). See ASK_LEAD and THANKS_LEAD.
-    // Only the last run can end the post, so the rest is sliced once per post, not once per run (kosmos#9872: linear).
-    const tail = r > l && oneLine && !startsClause && r === words.length - 1 ? text.slice(words[r].end).trim() : null;
-    const endsAsked = tail !== null && /^[?!]+$/.test(tail) && ASK_LEAD.test(text.slice(0, 64));
-    const endsThanked = tail !== null && /^[.!]*$/.test(tail) && at <= 64 && THANKS_LEAD.test(text.slice(0, at));
-    // After a comma or a dash, a word that asks something of people ('@Marla, @Quist - can you sign'). Review 11: only the
-    // strict list after a dash, since 'will', 'are' and 'has' after a dash read as prose about annotations.
-    const dashed = /^[ \t]*[\u2013-]/.test(rest);
-    const strictAsk = (dashed ? DASH_ASK : AT_ASK_STRICT).test(rest.replace(/^[ \t]*[,\u2013-][ \t]*/, ''));
+    // Review 10: after a weak opener, only a word that asks something of people (AT_ASK_STRICT), after an optional comma.
+    // Review 12: ends of posts, dashes and thanks were tried in rounds 10 and 11 and reverted: 'lgtm @Marla @Quist' and
+    // 'LGTM @Transactional @Cacheable' stand in the same place, so placement cannot tell them apart; silence is the side.
+    const strictAsk = AT_ASK_STRICT.test(rest.replace(/^[ \t]*,[ \t]*/, ''));
     // A colon straight after the run addresses it wherever it stands ('Hi team, @Marla and @Quist: sign'); the other
     // signals count only at a clause start.
-    const addressed = /^[ \t]*:/.test(rest) || endsAsked || endsThanked || (startsClause && (/^[ \t]*[?!]/.test(rest)
-      || (oneLine ? ((plainStart && /^[ \t]*,?[ \t]*\p{Ll}/u.test(rest)) || strictAsk) : (/^[ \t]*,[ \t]*\p{Ll}/u.test(rest) || AT_REQUEST_NEXT.test(rest) || strictAsk))
+    const addressed = /^[ \t]*:/.test(rest) || (startsClause && (/^[ \t]*[?!]/.test(rest)
+      || (oneLine ? ((plainStart && /^[ \t]*,?[ \t]*\p{Ll}/u.test(rest)) || strictAsk) : (/^[ \t]*,[ \t]*\p{Ll}/u.test(rest) || AT_REQUEST_NEXT.test(rest)))
       || /^[ \t]*,[ \t]*(?:\p{Lu}|\r?\n)/u.test(rest) || (plainStart && (left === '' || left === '.'))));
     for (let k = l; k <= r; k += 1) out[k] = { size: r - l + 1, addressed };
     l = r + 1;
