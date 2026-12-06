@@ -128,6 +128,27 @@ function classifyTask(taskPath) {
   return { kind: 'other', path: at };
 }
 
+/* kosmos#10188: a sandboxed process names agents' tasks in KosmosSandbox\ (win32job.taskPrefix), while the tasks this
+   uninstall found are the person's Kosmos\ ones; acting on them by name would reach the sandbox's own folder instead
+   (a "removed" for a task never touched, or the sandbox's own agent of that name). So it leaves them, and says why. */
+function agentsLeftBySandbox() {
+  return win32job.taskPrefix() === win32job.TASK_PREFIX ? null
+    : 'this runs in a sandbox, whose agents live in another Task Scheduler folder, so it leaves the person\'s agents alone';
+}
+
+/* Switches off, ends and removes each agent task uninstall found, recording why one was not removed in `said` (path ->
+   sentence). In a sandbox it touches none of them (agentsLeftBySandbox) and records that reason instead. */
+function removeAgentTasks(tasks, said) {
+  const sandboxNote = agentsLeftBySandbox();
+  for (const task of tasks.filter((t) => t.kind === 'agent')) {
+    if (sandboxNote) { said.set(task.path.toLowerCase(), sandboxNote); continue; }
+    win32job.disable(task.name, task.worldId);
+    win32job.end(task.name, task.worldId);
+    const removed = win32job.remove(task.name, task.worldId);
+    if (!removed.ok) said.set(task.path.toLowerCase(), removed.because);
+  }
+}
+
 function agentLabel(task) {
   const inWorld = launchidentity.isDefaultWorld(task.worldId) ? '' : ' in the Kosmos "' + task.worldId + '"';
   return 'the startup job for the agent "' + task.name + '"' + inWorld + ' (' + task.path + ')';
@@ -768,12 +789,7 @@ async function uninstall(opts) {
       }
       return stillOpen();
     }
-    for (const task of tasks.filter((t) => t.kind === 'agent')) {
-      win32job.disable(task.name, task.worldId);
-      win32job.end(task.name, task.worldId);
-      const removed = win32job.remove(task.name, task.worldId);
-      if (!removed.ok) said.set(task.path.toLowerCase(), removed.because);
-    }
+    removeAgentTasks(tasks, said);
     let boardRemoval = null;
     if (board) {
       /* #2988: remove() takes the watchdog first, then the board. */
@@ -1047,7 +1063,7 @@ async function cliMain(argv, deps) {
 
 module.exports = {
   _undoGeminiWrites: undoGeminiWrites, _geminiWroteRecords: geminiWroteRecords, _deleteAllExcept: deleteAllExcept,   // kosmos#8377, for its test
-  uninstall, cliMain, classifyTask, folderRefusal, keptRoots, reportText, retirePc, defaultTunnelBin,
+  uninstall, cliMain, classifyTask, agentsLeftBySandbox, removeAgentTasks /* kosmos#10188 */, folderRefusal, keptRoots, reportText, retirePc, defaultTunnelBin,
   FOLDER_DELETE_TRIES, FOLDER_DELETE_WAIT_MS, BOARD_GONE_WAIT_MS, BOARD_GONE_CLOCK_MS, MAX_NAMED_LEFTOVERS, REREGISTER_SETTLE_MS, RETIRE_TIMEOUT_MS, RETIRE_TIMEOUT_MAX_MS,
   DEFAULT_COORDINATOR, CONNECTOR_EXE,
   KOSMOS_STILL_OPEN, STARTUP_UNREADABLE, STARTUP_WOULD_NOT_SWITCH_OFF,

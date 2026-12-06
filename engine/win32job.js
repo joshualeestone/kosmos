@@ -44,6 +44,27 @@ const liveExec = require('./live-execution');
    so `list()` can find ours without guessing. The Mac's serviceLabel plays the
    same role. */
 const TASK_PREFIX = 'Kosmos\\agent-';
+/* kosmos#10188: a SANDBOXED board's agents (a test's or a check's throwaway store, see guardBoot) live in a folder of
+   their own. The person's board lists `Kosmos\` with the plain query and never reads the task line, so a throwaway
+   board's agents sharing that folder appeared on the person's roster for as long as their tasks existed (seen on the
+   Windows PC 12-05: zz9087a and zz9087b from an isolated 0.8.48 board). A sibling folder, not a subfolder, so no
+   query of `Kosmos\` can reach it. The product's names and its listing are exactly what they were. */
+const SANDBOX_TASK_PREFIX = 'KosmosSandbox\\agent-';
+/* The prefix this process names its agents' tasks with: the sandbox folder for a sandbox that names its own anchor, else
+   the person's. The fail-closed sandbox ('': its anchor cannot be told from the person's, #9557) keeps the person's
+   folder: it registers none, lists none and acts on none there already, so its folder changes nothing it does, and a
+   product ever misjudged as one would still find the person's agents by name, as before kosmos#10188. */
+function taskPrefix() {
+  return prefixFor(guardBoot());
+}
+/* The one rule, from a guardBoot answer already read, so the roster (folderRowsNow) and the names cannot disagree. */
+function prefixFor(boot) {
+  return boot ? SANDBOX_TASK_PREFIX : TASK_PREFIX;
+}
+/* The Task Scheduler folder a prefix names, as a query names it (`Kosmos\`, `KosmosSandbox\`). */
+function folderOf(prefix) {
+  return prefix.split('\\')[0] + '\\';
+}
 
 /* 🔑 KEYED BY WORLD (#1704 / #2828). A task name is machine-wide, but an agent
    belongs to one Kosmos, so a named world's agent is `Kosmos\agent-<name>+<world>`
@@ -55,7 +76,7 @@ const TASK_PREFIX = 'Kosmos\\agent-';
    same name. */
 function taskName(agentName, worldId) {
   const world = worldId === undefined ? launchidentity.currentWorldId() : worldId;
-  return TASK_PREFIX + launchidentity.launchKey(agentName, world);
+  return taskPrefix() + launchidentity.launchKey(agentName, world);
 }
 
 /* kosmos#8454: the file Task Scheduler keeps a registered task in, the Windows sibling of the macOS plist and the Linux
@@ -498,7 +519,7 @@ function installPlan(spec) {
      rewrite the real task to run the SANDBOX's shim (and from then on the task would read as "created here").
      A new task (absent) and the board's own task go ahead; any other registered one is refused. Shared by
      install and installSteps. */
-  const refused = sandboxRefusal(s.name, world);
+  const refused = sandboxRefusal(s.name, world) || sandboxSameNameRefusal(s.name, world);
   if (refused) return refused;
   /* 🛑 #2717: FORGET THE REMEMBERED DEFINITION AT THE TOP (after only the sandbox refusal above, which changes nothing), before anything can
      fail partway. `/Create /F` REWRITES the definition, so a re-registered agent
@@ -589,9 +610,10 @@ function* installSteps(spec) {
 /*
  * 🛑 kosmos#9549: A SANDBOXED BOARD ACTS ONLY ON THE TASKS IT CREATED. Task Scheduler is the
  * computer's, not the store's: a board started with its own AGENT_WORKFORCE_DATA (a test's or a
- * check's throwaway store) still names `Kosmos\agent-<name>` exactly as the real install does
- * (taskName: only the WORLD keys a name), so its Remove, Restart and Restore reached the person's
- * REAL agents' tasks (read in code at 0.8.39, #9549 item 1; nothing was tried on a real agent).
+ * check's throwaway store) named `Kosmos\agent-<name>` exactly as the real install does, so its Remove,
+ * Restart and Restore reached the person's REAL agents' tasks (read in code at 0.8.39, #9549 item 1).
+ * Since kosmos#10188 it names `KosmosSandbox\agent-<name>` (taskPrefix), so it can no longer name the
+ * person's tasks at all; this guard still keeps it off other sandboxes' tasks in that folder.
  *
  * 🔑 WHAT "CREATED HERE" MEANS, READ FROM THE TASK ITSELF. Every agent task runs the supervisor
  * shim anchored under the store that registered it (taskExec + anchorFor: `<anchor>\runtime\
@@ -606,8 +628,8 @@ function* installSteps(spec) {
  * task that does not exist is left to the act itself (there is nothing of anyone's to reach).
  *
  * 📌 THE PER-NAME READS ARE NOT FILTERED, ON PURPOSE: presence, status, taskSpec, cachedTaskSpec and
- * configDirFor still see a real task of that name. create's duplicate-name refusal reads presence, and it is what
- * keeps a sandbox from registering a fresh task over a real one; and nothing a read returns can change a task.
+ * configDirFor read whatever task taskName names, which for a sandbox is now its own folder's (kosmos#10188). A
+ * sandbox registering an agent the person already has by name is refused by sandboxSameNameRefusal, in installPlan.
  * Only the roster (folderRowsNow) and the acts (here and installPlan) follow the sandbox. remove.js (remove, restart,
  * put-back) and delete-leftover ask sandboxRefusal up front, so a refusal reaches the person as its own sentence.
  *
@@ -692,6 +714,25 @@ function sandboxRefusal(name, worldId) {
        the sandbox could never remove it again (it fails closed on every registered task). So it registers none. */
     absentRefused: boot === '' ? "its startup files cannot be told from the person's own" : null,
   });
+}
+
+/* kosmos#10188: a sandbox's agents live in KosmosSandbox\, so its own presence reads can no longer see the person's agent
+   of the same name, and create's duplicate-name refusal (which reads presence) no longer stops it. A second supervisor of
+   that name would share the person's agent's pipe (win32channel keys the pipe by name and world only). So a sandbox
+   registers no agent whose name the person's folder already has, read from the whole task list (locale-free); a list
+   that cannot be read refuses too (fail closed). Null for the product, or when the person has no agent of that name. */
+function sandboxSameNameRefusal(name, worldId) {
+  if (guardBoot() === null) return null;
+  const world = worldId === undefined ? launchidentity.currentWorldId() : worldId;
+  const theirs = TASK_PREFIX + launchidentity.launchKey(name, world);
+  const all = machineTaskPaths(run);
+  if (all.known && !all.paths.some((at) => at.toLowerCase() === theirs.toLowerCase())) return null;
+  return {
+    ok: false, refused: 'sandbox',
+    because: 'this board runs in a sandbox and an agent named "' + name + '" is already registered in the person\'s folder (' + theirs + ')'
+      + (all.known ? '' : ', or Task Scheduler could not say whether they do')
+      + ', so it does not register a second one of that name',
+  };
 }
 
 /* kosmos#9557: the file a task of THIS sandbox runs from its anchor (`board-boot.js`, `board-watchdog.js`, ...), or null
@@ -1038,9 +1079,9 @@ function presenceFrom(r) {
  *
  * 🔑 THE SHAPE `create.js` ALREADY USES for the same question on the Mac
  * (`disabledJobs`, `runningJobs`): one call for the whole fleet rather than one
- * per agent, because the screen that asks polls every five seconds. Our tasks
- * all live under one folder, which is what `TASK_PREFIX` is for, so the folder
- * query IS the fleet query.
+ * per agent, because the screen that asks polls every five seconds. A board's
+ * tasks all live under one folder (the person's `Kosmos\`, or a sandbox's own
+ * `KosmosSandbox\`, kosmos#10188), so the folder query IS the fleet query.
  *
  * ⚠️ CSV, NOT LIST, and the reason is localization: `/FO LIST` labels each row
  * with a translated field name ("TaskName:"), so parsing it would find nothing
@@ -1090,7 +1131,7 @@ function verboseCsvFields(line) {
 }
 
 /* The Task Scheduler folder every Kosmos task lives in, as a query names it. */
-const TASK_FOLDER = TASK_PREFIX.split('\\')[0] + '\\';
+const TASK_FOLDER = folderOf(TASK_PREFIX);
 
 /**
  * Every task path on this machine, from its whole task list (`/Query /FO CSV /NH`, no task name).
@@ -1130,6 +1171,8 @@ function machineTaskPaths(ask) {
  * `Kosmos\board`, and anything else somebody put there), across EVERY Kosmos: the machine's whole
  * list (machineTaskPaths), filtered to the folder. engine/win32uninstall.js reads it before
  * removing anything and again afterwards, to see that nothing is left.
+ * kosmos#10188: the person's folder only. A sandbox's agents (KosmosSandbox\) are not the person's, so uninstall
+ * neither removes them nor counts them as left behind.
  */
 function kosmosFolderTasks(ask) {
   const all = machineTaskPaths(ask);
@@ -1166,9 +1209,18 @@ function folderRowsNow() {
      is exactly what it was. */
   const boot = guardBoot();
   const verbose = boot !== null;   // a sandbox only; /V is slower than the plain listing, which the product keeps
-  const r = run(['/Query', '/TN', TASK_FOLDER, '/FO', 'CSV', '/NH'].concat(verbose ? ['/V'] : []));
+  /* kosmos#10188: a sandbox lists its own folder (SANDBOX_TASK_PREFIX); the product's query is unchanged. */
+  const prefix = prefixFor(boot);
+  const r = run(['/Query', '/TN', folderOf(prefix), '/FO', 'CSV', '/NH'].concat(verbose ? ['/V'] : []));
   if (!r.ok) {
     if (NO_SUCH_TASK.test(r.out || '')) return { known: true, rows: [] };
+    /* kosmos#10188: a sandbox's folder does not exist until its first agent, and NO_SUCH_TASK reads only the English
+       sentence, so on another Windows language ask the locale-free whole list: no task in that folder is an empty fleet. */
+    if (verbose) {
+      const all = machineTaskPaths(run);
+      const folder = folderOf(prefix).toLowerCase();
+      if (all.known && !all.paths.some((at) => at.toLowerCase().startsWith(folder))) return { known: true, rows: [] };
+    }
     return { known: false, rows: [] };
   }
   const rows = [];
@@ -1182,10 +1234,10 @@ function folderRowsNow() {
     }
     // Task paths come back rooted ("\Kosmos\agent-ava"); our prefix is not.
     const at = fields[0].replace(/^\\+/, '');
-    if (!at.startsWith(TASK_PREFIX)) continue;
+    if (!at.startsWith(prefix)) continue;
     /* #1704: the folder holds every Kosmos's agents; a board lists only its own,
        so another world's task is neither a member of this fleet nor a "stray". */
-    const name = launchidentity.nameInWorld(at.slice(TASK_PREFIX.length), launchidentity.currentWorldId());
+    const name = launchidentity.nameInWorld(at.slice(prefix.length), launchidentity.currentWorldId());
     if (name && !named.has(name)) { named.add(name); rows.push({ name, status: fields.length > 2 ? fields[2] : '' }); }
   }
   return { known: true, rows };
@@ -1525,9 +1577,9 @@ function configDirFor(name) {
 }
 
 module.exports = {
-  TASK_PREFIX, taskName, taskExec, taskXml, taskUser, xmlEscape, xmlUnescape, headlessExec,
+  TASK_PREFIX, SANDBOX_TASK_PREFIX, taskPrefix, taskName, taskExec, taskXml, taskUser, xmlEscape, xmlUnescape, headlessExec,
   install, installSteps, disable, enable, end, start, endSteps, startSteps, runningSteps, win32StepResult, remove, status, presence, list, machineTaskPaths, kosmosFolderTasks, configDirFor, taskSpec, taskFilePath,
   cachedTaskSpec, cachedTaskSpecAsync /* kosmos#9403 */, switchedOffNames, taskEnabled, taskEnabledFromQuery, taskEnabledSteps, csvFields, commandsAreReal, REFUSED_IN_TEST,
   schtasksMayRunInThisProcess,
-  sandboxBootPath, sandboxRefusal, setSandboxGuard, verboseCsvFields /* kosmos#9549 */, sandboxAnchoredPath, foreignTaskRefusal /* kosmos#9557 */,
+  sandboxBootPath, sandboxRefusal, sandboxSameNameRefusal /* kosmos#10188 */, setSandboxGuard, verboseCsvFields /* kosmos#9549 */, sandboxAnchoredPath, foreignTaskRefusal /* kosmos#9557 */,
   setRunner, setAnchorer, setLiveness, setRunningClock, setPresenceTtl, PRESENCE_TTL_MS, statusAsync, presenceAsync, runAsync /* kosmos#9403 */, taskEnabledAsync, startAsync /* kosmos#9705 */ };
