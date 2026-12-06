@@ -455,6 +455,7 @@ SITE="${KOSMOS_SITE:-$HOME/work/chaoskosmos-site}"
 # HERE (before the freeze), so the functions are in memory and unaffected if the shared
 # checkout is fast-forwarded past this cut's sha mid-run.
 . "$REPO/tools/lib/board-shape.sh"
+. "$REPO/tools/lib/whats-new-optout.sh"   # kosmos#10252: the opt-out says why, and the last line says what ships
 # #3579: the signing preflight run at step 1c. Sourced with the other libs, before the
 # freeze, for the same reason: loaded from the checkout the operator launched.
 . "$REPO/tools/lib/cut-sign-preflight.sh"
@@ -532,6 +533,11 @@ whats_new_gate() {
 # build (up to 100 minutes below). A prod promote leaves the pool behind until someone builds it again, and 1b-ii used
 # to be where that was found, with the machine claimed. Quiet when it passes (1b-ii prints the result); 1b-ii still runs,
 # since the checkout can move during the waits. KOSMOS_CUT_NO_WHATS_NEW=1 skips both, as before.
+# kosmos#10252: the opt-out is refused without its reason, here, before the cut marks itself or claims anything.
+if kosmos_whats_new_optout_reason_missing; then
+  echo "release: KOSMOS_CUT_NO_WHATS_NEW=1 needs its reason (kosmos#10252). A release cut with it shows nobody what changed, and four in a row went out that way unnoticed. Say why this one must, in a sentence: KOSMOS_CUT_NO_WHATS_NEW_WHY=\"<why $V ships with no What's New>\". Or build the list (node tools/whats-new-pool.js build $V, on a branch, merged to main) and cut without the opt-out. Stopped before marking the cut or claiming the machine." >&2
+  exit 1
+fi
 if [ "${KOSMOS_CUT_NO_WHATS_NEW:-}" != "1" ] && ! whats_new_gate quiet >/dev/null; then
   echo "release: stopped before marking the cut or claiming the machine (kosmos#7349): step 1b-ii's What's New check refuses $V (above). If it says prod, or Windows prod, serves a newer version than the pool records (a prod promote since the last build, kosmos#8924 for Windows): node tools/whats-new-pool.js build $V on a branch, merged to main, then cut again (if that build is already on origin/main, fast-forward this checkout instead). Otherwise fix what it names, and check this checkout is an up-to-date main (step 1, which says so, comes after this check). Nothing was claimed, bumped or built." >&2
   exit 1
@@ -2669,5 +2675,9 @@ if [ "$CUT_CHANNEL" = prod ]; then
   KOSMOS_RELEASE_IS_PROD=1 KOSMOS_SITE="$SITE" bash "$MAIN_REPO/tools/post-release-notes.sh" "$V" --publish \
     || echo "post-release-notes: hook returned non-zero (the release still shipped; this is best-effort)"
 fi
+# kosmos#10252: the last thing a cut says is whether what it shipped shows a What's New window, read from the tree
+# that shipped. Whoever gives the promote its go reads this line.
+echo ""
+kosmos_whats_new_last_line "$BUILD" "$V"
 # kosmos#6831: the cut reached its end; the EXIT trap reads this to tell a finished cut from one that died.
 _REL_FINISHED=1

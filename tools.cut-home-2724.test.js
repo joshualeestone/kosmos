@@ -119,6 +119,7 @@ function envFor(dir, bin, extra) {
   }
   env.KOSMOS_CUT_IGNORE_HARNESS = '1';
   env.KOSMOS_CUT_NO_WHATS_NEW = '1';   // kosmos#7349: see the comment above envFor
+  env.KOSMOS_CUT_NO_WHATS_NEW_WHY = 'test sandbox';   // kosmos#10252: the opt-out is refused without its reason
   env.KOSMOS_CUT_PROBE = path.join(dir, 'bin', 'no-cut-probe');
   env.KOSMOS_SITE = path.join(dir, 'site');
   /* Pinned rather than inherited: the cut guard refuses on EITHER the pgrep arm (which

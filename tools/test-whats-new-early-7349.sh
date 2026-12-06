@@ -126,9 +126,25 @@ run 0 4
   || bad "prod unreadable (rc=$RC): out=$(printf '%s' "$OUT" | tail -3)"
 
 # the hotfix opt-out skips it, as it skips 1b-ii: neither tool is run.
-run 1 3 KOSMOS_CUT_NO_WHATS_NEW=1
+run 1 3 KOSMOS_CUT_NO_WHATS_NEW=1 KOSMOS_CUT_NO_WHATS_NEW_WHY="a fix with nothing to announce"
 { ! has "$OUT" "$STOP" && [ -z "$LOG" ] && home_made; } && pass "KOSMOS_CUT_NO_WHATS_NEW=1 skips the early check (neither tool run)" \
   || bad "opt-out (rc=$RC): log=[$LOG] out=$(printf '%s' "$OUT" | tail -3)"
+
+# kosmos#10252: the opt-out with no reason is refused, before the marker; a reason of spaces is no reason.
+WHYSTOP="KOSMOS_CUT_NO_WHATS_NEW=1 needs its reason (kosmos#10252)"
+run 0 0 KOSMOS_CUT_NO_WHATS_NEW=1
+{ [ "$RC" != 0 ] && has "$OUT" "$WHYSTOP" && has "$OUT" "KOSMOS_CUT_NO_WHATS_NEW_WHY=" && has "$OUT" "whats-new-pool.js build $NEXTV" \
+  && [ -z "$LOG" ] && ! marked && ! home_made; } \
+  && pass "the opt-out with no reason is refused before the cut marks itself (kosmos#10252)" \
+  || bad "opt-out, no reason (rc=$RC): log=[$LOG] out=$(printf '%s' "$OUT" | tail -3)"
+run 0 0 KOSMOS_CUT_NO_WHATS_NEW=1 KOSMOS_CUT_NO_WHATS_NEW_WHY="   "
+{ [ "$RC" != 0 ] && has "$OUT" "$WHYSTOP" && ! marked && ! home_made; } \
+  && pass "a reason that is only spaces is no reason" || bad "opt-out, blank reason (rc=$RC): out=$(printf '%s' "$OUT" | tail -3)"
+# CONTROLS: with a reason the same cut goes on (the arm above), and a reason alone, without the opt-out, changes nothing.
+run 0 3 KOSMOS_CUT_NO_WHATS_NEW_WHY="a reason with no opt-out"
+{ [ "$RC" != 0 ] && has "$OUT" "$STOP" && ! has "$OUT" "$WHYSTOP" && ! marked; } \
+  && pass "CONTROL: a reason without the opt-out skips nothing (a pool behind prod still stops the cut)" \
+  || bad "reason without opt-out (rc=$RC): out=$(printf '%s' "$OUT" | tail -3)"
 
 # Step 1b-ii cannot be reached without a real cut, so its wiring is pinned structurally: it runs the same function.
 awk '/step "== 1b-ii\. the What/{s=1} /step "== 1c\./{exit} s&&/^[ \t]*whats_new_gate note \|\| exit 1$/{print "wired"; exit}' "$HERE/release.sh" | grep -q wired \

@@ -56,6 +56,7 @@ PKG_NAMES_PUBLISHED=""   # nothing is published by this run; 9c reads every name
 
 . "$REPO/tools/lib/cut-guard.sh"
 . "$REPO/tools/lib/board-shape.sh"
+. "$REPO/tools/lib/whats-new-optout.sh"   # kosmos#10252: the last line says whether what ships shows a What's New window
 . "$REPO/tools/lib/release-linux.sh"
 . "$REPO/tools/lib/pointer-freeze.sh"
 . "$REPO/tools/lib/site-deploy.sh"
@@ -622,4 +623,5 @@ if [ "$CUT_CHANNEL" = prod ]; then
 fi
 # ---- END release.sh steps 9-11 ----
 echo "release-step8-rerun: $V deployed from the kept build and verified as served (kosmos#9686)"
+kosmos_whats_new_last_line "$BUILD" "$V"   # kosmos#10252: as release.sh ends
 _RERUN_FINISHED=1

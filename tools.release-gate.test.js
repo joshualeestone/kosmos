@@ -721,6 +721,7 @@ function run_git(dir, version, home, site, { staleBy = 0, entry = true, pending 
       /* #3955: the highlights opt-out is set only by the arm that tests it; an operator's exported
          one would otherwise let every arm past the check it is meant to exercise. */
       KOSMOS_CUT_NO_WHATS_NEW: noWhatsNew ? '1' : undefined,
+      KOSMOS_CUT_NO_WHATS_NEW_WHY: noWhatsNew ? 'a test cut with nothing to announce' : undefined,   // kosmos#10252
       KOSMOS_STEP1_PAST_BOUND: undefined,
       KOSMOS_LATE_PAST_BOUND: undefined,
       /* #5137: step 1c refuses a cut while any of these is set, even empty, so an operator's
