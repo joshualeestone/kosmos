@@ -151,6 +151,19 @@ test('#7892 item 2: a signature is one helper run, which is given the enrolled k
     'expected exactly one run, a sign naming the enrolled key (a pub run before it is the window item 2 closes)');
 });
 
+test('#7892 item 2: the helper\'s refusal of a different key reaches the caller as that fixed sentence, nothing more', { skip: FAKE ? false : 'needs a POSIX shell' }, async () => {
+  // A stand-in that refuses as kosmos-se does when the key it was given is not the one it holds.
+  const refusing = path.join(FAKE_DIR, 'refusing-se');
+  fs.writeFileSync(refusing, '#!/bin/sh\ncat > /dev/null\n[ "$3" = "' + FAKE_PUB.toString('hex') + '" ] || { echo "kosmos-se: the key file holds a different key from the enrolled one" >&2; exit 1; }\nexit 9\n', { mode: 0o755 });
+  const other = Buffer.from(crypto.generateKeyPairSync('ec', { namedCurve: 'P-256' }).publicKey.export({ format: 'der', type: 'spki' }).subarray(-65));
+  assert.strictEqual(other[0], 4, 'CONTROL: the other key is uncompressed SEC1');
+  await assert.rejects(se.sign(se.prepare('cancel', hex(V.bytes.cancel)), { helper: refusing, keyFile: '/k1', expectedKey: other }),
+    (e) => e.message === 'the key file holds a different key from the enrolled one');
+  // CONTROL: the same stand-in given the key it holds does not refuse with that sentence (it exits 9, the generic one).
+  await assert.rejects(se.sign(se.prepare('cancel', hex(V.bytes.cancel)), { helper: refusing, keyFile: '/k1', expectedKey: FAKE_PUB }),
+    (e) => e.message !== 'the key file holds a different key from the enrolled one');
+});
+
 // Part 2: the real Enclave.
 const swiftc = spawnSync('/usr/bin/xcrun', ['--find', 'swiftc'], { encoding: 'utf8' });
 let HELPER = null, DIR = null, BROKEN = null;

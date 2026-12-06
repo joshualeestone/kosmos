@@ -27,3 +27,13 @@ key, the person saw a Touch ID or password prompt for a signature that was then 
 ## Weakest premise
 Loading a presence key with an LAContext asks nothing; only the signature prompts. Stated in the existing code, not
 measured with a person at the screen.
+
+## Review round 1 (Sonnet)
+- Fixed: the header usage comment in main.swift now names the optional key argument.
+- Fixed: a stand-in that refuses a different key as kosmos-se does; the board turns that refusal into exactly its fixed
+  sentence, with a control where the same stand-in is given the key it holds.
+- Fixed (self-generated prose): deleted the comment claiming loading a key "asks nothing", which no check guards; the
+  premise stays under Weakest premise above. Trimmed the JS and Swift comments to what the code does.
+- What is left of the window, stated here and not in a comment: the helper reads the key file once, so a swap during
+  the run changes nothing it compares; a prompt can still appear for a signature that fails later only if load() itself
+  prompts, which is the weakest premise above.

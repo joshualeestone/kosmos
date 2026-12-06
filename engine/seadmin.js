@@ -553,10 +553,8 @@ async function signOne(prepared, { helper, keyFile, expectedKey, adminId }) {
     }
   }
   const pub = Buffer.from(key(expectedKey));
-  /* kosmos#7892 item 2: ONE helper run. kosmos-se compares the key it loaded with the enrolled one before it signs, so a
-     key file swapped between a read and a sign cannot raise a presence prompt for a signature that is then refused
-     (reading the key in a run of its own, as this did, left that window). The check below still verifies the result
-     under the enrolled key, so a helper that skipped the comparison cannot pass a wrong key either. */
+  // kosmos#7892 item 2: one helper run, given the enrolled key, which kosmos-se compares with the key it loaded before it
+  // signs. The result is verified under the enrolled key below as well.
   const der = hexOf(await runHelper(helper, ['sign', keyFile, pub.toString('hex')], message), 'signature');
   const jwk = { kty: 'EC', crv: 'P-256', x: pub.subarray(1, 33).toString('base64url'),
     y: pub.subarray(33, 65).toString('base64url') };
