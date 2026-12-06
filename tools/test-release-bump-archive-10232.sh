@@ -177,6 +177,7 @@ chk "next: it prints the check with this commit's id" has "$OUT" "ls-remote orig
 chk "next: it says what to do when nothing is printed" has "$OUT" "Do not reset. Keep it first, then check again:"
 KEEP="push origin $BUMP:refs/tags/archive/stranded-bump-$(printf '%s' "$BUMP" | cut -c1-12)"
 chk "next: it prints the whole command that keeps it, with a full commit id as the source" has "$OUT" "$KEEP"
+chk "next: it says a tag does not tell the two kinds of cut apart, and which line to use when unsure" has "$OUT" "If you do not know the cut was made behind main, use the line above."
 chk "next: it says a git error is not an answer" has "$OUT" "An error from git is not an answer"
 git -C "$R" remote set-url origin "$ORIGIN"
 # the printed keep command, run by hand on a commit no tag holds, makes the printed check find it
@@ -212,4 +213,4 @@ chk "level: the guard lets a level main through (rc 0)" test "$RC" = 0
 chk "level: and the script goes on" has "$OUT" "GUARD-LET-IT-THROUGH"
 
 echo "test-release-bump-archive-10232: $PASS passed, $FAIL failed"
-[ "$FAIL" = 0 ] && [ "$PASS" = 60 ]
+[ "$FAIL" = 0 ] && [ "$PASS" = 61 ]

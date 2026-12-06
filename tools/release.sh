@@ -760,6 +760,8 @@ if git -C "$REPO" rev-parse --verify --quiet origin/main >/dev/null 2>&1; then
       echo "on main, and the line above is wrong for it. First see that the remote kept it:"
       echo "   git -C $REPO ls-remote origin 'refs/tags/archive/*' | grep $_STRANDED"
       echo "A line printed: it is kept under that tag, so do only the reset (no cherry-pick, no push)."
+      echo "A tag does not say which kind of cut it was: an ordinary cut whose push failed is kept the same way,"
+      echo "and its bump DOES belong on main. If you do not know the cut was made behind main, use the line above."
       echo "Nothing printed (and no error from git): no archive tag holds it. Do not reset. Keep it first, then check again:"
       echo "   git -C $REPO push origin $_STRANDED:refs/tags/archive/stranded-bump-${_STRANDED:0:12}"
       echo "An error from git is not an answer: the remote was not read. Run the check again before anything else."
