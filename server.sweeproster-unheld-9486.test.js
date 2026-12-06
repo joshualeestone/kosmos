@@ -170,17 +170,17 @@ test('#9486: start() runs the poll on its own timer at SWEEP_ROSTER_POLL_MS', ()
    on the same tmux holds the thread for at least one sleep, so the spin could have caught a held round.
    #10271: the thread is judged by order, not by a clock. Each fake tmux call leaves started-<id> before its sleep and,
    after it, free-<id> only if seen-<id> appeared meanwhile, then done-<id>; the spin writes seen-<id> for every started-<id> it finds.
-   A free thread gets at least one turn inside a 1 or 2 s sleep however busy the machine is; a held thread gets none,
+   A free thread gets at least one turn inside a 1 or 2 s sleep however busy the machine is; a thread held through the whole call gets none,
    since the spin cannot run until the call returns. (The old bound, longest gap under 1000 ms, went red at 1856 ms on a
    runner at load 6.) Free is compared with done, not started: the gather gives up on a capture after 2.5 s without
-   ending it, so on a slow machine a call can still be asleep when the round has ended (review 1).
-   Not covered, decided: a hold outside every tmux call (slow code in the round after the reads). A clock bound tight
+   ending it, so on a slow machine a call can still be asleep when the round has ended.
+   Not covered, decided: a hold outside every tmux call (slow code in the round after the reads), or over only part of one. A clock bound tight
    enough to catch one under a second is the bound that went red here; the hold #9486 removed was a blocking tmux
    call, which the handshake catches. */
 let lastScan = 0;
 function markSeen(dir) {   // the spin's half of the handshake: answer every call that has started and not been answered
   const now = Date.now();
-  if (now - lastScan < 2) return;   // a few scans a millisecond would load the machine the fake tmux runs on (review 1)
+  if (now - lastScan < 2) return;   // a few scans a millisecond would load the machine the fake tmux runs on
   lastScan = now;
   for (const n of fs.readdirSync(dir)) {
     if (!n.startsWith('started-')) continue;
