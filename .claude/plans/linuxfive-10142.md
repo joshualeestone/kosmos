@@ -45,3 +45,5 @@ on a disk that reports no birth time a resumed old session is read from its star
   is the split's design (kosmos#10135) and holds for every file off the list. Said here and in the pull request.
 - Two stale comments in startplugins, the fixture's assert placed after its resets, the list's alphabetical order:
   FIXED. The manipcheck gap widened to 50 ms and its comment says what each platform relies on.
+
+## Review round 3 (sonnet): 0 BLOCKER, 1 WARNING (a duplicate of round 2's, deferred), 4 NIT. Converged.
