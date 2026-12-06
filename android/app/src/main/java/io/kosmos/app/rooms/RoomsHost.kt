@@ -1,0 +1,217 @@
+package io.kosmos.app.rooms
+
+import android.webkit.CookieManager
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import io.kosmos.app.board.Agents
+import io.kosmos.app.board.Rooms
+import io.kosmos.app.board.RoomsPoller
+import io.kosmos.app.board.UrlBoardNet
+import io.kosmos.app.shell.AppTabs
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/** kosmos#8046 rooms: the Projects tab's poller, on the network and the WebView's cookie jar (the Mac's gate session). */
+@Composable
+fun rememberRoomsPoller(): RoomsPoller = remember {
+    val net = UrlBoardNet()
+    RoomsPoller(
+        send = { r -> withContext(Dispatchers.IO) { net.send(r) } },
+        cookie = { m -> withContext(Dispatchers.IO) { Agents.macCookie(CookieManager.getInstance().getCookie(m)) } },
+    )
+}
+
+/**
+ * Whether the native Projects list covers the board page: the tab up, a list read from [mac], its session not ended,
+ * and the board's own page not opened over it ([boardOver]).
+ */
+fun roomsListShown(projectsTab: Boolean, mac: String?, list: Rooms.ListState, boardOver: Boolean): Boolean =
+    projectsTab && !boardOver && mac != null && list.mac == mac && Rooms.listShown(list)
+
+/**
+ * A tab press, for the Projects tab's part: Projects pressed while on it closes the room back to the list (the
+ * iPhone's tab press pops to its root), unless a board page is over the room (that press closes the page, back to the
+ * room, as Close and Back do).
+ */
+fun roomsPressClosesRoom(pressed: AppTabs.Tab, selected: AppTabs.Tab, boardOver: Boolean): Boolean =
+    pressed == AppTabs.Tab.PROJECTS && selected == AppTabs.Tab.PROJECTS && !boardOver
+
+/**
+ * Whether a tab press may run the board's section script: never Projects into the gate's sign-in page the list's
+ * hand-back put there (no board tabs to press). Only Projects: the list's hand-back is cleared by its own next read,
+ * which runs only on that tab, so after a sign-in another tab's press must still reach the board.
+ */
+fun roomsPressReachesBoard(pressed: AppTabs.Tab, list: Rooms.ListState): Boolean =
+    !(pressed == AppTabs.Tab.PROJECTS && list.handBack)
+
+/**
+ * A board page opened from Projects has closed and nothing has moved the WebView off it since ([owed]; a tab press that
+ * runs the board's section script moves it): once a native list covers the WebView ([covered]: the Projects list, or the
+ * Agents list), it is moved off, so a room page left hidden under a list never marks posts seen, and its load state is
+ * not the tab's. Owed until then, so a close that lands before the list is shown is still paid when it appears.
+ */
+fun roomsReloadUnderList(owed: Boolean, boardOver: Boolean, covered: Boolean): Boolean = owed && !boardOver && covered
+
+/**
+ * A tapped notification's page loaded while the app is open (kosmos#8046 native push): on Projects the native list
+ * may cover the WebView (Agents.pushOpened handles only the Agents tab), so the page opens as a board page over the
+ * tab, with Close back to the list or room. Only when the WebView exists, so a Close bar never sits over a page that
+ * was not loaded (as [RoomsHost]'s own board button).
+ */
+fun roomsPushOpensBoard(projectsTab: Boolean, webViewReady: Boolean): Boolean = projectsTab && webViewReady
+
+/**
+ * A tab press ran the board's door over a page opened from Projects: only a door that answered "opened" moved the board
+ * off that page. A refusal (a dialog over the page, the tabs inert), no door, or no answer leaves it there, so the
+ * reload under the list stays owed. [result] is evaluateJavascript's JSON-quoted string.
+ */
+fun roomsPressStillOwes(result: String?): Boolean =
+    AppTabs.answer(result?.removeSurrounding("\""), null) != AppTabs.DoorAnswer.OPENED
+
+/**
+ * A native list has just come up over the WebView ([wasShown] false, [shown] true) while the board is on a room ([page],
+ * the WebView's current address, carries project=, as the board's own address does for a room): opened there by the
+ * person (after a hand-back's sign-in, or before the Mac first answered). It would stay loaded under the list, so its
+ * reload is owed. (A tapped notification's page never names a project.)
+ */
+fun roomsShownOwesReload(wasShown: Boolean, shown: Boolean, page: String?): Boolean {
+    if (wasShown || !shown || page == null) return false
+    val query = runCatching { java.net.URI(page).rawQuery }.getOrNull() ?: return false
+    return query.split('&').any { it.startsWith("project=") && it.length > "project=".length }
+}
+
+/**
+ * kosmos#8046 rooms: the Projects tab over the board WebView. Reads [mac]'s projects while the tab is up and the app in
+ * front, the open room's newest page while a room is open, and draws the list once [roomsListShown] (before that, or
+ * after the session ends, the board page under it stays in view, as on the Agents tab). Android Back closes the room.
+ * Lifecycle wiring only: the decisions are Rooms steps (unit-tested); what needs a device is listed in the plan.
+ */
+@Composable
+fun RoomsHost(
+    poller: RoomsPoller,
+    projectsTab: Boolean,
+    /** The Mac the board is on (Agents.target), or null before one is known. */
+    mac: String?,
+    coordinatorHost: String,
+    /** Loads an address in the board WebView, which then shows over the tab until [RoomsPoller.closeBoard]. */
+    onLoadBoard: (String) -> Boolean,
+    modifier: Modifier = Modifier,
+) {
+    // Outlives the screens (this host stays composed on every tab), so a post or an earlier page on its way when the
+    // tab changes still lands.
+    val scope = rememberCoroutineScope()
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var foreground by remember { mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_START -> foreground = true
+                Lifecycle.Event.ON_STOP -> foreground = false
+                else -> {}
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    SideEffect { poller.macIs(mac) }   // the read loops also check it before their first read
+    val list by poller.list.collectAsState()
+    val room by poller.room.collectAsState()
+    val boardOver by poller.boardOver.collectAsState()
+    val drafts by poller.drafts.collectAsState()
+    val boxes by poller.boxes.collectAsState()
+    val returned by poller.returned.collectAsState()
+    val kept by poller.kept.collectAsState()
+    val reading = projectsTab && foreground && mac != null && !boardOver
+    val open = room?.project
+
+    // The list is read all the while (so an open room's name, members and its project's removal stay current), and the
+    // open room's newest page beside it.
+    LaunchedEffect(reading, mac) { if (reading) poller.runList(mac!!) }
+    // The room is read only while it can be on screen (the list shown): never marked seen behind the board page.
+    val roomInView = reading && roomsListShown(projectsTab, mac, list, boardOver)
+    LaunchedEffect(roomInView, mac, open) { if (roomInView && open != null) poller.runRoom(mac!!) }
+
+    // A room's ended session closes it: the list hands back to the board page as the list's own rule says. The list's
+    // session ending first closes it too (its loop stops with the list hidden, before the room could see it end), so
+    // signing in again comes back to the list.
+    LaunchedEffect(room?.ended, list.ended) { if (room?.ended == true || (list.ended && room != null)) poller.close() }
+    val projectsListState = rememberLazyListState()
+    val archivedOpen = rememberSaveable { mutableStateOf(false) }
+
+    // The session ended under a list that was shown: the board page under it is stale, so it is loaded afresh (the
+    // Agents tab's hand-back), where the person can sign in again.
+    // Once per hand-back: back on the tab with the session still ended, the page may be the sign-in the person is part
+    // way through, so it is never loaded over again.
+    var handedBack by remember { mutableStateOf(false) }
+    LaunchedEffect(list.handBack, projectsTab) {
+        if (!list.handBack) handedBack = false
+        else if (projectsTab && !handedBack) {
+            list.mac?.let { m -> Rooms.boardPage(m, coordinatorHost)?.let { url -> if (onLoadBoard(url)) handedBack = true } }
+        }
+    }
+
+    val shown = roomsListShown(projectsTab, mac, list, boardOver)
+    // Back closes the board page over the tab first, then the room; never a Back press swallowed with nothing to close.
+    BackHandler(enabled = projectsTab && boardOver) { poller.closeBoard() }
+    BackHandler(enabled = shown && open != null) { poller.back() }
+
+    fun openBoard(project: String?) {
+        val url = mac?.let { Rooms.boardPage(it, coordinatorHost, project) } ?: return
+        if (onLoadBoard(url)) poller.openBoard()   // never a Close bar over a page that was not loaded
+    }
+
+    val projects = list.list
+    val project = open?.let { id -> projects?.projects?.firstOrNull { it.id == id } }
+    // The open room's project gone from a fresh list (removed on the computer), or archived there (an archived project
+    // is never a live room here, as on the iPhone): back to the list, its loop stops.
+    LaunchedEffect(open, projects) { if (open != null && projects != null && (project == null || project.archived)) poller.close() }
+    LaunchedEffect(project?.members) { project?.let { poller.members(it.members) } }
+
+    if (!shown || projects == null) return
+    val current = room
+    if (project != null && current != null) {
+        RoomScreen(
+            project = project,
+            state = current,
+            onBack = { poller.back() },
+            onLoadOlder = { scope.launch { poller.loadOlder(mac!!) } },
+            draft = drafts[project.id].orEmpty(),
+            returned = returned[project.id],
+            onReturnedTaken = { poller.takeReturned(project.id) },
+            kept = kept[project.id],
+            onKeptTaken = { poller.takeKept(project.id) },
+            onDraft = { poller.setDraft(project.id, it) },
+            box = boxes[project.id] ?: RoomsPoller.Box(),
+            onPost = { words -> scope.launch { poller.submit(mac!!, project.id, words) } },
+            onOpenBoard = { openBoard(project.id) },
+            modifier = modifier,
+        )
+    } else {
+        ProjectsScreen(
+            list = projects,
+            behind = Rooms.listBehind(list),
+            onOpen = { poller.open(it.id, it.members) },
+            onOpenBoard = { openBoard(null) },
+            onOpenArchived = { openBoard(it.id) },
+            listState = projectsListState,
+            archivedOpen = archivedOpen,
+            modifier = modifier,
+        )
+    }
+}
