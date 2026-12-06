@@ -318,7 +318,7 @@ test('#9496: an AfterAgent with no words is a turn\'s end only when the session 
   const set = (ms) => ({ $set: { lastUpdated: at(ms) } });
   const user = (ms) => ({ id: 'u' + ms, timestamp: at(ms), type: 'user', content: [{ text: 'Answer check c1234abcd' }] });
   const reply = (ms, extra) => ({ id: 'g' + ms, timestamp: at(ms), type: 'gemini', content: '', thoughts: [], tokens: { input: 9, output: 0, total: 9 }, model: 'gemini-2.5-flash', ...extra });
-  const end = (ev, now) => reportFor({ hook_event_name: 'AfterAgent', prompt: 'x', ...ev }, {}, { now: now === undefined ? NOW : now });
+  const end = (ev, now) => reportFor({ hook_event_name: 'AfterAgent', prompt: ' Answer check c1234abcd\n', ...ev }, {}, { now: now === undefined ? NOW : now });
   // The measured refused turn, exactly: the placeholder, and a session file that was never written.
   const refused = end({ prompt_response: '[no response text]', transcript_path: nodePath.join(dir, 'never-written.jsonl') });
   assert.deepEqual(refused, { state: 'idle', text: '[no response text]' }, 'still the idle it was, with no mark');
@@ -342,7 +342,16 @@ test('#9496: an AfterAgent with no words is a turn\'s end only when the session 
   assert.equal('turn' in end({ prompt_response: '[no response text]', transcript_path: file([head, user(-900), reply(-40, { timestamp: 'never' })]) }), false);
   assert.equal('turn' in end({ prompt_response: '[no response text]', transcript_path: file([head, user(-900), reply(60000)]) }), false);
   assert.equal('turn' in end({ prompt_response: '[no response text]', transcript_path: file([head, set(-5)]) }), false);
-  assert.equal(end({ prompt_response: '[no response text]', transcript_path: file([head, user(-900), reply(-40), '{"id":"cut","timestamp":"2026', '']) }).turn, 'end', 'a line that does not parse is passed over');
+  // Review 2: a torn last line is something newer being written; the row before it is not believed.
+  assert.equal('turn' in end({ prompt_response: '[no response text]', transcript_path: file([head, user(-900), reply(-40), '{"id":"cut","timestamp":"2026', '']) }), false);
+  // Review 2: the reply must answer THIS prompt. The turn before's reply, 2 s old and still the last row (this turn
+  // was refused and wrote nothing), earns no mark; nor does a reply with no prompt of the person's in what was read.
+  const other = { id: 'u0', timestamp: at(-9000), type: 'user', content: [{ text: 'an earlier message' }] };
+  assert.equal('turn' in end({ prompt_response: '[no response text]', transcript_path: file([head, other, reply(-2000), set(-2000)]) }), false);
+  assert.equal('turn' in end({ prompt_response: '[no response text]', transcript_path: file([head, reply(-40)]) }), false);
+  assert.equal('turn' in end({ prompt_response: '[no response text]', prompt: undefined, transcript_path: silent }), false, 'an AfterAgent that names no prompt');
+  // The prompt is found past the turn's own tool calls and results, and an earlier turn with the same shape does not confuse it.
+  assert.equal(end({ prompt_response: '[no response text]', transcript_path: file([head, other, reply(-8000), user(-900), reply(-500, { toolCalls: [{ id: 'c' }] }), { id: 't', timestamp: at(-300), type: 'user', content: [{ functionResponse: {} }] }, reply(-30)]) }).turn, 'end');
   assert.equal('turn' in end({ prompt_response: '[no response text]', transcript_path: dir }), false);
   // Review 1: a named pipe at that path is never opened (opening one for reading waits for a writer, inside the agent's turn).
   if (process.platform !== 'win32') {

@@ -35,10 +35,10 @@ words-first rule does not depend on the file for a turn with words.
 
 - A Gemini turn whose later model call fails, or that is interrupted, after the model said something still carries
   words, and so an end mark.
-- A Grok Stop with reason `end_turn` right after a StopFailure would be marked. Whether grok sends that is not known:
+- A Grok Stop with reason `end_turn` and words, right after a StopFailure, would be marked. Whether grok sends that is not known:
   with a made-up key an interactive grok 1.0.77 went to its browser sign-in screen and took no prompt.
 - A refused or interrupted turn leaves a start with no end, so the next words are off by one turn ("has not finished"
-  for a turn that is over). No exit code is wrong by it.
+  for a turn that is over), in the check and in `kosmos msg --status` ("is still in it"). No exit code is wrong by it.
 - A message typed into a running Grok turn is taken in after that turn ends; the check reads "finished the turn it
   was in" as answered for every provider.
 
@@ -61,3 +61,10 @@ One blind reviewer, the whole change. No blocker, no major. Taken: the check's w
 (7), the comments that overstated (3a, 5, 6, 8), the assertion that could not fail for its stated reason (9), this
 file (10), and tests for a reply row larger than what is read and for the real silent-reply shape. Left, with the
 reason above: findings 1, 2 and 3b.
+
+#### Iteration 2
+
+A second blind reviewer, the whole branch. No blocker; one major on a premise not measured (a Gemini turn refused
+within 15 seconds of a good one could inherit its reply row). Taken: the reply row must answer the prompt this
+AfterAgent names (finding 1); a Grok end needs words (2); a torn last line is "did not come back" (3); the comment on
+a missing mark's wording (5); a stale test title. Left, written above under "Known and left": finding 4.

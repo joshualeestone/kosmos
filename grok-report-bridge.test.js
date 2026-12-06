@@ -319,7 +319,12 @@ test('#9496: a turn\'s start and its completed end are marked on the report; an 
   const { reportFor, buildBody, PER_TURN_ENV } = require('./bin/grok-report-bridge');
   assert.deepEqual(reportFor({ hook_event_name: 'UserPromptSubmit', prompt: 'go' }, {}), { state: 'working', text: '', turn: 'start' });
   assert.deepEqual(reportFor({ hook_event_name: 'Stop', reason: 'end_turn', lastAssistantMessage: 'done' }, {}), { state: 'idle', text: 'done', turn: 'end' });
-  assert.equal(reportFor({ hook_event_name: 'Stop', reason: 'end_turn' }).turn, 'end', 'with no environment passed');
+  assert.equal(reportFor({ hook_event_name: 'Stop', reason: 'end_turn', lastAssistantMessage: 'ok' }).turn, 'end', 'with no environment passed');
+  assert.equal(reportFor({ hook_event_name: 'Stop', reason: 'end_turn', last_assistant_message: 'ok' }, {}).turn, 'end', 'the other spelling of the last words');
+  // Review 2: an end with nothing said is not taken as an answer (what grok sends when its empty-response retries run out is not measured).
+  for (const ev of [{}, { lastAssistantMessage: '' }, { lastAssistantMessage: '  \n' }, { lastAssistantMessage: 7 }]) {
+    assert.deepEqual(reportFor({ hook_event_name: 'Stop', reason: 'end_turn', ...ev }, {}), { state: 'idle', text: typeof ev.lastAssistantMessage === 'string' ? ev.lastAssistantMessage : '' }, JSON.stringify(ev));
+  }
   const unmarked = [
     { hook_event_name: 'StopCancelled', reason: 'user_interrupt' },
     { hook_event_name: 'StopFailure', error: 'api_error' },
