@@ -745,22 +745,20 @@ if git -C "$REPO" rev-parse --verify --quiet origin/main >/dev/null 2>&1; then
     echo "   only here:  $(git -C "$REPO" log --oneline origin/main..HEAD | tr '\n' ' ')"
     echo "   only there: $(git -C "$REPO" log --oneline HEAD..origin/main | tr '\n' ' ')"
     echo
-    echo "Reconcile first, then cut. If the local commits are a stranded version bump:"
+    echo "Reconcile first, then cut. If the local commits are a stranded version bump that belongs on main:"
     echo "   git -C $REPO reset --hard origin/main && git -C $REPO cherry-pick <bump> && git -C $REPO push origin main"
-    # kosmos#10232: a bump that a cut from a commit behind main kept under an archive tag does not belong on
-    # main, and the reset alone is right for it. Whether it IS kept is read from the remote here, by commit
-    # id, and only when exactly one commit is stranded: the reset drops everything listed under "only here".
+    # kosmos#10232: a bump from a cut made behind main does NOT belong on main; step 2 keeps it on the remote under
+    # an archive tag, and for that one the reset alone is right. Nothing is read from the remote here (a refusal
+    # must not wait on the network): the check is printed for the person to run, and only when exactly one commit
+    # is stranded and its subject is the one step 2 writes, since the reset drops everything under "only here".
     _STRANDED="$(git -C "$REPO" rev-list origin/main..HEAD 2>/dev/null || true)"
-    _STRANDED_AS=""
-    case "$_STRANDED" in ''|*[!0-9a-f]*) ;; *)
-      _STRANDED_AS="$(git -C "$REPO" ls-remote origin 'refs/tags/archive/*' 2>/dev/null | awk -v s="$_STRANDED" '$1 == s { sub(/\^\{\}$/, "", $2); print $2 }' | tail -n 1 || true)" ;;
-    esac
-    if [ -n "$_STRANDED_AS" ]; then
-      echo "The one commit only here is ALSO on the remote, as the tag ${_STRANDED_AS#refs/tags/} (read just now)."
-      echo "If it is a bump from a cut made behind main (kosmos#10232) it does not belong on main: do the reset and stop there."
-    else
-      echo "No archive tag on the remote names what is only here (or there is more than one commit, or the remote"
-      echo "could not be read): after a reset it would be on no branch, here or anywhere."
+    case "$_STRANDED" in ''|*[!0-9a-f]*) _STRANDED="" ;; esac
+    if [ -n "$_STRANDED" ] && git -C "$REPO" log -1 --format=%s "$_STRANDED" 2>/dev/null | grep -Eq '^v[0-9]+ -- version$'; then
+      echo "OR, if that one commit is the bump of a cut made from a commit BEHIND main (kosmos#10232), it does not belong"
+      echo "on main, and the line above is wrong for it. First see that the remote kept it:"
+      echo "   git -C $REPO ls-remote origin 'refs/tags/archive/*' | grep $_STRANDED"
+      echo "A line printed: it is kept under that tag, so do only the reset (no cherry-pick, no push)."
+      echo "Nothing printed: it is on this machine only. Do not reset; push it to a tag first."
     fi
     exit 1
   fi
