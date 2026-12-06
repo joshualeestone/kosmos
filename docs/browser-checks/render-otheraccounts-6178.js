@@ -103,7 +103,7 @@ const cors = { 'access-control-allow-origin': HOME, 'access-control-allow-creden
           if (u.pathname === '/api/remote/computers') return await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(COMPUTERS) });
           /* kosmos#8909: the three headers the connector sets on a page or API request it forwards (kosmos-relay
              crates/tunnel proxy.rs at ca771d45c3), so the board answers as it does behind a Kosmos+ address. */
-          const fwd = Object.assign({}, route.request().headers(), { 'x-forwarded-for': '203.0.113.7', 'x-forwarded-proto': 'https', 'x-forwarded-host': 'laptop.kosmosplus.com' });
+          const fwd = Object.assign({}, await route.request().allHeaders(), { 'x-forwarded-for': '203.0.113.7', 'x-forwarded-proto': 'https', 'x-forwarded-host': 'laptop.kosmosplus.com' });
           const resp = await route.fetch({ url: 'http://127.0.0.1:' + port + u.pathname + u.search, headers: fwd });
           return await route.fulfill({ response: resp });
         } catch { await route.abort().catch(() => {}); }
@@ -157,7 +157,7 @@ const cors = { 'access-control-allow-origin': HOME, 'access-control-allow-creden
         const { ctx, page } = await fresh({ viewport: { width: w, height: h } });
         const tag = w === 390 ? ' (390)' : '';
         const home = await page.goto(HOME + '/', { waitUntil: 'networkidle' });
-        chk(!!home && home.status() === 200 && home.headers()['content-security-policy'] === undefined, 'L the page behind the Kosmos+ address carries no connect policy (#8909)' + tag, JSON.stringify(home ? [home.status(), home.headers()['content-security-policy'] || null] : null));
+        chk(!!home && home.status() === 200 && !/connect-src/i.test(String(home.headers()['content-security-policy'] || '')), 'L the page behind the Kosmos+ address carries no connect policy (#8909)' + tag, JSON.stringify(home ? [home.status(), home.headers()['content-security-policy'] || null] : null));
         await settle(page);
         await openModels(page);
         const landed = await until(page, () => document.querySelectorAll('#set-other .ao-acct').length >= 2
