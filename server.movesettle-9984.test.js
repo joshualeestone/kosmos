@@ -227,3 +227,18 @@ test('the several-agents move reads the pane off the board\'s thread: no synchro
   assert.equal(a.reached, 'dialog', JSON.stringify(a));
   assert.equal(sync, 0, 'the several-agents move made ' + sync + ' synchronous pane reads through engine/status');
 });
+
+test('review 7: a pane whose pid cannot be read before the restart is never watched by "any pid counts"', async (t) => {
+  // The old session's box under a pid nobody could read: a watch with an empty pid would take it for the new session.
+  world(t, { screen: BOX, pids: () => '' });
+  const d = boardModule._accountMoveDepsForTest();
+  await assert.rejects(Promise.resolve().then(() => d.settle.before('mara')), /its pane could not be read/);
+  const a = await moveSeveral();
+  assert.equal(a.reached, 'unsure', JSON.stringify(a));
+  assert.match(a.because, /Kosmos could not watch it reach its prompt/);
+  assert.doesNotMatch(a.because, /look idle/);
+  const r = await moveOne({ watch: true });
+  assert.equal(r.body.reached, 'unsure', JSON.stringify(r.body));
+  assert.match(r.body.because, /Kosmos could not watch it reach its prompt/);
+  assert.doesNotMatch(r.body.because, /look idle/);
+});

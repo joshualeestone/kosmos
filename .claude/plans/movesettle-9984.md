@@ -44,6 +44,11 @@ a message sent to it would answer that question.
   move today, so there is no hello to hold back.
 
 ## Known, and left
+- A handoff pickup that landed turns `unsure` into `prompt` too, not only `dialog`. The pickup is typed only once a
+  NEW session (by its start time) reads idle, and the delivery reads the screen before its keystrokes, so a landed
+  pickup is a later and stronger look than the watch that ran out of time.
+- The model and provider switches still watch with an unread pid (`switchWatchBefore`, as #9948 wrote it). Both
+  account move routes refuse to: an unread pid is said as "could not watch".
 - The agent page's Move holds its request for the watch (about 25 s at most). A board restart in that window makes
   the request fail in the browser, though the account was saved; the model switch has the same exposure.
 - `switchsettle.settle`'s own catch answers `unsure` with no seconds, which `startWords` words with the budget. Left
