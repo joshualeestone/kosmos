@@ -19,6 +19,7 @@ const nodePath = require('node:path');
 // Sandbox the data root BEFORE requiring anything that reads the store.
 const SANDBOX = fs.mkdtempSync(nodePath.join(os.tmpdir(), 'win32capture-stream-570-'));
 process.env.AGENT_WORKFORCE_DATA = nodePath.join(SANDBOX, 'data');
+process.env.AGENT_WORKFORCE_LAUNCH = require('node:path').join(process.env.AGENT_WORKFORCE_DATA, 'launch-jobs');   // kosmos#10167: never this computer's real launch jobs
 test.after(() => { try { fs.rmSync(SANDBOX, { recursive: true, force: true }); } catch { /* best effort */ } });
 
 const status = require('./status');

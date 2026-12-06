@@ -21,6 +21,7 @@ const page = require('./test-support/page');
 const os = require('node:os');
 const SANDBOX = fs.mkdtempSync(path.join(os.tmpdir(), 'kosmos-links-'));
 process.env.AGENT_WORKFORCE_DATA = path.join(SANDBOX, 'data');
+process.env.AGENT_WORKFORCE_LAUNCH = require('node:path').join(process.env.AGENT_WORKFORCE_DATA, 'launch-jobs');   // kosmos#10167: never this computer's real launch jobs
 process.env.AGENT_WORKFORCE_WORKERS = path.join(SANDBOX, 'workers');
 process.env.AGENT_WORKFORCE_CLAUDE_CONFIG = path.join(SANDBOX, 'claude.json');
 const fleet = require('./test-support/fleet');

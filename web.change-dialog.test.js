@@ -18,6 +18,7 @@ const { execFileSync } = require('node:child_process');
 /* Sandbox before the fleet require, as every fixture consumer does. */
 const SANDBOX = fs.realpathSync(fs.mkdtempSync(nodePath.join(os.tmpdir(), 'chgdlg-')));
 process.env.AGENT_WORKFORCE_DATA = SANDBOX;
+process.env.AGENT_WORKFORCE_LAUNCH = require('node:path').join(process.env.AGENT_WORKFORCE_DATA, 'launch-jobs');   // kosmos#10167: never this computer's real launch jobs
 process.on('exit', () => { try { fs.rmSync(SANDBOX, { recursive: true, force: true }); } catch { /* best effort */ } });
 const page = require('./test-support/page');
 const fleet = require('./test-support/fleet');

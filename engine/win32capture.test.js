@@ -21,6 +21,7 @@ const nodePath = require('node:path');
 // the real ownership record nor real self-reports leak into these tests.
 const SANDBOX = fs.mkdtempSync(nodePath.join(os.tmpdir(), 'win32capture-570-'));
 process.env.AGENT_WORKFORCE_DATA = nodePath.join(SANDBOX, 'data');
+process.env.AGENT_WORKFORCE_LAUNCH = require('node:path').join(process.env.AGENT_WORKFORCE_DATA, 'launch-jobs');   // kosmos#10167: never this computer's real launch jobs
 
 const status = require('./status');
 const win32capture = require('./win32capture');

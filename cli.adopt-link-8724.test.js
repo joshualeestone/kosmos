@@ -19,6 +19,7 @@ const { execFile } = require('node:child_process');
 /* Roster rows are real ones from test-support/fleet (fixture-discipline: no hand-built rows), serialized for the
    stand-in status.js in the CLI's own process. */
 process.env.AGENT_WORKFORCE_DATA = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-8724-adopt-rows-'));
+process.env.AGENT_WORKFORCE_LAUNCH = require('node:path').join(process.env.AGENT_WORKFORCE_DATA, 'launch-jobs');   // kosmos#10167: never this computer's real launch jobs
 const fleet = require('./test-support/fleet');
 function rowsOf(specs) {
   const board = fleet.install(specs.map(([name, ours]) => fleet.agent(name, { ours })), { strict: false });

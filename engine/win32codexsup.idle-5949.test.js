@@ -30,6 +30,7 @@ const { spawn } = require('node:child_process');
 
 const SANDBOX = fs.mkdtempSync(nodePath.join(os.tmpdir(), 'idle-5949-'));
 process.env.AGENT_WORKFORCE_DATA = nodePath.join(SANDBOX, 'data');
+process.env.AGENT_WORKFORCE_LAUNCH = require('node:path').join(process.env.AGENT_WORKFORCE_DATA, 'launch-jobs');   // kosmos#10167: never this computer's real launch jobs
 process.on('exit', () => { try { fs.rmSync(SANDBOX, { recursive: true, force: true }); } catch { /* best effort */ } });
 
 const { superviseCodexStreaming } = require('./win32codexsup');

@@ -13,6 +13,7 @@ const page = require('./test-support/page');
 /* The open agent (CURRENT) is a real card from test-support/fleet, never a hand-built one (fixture-discipline). */
 const SANDBOX = fs.mkdtempSync(nodePath.join(os.tmpdir(), 'aw-linksubmit-8719-'));
 process.env.AGENT_WORKFORCE_DATA = SANDBOX;
+process.env.AGENT_WORKFORCE_LAUNCH = require('node:path').join(process.env.AGENT_WORKFORCE_DATA, 'launch-jobs');   // kosmos#10167: never this computer's real launch jobs
 const fleet = require('./test-support/fleet');
 const BOARD = fleet.install([fleet.agent('zara'), fleet.agent('other')]);
 test.after(() => { fleet.restore(); fs.rmSync(SANDBOX, { recursive: true, force: true }); });

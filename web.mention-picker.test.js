@@ -20,6 +20,7 @@ const path = require('node:path');
 // writes a real worker instruction file for a display name.
 const SANDBOX = fs.mkdtempSync(path.join(os.tmpdir(), 'kosmos-mention-'));
 process.env.AGENT_WORKFORCE_DATA = path.join(SANDBOX, 'data');
+process.env.AGENT_WORKFORCE_LAUNCH = require('node:path').join(process.env.AGENT_WORKFORCE_DATA, 'launch-jobs');   // kosmos#10167: never this computer's real launch jobs
 process.env.AGENT_WORKFORCE_WORKERS = path.join(SANDBOX, 'workers');
 process.env.AGENT_WORKFORCE_CLAUDE_CONFIG = path.join(SANDBOX, 'claude.json');
 const { scriptOf, liftAll } = require('./test-support/page');

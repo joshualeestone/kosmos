@@ -11,6 +11,7 @@ process.env.AGENT_WORKFORCE_PROJECTS = fs.mkdtempSync(nodePath.join(os.tmpdir(),
 // suite (sandbox-every-root: the un-sandboxed third root is the one that
 // clobbers a live machine).
 process.env.AGENT_WORKFORCE_DATA = fs.mkdtempSync(nodePath.join(os.tmpdir(), 'aw-tasks-data-'));
+process.env.AGENT_WORKFORCE_LAUNCH = require('node:path').join(process.env.AGENT_WORKFORCE_DATA, 'launch-jobs');   // kosmos#10167: never this computer's real launch jobs
 const projects = require('./projects');
 const tasks = require('./tasks');
 const fleet = require('../test-support/fleet');

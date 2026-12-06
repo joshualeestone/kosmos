@@ -19,6 +19,7 @@ const SB = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-scan-'));
 process.env.AGENT_WORKFORCE_CONFIG_ROOT = path.join(SB, 'claude');
 /* data-dir files (declined list, profiles) land in the sandbox, not the real Mac. */
 process.env.AGENT_WORKFORCE_DATA = path.join(SB, 'data');
+process.env.AGENT_WORKFORCE_LAUNCH = require('node:path').join(process.env.AGENT_WORKFORCE_DATA, 'launch-jobs');   // kosmos#10167: never this computer's real launch jobs
 
 const discover = require('./discover');
 const store = require('./store');
