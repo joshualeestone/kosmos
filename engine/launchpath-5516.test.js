@@ -190,7 +190,8 @@ test('#5516 review 2: the supervisor cleans the pane PATH with a function this t
   // Review 5: an ancestor goes too.
   assert.equal(run(`${A}:${path.dirname(own)}:${sib}`, own), `${A}:${sib}`, 'an ancestor stayed');
   // The pane AND the guard are given its result.
-  const i = sup.indexOf('_guard_path="$(abs_path_only "$_guard_path" "$WORKDIR")"');
+  // kosmos#10231: the tool folder joins the PATH before the cleaner (engine/supervisor-bunpath-10231.test.js).
+  const i = sup.indexOf('_guard_path="$(abs_path_only "$(with_tool_dirs "$_guard_path")" "$WORKDIR")"');
   assert.ok(i > 0, 'the pane PATH is not cleaned');
   const block = sup.slice(i, sup.indexOf('unset _guard_path', i));
   assert.match(block, /\[ "\$RUNNER" = claude \] && PANE_ENV\+=\(-e "PATH=\$_guard_path"\)/, 'the claude pane is not given the cleaned PATH, or other runners get a second PATH key');

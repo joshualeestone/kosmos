@@ -39,6 +39,8 @@ test('#10231: the tool folder is added at the END of a PATH that lacks it, once'
   assert.equal(add(`/a:${TOOL}:/b`), `/a:${TOOL}:/b`, 'a PATH that holds it already changed');
   assert.equal(add(`/a:${TOOL}/`), `/a:${TOOL}/`, 'a PATH that holds it with a trailing slash changed');
   assert.equal(add(''), TOOL, 'an empty PATH did not become the folder alone');
+  // A HOME spelled with a trailing slash names the same folder, so a PATH holding it is not given a second copy.
+  assert.equal(add(`/a:${TOOL}`, { HOME: path.join(SANDBOX, 'home') + '/' }), `/a:${TOOL}`, 'a HOME ending in / added a second copy');
   // CONTROL: a sibling whose name starts with the folder's is not mistaken for it.
   assert.equal(add(`/a:${TOOL}2`), `/a:${TOOL}2:${TOOL}`, 'a folder with a longer name was read as the tool folder');
 });
