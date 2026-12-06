@@ -1347,3 +1347,10 @@ test('#7535: a file Muse names during a turn is passed on with this agent\'s fol
   await f3.drained();
   assert.match(out, /DONE/);
 });
+
+test('#7535: the real start wires the edit reporter into the front (main is not run by any test)', () => {
+  const src = require('node:fs').readFileSync(require('node:path').join(__dirname, 'musefront.js'), 'utf8');
+  const main = src.slice(src.indexOf('\nfunction main('));
+  assert.ok(main.length > 100, 'main was not found');
+  assert.match(main, /createFront\(\{[^\n]*\bedited: makeEditReporter\(\)/, 'a Muse agent\'s edits reach nobody: main no longer passes the reporter');
+});
