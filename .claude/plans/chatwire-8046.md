@@ -79,8 +79,6 @@ Part of #8046. Branch `chatwire-8046`, from origin/chat-8046 (#10089, 1fe66e363d
 - The hand-back: ChatHost's `onOpenBoard` (signed out, or Open on the board) opens the agent's web chat as a board
   page, as a tap did before, so the board's own sign-in takes over. It is a page the person is in, so unlike the
   list's own hand-back the loop does not read under it or take it down; Close returns to the list, which reads again.
-- `agentRunning` comes from the list's row for that session (`Agent.running`), so the chat shows the same not-running
-  state the row does.
 
 ## Known gaps (accepted here)
 

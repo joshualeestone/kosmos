@@ -291,7 +291,7 @@ private fun Conversation(
         pendingCount = state.pending.size
         newestShown = newest
         if (!opened || wasAtEnd || ownSend) {
-            list.toTheEnd()
+            list.toTheEnd(lines.size - 1)   // from the lines, not the measured count: the layout may not have them yet
             opened = true; unseen = false
         }
         else if (!onlyOlder) unseen = true
@@ -305,7 +305,7 @@ private fun Conversation(
             val shrank = viewport < viewportWas
             val endBefore = atEndWas
             viewportWas = viewport; atEndWas = end
-            if (shrank && endBefore && opened && list.layoutInfo.totalItemsCount > 0) list.toTheEnd()
+            if (shrank && endBefore && opened) list.toTheEnd(list.layoutInfo.totalItemsCount - 1)
         }
     }
     LaunchedEffect(atEnd) { if (atEnd) unseen = false }
@@ -492,11 +492,11 @@ private fun Composer(name: String, draft: String, p: ChatPalette, note: String?,
 /**
  * While the chat is drawn, the window keeps the header on screen with the keyboard up (kosmos#8046, measured through
  * ChatFixtureActivity on a read-only emulator, API 34 and 35; shots in android/evidence/chat-8046):
- * - Android 15 and later: the app is drawn edge to edge (targetSdk 36, where a theme can no longer opt out), so the chat's imePadding lifts the box and the
- *   window does nothing. Without it, inside the app's tabs (a Column with a weighted Box, MainActivity's BoardHost)
- *   Android also slides the window up, so the keyboard is counted twice and the header leaves the screen.
- *   The version stands in for "drawn edge to edge": if the app ever opts in earlier (enableEdgeToEdge below 15),
- *   resize would count the keyboard twice there, so revisit this then.
+ * - Android 15 and later: the app is drawn edge to edge (targetSdk 36; the app's themes set no opt-out), so the
+ *   chat's imePadding lifts the box and the window does nothing. Without it, inside the app's tabs (a Column with a
+ *   weighted Box, MainActivity's BoardHost) Android also slides the window up, so the keyboard is counted twice and
+ *   the header leaves the screen. The version stands in for "drawn edge to edge": if the app ever opts in earlier
+ *   (enableEdgeToEdge below 15), resize would count the keyboard twice there, so revisit this then.
  * - Android 14 and earlier: the window fits the system bars, imePadding reads nothing, and Android panned the window,
  *   header off the top, full screen too; the window resizes instead (measured on 14, 13 and earlier not).
  * The window's own mode is put back when the last chat leaves, unspecified included, which Android resolves again on
@@ -532,9 +532,9 @@ private fun KeyboardLeftToTheChat() {
             lifecycle.removeObserver(again)
             held.count--
             window.decorView.removeCallbacks(set)
-            // Posted for the same reason, and only once no chat holds it; the window's own handling then comes back at the
-            // next view visibility change (below). When the
-            // activity is going away (a rotation, a finish) it may never run: that window is gone with its mode.
+            // Posted for the same reason, and only once no chat holds it; the window's own handling then
+            // comes back at the next view visibility change (below). When the activity is going away (a
+            // rotation, a finish) it may never run: that window is gone with its mode.
             window.decorView.post {
                 val original = held.original
                 if (held.count == 0 && original != null) {
@@ -563,11 +563,10 @@ private fun KeyboardLeftToTheChat() {
 private fun android.view.Window.setAdjust(adjust: Int) =
     setSoftInputMode((attributes.softInputMode and WindowManager.LayoutParams.SOFT_INPUT_MASK_ADJUST.inv()) or adjust)
 
-/** To the very end of the last item, measured, so a last bubble taller than the screen shows its end. */
-private suspend fun androidx.compose.foundation.lazy.LazyListState.toTheEnd() {
-    val count = layoutInfo.totalItemsCount
-    if (count == 0) return
-    scrollToItem(count - 1)
+/** To the very end of item [last], measured, so a last bubble taller than the screen shows its end. */
+private suspend fun androidx.compose.foundation.lazy.LazyListState.toTheEnd(last: Int) {
+    if (last < 0) return
+    scrollToItem(last)
     val info = layoutInfo
     val over = info.visibleItemsInfo.lastOrNull()?.let { it.offset + it.size - info.viewportEndOffset } ?: 0
     if (over > 0) scrollBy(over.toFloat())
