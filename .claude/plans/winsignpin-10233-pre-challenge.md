@@ -38,7 +38,8 @@ Six blind rounds, one reviewer at a time; round 6 said the change converges, wit
 #### Iteration 6: converges; 1 NIT (comment wording), fixed with a test row
 
 #### Controls run by the author (each turned a test red)
-- 30 mutants across four runs (logs winsignpin-10233-mutants{4,5,6,7}.log), every one killed in the final state, each
-  run with an unmutated control at rc=0. The real 0.8.50 commit returns null by the version-commit arm.
+- 29 mutants across four runs (logs winsignpin-10233-mutants{4,5,6,7}.log; 16, 4, 5, 4), each run with an unmutated
+  control at rc=0. Two survived in the first run: one got a test and was killed in the second; the other was a
+  redundant check, since removed. The last three runs had no survivor. The real 0.8.50 commit returns null by the version-commit arm.
 - test file: 158 pass. yarn test:pre-pr: rc=0 at 12:34 CST on 98ee7552f7; the two commits after it change one comment,
   one test row and these plan files.
