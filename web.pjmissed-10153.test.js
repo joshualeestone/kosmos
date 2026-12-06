@@ -46,6 +46,11 @@ test('#10153 Leave it: the row offers it only while it waits on the person for a
   assert.match(row(t), /or leave it for the next run\. <button type="button" class="tsk-leave" data-leave-missed="p1#4" aria-label="Leave it: task 4 of Watch, for its next run">Leave it<\/button> Repeats every day at 9am\./,
     'the button sits right after the sentence that offers it');
   assert.doesNotMatch(row({ ...t, repeatMissedDown: undefined }), /data-leave-missed/, 'a miss the owner answers');
+  // Review 6: if the sentence ever changes, the button still shows, at the end of the line.
+  const odd = new Function('TSK', 'LAST', 'esc', 'agoWords', 'tskKey', 'claimNotReported', 'tskAgentName', 'tskRepeatSentence', 'tskRepeatMissed', 'TSK_GROUPS',
+    page.liftAll(SCRIPT, ['pjChainText', 'pjChainSpoken', 'tskChainOf', 'tskRow']) + '\nreturn tskRow;')({ sel: new Set(), by: 'status', fold: new Set() }, [], (s) => String(s), () => 'just now',
+    (x) => x.projectId + '#' + x.number, () => '', (s) => s, () => 'Some other words.', tskRepeatMissed, [])(t, { depth: 0, crumb: false, kids: 0 });
+  assert.match(odd, /Some other words\. <button type="button" class="tsk-leave"[^>]*>Leave it<\/button><\/div>/);
   assert.doesNotMatch(row({ ...t, state: 'assigned' }), /data-leave-missed/, 'not in Needs Your Decision');
   // The click is wired, and the button keeps focus across a repaint like the row's other buttons.
   assert.match(SCRIPT, /if \(\(b = el\('\[data-leave-missed\]'\)\)\) \{ tskLeaveMissed\(b\.dataset\.leaveMissed\); return; \}/);
@@ -59,7 +64,7 @@ test('#10153 review 2: tskLeaveMissed posts the leave, says what happened, and r
     const msg = { textContent: '', tabIndex: 0, focus() { this.focused = true; } };
     let loads = 0;
     const TSK = { busy: false };
-    const fetch = async (url, opts) => { calls.push({ url, opts }); if (answer === 'down') throw new Error('offline'); return { ok: answer.ok, json: async () => answer.body }; };
+    const fetch = async (url, opts) => { calls.push({ url, opts }); if (answer === 'down') throw new Error('offline'); return { ok: answer.ok, status: answer.status || (answer.ok ? 200 : 400), json: async () => answer.body }; };
     const fn = new Function('TSK', 'fetch', 'document', 'tskLoad', 'asSentence',
       page.liftAll(SCRIPT, ['tskLeaveMissed']) + '\nreturn tskLeaveMissed;')(TSK, fetch, { getElementById: () => msg }, () => { loads++; }, (s) => s.charAt(0).toUpperCase() + s.slice(1) + '.');
     await fn('p 1#7');
@@ -72,9 +77,11 @@ test('#10153 review 2: tskLeaveMissed posts the leave, says what happened, and r
   assert.equal(ok.msg.textContent, 'Left task 7 for its next run.');
   assert.equal(ok.loads, 1);
   assert.equal(ok.TSK.busy, false, 'busy is released');
-  const no = await run({ ok: false, body: { error: 'that task is not waiting on you for a missed run' } });
-  assert.equal(no.msg.textContent, 'That task is not waiting on you for a missed run.');
+  const no = await run({ ok: false, status: 409, body: { error: 'that task is not waiting on you for a missed run' } });
+  assert.equal(no.msg.textContent, 'Task 7 is no longer waiting on you.', 'another tab or the run got there first: not an error');
   assert.equal(no.loads, 1, 'a refused leave still repaints, so a stale row goes');
+  const gone = await run({ ok: false, status: 409, body: { error: 'that task is closed' } });
+  assert.equal(gone.msg.textContent, 'That task is closed.');
   const down = await run('down');
   assert.equal(down.msg.textContent, 'We could not reach Kosmos, so nothing was changed.');
   // A second click while one is in flight sends nothing.
