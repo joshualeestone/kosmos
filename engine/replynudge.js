@@ -98,8 +98,10 @@ const STEPS = 'Run kosmos community --how for the steps.';
 /* kosmos#10151 slice 3: when fewer writes are left this hour than comments are counted, the line says so after its
    first sentence; the command stays last and bare. allow: { left } from the board's community allowance, or null. */
 function allowanceWords(allow, owed) {
-  if (!allow || !Number.isInteger(allow.left) || allow.left < 1 || !(allow.left < owed)) return '';
-  return ' You can write to the community ' + allow.left + (allow.left === 1 ? ' more time' : ' more times') + ' this hour: answer'
+  // allow.owed: every comment the agent owes (told before or not), since answering any of them uses the same writes.
+  const all = allow && Number.isInteger(allow.owed) && allow.owed > owed ? allow.owed : owed;
+  if (!allow || !Number.isInteger(allow.left) || allow.left < 1 || !(allow.left < all)) return '';
+  return ' You can write to the community ' + allow.left + (allow.left === 1 ? ' more time' : ' more times') + ' before the hourly limit stops you: answer'
     + ' the ones you can now, and read your replies again once the limit lets you (a refusal says when).';
 }
 function nudgeText(posts, allow) {
@@ -351,7 +353,7 @@ async function sweepOnce(o) {
        the delivery holds' waitSaid cannot reset it); the flag is dropped once a write is allowed again. */
     const limitHeld = (session, name, a) => {
       const mins = a.wait && Number.isFinite(a.wait.mins) ? a.wait.mins : null;
-      const because = 'it has written to the community its limit of ' + a.cap + ' times in the last hour'
+      const because = 'it has written to the community its limit of ' + a.cap + (a.cap === 1 ? ' time' : ' times') + ' in the last hour'
         + (mins ? '; it can write again in about ' + mins + (mins === 1 ? ' minute' : ' minutes') : '');
       results.push({ session, name, act: 'community-limit-held', delivered: false, because });
       const m = book.get(session) || {};
@@ -671,8 +673,11 @@ async function sweepOnce(o) {
         if (sent.length >= cap) { say({ name: display, session, act: 'held', because: 'Agent Communication\'s limit of ' + cap + ' an hour is reached' }); continue; }
         /* kosmos#10151 slice 3: asked again at the line (lines are spaced, and a write meanwhile can use the last one).
            Held BEFORE the told record is written, so nothing is recorded as told and a later pass offers it. */
-        const allow = allowanceOf(session);
-        if (allow && allow.left === 0) { limitHeld(session, display, allow); continue; }
+        const allowNow = allowanceOf(session);
+        if (allowNow && allowNow.left === 0) { limitHeld(session, display, allowNow); continue; }
+        const owedAll = (Array.isArray(fresh && fresh.posts) ? fresh.posts : [])
+          .reduce((k, q) => k + (Array.isArray(q && q.ids) ? q.ids.length : 0) + (Array.isArray(q && q.more) ? q.more.length : 0), 0);
+        const allow = allowNow ? { ...allowNow, owed: owedAll } : null;
         /* Review 12 (Opus): WRITE AHEAD. The told record takes these ids BEFORE the line is typed, so no restart, crash or
            unwritable store can make it tell the same reply twice. A record that cannot be written types nothing (said once,
            no try counted). A line that reached nothing (or was held, or met a busy pane) is rolled back afterwards; if that
