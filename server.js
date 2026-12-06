@@ -34960,6 +34960,10 @@ if (require.main === module) {
          is retried next boot. */
       try { worldstarts.drainAtBoot(); }
       catch (err) { process.stderr.write(`Kosmos could not bring back this Kosmos's paused agents: ${String(err && err.message)}\n`); }
+      /* #10229: a hidden sign-in's program an earlier board left running (its record says which, by pid and start
+         time) is ended here, on the real-start path only, after live execution is armed. Not fatal. */
+      try { require('./engine/agysignin').endLeftover(); } catch { /* the next sign-in's start tries again */ }
+      try { require('./engine/musesignin').endLeftover(); } catch { /* the next sign-in's start tries again */ }
       /* #1704 PR2: deliver what this Kosmos's agents kept while another Kosmos
          was open. Here, on the real-start path only: after allowLiveExecution()
          above, once the board is listening, and never in a test that merely
