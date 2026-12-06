@@ -1858,11 +1858,20 @@ do {
     let lead = row(#"{"text":"x","from":"c","attachment":{"url":"/api/attachment/dddddddddddddddddddddddd","preview":"https://elsewhere.example/p.png","kind":"image"}}"#)!.attachments[0]
     check(lead.preview == nil && !Board.hasThumbnail(lead), "a preview at another address is no preview")
     check(Board.hasThumbnail(r.attachments[0]) && !Board.hasThumbnail(r.attachments[1]), "a picture only for an image or PDF with a preview")
+    // kosmos#10095: the wait after the phone gave up on a picture.
+    let gave = Date(timeIntervalSince1970: 1_000_000)
+    check(!Board.thumbnailWaitOver(gaveUp: gave, now: gave.addingTimeInterval(119), after: 120)
+          && Board.thumbnailWaitOver(gaveUp: gave, now: gave.addingTimeInterval(120), after: 120)
+          && !Board.thumbnailWaitOver(gaveUp: gave, now: gave, after: 120),
+          "a picture given up on is asked again only once the wait is over")
+    check(Board.thumbnailWaitOver(gaveUp: gave, now: gave.addingTimeInterval(-1), after: 120), "a clock set back before it gave up ends the wait")
     func img(_ size: Int?) -> Board.Attachment {
         Board.Attachment(id: "x", name: "p.jpg", type: "image/jpeg", size: size, kind: "image", url: "/api/attachment/x", preview: "/api/attachment/x/preview")
     }
-    check(Board.hasThumbnail(img(3 * 1024 * 1024)) && !Board.hasThumbnail(img(3 * 1024 * 1024 + 1)) && !Board.hasThumbnail(img(nil)),
-          "an image's picture is the whole image, so one over 3 MB (or of unknown size) draws the symbol")
+    check(Board.hasThumbnail(img(12 * 1024 * 1024)) && !Board.hasThumbnail(img(12 * 1024 * 1024 + 1)) && !Board.hasThumbnail(img(nil)),
+          "an image's picture is the whole image, so one over 12 MB (or of unknown size) draws the symbol")
+    // kosmos#10095: a 4.1 MB phone screenshot drew the symbol at the old 3 MB limit; it draws its picture now.
+    check(Board.hasThumbnail(img(4_300_000)), "a 4.1 MB phone screenshot draws its picture")
     check(!Board.savedName(String(repeating: "A", count: 190) + ".html..z").hasSuffix("."), "a cut name never ends in a dot")
     let cjk = Board.savedName(String(repeating: "報", count: 100) + ".pdf")
     check(cjk.utf8.count <= 200 && cjk.hasSuffix(".pdf") && cjk.hasPrefix("報報"), "a long name in Japanese fits iOS's 255 bytes and keeps its extension")
@@ -4381,6 +4390,67 @@ section("native board loop: connecting")
         w.attachmentAnswer = (200, "image/png", big)
         await c.loadThumbnail(flaky)
         check(c.thumbnails[flaky.id] != nil, "a picture that failed with a 5xx is asked again")
+        // kosmos#10095: but not forever: after BoardClient.thumbnailTries failures it is not downloaded again for a while.
+        // The client's poll is stopped for these checks (it keeps the Mac it holds), so only the test moves the clock.
+        c.stop()
+        for _ in 0..<5 { await Task.yield() }   // a poll turn already under way finishes before the clock is read
+        let stubborn = Board.Attachment(id: "9999999999999999999999ee", name: "s.pdf", type: "application/pdf", size: 1, kind: "pdf",
+                                        url: "/api/attachment/9999999999999999999999ee", preview: "/api/attachment/9999999999999999999999ee/preview")
+        w.attachmentAnswer = (503, "application/json", Data("{}".utf8))
+        let beforeStubborn = w.attachmentAsks.count
+        for _ in 0..<(BoardClient.thumbnailTries + 2) { await c.loadThumbnail(stubborn) }
+        let gaveUp = w.clock
+        check(w.attachmentAsks.count - beforeStubborn == BoardClient.thumbnailTries,
+              "a picture that keeps failing is downloaded thumbnailTries times, then not again")
+        // A row scrolled away (its task cancelled, the download with it: no answer) is not a failure: it uses up no try.
+        // The fake send ignores cancellation, so "no answer" here is set by the test (attachmentAnswer nil), with the task
+        // cancelled before it starts; a cancellation arriving mid-download is not modelled.
+        let scrolled = Board.Attachment(id: "999999999999999999999a11", name: "c.pdf", type: "application/pdf", size: 1, kind: "pdf",
+                                        url: "/api/attachment/999999999999999999999a11", preview: "/api/attachment/999999999999999999999a11/preview")
+        w.attachmentAnswer = nil
+        let beforeScrolled = w.attachmentAsks.count
+        for _ in 0..<(BoardClient.thumbnailTries + 1) {
+            let t = Task { @MainActor in await c.loadThumbnail(scrolled) }
+            t.cancel(); await t.value
+        }
+        w.attachmentAnswer = (200, "image/png", big)
+        await c.loadThumbnail(scrolled)
+        check(w.attachmentAsks.count - beforeScrolled == BoardClient.thumbnailTries + 2 && c.thumbnails[scrolled.id] != nil,
+              "cancelled loads ask again and count no try (the load after them still downloads, and draws)")
+        // A download that finished as its row scrolled away is kept, not fetched again (the fake send answers despite the
+        // cancel: this guards the cancel branch from being widened to answers that arrived).
+        let lateDone = Board.Attachment(id: "999999999999999999999a22", name: "l.pdf", type: "application/pdf", size: 1, kind: "pdf",
+                                    url: "/api/attachment/999999999999999999999a22", preview: "/api/attachment/999999999999999999999a22/preview")
+        let tLate = Task { @MainActor in await c.loadThumbnail(lateDone) }
+        tLate.cancel(); await tLate.value
+        let afterLate = w.attachmentAsks.count
+        await c.loadThumbnail(lateDone)
+        check(c.thumbnails[lateDone.id] != nil && w.attachmentAsks.count == afterLate, "a finished download is kept even when its row has scrolled away")
+        // No answer at all counts the same way.
+        let silentPic = Board.Attachment(id: "9999999999999999999999ff", name: "n.pdf", type: "application/pdf", size: 1, kind: "pdf",
+                                         url: "/api/attachment/9999999999999999999999ff", preview: "/api/attachment/9999999999999999999999ff/preview")
+        w.attachmentAnswer = nil
+        let beforeSilent = w.attachmentAsks.count
+        for _ in 0..<(BoardClient.thumbnailTries + 2) { await c.loadThumbnail(silentPic) }
+        check(w.attachmentAsks.count - beforeSilent == BoardClient.thumbnailTries, "no answer: downloaded thumbnailTries times, then not again")
+        // Before thumbnailRetryAfter has passed it is still not asked; after it, it has thumbnailTries fresh tries, and it draws
+        // when the Mac answers.
+        w.attachmentAnswer = (503, "application/json", Data("{}".utf8))
+        check(w.clock == gaveUp, "CONTROL: nothing else moved the clock")
+        w.clock = gaveUp.addingTimeInterval(BoardClient.thumbnailRetryAfter - 1)
+        let beforeWait = w.attachmentAsks.count
+        await c.loadThumbnail(stubborn)
+        check(w.attachmentAsks.count == beforeWait, "a picture that gave up is not asked again before the wait is over")
+        w.clock = gaveUp.addingTimeInterval(BoardClient.thumbnailRetryAfter)
+        let beforeFresh = w.attachmentAsks.count
+        for _ in 0..<(BoardClient.thumbnailTries + 2) { await c.loadThumbnail(stubborn) }
+        check(w.attachmentAsks.count - beforeFresh == BoardClient.thumbnailTries, "after the wait: thumbnailTries fresh downloads, then not again")
+        w.clock += BoardClient.thumbnailRetryAfter
+        w.attachmentAnswer = (200, "image/png", big)
+        await c.loadThumbnail(stubborn)
+        check(c.thumbnails[stubborn.id] != nil, "after the next wait it is asked again, and draws")
+        c.start()
+        _ = await settle { isLive(c) }
         let gone = Board.Attachment(id: "9999999999999999999999bb", name: "g.pdf", type: "application/pdf", size: 1, kind: "pdf",
                                     url: "/api/attachment/9999999999999999999999bb", preview: "/api/attachment/9999999999999999999999bb/preview")
         w.attachmentAnswer = (404, "application/json", Data("{}".utf8))
