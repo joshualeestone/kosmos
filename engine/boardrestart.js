@@ -144,6 +144,7 @@ function uid() { return uidFn(); }
 // resolves to a safe manual restart: a documented limitation, never a brick.
 function plistDeclaresUnconditionalKeepAlive() {
   let xml;
+  require('./create').refuseRealLaunchReadUnderTest(plistPath());   // kosmos#10167
   try { xml = fs.readFileSync(plistPath(), 'utf8'); } catch { return false; }
   return /<key>\s*KeepAlive\s*<\/key>\s*<true\s*\/>/.test(xml);
 }
@@ -197,6 +198,7 @@ function loadedJob() {
  * @returns {{canRestart:boolean, because:string}}
  */
 function launchctlKeepAlive() {
+  require('./create').refuseRealLaunchReadUnderTest(plistPath());   // kosmos#10167
   if (!fs.existsSync(plistPath())) {
     return { canRestart: false, because: 'this board is not the com.kosmos.board launchd job (from-source or unmanaged); restart it by hand' };
   }
