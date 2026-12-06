@@ -48,6 +48,8 @@ import ApplicationServices  // #2125 slice 3: AXIsProcessTrusted / AXIsProcessTr
 import UserNotifications    // #3996: whether the person turned Kosmos's badges off
 import Speech               // #4409: dictation, on-device only
 import AVFoundation         // #4409: the microphone, while the mic button is on
+import IOKit.pwr_mgt         // kosmos#10116: a call, video or presentation keeps the display awake
+import CoreAudio             // kosmos#10116: a microphone in use by any app
 import CryptoKit             // kosmos#6589: SHA-256 of a certificate's key, to compare with what the computer vouches for
 
 // MARK: - Install-time configuration
@@ -1871,6 +1873,15 @@ let kRelaunchHandoffTTL: TimeInterval = 30  // a relaunch's fresh copy launches 
    is told so in its launch environment; it then does not activate itself either. A restart the person pressed Restart
    for, or one made while Kosmos was already in front, comes to the front as before. */
 let kRelaunchQuietEnvKey = "KOSMOS_RELAUNCH_QUIET"
+/* kosmos#10116 review 4: a restart made while the window was put away (closed while Kosmos keeps running, or in the Dock)
+   opens the fresh copy the same way, so a laptop that keeps Kosmos running with its window closed still moves onto the
+   update without its window reappearing. "hidden", "mini" or "apphidden" (Cmd-H); one-shot, as the quiet key. */
+let kRelaunchPutAwayEnvKey = "KOSMOS_RELAUNCH_PUTAWAY"
+func consumePutAwayRelaunch() -> String? {
+    let v = ProcessInfo.processInfo.environment[kRelaunchPutAwayEnvKey]
+    unsetenv(kRelaunchPutAwayEnvKey)
+    return v == "hidden" || v == "mini" || v == "apphidden" ? v : nil
+}
 /// Whether a relaunch may bring the fresh copy to the front: only if the person asked, or Kosmos was already in front.
 func relaunchMayActivate(asked: Bool, wasActive: Bool) -> Bool { asked || wasActive }
 /// One-shot, as the handoff: read, then unset, so the board this copy starts (it copies the environment) and any later
@@ -2430,8 +2441,13 @@ final class VoiceBridge: NSObject, WKScriptMessageHandler {
         activeObserver = NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
             self?.recheckAfterSettings()
         }
+        VoiceBridge.live.add(self)
     }
     deinit { if let o = activeObserver { NotificationCenter.default.removeObserver(o) } }
+    /// kosmos#10116 review 3: the app's own word on dictation, whatever version the page it shows is: the microphone is
+    /// running or about to. A restart onto an update waits for it.
+    private static let live = NSHashTable<VoiceBridge>.weakObjects()
+    static var anyListening: Bool { live.allObjects.contains { $0.engine != nil || $0.pending } }
 
     /// #5481: the exact System Settings pane for a denied permission, or nil for anything else (a WHITELIST: the page
     /// names a pane, never a URL). PURE, so --kosmos-app-voice-selftest drives it.
@@ -2958,6 +2974,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         // it is not mistaken for a duplicate (deduping there would quit to nothing).
         let handoff = consumeFreshRelaunchHandoff()
         let launchedQuietly = consumeQuietRelaunch()   // #6158: a restart nobody asked for, made behind another app
+        startPutAway = consumePutAwayRelaunch()   // kosmos#10116 review 4
+        // review 4: read once, at launch, before this process restarts anything. review 5: and only when this launch IS a restart
+        // (the handoff), since the marker is stored and nothing clears it in connect mode: a launch the person made later is not a came-back.
+        cameBackAtLaunch = handoff ? relaunchedAtVersion : nil
+        cameBackFor = handoff ? UserDefaults.standard.string(forKey: Self.relaunchedTargetKey) : nil
+        // review 6: from launch, so the wake that starts an update look (connect looks on wake) is itself counted.
+        connectWakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.lastWakeUptime = ProcessInfo.processInfo.systemUptime
+            self?.connectBusySince = nil   // review 7: a wake starts the busy clock over
+        }
         let other = otherRunningInstance()
         if shouldDeferToExistingInstance(handoff: handoff, otherRunning: other != nil) {
             logLine("#2124: another Kosmos instance is already running; activating it and exiting this duplicate")
@@ -3316,7 +3343,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         applyLocalLoadRules()   // kosmos#10049: from the first page on; badgeOrigin's didSet keeps them current
         window.contentView = webView
 
-        window.makeKeyAndOrderFront(nil)
+        // kosmos#10116 review 4: a restart made while the window was put away opens it put away (the Dock icon brings it back).
+        switch startPutAway {
+        case "hidden": logLine("#10116: opened with the window closed, as it was before the restart"); windowClosedByPerson = true   // review 7
+        case "mini": window.makeKeyAndOrderFront(nil); window.miniaturize(nil)   // shown, then to the Dock (it is seen briefly)
+        case "apphidden": window.orderBack(nil); NSApp.hide(nil)   // review 5: Cmd-H, so Cmd-Tab brings it back; behind, so no flash
+        default: window.makeKeyAndOrderFront(nil)
+        }
     }
 
     private func loadBoard() {
@@ -3638,8 +3671,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
 
     private func loadConnect() {
         lastLoadFailed = false
-        logLine("LOADING \(kosmosPlusSignIn.absoluteString) (#4356 connect)")
-        boardLoadNavigation = webView.load(URLRequest(url: kosmosPlusSignIn))
+        // kosmos#10116: after a restart onto an update made while the person was away, open the page they had open.
+        let kept = UserDefaults.standard.object(forKey: Self.connectReturnKey)
+        // review 2: used once, by the new process only; a reload in the old process before it quits leaves it for the new one.
+        if let rec = kept as? [String: Any], (rec["pid"] as? Int) != Int(ProcessInfo.processInfo.processIdentifier) {
+            UserDefaults.standard.removeObject(forKey: Self.connectReturnKey)
+        }
+        let start = Self.connectReturnStart(record: kept, now: Date().timeIntervalSince1970,
+                                            myPid: Int(ProcessInfo.processInfo.processIdentifier)) ?? kosmosPlusSignIn
+        logLine("LOADING \(start == kosmosPlusSignIn ? kosmosPlusSignIn.absoluteString : "the page open before an update restart") (#4356 connect)")
+        boardLoadNavigation = webView.load(URLRequest(url: start))
     }
 
     /// The first screen's button. Heard while no choice is saved (unset or unreadable), and for the rest of a
@@ -4164,7 +4205,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
             showInstalledOffer(v)
             relaunchAfterUpdate(to: v)
         case .updated(let v):
-            // Installed because updates are on, or a dialog of ours is open: never restart unasked.
+            /* Installed because updates are on, or a dialog of ours is open. The Restart offer stays; kosmos#10116: the app
+               also restarts onto it by itself, but only once the person is away (connectRestartStep). This overturns
+               "never restart unasked" (#4382), which assumed a restart here would cut a person off: on a connect computer
+               nothing runs here, and the page says whether anything would be lost. */
+            startConnectRestart(to: v)
             showInstalledOffer(v)
         case .unknown where asked:
             // The person pressed Update and the release host could not be reached: say so, keep the offer.
@@ -4180,6 +4225,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
                                    && Self.freshAppURL(theirs: v) != nil:
             // What is on disk is newer than what is running, and an app carrying it is there: an install this app
             // did not see finish (another run of it started it, or a relaunch failed). Offer the Restart.
+            startConnectRestart(to: v)   // kosmos#10116: and restart onto it once the person is away
             showInstalledOffer(v)
         case .current, .board, .refused:
             // A later look finds the installed version current; an installed update still waits for Restart.
@@ -4190,7 +4236,231 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     /// The bar and the menu item, once a new version is installed and waits for a restart.
     private func showInstalledOffer(_ v: String) {
         installedUpdate = v
-        showUpdateOffer(v, note: "Kosmos \(v) is installed. Restart Kosmos to start using it.", installed: true)
+        // review 3: the self-restart is promised only while its loop runs for this version.
+        let note = connectRestartFor == v && !connectPromiseDropped
+            ? "Kosmos \(v) is installed. Kosmos can restart onto it by itself while you are away, or you can press Restart now."
+            : "Kosmos \(v) is installed. Restart Kosmos to start using it."
+        showUpdateOffer(v, note: note, installed: true)
+    }
+
+    /// kosmos#10116: the version a connect restart is waiting to restart onto; one loop at a time.
+    private var connectRestartFor: String?
+    /// review 4: how this process's window was asked to open after a restart, and the put-away state to pass to the next one.
+    private var startPutAway: String?
+    private var relaunchPutAway: String?
+    /// review 4: the #1182 marker as it stood at launch. The live value is written by any restart this process tries.
+    private var cameBackAtLaunch: String?
+    private var cameBackFor: String?
+    /// review 6/7/8: since when (systemUptime) the loop has waited with nobody using the Mac.
+    private var connectBusySince: TimeInterval?
+    /// review 7: set once the ceiling passed for this loop; the bar then says plainly to restart. The loop keeps going.
+    private var connectPromiseDropped = false
+    /// review 6/8: waiting this long with nobody at the Mac (a keep-awake app, the other computer switched off), the bar stops promising.
+    static let connectBusyCeiling: TimeInterval = 24 * 3600
+    /// review 7/8: the clock: starts when the loop waits with nobody using the Mac, keeps its start while that lasts, and a
+    /// person using the Mac clears it.
+    static func connectBusyClock(since: TimeInterval?, now: TimeInterval, heldBusyOnly: Bool) -> TimeInterval? {
+        heldBusyOnly ? (since ?? now) : nil
+    }
+    /// review 8: nobody has used the Mac for the wait (2 min, 5 with Kosmos in front). Whatever the loop waits on, that is
+    /// what the ceiling counts: a promise of a restart "while you are away" that has not come in 24 hours away is withdrawn.
+    private func connectUnused(idle: TimeInterval) -> Bool {
+        idle >= (NSApp.isActive ? max(Self.connectRestartIdle, Self.relaunchWhatsNewAttended) : Self.connectRestartIdle)
+    }
+    /// review 7/8: the clock runs on uptime (sleep stops it; a wake resets it) while the loop waits with nobody at the Mac, and a
+    /// person clears it. At the ceiling only the bar's words change: the loop keeps going.
+    private func connectWaitedUnused(_ v: String, idle: TimeInterval, why: String) {
+        let now = ProcessInfo.processInfo.systemUptime
+        connectBusySince = Self.connectBusyClock(since: connectBusySince, now: now, heldBusyOnly: connectUnused(idle: idle))
+        guard let since = connectBusySince, !connectPromiseDropped, now - since >= Self.connectBusyCeiling else { return }
+        connectPromiseDropped = true
+        logLine("#10116: nobody has used this computer for 24 hours of uptime and the restart still waits (\(why)); the bar now says to restart")
+        if installedUpdate == v { showInstalledOffer(v) }
+    }
+
+    /// review 6: refuse only the version the restart came back from; a later one gets its own try. A marker from before the
+    /// target was stored (cameFor nil) refuses as before.
+    static func cameBackRefuses(came: String?, cameFor: String?, running: String?, v: String) -> Bool {
+        guard let came, came == running else { return false }
+        return cameFor == nil || cameFor == v
+    }
+    /// review 4: the last wake from sleep (systemUptime), so time asleep never counts as a person away.
+    private var lastWakeUptime: TimeInterval?
+    private var connectWakeObserver: NSObjectProtocol?
+    /// review 4: why the loop last waited, so the log says it once per reason.
+    private var connectLastWhy: String?
+
+    /// review 4: no key or mouse input is not the whole of "nobody is here". A call, a video or a presentation holds the
+    /// display awake (a power assertion), and a call or a recording runs the microphone in some app.
+    static func macBusyWithoutInput() -> Bool { displayHeldAwake() || microphoneInUseSomewhere() }
+    static func displayHeldAwake() -> Bool {
+        var out: Unmanaged<CFDictionary>?
+        guard IOPMCopyAssertionsStatus(&out) == kIOReturnSuccess, let d = out?.takeRetainedValue() as? [String: Any] else { return false }
+        for key in [kIOPMAssertPreventUserIdleDisplaySleep as String, "PreventUserIdleDisplaySleep", "NoDisplaySleepAssertion"] {
+            if let n = d[key] as? Int, n > 0 { return true }
+        }
+        return false
+    }
+    /// review 5: input only. A headset or audio interface is one device both ways, and "running somewhere" on it is also true
+    /// while sound plays OUT, so the device reading alone would hold the restart for music. macOS 14 and later ask each
+    /// process whether it is taking input; 13 trusts the device reading only for an input-only device.
+    static func microphoneInUseSomewhere() -> Bool {
+        if #available(macOS 14.0, *) {
+            var addr = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyProcessObjectList,
+                                                  mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+            var size = UInt32(0)
+            guard AudioObjectGetPropertyDataSize(AudioObjectID(kAudioObjectSystemObject), &addr, 0, nil, &size) == noErr, size > 0 else { return false }
+            var procs = [AudioObjectID](repeating: 0, count: Int(size) / MemoryLayout<AudioObjectID>.size)
+            guard AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &addr, 0, nil, &size, &procs) == noErr else { return false }
+            addr.mSelector = kAudioProcessPropertyIsRunningInput
+            for p in procs {
+                var running = UInt32(0)
+                var rs = UInt32(MemoryLayout<UInt32>.size)
+                if AudioObjectGetPropertyData(p, &addr, 0, nil, &rs, &running) == noErr, running != 0 { return true }
+            }
+            return false
+        }
+        var dev = AudioObjectID(0)
+        var size = UInt32(MemoryLayout<AudioObjectID>.size)
+        var addr = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDefaultInputDevice,
+                                              mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+        guard AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &addr, 0, nil, &size, &dev) == noErr, dev != 0
+        else { return false }
+        var outStreams = UInt32(0)
+        addr = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyStreams, mScope: kAudioObjectPropertyScopeOutput,
+                                          mElement: kAudioObjectPropertyElementMain)
+        if AudioObjectGetPropertyDataSize(dev, &addr, 0, nil, &outStreams) == noErr, outStreams > 0 { return false }
+        var running = UInt32(0)
+        size = UInt32(MemoryLayout<UInt32>.size)
+        addr = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyDeviceIsRunningSomewhere,
+                                          mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+        guard AudioObjectGetPropertyData(dev, &addr, 0, nil, &size, &running) == noErr else { return false }
+        return running != 0
+    }
+
+    /// review 4: the Mac's idle time, never longer than the time since it last woke.
+    private func idleSinceWake() -> TimeInterval {
+        let idle = Self.systemIdleSeconds()
+        guard let w = lastWakeUptime else { return idle }
+        return min(idle, ProcessInfo.processInfo.systemUptime - w)
+    }
+
+    /// review 4: how the window was put away, for the next process to open it the same way: "mini" (in the Dock), "hidden"
+    /// (closed while Kosmos stays running), or nil (shown).
+    private var connectWindowPutAwayState: String? {
+        guard let w = window else { return "hidden" }
+        if w.isMiniaturized { return "mini" }
+        // review 5: the whole app hidden (Cmd-H); its window reads not visible too. review 6: unless the window was closed first,
+        // which isVisible cannot tell under Cmd-H, so windowShouldClose records it and the window coming back clears it.
+        if NSApp.isHidden { return windowClosedByPerson ? "hidden" : "apphidden" }
+        return !w.isVisible ? "hidden" : nil
+    }
+
+    /// review 5: the one reason the rule waits, read again from the same signals, so a Mac stuck on one can be told apart.
+    private func connectWaitWhy(idle: TimeInterval) -> String {
+        if ownDialogOpen { return "a dialog of Kosmos's own is open" }
+        if !downloadsInFlight.isEmpty { return "a download is running" }
+        if VoiceBridge.anyListening { return "dictation is on" }
+        if Self.displayHeldAwake() { return "the display is held awake by " + (Self.displayHolders() ?? "another app") }
+        if Self.microphoneInUseSomewhere() { return "a microphone is in use" }
+        let quiet = NSApp.isActive ? max(Self.connectRestartIdle, Self.relaunchWhatsNewAttended) : Self.connectRestartIdle
+        if idle < quiet { return "the Mac was used in the last \(Int(quiet / 60)) minutes" }
+        return "the page or the app on disk"
+    }
+    /// review 5: which apps hold the display awake (names only), for the log.
+    static func displayHolders() -> String? {
+        var out: Unmanaged<CFDictionary>?
+        guard IOPMCopyAssertionsByProcess(&out) == kIOReturnSuccess, let d = out?.takeRetainedValue() as? [NSNumber: [[String: Any]]] else { return nil }
+        let names = d.compactMap { pid, list -> String? in
+            guard list.contains(where: { [kIOPMAssertPreventUserIdleDisplaySleep as String, "NoDisplaySleepAssertion"].contains(($0["AssertType"] as? String) ?? "")
+                                         && (($0["AssertLevel"] as? Int) ?? 255) > 0 }) else { return nil }
+            return NSRunningApplication(processIdentifier: pid_t(pid.int32Value))?.localizedName ?? "pid \(pid)"
+        }
+        return names.isEmpty ? nil : names.sorted().joined(separator: ", ")
+    }
+    /// review 4: why the restart is waiting, logged once per reason (as #9901), so an app left on an old version can be explained.
+    private func noteConnectWait(_ why: String) {
+        guard connectLastWhy != why else { return }
+        connectLastWhy = why
+        logLine("#10116: waiting to restart onto the installed update: \(why)")
+    }
+
+    private func startConnectRestart(to v: String) {
+        guard computerMode == .connect, connectRestartFor != v else { return }
+        /* review 3 (#1182): this process is the one a restart came back to, at the version it started from. Restarting again
+           cannot help and would repeat every few minutes, so only the offer stays. Read as it stood at launch (review 4). */
+        if Self.cameBackRefuses(came: cameBackAtLaunch, cameFor: cameBackFor, running: runningAppVersion(), v: v) {
+            logLine("#10116: this app came back from a restart at \(cameBackAtLaunch ?? "?"); \(v) is offered, not restarted onto")
+            return
+        }
+        connectRestartFor = v
+        connectLastWhy = nil
+        connectBusySince = nil
+        connectPromiseDropped = false
+        logLine("#10116: \(v) is installed; restarting onto it once nobody has used this computer for \(Int(Self.connectRestartIdle)) s (\(Int(max(Self.connectRestartIdle, Self.relaunchWhatsNewAttended))) s with Kosmos in front) and the page says nothing would be lost")
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.connectRestartPoll) { [weak self] in self?.stepConnectRestart(to: v) }
+    }
+
+    private func stepConnectRestart(to v: String) {
+        /* Stops for good when this computer leaves connect, or when the offer for v is gone (a newer install replaced it and its
+           own loop takes over, or a look took it away). A Restart the person presses does not stop this loop: the idle check,
+           read again just before any restart, is what keeps the two from both restarting. */
+        guard computerMode == .connect, connectRestartFor == v, installedUpdate == v else {
+            if connectRestartFor == v { connectRestartFor = nil }
+            return
+        }
+        let again = {
+            DispatchQueue.main.asyncAfter(deadline: .now() + Self.connectRestartPoll) { [weak self] in self?.stepConnectRestart(to: v) }
+        }
+        let idle = idleSinceWake()
+        // Asked first without the page: most polls are a person at the Mac, and the page is not bothered then.
+        if Self.connectRestartStep(freshFound: true, page: .safe, idleSeconds: idle, dialogOpen: ownDialogOpen, front: NSApp.isActive,
+                                   downloading: !downloadsInFlight.isEmpty, listening: VoiceBridge.anyListening,
+                                   busy: Self.macBusyWithoutInput()) == .wait {
+            let why = connectWaitWhy(idle: idle)
+            connectWaitedUnused(v, idle: idle, why: why)
+            noteConnectWait(why); again(); return
+        }
+        guard let web = webView else { again(); return }
+        var decided = false
+        let decide = { [weak self] (page: PageSays) in
+            guard !decided, let self else { return }
+            decided = true
+            guard self.connectRestartFor == v, self.installedUpdate == v, self.computerMode == .connect else {
+                // review 1: let go of v, or a later install answer for the same version could never start a loop for it again
+                if self.connectRestartFor == v { self.connectRestartFor = nil }
+                return
+            }
+            let target = Self.freshAppURL(theirs: v)
+            let step = Self.connectRestartStep(freshFound: target != nil, page: page, idleSeconds: self.idleSinceWake(),
+                                               dialogOpen: self.ownDialogOpen, front: NSApp.isActive,
+                                               downloading: !self.downloadsInFlight.isEmpty, listening: VoiceBridge.anyListening,
+                                               busy: Self.macBusyWithoutInput())
+            guard step == .relaunchNow, let target else {
+                // review 8: a wait on the page or the app on disk counts toward the ceiling too (the other computer switched off).
+                self.connectWaitedUnused(v, idle: self.idleSinceWake(), why: page == .wouldLose ? "the page says something would be lost"
+                    : page == .safe && target == nil ? "no app on disk carries it yet" : "the page cannot say")
+                self.noteConnectWait(target == nil ? "no app on disk carries it yet" : page == .safe ? self.connectWaitWhy(idle: self.idleSinceWake())
+                    : page == .wouldLose ? "the page says something would be lost" : "the page cannot say (not a board, or holding)")
+                again(); return
+            }
+            self.relaunchPutAway = self.connectWindowPutAwayState
+            if let back = Self.connectReturnURL(web.url) {
+                UserDefaults.standard.set(["url": back, "at": Date().timeIntervalSince1970,
+                                           "pid": Int(ProcessInfo.processInfo.processIdentifier)], forKey: Self.connectReturnKey)
+            } else { UserDefaults.standard.removeObject(forKey: Self.connectReturnKey) }
+            UserDefaults.standard.synchronize()   // review 2: as carryWhatsNewKey, written before this process goes
+            logLine("#10116: nobody has used this computer for \(Int(NSApp.isActive ? max(Self.connectRestartIdle, Self.relaunchWhatsNewAttended) : Self.connectRestartIdle)) s and the page says nothing would be lost; restarting onto \(v)")
+            logToSystem("#10116: restarting onto an installed update while idle")
+            self.connectRestartFor = nil
+            self.relaunch(mine: self.runningAppVersion() ?? "unknown", theirs: v, target: target, waited: 0, asked: false, askedBefore: true)
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.relaunchPageReplyLimit) { decide(.noReply) }
+        web.evaluateJavaScript(Self.relaunchPageQuestion) { result, error in
+            if error != nil { decide(.noReply) }
+            else if let b = result as? Bool { decide(b ? .safe : .wouldLose) }
+            else { decide(.cannotTell) }   // "hold", "unknown", "loading", or a page that is not a board: wait
+        }
     }
 
     /// Relaunch approved for #4382 (Liu Kang): the installer opens the app only when the board is
@@ -6044,9 +6314,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
        read after the fact; this is a value the next launch has to branch on, and
        parsing our own log back would make a sentence load-bearing. */
     private static let relaunchedAtKey = "kosmos.relaunchedAtVersion"
+    /// kosmos#10116 review 6: the version that restart was for, so a came-back process refuses that one only, not every later one.
+    private static let relaunchedTargetKey = "kosmos.relaunchedTargetVersion"
     private var relaunchedAtVersion: String? {
         get { UserDefaults.standard.string(forKey: Self.relaunchedAtKey) }
-        set { UserDefaults.standard.set(newValue, forKey: Self.relaunchedAtKey) }
+        set {
+            UserDefaults.standard.set(newValue, forKey: Self.relaunchedAtKey)
+            if newValue == nil { UserDefaults.standard.removeObject(forKey: Self.relaunchedTargetKey) }   // kosmos#10116 review 7
+        }
     }
     /// The app-AHEAD-of-board case says nothing to the person, so nothing
     /// latches -- and the request repeats on every navigation, so without this
@@ -6598,6 +6873,48 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         }
     }
 
+    /* kosmos#10116: a connect computer restarts onto an update it has installed only when the person is away from it. The
+       #4347 rule above, stricter in three ways: it never asks (the Restart bar is already the question), the whole Mac must
+       have had no input for connectRestartIdle whether or not Kosmos is in front (a laptop in use often has another app in
+       front), and anything but a page that says "safe" waits: a Kosmos+ page that is not a board (sign-in, the list of
+       computers) cannot say, so it waits too. PURE, for the self-test. */
+    static let connectRestartIdle: TimeInterval = 120
+    static let connectRestartPoll: TimeInterval = 30
+    static func connectRestartStep(freshFound: Bool, page: PageSays, idleSeconds: TimeInterval, dialogOpen: Bool,
+                                   front: Bool = false, downloading: Bool = false, listening: Bool = false,
+                                   busy: Bool = false) -> RelaunchStep {
+        /* review 2: with Kosmos in front the person may be reading a long thread without touching anything, so the wait is
+           #9901's attended time (5 minutes), not 2; and a download of the app's own is never cut off. */
+        let quiet = front ? max(connectRestartIdle, relaunchWhatsNewAttended) : connectRestartIdle
+        /* review 3: dictation by the app's own word (an older page may not hold for it). review 4: a call, video or
+           presentation (the display held awake, or a microphone in use by any app) is someone here without input. A window
+           put away no longer waits: the restart opens it put away (kRelaunchPutAwayEnvKey). */
+        guard freshFound, !dialogOpen, !downloading, !listening, !busy, idleSeconds >= quiet else { return .wait }
+        return page == .safe ? .relaunchNow : .wait
+    }
+    /* kosmos#10116: where the new window opens after such a restart, so the person comes back to the conversation they had
+       open. Kept only for one of the person's computers (never the sign-in host). The board keeps its place in the query
+       (syncUrl: tab, agent, project, task, docs, sec), so only those keys are kept and everything else goes (a sign-in's
+       token or boot, #3837); a fragment carrying a ticket goes too. Read by another process within ten minutes, used once. */
+    static let connectReturnKeys: Set<String> = ["tab", "agent", "project", "task", "docs", "sec"]
+    static let connectReturnKey = "kosmos10116ConnectReturn"
+    static func connectReturnURL(_ url: URL?) -> String? {
+        guard let url, isKosmosPlusURL(url), url.host?.lowercased() != kosmosPlusSignIn.host,
+              var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return nil }
+        let view = (parts.queryItems ?? []).filter { connectReturnKeys.contains($0.name) && !($0.value ?? "").isEmpty }
+        parts.queryItems = view.isEmpty ? nil : view   // review 2: the board's place is in the query; nothing else is kept
+        // review 1: a computer-switch ticket rides in the fragment (#kpt=, #8118); a fragment carrying one is not kept.
+        if let frag = parts.fragment, frag.range(of: "kpt=", options: .caseInsensitive) != nil { parts.fragment = nil }
+        guard let kept = parts.url, isKosmosPlusURL(kept) else { return nil }
+        return kept.absoluteString
+    }
+    static func connectReturnStart(record: Any?, now: TimeInterval, myPid: Int) -> URL? {
+        guard let rec = record as? [String: Any], let text = rec["url"] as? String, let at = rec["at"] as? Double,
+              let pid = rec["pid"] as? Int, pid != myPid, now - at >= 0, now - at < 10 * 60,
+              let url = URL(string: text), connectReturnURL(url) == text else { return nil }
+        return url
+    }
+
     private func offerRelaunch(mine: String, theirs: String) {
         // #4356: a status answer that lands after a switch to Connect offers nothing: the dialogs below
         // are about this computer's board and agents, which it no longer runs (review round 25).
@@ -6888,6 +7205,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
            this version. The failure path below clears it again for a silent restart (nothing reopened);
            after a restart the person asked for, it stays, and the next launch says so honestly. */
         relaunchedAtVersion = mine
+        UserDefaults.standard.set(theirs, forKey: Self.relaunchedTargetKey)   // kosmos#10116 review 6: which version it was for
 
         /* 🛑 NEVER QUIT UNTIL THE REPLACEMENT IS ACTUALLY COMING. Terminating
            first and hoping is how a person ends up with no Kosmos at all, which
@@ -6920,9 +7238,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         let mayActivate = relaunchMayActivate(asked: asked, wasActive: NSApp.isActive)
         conf.activates = mayActivate
         logLine("relaunch: the fresh copy opens " + (mayActivate ? "in front" : "behind the front app, not taking focus (#6158)"))
+        // kosmos#10116 review 4: only an unattended connect restart passes a put-away state, and only this once.
         var relaunchEnv = ProcessInfo.processInfo.environment
         relaunchEnv.removeValue(forKey: kRelaunchQuietEnvKey)
         if !mayActivate { relaunchEnv[kRelaunchQuietEnvKey] = "1" }
+        relaunchEnv.removeValue(forKey: kRelaunchPutAwayEnvKey)
+        if !asked, let away = relaunchPutAway { relaunchEnv[kRelaunchPutAwayEnvKey] = away }
+        relaunchPutAway = nil
         conf.environment = relaunchEnv
             .merging([kRelaunchHandoffEnvKey: String(Date().timeIntervalSince1970)]) { _, new in new }
         writeRelaunchHandoffToken()
@@ -6958,12 +7280,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
                 }
                 // kosmos#9901: no new process will show the carried What's New, and this window still has it open.
                 UserDefaults.standard.removeObject(forKey: Self.carryWhatsNewKey)
+                UserDefaults.standard.removeObject(forKey: Self.connectReturnKey)   // kosmos#10116: likewise the page to return to
                 /* #4347: nobody asked for a silent restart, so a failure is tried again quietly. Nothing reopened,
                    so the #1182 marker is cleared; after silentRelaunchFailureLimit the person is told, below. */
                 if !asked {
                     self.relaunchedAtVersion = nil
                     self.silentRelaunchFailures += 1
                     if self.silentRelaunchFailures < Self.silentRelaunchFailureLimit {
+                        /* kosmos#10116 review 1: on a connect computer stepRelaunch stops at once, so the try again is the
+                           connect loop's, which asks again whether the person is away and the page safe. */
+                        if self.computerMode == .connect { self.startConnectRestart(to: theirs); return }
                         DispatchQueue.main.asyncAfter(deadline: .now() + Self.relaunchPollForPage) {
                             // A failure nobody saw is not a question anybody was asked: carry the real value.
                             self.stepRelaunch(mine: mine, theirs: theirs, since: ProcessInfo.processInfo.systemUptime, freshSince: ProcessInfo.processInfo.systemUptime,
@@ -6972,6 +7298,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
                         return
                     }
                 }
+                // kosmos#10116 review 3: no loop runs for it now, so the bar stops promising a restart by itself.
+                if self.computerMode == .connect, self.installedUpdate == theirs { self.showInstalledOffer(theirs) }
                 let f = NSAlert()
                 f.messageText = "Kosmos could not open a new window"
                 f.informativeText = "This window is still working and still on version \(mine). "
@@ -7339,9 +7667,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         // way, but the point of hiding rather than closing is that re-showing
         // the window later doesn't need to reload or re-authenticate anything.
         logLine("windowShouldClose: hiding (stay-running mode)")
+        windowClosedByPerson = true   // kosmos#10116 review 6
         voice?.hostCancel("window hidden")   // #4409: a hidden window never leaves the mic on
         window.orderOut(nil)
         return false
+    }
+
+    /// kosmos#10116 review 6: the window was closed (kept running) and has not been shown since.
+    private var windowClosedByPerson = false
+    func windowDidBecomeKey(_ notification: Notification) { windowClosedByPerson = false }
+    func windowDidChangeOcclusionState(_ notification: Notification) {
+        if let w = notification.object as? NSWindow, w.occlusionState.contains(.visible) { windowClosedByPerson = false }
     }
 
     // #4409: minimised is out of sight too.
@@ -10612,7 +10948,86 @@ if CommandLine.arguments.contains("--kosmos-app-update-selftest") {
     want(nil, "0.7.19", false, "no running version: offer nothing")
     want("0.7.18-dev", "0.7.19", false, "a version that cannot be read offers nothing")
     row("Kosmos is starting\r\nnewer 0.7.19\r\n", .newer("0.7.19"), "CRLF lines split too (Swift reads CRLF as one Character)")
-    let expected = 26
+    // kosmos#10116: a connect computer restarts onto an installed update only when the person is away and the page says safe.
+    func idle(_ fresh: Bool, _ page: AppDelegate.PageSays, _ idleS: TimeInterval, _ dialog: Bool, _ expect: AppDelegate.RelaunchStep, _ why: String) {
+        ran += 1
+        let got = AppDelegate.connectRestartStep(freshFound: fresh, page: page, idleSeconds: idleS, dialogOpen: dialog)
+        if got != expect { bad += 1 }
+        print((got == expect ? "PASS  " : "FAIL  ") + "\(got)".padding(toLength: 18, withPad: " ", startingAt: 0) + why)
+    }
+    idle(true, .safe, 120, false, .relaunchNow, "#10116: away 2 min, page safe, new app on disk: restart")
+    idle(true, .safe, 119, false, .wait, "#10116: CONTROL: used 119 s ago: wait")
+    idle(true, .safe, 9999, true, .wait, "#10116: a dialog of the app's own is open: wait")
+    func idleF(_ idleS: TimeInterval, front: Bool, downloading: Bool, _ expect: AppDelegate.RelaunchStep, _ why: String) {
+        ran += 1
+        let got = AppDelegate.connectRestartStep(freshFound: true, page: .safe, idleSeconds: idleS, dialogOpen: false, front: front, downloading: downloading)
+        if got != expect { bad += 1 }
+        print((got == expect ? "PASS  " : "FAIL  ") + "\(got)".padding(toLength: 18, withPad: " ", startingAt: 0) + why)
+    }
+    idleF(299, front: true, downloading: false, .wait, "#10116 review 2: Kosmos in front, still 4 min 59 s: maybe reading, wait")
+    idleF(300, front: true, downloading: false, .relaunchNow, "#10116 review 2: Kosmos in front, 5 min untouched: restart")
+    idleF(9999, front: false, downloading: true, .wait, "#10116 review 2: a download of the app's own is running: wait")
+    ran += 2
+    for (got, why) in [(AppDelegate.connectRestartStep(freshFound: true, page: .safe, idleSeconds: 9999, dialogOpen: false, listening: true),
+                        "#10116 review 3: the app's microphone is on (an older page may not say so): wait"),
+                       (AppDelegate.connectRestartStep(freshFound: true, page: .safe, idleSeconds: 9999, dialogOpen: false, busy: true),
+                        "#10116 review 4: a call, video or presentation (no input, someone here): wait")] {
+        if got != .wait { bad += 1 }
+        print((got == .wait ? "PASS  " : "FAIL  ") + "\(got)".padding(toLength: 18, withPad: " ", startingAt: 0) + why)
+    }
+    idle(false, .safe, 9999, false, .wait, "#10116: no app on disk carries it: wait")
+    for (pg, name) in [(AppDelegate.PageSays.wouldLose, "would lose"), (.cannotTell, "cannot tell"), (.noReply, "no reply"),
+                       (.hold, "hold"), (.holdWhatsNew, "What's New")] {
+        idle(true, pg, 9999, false, .wait, "#10116: page says \(name): wait, and never ask")
+    }
+    func back(_ url: String, _ expect: String?, _ why: String) {
+        ran += 1
+        let got = AppDelegate.connectReturnURL(URL(string: url))
+        if got != expect { bad += 1 }
+        print((got == expect ? "PASS  " : "FAIL  ") + "return=\(got != nil)".padding(toLength: 18, withPad: " ", startingAt: 0) + why)
+    }
+    back("https://mini.kosmosplus.com/?tab=detail&agent=angel", "https://mini.kosmosplus.com/?tab=detail&agent=angel", "#10116 review 2: the board's place (its query) is kept")
+    back("https://mini.kosmosplus.com/?token=abc&tab=detail&agent=angel&boot=1", "https://mini.kosmosplus.com/?tab=detail&agent=angel", "#10116 review 2: a token and boot go, the place stays")
+    back("https://mini.kosmosplus.com/?tab=projects&project=p&task=3&sec=x&docs=1", "https://mini.kosmosplus.com/?tab=projects&project=p&task=3&sec=x&docs=1", "#10116 review 2: all six place keys are kept")
+    back("https://mini.kosmosplus.com/?token=abc", "https://mini.kosmosplus.com/", "#10116: a query of only a token leaves the bare page")
+    back("https://login.kosmosplus.com/computers", nil, "#10116: the sign-in host is not kept (it is where a launch goes anyway)")
+    back("https://evil.example.com/", nil, "#10116: a page that is not Kosmos+ is never kept")
+    back("http://mini.kosmosplus.com/", nil, "#10116: not https: never kept")
+    back("https://mini.kosmosplus.com/#kpt=abc", "https://mini.kosmosplus.com/", "#10116 review 1: a fragment with a ticket is dropped")
+    back("https://mini.kosmosplus.com/#/chat/x&KPT=abc", "https://mini.kosmosplus.com/", "#10116 review 1: in any case, anywhere in it")
+    func start(_ rec: Any?, _ now: TimeInterval, _ pid: Int, _ expect: Bool, _ why: String) {
+        ran += 1
+        let got = AppDelegate.connectReturnStart(record: rec, now: now, myPid: pid) != nil
+        if got != expect { bad += 1 }
+        print((got == expect ? "PASS  " : "FAIL  ") + "start=\(got)".padding(toLength: 18, withPad: " ", startingAt: 0) + why)
+    }
+    let kept: [String: Any] = ["url": "https://mini.kosmosplus.com/?tab=detail&agent=angel", "at": 1000.0, "pid": 7]
+    start(kept, 1300, 8, true, "#10116: another process, 5 min later: opens it")
+    start(kept, 1300, 7, false, "#10116: the same process (a restart that did not happen): not used")
+    start(kept, 1000 + 600, 8, false, "#10116: ten minutes or more: not used")
+    start(["url": "https://evil.example.com/", "at": 1000.0, "pid": 7], 1300, 8, false, "#10116: a record naming another site: not used")
+    func came(_ c: String?, _ cFor: String?, _ running: String?, _ v: String, _ expect: Bool, _ why: String) {
+        ran += 1
+        let got = AppDelegate.cameBackRefuses(came: c, cameFor: cFor, running: running, v: v)
+        if got != expect { bad += 1 }
+        print((got == expect ? "PASS  " : "FAIL  ") + "refuse=\(got)".padding(toLength: 18, withPad: " ", startingAt: 0) + why)
+    }
+    came("1.0", "1.1", "1.0", "1.1", true, "#10116 review 6: came back from the restart to 1.1: 1.1 is offered only")
+    came("1.0", "1.1", "1.0", "1.2", false, "#10116 review 6: a later version gets its own try")
+    came("1.0", nil, "1.0", "1.2", true, "#10116 review 6: a marker from before the target was kept refuses as before")
+    came("1.0", "1.1", "1.1", "1.2", false, "#10116: the restart worked (running is not the marker): no refusal")
+    came(nil, nil, "1.0", "1.1", false, "#10116 review 5: a launch the person made (no came-back): no refusal")
+    func clock(_ since: TimeInterval?, _ now: TimeInterval, _ held: Bool, _ expect: TimeInterval?, _ why: String) {
+        ran += 1
+        let got = AppDelegate.connectBusyClock(since: since, now: now, heldBusyOnly: held)
+        if got != expect { bad += 1 }
+        print((got == expect ? "PASS  " : "FAIL  ") + "since=\(got.map { String(Int($0)) } ?? "nil")".padding(toLength: 18, withPad: " ", startingAt: 0) + why)
+    }
+    clock(nil, 500, true, 500, "#10116 review 7: waiting, nobody using it: the clock starts now")
+    clock(500, 9000, true, 500, "#10116 review 7: still waiting unused: it keeps its start")
+    clock(500, 9000, false, nil, "#10116 review 8: a person used the Mac: cleared")
+    clock(nil, 9000, false, nil, "#10116 review 8: a person at the Mac with no clock running: none starts")
+    let expected = 62
     if ran != expected { print("\nupdate-check: only \(ran) of \(expected) rows ran, so this proved nothing"); exit(1) }
     if bad > 0 { print("\nupdate-check: \(bad) row(s) wrong"); exit(1) }
     print("\nupdate-check: all good (\(ran) rows)")
