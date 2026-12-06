@@ -36,3 +36,10 @@ Kosmos.exe is committed and signed: the Windows PC rebuilds and signs it from th
 ## Tests
 tools.win-installer-native.test.js: source arm (any OS) and a Windows probe arm against HKCU\Software\KosmosTest,
 with a control that the runner's real user Path is unchanged, and new-terminal cmd and PowerShell checks.
+
+## Decided in review (iteration 3)
+- Kosmos remembers an entry only when it added it; a bin\ the person typed in themselves is never taken off.
+- A Path stored as something other than text holds nothing of Kosmos's, so the uninstall does not stop on it.
+- Every launch re-adds the entry if the person took it off by hand while Kosmos is installed. Accepted: the
+  command staying reachable is the point of the card, and the uninstall is the way to take Kosmos off a Path.
+  Revisit if a person asks to keep Kosmos without the command on their Path.
