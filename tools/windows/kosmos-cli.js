@@ -1129,6 +1129,8 @@ async function verbPost(ctx, args) {
     if (!r.reached && r.refused) r = first;
   }
   if (!r.reached) {
+    // kosmos#10149 review 3, as install/kosmos: a check that got no answer is not a post that may have gone.
+    if (checkOnly) { ctx.err('Nothing was posted, and nothing was checked: Kosmos did not answer. Ask again in a moment.'); return 1; }
     if (r.timedOut) return maybe(ctx.err, 'Kosmos is still delivering that post and we stopped waiting. Do not re-post; the room screen shows who got it.');
     // #4580: as in msg, a first attempt that was cut may have landed, whatever the retry did.
     if (retried) return maybe(ctx.err, 'Kosmos did not answer, and did not answer when asked once more. The post may have been delivered; check the room before posting it again.');

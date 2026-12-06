@@ -3280,8 +3280,10 @@ function sendPostWithDelivery({ fromPane, sender: resolvedSender, senderByToken,
      addresses no one (measured 12-05 on one board: 173 of 2,185 agent posts in 7 days, 14 followed by a second that
      did address someone). Returned before the room's pause is looked at (that look can START a pause), and before
      anything is typed, recorded or charged. Same shape as a check's answer. */
-  if (holdUnreached === true && check !== true && operator !== true && federated !== true
-    && (ambiguous.size > 0 || (wokeNone && note4653))) {
+  /* Review 3: never an answer to a post that asked this sender (the person's post, or a colleague's question to it):
+     that answer reaches the one who asked, whatever else it names. */
+  if (holdUnreached === true && check !== true && operator !== true && federated !== true && !answeredAsked
+    && (ambiguous.size > 0 || (mentioned.size === 0 && note4653))) {
     return { state: CHECKED, because: null, id: null, at, outcomes: null, held: true, ambiguousNote: note4653 };
   }
   const projectsMod = require('./projects');   // lazy: projects requires this module
