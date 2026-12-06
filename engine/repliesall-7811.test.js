@@ -191,12 +191,19 @@ test('a slow profile leaves the older posts to the next read, and says so', asyn
   const urls = serve({ listed: range(0, 12), latest: { 0: { id: CID(1), created_at: at(9) } }, slowProfileMs: 1200 });
   aborted = 0;
   slowServed = 0;
+  /* #10261: the limit asked for (50 ms) must be the one kept, not the code's own 1000 ms ceiling. A marker timer at
+     600 ms reads the abort count when it fires. Timers run in the order they expire, however late the loop is, and
+     the abort follows the 50 ms timer in microtasks, so this holds under load where a wall-clock deadline did not. */
+  let abortedAtMarker = -1;
+  const marker = new Promise((res) => setTimeout(() => { abortedAtMarker = aborted; res(); }, 600));
   const r = await cr.readReplies('Slow7811', { now: NOW, olderStartMs: 50 });
+  await marker;
   /* #10261: no wall-clock deadline, which measured the runner's load (a 900 ms line failed at 1485 ms on a busy
      CI runner). A read that waited the slow profile out lets its delay run to the end; one that gave up never does,
      however late the event loop is. Both checks are needed: an abort sent only after the answer arrived still counts. */
   assert.equal(slowServed, 0, 'the read waited for the slow profile');
   assert.equal(aborted, 1, 'the profile request given up on was not stopped');
+  assert.equal(abortedAtMarker, 1, 'the read gave up later than the limit it was given');
   /* The accepted cost: with the profile dropped, the waiting older post gets no first-look floor on this read. */
   assert.equal(JSON.parse(fs.readFileSync(markFile('Slow7811'), 'utf8')).posts[PID(0)], undefined, 'a slow read gave a floor it cannot know about');
   assert.deepEqual(threadReads(urls), range(2, 12));
