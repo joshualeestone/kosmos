@@ -120,3 +120,32 @@ test('half the zip\'s shape is not the shape: Kosmos.exe alone, or the runtime a
     assert.equal(channel.ownerExePath({ dir: zipDir, exists: (p) => p === only || p === exe }), null, 'only ' + only);
   }
 });
+
+test('a refusal that comes back through the callback (EACCES) is worded the same as a thrown one', WINDOWS_ONLY, async () => {
+  const cp = require('node:child_process');
+  const real = cp.execFile;
+  cp.execFile = (file, args, opts, cb) => { setImmediate(() => cb(Object.assign(new Error('denied'), { code: 'EACCES' }), '', '')); return { kill() {} }; };
+  let e;
+  try { e = await channel.serverOwnerOf(String.raw`\\.\pipe\kosmos-test-eacces`, 3000, null, { ownerExe: REPO_EXE }).then(() => null, (x) => x); }
+  finally { cp.execFile = real; }
+  assert.ok(e);
+  assert.match(e.message, /would not start Kosmos's owner check program/);
+  assert.equal(e.detail, 'starting kosmos-pipe-owner.exe failed (EACCES)');
+});
+
+test('an exe the finder saw that is gone when started falls back to PowerShell for that delivery', WINDOWS_ONLY, async () => {
+  const cp = require('node:child_process');
+  const real = cp.execFile;
+  const seen = [];
+  cp.execFile = (file, args, opts, cb) => {
+    seen.push(path.basename(file).toLowerCase());
+    if (seen.length === 1) { setImmediate(() => cb(Object.assign(new Error('gone'), { code: 'ENOENT' }), '', '')); return { kill() {} }; }
+    setImmediate(() => cb(null, '{"owner":"S-1-5-21-1-2-3-1001","me":"S-1-5-21-1-2-3-1001"}', '')); return { kill() {} };
+  };
+  let r;
+  try { r = await channel.serverOwnerOf(String.raw`\\.\pipe\kosmos-test-vanish`, 3000, null); }   // no ownerExe: the finder's choice
+  finally { cp.execFile = real; }
+  assert.equal(seen[0], channel.OWNER_EXE, 'the native one was tried first (the repo copy is built here)');
+  assert.equal(seen[1], 'powershell.exe', 'then PowerShell');
+  assert.equal(r.owner, 'S-1-5-21-1-2-3-1001');
+});
