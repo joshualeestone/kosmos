@@ -114,6 +114,7 @@ jobs:
         # kosmos --version must exit 0 and its first word must be the version the pointer named (WANT_VERSION, from the
         # first step), so neither a stale kosmos nor one that prints and then fails passes.
         run: |
+          test -n "$WANT_VERSION"   # set by the first step; empty, the version check below would match a blank line
           MARK='# kosmos: PATH for the kosmos command (removed by --uninstall)'
           held="$(grep -lxF "$MARK" "$HOME/.bashrc" "$HOME/.profile" 2>/dev/null || true)"
           echo "the installer's PATH line is in: ${held:-<neither ~/.bashrc nor ~/.profile>}"
@@ -125,7 +126,7 @@ jobs:
             echo "bash $how: ${got:-<not found>}"
             echo "bash $how, kosmos --version (want $WANT_VERSION): ${said:-<nothing>}"
             case "$got" in */kosmos) ;; *) false ;; esac   # a path to kosmos, not any line a dotfile printed
-            printf '%s\n' "$said" | grep -qx 'kosmos-rc=0'
+            test "$(printf '%s\n' "$said" | tail -n 1)" = 'kosmos-rc=0'   # the step's own last line, not one a dotfile printed
             printf '%s\n' "$said" | grep -qE "^${WANT_VERSION//./[.]}( |\$)"
           done
 

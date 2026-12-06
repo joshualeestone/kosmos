@@ -46,3 +46,7 @@ the installer's line, though the marker check does not depend on it.
 - Both answers (and kosmos's own "command not found") print before any check stops the step.
 - Comment: both shells are hard checks; a line in ~/.profile alone fails bash -ic on purpose; a ~/.bash_profile turns -lc red.
 - The branch was 346 commits behind main: rebased (the workflow and PATH_MARKER are the same on main, per the reviewer).
+
+## Review 6 (sonnet): 0 BLOCKER, 0 WARNING, 2 NIT, both fixed
+- `test -n "$WANT_VERSION"` first (empty, the version pattern matched a blank line). Arm: empty -> fails.
+- kosmos-rc=0 must be the captured output's last line, not any line.
