@@ -56,18 +56,9 @@ object Chat {
 
     private fun macBase(mac: String) = mac.trimEnd('/')
 
-    /** The headers every request to the Mac carries (Agents.macRequest): its gate session, and same-origin so the tunnel
-     *  passes the board's token on. null with no usable session. */
-    private fun macHeaders(cookie: String?, json: Boolean = false): Map<String, String>? {
-        val value = cookie?.takeIf { Board.isCookieToken(it) } ?: return null
-        val h = linkedMapOf(
-            "Accept" to "application/json",
-            Agents.fetchSiteHeader to "same-origin",
-            "Cookie" to "${Board.macCookieName}=$value",
-        )
-        if (json) h["Content-Type"] = "application/json"
-        return h
-    }
+    /** The headers every request to the Mac carries (Board.macHeaders, kosmos#10064): its gate session, and same-origin
+     *  so the tunnel passes the board's token on. null with no usable session. */
+    private fun macHeaders(cookie: String?, json: Boolean = false): Map<String, String>? = Board.macHeaders(cookie, json)
 
     /** GET the conversation: [tail] newest only (1-200), and [tag] the shown conversation's ETag (a 304 if unchanged). */
     fun threadRequest(mac: String, session: String, cookie: String?, tail: Int? = null, tag: String? = null): BoardRequest? {
