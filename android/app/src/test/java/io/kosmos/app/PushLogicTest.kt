@@ -114,25 +114,99 @@ class PushLogicTest {
     @Test fun notificationsNeedThePermissionOnlyFromAndroid13() {
         assertFalse(PushLogic.asksAtRunTime(32))
         assertTrue(PushLogic.asksAtRunTime(33))
-        assertTrue("below 33 there is nothing to ask", PushLogic.granted(sdkInt = 32, permissionGranted = false))
-        assertFalse(PushLogic.granted(sdkInt = 33, permissionGranted = false))
-        assertTrue(PushLogic.granted(sdkInt = 33, permissionGranted = true))
-        // So the ask is never offered below 33, and is offered from 33 until allowed.
-        assertFalse(PushLogic.offersAsk(PushLogic.granted(32, false), asked = false, agentsCurrent = true, dismissed = false))
-        assertTrue(PushLogic.offersAsk(PushLogic.granted(36, false), asked = false, agentsCurrent = true, dismissed = false))
+        assertTrue("below 33 there is nothing to ask", PushLogic.granted(sdkInt = 32, permissionGranted = false, appSwitchOn = true))
+        assertFalse(PushLogic.granted(sdkInt = 33, permissionGranted = false, appSwitchOn = true))
+        assertTrue(PushLogic.granted(sdkInt = 33, permissionGranted = true, appSwitchOn = true))
+        // So with the app's switch on the ask is never offered below 33, and is offered from 33 until allowed.
+        assertFalse(PushLogic.offersAsk(PushLogic.granted(32, false, true), asked = false, agentsCurrent = true, dismissed = false))
+        assertTrue(PushLogic.offersAsk(PushLogic.granted(36, false, true), asked = false, agentsCurrent = true, dismissed = false))
+    }
+
+    /** Raiden's review of #10129: the app's own switch off means no notices on any version, so the ask is offered. */
+    @Test fun theAppsNotificationSwitchOffIsNotGranted() {
+        assertFalse("below 33, switched off in settings", PushLogic.granted(sdkInt = 32, permissionGranted = false, appSwitchOn = false))
+        assertFalse(PushLogic.granted(sdkInt = 24, permissionGranted = false, appSwitchOn = false))
+        assertFalse("from 33, allowed but switched off", PushLogic.granted(sdkInt = 33, permissionGranted = true, appSwitchOn = false))
+        assertFalse(PushLogic.granted(sdkInt = 36, permissionGranted = false, appSwitchOn = false))
+        assertTrue(PushLogic.offersAsk(PushLogic.granted(32, false, false), asked = false, agentsCurrent = true, dismissed = false))
+        assertTrue(PushLogic.offersAsk(PushLogic.granted(33, true, false), asked = false, agentsCurrent = true, dismissed = false))
+    }
+
+    /** A second tap on Turn on notifications within a second of the last is dropped; the first tap never is. */
+    @Test fun aQuickSecondTapIsDropped() {
+        assertFalse("no tap yet", PushLogic.repeatTap(now = 5_000, last = 0))
+        assertTrue("the same instant", PushLogic.repeatTap(now = 5_000, last = 5_000))
+        assertTrue(PushLogic.repeatTap(now = 5_500, last = 5_000))
+        assertTrue(PushLogic.repeatTap(now = 5_999, last = 5_000))
+        assertFalse(PushLogic.repeatTap(now = 6_000, last = 5_000))
+        assertFalse("a clock that went back is not a repeat", PushLogic.repeatTap(now = 4_000, last = 5_000))
+    }
+
+    /** Android's box only where it can grant something; otherwise Turn on notifications opens the app's settings. */
+    @Test fun turnOnNotificationsAsksOnlyWhereAndroidHasABox() {
+        assertEquals(PushLogic.Allow.ASK, PushLogic.allow(sdkInt = 33, permissionGranted = false))
+        assertEquals(PushLogic.Allow.ASK, PushLogic.allow(sdkInt = 36, permissionGranted = false))
+        assertEquals("below 33 there is no box", PushLogic.Allow.OPEN_SETTINGS, PushLogic.allow(sdkInt = 32, permissionGranted = false))
+        assertEquals(PushLogic.Allow.OPEN_SETTINGS, PushLogic.allow(sdkInt = 24, permissionGranted = false))
+        assertEquals("allowed, switch off: a request would change nothing", PushLogic.Allow.OPEN_SETTINGS,
+            PushLogic.allow(sdkInt = 33, permissionGranted = true))
+    }
+
+    /** A tap's steps, in order: with no box only the settings open (the card stays); with a box, marked asked first. */
+    @Test fun aTapOnTurnOnNotificationsMarksAskedOnlyBeforeAndroidsBox() {
+        fun tap(sdk: Int, permission: Boolean, noticesOn: Boolean = false): List<String> {
+            val steps = mutableListOf<String>()
+            PushLogic.tapAllow(
+                sdk, permission, noticesOn,
+                openSettings = { steps += "settings" },
+                markAsked = { steps += "asked" },
+                showBox = { steps += "box" },
+            )
+            return steps
+        }
+        assertEquals("below 33: settings, card stays", listOf("settings"), tap(32, permission = false))
+        assertEquals(listOf("settings"), tap(24, permission = false))
+        assertEquals("allowed, switch off", listOf("settings"), tap(33, permission = true))
+        assertEquals("the box: asked first, then shown", listOf("asked", "box"), tap(33, permission = false))
+        assertEquals(listOf("asked", "box"), tap(36, permission = false))
+        assertEquals("notices already on: nothing", emptyList<String>(), tap(32, permission = false, noticesOn = true))
+        assertEquals(emptyList<String>(), tap(36, permission = true, noticesOn = true))
+    }
+
+    /** kosmos#10105: a box that settled nothing unmarks the ask before the settings open; an answer keeps it marked. */
+    @Test fun aBoxThatSettledNothingKeepsTheCard() {
+        fun answer(result: PushLogic.AfterAsk): List<String> {
+            val steps = mutableListOf<String>()
+            PushLogic.afterAnswer(result, unmarkAsked = { steps += "unmarked" }, openSettings = { steps += "settings" })
+            return steps
+        }
+        assertEquals(listOf("unmarked", "settings"), answer(PushLogic.AfterAsk.OPEN_SETTINGS))
+        assertEquals(emptyList<String>(), answer(PushLogic.AfterAsk.DONE))
+    }
+
+    /** The app's notification page exists from API 26; minSdk 24 and 25 get the app's details page. */
+    @Test fun theNotificationSettingsPageNeedsAndroid8() {
+        assertEquals(PushLogic.SettingsPage.APP_DETAILS, PushLogic.settingsPage(24))
+        assertEquals(PushLogic.SettingsPage.APP_DETAILS, PushLogic.settingsPage(25))
+        assertEquals(PushLogic.SettingsPage.APP_NOTIFICATIONS, PushLogic.settingsPage(26))
+        assertEquals(PushLogic.SettingsPage.APP_NOTIFICATIONS, PushLogic.settingsPage(36))
     }
 
     /** kosmos#10105: an answer in Android's box ends the ask; no box at all (or none answered) opens the settings. */
     @Test fun aRequestAndroidAnsweredWithoutItsBoxOpensTheNotificationSettings() {
-        assertEquals(PushLogic.AfterAsk.DONE, PushLogic.afterAsk(granted = true, rationaleBefore = false, rationaleAfter = false))
+        assertEquals(PushLogic.AfterAsk.DONE, PushLogic.afterAsk(granted = true, rationaleBefore = false, rationaleAfter = false, noticesOn = true))
         assertEquals("first refusal in the box", PushLogic.AfterAsk.DONE,
-            PushLogic.afterAsk(granted = false, rationaleBefore = false, rationaleAfter = true))
+            PushLogic.afterAsk(granted = false, rationaleBefore = false, rationaleAfter = true, noticesOn = true))
         assertEquals("second refusal in the box (Android clears the flag)", PushLogic.AfterAsk.DONE,
-            PushLogic.afterAsk(granted = false, rationaleBefore = true, rationaleAfter = false))
+            PushLogic.afterAsk(granted = false, rationaleBefore = true, rationaleAfter = false, noticesOn = true))
         assertEquals("box closed unanswered after one refusal (flag stays set)", PushLogic.AfterAsk.DONE,
-            PushLogic.afterAsk(granted = false, rationaleBefore = true, rationaleAfter = true))
+            PushLogic.afterAsk(granted = false, rationaleBefore = true, rationaleAfter = true, noticesOn = true))
         assertEquals("no box, or closed unanswered", PushLogic.AfterAsk.OPEN_SETTINGS,
-            PushLogic.afterAsk(granted = false, rationaleBefore = false, rationaleAfter = false))
+            PushLogic.afterAsk(granted = false, rationaleBefore = false, rationaleAfter = false, noticesOn = true))
+        assertEquals("allowed, but the app's switch is still off", PushLogic.AfterAsk.OPEN_SETTINGS,
+            PushLogic.afterAsk(granted = true, rationaleBefore = false, rationaleAfter = false, noticesOn = false))
+        assertEquals("a refusal in the box with the switch off is still an answer", PushLogic.AfterAsk.DONE,
+            PushLogic.afterAsk(granted = false, rationaleBefore = false, rationaleAfter = true, noticesOn = false))
     }
 
     /** A tap goes through the coordinator's front door (sw.js frontDoorUrl's form), never with a credential in it. */

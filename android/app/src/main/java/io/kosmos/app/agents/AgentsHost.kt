@@ -4,10 +4,10 @@ import android.Manifest
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
-import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
-import android.provider.Settings
+import android.os.SystemClock
+import android.util.Log
 import android.webkit.CookieManager
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -17,6 +17,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -26,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -34,6 +36,7 @@ import io.kosmos.app.board.AgentsPoller
 import io.kosmos.app.board.UrlBoardNet
 import io.kosmos.app.push.NotifyAskStore
 import io.kosmos.app.push.PushLogic
+import io.kosmos.app.push.PushNotices
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -122,9 +125,11 @@ fun AgentsHost(
 
 /**
  * kosmos#10105: the notification ask for the Agents list, or null when PushLogic.offersAsk says not to offer it. The
- * permission is read from Android, never kept, and read again each time the app comes to the front, so a change made in
- * Android's settings is seen; the person's answer (asked, or Not now) is kept by NotifyAskStore. Allow shows Android's
- * own box. Shared with the debug AgentsFixtureActivity, so the emulator check runs this code, not a copy.
+ * permission and the app's notification switch are read from Android, never kept, and read again each time the app
+ * comes to the front, so a change made in Android's settings is seen; the person's answer (asked, or Not now) is kept
+ * by NotifyAskStore. Allow shows Android's own box, or the app's notification settings when there is no box to show
+ * (PushLogic.allow); the settings also open after a box that settled nothing (PushLogic.afterAsk, afterAnswer).
+ * Shared with the debug AgentsFixtureActivity, so the emulator check runs this code, not a copy.
  */
 @Composable
 fun rememberNotifyAsk(agentsCurrent: Boolean): NotifyAsk? {
@@ -137,18 +142,22 @@ fun rememberNotifyAsk(agentsCurrent: Boolean): NotifyAsk? {
     // Read just before the request; with the read after it, PushLogic.afterAsk tells a refusal in the box from no box.
     // Saveable: the box can outlive a recreation (rotation, dark mode), and a reset false would misread a second refusal.
     var rationaleBefore by rememberSaveable { mutableStateOf(false) }
+    // The settings path does not mark the ask asked, so a quick second tap would open a second settings page;
+    // PushLogic.repeatTap drops a tap that follows the last one too closely.
+    var lastTapAt by rememberSaveable { mutableLongStateOf(0L) }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
         granted = notificationsGranted(context)
         val after = context.findActivity()?.shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)
         // Defensive (a Compose tree in an Activity always finds one): with no activity to ask, treat the refusal as an
         // answer rather than open the settings on a guess.
-        if (PushLogic.afterAsk(ok, rationaleBefore, after ?: true) == PushLogic.AfterAsk.OPEN_SETTINGS) {
-            runCatching {
-                context.startActivity(
-                    Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName),
-                )
-            }
-        }
+        PushLogic.afterAnswer(
+            PushLogic.afterAsk(ok, rationaleBefore, after ?: true, noticesOn = granted),
+            unmarkAsked = {
+                store.clearAsked()
+                asked = false
+            },
+            openSettings = { openSettings(context) },
+        )
     }
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -165,18 +174,42 @@ fun rememberNotifyAsk(agentsCurrent: Boolean): NotifyAsk? {
             // A second tap before the card leaves would launch a second request, which Android answers at once with a
             // refusal while the first box is still up, and that would read as no box and open the settings over it.
             if (asked) return@allow
-            // Kept before the box shows, so the in-app ask is offered once. Unlike the iPhone's alert, Android's box can
-            // be closed without an answer, or not shown at all; PushLogic.afterAsk then opens the notification settings.
-            store.markAsked()
-            asked = true
-            rationaleBefore = context.findActivity()?.shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS) ?: false
-            launcher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            // Read again: a switch turned on in a settings window beside the app (split screen) brings no ON_START.
+            granted = notificationsGranted(context)
+            val now = SystemClock.elapsedRealtime()
+            if (PushLogic.repeatTap(now, lastTapAt)) return@allow
+            lastTapAt = now
+            PushLogic.tapAllow(
+                Build.VERSION.SDK_INT,
+                permissionGranted(context),
+                noticesOn = granted,
+                openSettings = { openSettings(context) },
+                markAsked = {
+                    store.markAsked()
+                    asked = true
+                },
+                showBox = {
+                    // Unlike the iPhone's alert, Android's box can be closed without an answer, or not shown at all;
+                    // PushLogic.afterAsk then opens the notification settings.
+                    rationaleBefore = context.findActivity()
+                        ?.shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS) ?: false
+                    launcher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                },
+            )
         },
         notNow = {
             store.markDismissed()
             dismissed = true
         },
     )
+}
+
+private const val TAG = "NotifyAsk"
+
+/** PushNotices.openSettings from the activity (its start sets no FLAG_ACTIVITY_NEW_TASK); logs when nothing opened. */
+private fun openSettings(context: Context) {
+    val activity = context.findActivity()
+    if (activity == null || !PushNotices.openSettings(activity)) Log.w(TAG, "no settings page opened")
 }
 
 /** The activity this context belongs to, through any wrappers; null if it has none. */
@@ -186,8 +219,13 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
     else -> null
 }
 
-/** Whether notices may show, as far as the permission goes (PushLogic.granted). */
+/** Whether notices may show: the permission and the app's own notification switch (PushLogic.granted). */
 private fun notificationsGranted(context: Context): Boolean = PushLogic.granted(
     Build.VERSION.SDK_INT,
-    Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED,
+    permissionGranted(context),
+    NotificationManagerCompat.from(context).areNotificationsEnabled(),
 )
+
+/** POST_NOTIFICATIONS as Android reads it; false below API 33, where it does not exist (PushLogic.granted skips it). */
+private fun permissionGranted(context: Context): Boolean =
+    Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED

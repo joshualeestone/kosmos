@@ -10,14 +10,17 @@ import io.kosmos.app.push.PushNotices
 
 /**
  * Debug builds only (kosmos#10105): the Agents list over fixed rows, with the real notification ask
- * ([rememberNotifyAsk], the code AgentsHost uses), so the ask and Android's permission box can be checked on an
- * emulator with no Mac and no sign-in. With `--ez notice true` it also posts one test notice through PushNotices, the
- * path a real push takes, and logs whether Android took it:
+ * ([rememberNotifyAsk], the code AgentsHost uses), so the ask and Android's permission box (or, below API 33, the
+ * app's notification settings) can be checked on an emulator with no Mac and no sign-in. With `--ez notice true` it
+ * also posts one test notice through PushNotices, the path a real push takes, and logs whether Android took it:
  *
  *     adb shell am start -n io.kosmos.app/io.kosmos.app.agents.AgentsFixtureActivity [--ez notice true]
  *
  * It answers the ask in the app's own NotifyAskStore, so on a debug install it also hides the real Agents tab's ask;
- * check from a fresh install. It draws edge to edge with no top inset, unlike the real host's tabs.
+ * check from a fresh install. Below API 33 the card shows only once the app's notifications are switched off in
+ * Android's settings (they are on from install), and stays until they are switched on or the person says Not now:
+ * there is no box below 33, so nothing marks it asked. It draws edge to edge with no top inset, unlike the real host's
+ * tabs.
  */
 class AgentsFixtureActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {

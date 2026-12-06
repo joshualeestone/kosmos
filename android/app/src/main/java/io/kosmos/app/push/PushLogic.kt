@@ -100,12 +100,79 @@ object PushLogic {
 
     /**
      * Whether this Android version asks the person before a notification shows (POST_NOTIFICATIONS, API 33). Below
-     * that, an app's notifications are on from install, and there is no box to show.
+     * that, an app's notifications are on from install unless switched off in settings, and there is no box to show.
      */
     fun asksAtRunTime(sdkInt: Int): Boolean = sdkInt >= 33
 
-    /** Whether notices may show, as far as the permission goes: always below API 33, else only once allowed. */
-    fun granted(sdkInt: Int, permissionGranted: Boolean): Boolean = !asksAtRunTime(sdkInt) || permissionGranted
+    /**
+     * Whether notices may show: the app's own notification switch is on ([appSwitchOn], Android's
+     * areNotificationsEnabled) and, from API 33, the permission is allowed. Below 33 the permission is there from
+     * install, but the person can still turn the app's notifications off in settings, and only the switch says so
+     * (kosmos#10105).
+     */
+    fun granted(sdkInt: Int, permissionGranted: Boolean, appSwitchOn: Boolean): Boolean =
+        appSwitchOn && (!asksAtRunTime(sdkInt) || permissionGranted)
+
+    /** What Turn on notifications does. */
+    enum class Allow { ASK, OPEN_SETTINGS }
+
+    /**
+     * Android's box only when it can still grant something: from API 33 with the permission not yet allowed. Below 33
+     * there is no box, and with the permission allowed but the switch off a request would come back allowed and change
+     * nothing; in both the app's notification settings open (PushNotices.openSettings: its notification page with the
+     * switch from API 26, its App info page, one tap from it, on 24-25). It does not read the switch: [tapAllow]
+     * does nothing when notices are already on, so it is asked only with them off.
+     */
+    fun allow(sdkInt: Int, permissionGranted: Boolean): Allow =
+        if (asksAtRunTime(sdkInt) && !permissionGranted) Allow.ASK else Allow.OPEN_SETTINGS
+
+    /**
+     * What a tap on Turn on notifications does (kosmos#10105). Nothing when notices are already on ([noticesOn]).
+     * With no box ([allow] OPEN_SETTINGS) the settings open and the ask is not marked asked: it stays until notices are
+     * on or the person says Not now. With a box the ask is marked asked first, so it is offered once (Android's box
+     * cannot be shown again after two refusals), then shown; [afterAnswer] unmarks it when the box settled nothing.
+     */
+    fun tapAllow(
+        sdkInt: Int,
+        permissionGranted: Boolean,
+        noticesOn: Boolean,
+        openSettings: () -> Unit,
+        markAsked: () -> Unit,
+        showBox: () -> Unit,
+    ) {
+        if (noticesOn) return
+        if (allow(sdkInt, permissionGranted) == Allow.OPEN_SETTINGS) {
+            openSettings()
+            return
+        }
+        markAsked()
+        showBox()
+    }
+
+    /**
+     * After Android's box (kosmos#10105): when [afterAsk] opens the settings (no box shown, a first box closed
+     * unanswered, or allowed with the app's switch still off), the ask is unmarked first, so backing out of them keeps
+     * the card, as below 33. Otherwise it stays marked: an answer in the box (Android stops showing it after two
+     * refusals), and a box closed unanswered after an earlier refusal, which [afterAsk] reads as an answer.
+     */
+    fun afterAnswer(result: AfterAsk, unmarkAsked: () -> Unit, openSettings: () -> Unit) {
+        if (result != AfterAsk.OPEN_SETTINGS) return
+        unmarkAsked()
+        openSettings()
+    }
+
+    /** How close two taps on Turn on notifications are taken as one (ms). */
+    const val REPEAT_TAP_MS = 1000L
+
+    /** Whether a tap at [now] repeats the one at [last] (elapsed-realtime ms; 0 means none yet) and is dropped. */
+    fun repeatTap(now: Long, last: Long): Boolean = last != 0L && now - last in 0 until REPEAT_TAP_MS
+
+    /** Which settings page shows the app's notification switch. */
+    enum class SettingsPage { APP_NOTIFICATIONS, APP_DETAILS }
+
+    /** The app's notification page exists from API 26 (ACTION_APP_NOTIFICATION_SETTINGS); below it, its App info. */
+    fun settingsPage(sdkInt: Int): SettingsPage =
+        if (sdkInt >= 26) SettingsPage.APP_NOTIFICATIONS else SettingsPage.APP_DETAILS
 
     /** What follows Android's answer to the ask's permission request. */
     enum class AfterAsk { DONE, OPEN_SETTINGS }
@@ -117,10 +184,15 @@ object PushLogic {
      * true before means the box could show, so false after is a second refusal in it. Refused with both false means
      * Android showed no box (refused for good earlier, for example through the web app's notifications) or its box was
      * closed unanswered: the person asked to turn notifications on and nothing happened, so the app's notification
-     * settings open, where the switch is.
+     * settings open, where the switch is. Allowed while notices are still off ([noticesOn] false: the app's switch is
+     * off) also opens them, since the box changed nothing the person can see.
      */
-    fun afterAsk(granted: Boolean, rationaleBefore: Boolean, rationaleAfter: Boolean): AfterAsk =
-        if (granted || rationaleBefore || rationaleAfter) AfterAsk.DONE else AfterAsk.OPEN_SETTINGS
+    fun afterAsk(granted: Boolean, rationaleBefore: Boolean, rationaleAfter: Boolean, noticesOn: Boolean): AfterAsk =
+        when {
+            granted -> if (noticesOn) AfterAsk.DONE else AfterAsk.OPEN_SETTINGS
+            rationaleBefore || rationaleAfter -> AfterAsk.DONE
+            else -> AfterAsk.OPEN_SETTINGS
+        }
 
     /** The words a notification shows. The coordinator sends who and where, never the message (apns.rs payload()). */
     data class Notice(val title: String, val body: String?, val address: String?, val session: String?, val id: String?)

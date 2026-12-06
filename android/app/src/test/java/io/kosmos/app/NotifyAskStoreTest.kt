@@ -27,6 +27,13 @@ class NotifyAskStoreTest {
         assertFalse(next.dismissed)
     }
 
+    @Test fun askedCanBeClearedAndNotNowIsLeftAlone() {
+        NotifyAskStore(ctx).apply { markAsked(); markDismissed(); clearAsked() }
+        val next = NotifyAskStore(ctx)
+        assertFalse(next.asked)
+        assertTrue(next.dismissed)
+    }
+
     @Test fun notNowIsKeptForTheNextLaunchAndLeavesAskedAlone() {
         NotifyAskStore(ctx).markDismissed()
         val next = NotifyAskStore(ctx)
