@@ -31,7 +31,7 @@ line), and the same board's cold answer today. Reasoned: that run 1's body was t
 
 `tools/test-staging-agent-online-check.sh`
 - Fake board: accounts answers that change between reads, and three that are not an account list.
-- 25 cases (17, then 8 from review 1), with controls: one read allowed reproduces the old outcome; a signed-out account and a missing
+- 30 cases (17, then 8 from review 1 and 5 from review 2), with controls: one read allowed reproduces the old outcome; a signed-out account and a missing
   account are never read again; both signed in reads once.
 
 ## Calls
@@ -58,3 +58,13 @@ line), and the same board's cold answer today. Reasoned: that run 1's body was t
 - A reject string that could never match the old sentence; "5s apart" said after one read; a 20-digit count
   overflowing: all three fixed, each with a case.
 - Added cases: a signed-out account beside an unknown one; one provider unknown while the other is signed out.
+
+## Review round 2 (fixed; no verdict regression found)
+
+- A row that reads "unknown" but that the board has seen refused (badge rejected or signed_out, or a login that
+  ended) was re-read and then said as "not a sign-out": it is now decided on the first read and said as not signed in.
+- The no-folder sentence covered OpenAI only, under a comment that was false: it covers both.
+- A board that stops answering on a later read says which read.
+- What was read now carries the board's own reason for an unknown row.
+- The reviewer read the board's code for whether "unknown" can become "connected" inside 7 reads 5 s apart: yes
+  (one check per folder, shared by later reads, at most 20 s, then kept). Read, not measured.
