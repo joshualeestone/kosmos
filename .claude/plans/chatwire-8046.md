@@ -85,7 +85,8 @@ Part of #8046. Branch `chatwire-8046`, from origin/chat-8046 (#10089, 1fe66e363d
   change to the whole tab, not to the chat.
 - The account-change clear runs on a native sign-in only. A web sign-in (the native screen's web step) or signing in
   again on a Mac's gate page after the hand-back keeps chats and drafts; they are keyed by Mac host, so another account
-  sees them only on the same Mac. What would change it: a native sign-out path, or the board telling the app the account
+  sees them only on the same Mac, where signing in already gives the board's own chats with that agent. What would
+  change it: a native sign-out path, or the board telling the app the account
   changed. In the other direction, a native sign-in after a session expired clears the same account's unsent drafts
   too: the app cannot tell the accounts apart there, and dropping a draft is the safe side.
 - Open on the board, on the chat's failure screen, closes the native chat (Agents.chatHandedBack), so closing the web

@@ -187,6 +187,8 @@ class AgentsTabTest {
         assertNull(Agents.chatShown(Agents.closeBoard(board, agentsTab = true)))
         assertNull("a tap made on another tab drops the chat too", Agents.pushOpened(open, agentsTab = false).chat)
         assertNull("never drawn under a board page", Agents.chatShown(open.copy(boardOver = true)))
+        assertEquals("the board settling again on the same Mac keeps the chat", Agents.OpenChat(mac, "dana"),
+            Agents.pageSettled(open, mac, false, host).chat)
     }
 
     // The chat has the whole screen, as on the iPhone (#7847): no tab bar, and Back is the chat's alone.
