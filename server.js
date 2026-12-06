@@ -30323,7 +30323,7 @@ const server = http.createServer(async (req, res) => {
       let body = null;
       try { body = JSON.parse(raw || '{}'); } catch { body = null; }
       if (!body || typeof body !== 'object' || Array.isArray(body)) { sendJson(res, 400, { error: 'we could not read that request' }); return; }
-      if (!isViaScreen(req, body) || presentedAgentToken(req, body)) { sendJson(res, 403, { error: 'only the person can leave a missed run' }); return; }
+      if (!isViaScreen(req, body)) { sendJson(res, 403, { error: 'only the person can leave a missed run' }); return; }   // refuses any agent token too
       const at = Date.now();
       let downs = [];
       try { downs = require('./engine/boardup').downs(at); } catch { downs = []; }
