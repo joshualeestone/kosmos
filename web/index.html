@@ -24616,7 +24616,7 @@ function tileModelLine(a) {
   const line = modelLine(a);
   if (!a || !a.earlierModelName || a.modelName || a.plannedModelName) return line;
   if (line !== 'Made before Kosmos recorded this' && line !== 'No model recorded: set it in AI Settings' && line !== 'No model recorded'
-    && line !== 'Signed out: sign in to see its model' && !line.startsWith('Window closed:')) return line;   // kosmos#8662, #8667, #10200
+    && line !== 'Signed out: sign in to see its model' && !line.startsWith('Window timed out:')) return line;   // kosmos#8662, #8667, #10200
   return /^claude/i.test(a.earlierModelName) ? a.earlierModelName : 'Claude ' + a.earlierModelName;
 }
 function modelLine(a) {
@@ -24690,7 +24690,7 @@ function modelLine(a) {
     // kosmos#10200: a window that closed is not a sign-out. Only while the relay's signed-out answer stands (review 3:
     // a later "not signed in yet" is not a closed window).
     return (typeof BOARD_SIGNED_OUT !== 'undefined' && BOARD_SIGNED_OUT === true
-      && typeof WINDOW_ENDED !== 'undefined' && WINDOW_ENDED) ? 'Window closed: open this window again to see its model'
+      && typeof WINDOW_ENDED !== 'undefined' && WINDOW_ENDED) ? 'Window timed out: open it again to see its model'
       : 'Signed out: sign in to see its model';
   }
   /* kosmos#8667 (feedback 11-17): no model recorded, with a launch record, said a bare "Unknown Model", which read as a
@@ -29246,6 +29246,8 @@ async function tick() {
       BOARD_NEEDS_SIGNIN = (res.status === 403);
       if (BOARD_NEEDS_SIGNIN && typeof signedOutTellApp === 'function') signedOutTellApp();   // #6358 (some tests lift tick alone)
       // #718 state 3: the relay's own answer for a remote device whose sign-in lapsed.
+      // (Overlapping polls can answer out of order, here as for BOARD_SIGNED_OUT since #718; the next poll corrects
+      // both, so WINDOW_ENDED, kosmos#10200, accepts the same.)
       BOARD_SIGNED_OUT = relaySignedOut(res.status, said);
       if (typeof paintDetailSignedOut === 'function') paintDetailSignedOut();   // kosmos#8662
       throw new Error(parts.join(' · '));
@@ -45345,7 +45347,7 @@ function paintDetailSignedOut() {
       note.textContent = '';
       note.dataset.kind = kind;
       const said = kind === 'relay-ended' // kosmos#10200: no "sign in again" right after "Nobody signed you out"
-        ? 'shows what it last read, and nothing on it can be saved until the window is open again; its model controls are paused.'
+        ? 'shows what it last read, and nothing on it can be saved until the window is opened again or you sign in; its model controls are paused.'
         : 'shows what it last read, and nothing on it can be saved until you sign in again; its model controls are paused.';
       const html = relay
         ? esc(typeof signedOutLead === 'function' ? signedOutLead() : ORG_SIGNED_OUT_SENTENCE) + ' This page ' + said + ' ' + DEVICE_SIGNIN_BUTTON
@@ -45385,13 +45387,14 @@ function relaySignedOut(status, body) {
    signed-out sentence says what is true instead. Each signed-out answer sets it afresh, so a later real sign-out is
    never called "nobody signed you out". */
 let WINDOW_ENDED = false;
-const WINDOW_ENDED_SENTENCE = 'This window was opened from Kosmos on another of your computers, and it has closed. Nobody signed you out. ' + hostMachineCap() + ' and your agents are fine. Open this window again from that computer, or sign in.';
+// Said from the reader's side (review 6): the window was opened from Kosmos where they are, and only its time ran out.
+const WINDOW_ENDED_SENTENCE = 'This window was opened from Kosmos on this phone or computer, and its time ran out. Nobody signed you out. ' + hostMachineCap() + ' and your agents are fine. Open it again from Kosmos here, or sign in.';
 function signedOutLead() {
   return WINDOW_ENDED ? WINDOW_ENDED_SENTENCE : ORG_SIGNED_OUT_SENTENCE;
 }
 // Built once (review 4), so staleReadMsg can recognise it after the flag has changed.
 const WINDOW_ENDED_LONG = WINDOW_ENDED_SENTENCE.replace(/ Nobody signed you out\./, ' Nobody signed you out, but this window cannot see your agents or projects now.')
-  .replace(/, or sign in\.$/, ', or sign in again from the Agents or Projects page.');
+  .replace(/, or sign in\.$/, ', or sign in from the Agents or Projects page.');
 function signedOutLong() {
   return WINDOW_ENDED ? WINDOW_ENDED_LONG : SIGNED_OUT_SENTENCE;
 }
@@ -45449,7 +45452,7 @@ function deviceOfflineHtml() {
 const SIGNED_OUT_SENTENCE = 'This phone or computer was signed out of your Kosmos, so it cannot see your agents or projects. ' + hostMachineCap() + ' and your agents are fine. Sign in again from the Agents or Projects page.';
 function deviceSignedOutHtml(what) {
   return '<div class="pj-empty boardfail">'
-    + '<p><b>' + ((typeof WINDOW_ENDED !== 'undefined' && WINDOW_ENDED) ? 'This window has closed.' // kosmos#10200: the way back is in the sentence below
+    + '<p><b>' + ((typeof WINDOW_ENDED !== 'undefined' && WINDOW_ENDED) ? 'Open this window again to see your ' + (what === 'projects' ? 'projects' : 'agents') + '.' // kosmos#10200
       : 'Sign in again to see your ' + (what === 'projects' ? 'projects' : 'agents') + '.') + '</b><br>'
     + esc(typeof signedOutLead === 'function' ? signedOutLead() : ORG_SIGNED_OUT_SENTENCE) + '</p>'
     + DEVICE_SIGNIN_BUTTON
@@ -76206,8 +76209,7 @@ async function loadProjects() {
   const staleReadMsg = (t) => t.startsWith('We cannot read your projects right now')
     || t.startsWith('This board is not signed in')
     || t === SIGNED_OUT_SENTENCE || t === OFFLINE_SENTENCE // #718 states 3 and 1
-    || (typeof signedOutLong === 'function' && t === signedOutLong()) // kosmos#10200
-    || (typeof WINDOW_ENDED_LONG === 'string' && t === WINDOW_ENDED_LONG); // after the flag changed (review 4)
+    || (typeof WINDOW_ENDED_LONG === 'string' && t === WINDOW_ENDED_LONG); // kosmos#10200, whatever the flag is now
   const oneMsg = document.getElementById('pj-one-msg');
   if (oneMsg && staleReadMsg(oneMsg.textContent)) {
     oneMsg.textContent = '';
@@ -81444,7 +81446,7 @@ function paintFreeAgentPicker(p, sel, btn) {
   const free = (LAST || []).filter((a) => !(a && a.isGuide === true)).filter((a) => !on.has(a.sessionName));
   const emptyBecause = BOARD_DEVICE_OFFLINE ? 'this phone or computer is offline'
     : BOARD_SIGNED_OUT ? ((typeof WINDOW_ENDED !== 'undefined' && WINDOW_ENDED) // kosmos#10200
-      ? 'this window has closed' : 'this phone or computer needs to sign in again')
+      ? 'this window timed out' : 'this phone or computer needs to sign in again')
     : BOARD_NEEDS_SIGNIN // #2023: distinct from "cannot see them".
     ? 'this board is not signed in yet'
     : BOARD_LOOK_FAILED
