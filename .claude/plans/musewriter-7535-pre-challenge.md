@@ -3,7 +3,7 @@ pre_challenge: true
 method: challenge-loop
 branch: musewriter-7535
 diff_hash: 6d4aac42a86247458659a9317e6a34305dbee119b9c48458ba38bebf950e5f8b
-validation: local (pre-pull-request run on the fleet Mac, 12-05 23:47 CST: 989 tests, 983 pass, 0 fail, 6 skipped; the server.js-wide files it names are left to CI; 16 related test files one by one, green; 28 mutations, 26 red)
+validation: local (pre-pull-request run on the fleet Mac, 12-05 23:47 CST: 989 tests, 983 pass, 0 fail, 6 skipped; the server.js-wide files it names are left to CI; 16 related test files in one run after round 2 and 10 of them again after round 3, green; 28 mutations, 26 red)
 subdir_audit: not run (no CLAUDE.md in the diff)
 timestamp: 2026-12-06T05:48:12Z
 iterations: 3
