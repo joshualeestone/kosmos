@@ -327,7 +327,11 @@ test('the callers that wait (the page, both CLIs) ask for the watch; the routes 
   assert.match(read('install/kosmos'), /JSON\.stringify\(\{model:process\.env\.KOSMOS_MD_WANT,watch:true\}\)/, 'kosmos agent model does not ask for the watch');
   assert.match(read('tools/windows/kosmos-cli.js'), /'\/model', \{ model: want, watch: true \}/, 'the Windows CLI does not ask for the watch');
   const src = read('server.js');
-  assert.equal((src.match(/switchWatchWanted\(body\) && runsClaudeCode\(name\)/g) || []).length, 2, 'a route watches without being asked');
+  /* kosmos#9984: three routes hold their answer for the watch, each only when asked: the model switch, the provider
+     switch, and one agent's account move. (The several-agents move holds no request: its record is read by polling,
+     so it always watches; engine/accountmove-settle-9984.test.js and server.movesettle-9984.test.js cover it.) */
+  assert.match(page, /body: JSON\.stringify\(\{ dir: want, watch: true \}\)/, 'the page\'s one-agent account move does not ask for the watch');
+  assert.equal((src.match(/switchWatchWanted\(body\) && runsClaudeCode\(name\)/g) || []).length, 3, 'a route watches without being asked');
 });
 
 test('both switch routes watch the new session and say where it got to', () => {

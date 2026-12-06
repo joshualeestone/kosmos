@@ -1291,3 +1291,21 @@ test('kosmos#9795 challenge round 7: a move the trim kept only for Settings is n
   sweep.appendAll(unmarked, [{ ...kept[0], keptFor: undefined }]);
   assert.deepEqual(automove.create({ file: unmarked, nowMs: Date.now() }).state.watching.map((w) => w.agent), ['ada'], 'CONTROL: the same move unmarked is watched');
 });
+
+// kosmos#9984: the notice kept in the moved agent's thread says where its new session got to, from the move's record.
+test('kosmos#9984: a moved agent whose new session stopped at a startup question, or was not seen at its prompt, is told so', async () => {
+  const told = async (reached) => {
+    const run = automove.create({ file: fileFor() });
+    const { d, calls } = deps();
+    d.readMove = () => ({ agents: [{ name: 'ada', outcome: 'changed', ...(reached ? { reached } : {}) }] });
+    await twoTicks(run, d);
+    assert.equal(calls.tells.length, 1, 'the moved agent was not told exactly once');
+    return calls.tells[0][1];
+  };
+  assert.match(await told('dialog'), /^Kosmos moved this agent from .* Its new session stopped at a startup question: answer it in its terminal before you send it anything\.$/);
+  assert.match(await told('unsure'), /^Kosmos moved this agent from .* Kosmos did not see its new session reach its prompt: look at it before you send it anything\.$/);
+  // CONTROL: at its prompt, or not watched at all, the notice is the one it always was.
+  const plain = await told(null);
+  assert.equal(await told('prompt'), plain);
+  assert.doesNotMatch(plain, /startup question|reach its prompt/);
+});

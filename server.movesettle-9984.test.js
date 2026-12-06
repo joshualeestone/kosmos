@@ -1,0 +1,177 @@
+'use strict';
+require('./test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
+
+/**
+ * kosmos#9984: the board's wiring of the account move's watch. A move restarts the agent and used to say "it will look
+ * idle until you say something to it" at once; its new session can sit at a Claude Code startup question. Both routes
+ * now use #9948's watch (switchWatchBefore, switchSettled): the several-agents move always (its record is read by
+ * polling), the one-agent route for a caller that asks (`watch: true`).
+ *
+ * Boots the real board in a sandbox. The agent's card is test-support/fleet's; the pane's pid and screen are status's
+ * own seams, as server.switch-model-5429.test.js sets them; the account write and the restart are stood in, since
+ * neither is under test here.
+ *
+ *   node --test server.movesettle-9984.test.js
+ */
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const os = require('node:os');
+const path = require('node:path');
+const fs = require('node:fs');
+
+const SANDBOX = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-9984movesettle-'));
+process.env.AGENT_WORKFORCE_DATA = path.join(SANDBOX, 'data');
+process.env.AGENT_WORKFORCE_WORKERS = path.join(SANDBOX, 'workers');
+process.env.AGENT_WORKFORCE_LAUNCH = path.join(SANDBOX, 'launch');
+process.env.AGENT_WORKFORCE_PROJECTS = path.join(SANDBOX, 'projects');
+process.env.AGENT_WORKFORCE_TMUX_BIN = path.join(__dirname, 'test-support', 'fake-tmux.sh');
+process.env.AGENT_WORKFORCE_FAKE_PANES = path.join(SANDBOX, 'panes.txt');
+process.env.AGENT_WORKFORCE_HOME = path.join(SANDBOX, 'home');
+process.env.AGENT_WORKFORCE_MOVE_HANDOFF_OFF = '1';   // the handoff step has its own file (server.move-handoff-9010.test.js)
+fs.mkdirSync(process.env.AGENT_WORKFORCE_HOME, { recursive: true });
+fs.writeFileSync(path.join(SANDBOX, 'panes.txt'), '');
+
+require('./test-support/faketmux-win').serveOnWindows();   // kosmos#8378: fake tmux's reads on Windows
+const { start, server } = require('./server');
+const boardModule = require('./server');
+const fleet = require('./test-support/fleet');
+const status = require('./engine/status');
+const create = require('./engine/create');
+const removal = require('./engine/remove');
+const accountmove = require('./engine/accountmove');
+const updates = require('./engine/update');
+updates.setFetcher(async () => ({ ok: false, status: 503, json: async () => null }));   // no network
+
+const NBSP = ' ';
+const NOTICE = ['  Autocompact now defaults to 400K tokens', '', '  ❯ Use 400K', '    Keep 1M', '', '  Enter to confirm · Esc to cancel'].join('\n');
+const BOX = ['⏺ Done.', '', '─'.repeat(40), `❯${NBSP}`, '─'.repeat(40)].join('\n');
+const IDLE = 'It is starting again, and it will look idle until you say something to it.';
+
+const REAL = { readJob: create.readJob, setAccount: create.setAccount, restart: removal.restart, restartAsync: removal.restartAsync };
+const WAS_BUDGET = process.env.AGENT_WORKFORCE_SWITCH_SETTLE_MS;
+let base = '';
+test.before(async () => { await start(0); base = 'http://127.0.0.1:' + server.address().port; });
+test.after(() => {
+  server.close();
+  if (WAS_BUDGET === undefined) delete process.env.AGENT_WORKFORCE_SWITCH_SETTLE_MS; else process.env.AGENT_WORKFORCE_SWITCH_SETTLE_MS = WAS_BUDGET;
+  delete process.env.AGENT_WORKFORCE_MOVE_HANDOFF_OFF;
+  fs.rmSync(SANDBOX, { recursive: true, force: true });
+});
+
+/* One agent, mara, on the board; its account write and restart stood in; the screen and pid the test's. `runner` is what
+   its job says it runs. The first pid read is the old session's (before the restart), every later one the new one's. */
+function world(t, { screen, runner, pids, restarted = true } = {}) {
+  const board = fleet.install([fleet.agent('mara', { state: 'idle' })]);
+  const calls = { restart: 0, pid: 0 };
+  create.readJob = () => ({ runner: runner || 'claude', configDir: '/acct/old' });
+  create.setAccount = () => ({ outcome: 'changed', account: { name: 'Spare' }, configDir: '/acct/spare' });
+  const back = () => { calls.restart += 1; return restarted ? { outcome: removal.OUTCOME.RESTARTED, steps: [] } : { outcome: removal.OUTCOME.PARTIAL, because: 'its window did not close.', steps: [] }; };
+  removal.restart = back;
+  removal.restartAsync = async () => back();
+  status.setPanePidRead(() => (pids || ((i) => (i === 0 ? '100' : '200')))(calls.pid++));
+  status.setAnsiCapture(() => screen);
+  process.env.AGENT_WORKFORCE_SWITCH_SETTLE_MS = '5000';   // past the 3 s steady window, so 'prompt' is reachable
+  t.after(() => {
+    Object.assign(create, { readJob: REAL.readJob, setAccount: REAL.setAccount });
+    Object.assign(removal, { restart: REAL.restart, restartAsync: REAL.restartAsync });
+    status.setPanePidRead(null); status.setAnsiCapture(null);
+    accountmove.resetForTests();
+    board.restore();
+  });
+  return calls;
+}
+const post = async (url, body) => {
+  const res = await fetch(base + url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  return { status: res.status, body: await res.json() };
+};
+const moveOne = (body) => post('/api/agent/mara/account', { dir: '/acct/spare', ...body });
+async function moveSeveral() {
+  const r = await post('/api/agents/account', { dir: '/acct/spare', names: ['mara'] });
+  assert.equal(r.status, 202, JSON.stringify(r.body));
+  const end = Date.now() + 15000;
+  for (;;) {
+    const res = await fetch(base + '/api/agents/account-moves/' + encodeURIComponent(r.body.id));
+    const m = await res.json();
+    if (m.done) return m.agents[0];
+    if (Date.now() > end) throw new Error('the move did not finish: ' + JSON.stringify(m));
+    await new Promise((x) => setTimeout(x, 50));
+  }
+}
+
+test('one agent, asked to watch: a new session at a startup question is said as stopped there', async (t) => {
+  const calls = world(t, { screen: NOTICE });
+  const r = await moveOne({ watch: true });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.equal(calls.restart, 1);
+  assert.equal(r.body.outcome, 'changed');
+  assert.equal(r.body.reached, 'dialog', JSON.stringify(r.body));
+  assert.match(r.body.because, /^mara runs on Spare now\. It started again, but it stopped at a question: it is asking whether to keep its old setting/);
+  assert.doesNotMatch(r.body.because, /look idle/);
+});
+
+test('CONTROL: one agent, asked to watch, no question on screen: the old words, and reached says prompt', async (t) => {
+  world(t, { screen: BOX });
+  const r = await moveOne({ watch: true });
+  assert.equal(r.body.reached, 'prompt', JSON.stringify(r.body));
+  assert.equal(r.body.because, 'mara runs on Spare now. ' + IDLE + ' Everything it has done comes with it.');
+});
+
+test('CONTROL: a box under the OLD pid is the old session\'s, never read as the new one at its prompt', async (t) => {
+  world(t, { screen: BOX, pids: () => '100' });
+  const r = await moveOne({ watch: true });
+  assert.equal(r.body.reached, 'unsure', JSON.stringify(r.body));
+  assert.match(r.body.because, /did not see it reach its prompt within 5 seconds/);
+});
+
+test('CONTROL: a caller that does not ask for the watch is answered at once, as before', async (t) => {
+  world(t, { screen: NOTICE });
+  const t0 = Date.now();
+  const r = await moveOne({});
+  assert.ok(Date.now() - t0 < 4000, `an unwatched move waited ${Date.now() - t0} ms`);
+  assert.equal(r.body.reached, undefined, JSON.stringify(r.body));
+  assert.equal(r.body.because, 'mara runs on Spare now. ' + IDLE + ' Everything it has done comes with it.');
+});
+
+test('one agent: a restart that did not happen is not watched, and another runner is never watched', async (t) => {
+  world(t, { screen: NOTICE, restarted: false });
+  let r = await moveOne({ watch: true });
+  assert.equal(r.body.outcome, 'partial');
+  assert.equal(r.body.reached, undefined);
+  assert.match(r.body.because, /could not start it again: its window did not close\./);
+  create.readJob = () => ({ runner: 'codex', configDir: '/acct/old' });   // the dialogs and the box are Claude Code's
+  removal.restart = () => ({ outcome: removal.OUTCOME.RESTARTED, steps: [] });
+  r = await moveOne({ watch: true });
+  assert.equal(r.body.outcome, 'changed');
+  assert.equal(r.body.reached, undefined, JSON.stringify(r.body));
+  assert.match(r.body.because, /look idle/);
+});
+
+test('several agents: the move\'s record says where the new session stopped, with no flag asked', async (t) => {
+  world(t, { screen: NOTICE });
+  const a = await moveSeveral();
+  assert.equal(a.outcome, 'changed', JSON.stringify(a));
+  assert.equal(a.reached, 'dialog', JSON.stringify(a));
+  assert.match(a.because, /stopped at a question: it is asking whether to keep its old setting/);
+  assert.doesNotMatch(a.because, /look idle/);
+});
+
+test('CONTROL: several agents, no question on screen: the old words, and the record says prompt', async (t) => {
+  world(t, { screen: BOX });
+  const a = await moveSeveral();
+  assert.equal(a.reached, 'prompt', JSON.stringify(a));
+  assert.equal(a.because, 'mara runs on Spare now. ' + IDLE + ' Everything it has done comes with it.');
+});
+
+test('the move\'s deps: nothing to watch for another runner or an agent with no window; a dry-run restart is never watched', async (t) => {
+  world(t, { screen: NOTICE });
+  const d = boardModule._accountMoveDepsForTest();
+  assert.equal(typeof d.settle.before, 'function');
+  const watch = d.settle.before('mara');
+  assert.ok(watch && watch.target && watch.pid === '100', JSON.stringify(watch));
+  assert.equal(d.settle.before('nobody-here'), null, 'an agent with no card has no pane to watch');
+  assert.equal(await d.settle.after(watch, { outcome: removal.OUTCOME.RESTARTED, dryRun: true }), null, 'a dry run restarted nothing');
+  assert.equal(await d.settle.after(null, { outcome: removal.OUTCOME.RESTARTED }), null);
+  create.readJob = () => ({ runner: 'codex' });
+  assert.equal(d.settle.before('mara'), null, 'the startup dialogs and the input box are Claude Code\'s');
+});

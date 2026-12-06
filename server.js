@@ -3996,6 +3996,13 @@ function accountMoveDeps() {
        and freshness test), and the fresh session is pointed at it. AGENT_WORKFORCE_MOVE_HANDOFF_OFF=1 turns this off
        (the old behaviour, and the card's control). */
     ...(process.env.AGENT_WORKFORCE_MOVE_HANDOFF_OFF === '1' ? {} : { handoffFirst: moveHandoffDeps() }),
+    /* kosmos#9984: each restarted agent's new session is watched (#9948's watch, as a model switch uses it) before the
+       move says how it went, so one that stopped at a Claude Code startup question is not called ready. The move's
+       record is read by polling (Settings, both CLIs, the automatic mover), so every caller can wait for it. */
+    settle: {
+      before: (n) => (runsClaudeCode(n) ? switchWatchBefore(n) : null),
+      after: (watch, back) => switchSettled(watch, back),
+    },
   };
 }
 /* kosmos#9010: the move's handoff steps, from #3492's pieces (handoffFileSnap, handoffRestart's prompts and freshness
@@ -19220,7 +19227,7 @@ const server = http.createServer(async (req, res) => {
     /* #6173: one move at a time. While a move's restarts run, this one is refused plainly rather than run beside it. */
     if (accountmove.busy()) { sendJson(res, 409, { outcome: 'refused', because: accountmove.busyBecause() }); return; }
     readBody(req)
-      .then((raw) => {
+      .then(async (raw) => {
         let body = null;
         try { body = JSON.parse(raw || 'null'); } catch { body = null; }
         if (accountmove.busy()) { sendJson(res, 409, { outcome: 'refused', because: accountmove.busyBecause() }); return; }
@@ -19237,10 +19244,16 @@ const server = http.createServer(async (req, res) => {
         }
         try { observed.forgetAgent(name); } catch { /* #5959: a move keeps the name, not its sighting */ }
         automove.personMoved(AUTOBALANCE_RECORD, [name], body && body.dir);   // kosmos#7548 rule 7: a person's move wins for a day
+        /* kosmos#9984: the pane the restart replaces, read before it, for a caller that waits for the watch (`watch:
+           true`, the rule the model and provider switches keep: the watch holds the answer for up to 25 s, so a
+           caller that does not ask is answered at once, as before). */
+        const watch = switchWatchWanted(body) && runsClaudeCode(name) ? switchWatchBefore(name) : null;
         const back = restartForMove(name, fromDir);   // #6174: also notes an agent left running on its old account
+        const settled = await switchSettled(watch, back);   // kosmos#9984: where the new session got to, or null
         /* #6173: the sentence lives in accountmove, so this route and the several-agents one cannot word it apart. */
-        const said = accountmove.sentence(name, wrote, back, removal.OUTCOME.RESTARTED);
-        sendJson(res, 200, { outcome: said.outcome, account: wrote.account, because: said.because, steps: said.steps });
+        const said = accountmove.sentence(name, wrote, back, removal.OUTCOME.RESTARTED, null, settled);
+        sendJson(res, 200, { outcome: said.outcome, account: wrote.account, because: said.because, steps: said.steps,
+          ...(settled ? { reached: settled.at } : {}) });
       })
       .catch((err) => sendJson(res, (err && err.status) || 400,
         { error: String((err && err.message) || 'we could not read that request') }));
