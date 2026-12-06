@@ -1,0 +1,128 @@
+import XCTest
+
+// Design shots a person looks at, taken on CI's hosted Mac so no simulator has to run on a fleet Mac. Each screenshot is
+// kept under a name that starts with "design-shot-"; ios/tools/export-design-shots.sh copies those out of the run's result
+// and the ios workflow uploads them as the design-shots-<run>-<attempt>-<index> artifact of the "uikit list (sample board) 2/2" job.
+// Sample board only: no account, no real messages. Each check asserts only that the screen it photographs is the one
+// named, so a shot is never of the wrong screen; how the screen looks is the person's call, not this file's.
+// Opt-in with TEST_RUNNER_KOSMOS_UI_PLUS=1, on the UIKit list (the list every phone draws for a chat since build 84).
+final class DesignShotsUITests: XCTestCase {
+    override func setUp() { super.setUp(); continueAfterFailure = false }
+
+    // Each pass launches with the board's own theme set (-kosmos.boardTheme). A sample launch draws no web board, so
+    // ContentView applies the stored theme itself when it appears (a Debug build, sample launches only).
+    // XCUIDevice.shared.appearance changed nothing on CI's simulators, and a shot named "dark" that came out light
+    // would mislead whoever looks at it. So the kept picture is also read: the mean brightness of its top half (above
+    // any keyboard, whose own appearance is the system's to choose) must be on the side its name says.
+    private func launch(_ env: [String: String], dark: Bool, chat: Bool = true) -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchArguments += ["-kosmos.boardTheme", dark ? "dark" : "light"]
+        app.launchEnvironment = env
+        UIKitListArm.set(app)
+        app.launch()
+        if chat { UIKitListArm.assertDrawn(app) }   // a project room is not drawn by the chat's list
+        return app
+    }
+
+    /// The mean brightness of the picture's top half, 0 (black) to 1 (white): drawn into a 16 by 16 sRGB bitmap and
+    /// averaged here, so no single pixel stands for the screen.
+    private func brightness(_ image: UIImage) -> CGFloat? {
+        guard let whole = image.cgImage, whole.height >= 2,
+              let cg = whole.cropping(to: CGRect(x: 0, y: 0, width: whole.width, height: whole.height / 2)),
+              let space = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
+        let n = 16
+        var px = [UInt8](repeating: 0, count: n * n * 4)
+        guard let ctx = CGContext(data: &px, width: n, height: n, bitsPerComponent: 8, bytesPerRow: n * 4, space: space,
+                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        ctx.interpolationQuality = .high
+        ctx.draw(cg, in: CGRect(x: 0, y: 0, width: n, height: n))
+        var sum: CGFloat = 0
+        for i in 0..<(n * n) { sum += 0.2126 * CGFloat(px[i * 4]) + 0.7152 * CGFloat(px[i * 4 + 1]) + 0.0722 * CGFloat(px[i * 4 + 2]) }
+        return sum / CGFloat(n * n) / 255
+    }
+
+    private func keep(_ app: XCUIApplication, _ name: String, dark: Bool) {
+        let shot = app.screenshot()
+        let a = XCTAttachment(screenshot: shot); a.name = "design-shot-" + name + (dark ? "-dark" : "-light"); a.lifetime = .keepAlways; add(a)
+        guard let b = brightness(shot.image) else { return XCTFail("\(name): the picture could not be read") }
+        if dark { XCTAssertLessThan(b, 0.4, "\(name): the picture named dark is not dark (mean brightness \(b))") }
+        else { XCTAssertGreaterThan(b, 0.6, "\(name): the picture named light is not light (mean brightness \(b))") }
+    }
+
+    private func gate() throws {
+        guard ProcessInfo.processInfo.environment["KOSMOS_UI_PLUS"] == "1" else { throw XCTSkip("set TEST_RUNNER_KOSMOS_UI_PLUS=1") }
+        guard UIKitListArm.on else { throw XCTSkip("design shots are taken on the UIKit list, the one a phone draws; UIKit arm only") }
+    }
+
+    // kosmos#7348 (Josh's eye): the room kept under the newest message once a direct message has been sent and has settled,
+    // with the keyboard up, in light and in dark.
+    func testASentDirectMessage() throws {
+        try gate()
+        for dark in [false, true] {
+            let app = launch(["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_OPEN": "dana"], dark: dark)
+            let box = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Message Dana'")).firstMatch
+            XCTAssertTrue(box.waitForExistence(timeout: 30), "no message box")
+            box.tap()
+            XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10), "no on-screen keyboard")
+            box.typeText("Sounds good, thank you.")
+            let send = app.buttons["composer-send"]
+            XCTAssertTrue(send.waitForExistence(timeout: 5), "no send button")
+            send.tap()
+            let sent = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Sounds good, thank you.'")).firstMatch
+            XCTAssertTrue(sent.waitForExistence(timeout: 15), "the sent message is not in the chat")
+            // Settled: the pending bubble has gone (the Mac's own row has replaced it) and the box is empty again.
+            let pending = app.descendants(matching: .any).matching(identifier: "pending-send").firstMatch
+            let gone = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: pending)
+            XCTAssertEqual(XCTWaiter.wait(for: [gone], timeout: 30), .completed, "the send never settled, so this would be a shot of a pending message")
+            XCTAssertTrue(app.buttons["Dictate a message"].waitForExistence(timeout: 5), "the box did not empty after the send")
+            Thread.sleep(forTimeInterval: 1.0)   // any move the settle makes has finished
+            keep(app, "7348-sent-dm", dark: dark)
+            app.terminate()
+        }
+    }
+
+    // kosmos#8058 (Josh 11-05): a file in a chat while it loads shows the simple dots, not the big Kosmos loader.
+    // KOSMOS_SAMPLE_FILESTATE=loading leaves the first file card as a tap would, so the wait can be photographed.
+    func testAFileLoadingInAChat() throws {
+        try gate()
+        for dark in [false, true] {
+            let app = launch(["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_OPEN": "cleo", "KOSMOS_SAMPLE_FILESTATE": "loading"], dark: dark)
+            let card = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Launch checklist.pdf'")).firstMatch
+            // The chat opens at its newest message and the file is in its first: on a short screen the card can be above
+            // the top, where this list has no row for it. One pull down brings the start of the chat on screen.
+            if !card.waitForExistence(timeout: 15) { app.swipeDown() }
+            XCTAssertTrue(card.waitForExistence(timeout: 15), "the file's card is not in Cleo's chat, so this would be a shot of no file")
+            // The card's name is the same in every state; only its spoken value says it is loading (ChatFiles: "Opening").
+            let loading = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == 'Opening'"), object: card)
+            XCTAssertEqual(XCTWaiter.wait(for: [loading], timeout: 10), .completed,
+                           "the file's card is not loading (its value reads \(String(describing: card.value))), so this would be a shot of a file that is not loading")
+            XCTAssertTrue(card.isHittable, "the loading card is not on screen")
+            Thread.sleep(forTimeInterval: 1.0)   // the dots have drawn
+            keep(app, "8058-file-loading", dark: dark)
+            app.terminate()
+        }
+    }
+
+    // kosmos#9863 (gap 3): what a project room says when its own reads start failing under it. KOSMOS_SAMPLE_ROOM_READFAIL=1
+    // lets the first read land and fails every later one (the room re-reads every 5 s), so the posts stay and the line
+    // under them appears. The posts must still be there with the line, or this would be a shot of an emptied room.
+    func testARoomThatCannotBeRead() throws {
+        try gate()
+        for dark in [false, true] {
+            let app = launch(["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_TAB": "projects", "KOSMOS_SAMPLE_PROJECT": "springcatalogue",
+                              "KOSMOS_SAMPLE_ROOM_READFAIL": "1"], dark: dark, chat: false)
+            // As RoomAlsoAnswersUITests finds this post: any element, since a post can be one combined element.
+            let post = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS '9 to 12 when they land'")).firstMatch
+            XCTAssertTrue(post.waitForExistence(timeout: 30), "the room's posts are not showing")
+            let line = app.staticTexts["We cannot read this room right now. What is shown may be behind."]
+            // The line is a row added under the last post about 5 s after the room opens. If the room did not stay at its
+            // end, the row is below the screen and not built: one push up brings the end on screen (review 3).
+            if !line.waitForExistence(timeout: 15) { app.swipeUp() }
+            XCTAssertTrue(line.waitForExistence(timeout: 15), "the room never said it could not be read, so this would be a shot of a room that reads fine")
+            XCTAssertTrue(post.exists, "the posts went when the read failed")
+            Thread.sleep(forTimeInterval: 1.0)
+            keep(app, "9863-room-cannot-be-read", dark: dark)
+            app.terminate()
+        }
+    }
+}

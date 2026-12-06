@@ -497,6 +497,17 @@ struct ContentView: View {
         .onAppear {
             web.ownComputers = { [weak board] in (board?.macs.map(\.address) ?? [], board?.macURL) }
             web.rereadComputers = { [weak board] in await board?.rereadMacs() }
+            #if DEBUG
+            // kosmos#7348 design shots: a sample launch draws no web board, and the stored theme is otherwise applied only
+            // when one is made, so `-kosmos.boardTheme dark` would do nothing there. A sample launch applies it here, so a
+            // native screen can be photographed in either appearance (DesignShotsUITests). A Debug build only.
+            if ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_AGENTS"] == "1" {
+                let sampleTheme = BoardThemeProxy.stored()
+                // Now, and once more on the next turn of the main queue: a window not yet listed when this view first
+                // appears would otherwise keep the simulator's appearance (review 3).
+                if sampleTheme != .system { BoardThemeProxy.apply(sampleTheme); DispatchQueue.main.async { BoardThemeProxy.apply(sampleTheme) } }
+            }
+            #endif
         }
         // kosmos#6255: "Help Kosmos grow", asked once per connection. Held back while locked or under another sheet, and it
         // comes up when those end. Only the person's own press answers it (the view's buttons), never the sheet going away.

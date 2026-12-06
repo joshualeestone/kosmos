@@ -716,7 +716,7 @@ jobs:
       - name: UI tests on the UIKit list (sample board)
         run: |
           set -o pipefail
-          UI_SAMPLE_FAILED_RESULT="$RUNNER_TEMP/uikit-result.xcresult" ios/tools/ui-sample.sh --uikit --shard "${{ matrix.shard }}" --products "$RUNNER_TEMP/ui-products" | tee "$RUNNER_TEMP/ui-sample.log"
+          UI_SAMPLE_SHOTS="$RUNNER_TEMP/design-shots" UI_SAMPLE_FAILED_RESULT="$RUNNER_TEMP/uikit-result.xcresult" ios/tools/ui-sample.sh --uikit --shard "${{ matrix.shard }}" --products "$RUNNER_TEMP/ui-products" | tee "$RUNNER_TEMP/ui-sample.log"
           grep -q '^PASS  ui-sample:' "$RUNNER_TEMP/ui-sample.log"
 
       # Sample data only: no account, no real messages. Named per half (no slash in an artifact name), so two cannot clash.
@@ -726,6 +726,16 @@ jobs:
           name: uikit-result-${{ github.run_id }}-${{ github.run_attempt }}-${{ strategy.job-index }}
           path: ${{ runner.temp }}/uikit-result*
           retention-days: 7
+
+      # kosmos#7348, kosmos#8058: the design shots (DesignShotsUITests), for a person to look at without a simulator on a
+      # fleet Mac. Sample data only. Kept whatever the job's result; the half that runs no such test uploads nothing.
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: design-shots-${{ github.run_id }}-${{ github.run_attempt }}-${{ strategy.job-index }}
+          path: ${{ runner.temp }}/design-shots
+          if-no-files-found: ignore
+          retention-days: 14
 
   # kosmos#9889 (lever 4, C): a skipped run ends green, and a green ios run on main reads as "tested" in every list of
   # runs. This job exists only to put the words where those lists show them: it runs when route skipped the Mac jobs,
