@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: exportbutton-10088
-diff_hash: ce1883d84b491c15c8414c634cf36ceefc686b09019839d20ef4a4697ce64fec
+diff_hash: 3ca020224577e3a3ff67606fc7e39b3455bcd0eff9d704a794efe40eae362ffa
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-05T23:03:36Z
+timestamp: 2026-12-06T10:07:23Z
 iterations: 8
 converged: false
 ---
@@ -75,3 +75,6 @@ converged: false
 - Mutation checks each round: every new guard has a test that fails when it is removed (about 20 mutants across rounds; one survivor in round 7 led to a fixed test, 89eeb04031).
 - Web sweep: 504 web*.test.js files, 4166 pass, 0 fail (after round 6; rounds 7 and 8 changed no page file).
 - Design shots: ~/work/design-shots/kosmos-10088/, 12 shots, 0 overflow, 0 errors.
+
+### Rebase after #10136 merged (12-06 04:0x CST)
+The base half (#10136) merged into main, so the branch was rebased onto main. `git range-diff` shows all 15 commits patch-identical (`=`); no code changed. The hash was ce1883d84b491c15 against the stacked base and is now 3ca020224577e3a3 against main.
