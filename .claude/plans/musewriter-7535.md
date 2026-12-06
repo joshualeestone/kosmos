@@ -109,6 +109,7 @@ front runs every turn, and edited files in a folder OUTSIDE the workspace, which
 
 ## Mutations
 
-Twenty mutations of the new code against the five test files, run after review 2: see the proof for the count.
-One is known to survive: removing the bridge's early return for an unreadable file-changed event. Nothing is
+Twenty-five mutations of the new code against the five test files, run after review 2: twenty-four red (one
+survived the first run, an agent's own earlier record blocking the dating; its test was added and it is red now).
+One survives: removing the bridge's early return for an unreadable file-changed event. Nothing is
 sent either way, because no state report is mapped for that event, so the line is a second guard.
