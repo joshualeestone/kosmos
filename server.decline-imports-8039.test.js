@@ -219,7 +219,7 @@ test('kosmos#10240: the thread says the files are the home instructions\' own on
   fs.writeFileSync(nodePath.join(homeClaude, 'CLAUDE.md'), '# Mine\n@NOTES.md\n');
   try {
     const ask = async (listed) => {
-      fs.writeFileSync(SCREEN, DIALOG.replace('    /Users/someone/.claude/NOTES.md', listed.map((p) => '    ' + p).join('\n')));
+      fs.writeFileSync(SCREEN, DIALOG.replace('    /Users/someone/.claude/NOTES.md', () => listed.map((p) => '    ' + p).join('\n')));
       return (await fetch(base + '/api/agent/di-fromhome/thread')).json();
     };
     const yes = await ask([notes]);
