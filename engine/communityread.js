@@ -527,7 +527,7 @@ function answerNote(r) {
    nobody's choice (ANSWER_NEVER_WENT) is no answer; every other state counts, a gone one as 'handled': a person withheld,
    deleted or took it down, or the community refused it, and answering again would undo that choice in public. A state
    added later counts too, so it can only leave a comment unlisted, never invite a second answer. */
-const ANSWER_NEVER_WENT = new Set(['not_sent', 'before_on', 'refused_empty']);   // not switch_unreadable: it may still go
+const ANSWER_NEVER_WENT = new Set(['not_sent', 'before_on', 'refused_empty']);   // switch_unreadable: see the plan
 function answersBy(reader) {
   if (typeof reader !== 'string' || !reader) return null;
   let mine;
