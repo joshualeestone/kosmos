@@ -894,6 +894,25 @@ function report(env = process.env, platform = process.platform, opts = {}) {
       let names = []; try { names = fs.readdirSync(at); } catch { return; }
       for (const n of names) walk(path.join(at, n), depth - 1);
     };
+    /* kosmos#10018 review 2 (measured): a nested place (.cache/huggingface) is walked from inside its parent, and lstat
+       follows a link in a parent without a word, so a sandbox whose whole ~/.cache links to the real one passed. Each
+       folder above a nested place that is not itself a walked place is judged as a link the way the walk judges one.
+       (.config and .local are walked places, so their links are already seen.) */
+    for (const h of homes) {
+      for (const rel of SIGNIN_PLACES.filter((r) => r.includes('/'))) {
+        const parts = rel.split('/');
+        for (let i = 1; i < parts.length; i++) {
+          const up = parts.slice(0, i).join('/');
+          if (SIGNIN_PLACES.includes(up)) continue;
+          const at = path.join(h, up);
+          let st; try { st = fs.lstatSync(at); } catch { continue; }
+          if (!st.isSymbolicLink() || flagged.concat(unknown).some((x) => x.key === 'link:' + at)) continue;
+          let lands = null; try { lands = fs.realpathSync.native(at); } catch { /* a link to nothing */ }
+          if (!lands) unknown.push({ key: 'link:' + at, label: 'a link in a sign-in place that leads nowhere yet', value: at, source: 'the first sign-in writes through it, to wherever it points' });
+          else if (!stays(lands)) flagged.push({ key: 'link:' + at, label: 'a link in a sign-in place that leads out of the sandbox', value: at + ' -> ' + lands, source: 'a link out of the sandbox' });
+        }
+      }
+    }
     for (const at of starts) walk(at, LINK_WALK_DEPTH, true);
     if (cut) unknown.push({ key: 'link-walk', label: 'links in the sandbox\'s sign-in places', value: 'not all read', source: 'more than ' + LINK_WALK_MAX_FOLDERS + ' folders; the rest were not walked' });
     if (deep) unknown.push({ key: 'link-depth', label: 'links in the sandbox\'s sign-in places', value: 'not all read', source: 'folders deeper than ' + LINK_WALK_DEPTH + ' levels (first: ' + deep + ') were not walked' });

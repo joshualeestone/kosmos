@@ -1184,6 +1184,23 @@ test('kosmos#10018 item 4: a link from each added sign-in place, and from ~/.loc
     if (rel === '.not-a-sign-in-place') assert.ok(!host.includes('link:' + at), 'CONTROL: a folder outside the list was walked, so the list decides nothing: ' + JSON.stringify(host));
     else assert.ok(host.includes('link:' + at), `a link from the sandbox's ${rel} to a real folder passed: ` + JSON.stringify(host));
   }
+  // Review 2 (measured): the whole ~/.cache linked to the real one, the common way the Hugging Face token is shared.
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'roots-9942-'));
+  const sb = sandboxEnv(dir);
+  const realCache = fs.mkdtempSync(path.join(os.tmpdir(), 'roots-9942-realcache-'));
+  fs.mkdirSync(path.join(realCache, 'huggingface'));
+  fs.writeFileSync(path.join(realCache, 'huggingface', 'token'), 'x');
+  fs.mkdirSync(sb.HOME, { recursive: true });
+  fs.symlinkSync(realCache, path.join(sb.HOME, '.cache'));
+  const host = roots.report(sb, process.platform, { uid: 1000, accountHasInstall: false }).flagged.map((x) => x.key);
+  assert.ok(host.includes('link:' + path.join(sb.HOME, '.cache')), 'a sandbox whose ~/.cache links to the real one passed: ' + JSON.stringify(host));
+  // CONTROL: a ~/.cache link that stays inside the sandbox is not flagged.
+  const dir2 = fs.mkdtempSync(path.join(os.tmpdir(), 'roots-9942-'));
+  const sb2 = sandboxEnv(dir2);
+  fs.mkdirSync(path.join(sb2.HOME, 'mycache', 'huggingface'), { recursive: true });
+  fs.symlinkSync(path.join(sb2.HOME, 'mycache'), path.join(sb2.HOME, '.cache'));
+  const host2 = roots.report(sb2, process.platform, { uid: 1000, accountHasInstall: false }).flagged.map((x) => x.key);
+  assert.ok(!host2.some((k) => k.startsWith('link:')), 'CONTROL: a ~/.cache link inside the sandbox was flagged: ' + JSON.stringify(host2));
 });
 
 test('kosmos#10018 short loop: --json carries the outcome and the not-proof sentence; NOT A SANDBOX says stop', () => {
