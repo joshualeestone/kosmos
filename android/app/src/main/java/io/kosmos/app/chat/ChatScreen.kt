@@ -57,6 +57,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -173,7 +174,7 @@ fun ChatScreen(
                         else Failure(state.refused?.let(Chat::sentence) ?: Chat.unreachableTitle(macName), p, onOpenBoard)
                     }
                     // The same width as in Conversation, so a phone-sent bubble keeps its width when the conversation lands.
-                    val maxWidth = (LocalConfiguration.current.screenWidthDp * if (LocalConfiguration.current.fontScale > 1.3f) 0.85f else 0.78f).dp
+                    val maxWidth = (LocalConfiguration.current.screenWidthDp * if (LocalDensity.current.fontScale > 1.3f) 0.85f else 0.78f).dp
                     // Keyed, so an open long-press menu stays with its bubble when another settles or is deleted; scrolls, so
                     // several failed sends on a small screen all stay in reach.
                     Column(Modifier.heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.5f).dp).verticalScroll(rememberScrollState())) {
@@ -340,7 +341,9 @@ private fun Conversation(
     // a capsule it set after a taken-over follow (which the loose one may already read as at the end).
     LaunchedEffect(atEnd) { if (atEnd) unseen = false }
     LaunchedEffect(lastShown) { if (lastShown) unseen = false }
-    val maxWidth = (LocalConfiguration.current.screenWidthDp * if (LocalConfiguration.current.fontScale > 1.3f) 0.85f else 0.78f).dp
+    // Wider bubbles for large text, by the text size drawn: the app's own (LocalDensity under AppTextSize), not the
+    // phone's alone.
+    val maxWidth = (LocalConfiguration.current.screenWidthDp * if (LocalDensity.current.fontScale > 1.3f) 0.85f else 0.78f).dp
 
     Box(Modifier.fillMaxSize()) {
         LazyColumn(state = list, modifier = Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 8.dp)) {
