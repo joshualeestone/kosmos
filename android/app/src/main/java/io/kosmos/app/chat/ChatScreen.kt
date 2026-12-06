@@ -482,10 +482,12 @@ private fun Composer(name: String, draft: String, p: ChatPalette, note: String?,
 
 /**
  * While the chat is drawn, the window keeps the header on screen with the keyboard up (kosmos#8046, measured through
- * ChatFixtureActivity; evidence in android/evidence/chat-8046 for Android 14, chatwire-8046 for the tabs):
+ * ChatFixtureActivity on a read-only emulator, API 34 and 35; shots in android/evidence/chat-8046):
  * - Android 15 and later: the app is drawn edge to edge (targetSdk 36), so the chat's imePadding lifts the box and the
  *   window does nothing. Without it, inside the app's tabs (a Column with a weighted Box, MainActivity's BoardHost)
  *   Android also slides the window up, so the keyboard is counted twice and the header leaves the screen.
+ *   The version stands in for "drawn edge to edge": if the app ever opts in earlier (enableEdgeToEdge below 15),
+ *   resize would count the keyboard twice there, so revisit this then.
  * - Android 14 and earlier: the window fits the system bars, imePadding reads nothing, and Android panned the window,
  *   header off the top, full screen too; the window resizes instead (measured on 14, 13 and earlier not).
  * The window's own mode is put back when the last chat leaves, unspecified included, which Android resolves again on
@@ -493,9 +495,7 @@ private fun Composer(name: String, draft: String, p: ChatPalette, note: String?,
  */
 @Composable
 private fun KeyboardLeftToTheChat() {
-    // Edge to edge from Android 15 for targetSdk 35 and later (the app sets no windowOptOutEdgeToEdgeEnforcement):
-    // there the chat's imePadding lifts the box and the window does nothing. Below, the window fits the system bars
-    // and Android pans it, which slides the header off (measured on Android 14); resize keeps it.
+    // Which hold, by Android version: see the KDoc above.
     @Suppress("DEPRECATION")
     val hold = if (android.os.Build.VERSION.SDK_INT >= 35) WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING
         else WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
@@ -523,7 +523,8 @@ private fun KeyboardLeftToTheChat() {
             lifecycle.removeObserver(again)
             held.count--
             window.decorView.removeCallbacks(set)
-            // Posted for the same reason, and only once no chat holds it, so the board gets its handling back.
+            // Posted for the same reason, and only once no chat holds it, so the board gets its handling back. When the
+            // activity is going away (a rotation, a finish) it may never run: that window is gone with its mode.
             window.decorView.post {
                 val original = held.original
                 if (held.count == 0 && original != null) {
