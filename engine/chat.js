@@ -804,7 +804,7 @@ function messageProblem(raw) {
   // #3679: measured on the one-line form, as the room does, so kept indentation
   // (and a tab's four spaces) cannot push a message over the limit. Checked first, so
   // the stored form is not built for a message that is refused anyway.
-  if (cleanMessage(raw).length > MAX_TEXT) return `keep it to ${MAX_TEXT} characters or fewer`;
+  if (cleanMessage(raw).length > MAX_TEXT) return `keep it to ${MAX_TEXT} characters or fewer; this one was ${cleanMessage(raw).length}`;   // kosmos#10148
   // #3679: the raw text is bounded before storeText walks it line by line, so a few words and
   // millions of blank lines (a tiny one-line form) cannot cost every caller that walk. Same
   // bound as storedWithin's raw check.

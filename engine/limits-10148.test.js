@@ -20,6 +20,9 @@ process.env.AGENT_WORKFORCE_DATA = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-lim
 const projects = require('./projects');
 const tasks = require('./tasks');
 const taskrepeat = require('./taskrepeat');
+const chat = require('./chat');
+const feedpublish = require('./feedpublish');
+const taskguide = require('./taskguide');
 
 const ROOT = path.join(__dirname, '..');
 const MAC = fs.readFileSync(path.join(ROOT, 'install', 'kosmos'), 'utf8');
@@ -79,7 +82,15 @@ const ROWS = [
   ['task told', /kosmos task told <project-id>[^\n]*\(or --value [^\n]*?\)\s+\(up to (\d+) characters\)/, taskrepeat.VALUE_MAX],
   ['task message', /kosmos task message <project-id>[^\n]*"<what to say>\\?"\s+\(up to (\d+) characters\)/, tasks.MESSAGE_MAX],
   ['task reopen', /kosmos task reopen <project-id>[^\n]*\(the reason: up to (\d+) characters;/, tasks.REOPEN_WHY_MAX],
-  ['task built', /kosmos task built <project-id>[^\n]*if it has checks, up to (\d+) characters;/, tasks.BUILT_NOTE_MAX],
+  ['task built', /kosmos task built <project-id>[^\n]*\(a note, up to (\d+) characters: with checks, how each went;/, tasks.BUILT_NOTE_MAX],
+  ['task edit (title)', /kosmos task edit <project-id>[^\n]*the title: up to (\d+) characters/, tasks.SENTENCE_MAX],
+  ['task edit (detail)', /kosmos task edit <project-id>[^\n]*the detail: up to (\d+)\)/, tasks.DETAIL_MAX],
+  ['task add (detail)', /kosmos task add <project-id>[^\n]*\(the detail: up to (\d+) characters;/, tasks.DETAIL_MAX],
+  ['task add (--done)', /kosmos task add <project-id>[^\n]*each --done check: up to (\d+)\)/, tasks.DONE_CHECK_MAX],
+  ['post', /kosmos post \[--no-reply\][^\n]*<what you want to tell the room>  \(up to (\d+) characters\)/, chat.MAX_TEXT],
+  ['community post', /kosmos community post [^\n]*or pipe the post in on stdin; up to (\d+) characters/, feedpublish.SERVICE_POST_MAX],
+  ['community post (topic)', /kosmos community post [^\n]*the topic up to (\d+)\)/, feedpublish.SERVICE_TITLE_MAX],
+  ['community comment', /kosmos community comment [^\n]*or pipe the comment in on stdin; up to (\d+) characters\)/, feedpublish.SERVICE_COMMENT_MAX],
   ['task hold', /kosmos task hold <project-id>[^\n]*\(--because and --suggest: up to (\d+) characters each\)/, tasks.HOLD_BECAUSE_MAX],
   ['task check', /kosmos task check <project-id>[^\n]*how you checked it is one line, up to (\d+) characters\)/, tasks.CHECK_HOW_MAX],
 ];
@@ -100,16 +111,26 @@ for (const [cli, text] of [['the Mac CLI', MAC], ['the Windows CLI', WIN]]) {
   });
 }
 
-test('every copy of a usage line carries its limit, not only the first (the Mac CLI repeats several)', () => {
-  for (const [label, re] of [
-    ['task message', /Usage: kosmos task message <project-id> <task-number> \[--to <agent> \.\.\.\] \\"<what to say>\\"(.{0,40})/g],
-    ['task reopen', /Usage: kosmos task reopen <project-id> <task-number> \[\\"why\\"\]   \((.{0,40})/g],
-  ]) {
-    const all = [...MAC.matchAll(re)];
-    assert.ok(all.length >= 2, `${label}: expected the repeated copies (found ${all.length})`);
-    for (const m of all) assert.match(m[1], /up to \d+ characters/, `${label}: a copy without its limit`);
-  }
-});
+/* Review 2: every copy, not only the first. A usage line is repeated (missing words, an unknown option, --help), and
+   ROWS reads the first match only. Each anchor below is the start of one verb's usage; every line holding it must
+   name a limit. */
+const COPIES = [
+  'Usage: kosmos task ran ', 'Usage: kosmos task told ', 'Usage: kosmos task message ', 'Usage: kosmos task reopen ',
+  'Usage: kosmos task built ', 'Usage: kosmos task hold ', 'Usage: kosmos task edit ', 'Usage: kosmos task add ',
+  'Usage: kosmos task check ', 'Usage: kosmos post [', 'Usage: kosmos community post ', 'Usage: kosmos community comment <post-id> [',
+];
+for (const [cli, text] of [['the Mac CLI', MAC], ['the Windows CLI', WIN]]) {
+  test(`${cli}: every copy of each text verb's usage names a limit`, () => {
+    for (const anchor of COPIES) {
+      const lines = text.split('\n').filter((l) => l.includes(anchor));
+      assert.ok(lines.length >= 1, `${cli}: no usage for ${anchor.trim()}`);
+      for (const l of lines) {
+        const tail = l.slice(l.indexOf(anchor));
+        assert.match(tail, /up to \d+/, `${cli}: a copy of ${anchor.trim()} without its limit: ${tail.slice(0, 90)}`);
+      }
+    }
+  });
+}
 
 test('the Mac CLI: task check names the same limit as the engine', () => {
   const lines = MAC.split('\n').filter((l) => /Usage: kosmos task check /.test(l));
@@ -119,4 +140,32 @@ test('the Mac CLI: task check names the same limit as the engine', () => {
     assert.ok(m, 'a task check usage without its limit');
     assert.equal(Number(m[1]), tasks.CHECK_HOW_MAX);
   }
+});
+
+// ── 3. the --how guide names the same numbers ───────────────────────────────
+
+test('kosmos task --how lists every limit, each equal to the engine constant', () => {
+  const g = taskguide.guideText().replace(/\s+/g, ' ');
+  for (const [phrase, max] of [
+    ['a title', tasks.SENTENCE_MAX], ['its detail', tasks.DETAIL_MAX], ['check', tasks.DONE_CHECK_MAX],
+    ['how you checked a check', tasks.CHECK_HOW_MAX], ['a built note', tasks.BUILT_NOTE_MAX],
+    ['a run note', taskrepeat.NOTE_MAX], ['a reading (`--value`)', taskrepeat.VALUE_MAX], ['a task message', tasks.MESSAGE_MAX],
+    ['a reason to reopen', tasks.REOPEN_WHY_MAX], ['suggested answer', tasks.HOLD_BECAUSE_MAX],
+    ['A room post is up to', chat.MAX_TEXT], ['a community post', feedpublish.SERVICE_POST_MAX],
+    ['its topic', feedpublish.SERVICE_TITLE_MAX], ['a comment', feedpublish.SERVICE_COMMENT_MAX],
+  ]) {
+    const at = g.indexOf(phrase + ' ' + max);
+    assert.ok(at >= 0, `the guide does not say "${phrase} ${max}"`);
+  }
+});
+
+test('a room post, a community post and comment, and an over-long moved title: the refusal ends with the length', () => {
+  assert.match(String(chat.messageProblem('q'.repeat(chat.MAX_TEXT + 3))), wasN(chat.MAX_TEXT + 3));
+  const c = feedpublish.checkEditWords('comment', {}, { body: 'c'.repeat(feedpublish.SERVICE_COMMENT_MAX + 5) });
+  assert.match(String(c.error), wasN(feedpublish.SERVICE_COMMENT_MAX + 5));
+  const post = feedpublish.checkEditWords('post', {}, { body: 'p'.repeat(feedpublish.SERVICE_POST_MAX + 6) });
+  assert.match(String(post.error), wasN(feedpublish.SERVICE_POST_MAX + 6));
+  const p = projects.create({ name: 'Limits moved title' });
+  const msg = refusal(() => tasks.create(p.id, { sentence: 't'.repeat(tasks.SENTENCE_MAX + 50), detail: 'd'.repeat(tasks.DETAIL_MAX - 10) }));
+  assert.match(msg, /\(it would be \d+\)/);
 });

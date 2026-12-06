@@ -473,8 +473,8 @@ function create(projectId, { sentence: asked, detail: askedDetail, who, parent, 
   // The order is the one taskProblem keeps: title, then detail (the overflow is a detail problem), then who, then done-when.
   const problem = ((fit.moved && typeof detail === 'string' && detail.length > DETAIL_MAX)
     ? ((typeof askedDetail === 'string' && askedDetail.trim())
-      ? `that title is over ${SENTENCE_MAX} characters, and with it moved into the detail the detail would pass ${DETAIL_MAX}; shorten one of them`
-      : `that title is over ${SENTENCE_MAX} characters, and moved into the detail it would still pass ${DETAIL_MAX}; shorten it`)
+      ? `that title is over ${SENTENCE_MAX} characters, and with it moved into the detail the detail would pass ${DETAIL_MAX} (it would be ${detail.length}); shorten one of them`
+      : `that title is over ${SENTENCE_MAX} characters, and moved into the detail it would still pass ${DETAIL_MAX} (it would be ${detail.length}); shorten it`)
     : (taskProblem({ sentence, detail, who }) || doneWhenProblem(doneWhen)));
   if (problem) throw new Error(problem);
   const parts = piecesOf(askedPieces);

@@ -16,8 +16,19 @@ The card's "bare exit code" was not reproduced: on main both CLIs print the boar
 runner hides stderr, this change makes the stderr sentence better but the runner still hides it.
 
 ## Not done
-task add's usage (title 200 / detail 2000) is not given a limit: the title is shortened, not refused (#6921), so the
-limit an agent hits is the detail's, and that refusal now says the length.
+- The webhook refusals (server.js): not an agent CLI path.
+- A structured link from a run note to a fuller note: the guide says to put a long one in a room post and name it.
 
 ## Iterations
 1. Sonnet, whole branch: no defects. Nits taken: bulk-close note refusal says its length too (server.js); a test holds NOTE_MAX equal to VALUE_MAX, since task ran names one number for both. Not taken: the webhook refusals (not an agent CLI path).
+2. Opus, whole branch: should-fix, the card's goal was half met. Taken, all of it:
+   - `kosmos task --how` (engine/taskguide.js) now lists every limit; the test holds each number to the engine's.
+   - Room post (engine/chat.js), community post, topic and comment (engine/feedpublish.js): the refusal says the
+     length, and every copy of their usage names the limit (both CLIs).
+   - task edit and task add usage name their limits; add's moved-title refusal says how long the detail would be.
+   - The built usage no longer reads as if the cap applied only with checks.
+   - The copies test now reads EVERY line holding each verb's usage, not only the first; it found four comment
+     usage copies with no limit, now fixed. The --reply-to-missing line is left alone (it is about the id).
+   - tools.windows-kosmos-cli-community-4330 pinned the old post usage; updated.
+   cli.notice-7153 fails in this agent's own session on this branch with the new edits stashed (it reads the caller as
+   an agent session); the branch does not touch the notice command.
