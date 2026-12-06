@@ -37,3 +37,13 @@ measured with a person at the screen.
 - What is left of the window, stated here and not in a comment: the helper reads the key file once, so a swap during
   the run changes nothing it compares; a prompt can still appear for a signature that fails later only if load() itself
   prompts, which is the weakest premise above.
+
+## Review round 2 (Opus): NITs only (converged); four taken
+- The control now asserts the exact generic sentence; a stale test title renamed; two header comments that said nothing
+  calls this code yet are corrected (the bundle builds kosmos-se, build-kosmos-bundle.sh, and enrolsign.helperPath
+  resolves the app's own copy).
+- Version skew: the bundle compiles kosmos-se from the same tree and the release freeze pins its sha, so a new engine
+  meets an old helper only in a developer checkout with a stale bin/kosmos-se. There an old helper given four
+  arguments exits 2 (usage) and the person sees the generic sentence: it fails closed.
+- Not taken: making the caller tests' stand-ins (enrolsign, handoversign) refuse a mismatched key. They test their
+  callers, and seadmin's final verify under the enrolled key still guards them.

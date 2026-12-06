@@ -138,7 +138,7 @@ test('#7116: createKey asks for a presence key unless a caller says presence: fa
   assert.deepStrictEqual(fs.readFileSync(argv, 'utf8').trim().split('\n'), ['create /k1 presence', 'create /k2 none']);
 });
 
-test('#7116: sign refuses a signature that does not verify under the helper\'s own key', { skip: FAKE ? false : 'needs a POSIX shell' }, async () => {
+test('#7116: sign refuses a signature that does not verify under the enrolled key', { skip: FAKE ? false : 'needs a POSIX shell' }, async () => {
   await assert.rejects(se.sign(se.prepare('cancel', hex(V.bytes.cancel)), { helper: FAKE, keyFile: '/k1', expectedKey: FAKE_PUB }), /does not verify/);
 });
 
@@ -159,9 +159,9 @@ test('#7892 item 2: the helper\'s refusal of a different key reaches the caller 
   assert.strictEqual(other[0], 4, 'CONTROL: the other key is uncompressed SEC1');
   await assert.rejects(se.sign(se.prepare('cancel', hex(V.bytes.cancel)), { helper: refusing, keyFile: '/k1', expectedKey: other }),
     (e) => e.message === 'the key file holds a different key from the enrolled one');
-  // CONTROL: the same stand-in given the key it holds does not refuse with that sentence (it exits 9, the generic one).
+  // CONTROL: the same stand-in given the key it holds exits 9 with nothing said, which reads as the generic sentence.
   await assert.rejects(se.sign(se.prepare('cancel', hex(V.bytes.cancel)), { helper: refusing, keyFile: '/k1', expectedKey: FAKE_PUB }),
-    (e) => e.message !== 'the key file holds a different key from the enrolled one');
+    (e) => e.message === 'the admin key helper failed');
 });
 
 // Part 2: the real Enclave.
