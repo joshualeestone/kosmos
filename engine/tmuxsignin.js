@@ -82,10 +82,10 @@ function ps(owner, args) {
 function table(owner) {
   const rows = new Map();
   let out;
-  try { out = ps(owner, ['-A', '-o', 'pid=', '-o', 'ppid=', '-o', 'lstart=']); } catch { return null; }
+  try { out = ps(owner, ['-A', '-o', 'pid=', '-o', 'ppid=', '-o', 'pgid=', '-o', 'lstart=']); } catch { return null; }
   for (const line of out.split('\n')) {
-    const m = line.match(/^\s*(\d+)\s+(\d+)\s+(\S.*?)\s*$/);
-    if (m) rows.set(Number(m[1]), { ppid: Number(m[2]), started: m[3] });
+    const m = line.match(/^\s*(\d+)\s+(\d+)\s+(\d+)\s+(\S.*?)\s*$/);
+    if (m) rows.set(Number(m[1]), { ppid: Number(m[2]), pgid: Number(m[3]), started: m[4] });
   }
   return rows;
 }
@@ -101,9 +101,17 @@ function snapshot(owner, pid, knownStart, given) {
   const rows = given || table(owner);
   if (!rows) return [];
   const root = rows.get(pid);
-  if (!root || (knownStart && root.started !== knownStart)) return [];
+  if (root && knownStart && root.started !== knownStart) return [];   // a reused pid: not ours
+  /* The pane's process leads its own process group (tmux starts each pane in a new session), and what it runs stays in
+     that group. A group's number is never given to a new process while the group has members, so after the pane's
+     shell has died (Muse: sh -c ... muse login, its tmux server gone) the group still finds muse login. Only members
+     started no earlier than the pane count, against a number reused long after (review 3). */
+  const since = knownStart ? Date.parse(knownStart) : root ? Date.parse(root.started) : NaN;
+  if (!root && !Number.isFinite(since)) return [];
+  const queue = [];
+  if (root) queue.push(pid);
+  for (const [p, row] of rows) if (row.pgid === pid && p !== pid && Date.parse(row.started) >= since) queue.push(p);
   const out = [];
-  const queue = [pid];
   while (queue.length) {
     const p = queue.shift();
     if (out.some((m) => m.pid === p) || !isPid(p) || !rows.has(p)) continue;
@@ -122,7 +130,10 @@ function endTree(owner, members) {
   if (!members.length) return;
   for (const m of members) signal(owner, m.pid, 'SIGTERM');
   const t = setTimeout(() => {
-    try { for (const m of members) if (startedAt(owner, m.pid) === m.started) signal(owner, m.pid, 'SIGKILL'); } catch { /* nothing escapes a timer */ }
+    try {
+      const rows = table(owner);   // one ps for every member (review 3)
+      if (rows) for (const m of members) { const r = rows.get(m.pid); if (r && r.started === m.started) signal(owner, m.pid, 'SIGKILL'); }
+    } catch { /* nothing escapes a timer */ }
   }, killAfterMs);
   if (t.unref) t.unref();
 }
@@ -185,7 +196,8 @@ function endSession(owner, tmux, session, folder) {
   const members = pid ? snapshot(owner, pid, null, rows) : [];
   try { tmux(['kill-session', '-t', session]); } catch { /* already gone */ }
   endTree(owner, members);
-  if (folder) endLeftover(owner, folder, rows ? { except: pid, rows } : { except: pid });
+  /* `except` only when the pane's tree was read and ended: after a failed ps the record must still end it (review 3). */
+  if (folder) endLeftover(owner, folder, rows ? { except: pid, rows } : {});
 }
 
 function setForTests(o) { if (o.killAfterMs) killAfterMs = o.killAfterMs; }

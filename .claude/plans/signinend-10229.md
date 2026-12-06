@@ -32,6 +32,10 @@ a test that stands tmux in never reaches a real process):
   is that board's live sign-in (several boards can share one data folder) and is left alone.
   When `ps` cannot run (a timeout, the gate closed), the record is KEPT for the next start or start-up (review 2):
   "ps failed" is not "the process is gone", and dropping the record there would make the leftover unfindable.
+  A tree is the pane process's descendants plus its process group (review 3): tmux starts each pane in a new session,
+  so the pane process leads a group that keeps what it runs. After Muse's pane shell has died with its tmux server,
+  `muse login` is no longer its child but is still in its group. A group number is not given to a new process while
+  the group has members, and only members started no earlier than the recorded pane count.
 - `agysignin.endLeftover()` and `musesignin.endLeftover()` (both `atBoot`), called by the board at start-up after live
   execution is on (`server.js`, beside `worldstarts.drainAtBoot()`).
 
@@ -51,6 +55,9 @@ sign-ins do not run there.
   program IS a descendant. Known risk, kept: a child the program starts on purpose to outlive the sign-in (a browser
   on Linux started through xdg-open, a shared daemon) is ended too. On a Mac `open` hands a browser to launchd, so it
   is not a descendant; agy 91214 had no children at all when read.
+- **Overlapping boards, a residual kept** (review 3): a board that boots while the previous board is still shutting
+  down leaves that board's live sign-in alone, and nothing ends a sign-in when a board exits. Its program is then ended
+  at the next Sign in or the next start-up, not at once. Ending another board's live sign-in is the worse error.
 
 ## Weakest premise
 That the pane's process tree is the whole of what a sign-in started. A program that double-forks out of its tree
@@ -63,6 +70,6 @@ also ignores TERM) outlives its pane (the CONTROL arm shows it), and is gone aft
 the next Sign in, Muse Stop (Mac only, as the Muse flag is), and a leftover after a board restart. A reused pid is left
 alone, and at start-up another running board's record is left alone until that board is gone.
 Measured: with main's agysignin.js and musesignin.js, 6 arms fail (agy Stop, give-up, next Sign in, TERM-ignoring,
-restart, Muse Stop); the 4 that pass are the CONTROL and three arms that call the helper directly (reused pid, two
-boards, ps failing). The two-boards arm fails with the running-board check turned off, and the ps-failing arm with
-the keep-the-record check turned off.
+restart, Muse Stop); the 5 that pass are the CONTROL and four arms that call the helper directly (reused pid, two
+boards, ps failing, a program found by its process group after its pane shell died). The two-boards arm fails with the running-board check turned off, and the ps-failing arm with
+the keep-the-record check turned off, and the process-group arm with the group match turned off.

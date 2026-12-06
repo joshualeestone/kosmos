@@ -251,6 +251,27 @@ test('#10229 when ps cannot run, the record is kept for the next start, and the 
   } finally { gate.resetForTests(); try { process.kill(pid, 'SIGKILL'); } catch { /* gone */ } }
 });
 
+test('#10229 a program under a pane shell is still found after the shell died with its tmux server (Muse\'s shape)', { skip }, async () => {
+  const dir = fs.mkdtempSync(path.join(DATA, 'shellgone-'));
+  const socket = 'kosmos-signinend-shell-' + process.pid;
+  const s = standIn(dir, 'login');
+  const tmux = (args) => execFileSync(TMUX, ['-L', socket].concat(args), { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  gate.allowLiveExecution();
+  try {
+    // As Muse's pane: a shell runs the program, then waits (it is not exec'd).
+    tmux(['-f', '/dev/null', 'new-session', '-d', '-s', 'muse-like', '/bin/sh -c ' + tmuxsignin.shq(s.bin + '; exec sleep 3600')]);
+    const pid = await pidOf(s.pidFile);
+    tmuxsignin.recordPane('signinend-test', tmux, 'muse-like', dir);
+    const rec = JSON.parse(fs.readFileSync(path.join(dir, tmuxsignin.RECORD), 'utf8'));
+    assert.notEqual(rec.pid, pid, 'the record names the pane shell, not the program');
+    killServer(socket);
+    await gone(rec.pid, 'the pane shell to die with its server');
+    assert.equal(alive(pid), true, 'CONTROL: the program did not outlive its shell, so this proves nothing');
+    tmuxsignin.endLeftover('signinend-test', dir, { atBoot: true });
+    await gone(pid, 'the program to be found by its process group and ended');
+  } finally { gate.resetForTests(); killServer(socket); }
+});
+
 const skipMuse = skip || (process.platform !== 'darwin' && 'the Muse sign-in is Mac only (musestatus.enabled)');
 test('#10229 Muse: a Stop ends muse login and the shell around it, not only the session', { skip: skipMuse }, async () => {
   process.env.AGENT_WORKFORCE_TMUX_BIN = TMUX;
