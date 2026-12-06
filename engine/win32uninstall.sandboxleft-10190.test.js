@@ -108,7 +108,7 @@ test('#10190: uninstall removes each leftover it found, and reports it by the re
   const left = [];
   const notes = [];
   // zz9087c's delete said SUCCESS but it is still listed: the read decides, not the delete.
-  uninstall.reportSandboxLeftovers(tried, found(['KosmosSandbox\\agent-zz9087b', 'KosmosSandbox\\agent-zz9087c']), done, left, notes);
+  uninstall.reportSandboxLeftovers(tried, found(['KosmosSandbox\\agent-zz9087b', 'KosmosSandbox\\agent-zz9087c']), done, notes);
   assert.deepEqual(done, ['removed a startup job a Kosmos test left behind (KosmosSandbox\\agent-zz9087a)']);
   assert.deepEqual(left, [], 'a test leftover kept the person\'s removal unfinished');
   assert.equal(notes.length, 2, JSON.stringify(notes));
@@ -121,10 +121,10 @@ test('#10190: a read after that fails is a note; nothing tried is silent; a firs
   const done = [];
   const left = [];
   const notes = [];
-  uninstall.reportSandboxLeftovers([{ path: 'KosmosSandbox\\agent-zz9087a', because: null }], { known: false, paths: [], sandboxPaths: [], because: 'x' }, done, left, notes);
+  uninstall.reportSandboxLeftovers([{ path: 'KosmosSandbox\\agent-zz9087a', because: null }], { known: false, paths: [], sandboxPaths: [], because: 'x' }, done, notes);
   assert.deepEqual([done, left], [[], []]);
   assert.match(notes[0], /could not read Task Scheduler again to check/);
-  uninstall.reportSandboxLeftovers([], found([]), done, left, notes);
+  uninstall.reportSandboxLeftovers([], found([]), done, notes);
   assert.equal(notes.length, 1);
   assert.deepEqual(uninstall.removeSandboxLeftovers({ known: false, paths: [], sandboxPaths: [], because: 'x' }), []);
   assert.deepEqual(calls, []);
@@ -156,7 +156,7 @@ test('#10190 review 3: a task in KosmosSandbox\\ that is not a test agent\'s is 
   assert.match(notes[0], /holds tasks Kosmos does not recognise \(KosmosSandbox\\other, KosmosSandbox\\x\\y\), so it left them in place\.$/);
   const done = [];
   const left = [];
-  uninstall.reportSandboxLeftovers(tried, found(['KosmosSandbox\\other', 'KosmosSandbox\\x\\y']), done, left, notes);
+  uninstall.reportSandboxLeftovers(tried, found(['KosmosSandbox\\other', 'KosmosSandbox\\x\\y']), done, notes);
   assert.deepEqual(left, [], 'a task Kosmos chose not to touch kept the removal unfinished');
   assert.equal(done.length, 1);
 });
