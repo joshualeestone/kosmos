@@ -42,7 +42,7 @@ function standIn(dir, name, ignoreTerm) {
   const pidFile = path.join(dir, name + '.pid');
   const bin = path.join(dir, name);
   fs.writeFileSync(bin, '#!/bin/bash\ntrap \'\' HUP' + (ignoreTerm ? ' TERM' : '') + '\necho $$ > ' + JSON.stringify(pidFile)
-    + '\nwhile :; do sleep 0.2; done\n', { mode: 0o755 });
+    + '\nwhile kill -0 ' + process.pid + ' 2>/dev/null; do sleep 0.2; done\n', { mode: 0o755 });   // ends with this test run
   return { bin, pidFile };
 }
 async function pidOf(pidFile) {
@@ -65,6 +65,8 @@ function detached(bin) {
 }
 function killServer(socket) {
   try { execFileSync(TMUX, ['-L', socket, 'kill-server'], { stdio: 'ignore' }); } catch { /* none */ }
+  // kill-server leaves the socket file behind; remove this run's own.
+  try { fs.rmSync(path.join(process.env.TMUX_TMPDIR || '/private/tmp', 'tmux-' + process.getuid(), socket), { force: true }); } catch { /* none */ }
 }
 
 function setupAgy(flow) {
@@ -270,6 +272,33 @@ test('#10229 a program under a pane shell is still found after the shell died wi
     tmuxsignin.endLeftover('signinend-test', dir, { atBoot: true });
     await gone(pid, 'the program to be found by its process group and ended');
   } finally { gate.resetForTests(); killServer(socket); }
+});
+
+test('#10229 a dead pane\'s group number, since led by an unrelated group, is left alone', { skip }, async () => {
+  const dir = fs.mkdtempSync(path.join(DATA, 'regroup-'));
+  const child = standIn(dir, 'other');
+  // A group leader that starts a member of its own group and exits, as a job script might.
+  const leader = path.join(dir, 'leader');
+  const leaderPid = path.join(dir, 'leader.pid');
+  fs.writeFileSync(leader, '#!/bin/bash\necho $$ > ' + JSON.stringify(leaderPid) + '\n' + JSON.stringify(child.bin) + ' &\nexit 0\n', { mode: 0o755 });
+  detached(leader);
+  const group = await pidOf(leaderPid);
+  const pid = await pidOf(child.pidFile);
+  await gone(group, 'the group leader to exit');
+  gate.allowLiveExecution();
+  try {
+    const record = path.join(dir, tmuxsignin.RECORD);
+    // The record's pane started a minute before this group existed: the number was reused.
+    const earlier = new Date(Date.parse(lstart(pid) + ' UTC') - 60000).toUTCString().replace(/^(\w+), (\d+) (\w+) (\d+) (\S+) GMT$/, (m, d, day, mon, y, t) => d + ' ' + mon + ' ' + String(Number(day)).padStart(2) + ' ' + t + ' ' + y);
+    fs.writeFileSync(record, JSON.stringify({ pid: group, started: earlier }));
+    tmuxsignin.endLeftover('signinend-test', dir, { atBoot: true });
+    await new Promise((r) => setTimeout(r, 800));
+    assert.equal(alive(pid), true, 'a process in a group that only reused the dead pane\'s number was ended');
+    // Positive arm, same instrument: with the group's real start, its member is ours and is ended.
+    fs.writeFileSync(record, JSON.stringify({ pid: group, started: lstart(pid) }));
+    tmuxsignin.endLeftover('signinend-test', dir, { atBoot: true });
+    await gone(pid, 'the member of the recorded group to be ended');
+  } finally { gate.resetForTests(); try { process.kill(pid, 'SIGKILL'); } catch { /* gone */ } }
 });
 
 const skipMuse = skip || (process.platform !== 'darwin' && 'the Muse sign-in is Mac only (musestatus.enabled)');
