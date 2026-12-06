@@ -275,6 +275,9 @@ test('#6214: the row\'s stop marks the move as stopping; a refusal puts the butt
   assert.equal(r.panel.textContent, 'before', 'the row\'s own sentence reports the end, nothing is said here');
   assert.equal(cleared, 1, '#6231: a stop that worked leaves an offer beside a refused restart, which would send a second stop');
   assert.equal(r.offer.said.waitingFor, 'al', '#6231: the offer is not answered with the stop that worked');
+  // kosmos#10189: the row's Stop hands the offer the WHOLE answer, the handoff wait included, so the offer words it right.
+  r = await run({ ok: true, said: '', waitingFor: 'al', waitingForHandoff: true });
+  assert.deepEqual(r.offer.said, { ok: true, said: '', waitingFor: 'al', waitingForHandoff: true }, 'the row\'s Stop rebuilt the answer it hands to an offer');
   r = await run({ ok: false, said: 'No account move is running.' });
   assert.equal(r.ACCT_MOVE.get('/acct/old').stopping, false);
   assert.equal(r.drawn.disabled, false); assert.equal(r.drawn.textContent, 'Stop the move', 'the button drawn now is put back');
