@@ -190,6 +190,7 @@ abs_path_only() {
 # KOSMOS_PANE_TOOL_DIR: harness only (empty turns it off). Tested by engine/supervisor-bunpath-10231.test.js.
 with_tool_dirs() {
   local _p="$1" _d="${KOSMOS_PANE_TOOL_DIR-${HOME:+${HOME%/}/.bun/bin}}"
+  [ "$_d" = / ] || _d="${_d%/}"
   if [ -n "$_d" ] && [ -d "$_d" ]; then
     case ":$_p:" in *":$_d:"*|*":$_d/:"*) ;; *) _p="${_p:+$_p:}$_d" ;; esac
   fi
