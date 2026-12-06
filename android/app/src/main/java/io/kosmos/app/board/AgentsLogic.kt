@@ -755,9 +755,11 @@ object Agents {
      * and for a later tap ([pushTapped]).
      */
     fun pushOpened(state: TabState, agentsTab: Boolean): TabState =
-        // An open native chat goes: the tap is for its own agent's page, so Close lands on the list, not on a
-        // conversation with another agent (the iPhone starts the tapped agent's chat afresh, kosmos#7418).
-        if (agentsTab) state.copy(boardOver = true, handBack = false, chat = null) else state
+        // An open native chat goes, from any tab: the tap is for its own agent's page, so neither Close nor a later
+        // press of Agents lands on a conversation with another agent (the iPhone starts the tapped agent's chat
+        // afresh, kosmos#7418).
+        if (agentsTab) state.copy(boardOver = true, handBack = false, chat = null)
+        else if (state.chat != null) state.copy(chat = null) else state
 
     /** A notification tapped while the app is open: its page loaded into the WebView, in view ([pushOpened]), with the
      *  loader and without any earlier failure. */

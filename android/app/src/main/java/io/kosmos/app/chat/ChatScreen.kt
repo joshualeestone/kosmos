@@ -491,27 +491,44 @@ private fun KeyboardLeftToTheChat() {
     if (android.os.Build.VERSION.SDK_INT < 35) return
     val window = LocalContext.current.findActivity()?.window ?: return
     DisposableEffect(window) {
-        val before = window.attributes.softInputMode
+        val held = KeyboardHolds.forWindow(window)
+        // The window's own mode is read once, by the first chat to hold it, and kept until the last lets go: a chat
+        // closing and another opening in one frame would otherwise read the first one's setting as the original.
+        if (held.count++ == 0 && held.original == null) held.original = window.attributes.softInputMode
         // Posted: set while the frame is being drawn, the change stays on this side and never reaches the window
         // manager (measured: dumpsys still read adjust=pan).
-        val set = Runnable {
-            @Suppress("DEPRECATION")
-            window.setSoftInputMode((before and WindowManager.LayoutParams.SOFT_INPUT_MASK_ADJUST.inv()) or
-                WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING)
-        }
+        val set = Runnable { if (held.count > 0) window.setAdjust(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING) }
         window.decorView.post(set)
         onDispose {
+            held.count--
             window.decorView.removeCallbacks(set)
-            // Posted for the same reason, so the board under the chat gets its keyboard handling back. Android ignores an
-            // unspecified mode (it keeps the current one), so unspecified goes back as pan, what the window manager had
-            // chosen for it before the chat (measured: dumpsys read adjust=pan).
-            val adjust = before and WindowManager.LayoutParams.SOFT_INPUT_MASK_ADJUST
-            @Suppress("DEPRECATION")
-            val back = if (adjust != WindowManager.LayoutParams.SOFT_INPUT_ADJUST_UNSPECIFIED) before
-                else before or WindowManager.LayoutParams.SOFT_INPUT_ADJUST_PAN
-            window.decorView.post { window.setSoftInputMode(back) }
+            // Posted for the same reason, and only once no chat holds it, so the board gets its handling back.
+            window.decorView.post {
+                val original = held.original
+                if (held.count == 0 && original != null) {
+                    held.original = null
+                    // Android ignores an unspecified mode (it keeps the current one), so unspecified goes back as
+                    // pan, the window manager's own choice for it before the chat (measured: dumpsys read
+                    // adjust=pan). A choice, not a measurement of every screen: the board is one WebView.
+                    val adjust = original and WindowManager.LayoutParams.SOFT_INPUT_MASK_ADJUST
+                    @Suppress("DEPRECATION")
+                    window.setAdjust(if (adjust != WindowManager.LayoutParams.SOFT_INPUT_ADJUST_UNSPECIFIED) adjust
+                        else WindowManager.LayoutParams.SOFT_INPUT_ADJUST_PAN)
+                }
+            }
         }
     }
+}
+
+/** Changes only the adjust part of the window's mode, so the keyboard is never shown or hidden by a restore. */
+private fun android.view.Window.setAdjust(adjust: Int) =
+    setSoftInputMode((attributes.softInputMode and WindowManager.LayoutParams.SOFT_INPUT_MASK_ADJUST.inv()) or adjust)
+
+/** Per window: how many chats hold the keyboard mode, and the mode from before the first (main thread only). */
+private object KeyboardHolds {
+    class Held { var count = 0; var original: Int? = null }
+    private val byWindow = java.util.WeakHashMap<android.view.Window, Held>()
+    fun forWindow(window: android.view.Window): Held = byWindow.getOrPut(window) { Held() }
 }
 
 private tailrec fun android.content.Context.findActivity(): android.app.Activity? = when (this) {

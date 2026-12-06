@@ -175,6 +175,7 @@ class AgentsTabTest {
         val board = Agents.pushOpened(open, agentsTab = true)
         assertNull(board.chat)
         assertNull(Agents.chatShown(Agents.closeBoard(board, agentsTab = true)))
+        assertNull("a tap made on another tab drops the kept chat too", Agents.pushOpened(open, agentsTab = false).chat)
     }
 
     // kosmos#8046 slice 3's hand-back from the chat: the chat closes and the agent's web chat opens as a board page.

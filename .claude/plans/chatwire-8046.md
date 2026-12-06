@@ -34,6 +34,10 @@ Part of #8046. Branch `chatwire-8046`, from origin/chat-8046 (#10089, 1fe66e363d
   Box is what triggers it, not the tab bar or the Scaffold's insets. The change is posted (set from the composition it
   never reached the window manager) and the old mode is posted back on leaving, as pan when it was unspecified, since
   Android ignores unspecified and the window manager had chosen pan; dumpsys read nothing while open and pan after.
+  The restore to pan is a choice for the board's one WebView, not a measurement of every screen. Only the adjust part
+  of the mode is changed, so a restore never shows or hides the keyboard. The original mode is kept per window by the
+  first chat to hold it and put back when the last lets go, so a close and an open in one frame cannot leave the app
+  on nothing.
   The tabs stay under the chat, as on the iPhone. Rejected: hiding the tab bar under the chat (an earlier iteration),
   which did not fix it, as a fixture matching the shipped layout showed. Weakest part: Android 14 and earlier are
   not measured and the setting does not run there (there the app is not drawn edge to edge, so imePadding may not see
@@ -42,8 +46,9 @@ Part of #8046. Branch `chatwire-8046`, from origin/chat-8046 (#10089, 1fe66e363d
   clear and `consumeWindowInsets` on the Scaffold content (the same line is on rooms-8046, m8209).
 - The Agents list keeps its scroll place under the chat: AgentsHost holds the list state outside the branch that draws
   one or the other.
-- A tapped notification's board page closes an open native chat, so Close lands on the list, not on another agent's
-  conversation (the iPhone starts the tapped agent's chat afresh, kosmos#7418).
+- A tapped notification's board page closes an open or kept native chat, whatever tab the tap is made on, so neither
+  Close nor a later press of Agents lands on another agent's conversation (the iPhone starts the tapped agent's chat
+  afresh, kosmos#7418).
 - A session gone from the list counts as not running in the chat, so a failed send does not offer a retry to an agent
   that is gone.
 - The hand-back: ChatHost's `onOpenBoard` (signed out, or Open on the board) opens the agent's web chat as a board
@@ -56,15 +61,19 @@ Part of #8046. Branch `chatwire-8046`, from origin/chat-8046 (#10089, 1fe66e363d
 
 - The chat's not-running state is the row's at the moment of the tap: the list does not read under the chat, so an
   agent that starts while its chat is open still shows as not running until the chat is reopened. The iPhone reads it
-  live from its client. Rejected for this step: reading the list under the chat, which review 7 stopped on purpose
+  live from its client. The same stale value decides whether a failed send offers a retry. Rejected for this step: reading the list under the chat, which review 7 stopped on purpose
   (two pollers on one Mac). What would change it: the thread read carrying the agent's running state.
-- A rotation closes the chat: the Agents tab's state is not saved across a recreation (the board page reloads too),
+- A rotation, or any other configuration change (dark mode, text size, language, split screen), closes the chat: the
+  Agents tab's state is not saved across a recreation (the board page reloads too),
   which predates this branch. The draft survives (kept per process). What would change it: saving TabState, which is a
   change to the whole tab, not to the chat.
 - The account-change clear runs on a native sign-in only. A web sign-in (the native screen's web step) or signing in
   again on a Mac's gate page after the hand-back keeps chats and drafts; they are keyed by Mac host, so another account
   sees them only on the same Mac. What would change it: a native sign-out path, or the board telling the app the account
-  changed.
+  changed. In the other direction, a native sign-in after a session expired clears the same account's unsent drafts
+  too: the app cannot tell the accounts apart there, and dropping a draft is the safe side.
+- Pressing Agents again while its chat is open does not return to the list (the iPhone's tab pops to its root). Back
+  and the chat's back arrow do. What would change it: a tab-reselect step in AgentsLogic, a small follow-up.
 - Open on the board, on the chat's failure screen, closes the native chat (Agents.chatHandedBack), so closing the web
   page lands on the list; the iPhone keeps the chat under it.
 
