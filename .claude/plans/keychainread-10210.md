@@ -25,8 +25,10 @@ in either (no SecurityAgent process). The new flag run for real in a sandbox env
 - The darwin row in `report()`:
   - plain, agents' HOME is the account's own: flagged, as before (said as not read);
   - plain, any other HOME: `unknown` (CANNOT TELL), naming `--read-keychain`;
-  - `--read-keychain` (`opts.readKeychain`): found is flagged with the byte count; not found is a note and
-    is not counted; no answer is `unknown` with why.
+  - `--read-keychain` (`opts.readKeychain`): found is flagged with the byte count; no answer is `unknown`
+    with why; not found is a note and is not counted ONLY when the control, the same read with the account's
+    own HOME, finds the item from this session. Without that (the control finds nothing, or the agents' HOME
+    is the account's own) nothing found is `unknown`.
 
 `tools.print-roots-9942.test.js`: four existing expectations that pinned "SHARED 1 on every Mac sandbox"
 now pin the new plain reading; three new tests (the row's outcomes with a given read, the read's own
@@ -63,3 +65,15 @@ docs for print-roots).
 - The count made two string copies of the item: it is taken from the buffer, in bytes.
 - With the flag and the account's own HOME, an answer that is no reading said "not read here": undecided now.
 - Wording: the plain row says "Not read in this run" before the one measurement; a stale comment corrected.
+
+## Review round 2 (fixed)
+
+- "Nothing found" had no positive control: from a session that cannot reach the login keychain (ssh, locked)
+  every HOME reads "not found", and a sandbox would have read "none". The control read above closes it. So
+  the flag reads the real item once (counted, wiped) when the sandbox read is empty. Run for real on this Mac:
+  the note with "(the control)", no Keychain dialog.
+- The note said the agents "cannot make a model call": narrowed to the Keychain sign-in, and it names the
+  other routes it says nothing about.
+- A reader that throws ended the report: it is no reading now. Text handed back by a caller's run is counted.
+- Left, and said: a found item whose access list excludes `security` could raise a Keychain dialog. Not seen on
+  this Mac in either read. The usage header says to answer Deny, and the row then reads CANNOT TELL.

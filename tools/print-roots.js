@@ -8,7 +8,10 @@
  *   node tools/print-roots.js --json
  *   node tools/print-roots.js --read-keychain   (macOS, kosmos#10210: also makes the read Claude Code makes for its sign-in,
  *                                             /usr/bin/security find-generic-password, with the agents' HOME, and says
- *                                             whether it finds the item; the item is counted, never shown)
+ *                                             whether it finds the item; the item is counted, never shown. When
+ *                                             it finds nothing it makes the same read with the account's own
+ *                                             HOME, as the control. If macOS asks to allow the read, answer Deny:
+ *                                             the row then reads CANNOT TELL)
  *   node tools/print-roots.js --probe-tmux   (also runs the configured tmux, and the real one, with list-sessions to compare them;
  *                                             the only mode that runs anything, and it hands the configured program this environment)
  *
@@ -583,7 +586,8 @@ function readKeychainItem(home, item, env = process.env, run = require('node:chi
   if (!r) return mark({ error: 'no result' });
   let bytes = 0;
   const out = r.stdout;
-  if (out && out.length && typeof out !== 'string') {
+  if (typeof out === 'string') bytes = Buffer.byteLength(out.replace(/\r?\n$/, ''));   // only if a caller's run() hands back text; the real read asks for none
+  else if (out && out.length) {
     bytes = out.length;
     if (out[bytes - 1] === 10) { bytes -= 1; if (bytes && out[bytes - 1] === 13) bytes -= 1; }   // less the line end security adds
     if (typeof out.fill === 'function') out.fill(0);
@@ -717,7 +721,17 @@ function report(env = process.env, platform = process.platform, opts = {}) {
     const named = 'a default-account agent gets no CLAUDE_CONFIG_DIR, and the Keychain item is named by that alone; an agent on its own account has its own';
     const agentsHome = env.AGENT_WORKFORCE_HOME || homeUnder;   // the HOME a default-account agent's plist sets (rootsFor)
     const ownHome = samePath(agentsHome, accountProfile(), platform);
-    const got = opts.readKeychain ? (opts.keychainRead || readKeychainItem)(agentsHome, item, env) : null;
+    // review 2: a reader that throws is no reading, never the end of the report
+    const ask = (h) => { try { return (opts.keychainRead || readKeychainItem)(h, item, env); } catch (e) { return { error: 'the read threw (' + ((e && e.code) || 'error') + ')' }; } };
+    const got = opts.readKeychain ? ask(agentsHome) : null;
+    /* review 2: "nothing found" needs a CONTROL. From a session that cannot reach the login keychain at all (ssh, a
+       locked keychain) security says "not found" for every HOME, and a sandbox would read "none" while its agents, in
+       the person's own session, do use the item. So nothing found is believed only when the same read, with the
+       account's own HOME, finds the item from here. With the account's own HOME as the agents', there is no such
+       control, and nothing found is undecided. */
+    const nothing = !!got && !got.standIn && got.bytes === 0;
+    const control = nothing && !ownHome ? ask(accountProfile()) : null;
+    const controlFound = !!control && !control.standIn && Number.isFinite(control.bytes) && control.bytes > 0;
     const how = 'read as Claude Code reads it (security find-generic-password) with the agents\' HOME, ' + agentsHome;
     if (got && got.standIn) {
       // Never a reading: a program named by the environment answered, not /usr/bin/security.
@@ -729,8 +743,10 @@ function report(env = process.env, platform = process.platform, opts = {}) {
       unknown.push({ key: 'login', label, value: 'cannot tell', source: named + '. But Claude Code reads it with security find-generic-password, which searches the keychains of HOME, and the agents\' HOME here is ' + agentsHome + ', not the account\'s. Not read in this run. (On the one Mac where it was measured, kosmos#10210, such a read found nothing, so those agents had no Claude sign-in at all.) Run again with --read-keychain to make the read here (it starts /usr/bin/security; the item is counted, never shown)' });
     } else if (got && Number.isFinite(got.bytes) && got.bytes > 0) {
       flagged.push({ key: 'login', label, value: 'the real one', source: named + '. ' + how + ': the item is there (' + got.bytes + ' bytes, not shown)' });
-    } else if (got && got.bytes === 0) {
-      notes.push('Claude sign-in: none for default-account agents. The Keychain item ' + item + ' is named the same for every board, but ' + how + ', finds nothing, so an agent here on the default account cannot make a model call (and cannot use the real account\'s sign-in). An agent on its own account has its own.');
+    } else if (nothing && controlFound) {
+      notes.push('Claude sign-in: no Keychain sign-in for default-account agents. The Keychain item ' + item + ' is named the same for every board, but ' + how + ', finds nothing, while the same read with the account\'s own HOME finds the item from this session (the control). So a default-account agent here does not get the real account\'s Keychain sign-in, and has none of its own there. This says nothing of a sign-in in the environment or in a file under that HOME, and an agent on its own account has its own.');
+    } else if (nothing) {
+      unknown.push({ key: 'login', label, value: 'cannot tell', source: named + '. ' + how + ', finds nothing, but ' + (ownHome ? 'that HOME is the account\'s own, so there is no second read to compare it with' : 'the same read with the account\'s own HOME finds nothing either (' + ((control && control.error) || 'nothing found') + ')') + ': either this account has no Keychain sign-in, or this session cannot reach the login keychain (over ssh, or while it is locked), and an agent started in the person\'s own session may still find it' });
     } else {
       unknown.push({ key: 'login', label, value: 'cannot tell', source: named + '. ' + how + ', gave no answer (' + ((got && got.error) || 'no reading') + ')' });
     }
