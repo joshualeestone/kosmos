@@ -27,6 +27,8 @@ all still work, and so does everything over https (the Kosmos+ address and the o
 
 ## Audit (web/index.html, web/sw.js, origin/main)
 
+Plain-http pictures are refused now, but none is lost: the page never makes a picture from what an agent writes
+(no markdown images); every picture it builds comes from its own paths, blob or data (read 12-06).
 The page loads only its own paths (/icons, /api/...: avatars, link-preview pictures through the board), data: images,
 and inline script and style. No iframe, no external script or font. Forms post to /_kosmos/ paths.
 

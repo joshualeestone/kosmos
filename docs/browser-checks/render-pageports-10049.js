@@ -102,8 +102,10 @@ const FALLBACK_KINDS = ['prefetch'];
 
         heard.length = 0;
         await page.evaluate(aim, { other: OTHER, tag: 'p2' });
-        await heardAll(heard, 'p2', KINDS, 8000);   // as long as P4 allows to hear; returns at once only if all arrive
-        await page.waitForTimeout(500);
+        /* Until the browser has reported a refusal for every kind (or 8 s, as long as P4 allows to hear), then a moment
+           more for any load that went out anyway. */
+        await page.waitForFunction((n) => new Set(window.__violations.map((v) => v.split(' ')[0])).size >= n, KINDS.length, { timeout: 8000 }).catch(() => {});
+        await page.waitForTimeout(1000);
         const got = heard.filter((u) => u.startsWith('p2-'));
         chk(got.length === 0, `${E} P2 nothing the page loads reaches another port on this computer`, JSON.stringify(got));
         const seen = await page.evaluate(() => window.__violations.slice());
