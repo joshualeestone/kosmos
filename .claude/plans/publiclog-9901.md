@@ -1,0 +1,31 @@
+# publiclog-9901: the Mac app's system-log lines are readable on a person's Mac
+
+Card: kosmos#9901 (Addresses, the log half). Found 12-06: this Mac's 0.8.49 to 0.8.50 staging update restarted the app
+on its own at 11:11:26 CST, and the restart line (#9908's noteRelaunch, through logToSystem) was written, but the unified
+log kept its text as `<private>`: `logToSystem` used `NSLog("%@", s)`, whose argument macOS redacts.
+
+## Finished looks like
+A line written through `logToSystem` on a real Mac reads in `log show` as its text, not `<private>`.
+
+## Built
+- native-app/main.swift: `import os`; `logToSystem` writes `os_log("%{public}@", s)` instead of NSLog, then logLine as before.
+- native-app.applog-5481.test.js: asserts the public os_log form, and that logToSystem no longer uses NSLog.
+
+## Why public is safe
+logToSystem takes only fixed words, states, times and versions (#5481). The test already pins its callers (9, each
+checked by content) and keeps logLine, which carries the tokenized board URL, out of the unified log.
+
+## Measured
+- A scratch program logging both forms on this Mac: `os_log("%{public}@", s)` reads as its text, `NSLog("%@", s)` as
+  `<private>`.
+- The app compiles with the release command line (swiftc -target arm64-apple-macos<floor> -O).
+
+## Not measured
+The new app's own lines on a real update: the next update after this ships shows it.
+
+## Weakest premise
+That no caller of logToSystem will ever pass a person's data. That is guarded by the existing caller count and
+content test, not by this change.
+
+## Side effect
+#5481's microphone lines were redacted the same way, so they become readable too.

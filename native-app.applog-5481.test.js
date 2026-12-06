@@ -54,8 +54,10 @@ test('#5481: logLine never writes the unified log (its callers carry the board t
 
 test('#5481: logToSystem writes the unified log with a fixed format, and the harness file too', () => {
   const body = bodyOf('logToSystem');
-  assert.match(body, /NSLog\("%@", s\)/, 'logToSystem does not write the unified log');
-  assert.doesNotMatch(body, /NSLog\(s\)/, 'NSLog with the line as its format string');
+  assert.match(body, /os_log\("%\{public\}@", s\)/, 'logToSystem does not write the unified log as a readable (public) line');
+  /* kosmos#9901: NSLog("%@", s) is stored as <private>, so the line could not be read on a real Mac. */
+  assert.doesNotMatch(body, /NSLog\(/, 'logToSystem writes through NSLog, whose argument the unified log keeps as <private>');
+  assert.doesNotMatch(body, /os_log\(s\b/, 'os_log with the line as its format string');
   assert.match(body, /logLine\(s\)/, 'the harness file no longer gets the line');
 });
 
