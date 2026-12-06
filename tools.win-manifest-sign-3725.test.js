@@ -680,11 +680,13 @@ function pinnedRepo() {
   const offMain = commitOn(pin, { 'engine/a.js': 'not reviewed\n' });
   const onOffMain = commitOn(offMain, { 'package.json': pkg(VERSION) });
   const merge = commitOn(pin, { 'package.json': pkg(VERSION) }, before);
-  const spaceFile = commitOn(pin, { 'package.json': pkg(VERSION), ' ': 'a file whose name is one space\n' });
-  gitIn(clone, 'checkout', '-q', '--detach', pin); put(clone, { 'package.json': pkg(VERSION) }); fs.chmodSync(path.join(clone, 'package.json'), 0o755); gitIn(clone, 'add', '-A'); gitIn(clone, 'commit', '-q', '-m', 'c');
-  const modeChange = gitIn(clone, 'rev-parse', 'HEAD');
+  // These two are made in the index, never on disk: Windows cannot hold a file named one space, nor an executable bit.
+  const viaIndex = (...change) => { gitIn(clone, 'checkout', '-q', '-f', '--detach', pin); put(clone, { 'package.json': pkg(VERSION) }); gitIn(clone, 'add', 'package.json'); gitIn(clone, ...change); gitIn(clone, 'commit', '-q', '-m', 'c'); const c = gitIn(clone, 'rev-parse', 'HEAD'); gitIn(clone, 'reset', '-q', '--hard'); return c; };
+  const spaceFile = viaIndex('update-index', '--add', '--cacheinfo', '100644,' + gitIn(clone, 'rev-parse', pin + ':engine/a.js') + ', ');
+  const modeChange = viaIndex('update-index', '--chmod=+x', 'package.json');
+  assert.match(gitIn(clone, 'ls-tree', spaceFile), /\t $/m); assert.match(gitIn(clone, 'ls-tree', modeChange, 'package.json'), /^100755 /);
   const notPackage = commitOn(pin, { 'engine/a.js': 'a\n// "version": "' + VERSION + '",\n' });
-  gitIn(clone, 'checkout', '-q', 'main');
+  gitIn(clone, 'checkout', '-q', '-f', 'main');
   const asShipped = (s) => { s.zip['app/package.json'] = pkg(VERSION); s.zip['app/engine/a.js'] = 'a\n// the pin\n'; };   // the package the shipped commit's build makes
   return { clone, origin, pin, shipped, asShipped, plusFile, plusLine, plusLater, otherVersion, onOffMain, merge, notPackage, spaceFile, modeChange };
 }
