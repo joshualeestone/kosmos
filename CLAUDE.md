@@ -350,6 +350,15 @@ from a night in this codebase, kosmos#2616.)
 
 ### This list is intentionally incomplete
 
+9. **Never run the installed app bundle's binary, not even a self-test. Run self-tests through
+   `app/bin/kosmos-app`.** macOS marks `~/.local/share/kosmos/app/Kosmos.app` the first time its
+   binary (`Contents/MacOS/Kosmos`) runs, and App Management then refuses the board's updater, so
+   that computer's next automatic update fails until someone pastes the install line in Terminal
+   (kosmos#10082: one self-test cost a Mac its update). The same program is installed as a plain
+   file, `~/.local/share/kosmos/app/bin/kosmos-app`; a self-test through that marks nothing
+   (measured with a control on kosmos#10144). The app says so on stderr when it is run the wrong
+   way (`selftestFromOwnBundleWarning` in `native-app/main.swift`), but by then the copy is marked.
+
 The first five come from the account and removal lanes one agent happened to be in. They almost
 certainly miss what the frontend and installer lanes would each put first. This section is
 meant to grow: if you work in a lane not represented here and trip over a convention that

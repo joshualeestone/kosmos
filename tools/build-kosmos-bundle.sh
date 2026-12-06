@@ -340,6 +340,21 @@ hasHTTPResponse=true errorCode=-1004 -> alive'
 _wake_table_stderr="$(mktemp "${TMPDIR:-/tmp}/wake-table-stderr.XXXXXXXXXX")"
 _wake_table_actual="$(perl -e 'alarm 15; exec @ARGV; exit 127' "$STAGE/app/bin/kosmos-app" --kosmos-app-wake-reclaim-selftest 2>"$_wake_table_stderr")" || { echo "the native app's --kosmos-app-wake-reclaim-selftest failed to run or hung (a drifted hatch flag falls through to app.run()); its stderr:" >&2; cat "$_wake_table_stderr" >&2; exit 1; }
 [ "$_wake_table_actual" = "$_wake_table_expected" ] || { printf '%s\n' "the native app's #4342 wake-recovery decision table drifted (alive on any HTTP answer, wedged only on a timeout, down on a refusal)." "EXPECTED:" "$_wake_table_expected" "ACTUAL:" "$_wake_table_actual" >&2; exit 1; }
+# kosmos#10144: when the app says a self-test ran from the board's own app/Kosmos.app (which macOS then marks, so the
+# next automatic update is refused, kosmos#10082), and that it stays quiet everywhere else. Every arm, diffed.
+_ownbundle_table_expected='own copy, a self-test -> warns, naming app/bin/kosmos-app
+own copy, another self-test -> warns, naming app/bin/kosmos-app
+own copy, opened normally -> quiet
+own copy, another flag -> quiet
+the plain file -> quiet
+the Applications copy -> quiet
+a scratch copy -> quiet
+the flag only as the program name -> quiet'
+_ownbundle_table_stderr="$(mktemp "${TMPDIR:-/tmp}/ownbundle-table-stderr.XXXXXXXXXX")"
+_ownbundle_table_actual="$(perl -e 'alarm 15; exec @ARGV; exit 127' "$STAGE/app/bin/kosmos-app" --kosmos-app-ownbundle-selftest 2>"$_ownbundle_table_stderr")" || { echo "the native app's --kosmos-app-ownbundle-selftest failed to run or hung; its stderr:" >&2; cat "$_ownbundle_table_stderr" >&2; rm -f "$_ownbundle_table_stderr"; exit 1; }
+[ -s "$_ownbundle_table_stderr" ] && { echo "the native app warned about its own bundle when run as the plain file app/bin/kosmos-app (kosmos#10144):" >&2; cat "$_ownbundle_table_stderr" >&2; rm -f "$_ownbundle_table_stderr"; exit 1; }
+rm -f "$_ownbundle_table_stderr"
+[ "$_ownbundle_table_actual" = "$_ownbundle_table_expected" ] || { printf '%s\n' "the native app's kosmos#10144 own-bundle self-test warning drifted." "EXPECTED:" "$_ownbundle_table_expected" "ACTUAL:" "$_ownbundle_table_actual" >&2; exit 1; }
 # The #2124 single-instance DEFER decision, diffed against its expected table, so BOTH
 # arms are machine-checked at build time (no window server): the duplicate-launch arm
 # (dedup FIRES) and the #2094 relaunch-handoff arm (dedup EXCLUDED, so the deliberate
