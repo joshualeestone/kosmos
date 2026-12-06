@@ -1076,9 +1076,9 @@ test('🛑 uninstall probe: nobody to ask, or a No, runs nothing and removes not
     const programs = path.join(base, 'Start Menu', 'Programs');
     const kept = path.join(base, 'kept-here.txt');
     const nobody = fields(run('uninstall', 'nobody', 'yes,yes', 'DONE x', programs, parent, kept, exe).out);
-    assert.deepEqual({ ...nobody, told: undefined }, { code: '2', asked: '0', helper: '-', shortcut: 'True', key: 'True', kept: 'True', window: '-', told: undefined });
+    assert.deepEqual({ ...nobody, told: undefined }, { code: '2', asked: '0', helper: '-', shortcut: 'True', key: 'True', kept: 'True', window: '-', path: '(none)', told: undefined });
     const no = fields(run('uninstall', 'person', 'no', 'DONE x', programs, parent, kept, exe).out);
-    assert.deepEqual({ ...no, told: undefined }, { code: '0', asked: '1', helper: '-', shortcut: 'True', key: 'True', kept: 'True', window: '-', told: undefined },
+    assert.deepEqual({ ...no, told: undefined }, { code: '0', asked: '1', helper: '-', shortcut: 'True', key: 'True', kept: 'True', window: '-', path: '(none)', told: undefined },
       'something ran after a No to the first question');
   } finally {
     spawnSync('reg.exe', ['delete', 'HKCU\\' + parent, '/f'], { windowsHide: true });
