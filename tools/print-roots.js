@@ -446,13 +446,20 @@ function untrustedOwn(env, before = env, platform = process.platform) {
   const movedHome = env[homeVar] && relation(env[homeVar], anchors.profile, platform) !== 'same' && !trustedOwn(env[homeVar], anchors, platform)
     ? [[homeVar, env[homeVar]]] : [];
   /* A relative folder is not judged here: it is read against the folder the board starts in, which this tool does not
-     know, and its row already says unresolved (so the answer is "cannot tell"). Judged here, it was read against the
-     folder the TOOL runs in, so the same environment answered differently from a checkout under the temp folder
-     (the 0.8.49 release cut, whose tree is built there, read "shared" where every other run read "cannot tell"). */
-  const pj = platform === 'win32' ? path.win32 : path.posix;
-  return movedHome.concat(SANDBOX_VARS.flatMap((k) => [[k, env[k]], [k, before[k]]]).filter(([, d], i, all) => d && all.findIndex(([k2, d2]) => d2 === d) === i)
-    .filter(([, d]) => pj.isAbsolute(String(d)))
+     know. Judged here, it was read against the folder the TOOL runs in, so the same environment answered differently
+     from a checkout under the temp folder (the 0.8.49 release cut, whose tree is built there, read "shared" where
+     every other run read "cannot tell"). relativeOwn below hands each one to the report as "cannot tell", so none is
+     dropped: not every sandbox variable has a row that would say so (review 1). */
+  return movedHome.concat(ownValues(env, before).filter(([, d]) => absoluteFor(platform)(d))
     .filter(([, d]) => !trustedOwn(d, anchors, platform)));
+}
+const absoluteFor = (platform) => (d) => (platform === 'win32' ? path.win32 : path.posix).isAbsolute(String(d));
+function ownValues(env, before = env) {
+  return SANDBOX_VARS.flatMap((k) => [[k, env[k]], [k, before[k]]]).filter(([, d], i, all) => d && all.findIndex(([k2, d2]) => d2 === d) === i);
+}
+/* every sandbox variable whose value is a relative folder: [name, value]. */
+function relativeOwn(env, before = env, platform = process.platform) {
+  return ownValues(env, before).filter(([, d]) => !absoluteFor(platform)(d));
 }
 /* A TMUX_TMPDIR is a socket folder of the sandbox's OWN only when it sits inside one of the sandbox's own folders; one
    inherited from the person's shell (create.js and linuxjob.js pass it to the agents) is the real server's. tmux's own
@@ -612,6 +619,9 @@ function report(env = process.env, platform = process.platform, opts = {}) {
     flagged.push({ key: 'own:' + k, label: 'a sandbox folder (' + k + ') that is, holds, or sits in the real install\'s folders', value: d, source: k });
   }
   const unknown = sandboxed ? rows.filter((r) => !r.realInstall && unresolved(r)) : [];
+  if (sandboxed) for (const [k, d] of relativeOwn(env, base, platform)) {
+    unknown.push({ key: 'own:' + k, label: 'a sandbox folder (' + k + ') given as a relative path', value: 'unresolved (a relative path, read against the folder the board starts in: ' + d + ')', source: k });
+  }
   /* macOS: every board registers its agents in the account's one gui/<uid> domain, so only the label keeps a sandbox's
      agents apart from the real ones. engine/create.js launchScopeFor decides it, with the inputs a live board reads. */
   const launchRow = rows.find((r) => r.key === 'launch');

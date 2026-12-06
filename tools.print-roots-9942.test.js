@@ -408,9 +408,19 @@ test('a relative folder reads the same wherever the tool is run from (the 0.8.49
   assert.equal(found(inTemp), 'undecided', 'run from the temp folder: ' + JSON.stringify(inTemp.flagged.map((x) => x.key)));
   assert.equal(found(from(os.homedir())), 'undecided', 'run from the home folder');
   assert.ok(!inTemp.flagged.some((x) => /^own:/.test(x.key)), 'a relative folder was judged against the tool\'s own folder');
-  // CONTROL: an absolute sandbox folder inside the real temp folder's live trees is still judged, from anywhere.
-  const bad = from(dir) && roots.report({ ...sandboxEnv(dir), AGENT_WORKFORCE_WORKERS: os.homedir() });
+  for (const k of ['AGENT_WORKFORCE_WORKERS', 'AGENT_WORKFORCE_PROJECTS']) assert.ok(inTemp.unknown.some((x) => x.key === 'own:' + k), k + ' is not said to be unresolved');
+  // CONTROL: an absolute sandbox folder that is the real home is still judged by the same check, from that tree too.
+  const badEnv = { ...sandboxEnv(dir), AGENT_WORKFORCE_WORKERS: os.homedir() };
+  process.chdir(tree); let bad; try { bad = roots.report(badEnv); } finally { process.chdir(was); }
+  assert.ok(bad.flagged.some((x) => x.key === 'own:AGENT_WORKFORCE_WORKERS'), 'CONTROL: the absolute folder was not judged: ' + JSON.stringify(bad.flagged.map((x) => x.key)));
   assert.equal(found(bad), 'shared', 'CONTROL: an absolute folder that is the real home is flagged');
+  /* review 1: a relative value of a variable that has NO row of its own must not vanish. On Windows the board's home
+     has none once the three folders under it are set, so it is asked about as Windows from here. */
+  const w = 'C:\\sbx';
+  const winEnv = { USERPROFILE: w + '\\home', LOCALAPPDATA: w + '\\local', APPDATA: w + '\\roaming', TEMP: w + '\\tmp', TMP: w + '\\tmp', KOSMOS_PORT: '29999', PORT: '29999',
+    AGENT_WORKFORCE_HOME: 'rel\\x', AGENT_WORKFORCE_DATA: w + '\\data', AGENT_WORKFORCE_WORKERS: w + '\\workers', AGENT_WORKFORCE_PROJECTS: w + '\\projects', AGENT_WORKFORCE_LAUNCH: w + '\\launch' };
+  const win = roots.report(winEnv, 'win32');
+  if (win.sandboxed) assert.ok(win.unknown.some((x) => x.key === 'own:AGENT_WORKFORCE_HOME'), 'a relative board home on Windows left no trace: ' + JSON.stringify(win.unknown.map((x) => x.key)));
 });
 
 test('kosmos#9942 (PigeonPete round 2): on a Mac, the launchd labels a sandbox board would register', { skip: process.platform !== 'darwin' }, () => {
