@@ -106,6 +106,9 @@ printf '#!/bin/sh\nexit 1\n' > $S/quiet; printf '#!/bin/sh\necho "2.0 10"\n' > $
 # The guards are this tree's own (tools/lib/cut-guard.sh beside this file), so the test pins the pair as committed.
 export KOSMOS_RUN_MARKER_DIR=$S/m QUEUED_HEAVY_LIB=$ROOT KOSMOS_CUT_PROBE=$S/quiet KOSMOS_HARNESS_PROBE=$S/quiet \
   KOSMOS_BC_PROBE=$S/quiet KOSMOS_SUITE_PROBE=$S/quiet KOSMOS_PW_PROBE=$S/quiet KOSMOS_LOAD_PROBE=$S/load KOSMOS_WAIT_EVERY_S=1
+# kosmos#10196: this file runs under GitHub Actions too, where a waiter watches its caller by default. Off for every
+# case here but the #10196 arms, which set it themselves: several cases end a waiter's starter on purpose.
+export QUEUED_HEAVY_NEEDS_CALLER=0
 export KOSMOS_PREPUSH_MACHINE_LOCK=$S/no-prepush-lock   # kosmos#6756: never the real build lock, however this file is run
 oks=0; bads=0
 sleep $((U+9)) & H=$!; NOW=$(date +%s)   # the fake heavy holder: lives as long as this test (review 1: was a 15-min fuse)
@@ -1203,7 +1206,55 @@ JS
 btnote=" and $btutf"; [ -n "$btutf" ] || btnote=" (UTF-8 pass skipped: no UTF-8 locale on this computer)"
 ok "#9246: every character the board refuses or trims becomes a space, in C$btnote ($btbad: rows, bad)" '[ -s $S/boardtext.sh ] && [ "${btbad#* }" = 0 ] && [ "${btbad% *}" -ge 60 ]'
 
-EXPECTED=224   # seven #9246 arms (an NBSP before -x under a C locale is refused as a leading -, the real marker folder named with a trailing slash, a symlink to it, another folder under the same HOME stays quiet, control characters in a name, separators and marks under a C locale, every character the board refuses or trims); one #9217 shim control (unset markers under a HOME not this test's); fourteen #9217 announce arms (a main turn and its pid, off, unset under private markers, real markers on, real markers opted out, no agent named, a leading dash, a light run, a light suite run, a long name, a noisy failing kosmos, a slow board, a script path in the name, a beside run); three #9191 arms (kill_waiters, joiner_under, the #5923 call sites); two #9139 review-8 arms (an unrelated leaderless group, an EPERM holder); two #9139 review-7 arms (no spin at KOSMOS_WAIT_MAX_S=0, a reused slot pid); one #9139 review-6 arm (the next run waits for a SIGKILLed wrapper's command); three #9139 review-5 arms (one beside run at a time, no spin beside a cut, a dead slot), 74 arms seeded from #4911's dry harness, the shim control, the killed wrapper's temp files, three lib arms, six #5446 lib-fallback arms, three #5064 arms, three #5331 arms, two #5332 arms, twelve #5467 arms, thirty-seven #5923 lib-drift arms, twenty #9118 main-turn stop arms, thirteen #9118 withdraw arms, sixteen #9139 cap arms
+# kosmos#10196: a waiter whose caller has gone leaves the queue and runs nothing. Each arm: a starter shell (its own
+# session, so killing it signals nothing else) starts a waiter behind a fake heavy holder, then the starter is KILLED,
+# as a cancelled CI job's step shell is. orph10196 <name> <env assignments...>: prints nothing, sets OS (starter) OW (waiter).
+orph10196() {
+  local n=$1; shift
+  mkdir -p $S/m10196-$n; printf '%s-%s-1 %s %s host queued run (not a cut): fake heavy\n' $H $((NOW-300)) $H $((NOW+1800)) > $S/m10196-$n/machine-claim
+  rm -f $S/o10196-$n.pid $S/o10196-$n.log
+  ( cd /tmp && export KOSMOS_RUN_MARKER_DIR=$S/m10196-$n "$@" && exec perl -MPOSIX -e 'POSIX::setsid(); exec @ARGV or die' /bin/sh -c '/bin/bash "$1" "$4" sh -c "echo STARTED-$4" > "$2" 2>&1 & echo $! > "$3"; wait' x $QH $S/o10196-$n.log $S/o10196-$n.pid "o10196-$n" ) </dev/null >/dev/null 2>&1 & OS=$!; BG="$BG $OS"
+  until_true 30 '[ -s $S/o10196-'$n'.pid ] && grep -q "waiting for a turn: o10196-'$n' " $S/o10196-'$n'.log && [ -e $S/m10196-'$n'/suitewait.$(cat $S/o10196-'$n'.pid) ] && [ -e $S/m10196-'$n'/qh-label.$(cat $S/o10196-'$n'.pid) ]'; OQ=$?
+  OW=$(cat $S/o10196-$n.pid 2>/dev/null); BG="$BG $OW"
+}
+orph10196 on QUEUED_HEAVY_NEEDS_CALLER=1
+claim_before="$(cat $S/m10196-on/machine-claim)"; kill -KILL $OS 2>/dev/null; wait $OS 2>/dev/null
+until_true 30 '! kill -0 $OW 2>/dev/null'; og=$?
+o="$(cat $S/o10196-on.log)"
+ok "#10196: a waiter whose caller is gone leaves the queue within a poll: it ends, says so, keeps no place and no label, and its command never starts" '[ "$OQ" = 0 ] && [ "$og" = 0 ] && [[ "$o" == *"has gone while it waited; leaving the queue, nothing was run (kosmos#10196): o10196-on"* ]] && [ ! -e $S/m10196-on/suitewait.$OW ] && [ ! -e $S/m10196-on/qh-label.$OW ] && [[ "$o" != *STARTED-o10196-on* && "$o" != *"TURN: running"* ]]'
+ok "#10196: and it took no claim on its way out (the holder's claim line is untouched)" '[ "$(cat $S/m10196-on/machine-claim 2>/dev/null)" = "$claim_before" ]'
+# CONTROL: the same death with the watch off. The waiter keeps its place (a detached run's starter is meant to go).
+orph10196 off QUEUED_HEAVY_NEEDS_CALLER=0
+kill -KILL $OS 2>/dev/null; wait $OS 2>/dev/null; sleep 4
+o="$(cat $S/o10196-off.log)"
+ok "#10196 CONTROL: with the watch off (the default outside CI) a waiter outlives its starter and keeps its place" '[ "$OQ" = 0 ] && kill -0 $OW 2>/dev/null && [ -e $S/m10196-off/suitewait.$OW ] && [[ "$o" != *"has gone while it waited"* ]]'
+# The turn comes to it and it still runs: the control can tell "kept waiting" from "stuck".
+rm -f $S/m10196-off/machine-claim; until_true 30 'grep -q "STARTED-o10196-off" $S/o10196-off.log'; oc=$?
+ok "#10196 CONTROL: that waiter takes its turn when the holder ends and runs its command" '[ "$oc" = 0 ]'
+reap $OW 40 2>/dev/null
+# Unset means: on under GitHub Actions, off anywhere else.
+orph10196 gha QUEUED_HEAVY_NEEDS_CALLER= GITHUB_ACTIONS=true
+kill -KILL $OS 2>/dev/null; wait $OS 2>/dev/null
+until_true 30 '! kill -0 $OW 2>/dev/null'; og=$?
+o="$(cat $S/o10196-gha.log)"
+ok "#10196: under GitHub Actions the watch is on with nothing set" '[ "$OQ" = 0 ] && [ "$og" = 0 ] && [[ "$o" == *"has gone while it waited"* && "$o" != *STARTED-o10196-gha* ]]'
+orph10196 nogha QUEUED_HEAVY_NEEDS_CALLER= GITHUB_ACTIONS=
+kill -KILL $OS 2>/dev/null; wait $OS 2>/dev/null; sleep 4
+ok "#10196 CONTROL: with nothing set and no GitHub Actions the watch is off" '[ "$OQ" = 0 ] && kill -0 $OW 2>/dev/null && [ -e $S/m10196-nogha/suitewait.$OW ]'
+# A caller that is ALIVE is never "gone": the waiter stays through several polls, then goes when the caller does.
+orph10196 alive QUEUED_HEAVY_NEEDS_CALLER=1
+sleep 4
+ok "#10196 CONTROL: with the watch on and its caller alive, a waiter keeps waiting" '[ "$OQ" = 0 ] && kill -0 $OW 2>/dev/null && kill -0 $OS 2>/dev/null && [ -e $S/m10196-alive/suitewait.$OW ]'
+# kosmos#10196: --withdraw with a label that misses by a word names the labels that ARE live, and signals nothing.
+o=$(cd /tmp && KOSMOS_RUN_MARKER_DIR=$S/m10196-alive /bin/bash $QH --withdraw "o10196-aliv" 2>&1); rw=$?
+ok "#10196: a --withdraw that matches nothing lists the live labels (pid, state, label), exits 1 and signals nothing" '[ "$rw" = 1 ] && [[ "$o" == *"no live run labelled \"o10196-aliv\""* && "$o" == *"Live labelled runs here (the label must match exactly):"* && "$o" == *"pid $OW (waiting): o10196-alive"* ]] && kill -0 $OW 2>/dev/null'
+o=$(cd /tmp && KOSMOS_RUN_MARKER_DIR=$S/m10196-alive /bin/bash $QH --withdraw "o10196-alive" 2>&1); rw=$?
+ok "#10196 CONTROL: the exact label withdraws it" '[ "$rw" = 0 ] && [[ "$o" == *"withdrew 1 run"* ]] && ! kill -0 $OW 2>/dev/null'
+mkdir -p $S/m10196-empty; o=$(cd /tmp && KOSMOS_RUN_MARKER_DIR=$S/m10196-empty /bin/bash $QH --withdraw "nobody" 2>&1); rw=$?
+ok "#10196: with no labelled run at all it says so" '[ "$rw" = 1 ] && [[ "$o" == *"No other labelled run is live here."* ]]'
+kill -KILL $OS 2>/dev/null; for n in nogha; do kill $(cat $S/o10196-$n.pid 2>/dev/null) 2>/dev/null; done
+
+EXPECTED=234   # seven #9246 arms (an NBSP before -x under a C locale is refused as a leading -, the real marker folder named with a trailing slash, a symlink to it, another folder under the same HOME stays quiet, control characters in a name, separators and marks under a C locale, every character the board refuses or trims); one #9217 shim control (unset markers under a HOME not this test's); fourteen #9217 announce arms (a main turn and its pid, off, unset under private markers, real markers on, real markers opted out, no agent named, a leading dash, a light run, a light suite run, a long name, a noisy failing kosmos, a slow board, a script path in the name, a beside run); three #9191 arms (kill_waiters, joiner_under, the #5923 call sites); two #9139 review-8 arms (an unrelated leaderless group, an EPERM holder); two #9139 review-7 arms (no spin at KOSMOS_WAIT_MAX_S=0, a reused slot pid); one #9139 review-6 arm (the next run waits for a SIGKILLed wrapper's command); three #9139 review-5 arms (one beside run at a time, no spin beside a cut, a dead slot), 74 arms seeded from #4911's dry harness, the shim control, the killed wrapper's temp files, three lib arms, six #5446 lib-fallback arms, three #5064 arms, three #5331 arms, two #5332 arms, twelve #5467 arms, thirty-seven #5923 lib-drift arms, twenty #9118 main-turn stop arms, thirteen #9118 withdraw arms, sixteen #9139 cap arms
 echo "queued-heavy-4977: $oks OK, $bads BAD (expected $EXPECTED OK)"
 [ "$bads" = 0 ] && [ "$oks" = "$EXPECTED" ] || { echo "FAIL  tools/test-queued-heavy-4977.sh"; exit 1; }
 echo "PASS  tools/test-queued-heavy-4977.sh"

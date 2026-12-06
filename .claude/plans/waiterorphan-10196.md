@@ -1,0 +1,46 @@
+# kosmos#10196: a queue waiter must not outlive its cancelled CI job and take the machine
+
+## Finished looks like
+- A relay CI step that queues through `queued-heavy.sh` is cancelled while it waits. Its waiter leaves the queue
+  within one poll, runs nothing, and takes no claim. The next cut claims the machine.
+- Someone who types a label to `--withdraw` that misses by a word is shown the labels that are live.
+- Nothing changes for an agent's own waiter whose starter goes away on purpose.
+
+## What happened (the card), and one correction to it
+A relay CI job on Mortals was cancelled at 60 minutes while its waiter queued behind a cut. The runner stopped the
+step's shell; the waiter lived on under pid 1, took the claim when the cut ended, and blocked the next cut.
+The card says the run had no label file. Read on Mortals afterwards: `qh-label.74608` exists, label
+"relay CI 47605585562: deploy shell tests", state `bg`. `--withdraw` matches a label exactly, and the claim line
+quoted on the card stops at "deploy shell". So the likelier fault is a near-miss label with no hint, not a lost file.
+
+## The change (tools/queued-heavy.sh)
+1. Caller watch. When on, the run notes its parent (pid and start time, the same `_qh_pid_start` the label uses)
+   before it waits. `_qh_leave_if_orphan` is asked on every poll of the wait (`_qh_clear`), before the take's lock
+   (`_qh_take`), and once more after the wait loop (a run going beside a holder never takes). An orphan prints one
+   line and sends itself a TERM, as `--withdraw` would: the script's own EXIT trap removes its label, its queue place
+   and a claim just taken, and it ends 143.
+   - ON when `GITHUB_ACTIONS=true`, or `QUEUED_HEAVY_NEEDS_CALLER=1`. OFF otherwise and with `=0`.
+   - "Gone" is proven: `kill -0` answers "No such process", or the pid is alive with another start time. A read
+     that fails says nothing and the run waits on. A parent of pid 1 at the start is not watched.
+2. `--withdraw` with no match lists every live labelled run there (pid, state, label), or says there is none.
+
+## Decisions
+- Not on for everyone. Agents start waiters whose starter is meant to go (a detached validation, a tool call that
+  returns). Rejected: watching the caller always, which would drop those runs' places silently.
+- Only the wait. Once the command runs, stopping it is the caller's or `--withdraw`'s job, as before.
+- Not "a run with no label never claims" (the card's second proposal). The label was there; and refusing a run that
+  could not write a label would strand an honest run for a fault not shown to have happened.
+- A TERM to itself, not an `exit`: the library's wait runs the check inside a command substitution, so an exit there
+  ends only that subshell (my first version did exactly that, and the test showed the waiter living on). Its one
+  line goes to the run's own stderr through a kept descriptor, closed before the command starts.
+
+## Reaching the machines
+The copy agents and relay CI run is `~/.cache/claude-handoffs/queued-heavy.sh` on each Mac, installed by hand
+(write beside, then mv; never edit in place). Mortals' copy (Nov 27) is already older than main's. This change does
+nothing there until it is installed, which is Baron's step on Mortals.
+
+## Known, and left
+- Whether GitHub's runner exports `GITHUB_ACTIONS=true` to the step on Mortals' self-hosted runner: it is a default
+  variable for every step, but I have not read it from a run there.
+- Why the orphan's label file outlived the TERM that ended it.
+- A waiter whose caller dies and whose pid is reused by a process with the same start second would read as alive.
