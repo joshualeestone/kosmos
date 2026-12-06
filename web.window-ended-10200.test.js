@@ -43,7 +43,7 @@ test('a plain signed-out answer keeps the signed-out sentences (#718 state 3 unc
 test('an ended window never says signed out, and says nobody signed the person out (#10200)', () => {
   const p = load();
   // The relay's own body, verbatim (kosmos-relay words.rs WINDOW_ENDED_JSON on peerrenew-10200, "this Mac" filled in).
-  const RELAY_BODY = '{"signed_out":true,"window_ended":true,"error":"this window was opened from your other computer and this Mac has closed it; nobody signed you out"}';
+  const RELAY_BODY = '{"signed_out":true,"window_ended":true,"error":"this window\'s time ran out, so this Mac stopped serving it; nobody signed you out"}';
   assert.equal(p.relaySignedOut(401, JSON.parse(RELAY_BODY)), true);
   for (const s of [p.signedOutLead(), p.signedOutLong()]) {
     assert.doesNotMatch(s, /signed out of your Kosmos/, s);
