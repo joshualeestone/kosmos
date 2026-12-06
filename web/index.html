@@ -77281,7 +77281,10 @@ async function tskLeaveMissed(key) {
       method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}',
     });
     const body = await r.json().catch(() => ({}));
-    msg.textContent = r.ok ? 'Left task ' + number + ' for its next run.' : asSentence(body.error || 'that was not saved');
+    /* Review 6: another tab, or the agent's run, got there first: the goal is met, so say so rather than an error. */
+    msg.textContent = r.ok ? 'Left task ' + number + ' for its next run.'
+      : r.status === 409 && /not waiting on you/.test(String(body.error || '')) ? 'Task ' + number + ' is no longer waiting on you.'
+        : asSentence(body.error || 'that was not saved');
   } catch {
     msg.textContent = 'We could not reach Kosmos, so nothing was changed.';
   } finally {
@@ -77936,7 +77939,7 @@ function tkActPhrase(ev, p) {
       // kosmos#7788: an agent's hold that waits on the person, or one that stopped waiting on them.
       + (ev.forPerson === true ? ', waiting on you' : ev.forPersonCleared === true ? ', no longer waiting on you' : '');
     // kosmos#10153: the person left the runs missed while Kosmos was not running for the next run.
-    case 'missed-left': return Number(ev.count) > 1 ? Number(ev.count) + (ev.more === true ? ' or more' : '') + ' missed runs left for the next run' : 'Missed run left for the next run';
+    case 'missed-left': return ev.more === true ? 'More than ' + Number(ev.count) + ' missed runs left for the next run' : Number(ev.count) > 1 ? Number(ev.count) + ' missed runs left for the next run' : 'Missed run left for the next run';
     case 'hold-cleared': return ev.via === 'agent' ? 'Taken off hold by an agent' : ev.via === 'close' ? 'Taken off hold, as it was closed' : 'Taken off hold';
     // #3861: a task put under another task on its project, or taken out from under one.
     case 'parent-set': return ev.parent ? 'Put under task ' + ev.parent : 'Put under another task';

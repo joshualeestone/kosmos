@@ -163,3 +163,13 @@ test('#10153 review 5: after a leave, kosmos task show does not read as if the l
   assert.match(after, /\(earlier missed runs were left for the next run\)\.$/, after);
   assert.doesNotMatch(after, /since then/);
 });
+
+test('#10153 review 6: the task\'s run list still shows a left run as missed (it did not happen); the history says it was left', () => {
+  const taskrepeat = require('./taskrepeat');
+  const D = 24 * H;
+  const now = Date.parse('2026-12-10T18:00:00Z');
+  const t = { number: 1, repeat: { every: 'day', at: '09:00' }, repeatSetAt: new Date(now - 3 * D).toISOString() };
+  const left = taskrepeat.missedRuns(t, now).lastAt;
+  const rows = taskrepeat.occurrences({ ...t, repeatMissedLeftAt: new Date(left).toISOString() }, [], now);
+  assert.ok(rows.some((r) => r.kind === 'missed' && Date.parse(r.due) === left), JSON.stringify(rows));
+});

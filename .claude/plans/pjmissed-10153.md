@@ -63,3 +63,11 @@ The label "Missed run" is mine, not design's: Mona Lisa is asked. Changing it is
 - Closing a task (both paths) drops repeatMissedLeftAt with the rule. Tested.
 - kosmos task show's missedLine said "since then" of runs that were left: it says they were left.
 - The button sits right after "...or leave it for the next run.", not at the end of the line.
+
+## Review 6
+- The iPhone offers "leave it for the next run" with no button: still true there (waiting lets the next run clear it);
+  the button is kosmos#10161.
+- A 409 because another tab or the run got there first reads "Task N is no longer waiting on you", not an error.
+- The capped history line says "More than 99 missed runs left", as the missed line does, on all three surfaces.
+- The run list keeps a left run as missed (it did not happen); pinned by a test. The history line says it was left.
+- The button's fallback (sentence not found: end of the line) is tested.
