@@ -71,8 +71,10 @@ object PushNotices {
     ): Boolean {
         fun open(intent: Intent) = runCatching { start(intent) }.isSuccess
         val pkg = context.packageName
+        // app_package and app_uid as well: some Android 8 builds' settings read those instead of EXTRA_APP_PACKAGE.
         val notifications = PushLogic.settingsPage(sdkInt) == PushLogic.SettingsPage.APP_NOTIFICATIONS &&
-            open(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, pkg))
+            open(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, pkg)
+                .putExtra("app_package", pkg).putExtra("app_uid", context.applicationInfo.uid))
         return notifications ||
             open(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", pkg, null)))
     }

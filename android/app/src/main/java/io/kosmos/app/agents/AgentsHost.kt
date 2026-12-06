@@ -128,7 +128,7 @@ fun AgentsHost(
  * permission and the app's notification switch are read from Android, never kept, and read again each time the app
  * comes to the front, so a change made in Android's settings is seen; the person's answer (asked, or Not now) is kept
  * by NotifyAskStore. Allow shows Android's own box, or the app's notification settings when there is no box to show
- * (PushLogic.allow). Shared with the debug AgentsFixtureActivity, so the emulator check runs this code, not a copy.
+ * (PushLogic.allow); the settings also open after a box that settled nothing (PushLogic.afterAsk, afterAnswer). Shared with the debug AgentsFixtureActivity, so the emulator check runs this code, not a copy.
  */
 @Composable
 fun rememberNotifyAsk(agentsCurrent: Boolean): NotifyAsk? {

@@ -34,6 +34,8 @@ class PushNoticesTest {
         assertTrue(PushNotices.openSettings(ctx, sdkInt = 36) { started += it })
         assertEquals(Settings.ACTION_APP_NOTIFICATION_SETTINGS, started.single().action)
         assertEquals(ctx.packageName, started.single().getStringExtra(Settings.EXTRA_APP_PACKAGE))
+        assertEquals("the extras some Android 8 builds read", ctx.packageName, started.single().getStringExtra("app_package"))
+        assertEquals(ctx.applicationInfo.uid, started.single().getIntExtra("app_uid", -1))
 
         started.clear()
         assertTrue("API 25 has no app notification page", PushNotices.openSettings(ctx, sdkInt = 25) { started += it })

@@ -60,6 +60,11 @@ was never offered and pushes stayed silent (PushNotices.show already refuses whe
   taps cannot open the settings twice: Compose runtime 1.7.3 (BOM 2024.09.03) creates it as
   ParcelableSnapshotMutableLongState (javap of ActualAndroid_androidKt.createSnapshotMutableLongState), which the
   saved-state registry can keep. Not rotated on a device.
+- A person refused once before (through the web app, say) who closes Android's box without answering: both rationale
+  reads are true, `afterAsk` reads it as an answer (as #10129 shipped), the ask stays marked and the card does not
+  come back. Accepted as #10129 shipped it: reading that close as no answer would also bring the card back after a
+  deliberate dismissal of the box, a behaviour change for 33+ outside this card. What would change my mind: a
+  ruling that a closed box should never count as the one ask.
 - Not covered: a person who blocks only the app's notification channel (API 26+). Neither this ask nor
   PushNotices.show reads channel state; outside this change.
 

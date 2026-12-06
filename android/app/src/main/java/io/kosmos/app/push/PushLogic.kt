@@ -150,10 +150,10 @@ object PushLogic {
     }
 
     /**
-     * After Android's box (kosmos#10105): when [afterAsk] says the box settled nothing (no box shown, closed
-     * unanswered, or allowed with the app's switch still off), the ask is unmarked before the settings open, so backing
-     * out of them keeps the card, as below 33. An answer in the box keeps it marked: Android stops showing its box
-     * after two refusals.
+     * After Android's box (kosmos#10105): when [afterAsk] opens the settings (no box shown, a first box closed
+     * unanswered, or allowed with the app's switch still off), the ask is unmarked first, so backing out of them keeps
+     * the card, as below 33. Otherwise it stays marked: an answer in the box (Android stops showing it after two
+     * refusals), and a box closed unanswered after an earlier refusal, which [afterAsk] reads as an answer.
      */
     fun afterAnswer(result: AfterAsk, unmarkAsked: () -> Unit, openSettings: () -> Unit) {
         if (result != AfterAsk.OPEN_SETTINGS) return

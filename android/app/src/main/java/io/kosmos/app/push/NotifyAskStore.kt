@@ -4,10 +4,10 @@ import android.content.Context
 
 /**
  * kosmos#10105: what the app remembers about the notification ask (PushLogic.offersAsk), kept across launches as the
- * iPhone keeps askDismissed (PushNotificationManager): [asked] once the person answered in Android's box
+ * iPhone keeps askDismissed (PushNotificationManager): [asked] once Android's box was shown and answered
  * (PushLogic.tapAllow marks it just before the box and PushLogic.afterAnswer clears it when the box settled nothing;
- * a tap that only opens the settings marks nothing), [dismissed] once the person pressed Not now. Either one hides the
- * ask for good; Android's settings still turn notifications on. Only the person's answer is kept here, never whether
+ * a tap that only opens the settings marks nothing), [dismissed] once the person pressed Not now. [asked] hides the
+ * ask until afterAnswer clears it, [dismissed] for good; Android's settings still turn notifications on. Only the person's answer is kept here, never whether
  * notifications are allowed: that is read from Android each time, so a change made in settings is seen.
  */
 class NotifyAskStore(context: Context) {
