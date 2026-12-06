@@ -651,6 +651,7 @@ test('#5358 probe: install adds bin\\ to the user\'s Path once and keeps everyth
     // Review 5: a move stopped after the record was written and before the Path was (a crash, a sign-out). The record
     // names both folders, so the next launch still finds the old entry and takes it off.
     assert.equal(reg('add', 'HKCU\\' + parent + '\\Kosmos', '/v', 'KosmosPathEntry', '/t', 'REG_SZ', '/d', path.join(second, 'bin') + ';' + path.join(first, 'bin'), '/f').status, 0);
+    assert.equal(reg('add', envKey, '/v', 'Path', '/t', 'REG_EXPAND_SZ', '/d', own + path.join(second, 'bin') + ';', '/f').status, 0);
     assert.deepEqual(fields(run('userpath', parent, 'add', first, '0').out), { result: 'OK', broadcasts: '1' });
     assert.equal(userPath(), 'REG_EXPAND_SZ ' + own + path.join(first, 'bin') + ';', 'a move interrupted before the Path write left the old entry');
     assert.equal(remembered(), path.join(first, 'bin'));
