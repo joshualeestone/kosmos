@@ -2,11 +2,11 @@
 pre_challenge: true
 method: challenge-loop
 branch: chat-8046
-diff_hash: 06922dbf09598bf7b423eda96e593e0f295bbdb6ffe71f2af2f51799c7903290
-validation: passed
+diff_hash: 7287024a908282bcb38e632051efeb8140ef7a5a44f6f4d1f04b60628a271e79
+validation: passed (Gradle 466/0/0/0 at the follow-up head; repo helper last run at the earlier head, see below)
 subdir_audit: passed
-timestamp: 2026-12-05T20:25:38Z
-iterations: 30
+timestamp: 2026-12-06T10:29:46Z
+iterations: 45
 converged: true
 ---
 
@@ -36,6 +36,41 @@ audit passed.
 
 Rounds 11 to 27 were written during the 0.8.48 cut's hold on heavy work, so they were validated together at the end
 (the 13.W1 line below); rounds 1 to 10 were each validated with Gradle as they went.
+
+## Follow-up loop: the keyboard (Liu Kang m8233/m8239) and the merge of agents-8046 at ad90f90622
+
+**Rounds:** 15 more (iterations 31 to 45), reviewers alternating opus (odd) and sonnet (even).
+**Converged:** Yes. Round 13 found no new BLOCKER, WARNING or CONVENTION on the keyboard work; after the merge of
+agents-8046, round 14 found the merge's integration gaps (fixed) and round 15 found only that the plan lacked the
+build of round 14's head, recorded in 3949a4de55 with no code change.
+**Reviewed range:** 1fe66e363d..HEAD (the keyboard commits 61dd216b1b to 89fb39371f, the merge 35d0395907, and
+07c705a407 to 3949a4de55). The hash above is over origin/main...HEAD, as the gate computes it.
+
+| Round | Model | New B/W/C | What it found, and what happened |
+|---|---|---|---|
+| 1-4 | opus, sonnet | 0/several/0 | the hold's restore and Home-and-back, the newest rows under the keyboard, first-open aim --> FIXED (61dd216b1b to 3239f506ca), measured on Android 14 and 15 |
+| 5 | opus | 0/2/0 | a drag taking a follow over ended the watch; the capsule after it --> FIXED (323c75cc5b, 43311933e6) |
+| 6 | sonnet | 0/1/0 | an unpaired let-go of the hold --> FIXED (ee1fa3df50) |
+| 7 | opus | 0/1/0 | only the first frame of Android 15's animated shrink was followed --> FIXED (23472c265c) |
+| 8 | sonnet | 0/2/0 | the capsule decided on a stale layout; a row arriving in the same frame --> FIXED (bc5b29cebd) |
+| 9 | opus | 0/1/0 | the README claimed shots at code not yet built --> FIXED (1dfe9084f1, 71017b250e) |
+| 10 | sonnet | 0/1/0 | the unpaired let-go threw in release --> FIXED (dfd74b1e59, ignored and tested) |
+| 11 | opus | 0/1/0 | the capsule could stay up for good --> FIXED (31c637a832) |
+| 12 | opus | 0/2/0 | a single new line after a drag was not offered; comments named the wrong takeover --> FIXED (b2467c4581) |
+| 13 | sonnet | 0/0/0 new | repeats of known items (unbuilt, unbounded wait, only bookkeeping tested); a comment overstated --> FIXED (8caa784d01) |
+| 14 | opus | 0/2/0 | after the merge: the bubble width read the phone's font scale, not the app's text size --> FIXED (b0d3570ff6); the plan lacked the merged build --> FIXED |
+| 15 | sonnet | 0/1/0 | the plan's build line pointed at no build of b0d3570ff6 --> FIXED (3949a4de55, documentation only) |
+
+The merged tree first failed TextSizeScopeGuardTest (466 tests, 1 failure): the long-press menu went inside
+AppTextSizeScope (07c705a407). NITs kept: no test pins the 1.3 width threshold; the fixture draws outside AppTextSize,
+so its menu uses the default step (named in the plan as not device-checked).
+
+**Validation of the follow-up head:** `./gradlew --no-daemon :app:testDebugUnitTest :app:assembleDebug` through
+tools/queued-heavy.sh at b0d3570ff6 (code identical to 3949a4de55): exit 0, test XML 466 tests, 0 failures, 0 errors,
+0 skipped (466 = `@Test` in app/src/test). Android 15 readings and the keyboard shot retaken on a read-only
+moto-g-play-2024-api35 (port 5590) from the wiring branch at 12737c8a6e, FATAL=0. The repo validation helper (the
+node suite) was not rerun: the follow-up changes only android/ and the merge brings agents-8046 as validated in its
+own PRs; CI's suite jobs run on this head.
 
 ### Per-Iteration Breakdown
 
