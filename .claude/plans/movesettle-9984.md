@@ -43,6 +43,10 @@ a message sent to it would answer that question.
   move today, so there is no hello to hold back.
 
 ## Known, and left
+- A very large move. Each agent's watch runs before the next restart, so a healthy move adds a few seconds per agent
+  and an unhealthy one up to 25 s. The move's 60 minute cap is unchanged: a move of well over a hundred agents whose
+  sessions all start slowly can now reach it sooner, and the agents it did not reach are said as not reached (as
+  before, they stay on their old account). The fix if it is ever measured: watch beside the next restart.
 - The read before each restart builds the board's roster without holding the board (safeRosterUnheld), once per
   agent. On a large fleet that is heavier than a pane list alone; if it passes its 10 s cap the agent is said as not
   seen at its prompt, never as ready. A lighter read is a follow-up, not needed for the card.

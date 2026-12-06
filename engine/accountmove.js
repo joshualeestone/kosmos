@@ -74,6 +74,7 @@ function handoffWords(h, restarted = true) {
    idle until you say something to it" words (and "picks up from its handoff once its new session is up") give way to
    the switch's own (switchsettle.startWords), since a message sent now would answer the question. A pickup that
    LANDED (handoff.pickup === true) was typed at its prompt after the watch, so the watch's older answer is dropped. */
+const UNWATCHED_WORDS = 'It is starting again, but Kosmos could not watch it reach its prompt, so look at it before you send it anything.';
 function startClause(picksUp) {
   return 'It is starting again, '
     + (picksUp ? 'and it picks up from its handoff once its new session is up.' : 'and it will look idle until you say something to it.');
@@ -82,7 +83,11 @@ function sentence(name, wrote, back, RESTARTED, handoff = null, settled = null) 
   const ok = !!back && back.outcome === RESTARTED;
   const picksUp = ok && !!handoff && handoff.saved === true && handoff.pickup !== false;   // kosmos#9010 (review 3: not after a failed pickup)
   const stopped = ok && !!settled && (settled.at === 'dialog' || settled.at === 'unsure') && !(handoff && handoff.pickup === true);
-  const starting = stopped ? switchsettle.startWords(settled) : startClause(picksUp);
+  /* Review 5: a watch that could not run at all (settled.unwatched) watched for no seconds, so it does not borrow the
+     switch's "within N seconds": it says Kosmos could not watch. */
+  const starting = !stopped ? startClause(picksUp)
+    : settled.at === 'unsure' && settled.unwatched === true ? UNWATCHED_WORDS
+      : switchsettle.startWords(settled);
   /* #2338: lead with the human-chosen account name (the `.kosmos-name`
      sidecar an OpenAI row carries, #2095), the same value the picker shows,
      falling back to the email/label as before. */
@@ -249,7 +254,7 @@ async function settleBefore(deps, name) {
 }
 async function settleAfter(deps, watch, back) {
   if (!watch) return null;
-  if (watch === WATCH_FAILED) return { at: 'unsure' };   // the pane could not be read before the restart, so nothing can tell the new session from the old
+  if (watch === WATCH_FAILED) return { at: 'unsure', unwatched: true };   // the pane could not be read before the restart, so nothing can tell the new session from the old
   const capMs = Number.isFinite(deps.settleCapMs) ? deps.settleCapMs : SETTLE_CAP_MS;   // tests shorten it
   let timer = null;
   const LATE = {};
@@ -258,8 +263,8 @@ async function settleAfter(deps, watch, back) {
     const got = await Promise.race([Promise.resolve(deps.settle.after(watch, back)), late]);
     if (got === null || got === undefined) return null;
     if (got === LATE) return { at: 'unsure', seconds: Math.round(capMs / 1000) };
-    return typeof got === 'object' && (got.at === 'prompt' || got.at === 'dialog' || got.at === 'unsure') ? got : { at: 'unsure' };
-  } catch { return { at: 'unsure' }; }
+    return typeof got === 'object' && (got.at === 'prompt' || got.at === 'dialog' || got.at === 'unsure') ? got : { at: 'unsure', unwatched: true };
+  } catch { return { at: 'unsure', unwatched: true }; }
   finally { clearTimeout(timer); }
 }
 
