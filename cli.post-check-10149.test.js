@@ -36,7 +36,7 @@ function run(args, answer, stdin) {
         const body = JSON.parse(raw); seen.push(body);
         const d = answer(body);
         if (d === null) { req.socket.destroy(); return; }
-        res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify(d.error ? d : { delivery: d }));
+        res.writeHead(d.wrongWorld ? 421 : 200, { 'content-type': 'application/json' }); res.end(JSON.stringify(d.error || d.wrongWorld ? d : { delivery: d }));
       });
       return;
     }
@@ -167,4 +167,15 @@ test('kosmos claim --say: once the claim is won, what it says is sent whatever i
   const src = fs.readFileSync(CLI, 'utf8');
   const fn = src.slice(src.indexOf('_say_after_claim() {'), src.indexOf('\n}\n', src.indexOf('_say_after_claim() {')));
   assert.match(fn, /cmd_post --send-anyway --stdin "\$project"/);
+});
+
+test('review 2: --check on a board serving another Kosmos keeps nothing for later; CONTROL: a post is kept', { skip: SKIP_POSIX_SHELL }, async () => {
+  const outbox = () => { const found = []; const walk = (d) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) walk(p); else if (/Leo -> Josh: wrong world/.test(fs.readFileSync(p, 'utf8'))) found.push(p); } }; try { walk(SANDBOX); } catch { /* none */ } return found; };
+  const c = await run(['post', '--check', 'proj', 'Leo -> Josh: wrong world'], () => ({ wrongWorld: true }));
+  assert.match(c.out, /Nothing was posted, and nothing was checked/, c.out);
+  assert.equal(c.code, 1);
+  assert.deepEqual(outbox(), [], 'no file anywhere holds the checked text');
+  const p = await run(['post', 'proj', 'Leo -> Josh: wrong world'], () => ({ wrongWorld: true }));
+  assert.doesNotMatch(p.out, /nothing was checked/);
+  assert.match(p.out, /kept/, 'CONTROL: a real post goes to the keep-for-later path (here it has no agent to keep it for)');
 });

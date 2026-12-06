@@ -1137,6 +1137,8 @@ async function verbPost(ctx, args) {
     return code;
   }
   if (ctx.wrongWorld(r)) {
+    // kosmos#10149, as install/kosmos: a check is a question, never kept: kept, it would be replayed later as a post.
+    if (checkOnly) { ctx.err('Nothing was posted, and nothing was checked: this board is serving another Kosmos. Ask again once your own Kosmos is open.'); return 1; }
     // kosmos#9242, as install/kosmos: a kept post would be replayed without its file, so one with a file is not kept.
     if (file) { ctx.err('Nothing was posted: this board is serving another Kosmos, and a post with a file is not kept to send later. Post it again once your own Kosmos is open.'); keepPiped(); return 1; }
     let kept = 1;

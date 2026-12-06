@@ -6320,6 +6320,8 @@ function drainOutboxNow(pass) {
       }, now));
     },
     deliverPost: (entry) => {
+      // kosmos#10149: a check asks, it is not a post. The CLIs never keep one; if one is here anyway it is not sent.
+      if (entry && entry.body && entry.body.check === true) return { outcome: 'dropped', because: 'it was a check, not a post' };
       const now = rosterNow();
       if (now === null) return { outcome: 'retry', because: 'we could not check which agents are running' };
       return outboxOutcomeOf(sendRoomPostAsAgent({
