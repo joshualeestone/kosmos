@@ -31,19 +31,22 @@ function homeWith(text, files) {
   return home;
 }
 
+/* As Claude Code 2.1.337 drew it on 2026-12-06 (a real capture, the paths replaced). */
 const dialog = (paths) => [
   '────────────────────────────────',
   '  Allow external CLAUDE.md file imports?',
   '',
+  "  This project's CLAUDE.md or .claude/rules imports files outside the current working directory. Never allow this for third-party repositories.",
+  '',
   '  External imports:',
   ...paths.map((p) => '    ' + p),
   '',
-  '  Important: Only use Claude Code with files you trust. Accessing untrusted files may pose security risks',
+  '  Important: Only use Claude Code with files you trust. Accessing untrusted files may pose security risks https://code.claude.com/docs/en/security',
   '',
   '  ❯ No, disable external imports',
   '    Yes, allow external imports',
   '',
-  '  Enter to confirm · Esc to cancel',
+  '  Enter to confirm · Esc to disable',
 ].join('\n');
 
 test('the listed files are read from under the heading, and only from there', () => {
@@ -60,8 +63,17 @@ test('the listed files are read from under the heading, and only from there', ()
   for (const odd of ['~/other/OWN.md', '../x/OWN.md', '… and 3 more']) {
     assert.deepEqual(importsfrom.listedImports(dialog(['/a/b.md', odd])), [], odd);
   }
-  assert.deepEqual(importsfrom.listedImports('  External imports:\n    /a/b.md'), [], 'the screen ends inside the list');
-  assert.deepEqual(importsfrom.listedImports('  External imports:\n    /a/b.md\n\n  some other screen'), [], 'no answer rows follow');
+  const Q = '  Allow external CLAUDE.md file imports?\n';
+  const ANSWERS = '\n\n  ❯ No, disable external imports\n    Yes, allow external imports';
+  assert.deepEqual(importsfrom.listedImports(Q + '  External imports:\n    /a/b.md' + ANSWERS), ['/a/b.md'], 'CONTROL: this small screen is a whole dialog');
+  assert.deepEqual(importsfrom.listedImports(Q + '  External imports:\n    /a/b.md'), [], 'the screen ends inside the list');
+  assert.deepEqual(importsfrom.listedImports(Q + '  External imports:\n    /a/b.md\n\n  some other screen'), [], 'no answer rows follow');
+  // Review round 2: the heading must be the live dialog's own.
+  assert.deepEqual(importsfrom.listedImports('  External imports:\n    /a/b.md' + ANSWERS), [], 'no question row above the heading');
+  assert.deepEqual(importsfrom.listedImports(Q + '    /old/list.md\n\n  External imports:\n    /a/b.md' + ANSWERS), [], 'a path between the question row and the heading');
+  // An older heading left without its answer rows, and under it a live dialog that drew with no heading of its own.
+  assert.deepEqual(importsfrom.listedImports(Q + '  External imports:\n    /home/import.md\n\n    /Volumes/x/OWN.md' + ANSWERS), [], 'another path between the list and the answers');
+  assert.deepEqual(importsfrom.listedImports(Q + '  External imports:\n    /home/import.md\n\n' + Q + ANSWERS), [], 'a second question row between the list and the answers');
   // An answered copy above, and a live dialog that drew without its own heading: the old heading is not the live one.
   const headless = dialog(['/x.md']).split('\n').filter((l) => !/External imports:|\/x\.md/.test(l)).join('\n');
   assert.deepEqual(importsfrom.listedImports(dialog(['/old/one.md']) + '\n' + headless), []);
@@ -83,10 +95,37 @@ test('an import is an @ that starts a word and names a path; code is skipped', (
     '<!-- @commented.md',
     '@also-commented.md -->',
     'A lone @ is nothing, and @someone is read as a name.',
+    '    @indented-code.md',
+    '\t@tabbed-code.md',
+    '````',
+    '```',
+    '@inside-a-long-fence.md',
+    '```',
+    '@still-inside.md',
+    '````',
+    '~~~',
+    '```',
+    '@inside-a-tilde-fence.md',
+    '~~~',
+    '   @three-spaces.md',
   ].join('\n');
   // `@someone` IS read: a bare word after @ may be a file beside the instructions. Reading one too many only adds a
   // path to the set, and a path counts only when the question itself lists it.
-  assert.deepEqual(importsfrom.importTokens(text), ['DOMAIN.md', '~/shared/rules.md', './near.md', '/abs/else.md', 'someone']);
+  // Review round 2: indented code and a fence longer than three marks are code too; three spaces are not code.
+  assert.deepEqual(importsfrom.importTokens(text), ['DOMAIN.md', '~/shared/rules.md', './near.md', '/abs/else.md', 'someone', 'three-spaces.md']);
+  assert.deepEqual(importsfrom.importTokens(text, 2), ['DOMAIN.md', '~/shared/rules.md'], 'at most as many as asked for');
+});
+
+test('reading the @ words of a large file is fast (review round 2: it was 18 seconds)', () => {
+  const words = Array.from({ length: 15000 }, (_, i) => `@nothing-${i}.md`).join('\n');
+  assert.ok(Buffer.byteLength(words) < 256 * 1024, 'CONTROL: under the size a file is read at');
+  // A count, not a clock: the text is searched once, so asking for every word returns every word, and the default
+  // stops at the cap. The time is printed for the proof and bounded loosely enough for a loaded machine.
+  const t0 = process.hrtime.bigint();
+  assert.equal(importsfrom.importTokens(words, 20000).length, 15000);
+  assert.equal(importsfrom.importTokens(words).length, 256);
+  const ms = Number(process.hrtime.bigint() - t0) / 1e6;
+  assert.ok(ms < 3000, `took ${ms.toFixed(0)} ms`);
 });
 
 test('the home instructions imports are followed, relative to the file that names them', () => {
@@ -107,10 +146,49 @@ test('the home instructions imports are followed, relative to the file that name
   assert.equal(importsfrom.homeImportTargets(homeWith('plain words\n')).size, 0);
 });
 
-test('an import loop ends', () => {
+test('an import loop ends, and each file in it is opened once', () => {
   const home = homeWith('@A.md\n', { '.claude/A.md': '@B.md\n', '.claude/B.md': '@A.md\n@CLAUDE.md\n' });
+  const before = importsfrom._test.counts.reads;
   const t = importsfrom.homeImportTargets(home);
   assert.ok(t.has(path.join(home, '.claude', 'A.md')) && t.has(path.join(home, '.claude', 'B.md')));
+  assert.equal(importsfrom._test.counts.reads - before, 3, 'CLAUDE.md, A.md and B.md, once each');
+});
+
+test('imports of imports are followed five files deep and no further', () => {
+  const files = {};
+  for (let i = 1; i <= 7; i += 1) files[`.claude/L${i}.md`] = `@L${i + 1}.md\n`;
+  const home = homeWith('@L1.md\n', files);
+  const t = importsfrom.homeImportTargets(home);
+  // CLAUDE.md is the first file read; L4.md is the fifth, and names L5.md.
+  assert.ok(t.has(path.join(home, '.claude', 'L5.md')), 'named by the fifth file read');
+  assert.equal(t.has(path.join(home, '.claude', 'L6.md')), false, 'the sixth file is not opened');
+});
+
+test('a file over the size limit is not read, and no more than 64 files are opened', () => {
+  const big = '@FROM-BIG.md\n' + 'x'.repeat(256 * 1024);
+  const home = homeWith('@BIG.md\n@SMALL.md\n', { '.claude/BIG.md': big, '.claude/SMALL.md': '@FROM-SMALL.md\n' });
+  const t = importsfrom.homeImportTargets(home);
+  assert.equal(t.has(path.join(home, '.claude', 'FROM-BIG.md')), false);
+  assert.ok(t.has(path.join(home, '.claude', 'FROM-SMALL.md')), 'CONTROL: a small file beside it is read');
+
+  const many = {};
+  for (let i = 0; i < 70; i += 1) many[`.claude/F${i}.md`] = `@CHILD${i}.md\n`;
+  const home2 = homeWith(Array.from({ length: 70 }, (_, i) => `@F${i}.md`).join('\n') + '\n', many);
+  const before = importsfrom._test.counts.reads;
+  const t2 = importsfrom.homeImportTargets(home2);
+  assert.equal(importsfrom._test.counts.reads - before, 64, 'the home file and 63 more');
+  assert.ok(t2.has(path.join(home2, '.claude', 'CHILD0.md')), 'CONTROL: an early file was opened');
+  assert.equal(t2.has(path.join(home2, '.claude', 'CHILD69.md')), false, 'a late one was not');
+});
+
+test('a file outside the home folder is named but never opened', () => {
+  const outside = fs.mkdtempSync(path.join(SANDBOX, 'outside-'));
+  fs.writeFileSync(path.join(outside, 'FAR.md'), '@FROM-FAR.md\n');
+  const home = homeWith(`@${path.join(outside, 'FAR.md')}\n@NEAR.md\n`, { '.claude/NEAR.md': '@FROM-NEAR.md\n' });
+  const t = importsfrom.homeImportTargets(home);
+  assert.ok(t.has(path.join(outside, 'FAR.md')), 'it is one of the files the home instructions name');
+  assert.equal(t.has(path.join(outside, 'FROM-FAR.md')), false, 'what it imports is not read');
+  assert.ok(t.has(path.join(home, '.claude', 'FROM-NEAR.md')), 'CONTROL: a file under the home folder is opened');
 });
 
 test('yes only when every listed file is a home import and the agent is on another account', () => {
@@ -135,6 +213,25 @@ test('yes only when every listed file is a home import and the agent is on anoth
   }
   assert.equal(ask([d, '~/other/OWN.md'], second), false, 'a row after a home import that is not a whole path (review round 1)');
   assert.equal(ask([], second), false, 'nothing listed');
+  // Review round 2: an account folder that is not a whole path cannot be told from the home one.
+  assert.equal(ask([d, b], '~/.claude'), false, 'an unexpanded ~');
+  assert.equal(ask([d, b], '.claude-second'), false, 'a relative folder');
+  // Review round 2: the agent's own folder, when the caller gives it, must be under the home folder.
+  const withDir = (agentDir) => importsfrom.fromHomeInstructions(dialog([d, b]), { home, configDir: second, agentDir });
+  fs.mkdirSync(path.join(home, 'workers', 'sam'), { recursive: true });
+  assert.equal(withDir(path.join(home, 'workers', 'sam')), true, 'an agent folder under the home folder');
+  assert.equal(withDir(fs.mkdtempSync(path.join(SANDBOX, 'elsewhere-'))), false, 'an agent folder outside it');
+  assert.equal(withDir(home), false, 'the home folder itself is not under it');
+  assert.equal(withDir('workers/sam'), false, 'not a whole path');
+  assert.equal(withDir(null), false, 'given, and not a path');
+  if (process.platform !== 'win32') {
+    // A link under the home folder to a folder elsewhere is elsewhere, and the other way round is under it.
+    const out = fs.mkdtempSync(path.join(SANDBOX, 'linked-out-'));
+    fs.symlinkSync(out, path.join(home, 'workers', 'linked'));
+    assert.equal(withDir(path.join(home, 'workers', 'linked')), false, 'a link that leaves the home folder');
+    fs.symlinkSync(path.join(home, 'workers', 'sam'), path.join(out, 'back'));
+    assert.equal(withDir(path.join(out, 'back')), true, 'a link from elsewhere that lands under it');
+  }
   assert.equal(importsfrom.fromHomeInstructions('❯ No, disable external imports\n  Yes, allow external imports', { home, configDir: second }), false, 'the heading is off the screen');
   assert.equal(importsfrom.fromHomeInstructions(dialog([d]), { home: homeWith('no imports here\n'), configDir: second }), false, 'home instructions that import nothing');
 });
@@ -146,20 +243,55 @@ test('a listed file that reaches a home import through a link counts, by its rea
   const link = path.join(home, 'linked');
   fs.symlinkSync(path.join(home, '.claude'), link);
   assert.equal(importsfrom.fromHomeInstructions(dialog([path.join(link, 'DOMAIN.md')]), { home, configDir: second }), true);
+  // A listed path OUTSIDE the home folder is never resolved, even when it would lead to a home import.
+  const far = path.join(fs.mkdtempSync(path.join(SANDBOX, 'farlink-')), 'linked');
+  fs.symlinkSync(path.join(home, '.claude'), far);
+  assert.equal(fs.realpathSync(path.join(far, 'DOMAIN.md')), fs.realpathSync(path.join(home, '.claude', 'DOMAIN.md')), 'CONTROL: it does lead there');
+  assert.equal(importsfrom.fromHomeInstructions(dialog([path.join(far, 'DOMAIN.md')]), { home, configDir: second }), false);
 });
 
 test('a home file full of @ words that name nothing is cut off, and the reading is kept between polls', () => {
   const words = Array.from({ length: 5000 }, (_, i) => `@nothing-${i}.md`).join('\n');
   const home = homeWith(words + '\n');
+  const c = importsfrom._test.counts;
+  const w0 = c.walks;
   const first = importsfrom.homeImportTargets(home);
   assert.ok(first.size <= 256, `took ${first.size}`);
   assert.ok(first.size >= 200, 'CONTROL: it did read up to the cap');
-  assert.equal(importsfrom.homeImportTargets(home), first, 'the same reading is handed back while the file is unchanged');
+  assert.equal(c.walks - w0, 1);
+  const second = importsfrom.homeImportTargets(home);
+  assert.equal(c.walks - w0, 1, 'not read again while the file is unchanged');
+  assert.deepEqual([...second], [...first]);
+  // Review round 2: what is handed out is a copy, so a caller cannot change the kept reading.
+  second.add('/poisoned');
+  assert.equal(importsfrom.homeImportTargets(home).has('/poisoned'), false);
   // A changed file is read again at once.
   fs.writeFileSync(path.join(home, '.claude', 'CLAUDE.md'), '@ONE.md\n');
   const again = importsfrom.homeImportTargets(home);
-  assert.notEqual(again, first);
+  assert.equal(c.walks - w0, 2);
   assert.ok(again.has(path.join(home, '.claude', 'ONE.md')) && again.size === 1);
+});
+
+test('a change to an imported file is seen at once, and the reading is read again after ten seconds', (t) => {
+  const home = homeWith('@A.md\n', { '.claude/A.md': '@B.md\n', '.claude/B.md': 'the end\n' });
+  const b = path.join(home, '.claude', 'B.md');
+  const c = importsfrom._test.counts;
+  let now = 1000000;
+  importsfrom._test.setClock(() => now);
+  t.after(() => importsfrom._test.setClock(null));
+  assert.ok(importsfrom.homeImportTargets(home).has(b));
+  const w0 = c.walks;
+  // Review round 2: A.md stops importing B.md while CLAUDE.md is untouched.
+  fs.writeFileSync(path.join(home, '.claude', 'A.md'), 'no import here any more\n');
+  assert.equal(importsfrom.homeImportTargets(home).has(b), false);
+  assert.equal(c.walks - w0, 1);
+  // Nothing changes: kept just under ten seconds, read again at ten.
+  now += 9999;
+  importsfrom.homeImportTargets(home);
+  assert.equal(c.walks - w0, 1, 'CONTROL: still kept just before the limit');
+  now += 1;
+  importsfrom.homeImportTargets(home);
+  assert.equal(c.walks - w0, 2, 'read again once ten seconds have passed');
 });
 
 test('it never throws on a home folder it cannot read', () => {

@@ -12,18 +12,28 @@
  *
  * The rule is by content, not by guess. Yes only when:
  *   - the question's own list is on the screen and names at least one file,
- *   - EVERY listed file is one the home instructions import (as written, or by its real path),
- *   - the agent's account folder is known and is not the home folder's own .claude.
+ *   - EVERY listed file is one the home instructions name with an `@` word (as written, or by its real path;
+ *     whether the named file exists is not asked),
+ *   - the agent's account folder is known, is a whole path, and is not the home folder's own .claude,
+ *   - the agent's own folder, when the caller gives it, is really under the home folder (otherwise Claude Code never reads
+ *     the home instructions as a parent folder's file, and the question has another cause).
  * Anything else is no, and the page keeps the plain sentence.
  *
- * What the `@` reading does and does not promise (review round 1). An import Claude Code reads and this does not
- * only makes the answer no. The other way is not a guarantee: this reads some `@` words Claude Code may not (in an
- * indented code block, or prose such as "@-addresses"), which adds paths to the set. Such a path matters only if the
- * question itself lists it, so a wrong yes needs Claude Code to list a file this added by accident.
+ * What the `@` reading does and does not promise (review rounds 1 and 2). An import Claude Code reads and this does
+ * not only makes the answer no. The other way is not a guarantee: this reads some `@` words Claude Code may not
+ * (prose such as "@-addresses"), which adds paths to the set. Fenced code, indented code (four spaces or a tab),
+ * code spans and HTML comments are skipped. A path in the set matters only if the question itself lists it. The
+ * wrong yes that remains: the home instructions name a file in a place Claude Code does not read as an import, and
+ * the agent's own instructions really import that same file.
  *
- * The list on screen is taken only when it is whole: it ends at a blank row, has at most MAX_LISTED rows, and its
- * heading belongs to the live dialog (exactly one "Yes, allow external imports" row follows it). A row this does not
- * model ("and 3 more", a path that is not absolute), or a heading scrolled out of the capture, is no.
+ * The list on screen is taken only when it is whole and is the live dialog's own: the question row stands above its
+ * heading with no path between them, the list ends at a blank row with at most MAX_LISTED rows, exactly one
+ * "Yes, allow external imports" row follows, and between the list and that row there is no other path and no second
+ * question row. A row this does not model ("and 3 more", a path that is not absolute), or a heading scrolled out of
+ * the capture, is no.
+ *
+ * Only files under the home folder are opened or resolved through links, from either list: a path on a slow or dead
+ * disk would hold the server, and this runs on a page read that repeats.
  */
 const fs = require('node:fs');
 const os = require('node:os');
@@ -44,6 +54,8 @@ const HEADING = /^External imports:$/;
 const strip = (line) => String(line).replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, '').trim().replace(/^[\s│]+/, '').replace(/[\s│]+$/, '');
 
 const YES_ROW = /(^|[\s>❯›])Yes, allow external imports$/;
+const QUESTION_ROW = /Allow external CLAUDE\.md file imports\?/;
+const isAbs = (row) => path.posix.isAbsolute(row) || path.win32.isAbsolute(row);
 
 /** The absolute paths under the live dialog's "External imports:" row, in order. An empty list unless the list is
  *  whole: see the top of the file. */
@@ -55,35 +67,59 @@ function listedImports(screenText) {
   // The heading is the live dialog's own only when one set of answer rows follows it. Two means the live dialog
   // drew without its heading under an older, answered copy; none means the answers are not on the screen.
   if (rows.slice(at + 1).filter((row) => YES_ROW.test(row)).length !== 1) return [];
+  // Review round 2: the heading is this dialog's own only when its question row stands above it with no path
+  // between them (an older copy's list would be one).
+  let q = -1;
+  for (let i = at - 1; i >= 0; i -= 1) { if (QUESTION_ROW.test(rows[i])) { q = i; break; } }
+  if (q === -1 || rows.slice(q + 1, at).some(isAbs)) return [];
   const out = [];
-  for (let i = at + 1; i < rows.length; i += 1) {
+  let i = at + 1;
+  for (; i < rows.length; i += 1) {
     const row = rows[i];
-    if (row === '') { if (out.length) return out; continue; }
-    if (!(path.posix.isAbsolute(row) || path.win32.isAbsolute(row))) return [];   // a row this does not model
+    if (row === '') { if (out.length) break; continue; }
+    if (!isAbs(row)) return [];   // a row this does not model
     if (out.length >= MAX_LISTED) return [];
     out.push(row);
   }
-  return [];   // the screen ended inside the list
+  if (i >= rows.length) return [];   // the screen ended inside the list
+  // Between the list and the answer rows: no other path and no second question row. Either one means the answer
+  // rows belong to another dialog, drawn under this heading without one of its own.
+  for (i += 1; i < rows.length && !YES_ROW.test(rows[i]); i += 1) {
+    if (isAbs(rows[i]) || QUESTION_ROW.test(rows[i])) return [];
+  }
+  return out;
 }
 
-/** The text with HTML comments, fenced code blocks and one-line code spans removed: an `@name` there is not an import. */
+/** The text with HTML comments, fenced code blocks, indented code and one-line code spans removed: an `@name` there
+ *  is not an import. A fence closes only on the same mark at least as long as the one that opened it. A row that
+ *  starts with four spaces or a tab is dropped whole, which also drops a deeply indented list row: reading less only
+ *  makes the answer no. */
 function withoutCode(text) {
   const kept = [];
   let fence = null;
   for (const line of String(text).replace(/<!--[\s\S]*?-->/g, ' ').split('\n')) {
-    const m = /^\s*(```+|~~~+)/.exec(line);
-    if (m) { if (fence === null) fence = m[1][0]; else if (m[1][0] === fence) fence = null; continue; }
-    if (fence === null) kept.push(line.replace(/`[^`\n]*`/g, ' '));
+    const m = /^ {0,3}(```+|~~~+)/.exec(line);
+    if (m) {
+      if (fence === null) { fence = m[1]; continue; }
+      if (m[1][0] === fence[0] && m[1].length >= fence.length && /^\s*$/.test(line.slice(m[0].length))) { fence = null; continue; }
+    }
+    if (fence !== null) continue;
+    if (/^( {4}|\t)/.test(line)) continue;
+    kept.push(line.replace(/`[^`\n]*`/g, ' '));
   }
   return kept.join('\n');
 }
 
-/** The `@` targets one instructions text names, as written. `@` must start a word, and the target must look like a path. */
-function importTokens(text) {
+/** The `@` targets one instructions text names, as written, at most `max` of them. `@` must start a word, and the
+ *  target must look like a path. The code is taken out ONCE (review round 2: doing it per match cost 18 seconds on
+ *  one large file). */
+function importTokens(text, max) {
+  const cap = Number.isInteger(max) && max >= 0 ? max : MAX_TARGETS;
   const out = [];
+  const plain = withoutCode(text);
   const re = /(^|[\s(])@((?:~\/|\.{1,2}\/|\/|[A-Za-z0-9_.-])[^\s`'"<>()]*)/g;
   let m;
-  while ((m = re.exec(withoutCode(text))) !== null) {
+  while (out.length < cap && (m = re.exec(plain)) !== null) {
     const token = m[2].replace(/[.,;:!?]+$/, '');
     if (token && /[A-Za-z0-9]/.test(token)) out.push(token);
   }
@@ -118,60 +154,80 @@ function readCapped(file) {
  * as resolved, and its real path when it has one. Empty when there is no such file or it imports nothing.
  * @param {string} [home] the home folder (the seam for tests); the account's own by default.
  */
+const MAX_KEPT = 8;        // home folders kept at once; production has one
 const kept = new Map();   // home -> { key, at, out }
-function homeImportTargets(home) {
-  const base = home || homeDir();
-  // Kept for a few seconds, and only while the home file's size and time are the same (review round 1: the page
-  // asks on every poll, and a file full of `@` words that name nothing cost seconds per call).
-  let key = 'absent';
-  try { const st = fs.statSync(path.join(base, '.claude', 'CLAUDE.md')); key = `${st.size}:${st.mtimeMs}`; } catch { /* no file */ }
+let clock = () => Date.now();
+const counts = { walks: 0, reads: 0 };   // for the tests: how often the home files were really read
+/* The size and time of every file the last reading opened, and of the home file itself when it was not there. A
+   change to any of them is seen at once (review round 2: an imported file that dropped an import was believed for
+   ten more seconds). */
+const stamp = (files) => files.map((f) => { try { const st = fs.statSync(f); return `${st.size}:${st.mtimeMs}`; } catch { return 'absent'; } }).join('|');
+function keptTargets(base) {
+  const top = path.join(base, '.claude', 'CLAUDE.md');
   const had = kept.get(base);
-  if (had && had.key === key && Date.now() - had.at < KEEP_MS) return had.out;
-  const out = walkHome(base);
-  kept.set(base, { key, at: Date.now(), out });
+  if (had && clock() - had.at < KEEP_MS && stamp(had.files) === had.key) return had.out;
+  const { out, files } = walkHome(base);
+  if (!files.includes(top)) files.unshift(top);
+  kept.delete(base);
+  kept.set(base, { key: stamp(files), at: clock(), out, files });
+  while (kept.size > MAX_KEPT) kept.delete(kept.keys().next().value);
   return out;
 }
+/** A copy: the kept reading is never handed out. */
+function homeImportTargets(home) { return new Set(keptTargets(home || homeDir())); }
 function walkHome(base) {
+  counts.walks += 1;
   const out = new Set();
   const seen = new Set();
-  let followed = 0;
+  const files = [];
   let taken = 0;
+  const top = path.join(base, '.claude', 'CLAUDE.md');
   const walk = (file, depth) => {
-    if (depth > MAX_DEPTH || followed >= MAX_FILES || seen.has(file)) return;
+    if (depth > MAX_DEPTH || files.length >= MAX_FILES || seen.has(file)) return;
     seen.add(file);
+    // Only the home file itself and files under the home folder are opened or resolved through links.
+    if (file !== top && !under(file, base)) return;
     const text = readCapped(file);
     if (text === null) return;
-    followed += 1;
-    for (const token of importTokens(text)) {
-      if (taken >= MAX_TARGETS) return;
+    counts.reads += 1;
+    files.push(file);
+    for (const token of importTokens(text, MAX_TARGETS - taken)) {
       taken += 1;
       const target = resolveToken(token, path.dirname(file), base);
       out.add(target);
-      const r = real(target);
-      if (r) out.add(r);
+      if (under(target, base)) { const r = real(target); if (r) out.add(r); }
       walk(target, depth + 1);
     }
   };
-  walk(path.join(base, '.claude', 'CLAUDE.md'), 1);
-  return out;
+  walk(top, 1);
+  return { out, files };
 }
 
 /**
  * Whether the files this screen's question lists are the home instructions' imports, asked for an agent on another
  * account. See the rule at the top. Never throws.
  * @param {string} screenText the captured screen.
- * @param {{home?: string, configDir?: string|null}} opts the agent's account folder (null or absent: the default
- *   account, for which the answer is always no), and the home folder for tests.
+ * @param {{home?: string, configDir?: string|null, agentDir?: string}} opts the agent's account folder (null or
+ *   absent: the default account, for which the answer is always no), the agent's own folder (when given it must be
+ *   under the home folder), and the home folder for tests.
  */
 function fromHomeInstructions(screenText, opts) {
   try {
     const home = (opts && opts.home) || homeDir();
     const configDir = opts && opts.configDir;
-    if (!configDir || typeof configDir !== 'string') return false;
+    // A folder that is not a whole path ("~/.claude" unexpanded, a relative one) cannot be told from the home one.
+    if (!configDir || typeof configDir !== 'string' || !path.isAbsolute(configDir)) return false;
     if (sameFolder(configDir, path.join(home, '.claude'))) return false;
+    if (opts && opts.agentDir !== undefined) {
+      const dir = opts.agentDir;
+      if (typeof dir !== 'string' || !path.isAbsolute(dir)) return false;
+      // By real path when there is one: Claude Code walks up from where the folder really is, so a link under the
+      // home folder to a folder elsewhere is elsewhere.
+      if (!under(real(dir) || path.resolve(dir), real(home) || path.resolve(home))) return false;
+    }
     const listed = listedImports(screenText);
     if (!listed.length) return false;
-    const targets = homeImportTargets(home);
+    const targets = keptTargets(home);
     if (!targets.size) return false;
     // A listed path is resolved through links only when it is under the home folder: these rows come off the
     // agent's screen, and a path on a slow or dead disk would hold the server.
@@ -184,4 +240,8 @@ function fromHomeInstructions(screenText, opts) {
   } catch { return false; }
 }
 
-module.exports = { listedImports, importTokens, homeImportTargets, fromHomeInstructions };
+module.exports = {
+  listedImports, importTokens, homeImportTargets, fromHomeInstructions,
+  /* For this module's own tests only: the read counters, and the clock the kept reading ages by. */
+  _test: { counts, setClock: (fn) => { clock = typeof fn === 'function' ? fn : () => Date.now(); } },
+};

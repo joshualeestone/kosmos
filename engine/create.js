@@ -1785,12 +1785,15 @@ function importsBoardCanAnswer(name) {
    from the agent's launch job, as declineAgentImports reads it. Anything that cannot be read is false, and the page
    then keeps its plain sentence. A job with no account folder is the default account and is always false, also in
    the one case where it is wrong: a tmux server that carries its own CLAUDE_CONFIG_DIR pins default agents to that
-   folder (see the supervisor's note on it). That miss says less, never more (review round 1). */
+   folder (see the supervisor's note on it). That miss says less, never more (review round 1). The agent's own
+   folder goes along: one kept outside the home folder never reads the home instructions as a parent's file, so
+   the question there has another cause (review round 2). */
 function importsFromHome(name, screenText) {
   try {
-    const job = readJobVerdict(cleanName(name)).job;
+    const clean = cleanName(name);
+    const job = readJobVerdict(clean).job;
     if (!job || (job.runner && job.runner !== 'claude') || !job.configDir) return false;
-    return require('./importsfrom').fromHomeInstructions(screenText, { configDir: job.configDir }) === true;
+    return require('./importsfrom').fromHomeInstructions(screenText, { configDir: job.configDir, agentDir: workerDir(clean) }) === true;
   } catch { return false; }
 }
 

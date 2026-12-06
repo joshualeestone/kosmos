@@ -210,17 +210,28 @@ test('only the person\'s page can answer: no screen header, no answer', async ()
   assert.equal(restarts, before);
 });
 
+/* kosmos#10240: an agent whose folder is really under the home folder. This file keeps its agents' folders beside the
+   home folder, not under it, so the folder is made under the home folder first and linked from where agents are kept
+   (a junction on Windows, which needs no privilege). */
+function bornUnderHome(name, configDir) {
+  const real = nodePath.join(HOME, 'agents-under-home', name);
+  fs.mkdirSync(real, { recursive: true });
+  fs.mkdirSync(nodePath.dirname(create.workerDir(name)), { recursive: true });
+  fs.symlinkSync(real, create.workerDir(name), process.platform === 'win32' ? 'junction' : 'dir');
+  return born(name, configDir);
+}
+
 test('kosmos#10240: the thread says the files are the home instructions\' own only when every listed one is', async () => {
-  born('di-fromhome', account('acct-h'));
+  bornUnderHome('di-fromhome', account('acct-h'));
   const homeClaude = nodePath.join(HOME, '.claude');
   fs.mkdirSync(homeClaude, { recursive: true });
   const notes = nodePath.join(homeClaude, 'NOTES.md');
   fs.writeFileSync(notes, 'notes\n');
   fs.writeFileSync(nodePath.join(homeClaude, 'CLAUDE.md'), '# Mine\n@NOTES.md\n');
   try {
-    const ask = async (listed) => {
+    const ask = async (listed, who) => {
       fs.writeFileSync(SCREEN, DIALOG.replace('    /Users/someone/.claude/NOTES.md', () => listed.map((p) => '    ' + p).join('\n')));
-      return (await fetch(base + '/api/agent/di-fromhome/thread')).json();
+      return (await fetch(base + '/api/agent/' + (who || 'di-fromhome') + '/thread')).json();
     };
     const yes = await ask([notes]);
     assert.equal(yes.importsAsk, true, 'premise: the box is offered: ' + JSON.stringify({ asking: yes.asking, because: yes.questionBecause }));
@@ -234,6 +245,18 @@ test('kosmos#10240: the thread says the files are the home instructions\' own on
     const none = await ask([notes]);
     assert.equal(none.importsAsk, true);
     assert.equal(none.importsFromHome, false, 'the home instructions import nothing');
+    /* Review round 2, two more controls with the SAME list and the home instructions importing it again. An agent
+       whose folder is not under the home folder: it never reads the home instructions as a parent's file. And an
+       agent on the default account: those are its own instructions. */
+    fs.writeFileSync(nodePath.join(homeClaude, 'CLAUDE.md'), '# Mine\n@NOTES.md\n\n');
+    assert.equal((await ask([notes])).importsFromHome, true, 'CONTROL: the yes is back before the two refusals');
+    born('di-outhome', account('acct-o'));
+    const outside = await ask([notes], 'di-outhome');
+    assert.equal(outside.importsAsk, true);
+    assert.equal(outside.importsFromHome, false, 'an agent folder outside the home folder');
+    bornUnderHome('di-default', null);
+    const dflt = await ask([notes], 'di-default');
+    assert.equal(dflt.importsFromHome, false, 'the default account');
     /* And with no dialog up, neither field is set. */
     fs.writeFileSync(SCREEN, '❯ \n');
     const off = await (await fetch(base + '/api/agent/di-fromhome/thread')).json();
