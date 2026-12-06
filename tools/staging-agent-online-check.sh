@@ -473,7 +473,8 @@ ACCT_READS="${KOSMOS_AOC_ACCT_READS:-7}"; case "$ACCT_READS" in ''|*[!0-9]*|????
 ACCT_READS=$((10#$ACCT_READS)); [ "$ACCT_READS" -ge 1 ] || ACCT_READS=1; [ "$ACCT_READS" -le 30 ] || ACCT_READS=30
 ACCT_GAP="${KOSMOS_AOC_ACCT_GAP:-5}"; case "$ACCT_GAP" in ''|*[!0-9]*|?????*) ACCT_GAP=5 ;; esac
 ACCT_GAP=$((10#$ACCT_GAP)); [ "$ACCT_GAP" -le 60 ] || ACCT_GAP=60
-acct_field() { printf '%s\n' "$PROV_DIRS" | awk -F'\t' -v k="$1" -v p="$2" -v f="$3" '$1==k && $2==p{print $f; exit}'; }
+# (awk reads to the end, no early exit: kosmos#8195, a reader that stops early under pipefail.)
+acct_field() { printf '%s\n' "$PROV_DIRS" | awk -F'\t' -v k="$1" -v p="$2" -v f="$3" '$1==k && $2==p && !d{print $f; d=1}'; }
 ACCT_N=0
 while :; do
 ACCT_N=$((ACCT_N+1))
@@ -610,7 +611,7 @@ if [ -n "$MISSING" ]; then
   # kosmos#10207: several different things were one sentence ("no signed-in account for: X - sign both providers in"),
   # which sent a release author looking for a sign-in fault on a signed-in machine. Each is now said as what it is,
   # with what was read. All of them stay cannot-tell (2): none of them is evidence about the build.
-  if [ -n "$(printf '%s\n' "$PROV_DIRS" | awk -F'\t' '$1=="unparsed"{print 1; exit}')" ]; then
+  if [ -n "$(printf '%s\n' "$PROV_DIRS" | awk -F'\t' '$1=="unparsed" && !d{print 1; d=1}')" ]; then
     say "COULD NOT READ THE ACCOUNTS: the board answered GET /api/accounts (HTTP 200, ${#ACCTS} characters) with something this check cannot read as its list of accounts."
     say "  This says nothing about whether anyone is signed in. - cannot tell"
     exit 2
