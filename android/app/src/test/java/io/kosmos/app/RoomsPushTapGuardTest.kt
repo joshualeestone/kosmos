@@ -11,7 +11,8 @@ import java.io.File
  * as a board page over the tab (rooms.openBoard(), behind roomsPushOpensBoard on the Projects tab). RoomsPollerTest pins
  * the decision; nothing there can see the wiring, and a Compose effect cannot run on the JVM, so this reads the source,
  * as ChromeClientGuardTest does. Deleting the call, or passing another tab, would otherwise pass every test and drop the
- * tap under the list.
+ * tap under the list. The same file pins which room closes are the person's Back (back(), which reads the list again)
+ * and which are the app's (close()), for the same reason: the poller cannot see its callers.
  */
 class RoomsPushTapGuardTest {
     private fun srcMain(): File {
@@ -82,5 +83,44 @@ class RoomsPushTapGuardTest {
             "applyEffect(it) }\n        $wiring\n    }", "applyEffect(it) }\n    }\n    $wiring"))))
         assertTrue("commented out", !opensTheBoardPage(pushTapEffect(good.replace(wiring, "// $wiring"))))
         assertTrue("no effect at all", !opensTheBoardPage(pushTapEffect("LaunchedEffect(Unit) { }")))
+    }
+
+    /**
+     * Who closes a room, and how: the person's Back (the Back button, the system Back, a Projects press) is back(), which
+     * reads the list again at once; a close the app makes (the session ended, the project gone from the list) is
+     * close(), which does not. RoomsPollerTest pins the two on the poller; this pins which call site uses which, as
+     * the poller cannot see its callers. Each entry is the line's own text, so a reformat turns this red, never green.
+     */
+    fun roomCloses(sources: Map<String, String>): List<String> = sources.flatMap { (name, text) ->
+        code(text).lines().filter { Regex("""\b(poller|rooms)\.(back|close)\(\)""").containsMatchIn(it) }.map { "$name: " + it.trim() }
+    }
+
+    private val expectedCloses = listOf(
+        "MainActivity.kt: if (roomsPressClosesRoom(tab, selected, roomsBoardOver)) rooms.back()",
+        "RoomsHost.kt: LaunchedEffect(room?.ended, list.ended) { if (room?.ended == true || (list.ended && room != null)) poller.close() }",
+        "RoomsHost.kt: BackHandler(enabled = shown && open != null) { poller.back() }",
+        "RoomsHost.kt: LaunchedEffect(open, projects) { if (open != null && projects != null && (project == null || project.archived)) poller.close() }",
+        "RoomsHost.kt: onBack = { poller.back() },",
+    )
+
+    @Test fun thePersonsBackReadsTheListAndTheAppsClosesDoNot() {
+        val src = srcMain()
+        val files = mapOf(
+            "MainActivity.kt" to File(src, "io/kosmos/app/MainActivity.kt").readText(),
+            "RoomsHost.kt" to File(src, "io/kosmos/app/rooms/RoomsHost.kt").readText(),
+        )
+        assertEquals("each room close uses back() for the person and close() for the app. If a line only moved or was " +
+            "reformatted, update expectedCloses here", expectedCloses, roomCloses(files))
+    }
+
+    @Test fun theCloseGuardCanFail() {
+        val host = expectedCloses.filter { it.startsWith("RoomsHost") }.joinToString("\n") { it.removePrefix("RoomsHost.kt: ") }
+        val main = expectedCloses.first().removePrefix("MainActivity.kt: ")
+        assertEquals("CONTROL: the lines as written are found", expectedCloses, roomCloses(mapOf("MainActivity.kt" to main, "RoomsHost.kt" to host)))
+        assertTrue("a Back turned into close() is seen", expectedCloses != roomCloses(mapOf("MainActivity.kt" to main,
+            "RoomsHost.kt" to host.replace("onBack = { poller.back() }", "onBack = { poller.close() }"))))
+        assertTrue("the tab press turned into close() is seen", expectedCloses != roomCloses(mapOf("MainActivity.kt" to main.replace("rooms.back()", "rooms.close()"),
+            "RoomsHost.kt" to host)))
+        assertEquals("a commented-out call is no call", emptyList<String>(), roomCloses(mapOf("x.kt" to "// poller.back()")))
     }
 }
