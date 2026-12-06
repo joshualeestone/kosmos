@@ -74,14 +74,6 @@ tools.gap-alarm.test.js
 server.agent-restart-name-9818.test.js
 server.agent-restart-removed-8071.test.js
 
-# --- Listed until fixed. kosmos#10142: the test itself is wrong on Linux; Kosmos is right there. (startplugins and
-# update-pause were partly fixed with the list: 4 names and 1 name still fail on ubuntu.)
-engine/manipcheck-5683.test.js
-engine/startplugins-5774.test.js
-engine/updating-988.test.js
-server.update-pause-6620.test.js
-tools.site-deploy-kick-6266.test.js
-
 # --- Green on ubuntu only by skipping: each skips more tests there than on a Mac (ubuntu skips, Mac skips; a skipped
 # describe counts once however many tests it holds, so these are floors).
 # 1, 0
@@ -182,6 +174,8 @@ supervisor.macrestart-8988.test.js
 tools.pkg-checksum-home-6507.test.js
 # 9, 7
 tools.print-roots-9942.test.js
+# 1, 0 (kosmos#10142: its failure on ubuntu is fixed, hosted run 47590747353; one test still skips there)
+tools.site-deploy-kick-6266.test.js
 # 1, 0
 tools.sbom-kosmosse-7116.test.js
 # 2, 0
