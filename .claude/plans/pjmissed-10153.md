@@ -71,3 +71,9 @@ The label "Missed run" is mine, not design's: Mona Lisa is asked. Changing it is
 - The capped history line says "More than 99 missed runs left", as the missed line does, on all three surfaces.
 - The run list keeps a left run as missed (it did not happen); pinned by a test. The history line says it was left.
 - The button's fallback (sentence not found: end of the line) is tested.
+
+## Review 7
+- missedLine's never-run branch dropped left runs from its count without saying so: it says they were left. Tested.
+- The run list (occurrences) called a run late that runIsLate did not, after a leave: it applies the same floor. Tested
+  with a control.
+- The pill's "?" glyph: Mona Lisa approved "Missed run" knowing it uses the calm Question style (m10393, m10394).
