@@ -50,7 +50,8 @@ decides.
      --json title -q '.[].title' | kosmos feedback triage --since 2026-09-01 --cards -
    ```
 
-   The digest has three sections, and a fourth when a report has carried items:
+   The digest's sections, in the order it prints them (the carried one only when a
+   report has carried items):
    - **Candidates for review** - items that clear the bar (below), deduped so a
      recurring issue is one entry with the count and the dates it was raised.
      Ranked recurring-first.
@@ -66,7 +67,9 @@ decides.
      are carried: an intro line before them, a sub-bullet or a plain line under
      one, and a note added later are ordinary items. A plain line, a paragraph
      after the bullets, a note added later, or any other heading ends the
-     section. The #admin post counts carried items. Printed before Below the bar.
+     section. The #admin post counts carried items. The section rests on the
+     reporter's word, and a report can place a new problem under the heading, so
+     it is listed in full and needs the same read as the candidates.
    - **Below the bar** - fragments and pure sentiment, with the reason. Shown,
      not hidden, so a reviewer can rescue a mis-scored one.
 

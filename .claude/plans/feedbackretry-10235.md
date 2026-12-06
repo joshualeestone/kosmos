@@ -36,7 +36,10 @@ work, the third report in a row to do so.
   version it was carried on.
 
 ## Weakest premise
-That reporters will follow the instruction. A report that copies an item without the heading is read as before. The
+That reporters will follow the instruction. A report that copies an item without the heading is read as before.
+The other direction: a report can put a new problem under the heading and so keep it out of the ranked candidates.
+It is still listed in full in the digest (whose section says to read it) and counted in the #admin post; it is not
+ranked or deduplicated against open cards (review 4). The
 test pins only that the ask names the heading triage reads.
 
 ## Tests

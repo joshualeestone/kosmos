@@ -248,9 +248,12 @@ function parseSections(body) {
   const items = [];
   let current = null;
   let currentIndent = 0;
-  let notRetried = false;      // inside a not-retried section
-  let sectionBullet = false;   // that section has had a bullet
-  let carried = false;         // the current item is one of its bullets
+  // Three flags: notRetried is set by a "Not retried" heading and cleared by any other heading, an "Added later (" line,
+  // a plain line under a carried item, or a paragraph after the section's first bullet; sectionBullet records that
+  // first bullet; carried marks the item being built, and only a top-level bullet inside the section sets it.
+  let notRetried = false;
+  let sectionBullet = false;
+  let carried = false;
   const push = () => {
     if (current != null) {
       const t = current.trim();
@@ -633,6 +636,7 @@ function renderDigest(result, meta) {
   const carried = result.notRetried || [];
   if (carried.length) {
     out.push('## Carried from an earlier report, not retried (' + carried.length + ')');
+    out.push('The reporter says these were not tried again on that version. Read them too: a report can place anything here.');
     carried.forEach((n) => out.push('- ' + n.text + ' (' + (n.date ? n.date + ', ' : '') + (n.on || 'version not recorded') + ')'));
     out.push('');
   }

@@ -57,7 +57,7 @@ test('#10235 the heading is matched in the spellings a reporter writes, and a la
 
 test('#10235 the digest names the carried items in their own section, and has none when there are none', () => {
   const d = t.renderDigest(t.triage([report(body('## Not retried on 0.8.50'))]), {});
-  assert.match(d, /## Carried from an earlier report, not retried \(1\)\n- The export button crashes/);
+  assert.match(d, /## Carried from an earlier report, not retried \(1\)\nThe reporter says these were not tried again[^\n]*Read them too[^\n]*\n- The export button crashes/);
   assert.match(d, /, 1 not retried\./);
   const none = t.renderDigest(t.triage([report(body('## Is anything broken?'))]), {});
   assert.doesNotMatch(none, /not retried/i);
