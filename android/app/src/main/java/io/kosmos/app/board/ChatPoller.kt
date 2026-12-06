@@ -1,0 +1,298 @@
+package io.kosmos.app.board
+
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.isActive
+import kotlin.coroutines.coroutineContext
+
+/**
+ * kosmos#8046 slice 3: one agent's conversation, read every [Chat.pollEveryMs] while it is shown, and its sends. Every
+ * decision is a pure [Chat] step; this class only sequences them. The network goes through [net] (suspending; the app
+ * wraps the blocking UrlBoardNet in Dispatchers.IO), the Mac's gate session through [cookie], and waits through [sleep],
+ * so the JVM tests script every answer and skip the waits. Call everything from one thread (the main thread in the app):
+ * that is what keeps a read and a send from racing over [state].
+ */
+class ChatPoller(
+    val mac: String,
+    val session: String,
+    private val net: suspend (BoardRequest) -> BoardReply,
+    private val cookie: suspend () -> String?,
+    private val now: () -> Long = { System.currentTimeMillis() },
+    private val sleep: suspend (Long) -> Unit = { kotlinx.coroutines.delay(it) },
+) {
+    data class State(
+        val thread: Chat.Thread? = null,
+        val etag: String? = null,
+        /** A whole window (not only the newest [Chat.firstPage]) has landed. */
+        val fullRead: Boolean = false,
+        /** Reads in a row with no answer. */
+        val failures: Int = 0,
+        /** The Mac's own reason it could not give the conversation. */
+        val refused: String? = null,
+        /** The Mac's session ended: the chat stops reading, and its host hands back to the board page (which signs in
+         *  again), as the Agents list does with an ended session (Agents.afterRead's `ended`). */
+        val signedOut: Boolean = false,
+        /** The last read the Mac answered (ChatView's lastRead): what "Last checked" says, never a failed attempt. */
+        val lastChecked: Long? = null,
+        val pending: List<Chat.Pending> = emptyList(),
+        /** Rows (by `at`) this phone is sending again now. */
+        val flying: Set<String> = emptySet(),
+        /** Pending sends (by id) this phone is reading for or sending again now. */
+        val retrying: Set<String> = emptySet(),
+        /** A line said above the box (a refused Try again). */
+        val note: String? = null,
+    ) {
+        val loading: Boolean get() = thread == null && refused == null && !signedOut && failures < Chat.failuresBeforeNotAnswering
+        val notAnswering: Boolean get() = failures >= Chat.failuresBeforeNotAnswering
+    }
+
+    private val _state = MutableStateFlow(State())
+    val state: StateFlow<State> = _state
+    private var nextId = 0
+    /** Reads are numbered as they start; an answer is applied only if no later-started read has been applied already,
+     *  so the loop's read and a Try again's read can overlap without an older answer putting back an older conversation. */
+    private var readsStarted = 0
+    private var readApplied = 0
+
+    /** The chat is on screen: [run] is reading for it. Only then is anything marked seen, since /seen from a screen
+     *  also acks the needs-you pushes and emails (a Try again finishing after the chat closed marks nothing). */
+    private var showing = false
+    /** Marked seen once in this opening, after the first read the Mac answered (not before: nothing was shown yet). */
+    private var seenThisOpening = false
+
+    /** Which run() is the current one: a newer run takes over, and an older loop stops at its next turn. */
+    private var runGeneration = 0
+
+    /** Reads until cancelled (the chat closed, the app in the background) or the session ends. A second run on the same
+     *  poller (a rotation's new run starting before the old one has unwound) takes over: the older loop stops at its
+     *  next turn, so a rotation leaves one loop, never none. Two hosts composed at once are not supported: the older one
+     *  would stop reading if the newer one went away first (the wiring shows one chat at a time). */
+    suspend fun run() {
+        val generation = ++runGeneration
+        showing = true
+        seenThisOpening = false
+        try {
+            _state.value = _state.value.copy(signedOut = false)
+            while (coroutineContext.isActive && generation == runGeneration) {
+                if (_state.value.signedOut) break   // a send found the session ended: no read with the dead cookie
+                val firstPage = readOnce(markSeen = true)
+                if (_state.value.signedOut) break
+                // The newest page landed: read the whole window straight away rather than after a wait (kosmos#7810).
+                // Only then: a whole-window read that fails waits like any other, never a tight loop.
+                if (firstPage) continue
+                sleep(Chat.pollEveryMs)
+            }
+        } finally {
+            if (generation == runGeneration) showing = false
+        }
+    }
+
+    /** A chat opened again (the poller is kept per Mac and agent): an ended session from before is not this opening's, so
+     *  the host does not hand back on a flag left from last time. */
+    fun reopen() { if (_state.value.signedOut) _state.value = _state.value.copy(signedOut = false) }
+
+    /** One read of the conversation, applied. true when it was the newest page only, and it landed. While the chat is
+     *  open, a read that brings a new message from the agent marks it seen again, so a reply read here is not left
+     *  unread on the board (the iPhone marks seen on each read while open, kosmos#7354).
+     *  [markSeen]: the read loop's own reads only. A Try again's read never waits on a /seen, so a slow one cannot hold
+     *  its message on "sending" for the request's whole timeout. */
+    suspend fun readOnce(markSeen: Boolean = false): Boolean {
+        val n = ++readsStarted
+        val s = _state.value
+        val (tail, tag) = Chat.threadAsk(s.fullRead, s.thread != null, s.etag)
+        val c = readCookie()
+        val request = if (c === CookieFailed) null else Chat.threadRequest(mac, session, c as String?, tail, tag)
+        // A cookie jar that could not be read is a missed read, not an ended session: no hand-back for a hiccup.
+        val read = if (c === CookieFailed) Chat.ThreadRead.NoAnswer
+            else if (request == null) Chat.ThreadRead.SignedOut else Chat.readThread(ask(request))
+        coroutineContext.ensureActive()
+        // Dropped as older than one already applied: still a first page only while no whole window has landed, so the
+        // loop reads the whole window at once (kosmos#7810) whichever read it was that landed.
+        if (n < readApplied) return tail != null && _state.value.thread != null && !_state.value.fullRead
+        // Only an answer moves the mark: a newer read that got no answer does not make an older good one stale (else a
+        // Try again's failed read could drop the read that would have settled its message, and it would be sent twice).
+        if (read != Chat.ThreadRead.NoAnswer) readApplied = n
+        // The state as it is now (an overlapping read may have applied meanwhile), not as this read began.
+        val shownNewest = _state.value.thread?.rows?.let { Chat.newestAt(it) }?.let { Agents.isoDate(it) }
+        val hadThread = _state.value.thread != null
+        val shownIds = _state.value.thread?.rows?.mapTo(HashSet()) { it.id }.orEmpty()
+        // Whether a whole window had landed before this read: if not, this read may be the whole window arriving under a
+        // first page, and the rows it adds above are older ones, not new.
+        val wasWhole = _state.value.fullRead
+        apply(read, wholeWindow = tail == null)
+        // Seen only while the chat shows: once, after this opening's first answered read; then again for an agent row newer
+        // by date than the newest shown before (wherever it falls in the read: a Kosmos line or the person's own send can
+        // land after it, and the shown newest may be gone from a later read). Older rows a whole window brings under a
+        // first page are not new.
+        if (markSeen && showing && (read is Chat.ThreadRead.Got || read == Chat.ThreadRead.Unchanged)) {
+            // A seen the Mac did not take is owed: the next read sends it again (the iPhone's markDmSeen runs again so
+            // "one that failed is sent again").
+            if (!seenThisOpening) seenThisOpening = seen()
+            else if (read is Chat.ThreadRead.Got && hadThread) {
+                fun newer(r: Chat.Row) = r.atRaw != null && (shownNewest == null || (Agents.isoDate(r.atRaw) ?: Long.MIN_VALUE) > shownNewest)
+                // A question or permission not shown before counts too (a needs-you to acknowledge, as the iPhone's
+                // markDmSeen ackDue): a live one with no `at`, a dated one newer than shown, or any once the whole window
+                // was already in (a reported one is dated by when it was asked, so it can sit above the newest).
+                val newAsk = read.thread.rows.any { it.id !in shownIds &&
+                    (it.wayThrough == Chat.WayThrough.QUESTION || it.wayThrough == Chat.WayThrough.PERMISSION) &&
+                    (it.atRaw == null || wasWhole || newer(it)) }
+                if (newAsk || read.thread.rows.any { it.who == Chat.Who.AGENT && newer(it) }) seenThisOpening = seen()
+            }
+        }
+        return tail != null && read is Chat.ThreadRead.Got && !_state.value.fullRead
+    }
+
+    private fun apply(read: Chat.ThreadRead, wholeWindow: Boolean) {
+        val s = _state.value
+        val t = now()
+        _state.value = when (read) {
+            is Chat.ThreadRead.Got -> s.copy(
+                // A first page that already holds the whole conversation counts as the whole window: no second read.
+                thread = read.thread, etag = read.etag, fullRead = s.fullRead || wholeWindow || read.thread.olderCount == 0,
+                failures = 0, refused = null,
+                lastChecked = t, pending = Chat.settled(s.pending, read.thread),
+            )
+            // A 304 says what is shown is current, so a refusal shown over it is over too.
+            Chat.ThreadRead.Unchanged -> s.copy(failures = 0, refused = null, lastChecked = t)
+            // As the iPhone's ChatView.read: with no whole window yet, the reason is shown on its own, not over a first page.
+            is Chat.ThreadRead.Refused -> s.copy(
+                refused = read.why, failures = 0, lastChecked = t,
+                thread = if (s.fullRead) s.thread else null, etag = if (s.fullRead) s.etag else null,
+            )
+            Chat.ThreadRead.SignedOut -> s.copy(signedOut = true)
+            Chat.ThreadRead.NoAnswer -> s.copy(failures = s.failures + 1)
+        }
+    }
+
+    /** Whether it is settled: the Mac took it (a 2xx) or refused it outright (a 4xx, which sending again every read would
+     *  not change). Only no answer or a 5xx is owed again. */
+    private suspend fun seen(): Boolean {
+        val c = readCookie()
+        if (c === CookieFailed) return false
+        val request = Chat.seenRequest(mac, session, c as String?) ?: return false
+        return ask(request).status in 200..499
+    }
+
+    /** The network, with a throw read as no answer (status 0), so nothing here can crash the read loop or a tap: the app's
+     *  UrlBoardNet never throws, and this keeps that true for any other net. */
+    private suspend fun ask(request: BoardRequest): BoardReply =
+        try { net(request) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { BoardReply(0, null) }
+
+    /** Stands for a cookie jar that threw (the WebView provider missing or updating), told apart from no cookie at all. */
+    private object CookieFailed
+
+    private suspend fun readCookie(): Any? = try { cookie() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { CookieFailed }
+
+    /**
+     * Sends [text]. false only for words the board would never take (blank, too long) or a name the app refuses: the words
+     * go back into the box. Otherwise a bubble stands for it at once, whatever then happens: with no gate session to send
+     * it with, it fails as no answer did on the iPhone (BoardClient.send with no admitted Mac), "Not sent. Tap to try again."
+     */
+    suspend fun send(text: String): Boolean {
+        if (!Agents.isAgentSession(session) || !Chat.fitsBoard(text)) return false
+        val p = Chat.Pending("p${nextId++}", text.trim(), now(), after = _state.value.thread?.let { Chat.newestAt(it.rows) })
+        _state.value = _state.value.copy(pending = _state.value.pending + p, note = null)
+        deliver(p.id, p.text)
+        return true
+    }
+
+    /** Posts a pending message and settles it by the answer. Cancelled part way (the chat closed), it is left failed with
+     *  no answer, never stuck sending: the read-first Try again finds it if it did arrive. */
+    private suspend fun deliver(id: String, text: String) {
+        try {
+            val c = readCookie()
+            val request = if (c === CookieFailed) null else Chat.sendRequest(mac, session, c as String?, text)
+            val reply = request?.let { ask(it) }
+            val result = if (reply == null) Chat.SendResult.NoAnswer else Chat.sendResult(reply)
+            settleSend(id, Chat.pendingState(result))
+            // An ended session on a send hands back to the board as a read's does, rather than inviting Try again against
+            // it (the iPhone reads it as a refusal; here the board page signs in again).
+            if (reply != null && Agents.sessionEnded(reply.status, reply.contentType)) _state.value = _state.value.copy(signedOut = true)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            settleSend(id, Chat.PendingState.Failed(null))
+            throw e
+        } catch (e: Exception) {
+            // Anything else part way (the net or the session read throwing): failed with no answer, never stuck sending.
+            settleSend(id, Chat.PendingState.Failed(null))
+        }
+    }
+
+    private fun settleSend(id: String, to: Chat.PendingState) {
+        val s = _state.value
+        val pending = s.pending.map { if (it.id == id) it.copy(state = to) else it }
+        _state.value = s.copy(pending = s.thread?.let { Chat.settled(pending, it) } ?: pending)
+    }
+
+    /**
+     * Tap to try again on a phone-sent message that failed. One that got no answer may have arrived: read first, and
+     * send only if the conversation does not hold it. A read that gets no answer either settles nothing, and the message
+     * is sent anyway, as the iPhone's BoardClient.retry does (so a flaky connection can still duplicate it). A second
+     * tap while this one runs does nothing.
+     */
+    suspend fun retryPending(id: String) {
+        val s0 = _state.value
+        val p = s0.pending.firstOrNull { it.id == id } ?: return
+        if (!p.failed || id in s0.retrying) return
+        _state.value = s0.copy(retrying = s0.retrying + id)
+        try {
+            // Only one that got no answer may have arrived: a refusal with a reason was not kept (sendResult reads a kept
+            // row as Kept, never Refused), so it goes straight out, as the iPhone's retry (`state == .failed(reason: nil)`).
+            if (p.state == Chat.PendingState.Failed(null)) {
+                readOnce()
+                if (_state.value.pending.none { it.id == id }) return
+                // The read found the session ended: nothing is sent with it, the host hands back to sign in again.
+                if (_state.value.signedOut) return
+            }
+            settleSend(id, Chat.PendingState.Sending)
+            deliver(id, p.text)
+        } finally {
+            _state.value = _state.value.copy(retrying = _state.value.retrying - id)
+        }
+    }
+
+    /** The line above the box goes once the person types again. */
+    fun clearNote() { if (_state.value.note != null) _state.value = _state.value.copy(note = null) }
+
+    /** Delete a phone-sent message that failed, or one taken that no read has matched. */
+    fun delete(id: String) {
+        val s = _state.value
+        if (s.pending.firstOrNull { it.id == id }?.deletable != true) return
+        _state.value = s.copy(pending = s.pending.filter { it.id != id })
+    }
+
+    /** Try again on a row the Mac could not deliver (retry_of): the same row, so it stays one message. */
+    suspend fun retryRow(row: Chat.Row) {
+        val at = row.atRaw ?: return
+        // Offered at all? Checked first, as the iPhone's sendAgain does, so a tap on a row not offered says nothing.
+        val offered = _state.value.let { s0 -> Chat.failedLine(row, s0.thread?.let { Chat.newestMineAt(it.rows) }, flying = at in s0.flying) }
+        if (offered?.canRetry != true) return
+        // The session is read before the state: reading it suspends, and a read, a send or a second tap may land meanwhile,
+        // so the state is read (and the tap checked) only after, with no suspension before it is marked flying.
+        val c = readCookie()
+        val request = if (c === CookieFailed) null else Chat.retryRequest(mac, session, c as String?, row.text, at)
+        if (request == null) {
+            // No gate session to send it with: said, as the iPhone's refused Try again says it.
+            _state.value = _state.value.copy(note = Chat.sentence("we could not send it again"))
+            return
+        }
+        val s = _state.value
+        // The row as the latest read shows it (a read may have landed while the session was read): placed by now, no retry.
+        val latest = s.thread?.rows?.firstOrNull { it.atRaw == at } ?: row
+        val line = Chat.failedLine(latest, s.thread?.let { Chat.newestMineAt(it.rows) }, flying = at in s.flying) ?: return
+        if (!line.canRetry) return
+        _state.value = s.copy(flying = s.flying + at, note = null)
+        // The row stays flying through the read after, so no moment shows its old "try again" between the answer and the
+        // read that brings the row as it now is (ChatView.tryAgain's retrySettling); a second tap there does nothing.
+        try {
+            val reply = ask(request)
+            // An ended session hands back to sign in, as a send does, rather than saying the message was not sent again.
+            if (Agents.sessionEnded(reply.status, reply.contentType)) { _state.value = _state.value.copy(signedOut = true); return }
+            val said = Chat.retryResult(reply)
+            if (said.refused) _state.value = _state.value.copy(note = said.said)
+            readOnce()
+        } finally {
+            _state.value = _state.value.copy(flying = _state.value.flying - at)
+        }
+    }
+}
