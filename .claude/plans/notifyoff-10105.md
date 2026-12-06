@@ -15,11 +15,12 @@ was never offered and pushes stayed silent (PushNotices.show already refuses whe
   otherwise OPEN_SETTINGS (below 33 there is no box; allowed with the switch off, a request changes nothing).
 - `PushLogic.settingsPage(sdkInt)`: the app's notification page from API 26, its app-details page below (minSdk 24;
   ACTION_APP_NOTIFICATION_SETTINGS and EXTRA_APP_PACKAGE are API 26).
-- `PushLogic.tapAllow(...)`: the order of a tap's steps (open settings and mark asked only if a page opened; or mark
-  asked, then the box), unit-tested with recording lambdas, so the host only supplies the Android calls.
-- `AgentsHost.rememberNotifyAsk`: reads the switch through NotificationManagerCompat. When `allow` says
-  OPEN_SETTINGS, Turn on notifications opens the settings page (falling back to app details if the first cannot
-  open) and marks asked only if a page opened, so a failed open leaves the card. The box path is unchanged.
+- `PushLogic.tapAllow(...)`: the order of a tap's steps (with no box only the settings open, nothing is marked; with a
+  box, marked asked, then the box), unit-tested with recording lambdas, so the host only supplies the Android calls.
+- `PushNotices.openSettings(context, sdkInt, start)`: the page choice and the fallback, Robolectric-tested through an
+  injected start (PushNoticesTest), at the cached API 36 runtime with sdkInt passed in.
+- `AgentsHost.rememberNotifyAsk`: reads the switch through NotificationManagerCompat and wires tapAllow to the store,
+  PushNotices.openSettings and Android's box. The box path is unchanged.
 - Docs: NotifyAsk KDoc, android/evidence/notifyask-10105/README.md's below-33 line.
 
 ## Done when
@@ -28,18 +29,19 @@ was never offered and pushes stayed silent (PushNotices.show already refuses whe
 - PR open into android-shell-8046 with that tally, Liu Kang told.
 
 ## Decided
-- Card leaves after one tap below 33 even if the person comes back with the switch still off: same as 33+, where
-  `asked` is kept before the box. Rejected: re-offering it, which would nag; what would change my mind is a ruling
-  that the card should stay until notices are on.
+- With no box (below 33, or allowed with the switch off) a tap opens the settings and does NOT mark the ask asked, so
+  the card stays until notices are on or the person says Not now. Rejected: marking asked when a page opened (the
+  first version): below 33 nothing was asked, so a person who backed out of settings would lose the card with
+  notices still off (raised by three blind reviews). The box path keeps marking asked first, because Android stops
+  showing its box after two refusals. What would change my mind: a ruling that the card must never show twice.
 - Weakest part: no device run. There is no API 32 or older AVD on this box (only 34 and 35), and on 33+ the
-  "allowed but switched off" state cannot be reached (the switch takes the permission away). The settings intent is
+  "allowed but switched off" state is expected to be unreachable (turning the switch off should take the permission
+  away; reasoned, not measured). The settings intent is
   the same one the 33+ path already opens and was device-checked under #10129 for API 33 and up; the API 24-25
   app-details page and the below-33 path are not device-checked.
 - Not covered: a person who blocks only the app's notification channel (API 26+). Neither this ask nor
   PushNotices.show reads channel state; outside this change.
 
 ## Verified
-- Gradle testDebugUnitTest + assembleDebug through queued-heavy, counted from the result XML: 542 tests, 0 failures
-  at 49b7754c2a (the first commit); 543 tests, 0 failures, 0 errors, 0 skipped at 5f865e793f (adds the settings-page
-  test). Base android-shell-8046 f3c711bf0b. If the base moves before merge, check these with git merge-base
-  --is-ancestor and run again.
+- Gradle testDebugUnitTest + assembleDebug through queued-heavy, counted from the result XML, base android-shell-8046
+  f3c711bf0b. Each run below is at the named commit; the latest one is the one that covers the code.

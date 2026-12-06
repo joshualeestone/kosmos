@@ -125,19 +125,19 @@ object PushLogic {
         if (asksAtRunTime(sdkInt) && !permissionGranted) Allow.ASK else Allow.OPEN_SETTINGS
 
     /**
-     * What a tap on Turn on notifications does (kosmos#10105). With no box ([allow] OPEN_SETTINGS) the settings open,
-     * and the ask is marked asked only if a page opened, so a failed open leaves the card. With a box the ask is marked
-     * asked first, so it is offered once, and then the box shows.
+     * What a tap on Turn on notifications does (kosmos#10105). With no box ([allow] OPEN_SETTINGS) the settings open and
+     * the ask is not marked asked: it stays until notices are on or the person says Not now. With a box the ask is
+     * marked asked first, so it is offered once (Android's box cannot be shown again after two refusals), then shown.
      */
     fun tapAllow(
         sdkInt: Int,
         permissionGranted: Boolean,
-        openSettings: () -> Boolean,
+        openSettings: () -> Unit,
         markAsked: () -> Unit,
         showBox: () -> Unit,
     ) {
         if (allow(sdkInt, permissionGranted) == Allow.OPEN_SETTINGS) {
-            if (openSettings()) markAsked()
+            openSettings()
             return
         }
         markAsked()

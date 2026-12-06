@@ -5,7 +5,9 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Build
+import android.provider.Settings
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import io.kosmos.app.MainActivity
@@ -52,6 +54,23 @@ object PushNotices {
         if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return null
         if (!PushTapProof.matches(context, intent.getStringExtra(EXTRA_PROOF))) return null
         return PushLogic.frontDoorUrl(intent.getStringExtra(EXTRA_ADDRESS), intent.getStringExtra(EXTRA_SESSION), coordinatorHost)
+    }
+
+    /**
+     * Opens the app's notification settings, where its switch is: the app's notification page from API 26
+     * (PushLogic.settingsPage), and its details page below or when that page cannot open. [start] is the activity start,
+     * a parameter so the choice is unit-tested. False when no page opened.
+     */
+    fun openSettings(
+        context: Context,
+        sdkInt: Int = Build.VERSION.SDK_INT,
+        start: (Intent) -> Unit = context::startActivity,
+    ): Boolean {
+        fun open(intent: Intent) = runCatching { start(intent) }.isSuccess
+        val notifications = PushLogic.settingsPage(sdkInt) == PushLogic.SettingsPage.APP_NOTIFICATIONS &&
+            open(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
+        return notifications ||
+            open(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)))
     }
 
     /** A stable id per coordinator event, so a repeat of the same event replaces its notification. */

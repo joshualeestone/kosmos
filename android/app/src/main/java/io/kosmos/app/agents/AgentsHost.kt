@@ -6,9 +6,7 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.net.Uri
 import android.os.Build
-import android.provider.Settings
 import android.util.Log
 import android.webkit.CookieManager
 import androidx.activity.compose.BackHandler
@@ -37,6 +35,7 @@ import io.kosmos.app.board.AgentsPoller
 import io.kosmos.app.board.UrlBoardNet
 import io.kosmos.app.push.NotifyAskStore
 import io.kosmos.app.push.PushLogic
+import io.kosmos.app.push.PushNotices
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -126,8 +125,8 @@ fun AgentsHost(
 /**
  * kosmos#10105: the notification ask for the Agents list, or null when PushLogic.offersAsk says not to offer it. The
  * permission and the app's notification switch are read from Android, never kept, and read again each time the app
- * comes to the front, so a change made in Android's settings is seen; the person's answer (asked, or Not now) is kept by NotifyAskStore. Allow shows Android's
- * own box, or the app's notification settings when there is no box to show (PushLogic.allow). Shared with the debug
+ * comes to the front, so a change made in Android's settings is seen; the person's answer (asked, or Not now) is kept
+ * by NotifyAskStore. Allow shows Android's own box, or the app's notification settings when there is no box to show (PushLogic.allow). Shared with the debug
  * AgentsFixtureActivity, so the emulator check runs this code, not a copy.
  */
 @Composable
@@ -147,7 +146,7 @@ fun rememberNotifyAsk(agentsCurrent: Boolean): NotifyAsk? {
         // Defensive (a Compose tree in an Activity always finds one): with no activity to ask, treat the refusal as an
         // answer rather than open the settings on a guess.
         if (PushLogic.afterAsk(ok, rationaleBefore, after ?: true) == PushLogic.AfterAsk.OPEN_SETTINGS) {
-            openNotificationSettings(context)
+            if (!PushNotices.openSettings(context)) Log.w(TAG, "no settings page opened")
         }
     }
     DisposableEffect(lifecycleOwner) {
@@ -165,19 +164,17 @@ fun rememberNotifyAsk(agentsCurrent: Boolean): NotifyAsk? {
             // A second tap before the card leaves would launch a second request, which Android answers at once with a
             // refusal while the first box is still up, and that would read as no box and open the settings over it.
             if (asked) return@allow
-            // Unlike the iPhone's alert, Android's box can be closed without an answer, or not shown at all;
-            // PushLogic.afterAsk then opens the notification settings.
             PushLogic.tapAllow(
                 Build.VERSION.SDK_INT,
                 permissionGranted(context),
-                openSettings = {
-                    openNotificationSettings(context).also { if (!it) Log.w("NotifyAsk", "no settings page opened") }
-                },
+                openSettings = { if (!PushNotices.openSettings(context)) Log.w(TAG, "no settings page opened") },
                 markAsked = {
                     store.markAsked()
                     asked = true
                 },
                 showBox = {
+                    // Unlike the iPhone's alert, Android's box can be closed without an answer, or not shown at all;
+                    // PushLogic.afterAsk then opens the notification settings.
                     rationaleBefore = context.findActivity()
                         ?.shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS) ?: false
                     launcher.launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -190,6 +187,8 @@ fun rememberNotifyAsk(agentsCurrent: Boolean): NotifyAsk? {
         },
     )
 }
+
+private const val TAG = "NotifyAsk"
 
 /** The activity this context belongs to, through any wrappers; null if it has none. */
 private tailrec fun Context.findActivity(): Activity? = when (this) {
@@ -208,15 +207,3 @@ private fun notificationsGranted(context: Context): Boolean = PushLogic.granted(
 /** POST_NOTIFICATIONS as Android reads it; false below API 33, where it does not exist (PushLogic.granted skips it). */
 private fun permissionGranted(context: Context): Boolean =
     Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
-
-/**
- * Opens the app's notification settings (PushLogic.settingsPage picks the page for this Android version), falling back
- * to the app's details page if that cannot open. False when no page opened.
- */
-private fun openNotificationSettings(context: Context): Boolean {
-    fun open(intent: Intent) = runCatching { context.startActivity(intent) }.isSuccess
-    val notifications = PushLogic.settingsPage(Build.VERSION.SDK_INT) == PushLogic.SettingsPage.APP_NOTIFICATIONS &&
-        open(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
-    return notifications ||
-        open(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)))
-}

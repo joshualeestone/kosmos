@@ -2,6 +2,8 @@ package io.kosmos.app
 
 import android.app.NotificationManager
 import android.content.Context
+import android.content.Intent
+import android.provider.Settings
 import androidx.test.core.app.ApplicationProvider
 import io.kosmos.app.push.FirebasePush
 import io.kosmos.app.push.PushLogic
@@ -25,6 +27,29 @@ class PushNoticesTest {
     private val ctx: Context = ApplicationProvider.getApplicationContext()
     private val nm = ctx.getSystemService(NotificationManager::class.java)
     private val notice = PushLogic.Notice("Mona needs you", "on Inside Out", "studio.kosmosplus.com", "mona", "ev-1")
+
+    /** The settings page for the app's notification switch: its own page from API 26, else its details page. */
+    @Test fun theNotificationSettingsOpenTheRightPageAndFallBack() {
+        val started = mutableListOf<Intent>()
+        assertTrue(PushNotices.openSettings(ctx, sdkInt = 36) { started += it })
+        assertEquals(Settings.ACTION_APP_NOTIFICATION_SETTINGS, started.single().action)
+        assertEquals(ctx.packageName, started.single().getStringExtra(Settings.EXTRA_APP_PACKAGE))
+
+        started.clear()
+        assertTrue("API 25 has no app notification page", PushNotices.openSettings(ctx, sdkInt = 25) { started += it })
+        assertEquals(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, started.single().action)
+        assertEquals("package:" + ctx.packageName, started.single().dataString)
+
+        started.clear()
+        val fellBack = PushNotices.openSettings(ctx, sdkInt = 36) {
+            started += it
+            if (it.action == Settings.ACTION_APP_NOTIFICATION_SETTINGS) throw android.content.ActivityNotFoundException()
+        }
+        assertTrue(fellBack)
+        assertEquals(listOf(Settings.ACTION_APP_NOTIFICATION_SETTINGS, Settings.ACTION_APPLICATION_DETAILS_SETTINGS), started.map { it.action })
+
+        assertFalse("nothing opened", PushNotices.openSettings(ctx, sdkInt = 36) { throw android.content.ActivityNotFoundException() })
+    }
 
     @Test fun aNoticeIsTheAppsOwnNotificationWithATapIntoTheApp() {
         assertTrue(PushNotices.show(ctx, notice))
