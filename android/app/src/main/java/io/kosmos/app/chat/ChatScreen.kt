@@ -311,7 +311,9 @@ private fun Conversation(
             val endBefore = atEndWas
             viewportWas = viewport; atEndWas = end
             // A drag cancelling this scroll is caught in toTheEnd, so the watch carries on for the next shrink.
-            if (shrank && endBefore && opened) list.toTheEnd(list.layoutInfo.totalItemsCount - 1)
+            // After a follow the list is at the end, whatever was read before it: the keyboard's animation on Android
+            // 15 shrinks the list over several frames, and each later frame is followed too.
+            if (shrank && endBefore && opened && list.toTheEnd(list.layoutInfo.totalItemsCount - 1)) atEndWas = true
         }
     }
     LaunchedEffect(atEnd) { if (atEnd) unseen = false }
