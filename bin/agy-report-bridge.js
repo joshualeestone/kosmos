@@ -335,12 +335,20 @@ function reportFor(eventName, payload, nowMs) {
    fire are SessionStart, PreInvocation, PostInvocation and Stop. UserPromptSubmit and PostResponse, though named in
    agy's program, did not fire. PreInvocation carries invocationNum, 0 for the turn's first model call; Stop carries
    fullyIdle true, error "" and terminationReason "NO_TOOL_CALL" for a turn that ended on the model's reply.
-   - start: a PreInvocation whose invocationNum is exactly 0. The later calls of the same turn count up and are the
-     heartbeat, not a new turn.
-   - end: a Stop with fullyIdle true, no error, and terminationReason "NO_TOOL_CALL". Not for a Stop with an error
-     (the text above already says the turn ended with one; it is no answer), not for one still running a
-     continuation or not fully idle, and not for a reason nobody has seen: a renamed reason reads as "has not
-     finished its turn", never as a false answer.
+   - start: a PreInvocation whose invocationNum is exactly 0. NOT MEASURED (the one measured turn made one model
+     call): that a turn's later calls count up, and that the next turn starts at 0 again. If the count never goes
+     back to 0, only an agent's first turn sends a start, and its later turns read "finished the turn it was in"
+     (still an answer). If every call carries 0, every call that gets past the throttle is a start, and the reader
+     counts only the first start after an end (engine/msgstatus.js). Neither reading makes a false answer.
+   - end: a Stop with exactly the measured shape: fullyIdle true, error "", continuationActive false and
+     terminationReason "NO_TOOL_CALL". Not for a Stop with an error (the text above already says the turn ended
+     with one; it is no answer), not for one still running a continuation or not fully idle, and not for a field
+     that is missing or a reason nobody has seen: a changed payload reads as "has not finished its turn", never
+     as a false answer. Not measured: the Stop of a turn that used tools before its reply.
+   An agy whose payloads differ (an older one: 1.2.x was not seen to carry invocationNum) sends no mark at all, so
+   the check reads an Antigravity agent's turns only once one of its marks is on record (answercheck.turnReportsOf).
+   This bridge runs for agy's own hooks on a Mac or Linux only (engine/agyrefresh.js); wired for a per-turn Windows
+   agent it would have to stand down for KOSMOS_PER_TURN=1 as the Gemini and Grok bridges do.
    The Muse front (engine/musefront.js) sends its own PreInvocation and Stop through this bridge with neither field,
    so a Muse agent gets no mark and stays "cannot tell", as before. No payload carries the reply's words, so unlike
    Grok an end does not need them; that a NO_TOOL_CALL with no error is a reply is the measured premise. */
@@ -348,17 +356,18 @@ function turnOf(eventName, payload) {
   if (!payload || typeof payload !== 'object') return undefined;
   if (eventName === 'PreInvocation' && payload.invocationNum === 0) return 'start';
   if (eventName === 'Stop' && payload.fullyIdle === true && payload.terminationReason === 'NO_TOOL_CALL'
-    && (payload.error === undefined || payload.error === '') && payload.continuationActive !== true) return 'end';
+    && payload.error === '' && payload.continuationActive === false && !failedWords(payload)) return 'end';
   return undefined;
 }
 
 /* The throttle's key for a mapped report (shouldSend): a working with the same key within THROTTLE_MS is not sent.
    #4612: a working report that newly carries an answer is not a repeat, so the answer is part of the key.
-   kosmos#9496: a turn's start is never a repeat: a new turn's first working can follow the last turn's within the
-   minute, and a dropped start reads as "has not started a turn". The time makes its key new each time. */
-function sendKeyFor(mapped, nowMs) {
-  return (mapped.waiting ? mapped.waiting.n + '/' + mapped.waiting.yours : '') + (mapped.final ? ' answer ' + mapped.final.startedAt : '')
-    + (mapped.turn === 'start' ? ' turn start ' + nowMs : '');
+   kosmos#9496: a turn's start has no key of its own. Every Stop is an idle, and a working after an idle is a change
+   of state, which is always sent; so a start is held back only when no Stop came since the last working, and there
+   the reader would not count it (a start that follows a start, engine/msgstatus.js). A key of its own would let a
+   run of starts switch the throttle off inside agy's blocking loop (review 1). */
+function sendKeyFor(mapped) {
+  return (mapped.waiting ? mapped.waiting.n + '/' + mapped.waiting.yours : '') + (mapped.final ? ' answer ' + mapped.final.startedAt : '');
 }
 
 /* The /api/report body. `auto: true` is the field the correctness argument rests on (a turn ending
@@ -501,7 +510,7 @@ async function main() {
   const mapped = reportFor(eventName, payload, Date.now());
   if (!mapped) return;
   const now = Date.now();
-  if (!shouldSend(mapped.state, now, process.env, sendKeyFor(mapped, now))) return;
+  if (!shouldSend(mapped.state, now, process.env, sendKeyFor(mapped))) return;
 
   const port = Number(process.env.KOSMOS_PORT) || 16180;
   const headers = boardHeaders(process.env);   // review 3: one header builder for the report and the keep

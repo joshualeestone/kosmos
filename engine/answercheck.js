@@ -129,7 +129,7 @@ function outcome(row, s, runsNow, sessionAnswer, id, since) {
    cannot say yet often can after the next turn ends) | no (nothing was typed to it, so it cannot answer).
    `unsure: true` on a waiting row, and only there: the status reader cannot say (or says only that it saw no turn
    start, or a turn start with no end), AND the agent's turn ends are not reported (`row.turnReports === false`, set by the caller from the roster:
-   turnReportsOf, today a Codex, Antigravity or Muse agent on a Mac or Linux). The check reads an answer from a turn's end, so for such an agent it has nothing to read either way.
+   turnReportsOf, today a Codex or Muse agent on a Mac or Linux, and an Antigravity one none of whose turn marks is on record). The check reads an answer from a turn's end, so for such an agent it has nothing to read either way.
    kosmos#9496: five healthy Codex agents read as "No answer". Such a row is neither an answer nor a missing one, and
    lines() says so. The same "cannot tell" for an agent whose runner does report turns (its history is cut, missing or
    unreadable, or a wait stood) stays a missing answer, as before: a hung or stopped agent can be behind it. Decided
@@ -220,14 +220,23 @@ function lines(agents, waitS, stopped) {
    runner, not by whether marks arrive: an agent whose hooks do not reach the board, or whose bridge copy was not
    refreshed when the board started (create.installSupervisor; a failure there is not fatal), is listed as a missing
    answer (exit 1: "it has not started a turn", or "cannot tell" when not even its session's start is on record), where
-   it used to be set apart as "cannot tell" (exit 4). Antigravity's bridge marks them the same way (a PreInvocation
-   with invocationNum 0, and a Stop that ended on the model's reply: bin/agy-report-bridge.js turnOf, measured on agy
-   1.5.25), and one of its turns that ends with an error leaves a start with no end, like a refused Gemini turn. The
-   bridges of the rest (Codex, Muse) mark none. */
-const MARKS_TURNS = Object.freeze(['gemini', 'grok', 'antigravity']);
-function turnReportsOf(card, isNonClaudeRunner) {
+   it used to be set apart as "cannot tell" (exit 4). The bridges of the rest (Codex, Muse) mark none.
+   Antigravity's bridge marks them too (a PreInvocation with invocationNum 0, and a Stop that ended on the model's
+   reply: bin/agy-report-bridge.js turnOf), but that is measured on agy 1.5.25 only, and Kosmos runs older ones whose
+   payloads were not seen to carry those fields. So an Antigravity agent is read from its marks only once one of its
+   marks is on record (`hasMarked(card) === true`, the caller's read of its history): until then it stays "cannot
+   tell" (exit 4), as before, and a healthy agent on an agy that sends none is never listed as a missing answer. This
+   is evidence about the agent's tool, not about the message, so it does not break "decided by the runner": an agent
+   that has marked a turn and then hangs is still a missing answer. The cost: one that hangs before its first whole
+   turn reads "cannot tell". One of its turns that ends with an error leaves a start with no end, like a refused
+   Gemini turn. */
+const MARKS_TURNS = Object.freeze(['gemini', 'grok']);
+const MARKS_TURNS_ONCE_SEEN = Object.freeze(['antigravity']);
+function turnReportsOf(card, isNonClaudeRunner, hasMarked) {
   const runner = card && card.runner;
-  return !isNonClaudeRunner(runner) || MARKS_TURNS.includes(runner) || Boolean(card && card.reachedByChannel === true);
+  if (!isNonClaudeRunner(runner) || MARKS_TURNS.includes(runner) || Boolean(card && card.reachedByChannel === true)) return true;
+  if (!MARKS_TURNS_ONCE_SEEN.includes(runner) || typeof hasMarked !== 'function') return false;
+  try { return hasMarked(card) === true; } catch { return false; }
 }
 
 /* `--wait <seconds>`: a whole number in range, or null. */

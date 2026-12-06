@@ -46,9 +46,14 @@ const EVENTS = {
   antigravity: { bridge: agy, start: { name: 'PreInvocation', payload: AGY_PRE }, end: { name: 'Stop', payload: AGY_STOP }, born: { name: agy.LAUNCH_EVENT, payload: {} },
     /* The supervisor's launch report is an idle, not a session's start, so with the bridge as it was there is no mark
        at all in the record, and the reader says it cannot tell rather than "not read yet". */
-    bornState: 'idle', controlStatus: STATUS.UNKNOWN },
+    bornState: 'idle', controlStatus: STATUS.UNKNOWN,
+    /* And an Antigravity agent none of whose marks is on record is not read from marks at all (an older agy sends
+       none): "cannot tell", exit 4, as before this change, where a Gemini or Grok one is a missing answer. */
+    controlCode: 4 },
 };
 let n = 0;
+// The server's read for turnReportsOf (server.js /api/agents/check): is a turn mark of this agent on record.
+const marked = (who) => () => selfreport.history(who, selfreport.HISTORY_MAX_BYTES).some((r) => Boolean(r.turn));
 // One agent, and one check's message typed to it now; `after(h, e)` plays the hooks that follow. Returns what the
 // status reader says of that message, and the check's own row and printed lines for the agent.
 async function play(runner, after, drop) {
@@ -63,7 +68,7 @@ async function play(runner, after, drop) {
   const msg = { kind: 'message', id: 'm1', from: 'writer', to: who, text: 'Answer check', at: new Date().toISOString(), state: 'placed' };
   ac.resetForTests();
   const out = ac.start({ asker: 'writer', askerName: 'Writer', send: async () => ({ state: 'placed', id: 'm1' }),
-    targets: [{ session: who, name: who, turnReports: ac.turnReportsOf({ runner }, require('./create').isNonClaudeRunner) }] });
+    targets: [{ session: who, name: who, turnReports: ac.turnReportsOf({ runner }, require('./create').isNonClaudeRunner, marked(who)) }] });
   assert.equal(out.ok, true, JSON.stringify(out));
   for (let i = 0; i < 50; i += 1) await null;   // the send settles
   await after(h, e);
@@ -100,7 +105,8 @@ for (const runner of ['gemini', 'grok', 'antigravity']) {
     const before = await play(runner, async (h, e) => { await h(e.start); await h(e.end); }, true);
     assert.equal(before.s.status, EVENTS[runner].controlStatus || STATUS.NOT_YET, JSON.stringify(before.s));
     assert.notEqual(before.row.kind, 'answered');
-    assert.equal(before.said.code, 1);
+    assert.equal(before.said.code, EVENTS[runner].controlCode || 1);
+    assert.equal(before.row.unsure, EVENTS[runner].controlCode === 4 ? true : undefined);
   });
 
   test('#9496 a ' + runner + ' agent that started its turn and has not finished, or never started one, is a missing answer, not a "cannot tell"', async () => {
@@ -163,12 +169,26 @@ test('#9496 the mark is kept only on an automatic working (start) or idle (end);
   assert.equal(kept({ state: 'idle', because: 'finished responding', auto: true }), 'end');
 });
 
-test('#9496 which cards the check reads turn ends for: Claude, Gemini, Grok and Antigravity anywhere, and any Windows agent', () => {
+test('#9496 which cards the check reads turn ends for: Claude, Gemini and Grok anywhere, any Windows agent, and an Antigravity agent once it has marked a turn', () => {
   const nonClaude = require('./create').isNonClaudeRunner;
   for (const [card, want] of [[{ runner: 'claude' }, true], [{ runner: 'gemini' }, true], [{ runner: 'grok' }, true], [{ runner: 'codex' }, false],
-    [{ runner: 'antigravity' }, true], [{ runner: 'muse' }, false], [{ runner: 'muse', reachedByChannel: true }, true], [null, true]]) {
+    [{ runner: 'antigravity' }, false], [{ runner: 'muse' }, false], [{ runner: 'muse', reachedByChannel: true }, true], [null, true]]) {
     assert.equal(ac.turnReportsOf(card, nonClaude), want, JSON.stringify(card));
   }
+  const yes = () => true;
+  assert.equal(ac.turnReportsOf({ runner: 'antigravity' }, nonClaude, yes), true);
+  assert.equal(ac.turnReportsOf({ runner: 'antigravity' }, nonClaude, () => false), false);
+  assert.equal(ac.turnReportsOf({ runner: 'antigravity' }, nonClaude, () => 1), false);            // only a plain true
+  assert.equal(ac.turnReportsOf({ runner: 'antigravity' }, nonClaude, () => { throw new Error('unreadable'); }), false);
+  // A seen mark is Antigravity's question only: it does not make a Codex or Muse agent read as reporting.
+  assert.equal(ac.turnReportsOf({ runner: 'codex' }, nonClaude, yes), false);
+  assert.equal(ac.turnReportsOf({ runner: 'muse' }, nonClaude, yes), false);
+  // The read the server makes: a record with a mark, and one without.
+  selfreport.record('agy-seen', { state: 'working', because: '', auto: true, turn: 'start' });
+  selfreport.record('agy-unseen', { state: 'working', because: '', auto: true });
+  assert.equal(ac.turnReportsOf({ runner: 'antigravity' }, nonClaude, marked('agy-seen')), true);
+  assert.equal(ac.turnReportsOf({ runner: 'antigravity' }, nonClaude, marked('agy-unseen')), false);
+  assert.equal(ac.turnReportsOf({ runner: 'antigravity' }, nonClaude, marked('agy-no-record')), false);
 });
 
 test('#9496 an Antigravity mark: only the turn\'s first model call starts it, and only a Stop on the model\'s reply ends it', () => {
@@ -183,6 +203,15 @@ test('#9496 an Antigravity mark: only the turn\'s first model call starts it, an
   assert.equal(mark('Stop', { ...AGY_STOP, error: 'API error: INTERNAL' }), undefined);
   assert.equal(mark('Stop', { ...AGY_STOP, error: 'API error: RESOURCE_EXHAUSTED (code 429): Individual quota reached. Resets in 24m54s.' }), undefined);
   assert.equal(mark('Stop', { ...AGY_STOP, continuationActive: true }), undefined);
+  // Exactly the measured shape: a field that is missing, or of another type, is no end (a changed agy, not a reply).
+  for (const odd of [{ error: undefined }, { error: null }, { error: ' ' }, { error: 0 }, { continuationActive: undefined },
+    { continuationActive: 'false' }, { continuationActive: 0 }, { continuationActive: null }, { kosmosFailed: 'boom' }]) {
+    assert.equal(mark('Stop', { ...AGY_STOP, ...odd }), undefined, JSON.stringify(odd));
+  }
+  // A payload that is no object at all still maps, with no mark and no throw.
+  assert.equal(mark('Stop', null), undefined);
+  assert.equal(mark('PreInvocation', null), undefined);
+  assert.equal(mark('PreInvocation', 'x'), undefined);
   assert.equal(mark('Stop', { ...AGY_STOP, fullyIdle: false }), undefined);
   assert.equal(mark('Stop', { ...AGY_STOP, terminationReason: 'MAX_STEPS' }), undefined);
   assert.equal(mark('Stop', { ...AGY_STOP, terminationReason: undefined }), undefined);
@@ -196,14 +225,61 @@ test('#9496 an Antigravity mark: only the turn\'s first model call starts it, an
   assert.equal('turn' in agy.buildBody('idle', '', {}), false);
 });
 
-test('#9496 an Antigravity turn\'s start is never held back as a repeat working, and its heartbeat still is', () => {
-  const env = { TMUX_PANE: '%9496-' + process.pid + '-' + Date.now(), KOSMOS_PORT: '1' };
-  const t0 = Date.now();
-  const start = agy.reportFor('PreInvocation', AGY_PRE, t0);
-  const beat = agy.reportFor('PreInvocation', { ...AGY_PRE, invocationNum: 1 }, t0);
-  assert.equal(agy.shouldSend('working', t0, env, agy.sendKeyFor(start, t0)), true);
-  assert.equal(agy.shouldSend('working', t0 + 1000, env, agy.sendKeyFor(beat, t0 + 1000)), true);   // a new key once
-  assert.equal(agy.shouldSend('working', t0 + 2000, env, agy.sendKeyFor(beat, t0 + 2000)), false);  // CONTROL: a repeat is held
-  // The next turn's start, within the minute and with no Stop between: still sent.
-  assert.equal(agy.shouldSend('working', t0 + 3000, env, agy.sendKeyFor(start, t0 + 3000)), true);
+/* The real bridge, as agy runs it (a child process, its event's name in argv, the payload on stdin), against a board
+   in this process: what main() puts on the wire. The tests above build the body by hand, so they cannot see main()
+   dropping the mark or using another throttle key (review 1). */
+function driveAgy(port, eventName, payload, pane) {
+  const { spawn } = require('node:child_process');
+  return new Promise((resolve, reject) => {
+    const env = { ...process.env, AGENT_WORKFORCE_DATA: path.join(require('./store').ROOT, 'bridge-data-9496'), KOSMOS_PORT: String(port), TMUX_PANE: pane };
+    delete env.KOSMOS_AGENT_TOKEN;
+    const child = spawn(process.execPath, [require.resolve('../bin/agy-report-bridge'), eventName], { env, stdio: ['pipe', 'ignore', 'ignore'] });
+    child.on('error', reject);
+    child.on('close', (code) => (code === 0 ? resolve() : reject(new Error('bridge exited ' + code))));
+    child.stdin.end(JSON.stringify(payload));
+  });
+}
+
+test('#9496 what the board receives from the Antigravity bridge itself: the marks, and a throttle no start can switch off', async () => {
+  const http = require('node:http');
+  const seen = [];
+  const server = http.createServer((req, res) => {
+    let body = '';
+    req.on('data', (d) => { body += d; });
+    req.on('end', () => {
+      if (req.url === '/api/report') seen.push(JSON.parse(body));
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end('{"recorded":true}');
+    });
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const port = server.address().port;
+  const pane = '%9496-wire-' + process.pid;
+  const marker = agy.markerFile({ KOSMOS_PORT: String(port), TMUX_PANE: pane });
+  fs.rmSync(marker, { force: true });
+  try {
+    await driveAgy(port, 'PreInvocation', AGY_PRE, pane);                              // the turn's first call
+    await driveAgy(port, 'PreInvocation', { ...AGY_PRE, invocationNum: 1 }, pane);     // its second, seconds later: held
+    await driveAgy(port, 'PreInvocation', AGY_PRE, pane);                              // an agy whose every call says 0: held too
+    await driveAgy(port, 'Stop', AGY_STOP, pane);
+    await driveAgy(port, 'PreInvocation', AGY_PRE, pane);                              // the next turn, within the minute: sent
+    await driveAgy(port, 'Stop', { ...AGY_STOP, error: 'API error: INTERNAL' }, pane); // a turn that failed: an idle, no end
+  } finally {
+    server.closeAllConnections(); server.close();
+    fs.rmSync(marker, { force: true });
+  }
+  assert.deepEqual(seen.map((b) => [b.state, b.turn || null]), [['working', 'start'], ['idle', 'end'], ['working', 'start'], ['idle', null]]);
+  for (const b of seen) assert.equal(b.auto, true);
+});
+
+// One agent's whole story through the chain: a turn that fails, then a good one (the plan's "known and left").
+test('#9496 an Antigravity turn that ends with an error reads as not finished, and the next good turn as the end of it', async () => {
+  const failed = { name: 'Stop', payload: { ...AGY_STOP, error: 'API error: INTERNAL' } };
+  const bad = await play('antigravity', async (h, e) => { await h(e.start); await h(failed); });
+  assert.equal(bad.s.status, STATUS.READING, JSON.stringify(bad.s));
+  assert.match(bad.row.words, /has not finished it$/);
+  assert.equal(bad.said.code, 1);
+  const next = await play('antigravity', async (h, e) => { await h(e.start); await h(failed); await h(e.start); await h(e.end); });
+  assert.equal(next.row.kind, 'answered', JSON.stringify(next.row));
+  assert.equal(next.said.code, 0);
 });

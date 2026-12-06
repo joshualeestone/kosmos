@@ -452,6 +452,81 @@ test('#9496 a Gemini or Grok agent is read from the turn marks its bridge sends:
   }
 });
 
+// The Antigravity slice, through the real server: kai is an Antigravity agent. Until one of his turn marks is on
+// record he is not read from marks at all (an agy that sends none must not be listed as a missing answer), so he is
+// "cannot tell"; once one is, a turn he started and did not finish is a missing answer. The bodies are the ones the
+// bridge builds from the measured payloads (agy 1.5.25).
+test('#9496 an Antigravity agent is read from its turn marks once one is on record, and is "cannot tell" until then', async () => {
+  const agy = require('./bin/agy-report-bridge');
+  const dir = path.join(require('./engine/store').ROOT, 'selfreports');
+  const away = dir + '.away4';
+  const EV = { start: ['PreInvocation', { invocationNum: 0, initialNumSteps: 1, lastUserInput: 'ok' }],
+    end: ['Stop', { fullyIdle: true, error: '', terminationReason: 'NO_TOOL_CALL', continuationActive: false, executionNum: 0, lastUserInput: 'ok' }] };
+  const hooked = async (edge, unmarked) => {
+    await tick();
+    const r = agy.reportFor(EV[edge][0], EV[edge][1], Date.now());
+    const body = agy.buildBody(r.state, r.text, {}, r.waiting, r.final, r.until, r.on, r.owner, r.turn);
+    assert.equal(body.turn, edge, 'the bridge marks this edge');
+    if (unmarked) delete body.turn;
+    const out = await post('/api/report', 'kai', body);
+    assert.equal(out.json.recorded, true, JSON.stringify(out.json));
+  };
+  fs.renameSync(dir, away);
+  try {
+    chat.setRunner((args) => {
+      if (args[0] !== 'display-message') return { ran: true, spawnFailed: false, status: 0, out: args[0] === 'capture-pane' ? 'Ready.\n' : '', err: '' };
+      const session = String(args[args.indexOf('-t') + 1] || '').split(':')[0].replace(/^=/, '');
+      return { ran: true, spawnFailed: false, status: 0, out: '2.1.212\t' + session + '\t0\n', err: '' };
+    });
+    status.setPaneSource(() => NAMES.map((n) => fleet.line({ session: n, claim: n, runner: n === 'kai' ? 'antigravity' : '' })).join('\n') + '\n');
+    const check = async () => {
+      answercheck.resetForTests();
+      const r = await post('/api/agents/check', 'mara', {});   // mara asks: the last test counts what writer and kai exchanged
+      assert.equal(r.status, 200, JSON.stringify(r.json));
+      const id = r.json.id;
+      const sent = () => require('./engine/messages').readLog().filter((m) => m.kind === 'message' && m.from === 'mara' && String(m.text).startsWith('Answer check ' + id + ','));
+      await until(() => sent().length === 2);
+      const read = async () => Object.fromEntries((await post('/api/agents/check/status', 'mara', { id })).json.agents.map((a) => [a.session, a]));
+      await until(async () => Object.values(await read()).every((a) => a.words !== 'being sent'));
+      return read;
+    };
+    // No mark on record (an agy that sends none): a turn after the message says nothing, and he is "cannot tell".
+    let read = await check();
+    await hooked('start', true); await hooked('end', true);
+    let by = await read();
+    assert.equal(by.kai.kind, 'waiting', JSON.stringify(by));
+    assert.equal(by.kai.unsure, true, 'not listed as a missing answer: ' + JSON.stringify(by));
+    // His first marked turn is read as the answer, though the check began before any mark was on record.
+    await hooked('start'); await hooked('end');
+    by = await read();
+    assert.deepEqual([by.kai.kind, by.kai.words], ['answered', 'answered'], JSON.stringify(by));
+    // A mark is on record now, so a turn started and not finished is a missing answer, not a "cannot tell".
+    read = await check();
+    await hooked('start');
+    by = await read();
+    assert.equal(by.kai.kind, 'waiting', JSON.stringify(by));
+    assert.equal(by.kai.unsure, undefined, 'a missing answer: ' + JSON.stringify(by));
+    assert.match(by.kai.words, /^started its turn after \d+ s and has not finished it$/);
+    await hooked('end');
+    by = await read();
+    assert.deepEqual([by.kai.kind, by.kai.words], ['answered', 'answered'], JSON.stringify(by));
+  } finally {
+    chat.setRunner((args) => {
+      if (args[0] !== 'display-message') return { ran: true, spawnFailed: false, status: 0, out: '', err: '' };
+      const session = String(args[args.indexOf('-t') + 1] || '').split(':')[0].replace(/^=/, '');
+      return { ran: true, spawnFailed: false, status: 0, out: '2.1.212\t' + session + '\t0\n', err: '' };
+    });
+    status.setPaneSource(() => NAMES.map((n) => fleet.line({ session: n, claim: n })).join('\n') + '\n');
+    fs.rmSync(dir, { recursive: true, force: true });
+    fs.renameSync(away, dir);
+    /* This test's own pings come out of the message log again: the last test sends between the same agents, and the
+       log counts what a pair exchanged in the hour (20 is the cap). */
+    const log = path.join(require('./engine/store').ROOT, 'messages.jsonl');
+    const mine = (l) => { try { const m = JSON.parse(l); return m.from === 'mara' && String(m.text).startsWith('Answer check '); } catch { return false; } };
+    fs.writeFileSync(log, fs.readFileSync(log, 'utf8').split('\n').filter((l) => l && !mine(l)).map((l) => l + '\n').join(''));
+  }
+});
+
 // Last: it leaves a kept message for kai, which every later send to kai would wait behind.
 test('#9496 a ping is never kept to be typed later', async () => {
   const messages = require('./engine/messages');
