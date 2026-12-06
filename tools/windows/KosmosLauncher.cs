@@ -2689,8 +2689,8 @@ class KosmosLauncher
     }
 
     // Every launch of a real build: point the Start menu shortcut, the Settings > Apps entry and
-    // the user's Path entry (#5358) at the folder Kosmos runs from now. Refreshing each time is what repairs them after
-    // Kosmos is extracted to, or moved to, another folder.
+    // the user's Path entry (#5358) at the folder Kosmos runs from now. Refreshing each time is
+    // what repairs them after Kosmos is extracted to, or moved to, another folder.
     // No box on a problem: a person who opened Kosmos to use it is not interrupted about its
     // shortcut on every launch, and none of them affects Kosmos running. --console says it.
     static void RefreshWindowsRegistration(string root)
