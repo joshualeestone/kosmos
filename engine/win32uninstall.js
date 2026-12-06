@@ -154,9 +154,17 @@ function removeAgentTasks(tasks, said) {
    tried, for reportSandboxLeftovers to confirm against the read after. Only the product does this: in any sandboxed
    process (guardBoot not null, the fail-closed one included) it touches nothing and reports nothing, as it would
    reach another live test's agents. */
-function removeSandboxLeftovers(found) {
+function removeSandboxLeftovers(found, notes) {
   if (win32job.guardBoot() !== null || !found || !found.known) return [];
-  return (found.sandboxPaths || []).map((at) => {
+  const paths = found.sandboxPaths || [];
+  /* Review 3: a task there that is not a test agent's is named in a note and left alone. Reported as left it would
+     keep every removal unfinished, and a second removal would refuse it the same way. */
+  const strange = paths.filter((at) => !win32job.isSandboxAgentTask(at));
+  if (strange.length && notes) {
+    notes.push('Task Scheduler\'s KosmosSandbox folder holds ' + (strange.length === 1 ? 'a task' : 'tasks') + ' Kosmos does not recognise ('
+      + strange.join(', ') + '), so it left ' + (strange.length === 1 ? 'it' : 'them') + ' in place.');
+  }
+  return paths.filter((at) => win32job.isSandboxAgentTask(at)).map((at) => {
     const r = win32job.removeSandboxTask(at);
     return { path: at, because: r.ok ? null : r.because };
   });
@@ -833,9 +841,8 @@ async function uninstall(opts) {
       if (!gone.ok) said.set(watchdog.path.toLowerCase(), gone.because);
     }
     /* kosmos#10190: test agents a crashed throwaway board left in KosmosSandbox\ go too, confirmed by the same read. */
-    const sandboxTried = removeSandboxLeftovers(before);
+    const sandboxTried = removeSandboxLeftovers(before, notes);
     const after = win32job.kosmosFolderTasks();
-    reportSandboxLeftovers(sandboxTried, after, done, left, notes);
     if (!after.known) {
       left.push('the startup jobs in Task Scheduler\'s Kosmos folder, which we could not read again to see they were gone (' + after.because + ')');
       /* Round 4, finding 2: a board job Windows would not remove is still there, switched off by this
@@ -866,6 +873,7 @@ async function uninstall(opts) {
       }
       everyTaskGone = after.paths.length === 0;
     }
+    reportSandboxLeftovers(sandboxTried, after, done, left, notes);   // after the person's own tasks (review 3)
   }
 
   /* A board that started while the tasks went (or answers now for any reason) keeps every folder. */

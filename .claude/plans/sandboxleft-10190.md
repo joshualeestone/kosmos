@@ -3,9 +3,9 @@
 Card: kosmos#10190 (follow-up to #10188, PR #10192). Stacked on branch sandboxfolder-10188.
 
 ## Finished looks like
-After the person removes Kosmos from a Windows PC, no task a crashed throwaway (test) board left in Task
-Scheduler's KosmosSandbox\ folder is still there to start at sign-in, and the removal's report names each one it
-removed or could not remove.
+After the person removes Kosmos from a Windows PC, no test agent's task that a crashed throwaway (test) board left
+in Task Scheduler's KosmosSandbox\ folder, and that was there when the removal began, is still there to start at
+sign-in; the removal's report names each one it removed or could not remove.
 
 ## Decision
 - Uninstall's first whole-list read (win32job.kosmosFolderTasks) also returns `sandboxPaths`, the tasks in
@@ -49,3 +49,7 @@ root names its own anchor, so a person's own agents never do.
 - Review 2: removeSandboxTask accepts only KosmosSandbox\agent-<leaf>, a leaf with no backslash, slash, quote or
   '..'. A full-uninstall arm (Windows) pins that a kept leftover makes the removal unfinished while the person's
   folders still go.
+- Review 3: only tasks of the test-agent shape are tried; anything else in KosmosSandbox\ is named in a note and
+  left, so it cannot keep every removal unfinished. The test leftovers are reported after the person's own tasks.
+  Accepted: a sandbox task registered during the removal is not checked by the settle re-read (stated above); a
+  machine with many leftovers gets one line each (they are rare, and each line is something the person can verify).

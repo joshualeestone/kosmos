@@ -1187,6 +1187,14 @@ function kosmosFolderTasks(ask) {
   };
 }
 
+/* kosmos#10190: is this path the one shape #10188 writes, KosmosSandbox\agent-<key>? No subfolder, no '..', no bare
+   folder (review 2). Uninstall tries only these; anything else in that folder is named, never touched. */
+function isSandboxAgentTask(taskPath) {
+  const at = String(taskPath || '');
+  const leaf = at.toLowerCase().startsWith(SANDBOX_TASK_PREFIX.toLowerCase()) ? at.slice(SANDBOX_TASK_PREFIX.length) : '';
+  return Boolean(leaf) && !/[\\/"]|\.\./.test(leaf);
+}
+
 /**
  * kosmos#10190: ends and removes one sandbox-folder task by its exact path. Only the product does this (a sandbox
  * would reach another live sandbox's agents), and only for a path in KosmosSandbox\: the person's own tasks are
@@ -1195,9 +1203,7 @@ function kosmosFolderTasks(ask) {
 function removeSandboxTask(taskPath) {
   const at = String(taskPath || '');
   if (guardBoot() !== null) return { ok: false, refused: 'sandbox', because: 'a sandbox does not remove another board\'s test agents' };
-  /* Only the one shape #10188 writes, KosmosSandbox\agent-<key>: no subfolder, no '..', no bare folder (review 2). */
-  const leaf = at.toLowerCase().startsWith(SANDBOX_TASK_PREFIX.toLowerCase()) ? at.slice(SANDBOX_TASK_PREFIX.length) : '';
-  if (!leaf || /[\\/"]|\.\./.test(leaf)) {
+  if (!isSandboxAgentTask(at)) {
     return { ok: false, because: 'it is not a test agent\'s task in the KosmosSandbox folder' };
   }
   run(['/End', '/TN', at]);   // a task not running answers an error here; the delete below decides
@@ -1609,5 +1615,5 @@ module.exports = {
   install, installSteps, disable, enable, end, start, endSteps, startSteps, runningSteps, win32StepResult, remove, status, presence, list, machineTaskPaths, kosmosFolderTasks, configDirFor, taskSpec, taskFilePath,
   cachedTaskSpec, cachedTaskSpecAsync /* kosmos#9403 */, switchedOffNames, taskEnabled, taskEnabledFromQuery, taskEnabledSteps, csvFields, commandsAreReal, REFUSED_IN_TEST,
   schtasksMayRunInThisProcess,
-  sandboxBootPath, sandboxRefusal, sandboxSameNameRefusal /* kosmos#10188 */, removeSandboxTask, guardBoot /* kosmos#10190 */, setSandboxGuard, verboseCsvFields /* kosmos#9549 */, sandboxAnchoredPath, foreignTaskRefusal /* kosmos#9557 */,
+  sandboxBootPath, sandboxRefusal, sandboxSameNameRefusal /* kosmos#10188 */, removeSandboxTask, isSandboxAgentTask, guardBoot /* kosmos#10190 */, setSandboxGuard, verboseCsvFields /* kosmos#9549 */, sandboxAnchoredPath, foreignTaskRefusal /* kosmos#9557 */,
   setRunner, setAnchorer, setLiveness, setRunningClock, setPresenceTtl, PRESENCE_TTL_MS, statusAsync, presenceAsync, runAsync /* kosmos#9403 */, taskEnabledAsync, startAsync /* kosmos#9705 */ };
