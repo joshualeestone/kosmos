@@ -79,3 +79,9 @@ they read Claude, Gemini and Grok: a healthy agent that took the check's message
   unsure for a reporting agent with no record, and give phase 1 a state that differs.
 - Still to run before a PR: the wider set (every file that loads the agy bridge or the check, the tree guards,
   engine.reachable), then full validation through the queue.
+
+After review 1, one more mutation: the server's read of "has marked a turn" replaced by "has a history"
+(`.some((r) => Boolean(r.turn))` to `.length >= 0`). It passed all 11 server tests, because in the test's first
+phase kai had no history at all, so both reads threw on null and answered false. The test now records one unmarked
+turn for kai before the first check, so his history has rows and none is a mark. Mutant: 10 pass, 1 fail ("not
+listed as a missing answer"). Clean: 11 pass. Engine files: 70 pass.
