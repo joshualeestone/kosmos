@@ -349,8 +349,8 @@ from a night in this codebase, kosmos#2616.)
    is a separate iOS build lane the kosmos suite never runs, so it is outside this guard's scope.
 
 9. **Never run the installed app bundle's binary from a shell, not even a self-test. Run self-tests
-   through `app/bin/kosmos-app`.** macOS marks `~/.local/share/kosmos/app/Kosmos.app` when its binary
-   (`Contents/MacOS/Kosmos`) is run, and App Management then refuses the board's updater, so that
+   through `app/bin/kosmos-app`.** A run of `~/.local/share/kosmos/app/Kosmos.app/Contents/MacOS/Kosmos` from an agent's shell left
+   macOS's mark on that bundle (the app's own runs of it do not), and App Management then refuses the board's updater, so that
    computer's next automatic update fails until someone pastes the install line in Terminal
    (kosmos#10082: one self-test cost a Mac its update). The same program is installed as a plain
    file, `~/.local/share/kosmos/app/bin/kosmos-app`; a self-test through that left the bundle

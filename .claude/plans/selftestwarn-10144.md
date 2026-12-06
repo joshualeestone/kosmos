@@ -12,7 +12,7 @@ Card: kosmos#10144. Mechanism: kosmos#10082 (Raiden).
 ## Measured (this Mac, macOS 27.0.1, 0.8.48, scratch copies)
 - `bin/kosmos-app --kosmos-app-selftest`: no com.apple.macl on the bundle or the file.
 - Control: `Kosmos.app/Contents/MacOS/Kosmos --kosmos-app-selftest`: com.apple.macl on the bundle. Same output.
-- The branch's app, compiled to scratch: the eight rows as pinned; from inside an `app/Kosmos.app` folder with a
+- The branch's app, compiled to scratch: the rows as pinned (eleven since round 2, re-run each round); from inside an `app/Kosmos.app` folder with a
   self-test flag it prints the line on stderr; the plain file prints nothing on stderr.
 
 ## Decisions
@@ -59,3 +59,10 @@ two greps (rc 0); the plain file prints none (grep rc 1). The first cut's build 
   Written on the card for kosmos#10082's owner. The rule (never from a shell) stands on the measurement.
 - The build's sealed-copy step not run for real: DEFERRED, same as "Not shown".
 - The plain-file check's first words are now pinned by the node test: FIXED.
+
+## Review round 3 (opus): 2 WARNING, 4 NIT
+- The mechanism stated too broadly in the comment, the rule and the line: FIXED, each now says what was measured
+  (a run from a shell) and that the app's own runs do not do it.
+- The build's sealed-copy step not run for real: duplicate of round 2, DEFERRED ("Not shown").
+- NITs not changed: the wiring test searches only CommandLine.arguments; its exit(0) control is weak; a self-test
+  flag written with =value would not warn (none exists). The plan's row count: FIXED.
