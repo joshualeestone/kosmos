@@ -109,12 +109,14 @@ test('the member picker and the projects read do not say signed out for a closed
   // A retired projects read must not set the flag: relaySignedOut comes after the generation check.
   const at = SCRIPT.indexOf("const res = await fetch('/api/projects');");
   const seg = SCRIPT.slice(at, at + 2000);
+  // The tick poll, the main path that sets the flag, asks relaySignedOut too (review 7).
+  assert.match(SCRIPT, /BOARD_SIGNED_OUT = relaySignedOut\(res\.status, said\);/);
   assert.ok(seg.indexOf('if (mine !== PJ_GEN) return false;') < seg.indexOf('relaySignedOut(res.status, body)'),
     'relaySignedOut runs before the generation check');
 });
 
 test('window_ended counts only on a 401 that is a sign-out (#10200)', () => {
-  for (const [status, body] of [[200, { signed_out: true, window_ended: true }], [401, { window_ended: true }], [403, { signed_out: true, window_ended: true }]]) {
+  for (const [status, body] of [[200, { signed_out: true, window_ended: true }], [401, { window_ended: true }], [403, { signed_out: true, window_ended: true }], [401, { signed_out: true, window_ended: 'yes' }]]) {
     const p = load();
     p.relaySignedOut(status, body);
     assert.equal(p.signedOutLead(), p.ORG_SIGNED_OUT_SENTENCE, status + ' ' + JSON.stringify(body));
