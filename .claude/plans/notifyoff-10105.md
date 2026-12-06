@@ -38,6 +38,10 @@ was never offered and pushes stayed silent (PushNotices.show already refuses whe
   first version): below 33 nothing was asked, so a person who backed out of settings would lose the card with
   notices still off (raised by three blind reviews). The box path keeps marking asked first, because Android stops
   showing its box after two refusals. What would change my mind: a ruling that the card must never show twice.
+- A person who went through Android's box (asked kept) and later switches the app's notifications off is not
+  offered the card again: `asked` is permanent, the rule #10129 shipped for 33+. This change only covers a person who
+  was never asked (below 33, where there was no box). Rejected: clearing `asked` when notices go off, which would
+  re-offer a box Android may refuse to show. What would change my mind: a ruling that the card should come back.
 - Weakest part: no device run. There is no API 32 or older AVD on this box (only 34 and 35), and on 33+ the
   "allowed but switched off" state is expected to be unreachable (turning the switch off should take the permission
   away; reasoned, not measured). The settings intent is
@@ -48,7 +52,7 @@ was never offered and pushes stayed silent (PushNotices.show already refuses whe
 
 ## Verified
 - Gradle testDebugUnitTest + assembleDebug through queued-heavy, counted from the result XML, base android-shell-8046
-  f3c711bf0b. Each run below is at the named commit; the latest one is the one that covers the code.
+  f3c711bf0b. Each run below is at the named commit; the latest one covers the code, and commits after it change only this plan.
 - f3639cc43c: 545 tests, 0 failures, 0 errors, 0 skipped (12:19 CST).
 - 11b4307add: 545 tests, 0 failures, 0 errors, 0 skipped (12:21 CST).
 - 93c8b41bc2: 546 tests, 0 failures, 0 errors, 0 skipped (12:23 CST).

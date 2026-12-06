@@ -150,7 +150,7 @@ fun rememberNotifyAsk(agentsCurrent: Boolean): NotifyAsk? {
         // Defensive (a Compose tree in an Activity always finds one): with no activity to ask, treat the refusal as an
         // answer rather than open the settings on a guess.
         if (PushLogic.afterAsk(ok, rationaleBefore, after ?: true, noticesOn = granted) == PushLogic.AfterAsk.OPEN_SETTINGS) {
-            if (!PushNotices.openSettings(context)) Log.w(TAG, "no settings page opened")
+            if (!PushNotices.openSettings(context.findActivity() ?: context)) Log.w(TAG, "no settings page opened")
         }
     }
     DisposableEffect(lifecycleOwner) {
@@ -175,7 +175,7 @@ fun rememberNotifyAsk(agentsCurrent: Boolean): NotifyAsk? {
                 Build.VERSION.SDK_INT,
                 permissionGranted(context),
                 openSettings = {
-                    if (!PushNotices.openSettings(context)) Log.w(TAG, "no settings page opened")
+                    if (!PushNotices.openSettings(context.findActivity() ?: context)) Log.w(TAG, "no settings page opened")
                 },
                 markAsked = {
                     store.markAsked()
