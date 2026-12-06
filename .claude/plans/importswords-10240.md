@@ -200,3 +200,32 @@ Not part of it: the board, the page, and the button. Those are the server test a
 - MINOR, said in the code: an agent on the default account whose tmux server pins it to another account folder gets
   the plain sentence.
 - NITs: "this computer" in this plan; a function replacement in the server test.
+
+## Review round 4 (blind, read only, at 4adb8eac77): 0 BLOCKER, 2 MAJOR, 3 MINOR, 3 NIT
+
+The reviewer measured every pass. The file passes were clean (82 hostile runs, 16 ms at most). Two costs were not:
+
+1. **MAJOR, fixed.** The pass over a SCREEN row was quadratic: the pattern that cut trailing spaces and frame bars
+   was tried from every place in a long run of them (one row of 100,000 spaces, 5.6 seconds; 300 rows of 3,000, 1.5
+   seconds). Rounds 2 and 3 fixed the file passes and I wrote "every pass is linear" about files only; the row pass
+   was the same class one function away. Now cut by position, and a row over 4,096 characters is not read (it comes
+   back as text no rule accepts, never as a blank row). Test: four hostile screens, each under 400 ms with the
+   dialog still read after them, and a padded list row is a no.
+2. **MAJOR, fixed.** The limits multiplied: 64 files of 256 KB is 16 MB in one synchronous read (1.4 seconds), again
+   every ten seconds. One walk now stops opening files once about a megabyte is read. Test: twenty 200 KB imports,
+   between five and eight opened, all twenty still listed.
+3. MINOR, partly fixed. 22 mutations of the module left its tests green. Closed: the cap inside the loop (the test's
+   bound was 512 and is now 258). Left and said: the stamp reduced to size only or time only; the code-span fixture;
+   four of the dialog-shape checks that overlap one another; the as-written match (every fixture path also matches
+   by real path); the letter-case fold on this platform. Each is a wrong no or a redundant check, never a wrong yes.
+4. MINOR, corrected here. Round 3's line "one line was dead and one check was redundant; both are gone" was too
+   strong: other overlapping checks remain (the dialog-shape ones above). They are kept on purpose, as belts.
+5. MINOR, fixed. An account whose own CLAUDE.md brings the home one in with an `@` got yes. Not measured against
+   Claude Code, so it now gets the plain sentence, with a control (importing another file from there is still yes).
+6. NITs. The header now says the home file itself is opened wherever its link leads. Left: `homeImportTargets`
+   throws on a home that is not a string (no caller passes one; `fromHomeInstructions` catches); a file with
+   CR-only line ends and a comment glued to an `@` can read as an import (inside the stated remaining wrong yes).
+
+Mutations after round 4: eight new ones red (row limit, long row as blank, total cap, size not counted, the
+importing account, the frame bar, the cap line, the linked account); 29 of the earlier 31 red again; the other two
+name lines this round rewrote, and their cases are among the eight.
