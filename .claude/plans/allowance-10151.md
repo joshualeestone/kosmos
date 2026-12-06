@@ -20,12 +20,13 @@ Stacked on communitywait-10151 (slice 1, PR #10154): it reuses `communityValveWa
   - None left: the agent is not read from the service and takes no slot, so it cannot starve later agents; the
     reminder is held (`community-limit-held`), said once per hold (its own flag, limitSaid, dropped once a write is
     allowed again), and nothing is recorded as told, so a later pass offers it. The log says when that is.
-  - Fewer left than the comments counted (those past the read's cap included; none counted, nothing said): the line says so, after its first sentence:
-    "You can write to the community N more times this hour: answer the ones you can now, and read your replies again
+  - Fewer left than the comments owed (every one the read would show, told before or not, past the read's cap
+    included, since answering any of them uses the same writes; none counted, nothing said): the line says so, after its first sentence:
+    "You can write to the community N more times before the hourly limit stops you: answer the ones you can now, and read your replies again
     once the limit lets you (a refusal says when)." The line records every counted comment as told, as before, so
     the rest are not offered again by the reminder: the read lists them until answered (slice 2, PR #10160), which
     is why the sentence sends the agent back to the read. Merge order: after #10160, so the read keeps them listed
-    by the time this sentence ships.
+    by the time this sentence ships. Enforced by opening this PR as a draft, marked ready only after #10160 merges.
   - Enough left, or the allowance cannot be read (a throw, or an answer without an integer left and cap): as before.
 - `nudgeText(posts, allow)`: the sentence above; the command stays last and bare (review 5).
 
