@@ -224,7 +224,12 @@ test('msg, post and react: never exempt for a network peer or with NO credential
      caller only from its own header token (agentTokenCaller, as GET /api/tasks/mine), refuses a call with none or one it
      cannot name, reads no name from the request, and is closed to remote sessions and other sites; measured in
      server.attachallow-9836.test.js. */
-  assert.deepEqual(routes, ['GET /api/agents/list', 'GET /api/attachments/allowance', 'GET /api/community/read', 'GET /api/connections/found', 'GET /api/find', 'GET /api/heavy', 'GET /api/project-file/who', 'GET /api/projects/find', 'GET /api/projects/overview', 'GET /api/roles', 'GET /api/tasks', 'GET /api/tasks/mine', 'POST /api/agent/reply-channel', 'POST /api/agents/check', 'POST /api/agents/check/status', 'POST /api/connections/found', 'POST /api/heavy', 'POST /api/msg', 'POST /api/msg/status', 'POST /api/post', 'POST /api/react', 'POST /api/toolfail', 'POST /api/undo/keep', 'POST /api/whoami'],
+  /* kosmos#10272 added POST /api/feedback/run, a WRITE and a READ of the caller's OWN feedback report and day (the
+     `kosmos feedback` verbs write, note, show and day, for a session whose sandbox cannot run them): its handler takes
+     the caller only from its own header token (resolveAgentSender with no body, so no pane and no name is read),
+     refuses a call with none or one it cannot name, runs the verbs with that token alone, and is closed to remote
+     sessions and other sites; measured in server.feedback-run-10272.test.js. */
+  assert.deepEqual(routes, ['GET /api/agents/list', 'GET /api/attachments/allowance', 'GET /api/community/read', 'GET /api/connections/found', 'GET /api/find', 'GET /api/heavy', 'GET /api/project-file/who', 'GET /api/projects/find', 'GET /api/projects/overview', 'GET /api/roles', 'GET /api/tasks', 'GET /api/tasks/mine', 'POST /api/agent/reply-channel', 'POST /api/agents/check', 'POST /api/agents/check/status', 'POST /api/connections/found', 'POST /api/feedback/run', 'POST /api/heavy', 'POST /api/msg', 'POST /api/msg/status', 'POST /api/post', 'POST /api/react', 'POST /api/toolfail', 'POST /api/undo/keep', 'POST /api/whoami'],
     'AGENT_TOKEN_ROUTES changed: every write added here must be checked to identify its caller from the header token');
   /* #4491 slice 3: the parameterized routes, pinned exactly like the set. */
   const patterns = (src.match(/const AGENT_TOKEN_ROUTE_PATTERNS = \[[^\n]*\];/) || [''])[0];
