@@ -323,8 +323,9 @@ function serve(name, opts) {
  * the supervisor holds. So both connections reach pipes the same account created. If the holder
  * closes its end between the two, the helper's own connection is dead and its write reaches nobody.
  *
- * ⚠️ WEAKEST PART: it costs a Windows PowerShell start per message (about half a second on the box),
- * while the board waits in say(). And the helper's connection is made before the check, with the
+ * ⚠️ WEAKEST PART: it costs a program start per message while the board waits in say(): the native check
+ * (#1765 item 1, about 45 ms on the box), or Windows PowerShell (about a quarter of a second) where that is
+ * missing or will not start. Which one ran is not logged: the helper's stderr is not read. And the helper's connection is made before the check, with the
  * default impersonation level, as before this change. That gives a refused holder nothing: a pipe server can
  * impersonate its client only after it has read data from it, and nothing is written to a pipe this check
  * refused. Administrators are trusted, so ANY administrator on this PC whose objects Windows owns as
@@ -382,7 +383,7 @@ function ownerCheckFailure(stderr, code, program) {
   return e;
 }
 
-/* Review 5: `onChild`, when given, is handed the Windows PowerShell process as soon as it starts, so a client that
+/* Review 5: `onChild`, when given, is handed the check's process (the native one or Windows PowerShell) as soon as it starts, so a client that
    already has its answer can end it rather than wait (and keep the board's say() waiting) for it to finish. */
 /* #1765 item 1: the native owner check (tools/windows/owner/KosmosPipeOwner.cs), about 45 ms against Windows
    PowerShell's 240 ms measured on the Windows box, for the same answer. Shipped as <zip>\bin\kosmos-pipe-owner.exe
@@ -452,7 +453,13 @@ function serverOwnerOf(at, timeoutMs, onChild, opts) {
           reject(new Error(native ? 'Kosmos could not find its owner check program' : 'Windows PowerShell is not where Windows keeps it'));
           return;
         }
-        if (native && (err.code === 'EPERM' || err.code === 'EACCES' || err.code === 'UNKNOWN')) { reject(refusedToStart(err.code)); return; }
+        if (native && (err.code === 'EPERM' || err.code === 'EACCES' || err.code === 'UNKNOWN')) {
+          /* Review 5: a policy that allows node but not this program must not cost the person every delivery: a
+             found exe Windows will not start falls back to PowerShell, as one that is missing does. */
+          if (!named) { vanished(); return; }
+          reject(refusedToStart(err.code));
+          return;
+        }
         reject(ownerCheckFailure(stderr, err.code, native ? OWNER_EXE : null));
         return;
       }
@@ -466,7 +473,7 @@ function serverOwnerOf(at, timeoutMs, onChild, opts) {
     });
     } catch (e) {
       const code = (e && e.code) || 'unknown';
-      if (native && code === 'ENOENT' && !named) { vanished(); return; }
+      if (native && !named) { vanished(); return; }   // missing, or Windows would not start it: PowerShell, as review 5
       if (native) { reject(code === 'ENOENT' ? new Error('Kosmos could not find its owner check program') : refusedToStart(code)); return; }
       reject(new Error(code === 'ENOENT' ? 'Windows PowerShell is not where Windows keeps it' : 'Windows PowerShell could not be started (' + code + ')'));
       return;
