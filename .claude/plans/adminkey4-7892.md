@@ -1,0 +1,29 @@
+# adminkey4-7892: #7892 item 2, one helper run per admin-key signature
+
+## Why
+`seadmin.signOne` read the key file's public key in one `kosmos-se pub` run and signed in a second `kosmos-se sign` run.
+A key file swapped between the two runs failed the final verify (fail safe), but if the swapped file held a presence
+key, the person saw a Touch ID or password prompt for a signature that was then thrown away.
+
+## Change
+- `native-se/main.swift`: `sign <keyfile> [<enrolled key hex>]`. With the fourth argument (130 lowercase hex, `04`
+  prefix, else usage exit 2), the key this run loaded is compared with it after `load()` and before the signature; a
+  mismatch exits 1 with "the key file holds a different key from the enrolled one" and prints nothing on stdout.
+  The three-argument form is unchanged.
+- `engine/seadmin.js`: `signOne` makes ONE run, `sign <keyfile> <enrolled hex>`, and no `pub` run. The result is still
+  verified under the enrolled key, so a helper that skipped the comparison cannot pass a wrong key. The helper's new
+  sentence joins `HELPER_SAYS`, so it reaches a screen as itself.
+- Tests (`engine/seadmin-7116.test.js`): the board's argv is exactly one `sign /k1 <hex>`; the real Enclave signs with
+  the right key, refuses the wrong one with no stdout, and refuses malformed or extra arguments as usage.
+
+## Measured
+- All admin-key test files: 71/71 on this Mac, 0 skipped (the real Enclave tests ran with `none` keys).
+- Mutants: Swift comparison disabled -> 2 fail; old two-run JS restored -> 2 fail.
+
+## Not in this slice
+- A presence key made from inside the app with a person at the screen (needs a person; tmux sessions get -25308).
+- The console page's decoder (item 1's other half) is relay code.
+
+## Weakest premise
+Loading a presence key with an LAContext asks nothing; only the signature prompts. Stated in the existing code, not
+measured with a person at the screen.

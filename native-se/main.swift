@@ -92,7 +92,7 @@ func readMessage() -> Data {
 }
 
 let args = CommandLine.arguments
-let usage = "usage: kosmos-se create <keyfile> presence|none | pub <keyfile> | sign <keyfile>"
+let usage = "usage: kosmos-se create <keyfile> presence|none | pub <keyfile> | sign <keyfile> [<enrolled public key, hex>]"
 guard args.count >= 3 else { fail(usage, 2) }
 let (verb, path) = (args[1], args[2])
 
@@ -132,7 +132,14 @@ case "pub":
     guard args.count == 3 else { fail(usage, 2) }
     print(hex(load(path).publicKey.x963Representation))
 case "sign":
-    guard args.count == 3 else { fail(usage, 2) }
+    // kosmos#7892 item 2: the board names the key it expects (65 bytes of uncompressed SEC1, as hex), and the key this
+    // run loaded is compared with it BEFORE the signature, so a key file swapped since the board last read it never
+    // raises a Touch ID or password prompt for a signature that would be thrown away. Asked first, before the message.
+    guard args.count == 3 || args.count == 4 else { fail(usage, 2) }
+    let expected: String? = args.count == 4 ? args[3] : nil
+    if let e = expected {
+        guard e.count == 130, e.hasPrefix("04"), e.allSatisfy({ "0123456789abcdef".contains($0) }) else { fail(usage, 2) }
+    }
     // The message and its reason first, so the context carries the reason before the key is ever bound to it.
     let message = readMessage()
     guard let tag = SIGNABLE_TAGS.first(where: { message.starts(with: Data($0.utf8)) }), let reason = SIGN_REASONS[tag] else {
@@ -141,6 +148,10 @@ case "sign":
     let context = LAContext()
     context.localizedReason = reason
     let key = load(path, context)
+    // Loading binds the context and asks nothing; the comparison reads only the public half.
+    if let e = expected, hex(key.publicKey.x963Representation) != e {
+        fail("the key file holds a different key from the enrolled one")
+    }
     // The prompt, if the key asks for one, appears at the signature below.
     do { print(hex(try key.signature(for: message).derRepresentation)) }
     catch { fail("the Secure Enclave refused to sign") }

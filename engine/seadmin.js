@@ -469,7 +469,7 @@ const HELPER_SAYS = [
   'the message is too long to be an escrowd action', 'this Mac has no Secure Enclave',
   'cannot make the access control for a presence key', 'the key file already exists', 'cannot create the key file',
   'cannot write the key file', 'refusing to sign bytes that are not an escrowd admin action',
-  'the Secure Enclave refused to sign',
+  'the Secure Enclave refused to sign', 'the key file holds a different key from the enrolled one',
 ];
 const HELPER_SAYS_PREFIX = ['the Secure Enclave refused to make a key'];
 const HELPER_GENERIC = 'the admin key helper failed';
@@ -552,14 +552,16 @@ async function signOne(prepared, { helper, keyFile, expectedKey, adminId }) {
       throw new Error('you sent this invite, so your join code must be checked before you sign, and it was not checked');
     }
   }
-  const expected = key(expectedKey);
-  const pub = await publicKey({ helper, keyFile });
-  if (!pub.equals(Buffer.from(expected))) throw new Error('the key file holds a different key from the enrolled one');
-  const der = hexOf(await runHelper(helper, ['sign', keyFile], message), 'signature');
+  const pub = Buffer.from(key(expectedKey));
+  /* kosmos#7892 item 2: ONE helper run. kosmos-se compares the key it loaded with the enrolled one before it signs, so a
+     key file swapped between a read and a sign cannot raise a presence prompt for a signature that is then refused
+     (reading the key in a run of its own, as this did, left that window). The check below still verifies the result
+     under the enrolled key, so a helper that skipped the comparison cannot pass a wrong key either. */
+  const der = hexOf(await runHelper(helper, ['sign', keyFile, pub.toString('hex')], message), 'signature');
   const jwk = { kty: 'EC', crv: 'P-256', x: pub.subarray(1, 33).toString('base64url'),
     y: pub.subarray(33, 65).toString('base64url') };
   if (!crypto.verify('sha256', message, { key: crypto.createPublicKey({ key: jwk, format: 'jwk' }), dsaEncoding: 'der' }, der)) {
-    throw new Error('kosmos-se returned a signature that does not verify under its own key');
+    throw new Error('kosmos-se returned a signature that does not verify under the enrolled key');
   }
   // kosmos#7116 step 2 review 2: an enrolment's signature comes back WITH the admin id the rule above checked, as one
   // object, so the id a caller later posts beside it (devkeyenrol.request takes this shape) is the id that was checked.
