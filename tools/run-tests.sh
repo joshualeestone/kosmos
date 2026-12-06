@@ -253,6 +253,11 @@ if [ -n "$_RT_FAILURES_REPORT" ] && [ "$_RT_WIN" != 1 ]; then
   _rt_report_args=(--test-reporter=spec --test-reporter-destination=stdout
     "--test-reporter=$REPO/test-support/failing-files-reporter.js" "--test-reporter-destination=$_RT_FAILURES_REPORT")
 fi
+# kosmos#9889 PROBE (not for merge): per-file test times when KOSMOS_FILE_TIMES names an output file.
+if [ -n "${KOSMOS_FILE_TIMES:-}" ]; then
+  [ "${#_rt_report_args[@]}" -gt 0 ] || _rt_report_args=(--test-reporter=spec --test-reporter-destination=stdout)
+  _rt_report_args+=("--test-reporter=$REPO/test-support/file-times-reporter.js" "--test-reporter-destination=$KOSMOS_FILE_TIMES")
+fi
 
 # --- #6668: a wall-clock limit per test FILE, outside node ---------------------
 # A test blocked in a sync call (spawnSync, execSync, execFileSync with no timeout) blocks its own event loop, so
