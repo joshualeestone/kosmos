@@ -607,9 +607,9 @@ MISSING=""
 [ -z "$ANTHROPIC_DIR" ] && MISSING="$MISSING anthropic"
 [ -z "$OPENAI_DIR" ] && MISSING="$MISSING openai"
 if [ -n "$MISSING" ]; then
-  # kosmos#10207: four different things were one sentence ("no signed-in account for: X - sign both providers in"),
+  # kosmos#10207: several different things were one sentence ("no signed-in account for: X - sign both providers in"),
   # which sent a release author looking for a sign-in fault on a signed-in machine. Each is now said as what it is,
-  # with what was read. All four stay cannot-tell (2): none of them is evidence about the build.
+  # with what was read. All of them stay cannot-tell (2): none of them is evidence about the build.
   if [ -n "$(printf '%s\n' "$PROV_DIRS" | awk -F'\t' '$1=="unparsed"{print 1; exit}')" ]; then
     say "COULD NOT READ THE ACCOUNTS: the board answered GET /api/accounts (HTTP 200, ${#ACCTS} characters) with something this check cannot read as its list of accounts."
     say "  This says nothing about whether anyone is signed in. - cannot tell"

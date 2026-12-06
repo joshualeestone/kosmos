@@ -4,10 +4,13 @@
 
 - On a board whose ChatGPT sign-in is cold (nobody read the accounts in the last 30 s), the gate reads the
   accounts again until the board has its answer, and then runs as before.
-- When a provider cannot be used, the gate says which of four things it is, with what it read:
+- When a provider cannot be used, the gate says which of six things it is, with what it read:
   the accounts answer could not be read; no account of that provider; an account the board says is not
-  signed in; an account the board still answers as "unknown" after the re-reads.
-- All four stay exit 2 (cannot tell). No verdict changes for a board that answered on the first read.
+  signed in; an account the board still answers as "unknown" after the re-reads; a signed-in account with no
+  folder named; the board stopped answering on a later read.
+- All six stay exit 2 (cannot tell). No verdict changes for a board that answered on the first read with a
+  well-formed list. (One malformed shape reads differently, on purpose: a null row in the list ended main's
+  parse where it stood, and is now passed over, so the rows after it are read. A real board never sends one.)
 
 ## The cause (on the card in full)
 
@@ -27,7 +30,7 @@ line), and the same board's cold answer today. Reasoned: that run 1's body was t
 - The node step prints `read <provider> <rows> <each row's state and badge>`, `unsure <provider>`, and
   `unparsed` when the answer is not JSON or holds no account list (it used to exit silently, which read as
   "no accounts").
-- The one sentence "no signed-in account for: X" is four.
+- The one sentence "no signed-in account for: X" is six (above).
 
 `tools/test-staging-agent-online-check.sh`
 - Fake board: accounts answers that change between reads, and three that are not an account list.
@@ -68,3 +71,9 @@ line), and the same board's cold answer today. Reasoned: that run 1's body was t
 - What was read now carries the board's own reason for an unknown row.
 - The reviewer read the board's code for whether "unknown" can become "connected" inside 7 reads 5 s apart: yes
   (one check per folder, shared by later reads, at most 20 s, then kept). Read, not measured.
+
+## Review round 3: clean (nits only)
+
+- The plan said "four" where the code says six, and did not name the null-row difference: both corrected above.
+- Left as they are, by choice: the board's reason is shown with punctuation removed; no case for the clamps on
+  the two settings (read by the reviewer; the 20-digit case covers the guard).
