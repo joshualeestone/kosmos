@@ -32678,7 +32678,8 @@ function acctMoveNote(cards) {
    agent the record never confirms (no answer in time, or a board that restarted and lost the move: 404) is said as
    not confirmed yet, never as moved. */
 /* #6214: stop the running account move, whichever page started it. Answers { ok, said, waitingFor }: `said` is what to
-   tell the person when it did not stop (no move running, or the board could not be reached). */
+   tell the person when it did not stop (no move running, or the board could not be reached). A stop that worked while
+   the move waits for an agent's handoff also carries waitingForHandoff: true (kosmos#10189). */
 async function stopAccountMove() {
   try {
     const ctl = typeof AbortController === 'function' ? new AbortController() : null;
@@ -32694,7 +32695,9 @@ async function stopAccountMove() {
       /* The board names the agent by its session; the person knows it by its name. */
       const w = (out && out.waitingFor) || '';
       const card = w && Array.isArray(LAST) ? LAST.find((x) => x && x.sessionName === w) : null;
-      return { ok: true, said: '', waitingFor: (card && card.name) || w };
+      /* kosmos#10189: carry the board's "waiting for its handoff" on, or the offer names that agent as restarting
+         when a Stop there puts it back unrestarted. Only when the board says so, so older answers read as before. */
+      return { ok: true, said: '', waitingFor: (card && card.name) || w, ...(out && out.waitingForHandoff === true ? { waitingForHandoff: true } : {}) };
     }
     return { ok: false, said: (out && (out.because || out.error)) || 'The move could not be stopped. Try again in a moment.' };
   } catch (e) {
