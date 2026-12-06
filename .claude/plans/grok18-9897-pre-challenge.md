@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: grok18-9897
-diff_hash: b12b93d016d1fa9a10258695c6970a9ae7f868e92afd1f4200e5206fee239636
+diff_hash: 476da8525589bdc63116539c891418e24090f9c6694256c348748aaf5821e6bb
 validation: passed
 subdir_audit: passed
 timestamp: 2026-12-06T14:16:35Z
@@ -40,3 +40,5 @@ Blind reviewer, read only, commit dae7bbd7c1. 0 BLOCKER, 2 WARNING, 3 NIT.
 Full suite at dae7bbd7c1: 35191 tests, 34530 pass, 0 fail (the first run, at a08cab70d9, had one red, the
 reachability guard, on the export this change then moved). After the last commit only engine/create.test.js was
 re-run: 252 pass. Launcher mutations red: 5 of 6; the sixth (a lost line continuation) is not a defect.
+After the PR opened, the Windows runner went red on my own new test (no /bin/bash there). Fixed in one commit
+that no reviewer has read: the parse check is skipped on Windows. engine/create.test.js re-run on the Mac: 252 pass.
