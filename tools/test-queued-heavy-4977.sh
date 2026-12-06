@@ -1218,7 +1218,9 @@ orph10196() {
   local pl='POSIX::setsid(); exec @ARGV or die'
   [ -z "${ORPH_NOREAP:-}" ] || pl='POSIX::setsid(); my $p=fork; if(!$p){exec @ARGV or die} open(F,">",$ENV{ORPH_SPID}); print F $p; close F; sleep 300'
   ( cd /tmp && export KOSMOS_RUN_MARKER_DIR=$S/m10196-$n "$@" ORPH_SPID=$S/o10196-$n.spid && exec perl -MPOSIX -e "$pl" /bin/sh -c '[ -z "$ORPH_IGN_TERM" ] || trap "" TERM; /bin/bash "$1" "$4" sh -c "echo STARTED-$4" > "$2" 2>&1 & echo $! > "$3"; wait' x $QH $S/o10196-$n.log $S/o10196-$n.pid "o10196-$n" ) </dev/null >/dev/null 2>&1 & OS=$!; BG="$BG $OS"
-  until_true 30 '[ -s $S/o10196-'$n'.pid ] && grep -q "waiting for a turn: o10196-'$n' " $S/o10196-'$n'.log && [ -e $S/m10196-'$n'/suitewait.$(cat $S/o10196-'$n'.pid) ] && [ -e $S/m10196-'$n'/qh-label.$(cat $S/o10196-'$n'.pid) ]'; OQ=$?
+  # ORPH_EARLY: the waiter may be gone before its place can be seen (the reused arm); wait for its pid only.
+  if [ -n "${ORPH_EARLY:-}" ]; then until_true 30 '[ -s $S/o10196-'$n'.pid ]'; OQ=$?
+  else until_true 30 '[ -s $S/o10196-'$n'.pid ] && grep -q "waiting for a turn: o10196-'$n' " $S/o10196-'$n'.log && [ -e $S/m10196-'$n'/suitewait.$(cat $S/o10196-'$n'.pid) ] && [ -e $S/m10196-'$n'/qh-label.$(cat $S/o10196-'$n'.pid) ]'; OQ=$?; fi
   OW=$(cat $S/o10196-$n.pid 2>/dev/null); BG="$BG $OW"
 }
 orph10196 on QUEUED_HEAVY_NEEDS_CALLER=1
@@ -1226,7 +1228,8 @@ kill -KILL $OS 2>/dev/null; wait $OS 2>/dev/null
 until_true 30 '! kill -0 $OW 2>/dev/null'; og=$?
 o="$(cat $S/o10196-on.log)"
 ok "#10196: a waiter whose caller is gone leaves the queue within a poll: it ends, says so, keeps no place and no label, and its command never starts" '[ "$OQ" = 0 ] && [ "$og" = 0 ] && [[ "$o" == *"has gone while it waited; leaving the queue, nothing was run (kosmos#10196): o10196-on"* ]] && [ ! -e $S/m10196-on/suitewait.$OW ] && [ ! -e $S/m10196-on/qh-label.$OW ] && [[ "$o" != *STARTED-o10196-on* && "$o" != *"TURN: running"* ]]'
-# Review 1: the dangerous case is a FREE box at the moment the caller dies (the cut had just ended on Mortals). The
+# Review 1: the dangerous case is a FREE box at the moment the caller dies (any look may be the one that stops it
+# here; the take's and the last look are each shown alone below) (the cut had just ended on Mortals). The
 # starter is stopped first, so the waiter cannot be between polls when the box frees; then the box is freed.
 orph10196 free QUEUED_HEAVY_NEEDS_CALLER=1
 kill -KILL $OS 2>/dev/null; wait $OS 2>/dev/null; rm -f $S/m10196-free/machine-claim
@@ -1276,17 +1279,22 @@ o="$(cat $S/o10196-cap.log)"
 ok "#10196: a capped orphan whose wait gave up early leaves from the capped wait's own sleep, the box still held" '[ "$OQ" = 0 ] && [ "$oa" = 0 ] && [ "$og" = 0 ] && grep -q "fake heavy" $S/m10196-cap/machine-claim && [[ "$o" == *"has gone while it waited"* && "$o" != *STARTED-o10196-cap* && "$o" != *"waiting past the cap"* ]]'
 # A REUSED pid: the caller is alive, but its start time is not the one noted (test seam sets the noted one). The
 # starter is never killed here; it waits on the waiter and ends only after it, so it was alive when the waiter left.
-orph10196 reused QUEUED_HEAVY_NEEDS_CALLER=1 "QH_TEST_CALLER_START=Mon Jan 1 00:00:00 2001"
+ORPH_EARLY=1 orph10196 reused QUEUED_HEAVY_NEEDS_CALLER=1 "QH_TEST_CALLER_START=Mon Jan 1 00:00:00 2001"
 until_true 30 '! kill -0 $OW 2>/dev/null'; og=$?
 o="$(cat $S/o10196-reused.log)"
-ok "#10196: a caller pid that is alive under ANOTHER start time is a reused pid: the waiter leaves" '[ -s $S/o10196-reused.pid ] && [ "$og" = 0 ] && [[ "$o" == *"has gone while it waited"* && "$o" != *STARTED-o10196-reused* ]]'
+ok "#10196: a caller pid that is alive under ANOTHER start time is a reused pid: the waiter leaves" '[ "$OQ" = 0 ] && [ "$og" = 0 ] && [[ "$o" == *"has gone while it waited"* && "$o" != *STARTED-o10196-reused* ]]'
 kill -KILL $OS 2>/dev/null
 # Review 5: the other three proofs of "gone", each ALONE (test seam blinds the rest), on a held box.
 # The starter is killed and NOT reaped (its parent never waits): a zombie, whose pid still answers. Only the zombie
 # proof is left.
 ORPH_NOREAP=1 orph10196 pz QUEUED_HEAVY_NEEDS_CALLER=1 QH_TEST_GONE_BLIND=nsp,start,parent
-OZ="$(cat $S/o10196-pz.spid 2>/dev/null)"; kill -KILL ${OZ:-0} 2>/dev/null
-until_true 30 '! kill -0 $OW 2>/dev/null'; og=$?; oz="$(ps -o stat= -p ${OZ:-0} 2>/dev/null)"; kill -KILL $OS 2>/dev/null
+# Review 6: never a kill with an empty pid (pid 0 is this whole process group). No pid, no kill, and the arm fails.
+until_true 10 '[ -s $S/o10196-pz.spid ]'; OZ="$(cat $S/o10196-pz.spid 2>/dev/null)"; OZ="${OZ//[!0-9]/}"; og=1; oz=""
+if [ -n "$OZ" ] && [ "$OZ" -gt 1 ]; then
+  kill -KILL "$OZ" 2>/dev/null
+  until_true 30 '! kill -0 $OW 2>/dev/null'; og=$?; oz="$(ps -o stat= -p "$OZ" 2>/dev/null)"
+fi
+kill -KILL $OS 2>/dev/null
 ok "#10196: a ZOMBIE caller alone proves gone (state ${oz:-none})" '[ "$OQ" = 0 ] && [ "$og" = 0 ] && [[ "$oz" == Z* ]] && grep -q "has gone while it waited" $S/o10196-pz.log'
 wait $OS 2>/dev/null
 # Killed and reaped: "No such process" alone.

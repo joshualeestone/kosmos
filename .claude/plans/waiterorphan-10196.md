@@ -78,6 +78,13 @@ quoted on the card stops at "deploy shell". So the likelier fault is a near-miss
 - The wrapped sleep never wraps itself. Round 1's note about `test-prepush-wait-6756.sh` no longer applies: round 2
   took the look out of `_qh_clear`, and this branch does not touch that file.
 
+## After review round 6
+- The wrapped sleep is not exported, and is named in both unset lists.
+- Limits, said in the script: with a library older than `KOSMOS_WAIT_SLEEP` the orphan keeps its place until the box
+  frees (the take's look ends it); a run handed to a Linux subreaper before it started is never judged gone.
+- Test fixes: the zombie arm never kills with an empty pid; the reused arm no longer waits 30 s for a place the
+  waiter has already left.
+
 ## Reaching the machines
 The copy agents and relay CI run is `~/.cache/claude-handoffs/queued-heavy.sh` on each Mac, installed by hand
 (write beside, then mv; never edit in place). Mortals' copy (Nov 27) is already older than main's. This change does
