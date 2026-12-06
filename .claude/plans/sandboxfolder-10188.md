@@ -32,6 +32,16 @@ all go through taskName; uninstall is the product's. Not run on Windows.
   by it (before this it was, and it also sat on the roster). It still starts at sign-in, as before.
 - A throwaway agent and a real agent of the same name still share the named-pipe name (win32channel); unchanged here.
 - A sandbox started from a build before this keeps its tasks in `Kosmos\`; those still show until removed.
+- The reverse: a sandbox upgraded in place to this build no longer lists or acts on its own older `Kosmos\` tasks;
+  the person's uninstall still sees them, and they show on the person's roster as before until removed.
+
+## Review notes
+- Review 1: with its own folder, a sandbox's presence read no longer saw the person's agent of the same name, so
+  create's duplicate-name refusal no longer stopped it, and a second supervisor would share that agent's pipe.
+  installPlan now refuses it (sandboxSameNameRefusal, from the locale-free whole task list; unreadable refuses).
+- Review 1, deferred: taskName now asks guardBoot each call. For the product it is one test-run check and a
+  null return (no data root, no HOME); a board with HOME set to the account's own home pays realpath reads, which
+  production never sets. Would change my mind: a measured slowdown of the board's poll.
 
 ## Tests
 - win32job.sandboxfolder-10188.test.js: names in both arms (fail-closed sandbox too), stand-in runner keeps product
