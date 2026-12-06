@@ -217,7 +217,8 @@ async function saveFirst(deps, name, stopped) {
    and its pid, read before the restart) or null for an agent with nothing to watch; after(watch, back) -> Promise of
    switchsettle.settle's answer ({ at: 'prompt' | 'dialog' | 'unsure', ... }) or null }. Without it the move says what
    it always said. The board's `after` bounds itself (switchsettle's budget, 25 s) and never rejects; SETTLE_CAP_MS is
-   a backstop above it for one that never answers, so the watch can never hold the move. `before` may answer a promise
+   a backstop above it for one that never answers, so the watch can never hold the move (a watch given up on runs out
+   its own budget unread; nothing cancels it). `before` may answer a promise
    (the board's reads run off its thread). Every fault is "not watched". */
 /* 45 s, so the callers' wait for one agent still covers every cap: the handoff's 120 s, the restart's 330 s backstop,
    the pane read before it (10 s) and this (45 s) come to 505 s, inside the 510 s the page and both CLIs wait. */
@@ -226,7 +227,7 @@ const SETTLE_BEFORE_CAP_MS = 10 * 1000;
 async function settleBefore(deps, name) {
   const s = deps && deps.settle;
   if (!s || typeof s.before !== 'function' || typeof s.after !== 'function') return null;
-  const capMs = Number.isFinite(deps.settleCapMs) ? deps.settleCapMs : SETTLE_BEFORE_CAP_MS;   // a read that never answers must not hold the restart
+  const capMs = Number.isFinite(deps.settleBeforeCapMs) ? deps.settleBeforeCapMs : SETTLE_BEFORE_CAP_MS;   // a read that never answers must not hold the restart (tests shorten it)
   let timer = null;
   const late = new Promise((resolve) => { timer = setTimeout(() => resolve(null), capMs); if (timer && typeof timer.unref === 'function') timer.unref(); });
   try { return (await Promise.race([Promise.resolve(s.before(name)), late])) || null; } catch { return null; }
@@ -393,6 +394,9 @@ function startSteps(body, deps, step) {
              restart ends), so the watch afterwards reads only the new session. null: nothing to watch. */
           /* Awaited only when the move has a watch: without one the restart is called at once, not a tick later, as before. */
           const watch = deps.settle ? await settleBefore(deps, a.name) : null;
+          /* Review 3: a Stop pressed during that read is honoured for THIS agent too (it has not been restarted): it
+             stays pending, so the tail puts it back, exactly as a Stop during the handoff wait above. */
+          if (m.stopped) { a.keepHeld = true; carryOn(deps, a); break; }
           let back;
           let timer = null;
           const late = new Promise((resolve) => {
@@ -434,7 +438,7 @@ function startSteps(body, deps, step) {
                  claudeMenuRefusal, for a just-started idle card and a busy or asking one), which answers ok: false
                  here, and the stop is then kept. KNOWN: that gate types when its own screen read fails, so a pickup
                  can still land on a question it could not see; the same exposure every typed message has. */
-              if (ok && rec.reached) rec.reached = 'prompt';
+              if (ok && rec.reached) { rec.reached = 'prompt'; rec.settled = null; }
             });
           } else if (a.handoff && a.handoff.asked && !(back && back.outcome === deps.RESTARTED)) {
             /* Review 2: not RESTARTED is not proof the restart did not happen (a late answer, a partial one), so the line

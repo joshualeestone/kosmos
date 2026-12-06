@@ -182,7 +182,7 @@ test('a watch that throws, rejects, answers nonsense or never answers is "not wa
   };
   for (const [what, settle] of Object.entries(cases)) {
     accountmove.resetForTests();
-    const d = { ...deps({ settle: () => settle }), settleCapMs: 40 };
+    const d = { ...deps({ settle: () => settle }), settleCapMs: 40, settleBeforeCapMs: 40 };
     const { agents } = await moved(d);
     assert.equal(agents[0].outcome, 'changed', what);
     assert.ok(agents[0].because.includes(IDLE), what + ': ' + agents[0].because);
@@ -239,4 +239,30 @@ test('with a handoff: a pickup that does not land keeps the stop', async () => {
   const a = accountmove.read(out.body.id).agents[0];
   assert.match(a.because, /stopped at a question/);
   assert.equal(a.reached, 'dialog');
+});
+
+test('review 3: a Stop pressed while the pane is read before the restart is honoured for that agent: it is not restarted', async () => {
+  let answer = null;
+  const puts = [];
+  const d = { ...deps({ settle: (events) => ({
+    before: (n) => { events.push(['before', n]); return new Promise((r) => { answer = r; }); },
+    after: async () => { events.push(['after']); return DIALOG; },
+  }) }), readAccount: () => '/acct/spare', putBack: (n, dir) => { puts.push([n, dir]); return { outcome: 'changed' }; } };
+  const out = accountmove.start({ dir: '/acct/spare', names: ['al', 'bo'] }, d);
+  await until(() => answer !== null);
+  assert.equal(accountmove.stop().status, 200);
+  answer({ target: 'al' });
+  await out.done;
+  assert.deepEqual(d.events, [['before', 'al']], 'restarted or watched after the stop: ' + JSON.stringify(d.events));
+  const agents = accountmove.read(out.body.id).agents;
+  assert.deepEqual(agents.map((a) => a.outcome === 'changed'), [false, false], JSON.stringify(agents));
+  assert.equal(accountmove.busy(), false);
+  assert.equal(d.held.size, 0, 'left an agent held');
+});
+
+test('CONTROL: the same move with no Stop restarts and watches both', async () => {
+  const d = deps({ settle: (events) => ({ before: async (n) => { events.push(['before', n]); return { target: n }; }, after: async () => { events.push(['after']); return { at: 'prompt' }; } }) });
+  const { agents } = await moved(d, ['al', 'bo']);
+  assert.deepEqual(d.events, [['before', 'al'], ['restart', 'al'], ['after'], ['before', 'bo'], ['restart', 'bo'], ['after']]);
+  assert.deepEqual(agents.map((a) => a.outcome), ['changed', 'changed']);
 });
