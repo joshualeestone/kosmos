@@ -21,8 +21,11 @@ opens a chat only to reach AI Settings, so the chat list it draws does not matte
   Remove can be tapped (review 2: the extra swipes may carry it under the navigation bar).
 - The sample board draws Remove: `applySample()` sets `removal = .can` (AgentInfoView.swift:818) and `load()` returns
   before `loadRemoval` (:719), so no Mac call can change it.
-- The real proof is this PR's iOS CI: the test runs on a simulator for the first time, and its screenshots are kept
-  (XCTAttachment, keepAlways) in the job's result bundle.
+- The real proof is this PR's iOS CI: the test runs on a simulator for the first time. A pass proves the behaviour
+  (both dialogs ask first in the board's words, the footer names only the board's own work). It keeps no screenshots:
+  ui-sample.sh copies the result bundle out only on a failure, and ios.yml uploads it only then (review 3). The card's
+  screenshot per screen is therefore not met by this PR; it stays on the card as what is left, rather than widening
+  CI's uploads for every run.
 
 ## Weakest premise
 That the test still passes, three weeks after it was written, with nobody having run it. If it fails, that is a real
