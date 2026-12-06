@@ -1,5 +1,7 @@
 'use strict';
 require('../test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
+process.env.AGENT_WORKFORCE_LAUNCH = require('node:path').join(require('node:os').tmpdir(), 'launch-jobs');   // kosmos#10167: never this computer's real launch jobs (this file's own temp folder)
+const LAUNCH_BOX_10167 = process.env.AGENT_WORKFORCE_LAUNCH;   // what a test that points it elsewhere puts back
 /*
  * #4918 review 1 (Ice Cream Kitty): the Linux lifecycle WIRING, not only the linuxjob primitives. remove.js's
  * jobOps / jobFor and delete-leftover's plan, each driven with platform 'linux' and an injected systemd runner,
@@ -156,9 +158,11 @@ test('#4918 review 3: a test process cannot write a unit into the real systemd f
   linuxjob.setSystemdDirForTests(null);
   const saved = process.env.AGENT_WORKFORCE_SYSTEMD_DIR;
   delete process.env.AGENT_WORKFORCE_SYSTEMD_DIR;
+  delete process.env.AGENT_WORKFORCE_LAUNCH;   // kosmos#10167: a set launch folder is a sandboxed board, whose units go under it; this is the unsandboxed case
   try {
     assert.throws(() => linuxjob.writeUnitFile(linuxjob.unitPath('kenshi', 'w1'), '[Service]\n'), /real folder/);
   } finally {
+    process.env.AGENT_WORKFORCE_LAUNCH = LAUNCH_BOX_10167;
     if (saved !== undefined) process.env.AGENT_WORKFORCE_SYSTEMD_DIR = saved;
     linuxjob.setSystemdDirForTests(() => unitDir);
   }
@@ -234,7 +238,7 @@ test('#4918 review 5: a sandboxed board (AGENT_WORKFORCE_LAUNCH) keeps its units
     linuxjob.writeUnitFile(linuxjob.unitPath('kenshi', 'w1'), '[Service]\n');   // allowed: it is the sandbox
     assert.equal(fs.existsSync(linuxjob.unitPath('kenshi', 'w1')), true);
   } finally {
-    delete process.env.AGENT_WORKFORCE_LAUNCH;
+    process.env.AGENT_WORKFORCE_LAUNCH = LAUNCH_BOX_10167;
     if (savedDir !== undefined) process.env.AGENT_WORKFORCE_SYSTEMD_DIR = savedDir;
     linuxjob.setSystemdDirForTests(() => unitDir);
     fs.rmSync(launch, { recursive: true, force: true });
@@ -388,7 +392,7 @@ test('#6183: a sandboxed board yields no systemctl command from any restart step
     assert.equal(driveLinSteps(linuxjob.loadedSteps('sb', undefined), refuse).sent.length, 0, 'loadedSteps yielded a command in the sandbox');
     assert.equal(driveLinSteps(linuxjob.statusSteps('sb', undefined), refuse).sent.length, 0, 'statusSteps yielded a command in the sandbox');
   } finally {
-    delete process.env.AGENT_WORKFORCE_LAUNCH;
+    process.env.AGENT_WORKFORCE_LAUNCH = LAUNCH_BOX_10167;
     if (savedDir !== undefined) process.env.AGENT_WORKFORCE_SYSTEMD_DIR = savedDir;
     linuxjob.setSystemdDirForTests(() => unitDir);
     fs.rmSync(launch, { recursive: true, force: true });
