@@ -760,7 +760,9 @@ if git -C "$REPO" rev-parse --verify --quiet origin/main >/dev/null 2>&1; then
       echo "on main, and the line above is wrong for it. First see that the remote kept it:"
       echo "   git -C $REPO ls-remote origin 'refs/tags/archive/*' | grep $_STRANDED"
       echo "A line printed: it is kept under that tag, so do only the reset (no cherry-pick, no push)."
-      echo "Nothing printed: it is on this machine only. Do not reset; push it to a tag first."
+      echo "Nothing printed (and no error from git): no archive tag holds it. Do not reset. Keep it first, then check again:"
+      echo "   git -C $REPO push origin $_STRANDED:refs/tags/archive/stranded-bump-${_STRANDED:0:12}"
+      echo "An error from git is not an answer: the remote was not read. Run the check again before anything else."
     fi
     exit 1
   fi
@@ -1174,7 +1176,7 @@ if ! git -C "$REPO" diff --quiet -- package.json; then
         git -C "$REPO" push -q origin "$_BUMP_SHA:$_BUMP_TAG" 2>/dev/null || true
         _BUMP_THERE="$(git -C "$REPO" ls-remote origin "$_BUMP_TAG" "$_BUMP_TAG^{}" 2>/dev/null | tail -n 1 | cut -f1 || true)"   # a failed read is an empty answer (pipefail), which is the old warning
         if [ "$_BUMP_THERE" = "$_BUMP_SHA" ]; then _BUMP_KEPT="${_BUMP_TAG#refs/tags/}"; break; fi
-        [ -n "$_BUMP_OTHER" ] || _BUMP_OTHER="$_BUMP_THERE"
+        [ "$_BUMP_TAG" != "refs/tags/archive/$V-app-commit" ] || _BUMP_OTHER="$_BUMP_THERE"   # only the first name's holder is ever named
       done
     fi
     if [ -n "$_BUMP_KEPT" ]; then
