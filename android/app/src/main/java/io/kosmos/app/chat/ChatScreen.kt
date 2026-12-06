@@ -84,6 +84,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import io.kosmos.app.board.Chat
 import io.kosmos.app.board.ChatPoller
 import io.kosmos.app.sweep.SweepDots
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /** The chat's colours: the board's tokens, as ChatView.swift and AgentsView.swift's Palette list them. */
@@ -291,8 +292,10 @@ private fun Conversation(
         pendingCount = state.pending.size
         newestShown = newest
         if (!opened || wasAtEnd || ownSend) {
-            list.toTheEnd(lines.size - 1)   // from the lines, not the measured count: the layout may not have them yet
-            opened = true; unseen = false
+            // From the lines, not the measured count: the layout may not have them yet. A drag in that moment cancels
+            // the scroll; then the capsule offers the new rows instead.
+            val there = list.toTheEnd(lines.size - 1)
+            opened = true; unseen = !there
         }
         else if (!onlyOlder) unseen = true
     }
@@ -306,6 +309,7 @@ private fun Conversation(
             val shrank = viewport < viewportWas
             val endBefore = atEndWas
             viewportWas = viewport; atEndWas = end
+            // A drag cancelling this scroll is caught in toTheEnd, so the watch carries on for the next shrink.
             if (shrank && endBefore && opened) list.toTheEnd(list.layoutInfo.totalItemsCount - 1)
         }
     }
@@ -495,7 +499,7 @@ private fun Composer(name: String, draft: String, p: ChatPalette, note: String?,
  * ChatFixtureActivity on a read-only emulator, API 34 and 35; shots in android/evidence/chat-8046):
  * - Android 15 and later: the app is drawn edge to edge (targetSdk 36; the app's themes set no opt-out), so the
  *   chat's imePadding lifts the box and the window does nothing. Without it, inside the app's tabs (a Column with a
- *   weighted Box, MainActivity's BoardHost) Android also slides the window up, so the keyboard is counted twice and
+ *   weighted Box, MainActivity's BoardHost, on the wiring branch) Android also slides the window up, so the keyboard is counted twice and
  *   the header leaves the screen. The version stands in for "drawn edge to edge": if the app ever opts in earlier
  *   (enableEdgeToEdge below 15), resize would count the keyboard twice there, so revisit this then.
  * - Android 14 and earlier: the window fits the system bars, imePadding reads nothing, and Android panned the window,
@@ -512,15 +516,11 @@ private fun KeyboardLeftToTheChat() {
     val window = LocalContext.current.findActivity()?.window ?: return
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     DisposableEffect(window, lifecycle) {
-        val held = KeyboardHolds.forWindow(window)
-        // The window's own mode is read once, by the first chat to hold it, and kept until the last lets go: a chat
-        // closing and another opening in one frame would otherwise read the first one's setting as the original.
-        // What holds this up: the restore below is posted, not run in onDispose, so it checks the count after both the
-        // leaving and the entering chat have run, in either order.
-        if (held.count++ == 0 && held.original == null) held.original = window.attributes.softInputMode
+        val held = KeyboardHolds.forWindow(window)   // its bookkeeping, unit-tested: KeyboardHold
+        held.enter(window.attributes.softInputMode)
         // Posted: set while the frame is being drawn, the change stays on this side and never reaches the window
         // manager (measured: dumpsys still read adjust=pan).
-        val set = Runnable { if (held.count > 0) window.setAdjust(hold) }
+        val set = Runnable { if (held.held) window.setAdjust(hold) }
         window.decorView.post(set)
         // Set again each time the app comes back to the front (and once at once: an observer added to a resumed
         // lifecycle hears ON_RESUME straight away): Android may decide the mode afresh when its views are shown again.
@@ -531,24 +531,23 @@ private fun KeyboardLeftToTheChat() {
         lifecycle.addObserver(again)
         onDispose {
             lifecycle.removeObserver(again)
-            held.count--
+            held.leave()
             window.decorView.removeCallbacks(set)
             // Posted for the same reason, and only once no chat holds it; the window's own handling then
             // comes back at the next view visibility change (below). When the activity is going away (a
             // rotation, a finish) it may never run: that window is gone with its mode.
             window.decorView.post {
-                val original = held.original
-                if (held.count == 0 && original != null) {
-                    held.original = null
+                val original = held.restoreDue()
+                if (original != null) {
                     // Through the attributes: setSoftInputMode drops an unspecified mode on this side. For an unspecified
-                    // original this only clears the hold: Android keeps nothing until the next view visibility change
+                    // original this only clears the hold: Android keeps the hold's adjust (nothing from 15, resize
+                    // below, reasoned there) until the next view visibility change
                     // (the board WebView's, between the list and a board page) decides afresh, as before the chat
                     // (measured: nothing after Back onto the list, resize once a scroll container shows). A copy, so
                     // the change does not rest on the window's own params object being compared with itself.
-                    val mask = WindowManager.LayoutParams.SOFT_INPUT_MASK_ADJUST
                     window.attributes = WindowManager.LayoutParams().apply {
                         copyFrom(window.attributes)
-                        softInputMode = (softInputMode and mask.inv()) or (original and mask)
+                        softInputMode = KeyboardHold.withAdjust(softInputMode, original)
                     }
                 }
             }
@@ -561,23 +560,30 @@ private fun KeyboardLeftToTheChat() {
  * time, even when the attributes already read it: after Home and back Android decides the mode afresh on its own side,
  * which the attributes do not show (measured on Android 15: skipping a set that "matched" left the window on pan).
  */
-private fun android.view.Window.setAdjust(adjust: Int) =
-    setSoftInputMode((attributes.softInputMode and WindowManager.LayoutParams.SOFT_INPUT_MASK_ADJUST.inv()) or adjust)
+private fun android.view.Window.setAdjust(adjust: Int) = setSoftInputMode(KeyboardHold.withAdjust(attributes.softInputMode, adjust))
 
-/** To the very end of item [last], measured, so a last bubble taller than the screen shows its end. */
-private suspend fun androidx.compose.foundation.lazy.LazyListState.toTheEnd(last: Int) {
-    if (last < 0) return
-    scrollToItem(last)
-    val info = layoutInfo
-    val over = info.visibleItemsInfo.lastOrNull()?.let { it.offset + it.size - info.viewportEndOffset } ?: 0
-    if (over > 0) scrollBy(over.toFloat())
+/**
+ * To the very end of item [last], measured, so a last bubble taller than the screen shows its end. False when the
+ * person's own drag took the scroll over (the list refuses a lower-priority scroll then); a cancelled caller still ends.
+ */
+private suspend fun androidx.compose.foundation.lazy.LazyListState.toTheEnd(last: Int): Boolean {
+    if (last < 0) return true
+    try {
+        scrollToItem(last)
+        val info = layoutInfo
+        val over = info.visibleItemsInfo.lastOrNull()?.let { it.offset + it.size - info.viewportEndOffset } ?: 0
+        if (over > 0) scrollBy(over.toFloat())
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        if (!kotlin.coroutines.coroutineContext.isActive) throw e
+        return false
+    }
+    return true
 }
 
-/** Per window: how many chats hold the keyboard mode, and the mode from before the first (main thread only). */
+/** Per window, the keyboard hold's bookkeeping (main thread only). */
 private object KeyboardHolds {
-    class Held { var count = 0; var original: Int? = null }
-    private val byWindow = java.util.WeakHashMap<android.view.Window, Held>()
-    fun forWindow(window: android.view.Window): Held = byWindow.getOrPut(window) { Held() }
+    private val byWindow = java.util.WeakHashMap<android.view.Window, KeyboardHold>()
+    fun forWindow(window: android.view.Window): KeyboardHold = byWindow.getOrPut(window) { KeyboardHold() }
 }
 
 private tailrec fun android.content.Context.findActivity(): android.app.Activity? = when (this) {
