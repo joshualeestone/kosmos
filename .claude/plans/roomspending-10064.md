@@ -20,7 +20,7 @@ has a line). Files on a post are not ported: Android rooms have no attachments y
 
 ## Design
 
-- RoomsLogic: `Pending(id, words, line: String?, before: Set<String>, after: Long?, kept: Boolean)`, and
+- RoomsLogic: `Pending(id, words, line: String?, before: Set<String>, after: Long?, keptAt: Int?)`, and
   `settledPosts(open, rows)`: which open posts a read shows, each matched to a different row, so two posts with the
   same words need two rows (the iPhone's Board.settledPosts). The single-post `settled` is kept for it to call.
 - RoomsPoller: `pending: StateFlow<Map<String, List<Pending>>>` replaces the private `unsure` map. The box keeps its
@@ -41,7 +41,7 @@ has a line). Files on a post are not ported: Android rooms have no attachments y
     row was another post with the same words, so the bubble comes back, marked (the iPhone's settledByRead).
   - A switch of computer or account clears the lists, as drafts are cleared today.
 - RoomsScreen: after the rows, the room's pending list as faded own bubbles with the line under each, and Delete on
-  those with a line; scroll to the end when one is added. The Post button reads "Sending…" from the list.
+  those with a line; scroll to the end when one is added. The Post button still reads "Sending…" from the box.
 
 ## Rejected
 
