@@ -11,6 +11,7 @@ const path = require('node:path');
 const fs = require('node:fs');
 const SANDBOX = fs.mkdtempSync(path.join(os.tmpdir(), 'kosmos-ownbounds-5154-'));
 process.env.AGENT_WORKFORCE_DATA = SANDBOX;
+process.env.AGENT_WORKFORCE_LAUNCH = path.join(SANDBOX, 'launch');   // kosmos#10166: never this computer's real launch jobs (a fixture name can be a real agent's)
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const ob = require('./ownbounds');
