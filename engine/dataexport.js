@@ -72,7 +72,13 @@ function offThreadScanner(scan, workerFile, waitMs = SCAN_WAIT_MS) {
     w = me;
     me.on('message', (m) => {
       if (me !== w) return;
-      if (m && m.ready === true) { online = true; return; }   // its scanner loaded (dataexport-scan-worker.js)
+      if (m && m.ready === true) {   // its scanner loaded (dataexport-scan-worker.js)
+        online = true;
+        /* Files are sent only now (#10268): an error is raised on another port than ready, and the two are not
+           ordered, so a worker that threw on a file sent before ready could read as one that never started. */
+        for (const [id, r] of waiting) { try { me.postMessage({ id, rel: r.rel, buf: r.buf }); } catch { waiting.delete(id); clearTimeout(r.timer); r.skip(); } }
+        return;
+      }
       const r = waiting.get(m && m.id);
       if (!r) return;
       waiting.delete(m.id);
@@ -94,13 +100,14 @@ function offThreadScanner(scan, workerFile, waitMs = SCAN_WAIT_MS) {
       const me = w;
       return new Promise((resolve) => {
         const id = ++next;
-        const r = { resolve, here: () => resolve(here(rel, buf)), skip: () => resolve(UNCHECKED) };
+        const r = { rel, buf, resolve, here: () => resolve(here(rel, buf)), skip: () => resolve(UNCHECKED) };
         /* No answer in time: a worker that said it was ready is one that died mid-file (fails closed, counts as a
            restart); one that never said so never started, and the file is scanned here, as for a worker that cannot
            start (review 7: forcing it online cost the wait on every large file, then left the rest out). */
         r.timer = setTimeout(() => { if (waiting.has(id)) fail(me); }, waitMs);
         if (r.timer.unref) r.timer.unref();
         waiting.set(id, r);
+        if (!online) return;   // sent when the worker says ready (#10268)
         try { me.postMessage({ id, rel, buf }); } catch { waiting.delete(id); clearTimeout(r.timer); resolve(UNCHECKED); }
       });
     },
