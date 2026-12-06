@@ -47,8 +47,8 @@
  * does not check (the Windows update anchor, the agents' task files, the Claude account folder).
  *
  * Two Windows facts it states rather than guesses, because both have produced wrong test results:
- *   - agents' scheduled tasks always live in the ONE real Task Scheduler (\Kosmos\agent-<name>); a sandbox board's agents
- *     get real tasks too. Only where the board READS each task's file moves with AGENT_WORKFORCE_LAUNCH, to a folder
+ *   - agents' scheduled tasks always live in the ONE real Task Scheduler; a sandbox board's agents get real tasks too,
+ *     in a folder of their own (\KosmosSandbox\agent-<name>, kosmos#10188) beside the person's \Kosmos\agent-<name>. Only where the board READS each task's file moves with AGENT_WORKFORCE_LAUNCH, to a folder
  *     nothing writes, so anything keyed on that file reads "no job" there (kosmos#9891);
  *   - with no AGENT_WORKFORCE_DATA, the update anchor follows LOCALAPPDATA. A Kosmos.exe started with a redirected
  *     LOCALAPPDATA hands off to the INSTALLED copy, which re-registers the real board tasks against that anchor
