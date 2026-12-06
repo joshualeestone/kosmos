@@ -38,6 +38,8 @@ if ! ruby -ryaml -rjson -e '
   raise "one macOS shell job, whole (#6791): got #{macs}" unless macs == ["1/1"]
   linux = j["suite"]["steps"].find { |x| x["name"].to_s.include?("Linux tools") }
   raise "the Linux tools step runs only on Linux, before the tmux step (#6791)" unless linux && linux["if"] == "runner.os == '"'"'Linux'"'"'" && j["suite"]["steps"].index(linux) < j["suite"]["steps"].index { |x| x["name"].to_s.include?("install tmux") }
+  co = j["suite"]["steps"].find { |x| x["uses"].to_s.start_with?("actions/checkout") }
+  raise "the shell macOS job checks out partial only on a GitHub-hosted runner (kosmos#10214: a self-hosted workspace is reused)" unless co && co["with"]["filter"] == %q{${{ matrix.platform == '"'"'mac'"'"' && runner.environment == '"'"'github-hosted'"'"' && '"'"'blob:none'"'"' || '"'"''"'"' }}}
   raise "test stays on ubuntu" unless j["test"]["runs-on"] == "ubuntu-latest" && j["scope"]["runs-on"] == "ubuntu-latest"
   tmux = j["suite"]["steps"].find { |x| x["name"].to_s.include?("tmux") }
   raise "tmux installed only when missing, and never by brew on the self-hosted runner" unless tmux && tmux["run"].strip == %q{command -v tmux || { [ "$RUNNER_ENVIRONMENT" != self-hosted ] || { echo "::error::tmux is missing on the self-hosted runner (or not on its PATH); not installing into the machine owner'"'"'s Homebrew, card 5488"; exit 1; }; brew install tmux; }}
