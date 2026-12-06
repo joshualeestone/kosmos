@@ -1035,12 +1035,8 @@ function noteAutoUpdateAtBoot() {
   autoLog(line);
   return line;
 }
-/* kosmos#10255: a failed automatic attempt that left this board alive (any non-zero end: exit 96 or 97, a refusal before
-   setup.sh, an installer that could not be started) holds THIS board life through autoFailedAt, but the record
-   noteAutoEndedAlive removes was the only thing a later board life could hold from, so a person's restart, the
-   watchdog or a reboot installed again at once (measured 3 minutes after the failure, served 0.8.50). Keep the stamp
-   seedAutoFailure keeps, timed from the attempt's start (no usable start: from now). A code of 0 or a version that
-   landed keeps nothing. */
+/* kosmos#10255: noteAutoEndedAlive removes the record a later board life holds from, so a failed attempt first keeps
+   seedAutoFailure's stamp for it (engine/update-alivebackoff-10255.test.js). */
 function keepAliveFailure(rec, code) {
   if (code === 0 || !rec || typeof rec !== 'object' || !notLanded(rec.to)) return;
   const stampFile = autoFailedFile();
