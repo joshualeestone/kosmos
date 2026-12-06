@@ -349,7 +349,10 @@ const realSigner = (...args) => spawnSync(process.execPath, [SIGNER, ...args], {
  * passes the first arm here. Only the caller's check before this one refuses it: the commit must BE the commit the
  * Mac release's signed manifest names. Keep that check first. */
 function commitRefusal(commit, version, { root = ROOT, fetch = true, how = null } = {}) {
-  const git = (...args) => spawnSync('git', ['-C', root, ...args], { encoding: 'utf8' });
+  /* Replace refs are switched off for every question asked here: a local refs/replace entry would let one commit be
+   * read as another, and the fetch never brings such refs, so nothing honest depends on them. */
+  const gitEnv = { ...process.env, GIT_NO_REPLACE_OBJECTS: '1' };
+  const git = (...args) => spawnSync('git', ['-C', root, ...args], { encoding: 'utf8', env: gitEnv });
   if (!isSha40(commit)) return 'the manifest names no app commit';
   if (fetch && git('fetch', '-q', 'origin', '+refs/heads/main:' + MAIN_REF).status !== 0) return 'could not fetch the remote\'s main to check the app commit against';
   if (git('cat-file', '-e', commit + '^{commit}').status !== 0) return 'the app commit ' + commit + ' is not in this checkout';
@@ -361,25 +364,32 @@ function commitRefusal(commit, version, { root = ROOT, fetch = true, how = null 
     if (parents.length !== 1 || !isSha40(parents[0])) return notMain + ', and it is not a version commit on a main commit (it has ' + parents.length + ' parents)';
     if (git('merge-base', '--is-ancestor', parents[0], MAIN_REF).status !== 0) return notMain + ', and neither is its parent ' + parents[0];
     /* The whole difference, read as git's own raw tree records (plumbing: no pager, colour, external diff or text
-     * conversion can change it, and -z means a name is never trimmed or unquoted): exactly one record, a
-     * modification of the plain file package.json, mode 100644 on both sides. A second path of any name, a mode
-     * change, a symlink or a submodule is a different record or a second one. */
-    const raw = git('diff-tree', '-r', '-z', '--no-renames', '--no-commit-id', '--raw', '--full-index', parents[0], commit);
+     * conversion applies, and -z means a name is never trimmed or unquoted): exactly one record, a modification of
+     * the plain file package.json, mode 100644 on both sides. A second path of any name, a mode change, a symlink
+     * or a submodule is a different record or a second one. --ignore-submodules=none is not decoration: a checkout
+     * whose settings say to ignore a submodule would otherwise leave its moved pointer out of this list. */
+    const raw = git('diff-tree', '-r', '-z', '--no-renames', '--no-commit-id', '--raw', '--full-index', '--ignore-submodules=none', parents[0], commit);
     const rec = raw.status === 0 ? /^:100644 100644 ([0-9a-f]{40}) ([0-9a-f]{40}) M\0package\.json\0$/.exec(raw.stdout) : null;
     if (!rec) return notMain + ', and it changes more than package.json against its parent';
-    /* Then the two blobs themselves. One line differs, at the same place, a "version" line on both sides (so a
-     * package.json written on one line is refused: its one line holds every key). And read as JSON, the top-level
-     * version was not this version before and is this version now. That is what makes it THE version key: with one
-     * line changed, a nested "version" line changed alone leaves the top level as it was, and is refused. */
+    /* Then the two blobs themselves, as BYTES (decoded as text first, two different invalid bytes would read as the
+     * same replacement character). One line differs, at the same place, a "version" line on both sides (so a
+     * package.json written on one line is refused: its one line holds every key), with no backslash in the value, so
+     * the version is spelled in plain characters and not with an escape. And read as JSON, the top-level version was not this version before and is
+     * this version now. That is what makes it THE version key: with one line changed, a nested "version" line
+     * changed alone leaves the top level as it was, and is refused. */
     const notOneLine = notMain + ', and its change to package.json is not the one line that sets the version to ' + version;
-    const was = git('cat-file', 'blob', rec[1]), now = git('cat-file', 'blob', rec[2]);
+    const blob = (id) => spawnSync('git', ['-C', root, 'cat-file', 'blob', id], { encoding: 'latin1', env: gitEnv, maxBuffer: 64 * 1024 * 1024 });
+    const was = blob(rec[1]), now = blob(rec[2]);
     if (was.status !== 0 || now.status !== 0) return notOneLine;
     const a = was.stdout.split('\n'), b = now.stdout.split('\n');
     const differ = a.length === b.length ? a.map((l, i) => i).filter((i) => a[i] !== b[i]) : [];
-    const isVersionLine = (l) => /^\s*"version":\s*"[^"]*",?\r?$/.test(l);
+    const isVersionLine = (l) => /^\s*"version":\s*"[^"\\]*",?\r?$/.test(l);
     if (differ.length !== 1 || !isVersionLine(a[differ[0]]) || !isVersionLine(b[differ[0]])) return notOneLine;
     let before = null, after = null;
-    try { before = JSON.parse(was.stdout); after = JSON.parse(now.stdout); } catch { return notOneLine; }
+    try {
+      const text = (s) => new TextDecoder('utf-8', { fatal: true }).decode(Buffer.from(s, 'latin1'));
+      before = JSON.parse(text(was.stdout)); after = JSON.parse(text(now.stdout));
+    } catch { return notOneLine; }
     const plain = (o) => o !== null && typeof o === 'object' && !Array.isArray(o);
     if (!plain(before) || !plain(after) || after.version !== version || before.version === version) return notOneLine;
     if (how) { how.arm = 'version-commit'; how.parent = parents[0]; }

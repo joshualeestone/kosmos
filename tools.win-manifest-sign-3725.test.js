@@ -744,6 +744,48 @@ test('a pinned release: a nested "version" line changed alone is not THE version
   gitIn(clone, 'checkout', '-q', '--detach', 'main'); put(clone, { 'package.json': pkg('1').replace('"version": "' + VERSION + '"', '"version":  "' + VERSION + '"') }); gitIn(clone, 'add', '-A'); gitIn(clone, 'commit', '-q', '-m', 'c');
   assert.match(commitRefusal(gitIn(clone, 'rev-parse', 'HEAD'), VERSION, { root: clone }), /not the one line that sets the version to 9\.9\.9/);
 });
+test('a pinned release: a moved submodule pointer is seen even when the checkout is set to ignore that submodule; a symlink in place of package.json is refused', () => {
+  const dir = fs.mkdtempSync(path.join(SCRATCH, 'g-'));
+  const origin = path.join(dir, 'origin.git'), clone = path.join(dir, 'clone');
+  const pkg = (version) => JSON.stringify({ name: 'kosmos', version, private: true }, null, 2) + '\n';
+  fs.mkdirSync(origin); gitIn(origin, 'init', '-q', '--bare', '-b', 'main');
+  fs.mkdirSync(clone); gitIn(clone, 'init', '-q', '-b', 'main'); gitIn(clone, 'remote', 'add', 'origin', origin);
+  put(clone, { ...TREE(), 'package.json': pkg('9.9.8'), '.gitmodules': '[submodule "lib"]\n\tpath = lib\n\turl = ./nowhere\n\tignore = all\n' }); gitIn(clone, 'add', '-A');
+  gitIn(clone, 'update-index', '--add', '--cacheinfo', '160000,' + 'a'.repeat(40) + ',lib'); gitIn(clone, 'commit', '-q', '-m', 'main, with a submodule set to be ignored');
+  gitIn(clone, 'push', '-q', 'origin', 'main'); gitIn(clone, 'config', 'submodule.lib.ignore', 'all');
+  const commitOf = (edit) => { gitIn(clone, 'read-tree', 'main'); edit(); const c = gitIn(clone, 'commit-tree', gitIn(clone, 'write-tree'), '-p', 'main', '-m', 'c'); gitIn(clone, 'read-tree', 'main'); return c; };
+  const blobOf = (text) => { const r = spawnSync('git', ['-C', clone, 'hash-object', '-w', '--stdin'], { input: text, encoding: 'utf8' }); assert.equal(r.status, 0); return r.stdout.trim(); };
+  const setVersion = () => gitIn(clone, 'update-index', '--cacheinfo', '100644,' + blobOf(pkg(VERSION)) + ',package.json');
+  const honest = commitOf(setVersion);
+  const moved = commitOf(() => { setVersion(); gitIn(clone, 'update-index', '--cacheinfo', '160000,' + 'b'.repeat(40) + ',lib'); });
+  const link = commitOf(() => gitIn(clone, 'update-index', '--cacheinfo', '120000,' + blobOf('elsewhere.json') + ',package.json'));
+  assert.equal(commitRefusal(honest, VERSION, { root: clone }), null, 'control: the version commit alone is accepted in this checkout');
+  assert.match(commitRefusal(moved, VERSION, { root: clone }), /changes more than package\.json/);
+  assert.match(commitRefusal(link, VERSION, { root: clone }), /changes more than package\.json/);
+});
+test('a pinned release: the blobs are read as bytes, a version written with an escape is refused, and a replace ref does not stand in', () => {
+  const dir = fs.mkdtempSync(path.join(SCRATCH, 'b-'));
+  const origin = path.join(dir, 'origin.git'), clone = path.join(dir, 'clone');
+  const pkg = (version, byte) => Buffer.concat([Buffer.from('{\n  "name": "kosmos",\n  "version": ' + version + ',\n  "description": "x'), Buffer.from([byte]), Buffer.from('"\n}\n')]);
+  fs.mkdirSync(origin); gitIn(origin, 'init', '-q', '--bare', '-b', 'main');
+  fs.mkdirSync(clone); gitIn(clone, 'init', '-q', '-b', 'main'); gitIn(clone, 'remote', 'add', 'origin', origin);
+  const commitOn = (base, bytes) => { if (base) gitIn(clone, 'checkout', '-q', '--detach', base); put(clone, TREE()); fs.writeFileSync(path.join(clone, 'package.json'), bytes); gitIn(clone, 'add', '-A'); gitIn(clone, 'commit', '-q', '-m', 'c'); return gitIn(clone, 'rev-parse', 'HEAD'); };
+  const bad = commitOn(null, pkg('"9.9.8"', 0xff)); gitIn(clone, 'push', '-q', 'origin', 'HEAD:main');
+  // main's file is not UTF-8 at all: even its honest version commit is refused, since nothing can be read from it
+  assert.match(commitRefusal(commitOn(bad, pkg('"' + VERSION + '"', 0xff)), VERSION, { root: clone }), /not the one line/);
+  assert.match(commitRefusal(commitOn(bad, pkg('"' + VERSION + '"', 0xfe)), VERSION, { root: clone }), /not the one line/, 'two invalid bytes are two different bytes');
+  const good = commitOn(bad, pkg('"9.9.8"', 0x79)); gitIn(clone, 'push', '-q', 'origin', 'HEAD:main');
+  const honest = commitOn(good, pkg('"' + VERSION + '"', 0x79));
+  assert.equal(commitRefusal(honest, VERSION, { root: clone }), null, 'control: on a readable file the version commit is accepted');
+  assert.match(commitRefusal(commitOn(good, pkg('"9.9.\\u0039"', 0x79)), VERSION, { root: clone }), /not the one line/, 'the version written with an escape is the same value and not the same line');
+  // a readable file with a letter outside ASCII: reading bytes must not turn an honest version commit into a refusal
+  const accent = (version) => Buffer.from('{\n  "name": "kosmos",\n  "version": "' + version + '",\n  "description": "caf\u00e9"\n}\n', 'utf8');
+  const accented = commitOn(good, accent('9.9.8')); gitIn(clone, 'push', '-q', 'origin', 'HEAD:main');
+  assert.equal(commitRefusal(commitOn(accented, accent(VERSION)), VERSION, { root: clone }), null);
+  const evil = commitOn(good, pkg('"' + VERSION + '"', 0x7a));
+  gitIn(clone, 'replace', evil, honest);
+  assert.match(commitRefusal(evil, VERSION, { root: clone }), /not the one line/, 'a local replace ref must not make this commit read as the honest one');
+});
 test('a pinned release: the signer\'s own git settings (colour, an external diff) neither refuse the real commit nor let another through', () => {
   const r = pinnedRepo();
   gitIn(r.clone, 'config', 'color.ui', 'always'); gitIn(r.clone, 'config', 'diff.external', '/usr/bin/true');
