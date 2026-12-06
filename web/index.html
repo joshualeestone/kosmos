@@ -24687,7 +24687,7 @@ function modelLine(a) {
     // kosmos#10200: a window that closed is not a sign-out. Only while the relay's signed-out answer stands (review 3:
     // a later "not signed in yet" is not a closed window).
     return (typeof BOARD_SIGNED_OUT !== 'undefined' && BOARD_SIGNED_OUT === true
-      && typeof WINDOW_ENDED !== 'undefined' && WINDOW_ENDED) ? 'Window closed: open it again to see its model'
+      && typeof WINDOW_ENDED !== 'undefined' && WINDOW_ENDED) ? 'Window closed: open this window again to see its model'
       : 'Signed out: sign in to see its model';
   }
   /* kosmos#8667 (feedback 11-17): no model recorded, with a launch record, said a bare "Unknown Model", which read as a
@@ -45273,12 +45273,13 @@ function relaySignedOut(status, body) {
    signed-out sentence says what is true instead. Each signed-out answer sets it afresh, so a later real sign-out is
    never called "nobody signed you out". */
 let WINDOW_ENDED = false;
-const WINDOW_ENDED_SENTENCE = 'This window was opened from Kosmos on another of your computers, and it has closed. Nobody signed you out. ' + hostMachineCap() + ' and your agents are fine. Switch to it again from that computer, or sign in.';
+const WINDOW_ENDED_SENTENCE = 'This window was opened from Kosmos on another of your computers, and it has closed. Nobody signed you out. ' + hostMachineCap() + ' and your agents are fine. Open this window again from that computer, or sign in.';
 function signedOutLead() {
   return WINDOW_ENDED ? WINDOW_ENDED_SENTENCE : ORG_SIGNED_OUT_SENTENCE;
 }
 // Built once (review 4), so staleReadMsg can recognise it after the flag has changed.
-const WINDOW_ENDED_LONG = WINDOW_ENDED_SENTENCE.replace(/, or sign in\.$/, ', or sign in again from the Agents or Projects page.');
+const WINDOW_ENDED_LONG = WINDOW_ENDED_SENTENCE.replace(/ Nobody signed you out\./, ' Nobody signed you out, but this window cannot see your agents or projects now.')
+  .replace(/, or sign in\.$/, ', or sign in again from the Agents or Projects page.');
 function signedOutLong() {
   return WINDOW_ENDED ? WINDOW_ENDED_LONG : SIGNED_OUT_SENTENCE;
 }
@@ -45336,7 +45337,7 @@ function deviceOfflineHtml() {
 const SIGNED_OUT_SENTENCE = 'This phone or computer was signed out of your Kosmos, so it cannot see your agents or projects. ' + hostMachineCap() + ' and your agents are fine. Sign in again from the Agents or Projects page.';
 function deviceSignedOutHtml(what) {
   return '<div class="pj-empty boardfail">'
-    + '<p><b>' + ((typeof WINDOW_ENDED !== 'undefined' && WINDOW_ENDED) ? 'Open this window again to see your ' + (what === 'projects' ? 'projects' : 'agents') + '.' // kosmos#10200
+    + '<p><b>' + ((typeof WINDOW_ENDED !== 'undefined' && WINDOW_ENDED) ? 'This window has closed.' // kosmos#10200: the way back is in the sentence below
       : 'Sign in again to see your ' + (what === 'projects' ? 'projects' : 'agents') + '.') + '</b><br>'
     + esc(typeof signedOutLead === 'function' ? signedOutLead() : ORG_SIGNED_OUT_SENTENCE) + '</p>'
     + DEVICE_SIGNIN_BUTTON
