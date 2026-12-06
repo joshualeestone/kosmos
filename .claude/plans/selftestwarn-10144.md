@@ -49,3 +49,13 @@ That the plain file is never marked: one flag, one run, one macOS version.
 The bundle build itself was not run with this change (it signs and notarizes). Shown instead on this Mac: the
 branch's app compiled to scratch, run from inside an `app/Kosmos.app` folder, prints a line that passes the build's
 two greps (rc 0); the plain file prints none (grep rc 1). The first cut's build is the first real run of that step.
+
+## Review round 2 (sonnet): 2 WARNING, 3 NIT
+- Stderr noise for callers of other flags: tracing it found that the APP ITSELF starts this binary from its own bundle
+  with --kosmos-app-axcheck, -scan, -axprompt and -fileaccessprompt (spawnAxHatchUnderTmux). So round 1's "any flag"
+  was wrong and is undone: only a self-test flag warns, a row and a test pin that the app's own flags stay quiet.
+- This also bears on the mechanism: the app runs its bundle binary from tmux on every install, and installs still
+  update. So "any direct run marks the bundle" is too broad; what was measured is a run from an agent's shell.
+  Written on the card for kosmos#10082's owner. The rule (never from a shell) stands on the measurement.
+- The build's sealed-copy step not run for real: DEFERRED, same as "Not shown".
+- The plain-file check's first words are now pinned by the node test: FIXED.

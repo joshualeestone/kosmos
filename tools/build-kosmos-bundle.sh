@@ -344,7 +344,7 @@ _wake_table_actual="$(perl -e 'alarm 15; exec @ARGV; exit 127' "$STAGE/app/bin/k
 # next automatic update is refused, kosmos#10082), and that it stays quiet everywhere else. Every arm, diffed.
 _ownbundle_table_expected='own copy, a self-test -> warns, naming its bin/kosmos-app
 own copy, another self-test -> warns, naming its bin/kosmos-app
-own copy, a flag that is not a self-test -> warns, naming its bin/kosmos-app
+own copy, a check the app starts itself -> quiet
 own copy, spelled in other capitals -> warns, naming its bin/kosmos-app
 own copy, opened with no flag -> quiet
 own copy, a flag that is not Kosmos'"'"'s -> quiet
