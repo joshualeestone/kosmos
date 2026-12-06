@@ -45253,7 +45253,7 @@ function paintDetailSignedOut() {
 function relaySignedOut(status, body) {
   const out = status === 401 && !!body && body.signed_out === true;
   // kosmos#10200: the tunnel says when this was a window opened from another computer that went a day unused.
-  if (out && body.window_ended === true) { try { WINDOW_ENDED = true; } catch {} }
+  if (out && body.window_ended === true) WINDOW_ENDED = true;
   return out;
 }
 /* kosmos#10200 (Josh 12-06 01:08): a window opened from his own other computer ended, and the banner said "This phone or
@@ -45262,11 +45262,11 @@ function relaySignedOut(status, body) {
 let WINDOW_ENDED = false;
 const WINDOW_ENDED_SENTENCE = 'This window, opened from your other computer, went a day without use, so it closed. Nobody signed you out. ' + hostMachineCap() + ' and your agents are fine.';
 function signedOutLead() {
-  return (typeof WINDOW_ENDED !== 'undefined' && WINDOW_ENDED) ? WINDOW_ENDED_SENTENCE : ORG_SIGNED_OUT_SENTENCE;
+  return WINDOW_ENDED ? WINDOW_ENDED_SENTENCE : ORG_SIGNED_OUT_SENTENCE;
 }
 function signedOutLong() {
-  return (typeof WINDOW_ENDED !== 'undefined' && WINDOW_ENDED)
-    ? WINDOW_ENDED_SENTENCE + ' Open it again from your own computer, or sign in here.'
+  return WINDOW_ENDED
+    ? WINDOW_ENDED_SENTENCE + ' Open it again from your own computer, or sign in again from the Agents or Projects page.'
     : SIGNED_OUT_SENTENCE;
 }
 const ORG_SIGNED_OUT_SENTENCE = 'This phone or computer was signed out of your Kosmos. ' + hostMachineCap() + ' and your agents are fine.';
