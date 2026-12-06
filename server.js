@@ -8936,11 +8936,22 @@ async function moveWatchBefore(name) {
   const card = chat.resolveCard(roster, name);
   if (!card || card.isNamedOurs !== true || card.reachedByChannel === true || !card.target) return null;
   const target = chat.paneTarget(card);
-  return { target, pid: await require('./engine/status').panePidAsync(target) };
+  /* Review 7: with no pid the watch would count ANY pid as new, the old session's last frame at its prompt included
+     (switchsettle: "'' if unread: then any readable pid counts"). So an unread pid is a failed read, not a watch. */
+  const pid = await require('./engine/status').panePidAsync(target);
+  if (!pid) throw new Error('its pane could not be read');
+  return { target, pid };
 }
 function moveSettled(watch, back) {
   const st = require('./engine/status');
   return switchSettled(watch, back, { read: (t) => st.captureAnsiAsync(t), pid: (t) => st.panePidAsync(t) });
+}
+/* kosmos#9984, the one-agent route: where the new session got to, or null. Review 7: a pane whose pid could not be read
+   before the restart is not watched at all (the watch would take the old session's last frame for the new one), and
+   a restart that happened is then said as not watched, never as ready. */
+async function moveOneSettled(watch, back) {
+  if (watch && !watch.pid) return back && back.outcome === removal.OUTCOME.RESTARTED && back.dryRun !== true ? { at: 'unsure', unwatched: true } : null;
+  return switchSettled(watch, back);
 }
 /* kosmos#9948: the watch holds the switch's answer for up to 25 s, so only a caller that asks for it (`watch: true`) gets
    it: the board page and the kosmos CLI, which wait minutes. Any other client answers as before, at once: the iPhone app
@@ -19263,14 +19274,12 @@ const server = http.createServer(async (req, res) => {
           sendJson(res, 400, { outcome: 'refused', because: wrote.because });
           return;
         }
-        /* kosmos#9984: the pane the restart replaces, read before it, for a caller that waits for the watch (`watch:
-           true`, the rule the model and provider switches keep: the watch holds the answer for up to 25 s, so a
-           caller that does not ask is answered at once, as before). */
+        /* kosmos#9984: the pane the restart replaces, read before it, only for a caller that asks (`watch: true`). */
         const watch = switchWatchWanted(body) && runsClaudeCode(name) ? switchWatchBefore(name) : null;
         try { observed.forgetAgent(name); } catch { /* #5959: a move keeps the name, not its sighting */ }
         automove.personMoved(AUTOBALANCE_RECORD, [name], body && body.dir);   // kosmos#7548 rule 7: a person's move wins for a day
         const back = restartForMove(name, fromDir);   // #6174: also notes an agent left running on its old account
-        const settled = await switchSettled(watch, back);   // kosmos#9984: where the new session got to, or null
+        const settled = await moveOneSettled(watch, back);   // kosmos#9984: where the new session got to, or null
         /* #6173: the sentence lives in accountmove, so this route and the several-agents one cannot word it apart. */
         const said = accountmove.sentence(name, wrote, back, removal.OUTCOME.RESTARTED, null, settled);
         sendJson(res, 200, { outcome: said.outcome, account: wrote.account, because: said.because, steps: said.steps,
