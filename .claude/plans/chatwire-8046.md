@@ -154,3 +154,5 @@ Older runs first; the latest, which covers the code, is under "Verified after th
 - 2026-12-06 13:11, at d38a81235b (the declared-mode guard and the fixture's `--ez resize`): 550 tests, 0 failures
   (EdgeToEdgeGuardTest 4 of 4); Android 15 read-only emulator: resize before, nothing open, resize after Back,
   nothing after Home and back; control without the declared mode pan before; FATAL=0.
+- 2026-12-06 13:16, at 325975333f (the guard strips comments, reads either targetSdk form): 550 tests, 0 failures
+  (EdgeToEdgeGuardTest 4 of 4). Test code and this plan only since the Android 15 reading at d38a81235b.
