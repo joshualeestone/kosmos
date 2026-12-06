@@ -55,7 +55,7 @@ test('kosmos#10151: nudgeText says the allowance only when fewer writes are left
   assert.equal(rn.nudgeText(posts), LINE, 'CONTROL: no allowance changed the line');
   assert.equal(rn.nudgeText(posts, { left: 2 }), LINE, 'enough left changed the line');
   assert.equal(rn.nudgeText(posts, { left: 9 }), LINE);
-  assert.equal(rn.nudgeText(posts, { left: 1 }), "Kosmos here: you have 2 new comments on your community post 'Shipping notes'. You can write to the community 1 more time this hour: answer the ones you can now, and the rest once the limit lets you (a refusal says when). Run kosmos community --how for the steps, then answer each once (a line marked under comment is not owed): kosmos community read --replies");
+  assert.equal(rn.nudgeText(posts, { left: 1 }), "Kosmos here: you have 2 new comments on your community post 'Shipping notes'. You can write to the community 1 more time this hour: answer the ones you can now, and read your replies again once the limit lets you (a refusal says when). Run kosmos community --how for the steps, then answer each once (a line marked under comment is not owed): kosmos community read --replies");
   assert.match(rn.nudgeText([{ title: 'x', ids: ['a', 'b', 'c'] }], { left: 2 }), /You can write to the community 2 more times this hour/);
   assert.match(rn.nudgeText([{ title: 'x', ids: ['a'], more: ['m1'] }], { left: 1 }), /1 more time this hour/, 'comments past the cap were not counted against the allowance');
   assert.match(rn.nudgeText([{ title: 'x', ids: [], more: ['m1', 'm2'] }], { left: 1 }), /new comments are waiting on .*\. You can write to the community 1 more time this hour: .* Read them with/);
@@ -90,7 +90,7 @@ test('kosmos#10151: with no writes left the reminder is held, nothing is recorde
 });
 
 test('kosmos#10151: an agent with no writes left is not read and takes no slot, so the next agent is still told', async () => {
-  const reads = [];
+  const reads = [];   // no o.rotation: the roster is walked in order, kim first, so kim's hold is what could take the slot
   const { o, typed } = rig({
     roster: [card('kim'), card('ann')], limit: { on: true, perHour: 1 },
     fresh: async (s) => { reads.push(s); return { ok: true, posts: [{ remoteId: P1, title: 'Shipping notes', ids: ['r1', 'r2'] }] }; },
