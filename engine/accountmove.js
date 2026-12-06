@@ -219,29 +219,39 @@ async function saveFirst(deps, name, stopped) {
    it always said. The board's `after` bounds itself (switchsettle's budget, 25 s) and never rejects; SETTLE_CAP_MS is
    a backstop above it for one that never answers, so the watch can never hold the move (a watch given up on runs out
    its own budget unread; nothing cancels it). `before` may answer a promise
-   (the board's reads run off its thread). Every fault is "not watched". */
+   (the board's reads run off its thread). A fault is never "ready" (see WATCH_FAILED below). */
 /* 45 s, so the callers' wait for one agent still covers every cap: the handoff's 120 s, the restart's 330 s backstop,
    the pane read before it (10 s) and this (45 s) come to 505 s, inside the 510 s the page and both CLIs wait. */
 const SETTLE_CAP_MS = 45 * 1000;
 const SETTLE_BEFORE_CAP_MS = 10 * 1000;
+/* Review 4: "nothing to watch" and "the watch failed" are different answers. `before` answering nothing (another
+   runner, an agent with no window) is not watched: the old words. A watch that was TRIED after a restart that
+   happened and gave no answer (a throw, a rejection, an answer the move cannot read, a cap) is 'unsure', as
+   switchsettle.settle reads its own faults: nobody saw the new session at its prompt, so it is not called ready.
+   `after` answering null stays "not watched" (the board's answer for a dry-run restart). */
+const WATCH_FAILED = Object.freeze({ failed: true });
 async function settleBefore(deps, name) {
   const s = deps && deps.settle;
   if (!s || typeof s.before !== 'function' || typeof s.after !== 'function') return null;
   const capMs = Number.isFinite(deps.settleBeforeCapMs) ? deps.settleBeforeCapMs : SETTLE_BEFORE_CAP_MS;   // a read that never answers must not hold the restart (tests shorten it)
   let timer = null;
-  const late = new Promise((resolve) => { timer = setTimeout(() => resolve(null), capMs); if (timer && typeof timer.unref === 'function') timer.unref(); });
-  try { return (await Promise.race([Promise.resolve(s.before(name)), late])) || null; } catch { return null; }
+  const late = new Promise((resolve) => { timer = setTimeout(() => resolve(WATCH_FAILED), capMs); if (timer && typeof timer.unref === 'function') timer.unref(); });
+  try { return (await Promise.race([Promise.resolve(s.before(name)), late])) || null; } catch { return WATCH_FAILED; }
   finally { clearTimeout(timer); }
 }
 async function settleAfter(deps, watch, back) {
   if (!watch) return null;
+  if (watch === WATCH_FAILED) return { at: 'unsure' };   // the pane could not be read before the restart, so nothing can tell the new session from the old
   const capMs = Number.isFinite(deps.settleCapMs) ? deps.settleCapMs : SETTLE_CAP_MS;   // tests shorten it
   let timer = null;
-  const late = new Promise((resolve) => { timer = setTimeout(() => resolve(null), capMs); if (timer && typeof timer.unref === 'function') timer.unref(); });
+  const LATE = {};
+  const late = new Promise((resolve) => { timer = setTimeout(() => resolve(LATE), capMs); if (timer && typeof timer.unref === 'function') timer.unref(); });
   try {
     const got = await Promise.race([Promise.resolve(deps.settle.after(watch, back)), late]);
-    return got && typeof got === 'object' && (got.at === 'prompt' || got.at === 'dialog' || got.at === 'unsure') ? got : null;
-  } catch { return null; }
+    if (got === null || got === undefined) return null;
+    if (got === LATE) return { at: 'unsure', seconds: Math.round(capMs / 1000) };
+    return typeof got === 'object' && (got.at === 'prompt' || got.at === 'dialog' || got.at === 'unsure') ? got : { at: 'unsure' };
+  } catch { return { at: 'unsure' }; }
   finally { clearTimeout(timer); }
 }
 

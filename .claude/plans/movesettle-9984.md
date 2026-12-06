@@ -20,7 +20,8 @@ a message sent to it would answer that question.
      words the model and provider switches already say. A pickup that landed drops the watch's older answer.
    - The several-agents move takes an optional `deps.settle { before(name), after(watch, back) }`: the pane is read
      before the restart (after the handoff wait), the new session is watched after it, and the agent stays `pending`
-     until the watch answers. The record gains `reached`. Every fault is "not watched"; a 45 s backstop bounds it.
+     until the watch answers. The record gains `reached`. An agent with nothing to watch says the old words; a watch that was
+     tried and failed (a throw, a cap) says "did not see it reach its prompt" (review 4). A 45 s backstop bounds it.
 2. `server.js`
    - `accountMoveDeps()` wires `settle` to #9948's `switchWatchBefore` and `switchSettled` (Claude Code agents only).
    - The one-agent route watches for a caller that sends `watch: true`, and answers `reached`.
@@ -42,6 +43,11 @@ a message sent to it would answer that question.
   move today, so there is no hello to hold back.
 
 ## Known, and left
+- The read before each restart builds the board's roster without holding the board (safeRosterUnheld), once per
+  agent. On a large fleet that is heavier than a pane list alone; if it passes its 10 s cap the agent is said as not
+  seen at its prompt, never as ready. A lighter read is a follow-up, not needed for the card.
+- The 505 s sum counts the caps this move owns. A handoff ask slower than its own budget can still land late (as
+  saveFirst documents); the CLIs then say "still moving", which is true.
 - The handoff pickup now starts after the watch answers. It measures its own wait from when it is called (server.js
   moveHandoffDeps.pickup: `until = Date.now() + waitMs`), and tells a new session by its start against the ASK's
   time, so the later start costs it nothing.
