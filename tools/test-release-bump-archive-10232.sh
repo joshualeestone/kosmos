@@ -174,8 +174,16 @@ chk "next: nothing ran past the refusal" hasnt "$OUT" "GUARD-LET-IT-THROUGH"
 chk "next: the old recipe is still there, for a bump that belongs on main" has "$OUT" "that belongs on main:"
 chk "next: the other choice is offered, saying the line above is wrong for it" has "$OUT" "the line above is wrong for it"
 chk "next: it prints the check with this commit's id" has "$OUT" "ls-remote origin 'refs/tags/archive/*' | grep $BUMP"
-chk "next: it says what to do when nothing is printed" has "$OUT" "Do not reset; push it to a tag first."
+chk "next: it says what to do when nothing is printed" has "$OUT" "Do not reset. Keep it first, then check again:"
+KEEP="push origin $BUMP:refs/tags/archive/stranded-bump-$(printf '%s' "$BUMP" | cut -c1-12)"
+chk "next: it prints the whole command that keeps it, with a full commit id as the source" has "$OUT" "$KEEP"
+chk "next: it says a git error is not an answer" has "$OUT" "An error from git is not an answer"
 git -C "$R" remote set-url origin "$ORIGIN"
+# the printed keep command, run by hand on a commit no tag holds, makes the printed check find it
+git -C "$R" push -q origin ":refs/tags/archive/$V-app-commit"
+chk "next: (fixture) with the tag gone the printed check prints nothing" test "$(git -C "$R" ls-remote origin 'refs/tags/archive/*' | grep -c "$BUMP")" = 0
+# shellcheck disable=SC2086
+git -C "$R" $KEEP -q
 chk "next: the printed check, run by hand, finds the kept commit" test "$(git -C "$R" ls-remote origin 'refs/tags/archive/*' | grep -c "$BUMP")" = 1
 
 # 9. CONTROL: one stranded commit that is NOT a version bump: the reset-only choice is not offered.
@@ -204,4 +212,4 @@ chk "level: the guard lets a level main through (rc 0)" test "$RC" = 0
 chk "level: and the script goes on" has "$OUT" "GUARD-LET-IT-THROUGH"
 
 echo "test-release-bump-archive-10232: $PASS passed, $FAIL failed"
-[ "$FAIL" = 0 ] && [ "$PASS" = 57 ]
+[ "$FAIL" = 0 ] && [ "$PASS" = 60 ]

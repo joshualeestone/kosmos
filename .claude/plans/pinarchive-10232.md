@@ -16,11 +16,12 @@
   goes under `archive/<version>-app-commit-<its first twelve characters>`.
 - Step 1's refusal on a diverged main reads nothing from the remote (a refusal must not wait on the network). When
   exactly one commit is stranded and its subject is a version bump, it prints a second choice beside the old recipe:
-  the ls-remote check to run with that commit's id, reset only if a line is printed, and do not reset if none is.
+  the ls-remote check to run with that commit's id, reset only if a line is printed, and when none is, the whole
+  command that keeps it under a tag first.
 - `tools/test-release-bump-archive-10232.sh` extracts that block from release.sh and runs it against real local
   repositories: pinned, ordinary (control: no tag), tag taken by another commit, run twice, remote unreachable,
   HEAD unreadable (nothing pushed, so nothing deleted), an annotated tag on the same commit, both names taken, and
-  the next cut's refusal (one bump, one commit that is not a bump, two stranded commits, a level main). 57 checks; registered in
+  the next cut's refusal (one bump, one commit that is not a bump, two stranded commits, a level main). 60 checks; registered in
   `test:shell`.
 
 ## Not in this branch (later slices of #10232)
