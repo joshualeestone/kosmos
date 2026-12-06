@@ -146,7 +146,9 @@ fun BoardApp(pushTap: PushTap? = null) {
     val savedToken = remember { runCatching { KeystoreSessionStore(context).load() }.getOrNull() }
     var token by remember { mutableStateOf(savedToken) }
     var skipNative by remember { mutableStateOf(false) }
-    var signedOutThrough by rememberSaveable { mutableStateOf(0) } // kept across recreation, as the tap itself is
+    // Kept across recreation because the tap numbers it is compared with are (KEY_TAPS). The tap itself is not restored
+    // (722a6ca87a), so after a recreation there is no tap, and this records nothing until a new one comes.
+    var signedOutThrough by rememberSaveable { mutableStateOf(0) }
     if (token == null) SideEffect { pushTap?.let { if (it.seq > signedOutThrough) signedOutThrough = it.seq } }
 
     if (token == null && !skipNative) {

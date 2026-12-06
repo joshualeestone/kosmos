@@ -696,11 +696,13 @@ object Agents {
     }
 
     /**
-     * A tapped notification's page is on screen (kosmos#8046 native push, merged from android-shell-8046). On the Agents
-     * tab, where the list would cover the WebView, it opens as a board page over the tab, as a tapped row's chat does
-     * (openChat): Close goes back to the list, and the loop does not read under it, so the list never covers it. On
-     * another tab the WebView is in view already, so nothing changes. Used for the page the app opens on ([pushOpened])
-     * and for a later tap ([pushTapped]).
+     * A tapped notification's page is on screen (kosmos#8046 native push). On the Agents tab, where the list would cover
+     * the WebView, it opens as a board page over the tab, as a tapped row's chat does (openChat): Close goes back to the
+     * list, and the loop does not read under it, so the list never covers it. On any other tab this returns [state]
+     * unchanged: it selects no tab and covers nothing, so the page is seen only where that tab shows the WebView (every
+     * other tab does today; a tab that puts a native screen over the WebView needs its own step).
+     * Called when the app opens on a tapped notification's page (AgentsPoller.pushOpened, from MainActivity), and by
+     * [pushTapped] for a tap while the app is open.
      */
     fun pushOpened(state: TabState, agentsTab: Boolean): TabState =
         if (agentsTab) state.copy(boardOver = true, handBack = false) else state
