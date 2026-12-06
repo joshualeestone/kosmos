@@ -201,10 +201,11 @@ private fun BoardHost(session: String?, pushTap: PushTap? = null) {
     }
 
     Scaffold(
-        bottomBar = {
+        bottomBar = bottomBar@{
             // Hidden under the native chat (Agents.tabBarShown), which then has the whole screen and the keyboard to
             // itself; Back or its own back arrow brings the tabs back.
-            if (Agents.tabBarShown(agentsTab, tabState)) BoardTabBar(selected = selected, tasksTab = false) { tab ->
+            if (!Agents.tabBarShown(agentsTab, tabState)) return@bottomBar
+            BoardTabBar(selected = selected, tasksTab = false) { tab ->
                 selected = tab
                 // A tab press closes a board page opened over the tabs (the iPhone's Close presses the tab underneath).
                 val reachesBoard = Agents.tabPressReachesBoard(tabState)
