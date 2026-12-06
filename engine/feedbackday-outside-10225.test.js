@@ -38,7 +38,9 @@ test('#10225: when the log cannot be read the line is not added (that line alrea
 
 test('#10225: the line says what is not counted and names the command that records it', () => {
   assert.match(day.OUTSIDE_CHANNELS, /only what went through Kosmos/);
-  assert.match(day.OUTSIDE_CHANNELS, /other channels/);
-  assert.ok(day.OUTSIDE_CHANNELS.includes('kosmos feedback day note "<what you did>"'), day.OUTSIDE_CHANNELS);
+  assert.match(day.OUTSIDE_CHANNELS, /other agents on another channel/);
+  assert.ok(day.OUTSIDE_CHANNELS.includes('kosmos feedback day note'), day.OUTSIDE_CHANNELS);
+  // An answer to the person on another channel is #8141's kosmos reply-channel, not a note: this line must not claim it.
+  assert.ok(!/person/.test(day.OUTSIDE_CHANNELS), day.OUTSIDE_CHANNELS);
   assert.ok(!/[\u2013\u2014]/.test(day.OUTSIDE_CHANNELS), 'no en or em dash');
 });
