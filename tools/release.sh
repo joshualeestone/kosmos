@@ -881,6 +881,7 @@ whats_new_optout_note() {   # $1: the tree to read. Informs, never refuses.
 }
 if [ "${KOSMOS_CUT_NO_WHATS_NEW:-}" = "1" ]; then
   whats_new_optout_note "$REPO"
+  kosmos_whats_new_optout_reason_line   # kosmos#10252: on record in this cut's log, whatever happens later
 else
   # #5713: the pool must record what Mac PROD serves, or this What's New can re-offer highlights prod already showed (a
   # promote since the last build, or a build made --offline). Read-only; refused when prod is newer, told (never

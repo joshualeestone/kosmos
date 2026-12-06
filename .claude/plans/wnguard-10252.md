@@ -14,8 +14,9 @@
   step 8 rerun says whether what shipped shows the window, from the frozen tree's own
   list and check: the plain "What's New: X shows ...", or in capitals "THIS RELEASE SHIPS WITH NO WHAT'S NEW WINDOW"
   with the reason, or in capitals that it is not known when the check could not run. It does not read the switch.
+- The reason is printed at step 1b-ii, so a cut that dies later still has it in its log; a rerun points there.
 - Every test that runs release.sh with the opt-out gives a reason; docs/releasing.md says the rule.
-- `tools/test-whats-new-optout-10252.sh` (45 checks, the EXIT trap run with stand-ins, real whats-new-check.js) and three arms in
+- `tools/test-whats-new-optout-10252.sh` (50 checks, the EXIT trap run with stand-ins, real whats-new-check.js) and three arms in
   `tools/test-whats-new-early-7349.sh`.
 
 ## Rejected
