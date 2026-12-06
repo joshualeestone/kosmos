@@ -66,3 +66,15 @@ two greps (rc 0); the plain file prints none (grep rc 1). The first cut's build 
 - The build's sealed-copy step not run for real: duplicate of round 2, DEFERRED ("Not shown").
 - NITs not changed: the wiring test searches only CommandLine.arguments; its exit(0) control is weak; a self-test
   flag written with =value would not warn (none exists). The plan's row count: FIXED.
+
+## Review round 4 (the session default): 4 WARNING, 7 NIT
+- The Applications copy pinned as quiet though the installer writes it too (install/setup.sh): FIXED. Any bundle named
+  Kosmos.app warns on a self-test flag; away from the install's own copy the line names the plain file by where
+  Kosmos keeps it. Rows for the Applications copy, a scratch copy and a bundle of another name.
+- The build script's comment stated the mark as settled: FIXED.
+- The build's sealed-copy step not run for real: duplicate, DEFERRED ("Not shown").
+- No pull request check ties a row's verdict to the function (nothing on a pull request compiles the app): DEFERRED.
+  The same holds for every self-test table in this build; the rows were run here on the branch's compiled app each
+  round and equal the build's table.
+- The rule's heading carries no hedge: DEFERRED, its text says "measured once".
+- NITs not changed: the wiring test's reach, hatches passed through a variable, a flag with =value, line length.

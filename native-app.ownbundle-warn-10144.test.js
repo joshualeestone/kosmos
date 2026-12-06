@@ -32,29 +32,29 @@ test('the warning is the first thing the app does with its arguments, and it goe
 test('every row is in the app and in the table the build diffs, in the same order', () => {
   const at = BUILD.indexOf("_ownbundle_table_expected='") + "_ownbundle_table_expected='".length;
   const expected = BUILD.slice(at, BUILD.indexOf("'\n_ownbundle_table_stderr=", at)).replace(/'"'"'/g, "'").split('\n');
-  assert.equal(expected.length, 11, 'CONTROL: the table is read whole');
+  assert.equal(expected.length, 12, 'CONTROL: the table is read whole');
   const blockAt = SRC.indexOf('if CommandLine.arguments.contains("--kosmos-app-ownbundle-selftest")');
   const names = [...SRC.slice(blockAt, SRC.indexOf('exit(0)', blockAt)).matchAll(/^        \("([^"]+)", \[/gm)].map((m) => m[1]);
   assert.deepEqual(expected.map((r) => r.split(' -> ')[0]), names.slice(0, expected.length), 'the rows the app prints and the rows the build expects are not the same list');
   assert.equal(names.length, expected.length);
-  for (const r of expected) assert.match(r, / -> (?:quiet|warns, naming its bin\/kosmos-app)$/, r);
-  const warns = expected.filter((r) => r.endsWith('kosmos-app')).map((r) => r.split(' -> ')[0]);
-  assert.deepEqual(warns, ['own copy, a self-test', 'own copy, another self-test', 'own copy, spelled in other capitals', 'a copy inside any app folder (a build stage)']);
+  for (const r of expected) assert.match(r, / -> (?:quiet|warns, naming its bin\/kosmos-app|warns, naming the plain file by where Kosmos keeps it)$/, r);
+  const warns = expected.filter((r) => !r.endsWith(' -> quiet')).map((r) => r.split(' -> ')[0]);
+  assert.deepEqual(warns, ['own copy, a self-test', 'own copy, another self-test', 'own copy, spelled in other capitals', 'the Applications copy', 'a scratch copy outside an app folder', 'a copy inside any app folder (a build stage)']);
 });
 
 test('the bundle build runs the rows through the plain file, and requires the real line from the sealed copy', () => {
   assert.match(BUILD, /"\$STAGE\/app\/bin\/kosmos-app" --kosmos-app-ownbundle-selftest 2>"\$_ownbundle_table_stderr"/, 'the build never runs the rows');
-  assert.match(BUILD, /grep -q "\^kosmos-app: this ran from a Kosmos install" "\$_ownbundle_table_stderr" && \{/, 'a warning from the plain file must fail the build, and only that line (other stderr is not this check)');
+  assert.match(BUILD, /grep -q "\^kosmos-app: this ran from a copy of the Kosmos app" "\$_ownbundle_table_stderr" && \{/, 'a warning from the plain file must fail the build, and only that line (other stderr is not this check)');
   assert.match(BUILD, /\[ "\$_ownbundle_table_actual" = "\$_ownbundle_table_expected" \] \|\| \{/);
   // The one real run: the sealed copy in the stage's app/Kosmos.app, a self-test flag, its stderr kept and required.
   assert.match(BUILD, /"\$_sealed\/Contents\/MacOS\/Kosmos" --kosmos-app-selftest >\/dev\/null 2>"\$_sealed_stderr"/);
-  assert.match(BUILD, /grep -q "\^kosmos-app: this ran from a Kosmos install's own copy of the app \(\.\*\/app\/Kosmos\\\.app\)\\\. " "\$_sealed_stderr" && grep -q " through \.\*\/app\/bin\/kosmos-app: " "\$_sealed_stderr" \\\n  \|\| \{/);
+  assert.match(BUILD, /grep -q "\^kosmos-app: this ran from a copy of the Kosmos app \(\.\*\/app\/Kosmos\\\.app\)\\\. " "\$_sealed_stderr" && grep -q " through \.\*\/app\/bin\/kosmos-app: " "\$_sealed_stderr" \\\n  \|\| \{/);
   // The app's own runs of this binary (the checks it starts under tmux) carry no self-test flag, so they stay quiet.
   assert.match(SRC, /spawnAxHatchUnderTmux\(kosmosHome: home, hatch: "--kosmos-app-axcheck"\)/, 'CONTROL: the app still starts its own binary with a flag');
   for (const hatch of SRC.match(/hatch: "--kosmos-app-[a-z-]+"/g)) assert.doesNotMatch(hatch, /selftest"$/, hatch + ' would make the app warn about its own run');
   // The words the build greps are the words the app prints.
-  assert.ok(SRC.includes('"kosmos-app: this ran from a Kosmos install'), 'the plain-file check in the build greps these first words');
-  assert.ok(SRC.includes('"kosmos-app: this ran from a Kosmos install\'s own copy of the app (\\(bundlePath)). '));
+  assert.ok(SRC.includes('"kosmos-app: this ran from a copy of the Kosmos app'), 'the plain-file check in the build greps these first words');
+  assert.ok(SRC.includes('"kosmos-app: this ran from a copy of the Kosmos app (\\(bundlePath)). '));
   assert.ok(SRC.includes('through \\(plain): it is the same program'));
 });
 

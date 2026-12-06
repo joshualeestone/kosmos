@@ -355,7 +355,8 @@ from a night in this codebase, kosmos#2616.)
    (kosmos#10082: one self-test cost a Mac its update). The same program is installed as a plain
    file, `~/.local/share/kosmos/app/bin/kosmos-app`; a self-test through that left the bundle
    unmarked (measured once, with a control, on kosmos#10144). The app prints a line on stderr when
-   a self-test flag is run from `app/Kosmos.app` (`ownBundleRunWarning` in
+   a self-test flag is run from any `Kosmos.app` (the copy in an Applications folder is written by the
+   installer too) (`ownBundleRunWarning` in
    `native-app/main.swift`), but by then the copy is marked. `tools/build-kosmos-bundle.sh` runs the
    stage's sealed copy once on purpose, and requires that line.
 

@@ -7601,12 +7601,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
 // -scan, -axprompt and -fileaccessprompt (spawnAxHatchUnderTmux), on every install, and those runs must stay quiet;
 // no part of Kosmos runs a self-test from the installed copy, so a self-test there is a person or an agent at a shell. The
 // path is compared without regard to capitals, as the disk does. It reads no attribute: a build stage or an unpacked
-// copy shaped the same way gets the same line, which is why the line says "if this is the installed Kosmos".
+// copy gets the same line, which is why the line says "if this copy belongs to the installed Kosmos".
 func ownBundleRunWarning(arguments: [String], bundlePath: String) -> String? {
     guard arguments.dropFirst().contains(where: { $0.hasPrefix("--kosmos-app-") && $0.hasSuffix("selftest") }) else { return nil }
-    guard bundlePath.lowercased().hasSuffix("/app/kosmos.app") else { return nil }
-    let plain = String(bundlePath.dropLast("Kosmos.app".count)) + "bin/kosmos-app"
-    return "kosmos-app: this ran from a Kosmos install's own copy of the app (\(bundlePath)). A run like this from a shell has left a mark on the copy (kosmos#10144). If this is the installed Kosmos, its next automatic update on this computer will be refused until the install line is pasted in Terminal. Run self-tests through \(plain): it is the same program, and running it did not mark anything when measured (kosmos#10144)."
+    // Any bundle named Kosmos.app: the installer also writes this binary into the copy it keeps in an Applications
+    // folder (install/setup.sh), and that write is refused the same way. Beside the install's own copy the plain file
+    // has a known path; from anywhere else the line names it by where Kosmos keeps it.
+    let lower = bundlePath.lowercased()
+    guard lower == "kosmos.app" || lower.hasSuffix("/kosmos.app") else { return nil }
+    let plain = lower.hasSuffix("/app/kosmos.app")
+        ? String(bundlePath.dropLast("Kosmos.app".count)) + "bin/kosmos-app"
+        : "app/bin/kosmos-app in Kosmos's own folder (.local/share/kosmos in your home folder, unless it was moved)"
+    return "kosmos-app: this ran from a copy of the Kosmos app (\(bundlePath)). A run like this from a shell has left a mark on such a copy before (kosmos#10144). If this copy belongs to the installed Kosmos, its next automatic update on this computer can be refused until the install line is pasted in Terminal. Run self-tests through \(plain): it is the same program, and running it did not mark anything when measured."
 }
 if let warning = ownBundleRunWarning(arguments: CommandLine.arguments, bundlePath: Bundle.main.bundlePath) {
     FileHandle.standardError.write(Data((warning + "\n").utf8))
@@ -7624,13 +7630,14 @@ if CommandLine.arguments.contains("--kosmos-app-ownbundle-selftest") {
         ("the plain file", ["k", "--kosmos-app-selftest"], home + "/app/bin"),
         ("the Applications copy", ["k", "--kosmos-app-selftest"], "/Applications/Kosmos.app"),
         ("a scratch copy outside an app folder", ["k", "--kosmos-app-selftest"], "/tmp/scratch/Kosmos.app"),
+        ("a bundle of another name", ["k", "--kosmos-app-selftest"], home + "/app/NotKosmos.app"),
         ("a copy inside any app folder (a build stage)", ["k", "--kosmos-app-selftest"], "/tmp/stage/app/Kosmos.app"),
         ("the flag only as the program name", ["--kosmos-app-selftest"], home + "/app/Kosmos.app"),
     ]
     for (name, args, bundle) in rows {
         let w = ownBundleRunWarning(arguments: args, bundlePath: bundle)
         let dir = String(bundle.dropLast("Kosmos.app".count))
-        print("\(name) -> \(w == nil ? "quiet" : "warns, naming " + (w!.contains(dir + "bin/kosmos-app:") ? "its bin/kosmos-app" : "NO PATH"))")
+        print("\(name) -> \(w == nil ? "quiet" : "warns, naming " + (w!.contains(" through " + dir + "bin/kosmos-app:") ? "its bin/kosmos-app" : w!.contains(" through app/bin/kosmos-app in Kosmos's own folder") ? "the plain file by where Kosmos keeps it" : "NO PATH"))")
     }
     exit(0)
 }
