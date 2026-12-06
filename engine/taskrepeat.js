@@ -473,8 +473,12 @@ function missedLine(t, now = Date.now(), downs = [], opts = {}) {
       : none + many + ' ' + gone.many + offWords + ', the latest due ' + latest + '.';
   }
   const since = 'The last run was ' + whenWords(lastRun, now) + '; ';
-  return single ? since + 'the run due ' + latest + ' ' + gone.one + offWords + '.'
-    : since + many + ' since then ' + gone.many + offWords + '.';
+  /* kosmos#10153 review 5: runs the person left (dueSlot's floor) are not counted, so "since then" would read as if
+     they had run: say they were left. */
+  const left = Date.parse(t.repeatMissedLeftAt || '');
+  const leftWords = Number.isFinite(left) && left > lastRun ? ' (earlier missed runs were left for the next run)' : '';
+  return single ? since + 'the run due ' + latest + ' ' + gone.one + offWords + leftWords + '.'
+    : since + many + (leftWords ? '' : ' since then') + ' ' + gone.many + offWords + leftWords + '.';
 }
 
 /* kosmos#10696 part 1: before a missed run is called missed, look for it. The latest post in the task's own project room

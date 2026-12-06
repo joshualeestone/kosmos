@@ -218,6 +218,10 @@ check(Board.activityPhrase(["kind": "kept-dropped", "to": "dana", "person": true
       == "Your message to Dana was never sent: Kosmos kept it while Dana was out of usage and could not send it within a day", "a dropped message")
 check(Board.activityPhrase(["kind": "missed", "count": 3, "told": "dana", "reached": false], name: { _ in "Dana" }) == "3 runs missed; Kosmos could not reach Dana",
       "missed runs, the reviewer not reached")
+// kosmos#10153: a leave reads as on the page and in the CLI.
+check(Board.activityPhrase(["kind": "missed-left", "count": 1, "via": "screen"], name: { $0 }) == "Missed run left for the next run", "missed-left one")
+check(Board.activityPhrase(["kind": "missed-left", "count": 3, "via": "screen"], name: { $0 }) == "3 missed runs left for the next run", "missed-left three")
+check(Board.activityPhrase(["kind": "missed-left", "count": 99, "more": true, "via": "screen"], name: { $0 }) == "99 or more missed runs left for the next run", "missed-left capped")
 // kosmos#8581: a due run told to its holder, reached and not, as engine/taskactphrase.js words it.
 check(Board.activityPhrase(["kind": "due-told", "told": "dana", "reached": true], name: { _ in "Dana" }) == "A run was due; Dana was told",
       "a due run, the holder told")
