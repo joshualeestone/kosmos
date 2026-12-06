@@ -72,6 +72,12 @@ quoted on the card stops at "deploy shell". So the likelier fault is a near-miss
 - Follow-up for the relay (frozen tonight): `deploy/ci-queued.sh` can set `QUEUED_HEAVY_NEEDS_CALLER=1` itself, so
   the watch there does not rest on `GITHUB_ACTIONS` reaching the step.
 
+## After review round 5
+- Each of the four proofs of a gone caller is tested alone (test seam `QH_TEST_GONE_BLIND`), with a control where
+  all four are blind and the waiter stays.
+- The wrapped sleep never wraps itself. Round 1's note about `test-prepush-wait-6756.sh` no longer applies: round 2
+  took the look out of `_qh_clear`, and this branch does not touch that file.
+
 ## Reaching the machines
 The copy agents and relay CI run is `~/.cache/claude-handoffs/queued-heavy.sh` on each Mac, installed by hand
 (write beside, then mv; never edit in place). Mortals' copy (Nov 27) is already older than main's. This change does
@@ -81,4 +87,4 @@ nothing there until it is installed, which is Baron's step on Mortals.
 - Whether GitHub's runner exports `GITHUB_ACTIONS=true` to the step on Mortals' self-hosted runner: it is a default
   variable for every step, but I have not read it from a run there.
 - Why the orphan's label file outlived the TERM that ended it.
-- A waiter whose caller dies and whose pid is reused by a process with the same start second would read as alive.
+- (Closed in round 3: a caller pid reused within the same start second is caught by the new-parent proof.)
