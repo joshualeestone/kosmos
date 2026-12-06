@@ -3104,7 +3104,7 @@ function sendPostWithDelivery({ fromPane, sender: resolvedSender, senderByToken,
     const owed = owedElsewhere(from, projectId, Date.parse(at), { canPostIn });
     if (owed) {
       /* Counted, never named: no agent, project or post id in the log line. */
-      console.error('#3224: held a room post to ask which room it meant');
+      if (check !== true) console.error('#3224: held a room post to ask which room it meant');   // kosmos#10149: a check is not a post
       const safe = (v) => (v && /^[A-Za-z0-9._ -]+$/.test(v) && !v.includes(']') ? v : null);
       let otherName = null;
       try { otherName = safe(typeof projectNameOf === 'function' ? projectNameOf(owed.project) : null); } catch { otherName = null; }
@@ -3271,15 +3271,17 @@ function sendPostWithDelivery({ fromPane, sender: resolvedSender, senderByToken,
   const note4653 = [...unreachedNotes, personSaid].filter(Boolean).join(' ');
   /* kosmos#10149: SAID BEFORE SENDING. `holdUnreached` (both CLIs send it unless told --send-anyway) asks that a post
      naming someone it will not reach is NOT sent: the sentence comes back instead, in one request, decided here where
-     the send itself would decide it, so the two can never disagree. Held: an @-word two members share, a colleague who
-     is not on the project, a name no member has; and the person named by a post that wakes no one (it was meant for
-     them, and the room is not how to reach them). NOT held: a post that wakes a member and also names the person
-     (they read the room and are told it names them; the sentence follows the post as before), and a post that simply
+     the send itself would decide it, so the two can never disagree. Held: an @-word two members share (it reached
+     neither, and a corrected post later would wake the others twice); and a post that would wake NO ONE and has a
+     sentence (a colleague who is not on the project, a name no member has, the person). NOT held: a post that wakes
+     a member and also names someone it does not reach (review 2: `Leo -> Kano: I asked @casey` is for Kano; the
+     sentence follows the post as before, and the remedy for the other name is kosmos msg or kosmos reply, not a
+     second post); any post in a room shared with another computer (the name may be the other side's); and a post that simply
      addresses no one (measured 12-05 on one board: 173 of 2,185 agent posts in 7 days, 14 followed by a second that
      did address someone). Returned before the room's pause is looked at (that look can START a pause), and before
      anything is typed, recorded or charged. Same shape as a check's answer. */
-  if (holdUnreached === true && check !== true && operator !== true
-    && (unreachedNotes.some(Boolean) || (personSaid && wokeNone))) {
+  if (holdUnreached === true && check !== true && operator !== true && federated !== true
+    && (ambiguous.size > 0 || (wokeNone && note4653))) {
     return { state: CHECKED, because: null, id: null, at, outcomes: null, held: true, ambiguousNote: note4653 };
   }
   const projectsMod = require('./projects');   // lazy: projects requires this module

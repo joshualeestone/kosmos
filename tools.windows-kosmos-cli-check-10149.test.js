@@ -97,3 +97,15 @@ test('kosmos claim --say sends what it says with --send-anyway', () => {
   const src = require('node:fs').readFileSync(require.resolve('./tools/windows/kosmos-cli'), 'utf8');
   assert.match(src, /verbPost\(c, \['--send-anyway', '--stdin', project\]\)/);
 });
+
+test('review 2: --check on a board serving another Kosmos keeps nothing for later', async () => {
+  const kept = []; const out = []; const err = [];
+  const code = await cli.main(['post', '--check', 'proj', 'Leo -> Josh: done'], {
+    env: { KOSMOS_AGENT_TOKEN: AGENT }, hook: hookStub, out: (s) => out.push(s), err: (s) => err.push(s),
+    keepFromClient: (...a) => { kept.push(a); return 0; },
+    fetch: async () => ({ status: 421, text: async () => JSON.stringify({ wrongWorld: true }) }),
+  });
+  assert.equal(code, 1, out.join('|') + err.join('|'));
+  assert.deepEqual(kept, []);
+  assert.match(err.join('\n'), /Nothing was posted, and nothing was checked/);
+});
