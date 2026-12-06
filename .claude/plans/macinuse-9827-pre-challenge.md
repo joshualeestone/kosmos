@@ -2,11 +2,11 @@
 pre_challenge: true
 method: challenge-loop
 branch: macinuse-9827
-diff_hash: 43b3e6fac9cdd8419f2b9be27d9bad42aabf095df986df5595c5a03c9716bd7f
+diff_hash: 3b1f63cd5bc1c7836b6189234def0403a8a1b0925532728e94f231d892d2d8c2
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-05T19:49:37Z
-iterations: 5
+timestamp: 2026-12-06T05:14:15Z
+iterations: 6
 converged: true
 ---
 
@@ -52,3 +52,13 @@ converged: true
 
 
 **Re-hashed 12-05 14:49 after CI red on dc02a316e4**, three repo-wide checks: three box sentences said "this Mac" (now "this computer", Josh's #1004 rule); server.macinuse-9827.test.js now requires tmpscope first (#9104); and the box's button-loop variable `msg` was renamed `said`, so render-unread-edge-3743 and render-agentdm-3414's surface token is untouched (#2518 gate now 0). Wording and a rename, no behaviour change; the 9827 tests, the three failed lints and 30 repo-wide lint files pass (651 tests).
+
+### Iteration 6 (after rebasing onto main 1ca270b00f, 12-05 23:1x CST)
+**Reviewer model:** opus
+**New findings:** 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 3 NITs
+**Self-generated:** 0 of the above
+The rebase met main's early first status answer (kosmos#9672 slice 3) in web/index.html and new excused seams in engine.reachable.test.js. Both sides kept: the first poll reuses the early answer, later polls carry the Mac-in-use query; all excused seams kept. Validation then found the native-app.macinuse-9827 pin on the old poll line, updated in 4edfeb1587; full validation passed (4,867 tests, 0 fail).
+- [NIT] web/index.html:29301 - the early first answer carries no Mac-in-use query, so the first 5 s after a load is not held (stated in a comment)
+- [NIT] engine/phonenotify.js:88 - "shown" drops every held push for that session, whichever message it names
+- [NIT] engine/phonenotify.js:803 - happened() docblock does not mention a held replied push returning true
+**Converged** - no new actionable findings.
