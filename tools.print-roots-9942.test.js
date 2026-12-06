@@ -54,10 +54,13 @@ const MAC = process.platform === 'darwin';
 /* A PATH of the places the engine looks for the real tmux, and whether one is installed here (CI's Linux has one). */
 const REAL_PATH = ['/opt/homebrew/bin', '/usr/local/bin', '/home/linuxbrew/.linuxbrew/bin', '/usr/bin', '/bin'].join(':');
 const REAL_TMUX_HERE = roots.REAL_TMUX_PLACES.some((f) => fs.existsSync(f));
-const SHARED = (WIN ? ['claude', 'credman'] : MAC ? ['login'] : []).concat('account');   // the Linux account row, wherever a Linux report is judged
+const SHARED = (WIN ? ['claude', 'credman'] : []).concat('account');
+/* kosmos#10210: the Mac Keychain sign-in is no longer called shared from its name. Run plainly (no process started) a
+   sandbox with a HOME of its own reads CANNOT TELL for it, on every Mac, by design: --read-keychain decides it. */
+const UNDECIDED = MAC ? ['login'] : [];   // the Linux account row, wherever a Linux report is judged
 /* What the tool found, less the rows every sandbox under the person's account shares by design (SHARED): 'shared',
    'undecided' (something could not be told) or 'nothing found'. Never a pass: the tool exits 2 for both of the last two. */
-const found = (r) => { const f = r.flagged.filter((x) => !SHARED.includes(x.key)); return !r.sandboxed || f.length ? 'shared' : r.unknown && r.unknown.length ? 'undecided' : 'nothing found'; };'use strict';
+const found = (r) => { const f = r.flagged.filter((x) => !SHARED.includes(x.key)); return !r.sandboxed || f.length ? 'shared' : r.unknown && r.unknown.filter((x) => !UNDECIDED.includes(x.key)).length ? 'undecided' : 'nothing found'; };'use strict';
 function sandboxNoSock(dir) { const e = sandboxEnv(dir); delete e.TMUX_TMPDIR; return e; }
 const inside = (p, dir) => String(p).toLowerCase().startsWith(String(dir).toLowerCase());
 
@@ -145,10 +148,12 @@ test('kosmos#9942: the command exits 1 when it finds something shared and 2 when
     assert.match(ok.stdout, /SHARED: \d+ of these/);
     assert.match(ok.stdout, /default Claude account's folder the agents use[^\n]*REAL install/);
   } else if (MAC) {
-    // Round 4: a Mac sandbox's default-account agents share the Keychain sign-in, and it says so.
-    assert.equal(ok.status, 1, ok.stdout + ok.stderr);
-    assert.match(ok.stdout, /SHARED: 1 of these/);
-    assert.match(ok.stdout, /Keychain item[^\n]*REAL install/);
+    // Round 4 said a Mac sandbox shares the Keychain sign-in. kosmos#10210: only its NAME is shared; whether the agents
+    // can read it follows their HOME, and a plain run does not make that read, so it says it cannot tell, and how to.
+    assert.equal(ok.status, 2, ok.stdout + ok.stderr);
+    assert.doesNotMatch(ok.stdout, /SHARED: \d+ of these/);
+    assert.match(ok.stdout, /Keychain item[^\n]*--read-keychain[^\n]*CANNOT TELL/);
+    assert.match(ok.stdout, /NO SHARED FOLDER FOUND in \d+ checks \(1 could not be decided, marked above\)/);
   } else if (ok.status === 1) {
     // Linux, an account with something of the person's (a Kosmos install, ~/.ssh, a Claude folder or a session bus).
     assert.match(ok.stdout, /SHARED: \d+ of these/);
@@ -161,9 +166,11 @@ test('kosmos#9942: the command exits 1 when it finds something shared and 2 when
     // A stub with no socket folder of its own: reading the file cannot say whether it runs the real tmux.
     const noSock = { ...sandboxEnv(dir) }; delete noSock.TMUX_TMPDIR;
     const unsure = run(noSock);
-    // A Mac also flags the shared sign-in. kosmos#10142: elsewhere it is what the first run found for this account
-    // (1 on an account with something of the person's, as a hosted runner's has; 2 on one with nothing).
-    assert.equal(unsure.status, MAC ? 1 : ok.status, unsure.stdout + unsure.stderr);
+    // kosmos#10210: a Mac no longer flags the sign-in from its name, so it ends 2 there. kosmos#10142: elsewhere it is
+    // what the first run found for this account (1 on an account with something of the person's, as a hosted
+    // runner's has; 2 on one with nothing).
+    assert.equal(unsure.status, MAC ? 2 : ok.status, unsure.stdout + unsure.stderr);
+    if (unsure.status === 2) assert.match(unsure.stdout, MAC ? /\(2 could not be decided/ : /\(1 could not be decided/, 'the tmux row, and on a Mac the Keychain row');
     assert.match(unsure.stdout, /CANNOT TELL/);
     assert.doesNotMatch(unsure.stdout, /Isolated/i);
   }
@@ -538,7 +545,9 @@ test('kosmos#9942 (PigeonPete round 4): every folder setting the board honours i
 test('kosmos#9942 (PigeonPete round 4): the shared Mac sign-in and the real board\'s port are named', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'roots-9942-'));
   const sb = sandboxEnv(dir);
-  assert.equal(roots.report(sb).flagged.some((x) => x.key === 'login'), MAC, 'the Mac Keychain sign-in (only a Mac shares it by name)');
+  // kosmos#10210: read plainly, the Mac Keychain sign-in is undecided (never flagged from its name), and only on a Mac.
+  assert.ok(!roots.report(sb).flagged.some((x) => x.key === 'login'), 'the Keychain sign-in was called shared without a read');
+  assert.equal(roots.report(sb).unknown.some((x) => x.key === 'login'), MAC, 'the Mac Keychain sign-in is undecided until it is read');
   assert.ok(!roots.report(sb, 'linux', { uid: 1000 }).flagged.some((x) => x.key === 'login'), 'CONTROL: Linux has no shared Keychain sign-in');
   const noPort = { ...sb }; delete noPort.PORT;
   assert.ok(roots.report(noPort).flagged.some((x) => x.key === 'port'), 'no PORT is the real board\'s 16180');
@@ -771,7 +780,7 @@ test('kosmos#9942: Linux names what the account shares; links followed through t
   assert.deepEqual(r0.flagged.map((x) => x.key), ['account'], 'a Linux sandbox under an account with a real install names the shared account, and only that');
   assert.equal(roots.exitCodeOf(r0), 1);
   assert.equal(roots.exitCodeOf(roots.report(sb, 'linux', { uid: 1000, accountHasInstall: false })), 2, 'CONTROL: an account with nothing of the person\'s finds nothing (exit 2, never 0)');
-  { const mac = roots.report(sb, 'darwin').flagged.map((x) => x.key); assert.ok(mac.includes('login') && !mac.includes('account'), 'the Mac has its own row (login), not the Linux one: ' + JSON.stringify(mac)); }
+  { const rm = roots.report(sb, 'darwin'); const mac = rm.flagged.concat(rm.unknown).map((x) => x.key); assert.ok(mac.includes('login') && !mac.includes('account'), 'the Mac has its own row (login), not the Linux one: ' + JSON.stringify(mac)); }
   const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'roots-9942-realcred-'));
   fs.writeFileSync(path.join(outside, 'auth.json'), '{}');
   const hop = path.join(sb.AGENT_WORKFORCE_DATA, 'codex'); fs.mkdirSync(hop, { recursive: true });
@@ -1224,4 +1233,86 @@ test('kosmos#10122: a sandbox folder at a known per-user or system temp folder k
     if (sr === undefined) delete e.SystemRoot; else e.SystemRoot = sr;
     assert.ok(has(roots.report(e, 'win32'), 'tmpdir:TEMP'), 'SystemRoot ' + JSON.stringify(sr) + ': C:\\Windows\\Temp\\me read as the sandbox\'s own');
   }
+});
+
+/* kosmos#10210. A sandboxed board's default-account agents were said to use "the real" Claude sign-in because the
+   Keychain item's name is the same for every board. Claude Code reads it with /usr/bin/security, which searches the
+   keychains of HOME: under a sandbox HOME the read finds nothing. No test here reads the real Keychain: the read is
+   given (opts.keychainRead) or made by a stand-in program (KOSMOS_PRINT_ROOTS_SECURITY_BIN). */
+test('kosmos#10210: the Keychain sign-in is called real only where the read finds it', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'roots-10210-'));
+  const sb = sandboxEnv(dir);
+  const calls = [];
+  const rep = (answer, env = sb) => roots.report(env, 'darwin', { readKeychain: true, keychainRead: (home, item) => { calls.push([home, item]); return answer; } });
+  // found nothing: not shared, not undecided, and said in a note
+  const none = rep({ bytes: 0 });
+  assert.ok(!none.flagged.some((x) => x.key === 'login') && !none.unknown.some((x) => x.key === 'login'), JSON.stringify([none.flagged, none.unknown]));
+  assert.ok(none.notes.some((n) => /Claude sign-in: none for default-account agents/.test(n) && n.includes(sb.AGENT_WORKFORCE_HOME)), JSON.stringify(none.notes));
+  assert.deepEqual(calls[0], [sb.AGENT_WORKFORCE_HOME, 'Claude Code-credentials'], 'the read is made with the HOME the agents get, for the engine\'s item');
+  // CONTROL: found: flagged, with the count and never the item
+  const there = rep({ bytes: 701 });
+  const row = there.flagged.find((x) => x.key === 'login');
+  assert.ok(row && row.value === 'the real one' && /701 bytes, not shown/.test(row.source), JSON.stringify(there.flagged));
+  assert.ok(!there.notes.some((n) => /Claude sign-in: none/.test(n)));
+  // no answer: undecided, with why; never flagged, never "none"
+  const dunno = rep({ error: 'no answer in 5 seconds' });
+  assert.ok(dunno.unknown.some((x) => x.key === 'login' && /no answer in 5 seconds/.test(x.source)) && !dunno.flagged.some((x) => x.key === 'login') && !dunno.notes.some((n) => /Claude sign-in: none/.test(n)));
+  for (const odd of [null, undefined, {}, { bytes: NaN }, { bytes: -1 }]) assert.ok(rep(odd).unknown.some((x) => x.key === 'login'), 'an answer that is no reading is undecided: ' + JSON.stringify(odd));
+  // without the flag nothing is read, even when a reader is given
+  const n0 = calls.length;
+  const plain = roots.report(sb, 'darwin', { keychainRead: () => { calls.push('x'); return { bytes: 701 }; } });
+  assert.equal(calls.length, n0, 'a plain report made the read');
+  assert.ok(plain.unknown.some((x) => x.key === 'login' && /--read-keychain/.test(x.source)) && !plain.flagged.some((x) => x.key === 'login'));
+  // a sandbox that kept the account's own HOME: the read is the account's own, so it is flagged without reading
+  const kept = { ...sb, HOME: roots.accountProfile(), AGENT_WORKFORCE_HOME: roots.accountProfile() };
+  const k = roots.report(kept, 'darwin');
+  assert.ok(k.flagged.some((x) => x.key === 'login' && /is the account's own/.test(x.source)), JSON.stringify([k.flagged.map((x) => x.key), k.unknown.map((x) => x.key)]));
+  // ... and with the flag, what the read finds there decides it
+  assert.ok(!rep({ bytes: 0 }, kept).flagged.some((x) => x.key === 'login'));
+  // CONTROL: Linux and the product's own environment have no such row at all
+  assert.ok(!roots.report(sb, 'linux', { uid: 1000, readKeychain: true, keychainRead: () => { throw new Error('read on Linux'); } }).unknown.some((x) => x.key === 'login'));
+  assert.ok(!roots.report(roots.withoutSandbox(base), 'darwin', { readKeychain: true, keychainRead: () => { throw new Error('read for the product'); } }).flagged.some((x) => x.key === 'login'));
+});
+
+test('kosmos#10210: the read itself: what each answer of the program means, and the item is never kept', () => {
+  const seen = [];
+  const run = (res) => (bin, args, o) => { seen.push([bin, args, o.env.HOME, o.stdio]); return res; };
+  const item = Buffer.from('secret-value\n');
+  assert.deepEqual(roots.readKeychainItem('/h', 'It', { PATH: '/usr/bin' }, run({ status: 0, signal: null, stdout: item })), { bytes: 12 });
+  assert.ok(item.every((b) => b === 0), 'the item was left in memory');
+  assert.deepEqual(seen[0], ['/usr/bin/security', ['find-generic-password', '-s', 'It', '-w'], '/h', ['ignore', 'pipe', 'ignore']], 'the read Claude Code makes, with the given HOME, stderr not read');
+  assert.deepEqual(roots.readKeychainItem('/h', 'It', {}, run({ status: 44, signal: null, stdout: Buffer.alloc(0) })), { bytes: 0 }, 'exit 44 is "no such item"');
+  assert.match(roots.readKeychainItem('/h', 'It', {}, run({ status: 36, signal: null, stdout: Buffer.alloc(0) })).error, /ended with 36/, 'another exit is no reading, never "none"');
+  assert.match(roots.readKeychainItem('/h', 'It', {}, run({ status: null, signal: 'SIGTERM', stdout: Buffer.alloc(0), error: Object.assign(new Error('t'), { code: 'ETIMEDOUT' }) })).error, /no answer in 5 seconds/);
+  assert.match(roots.readKeychainItem('/h', 'It', {}, run({ status: null, signal: null, stdout: null, error: Object.assign(new Error('n'), { code: 'ENOENT' }) })).error, /is not on this computer/);
+  assert.match(roots.readKeychainItem('/h', 'It', {}, () => { throw Object.assign(new Error('x'), { code: 'EACCES' }); }).error, /could not be started \(EACCES\)/);
+  assert.equal(roots.readKeychainItem('/h', 'It', { KOSMOS_PRINT_ROOTS_SECURITY_BIN: '/x/fake' }, run({ status: 44, stdout: null }))  && seen[seen.length - 1][0], '/x/fake', 'the stand-in program is used when named');
+});
+
+test('kosmos#10210: --read-keychain on the command line: found exits 1 and SHARED, not found exits 2 with the note; the item is never printed', { skip: WIN ? 'a #!/bin/sh stand-in for /usr/bin/security; the row is macOS-only' : !MAC ? 'the tool reports this row for the platform it runs on, and it is macOS-only' : false }, () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'roots-10210-'));
+  const fake = path.join(dir, 'security');
+  const run = (script, flags = ['--read-keychain']) => {
+    fs.writeFileSync(fake, '#!/bin/sh\n' + script + '\n', { mode: 0o755 });
+    return require('node:child_process').spawnSync(process.execPath, [path.join(__dirname, 'tools', 'print-roots.js'), ...flags], { env: { ...sandboxEnv(dir), KOSMOS_PRINT_ROOTS_SECURITY_BIN: fake }, encoding: 'utf8' });
+  };
+  const none = run('exit 44');
+  assert.equal(none.status, 2, none.stdout + none.stderr);
+  assert.match(none.stdout, /note: Claude sign-in: none for default-account agents/);
+  assert.match(none.stdout, /NO SHARED FOLDER FOUND in \d+ checks\. /, 'nothing is left undecided once the read is made');
+  const there = run('printf "TOPSECRETITEM\\n"');
+  assert.equal(there.status, 1, there.stdout + there.stderr);
+  assert.match(there.stdout, /Keychain item[^\n]*13 bytes, not shown[^\n]*REAL install/);
+  assert.match(there.stdout, /SHARED: 1 of these/);
+  assert.ok(!(there.stdout + there.stderr).includes('TOPSECRETITEM'), 'the item was printed');
+  // the stand-in is asked with the agents' HOME
+  const asked = run('printf "%s" "$HOME" > "' + path.join(dir, 'asked.txt') + '"; exit 44');
+  assert.equal(asked.status, 2);
+  assert.equal(fs.readFileSync(path.join(dir, 'asked.txt'), 'utf8'), path.join(dir, 'home'));
+  // CONTROL: without the flag the stand-in is never started
+  fs.rmSync(path.join(dir, 'asked.txt'));
+  const plain = run('printf x > "' + path.join(dir, 'asked.txt') + '"; exit 44', []);
+  assert.equal(plain.status, 2);
+  assert.ok(!fs.existsSync(path.join(dir, 'asked.txt')), 'a plain run started the read');
+  assert.match(plain.stdout, /CANNOT TELL/);
 });
