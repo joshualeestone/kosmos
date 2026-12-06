@@ -17,6 +17,7 @@ const { execFileSync } = require('child_process');
 const { skipOnWin32 } = require('../test-support/skip-on-win32');
 const BIN_BASH = skipOnWin32('it runs the supervisor (a bash script) through /bin/bash by an absolute POSIX path, which Windows cannot run');
 
+const POSIX_GUARD = skipOnWin32('it runs the macOS or Linux guard scan over folders made on this host; the Windows guard is tested in engine/tokenguard.win32-5664.test.js');
 const SUP = fs.readFileSync(path.join(__dirname, '..', 'bin', 'agent-supervisor.sh'), 'utf8');
 const FN = (SUP.match(/\nwith_tool_dirs\(\) \{\n[\s\S]*?\n\}\n/) || [''])[0];
 const SANDBOX = fs.mkdtempSync(path.join(os.tmpdir(), 'bunpath-10231-'));
@@ -51,6 +52,7 @@ test('#10231: nothing is added when the folder does not exist, or is switched of
   const other = path.join(SANDBOX, 'other-tools');
   fs.mkdirSync(other, { recursive: true });
   assert.equal(add('/a', { KOSMOS_PANE_TOOL_DIR: other }), `/a:${other}`, 'KOSMOS_PANE_TOOL_DIR was not used');
+  assert.equal(add(`/a:${other}`, { KOSMOS_PANE_TOOL_DIR: other + '/' }), `/a:${other}`, 'an override ending in / added a second copy');
 });
 
 test('#10231: a claude agent\'s supervisor PATH gets the folder (the pane inherits it); another runner\'s does not', { skip: BIN_BASH }, () => {
@@ -72,4 +74,39 @@ test('#10231: the token-only guard is given the same folder, before the PATH cle
   assert.ok(/_guard_path="\$\(abs_path_only "\$\(with_tool_dirs "\$_guard_path"\)" "\$WORKDIR"\)"/.test(SUP),
     'the guard PATH is not passed through with_tool_dirs before abs_path_only');
   assert.ok(/PANE_ENV\+=\(-e "PATH=\$_guard_path"\)/.test(SUP), 'CONTROL: the pane no longer gets the guard PATH');
+});
+
+test('#10231: the guard scan takes a bun folder (a program and a link to it) whole, with nothing unsafe', { skip: POSIX_GUARD }, () => {
+  // What the guard is given is what it scans: a folder shaped like ~/.bun/bin (the bun binary and bunx, a link to it)
+  // must come out as one guarded folder, not as a reason to refuse the token-only agent.
+  // Always the sandbox, never a data folder inherited from the environment.
+  process.env.AGENT_WORKFORCE_DATA = path.join(SANDBOX, 'support');
+  process.env.AGENT_WORKFORCE_HOME = path.join(SANDBOX, 'awhome');
+  fs.mkdirSync(process.env.AGENT_WORKFORCE_DATA, { recursive: true });
+  fs.mkdirSync(process.env.AGENT_WORKFORCE_HOME, { recursive: true });
+  const setup = require('./setup-assistant');
+  const bun = path.join(SANDBOX, 'scan', '.bun', 'bin');
+  fs.mkdirSync(bun, { recursive: true });
+  fs.writeFileSync(path.join(bun, 'bun'), '#!/bin/sh\n', { mode: 0o755 });
+  fs.symlinkSync('bun', path.join(bun, 'bunx'));
+  const agent = path.join(SANDBOX, 'scan', 'agent');
+  fs.mkdirSync(agent, { recursive: true });
+  const pin = { launchFixed: [], ownProgramDirs: [], launchFiles: [], launchConfigDirs: [], launchTemps: [], ownPath: '' };
+  const r = setup.launchPathDirs(agent, { ...pin, panePath: ['/usr/bin', bun].join(path.delimiter) });
+  const real = fs.realpathSync.native(bun);
+  assert.ok(r.dirs.includes(real), `the bun folder is not guarded: ${JSON.stringify(r.dirs)}`);
+  assert.deepEqual(r.unsafe, [], 'the bun folder made the guard not whole');
+});
+
+test('#10231: no PATH line given to the pane other than the guard\'s reaches a claude agent', () => {
+  // The folder reaches a claude pane by inheritance (or through the guard's PATH line). A later -e PATH for claude
+  // would replace the inherited PATH and drop it, so every other pane PATH line must stay limited to other runners.
+  const lines = SUP.split('\n').filter((l) => /PANE_ENV\+=\(-e "PATH=/.test(l));
+  assert.ok(lines.length >= 2, `fixture: expected the guard line and the bridge line, found ${lines.length}`);
+  for (const l of lines) {
+    if (/PATH=\$_guard_path/.test(l)) continue;
+    const at = SUP.indexOf(l);
+    const head = SUP.slice(Math.max(0, at - 1200), at);
+    assert.ok(/RUNNER" = codex \] \|\| \[ "\$RUNNER" = gemini \] \|\| \[ "\$RUNNER" = grok \]/.test(head), `a pane PATH line not limited to other runners: ${l.trim()}`);
+  }
 });

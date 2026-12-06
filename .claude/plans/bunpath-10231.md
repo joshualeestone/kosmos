@@ -17,10 +17,10 @@
 - No plist rewrite: plists are never rewritten (#2955), so the fix has to be at start time.
 
 ## Test
-- `engine/supervisor-bunpath-10231.test.js`: 5 tests.
+- `engine/supervisor-bunpath-10231.test.js`: 7 tests.
 - It runs the function from the supervisor's own text (append, already present, trailing slash, empty PATH, longer-name sibling, missing folder, switched off, override) and runs the RUNNER line for claude and, as a control, for codex.
 - It checks that a child finds a program in the folder by bare name, and that the guard path is wired.
-- All 5 fail without the change.
+- The function and wiring tests fail without the change; the scan test checks the guard takes such a folder whole; the pin test was seen to fail with an extra claude PATH line.
 
 ## Weakest premise
 The fix restores bun for the plugin, but a session-level proof (a real Kosmos restart of an agent showing the plugin loaded) waits on a release carrying it.
@@ -28,4 +28,5 @@ The fix restores bun for the plugin, but a session-level proof (a real Kosmos re
 ## Follow-up
 - `engine/launchpath-5516.test.js` anchors on the guard line, so its anchor follows the new spelling.
 - The supervisor's own later bare lookups (`command -v tmux`, the PATH node fallback) also search the folder, last.
-- Add a line on #9535 saying this was a blocker for the move.
+- Done 12-06: #9535 has a comment saying this was a blocker for the move.
+- Tests added in review 2: the guard scan takes a bun-shaped folder (a program and a link to it) whole, and no pane PATH line other than the guard's reaches a claude agent.
