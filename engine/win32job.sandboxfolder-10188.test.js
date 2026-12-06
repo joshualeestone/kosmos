@@ -114,7 +114,7 @@ test("#10188 review 1: a sandbox registers no agent the person already has by na
   const r = installAs('Homer');
   assert.equal(r.ok, false, 'a second agent of the person\'s agent\'s name was registered');
   assert.equal(r.refused, 'sandbox');
-  assert.match(r.because, /already has an agent named "Homer"/);
+  assert.match(r.because, /an agent named "Homer" is already registered in the person's folder/);
   assert.equal(calls.filter((a) => a[0] === '/Create').length, 0, 'a /Create reached schtasks');
   // A list that cannot be read refuses too (fail closed), and says so.
   const calls2 = [];
@@ -183,6 +183,38 @@ test('#10188 review 5: uninstall leaves the person\'s agents alone when it runs 
   assert.match(String(uninstall.agentsLeftBySandbox()), /leaves the person's agents alone/);
   notSandboxed();
   assert.equal(uninstall.agentsLeftBySandbox(), null, 'CONTROL: the product would leave its own agents behind');
+});
+
+test("#10188 review 7: uninstall's agent loop, in a sandbox, sends nothing to Task Scheduler and records why for each", () => {
+  const uninstall = require('./win32uninstall');
+  const tasks = [uninstall.classifyTask('Kosmos\\agent-homer'), uninstall.classifyTask('Kosmos\\board')];
+  const calls = [];
+  job.setRunner((args) => { calls.push(args); return { ok: true, out: 'SUCCESS' }; });
+  job.setSandboxGuard(true);
+  sandboxed();
+  const said = new Map();
+  uninstall.removeAgentTasks(tasks, said);
+  assert.deepEqual(calls.filter((a) => a[0] !== '/Query'), [], 'a sandboxed uninstall acted on a task');
+  assert.match(String(said.get('kosmos\\agent-homer')), /leaves the person's agents alone/);
+  assert.equal(said.size, 1, 'only the agent is recorded; the board is not an agent task');
+  // CONTROL: the product's loop does switch off, end and remove the agent, by the person's name.
+  notSandboxed();
+  const said2 = new Map();
+  uninstall.removeAgentTasks(tasks, said2);
+  const acts = calls.filter((a) => a[0] === '/Change' || a[0] === '/End' || a[0] === '/Delete');
+  assert.ok(acts.some((a) => a[0] === '/Delete' && a.includes('Kosmos\\agent-homer')), 'CONTROL: the product did not remove its agent: ' + JSON.stringify(acts));
+});
+
+test('#10188 review 7: a sandbox\'s remove and start name only its own folder', () => {
+  job.setSandboxGuard(true);
+  sandboxed();
+  const calls = [];
+  job.setRunner((args) => { calls.push(args); return args[0] === '/Query' ? { ok: false, out: 'ERROR: The system cannot find the file specified.' } : { ok: true, out: 'SUCCESS' }; });
+  job.remove('zz9087a');
+  job.start('zz9087a');
+  const names = calls.filter((a) => a.includes('/TN')).map((a) => a[a.indexOf('/TN') + 1]);
+  assert.ok(names.length > 0, 'control: the acts named a task');
+  assert.deepEqual(names.filter((n) => !/^KosmosSandbox\\/.test(n)), [], JSON.stringify(names));
 });
 
 test("#10188 review 5: print-roots says KosmosSandbox only for a board with its own data root; other isolation keeps the warning", () => {

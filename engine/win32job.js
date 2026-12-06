@@ -729,7 +729,7 @@ function sandboxSameNameRefusal(name, worldId) {
   if (all.known && !all.paths.some((at) => at.toLowerCase() === theirs.toLowerCase())) return null;
   return {
     ok: false, refused: 'sandbox',
-    because: 'this board runs in a sandbox and the person already has an agent named "' + name + '" (' + theirs + ')'
+    because: 'this board runs in a sandbox and an agent named "' + name + '" is already registered in the person\'s folder (' + theirs + ')'
       + (all.known ? '' : ', or Task Scheduler could not say whether they do')
       + ', so it does not register a second one of that name',
   };
@@ -1171,9 +1171,9 @@ function machineTaskPaths(ask) {
  * `Kosmos\board`, and anything else somebody put there), across EVERY Kosmos: the machine's whole
  * list (machineTaskPaths), filtered to the folder. engine/win32uninstall.js reads it before
  * removing anything and again afterwards, to see that nothing is left.
+ * kosmos#10188: the person's folder only. A sandbox's agents (KosmosSandbox\) are not the person's, so uninstall
+ * neither removes them nor counts them as left behind.
  */
-/* kosmos#10188: the person's folder only. A sandbox's agents (KosmosSandbox\) are not the person's, so uninstall neither
-   removes them nor counts them as left behind. */
 function kosmosFolderTasks(ask) {
   const all = machineTaskPaths(ask);
   if (!all.known) return { known: false, paths: [], because: all.because };
