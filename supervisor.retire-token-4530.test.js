@@ -65,12 +65,13 @@ function fixture(runnerKind = 'claude') {
     '  list-sessions) fmt="$3";',
     /* The names alone (#4530's twin check). NOTWIN: the -discord twin has no session. */
     '    if [ "$fmt" = "#{session_name}" ]; then [ -f "$S/notwin" ] || printf "%s\\n" "$NAME-discord"; [ -f "$S/alive" ] && printf "%s\\n" "$NAME"; exit 0; fi',
-    /* #10205: only the adopt path reads the instance this way (agent-supervisor.sh), so this marker says an adopter has
-       read the session's record, the moment a test may end the session without racing that read. */
-    '    case "$fmt" in *token_instance*) touch "$S/read-instance" ;; esac',
     /* The twin is listed FIRST, so a read that takes the first row or matches by prefix gets the twin's run. */
     '    case "$fmt" in *session_id*) printf "%s\\t%s\\n" "$NAME-discord" "\\$2" ;; *token_instance*) printf "%s\\t%s\\n" "$NAME-discord" "abcabcabcabc" ;; esac',
     '    if [ -f "$S/alive" ]; then case "$fmt" in *session_id*) printf "%s\\t%s\\n" "$NAME" "\\$1" ;; *token_instance*) printf "%s\\t%s\\n" "$NAME" "$(cat "$S/opt-kosmos_token_instance" 2>/dev/null)" ;; esac; fi',
+    /* #10205: only the adopt path reads the instance this way (agent-supervisor.sh). Touched AFTER both rows are written,
+       so once a test sees it, this session's row is already in the adopter's pipe and ending the session cannot change
+       what it reads (review 1: touched before, a test could end the session between the touch and the alive check). */
+    '    case "$fmt" in *token_instance*) touch "$S/read-instance" ;; esac',
     '    exit 0 ;;',
     '  list-panes) printf "claude\\n"; exit 0 ;;',
     '  new-session)',
