@@ -25,6 +25,7 @@ const fsSb = require('node:fs');
 const pathSb = require('node:path');
 const SANDBOX = fsSb.realpathSync(fsSb.mkdtempSync(pathSb.join(os.tmpdir(), 'detail-oa-')));
 process.env.AGENT_WORKFORCE_DATA = SANDBOX;
+process.env.AGENT_WORKFORCE_LAUNCH = require('node:path').join(process.env.AGENT_WORKFORCE_DATA, 'launch-jobs');   // kosmos#10167: never this computer's real launch jobs
 process.on('exit', () => { try { fsSb.rmSync(SANDBOX, { recursive: true, force: true }); } catch { /* best effort */ } });
 
 const test = require('node:test');

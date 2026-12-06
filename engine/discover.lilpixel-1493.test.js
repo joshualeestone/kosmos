@@ -51,6 +51,7 @@ const { execFileSync } = require('node:child_process');
 const SB = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-lilpixel-1493-'));
 process.env.AGENT_WORKFORCE_CONFIG_ROOT = path.join(SB, 'claude');
 process.env.AGENT_WORKFORCE_DATA = path.join(SB, 'data');
+process.env.AGENT_WORKFORCE_LAUNCH = require('node:path').join(process.env.AGENT_WORKFORCE_DATA, 'launch-jobs');   // kosmos#10167: never this computer's real launch jobs
 
 const discover = require('./discover');
 const status = require('./status');

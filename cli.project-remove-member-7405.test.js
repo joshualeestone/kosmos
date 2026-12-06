@@ -43,6 +43,7 @@ const CLI = path.join(__dirname, 'install', 'kosmos');
 const DATA = fs.mkdtempSync(path.join(os.tmpdir(), 'kosmos-pjrm-data-'));
 test.after(() => fs.rmSync(DATA, { recursive: true, force: true }));
 process.env.AGENT_WORKFORCE_DATA = path.join(DATA, 'data');
+process.env.AGENT_WORKFORCE_LAUNCH = require('node:path').join(process.env.AGENT_WORKFORCE_DATA, 'launch-jobs');   // kosmos#10167: never this computer's real launch jobs
 process.env.AGENT_WORKFORCE_WORKERS = path.join(DATA, 'workers');
 process.env.AGENT_WORKFORCE_PROJECTS = path.join(DATA, 'projects');
 process.env.AGENT_WORKFORCE_DRY_RUN = '1';

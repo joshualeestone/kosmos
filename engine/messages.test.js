@@ -17,6 +17,7 @@ const os = require('node:os');
 // would append test traffic to the operator's real record.
 const SANDBOX = require('node:path').join(os.tmpdir(), 'kosmos-messages-test-' + process.pid);
 process.env.AGENT_WORKFORCE_DATA = SANDBOX;
+process.env.AGENT_WORKFORCE_LAUNCH = require('node:path').join(process.env.AGENT_WORKFORCE_DATA, 'launch-jobs');   // kosmos#10167: never this computer's real launch jobs
 /* #4447: a long message now spills into the recipient's own worker folder, so the workers root is
    sandboxed too: unset, it falls back to the real ~/work/workers, where live agents boot from. */
 process.env.AGENT_WORKFORCE_WORKERS = require('node:path').join(SANDBOX, 'workers');

@@ -14,6 +14,7 @@ const path = require('node:path');
 
 const SANDBOX = fs.mkdtempSync(path.join(os.tmpdir(), 'kosmos-restartnote-8287-'));
 process.env.AGENT_WORKFORCE_DATA = path.join(SANDBOX, 'data');
+process.env.AGENT_WORKFORCE_LAUNCH = require('node:path').join(process.env.AGENT_WORKFORCE_DATA, 'launch-jobs');   // kosmos#10167: never this computer's real launch jobs
 const rn = require('./restartnote');
 /* kosmos#8866: each test starts without the restart history an earlier one kept. */
 const clearHistory = () => { try { fs.rmSync(rn._files.historyFile(), { force: true }); } catch { /* none */ } };

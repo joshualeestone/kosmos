@@ -13,6 +13,7 @@ const path = require('node:path');
 /* The data root BEFORE any store-using require (repo convention 2). */
 const SANDBOX = fs.mkdtempSync(path.join(os.tmpdir(), 'idleretire-8720-'));
 process.env.AGENT_WORKFORCE_DATA = SANDBOX;
+process.env.AGENT_WORKFORCE_LAUNCH = require('node:path').join(process.env.AGENT_WORKFORCE_DATA, 'launch-jobs');   // kosmos#10167: never this computer's real launch jobs
 process.env.AGENT_WORKFORCE_WORKERS = path.join(SANDBOX, 'workers');   // where test-support/fleet writes a display name
 
 const test = require('node:test');
