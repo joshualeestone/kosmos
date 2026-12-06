@@ -229,7 +229,7 @@ const NOT_RETRIED = new RegExp('^\\s*#{1,6}\\s+(?:\\*+\\s*)?not\\s+(?:re-?tried|
 const ADDED_LATER = /^\s*Added later \(/;
 
 /**
- * Split one report body into candidate items: a flattening of parseSections below.
+ * Split one report body into candidate items, each with the section it sits in (parseSections below).
  *
  * The body is freeform markdown, but the pm-role instruction asks for "a short
  * note of what did not work and what would make it better", which in practice
@@ -238,7 +238,6 @@ const ADDED_LATER = /^\s*Added later \(/;
  * candidate. Headings are dropped (they label, they do not suggest). A list
  * item's wrapped continuation lines and sub-bullets fold into it.
  */
-function parseItems(body) { return parseSections(body).map((x) => x.text); }
 /* Items with the section they sit in: [{ text, notRetried }]. Only a not-retried section's own bullet items
    are carried, with their wrapped lines (indented past the bullet). A sub-bullet, or a plain line not indented
    past the bullet, is an ordinary item, so nothing new can hide inside a carried item; such a plain line ends
@@ -738,7 +737,7 @@ function adminSummary(reports, cardsText, adminUrl) {
 }
 
 module.exports = {
-  normalize, tokens, parseItems, classify, similarity,
+  normalize, tokens, parseSections, classify, similarity,
   groupDuplicates, matchOpenCard, triage, renderDigest, digestFor,
   freshSince, adminSummary, FORM_QUESTIONS, // kosmos#4415
   versionLabel, // kosmos#9924

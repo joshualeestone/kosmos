@@ -8,6 +8,8 @@ require('../test-support/tmpscope'); // this file's temp dirs, removed when it e
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const triage = require('./feedback-triage');
+// kosmos#10235: the parser triage calls is parseSections; these tests read only the item texts.
+const parseItems = (body) => triage.parseSections(body).map((x) => x.text);
 
 test('parseItems splits a real report shape into items, dropping headings and folding continuations', () => {
   const body = [
@@ -22,7 +24,7 @@ test('parseItems splits a real report shape into items, dropping headings and fo
     '### Suggestions',
     '* Add a confirm before the big download',
   ].join('\n');
-  const items = triage.parseItems(body);
+  const items = parseItems(body);
   assert.equal(items.length, 4, 'expected 4 items (2 bullets, 1 paragraph, 1 suggestion), got ' + JSON.stringify(items));
   assert.match(items[0], /create form hangs/);
   // The wrapped continuation folded into the bullet it belongs to.
@@ -41,7 +43,7 @@ test('parseItems folds a bullet only when it is MORE indented than the current i
     '    - second indented point',
     '    - third indented point',
   ].join('\n');
-  assert.equal(triage.parseItems(indentedList).length, 3, 'a uniformly-indented list collapsed into one item');
+  assert.equal(parseItems(indentedList).length, 3, 'a uniformly-indented list collapsed into one item');
 
   // A genuine sub-bullet (more indented than its parent) folds into the parent.
   const nested = [
@@ -49,7 +51,7 @@ test('parseItems folds a bullet only when it is MORE indented than the current i
     '    - a detail under the parent',
     '- second top-level point',
   ].join('\n');
-  const items = triage.parseItems(nested);
+  const items = parseItems(nested);
   assert.equal(items.length, 2, 'a nested sub-bullet should fold into its parent, leaving 2 items');
   assert.match(items[0], /parent point about the export a detail under the parent/);
 });

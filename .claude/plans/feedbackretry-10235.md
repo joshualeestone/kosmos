@@ -12,8 +12,8 @@ work, the third report in a row to do so.
 - `engine/feedback-triage.js`: `parseSections` reads items with the heading they sit under. Items under a heading
   that starts "Not retried" / "Not re-tried" / "Not tried again" go to a new `notRetried` list (with date and
   version), never to the candidates, and are not counted as items raised again. The digest lists them in their own
-  section, "Carried from an earlier report, not retried", and the summary line counts them. `parseItems` keeps its
-  shape (strings) for its other callers.
+  section, "Carried from an earlier report, not retried", and the summary line counts them. `parseSections` replaces
+  `parseItems` (its only caller was triage) and is exported in its place; tests flatten it to texts.
 - The heading must say only "Not retried" (or "Not re-tried", "Not tried again"), with an optional version after
   "on" or in parentheses: "Not retried, still broken" stays an ordinary heading. The section holds only its bullet
   items; any other heading, a bare paragraph, or the "Added later (" line `kosmos feedback note` writes ends it, so a
