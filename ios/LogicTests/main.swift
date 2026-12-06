@@ -3673,6 +3673,65 @@ section("native board loop: connecting")
         c.unattach(attached()[1].id, for: "dana")
         check(attached().map(\.name) == ["deck.pdf"], "the x takes one off the composer")
 
+        // kosmos#9923 (review 6): a pasted file, in a folder of its own as PastedFile.load leaves it. It goes up as a picked
+        // file does, and its folder goes once it is read; a refused one says its own words and sends nothing.
+        do {
+            let folder = testFiles.appendingPathComponent("pasted-9923", isDirectory: true)
+            try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            let pasted = folder.appendingPathComponent("Contract.pdf")
+            try? Data("%PDF-1.4 contract".utf8).write(to: pasted)
+            check(FileManager.default.fileExists(atPath: pasted.path), "premise: the pasted file is there before it is added")
+            let before = w.uploads.count
+            await c.attach(.pasted(load: { .success(pasted) }), epoch: c.chatEpoch, to: dana)
+            check(w.uploads.count == before + 1 && w.uploads.last?.name == "Contract.pdf" && w.uploads.last?.type == "application/pdf"
+                  && w.uploads.last?.bytes == Data("%PDF-1.4 contract".utf8), "a pasted file goes up under its name, its type from it, with its bytes")
+            check(!FileManager.default.fileExists(atPath: folder.path), "and the pasted file's own folder is gone once it is read")
+            check(leftOver().isEmpty && attached().map(\.name) == ["deck.pdf", "Contract.pdf"], "the client's copy is gone too, and it waits on the composer")
+            c.unattach(attached()[1].id, for: "dana")
+            c.attachLine["dana"] = nil
+            await c.attach(.pasted(load: { .failure(Board.PasteRefusal(line: "We could not read what was copied.")) }), epoch: c.chatEpoch, to: dana)
+            check(c.attachLine["dana"] == "We could not read what was copied." && c.uploading["dana"] == 0 && w.uploads.count == before + 1,
+                  "a paste that could not be read says its own words (never photo), sends nothing, and nothing waits")
+            c.attachLine["dana"] = nil
+        }
+
+        // kosmos#9923 (review 7): Board.loadPasted and removeUnsent, with real item providers.
+        do {
+            let root = testFiles.appendingPathComponent("paste-root-9923", isDirectory: true)
+            func folders() -> [String] { ((try? FileManager.default.contentsOfDirectory(atPath: root.path)) ?? []).filter { $0.hasPrefix("pasted-") } }
+            let bytes = Data("%PDF-1.4 pasted".utf8)
+            let ok = await Board.loadPasted(NSItemProvider(item: bytes as NSData, typeIdentifier: "com.adobe.pdf"), as: "com.adobe.pdf",
+                                            name: "Contract.pdf", root: root, unreadable: "could not read")
+            if case .success(let url) = ok {
+                check(url.lastPathComponent == "Contract.pdf" && url.deletingLastPathComponent().deletingLastPathComponent().standardizedFileURL == root.standardizedFileURL
+                      && (try? Data(contentsOf: url)) == bytes, "a pasted item lands under its name, in a folder of its own under the uploads folder, with its bytes")
+            } else { check(false, "a pasted PDF was not read: \(ok)") }
+            check(folders().count == 1, "one folder for the one item")
+            let none = await Board.loadPasted(NSItemProvider(item: bytes as NSData, typeIdentifier: "com.adobe.pdf"), as: "public.png",
+                                              name: "Nothing.png", root: root, unreadable: "could not read")
+            check(none == .failure(Board.PasteRefusal(line: "could not read")) && folders().count == 1, "a type the item does not have: its own words, and no folder left")
+            let big = await Board.loadPasted(NSItemProvider(item: bytes as NSData, typeIdentifier: "com.adobe.pdf"), as: "com.adobe.pdf",
+                                             name: "Big.pdf", root: root, unreadable: "could not read", sizeOf: { _ in Board.maxFileBytes + 1 })
+            check(big == .failure(Board.PasteRefusal(line: "That file is over 100 MB, which is the most a message can carry.")) && folders().count == 1,
+                  "over 100 MB: the limit's words, never could not read, and nothing copied")
+            // Review 8: the copying app names the item. A name that climbs out of its folder stays in it, and one with a
+            // slash is still read, never "could not read".
+            for given in ["../escape.pdf", "a/b.pdf"] {
+                let r = await Board.loadPasted(NSItemProvider(item: bytes as NSData, typeIdentifier: "com.adobe.pdf"), as: "com.adobe.pdf",
+                                               name: given, root: root, unreadable: "could not read")
+                if case .success(let url) = r {
+                    check(url.deletingLastPathComponent().deletingLastPathComponent().standardizedFileURL == root.standardizedFileURL
+                          && url.deletingLastPathComponent().lastPathComponent.hasPrefix("pasted-") && !url.lastPathComponent.contains("/"),
+                          "a pasted item named \(given) is written inside its own folder, as \(url.lastPathComponent)")
+                    await Board.removeUnsent([Task { r }])
+                } else { check(false, "a pasted item named \(given) was not read: \(r)") }
+            }
+            check(folders().count == 1 && FileManager.default.fileExists(atPath: root.path), "and removing it took only its own folder, never the uploads folder")
+            let unsent = Task { ok }
+            await Board.removeUnsent([unsent, Task { none }])
+            check(folders().isEmpty, "the folder of an item never taken is removed once the adds end")
+        }
+
         // kosmos#7944: a real photo keeps a small copy for the composer while it waits, and only while it waits.
         func realJPEG() -> Data {
             let ctx = CGContext(data: nil, width: 2400, height: 1800, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),

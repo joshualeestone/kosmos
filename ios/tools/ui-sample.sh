@@ -111,6 +111,9 @@ classes="$classes AutomationUITests:1"
 # and held in the project's needs notice (3 checks; the projects and Tasks tabs and one room, no chat list, so this
 # lazy-arm run only).
 classes="$classes HeldQuestionUITests:3"
+# kosmos#9923: the + tray's Paste puts a copied file in a chat and a room as an attachment, and copied words offer no Paste
+# (3 checks; the tray opens from a chat and a room, so this lazy-arm run only).
+classes="$classes PasteFileUITests:3"
 # kosmos#8959 slice D1b1: GlobalSkillsUITests, Settings' Global skills row opening the native list, Remove asking once,
 #   and a skill added (1 check; lazy arm only). Its own line, as above.
 classes="$classes GlobalSkillsUITests:1"

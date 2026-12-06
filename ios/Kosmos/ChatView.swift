@@ -2735,7 +2735,8 @@ struct ChatView: View {
                       add: { await addFromTray($0, number: $1) },
                       remove: { client.unattach($0, for: agent.session) },
                       onCameraTapped: { cameraEpoch = client.chatEpoch },
-                      onCameraDenied: { if cameraEpoch == client.chatEpoch { client.attachLine[agent.session] = Board.cameraDeniedLine } }) { choice in
+                      onCameraDenied: { if cameraEpoch == client.chatEpoch { client.attachLine[agent.session] = Board.cameraDeniedLine } },
+                      onPaste: { addPasted($0) }) { choice in
                 switch choice {
                 // Review 11: not after an account or computer switch during iOS's camera prompt (the photo could not be sent).
                 case .camera: if cameraEpoch == client.chatEpoch { showCamera = true }
@@ -2832,6 +2833,27 @@ struct ChatView: View {
         let epoch = client.chatEpoch
         client.attachLine[agent.session] = nil
         await client.attachAll(urls.map { .file($0) }, epoch: epoch, to: agent)   // kosmos#7682: stops on the x
+    }
+
+    // kosmos#9923: what the tray's Paste gave, each item read as a file of its own and added as a picked file is.
+    private func addPasted(_ items: [NSItemProvider]) {
+        let epoch = client.chatEpoch
+        let at = Date()
+        let plan = PastedFile.plan(items.map(\.registeredTypeIdentifiers), waiting: attachedHere.count + uploadingHere, maxFiles: Board.maxFiles,
+                                   limitLine: Board.uploadRefusal(size: nil, waiting: Board.maxFiles))
+        client.attachLine[agent.session] = plan.line
+        let readable = plan.take.compactMap { i in PastedFile.readType(items[i].registeredTypeIdentifiers).map { (items[i], $0) } }
+        guard !readable.isEmpty else { return }
+        let root = client.uploadsRoot
+        // Review 3: every item is read now, while the pasteboard is still the one pasted, and goes up on its turn.
+        let loads = readable.enumerated().map { i, pair in
+            Task { await Board.loadPasted(pair.0, as: pair.1, name: PastedFile.name(suggested: pair.0.suggestedName, type: pair.1, at: at, number: i + 1),
+                                        root: root, unreadable: PastedFile.unreadableLine) }
+        }
+        Task {
+            await client.attachAll(loads.map { load in .pasted(load: { await load.value }) }, epoch: epoch, to: agent)
+            await Board.removeUnsent(loads)
+        }
     }
 
     // kosmos#7268: the emoji face and the microphone inside the box, at its trailing end, as the project room's; the
