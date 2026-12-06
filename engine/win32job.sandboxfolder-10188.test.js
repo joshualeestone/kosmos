@@ -48,6 +48,26 @@ test('#10188: a sandboxed board names its agents in KosmosSandbox\\, the product
   assert.equal(job.taskName('zz9087a'), 'KosmosSandbox\\agent-zz9087a');
 });
 
+test("#10188 review 2: the product with HOME set to the account's own home keeps the person's folder", () => {
+  job.setSandboxGuard(true);
+  notSandboxed();
+  const own = os.userInfo().homedir;
+  const savedHome = process.env.HOME;
+  const savedProfile = process.env.USERPROFILE;
+  process.env.HOME = own;
+  process.env.USERPROFILE = own;
+  process.env.AGENT_WORKFORCE_HOME = own;
+  try {
+    assert.equal(job.sandboxBootPath(), null, 'control: this is the product, as the guard reads it');
+    assert.equal(job.taskName('homer'), 'Kosmos\\agent-homer', "the person's agent would be looked up in the sandbox folder");
+    process.env.AGENT_WORKFORCE_HOME = sandboxDir;
+    assert.equal(job.taskName('homer'), 'KosmosSandbox\\agent-homer', 'CONTROL: another HOME is a sandbox');
+  } finally {
+    if (savedHome === undefined) delete process.env.HOME; else process.env.HOME = savedHome;
+    if (savedProfile === undefined) delete process.env.USERPROFILE; else process.env.USERPROFILE = savedProfile;
+  }
+});
+
 test('#10188: the guard off (a stand-in runner, as 249 test files use) keeps the product names', () => {
   sandboxed();
   job.setRunner(() => ({ ok: true, out: '' }));
