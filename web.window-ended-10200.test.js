@@ -50,14 +50,14 @@ test('an ended window never says signed out, and says nobody signed the person o
     assert.match(s, /Nobody signed you out[.,]/, s);
     assert.match(s, /opened from Kosmos on this phone or computer/, s);
     assert.match(s, /and your agents are fine\./, s);
-    assert.match(s, /Open it again from Kosmos here/, s);
+    assert.match(s, /Open it again from Kosmos on this phone or computer/, s);
   }
   // Where there is no Sign in button (the long form), it says where the button is.
   assert.match(p.signedOutLong(), /, or sign in from the Agents or Projects page\.$/);
   assert.match(p.signedOutLead(), /, or sign in\.$/);
   // The sign-in box: no bold "Sign in again" above "Nobody signed you out".
   const html = p.deviceSignedOutHtml('agents');
-  assert.match(html, /<b>Open this window again to see your agents\.<\/b>/);
+  assert.match(html, /<b>This window&#39;s time ran out\.<\/b>|<b>This window's time ran out\.<\/b>/);
   assert.match(html, /Nobody signed you out/);
   assert.doesNotMatch(html, /signed out of your Kosmos|Sign in again to see/);
   // Review 2: the latest answer wins. A later plain 401 (a real Sign out everywhere, an unpairing) brings back the
@@ -80,7 +80,7 @@ function runLines(agent, f) {
 }
 
 test('the model line says a window closed only while the relay says so (#10200 review 3)', () => {
-  assert.equal(runLines({}, { relay: true, ended: true })[0], 'Window timed out: open it again to see its model');
+  assert.equal(runLines({}, { relay: true, ended: true })[0], 'Time ran out: open this window again to see its model');
   assert.equal(runLines({}, { relay: true })[0], 'Signed out: sign in to see its model', 'CONTROL: a plain sign-out');
   // A stale flag with only "not signed in yet" (a 403 after the window ended) says the sign-in line, not a closed window.
   assert.equal(runLines({}, { needs: true, ended: true })[0], 'Signed out: sign in to see its model');
@@ -93,14 +93,14 @@ test('the model line says a window closed only while the relay says so (#10200 r
 test('the member picker and the projects read do not say signed out for a closed window (#10200 review 2)', () => {
   const p0 = load(); p0.relaySignedOut(401, { signed_out: true, window_ended: true }); p0.signedOutLongEnded = p0.signedOutLong();
   // Several of these are text pins, not runs: the painters need the DOM. They break on a reformat, on purpose.
-  const picker = SCRIPT.match(/BOARD_SIGNED_OUT \? \(\(typeof WINDOW_ENDED !== 'undefined' && WINDOW_ENDED\)[^\n]*\n\s*\? 'this window timed out'/);
+  const picker = SCRIPT.match(/BOARD_SIGNED_OUT \? \(\(typeof WINDOW_ENDED !== 'undefined' && WINDOW_ENDED\)[^\n]*\n\s*\? 'this window\\'s time ran out'/);
   assert.ok(picker, 'the member picker no longer branches on WINDOW_ENDED');
   // The agent page's note is rewritten when the relay's answer changes between a sign-out and a closed window: its
   // kind tells them apart (a text check: paintDetailSignedOut needs the DOM).
   assert.match(page.lift(SCRIPT, 'paintDetailSignedOut'), /WINDOW_ENDED\) \? 'relay-ended' : 'relay'/);
   // Its ended wording never says "sign in again" (review 5), and the plain one keeps it.
   const detail = page.lift(SCRIPT, 'paintDetailSignedOut');
-  assert.match(detail, /kind === 'relay-ended'[^\n]*\n\s*\? 'shows what it last read, and nothing on it can be saved until the window is opened again or you sign in;/);
+  assert.match(detail, /kind === 'relay-ended'[^\n]*\n\s*\? 'shows what it last read, and nothing on it can be saved until then;/);
   assert.match(detail, /: 'shows what it last read, and nothing on it can be saved until you sign in again;/);
   // The add-agents box paints exactly signedOutLong() (review 5: a text pin, the painter needs the DOM).
   assert.match(SCRIPT, /setLive\(box, '<p class="fhint">' \+ \(typeof signedOutLong === 'function' \? signedOutLong\(\) : SIGNED_OUT_SENTENCE\) \+ '<\/p>'\);/);
@@ -109,6 +109,8 @@ test('the member picker and the projects read do not say signed out for a closed
   // A retired projects read must not set the flag: relaySignedOut comes after the generation check.
   const at = SCRIPT.indexOf("const res = await fetch('/api/projects');");
   const seg = SCRIPT.slice(at, at + 2000);
+  // The org note's change-guard compares against the lead it paints, so a change of wording repaints (review 8).
+  assert.match(SCRIPT, /orgNote\.textContent\.startsWith\(lead \+ ' '\);/);
   // The tick poll, the main path that sets the flag, asks relaySignedOut too (review 7).
   assert.match(SCRIPT, /BOARD_SIGNED_OUT = relaySignedOut\(res\.status, said\);/);
   assert.ok(seg.indexOf('if (mine !== PJ_GEN) return false;') < seg.indexOf('relaySignedOut(res.status, body)'),
