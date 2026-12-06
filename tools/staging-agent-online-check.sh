@@ -480,7 +480,8 @@ ACCT_N=$((ACCT_N+1))
 # --- confirm the board answers at all ---
 api_get /api/accounts; ACCTS="$RESP_BODY"
 if [ "$HTTP_CODE" != "200" ]; then
-  say "GET /api/accounts -> HTTP ${HTTP_CODE:-<none>} (board not reachable/authorized here) - cannot tell"; exit 2
+  _earlier=""; [ "$ACCT_N" -le 1 ] || _earlier=" on read $ACCT_N of the accounts; the earlier read(s) were answered, so the board stopped answering part-way"
+  say "GET /api/accounts -> HTTP ${HTTP_CODE:-<none>} (board not reachable/authorized here)$_earlier - cannot tell"; exit 2
 fi
 
 # --- discover one CONNECTED account dir per provider (node parses the JSON) ---
@@ -518,9 +519,14 @@ let s=""; process.stdin.on("data",d=>s+=d).on("end",()=>{
     const badge = String(conn.badge || "");
     const ok = st==="connected" || badge==="working" || badge==="signed_in_unverified";
     const named = !!String(r.dir || r.account || r.accountDir || "");
-    read[prov].push("state "+clean(st)+(badge ? ", badge "+clean(badge) : "")+(conn.liveCheckPending===true ? ", being checked now" : "")+(named ? "" : ", no folder named"));
+    read[prov].push("state "+clean(st)+(badge ? ", badge "+clean(badge) : "")+(conn.liveCheckPending===true ? ", being checked now" : "")
+      // review 2: for a row the board does not know, its own reason (it tells "checking now" from "could not reach").
+      +(st==="unknown" && conn.because ? ", the board says "+(String(conn.because).replace(/[^A-Za-z0-9 _-]/g, "").slice(0, 90) || "nothing") : "")
+      +(named ? "" : ", no folder named"));
     if (ok && !named) nofolder[prov]=true;
-    if (!ok && st==="unknown") unknown[prov]=true;
+    // review 2: a row the board has SEEN refused (badge rejected or signed_out, or a login that ended) is not one it
+    // is unsure of, whatever its state reads: it is never read again for, and is said as not signed in.
+    if (!ok && st==="unknown" && badge!=="rejected" && badge!=="signed_out" && conn.loginEnded!==true) unknown[prov]=true;
     if (prov==="anthropic" && (r.isDefault===true ? !(usual && usual.isDefault) : (!usual && ok))) {
       const d0 = String(r.dir || r.account || r.accountDir || "").replace(/[\t\n\r]/g, " ") || "(no folder named)";
       usual = { idx, dir: d0, isDefault: r.isDefault===true,
@@ -619,9 +625,8 @@ if [ -n "$MISSING" ]; then
       say "COULD NOT READ WHETHER $_p IS SIGNED IN: the board lists $_n $_p account(s) and still answers 'unknown' after $ACCT_N read(s)$_apart ($_what)."
       say "  That is the board not knowing (its own check did not finish, or could not reach the provider), not a sign-out."
       say "  Open Settings > Accounts on this board and press Check now, then run this again."
-    elif [ -n "$(acct_field nofolder "$_p" 2)" ] && [ "$_p" = openai ]; then
-      # review 1: a signed-in row with no folder cannot be used here, and is not a sign-out. (A Claude row with no
-      # folder is the default account and is used as it is, so this is the OpenAI arm's only.)
+    elif [ -n "$(acct_field nofolder "$_p" 2)" ]; then
+      # reviews 1 and 2: a signed-in row with no folder cannot be used here (either provider), and is not a sign-out.
       say "NO FOLDER NAMED for $_p: the board lists a signed-in $_p account but names no folder for it, so this check cannot make an agent on it ($_what)."
     else
       say "NOT SIGNED IN: $_p. The board lists $_n $_p account(s) and none reads as signed in ($_what). Sign $_p in on this machine first."
