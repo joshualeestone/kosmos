@@ -7774,12 +7774,12 @@ cmd_task() {
       fi ;;
     reopen)
       # #6157: put a done task back, keeping its number and history; the words after the number are why.
-      { [ -n "${1:-}" ] && [ -n "${2:-}" ]; } || { say "Usage: kosmos task reopen <project-id> <task-number> [\"why\"]   (the number is shown by kosmos task list --state done)"; exit 2; }
+      { [ -n "${1:-}" ] && [ -n "${2:-}" ]; } || { say "Usage: kosmos task reopen <project-id> <task-number> [\"why\"]   (the reason: up to 300 characters; the number is shown by kosmos task list --state done)"; exit 2; }
       case "${2:-}" in ''|*[!0-9]*) say "The task number must be a number, from: kosmos task list <project-id>."; exit 2 ;; esac
       local _r _rpast=0   # kosmos#4889: reopen has no options; any --word is refused, and -- lets a reason start with one
       for _r in "${@:3}"; do
         if [ "$_rpast" = 1 ]; then break; fi
-        case "$_r" in --) _rpast=1 ;; --[ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz]*) _refuse_option "task reopen" "Usage: kosmos task reopen <project-id> <task-number> [\"why\"]   (the number is shown by kosmos task list --state done)" "$_r" ;; esac
+        case "$_r" in --) _rpast=1 ;; --[ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz]*) _refuse_option "task reopen" "Usage: kosmos task reopen <project-id> <task-number> [\"why\"]   (the reason: up to 300 characters; the number is shown by kosmos task list --state done)" "$_r" ;; esac
       done ;;
     show)
       # kosmos#8202: one task whole. Validated before the health check, as activity is.
@@ -7797,14 +7797,14 @@ cmd_task() {
       case "${2:-}" in ''|*[!0-9]*) say "The task number must be a number, from: kosmos task list <project-id>."; exit 2 ;; esac
       _no_more_words "task activity" 2 "Usage: kosmos task activity <project-id> <task-number>   (the number is shown by kosmos task list)" "$@" ;;
     message)
-      { [ -n "${1:-}" ] && [ -n "${2:-}" ] && [ -n "${3:-}" ]; } || { say "Usage: kosmos task message <project-id> <task-number> [--to <agent> ...] \"<what to say>\""; exit 2; }
+      { [ -n "${1:-}" ] && [ -n "${2:-}" ] && [ -n "${3:-}" ]; } || { say "Usage: kosmos task message <project-id> <task-number> [--to <agent> ...] \"<what to say>\"   (up to 2000 characters)"; exit 2; }
       case "${2:-}" in ''|*[!0-9]*) say "The task number must be a number, from: kosmos task list <project-id>."; exit 2 ;; esac
-      _take_to "Usage: kosmos task message <project-id> <task-number> [--to <agent> ...] \"<what to say>\"" "${@:3}"   # kosmos#7408
-      _text_args "task message" "Usage: kosmos task message <project-id> <task-number> [--to <agent> ...] \"<what to say>\"" ${KOSMOS_TO_REST[@]+"${KOSMOS_TO_REST[@]}"}   # kosmos#4889
+      _take_to "Usage: kosmos task message <project-id> <task-number> [--to <agent> ...] \"<what to say>\"   (up to 2000 characters)" "${@:3}"   # kosmos#7408
+      _text_args "task message" "Usage: kosmos task message <project-id> <task-number> [--to <agent> ...] \"<what to say>\"   (up to 2000 characters)" ${KOSMOS_TO_REST[@]+"${KOSMOS_TO_REST[@]}"}   # kosmos#4889
       # Review 1: `message p 3 --` leaves no words once the -- is dropped; that is the usage error, not an empty send.
-      [ -n "${KOSMOS_TEXT_ARGS[*]+${KOSMOS_TEXT_ARGS[*]}}" ] || { say "Usage: kosmos task message <project-id> <task-number> [--to <agent> ...] \"<what to say>\""; exit 2; } ;;
+      [ -n "${KOSMOS_TEXT_ARGS[*]+${KOSMOS_TEXT_ARGS[*]}}" ] || { say "Usage: kosmos task message <project-id> <task-number> [--to <agent> ...] \"<what to say>\"   (up to 2000 characters)"; exit 2; } ;;
     built)
-      { [ -n "${1:-}" ] && [ -n "${2:-}" ]; } || { say "Usage: kosmos task built <project-id> <task-number> [\"note\"] [--waiting person|review|release|none] [--file <path> ...] [--check <file-name> ...] [--commit <ref>]   (a note on how each check went, if it has checks; --waiting says what it waits on; --file sends a delivered file's fingerprint, once per file; --check checks only the files named, as another agent; --commit records the commit a code fix landed as; or --clear to take the mark off)"; exit 2; }
+      { [ -n "${1:-}" ] && [ -n "${2:-}" ]; } || { say "Usage: kosmos task built <project-id> <task-number> [\"note\"] [--waiting person|review|release|none] [--file <path> ...] [--check <file-name> ...] [--commit <ref>]   (a note on how each check went, if it has checks, up to 1000 characters; --waiting says what it waits on; --file sends a delivered file's fingerprint, once per file; --check checks only the files named, as another agent; --commit records the commit a code fix landed as; or --clear to take the mark off)"; exit 2; }
       case "${2:-}" in ''|*[!0-9]*) say "The task number must be a number, from: kosmos task list <project-id>."; exit 2 ;; esac
       local _c _cpast=0 _cfile=0 _ccommit=0 _cwait=0 _ccheck=0   # kosmos#9105: --check <name>, and --file again for each file; kosmos#4889: --clear, (#6330) --file <path>, (#7508) --commit <ref> and (#8934) --waiting <who> are built's options; any other --word is refused
       for _c in "${@:3}"; do
@@ -7816,7 +7816,7 @@ cmd_task() {
           case "$_c" in person|review|release|none) _cwait=2; continue ;; esac
           say "--waiting says what the task waits on: person, review, release or none (got $_c)."; exit 2
         fi
-        case "$_c" in --) _cpast=1 ;; --clear) ;; --file) _cfile=1 ;; --check) _ccheck=1 ;; --commit) _ccommit=1 ;; --waiting) _cwait=1 ;; --[ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz]*) _refuse_option "task built" "Usage: kosmos task built <project-id> <task-number> [\"note\"] [--waiting person|review|release|none] [--file <path> ...] [--check <file-name> ...] [--commit <ref>]   (a note on how each check went, if it has checks; --waiting says what it waits on; --file sends a delivered file's fingerprint, once per file; --check checks only the files named, as another agent; --commit records the commit a code fix landed as; or --clear to take the mark off)" "$_c" ;; esac
+        case "$_c" in --) _cpast=1 ;; --clear) ;; --file) _cfile=1 ;; --check) _ccheck=1 ;; --commit) _ccommit=1 ;; --waiting) _cwait=1 ;; --[ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz]*) _refuse_option "task built" "Usage: kosmos task built <project-id> <task-number> [\"note\"] [--waiting person|review|release|none] [--file <path> ...] [--check <file-name> ...] [--commit <ref>]   (a note on how each check went, if it has checks, up to 1000 characters; --waiting says what it waits on; --file sends a delivered file's fingerprint, once per file; --check checks only the files named, as another agent; --commit records the commit a code fix landed as; or --clear to take the mark off)" "$_c" ;; esac
       done
       [ "$_cfile" != 1 ] || { say "--file needs the path of the delivered file."; exit 2; }
       [ "$_ccheck" != 1 ] || { say "--check needs the name of a file the task was marked built with (kosmos task show lists them)."; exit 2; }
@@ -7893,7 +7893,7 @@ cmd_task() {
       [ -z "$_wwant" ] || { say "$_wwant needs a value. $_wusage"; exit 2; }
       [ "$_wcount" -eq 1 ] || { say "Say one thing to wake on (a task waits for one). $_wusage"; exit 2; } ;;
     ran)
-      local _ranusage="Usage: kosmos task ran <project-id> <task-number> [\"what this run found\"]   (or --note \"...\") [--unchanged] [--value \"<reading>\"]"
+      local _ranusage="Usage: kosmos task ran <project-id> <task-number> [\"what this run found\"]   (or --note \"...\") [--unchanged] [--value \"<reading>\"]   (a run note and a reading: up to 500 characters each)"
       { [ -n "${1:-}" ] && [ -n "${2:-}" ]; } || { say "$_ranusage"; exit 2; }
       case "${2:-}" in ''|*[!0-9]*) say "The task number must be a number, from: kosmos task list <project-id>."; exit 2 ;; esac
       local _n _npast=0 _nwant=0   # #4787 review 1: --note is ran's one option; any other --word is refused
@@ -7906,7 +7906,7 @@ cmd_task() {
       [ "$_nwant" = 0 ] || { say "--note and --value each need words. $_ranusage"; exit 2; } ;;
     told)
       # kosmos#5836: what the person was just told about a repeating task (default: its last --value reading).
-      local _toldusage="Usage: kosmos task told <project-id> <task-number> [\"<what you told the person>\"]   (or --value \"...\")"
+      local _toldusage="Usage: kosmos task told <project-id> <task-number> [\"<what you told the person>\"]   (or --value \"...\")   (up to 500 characters)"
       { [ -n "${1:-}" ] && [ -n "${2:-}" ]; } || { say "$_toldusage"; exit 2; }
       case "${2:-}" in ''|*[!0-9]*) say "The task number must be a number, from: kosmos task list <project-id>."; exit 2 ;; esac
       local _t _twant=0 _tval=0 _tpast=0
@@ -7925,7 +7925,7 @@ cmd_task() {
       _no_more_words "task $sub" 2 "Usage: kosmos task $sub <project-id> <task-number>" "$@" ;;   # kosmos#4889 review 6
     hold)
       # kosmos#7180: an optional checkable reopening condition, one of --until-task <n> or --until <date or time>.
-      local _holdusage="Usage: kosmos task hold <project-id> <task-number> [--because \"<why>\"] [--for-you [--suggest \"<answer>\"] | --not-for-you] [--until-task <task-number> | --until <a date (midnight UTC) or a time with its zone, like 2026-11-02 or 2026-11-02T09:00-05:00>]"
+      local _holdusage="Usage: kosmos task hold <project-id> <task-number> [--because \"<why>\"] [--for-you [--suggest \"<answer>\"] | --not-for-you] [--until-task <task-number> | --until <a date (midnight UTC) or a time with its zone, like 2026-11-02 or 2026-11-02T09:00-05:00>]   (--because and --suggest: up to 200 characters each)"
       { [ -n "${1:-}" ] && [ -n "${2:-}" ]; } || { say "$_holdusage"; exit 2; }
       case "${2:-}" in ''|*[!0-9]*) say "The task number must be a number, from: kosmos task list <project-id>."; exit 2 ;; esac
       local _hold_until="" _hold_because="" _hb1 _hb2
@@ -8958,8 +8958,8 @@ KOSMOS_PIECES
       # (the same treatment `add` gives its detail).
       local project num text; project="${1:-}"; num="${2:-}"
       shift 2 2>/dev/null || true
-      _take_to "Usage: kosmos task message <project-id> <task-number> [--to <agent> ...] \"<what to say>\"" "$@"   # kosmos#7408
-      _text_args "task message" "Usage: kosmos task message <project-id> <task-number> [--to <agent> ...] \"<what to say>\"" ${KOSMOS_TO_REST[@]+"${KOSMOS_TO_REST[@]}"}; set -- ${KOSMOS_TEXT_ARGS[@]+"${KOSMOS_TEXT_ARGS[@]}"}   # kosmos#4889
+      _take_to "Usage: kosmos task message <project-id> <task-number> [--to <agent> ...] \"<what to say>\"   (up to 2000 characters)" "$@"   # kosmos#7408
+      _text_args "task message" "Usage: kosmos task message <project-id> <task-number> [--to <agent> ...] \"<what to say>\"   (up to 2000 characters)" ${KOSMOS_TO_REST[@]+"${KOSMOS_TO_REST[@]}"}; set -- ${KOSMOS_TEXT_ARGS[@]+"${KOSMOS_TEXT_ARGS[@]}"}   # kosmos#4889
       text="$*"
       local esc_text esc_pane
       esc_text=$(printf '%s' "$text" | sed 's/\\/\\\\/g; s/"/\\"/g' | tr '\t\r' '  ' | sed -e ':a' -e '$!{N;ba' -e '}' -e 's/\n/\\n/g')

@@ -33,6 +33,9 @@ const projects = require('./projects');
 const taskchat = require('./taskchat');
 
 const SENTENCE_MAX = 200;
+/* kosmos#10148: an over-length refusal says how long the text was, after the limit it already names, so an agent can
+   cut once instead of guessing (two agents lost a report shortening and retrying). Counted as each check counts. */
+const wasLong = (n) => '; this one was ' + n;
 const DETAIL_MAX = 2000;
 const PIECES_MAX = 50;   // kosmos#9521: the most pieces one create makes under its parent
 // #768: the cap on a task-conversation message. 2000 matches the TASK composer
@@ -98,7 +101,7 @@ function doneWhenProblem(doneWhen) {
        Except U+200C (zero-width non-joiner), which Persian and several Indic scripts need to spell a word (review 6):
        it joins nothing and carries no words. */
     if (NOT_ONE_LINE_RE.test(c)) return 'each done-when check has to be one line of plain text';
-    if (c.trim().length > DONE_CHECK_MAX) return `each done-when check has to be ${DONE_CHECK_MAX} characters or fewer`;
+    if (c.trim().length > DONE_CHECK_MAX) return `each done-when check has to be ${DONE_CHECK_MAX} characters or fewer` + wasLong(c.trim().length);
   }
   return null;
 }
@@ -204,7 +207,7 @@ function taskProblem({ sentence, detail, who } = {}) {
   }
   // Defensive since #6921: create() shortens an over-long title before calling this, so only a direct call reaches it.
   if (sentence.trim().length > SENTENCE_MAX) {
-    return `say what needs doing in ${SENTENCE_MAX} characters or fewer; the detail box below has the room`;
+    return `say what needs doing in ${SENTENCE_MAX} characters or fewer; the detail box below has the room` + wasLong(sentence.trim().length);
   }
   return detailProblem(detail) || whoProblem(who);
 }
@@ -212,7 +215,7 @@ function taskProblem({ sentence, detail, who } = {}) {
 function detailProblem(detail) {
   if (detail !== undefined && detail !== null
       && (typeof detail !== 'string' || detail.length > DETAIL_MAX)) {
-    return `anything they should know has to be words (${DETAIL_MAX} characters or fewer)`;
+    return `anything they should know has to be words (${DETAIL_MAX} characters or fewer)` + (typeof detail === 'string' ? wasLong(detail.length) : '');
   }
   return null;
 }
@@ -767,7 +770,7 @@ function agePartWritesForTests(projectId, secs) {
 function addPart(projectId, n, { sentence, who, made } = {}) {
   const said = typeof sentence === 'string' ? sentence.trim() : '';
   if (!said) return { ok: false, because: 'say what this part is' };
-  if (said.length > SENTENCE_MAX) return { ok: false, because: `keep it under ${SENTENCE_MAX} characters` };
+  if (said.length > SENTENCE_MAX) return { ok: false, because: `keep it under ${SENTENCE_MAX} characters` + wasLong(said.length) };
   const whoKey = typeof who === 'string' && who.trim() ? who.trim() : null;
   if (whoKey && whoKey.length > WHO_MAX) return { ok: false, because: 'who is on it has to be an agent\'s name' };
   // Same refusal as create() (engine/tasks.js create(), above): the screen only
@@ -1210,7 +1213,7 @@ function setBuilt(projectId, n, { by = null, person = false, note = '', refusePe
   /* #5705 review 3: format characters (zero-width and the like) are not a note, so a note of only those is none. Checked
      on a copy (review 4): the stored note keeps them, as an emoji or a right-to-left name needs them. */
   let saidSomething = said.replace(/\p{Cf}/gu, '').trim() !== '';
-  if (Array.from(said).length > BUILT_NOTE_MAX) return { ok: false, because: `keep the note to ${BUILT_NOTE_MAX} characters or fewer` };
+  if (Array.from(said).length > BUILT_NOTE_MAX) return { ok: false, because: `keep the note to ${BUILT_NOTE_MAX} characters or fewer` + wasLong(Array.from(said).length) };
   const isPerson = person === true;
   /* kosmos#8067: a command copied from a nudge with its placeholder unfilled. Quoted, the shell passes it, and it would replace a
      real note, be typed into colleagues' panes, and pass for an account of a task's checks. */
@@ -1689,7 +1692,7 @@ function close(projectId, n, { replacedBy = null, withBuilt = false, wantLeft = 
 const REOPEN_WHY_MAX = 300;
 function reopen(projectId, n, { by = null, person = false, why = '' } = {}) {
   const said = typeof why === 'string' ? why.replace(/\s+/g, ' ').trim() : '';
-  if (said.length > REOPEN_WHY_MAX) throw new Error(`keep the reason to ${REOPEN_WHY_MAX} characters or fewer`);
+  if (said.length > REOPEN_WHY_MAX) throw new Error(`keep the reason to ${REOPEN_WHY_MAX} characters or fewer` + wasLong(said.length));
   const isPerson = person === true;
   const who = !isPerson && typeof by === 'string' && by.trim() ? by.trim().slice(0, WHO_MAX) : null;
   return setClosed(projectId, n, null, { ...(who ? { by: who } : {}), ...(isPerson ? { person: true } : {}), ...(said ? { why: said } : {}) });
@@ -1893,7 +1896,7 @@ function holdBecauseOf(because, onHold) {
   if (because !== null && typeof because !== 'string') throw bad('a reason for a hold must be words');
   if (!onHold && because) throw bad('a reason goes with a hold, not with taking one off');
   const s = String(because || '').replace(/\s+/g, ' ').trim();
-  if (s.length > HOLD_BECAUSE_MAX) throw bad(`a reason for a hold can be at most ${HOLD_BECAUSE_MAX} characters`);
+  if (s.length > HOLD_BECAUSE_MAX) throw bad(`a reason for a hold can be at most ${HOLD_BECAUSE_MAX} characters` + wasLong(s.length));
   return s || null;
 }
 
@@ -1905,7 +1908,7 @@ function holdSuggestOf(suggest, onHold) {
   if (suggest !== null && typeof suggest !== 'string') throw bad('a suggested answer must be words');
   if (!onHold && suggest) throw bad('a suggested answer goes with a hold, not with taking one off');
   const s = String(suggest || '').replace(/\s+/g, ' ').trim();
-  if (s.length > HOLD_BECAUSE_MAX) throw bad(`a suggested answer can be at most ${HOLD_BECAUSE_MAX} characters`);
+  if (s.length > HOLD_BECAUSE_MAX) throw bad(`a suggested answer can be at most ${HOLD_BECAUSE_MAX} characters` + wasLong(s.length));
   return s || null;
 }
 
@@ -2100,7 +2103,7 @@ function setText(projectId, n, { sentence, detail } = {}, { by = null, person = 
   const nextSentence = sentence === undefined ? undefined : (typeof sentence === 'string' ? sentence.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim() : null);
   if (sentence !== undefined) {
     if (!nextSentence) throw new Error('a task needs a title: say what needs doing');
-    if (nextSentence.length > SENTENCE_MAX) throw new Error(`say what needs doing in ${SENTENCE_MAX} characters or fewer; the detail has the room`);
+    if (nextSentence.length > SENTENCE_MAX) throw new Error(`say what needs doing in ${SENTENCE_MAX} characters or fewer; the detail has the room` + wasLong(nextSentence.length));
   }
   if (detail !== undefined) {
     const problem = detailProblem(detail);
@@ -2266,7 +2269,7 @@ function setCheckResult(projectId, n, check, met, how, { by = null, movedTo = nu
   if (typeof met !== 'boolean') throw fail('say whether the check is met or unmet');
   if (typeof how !== 'string' || !how.trim()) throw fail('say in one line how you checked it');
   if (NOT_ONE_LINE_RE.test(how.trim())) throw fail('how you checked it has to be one line of plain text');
-  if (Array.from(how.trim()).length > CHECK_HOW_MAX) throw fail(`keep how you checked it to ${CHECK_HOW_MAX} characters or fewer`);
+  if (Array.from(how.trim()).length > CHECK_HOW_MAX) throw fail(`keep how you checked it to ${CHECK_HOW_MAX} characters or fewer` + wasLong(Array.from(how.trim()).length));
   if (movedTo !== null && movedTo !== undefined && (typeof movedTo !== 'number' || !Number.isSafeInteger(movedTo) || movedTo < 1)) throw fail('moved to needs the number of the task the unmet part went to, as kosmos task list shows it');
   const moved = movedTo === null || movedTo === undefined ? null : movedTo;
   if (moved !== null && met) throw fail('only an unmet check can be moved to another task; a met one is done here');
@@ -2701,7 +2704,7 @@ function setParent(projectId, n, parent) {
 function say(projectId, n, text, { by = null, person = false } = {}) {
   const t = (typeof text === 'string' ? text : '').trim();
   if (!t) throw new Error('a message cannot be empty');
-  if (t.length > MESSAGE_MAX) throw new Error(`keep the message to ${MESSAGE_MAX} characters or fewer`);
+  if (t.length > MESSAGE_MAX) throw new Error(`keep the message to ${MESSAGE_MAX} characters or fewer` + wasLong(t.length));
   // Resolve READ-ONLY (projects.get), not via projects.mutate as setDue does: a
   // message records to the transcript (taskchat) and changes nothing on the
   // project, so writing the project file back would be a needless write. Existence
@@ -3725,7 +3728,7 @@ function nearOpen(p, made, { windowMs = NEAR_TASK_WINDOW_MS } = {}) {
   return out.slice(0, 3);
 }
 
-module.exports = { droppedBuiltForWork /* kosmos#9178 */, WAITING_ON /* kosmos#8934 */, WAITING_NONE, ranOnRecord /* kosmos#8736 */, HOLD_TOLD_FIELDS, whoIsLeft, runBefore, create, setText /* kosmos#8664 */, close, reopen, REOPEN_WHY_MAX, byNumber, columnTasks, allTasks, claimFor, claimPatterns, taskProblem,
+module.exports = { HOLD_BECAUSE_MAX /* kosmos#10148: the usage lines are held to it */, droppedBuiltForWork /* kosmos#9178 */, WAITING_ON /* kosmos#8934 */, WAITING_NONE, ranOnRecord /* kosmos#8736 */, HOLD_TOLD_FIELDS, whoIsLeft, runBefore, create, setText /* kosmos#8664 */, close, reopen, REOPEN_WHY_MAX, byNumber, columnTasks, allTasks, claimFor, claimPatterns, taskProblem,
   taskState, heldForPersonCount, waitingOnPerson, waitingOnOf, askingWithoutTask, waitingSinceOf, lastActivityOf, builtInputSinceOf, TASKS_TAB_MIN, parentProblem, parentOf, childrenOf, subtaskProgress, treeOf, ownerIn, rootIn, treeHolders, setParent, tasksEverCreated, tasksTabShown, claimWho,
   setDoneWhenCheck, setCheckResult, checkResultsOf, checkCounts, CHECK_HOW_MAX, partsOf, progressOf, whoOf, LIST_GROUPS, listGroup, builtFor, builtForReader, inListOrder, closedAtOf, closedUnrunOf, leftUnder, retireOffers, agentOnlyHistory, addPart, assignPart, markMoveTold, setPartClosed, setDue, dueProblem, setDoneWhen, doneWhenProblem, DONE_WHEN_MAX, DONE_CHECK_MAX, say, isOnHold, setOnHold, holdUntilOf, holdUntilState, HOLD_UNTIL_MAX_MS,
   partValve, processPartWrites, agePartWritesForTests, PARTS_PER_HOUR, setPartsLimitForTests,
