@@ -1,9 +1,10 @@
 import XCTest
 
 // kosmos#8955: the agent page's AI Settings restart and remove the agent on the phone, each through its own confirmation,
-// instead of sending the person to the board. Opt-in, with TEST_RUNNER_KOSMOS_UI_PLUS=1, as ProjectInfoUITests is; the
-// screenshots are kept for design review. The sample board has no computer, so no restart or removal is ever sent: both
-// dialogs are answered with their harmless button.
+// instead of sending the person to the board. Opt-in, with TEST_RUNNER_KOSMOS_UI_PLUS=1, as ProjectInfoUITests is; CI runs
+// it in ios/tools/ui-sample.sh's lazy arm (1/2). The screenshots are kept for design review on a run that keeps its
+// bundle. The sample board has no computer, so no restart or removal is ever sent: both dialogs are answered with their
+// harmless button.
 final class AgentActionsUITests: XCTestCase {
     override func setUp() { super.setUp(); continueAfterFailure = false }
 
@@ -58,10 +59,16 @@ final class AgentActionsUITests: XCTestCase {
         let remove = app.buttons["Remove this agent\u{2026}"]
         for _ in 0..<4 where !(remove.exists && remove.isHittable) { app.swipeUp() }
         XCTAssertTrue(remove.exists && remove.isHittable, "AI Settings has no Remove this agent")
+        // The board row's footer is the section below Remove, and the list builds only the rows on screen: swipe on until
+        // it is drawn, rather than read it too soon.
+        let footer = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Opens your computer\u{2019}s board, a web page.'")).firstMatch
+        for _ in 0..<3 where !footer.exists { app.swipeUp() }
         XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'restart it, or remove it.'")).firstMatch.exists,
                        "the board row still promises restart and remove there")
-        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Opens your computer\u{2019}s board, a web page.'")).firstMatch.exists,
-                      "the board row does not say it opens a web page")
+        XCTAssertTrue(footer.exists, "the board row does not say it opens a web page")
+        // Those swipes may have carried Remove under the navigation bar: bring it back before the shot and the tap.
+        for _ in 0..<3 where !(remove.exists && remove.isHittable) { app.swipeDown() }
+        XCTAssertTrue(remove.exists && remove.isHittable, "Remove this agent could not be brought back into view")
         shot(app, "agent-ai-remove")
         let question = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Are you sure you want to remove '")).firstMatch
         XCTAssertFalse(question.exists, "CONTROL: the removal question showed before Remove was pressed")
