@@ -4666,7 +4666,7 @@ module.exports = { heldOwnQuestion /* #7916 */, exactPathStat, windowsProjectFol
   BRIEF_DONE_PLACEHOLDER, BRIEF_DONE_PLACEHOLDERS, doneIsPending, doneWrittenIn, doneHeadingIsOwn, doneNotWrittenNote, doneMarkdown, DONE_PENDING_NOTE, BRIEF_AND_DONE_PENDING_NOTE, cleanDone, fillDone, WELCOME_DONE,
   findBlock, spliceBlock, removeBlock, blockBody, ourCard, heldExactly, tellAgent, syncAgent, groupBecause, healColleagues, membershipLine, speakOfMembership, speakOfMembershipAsync,
   projectsRoot, folderNameProblem, folderNameFor, folderPathFor,
-  folderPathPreview, makeFolder, revealFolder, revealFile, setRevealRunner, setRevealPlatform, setRevealEnv, setFsWorldForTests, listFiles, openFile, resolveListedFile, isScratchName /* kosmos#9836: replyfile's refusal */, sameOpenedFile, sameListedPath,
+  folderPathPreview, makeFolder, revealFolder, revealFile, setRevealRunner, setRevealPlatform, setRevealEnv, setFsWorldForTests, listFiles, openFile, resolveListedFile, isScratchName /* kosmos#9836: replyfile's refusal */, LIST_SKIP_DIRS, LIST_MAX_DEPTH /* kosmos#10157: the export keeps what these pages hand out */, sameOpenedFile, sameListedPath,
   resolveListedDir, listDir, walkListedDir, BROWSE_MAX_ENTRIES,
   isUnderTmpDir, tmpFolderRefused,
 };
