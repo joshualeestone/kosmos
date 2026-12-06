@@ -76,7 +76,7 @@ expect "switch 'On' (not exactly on): macos-latest" "$HOSTED" On pull_request ow
 expect "switch 'true': macos-latest" "$HOSTED" true push ""
 
 # #4601: a shell shard follows the node part to the self-hosted Mac only when KOSMOS_CI_SHELL_SHARDS names it.
-shard() { # <label> <want> <CI_RUNNER> <EVENT_NAME> <HEAD_REPO> <CI_SHELL_SHARDS> <shell1_runner|shell2_runner>
+shard() { # <label> <want> <CI_RUNNER> <EVENT_NAME> <HEAD_REPO> <CI_SHELL_SHARDS> <shell1_runner|shell2_runner|shellmac_runner>
   local got; got="$(route "$3" "$4" "$5" "$6" "$7")"
   [ "$got" = "$2" ] && pass "$1" || fail "$1: want $2, got '$got'"
 }
