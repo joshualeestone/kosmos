@@ -110,3 +110,27 @@ Rejected:
   tmux session (restart, model, account and provider changes; a crashed agent); a healthy Codex agent costs nothing
   new per tick.
 - Mutations: the lookup by the card's name, and tmux asked for a Windows agent, both red.
+
+## Review round 3 (blind, read only): 0 BLOCKER, 0 MAJOR, 1 MINOR, 3 NIT. "Ship: yes"
+
+- **The reviewer ran the real sweep end to end** (the real `status.snapshot()` through its pane, capture and session
+  seams, a sandboxed store, fixture session files; no real tmux): a Codex agent in a `<name>-discord` session whose
+  last turn failed reads blocked with "Its last turn failed, so it is not answering: 401 other"; a good turn does not;
+  a failure in the agent's private runtime home is found; a restart ends it (with a decoy session of the bare name);
+  a record newer than the failure stands; a later failed turn blocks again; a new turn ends it; nothing is written.
+  That replaces "NOT run" above for the sweep itself. Still not run: a live Codex agent on a real board, and the
+  gathered (async) route of the sweep, which the reviewer read from source only.
+- MINOR, fixed: the sweep's call was pinned only by matching source text. `engine/status.codexrefused-sweep-9880.test.js`
+  now runs the whole sweep (from the reviewer's probe): blocked, the control, the restart by session name, the end at
+  a new turn, nothing written. Three mutations red (the sweep reconciling from the plain record; the lookup by the
+  card's name; the sweep passing no session).
+- NIT, left: "working now" and the wait's start on such a card are computed from the agent's real record, not the
+  stand-in, so for up to three minutes a card can read blocked and active.
+- NIT, left and said: readers of the plain record (idle retirement, `kosmos report show`) still see what the record
+  holds, idle, while the card says blocked. For the other runners the block is a real record. That is the cost of
+  writing nothing.
+- NIT, left: in the Windows arm of one test the state assertion decides before the "tmux was not asked" one.
+- Named by the reviewer, same class as the 401 item above: a 429 usage limit also reads as the general block, so the
+  usage-limit hold does not engage unless the screen shows the limit.
+- Fleet scan by the reviewer (read only): none of the 6 Kosmos-owned Codex homes on the fleet's Mac ends in a failed
+  turn today, so no card changes when this lands there.
