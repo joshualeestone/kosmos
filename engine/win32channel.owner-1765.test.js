@@ -300,7 +300,7 @@ test('#1765: with no seam, the real check runs, and a check that cannot start wr
   const was = process.env.SystemRoot;
   process.env.SystemRoot = empty;
   let r;
-  try { r = await ask('nopowershell', 'the secret plan', sq.addr, { timeoutMs: 2000 }); }
+  try { r = await ask('nopowershell', 'the secret plan', sq.addr, { timeoutMs: 2000, ownerExe: null }); }   // item 1: no native check either
   finally { if (was === undefined) delete process.env.SystemRoot; else process.env.SystemRoot = was; }
   assert.equal(r.ok, false);
   assert.ok(r.because.includes("could not confirm its channel belongs to you (Windows PowerShell is not where Windows keeps it)"), r.because);

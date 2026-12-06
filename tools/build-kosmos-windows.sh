@@ -258,6 +258,40 @@ if [ "$_on_windows" = 1 ]; then
 fi
 cp "$KOSMOS_CLI_EXE" "$STAGE/bin/kosmos.exe"
 
+# kosmos#1765 item 1: the native owner check each delivery runs before it writes (engine/win32channel.js
+# ownerExePath finds it at <zip>\bin\kosmos-pipe-owner.exe), in place of starting Windows PowerShell. Committed
+# and signed like kosmos.exe, with the same two checks.
+KOSMOS_OWNER_EXE="$REPO/tools/windows/owner/kosmos-pipe-owner.exe"
+[ -f "$KOSMOS_OWNER_EXE" ] || { echo "the committed owner check is missing: tools/windows/owner/kosmos-pipe-owner.exe" >&2; exit 1; }
+if [ "$(git -C "$REPO" rev-parse --is-shallow-repository 2>/dev/null)" = "false" ]; then
+  _own_src_at="$(git -C "$REPO" log -1 --format=%H -- tools/windows/owner/KosmosPipeOwner.cs 2>/dev/null || true)"
+  _own_exe_at="$(git -C "$REPO" log -1 --format=%H -- tools/windows/owner/kosmos-pipe-owner.exe 2>/dev/null || true)"
+  if [ -n "$_own_src_at" ] && [ -n "$_own_exe_at" ]; then
+    _own_order=0
+    git -C "$REPO" merge-base --is-ancestor "$_own_src_at" "$_own_exe_at" || _own_order=$?
+    if [ "$_own_order" = 1 ]; then
+      echo "tools/windows/owner/kosmos-pipe-owner.exe is older than tools/windows/owner/KosmosPipeOwner.cs (changed in $_own_src_at, exe last rebuilt in $_own_exe_at)." >&2
+      echo "Rebuild and re-sign it on the Windows box (tools/windows/verify-launcher.ps1 -Owner), and commit it." >&2
+      exit 1
+    elif [ "$_own_order" != 0 ]; then
+      echo "git could not compare the owner check's commits (merge-base exit $_own_order), so the cut stops here (#1765)." >&2
+      exit 1
+    fi
+  fi
+fi
+_own_why="$(pe_signature_present "$KOSMOS_OWNER_EXE" 2>&1 >/dev/null)" || {
+  echo "tools/windows/owner/kosmos-pipe-owner.exe is not signed: ${_own_why#pe_signature_present: }" >&2
+  echo "Sign it on the Windows box (tools/windows/README.md) and commit it." >&2
+  exit 1
+}
+if [ "$_on_windows" = 1 ]; then
+  _own_why="$(KOSMOS_WIN_SIGNER="Kosmos Agent Manager, Inc." pe_authenticode "$KOSMOS_OWNER_EXE" kosmos-pipe-owner.exe 2>&1 >/dev/null)" || {
+    echo "Windows does not accept tools/windows/owner/kosmos-pipe-owner.exe's signature: ${_own_why#pe_authenticode: }" >&2
+    exit 1
+  }
+fi
+cp "$KOSMOS_OWNER_EXE" "$STAGE/bin/kosmos-pipe-owner.exe"
+
 # 🔑 THE VERSION IS BAKED INTO THE PAGE, same as the Mac builder and for the same
 # reason (#269): a fact about the bundle must not require the bundle's API. The
 # checks below FAIL THE BUILD rather than shipping the marker to a screen.
@@ -693,6 +727,11 @@ esac
 case "$LISTING" in
   *" bin/kosmos.exe"$'\n'*) ;;
   *) refuse "the zip is missing bin/kosmos.exe (the kosmos command for cmd and other launchers)" ;;
+esac
+# kosmos#1765 item 1: the native owner check (without it every delivery starts Windows PowerShell).
+case "$LISTING" in
+  *" bin/kosmos-pipe-owner.exe"$'\n'*) ;;
+  *) refuse "the zip is missing bin/kosmos-pipe-owner.exe (the native owner check)" ;;
 esac
 # kosmos#4597: the Plus connector, without which Kosmos Plus cannot sign in on Windows.
 case "$LISTING" in
