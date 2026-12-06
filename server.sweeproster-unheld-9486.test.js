@@ -210,14 +210,14 @@ test('#9486: a round through a slow tmux leaves the board\'s thread turning, and
   const { bin, dir } = slowTmux();
   const saved = process.env.AGENT_WORKFORCE_TMUX_BIN;
   process.env.AGENT_WORKFORCE_TMUX_BIN = bin;
-  let last = 0, turns = 0, running = true;
-  const spin = () => { if (!running) return; turns += 1; last = 1; markSeen(dir); setImmediate(spin); };
+  let turned = false, turns = 0, running = true;
+  const spin = () => { if (!running) return; turns += 1; turned = true; markSeen(dir); setImmediate(spin); };
   try {
     setImmediate(spin);
     /* The spin must have turned before the round starts: the round begins in a microtask, which runs ahead of any
        setImmediate, so a round that blocked at once would otherwise finish before the spin had a first reading
        (this test passed against a blocking round until it waited here). */
-    while (!last) await new Promise((resolve) => { setImmediate(resolve); });
+    while (!turned) await new Promise((resolve) => { setImmediate(resolve); });
     const asked = Date.now();
     assert.equal(sr.sweepRoster(), null);
     assert.ok(Date.now() - asked < 500, 'sweepRoster() waited for tmux');
@@ -228,7 +228,8 @@ test('#9486: a round through a slow tmux leaves the board\'s thread turning, and
     assert.ok(turns > turnsBefore, 'CONTROL: the spin did not turn after the round');
     const done = marks(dir, 'done');
     assert.ok(done.some((id) => id.startsWith('lp')), `CONTROL: the round did not read the slow tmux to the end, so the spin watched nothing (calls: ${marks(dir, 'started').join(', ') || 'none'})`);
-    assert.deepEqual(marks(dir, 'free'), done, 'the board\'s thread was held through a tmux call during a round: the spin never turned while it ran');
+    const free = marks(dir, 'free');   // read after done: a call that ends between the two reads only adds to free
+    assert.deepEqual(done.filter((id) => !free.includes(id)), [], 'the board\'s thread was held through a tmux call during a round: the spin never turned while it ran');
     const rows = sr.sweepRoster();
     assert.ok(Array.isArray(rows), 'the round left no reading');
     assert.deepEqual(rows.map((r) => r.sessionName), ['one']);
