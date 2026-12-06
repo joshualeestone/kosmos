@@ -47,7 +47,7 @@ test('#10235 the heading is matched in the spellings a reporter writes, and a la
     assert.equal(t.triage([report(body(h))]).notRetried.length, 1, h);
   }
   for (const h of ['## Retried on 0.8.50: still broken', '## Notes', '## Not fixed yet', '## Not retried, still broken on 0.8.50',
-    '## Not tried again but confirmed still failing', '## Not retried on 0.8.50 (still broken)', '## Not retried on v0.8.50-still-broken']) {
+    '## Not tried again but confirmed still failing', '## Not retried on 0.8.50 (still broken)', '## Not retried on v0.8.50-still-broken', '## Not retried on 0.broken']) {
     assert.equal(t.triage([report(body(h))]).notRetried.length, 0, 'not the not-retried heading: ' + h);
   }
   const after = t.triage([report(body('## Not retried on 0.8.50') + '\n\n## Is anything broken?\n- ' + NEW.replace('emoji', 'accent'))]);
@@ -58,7 +58,7 @@ test('#10235 the heading is matched in the spellings a reporter writes, and a la
 test('#10235 the digest names the carried items in their own section, and has none when there are none', () => {
   const d = t.renderDigest(t.triage([report(body('## Not retried on 0.8.50'))]), {});
   assert.match(d, /## Carried from an earlier report, not retried \(1\)\nThe reporter says these were not tried again[^\n]*Read them too[^\n]*\n- The export button crashes/);
-  assert.match(d, /, 1 not retried\./);
+  assert.match(d, /; and 1 carried, not retried \(not among the items\)\./);
   const none = t.renderDigest(t.triage([report(body('## Is anything broken?'))]), {});
   assert.doesNotMatch(none, /not retried/i);
 });

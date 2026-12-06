@@ -221,7 +221,7 @@ function tokens(text) {
    stays an ordinary heading and its items stay candidates. A version may follow, after "on" or in parentheses, in the
    shapes a reporter copies: "Kosmos 0.8.50", what `kosmos version` prints ("0.8.50 (build 1a2b3c4d5e)"), a platform
    ("0.8.50 (mac)"), or the ask's own placeholder left unfilled ("<version>"). */
-const VERSION_WORDS = '(?:kosmos\\s+)?(?:v?[0-9]+(?:\\.[0-9A-Za-z]+)*(?:-[0-9A-Za-z.]+)?|<version>)(?:\\s*\\((?:build\\s+[0-9a-f]+(?:-dirty)?|mac|macos|windows|win|linux)\\))?';
+const VERSION_WORDS = '(?:kosmos\\s+)?(?:v?[0-9]+(?:\\.[0-9][0-9A-Za-z]*)*(?:-[0-9A-Za-z.]+)?|<version>)(?:\\s*\\((?:build\\s+[0-9a-f]+(?:-dirty)?|mac|macos|windows|win|linux)\\))?';
 const NOT_RETRIED = new RegExp('^\\s*#{1,6}\\s+(?:\\*+\\s*)?not\\s+(?:re-?tried|tried\\s+again)(?:\\s*\\*+)?'
   + '(?:\\s+on\\s+' + VERSION_WORDS + '|\\s*\\(\\s*' + VERSION_WORDS + '\\s*\\))?(?:\\s*\\*+)?\\s*[:.]?\\s*$', 'i');
 /* A line `kosmos feedback note` writes before an addition (engine/feedback.js): what follows is new, so it ends a
@@ -239,16 +239,17 @@ const ADDED_LATER = /^\s*Added later \(/;
  * item's wrapped continuation lines and sub-bullets fold into it.
  */
 function parseItems(body) { return parseSections(body).map((x) => x.text); }
-/* Items with the section they sit in: [{ text, notRetried }]. Only a not-retried section's own bullet lines are
-   carried, with their wrapped lines (indented past the bullet): a sub-bullet, or a plain line not indented past the
-   bullet, is an ordinary item (so nothing new can hide inside a carried item), and such a plain line ends the section, as do any heading, an "Added later (" line, and a paragraph after the section's
-   first bullet. An intro paragraph before that first bullet is an ordinary item and leaves the section open. */
+/* Items with the section they sit in: [{ text, notRetried }]. Only a not-retried section's own bullet items
+   are carried, with their wrapped lines (indented past the bullet). A sub-bullet, or a plain line not indented
+   past the bullet, is an ordinary item, so nothing new can hide inside a carried item; such a plain line ends
+   the section, as do any heading, an "Added later (" line, and a paragraph after the section's first bullet.
+   An intro paragraph before that first bullet is an ordinary item and leaves the section open. */
 function parseSections(body) {
   const lines = String(body == null ? '' : body).split(/\r?\n/);
   const items = [];
   let current = null;
   let currentIndent = 0;
-  // Three flags: notRetried is set by a "Not retried" heading and cleared by any other heading, an "Added later (" line,
+  // Four flags: notRetried is set by a "Not retried" heading and cleared by any other heading, an "Added later (" line,
   // a plain line under a carried item, or a paragraph after the section's first bullet; sectionBullet records that
   // first bullet; carried marks the item being built, and only a top-level bullet inside the section sets it;
   // underCarried marks a sub-point of a carried item, so a plain line after it ends the section too.
@@ -615,7 +616,7 @@ function renderDigest(result, meta) {
   out.push('Summary: ' + s.reports + ' report(s), ' + s.items + ' item(s) -> '
     + s.candidates + ' candidate(s), ' + s.duplicatesOfOpenCards
     + ' likely already carded, ' + s.noise + ' below the bar'
-    + (s.notRetried ? ', ' + s.notRetried + ' not retried' : '') + '.');
+    + (s.notRetried ? '; and ' + s.notRetried + ' carried, not retried (not among the items)' : '') + '.');
   out.push('');
 
   out.push('## Candidates for review (' + result.candidates.length + ')');
