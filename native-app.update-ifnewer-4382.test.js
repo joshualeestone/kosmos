@@ -147,7 +147,9 @@ test('#4382: the offer is native (menu item and a bar under the title bar), neve
      still never one: the per-function checks below say so, and here the only place that posts is that one. */
   const posts = SRC.match(/UNUserNotificationCenter\.current\(\)\.add\(/g) || [];
   assert.equal(posts.length, 1, 'the app posts notifications from more than one place');
-  assert.match(body('private func postMacNotice('), /UNUserNotificationCenter\.current\(\)\.add\(/, 'the one post is not the message notice');
+  assert.match(body('private func addMacNotification('), /UNUserNotificationCenter\.current\(\)\.add\(/, 'the one post is not the shared helper');
+  assert.match(body('private func postMacNotice('), /addMacNotification\(req\)/, 'the message notice does not post through it');
+  assert.match(body('func postTestNotice('), /addMacNotification\(req\)/, 'the test notice does not post through it');
   assert.doesNotMatch(SRC, /NSUserNotification/, 'the old notification API is back');
   for (const sig of ['private func lookForUpdate(install: Bool, retry: Bool = false)', 'private func updateLookDone(_ answer: UpdateAnswer, asked: Bool)', 'private func relaunchAfterUpdate(to v: String)',
     'private func showInstalledOffer(_ v: String)', 'private func retryUpdateLookSoon()', 'private func startUpdateLooks()']) {

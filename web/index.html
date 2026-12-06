@@ -29274,8 +29274,7 @@ async function tick() {
     }
     // kosmos#9827 slice 2: '?macuse=1' while this Mac is in use and can show Kosmos's own notice (macNoticeUseQuery).
     // The early answer above went out without it; the next poll carries it.
-    const statusUrl = '/api/status' + (typeof macNoticeUseQuery === 'function' ? macNoticeUseQuery() : '');
-    const res = early ? await early.p : await fetch(statusUrl, statusAbort ? { cache: 'no-store', signal: statusAbort.signal } : { cache: 'no-store' });
+    const res = early ? await early.p : await fetch('/api/status' + (typeof macNoticeUseQuery === 'function' ? macNoticeUseQuery() : ''), statusAbort ? { cache: 'no-store', signal: statusAbort.signal } : { cache: 'no-store' });
     /* 🛑 THE SERVER'S SENTENCE WAS NEVER READ. This threw `status 500` and the
        box showed exactly that, while the response body carried a sentence and,
        since #281, tmux's own words for what went wrong. Josh spent a morning on
