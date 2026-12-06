@@ -291,7 +291,7 @@ function missedPushTick({ projects: projectList, now = Date.now(), readDowns, se
   const downs = rec.downs.map((d) => ({ from: Date.parse(d.from), to: Date.parse(d.to) }));
   let seed = false;
   if (!fs.existsSync(seedMark)) {
-    try { fs.writeFileSync(seedMark, new Date(now).toISOString() + '\n'); } catch { return null; }
+    try { require('./store').saveFlushed(seedMark, new Date(now).toISOString() + '\n'); } catch { return null; }
     seed = true;
   }
   return missedPushSweep({ projects: projectList, now, downs, seed, happened, acked, nameOf, mutate });
