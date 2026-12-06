@@ -126,10 +126,10 @@ object PushLogic {
         if (asksAtRunTime(sdkInt) && !permissionGranted) Allow.ASK else Allow.OPEN_SETTINGS
 
     /**
-     * What a tap on Turn on notifications does (kosmos#10105). Nothing when notices are already on ([noticesOn]). With
-     * no box ([allow] OPEN_SETTINGS) the settings open and the ask is not marked asked: it stays until notices are on or
-     * the person says Not now. With a box the ask is marked asked first, so it is offered once (Android's box cannot be
-     * shown again after two refusals), then shown.
+     * What a tap on Turn on notifications does (kosmos#10105). Nothing when notices are already on ([noticesOn]).
+     * With no box ([allow] OPEN_SETTINGS) the settings open and the ask is not marked asked: it stays until notices are
+     * on or the person says Not now. With a box the ask is marked asked first, so it is offered once (Android's box
+     * cannot be shown again after two refusals), then shown.
      */
     fun tapAllow(
         sdkInt: Int,
@@ -157,8 +157,9 @@ object PushLogic {
     /** Which settings page shows the app's notification switch. */
     enum class SettingsPage { APP_NOTIFICATIONS, APP_DETAILS }
 
-    /** The app's notification page exists from API 26 (ACTION_APP_NOTIFICATION_SETTINGS); below it, its details page. */
-    fun settingsPage(sdkInt: Int): SettingsPage = if (sdkInt >= 26) SettingsPage.APP_NOTIFICATIONS else SettingsPage.APP_DETAILS
+    /** The app's notification page exists from API 26 (ACTION_APP_NOTIFICATION_SETTINGS); below it, its App info. */
+    fun settingsPage(sdkInt: Int): SettingsPage =
+        if (sdkInt >= 26) SettingsPage.APP_NOTIFICATIONS else SettingsPage.APP_DETAILS
 
     /** What follows Android's answer to the ask's permission request. */
     enum class AfterAsk { DONE, OPEN_SETTINGS }

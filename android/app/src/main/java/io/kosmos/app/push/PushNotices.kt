@@ -59,9 +59,9 @@ object PushNotices {
 
     /**
      * Opens the app's notification settings: from API 26 its notification page, where the switch is
-     * (PushLogic.settingsPage); below that, or when that page cannot open, its App info page, one tap from the switch. [start] is the activity start,
-     * a parameter so the choice is unit-tested. False when no page opened. The default start sets no
-     * FLAG_ACTIVITY_NEW_TASK, so [context] should be an Activity (AgentsHost passes the one it finds).
+     * (PushLogic.settingsPage); below that, or when that page cannot open, its App info page, one tap from the switch.
+     * [start] is the activity start, a parameter so the choice is unit-tested. False when no page opened. The default
+     * start sets no FLAG_ACTIVITY_NEW_TASK, so [context] should be an Activity (AgentsHost passes the one it finds).
      */
     @SuppressLint("InlinedApi") // ACTION_APP_NOTIFICATION_SETTINGS (API 26) is used only when settingsPage picks it
     fun openSettings(
@@ -70,10 +70,11 @@ object PushNotices {
         start: (Intent) -> Unit = context::startActivity,
     ): Boolean {
         fun open(intent: Intent) = runCatching { start(intent) }.isSuccess
+        val pkg = context.packageName
         val notifications = PushLogic.settingsPage(sdkInt) == PushLogic.SettingsPage.APP_NOTIFICATIONS &&
-            open(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
+            open(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, pkg))
         return notifications ||
-            open(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)))
+            open(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", pkg, null)))
     }
 
     /** A stable id per coordinator event, so a repeat of the same event replaces its notification. */
