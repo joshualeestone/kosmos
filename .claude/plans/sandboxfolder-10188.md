@@ -50,3 +50,14 @@ all go through taskName; uninstall is the product's. Not run on Windows.
   names, install names only KosmosSandbox\ tasks, the product roster keeps only Kosmos\ rows with its query unchanged.
   Perturbed: with the prefix forced back, the two naming tests fail (the roster arm pins a check that already existed).
 - #9549 tests follow the folder (its refused arm is now another board's task in KosmosSandbox\).
+- Review 3: a new sandbox's folder does not exist until its first agent; on a non-English Windows the folder query's
+  error is now checked against the locale-free whole list (no task in the folder: an empty fleet). print-roots'
+  printed note and create's "switched off" sentence name the folder taskName gives. The uninstall test now runs
+  kosmosFolderTasks with both folders.
+- Review 3, deferred: the fail-closed sandbox ('' from sandboxBootPath) now names KosmosSandbox\. If the product were
+  ever misjudged as one, its roster would read the sandbox folder; before this branch the same misjudgement already
+  listed none (lineRunsBoot never matches '') and registered none (#9557), so nothing is newly hidden.
+- Review 3, scope: a board isolated only by PROJECTS, WORKERS or LAUNCH is not a sandbox to guardBoot (#9549's
+  definition) and still names Kosmos\ tasks; this card covers the boards #9549 covers.
+- Review 3, accepted and to be filed: a crashed test's leftover KosmosSandbox\ task now shows on no roster and is not
+  removed by uninstall, and it still starts at sign-in. Follow-up card, linked from the PR.

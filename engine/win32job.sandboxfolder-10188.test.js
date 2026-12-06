@@ -130,11 +130,34 @@ test("#10188 review 1: a sandbox registers no agent the person already has by na
   assert.equal(calls3.length, 0, 'the product read the task list for a refusal it never makes');
 });
 
-test('#10188: uninstall sees only the person\'s folder; a sandbox task is not classified as an agent of theirs', () => {
+test("#10188: uninstall's folder read keeps the person's folder only; a sandbox's tasks are not counted", () => {
+  const seen = job.kosmosFolderTasks(() => ({ ok: true, out: ['"\\Microsoft\\Windows\\Fixture\\Task","N/A","Ready"',
+    '"\\Kosmos\\agent-homer","N/A","Ready"', '"\\Kosmos\\board","N/A","Running"', '"\\KosmosSandbox\\agent-zz9087a","N/A","Ready"'].join('\r\n') }));
+  assert.equal(seen.known, true);
+  assert.deepEqual(seen.paths, ['Kosmos\\agent-homer', 'Kosmos\\board'], 'uninstall would count or remove a sandbox task');
   const uninstall = require('./win32uninstall');
-  assert.equal(uninstall.classifyTask('KosmosSandbox\\agent-zz9087a').kind, 'other');
-  assert.equal(uninstall.classifyTask('Kosmos\\agent-zz9087a').kind, 'agent', 'CONTROL: the person\'s own agent task');
+  assert.equal(uninstall.classifyTask('Kosmos\\agent-homer').kind, 'agent', 'CONTROL: the person\'s own agent task');
 });
+
+test("#10188 review 3: a sandbox's folder that does not exist yet is an empty fleet on any Windows language", () => {
+  job.setSandboxGuard(true);
+  sandboxed();
+  job.setPresenceTtl(0);
+  const GERMAN = 'FEHLER: Das System kann die angegebene Datei nicht finden.';
+  let listed = ['\\Microsoft\\Windows\\Fixture\\Task', '\\Kosmos\\agent-homer'];
+  job.setRunner((args) => {
+    if (args[0] === '/Query' && args.includes('/TN')) return { ok: false, out: GERMAN };
+    if (args[0] === '/Query') return { ok: true, out: listed.map((t) => '"' + t + '","N/A","Bereit"').join('\r\n') };
+    return { ok: false, out: 'unexpected' };
+  });
+  const l = job.list();
+  assert.equal(l.known, true, 'a new sandbox read its empty folder as unknown');
+  assert.deepEqual([...l.names], []);
+  // CONTROL: the folder exists (the whole list has a task in it), so the failed folder query stays unknown.
+  listed = listed.concat(['\\KosmosSandbox\\agent-zz9087a']);
+  assert.equal(job.list().known, false, 'a failed read of a folder that exists was taken as empty');
+});
+
 
 test("#10188: the product's roster keeps only Kosmos\\ tasks, even if a listing carried a sandbox's row", () => {
   job.setSandboxGuard(true);

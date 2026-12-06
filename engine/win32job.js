@@ -1093,9 +1093,9 @@ function presenceFrom(r) {
  *
  * 🔑 THE SHAPE `create.js` ALREADY USES for the same question on the Mac
  * (`disabledJobs`, `runningJobs`): one call for the whole fleet rather than one
- * per agent, because the screen that asks polls every five seconds. Our tasks
- * all live under one folder, which is what `TASK_PREFIX` is for, so the folder
- * query IS the fleet query.
+ * per agent, because the screen that asks polls every five seconds. A board's
+ * tasks all live under one folder (the person's `Kosmos\`, or a sandbox's own
+ * `KosmosSandbox\`, kosmos#10188), so the folder query IS the fleet query.
  *
  * ⚠️ CSV, NOT LIST, and the reason is localization: `/FO LIST` labels each row
  * with a translated field name ("TaskName:"), so parsing it would find nothing
@@ -1228,6 +1228,13 @@ function folderRowsNow() {
   const r = run(['/Query', '/TN', folderOf(prefix), '/FO', 'CSV', '/NH'].concat(verbose ? ['/V'] : []));
   if (!r.ok) {
     if (NO_SUCH_TASK.test(r.out || '')) return { known: true, rows: [] };
+    /* kosmos#10188: a sandbox's folder does not exist until its first agent, and NO_SUCH_TASK reads only the English
+       sentence, so on another Windows language ask the locale-free whole list: no task in that folder is an empty fleet. */
+    if (verbose) {
+      const all = machineTaskPaths(run);
+      const folder = folderOf(prefix).toLowerCase();
+      if (all.known && !all.paths.some((at) => at.toLowerCase().startsWith(folder))) return { known: true, rows: [] };
+    }
     return { known: false, rows: [] };
   }
   const rows = [];
