@@ -26,7 +26,7 @@
  * and ~/.ssh (read through the passwd entry) are found from the uid, not the environment. Its other rows are what to
  * fix. What it does NOT cover: a sign-in kept in a variable or
  * file a tool reads by a name not listed below, and a copied or hard-linked sign-in file. It judges every name it knows (the engine's folder
- * settings, the common sign-in files, and any variable named like a token, key, secret, PAT or password), and links
+ * settings, the sign-in places in SIGNIN_PLACES (common ones, not every tool's), and any variable named like a token, key, secret, PAT or password), and links
  * inside the sandbox's sign-in places.
  *
  * Read-only: it loads the engine's modules (create.js among them, which start nothing), calls the engine's own
@@ -107,7 +107,11 @@ const SIGNIN_SHAPE = /(^|_)(TOKEN|AUTHTOKEN|KEY|APIKEY|KEY_ID|SECRET|PAT|PASSWOR
 // Where the programs the board starts keep sign-ins and settings under a home, by default.
 const SIGNIN_PLACES = ['.claude', '.claude.json', '.codex', '.gemini', '.grok', '.config', '.config/gh', '.local', '.local/share',
   '.ssh', '.gitconfig', '.git-credentials', '.netrc', '.aws', '.docker', '.kube', '.npmrc',
-  '.gnupg', '.password-store', '.pgpass', '.pypirc', '.cargo', '.azure'];   // kosmos#10018: more sign-in places walked for links
+  '.gnupg', '.password-store', '.pgpass', '.pypirc', '.cargo', '.azure',   // kosmos#10018: more sign-in places walked for links
+  /* kosmos#10018 item 4: the rest of the review's list. Not the whole of ~/.cache: a used sandbox's cache (browsers,
+     pip, models) runs past LINK_WALK_MAX_FOLDERS and would read "cannot tell" for ever (item 1's failure again), so only
+     the one place in it that keeps a sign-in (the Hugging Face token). ~/.local/state is reached through ~/.local. */
+  '.gem', '.cloudflared', '.wrangler', '.vercel', '.terraform.d', '.cache/huggingface'];
 const LINK_WALK_DEPTH = 8, LINK_WALK_MAX_FOLDERS = 20000;
 /* kosmos#10018 items 1 and 2: a runner install under a walked folder setting (RUNNERS_DIR and the like) put node_modules
    past the depth limit and over the folder budget, so every used sandbox read cannot tell. A package folder is read at
