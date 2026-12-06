@@ -110,11 +110,12 @@ function offThreadScanner(scan, workerFile, waitMs = SCAN_WAIT_MS) {
 }
 
 /* kosmos#10157: where the board's own Files pages already hand files out as they are, unscanned, the export may keep a
-   compressed file too (a zip, an Office document, a PDF with compressed streams), byte for byte. The places and their
-   rules are the pages': an agent's Files folder (dmfiles.filesDir, `Files` beside its instructions; browsed up to
-   AGENT_BROWSE_DEPTH folders down, server.js), and a project's folder (listFiles' LIST_MAX_DEPTH), with every name on
-   the way one those pages show (isScratchName, LIST_SKIP_DIRS, no backslash, no U+FFFD). Anywhere else, and for any
-   name the backup's credential rules refuse, a compressed file stays out as before. */
+   compressed file too (a zip, an Office document, a PDF with compressed streams), byte for byte. Judged by the export
+   path's SHAPE, not by asking the pages: `Files` one folder under an agent root (workers/<x> or agents/<id>), up to
+   FILES_BROWSE_DEPTH folders down; or a project root's folder (projects/<x>, elsewhere/<id>), up to the projects
+   module's LIST_MAX_DEPTH; with the names on the way passing the pages' own isScratchName and LIST_SKIP_DIRS, and no
+   backslash or U+FFFD. The plan names where shape and page can differ. Anywhere else, and for any name the backup's
+   credential rules refuse, a compressed file stays out as before. */
 const FILES_BROWSE_DEPTH = 8;   // server.js AGENT_BROWSE_DEPTH (pinned by dataexport-10157.test.js)
 function onAFilesPage(rel, deps) {
   if (typeof rel !== 'string') return false;
