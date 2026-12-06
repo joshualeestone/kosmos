@@ -2,7 +2,7 @@
 require('./test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
 
 /**
- * kosmos#10144: a self-test run from the board's own app/Kosmos.app marks that bundle (macOS writes com.apple.macl as
+ * kosmos#10144: a run from a shell of the binary in the board's own app/Kosmos.app marks that bundle (macOS writes com.apple.macl as
  * its binary starts), and App Management then refuses the board's updater (kosmos#10082). The app cannot refuse, so it
  * says what happened on stderr and names app/bin/kosmos-app, the same program as a plain file, which marks nothing.
  *
@@ -18,37 +18,45 @@ const path = require('node:path');
 
 const SRC = fs.readFileSync(path.join(__dirname, 'native-app', 'main.swift'), 'utf8');
 const BUILD = fs.readFileSync(path.join(__dirname, 'tools', 'build-kosmos-bundle.sh'), 'utf8');
+const CALL = 'ownBundleRunWarning(arguments: CommandLine.arguments, bundlePath: Bundle.main.bundlePath)';
 
-test('the warning is decided from the real arguments and bundle path, before the first self-test can exit', () => {
-  const call = SRC.indexOf('selftestFromOwnBundleWarning(arguments: CommandLine.arguments, bundlePath: Bundle.main.bundlePath)');
+test('the warning is the first thing the app does with its arguments, and it goes to stderr', () => {
+  const call = SRC.indexOf(CALL);
   assert.ok(call > 0, 'the warning is not wired to the process');
-  const firstHatch = SRC.search(/\nif (?:let [a-zA-Z]+ = )?CommandLine\.arguments\.(?:contains|firstIndex)\((?:of: )?"--kosmos-app-[a-z-]*selftest"\)/);
-  assert.ok(firstHatch > 0, 'CONTROL: a self-test hatch is found');
-  assert.ok(call < firstHatch, 'a self-test hatch exits before the warning is printed');
+  // No hatch can exit before it: nothing above this line reads the arguments at all.
+  assert.equal(SRC.indexOf('CommandLine.arguments'), call + 'ownBundleRunWarning(arguments: '.length, 'something reads the arguments before the warning, so a hatch could exit first');
+  assert.ok(SRC.indexOf('exit(0)', call) > call && (SRC.match(/CommandLine\.arguments/g) || []).length > 10, 'CONTROL: the hatches that exit are below it');
   assert.match(SRC.slice(call, call + 200), /FileHandle\.standardError\.write/, 'the warning must go to stderr: the build diffs each self-test stdout');
 });
 
-test('the function: only a self-test flag, only the bundle named app/Kosmos.app, and it names the plain file', () => {
-  const at = SRC.indexOf('func selftestFromOwnBundleWarning(arguments: [String], bundlePath: String) -> String? {');
-  assert.ok(at > 0);
-  const fn = SRC.slice(at, SRC.indexOf('\n}\n', at) + 2);
-  assert.match(fn, /arguments\.dropFirst\(\)\.contains\(where: \{ \$0\.hasPrefix\("--kosmos-app-"\) && \$0\.hasSuffix\("selftest"\) \}\)/);
-  assert.match(fn, /let suffix = "\/app\/Kosmos\.app"\n    guard bundlePath\.hasSuffix\(suffix\) else \{ return nil \}/);
-  assert.match(fn, /\+ "bin\/kosmos-app"/);
-  assert.match(fn, /the next automatic update on this computer will be refused until the install line is pasted in Terminal/);
+test('every row is in the app and in the table the build diffs, in the same order', () => {
+  const at = BUILD.indexOf("_ownbundle_table_expected='") + "_ownbundle_table_expected='".length;
+  const expected = BUILD.slice(at, BUILD.indexOf("'\n_ownbundle_table_stderr=", at)).replace(/'"'"'/g, "'").split('\n');
+  assert.equal(expected.length, 11, 'CONTROL: the table is read whole');
+  const blockAt = SRC.indexOf('if CommandLine.arguments.contains("--kosmos-app-ownbundle-selftest")');
+  const names = [...SRC.slice(blockAt, SRC.indexOf('exit(0)', blockAt)).matchAll(/^        \("([^"]+)", \[/gm)].map((m) => m[1]);
+  assert.deepEqual(expected.map((r) => r.split(' -> ')[0]), names.slice(0, expected.length), 'the rows the app prints and the rows the build expects are not the same list');
+  assert.equal(names.length, expected.length);
+  for (const r of expected) assert.match(r, / -> (?:quiet|warns, naming its bin\/kosmos-app)$/, r);
+  const warns = expected.filter((r) => r.endsWith('kosmos-app')).map((r) => r.split(' -> ')[0]);
+  assert.deepEqual(warns, ['own copy, a self-test', 'own copy, another self-test', 'own copy, a flag that is not a self-test', 'own copy, spelled in other capitals', 'a copy inside any app folder (a build stage)']);
 });
 
-test('the bundle build runs the rows through the plain file, diffs them, and fails if the plain file warns', () => {
-  assert.match(BUILD, /"\$STAGE\/app\/bin\/kosmos-app" --kosmos-app-ownbundle-selftest/, 'the build never runs the rows');
-  for (const row of ['own copy, a self-test -> warns, naming app/bin/kosmos-app', 'own copy, opened normally -> quiet', 'own copy, another flag -> quiet', 'the plain file -> quiet', 'the Applications copy -> quiet', 'a scratch copy -> quiet', 'the flag only as the program name -> quiet']) {
-    assert.ok(BUILD.includes(row), 'the build does not pin: ' + row);
-    assert.ok(SRC.includes('("' + row.split(' -> ')[0] + '"'), 'the app has no such row: ' + row);
-  }
-  assert.match(BUILD, /\[ -s "\$_ownbundle_table_stderr" \] && \{ echo "the native app warned about its own bundle when run as the plain file/);
+test('the bundle build runs the rows through the plain file, and requires the real line from the sealed copy', () => {
+  assert.match(BUILD, /"\$STAGE\/app\/bin\/kosmos-app" --kosmos-app-ownbundle-selftest 2>"\$_ownbundle_table_stderr"/, 'the build never runs the rows');
+  assert.match(BUILD, /grep -q "\^kosmos-app: this ran from a Kosmos install" "\$_ownbundle_table_stderr" && \{/, 'a warning from the plain file must fail the build, and only that line (other stderr is not this check)');
   assert.match(BUILD, /\[ "\$_ownbundle_table_actual" = "\$_ownbundle_table_expected" \] \|\| \{/);
+  // The one real run: the sealed copy in the stage's app/Kosmos.app, a self-test flag, its stderr kept and required.
+  assert.match(BUILD, /"\$_sealed\/Contents\/MacOS\/Kosmos" --kosmos-app-selftest >\/dev\/null 2>"\$_sealed_stderr"/);
+  assert.match(BUILD, /grep -q "\^kosmos-app: this ran from a Kosmos install's own copy of the app \(\.\*\/app\/Kosmos\\\.app\)\\\. " "\$_sealed_stderr" && grep -q " through \.\*\/app\/bin\/kosmos-app: " "\$_sealed_stderr" \\\n  \|\| \{/);
+  // The words the build greps are the words the app prints.
+  assert.ok(SRC.includes('"kosmos-app: this ran from a Kosmos install\'s own copy of the app (\\(bundlePath)). macOS marks'));
+  assert.ok(SRC.includes('through \\(plain): it is the same program'));
 });
 
-test('the rule is in CLAUDE.md, where every agent in this repo reads it', () => {
+test('the rule is in CLAUDE.md, among the numbered conventions', () => {
   const doc = fs.readFileSync(path.join(__dirname, 'CLAUDE.md'), 'utf8');
-  assert.match(doc, /Never run the installed app bundle's binary, not even a self-test\. Run self-tests through\n   `app\/bin\/kosmos-app`\./);
+  const rule = doc.indexOf("9. **Never run the installed app bundle's binary from a shell, not even a self-test. Run self-tests\n   through `app/bin/kosmos-app`.**");
+  assert.ok(rule > 0, 'the rule is gone');
+  assert.ok(rule < doc.indexOf('### This list is intentionally incomplete'), 'the rule sits below the heading that closes the list');
 });
