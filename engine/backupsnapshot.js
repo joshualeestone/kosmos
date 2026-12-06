@@ -204,7 +204,11 @@ const asRestored = (rel) => rel.replace(/\\/g, '/');
 // And on restore's own equivalence of it: collisionKey drops invisible characters and folds case, so
 // ".git<zero-width space>" is .git to restore. Denied if either reading is.
 // (The second reading's `why` is a rule's name, never the folded path itself.)
-const denied = (rel) => { const a = pathDecision(asRestored(rel)); return a.include ? pathDecision(collisionKey(rel)) : a; };
+// o: pathDecision's options (kosmos#10157: { compressedOk } for a file the export may keep compressed), on both readings.
+const denied = (rel, o) => { const a = pathDecision(asRestored(rel), o); return a.include ? pathDecision(collisionKey(rel), o) : a; };
+/* kosmos#10157: pathDecision's options for one file, from a caller's predicate (true: the compressed-name rule is waived
+   there). Only "Download my Kosmos" passes one; the backup never does, so a snapshot is unchanged. */
+const waiver = (pred, rel) => (typeof pred === 'function' && pred(rel) === true ? { compressedOk: true } : undefined);
 /* A well-formed key of this context in every way but its period: decided from the key, never from keyProblem's sentence. */
 const onlyPeriodDiffers = (key, ctx) => periodOfKey(key) !== null && periodOfKey(key) !== ctx.period
   && keyProblem(key, Object.assign({}, ctx, { period: periodOfKey(key) })) === null;
@@ -225,7 +229,7 @@ function yielder() {
 /** Every regular file under root (absolute) the deny-list allows, as sorted '/'-separated relative paths with the
     device and inode seen, and what was skipped (links, denied folders and files, anything not a file or folder, a
     folder that could not be read). Nothing is opened but folders. fs is injectable for tests. */
-async function listFiles(root, fs = nodeFs, { maxFiles = MAX_FILES, maxSkipped = MAX_SKIPPED, exclude = [], only } = {}) {
+async function listFiles(root, fs = nodeFs, { maxFiles = MAX_FILES, maxSkipped = MAX_SKIPPED, exclude = [], only, compressedOk } = {}) {
   const pause = yielder();
   // only (#5686): the paths to keep, in a folder shared with others' files. Anything else, and every folder leading to
   // none of them, is passed over in silence: never counted against maxFiles, never named in skipped.
@@ -296,13 +300,14 @@ async function listFiles(root, fs = nodeFs, { maxFiles = MAX_FILES, maxSkipped =
       // Hard links are skipped here too, so a hard-linked tree takes no part of the file count, the manifest reserve
       // or the allowance (it could otherwise refuse a whole snapshot as tooLarge); readListed checks again at the open.
       if (st.nlink > 1n) { skip({ path: r, why: 'stored under more than one name (a hard link; another name may be outside the work Kosmos)' }); continue; }
-      const d = denied(r);
+      const w = waiver(compressedOk, r);
+      const d = denied(r, w);
       if (!d.include) { skip({ path: r, why: d.why }); continue; }
       // A path restore would refuse (engine/backuprestore.js pathProblem) is not stored: it could never come back.
       const problem = pathProblem(r);
       if (problem) { skip({ path: r, why: `${problem}: restore cannot write it` }); continue; }
       // Number: exact up to 2^53 bytes, far past maxFile, so the cap test stays right.
-      files.push({ path: r, dev: st.dev, ino: st.ino, size: Number(st.size) });
+      files.push(w ? { path: r, dev: st.dev, ino: st.ino, size: Number(st.size), compressedOk: true } : { path: r, dev: st.dev, ino: st.ino, size: Number(st.size) });
       if (files.length > maxFiles) over = true;
     }
   };
@@ -416,7 +421,8 @@ function nearOf(real) {
 /* Every root's listing, merged: each file carries its root's real path and its path inside it (rel), and its stored
    path is prefixed with the root's name. A root inside another (by folder identity) is refused: its files would be stored
    twice. The file and skipped limits count every root together. Returns the merged listing, or why not (a sentence). */
-async function listRoots(roots, fs, budgets) {
+// opts.compressedOk (kosmos#10157): a predicate on the STORED path ('<root name>/<path>'); see waiver.
+async function listRoots(roots, fs, budgets, opts) {
   const gone = [];
   // An optional root (a provider's session folder, which the provider can remove, move or misplace at any time) is
   // recorded in skipped and left out whenever it cannot be taken safely; a required root that cannot fails the snapshot,
@@ -500,7 +506,8 @@ async function listRoots(roots, fs, budgets) {
   for (const i of order) {
     if (out.over) break;
     const opt = roots[i].optional;
-    const got = await listFiles(reals[i], fs, { exclude: roots[i].exclude, only: roots[i].only, maxFiles: MAX_FILES - out.files.length, maxSkipped: Math.max(0, MAX_SKIPPED - out.skipped.length) });
+    const pred = opts && typeof opts.compressedOk === 'function' ? ((r) => opts.compressedOk(pre(roots[i].name, r))) : undefined;
+    const got = await listFiles(reals[i], fs, { exclude: roots[i].exclude, only: roots[i].only, maxFiles: MAX_FILES - out.files.length, maxSkipped: Math.max(0, MAX_SKIPPED - out.skipped.length), compressedOk: pred });
     const mine = [], mySkips = [];
     let myExtra = got.skippedExtra;
     for (const f of got.files) {
@@ -513,7 +520,7 @@ async function listRoots(roots, fs, budgets) {
       // folders in front, the way the file sits on disk; readListed does the same on the real path.
       // Named roots only: the single `root` (a work Kosmos folder) is judged as it always was.
       const near = roots[i].name ? nearOf(reals[i]) : '';
-      const d = near ? pathDecision(near + f.path) : { include: true };
+      const d = near ? pathDecision(near + f.path, f.compressedOk ? { compressedOk: true } : undefined) : { include: true };
       if (!d.include) { mySkips.push({ path: stored, why: d.why }); continue; }
       mine.push(Object.assign({}, f, { rel: f.path, path: stored, rootReal: reals[i], near }));
     }
@@ -559,9 +566,10 @@ function readListed(fs, rootReal, f, maxFile) {
     const rs = fs.statSync(real, { bigint: true });
     if (rs.dev !== st.dev || rs.ino !== st.ino) return { why: 'replaced while the snapshot was taken' };
     const relReal = path.relative(rootReal, real).split(path.sep).join('/');
-    const d = denied(relReal);
+    const wv = f.compressedOk === true ? { compressedOk: true } : undefined;   // kosmos#10157: as the walk judged it
+    const d = denied(relReal, wv);
     if (!d.include) return { why: d.why };
-    if (f.near) { const dn = pathDecision(f.near + relReal); if (!dn.include) return { why: dn.why }; }
+    if (f.near) { const dn = pathDecision(f.near + relReal, wv); if (!dn.include) return { why: dn.why }; }
     const size = Number(st.size);
     if (size > maxFile) return { why: `larger than ${Math.round(maxFile / 1024 / 1024)} MB, too large to scan` };
     // One byte more than allowed: filling it means the file grew past maxFile after the size check.

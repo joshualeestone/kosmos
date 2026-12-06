@@ -10,10 +10,11 @@
  *                             read (readListed: opened without following a link, the same file the walk saw, its real
  *                             path inside the root, at most MAX_FILE bytes)
  *   engine/backupscan.js      what may leave (scanFile): credential-shaped paths skipped, credentials masked in place,
- *                             compressed and unscannable files skipped. FAIL CLOSED, as in a backup.
+ *                             compressed and unscannable files skipped. FAIL CLOSED, as in a backup, except for
+ *                             compressed files on a Files page (kosmos#10157, onAFilesPage below).
  *   engine/zipwrite.js        the zip records (stored entries, UTF-8 names, no ZIP64)
  *
- * So the export holds exactly what a backup would hold, in a form that opens on any computer. What was left out, and
+ * So the export holds what a backup would hold, plus those compressed files, in a form that opens on any computer. What was left out, and
  * why, is written into the zip as LEFT-OUT.txt, and counted in the summary the page shows first.
  *
  * Each file is read and scanned ONCE, in memory (at most MAX_FILE), and its header written with the size and CRC of the
@@ -26,6 +27,7 @@
  * it while streaming (masking lengthens text) stops with an error rather than writing a zip that is wrong.
  */
 const fs = require('fs');
+const path = require('path');
 const zlib = require('zlib');
 const zipwrite = require('./zipwrite');
 
@@ -108,6 +110,49 @@ function offThreadScanner(scan, workerFile, waitMs = SCAN_WAIT_MS) {
   };
 }
 
+/* kosmos#10157: where the board's own Files pages already hand files out as they are, unscanned, the export may keep a
+   compressed file too (a zip, an Office document, a PDF with compressed streams), byte for byte. Judged by the export
+   path's SHAPE, not by asking the pages: `Files` one folder under an agent root (workers/<x> or agents/<id>), up to
+   FILES_BROWSE_DEPTH folders down; or a project root's folder (projects/<x>, elsewhere/<id>), up to the projects
+   module's LIST_MAX_DEPTH; with the names on the way passing the pages' own isScratchName and LIST_SKIP_DIRS, and no
+   backslash or U+FFFD. The plan names where shape and page can differ. Anywhere else, and for any name the backup's
+   credential rules refuse, a compressed file stays out as before. */
+const FILES_BROWSE_DEPTH = 8;   // server.js AGENT_BROWSE_DEPTH (pinned by dataexport-10157.test.js)
+// recorded: { projects, agents }, the recorded folders directly inside the projects and workers folders (recordedOf).
+function onAFilesPage(rel, deps, recorded) {
+  if (typeof rel !== 'string') return false;
+  const segs = rel.split('/');
+  let base, depth;
+  // workers/<agent>/Files/..., agents/<id>/Files/...: the agent root `agents/<id>` is the agent's own folder.
+  // workers/<x> counts only where Kosmos records an agent there; agents/<id> roots are built from recorded agents.
+  if (segs[0] === 'workers' && segs.length >= 4 && segs[2] === 'Files' && recorded && recorded.agents instanceof Set && recorded.agents.has(segs[1])) { base = 3; depth = FILES_BROWSE_DEPTH; }
+  else if (segs[0] === 'agents' && segs.length >= 4 && segs[2] === 'Files') { base = 3; depth = FILES_BROWSE_DEPTH; }
+  // projects/<project>/..., elsewhere/<project>/...: the project's folder, as its page lists it.
+  // A folder in the projects folder counts only when Kosmos records a project there; elsewhere/<id> roots are built
+  // from recorded projects already (backuptick.rootsFor).
+  else if (segs[0] === 'projects' && segs.length >= 3 && recorded && recorded.projects instanceof Set && recorded.projects.has(segs[1])) { base = 2; depth = null; }
+  else if (segs[0] === 'elsewhere' && segs.length >= 3) { base = 2; depth = null; }
+  else return false;
+  let pr;
+  try { pr = (deps && deps.projects) || require('./projects'); } catch { return false; }
+  if (depth === null) depth = pr.LIST_MAX_DEPTH;
+  if (!Number.isInteger(depth) || !pr.LIST_SKIP_DIRS || typeof pr.isScratchName !== 'function') return false;
+  const below = segs.slice(base);            // the folders under the page's top, then the file's name
+  if (below.length - 1 > depth) return false;
+  for (let i = 0; i < below.length; i++) {
+    const n = below[i];
+    if (!n || pr.isScratchName(n) || n.includes('\\') || n.includes('\uFFFD')) return false;
+    if (i < below.length - 1 && pr.LIST_SKIP_DIRS.has(n)) return false;
+  }
+  return !pr.isScratchName(segs[1]);   // the agent's or the project's own folder
+}
+/* backupscan.compressed's answer on the bytes (their first bytes, or a PDF's /FlateDecode), AND every credential name
+   rule but the compressed-name one. Keyed on the bytes, not the name; see dataexport-10157.test.js for what that keeps. */
+function keepAsIs(scan, rel, buf) {
+  if (typeof scan.compressed !== 'function') return false;
+  try { return scan.pathDecision(rel, { compressedOk: true }).include === true && scan.compressed(buf) === true; } catch { return false; }
+}
+
 const TOP = 'Kosmos';
 const LEFT_OUT_NAME = 'LEFT-OUT.txt';
 const LEFT_OUT_LINES = 5000;   // the file names that many, then counts the rest
@@ -128,6 +173,24 @@ function parts(deps) {
   };
 }
 
+/* The names, directly inside `dir`, of the folders `list` records (by real path): the projects folder's recorded
+   projects, or the workers folder's recorded agents. */
+function recordedIn(dir, list, key) {
+  const out = new Set();
+  const real = (x) => { try { return fs.realpathSync.native(x); } catch { return null; } };
+  const d = typeof dir === 'string' ? real(dir) : null;
+  if (!d) return out;
+  for (const r of list || []) {
+    const f = r && typeof r[key] === 'string' ? real(r[key]) : null;
+    if (f && path.dirname(f) === d) out.add(path.basename(f));
+  }
+  return out;
+}
+function recordedOf(input) {
+  return { projects: recordedIn(input && input.projectsDir, input && input.projects, 'folder'),
+    agents: recordedIn(input && input.workersDir, input && input.agents, 'dir') };
+}
+
 /* Every file that may go in, through the snapshot's own lister (listRoots: roots nested by folder identity refused,
    each file judged again with its root's parent folders in front, the file limit across all roots). Returns
    { ok, files, left, skipped, over } or { ok: false, because }. files: listRoots' own records ({ path: '<root>/<rel>',
@@ -142,7 +205,9 @@ async function collect(input, deps) {
   try { checked = p.snap.rootsOf({ roots }); } catch { checked = 'the folders could not be checked'; }
   if (typeof checked === 'string') return { ok: false, because: `nothing could be exported: ${checked}` };
   let listed;
-  try { listed = await p.snap.listRoots(checked, p.fs, null); } catch { listed = 'could not be listed'; }
+  // kosmos#10157: the lister waives the compressed-NAME rule on a Files page; writeExport keeps only compressed BYTES.
+  const recorded = recordedOf(input);
+  try { listed = await p.snap.listRoots(checked, p.fs, null, { compressedOk: (stored) => onAFilesPage(stored, deps, recorded) }); } catch { listed = 'could not be listed'; }
   if (typeof listed === 'string') return { ok: false, because: `nothing could be exported: ${listed}` };
   if (listed.over) return { ok: false, because: 'there are more files than one export can list' };
   const skipped = listed.skipped.map((s) => ({ path: s.path, why: s.why }));
@@ -151,8 +216,20 @@ async function collect(input, deps) {
   // By the longest root name the stored path starts with, never the real path: transcript roots that keep only named
   // files may share one folder (every agent's Codex sessions), and each file's stored path carries its own root's name.
   const names = roots.map((r) => r.name).filter((n) => typeof n === 'string' && n).sort((a, b) => b.length - a.length);
-  const files = listed.files.map((f) => Object.assign({}, f, { root: names.find((n) => f.path.startsWith(n + '/')) || f.path.split('/')[0] }));
-  return { ok: true, files, left, skipped, skippedExtra: listed.skippedExtra || 0 };
+  let files = listed.files.map((f) => Object.assign({}, f, { root: names.find((n) => f.path.startsWith(n + '/')) || f.path.split('/')[0] }));
+  // kosmos#10157 review 5: files listed only because the waiver set aside the compressed-NAME rule are left out and
+  // named when they are what makes the export too large.
+  const onlyByWaiver = (f) => f.compressedOk === true && p.scan.pathDecision(f.path).include !== true;
+  const maxEntries = ((deps && deps.maxEntries) || MAX_ENTRIES) - 1;
+  const maxBytes = (deps && deps.maxBytes) || MAX_BYTES;
+  if (files.some(onlyByWaiver) && tooLargeFor(files, maxEntries, maxBytes, p.snap.MAX_FILE)) {
+    const without = files.filter((f) => !onlyByWaiver(f));
+    if (!tooLargeFor(without, maxEntries, maxBytes, p.snap.MAX_FILE)) {
+      for (const f of files) if (onlyByWaiver(f)) skipped.push({ path: f.path, why: 'named as a compressed file; left out so the download fits' });
+      files = without;
+    }
+  }
+  return { ok: true, files, left, skipped, skippedExtra: listed.skippedExtra || 0, recorded };
 }
 
 /* Why these listed files cannot be one zip, or null. Each file counts its data and its two headers (local and central,
@@ -187,10 +264,10 @@ async function summary(input, deps) {
   // Files a backup would not take for their size alone (text over MAX_TEXT is known only once read, so it is not here).
   const tooBigFiles = c.files.filter((f) => f.size > maxFile).length;
   const files = c.files.length - tooBigFiles;
-  const tooLarge = tooLargeFor(c.files, MAX_ENTRIES - 1, MAX_BYTES, maxFile);
+  const tooLarge = tooLargeFor(c.files, ((deps && deps.maxEntries) || MAX_ENTRIES) - 1, (deps && deps.maxBytes) || MAX_BYTES, maxFile);
   // Known only while the zip is made, so not counted here: what the scan leaves out (compressed content such as a zip,
   // a gzip or a PDF with compressed streams, text over MAX_TEXT, anything still shaped like a credential). LEFT-OUT.txt names them.
-  const notCounted = 'Compressed files (zip archives, many PDFs), text files over ' + Math.round(parts(deps).snap.MAX_TEXT / 2 ** 20) + ' MB, and anything that still looks like a password or key are left out while the download is made; the list inside it names each one.';
+  const notCounted = 'Compressed files (zip archives, many PDFs) outside Files and project folders, text files over ' + Math.round(parts(deps).snap.MAX_TEXT / 2 ** 20) + ' MB, and anything that still looks like a password or key are left out while the download is made; the list inside it names each one.';
   return { ok: true, notCounted, roots, files, bytes, left: c.left, skipped: c.skipped.length + c.skippedExtra, tooBigFiles, tooLarge };
 }
 
@@ -200,11 +277,11 @@ function localDate(d) {
   return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
 }
 
-function leftOutText(left, skipped, masked, extra, when) {
+function leftOutText(left, skipped, masked, extra, when, asIs = []) {
   const lines = [
     `What this download from Kosmos (${when}) did not include, and why.`,
-    'Credentials are never included: files shaped like keys, tokens or sign-in stores are left out, and a credential',
-    'found inside a text file is replaced in place, so the rest of the file is kept.',
+    'Files shaped like keys, tokens or sign-in stores are left out, and a credential found inside a text file is',
+    'replaced in place, so the rest of the file is kept.',
     '',
   ];
   if (left.length) {
@@ -216,6 +293,13 @@ function leftOutText(left, skipped, masked, extra, when) {
     lines.push('Files kept with a credential replaced:');
     for (const m of masked.slice(0, LEFT_OUT_LINES)) lines.push(`  ${m}`);
     if (masked.length > LEFT_OUT_LINES) lines.push(`  and ${masked.length - LEFT_OUT_LINES} more`);
+    lines.push('');
+  }
+  if (asIs.length) {
+    lines.push('Compressed files kept as they are, from Files and project folders (not checked for credentials, as the');
+    lines.push('Files pages hand them out):');
+    for (const a of asIs.slice(0, LEFT_OUT_LINES)) lines.push(`  ${a}`);
+    if (asIs.length > LEFT_OUT_LINES) lines.push(`  and ${asIs.length - LEFT_OUT_LINES} more`);
     lines.push('');
   }
   if (skipped.length) {
@@ -244,6 +328,7 @@ async function writeExport(input, put, deps = {}) {
   const maxEntries = deps.maxEntries || MAX_ENTRIES;
   const skipped = c.skipped.slice();
   const masked = [];
+  const asIs = [];   // kosmos#10157
   const central = [];
   let offset = 0, count = 0;
   const add = async (entry, data) => {
@@ -273,22 +358,26 @@ async function writeExport(input, put, deps = {}) {
     if (!got || !got.buf) { skipped.push({ path: f.path, why: (got && got.why) || 'a file that could not be read' }); continue; }
     if (got.buf.length > f.size) { skipped.push({ path: f.path, why: 'it grew while the export was made' }); continue; }
     if (got.buf.length > maxText && p.snap.looksLikeText(got.buf)) { skipped.push({ path: f.path, why: `text larger than ${mb(maxText)} MB, too large to scan safely` }); continue; }
-    const d = got.buf.length >= offAt ? await scanner.scan(f.path, got.buf) : p.scan.scanFile(f.path, got.buf);
+    // kosmos#10157: before the scan (a compressed file needs none, and would be refused by it).
+    const kept = f.compressedOk === true && onAFilesPage(f.path, deps, c.recorded) && keepAsIs(p.scan, f.path, got.buf);
+    const d = kept ? { action: 'store', data: got.buf, redacted: [] }
+      : got.buf.length >= offAt ? await scanner.scan(f.path, got.buf) : p.scan.scanFile(f.path, got.buf);
     if (!d || d.action !== 'store' || !Buffer.isBuffer(d.data)) { skipped.push({ path: f.path, why: (d && d.why) || 'it could not be checked' }); continue; }
     const entry = { name, isDir: false, size: d.data.length, crc: zlib.crc32(d.data), mtime: now };
     try { zipwrite.localHeader(entry); } catch { skipped.push({ path: f.path, why: 'its name cannot be written into a zip' }); continue; }
     // With the kinds found, so the person knows what to change (secretmask's kind names, never the values).
     if (d.redacted && d.redacted.length) masked.push(`${f.path} (${d.redacted.map((x) => x && x.kind).filter(Boolean).join(', ') || 'a credential'})`);
     await add(entry, d.data);
+    if (kept) asIs.push(f.path);
   }
   } finally { scanner.close(); }
   const files = count;
-  const text = leftOutText(c.left, skipped, masked, c.skippedExtra, localDate(now));
+  const text = leftOutText(c.left, skipped, masked, c.skippedExtra, localDate(now), asIs);
   await add({ name: `${TOP}/${LEFT_OUT_NAME}`, isDir: false, size: text.length, crc: zlib.crc32(text), mtime: now }, text);
   const cd = Buffer.concat(central);
   await put(cd);
   await put(zipwrite.endRecord(count, cd.length, offset));
-  return { files, skipped: skipped.length, masked: masked.length };
+  return { files, skipped: skipped.length, masked: masked.length, keptAsIs: asIs.length };
 }
 
-module.exports = { localDate, summary, writeExport, collect, TOP, LEFT_OUT_NAME, MAX_BYTES, MAX_ENTRIES };
+module.exports = { localDate, summary, writeExport, collect, onAFilesPage, TOP, LEFT_OUT_NAME, MAX_BYTES, MAX_ENTRIES, FILES_BROWSE_DEPTH };
