@@ -196,7 +196,7 @@ test('#10152: the board runs the sweep each minute with the phone sender and its
   assert.match(body, /happened: \(ev\) => phonenotify\.happened\(ev\)/);
   assert.match(body, /acked: \(id\) => phonenotify\.acked\(id\)/);
   const del = src.slice(src.indexOf("if (proj && req.method === 'DELETE')"));
-  assert.match(del.slice(0, 3000), /missedtell\.sentPushIds\([\s\S]*projects\.remove\(id\);\s*for \(const pid of missedPushes\) \{ try \{ phonenotify\.acked\(pid\)/);
+  assert.match(del.slice(0, 3000), /missedtell\.sentPushIds\([\s\S]*projects\.remove\(id\);\s*try \{ filepreview\.sweep\(\); \}[^\n]*\n\s*for \(const pid of missedPushes\) \{ try \{ phonenotify\.acked\(pid\)/);
 });
 
 test('#10152: why the sweep checks the record: a damaged down-time file reads as no down times; no file is a record', () => {
