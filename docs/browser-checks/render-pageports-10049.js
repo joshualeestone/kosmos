@@ -112,9 +112,12 @@ const KINDS = ['img', 'style', 'script', 'frame', 'audio', 'object', 'form'];
         page2.on('console', (m) => out2.push(m.type() + ': ' + m.text()));
         page2.on('requestfailed', (r) => out2.push('failed ' + r.url() + ' ' + (r.failure() || {}).errorText));
         await page2.route(URL + '/', async (route) => {
-          const r = await route.fetch();
-          const headers = { ...r.headers() }; delete headers['content-security-policy'];
-          await route.fulfill({ response: r, headers });
+          /* #6022: inside a try, so a route still pending when the context closes cannot crash the check. */
+          try {
+            const r = await route.fetch();
+            const headers = { ...r.headers() }; delete headers['content-security-policy'];
+            await route.fulfill({ response: r, headers });
+          } catch { /* the page went away */ }
         });
         await page2.goto(URL + '/', { waitUntil: 'load' });
         heard.length = 0;
