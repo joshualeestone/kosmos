@@ -801,7 +801,22 @@ test('the command: a replace ref cannot make the files that are read differ from
   const q3 = runIn(staged(p, p.asShipped, p.shipped), { signer: fakeSigner().fn });
   assert.equal(q3.rc, 0, q3.errs.join('\n'));
 });
-test('a checkout with a grafts file is refused on both arms, and the variables that point git elsewhere are not passed on', () => {
+test('the git environment: every listed variable and every GIT_CONFIG one is dropped, the sign-in ones are kept, replace refs are off', () => {
+  const { gitEnv, GIT_ENV_DROPPED } = require('./tools/win-manifest-sign.js');
+  assert.equal(GIT_ENV_DROPPED.length, 11);
+  const from = { PATH: '/bin', GIT_SSH_COMMAND: 'ssh', GIT_ASKPASS: 'ask', GIT_TERMINAL_PROMPT: '0', GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'url.x.insteadOf', GIT_CONFIG_VALUE_0: 'y', GIT_CONFIG_GLOBAL: '/x', GIT_CONFIG_SYSTEM: '/y', GIT_CONFIG_PARAMETERS: 'z', GIT_CONFIG_NOSYSTEM: '1' };
+  for (const k of GIT_ENV_DROPPED) from[k] = 'set';
+  assert.deepEqual(gitEnv(from), { PATH: '/bin', GIT_SSH_COMMAND: 'ssh', GIT_ASKPASS: 'ask', GIT_TERMINAL_PROMPT: '0', GIT_NO_REPLACE_OBJECTS: '1' });
+  assert.equal(from.GIT_DIR, 'set', 'the caller\'s own environment is not changed');
+});
+test('every git call in the command starts with the shared arguments and runs in the shared environment (read from its source)', () => {
+  const src = fs.readFileSync(path.join(__dirname, 'tools', 'win-manifest-sign.js'), 'utf8');
+  const calls = src.split('\n').filter((l) => /spawnSync\('git'/.test(l));
+  assert.equal(calls.length, 3, 'a new git call must be added here and given both');
+  for (const l of calls) { assert.match(l, /spawnSync\('git', \[\.\.\.GIT_FIRST, '-C', root, /); assert.match(l, /env(: gitEnv\(\))? \}|env, maxBuffer/); }
+  assert.match(src, /const GIT_FIRST = Object\.freeze\(\['-c', 'core\.commitGraph=false'\]\);/);
+});
+test('a checkout with a grafts file is refused on both arms, and a GIT_DIR naming another repository is not followed', () => {
   const r = pinnedRepo();
   const grafts = path.join(r.clone, '.git', 'info', 'grafts');
   fs.mkdirSync(path.dirname(grafts), { recursive: true });
