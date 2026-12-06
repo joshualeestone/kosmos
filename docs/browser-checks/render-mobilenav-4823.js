@@ -142,6 +142,11 @@ const teardownFails = [];
       await ctx.unrouteAll({ behavior: 'ignoreErrors' }).catch(() => {});
     };
     const shut = async (ctx, page) => {
+      /* kosmos#10226: a page that has just loaded (LO1's reload after Log out) still has its load-time requests out
+         (/api/status, /api/tips, /api/setup-guide). Closing under them makes WebKit report each as a page error
+         ("... due to access control checks"), which the nightly runner, slower than a Mac, met. Let them finish first;
+         a request that never settles still ends after 5 s, and a real page error is still counted. */
+      await page.waitForLoadState('networkidle', { timeout: 5000 }).catch(() => {});
       live.delete(ctx);   // first: from here on an abort on its proxy is teardown, not a failure while open
       await unroute(ctx, page);
       await ctx.close().catch((e) => teardownFails.push('ctx.close: ' + (e && e.message)));
