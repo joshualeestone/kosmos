@@ -1209,6 +1209,10 @@ ok "#9246: every character the board refuses or trims becomes a space, in C$btno
 # kosmos#10196: a waiter whose caller has gone leaves the queue and runs nothing. Each arm: a starter shell (its own
 # session, so killing it signals nothing else) starts a waiter behind a fake heavy holder, then the starter is KILLED,
 # as a cancelled CI job's step shell is. orph10196 <name> <env assignments...>: prints nothing, sets OS (starter) OW (waiter).
+# Review 7: a pid from an arm is signalled only while it is still this test's (its command line names this run's
+# folder, or the script under test); a pid that has ended may belong to anyone by now.
+mine10196() { local c; c="$(ps -ww -o command= -p "${1:-0}" 2>/dev/null)"; case "$c" in *"$S"*|*"$REAL_QH"*) return 0 ;; esac; return 1; }
+end10196() { local q; for q in "$@"; do case "$q" in ''|*[!0-9]*|0|1) continue ;; esac; mine10196 "$q" && kill -KILL "$q" 2>/dev/null; done; return 0; }
 orph10196() {
   local n=$1; shift
   mkdir -p $S/m10196-$n; [ -e $S/m10196-$n/machine-claim ] || printf '%s-%s-1 %s %s host queued run (not a cut): fake heavy\n' $H $((NOW-300)) $H $((NOW+1800)) > $S/m10196-$n/machine-claim
@@ -1271,7 +1275,7 @@ o="$(cat $S/o10196-cut.log)"
 ok "#10196: a capped orphan waiting past its cap behind a cut leaves while the cut still holds the box" '[ "$OQ" = 0 ] && [ "$oc" = 0 ] && [ "$oa" = 0 ] && [ "$og" = 0 ] && grep -q "release 0.9.99" $S/m10196-cut/machine-claim && [ ! -e $S/m10196-cut/suitewait.$OW ] && [ ! -e $S/m10196-cut/qh-label.$OW ] && [[ "$o" == *"has gone while it waited"* && "$o" != *STARTED-o10196-cut* ]]'
 # Review 4: a capped run whose library wait gives up early sleeps on its own until the cap. That sleep's look, alone
 # (the wait's own is blind): the orphan leaves while the box is held and the cap has minutes left.
-orph10196 cap QUEUED_HEAVY_NEEDS_CALLER=1 QUEUED_HEAVY_CAP_S=600 KOSMOS_WAIT_MAX_S=0 QH_TEST_CALLER_BLIND=poll
+ORPH_EARLY=1 orph10196 cap QUEUED_HEAVY_NEEDS_CALLER=1 QUEUED_HEAVY_CAP_S=600 KOSMOS_WAIT_MAX_S=0 QH_TEST_CALLER_BLIND=poll   # its place comes and goes each cycle: wait for the pid only
 sleep 3; oa=1; kill -0 $OW 2>/dev/null && oa=0
 kill -KILL $OS 2>/dev/null; wait $OS 2>/dev/null
 until_true 30 '! kill -0 $OW 2>/dev/null'; og=$?
@@ -1283,7 +1287,7 @@ ORPH_EARLY=1 orph10196 reused QUEUED_HEAVY_NEEDS_CALLER=1 "QH_TEST_CALLER_START=
 until_true 30 '! kill -0 $OW 2>/dev/null'; og=$?
 o="$(cat $S/o10196-reused.log)"
 ok "#10196: a caller pid that is alive under ANOTHER start time is a reused pid: the waiter leaves" '[ "$OQ" = 0 ] && [ "$og" = 0 ] && [[ "$o" == *"has gone while it waited"* && "$o" != *STARTED-o10196-reused* ]]'
-kill -KILL $OS 2>/dev/null
+wait $OS 2>/dev/null   # it ended with the waiter; nothing to signal
 # Review 5: the other three proofs of "gone", each ALONE (test seam blinds the rest), on a held box.
 # The starter is killed and NOT reaped (its parent never waits): a zombie, whose pid still answers. Only the zombie
 # proof is left.
@@ -1311,7 +1315,7 @@ ok "#10196: another parent alone proves gone" '[ "$OQ" = 0 ] && [ "$og" = 0 ] &&
 orph10196 pc QUEUED_HEAVY_NEEDS_CALLER=1 QH_TEST_GONE_BLIND=nsp,zombie,start,parent
 kill -KILL $OS 2>/dev/null; wait $OS 2>/dev/null; sleep 4
 ok "#10196 CONTROL: with all four proofs blinded the same death proves nothing (the seam works, and the arms above rest on one proof each)" '[ "$OQ" = 0 ] && kill -0 $OW 2>/dev/null && ! grep -q "has gone while it waited" $S/o10196-pc.log'
-kill $OW 2>/dev/null
+end10196 $OW
 # CONTROL: the same death with the watch off. The waiter keeps its place (a detached run's starter is meant to go).
 orph10196 off QUEUED_HEAVY_NEEDS_CALLER=0
 kill -KILL $OS 2>/dev/null; wait $OS 2>/dev/null; sleep 4
@@ -1336,12 +1340,12 @@ sleep 4
 ok "#10196 CONTROL: with the watch on and its caller alive, a waiter keeps waiting" '[ "$OQ" = 0 ] && kill -0 $OW 2>/dev/null && kill -0 $OS 2>/dev/null && [ -e $S/m10196-alive/suitewait.$OW ]'
 # kosmos#10196: --withdraw with a label that misses by a word names the labels that ARE live, and signals nothing.
 o=$(cd /tmp && KOSMOS_RUN_MARKER_DIR=$S/m10196-alive /bin/bash $QH --withdraw "o10196-aliv" 2>&1); rw=$?
-ok "#10196: a --withdraw that matches nothing lists the live labels (pid, state, label), exits 1 and signals nothing" '[ "$rw" = 1 ] && [[ "$o" == *"no live run labelled \"o10196-aliv\""* && "$o" == *"Live labelled runs here (the label must match exactly):"* && "$o" == *"pid $OW (waiting): o10196-alive"* ]] && kill -0 $OW 2>/dev/null'
+ok "#10196: a --withdraw that matches nothing lists the live labels (pid, state, label), exits 1 and signals nothing" '[ "$rw" = 1 ] && [[ "$o" == *"no live run labelled \"o10196-aliv\""* && "$o" == *"Live labelled runs here (the label must match exactly):"* && "$o" == *"pid $OW (waiting): \"o10196-alive\""* ]] && kill -0 $OW 2>/dev/null'
 o=$(cd /tmp && KOSMOS_RUN_MARKER_DIR=$S/m10196-alive /bin/bash $QH --withdraw "o10196-alive" 2>&1); rw=$?
 ok "#10196 CONTROL: the exact label withdraws it" '[ "$rw" = 0 ] && [[ "$o" == *"withdrew 1 run"* ]] && ! kill -0 $OW 2>/dev/null'
 mkdir -p $S/m10196-empty; o=$(cd /tmp && KOSMOS_RUN_MARKER_DIR=$S/m10196-empty /bin/bash $QH --withdraw "nobody" 2>&1); rw=$?
-ok "#10196: with no labelled run at all it says so" '[ "$rw" = 1 ] && [[ "$o" == *"No other labelled run is live here."* ]]'
-kill -KILL $OS 2>/dev/null; wait $OS 2>/dev/null; for n in off nogha alive; do kill $(cat $S/o10196-$n.pid 2>/dev/null) 2>/dev/null; done
+ok "#10196: with no labelled run at all it says so" '[ "$rw" = 1 ] && [[ "$o" == *"No other labelled run could be confirmed live here."* ]]'
+end10196 $OS $(cat $S/o10196-nogha.pid 2>/dev/null); wait $OS 2>/dev/null
 
 EXPECTED=244   # twenty #10196 arms (each proof of a gone caller alone, with a control; a capped orphan in the capped wait's own sleep; a capped orphan past its cap behind a cut; an orphan that ignores TERM; a waiter whose caller is gone leaves; on a box just freed it takes no claim; the take's look and the look after the wait, each alone; a reused caller pid; the controls with the watch off, unset outside CI and with a live caller; --withdraw lists the live labels on a miss), seven #9246 arms (an NBSP before -x under a C locale is refused as a leading -, the real marker folder named with a trailing slash, a symlink to it, another folder under the same HOME stays quiet, control characters in a name, separators and marks under a C locale, every character the board refuses or trims); one #9217 shim control (unset markers under a HOME not this test's); fourteen #9217 announce arms (a main turn and its pid, off, unset under private markers, real markers on, real markers opted out, no agent named, a leading dash, a light run, a light suite run, a long name, a noisy failing kosmos, a slow board, a script path in the name, a beside run); three #9191 arms (kill_waiters, joiner_under, the #5923 call sites); two #9139 review-8 arms (an unrelated leaderless group, an EPERM holder); two #9139 review-7 arms (no spin at KOSMOS_WAIT_MAX_S=0, a reused slot pid); one #9139 review-6 arm (the next run waits for a SIGKILLed wrapper's command); three #9139 review-5 arms (one beside run at a time, no spin beside a cut, a dead slot), 74 arms seeded from #4911's dry harness, the shim control, the killed wrapper's temp files, three lib arms, six #5446 lib-fallback arms, three #5064 arms, three #5331 arms, two #5332 arms, twelve #5467 arms, thirty-seven #5923 lib-drift arms, twenty #9118 main-turn stop arms, thirteen #9118 withdraw arms, sixteen #9139 cap arms
 echo "queued-heavy-4977: $oks OK, $bads BAD (expected $EXPECTED OK)"

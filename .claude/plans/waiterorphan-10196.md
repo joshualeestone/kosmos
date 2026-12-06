@@ -85,6 +85,13 @@ quoted on the card stops at "deploy shell". So the likelier fault is a near-miss
 - Test fixes: the zombie arm never kills with an empty pid; the reused arm no longer waits 30 s for a place the
   waiter has already left.
 
+## After review round 7
+- One more sleep of the script's own gets the look (past the cap, no cut, a beside slot that cannot be made).
+- The withdraw list quotes each label, and its empty answer says "could be confirmed".
+- Test cleanup signals a pid only while its command line is still this test's.
+- Left: no arm for the withdraw list's filters (a reused pid left out, control characters removed), and none for
+  the side lane's look.
+
 ## Reaching the machines
 The copy agents and relay CI run is `~/.cache/claude-handoffs/queued-heavy.sh` on each Mac, installed by hand
 (write beside, then mv; never edit in place). Mortals' copy (Nov 27) is already older than main's. This change does
