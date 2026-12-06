@@ -24,7 +24,7 @@ changing the person's PowerShell execution policy (a security setting that is th
 PowerShell resolves `kosmos` to kosmos.ps1. Under a stock Restricted policy it is refused; under RemoteSigned a file
 extracted from a downloaded zip may carry Mark-of-the-Web and be refused too. cmd.exe works everywhere. Making the
 person's PowerShell work under Restricted needs a bin folder without the .ps1 for people (a KosmosCli.cs change and a
-re-signed kosmos.exe), filed as a follow-up.
+re-signed kosmos.exe): a follow-up card, to be filed when this PR opens and named in its body.
 
 ## Weakest premise
 That writing the user's Path without asking is acceptable. It is per user, reversible, and the uninstall undoes it.
