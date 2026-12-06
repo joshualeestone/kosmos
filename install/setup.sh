@@ -4929,7 +4929,7 @@ if [ -n "$PROFILE_FILE" ] && [ "$(uname -s)" = "Linux" ] && [ -z "${KOSMOS_PROFI
       if [ -n "$LOGIN_FILE" ] && [ "$LOGIN_FILE" != "$PROFILE_FILE" ] \
          && ! grep -qE "(^|[;&|]|then)[[:space:]]*(\\.|source)[[:space:]]+\"?(~|\\\$HOME|\\\$\\{HOME\\})/\\.$_reads([^A-Za-z0-9_.-]|\$)" "$LOGIN_FILE" 2>/dev/null; then
         wire_profile_file "$LOGIN_FILE" "a login shell (ssh, a console login) finds kosmos too" \
-          "note: a login shell (ssh, a console login) will not find the kosmos command yet (could not write ${LOGIN_FILE##*/}); a new Terminal window still will"
+          "note: a login shell (ssh, a console login) will not find the kosmos command yet (could not write ${LOGIN_FILE##*/})"
       fi
       ;;
   esac
