@@ -652,7 +652,7 @@ function clientMain(name, text, opts) {
      spend from one budget; the conversation gets what is left, never more than its own bound. With
      nothing left before the request is written, that is a definite no: nothing was typed. A test sets
      `checkBudgetMs` and `now`; production uses OWNER_CHECK_TIMEOUT_MS and the clock. */
-  const now = typeof o.now === 'function' ? o.now : () => Date.now();
+  const now = typeof o.now === 'function' ? o.now : () => performance.now();   // review 3: a clock that never jumps
   const started = now();
   const budget = timeout + (checkServer ? (Number.isFinite(o.checkBudgetMs) ? o.checkBudgetMs : OWNER_CHECK_TIMEOUT_MS) : 0);
   const send = () => {
@@ -663,7 +663,8 @@ function clientMain(name, text, opts) {
     if (!checkServer) { send(); return; }
     /* The conversation's own deadline waits while Windows is asked: the check has its own bound
        (OWNER_CHECK_TIMEOUT_MS), and nothing has been written, so every way this ends is a
-       definite no. */
+       definite no. The time it takes still comes out of the shared budget (item 4), which the
+       conversation's timeout is cut to below. */
     sock.setTimeout(0);
     let asked;
     try { asked = Promise.resolve(checkServer(at, (c) => { if (settled) { try { c.kill(); } catch { /* ended */ } } else checkChild = c; })); }

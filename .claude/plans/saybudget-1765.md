@@ -11,7 +11,7 @@
 
 ## Change
 - `engine/win32channel.js` `clientMain`: one start time and one budget; after the owner check, the remaining budget caps the conversation's timeout, and an empty budget is a definite no. `checkBudgetMs` and `now` are test seams.
-- `engine/win32channel.budget-1765.test.js`: the three cases plus the clock seam and the no-check case; the budget-used, the shortened-conversation and the clock cases fail on main.
+- `engine/win32channel.budget-1765.test.js`: the three cases plus the clock seam and the no-check case; the budget-used, shortened-conversation, clock and sliver cases fail on main; the fast-check and no-check controls pass on both.
 
 ## Not in scope
 #1765 item 1 (a PowerShell per delivery; a native owner check) and item 3 (a second Windows account).
