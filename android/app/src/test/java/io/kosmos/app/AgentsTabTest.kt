@@ -143,6 +143,9 @@ class AgentsTabTest {
         assertTrue(Agents.tabBarShown(true, closed))
         assertTrue("the list alone keeps the tab bar", Agents.tabBarShown(true, s))
         assertTrue("a board page over the chat brings the tabs back", Agents.tabBarShown(true, Agents.pushOpened(open, agentsTab = true)))
+        assertTrue("on another tab the chat is not drawn", Agents.tabBarShown(false, open))
+        // The board page settling on another Mac starts the tab over: the chat for the first Mac goes with it.
+        assertNull(Agents.pageSettled(open, "https://other.kosmosplus.com/", false, host).chat)
     }
 
     @Test fun aChatOpensOnlyForTheListsMacAndAnAgentsSession() {

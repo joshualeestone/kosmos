@@ -28,14 +28,15 @@ Part of #8046. Branch `chatwire-8046`, from origin/chat-8046 (#10089, 1fe66e363d
 - The tab bar is hidden while the native chat shows (`Agents.tabBarShown`), so the chat has the whole screen and the
   keyboard to itself. Measured on the emulator through ChatFixtureActivity: drawn inside the Scaffold above the tab bar,
   the window slid the chat's header off screen with the keyboard open, whether or not the Scaffold's padding was
-  consumed, while the window's keyboard mode read resize (16); drawn full screen, the header stays and the box sits on
-  the keyboard. Rejected: keeping the tabs and finding why, which is open-ended with no device to try fixes on. Weakest
+  consumed, and whether the window's keyboard mode read resize (16, set by an experiment since removed) or the default
+  (0); drawn full screen, the header stays and the box sits on the keyboard, in both modes. Rejected: keeping the tabs and finding why, which is open-ended with no device to try fixes on. Weakest
   part: the cause inside the tabs is not understood, only avoided. What would change it: a device study that finds it,
   or a ruling that the chat must keep the tabs (the iPhone keeps them). MainActivity's hunks: the account-change clear
   (m8197, m8199), this bottom-bar condition, and `consumeWindowInsets` on the Scaffold content (kept: correct for any
   screen inside that pads for bars itself). Sent to Scorpion before the PR.
-- While the chat is composed, ChatScreen sets the window to resize for the keyboard and puts the old mode back on
-  leaving; without it Android pans the whole window and the chat's own imePadding counts the keyboard twice.
+- Not added: setting the window's keyboard mode to resize while the chat shows. Tried and measured with a control: full
+  screen, the shot with the default mode is the same as with resize, so it changed nothing and was taken out; ChatScreen
+  is as #10089 left it.
 - A board page over the tab (a tapped notification) hides the chat; closing that page shows the chat again.
 - The hand-back: ChatHost's `onOpenBoard` (signed out, or Open on the board) opens the agent's web chat as a board
   page, as a tap did before, so the board's own sign-in takes over. It is a page the person is in, so unlike the list's
@@ -68,5 +69,7 @@ Part of #8046. Branch `chatwire-8046`, from origin/chat-8046 (#10089, 1fe66e363d
 - #10129 (m8182): below API 33 a phone with notifications switched off never gets the ask. Not here: it changes the
   ask's behaviour on old Android (the button would go straight to the settings), so it gets its own small PR once
   #10129 lands, rather than riding in the chat wiring.
-- After the iteration 3 fixes: Gradle exit 0, 396 tests, 0 failures, 0 errors, 0 skipped; the keyboard shots and the
-  logged keyboard mode in android/evidence/chatwire-8046/.
+- After the iteration 3 fixes (8b14079460): Gradle exit 0, 396 tests, 0 failures, 0 errors, 0 skipped; keyboard shots
+  in android/evidence/chatwire-8046/.
+- The keyboard control after iteration 4: the same fixture built without the resize setting, window mode logged 0,
+  full screen identical to the resize build; inside the tabs the same slide as before.

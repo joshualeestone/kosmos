@@ -626,7 +626,8 @@ object Agents {
      * /api/status answered with a list, the only one the native list is drawn for, so a gate sign-in page on [seenMac] is
      * never covered (kosmos#8046 review 1). [boardOver]: a board page (an agent's web chat, or the hand-back) is open over the
      * tabs. [handBack]: that page is the hand-back (the Mac's session ended), not a chat the person opened, so the loop
-     * keeps reading under it and takes it down when the Mac answers with a list again (review 4).
+     * keeps reading under it and takes it down when the Mac answers with a list again (review 4). [chat]: the native chat
+     * open over the list (kosmos#8046), drawn while [chatShown] says so.
      */
     data class TabState(
         val seenMac: String? = null,

@@ -10,16 +10,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Modifier
-import io.kosmos.app.BoardTabBar
-import io.kosmos.app.shell.AppTabs
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import io.kosmos.app.BoardTabBar
 import io.kosmos.app.board.Agents
 import io.kosmos.app.board.Chat
 import io.kosmos.app.board.ChatPoller
+import io.kosmos.app.shell.AppTabs
 
 /**
  * Debug builds only: ChatScreen over fixed rows, so the screen can be photographed on an emulator without a Mac
@@ -34,8 +34,6 @@ class ChatFixtureActivity : ComponentActivity() {
         val show = intent.getStringExtra("show") ?: "conversation"
         val tabs = intent.getBooleanExtra("tabs", false)
         val consume = intent.getBooleanExtra("consume", true)
-        // For the device check: the window's keyboard mode once the chat is drawn (ChatScreen sets it to resize).
-        window.decorView.postDelayed({ android.util.Log.i("KosmosFixture", "softInputMode=" + window.attributes.softInputMode) }, 3000)
         val now = Agents.isoDate("2026-12-05T15:20:00Z")!!
         val state = when (show) {
             "empty" -> ChatPoller.State(thread = Chat.Thread(emptyList(), 0))
