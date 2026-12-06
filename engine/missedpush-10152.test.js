@@ -181,12 +181,11 @@ test('#10152: the board runs the sweep each minute with the phone sender and its
   const start = src.indexOf('const missedTellTick = setInterval(');
   assert.ok(start > 0, 'the minute timer is where it was');
   const body = src.slice(start, src.indexOf('}, 60000);', start));
-  assert.match(body, /missedtell\.missedPushSweep\(\{/);
+  assert.match(body, /missedtell\.missedPushTick\(\{/);
+  assert.match(body, /readDowns: \(\) => require\('\.\/engine\/boardup'\)\.read\(\)/);
+  assert.match(body, /seedMark: path\.join\(store\.ROOT, 'missedpush-seeded'\)/);
   assert.match(body, /happened: \(ev\) => phonenotify\.happened\(ev\)/);
   assert.match(body, /acked: \(id\) => phonenotify\.acked\(id\)/);
-  assert.match(body, /const rec = boardup\.read\(\);\s*if \(rec\) \{[\s\S]*const downs = rec\.downs\.map\([\s\S]*missedtell\.missedPushSweep\(/, 'the sweep runs only on a down-time record that reads, with that record\'s down times');
-  assert.doesNotMatch(body, /boardup\.downs\(at\)/, 'not the cached list');
-  assert.match(body, /writeFileSync\(seedMark[\s\S]*missedtell\.missedPushSweep\(/, 'the seed mark is written before the sweep');
   const del = src.slice(src.indexOf("if (proj && req.method === 'DELETE')"));
   assert.match(del.slice(0, 3000), /missedtell\.sentPushIds\([\s\S]*projects\.remove\(id\);\s*for \(const pid of missedPushes\) \{ try \{ phonenotify\.acked\(pid\)/);
 });
@@ -201,19 +200,44 @@ test('#10152: why the sweep checks the record: a damaged down-time file reads as
   assert.deepEqual(run(store([daily()]), NOW, []).sent, [], 'and a sleep-missed task then looks dealt with');
 });
 
-test('#10152: a task that runs late now and then buzzes at most once an hour', () => {
+test('#10152: a task that runs late now and then buzzes at most once an hour, and a held-back stall is not sent late', () => {
   const every15 = daily({ repeat: { every: 'minutes', n: 15 }, repeatReviewerPerson: true, repeatReviewerSetAt: iso(NOW - 30 * D),
     lastRunAt: iso(NOW - 2 * H) });
   const st = store([every15]);
   const M = 60 * 1000;
-  let n = 0;
-  for (let m = 0; m < 4 * 12; m += 1) {   // twelve hours: a late run after each push, so every stall is a new one
+  const sentAt = [];
+  for (let m = 0; m < 4 * 12; m += 1) {   // twelve hours: a new stall every 15 minutes
     const at = NOW + m * 15 * M;
-    const r = run(st, at, []);
-    n += r.sent.length;
-    st.list[0].tasks[0] = { ...st.list[0].tasks[0], lastRunAt: iso(at + M) };
-    run(st, at + 2 * M, []);   // ran: acked and cleared
-    st.list[0].tasks[0] = { ...st.list[0].tasks[0], lastRunAt: iso(at + M - 2 * H) };   // then late again
+    if (run(st, at, []).sent.length) sentAt.push(at);
+    assert.deepEqual(run(st, at + M, []).sent, [], 'a stall held back by the hour is not sent a minute later');
+    st.list[0].tasks[0] = { ...st.list[0].tasks[0], lastRunAt: iso(at + 2 * M) };
+    run(st, at + 3 * M, []);   // ran: the stall ends
+    st.list[0].tasks[0] = { ...st.list[0].tasks[0], lastRunAt: iso(at + 2 * M - 2 * H) };   // then late again
   }
-  assert.ok(n >= 2 && n <= 13, 'about hourly over twelve hours, got ' + n);
+  assert.equal(sentAt.length, 12, 'one an hour over twelve hours');
+  for (let k = 1; k < sentAt.length; k += 1) assert.ok(sentAt[k] - sentAt[k - 1] >= H, 'an hour apart');
+});
+
+test('#10152: the minute step skips on an unreadable down-time record, seeds once, and uses the record\'s down times', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-mp10152-tick-'));
+  const seedMark = path.join(dir, 'missedpush-seeded');
+  const st = store([daily()]);
+  const sent = [];
+  const tick = (now, rec, mark = seedMark) => mt.missedPushTick({ projects: st.list, now, readDowns: () => rec, seedMark: mark, mutate: st.mutate,
+    happened: (ev) => { sent.push(ev); return true; }, acked: () => true, nameOf: (x) => x });
+  const asleep = { downs: ASLEEP.map((d) => ({ from: iso(d.from), to: iso(d.to) })) };
+  assert.equal(tick(NOW, null), null, 'unreadable: skipped');
+  assert.equal(fs.existsSync(seedMark), false, 'and not seeded');
+  assert.equal(tick(NOW, asleep, path.join(dir, 'no-such-dir', 'mark')), null, 'a mark that cannot be written: skipped');
+  assert.equal(st.list[0].tasks[0].missedPushId, undefined, 'nothing recorded');
+  assert.deepEqual(tick(NOW, asleep), { sent: 0, acked: 0 }, 'first sweep: seeded');
+  assert.ok(fs.existsSync(seedMark));
+  assert.ok(st.list[0].tasks[0].missedPushId, 'recorded unsent');
+  const st2 = store([daily()]);
+  const r = mt.missedPushTick({ projects: st2.list, now: NOW, readDowns: () => asleep, seedMark, mutate: st2.mutate,
+    happened: (ev) => { sent.push(ev); return true; }, acked: () => true, nameOf: (x) => x });
+  assert.equal(r.sent, 1, 'after the seed, a stall asleep in the record sends');
+  const st3 = store([daily()]);
+  assert.equal(mt.missedPushTick({ projects: st3.list, now: NOW, readDowns: () => ({ downs: [] }), seedMark, mutate: st3.mutate,
+    happened: () => true, acked: () => true, nameOf: (x) => x }).sent, 0, 'control: a record with no down times does not');
 });

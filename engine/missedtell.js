@@ -194,6 +194,9 @@ function missedForPersonCount(projectList, now = Date.now(), downs = [], asking 
    out (missedPushSent) is acked, which calls that email off. Pure: returns what to send and what to ack, and
    missedPushSweep acts. `projectList` as projects.readAll() gives it. A holder already asking the person something is
    not skipped, as missedForPersonCount skips it: that question is about other work, and the push keeps its own cooldown. */
+const MAX_ACK_TRIES = 10;   // an ack the board cannot hand over (no token, Kosmos+ off) is tried each minute, then let go
+const MISSED_PUSH_EVERY_MS = 60 * 60 * 1000;   // at most one missed-run push an hour per task
+
 function missedPushOwed(projectList, now = Date.now(), downs = []) {
   const projects = require('./projects');
   const tasks = require('./tasks');
@@ -213,19 +216,18 @@ function missedPushOwed(projectList, now = Date.now(), downs = []) {
       }
       if (held) continue;
       // A task that runs late now and then starts a new stall each time: one push an hour at most, as owed() (#6893).
+      // A stall inside the hour is recorded unsent (quiet), as one the cooldown drops, so it is never sent late.
       const lastSent = Date.parse(t.missedPushSentAt || '');
-      if (Number.isFinite(lastSent) && now - lastSent < MISSED_PUSH_EVERY_MS) continue;
+      const quiet = Number.isFinite(lastSent) && now - lastSent < MISSED_PUSH_EVERY_MS;
       const missed = taskrepeat.missedRuns(t, now);
       if (!missed || !Number.isFinite(missed.lastAt)) continue;
-      send.push({ projectId: p.id, project: typeof p.name === 'string' && p.name ? p.name : p.id, n: t.number,
+      send.push({ quiet, projectId: p.id, project: typeof p.name === 'string' && p.name ? p.name : p.id, n: t.number,
         who: tasks.claimWho(t) || tasks.whoOf(t)[0], id: 'missedrun:' + new Date(missed.lastAt).toISOString() + ':' + p.id + '#' + t.number });
     }
   }
   return { send, ack };
 }
 
-const MAX_ACK_TRIES = 10;
-const MISSED_PUSH_EVERY_MS = 60 * 60 * 1000;   // at most one missed-run push an hour per task   // an ack the board cannot hand over (no token, Kosmos+ off) is tried each minute, then let go
 
 /* kosmos#10152: acts on missedPushOwed. `happened` is phonenotify.happened, `acked` phonenotify.acked, `nameOf` an agent's
    shown name. `seed` true (the board's first sweep after this shipped) records what is already waiting without sending,
@@ -252,7 +254,7 @@ function missedPushSweep({ projects: projectList, now = Date.now(), downs = [], 
   }
   for (const item of send) {
     let sent = false;
-    if (!seed) {
+    if (!seed && !item.quiet) {
       try {
         sent = typeof happened === 'function' && happened({ kind: 'needs_you', missed: true, id: item.id, agent: nameOf(item.who) || item.who,
           session: item.who, project: item.project, levelProjectId: item.projectId }) === true;
@@ -264,6 +266,24 @@ function missedPushSweep({ projects: projectList, now = Date.now(), downs = [], 
     try { setOn(item, fields); } catch { /* sent again next sweep */ }
   }
   return { sent: nSent, acked: nAcked };
+}
+
+/* kosmos#10152: the board's minute step. `readDowns` is boardup.read (null for a down-time file it cannot read: the
+   sweep is skipped, since boardup.downs() would answer none and every sleep-missed push would be acked). The down times
+   come from that record, not boardup.downs(), whose list is cached for a minute. `seedMark` is a file written before the
+   first sweep, which then records what already waits without sending; a store that cannot take it skips the sweep.
+   Returns the sweep's { sent, acked }, or null when skipped. */
+function missedPushTick({ projects: projectList, now = Date.now(), readDowns, seedMark, happened, acked, nameOf, mutate = null } = {}) {
+  const fs = require('node:fs');
+  const rec = typeof readDowns === 'function' ? readDowns() : null;
+  if (!rec || !Array.isArray(rec.downs)) return null;
+  const downs = rec.downs.map((d) => ({ from: Date.parse(d.from), to: Date.parse(d.to) }));
+  let seed = false;
+  if (!fs.existsSync(seedMark)) {
+    try { fs.writeFileSync(seedMark, new Date(now).toISOString() + '\n'); } catch { return null; }
+    seed = true;
+  }
+  return missedPushSweep({ projects: projectList, now, downs, seed, happened, acked, nameOf, mutate });
 }
 
 /* kosmos#10152 review 1: the pushes still outstanding on these project records, for the project's removal to ack (its
@@ -400,4 +420,4 @@ function sweep(o) {
   return { results };
 }
 
-module.exports = { owed, tellText, personReviewMissed, unreviewedMissedDown, missedForPersonCount, missedPushOwed, missedPushSweep, sentPushIds, MAX_ACK_TRIES, joinedDowns, leaveMissed, markTold, sweep, MAX_TRIES };
+module.exports = { owed, tellText, personReviewMissed, unreviewedMissedDown, missedForPersonCount, missedPushOwed, missedPushSweep, missedPushTick, sentPushIds, MAX_ACK_TRIES, joinedDowns, leaveMissed, markTold, sweep, MAX_TRIES };

@@ -33679,23 +33679,10 @@ function start(port = PORT) {
         /* kosmos#10152: a phone notification when a repeating task starts waiting on the person for a missed run, and its
            ack once it no longer does (engine/missedtell.js missedPushSweep). Its own try: it runs whatever the tell does. */
         try {
-          const at = Date.now();
-          const boardup = require('./engine/boardup');
-          // boardup.downs() answers [] for a file it cannot read, which would make every sleep-missed task look dealt with
-          // and ack its push, so the sweep runs only on a record that reads.
-          const rec = boardup.read();
-          if (rec) {
-            // From this record, not boardup.downs(), whose list is cached for a minute and may predate it.
-            const downs = rec.downs.map((d) => ({ from: Date.parse(d.from), to: Date.parse(d.to) }));
-            // The first sweep after this shipped records what already waits without sending (no burst on update). The
-            // mark is written first: a store that cannot take it skips the sweep, rather than seeding every minute.
-            const seedMark = path.join(store.ROOT, 'missedpush-seeded');
-            let seed = false;
-            if (!fs.existsSync(seedMark)) { fs.writeFileSync(seedMark, new Date(at).toISOString() + '\n'); seed = true; }
-            missedtell.missedPushSweep({ projects: projs, now: at, downs, seed,
-              happened: (ev) => phonenotify.happened(ev), acked: (id) => phonenotify.acked(id),
-              nameOf: (sn) => { try { const c = safeRoster().find((a) => a && a.sessionName === sn); return (c && c.name) || sn; } catch { return sn; } } });
-          }
+          missedtell.missedPushTick({ projects: projs, now: Date.now(), readDowns: () => require('./engine/boardup').read(),
+            seedMark: path.join(store.ROOT, 'missedpush-seeded'),
+            happened: (ev) => phonenotify.happened(ev), acked: (id) => phonenotify.acked(id),
+            nameOf: (sn) => { try { const c = safeRoster().find((a) => a && a.sessionName === sn); return (c && c.name) || sn; } catch { return sn; } } });
         } catch { /* best-effort, as the tell below */ }
         try {
           const owed = missedtell.owed(projs);
