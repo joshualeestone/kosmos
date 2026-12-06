@@ -477,6 +477,8 @@ test('kosmos#10153: "Leave it" is the person\'s: an agent is refused, the screen
   assert.equal((await rowOf()).state, 'decision', 'precondition: waiting on the person');
   r = await post(`/api/project/${projectId}/task/${n}/missed-leave`, {}, { 'x-kosmos-agent-token': mona.token });
   assert.equal(r.status, 403, 'an agent cleared what the person is being told');
+  r = await post(`/api/project/${projectId}/task/${n}/missed-leave`, {}, { ...screen, 'x-kosmos-agent-token': mona.token });
+  assert.equal(r.status, 403, 'an agent token beside the screen\'s own headers is still an agent');
   assert.equal((await rowOf()).state, 'decision');
   r = await post(`/api/project/${projectId}/task/${n}/missed-leave`, {}, screen);
   assert.equal(r.status, 200, JSON.stringify(r.json));
