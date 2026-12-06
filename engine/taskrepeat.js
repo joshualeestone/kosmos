@@ -248,6 +248,14 @@ function graceFor(rule) {
    when there is no time to measure from (no rule, no stamp, or a run stamped in the future). Shared by
    waitingForNextRun, missedRuns and recordRun's late mark, so the three can never disagree about which slot is due. */
 function dueSlot(t, now = Date.now()) {
+  const due = dueSlotByRun(t, now);
+  /* kosmos#10153 review 3: a run the person left for the next run ("Leave it", repeatMissedLeftAt) is not due, so it is
+     not missed (the row is not red) and its agent is not nudged for it, as if it had run. A rule set or changed after the
+     leave already measures past it. */
+  const left = t && t.repeat ? Date.parse(t.repeatMissedLeftAt || '') : NaN;
+  return due !== null && Number.isFinite(left) && due <= left ? nextAfter(t.repeat, left) : due;
+}
+function dueSlotByRun(t, now) {
   if (!t || !t.repeat) return null;
   // review 4: with no run yet, from when the RULE was set (a rule put on an old task is not due at once).
   const raw = Date.parse(t.lastRunAt || t.repeatSetAt || t.createdAt || '');
