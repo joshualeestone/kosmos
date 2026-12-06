@@ -61,7 +61,7 @@ test('#5481: logToSystem writes the unified log with a fixed format, and the har
 
 test('#5481: only the microphone permission lines, the tls-pin lines (kosmos#6589) and the failed-download line (kosmos#5167) go to the unified log, and none carries a URL, title, name or path', () => {
   const calls = systemCalls();
-  assert.equal(calls.length, 9, 'logToSystem has ' + calls.length + ' callers; each new one needs its content checked and this count raised:\n' + calls.join('\n'));
+  assert.equal(calls.length, 10,'logToSystem has ' + calls.length + ' callers; each new one needs its content checked and this count raised:\n' + calls.join('\n'));
   assert.ok(calls.some((c) => c.startsWith('logToSystem("voice: back from Settings (')), 'the return-from-Settings line is not one of them');
   assert.ok(calls.some((c) => c.startsWith('logToSystem("voice: speech permission ')), 'the speech permission answer line is not one of them');
   // kosmos#6589 follow-up: an S-7c refusal and an unanswered pin ask, in fixed words (no host), so a person's Mac keeps them.
@@ -82,6 +82,8 @@ test('#5481: only the microphone permission lines, the tls-pin lines (kosmos#658
     const rest = c.replace('\\(code.map(String.init) ?? "none")', '');
     assert.doesNotMatch(rest, /\\\(|\+/, 'a tls-pin unified-log line interpolates or concatenates something besides the HTTP status: ' + c);
   }
+  // kosmos#10116: a connect Mac restarting itself onto an installed update while idle, in fixed words (no version or page).
+  assert.ok(calls.some((c) => c === 'logToSystem("#10116: restarting onto an installed update while idle")'), 'the #10116 idle-restart line is not one of them, in fixed words');
   // kosmos#9901: the restart-onto-a-new-version loop, one line per change of its answer, built by relaunchLogLine.
   assert.ok(calls.some((c) => c === "logToSystem(line)"), "the #9901 restart line is not one of them");
   // Its `line` is a local that only relaunchLogLine fills, inside noteRelaunch, which takes the parts and never a string;
