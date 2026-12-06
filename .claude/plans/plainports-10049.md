@@ -4,8 +4,8 @@ Card: kosmos#10049 (the Mac app half shipped in PR #10113). Detail held privatel
 
 ## Finished looks like
 
-A board page opened on this computer in a plain browser cannot make the browser load anything from another port on
-this computer over plain http: no image, media, font, frame, object, script or style, and no form post. Every such
+Markup in a board page opened on this computer in a plain browser cannot make the browser load anything from another
+port on this computer over plain http: no image, media, font, frame, object, script or style, and no form post. Every such
 load is refused by the page's own policy, which the board sends on every response made on this computer (where it
 already sends connect-src 'self'), and which the service worker puts back on a page served from its cache. The page's
 own loads (its icons, avatars, previews through /api/, embedded data: and blob: pictures, inline script and style)
@@ -34,7 +34,10 @@ and inline script and style. No iframe, no external script or font. Forms post t
 
 - A top-level navigation (a clicked link, or script setting location) to another local port is not a load the page's
   policy can refuse (navigate-to never shipped). A clicked link is the person's own choice to their own app (the
-  ruling on the card); a scripted navigation needs script already running in the page.
+  ruling on the card). Script already running in the page CAN navigate there (window.open, location), and the
+  navigation carries the cookie: the other ports on 127.0.0.1 are the same site, so SameSite=Strict does not stop it.
+  So this change closes injected markup (an image, a link, a form, an object), not script that is already running;
+  #8909 plus #10049 do not close the script case, and no page policy can.
 - https to another port on this computer is still allowed (CSP cannot name hosts to exclude while allowing https:
   generally). A loopback service on https is rare; stated, not fixed.
 - Another NAME that resolves to this computer is not a loopback address; the cookie is tied to the host it was set

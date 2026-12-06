@@ -6466,7 +6466,7 @@ function cameThroughForwarder(headers) {
    other-computers read), and default-src holds every type with no directive of its own (a prefetch, the manifest).
    Inline script and style stay allowed: the page is one file of both, and this is about where
    loads go. Not covered, by nature: a top-level navigation (a clicked link is the person's own choice; navigate-to
-   never shipped), https to another local port, and another NAME for this computer (the cookie is tied to its host).
+   never shipped, so script already running in the page can still navigate there, with the cookie), https to another local port, and another NAME for this computer (the cookie is tied to its host).
    web/sw.js carries the same string (server.board-page-connect-8909.test.js holds them equal). */
 const BOARD_CONNECT_POLICY = "default-src 'self' data: blob: https:; connect-src 'self'; img-src 'self' data: blob: https:; media-src 'self' data: blob: https:; font-src 'self' data: https:; frame-src 'self' https:; object-src 'none'; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob: https:; style-src 'self' 'unsafe-inline' data: blob: https:; form-action 'self' https:";
 function setBoardConnectPolicy(req, res) {

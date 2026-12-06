@@ -57,7 +57,8 @@ async function isBoardShell(res) {
     return seen.slice(0, SHELL_SCAN_CHARS).includes(SHELL_MARK);
   } catch (_e) { return false; }
 }
-/* kosmos#8909: the board sends its page policy (connect-src 'self', and since kosmos#10049 every other load type) on every response made on this computer, so neither the page nor a
+/* kosmos#8909: the board sends its page policy (connect-src 'self', and since kosmos#10049 every other load type) on
+   every response made on this computer, so neither the page nor a
    frame or popup of it can open a WebSocket to another port here (the handshake would carry the board's cookie). A
    copy served from this worker's cache is not the board's response: it is whatever is in Cache Storage, which page
    script can write, so a page put there by script could be served (while the board is down) with no policy. So

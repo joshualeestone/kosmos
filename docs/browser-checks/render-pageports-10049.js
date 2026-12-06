@@ -6,8 +6,8 @@
  *   P1  the page's own first load (one idle agent: the shell, its icons and inline script and style) breaks no part of
  *       the policy;
  *   P2  an image, a stylesheet, a script, a frame, an audio element, an object and a form post, each aimed at the other
- *       port, never reach it, and the browser reports a violation for each; so do a prefetch and a manifest (governed by
- *       default-src), wherever the engine makes them at all (P4 says which it does);
+ *       port, never reach it, and the browser reports a violation for each; a prefetch and a manifest (governed by
+ *       default-src) never reach it either;
  *   P3  control: the board's own icon, loaded the same way, still loads;
  *   P4  control on the instrument: the same loads on a copy of the page served WITHOUT the policy DO reach the other
  *       port, so P2's silence is the policy and not a listener that hears nothing;
@@ -82,10 +82,9 @@ const FALLBACK_KINDS = ['prefetch', 'manifest'];
   try {
     for (const engineName of ['chromium', 'webkit']) {
       const E = `[${engineName}]`;
-      /* Measured (this check, 12-06): with these features on, headless Chromium refused six of the seven control loads in
-         P4 itself (ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS, or "Permission was denied for this request to access the
-         loopback address space"), policy off, so P4 could not show the listener hearing. They are turned off so P2 measures
-         the board's policy alone. What a person's own Chrome does with that check is not measured here. */
+      /* Measured (this check, 12-06): without these, headless Chromium refused six of the seven control loads in P4
+         itself, policy off (ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS), so P4 could not show the listener hearing. They
+         are off in both P2 and P4, so P2 measures the board's policy alone. */
       const args = engineName === 'chromium' ? ['--disable-features=LocalNetworkAccessChecks,PrivateNetworkAccessChecks,BlockInsecurePrivateNetworkRequests'] : [];
       const browser = await playwright[engineName].launch({ headless: process.env.HEADED === '0', args });
       try {
@@ -105,7 +104,8 @@ const FALLBACK_KINDS = ['prefetch', 'manifest'];
 
         heard.length = 0;
         await page.evaluate(aim, { other: OTHER, tag: 'p2' });
-        await page.waitForTimeout(2000);
+        await heardAll(heard, 'p2', KINDS, 8000);   // as long as P4 allows to hear; returns at once only if all arrive
+        await page.waitForTimeout(500);
         const got = heard.filter((u) => u.startsWith('p2-'));
         chk(got.length === 0, `${E} P2 nothing the page loads reaches another port on this computer`, JSON.stringify(got));
         const seen = await page.evaluate(() => window.__violations.slice());
