@@ -3969,10 +3969,12 @@ function projectPostKey(id) {
 }
 /* kosmos#10277: a room post can carry a file (`kosmos post --file`, #9242), and an agent's instructions never said so:
    the only --file they named was a direct reply's. So agents handed a room "saved in the project folder, go look".
-   One line under the post line, with the form and what replyfile.js takes for a room post: one file, from the
-   agent's Files folder or THIS project's folder (another of its projects is refused), up to 100 MB. */
+   One line under the post line, with the form and what the board takes for a room post: one file, from THIS project's
+   folder or directly in the agent's Files folder (replyfile.js; another of its projects is refused), up to 100 MB.
+   Review 1: only an agent Kosmos started has the agent token a file needs (server.js refuses the post otherwise), so
+   the line opens with that condition, as the direct reply's sentence does (dmfiles.js). */
 function projectPostFileLine(cliShown, id) {
-  return `\n  - To hand the room a file, attach it to a post, not only "it is in the folder": \`${cliShown} post --file <path> ${oneLine(String(id))} "what it is"\` (one file, from this project's folder or your Files folder, up to 100 MB)`;
+  return `\n  - If Kosmos started you (an agent Kosmos started has its own agent token), you can hand the room a file by attaching it to a post, instead of only saying where it is: \`${cliShown} post --file <path> ${oneLine(String(id))} "what it is"\` (one file, from this project's folder or directly in your Files folder, up to 100 MB)`;
 }
 /** The project ids from `ids` that the managed block of `text` lists (none when there is no single block). */
 function projectsInBlock(text, ids) {
