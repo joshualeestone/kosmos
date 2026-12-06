@@ -1234,8 +1234,8 @@ o="$(cat $S/o10196-on.log)"
 ok "#10196: a waiter whose caller is gone leaves the queue within a poll: it ends, says so, keeps no place and no label, and its command never starts" '[ "$OQ" = 0 ] && [ "$og" = 0 ] && [[ "$o" == *"has gone while it waited; leaving the queue, nothing was run (kosmos#10196): o10196-on"* ]] && [ ! -e $S/m10196-on/suitewait.$OW ] && [ ! -e $S/m10196-on/qh-label.$OW ] && [[ "$o" != *STARTED-o10196-on* && "$o" != *"TURN: running"* ]]'
 # Review 1: the dangerous case is a FREE box at the moment the caller dies (any look may be the one that stops it
 # here; the take's and the last look are each shown alone below) (the cut had just ended on Mortals). The
-# starter is stopped first, so the waiter cannot be between polls when the box frees; then the box is freed.
-orph10196 free QUEUED_HEAVY_NEEDS_CALLER=1
+# starter is stopped first, then the box is freed: the orphan is alive and waiting at that moment.
+orph10196 free QUEUED_HEAVY_NEEDS_CALLER=1 QH_TEST_CALLER_BLIND=poll   # review 8: the poll's look is blind, so an ordinary poll cannot be what ends it
 kill -KILL $OS 2>/dev/null; wait $OS 2>/dev/null; rm -f $S/m10196-free/machine-claim
 until_true 30 '! kill -0 $OW 2>/dev/null'; og=$?; sleep 1
 o="$(cat $S/o10196-free.log)"
