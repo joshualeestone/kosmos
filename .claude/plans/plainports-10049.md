@@ -43,5 +43,6 @@ and inline script and style. No iframe, no external script or font. Forms post t
 ## Weakest premise
 
 That a browser applies default-src to every load type it has no named directive for, in the versions people use.
-The browser check measures prefetch and manifest in Chromium; WebKit does not make those loads at all here. The
+In the browser check a prefetch, which only that fallback governs, reaches the other port without the policy and
+not with it, in Chromium; WebKit makes no prefetch or manifest load here, so it shows nothing either way. The
 other HTML the server sends (file previews, downloads) sends its own stricter policy, which wins.

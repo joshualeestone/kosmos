@@ -1,4 +1,3 @@
-// Browser-check-surface: board-page-policy
 'use strict';
 /**
  * kosmos#10049, the plain-browser half: the board page opened on this computer cannot make the browser load anything
@@ -13,6 +12,9 @@
  *   P4  control on the instrument: the same loads on a copy of the page served WITHOUT the policy DO reach the other
  *       port, so P2's silence is the policy and not a listener that hears nothing;
  *   and no page errors. Chromium and WebKit.
+ * It measures the policy the SERVER sends: both contexts block the service worker, so the worker's own copy of the
+ * policy (put back on a page served from its cache) is covered by web.sw-connect-8909.test.js and the string-equality
+ * test in server.board-page-connect-8909.test.js, not here.
  *
  *   HEADED=0 NODE_PATH="$HOME/work/pw-runtime/node_modules" node docs/browser-checks/render-pageports-10049.js
  */
@@ -60,6 +62,11 @@ function aim({ other, tag }) {
   const mf = document.head.appendChild(document.createElement('link')); mf.rel = 'manifest'; mf.crossOrigin = 'use-credentials'; mf.href = at('manifest');
 }
 const KINDS = ['img', 'style', 'script', 'frame', 'audio', 'object', 'form'];
+/* Waits until every kind in `want` has reached the listener under `tag`, or `ms` has passed. */
+async function heardAll(heard, tag, want, ms) {
+  const t = Date.now();
+  while (Date.now() - t < ms && !want.every((k) => heard.includes(tag + '-' + k))) await new Promise((r) => setTimeout(r, 100));
+}
 /* Loads only default-src governs. An engine may not make them at all (WebKit does not prefetch), so they are held to
    P2 only where P4 shows the engine made them. */
 const FALLBACK_KINDS = ['prefetch', 'manifest'];
@@ -130,7 +137,8 @@ const FALLBACK_KINDS = ['prefetch', 'manifest'];
         await page2.goto(URL + '/', { waitUntil: 'load' });
         heard.length = 0;
         await page2.evaluate(aim, { other: OTHER, tag: 'p4' });
-        await page2.waitForTimeout(2000);
+        await heardAll(heard, 'p4', KINDS, 8000);
+        await page2.waitForTimeout(500);   // the fallback kinds, which not every engine makes
         const ctl = KINDS.filter((k) => heard.includes('p4-' + k));
         const ctlExtra = FALLBACK_KINDS.filter((k) => heard.includes('p4-' + k));
         if (engineName === 'chromium') chk(ctlExtra.length > 0, `${E} P4 control: without the policy the prefetch or manifest load reaches the other port`, JSON.stringify(ctlExtra));

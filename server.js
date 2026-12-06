@@ -6453,7 +6453,8 @@ function cameThroughForwarder(headers) {
    forwarding headers are not ones a browser forbids, so page script can send them itself, and a cacheable reply
    (the manifest, an icon, an avatar) fetched that way without the policy could be kept in the HTTP cache and opened
    later as a document. A reverse proxy that adds no forwarding header gets the policy on the page too: harmless over
-   http, but over https it blocks the other-computers read there (a stated limit). The Mac app and a plain browser are tracked as kosmos#10049.
+   http, but over https it blocks the other-computers read there (a stated limit). The Mac app's window
+   (#10113) and the other load types in any browser (below) are kosmos#10049.
    Review 2: on EVERY response made on this computer, not only GET /. Any same-origin response (the manifest, a JSON
    route, a 404) can be opened in a frame or a popup, and script from the page reaches into it and connects from there
    under that document's policy; a response with none would reopen the route. A route that sends its own policy (the
