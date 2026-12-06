@@ -48,7 +48,7 @@ fun rememberChatPoller(mac: String, session: String): ChatPoller =
     // closes the chat today, kosmos#8046 wiring, so it is a new opening then).
     remember(mac, session) { ChatPollers.get(mac, session).also { it.reopen() } }
 
-/** One poller per Mac and agent for the app's process, so a rotation (the activity rebuilt) keeps the conversation and
+/** One poller per Mac and agent for the app's process, so a reopening, after a rotation included, keeps the conversation and
  *  the phone-sent messages, a failed one included, as BoardClient keeps them on the iPhone. [clear] goes with drafts. */
 object ChatPollers {
     private val pollers = HashMap<String, ChatPoller>()

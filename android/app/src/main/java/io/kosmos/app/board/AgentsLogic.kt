@@ -722,7 +722,8 @@ object Agents {
 
     /**
      * The chat to draw, or null: one is open, it is for the Mac whose list is up (a list from another Mac never shows
-     * a chat opened on the first), and no board page is over the tab.
+     * a chat opened on the first), and no board page is over the tab (defensive: every step that puts a page over the
+     * tab also closes the chat).
      */
     fun chatShown(state: TabState): OpenChat? =
         state.chat?.takeIf { it.mac == state.listMac && !state.boardOver }
@@ -733,7 +734,9 @@ object Agents {
      * row did before, so the board's own sign-in takes over; closing that page lands on the list. Unlike the list's own
      * hand-back (afterRead), the page is one the person is in, so the loop does not read under it and does not take it
      * down; it reads again once the page is closed. A Mac that cannot make an address returns no effect: the chat has
-     * closed onto the list, which is all that is left to show.
+     * closed onto the list, which is all that is left to show. Accepted: when the session ended, the page is the Mac's
+     * gate sign-in, and handBack stays false, so a tab press there still runs the board's tab script on a page that
+     * has none (a no-op in the page); the steps cannot tell an ended session from Open on the board.
      */
     fun chatHandedBack(state: TabState, session: String, coordinatorHost: String): Step =
         // Once only: the session ending and Open on the board in the same frame load the page once.

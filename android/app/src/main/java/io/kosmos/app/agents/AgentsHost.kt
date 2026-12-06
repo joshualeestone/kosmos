@@ -17,6 +17,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -110,7 +111,8 @@ fun AgentsHost(
     // another tab covers the list while its box is up.
     val notifyAsk = rememberNotifyAsk(agentsCurrent = Agents.agentsCurrent(state.feed))
     // Kept here, outside the branch below, so the list keeps its scroll place while a chat is open over it.
-    val listState = rememberLazyListState()
+    // Keyed on the list's Mac, so another Mac's list starts at its top rather than at this one's place.
+    val listState = key(state.listMac) { rememberLazyListState() }
     val chat = Agents.chatShown(state)
     if (Agents.listShown(agentsTab, state) && chat != null) {
         // kosmos#8046: a tapped agent's native chat, over the list (which does not read under it, Agents.polls). Its

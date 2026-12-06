@@ -37,6 +37,7 @@ class ChatFixtureActivity : ComponentActivity() {
         val show = intent.getStringExtra("show") ?: "conversation"
         val tabs = intent.getBooleanExtra("tabs", false)
         val consume = intent.getBooleanExtra("consume", true)
+        val board = intent.getBooleanExtra("board", false)
         val now = Agents.isoDate("2026-12-05T15:20:00Z")!!
         val state = when (show) {
             "empty" -> ChatPoller.State(thread = Chat.Thread(emptyList(), 0))
@@ -59,6 +60,13 @@ class ChatFixtureActivity : ComponentActivity() {
                         now = now,
                     )
                 }
+                // A scroll container that shows when the chat closes, as the board WebView does between the list and a
+                // board page (`--ez board true`): Android resolves an unspecified keyboard mode again on that change.
+                if (board) androidx.compose.ui.viewinterop.AndroidView(
+                    factory = { android.widget.ScrollView(it).apply { isScrollContainer = true; addView(android.widget.TextView(it).apply { text = "Board" }) } },
+                    update = { it.visibility = if (open) android.view.View.INVISIBLE else android.view.View.VISIBLE },
+                    modifier = Modifier.fillMaxSize(),
+                )
                 if (!open) Text("Chat closed") else if (!tabs) screen() else Scaffold(bottomBar = { BoardTabBar(selected = AppTabs.Tab.AGENTS, tasksTab = false) {} }) { ip ->
                     // As MainActivity's BoardHost lays out its content: a padded Column, the screen in a weighted Box.
                     val inner = Modifier.fillMaxSize().padding(ip)

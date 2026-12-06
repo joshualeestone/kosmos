@@ -32,12 +32,15 @@ Part of #8046. Branch `chatwire-8046`, from origin/chat-8046 (#10089, 1fe66e363d
   through ChatFixtureActivity: inside BoardHost's layout (a Column with a weighted Box) Android also slid the window,
   the keyboard was counted twice and the header left the screen; taking one piece away at a time showed the weighted
   Box is what triggers it, not the tab bar or the Scaffold's insets. The change is posted (set from the composition it
-  never reached the window manager) and the window's own mode is posted back on leaving. Android will not take back
-  unspecified (measured: by setSoftInputMode and through the attributes alike, dumpsys still read nothing), so
-  unspecified goes back as what Android resolves it to: resize when a scroll container is shown, else pan
-  (ViewRootImpl's rule). The fixture read pan before the chat and pan after. Weakest part of this piece: the rule is
-  read from Android's source, not measured on MainActivity's window with the board's WebView in it, which needs a
-  sign-in. Only the adjust part
+  never reached the window manager) and the window's own mode is posted back on leaving, through the attributes
+  (setSoftInputMode drops unspecified). MainActivity's mode is unspecified, which Android resolves again on each view
+  visibility change: measured in the fixture, with a scroll container that shows when the chat closes (as the board
+  WebView does), the window read resize after close; with no visibility change it stays on nothing until the next one.
+  In the app that is the Agents list, which has no text box, until the WebView next shows. Rejected: a fixed pan or a
+  copy of Android's rule run at close (the WebView is hidden then, so it would pin pan), and an explicit mode in the
+  manifest (changes the board's keyboard for everyone, unmeasured: the board needs a sign-in). The app cannot read the
+  mode Android resolved (attributes and the decor view's params both read 0). Weakest part of this piece: the board's
+  own keyboard after a chat is not measured on MainActivity's window, which needs a sign-in. Only the adjust part
   of the mode is changed, so a restore never shows or hides the keyboard. The original mode is kept per window by the
   first chat to hold it and put back when the last lets go, so a close and an open in one frame cannot leave the app
   on nothing.
@@ -48,7 +51,8 @@ Part of #8046. Branch `chatwire-8046`, from origin/chat-8046 (#10089, 1fe66e363d
   Android 14, which needs an emulator other than the one I am cleared for. MainActivity's hunks: the account-change
   clear and `consumeWindowInsets` on the Scaffold content (the same line is on rooms-8046, m8209).
 - The Agents list keeps its scroll place under the chat: AgentsHost holds the list state outside the branch that draws
-  one or the other. The place is the scroll offset: the first read after the chat may re-sort the list (a new run
+  one or the other, keyed on the list's Mac (another Mac's list starts at its top). It now also keeps its place across
+  a board page or a tab change, where it used to return to the top. The place is the scroll offset: the first read after the chat may re-sort the list (a new run
   re-sorts unless the feed was read in the last 5 seconds), so the rows under it can change. Accepted: the re-sort is
   the list's own rule for a new run, as when the app comes back to the front.
 - A tapped notification's board page closes an open or kept native chat, whatever tab the tap is made on, so neither
@@ -82,6 +86,11 @@ Part of #8046. Branch `chatwire-8046`, from origin/chat-8046 (#10089, 1fe66e363d
   and the chat's back arrow do. What would change it: a tab-reselect step in AgentsLogic, a small follow-up.
 - Open on the board, on the chat's failure screen, closes the native chat (Agents.chatHandedBack), so closing the web
   page lands on the list; the iPhone keeps the chat under it.
+
+- Android 14 and earlier (most installed phones) are not measured: the keyboard fix does not run there, and the same
+  layout may double-count the keyboard if imePadding sees it. Decided: a follow-up card filed with the PR, for one
+  keyboard check through ChatFixtureActivity `--ez tabs true` on an Android 13 or 14 emulator, which needs an emulator
+  other than the one I am cleared for.
 
 ## Raiden's NITs
 

@@ -60,7 +60,10 @@ class AgentsPoller(
     /** The native chat closed (Agents.chatClosed). */
     fun closeChat() { _state.value = Agents.chatClosed(_state.value) }
 
-    /** The native chat's Mac session ended: the effect that opens its web chat instead (Agents.chatHandedBack). */
+    /**
+     * The native chat's Mac session ended, or Open on the board was pressed on its failure screen: the effect that opens
+     * its web chat instead (Agents.chatHandedBack).
+     */
     fun chatHandedBack(session: String): Agents.Effect? {
         val step = Agents.chatHandedBack(_state.value, session, coordinatorHost)
         _state.value = step.state
