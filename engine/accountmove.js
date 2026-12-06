@@ -21,6 +21,7 @@
  */
 
 const crypto = require('node:crypto');
+const switchsettle = require('./switchsettle');   // kosmos#9984: startWords, the words a model or provider switch says
 
 const MAX_NAMES = 200;
 const KEEP_MS = 10 * 60 * 1000;   // a finished move stays readable this long, then is forgotten
@@ -67,9 +68,21 @@ function handoffWords(h, restarted = true) {
     : ' It did not write its handoff in time.';   // review 3: no new session when it was not restarted
   return h.why ? ` It was not asked to write a handoff first: ${h.why}` : '';
 }
-function sentence(name, wrote, back, RESTARTED, handoff = null) {
+/* kosmos#9984: `settled` is where the new session got to, as the move's watch saw it (switchsettle.settle: 'prompt',
+   'dialog' or 'unsure'), or null when nothing was watched (another runner, a Windows agent, a caller that cannot wait).
+   A session seen at a startup question, or not seen at its prompt in time, is never called ready: the "it will look
+   idle until you say something to it" words (and "picks up from its handoff once its new session is up") give way to
+   the switch's own (switchsettle.startWords), since a message sent now would answer the question. A pickup that
+   LANDED (handoff.pickup === true) was typed at its prompt after the watch, so the watch's older answer is dropped. */
+function startClause(picksUp) {
+  return 'It is starting again, '
+    + (picksUp ? 'and it picks up from its handoff once its new session is up.' : 'and it will look idle until you say something to it.');
+}
+function sentence(name, wrote, back, RESTARTED, handoff = null, settled = null) {
   const ok = !!back && back.outcome === RESTARTED;
   const picksUp = ok && !!handoff && handoff.saved === true && handoff.pickup !== false;   // kosmos#9010 (review 3: not after a failed pickup)
+  const stopped = ok && !!settled && (settled.at === 'dialog' || settled.at === 'unsure') && !(handoff && handoff.pickup === true);
+  const starting = stopped ? switchsettle.startWords(settled) : startClause(picksUp);
   /* #2338: lead with the human-chosen account name (the `.kosmos-name`
      sidecar an OpenAI row carries, #2095), the same value the picker shows,
      falling back to the email/label as before. */
@@ -96,12 +109,10 @@ function sentence(name, wrote, back, RESTARTED, handoff = null) {
          here because it is the one thing a person is right to worry
          about when moving accounts. */
       ? (isPerHomeMove
-        ? `${name} runs on ${who} now. It is starting again, `
-          + (picksUp ? 'and it picks up from its handoff once its new session is up. ' : 'and it will look idle until you say something to it. ')
+        ? `${name} runs on ${who} now. ${starting} `
           + 'Its files and projects come with it; '
           + `its earlier ${moveChatWord} chat stays with the account it was on.` + handoffWords(handoff, true)
-        : `${name} runs on ${who} now. It is starting again, `
-          + (picksUp ? 'and it picks up from its handoff once its new session is up. ' : 'and it will look idle until you say something to it. ')
+        : `${name} runs on ${who} now. ${starting} `
           + 'Everything it has done comes with it.' + handoffWords(handoff, true))
       : `We saved ${who}, but could not start it again: ${restartWhy(back) || 'the restart did not answer.'} `
         + 'It is still on the old account until it restarts.' + handoffWords(handoff, false),
@@ -133,6 +144,8 @@ function view(m) {
     ...(m.stopped ? { stopped: true, ...(m.current && !m.done ? { waitingFor: m.current, ...(m.waitingForHandoff ? { waitingForHandoff: true } : {}) } : {}) } : {}),
     agents: m.agents.map((a) => ({ name: a.name, outcome: a.outcome, ...(a.because ? { because: a.because } : {}),
       ...(a.account ? { account: a.account } : {}),
+      // kosmos#9984: where its new session got to ('prompt', 'dialog' or 'unsure'); absent when nothing was watched.
+      ...(a.reached ? { reached: a.reached } : {}),
       // kosmos#9010: what happened to its handoff, for Settings and the automatic mover's own words.
       ...(a.handoff ? { handoff: { asked: !!a.handoff.asked, saved: !!a.handoff.saved, ...(a.handoff.why ? { why: a.handoff.why } : {}),
         ...(typeof a.handoff.pickup === 'boolean' ? { pickup: a.handoff.pickup } : {}) } } : {}) })),
@@ -206,6 +219,29 @@ async function saveFirst(deps, name, stopped) {
     if (Date.now() >= until || (typeof stopped === 'function' && stopped())) return { asked: true, saved: false, path: asked.path };
     await new Promise((resolve) => { const t = setTimeout(resolve, pollMs); if (t && typeof t.unref === 'function') t.unref(); });
   }
+}
+
+/* kosmos#9984: the move's watch of each new session. deps.settle, optional: { before(name) -> a watch handle (the pane
+   and its pid, read before the restart) or null for an agent with nothing to watch; after(watch, back) -> Promise of
+   switchsettle.settle's answer ({ at: 'prompt' | 'dialog' | 'unsure', ... }) or null }. Without it the move says what
+   it always said. The board's `after` bounds itself (switchsettle's budget, 25 s) and never rejects; SETTLE_CAP_MS is
+   a backstop above it for one that never answers, so the watch can never hold the move. Every fault is "not watched". */
+const SETTLE_CAP_MS = 60 * 1000;
+function settleBefore(deps, name) {
+  const s = deps && deps.settle;
+  if (!s || typeof s.before !== 'function' || typeof s.after !== 'function') return null;
+  try { return s.before(name) || null; } catch { return null; }
+}
+async function settleAfter(deps, watch, back) {
+  if (!watch) return null;
+  const capMs = Number.isFinite(deps.settleCapMs) ? deps.settleCapMs : SETTLE_CAP_MS;   // tests shorten it
+  let timer = null;
+  const late = new Promise((resolve) => { timer = setTimeout(() => resolve(null), capMs); if (timer && typeof timer.unref === 'function') timer.unref(); });
+  try {
+    const got = await Promise.race([Promise.resolve(deps.settle.after(watch, back)), late]);
+    return got && typeof got === 'object' && (got.at === 'prompt' || got.at === 'dialog' || got.at === 'unsure') ? got : null;
+  } catch { return null; }
+  finally { clearTimeout(timer); }
 }
 
 /**
@@ -353,6 +389,9 @@ function startSteps(body, deps, step) {
               break;
             }
           }
+          /* kosmos#9984: the pane this restart replaces, read BEFORE it (after the handoff wait, so it is the session the
+             restart ends), so the watch afterwards reads only the new session. null: nothing to watch. */
+          const watch = settleBefore(deps, a.name);
           let back;
           let timer = null;
           const late = new Promise((resolve) => {
@@ -368,9 +407,14 @@ function startSteps(body, deps, step) {
           try { back = await Promise.race([started, late]); }
           catch (err) { back = { outcome: 'partial', because: String((err && err.message) || err), steps: [] }; }
           finally { clearTimeout(timer); }
+          /* kosmos#9984: where the new session got to, before this agent's outcome is written: a record read meanwhile
+             says pending, never "it will look idle" about a session nobody has looked at. Only after RESTARTED. */
+          const settled = back && back.outcome === deps.RESTARTED ? await settleAfter(deps, watch, back) : null;
+          a.settled = settled;
+          if (settled) a.reached = settled.at;
           let said;
           /* A sentence that cannot be worded ends this agent as not confirmed and moves on to the next one. */
-          try { said = sentence(a.name, a.wrote, back, deps.RESTARTED, a.handoff); }
+          try { said = sentence(a.name, a.wrote, back, deps.RESTARTED, a.handoff, settled); }
           catch { said = { outcome: 'partial', because: 'We saved the account, but could not say how its restart went.', steps: [] }; }
           a.outcome = said.outcome; a.because = said.because; a.steps = said.steps;
           /* kosmos#9010: the fresh session is pointed at the handoff it just wrote. Not awaited: the pickup waits for the
@@ -383,7 +427,9 @@ function startSteps(body, deps, step) {
             p.then((r) => r && r.ok === true, () => false).then((ok) => {
               rec.handoff.pickup = ok;
               // Either way the words are rewritten: "will be pointed" becomes "is pointed" or "could not point".
-              try { rec.because = sentence(rec.name, rec.wrote, back, deps.RESTARTED, rec.handoff).because; } catch { /* keep the words */ }
+              try { rec.because = sentence(rec.name, rec.wrote, back, deps.RESTARTED, rec.handoff, rec.settled).because; } catch { /* keep the words */ }
+              /* kosmos#9984: a pickup that landed was typed at its prompt, after the watch's answer. */
+              if (ok && rec.reached) rec.reached = 'prompt';
             });
           } else if (a.handoff && a.handoff.asked && !(back && back.outcome === deps.RESTARTED)) {
             /* Review 2: not RESTARTED is not proof the restart did not happen (a late answer, a partial one), so the line

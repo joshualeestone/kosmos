@@ -32864,12 +32864,14 @@ async function moveAccountAgents(fromDir, toDir, names, onProgress, stoppedAtCli
   }
   const told = new Map(((last && last.agents) || []).map((a) => [a.name, a]));
   const noHandoff = [];   // kosmos#9010
+  const atQuestion = [], notSeen = [];   // kosmos#9984
   const notAsked = new Map();   // kosmos#9010 review 5: why -> names
   for (const n of (last ? names : [])) {
     const a = told.get(n);
     if (!a || a.outcome === 'pending') { silent.push(nameOf(n)); continue; }
     if (a.outcome === 'changed') {
       moved++;
+      if (a.reached === 'dialog') atQuestion.push(nameOf(n)); else if (a.reached === 'unsure') notSeen.push(nameOf(n));   // kosmos#9984
       // kosmos#9010: asked and not written in time; or not asked at all, with Kosmos's reason (review 5).
       if (a.handoff && a.handoff.asked && !a.handoff.saved) noHandoff.push(nameOf(n));
       else if (a.handoff && !a.handoff.asked && a.handoff.why) add(notAsked, a.handoff.why, nameOf(n));
@@ -32882,6 +32884,10 @@ async function moveAccountAgents(fromDir, toDir, names, onProgress, stoppedAtCli
   }
   const parts = [];
   if (moved) parts.push('Moved ' + moved + (moved === 1 ? ' agent. It restarts on the new account.' : ' agents. They restart on the new account.'));
+  /* kosmos#9984: a moved agent whose new session stopped at a Claude Code startup question, or was not seen at its
+     prompt in time (the move's record says which: `reached`), is named, so "Moved" is not read as ready. */
+  if (atQuestion.length) parts.push('Stopped at a startup question (' + atQuestion.join(', ') + '): answer it in ' + (atQuestion.length === 1 ? 'its terminal' : 'their terminals') + ' before you send ' + (atQuestion.length === 1 ? 'it' : 'them') + ' anything.');
+  if (notSeen.length) parts.push('Not seen at ' + (notSeen.length === 1 ? 'its' : 'their') + ' prompt yet (' + notSeen.join(', ') + '): look at ' + (notSeen.length === 1 ? 'it' : 'them') + ' before you send ' + (notSeen.length === 1 ? 'it' : 'them') + ' anything.');
   // kosmos#9010: asked for a handoff before its restart and did not write it in time, so it starts without one.
   if (noHandoff.length) parts.push('No handoff written in time (' + noHandoff.join(', ') + '): ' + (noHandoff.length === 1 ? 'it starts' : 'they start') + ' without one.');
   for (const [why, who] of notAsked) parts.push('Not asked for a handoff (' + who.join(', ') + '): ' + why);
@@ -65737,7 +65743,7 @@ async function moveAccountNow(say) {
     const res = await fetch('/api/agent/' + encodeURIComponent(forAgent) + '/account', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ dir: want }),
+      body: JSON.stringify({ dir: want, watch: true }),   // kosmos#9984: this page waits for the watch's answer, as a model switch does
     });
     const out = await res.json().catch(() => null);
     if (!CURRENT || CURRENT.sessionName !== forAgent) return;

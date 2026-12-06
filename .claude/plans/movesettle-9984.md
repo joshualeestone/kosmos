@@ -1,0 +1,48 @@
+# movesettle-9984: an account move says where the new session got to
+
+Card: kosmos#9984 (follow-up to #9948).
+
+## What is wrong
+An account move restarts a Claude Code agent and says "It is starting again, and it will look idle until you say
+something to it" the moment the restart is sent. The new session can stop at a Claude Code startup question (the
+auto-compact notice #9948 measured, or the per-folder imports question). The sentence then calls an agent ready while
+a message sent to it would answer that question.
+
+## Finished looks like
+- A move onto an account whose Claude Code shows a startup question says that it stopped there.
+- A control move with no question still says the old words, byte for byte.
+- A caller of the one-agent route that does not ask for the watch is answered as fast as before.
+
+## The change
+1. `engine/accountmove.js`
+   - `sentence(name, wrote, back, RESTARTED, handoff, settled)`: when the watch says `dialog` or `unsure`, the idle
+     words (and "picks up from its handoff once its new session is up") give way to `switchsettle.startWords`, the
+     words the model and provider switches already say. A pickup that landed drops the watch's older answer.
+   - The several-agents move takes an optional `deps.settle { before(name), after(watch, back) }`: the pane is read
+     before the restart (after the handoff wait), the new session is watched after it, and the agent stays `pending`
+     until the watch answers. The record gains `reached`. Every fault is "not watched"; a 60 s backstop bounds it.
+2. `server.js`
+   - `accountMoveDeps()` wires `settle` to #9948's `switchWatchBefore` and `switchSettled` (Claude Code agents only).
+   - The one-agent route watches for a caller that sends `watch: true`, and answers `reached`.
+3. `web/index.html`
+   - The agent page's Move sends `watch: true` (it shows the board's sentence verbatim already).
+   - Settings' move summary names agents whose record says `dialog` or `unsure`.
+4. `engine/automove.js`: the notice kept in a moved agent's thread says the same, from the record's `reached`.
+
+## Decisions
+- The several-agents move always watches; the one-agent route only when asked. Reason: the first is read by polling
+  (Settings, both CLIs, the automatic mover), so nothing times out; the second holds a request for up to 25 s, so it
+  keeps the model and provider switches' rule (only a caller that asks). No phone app calls either move route today.
+- The agent stays pending during the watch, so a move of N agents takes up to 25 s longer per agent (about 4 to 13 s
+  on a healthy start). Rejected: writing the outcome at once and rewriting it when the watch answers, because a read
+  in between would say "it will look idle" about a session nobody had looked at, which is the card's fault.
+- Weakest premise: that a longer bulk move is an acceptable price. Each agent is still bounded (the watch's own 25 s
+  budget, the 60 s backstop), and the move's 60 minute cap is unchanged.
+- Not done here: Kosmos answers nothing on the agent's behalf (as #9948 decided), and the page sends no hello after a
+  move today, so there is no hello to hold back.
+
+## Tests
+- `engine/accountmove-settle-9984.test.js` (the sentence and the move, with controls).
+- `server.movesettle-9984.test.js` (both routes end to end, the deps, the unasked caller).
+- `web.account-bulkmove-6173.test.js`, `engine/automove-7548.test.js`, `engine/switchsettle-9948.test.js` (pins).
+- `docs/browser-checks/render-acct-stopmove-6214.js` (the rendered sentence, Chromium and WebKit).
