@@ -236,7 +236,7 @@ run_writer() {  # <site> <name> : sets WRC and out (not in a subshell, so both r
     # KOSMOS_RUN_MARKER_DIR pins its markers and machine claim to the sandbox even if a cut ever exports that path.
     # KOSMOS_CUT_NO_WHATS_NEW=1: the sandbox has no What's New tools, and since kosmos#7349 their check runs before the
     # cut home is made (it comes after the freeze refusal under test; tools/test-whats-new-early-7349.sh covers it).
-    release) HOME="$SB" TMPDIR="$T/tmp" KOSMOS_SITE="$site" KOSMOS_HARNESS_IGNORE_CUT=1 KOSMOS_CUT_NO_WHATS_NEW=1 KOSMOS_RUN_MARKER_DIR="$SB/.cache/kosmos-run-markers" bash "$RSANDBOX/tools/release.sh" "$NEXTV" > "$T/w.out" 2>&1; WRC=$? ;;   # the next version: past the version guards
+    release) HOME="$SB" TMPDIR="$T/tmp" KOSMOS_SITE="$site" KOSMOS_HARNESS_IGNORE_CUT=1 KOSMOS_CUT_NO_WHATS_NEW=1 KOSMOS_CUT_NO_WHATS_NEW_WHY="test sandbox" KOSMOS_RUN_MARKER_DIR="$SB/.cache/kosmos-run-markers" bash "$RSANDBOX/tools/release.sh" "$NEXTV" > "$T/w.out" 2>&1; WRC=$? ;;   # the next version: past the version guards
     promote-channel) HOME="$SB" KOSMOS_SITE="$site" bash "$HERE/promote-channel.sh" > "$T/w.out" 2>&1; WRC=$? ;;
     publish-staging-pointer) HOME="$SB" bash "$HERE/publish-staging-pointer.sh" "$site" 9.9.9 > "$T/w.out" 2>&1; WRC=$? ;;
     publish-kosmos-windows) HOME="$SB" KOSMOS_SITE="$site" bash "$HERE/publish-kosmos-windows.sh" "$T/kosmos-9.9.9-win-x64.zip" > "$T/w.out" 2>&1; WRC=$? ;;
