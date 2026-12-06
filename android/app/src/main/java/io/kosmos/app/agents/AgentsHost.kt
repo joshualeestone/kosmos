@@ -12,10 +12,12 @@ import android.webkit.CookieManager
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateMapOf
@@ -34,6 +36,8 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import io.kosmos.app.board.Agents
 import io.kosmos.app.board.AgentsPoller
 import io.kosmos.app.board.UrlBoardNet
+import io.kosmos.app.chat.ChatHost
+import io.kosmos.app.chat.rememberChatPoller
 import io.kosmos.app.push.NotifyAskStore
 import io.kosmos.app.push.PushLogic
 import io.kosmos.app.push.PushNotices
@@ -58,7 +62,8 @@ fun rememberAgentsPoller(coordinatorHost: String): AgentsPoller = remember(coord
 /**
  * kosmos#8046 slice 2: the Agents tab over the board WebView. Runs the read loop while [Agents.polls], lets Android
  * Back close a board page opened over the list, decodes the pictures off the main thread, and draws the list when
- * [Agents.listShown]. Always composed, list or not, because the
+ * [Agents.listShown], or the native chat in its place when [Agents.chatShown] (kosmos#8046 slice 3).
+ * Always composed, list or not, because the
  * loop reads before any list is shown. [onEffect] applies a step's effect to the WebView. Its decisions are Agents
  * steps (unit-tested); this is lifecycle wiring, verified on a device.
  */
@@ -109,16 +114,37 @@ fun AgentsHost(
     // Outside the list's `if`, so Android's answer still arrives (and the settings fallback still runs) when a board page or
     // another tab covers the list while its box is up.
     val notifyAsk = rememberNotifyAsk(agentsCurrent = Agents.agentsCurrent(state.feed))
-    if (Agents.listShown(agentsTab, state)) {
+    // Outside the branch below, so the list keeps its scroll place across a chat or a board page over it; keyed on the
+    // list's Mac, so another Mac's list, or the same Mac's after a hand-back (listMac null, then back), starts at its top.
+    val listState = key(state.listMac) { rememberLazyListState() }
+    val chat = Agents.chatShown(state)
+    // Both: listShown says the Agents tab and its list are up; chatShown, that the chat is for that list's Mac.
+    if (Agents.listShown(agentsTab, state) && chat != null) {
+        // kosmos#8046: a tapped agent's native chat, over the list (which does not read under it, Agents.polls). Its
+        // row gives the name and whether the agent runs, so the chat says what the row says; a session gone from the
+        // list keeps its name as the session's.
+        val agent = state.feed.agents.firstOrNull { it.session == chat.session }
+        val chatPoller = rememberChatPoller(chat.mac, chat.session)
+        ChatHost(
+            poller = chatPoller,
+            name = agent?.name ?: chat.session,
+            onOpenBoard = { poller.chatHandedBack(chat.session)?.let(onEffect) },
+            onClose = { poller.closeChat() },
+            // A session gone from the list is not running as far as the app knows: a failed send says so.
+            agentRunning = Agents.runningForChat(agent),
+            modifier = modifier,
+        )
+    } else if (Agents.listShown(agentsTab, state)) {
         AgentsScreen(
             feed = state.feed,
             images = state.feed.agents.mapNotNull { a ->
                 images[a.session]?.second?.takeIf { Agents.pictureShown(a, state.pictures[a.session]) != null }?.let { a.session to it }
             }.toMap(),
-            onOpen = { agent -> poller.openChat(agent.session)?.let(onEffect) },
+            onOpen = { agent -> poller.rowTapped(agent.session)?.let(onEffect) },
             onRetry = { runs++ },
             modifier = modifier,
             notifyAsk = notifyAsk,
+            listState = listState,
         )
     }
 }

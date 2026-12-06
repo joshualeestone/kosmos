@@ -126,6 +126,109 @@ class AgentsTabTest {
         assertFalse("not in the background", Agents.polls(true, s, foreground = false))
     }
 
+    // kosmos#8046: a tapped row opens the native chat over the list; the list does not read under it.
+    @Test fun aTappedRowOpensTheNativeChatAndClosingItReadsAgain() {
+        var s = Agents.startRun(Agents.pageSettled(TabState(), mac, false, host), 100_000)
+        s = Agents.afterRead(s, mac, list("dana"), 1).state
+        val open = Agents.chatOpened(s, "dana")
+        assertEquals(Agents.OpenChat(mac, "dana"), Agents.chatShown(open))
+        assertFalse("no board page: the WebView is not loaded", open.boardOver)
+        assertTrue("the list still covers the board page", Agents.listShown(true, open))
+        assertFalse("no reading under the chat", Agents.polls(true, open, true))
+        val closed = Agents.chatClosed(open)
+        assertNull(Agents.chatShown(closed))
+        assertTrue(Agents.polls(true, closed, true))
+        assertSame("closing nothing changes nothing", s, Agents.chatClosed(s))
+        // The board page settling on another Mac starts the tab over: the chat for the first Mac goes with it.
+        assertNull(Agents.pageSettled(open, "https://other.kosmosplus.com/", false, host).chat)
+    }
+
+    @Test fun aChatOpensOnlyForTheListsMacAndAnAgentsSession() {
+        val none = TabState()
+        assertSame("no list yet: a tap does nothing", none, Agents.chatOpened(none, "dana"))
+        var s = Agents.startRun(Agents.pageSettled(TabState(), mac, false, host), 100_000)
+        s = Agents.afterRead(s, mac, list("dana"), 1).state
+        assertNull("not an agent's session", Agents.chatOpened(s, "../etc").chat)
+        // Its row is still no dead tap: it opens the board, as a tap did before the native chat.
+        val other = Agents.rowTapped(s, "Not.An-Agent", host)
+        assertNull(other.state.chat)
+        assertEquals(Effect.LoadBoard(mac), other.effect)
+        assertEquals(Agents.OpenChat(mac, "dana"), Agents.rowTapped(s, "dana", host).state.chat)
+        assertNull("an agent's row loads nothing", Agents.rowTapped(s, "dana", host).effect)
+        val open = Agents.chatOpened(s, "dana")
+        // A read already in the air when the chat opened, even one saying the session ended, changes nothing and ends
+        // that loop; the chat's own reads find an ended session and hand back.
+        for (reply in listOf(list("dana", "milo"), gatePage)) {
+            val inAir = Agents.afterRead(open, mac, reply, 2)
+            assertTrue(inAir.stop)
+            assertSame(open, inAir.state)
+        }
+        // A session that ends while a chat is kept but not drawn takes the chat with it, so the list coming back for
+        // that Mac never brings back a chat the person had lost.
+        // Synthetic: no step builds a kept chat for another Mac today; this pins the defensive clear only.
+        val kept = open.copy(chat = Agents.OpenChat("https://other.kosmosplus.com/", "dana"))
+        val ended = Agents.afterRead(kept, mac, gatePage, 3)
+        assertTrue(ended.state.handBack)
+        assertNull(ended.state.chat)
+    }
+
+    private fun openChat(): TabState {
+        var s = Agents.startRun(Agents.pageSettled(TabState(), mac, false, host), 100_000)
+        s = Agents.afterRead(s, mac, list("dana"), 1).state
+        return Agents.chatOpened(s, "dana")
+    }
+
+    // A tapped notification's page closes the chat, so Close lands on the list, not on another agent's conversation
+    // (the iPhone starts the tapped agent's chat afresh, kosmos#7418).
+    @Test fun aTappedNotificationClosesTheNativeChat() {
+        val open = openChat()
+        val board = Agents.pushOpened(open, agentsTab = true)
+        assertNull(board.chat)
+        assertNull(Agents.chatShown(Agents.closeBoard(board, agentsTab = true)))
+        assertNull("a tap made on another tab drops the chat too", Agents.pushOpened(open, agentsTab = false).chat)
+        assertNull("never drawn under a board page", Agents.chatShown(open.copy(boardOver = true)))
+        assertEquals("the board settling again on the same Mac keeps the chat", Agents.OpenChat(mac, "dana"),
+            Agents.pageSettled(open, mac, false, host).chat)
+    }
+
+    // The chat has the whole screen, as on the iPhone (#7847): no tab bar. (Back is ChatHost's: its BackHandler is
+    // composed after AgentsHost's, which is only on with a board page over the tab; RoomsHost's, composed later still,
+    // are only on with the Projects tab selected.)
+    @Test fun theNativeChatHidesTheTabBar() {
+        val open = openChat()
+        assertFalse(Agents.tabBarShown(true, open))
+        assertTrue(Agents.tabBarShown(true, Agents.chatClosed(open)))
+        assertTrue("on another tab the chat is not drawn", Agents.tabBarShown(false, open))
+        assertTrue("a page over the tab brings the bar back", Agents.tabBarShown(true, Agents.pushOpened(open, agentsTab = true)))
+    }
+
+    // The chat's running state is the row's rule.
+    @Test fun theChatSaysRunningAsTheRowDoes() {
+        val a = Agents.Agent(session = "dana", name = "Dana", role = null, state = "restarting", running = false)
+        assertTrue("restarting is not not-running, as on the row", Agents.runningForChat(a))
+        assertFalse(Agents.runningForChat(a.copy(state = "stopped")))
+        assertFalse("a session gone from the list", Agents.runningForChat(null))
+    }
+
+    // kosmos#8046 slice 3's hand-back from the chat: the chat closes and the agent's web chat opens as a board page.
+    @Test fun theChatsHandBackOpensTheAgentsWebChat() {
+        var s = Agents.startRun(Agents.pageSettled(TabState(), mac, false, host), 100_000)
+        s = Agents.afterRead(s, mac, list("dana"), 1).state
+        val step = Agents.chatHandedBack(Agents.chatOpened(s, "dana"), "dana", host)
+        assertEquals(Effect.LoadBoard("https://studio.kosmosplus.com/?tab=detail&agent=dana"), step.effect)
+        assertNull(step.state.chat)
+        assertTrue(step.state.boardOver)
+        assertFalse(Agents.listShown(true, step.state))
+        assertFalse("the loop does not read under a page the person is in", Agents.polls(true, step.state, true))
+        val again = Agents.chatHandedBack(step.state, "dana", host)
+        assertNull("handed back once: a second call in the same frame loads nothing", again.effect)
+        assertSame(step.state, again.state)
+        val other = Agents.chatHandedBack(Agents.chatOpened(s, "dana"), "ravi", host)
+        assertNull("a late hand-back from another agent's chat changes nothing", other.effect)
+        assertEquals(Agents.OpenChat(mac, "dana"), other.state.chat)
+        assertTrue("it reads again once the page is closed", Agents.polls(true, Agents.closeBoard(step.state, agentsTab = true), true))
+    }
+
     @Test fun picturesArePrunedAndTakenOnlyForTheListedAgent() {
         var s = Agents.startRun(Agents.pageSettled(TabState(), mac, false, host), 100_000)
         s = Agents.afterRead(s, mac, list("dana", "eli", avatar = true), 1).state

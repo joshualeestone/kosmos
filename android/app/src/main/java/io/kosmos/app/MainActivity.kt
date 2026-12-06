@@ -46,6 +46,8 @@ import io.kosmos.app.agents.AgentsHost
 import io.kosmos.app.agents.rememberAgentsPoller
 import io.kosmos.app.board.Agents
 import io.kosmos.app.board.Rooms
+import io.kosmos.app.chat.ChatDrafts
+import io.kosmos.app.chat.ChatPollers
 import io.kosmos.app.push.FirebasePush
 import io.kosmos.app.push.PushNotices
 import io.kosmos.app.rooms.RoomsHost
@@ -168,6 +170,9 @@ fun BoardApp(pushTap: PushTap? = null) {
         NativeSignInScreen(
             origin = coordinatorOrigin,
             onSignedIn = { t ->
+                // A sign-in may be another account: no chat or draft kept from the last one (kosmos#8046 chat).
+                ChatPollers.clear()
+                ChatDrafts.clear()
                 runCatching { KeystoreSessionStore(context).save(t) }
                 token = t
             },
@@ -267,7 +272,9 @@ private fun BoardHost(session: String?, pushTap: PushTap? = null) {
 
     Scaffold(
         topBar = { if (selected == AppTabs.Tab.SETTINGS) TextSizePanel(Modifier.statusBarsPadding()) }, // kosmos#8046 text size
-        bottomBar = {
+        bottomBar = bottomBar@{
+            // None under the native chat, as on the iPhone (#7847, Agents.tabBarShown): Back leaves it.
+            if (!Agents.tabBarShown(agentsTab, tabState)) return@bottomBar
             BoardTabBar(selected = selected, tasksTab = false) { tab ->
                 // Projects pressed while on it: back to the list, as the iPhone's tab press pops to its root.
                 // A board page over a room closes back to that room (as Close and Back do), not past it to the list.
@@ -291,8 +298,10 @@ private fun BoardHost(session: String?, pushTap: PushTap? = null) {
             }
         },
     ) { innerPadding ->
-        // consumeWindowInsets: the tab bar's inset is taken here, so a screen's imePadding (the room's box) lifts only by
-        // the keyboard's height above it, not the keyboard plus the bar again (edge-to-edge, targetSdk 35+).
+        // Consumed as well as padded, so a screen inside that pads for the bars or the keyboard itself (the native chat,
+        // kosmos#8046; the room's box) does not count the status bar, the tab bar and the navigation bar a second time.
+        // The chat's keyboard hold takes this window as edge to edge only from Android 15: an enableEdgeToEdge for
+        // earlier versions would need ChatScreen.KeyboardLeftToTheChat changed with it.
         Column(modifier = Modifier.fillMaxSize().padding(innerPadding).consumeWindowInsets(innerPadding)) {
             if ((tabState.boardOver && agentsTab) || (roomsBoardOver && projectsTab)) {
                 // The board page over the Agents or Projects tab, with Close back to the list (ContentView.boardPage).
@@ -332,6 +341,10 @@ private fun BoardHost(session: String?, pushTap: PushTap? = null) {
                     },
                     // Hidden (not removed, so the board keeps its page and session) while the native list covers it, so
                     // it takes no touches meant for the list.
+                    //
+                    // The window's keyboard mode after a native chat needs no visibility change: the manifest declares
+                    // adjustResize, which ChatScreen.KeyboardLeftToTheChat reads as the original and puts back when the
+                    // chat closes (EdgeToEdgeGuardTest pins the declaration).
                     update = { it.visibility = if (nativeShown) View.INVISIBLE else View.VISIBLE },
                 )
 
