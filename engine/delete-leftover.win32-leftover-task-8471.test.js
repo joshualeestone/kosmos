@@ -297,6 +297,9 @@ test('kosmos#9549: a sandboxed board deletes nothing of an agent whose startup j
     return scheduler(args);
   });
   win32job.setSandboxGuard(true);
+  /* kosmos#10188: with the guard on, this board names its agents' tasks in its own folder (KosmosSandbox\), so the
+     task it did not create is another board's task in that folder. */
+  tasks.add(win32job.taskName(name));
   try {
     const out = win.del(name);
     assert.equal(out.outcome, leftover.OUTCOME.REFUSED, out.because);

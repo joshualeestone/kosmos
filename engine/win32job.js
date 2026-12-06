@@ -44,6 +44,17 @@ const liveExec = require('./live-execution');
    so `list()` can find ours without guessing. The Mac's serviceLabel plays the
    same role. */
 const TASK_PREFIX = 'Kosmos\\agent-';
+/* kosmos#10188: a SANDBOXED board's agents (a test's or a check's throwaway store, see guardBoot) live in a folder of
+   their own. The person's board lists `Kosmos\` with the plain query and never reads the task line, so a throwaway
+   board's agents sharing that folder appeared on the person's roster for as long as their tasks existed (seen on the
+   Windows PC 12-05: zz9087a and zz9087b from an isolated 0.8.48 board). A sibling folder, not a subfolder, so no
+   query of `Kosmos\` can reach it. The product's names and its listing are exactly what they were. */
+const SANDBOX_TASK_PREFIX = 'KosmosSandbox\\agent-';
+/* The prefix this process names its agents' tasks with: the sandbox folder wherever the sandbox guard is on (guardBoot
+   not null, '' included: a sandbox that cannot name its anchor is still a sandbox), else the product's. */
+function taskPrefix() {
+  return guardBoot() !== null ? SANDBOX_TASK_PREFIX : TASK_PREFIX;
+}
 
 /* 🔑 KEYED BY WORLD (#1704 / #2828). A task name is machine-wide, but an agent
    belongs to one Kosmos, so a named world's agent is `Kosmos\agent-<name>+<world>`
@@ -55,7 +66,7 @@ const TASK_PREFIX = 'Kosmos\\agent-';
    same name. */
 function taskName(agentName, worldId) {
   const world = worldId === undefined ? launchidentity.currentWorldId() : worldId;
-  return TASK_PREFIX + launchidentity.launchKey(agentName, world);
+  return taskPrefix() + launchidentity.launchKey(agentName, world);
 }
 
 /* kosmos#8454: the file Task Scheduler keeps a registered task in, the Windows sibling of the macOS plist and the Linux
@@ -1182,7 +1193,9 @@ function folderRowsNow() {
      is exactly what it was. */
   const boot = guardBoot();
   const verbose = boot !== null;   // a sandbox only; /V is slower than the plain listing, which the product keeps
-  const r = run(['/Query', '/TN', TASK_FOLDER, '/FO', 'CSV', '/NH'].concat(verbose ? ['/V'] : []));
+  /* kosmos#10188: a sandbox lists its own folder (SANDBOX_TASK_PREFIX); the product's query is unchanged. */
+  const prefix = verbose ? SANDBOX_TASK_PREFIX : TASK_PREFIX;
+  const r = run(['/Query', '/TN', prefix.split('\\')[0] + '\\', '/FO', 'CSV', '/NH'].concat(verbose ? ['/V'] : []));
   if (!r.ok) {
     if (NO_SUCH_TASK.test(r.out || '')) return { known: true, rows: [] };
     return { known: false, rows: [] };
@@ -1198,10 +1211,10 @@ function folderRowsNow() {
     }
     // Task paths come back rooted ("\Kosmos\agent-ava"); our prefix is not.
     const at = fields[0].replace(/^\\+/, '');
-    if (!at.startsWith(TASK_PREFIX)) continue;
+    if (!at.startsWith(prefix)) continue;
     /* #1704: the folder holds every Kosmos's agents; a board lists only its own,
        so another world's task is neither a member of this fleet nor a "stray". */
-    const name = launchidentity.nameInWorld(at.slice(TASK_PREFIX.length), launchidentity.currentWorldId());
+    const name = launchidentity.nameInWorld(at.slice(prefix.length), launchidentity.currentWorldId());
     if (name && !named.has(name)) { named.add(name); rows.push({ name, status: fields.length > 2 ? fields[2] : '' }); }
   }
   return { known: true, rows };
@@ -1542,7 +1555,7 @@ function configDirFor(name) {
 
 module.exports = {
   sandboxed /* kosmos#9998 */, listForPresence /* kosmos#9998 */,
-  TASK_PREFIX, taskName, taskExec, taskXml, taskUser, xmlEscape, xmlUnescape, headlessExec,
+  TASK_PREFIX, SANDBOX_TASK_PREFIX, taskPrefix, taskName, taskExec, taskXml, taskUser, xmlEscape, xmlUnescape, headlessExec,
   install, installSteps, disable, enable, end, start, endSteps, startSteps, runningSteps, win32StepResult, remove, status, presence, list, machineTaskPaths, kosmosFolderTasks, configDirFor, taskSpec, taskFilePath,
   cachedTaskSpec, cachedTaskSpecAsync /* kosmos#9403 */, switchedOffNames, taskEnabled, taskEnabledFromQuery, taskEnabledSteps, csvFields, commandsAreReal, REFUSED_IN_TEST,
   schtasksMayRunInThisProcess,
