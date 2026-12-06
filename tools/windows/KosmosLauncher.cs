@@ -2734,11 +2734,11 @@ class KosmosLauncher
     // A seam: the machine's Path, read only (Kosmos never writes it).
     internal static Func<string> machinePath = () => Environment.GetEnvironmentVariable("Path", EnvironmentVariableTarget.Machine) ?? "";
 
-    // The same folder, however it is spelled: case, and a trailing backslash.
+    // The same folder, however it is spelled: case, surrounding quotes, and a trailing backslash.
     internal static bool SamePathEntry(string a, string b)
     {
         if (a == null || b == null) return false;
-        return string.Equals(a.Trim().TrimEnd('\\'), b.Trim().TrimEnd('\\'), StringComparison.OrdinalIgnoreCase);
+        return string.Equals(a.Trim().Trim('"').TrimEnd('\\'), b.Trim().Trim('"').TrimEnd('\\'), StringComparison.OrdinalIgnoreCase);
     }
 
     // The user's Path with `add` on it once (appended, never ahead of the person's own entries) and every entry
@@ -2776,7 +2776,12 @@ class KosmosLauncher
     {
         string add = Path.Combine(root, "bin");
         // Unquoted, ";" would split it into two entries, one of which may be a folder of the person's.
-        if (add.IndexOf(';') >= 0) return "the folder Kosmos is in has a \";\" in its name, so Kosmos did not add it to your Path";
+        if (add.IndexOf(';') >= 0)
+        {
+            // As for a move with no room: the old entries still come off.
+            if (RemoveBinFromUserPath() == null) ForgetPathEntries();
+            return "the folder Kosmos is in has a \";\" in its name, so Kosmos did not add it to your Path";
+        }
         try
         {
             // The Apps entry is opened FIRST: with nowhere to record the entry, the Path is not touched.
@@ -2829,6 +2834,18 @@ class KosmosLauncher
         }
         catch { /* the write reports it */ }
         return false;
+    }
+
+    static void ForgetPathEntries()
+    {
+        try
+        {
+            using (RegistryKey entry = Registry.CurrentUser.OpenSubKey(uninstallKeyParent + "\\" + UninstallKeyName, true))
+            {
+                if (entry != null) entry.DeleteValue(PathEntryValueName, false);
+            }
+        }
+        catch { /* the next launch or the uninstall finds nothing of it on the Path */ }
     }
 
     // Uninstall: takes off the entries Kosmos records adding. Null when done, or what was left behind.

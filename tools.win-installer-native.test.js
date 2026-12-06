@@ -640,6 +640,12 @@ test('#5358 probe: install adds bin\\ to the user\'s Path once and keeps everyth
     const semi = fields(run('userpath', parent, 'add', path.join(base, 'Tools;x', 'Kosmos'), '0').out);
     assert.match(semi.result, /";"/, 'a folder with ";" in its name was added');
     assert.equal(userPath(), before);
+    // Review 9: a move INTO such a folder still takes the old entry off, as a move with no room does.
+    assert.equal(reg('add', 'HKCU\\' + parent + '\\Kosmos', '/v', 'KosmosPathEntry', '/t', 'REG_SZ', '/d', path.join(second, 'bin'), '/f').status, 0);
+    assert.equal(reg('add', envKey, '/v', 'Path', '/t', 'REG_EXPAND_SZ', '/d', own + path.join(second, 'bin') + ';', '/f').status, 0);
+    assert.match(fields(run('userpath', parent, 'add', path.join(base, 'Tools;x', 'Kosmos'), '0').out).result, /";"/);
+    assert.equal(userPath(), before, 'a move into a folder with ";" left the old folder on the Path');
+    assert.equal(remembered(), null);
     assert.equal(reg('add', 'HKCU\\' + parent + '\\Kosmos', '/v', 'KosmosPathEntry', '/t', 'REG_SZ', '/d', path.join(second, 'bin'), '/f').status, 0);
 
     // Review 5: a move stopped after the record was written and before the Path was (a crash, a sign-out). The record
@@ -675,6 +681,11 @@ test('#5358 probe: install adds bin\\ to the user\'s Path once and keeps everyth
     assert.equal(remembered(), null, 'an entry the person typed was remembered as Kosmos\'s');
     assert.deepEqual(fields(run('userpath', parent, 'remove', first, '0').out), { result: 'OK', broadcasts: '0' });
     assert.equal(userPath(), 'REG_EXPAND_SZ ' + typed, 'the uninstall took off an entry the person typed');
+    // Review 9: typed in quotes, it is still the same folder: no second copy.
+    const quoted = 'C:\\Mine;"' + path.join(first, 'bin') + '"';
+    assert.equal(reg('add', envKey, '/v', 'Path', '/t', 'REG_EXPAND_SZ', '/d', quoted, '/f').status, 0);
+    assert.deepEqual(fields(run('userpath', parent, 'add', first, '0').out), { result: 'OK', broadcasts: '0' }, 'a quoted entry for the same folder got a second copy');
+    assert.equal(remembered(), null);
   } finally {
     fs.rmSync(base, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
     reg('delete', 'HKCU\\' + parent, '/f');
