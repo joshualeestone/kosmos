@@ -35,6 +35,11 @@ rows (review 4).
 That the sample files' dates stand for a real board's. FilesLogic reads the board's `modified` (ISO with milliseconds,
 plain ISO, or epoch ms), which LogicTests pin; a board sending another shape would sort as undated.
 
+The done-when's control, A to Z matching the agent list's order, is the comparator's and lives in the Files logic tests:
+`ios/LogicTests/files/main.swift:190` checks A to Z is the server's byName, the order the board's lists use.
+The rows are read by polling until exactly one row on screen can be tapped (10 s), not in one read, so a push still
+settling on a slow runner (0 rows drawn, or 2 on screen) is waited out rather than failed (post-rebase review).
+
 ## What is left after this
 The done-when's "on a phone against a real board" look, for a person, once build 85 or later is on TestFlight.
 
