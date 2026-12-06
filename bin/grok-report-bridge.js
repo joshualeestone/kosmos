@@ -162,8 +162,8 @@ function readStdin() {
 }
 
 /* The pure event -> report translation, exported for tests (`env`: the environment the hook
-   runs in, read only for PER_TURN_ENV). Returns { state, text }
-   or null for an event we do not map. Kept side-effect-free so the mapping (the
+   runs in, read only for PER_TURN_ENV). Returns { state, text } (and `on` and `owner` for a block, `turn` at a turn's
+   two edges) or null for an event we do not map. Kept side-effect-free so the mapping (the
    thing most likely to drift) is testable without a live board. */
 function reportFor(event, env) {
   if (!event || typeof event !== 'object') return null;
