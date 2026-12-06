@@ -8,6 +8,9 @@
  *
  * Drives the real card() builder with the golden card shape, in Chromium and WebKit, at desktop and phone width.
  * NEGATIVE ARM: the same idle card with no restarted says nothing about a restart.
+ * kosmos#10195: each arm's restart time is chosen relative to TODAY's midnight, never "now minus N minutes", so the check
+ * does not depend on the hour it runs (it was red from 00:00 to 00:07). Arms: earlier today (the time alone), yesterday
+ * (weekday and time), eight days ago (weekday, month, day and time).
  *
  * Run:
  *   NODE_PATH="$HOME/work/pw-runtime/node_modules" HEADED=0 node docs/browser-checks/render-restarted-8979.js
@@ -32,11 +35,14 @@ const BASE = require('./fixtures/agent-card.json');
     let browser;
     try { browser = await pw[engine].launch({ headless: process.env.HEADED === '0' }); }
     catch (err) { chk(false, '[' + engine + '] could not start a browser', err && err.message ? err.message.split('\n')[0] : String(err)); continue; }
-    for (const [w, h] of [[1100, 900], [390, 844]]) {
-      const tag = '[' + engine + ' ' + w + ']';
+    /* kosmos#10195: once at the real time, and once with the page's clock pinned to 00:03, inside the seven minutes after
+       midnight where the old check went red, so that window is tested on every run, whatever the hour. */
+    for (const [w, h, pin] of [[1100, 900, null], [390, 844, null], [1100, 900, new Date(2026, 5, 10, 0, 3)], [390, 844, new Date(2026, 5, 10, 0, 3)]]) {
+      const tag = '[' + engine + ' ' + w + (pin ? ' at 00:03' : '') + ']';
       const page = await browser.newPage({ viewport: { width: w, height: h } });
       const errs = [];
       page.on('pageerror', (e) => { if (!/due to access control checks/.test(e.message)) errs.push(e.message); });
+      if (pin) await page.clock.setFixedTime(pin);
       await page.goto('file://' + PAGE);
       const r = await page.evaluate((base) => {
         if (typeof card !== 'function') return { error: 'card is not a function (renamed? re-anchor this check)' };
@@ -48,19 +54,33 @@ const BASE = require('./fixtures/agent-card.json');
         const host = document.createElement('div');
         host.style.width = '320px';
         document.body.prepend(host);
-        const at = new Date(Date.now() - 7 * 60e3);
-        host.innerHTML = card(mk('left', { at: at.toISOString(), why: 'Claude stopped unexpectedly (exit code 3221225477 = 0xC0000005).' })) + card(mk('clear', null));
+        const now = new Date();
+        const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+        /* Earlier today: seven minutes ago, or midnight itself when that would fall on yesterday (#10195). */
+        const at = new Date(Math.max(now.getTime() - 7 * 60e3, midnight.getTime()));
+        const yesterday = new Date(midnight.getTime() - 60 * 60e3);   /* 23:00 the day before */
+        const far = new Date(midnight.getTime() - 8 * 86400e3 + 9 * 3600e3);   /* 09:00, eight days back (DST-safe: 8 days is far either way) */
+        const WHY = 'Claude stopped unexpectedly (exit code 3221225477 = 0xC0000005).';
+        host.innerHTML = card(mk('left', { at: at.toISOString(), why: WHY })) + card(mk('clear', null))
+          + card(mk('yday', { at: yesterday.toISOString(), why: WHY })) + card(mk('far', { at: far.toISOString(), why: WHY }));
         const cards = [...host.querySelectorAll('.acard')];
-        if (cards.length !== 2) return { error: 'expected 2 cards, got ' + cards.length };
+        if (cards.length !== 4) return { error: 'expected 4 cards, got ' + cards.length };
+        const tm = (d) => d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+        const titleOf = (c) => { const p = c.querySelector('.astate'); return p ? (p.getAttribute('title') || '') : ''; };
         /* #6716 (Josh, 2026-10-20): no sentence on a tile. The words are the pill's hover and its visually hidden text. */
         const shown = (c) => [...c.querySelectorAll('*')].filter((e) => e.children.length === 0 && /Restarted at /.test(e.textContent))
           .filter((e) => { const b = e.getBoundingClientRect(); return b.width > 2 && b.height > 2; });
         const pill = cards[0].querySelector('.astate');
-        return { clock: at.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }), texts: cards.map((c) => c.textContent.replace(/\s+/g, ' ').trim()),
-          visibleOnTile: shown(cards[0]).length, title: pill ? (pill.getAttribute('title') || '') : '' };
+        return { clock: tm(at), texts: cards.map((c) => c.textContent.replace(/\s+/g, ' ').trim()),
+          visibleOnTile: shown(cards[0]).length, title: pill ? (pill.getAttribute('title') || '') : '',
+          ydayWant: 'Restarted at ' + yesterday.toLocaleDateString([], { weekday: 'short' }) + ' ' + tm(yesterday) + ': ' + WHY,
+          farWant: 'Restarted at ' + far.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }) + ' ' + tm(far) + ': ' + WHY,
+          ydayTitle: titleOf(cards[2]), farTitle: titleOf(cards[3]) };
       }, BASE);
       if (r.error) { chk(false, tag + ' ' + r.error); await page.close(); continue; }
       const [left, clear] = r.texts;
+      chk(r.ydayTitle.includes(r.ydayWant), tag + ' #10195: a restart yesterday says its weekday', r.ydayTitle);
+      chk(r.farTitle.includes(r.farWant), tag + ' #10195: a restart eight days ago says its date', r.farTitle);
       const want = 'Restarted at ' + r.clock + ': Claude stopped unexpectedly (exit code 3221225477 = 0xC0000005).';
       chk(r.title.includes(want), tag + ' the pill hover says when and why', r.title);
       chk(left.includes(want), tag + ' a screen reader hears it (the pill\'s hidden text)', left);
