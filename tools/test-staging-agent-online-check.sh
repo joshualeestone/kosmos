@@ -119,6 +119,25 @@ case "$route" in
     # also carry a derived badge (working/signed_in_unverified/signed_out/...). NOT a `connected`
     # boolean, NOT badge:"connected". This fixture emits the real shape so the parser is tested.
     a="${MOCK_ACCOUNTS:-both}"; rows=""; first=1
+    # kosmos#10207: accounts answers that CHANGE between reads, or that are not the account list at all. AR is the
+    # Nth read of /api/accounts in this case (kept beside the scenario state, removed with it).
+    case "$a" in openai-checking-then-ok|openai-unknown-forever|openai-none|claude-unknown-then-ok|accounts-garbage|accounts-null|accounts-noshape)
+      _ar="${STATE}.acctreads"; AR=$(cat "$_ar" 2>/dev/null || echo 0); AR=$((AR+1)); printf '%s' "$AR" > "$_ar"
+      cl='{"provider":"anthropic","dir":"/x/.claude","connection":{"state":"connected","badge":"working"}}'
+      oa='{"provider":"openai","dir":"/x/.codex","connection":{"state":"connected"}}'
+      case "$a" in
+        accounts-garbage) emit 'not json' 200; exit 0;;
+        accounts-null) emit 'null' 200; exit 0;;
+        accounts-noshape) emit '{"unexpected":"shape"}' 200; exit 0;;
+        # The real cold read of a ChatGPT sign-in (server.js + engine/openaiaccounts.js): unknown, being checked; the
+        # third read has the answer.
+        openai-checking-then-ok) [ "$AR" -ge 3 ] || oa='{"provider":"openai","dir":"/x/.codex","authMode":"chatgpt","connection":{"state":"unknown","because":"checking this sign-in with ChatGPT now","liveCheckPending":true}}';;
+        openai-unknown-forever) oa='{"provider":"openai","dir":"/x/.codex","authMode":"chatgpt","connection":{"state":"unknown","because":"we could not reach ChatGPT to check this sign-in"}}';;
+        openai-none) oa='{"provider":"openai","dir":"/x/.codex","connection":{"state":"none"}}';;
+        claude-unknown-then-ok) [ "$AR" -ge 2 ] || cl='{"provider":"anthropic","dir":"/x/.claude","connection":{"state":"unknown"}}';;
+      esac
+      emit "{\"accounts\":[$cl,$oa]}" 200; exit 0;;
+    esac
     # claude-signedout: Claude present but NOT connected (state none / badge signed_out) - the
     # parser must reject it -> MISSING anthropic -> cannot-tell. Proves the connection check.
     if [ "$a" = claude-signedout ]; then
@@ -470,10 +489,12 @@ run_case() {
   # exported scenario and goes red with nothing naming why. The "CALLER exports" case below is the control for this
   # list: the caller exports every name on it.
   outp="$(env -u KOSMOS_HOME -u KOSMOS_AGENT_REPLY_TIMEOUT -u KOSMOS_AGENT_RESEND_AFTER -u KOSMOS_WORLD \
-    -u MOCK_ACCOUNTS -u MOCK_AGENT_STATE -u MOCK_CREATE -u MOCK_PREEXISTING -u MOCK_REPLY -u MOCK_SEND -u MOCK_REMOVE -u MOCK_STATUS_AFTER_RM -u MOCK_LEFTOVER -u MOCK_LEFTOVER_TYPED -u MOCK_LABEL_SUFFIX -u MOCK_SHOWN -u MOCK_WRITE_HOME -u MOCK_PLAN -u MOCK_NO_FILES -u MOCK_SEQ -u MOCK_SEQ_GET -u MOCK_SEQ_ENFORCE \
+    -u KOSMOS_AOC_ACCT_READS -u KOSMOS_AOC_ACCT_GAP -u MOCK_ACCOUNTS -u MOCK_AGENT_STATE -u MOCK_CREATE -u MOCK_PREEXISTING -u MOCK_REPLY -u MOCK_SEND -u MOCK_REMOVE -u MOCK_STATUS_AFTER_RM -u MOCK_LEFTOVER -u MOCK_LEFTOVER_TYPED -u MOCK_LABEL_SUFFIX -u MOCK_SHOWN -u MOCK_WRITE_HOME -u MOCK_PLAN -u MOCK_NO_FILES -u MOCK_SEQ -u MOCK_SEQ_GET -u MOCK_SEQ_ENFORCE \
     AGENT_WORKFORCE_LAUNCH="$root/LaunchAgents" AGENT_WORKFORCE_WORKERS="$root/workers" AGENT_WORKFORCE_DATA="$root/data" \
     `# #7086: before "$@", so a case's own value wins (env keeps the last one)` \
     KOSMOS_AOC_LOST_TRIES=3 KOSMOS_AOC_LOST_GAP=0 \
+    `# kosmos#10207: no real wait between two reads of the accounts; a case's own values win` \
+    KOSMOS_AOC_ACCT_GAP=0 \
     `# kosmos#9384: a second send 2 s into a 3 s wait (usually met by a case with no answer); a case's own values win` \
     KOSMOS_AGENT_RESEND_AFTER=2 KOSMOS_AGENT_REPLY_TIMEOUT=3 \
     "$@" MOCK_STATE="$state" KOSMOS_AOC_CURL="$FIXDIR/fakeboard" \
@@ -643,6 +664,25 @@ run_case "unreadable /api/status (200, no agent list) -> FAIL CLOSED" 2 --expect
 run_case "Claude ONLINE, OpenAI WEDGED -> PARTIAL (3, surface not auto-hold)" 3 --expect "PARTIAL" MOCK_ACCOUNTS=both MOCK_AGENT_STATE=claude-ok-openai-wedge
 run_case "no openai account -> cannot-tell"             2  MOCK_ACCOUNTS=no-openai MOCK_AGENT_STATE=idle
 run_case "Claude present but signed OUT -> cannot-tell"  2  MOCK_ACCOUNTS=claude-signedout MOCK_AGENT_STATE=idle
+
+# kosmos#10207: one cold read of a ChatGPT sign-in said "no signed-in account for: openai" on a signed-in machine.
+run_case "#10207: OpenAI being checked on the first two reads, signed in on the third: read again, PASS (0)" 0 --expect "the board does not know yet whether this provider is signed in (read 2 of 7: state unknown, being checked now)" MOCK_ACCOUNTS=openai-checking-then-ok MOCK_AGENT_STATE=idle
+run_case "#10207: ... and the old sentence is not said on the way" 0 --reject "SIGNED IN" MOCK_ACCOUNTS=openai-checking-then-ok MOCK_AGENT_STATE=idle
+run_case "#10207 CONTROL: the same board with ONE read allowed is the old fault: cannot-tell (2), said as could-not-read" 2 --expect "COULD NOT READ WHETHER openai IS SIGNED IN: the board lists 1 openai account(s) and still answers 'unknown' after 1 read(s)" KOSMOS_AOC_ACCT_READS=1 MOCK_ACCOUNTS=openai-checking-then-ok MOCK_AGENT_STATE=idle
+run_case "#10207: OpenAI unknown on every read: cannot-tell (2), could not read, with what was read" 2 --expect "still answers 'unknown' after 7 read(s), 0s apart (state unknown)" MOCK_ACCOUNTS=openai-unknown-forever MOCK_AGENT_STATE=idle
+run_case "#10207: ... and never said as not signed in" 2 --reject "NOT SIGNED IN" MOCK_ACCOUNTS=openai-unknown-forever MOCK_AGENT_STATE=idle
+run_case "#10207: ... and no agent is made while a provider is unknown" 2 --reject "created 'verify2129" MOCK_ACCOUNTS=openai-unknown-forever MOCK_AGENT_STATE=idle
+run_case "#10207: an OpenAI account the board says is NOT signed in: said as that, with the state (2)" 2 --expect "NOT SIGNED IN: openai. The board lists 1 openai account(s) and none reads as signed in (state none)" MOCK_ACCOUNTS=openai-none MOCK_AGENT_STATE=idle
+run_case "#10207 CONTROL: a signed-out account is decided on the first read, never read again" 2 --reject "reading the accounts again" MOCK_ACCOUNTS=openai-none MOCK_AGENT_STATE=idle
+run_case "#10207: no OpenAI account at all: said as no account (2)" 2 --expect "NO ACCOUNT for openai: the board's list of accounts has no openai account at all" MOCK_ACCOUNTS=no-openai MOCK_AGENT_STATE=idle
+run_case "#10207 CONTROL: ... and not read again" 2 --reject "reading the accounts again" MOCK_ACCOUNTS=no-openai MOCK_AGENT_STATE=idle
+run_case "#10207: a Claude account signed out: said as not signed in, with state and badge (2)" 2 --expect "NOT SIGNED IN: anthropic. The board lists 1 anthropic account(s) and none reads as signed in (state none, badge signed_out)" MOCK_ACCOUNTS=claude-signedout MOCK_AGENT_STATE=idle
+run_case "#10207: a Claude account unknown on the first read, signed in on the second: read again, PASS (0)" 0 --expect "[anthropic] the board does not know yet" MOCK_ACCOUNTS=claude-unknown-then-ok MOCK_AGENT_STATE=idle
+run_case "#10207: an accounts answer that is not JSON: could not read the accounts (2)" 2 --expect "COULD NOT READ THE ACCOUNTS: the board answered GET /api/accounts (HTTP 200, 8 characters)" MOCK_ACCOUNTS=accounts-garbage MOCK_AGENT_STATE=idle
+run_case "#10207: ... never said as an account missing or signed out" 2 --reject "NO ACCOUNT" MOCK_ACCOUNTS=accounts-garbage MOCK_AGENT_STATE=idle
+run_case "#10207: a JSON null for the accounts: could not read (2), no crash" 2 --expect "COULD NOT READ THE ACCOUNTS" MOCK_ACCOUNTS=accounts-null MOCK_AGENT_STATE=idle
+run_case "#10207: JSON with no account list in it: could not read (2)" 2 --expect "COULD NOT READ THE ACCOUNTS" MOCK_ACCOUNTS=accounts-noshape MOCK_AGENT_STATE=idle
+run_case "#10207 CONTROL: both signed in on the first read: one read, nothing said about reading again (0)" 0 --reject "reading the accounts again" MOCK_ACCOUNTS=both MOCK_AGENT_STATE=idle
 
 # kosmos#6906: a board answering a create with ANOTHER name: cannot-tell, its own agent removed, the other never touched.
 R="$(mktemp -d "${TMPDIR:-/tmp}/aoc-root.XXXXXX")"; printf 'tok\n' > "$R/board.token"; ST="$(mktemp "${TMPDIR:-/tmp}/aoc-state.XXXXXX")"
