@@ -13,8 +13,11 @@ was never offered and pushes stayed silent (PushNotices.show already refuses whe
   and from 33 the permission allowed.
 - `PushLogic.allow(sdkInt, permissionGranted)`: ASK (Android's box) only from 33 with the permission not allowed;
   otherwise OPEN_SETTINGS (below 33 there is no box; allowed with the switch off, a request changes nothing).
-- `AgentsHost.rememberNotifyAsk`: reads the switch through NotificationManagerCompat; Turn on notifications marks
-  asked (card leaves for good, as after the box) and opens the app's notification settings when `allow` says so.
+- `PushLogic.settingsPage(sdkInt)`: the app's notification page from API 26, its app-details page below (minSdk 24;
+  ACTION_APP_NOTIFICATION_SETTINGS and EXTRA_APP_PACKAGE are API 26).
+- `AgentsHost.rememberNotifyAsk`: reads the switch through NotificationManagerCompat. When `allow` says
+  OPEN_SETTINGS, Turn on notifications opens the settings page (falling back to app details if the first cannot
+  open) and marks asked only if a page opened, so a failed open leaves the card. The box path is unchanged.
 - Docs: NotifyAsk KDoc, android/evidence/notifyask-10105/README.md's below-33 line.
 
 ## Done when
@@ -28,7 +31,10 @@ was never offered and pushes stayed silent (PushNotices.show already refuses whe
   that the card should stay until notices are on.
 - Weakest part: no device run. There is no API 32 or older AVD on this box (only 34 and 35), and on 33+ the
   "allowed but switched off" state cannot be reached (the switch takes the permission away). The settings intent is
-  the same one the 33+ path already opens and was device-checked under #10129.
+  the same one the 33+ path already opens and was device-checked under #10129 for API 33 and up; the API 24-25
+  app-details page and the below-33 path are not device-checked.
+- Not covered: a person who blocks only the app's notification channel (API 26+). Neither this ask nor
+  PushNotices.show reads channel state; outside this change.
 
 ## Verified
 - 2026-12-06 12:03, through queued-heavy at f3c711bf0b plus this change (uncommitted then, same bytes as the first commit): Gradle testDebugUnitTest + assembleDebug, 542 tests, 0 failures, 0 errors, 0 skipped (result XML count; 540 on the base plus the 2 new PushLogicTest cases, both present in the XML).

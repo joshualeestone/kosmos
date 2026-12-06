@@ -141,6 +141,14 @@ class PushLogicTest {
             PushLogic.allow(sdkInt = 33, permissionGranted = true))
     }
 
+    /** The app's notification page exists from API 26; minSdk 24 and 25 get the app's details page. */
+    @Test fun theNotificationSettingsPageNeedsAndroid8() {
+        assertEquals(PushLogic.SettingsPage.APP_DETAILS, PushLogic.settingsPage(24))
+        assertEquals(PushLogic.SettingsPage.APP_DETAILS, PushLogic.settingsPage(25))
+        assertEquals(PushLogic.SettingsPage.APP_NOTIFICATIONS, PushLogic.settingsPage(26))
+        assertEquals(PushLogic.SettingsPage.APP_NOTIFICATIONS, PushLogic.settingsPage(36))
+    }
+
     /** kosmos#10105: an answer in Android's box ends the ask; no box at all (or none answered) opens the settings. */
     @Test fun aRequestAndroidAnsweredWithoutItsBoxOpensTheNotificationSettings() {
         assertEquals(PushLogic.AfterAsk.DONE, PushLogic.afterAsk(granted = true, rationaleBefore = false, rationaleAfter = false))

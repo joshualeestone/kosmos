@@ -334,11 +334,14 @@ internal fun firstLetter(name: String): String {
     return name.substring(0, name.offsetByCodePoints(0, 1)).uppercase()
 }
 
-/** kosmos#10105: the notification ask's two answers. [allow] shows Android's own box, or the app's notification settings when it has none; [notNow] hides the ask for good. */
+/**
+ * kosmos#10105: the notification ask's two answers. [allow] shows Android's own box, or the app's notification settings
+ * when it has none; [notNow] hides the ask for good.
+ */
 class NotifyAsk(val allow: () -> Unit, val notNow: () -> Unit)
 
 /**
- * kosmos#10105: the one ask for notification permission, with the iPhone's words (AgentsView.notifyAsk, kosmos#9671).
+ * kosmos#10105: the one ask to turn notifications on, with the iPhone's words (AgentsView.notifyAsk, kosmos#9671).
  * The buttons sit side by side, wrap onto two lines when they do not fit (a narrow phone, a larger text size), and stack
  * full width at the largest text sizes, so neither label is squeezed (the iPhone's review 1). The iPhone stacks them at
  * their own width; full width here is deliberate, matching Material's stacked buttons. A plain Row would give the

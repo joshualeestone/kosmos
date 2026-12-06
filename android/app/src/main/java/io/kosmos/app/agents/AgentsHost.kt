@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import android.webkit.CookieManager
@@ -125,7 +126,8 @@ fun AgentsHost(
  * kosmos#10105: the notification ask for the Agents list, or null when PushLogic.offersAsk says not to offer it. The
  * permission is read from Android, never kept, and read again each time the app comes to the front, so a change made in
  * Android's settings is seen; the person's answer (asked, or Not now) is kept by NotifyAskStore. Allow shows Android's
- * own box, or the app's notification settings when there is no box to show (PushLogic.allow). Shared with the debug AgentsFixtureActivity, so the emulator check runs this code, not a copy.
+ * own box, or the app's notification settings when there is no box to show (PushLogic.allow). Shared with the debug
+ * AgentsFixtureActivity, so the emulator check runs this code, not a copy.
  */
 @Composable
 fun rememberNotifyAsk(agentsCurrent: Boolean): NotifyAsk? {
@@ -162,16 +164,19 @@ fun rememberNotifyAsk(agentsCurrent: Boolean): NotifyAsk? {
             // A second tap before the card leaves would launch a second request, which Android answers at once with a
             // refusal while the first box is still up, and that would read as no box and open the settings over it.
             if (asked) return@allow
+            // No box to show (below API 33, or the permission allowed with the app's switch off): straight to the
+            // switch. The card leaves for good only once a settings page opened.
+            if (PushLogic.allow(Build.VERSION.SDK_INT, permissionGranted(context)) == PushLogic.Allow.OPEN_SETTINGS) {
+                if (openNotificationSettings(context)) {
+                    store.markAsked()
+                    asked = true
+                }
+                return@allow
+            }
             // Kept before the box shows, so the in-app ask is offered once. Unlike the iPhone's alert, Android's box can
             // be closed without an answer, or not shown at all; PushLogic.afterAsk then opens the notification settings.
             store.markAsked()
             asked = true
-            // No box to show (below API 33, or the permission allowed with the app's switch off): straight to the
-            // switch. The card still leaves for good, as after Android's box.
-            if (PushLogic.allow(Build.VERSION.SDK_INT, permissionGranted(context)) == PushLogic.Allow.OPEN_SETTINGS) {
-                openNotificationSettings(context)
-                return@allow
-            }
             rationaleBefore = context.findActivity()?.shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS) ?: false
             launcher.launch(Manifest.permission.POST_NOTIFICATIONS)
         },
@@ -200,11 +205,17 @@ private fun notificationsGranted(context: Context): Boolean = PushLogic.granted(
 private fun permissionGranted(context: Context): Boolean =
     Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
 
-/** The app's notification settings, where its switch is. */
-private fun openNotificationSettings(context: Context) {
-    runCatching {
-        context.startActivity(
-            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName),
-        )
+/**
+ * Opens the app's notification settings (PushLogic.settingsPage picks the page for this Android version), falling back
+ * to the app's details page if that cannot open. False when no page opened.
+ */
+private fun openNotificationSettings(context: Context): Boolean {
+    val details = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
+    val first = when (PushLogic.settingsPage(Build.VERSION.SDK_INT)) {
+        PushLogic.SettingsPage.APP_NOTIFICATIONS ->
+            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+        PushLogic.SettingsPage.APP_DETAILS -> details
     }
+    return runCatching { context.startActivity(first) }.isSuccess ||
+        (first !== details && runCatching { context.startActivity(details) }.isSuccess)
 }

@@ -100,7 +100,7 @@ object PushLogic {
 
     /**
      * Whether this Android version asks the person before a notification shows (POST_NOTIFICATIONS, API 33). Below
-     * that, an app's notifications are on from install, and there is no box to show.
+     * that, an app's notifications are on from install unless switched off in settings, and there is no box to show.
      */
     fun asksAtRunTime(sdkInt: Int): Boolean = sdkInt >= 33
 
@@ -123,6 +123,12 @@ object PushLogic {
      */
     fun allow(sdkInt: Int, permissionGranted: Boolean): Allow =
         if (asksAtRunTime(sdkInt) && !permissionGranted) Allow.ASK else Allow.OPEN_SETTINGS
+
+    /** Which settings page shows the app's notification switch. */
+    enum class SettingsPage { APP_NOTIFICATIONS, APP_DETAILS }
+
+    /** The app's own notification page exists from API 26 (ACTION_APP_NOTIFICATION_SETTINGS); below, its details page. */
+    fun settingsPage(sdkInt: Int): SettingsPage = if (sdkInt >= 26) SettingsPage.APP_NOTIFICATIONS else SettingsPage.APP_DETAILS
 
     /** What follows Android's answer to the ask's permission request. */
     enum class AfterAsk { DONE, OPEN_SETTINGS }
