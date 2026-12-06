@@ -172,7 +172,7 @@ jobs:
           fi
           echo "mac_runner=$mac" >> "$GITHUB_OUTPUT"
           # #4601: a shell shard joins the node part on the self-hosted Mac only when it is named in the repo variable
-          # KOSMOS_CI_SHELL_SHARDS ("1/2", "2/2" or "1/2,2/2") AND the node part goes there (the same own-code and
+          # KOSMOS_CI_SHELL_SHARDS (any of "1/2", "2/2" and "mac", comma-separated) AND the node part goes there (the same own-code and
           # kill-switch rules, inherited through $mac). Measured 2026-10-09 (numbers on #4601): a shell shard queued a
           # median 56 to 77 min for macos-latest.
           # #6791: otherwise, the variable unset included, shells 1/2 and 2/2 run on ubuntu-latest: they hold only the

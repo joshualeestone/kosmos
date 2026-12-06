@@ -382,11 +382,11 @@ fi
 if command -v ruby >/dev/null 2>&1 && ruby -ryaml -e '
     d = YAML.load_file(ARGV[0])["jobs"]["scope"]["steps"].find { |x| x["id"] == "decide" }
     File.write(ARGV[1], d["run"])' "$HERE/../.github/workflows/test.yml" "$T/decide.sh" 2>/dev/null; then
-  for v in "1/2" "2/2" "1/2,2/2" "1/2 2/2" " 2/2 " "" "off" "all" "1/3" "2/2,," "*" "1/2x"; do
+  for v in "1/2" "2/2" "1/2,2/2" "1/2 2/2" " 2/2 " "" "off" "all" "1/3" "2/2,," "*" "1/2x" "mac" "1/2,mac" "macOS" "mac,"; do
     : > "$T/gh-out"; mkdir -p "$T/dcwd" "$T/drt"
     (cd "$T/dcwd" && CI_SHELL_SHARDS="$v" CI_RUNNER=on EVENT_NAME=push HEAD_REPO="" THIS_REPO=o/k BASE_REF=x HEAD_SHA=x HEAD_REF=y \
       RUNNER_TEMP="$T/drt" GITHUB_OUTPUT="$T/gh-out" PATH="/usr/bin:/bin" bash --noprofile --norc -eo pipefail "$T/decide.sh" >/dev/null 2>&1)
-    routed=no; grep -q -E '^shell[12]_runner=\[' "$T/gh-out" && routed=yes
+    routed=no; grep -q -E '^shell([12]|mac)_runner=\[' "$T/gh-out" && routed=yes
     run pf-shard-parity "$H" FX_SHARDS="$v" -- preflight
     refused=no; has pf-shard-parity "could route shell shard" && refused=yes
     [ "$routed" = "$refused" ] && pass "shards '$v': test.yml routes=$routed, preflight refuses=$refused" || fail "shards '$v': test.yml routes=$routed but preflight refuses=$refused"
