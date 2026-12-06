@@ -30,5 +30,6 @@ What the window manager read (`dumpsys window`, the `sim=` of the fixture's wind
 Set without posting, from the composition, the change never reached the window manager (it still read
 `adjust=pan`), which is why ChatScreen posts it.
 
-Not shown: Android 14 and earlier (the fix does not run there and nothing was measured), and the tap on a real Agents
-list, which needs a signed-in Mac (no emulator sign-ins with the review account, Liu Kang m8113).
+Not shown: Android 14 and earlier (the fix does not run there and nothing was measured); the tap on a real Agents
+list; and the real board WebView after a chat (the readings above use a debug ScrollView in its place). The last two
+need a signed-in Mac (no emulator sign-ins with the review account, Liu Kang m8113).
