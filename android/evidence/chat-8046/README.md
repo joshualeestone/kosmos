@@ -35,7 +35,6 @@ With the keyboard up the newest rows stay in view: a reader at the end stays the
 with the window resizing, 15 with imePadding). The Android 15 shot is retaken at the final keyboard code (the wiring
 branch at 12737c8a6e, whose chat code behaves as this branch's but for the long-press menu's text-size wrap and the
 bubble width following the app's text size; that branch does not yet have the app's text size, which the fixture does
-not use), with the window reading `adjust=nothing` while open and after Home and back. The Android 14 shot is from
-the first version of that follow (4ee201d20a); later rounds refined the follow (a scroll taken over, the capsule's
-end test, a row arriving in the same frame) and the bookkeeping, not the Android 14 resize itself, and it is not
-re-shot.
+not use), with the window reading `adjust=nothing` while open and after Home and back. The Android 14 after-shot is
+retaken at this branch's final code (6dd473926b, read-only API 34 emulator, after the 0.8.50 cut), with the window
+reading `adjust=resize`.
