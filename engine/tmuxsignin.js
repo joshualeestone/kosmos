@@ -69,6 +69,7 @@ function shq(v) { return "'" + String(v).replace(/'/g, "'\\''") + "'"; }
 const RECORD = 'signin-process.json';
 const KILL_AFTER_MS = 2000;   // TERM first (it ended the real agy within a second); KILL for one that ignores TERM
 let killAfterMs = KILL_AFTER_MS;
+const GROUP_WINDOW_MS = 10000;   // see snapshot(): a dead pane's group counts only what started this soon after it
 
 /* ps in one fixed time zone and locale (review 1): a start time is compared across board restarts, and a board
    started by launchd and one started from a shell must print the same words for the same process. */
@@ -89,10 +90,6 @@ function table(owner) {
   }
   return rows;
 }
-/* The start time ps prints for one pid, or null when it is not running (or ps could not say). */
-function startedAt(owner, pid) {
-  try { return ps(owner, ['-o', 'lstart=', '-p', String(pid)]).trim() || null; } catch { return null; }
-}
 /* ps prints UTC (PS_ENV); read it as UTC, never in the board's zone (a DST gap would move it). NaN fails closed. */
 function utc(text) { return text ? Date.parse(text + ' UTC') : NaN; }
 function isPid(pid) { return Number.isInteger(pid) && pid > 1 && pid !== process.pid; }
@@ -106,13 +103,19 @@ function snapshot(owner, pid, knownStart, given) {
   if (root && knownStart && root.started !== knownStart) return [];   // a reused pid: not ours
   /* The pane's process leads its own process group (tmux starts each pane in a new session), and what it runs stays in
      that group. A group's number is never given to a new process while the group has members, so after the pane's
-     shell has died (Muse: sh -c ... muse login, its tmux server gone) the group still finds muse login. Only members
-     started no earlier than the pane count, against a number reused long after (review 3). */
+     shell has died (Muse: sh -c ... muse login, its tmux server gone) the group still finds muse login.
+     With the pane's process gone, its number may since have led an unrelated group, whose members started later
+     (review 5). So then only members started within GROUP_WINDOW_MS of the pane count: muse login starts within
+     milliseconds of its shell. With the pane's process alive and its start time matching, the group is ours. */
   const since = utc(knownStart || (root && root.started));
   if (!root && !Number.isFinite(since)) return [];
   const queue = [];
   if (root) queue.push(pid);
-  for (const [p, row] of rows) if (row.pgid === pid && p !== pid && utc(row.started) >= since) queue.push(p);
+  const until = root ? Infinity : since + GROUP_WINDOW_MS;
+  for (const [p, row] of rows) {
+    const t = utc(row.started);
+    if (row.pgid === pid && p !== pid && t >= since && t <= until) queue.push(p);
+  }
   const out = [];
   while (queue.length) {
     const p = queue.shift();

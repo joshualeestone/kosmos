@@ -35,7 +35,8 @@ a test that stands tmux in never reaches a real process):
   A tree is the pane process's descendants plus its process group (review 3): tmux starts each pane in a new session,
   so the pane process leads a group that keeps what it runs. After Muse's pane shell has died with its tmux server,
   `muse login` is no longer its child but is still in its group. A group number is not given to a new process while
-  the group has members, and only members started no earlier than the recorded pane count.
+  the group has members. With the pane's process gone, its number may since have led an unrelated group (review 5),
+  so only members started within 10 seconds after the recorded pane count; muse login starts within milliseconds.
 - `agysignin.endLeftover()` and `musesignin.endLeftover()` (both `atBoot`), called by the board at start-up after live
   execution is on (`server.js`, beside `worldstarts.drainAtBoot()`).
 
@@ -72,6 +73,6 @@ also ignores TERM) outlives its pane (the CONTROL arm shows it), and is gone aft
 the next Sign in, Muse Stop (Mac only, as the Muse flag is), and a leftover after a board restart. A reused pid is left
 alone, and at start-up another running board's record is left alone until that board is gone.
 Measured: with main's agysignin.js and musesignin.js, 6 arms fail (agy Stop, give-up, next Sign in, TERM-ignoring,
-restart, Muse Stop); the 5 that pass are the CONTROL and four arms that call the helper directly (reused pid, two
-boards, ps failing, a program found by its process group after its pane shell died). The two-boards arm fails with the running-board check turned off, and the ps-failing arm with
-the keep-the-record check turned off, and the process-group arm with the group match turned off.
+restart, Muse Stop); the 6 that pass are the CONTROL and five arms that call the helper directly (reused pid, two
+boards, ps failing, a program found by its process group after its pane shell died, a reused group number left alone). The two-boards arm fails with the running-board check turned off, and the ps-failing arm with
+the keep-the-record check turned off, the process-group arm with the group match turned off, and the reused-group arm with the 10-second window removed.
