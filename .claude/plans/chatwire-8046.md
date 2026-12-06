@@ -161,3 +161,5 @@ Older runs first; the latest, which covers the code, is under "Verified after th
   `@Test` count in app/src/test.
 - 2026-12-06 13:23, at bcbf4cbce8 (review round 4: the guard empties strings first; a comment): 550 tests, 0 failures
   (EdgeToEdgeGuardTest 4 of 4), 550 = the `@Test` count.
+- 2026-12-06 13:27, at da93df5590 (review round 5: the guard reads code twice, scans debug too; comments): 550 tests,
+  0 failures (EdgeToEdgeGuardTest 4 of 4), 550 = the `@Test` count.
