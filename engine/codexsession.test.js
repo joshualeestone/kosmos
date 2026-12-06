@@ -541,6 +541,7 @@ test('#9880: a failed turn stands only while nothing has happened since', () => 
   assert.equal(read9880([...failed, ansEv(30, 'task_started')]).turnFailedAt, null, 'a new turn has started');
   assert.equal(read9880([...failed, ansEv(30, 'task_started'), goodEnd9880(40)]).turnFailedAt, null, 'a later turn ended well');
   assert.equal(read9880([...failed, ansEv(30, 'turn_aborted')]).turnFailedAt, null, 'an interruption');
+  assert.equal(read9880([...failed, goodEnd9880(40)]).turnFailedAt, null, 'a good end with no start row seen before it');
   assert.equal(read9880([...failed, ansEv(30, 'task_started'), failedEnd9880(45)]).turnFailedAt, ANS_T(45), 'the newest failure is the one named');
   // Rows that are not a turn starting or ending change nothing (a count, the agent's words, an unknown event).
   assert.equal(read9880([...failed, ansCount(20, 5), ansSaid(21, 'x'), ansEv(22, 'something_new')]).turnFailedAt, ANS_T(17));
