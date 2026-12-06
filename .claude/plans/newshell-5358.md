@@ -1,0 +1,22 @@
+# newshell-5358: the served Linux install checks a new shell finds kosmos (kosmos#5358, Linux half)
+
+One step in .github/workflows/linux-family-install-7281.yml (hand-run, installs the SERVED Linux build on ubuntu-24.04).
+
+## The call
+- The installer's PATH line (install/setup.sh PATH_MARKER) must be in ~/.bashrc or ~/.profile: a hard check.
+- From a bare environment, bash -lc and bash -ic must each find kosmos and run kosmos --version.
+- Rejected: the login shell alone (stock Ubuntu's ~/.profile adds ~/.local/bin by itself, so it passes untested).
+
+## Weakest premise
+The runner's ~/.bashrc and ~/.profile are stock Ubuntu's; a runner image with other dotfiles changes which shell tests
+the installer's line, though the marker check does not depend on it.
+
+## Review 1 (opus): 0 BLOCKER, 2 WARNING, 2 NIT, all fixed
+- The login-shell half passed on stock Ubuntu with nothing installed: the marker is now a hard check, and the comment
+  names which shell tests the installer.
+- The marker grep only printed: now `test -n`.
+- bash -i's "no job control" noise is filtered (not stderr to /dev/null, which would hide "command not found").
+- </dev/null on both calls.
+- Self-found: the grep pipe needs pipefail (GitHub's default bash -e has none). Measured: a kosmos that fails passes
+  without it and fails with it. Arms: line present pass, line absent fail, broken kosmos fail (macOS bash 3.2,
+  Ubuntu-like dotfiles in a temp HOME).
