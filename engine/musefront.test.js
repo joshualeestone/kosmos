@@ -44,10 +44,11 @@ test('one Enter is one message: chunked bytes before it are one turn, on this ag
   h.f.feed('.txt\r');
   await h.f.drained();
   assert.equal(h.calls.length, 1);
-  const { onStop, onModel, ...sent } = h.calls[0];
+  const { onStop, onModel, onEdit, ...sent } = h.calls[0];
   assert.deepEqual(sent, { workspace: '/w', sessionId: '11111111-2222-4333-8444-555555555555', prompt: 'Append a line to hello.txt', approvalMode: 'never' });
   assert.equal(typeof onStop, 'function', 'the front cannot stop the turn');
   assert.equal(typeof onModel, 'function', 'the front cannot keep the model while the turn runs (#4603 R7)');
+  assert.equal(typeof onEdit, 'function', 'the front cannot hear which file Muse changed (kosmos#7535)');
   assert.match(h.out(), /DONE\n> $/);
   assert.deepEqual(h.reports, ['working', 'idle']);
 });
@@ -1321,4 +1322,28 @@ test('kosmos#8864: an automatic line saying "stop" does not stop Muse; the perso
   assert.match(note, /these earlier messages from your operator were dropped unread: "waiting from Josh"/, 'the person\'s dropped message is not named as theirs');
   assert.match(note, /these lines sent automatically on this computer were dropped unread: "stop"/, 'the automatic line is not listed apart');
   assert.doesNotMatch(note, /from your operator were dropped unread: "stop"/, 'the automatic line was listed as the person\'s');
+});
+
+test('#7535: a file Muse names during a turn is passed on with this agent\'s folder and session; a failure there never ends the turn', async () => {
+  const seen = [];
+  const runTurn = (input) => { input.onEdit('list.txt'); input.onEdit('made.txt'); return Promise.resolve(OK('DONE')); };
+  let out = '';
+  const mk = (edited) => front.createFront({ workspace: '/w', sessionId: '11111111-2222-4333-8444-555555555555', runTurn, report: () => {}, write: (t) => { out += t; }, log: () => {}, edited });
+  const f = mk((w, s, file) => seen.push([w, s, file]));
+  f.feed('go\r');
+  await f.drained();
+  assert.deepEqual(seen, [['/w', '11111111-2222-4333-8444-555555555555', 'list.txt'], ['/w', '11111111-2222-4333-8444-555555555555', 'made.txt']]);
+  assert.match(out, /DONE/);
+  // A reporter that throws: the answer still reaches the pane.
+  out = '';
+  const f2 = mk(() => { throw new Error('boom'); });
+  f2.feed('go\r');
+  await f2.drained();
+  assert.match(out, /DONE/, 'a failed record ended the turn');
+  // With no reporter given (every caller before this card) the turn runs as before.
+  out = '';
+  const f3 = front.createFront({ workspace: '/w', sessionId: '11111111-2222-4333-8444-555555555555', runTurn, report: () => {}, write: (t) => { out += t; }, log: () => {} });
+  f3.feed('go\r');
+  await f3.drained();
+  assert.match(out, /DONE/);
 });
