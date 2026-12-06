@@ -468,9 +468,9 @@ function say(name, text, opts) {
          that reports a timeout and it reports it as a sentence rather than as a
          killed process. #1765: on Windows the child also asks who holds the pipe
          first, in a phase with its own bound, so it is given that much longer.
-         One case still ends here instead: a connect that waits on a busy pipe
-         and then a slow check can outlast this bound, and say() reports it as
-         unsure (plan, pipe-owner-1765-v2). */
+         #1765 item 4: the child keeps all three phases (connect, check,
+         conversation) inside timeout plus that check bound, so a busy-pipe
+         connect and a slow check no longer outlast this one. */
       timeout: timeout + 2000 + (process.platform === 'win32' ? OWNER_CHECK_TIMEOUT_MS : 0),
       stdio: ['pipe', 'pipe', 'pipe'],
       windowsHide: true,
@@ -643,6 +643,15 @@ function clientMain(name, text, opts) {
      the address is a unix socket, which only a test uses. */
   const checkServer = o.checkServer !== undefined ? o.checkServer
     : (process.platform === 'win32' ? (where, onChild) => serverOwnerOf(where, OWNER_CHECK_TIMEOUT_MS, onChild) : null);
+  /* #1765 item 4: the whole of this helper's life fits the time say() gives it (the conversation's
+     bound, plus the check's own bound when there is a check), so a slow busy-pipe connect followed by
+     a slow check can no longer outlast say() and be read there as "unsure". The connect and the check
+     spend from one budget; the conversation gets what is left, never more than its own bound. With
+     nothing left before the request is written, that is a definite no: nothing was typed. A test sets
+     `checkBudgetMs` and `now`; production uses OWNER_CHECK_TIMEOUT_MS and the clock. */
+  const now = typeof o.now === 'function' ? o.now : () => Date.now();
+  const started = now();
+  const budget = timeout + (checkServer ? (Number.isFinite(o.checkBudgetMs) ? o.checkBudgetMs : OWNER_CHECK_TIMEOUT_MS) : 0);
   const send = () => {
     sock.write(JSON.stringify({ v: 1, token: got.secret, type: 'say', text: String(text) }) + '\n');
     wrote = true;
@@ -661,7 +670,9 @@ function clientMain(name, text, opts) {
       if (settled) return;
       const refused = ownerRefusal(answer);
       if (refused) { finish({ ok: false, because: refused }); return; }
-      sock.setTimeout(timeout);
+      const left = budget - (now() - started);
+      if (!(left > 0)) { finish({ ok: false, because: 'reaching it and checking its channel used up the time we had, so we did not type anything' }); return; }
+      sock.setTimeout(Math.min(timeout, left));
       send();
     }, (e) => {
       if (settled) return;

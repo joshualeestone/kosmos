@@ -1,0 +1,16 @@
+# saybudget-1765: the channel helper fits its whole life inside the time say() gives it (#1765 item 4)
+
+**Posture:** production
+
+## Finished looks like
+1. A busy-pipe connect followed by a slow owner check can no longer push the Windows channel helper past say()'s bound, where it was killed and read as "unsure".
+2. The connect and the check spend one budget (the conversation's bound plus the check's bound); the conversation gets what is left, never more than its own bound.
+3. With nothing left before the request is written, the answer is a definite no in plain words, and nothing reaches the channel.
+4. A fast check changes nothing: the conversation still gets its full bound. Off Windows (no check) the budget is the conversation bound alone.
+
+## Change
+- `engine/win32channel.js` `clientMain`: one start time and one budget; after the owner check, the remaining budget caps the conversation's timeout, and an empty budget is a definite no. `checkBudgetMs` and `now` are test seams.
+- `engine/win32channel.budget-1765.test.js`: the three cases plus the clock seam and the no-check case; the budget-used, the shortened-conversation and the clock cases fail on main.
+
+## Not in scope
+#1765 item 1 (a PowerShell per delivery; a native owner check) and item 3 (a second Windows account).
