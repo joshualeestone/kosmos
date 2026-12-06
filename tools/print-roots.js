@@ -110,7 +110,10 @@ const SIGNIN_PLACES = ['.claude', '.claude.json', '.codex', '.gemini', '.grok', 
   '.gnupg', '.password-store', '.pgpass', '.pypirc', '.cargo', '.azure',   // kosmos#10018: more sign-in places walked for links
   /* kosmos#10018 item 4: the rest of the review's list. Not the whole of ~/.cache: a used sandbox's cache (browsers,
      pip, models) runs past LINK_WALK_MAX_FOLDERS and would read "cannot tell" for ever (item 1's failure again), so only
-     the one place in it that keeps a sign-in (the Hugging Face token). ~/.local/state is reached through ~/.local. */
+     the one place in it that keeps a sign-in (the Hugging Face token). ~/.local/state is reached through ~/.local.
+     Two side effects, both on the safe side (review 1): .gem and .terraform.d hold installed gems and plugins, so a
+     sandbox that installed some can still read "cannot tell" there, as .cargo already can; and the nested entry makes
+     ~/.cache an account tree (realAnchors takes each place's top folder), so a sandbox folder under it counts as real. */
   '.gem', '.cloudflared', '.wrangler', '.vercel', '.terraform.d', '.cache/huggingface'];
 const LINK_WALK_DEPTH = 8, LINK_WALK_MAX_FOLDERS = 20000;
 /* kosmos#10018 items 1 and 2: a runner install under a walked folder setting (RUNNERS_DIR and the like) put node_modules
