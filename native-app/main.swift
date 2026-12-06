@@ -42,6 +42,7 @@
 //                       read from, ahead of AGENT_WORKFORCE_HOME.
 
 import Cocoa
+import os                    // kosmos#9901: logToSystem marks its line public, so a person's Mac can read it
 import WebKit
 import Network
 import ApplicationServices  // #2125 slice 3: AXIsProcessTrusted / AXIsProcessTrustedWithOptions
@@ -1286,7 +1287,10 @@ func logLine(_ s: String) {
    times: never a URL (the board URL carries its token, #1946), a page title, a file name, a path or anything a person
    or a page wrote. The unified log is kept for days and any admin on the Mac can read it. A test pins its callers. */
 func logToSystem(_ s: String) {
-    NSLog("%@", s)
+    // kosmos#9901: NSLog with "%@" stored the line as <private> in the unified log, so on a real Mac nobody could read
+    // it (seen on the 0.8.50 update, 12-06). Every caller is fixed words, states, times and versions (#5481, pinned
+    // in native-app.applog-5481.test.js), so the line is marked public.
+    os_log("%{public}@", s)
     logLine(s)
 }
 
