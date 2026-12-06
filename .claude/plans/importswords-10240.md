@@ -352,3 +352,11 @@ for the home). The full suite runs on the final head before the pull request.
 Rounds 2 to 6 each found the page read could be held for seconds, each time next to the last fix. I capped inputs
 five times (a pass, a word count, a row, a file total, a path length) before bounding the call itself. The rule I
 take from it: for work that runs on a repeating read, bound the TIME first and the inputs second.
+
+## After the full suite of 15:02 CST (red on one guard, fixed)
+
+The full suite on dd6277f1a3 ended 35264 tests, 34602 pass, 1 fail: `engine.reachable.test.js` named
+`homeImportTargets` and `_test` as exported, tested and reachable from no screen. True: since the review rounds the
+page asks only `fromHomeInstructions`. Both are now inside one named seam, `importsFromForTests`, excused in the
+guard with its reason. No behaviour changed; the module's tests, the guard and the server test are green (37), and
+the full suite runs again on this head.

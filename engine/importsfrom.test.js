@@ -17,7 +17,7 @@ const assert = require('node:assert/strict');
 const importsfrom = require('./importsfrom');
 // One call's time budget is 150 ms in the product. A loaded test machine can pause longer than that, so the tests
 // run with a minute, and the tests about the budget set their own.
-importsfrom._test.setBudget(60 * 1000);
+importsfrom.importsFromForTests.setBudget(60 * 1000);
 
 test.after(() => { try { fs.rmSync(SANDBOX, { recursive: true, force: true }); } catch { /* best effort */ } });
 
@@ -201,16 +201,16 @@ test('the files of one walk are capped together at about a megabyte (review roun
   const body = ('plain words\n').repeat(Math.floor(200 * 1024 / 12));
   for (let i = 0; i < 20; i += 1) files[`.claude/BIG${i}.md`] = body;
   const home = homeWith(Array.from({ length: 20 }, (_, i) => `@BIG${i}.md`).join('\n') + '\n', files);
-  const before = importsfrom._test.counts.reads;
-  const t = importsfrom.homeImportTargets(home);
-  const reads = importsfrom._test.counts.reads - before;
+  const before = importsfrom.importsFromForTests.counts.reads;
+  const t = importsfrom.importsFromForTests.homeImportTargets(home);
+  const reads = importsfrom.importsFromForTests.counts.reads - before;
   assert.ok(reads >= 5 && reads <= 8, `opened ${reads} files`);   // the home file, then 200 KB files until a megabyte is passed
   assert.ok(t.size >= 20, 'every import the home file names is still listed, opened or not');
 });
 
 test('paths hundreds of folders deep cannot hold a call: the time budget ends it (review rounds 5 and 6: 1.8 seconds, then 10)', { skip: process.platform === 'win32' ? 'paths this long need a prefix on Windows' : false }, (t) => {
-  t.after(() => importsfrom._test.setBudget(60 * 1000));
-  importsfrom._test.setBudget(150);   // the product's own budget
+  t.after(() => importsfrom.importsFromForTests.setBudget(60 * 1000));
+  importsfrom.importsFromForTests.setBudget(150);   // the product's own budget
   const home = homeWith('', {});
   let deep = path.join(home, 'd');
   while (deep.length < 900) deep = path.join(deep, 'a');
@@ -234,34 +234,34 @@ test('paths hundreds of folders deep cannot hold a call: the time budget ends it
 });
 
 test('one call has a time budget: once it is spent the answer is no, and the disk is left alone for ten seconds (review round 6)', (t) => {
-  t.after(() => importsfrom._test.setBudget(60 * 1000));
+  t.after(() => importsfrom.importsFromForTests.setBudget(60 * 1000));
   const home = homeWith('@DOMAIN.md\n', { '.claude/DOMAIN.md': 'd\n' });
   const second = path.join(home, '.claude-second');
   fs.mkdirSync(second);
   const screen = dialog([path.join(home, '.claude', 'DOMAIN.md')]);
   const ask = () => importsfrom.fromHomeInstructions(screen, { home, configDir: second });
   assert.equal(ask(), true, 'CONTROL: with time to spare it is yes');
-  importsfrom._test.setBudget(-1);   // already spent when the first disk operation asks
-  const walks = importsfrom._test.counts.walks;
-  const reads = importsfrom._test.counts.reads;
+  importsfrom.importsFromForTests.setBudget(-1);   // already spent when the first disk operation asks
+  const walks = importsfrom.importsFromForTests.counts.walks;
+  const reads = importsfrom.importsFromForTests.counts.reads;
   const realpath = fs.realpathSync.native;
   let lookups = 0;
   fs.realpathSync.native = (...a) => { lookups += 1; return realpath(...a); };
   t.after(() => { fs.realpathSync.native = realpath; });
   assert.equal(ask(), false, 'out of time is no');
-  assert.equal(importsfrom._test.counts.walks, walks, 'and nothing was walked');
+  assert.equal(importsfrom.importsFromForTests.counts.walks, walks, 'and nothing was walked');
   assert.equal(lookups, 0, 'and no path was resolved: the very first disk operation asks the budget');
   // This agent was refused: no for ten seconds, with no disk work at all.
-  const keep = importsfrom._test;
+  const keep = importsfrom.importsFromForTests;
   assert.equal(ask(), false, 'still no on the next poll');
   assert.equal(lookups, 0, 'and that poll resolved no path');
-  assert.equal(importsfrom._test.counts.reads, reads, 'and read no file');
+  assert.equal(importsfrom.importsFromForTests.counts.reads, reads, 'and read no file');
   keep.setBudget(60 * 1000);
   assert.equal(ask(), true, 'CONTROL: once the refusal is forgotten and there is time, yes again');
 });
 
 test('a path that cannot be resolved is a no, never "no such link"; twelve refused agents are all held (review round 7)', { skip: process.platform === 'win32' ? 'a symbolic link needs a privilege on Windows' : false }, (t) => {
-  t.after(() => importsfrom._test.setBudget(60 * 1000));
+  t.after(() => importsfrom.importsFromForTests.setBudget(60 * 1000));
   const home = homeWith('@DOMAIN.md\n', { '.claude/DOMAIN.md': 'd\n' });
   const screen = dialog([path.join(home, '.claude', 'DOMAIN.md')]);
   // An account folder that is a loop of links: resolving it fails, but not because nothing is there.
@@ -271,18 +271,18 @@ test('a path that cannot be resolved is a no, never "no such link"; twelve refus
   assert.equal(importsfrom.fromHomeInstructions(screen, { home, configDir: path.join(home, 'not-there-at-all') }), true, 'CONTROL: an account folder that is simply not there yet is another account');
   // Twelve agents refused in one round are all still held in the next (the hold was eight wide).
   const accounts = Array.from({ length: 12 }, (_, i) => { const a = path.join(home, `.claude-n${i}`); fs.mkdirSync(a); return a; });
-  importsfrom._test.setBudget(-1);
+  importsfrom.importsFromForTests.setBudget(-1);
   for (const a of accounts) assert.equal(importsfrom.fromHomeInstructions(screen, { home, configDir: a }), false);
   const realpath = fs.realpathSync.native;
   let lookups = 0;
   fs.realpathSync.native = (...a) => { lookups += 1; return realpath(...a); };
   t.after(() => { fs.realpathSync.native = realpath; });
   // The budget is generous again WITHOUT forgetting the refusals: a held agent must not reach the disk at all.
-  importsfrom._test.setBudget(60 * 1000, true);
+  importsfrom.importsFromForTests.setBudget(60 * 1000, true);
   for (const a of accounts) assert.equal(importsfrom.fromHomeInstructions(screen, { home, configDir: a }), false);
   assert.equal(lookups, 0, 'no agent of the twelve touched the disk in the second round');
   // Round 8: a home whose walk is refused is refused for every agent of it, not agent by agent.
-  importsfrom._test.setBudget(60 * 1000);
+  importsfrom.importsFromForTests.setBudget(60 * 1000);
   const stuck = homeWith('@LOOP.md\n', {});
   fs.symlinkSync(path.join(stuck, '.claude', 'LOOP2.md'), path.join(stuck, '.claude', 'LOOP.md'));
   fs.symlinkSync(path.join(stuck, '.claude', 'LOOP.md'), path.join(stuck, '.claude', 'LOOP2.md'));
@@ -295,7 +295,7 @@ test('a path that cannot be resolved is a no, never "no such link"; twelve refus
   assert.equal(lookups, 0, 'is refused without touching the disk');
   // The exported reader never throws, even on a home file with an `@` word too long to be a path.
   const odd = homeWith('@' + 'x'.repeat(1100) + '.md\n', {});
-  assert.doesNotThrow(() => importsfrom.homeImportTargets(odd));
+  assert.doesNotThrow(() => importsfrom.importsFromForTests.homeImportTargets(odd));
 });
 
 test('the home instructions imports are followed, relative to the file that names them', () => {
@@ -304,31 +304,31 @@ test('the home instructions imports are followed, relative to the file that name
     '.claude/deeper/NESTED.md': 'the end\n',
     'notes/far.md': 'far\n',
   });
-  const t = importsfrom.homeImportTargets(home);
+  const t = importsfrom.importsFromForTests.homeImportTargets(home);
   for (const rel of ['.claude/DOMAIN.md', '.claude/deeper/NESTED.md', 'notes/far.md']) {
     assert.ok(t.has(path.join(home, rel)), rel);
   }
   // CONTROL: a file nothing imports is not there, so the set is not "everything under the home folder".
   fs.writeFileSync(path.join(home, '.claude', 'UNNAMED.md'), 'x');
-  assert.equal(importsfrom.homeImportTargets(home).has(path.join(home, '.claude', 'UNNAMED.md')), false);
+  assert.equal(importsfrom.importsFromForTests.homeImportTargets(home).has(path.join(home, '.claude', 'UNNAMED.md')), false);
   // No instructions file, or one with no import: nothing.
-  assert.equal(importsfrom.homeImportTargets(homeWith(null)).size, 0);
-  assert.equal(importsfrom.homeImportTargets(homeWith('plain words\n')).size, 0);
+  assert.equal(importsfrom.importsFromForTests.homeImportTargets(homeWith(null)).size, 0);
+  assert.equal(importsfrom.importsFromForTests.homeImportTargets(homeWith('plain words\n')).size, 0);
 });
 
 test('an import loop ends, and each file in it is opened once', () => {
   const home = homeWith('@A.md\n', { '.claude/A.md': '@B.md\n', '.claude/B.md': '@A.md\n@CLAUDE.md\n' });
-  const before = importsfrom._test.counts.reads;
-  const t = importsfrom.homeImportTargets(home);
+  const before = importsfrom.importsFromForTests.counts.reads;
+  const t = importsfrom.importsFromForTests.homeImportTargets(home);
   assert.ok(t.has(path.join(home, '.claude', 'A.md')) && t.has(path.join(home, '.claude', 'B.md')));
-  assert.equal(importsfrom._test.counts.reads - before, 3, 'CLAUDE.md, A.md and B.md, once each');
+  assert.equal(importsfrom.importsFromForTests.counts.reads - before, 3, 'CLAUDE.md, A.md and B.md, once each');
 });
 
 test('imports of imports are followed five files deep and no further', () => {
   const files = {};
   for (let i = 1; i <= 7; i += 1) files[`.claude/L${i}.md`] = `@L${i + 1}.md\n`;
   const home = homeWith('@L1.md\n', files);
-  const t = importsfrom.homeImportTargets(home);
+  const t = importsfrom.importsFromForTests.homeImportTargets(home);
   // CLAUDE.md is the first file read; L4.md is the fifth, and names L5.md.
   assert.ok(t.has(path.join(home, '.claude', 'L5.md')), 'named by the fifth file read');
   assert.equal(t.has(path.join(home, '.claude', 'L6.md')), false, 'the sixth file is not opened');
@@ -337,16 +337,16 @@ test('imports of imports are followed five files deep and no further', () => {
 test('a file over the size limit is not read, and no more than 64 files are opened', () => {
   const big = '@FROM-BIG.md\n' + 'x'.repeat(256 * 1024);
   const home = homeWith('@BIG.md\n@SMALL.md\n', { '.claude/BIG.md': big, '.claude/SMALL.md': '@FROM-SMALL.md\n' });
-  const t = importsfrom.homeImportTargets(home);
+  const t = importsfrom.importsFromForTests.homeImportTargets(home);
   assert.equal(t.has(path.join(home, '.claude', 'FROM-BIG.md')), false);
   assert.ok(t.has(path.join(home, '.claude', 'FROM-SMALL.md')), 'CONTROL: a small file beside it is read');
 
   const many = {};
   for (let i = 0; i < 70; i += 1) many[`.claude/F${i}.md`] = `@CHILD${i}.md\n`;
   const home2 = homeWith(Array.from({ length: 70 }, (_, i) => `@F${i}.md`).join('\n') + '\n', many);
-  const before = importsfrom._test.counts.reads;
-  const t2 = importsfrom.homeImportTargets(home2);
-  assert.equal(importsfrom._test.counts.reads - before, 64, 'the home file and 63 more');
+  const before = importsfrom.importsFromForTests.counts.reads;
+  const t2 = importsfrom.importsFromForTests.homeImportTargets(home2);
+  assert.equal(importsfrom.importsFromForTests.counts.reads - before, 64, 'the home file and 63 more');
   assert.ok(t2.has(path.join(home2, '.claude', 'CHILD0.md')), 'CONTROL: an early file was opened');
   assert.equal(t2.has(path.join(home2, '.claude', 'CHILD69.md')), false, 'a late one was not');
 });
@@ -355,7 +355,7 @@ test('the cap on @ words is on all the files together (review round 3: it was pe
   const files = {};
   for (let i = 0; i < 63; i += 1) files[`.claude/W${i}.md`] = Array.from({ length: 5000 }, (_, k) => `@nothing-${i}-${k}.md`).join('\n') + '\n';
   const home = homeWith(Array.from({ length: 63 }, (_, i) => `@W${i}.md`).join('\n') + '\n', files);
-  const t = importsfrom.homeImportTargets(home);
+  const t = importsfrom.importsFromForTests.homeImportTargets(home);
   // Each word adds at most two paths (as written and by real path).
   // 256 words, of which only the one that names a real file can also add its real path (review round 4: the bound
   // was 512, and the cap could be deleted under it).
@@ -368,9 +368,9 @@ test('a link under the home folder that leads elsewhere is not followed', { skip
   fs.writeFileSync(path.join(disk, 'NOTES.md'), '@FROM-OUT.md\n');
   const home = homeWith('@~/mnt/NOTES.md\n@NEAR.md\n', { '.claude/NEAR.md': '@FROM-NEAR.md\n' });
   fs.symlinkSync(disk, path.join(home, 'mnt'));
-  const before = importsfrom._test.counts.reads;
-  const t = importsfrom.homeImportTargets(home);
-  assert.equal(importsfrom._test.counts.reads - before, 2, 'the home file and NEAR.md; not the file on the other disk');
+  const before = importsfrom.importsFromForTests.counts.reads;
+  const t = importsfrom.importsFromForTests.homeImportTargets(home);
+  assert.equal(importsfrom.importsFromForTests.counts.reads - before, 2, 'the home file and NEAR.md; not the file on the other disk');
   assert.equal(t.has(path.join(home, 'mnt', 'FROM-OUT.md')), false, 'what the far file imports is not read');
   assert.ok(t.has(path.join(home, '.claude', 'FROM-NEAR.md')), 'CONTROL: a file really under the home folder is opened');
 });
@@ -379,7 +379,7 @@ test('a file outside the home folder is named but never opened', () => {
   const outside = fs.mkdtempSync(path.join(SANDBOX, 'outside-'));
   fs.writeFileSync(path.join(outside, 'FAR.md'), '@FROM-FAR.md\n');
   const home = homeWith(`@${path.join(outside, 'FAR.md')}\n@NEAR.md\n`, { '.claude/NEAR.md': '@FROM-NEAR.md\n' });
-  const t = importsfrom.homeImportTargets(home);
+  const t = importsfrom.importsFromForTests.homeImportTargets(home);
   assert.ok(t.has(path.join(outside, 'FAR.md')), 'it is one of the files the home instructions name');
   assert.equal(t.has(path.join(outside, 'FROM-FAR.md')), false, 'what it imports is not read');
   assert.ok(t.has(path.join(home, '.claude', 'FROM-NEAR.md')), 'CONTROL: a file under the home folder is opened');
@@ -493,21 +493,21 @@ test('a listed file that reaches a home import through a link counts, by its rea
 test('a home file full of @ words that name nothing is cut off, and the reading is kept between polls', () => {
   const words = Array.from({ length: 5000 }, (_, i) => `@nothing-${i}.md`).join('\n');
   const home = homeWith(words + '\n');
-  const c = importsfrom._test.counts;
+  const c = importsfrom.importsFromForTests.counts;
   const w0 = c.walks;
-  const first = importsfrom.homeImportTargets(home);
+  const first = importsfrom.importsFromForTests.homeImportTargets(home);
   assert.ok(first.size <= 256, `took ${first.size}`);
   assert.ok(first.size >= 200, 'CONTROL: it did read up to the cap');
   assert.equal(c.walks - w0, 1);
-  const second = importsfrom.homeImportTargets(home);
+  const second = importsfrom.importsFromForTests.homeImportTargets(home);
   assert.equal(c.walks - w0, 1, 'not read again while the file is unchanged');
   assert.deepEqual([...second], [...first]);
   // Review round 2: what is handed out is a copy, so a caller cannot change the kept reading.
   second.add('/poisoned');
-  assert.equal(importsfrom.homeImportTargets(home).has('/poisoned'), false);
+  assert.equal(importsfrom.importsFromForTests.homeImportTargets(home).has('/poisoned'), false);
   // A changed file is read again at once.
   fs.writeFileSync(path.join(home, '.claude', 'CLAUDE.md'), '@ONE.md\n');
-  const again = importsfrom.homeImportTargets(home);
+  const again = importsfrom.importsFromForTests.homeImportTargets(home);
   assert.equal(c.walks - w0, 2);
   assert.ok(again.has(path.join(home, '.claude', 'ONE.md')) && again.size === 1);
 });
@@ -515,36 +515,36 @@ test('a home file full of @ words that name nothing is cut off, and the reading 
 test('a change to an imported file is seen at once, and the reading is read again after ten seconds', (t) => {
   const home = homeWith('@A.md\n', { '.claude/A.md': '@B.md\n', '.claude/B.md': 'the end\n' });
   const b = path.join(home, '.claude', 'B.md');
-  const c = importsfrom._test.counts;
+  const c = importsfrom.importsFromForTests.counts;
   let now = 1000000;
-  importsfrom._test.setClock(() => now);
-  t.after(() => importsfrom._test.setClock(null));
-  assert.ok(importsfrom.homeImportTargets(home).has(b));
+  importsfrom.importsFromForTests.setClock(() => now);
+  t.after(() => importsfrom.importsFromForTests.setClock(null));
+  assert.ok(importsfrom.importsFromForTests.homeImportTargets(home).has(b));
   const w0 = c.walks;
   // Review round 2: A.md stops importing B.md while CLAUDE.md is untouched.
   fs.writeFileSync(path.join(home, '.claude', 'A.md'), 'no import here any more\n');
-  assert.equal(importsfrom.homeImportTargets(home).has(b), false);
+  assert.equal(importsfrom.importsFromForTests.homeImportTargets(home).has(b), false);
   assert.equal(c.walks - w0, 1);
   // Nothing changes: kept just under ten seconds, read again at ten.
   now += 9999;
-  importsfrom.homeImportTargets(home);
+  importsfrom.importsFromForTests.homeImportTargets(home);
   assert.equal(c.walks - w0, 1, 'CONTROL: still kept just before the limit');
   now += 1;
-  importsfrom.homeImportTargets(home);
+  importsfrom.importsFromForTests.homeImportTargets(home);
   assert.equal(c.walks - w0, 2, 'read again once ten seconds have passed');
   // Review round 3: a clock set back a day must not keep the reading for the whole day.
   now -= 24 * 3600 * 1000;
-  importsfrom.homeImportTargets(home);
+  importsfrom.importsFromForTests.homeImportTargets(home);
   assert.equal(c.walks - w0, 3, 'read again when the clock went back');
   // And at most eight home folders are kept: after nine others, the first is read again.
   const first = homeWith('@A.md\n');
-  importsfrom.homeImportTargets(first);
+  importsfrom.importsFromForTests.homeImportTargets(first);
   const w1 = c.walks;
-  importsfrom.homeImportTargets(first);
+  importsfrom.importsFromForTests.homeImportTargets(first);
   assert.equal(c.walks - w1, 0, 'CONTROL: kept while it is among the last eight');
-  for (let i = 0; i < 8; i += 1) importsfrom.homeImportTargets(homeWith('@A.md\n'));
+  for (let i = 0; i < 8; i += 1) importsfrom.importsFromForTests.homeImportTargets(homeWith('@A.md\n'));
   const w2 = c.walks;
-  importsfrom.homeImportTargets(first);
+  importsfrom.importsFromForTests.homeImportTargets(first);
   assert.equal(c.walks - w2, 1, 'dropped once eight others came after it');
 });
 
