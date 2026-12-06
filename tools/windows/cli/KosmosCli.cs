@@ -56,10 +56,10 @@ static class KosmosCli
         {
             // <zip>\bin\kosmos.exe for agents and other launchers, or <zip>\bin\terminal\kosmos.exe, the copy on a
             // person's Path with no kosmos.ps1 beside it, so their PowerShell runs this exe whatever its
-            // execution policy (#10184). The second finds kosmos-cli.js in the bin folder above it.
+            // execution policy (#10184). The second uses the bin folder above it, decided by its folder's name and
+            // not by what is there, so a damaged install still names the file that is missing.
             string bin = AppDomain.CurrentDomain.BaseDirectory;
-            string above = Path.GetFullPath(Path.Combine(bin, ".."));
-            if (!File.Exists(Path.Combine(bin, "kosmos-cli.js")) && File.Exists(Path.Combine(above, "kosmos-cli.js"))) bin = above;
+            if (string.Equals(Path.GetFileName(bin.TrimEnd('\\')), "terminal", StringComparison.OrdinalIgnoreCase)) bin = Path.GetFullPath(Path.Combine(bin, ".."));
             string node = Path.GetFullPath(Path.Combine(bin, @"..\runtime\node.exe"));
             string cli = Path.Combine(bin, "kosmos-cli.js");
             if (!File.Exists(node)) return Fail("the runtime is missing (" + node + ")");
