@@ -54,9 +54,11 @@ all go through taskName; uninstall is the product's. Not run on Windows.
   error is now checked against the locale-free whole list (no task in the folder: an empty fleet). print-roots'
   printed note and create's "switched off" sentence name the folder taskName gives. The uninstall test now runs
   kosmosFolderTasks with both folders.
-- Review 3, deferred: the fail-closed sandbox ('' from sandboxBootPath) now names KosmosSandbox\. If the product were
-  ever misjudged as one, its roster would read the sandbox folder; before this branch the same misjudgement already
-  listed none (lineRunsBoot never matches '') and registered none (#9557), so nothing is newly hidden.
+- Review 3 and 4: the fail-closed sandbox ('' from sandboxBootPath) keeps the person's folder (prefixFor). It registers,
+  lists and acts on nothing there already (#9557), and a product ever misjudged as one still finds the person's agents
+  by name, as before this branch.
+- Review 4: tasks an older build's sandbox left in Kosmos\ (zz9087a, zz9087b on the Windows PC) stay on the person's
+  roster, where the person's board can remove them as any agent; nothing migrates them.
 - Review 3, scope: a board isolated only by PROJECTS, WORKERS or LAUNCH is not a sandbox to guardBoot (#9549's
   definition) and still names Kosmos\ tasks; this card covers the boards #9549 covers.
 - Review 3, accepted and to be filed: a crashed test's leftover KosmosSandbox\ task now shows on no roster and is not
