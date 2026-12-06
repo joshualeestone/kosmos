@@ -624,9 +624,10 @@ test('#5358 probe: install adds bin\\ to the user\'s Path once and keeps everyth
     // A Path with no room: nothing is written, and it says why.
     const full = fields(run('userpath', parent, 'add', first, '32700').out);
     assert.match(full.result, /nearly full/, 'a full Path was written past its limit');
-    assert.equal(full.broadcasts, '0');
-    assert.equal(userPath(), 'REG_EXPAND_SZ ' + own + path.join(second, 'bin') + ';', 'a refused add changed the Path');
-    assert.equal(remembered(), path.join(second, 'bin'), 'a refused add changed what Kosmos records');
+    // Review 8: the new entry is refused, but the old one still comes off, so a new terminal does not run the old copy.
+    assert.equal(full.broadcasts, '1');
+    assert.equal(userPath(), 'REG_EXPAND_SZ ' + own, 'a move refused for room left the old folder on the Path');
+    assert.equal(remembered(), null, 'a record names an entry no longer on the Path');
 
     // Review 6: a first add with no room is refused with no record left behind; a folder whose name holds ";" is never
     // added (unquoted, it would be two entries).
