@@ -29612,7 +29612,8 @@ const server = http.createServer(async (req, res) => {
       }
     }
     const taskchat = require('./engine/taskchat');
-    const events = taskchat.read(id, Number(taskActivity[2]));
+    // kosmos#10276 review 1: a message's send id is its sender's own, for a repeat; a reader of the task is not given it.
+    const events = taskchat.read(id, Number(taskActivity[2])).map((r) => ('send_id' in r ? Object.fromEntries(Object.entries(r).filter(([k]) => k !== 'send_id')) : r));
     /* kosmos#9142: a repeating task's occurrences (engine/taskrepeat.js occurrences), from these same events, so the page
        and the CLIs show one row per run or miss. Only when the task repeats and has rows; never fails the route. */
     const occurrencesFor = (all) => {
@@ -30966,13 +30967,15 @@ const server = http.createServer(async (req, res) => {
         /* kosmos#10276: the same sender's same send id on this task again is the message it already recorded (its first try
            went unanswered, so it ran the command again). Answered from the task's own record with when it was recorded:
            nothing is recorded, nobody is told a second time and nothing is counted against the limit below. It cannot
-           say who was told: the first try may still be telling them, and the record does not keep that. */
+           say who was told, and says so: the first try may still be telling them, or may have stopped before it told
+           anyone, and the record does not keep that. Review 1: the sender's CLI lets the id go on this answer, so the
+           same command once more is a new message, which the last sentence says for a sender that meant one. */
         const saidBy = viaScreen ? null : ((senderCard && senderCard.sessionName) || null);
         const saidBefore = 'send_id' in body ? tasks.saidWithId(id, taskSay[2], body.send_id, { person: viaScreen, by: saidBy }) : null;
         if (saidBefore) {
           const when = String(saidBefore.at).slice(0, 16).replace('T', ' ') + ' UTC';
           sendJson(res, 200, { ok: true, duplicate: true, at: saidBefore.at,
-            summary: 'It had been recorded the first time (' + when + '); it was not recorded twice.' });
+            summary: 'It had been recorded the first time (' + when + '); it was not recorded twice. Kosmos cannot say here who was told. If you meant a new message, run the command once more.' });
           return;
         }
         /* #7408: `to` names agents to tell besides the assignees (a ruling on a task nobody holds reached nobody). Checked

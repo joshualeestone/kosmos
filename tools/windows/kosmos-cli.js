@@ -1482,7 +1482,7 @@ const SEND_ID_TAIL = 'so this computer cannot tell yet whether the message was d
 // kosmos#9637 slice 2: the command that settles it, by the same id.
 const SEND_ID_CHECK = (id) => ': kosmos msg --status ' + id + ' says whether it arrived';
 const SEND_ID_SAFE = '. Sending the same message again is safe: Kosmos keeps one copy of a send id, unless it restarted while sending this one.';
-function msgSendId(ctx, to, text, inReplyTo, noReply) {
+function msgSendId(ctx, to, text, inReplyTo, noReply, reuseMs = 24 * 60 * 60 * 1000) {   // kosmos#10276: a task message reuses a kept id for an hour
   try {
     const env = ctx.env || {};
     const home = env.KOSMOS_HOME || (env.LOCALAPPDATA ? path.join(env.LOCALAPPDATA, 'Kosmos') : '');
@@ -1493,7 +1493,7 @@ function msgSendId(ctx, to, text, inReplyTo, noReply) {
     const dir = path.join(home, 'state', 'msg-pending');
     const file = path.join(dir, key);
     let id = '';
-    try { const st = fs.statSync(file); if (Date.now() - st.mtimeMs < 24 * 60 * 60 * 1000) id = fs.readFileSync(file, 'utf8').replace(/[^0-9a-f]/g, '').slice(0, 32); } catch (_) { /* none kept */ }
+    try { const st = fs.statSync(file); if (Date.now() - st.mtimeMs < reuseMs) id = fs.readFileSync(file, 'utf8').replace(/[^0-9a-f]/g, '').slice(0, 32); } catch (_) { /* none kept */ }
     if (id.length !== 32) {
       id = crypto.randomBytes(16).toString('hex');
       fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
@@ -2299,7 +2299,8 @@ function takeTo(ctx, args) {
   return { to, rest };
 }
 // kosmos#10276: what a task message with a send id says when no answer came back; the words install/kosmos says.
-const TASK_SEND_ID_AGAIN = 'Kosmos was slow to answer, so this computer cannot tell yet whether your words were recorded. Run the same command again: Kosmos keeps one copy, and says whether the first one was recorded.';
+const TASK_SEND_ID_AGAIN = 'Kosmos did not answer in time or the answer was cut off, so this computer cannot tell yet whether your words were recorded. Run the same command again: Kosmos keeps one copy, and says whether the first one was recorded.';
+const TASK_SEND_ID_REUSE_MS = 60 * 60 * 1000;
 async function taskMessage(ctx, args) {
   const [project, num] = args;
   const took = takeTo(ctx, args.slice(2));
@@ -2311,15 +2312,20 @@ async function taskMessage(ctx, args) {
   if (!/^[0-9]+$/.test(num)) { ctx.err(TASK_NUMBER_NOT_A_NUMBER); return 2; }
   /* kosmos#10276, as install/kosmos: this message's send id (the same one if the same command is run again), so the board
      records it once. Keyed by the project, the task number, the --to list and the words. None outside an installed Kosmos. */
-  const sid = msgSendId(ctx, 'task ' + project + ' ' + num + ' ' + (took.to.length ? JSON.stringify(took.to) : ''), text, '', false);
+  /* Review 1: a kept id is reused for an hour, not a direct message's day: the same words on the same task hours later
+     are meant as a new message. */
+  const sid = msgSendId(ctx, 'task ' + project + ' ' + num + ' ' + (took.to.length ? JSON.stringify(took.to) : ''), text, '', false, TASK_SEND_ID_REUSE_MS);
   const r = await ctx.call('POST', '/api/project/' + projectSlug(project) + '/task/' + num + '/message', { text, from_pane: '', ...(took.to.length ? { to: took.to } : {}), ...(sid ? { send_id: sid.id } : {}) });
   if (!r.reached) {
     // kosmos#10276: a timeout or a cut answer can come after the board recorded the words; with a send id, the same command again settles it.
-    if (sid && !r.refused) return maybe(ctx.err, TASK_SEND_ID_AGAIN);
+    // Review 1: only when the request may have reached the board. One that never connected was not sent: main's words, exit 1.
+    if (sid && !r.refused && !r.notConnected) return maybe(ctx.err, TASK_SEND_ID_AGAIN);
     return r.timedOut ? maybe(ctx.err, 'Kosmos was slow to answer and we stopped waiting. Your message may have been recorded; check the task before sending it again.') : ctx.unreachable('send that message');
   }
-  // kosmos#10276: answered, so the id is not needed for a repeat; the same words sent again are a new message.
-  if (sid) { try { fs.rmSync(sid.file, { force: true }); } catch (_) { /* a stale id is not reused after a day */ } }
+  /* kosmos#10276: recorded (now, or the first time), so the id is not needed for a repeat; the same words sent again are a
+     new message. Review 1: only then. A refusal keeps the id, as install/kosmos: the board may refuse the second run
+     without looking for the first, which may be on the record, and a new id on the third run would record it twice. */
+  if (sid && r.json && r.json.ok === true) { try { fs.rmSync(sid.file, { force: true }); } catch (_) { /* a stale id is not reused after an hour */ } }
   if (r.json && r.json.ok === true && r.json.duplicate === true) {
     // kosmos#10276: the board had these words from the first try; it says when, and recorded nothing new.
     const again = typeof r.json.summary === 'string' && r.json.summary.trim() ? r.json.summary.trim() : 'It had been recorded the first time; it was not recorded twice.';
