@@ -9,8 +9,8 @@
  * the edit (kosmos#7535: Muse names the file only in its result), which SLACK_MS below allows for. For a path inside a project's folder,
  * noteWrite records which agent was about to write it, per project, under the file's project-relative name (the
  * name listFiles gives it). writerOf then names that agent only when the file's last change came within
- * WRITE_WINDOW_MS after the record (or SLACK_MS before it). The record is made before the edit, so it is a
- * heuristic: see the plan's weakest premise.
+ * WRITE_WINDOW_MS after the record (or SLACK_MS before it). The record is made before the edit (for Muse, just after it,
+ * dated by the file's own change), so it is a heuristic: see the plan's weakest premise.
  *
  * kosmos#7989: it also keeps each file's owner (the first agent seen about to change it) and, when another agent is
  * about to change it, writes a notice in the project's room for the agents (ownerNotice), throttled under NOTICES_KEY.

@@ -15,13 +15,20 @@ const REAL = {
   INTENT_BASH: "{\"schema_version\":1,\"id\":\"01a249ae-c9a7-7f31-8f68-bb703b46c85c\",\"stream\":{\"kind\":\"session\",\"id\":\"6387f9e9-7c16-4b35-9b87-be1dd5cea1d7\"},\"sequence\":35,\"recorded_at\":1796532521383306,\"record_type\":\"event\",\"durability\":\"durable\",\"causation_id\":\"01a249ae-a0c4-7043-aa2e-437a3013c0d7\",\"payload_type\":\"task.lifecycle.side_effect_intent\",\"payload_schema_version\":1,\"payload\":{\"kind\":\"task_lifecycle\",\"command_id\":\"01a249ae-a0c4-7043-aa2e-437a3013c0d7\",\"run_stream\":{\"kind\":\"run\",\"id\":\"01a249ae-a0c4-7043-aa2e-437a3013c0d7\"},\"task_stream\":{\"kind\":\"task\",\"id\":\"01a249ae-b9e4-7e83-95d1-2a8887274d90\"},\"task_id\":\"01a249ae-b9e4-7e83-95d1-2a8887274d90\",\"event\":{\"kind\":\"side_effect_intent\",\"task_id\":\"01a249ae-b9e4-7e83-95d1-2a8887274d90\",\"operation\":\"tool:bash\",\"idempotency_key\":\"tool:call_01a249aeb871718eaad3aa3bc9c46a24\",\"policy_decision\":\"allow:llm_judge\",\"cancellation_handle\":null,\"parent_task_id\":null}}}",
   RESULT_BASH: "{\"schema_version\":1,\"id\":\"01a249ae-c9dd-7911-b321-25c4f7cd1599\",\"stream\":{\"kind\":\"session\",\"id\":\"6387f9e9-7c16-4b35-9b87-be1dd5cea1d7\"},\"sequence\":39,\"recorded_at\":1796532521437248,\"record_type\":\"event\",\"durability\":\"durable\",\"causation_id\":\"01a249ae-a0c4-7043-aa2e-437a3013c0d7\",\"payload_type\":\"tool.result\",\"payload_schema_version\":1,\"payload\":{\"kind\":\"tool_result\",\"command_id\":\"01a249ae-a0c4-7043-aa2e-437a3013c0d7\",\"run_stream\":{\"kind\":\"run\",\"id\":\"01a249ae-a0c4-7043-aa2e-437a3013c0d7\"},\"call_id\":\"call_01a249aeb871718eaad3aa3bc9c46a24\",\"text\":\"{\\n  \\\"chunk_id\\\": \\\"exec-2-1\\\",\\n  \\\"command\\\": \\\"printf 'second line\\\\\\\\n' >> notes.txt && printf 'hello' > hello.txt && echo \\\\\\\"notes:\\\\\\\" && cat notes.txt && echo \\\\\\\"hello hex:\\\\\\\" && od -c hello.txt && od -c notes.txt\\\",\\n  \\\"description\\\": \\\"Append line and create hello file\\\",\\n  \\\"exit_code\\\": 0,\\n  \\\"terminal_status\\\": \\\"completed\\\",\\n  \\\"output\\\": \\\"notes:\\\\nfirst line\\\\nsecond line\\\\nhello hex:\\\\n0000000    h   e   l   l   o                                            \\\\n0000005\\\\n0000000    f   i   r   s   t       l   i   n   e  \\\\\\\\n   s   e   c   o   n\\\\n0000020    d       l   i   n   e  \\\\\\\\n                                    \\\\n0000027\\\\n\\\",\\n  \\\"original_output_bytes\\\": 276,\\n  \\\"original_output_tokens\\\": 69,\\n  \\\"truncated\\\": false\\n}\",\"correlation_facts\":{\"tool_name\":\"bash\",\"outcome\":\"success\"}}}",
   MODEL: "{\"schema_version\":1,\"id\":\"01a249af-498e-7f42-af25-c50272b25920\",\"stream\":{\"kind\":\"session\",\"id\":\"c1921cc3-ff03-475b-850c-bad42ab67050\"},\"sequence\":3,\"recorded_at\":1796532554126260,\"record_type\":\"event\",\"durability\":\"durable\",\"causation_id\":\"01a249af-4974-7e31-899a-0053e27467a0\",\"payload_type\":\"run.model.configured\",\"payload_schema_version\":1,\"payload\":{\"kind\":\"run_model_configured\",\"command_id\":\"01a249af-4974-7e31-899a-0053e27467a0\",\"run_stream\":{\"kind\":\"run\",\"id\":\"01a249af-4974-7e31-899a-0053e27467a0\"},\"provider_id\":\"meta\",\"profile_id\":\"tbh\",\"model_id\":\"muse-wonder-1.0\",\"display_label\":\"muse-wonder-1.0\",\"source\":\"startup\"}}",
+  // The third turn: `--approval-mode never` (as the front runs it), files OUTSIDE the workspace.
+  RESULT_EDIT_OUTSIDE: "{\"schema_version\":1,\"id\":\"01a249b8-71db-7901-a13e-493787cbd2e7\",\"stream\":{\"kind\":\"session\",\"id\":\"ea465c91-41a0-4926-be0e-e8d2ed7ffa6d\"},\"sequence\":40,\"recorded_at\":1796533154267988,\"record_type\":\"event\",\"durability\":\"durable\",\"causation_id\":\"01a249b8-5b0c-7620-94c5-2677d8e4c501\",\"payload_type\":\"tool.result\",\"payload_schema_version\":1,\"payload\":{\"kind\":\"tool_result\",\"command_id\":\"01a249b8-5b0c-7620-94c5-2677d8e4c501\",\"run_stream\":{\"kind\":\"run\",\"id\":\"01a249b8-5b0c-7620-94c5-2677d8e4c501\"},\"call_id\":\"call_01a249b870cf704fbf586124951d94ad\",\"text\":\"edited\\nchanged lines: line 2\\n--- original\\n+++ updated\\n@@\\n-two\\n+deux\\n\",\"edit_facts\":{\"tool_name\":\"edit_file\",\"path\":\"/tmp/muse-7535/proj3/plan.txt\",\"added\":1,\"removed\":1},\"correlation_facts\":{\"tool_name\":\"edit_file\",\"outcome\":\"success\"}}}",
+  RESULT_WRITE_OUTSIDE: "{\"schema_version\":1,\"id\":\"01a249b8-797d-7760-81c8-d77d9c6d6270\",\"stream\":{\"kind\":\"session\",\"id\":\"ea465c91-41a0-4926-be0e-e8d2ed7ffa6d\"},\"sequence\":58,\"recorded_at\":1796533156221977,\"record_type\":\"event\",\"durability\":\"durable\",\"causation_id\":\"01a249b8-5b0c-7620-94c5-2677d8e4c501\",\"payload_type\":\"tool.result\",\"payload_schema_version\":1,\"payload\":{\"kind\":\"tool_result\",\"command_id\":\"01a249b8-5b0c-7620-94c5-2677d8e4c501\",\"run_stream\":{\"kind\":\"run\",\"id\":\"01a249b8-5b0c-7620-94c5-2677d8e4c501\"},\"call_id\":\"call_01a249b8770072ae98e07fbac51ba6fc\",\"text\":\"wrote 13 bytes to /tmp/muse-7535/proj3/new.txt\",\"edit_facts\":{\"tool_name\":\"write_file\",\"path\":\"/tmp/muse-7535/proj3/new.txt\",\"added\":1},\"correlation_facts\":{\"tool_name\":\"write_file\",\"outcome\":\"success\"}}}",
 };
 const ev = (k) => JSON.parse(REAL[k]);
 
 test('#7535: the real result of edit_file and write_file names the file, relative to the workspace', () => {
   assert.equal(run.editOf(ev('RESULT_EDIT')), 'list.txt');
   assert.equal(run.editOf(ev('RESULT_WRITE')), 'made.txt');
-  // The premise the whole design rests on, pinned from the capture: the event BEFORE the write names the tool and no file.
+  // A file outside the workspace is named by its absolute path (review 1, W1: the case the board records).
+  assert.equal(run.editOf(ev('RESULT_EDIT_OUTSIDE')), '/tmp/muse-7535/proj3/plan.txt');
+  assert.equal(run.editOf(ev('RESULT_WRITE_OUTSIDE')), '/tmp/muse-7535/proj3/new.txt');
+  // What the design rests on, as captured: the event BEFORE the write names the tool and no file. These lines are a
+  // record of that day's Muse, not a watch on tomorrow's: a later Muse that names the file there changes no test.
   for (const k of ['INTENT_EDIT', 'INTENT_WRITE']) {
     const p = ev(k).payload;
     assert.equal(ev(k).payload_type, 'task.lifecycle.side_effect_intent');
@@ -76,4 +83,20 @@ test('#7535: the watcher names each edit once, in order, across chunk boundaries
   const e4 = []; const w4 = run.modelWatcher(() => {}, (f) => e4.push(f));
   w4(Buffer.from(REAL.RESULT_EDIT, 'utf8'));
   assert.deepEqual(e4, []);
+});
+
+test('#7535 review 1: a long edit result is still read, a line that only mentions edit_facts still names its model', () => {
+  // W2: edit_file's result carries the whole diff before edit_facts, on one line.
+  const big = (n) => { const o = JSON.parse(REAL.RESULT_EDIT); o.payload.text = 'x'.repeat(n); return JSON.stringify(o) + '\n'; };
+  const named = (n, withEdit = true) => { const e = []; const w = withEdit ? run.modelWatcher(() => {}, (f) => e.push(f)) : run.modelWatcher((m) => e.push(m)); w(Buffer.from(big(n) + REAL.RESULT_WRITE + '\n' + REAL.MODEL + '\n')); return e; };
+  assert.deepEqual(named(1000), ['list.txt', 'made.txt']);   // CONTROL
+  assert.deepEqual(named(200000), ['list.txt', 'made.txt'], 'a large rewrite named nobody');
+  assert.deepEqual(named(run.EDIT_LINE_MAX + 10), ['made.txt'], 'a line past the cap was read, or took the next line with it');
+  // Without an edit callback the old cap stands: the long line is skipped and the model after it is named.
+  assert.equal(named(200000, false).length, 1);
+  // N1: a model line that happens to hold the words edit_facts still names the model.
+  const o = JSON.parse(REAL.MODEL); o.payload.note = 'edit_facts';
+  const models = []; const edits = [];
+  run.modelWatcher((m) => models.push(m), (f) => edits.push(f))(Buffer.from(JSON.stringify(o) + '\n'));
+  assert.deepEqual([models.length, edits.length], [1, 0]);
 });

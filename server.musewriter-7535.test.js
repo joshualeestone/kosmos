@@ -76,11 +76,21 @@ test('#7535: a record sent after the write names the writer and keeps NO copy, w
   fs.writeFileSync(after, 'the new text, already on disk');
   fs.writeFileSync(old, 'changed a minute before anyone said so');
   const past = new Date(Date.now() - 60e3); fs.utimesSync(old, past, past);
+  /* Review 1 (W3): the bridge may deliver seconds after the write (a new process, the board's proof, the send), so
+     the record is dated by the file's own recent change. Six seconds is past writerOf's two and inside the ten. */
+  const slow = path.join(folder, 'slow.md'); const stale = path.join(folder, 'stale.md');
+  fs.writeFileSync(slow, 'reported six seconds late'); fs.writeFileSync(stale, 'changed fifteen seconds before the report');
+  const six = new Date(Date.now() - 6e3); fs.utimesSync(slow, six, six);
+  const fifteen = new Date(Date.now() - 15e3); fs.utimesSync(stale, fifteen, fifteen);
+  // CONTROL for the dating: the same six-second-old file reported WITHOUT the flag is dated now, and names nobody.
+  const plain = path.join(folder, 'plain.md'); fs.writeFileSync(plain, 'x'); fs.utimesSync(plain, six, six);
+  await send('POST', '/api/undo/keep', { path: plain, cwd: agentDir, session: 's' });
+  for (const f of [slow, stale]) await send('POST', '/api/undo/keep', { path: f, cwd: agentDir, session: 's', after: true });
   const r = await send('POST', '/api/undo/keep', { path: after, cwd: agentDir, session: 's', after: true });
   assert.equal(r.status, 200);
   assert.deepEqual(r.body, { kept: false, because: 'the file was already changed' });
   await send('POST', '/api/undo/keep', { path: old, cwd: agentDir, session: 's', after: true });
-  assert.equal(copies(), n0 + 1, 'a copy of the NEW text was kept as the way back');
+  assert.equal(copies(), n0 + 2, 'a copy of the NEW text was kept as the way back (two are expected: before.md and the control plain.md)');
   // Only the literal true: a truthy string still keeps a copy (an older or foreign caller is not silently changed).
   const str = path.join(folder, 'str.md'); fs.writeFileSync(str, 'x');
   assert.equal((await send('POST', '/api/undo/keep', { path: str, cwd: agentDir, session: 's', after: 'true' })).body.kept, true);
@@ -89,6 +99,9 @@ test('#7535: a record sent after the write names the writer and keeps NO copy, w
   const by = await changedBy('mw-a');
   assert.equal(by['after.md'], 'Mia', 'a change just before its record was not attributed: ' + JSON.stringify(by));
   assert.equal(by['old.md'], null, 'a change a minute before its record was attributed');
+  assert.equal(by['slow.md'], 'Mia', 'a report that arrived six seconds after the write named nobody');
+  assert.equal(by['stale.md'], null, 'a change fifteen seconds before its report was attributed');
+  assert.equal(by['plain.md'], null, 'CONTROL: without the flag a six-second-old change was attributed, so slow.md proves nothing');
   await send('PUT', '/api/undo-setting', { on: false });
 });
 
@@ -106,15 +119,34 @@ test('#7535: the front\'s reporter, the real bridge and the board together name 
   const env = { ...process.env, KOSMOS_PORT: String(port), KOSMOS_AGENT_TOKEN: '', KOSMOS_AGENT_TOKEN_ONLY: '', KOSMOS_MUSE_BRIDGE: path.join(__dirname, 'bin', 'agy-report-bridge.js') };
   const edited = front.makeEditReporter({ spawn: spawnWatched, env });
   assert.equal((await changedBy('mw-b'))['list.txt'], null, 'CONTROL: nobody is named before the report');
-  // Muse names the file relative to its workspace; here the workspace is the project folder's parent agent folder, so
-  // the absolute form is what a real turn in a project gives after path.resolve.
+  // A project's folder is outside the agent's own, and Muse names such a file by its absolute path (measured: the
+  // third captured turn, engine/muserun.edits-7535.test.js).
   edited(agentDir, 'c1921cc3-ff03-475b-85aa-000000000000', file);
-  edited(agentDir, 's', 'not-in-a-project.txt');   // resolves inside the agent's own folder: sent, and recorded nowhere
+  edited(agentDir, 's', 'not-in-a-project.txt');   // resolves inside the agent's own folder: sent too
   await Promise.all(closed);
   assert.equal(closed.length, 2);
   await new Promise((ok) => setTimeout(ok, 150));
   const by = await changedBy('mw-b');
   assert.equal(by['list.txt'], 'Mo', 'the Muse agent was not named: ' + JSON.stringify(by));
+});
+
+test('#7535 review 1: the bridge sends nothing for a file-changed event it cannot read', async () => {
+  const http = require('node:http');
+  const seen = [];
+  const s = http.createServer((req, res) => { seen.push(req.method + ' ' + req.url); req.resume(); res.writeHead(200, { 'content-type': 'application/json' }); res.end('{}'); });
+  await new Promise((ok) => s.listen(0, '127.0.0.1', ok));
+  const run = (stdin) => new Promise((ok) => {
+    const env = { ...process.env, KOSMOS_PORT: String(s.address().port), KOSMOS_AGENT_TOKEN: '', KOSMOS_AGENT_TOKEN_ONLY: '' };
+    const c = spawn(process.execPath, [path.join(__dirname, 'bin', 'agy-report-bridge.js'), 'KosmosFileChanged'], { env, stdio: ['pipe', 'ignore', 'ignore'] });
+    c.on('close', ok); c.on('error', ok); c.stdin.end(stdin);
+  });
+  try {
+    await run('not json'); await run('{}'); await run(JSON.stringify({ kosmosChanged: { path: 'relative.txt', cwd: '/w' } }));
+    assert.deepEqual(seen, [], 'an unreadable event reached the board (as a keep or as a state report)');
+    // CONTROL: a readable one from the same child does arrive, as a keep and nothing else.
+    await run(JSON.stringify({ kosmosChanged: { path: '/w/p/a.txt', cwd: '/w', session: 's' } }));
+    assert.deepEqual(seen.filter((r) => !r.includes('proof')), ['POST /api/undo/keep']);
+  } finally { s.closeAllConnections(); s.close(); }
 });
 
 test('#7535: the bridge sends only a readable, absolute path, marked as after the write', () => {
@@ -152,6 +184,7 @@ test('#7535: the edit reporter resolves Muse\'s relative path in the workspace a
   edited(ws, 'sid', 'list.txt');
   edited(ws, 'sid', path.join(ws, 'sub', 'made.txt'));
   edited(ws, 7, 'x.txt');
+  edited(ws, 'sid', 'list.txt');   // review 1 (W5): the same file again at once is not sent twice
   assert.deepEqual(spawned.map((s) => [s.bin, ...s.args]), Array(3).fill(['/n/node', '/sup/bin/agy-report-bridge.js', 'KosmosFileChanged']));
   assert.deepEqual(spawned.map((s) => JSON.parse(s.stdin[0]).kosmosChanged), [
     { path: path.join(ws, 'list.txt'), cwd: ws, session: 'sid' },
@@ -164,4 +197,17 @@ test('#7535: the edit reporter resolves Muse\'s relative path in the workspace a
   edited(ws, 'sid', ''); edited(ws, 'sid', null); edited('rel', 'sid', 'a.txt'); edited(undefined, 'sid', 'a.txt');
   assert.equal(spawned.length, n);
   assert.doesNotThrow(() => front.makeEditReporter({ spawn: () => { throw new Error('no'); } })(ws, 'sid', 'a.txt'));
+  // Review 1 (W5): the same file is sent again only after EDIT_REPEAT_MS, and at most EDIT_LIVE_MAX bridges run at once.
+  let clock = 1000; const kids = [];
+  const fake2 = () => { const c = new EventEmitter(); c.stdin = Object.assign(new EventEmitter(), { end: () => {} }); c.unref = () => {}; kids.push(c); return c; };
+  const e2 = front.makeEditReporter({ spawn: fake2, env: {}, now: () => clock });
+  e2(ws, 's', 'a.txt'); e2(ws, 's', 'a.txt');
+  assert.equal(kids.length, 1);
+  clock += front.EDIT_REPEAT_MS - 1; e2(ws, 's', 'a.txt'); assert.equal(kids.length, 1);
+  clock += 1; e2(ws, 's', 'a.txt'); assert.equal(kids.length, 2, 'the same file was never sent again');
+  for (let i = 0; i < 20; i++) e2(ws, 's', 'f' + i + '.txt');
+  assert.equal(kids.length, front.EDIT_LIVE_MAX, 'more bridges than the cap were started at once');
+  kids[0].emit('close'); kids[0].emit('close'); kids[1].emit('error', new Error('x'));   // a double close frees one place, not two
+  for (let i = 20; i < 40; i++) e2(ws, 's', 'f' + i + '.txt');
+  assert.equal(kids.length, front.EDIT_LIVE_MAX + 2, 'ended bridges did not free exactly their places');
 });

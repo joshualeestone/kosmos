@@ -14,8 +14,12 @@ Two real headless turns on this Mac (Muse Code 1.4.25, 2026-12-05), with the arg
   path relative to the workspace, 46 and 47 ms after the intent.
 - Asked plainly to change a file, Muse used the shell, and that turn carries no `edit_facts` at all.
 
-Measured with `--approval-mode on-request`. The front runs turns with `never`. Not measured with `never`: I
-take the result event to be the same, since it is the tool's answer and not the approval's.
+The first two turns ran with `--approval-mode on-request`. A third (after review 1) ran with `never`, as the
+front runs every turn, and edited files in a folder OUTSIDE the workspace, which is where a project's files are:
+
+- still no approval asked, and the same events;
+- `edit_facts.path` is then the file's absolute path;
+- the file's own change time against the result's stamp: 37 ms (edit_file) and 27 ms (write_file).
 
 ## What is built
 
@@ -38,26 +42,49 @@ take the result event to be the same, since it is the tool's answer and not the 
   of the shell).
 - The same bridge and route, with a flag. Rejected: a new route (a second place that must find the agent, check
   the token and prove the board).
-- Weakest premise: two turns, one version. A result that arrives more than 2 s after the write is not
-  attributed. Nothing here measures how often that happens on a slow turn.
+- A record sent after the write is dated by the file's own change time when that is within the last 10 s, read
+  by the board from the file, never from the caller. The bridge may take up to 3 s (a new process, the board's
+  proof, the send), which is past the 2 s `writerOf` allows. Rejected: widening `SLACK_MS` for every provider.
+- One bridge process per edit, bounded in the front: the same file within 5 s is not sent again, and past 8
+  bridges running a report is dropped.
+- A result line may be up to 4 MiB when edits are read (the diff rides on that line); 64 KB before.
+- Weakest premise: three turns, one version, small files. A report that reaches the board more than 10 s after
+  the write names nobody, and so does a result line over 4 MiB.
 - What would change it: a Muse release whose intent names the file. Then the record moves before the write and
   the copy becomes possible.
 
 ## Tests
 
-- `engine/muserun.edits-7535.test.js`: the captured lines, whole (only my scratch path replaced). Pins that the
-  intent names no file, so a Muse that starts naming it there fails this test and tells us to move the record.
+- `engine/muserun.edits-7535.test.js`: the captured lines, whole (only my scratch path replaced), read by the
+  real reader. They record that day's Muse; they do not watch a later one (a Muse that starts naming the file in
+  its intent changes no test). Also: a long result line is read, and a line past the cap is not.
 - `engine/muserun.test.js`: `runTurn` tells `onEdit` during the turn and not after a stop.
 - `engine/musefront.test.js`: the front passes the path on; a failing reporter does not end the turn.
 - `server.musewriter-7535.test.js`: the reporter, the real bridge as a process, and a real board name the
   agent in the project's documents list; `after: true` keeps no copy with the undo switch on (control: the
-  ordinary call does); a change a minute before its record is not attributed.
+  ordinary call does); a report six seconds late still names the writer (control: without the flag it does
+  not); fifteen seconds and a minute do not; an unreadable event sends nothing; the reporter's two bounds.
 
 ## Not covered
 
 - A write made through the shell. Muse reaches for the shell readily, so many Muse edits will still show no
   name. The same is true of every provider.
 - Windows. `engine/win32muse.js` runs the turn itself and passes no `onEdit`. For Homer.
-- The undo copy for Muse, as above.
+- The undo copy for Muse, as above. With the undo switch on, a Muse edit also leaves no row in the undo index.
+- The room notice of kosmos#7989 says a writer "was about to change" a file; for Muse the change has happened.
+  Wording left as it is.
+- How long the whole path takes on a loaded machine was not measured; the 10 s dating is the answer to that.
 - A real Kosmos-run Muse agent in a real project has not been watched doing this. That is "behaviour measured",
   and it needs a Muse agent on a project after this is served.
+
+## Review 1 (blind, no blocker, 5 warnings)
+
+- W1 the recorded case (a file outside the workspace) was not measured: FIXED, third real turn, its lines are
+  fixtures.
+- W2 a result line over 64 KB named nobody: FIXED (4 MiB with an edit callback).
+- W3 the 2 s allowance is spent on more than the write: FIXED (dated by the file's change, 10 s bound).
+- W4 the end to end test could go red on a loaded machine: covered by W3's fix.
+- W5 one process per edit with no bound: FIXED (repeat and live caps).
+- Nits: a line that only mentions edit_facts still names its model (fixed, tested); the claim that the fixture
+  test watches future Muse versions was false (reworded); an unreadable event is now tested. Left: three
+  asserts that a caught throw cannot fail (they state intent only).
