@@ -95,7 +95,8 @@ const chk = (cond, name, detail) => { if (cond) { passes += 1; console.log('PASS
     chk(h.box && h.imports && h.button && h.buttonText === 'Continue without them' && h.glyph === 'ask', `${t} from the home instructions: the same box and button`, JSON.stringify(h));
     chk(/^Sam is waiting on one question\. The files it asks about are the ones named in the CLAUDE\.md file in the \.claude folder of your home folder\./.test(h.label), `${t} from the home instructions: the label says where the files come from`, h.label);
     chk(/Continue without them and Sam starts now; it just will not read those files\./.test(h.label), `${t} from the home instructions: it still says what the button does`, h.label);
-    chk(/To let it read them, answer Yes in its terminal on the computer it runs on\./.test(h.label) && /kept for this agent\u2019s folder only, so other agents on that account ask too\.$/.test(h.label), `${t} from the home instructions: it says what Yes takes and that the answer is per agent`, h.label);
+    chk(/To let it read them, answer Yes in its terminal on the computer it runs on\./.test(h.label) && /kept for this agent\u2019s folder only; an agent in another folder is asked for itself\.$/.test(h.label), `${t} from the home instructions: it says what Yes takes and that the answer is per folder`, h.label);
+    chk(/An agent that runs on another account reads that file as a shared one, and asks before using what it names\./.test(h.label) && !/Claude account/.test(h.label), `${t} from the home instructions: it says why this agent asks, and names no kind of account`, h.label);
     chk(!/your home folder/.test(a.label), `${t} CONTROL: without importsFromHome the label does not name the home instructions`, a.label);
     const hx = await paint({ ...base, importsFromHome: true });
     chk(hx.imports === false && hx.box === false, `${t} CONTROL: importsFromHome alone shows nothing`, JSON.stringify(hx));

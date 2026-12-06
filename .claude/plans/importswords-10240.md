@@ -25,25 +25,25 @@ what each answer does. Otherwise the sentence is today's, unchanged.
   - `homeImportTargets(home)`: the files `<home>/.claude/CLAUDE.md` imports with `@` lines, resolved (`~/`, absolute,
     or relative to that file's folder), following imports of imports up to five deep, skipping code blocks and code
     spans. Capped in size and count.
-  - `fromHomeInstructions(screenText, {home, configDir})`: true only when at least one path is listed, EVERY listed
-    path is one of those targets (compared as written and by real path), and `configDir` is set and is not
-    `<home>/.claude`.
+  - `fromHomeInstructions(screenText, {home, configDir, agentDir})`: true only when at least one path is listed, EVERY
+    listed path is one of those targets (compared as written and by real path), `configDir` is a whole path and is not
+    `<home>/.claude`, and the agent's own folder (when given) is really under the home folder.
 - `engine/create.js`: `importsFromHome(name, screenText)` beside `importsBoardCanAnswer`: reads the agent's launch job
-  for its account folder and asks the module. Any failure is false.
+  for its account folder, passes the agent's own folder, and asks the module. Any failure is false.
 - `server.js`: the agent page's GET carries `importsFromHome` beside `importsAsk`, from the same fresh capture.
 - `web/index.html`: when `importsFromHome`, the label reads (name filled in):
   "<name> is waiting on one question. The files it asks about are the ones named in the CLAUDE.md file in the .claude
-  folder of your home folder. An agent on another Claude account reads that file as a shared one, and asks before
+  folder of your home folder. An agent that runs on another account reads that file as a shared one, and asks before
   using what it names. Continue without them and <name> starts now; it just will not read those files. To let it read
-  them, answer Yes in its terminal on the computer it runs on. Either answer is kept for this agent's folder only, so
-  other agents on that account ask too."
+  them, answer Yes in its terminal on the computer it runs on. Either answer is kept for this agent's folder only; an
+  agent in another folder is asked for itself."
 
 ## Decisions
 
 - **Kosmos still never answers it.** Option 3 on the card is rejected there and here; `carryExternalImports` says why.
 - **Attribution by content, not by guess.** The words appear only when every listed file is one the home instructions
-  import. If the heading has scrolled out of the capture (twelve or more files), or any listed file is not among them,
-  the sentence is today's. Rejected: saying it whenever the agent is on a second account; that would be wrong for an
+  import. If the heading has scrolled out of the capture, or any listed file is not among them, the sentence is
+  today's. Rejected: saying it whenever the agent is on a second account; that would be wrong for an
   agent whose own instructions import outside files.
 - **No Yes button.** The page keeps one button. Rejected: adding "Allow them" to the page; pressing Yes for the person
   from the board is a second way to answer a safety question, and #8039 decided the board offers only the answer that
@@ -55,30 +55,88 @@ what each answer does. Otherwise the sentence is today's, unchanged.
 
 ## Weakest premise
 
-That the list on screen and the `@` lines parse the same way Claude Code parses them. If my parser reads an import
-Claude Code does not (or the reverse), the attribution is refused and the person gets today's sentence, which is the
-safe direction; a WRONG yes needs every listed file to be in my set by accident. What would change it: a Claude Code
-version that lists the importing file instead of the imported ones.
+That the list on screen and the `@` lines parse the same way Claude Code parses them. An import Claude Code reads and
+mine does not gives today's sentence, the safe direction. The other direction is NOT safe by construction (review
+round 2 corrected my first wording): a wrong yes remains when the home instructions name a file in a place Claude
+Code does not treat as an import (prose my reader takes for one), and the agent's own instructions really import
+that same file. Then "named in the CLAUDE.md" is still true and "asks before using what it names" is not. Fenced
+code, indented code, code spans and HTML comments are skipped to narrow that. What would change it: a Claude Code
+version that lists the importing file instead of the imported ones, or draws the dialog differently (the reader
+then says no, and the person gets today's sentence).
 
 ## Not measured, said now
 
 - A second account that has its own `CLAUDE.md` (Baron's open arm on #9079).
 - Windows and Linux hosts (the module uses the home folder and path rules of the machine it runs on; tests cover
   POSIX paths, and the Windows arm is a unit test on path shapes only).
-- "Done when" on the card asks for a real second account. This computer's agents run on second accounts and its home
-  instructions import four files, so the real arm is: a throwaway agent on a second account here, the page read with
-  the question up, answered with Continue without them, then removed.
+- The page read through a board with a real agent on a second account, and Continue without them pressed there.
+  NOT RUN. What was run instead is under "The real arm" below.
+- "answer Yes in its terminal on the computer it runs on": nothing checks that the person can reach that terminal.
+- Windows: `readJobVerdict` runs on each page read while the question is up (the cost declineAgentImports already
+  pays on a press). Not timed there.
 
 ## Validation
 
-- `engine/importsfrom.test.js` (new): the listed paths; the targets (relative, `~/`, absolute, nested, code block
-  skipped); every arm of `fromHomeInstructions` including the two refusals (one listed file not in the set; the
-  default account).
+- `engine/importsfrom.test.js` (new, 13 tests): the listed paths and the shapes that are refused; the targets
+  (relative, `~/`, absolute, nested, code skipped); the limits (depth, size, count, the cap, the kept reading); the
+  refusals of `fromHomeInstructions` (a listed file not in the set, the default account, an account folder that is
+  not a whole path, an agent folder outside the home folder, a listed path outside the home folder that links in).
 - the GET arm in `server.decline-imports-8039.test.js`; the page words are pinned by the browser check
   `render-imports-recovery-8039.js`, which reads the shipped page (no separate source-reading test).
 - existing: engine/chat.imports-idle-8039, engine/trust.decline-imports-8039, server.decline-imports-8039,
   engine/status.test.js, web tests that name `d-qask-imports`.
 - surface gate and browser-check gate on the committed branch; the full suite through the queue.
+
+## The real arm (2026-12-06, Claude Code 2.1.337, a private tmux server, no turn taken)
+
+CORRECTION to what this plan first said. I wrote that this computer's agents show the question because they run on
+second accounts and the home instructions import four files. Measured, they do NOT: a real Claude Code on a second
+account, in a new folder under the home folder, went straight to its prompt. Every account folder here has a
+CLAUDE.md that is a link to the home one, so Claude Code already has that file as the account's own instructions.
+A second account with no such file is the case on the card (and Baron's on kosmos#9079).
+
+So the arm was run with a throwaway parent folder standing in for the home folder: its `.claude/CLAUDE.md` imports
+four files (two beside it, one by a relative path, one by a whole path), and Claude Code was started on a second
+account in a folder under it.
+- The real question came up and listed the four files. The test fixture's dialog is now that screen.
+- The module, given that screen, that parent as the home folder and the second account: yes. With the agent's
+  folder: yes.
+- Controls, same screen, all no: the account folder is the parent's own `.claude`; no account folder; the REAL home
+  folder (it imports other files); a home whose file names three of the four (yes again when the fourth is added);
+  an agent folder outside the parent.
+- Answered No in the terminal: Claude Code went to its prompt and recorded the answer under that one folder's entry
+  in the account's config. The other folder's entry was untouched. That is what "kept for this agent's folder only"
+  rests on.
+- The real home instructions through the module: the four import lines are found, five files read, 2 ms.
+Not part of it: the board, the page, and the button. Those are the server test and the browser check, on fixtures.
+
+## Review round 2 (2026-12-06, blind, read only): 0 BLOCKER, 1 MAJOR, 8 MINOR, 2 NIT
+
+- MAJOR, fixed: reading the `@` words took the code out again for every match, so the cost grew with the square of
+  the count: 18 seconds for a 15,000-word file under the size limit, on a page read that repeats (the reviewer's
+  measurement; my round 1 "fixed" line was wrong, the cap was applied after the slow part). The code is taken out
+  once and the reading stops at the cap: 15,000 words now take 8 ms.
+- MINOR, fixed: an older heading left without its answer rows could be taken for the live dialog's. The question row
+  must stand above the heading with no path between, and between the list and the answer rows there must be no
+  other path and no second question row.
+- MINOR, fixed: indented code, and a long fence closed early by a shorter one inside it, were read as imports.
+- MINOR, fixed: nothing checked that the agent's folder is under the home folder. It is now passed and judged by its
+  real path.
+- MINOR, fixed: a change to an imported file was believed for up to ten seconds. Every file the reading opened is
+  checked for size and time on each call. The kept reading is no longer handed out (a copy is), and at most eight
+  home folders are kept.
+- MINOR, fixed: an account folder that is not a whole path ("~/.claude" unexpanded) read as a second account.
+- MINOR, fixed: tests that could not fail. The loop, depth, size, file-count, age, link and copy arms now each go red
+  under their own mutation (19 mutations of the module and one of create.js, all red, each refused if its target is
+  not found exactly once). The server test has the same list answered yes, then no for an agent folder outside the
+  home folder and no for the default account.
+- MINOR, fixed in words: "so other agents on that account ask too" was a prediction; it now says an agent in another
+  folder is asked for itself. "Another Claude account" became "another account" (an agent can run on a compatible
+  provider's folder). Left as said above: nobody checks the person can reach the terminal.
+- MINOR, fixed in words: the claims this plan and the module's comment made that the code did not bear out (see
+  "Weakest premise", and "name with an `@` word" where it said "import").
+- NIT, fixed: a file outside the home folder named by the home instructions is counted but never opened or resolved.
+- NIT, said above: the Windows job read on each page read.
 
 ## Review round 1 (2026-12-06, blind, read only): 0 BLOCKER, 1 MAJOR, 8 MINOR, 3 NIT
 
