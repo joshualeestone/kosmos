@@ -78,7 +78,7 @@ Compose, over the board client in `io.kosmos.app.board`, in the way the Agents l
 - Deferred to a follow-up card (Johnny Cage's review of #10091, W4; Liu Kang's call to defer with a reason): the
   needs-you notice in the room (the iPhone's RoomView needs line), the working line (who is working on a reply), and
   the pending bubble with Sending and Not posted. Here the box clears on Post and the post shows on the next read
-  (at once on a kept post, which wakes the room's read), the Post button says Sending and the line under the room says what a post came to, and the
+  (at once on a kept post, which wakes the room's read), the Post button says "Sending…" and the line under the room says what a post came to, and the
   list row's status word says Question. Each is its own piece of state the room route carries and the iPhone draws
   with its own rules; together they are more than an evening, and the pending list goes with #10064's per-room
   list of not-confirmed posts.
@@ -163,12 +163,16 @@ Mac. The plan's device list below is what still needs a phone.
   a Kosmos line with no key falls back to an id from its time, kind and words, not its place on the page (which
   shifts and draws the line twice); a newest page with no drawable rows never clears the rows shown (refresh's
   non-empty guard). The iPhone gaps are #10063. An archived project's row opens the board page (the iPhone's row is
-  not a button), as Android has no archive view.
-- Review of #10091 (Johnny Cage, fixed): Back from a room reads the list at once (its unread bubble is stale
-  otherwise; the iPhone reloads on close); an empty room on a project with nobody on it says to put an agent on it;
+  not a button), as Android has no archive view; for the same reason the archive boundary's button says "View
+  archive on the board" (the iPhone's "View archive" opens its own view), and its words and button are stacked.
+- Review of #10091 (Johnny Cage, fixed): Back from a room reads the list at once (the iPhone reloads on close). Not
+  a guarantee the bubble goes at once (review 35): the room's seen call runs beside its loop, so a Back within a
+  moment of opening can read the list before the Mac has recorded seen (the bubble stays one more poll), and a Back
+  while that call is still fetching its cookie cancels it (the room is marked seen on the next visit). The iPhone's
+  reload has the same window; an empty room on a project with nobody on it says to put an agent on it;
   a room whose posts are all archived is not "Nothing here yet"; the push-tap wiring has a source guard
-  (RoomsPushTapGuardTest, as ChromeClientGuardTest); three poller tests now fail when the wake they name is removed
-  (a refused post, an unsure post found in the room, a wake left from another room); open() no longer drops a stale
+  (RoomsPushTapGuardTest, as ChromeClientGuardTest); three poller tests now fail when their wake is wrong: a refused
+  post that wakes a read, an unsure post whose wake is removed, a wake left from another room that is not dropped; open() no longer drops a stale
   wake, which runRoom already drops as it starts, so the test guards the one that remains.
 - TalkBack reading a post as one sentence (who, the words, the lines under it, the time).
 - Words given back after a refused post returning to the box (a one-shot hand-off the screen takes).

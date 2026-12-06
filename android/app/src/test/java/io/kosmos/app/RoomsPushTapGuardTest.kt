@@ -26,7 +26,11 @@ class RoomsPushTapGuardTest {
 
     private val wiring = "if (roomsPushOpensBoard(projectsTab, webViewReady = webView != null)) rooms.openBoard()"
 
-    /** [source] with its line comments taken out, so a commented-out call is no call. */
+    /**
+     * [source] with its line comments taken out, so a call commented out with // is no call. Block comments are not
+     * handled, and a // inside a string cuts its line; neither occurs in the push-tap effect, and the openers are
+     * matched exactly, so a reformat turns this test red, never falsely green.
+     */
     fun code(source: String): String = source.lines().joinToString("\n") { it.substringBefore("//") }
 
     /** The block opened by the first [opener] in [source], braces included, by brace count; null when there is none. */
