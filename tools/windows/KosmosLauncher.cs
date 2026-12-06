@@ -2715,7 +2715,8 @@ class KosmosLauncher
     // entry is kept exactly as it was, empty ones included. Nothing is written when nothing changes.
     // Why bin\terminal and not bin\ (#10184): bin\ also holds kosmos.ps1, and PowerShell picks the script over
     // the exe, so a stock Windows PowerShell (Restricted execution policy, which Kosmos does not change) refused
-    // `kosmos`. bin\terminal holds kosmos.exe alone, which cmd.exe and every PowerShell run.
+    // `kosmos`. bin\terminal holds kosmos.exe alone, which cmd.exe and every PowerShell run, and so does a person's
+    // Git Bash (it no longer finds the extensionless shim, which stays in bin\ for agents).
 
     // HKCU\<this>: where Windows keeps a person's own environment. Not const only so the probe a test compiles
     // beside this file can point it at HKCU\Software\KosmosTest\<guid>\Env.

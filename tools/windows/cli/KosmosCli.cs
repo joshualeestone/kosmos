@@ -58,7 +58,8 @@ static class KosmosCli
             // person's Path with no kosmos.ps1 beside it, so their PowerShell runs this exe whatever its
             // execution policy (#10184). The second finds kosmos-cli.js in the bin folder above it.
             string bin = AppDomain.CurrentDomain.BaseDirectory;
-            if (!File.Exists(Path.Combine(bin, "kosmos-cli.js"))) bin = Path.GetFullPath(Path.Combine(bin, ".."));
+            string above = Path.GetFullPath(Path.Combine(bin, ".."));
+            if (!File.Exists(Path.Combine(bin, "kosmos-cli.js")) && File.Exists(Path.Combine(above, "kosmos-cli.js"))) bin = above;
             string node = Path.GetFullPath(Path.Combine(bin, @"..\runtime\node.exe"));
             string cli = Path.Combine(bin, "kosmos-cli.js");
             if (!File.Exists(node)) return Fail("the runtime is missing (" + node + ")");
