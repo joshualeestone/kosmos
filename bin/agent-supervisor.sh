@@ -125,8 +125,8 @@ _kosmos_supervisor_tmux() {
       if [ -n "$_gone" ]; then say "$SESSION: $TMUX_BIN is gone; using $_cand, which can read this computer's tmux server (#2955)"
       else say "$SESSION: this computer's tmux server belongs to a different version than $TMUX_BIN; using $_cand, which can read it (#2955)"; fi
       TMUX_BIN="$_cand"
-      # This supervisor's own later bare tmux and node lookups (and a pane's PATH only when the server's own PATH cannot
-      # be read: the -e PATH below is built from the server's). It moves the whole directory ahead, Homebrew's node and
+      # This supervisor's own later bare tmux and node lookups, and the PATH a pane inherits from this job (kosmos#10231:
+      # tmux 3.6a gives a new session the PATH of the client that makes it). It moves the whole directory ahead, Homebrew's node and
       # the rest included, as install/kosmos does at launch when a system tmux wins.
       PATH="${_cand%/*}:$PATH"; export PATH
       return 0
@@ -190,6 +190,7 @@ abs_path_only() {
 # KOSMOS_PANE_TOOL_DIR: harness only (empty turns it off). Tested by engine/supervisor-bunpath-10231.test.js.
 with_tool_dirs() {
   local _p="$1" _d="${KOSMOS_PANE_TOOL_DIR-${HOME:+${HOME%/}/.bun/bin}}"
+  case "$_d" in /*) ;; *) _d="" ;; esac   # only an absolute folder: a relative one would name the current folder
   [ "$_d" = / ] || _d="${_d%/}"
   if [ -n "$_d" ] && [ -d "$_d" ]; then
     case ":$_p:" in *":$_d:"*|*":$_d/:"*) ;; *) _p="${_p:+$_p:}$_d" ;; esac
@@ -805,8 +806,9 @@ if [ -z "$adopt" ]; then
         # started is not run unguarded until the next board start. Unchanged guards are not rewritten. A guard that
         # cannot be written is said in this log; the launch goes on, as the switch's other failures do.
         if [ -f "$_eng/setup-assistant.js" ]; then
-          # #5516: the PATH the pane starts with (the tmux server's), with empty and relative entries removed, is given to
-          # the pane AND to the guard, so the guard covers exactly the folders the pane uses.
+          # #5516: the tmux server's PATH, with empty and relative entries removed, is given to the pane AND to the guard,
+          # so the guard covers exactly the folders the pane uses. (kosmos#10231: a pane otherwise inherits this job's
+          # PATH, so the tool folder goes in here too.)
           _guard_path="$("$TMUX_BIN" show-environment -g PATH 2>/dev/null || true)"
           case "$_guard_path" in PATH=?*) _guard_path="${_guard_path#PATH=}" ;; *) _guard_path="$PATH" ;; esac
           # kosmos#10231: the tool folder too, before the cleaner, so the guard covers it exactly as the pane gets it.
@@ -1353,9 +1355,9 @@ if [ -z "$adopt" ]; then
   fi
   # #3953: the codex, gemini and grok report bridges are node scripts their runner starts by name
   # (codex through the bridge's `#!/usr/bin/env node`, gemini and grok through a `node "<bridge>"`
-  # hook), so they need node on the PANE's PATH. Without the -e below a pane gets the PATH of the
-  # client that made it (this job's: measured on tmux 3.6a in #10231), and that PATH, like the server's
-  # read below, has no node when launchd started the server or Kosmos is the only node on the Mac, and then those
+  # hook), so they need node on the PANE's PATH. A pane inherits the PATH of the client that made
+  # it (this job's: measured on tmux 3.6a in kosmos#10231), and that PATH, like the server's read
+  # below, has no node when launchd started the server or Kosmos is the only node on the Mac, and then those
   # agents' self-reports fail silently. APPEND the directory of the node this script resolved (on an
   # install, Kosmos's runtime/bin, so its npm/npx come too) after the server's own PATH, so a
   # person's own node and npm still come first. This -e comes last, so it replaces any PATH the
