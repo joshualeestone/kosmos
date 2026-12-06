@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.pm.PackageManager
 import android.os.Build
+import android.os.SystemClock
 import android.util.Log
 import android.webkit.CookieManager
 import androidx.activity.compose.BackHandler
@@ -16,6 +17,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -139,9 +141,9 @@ fun rememberNotifyAsk(agentsCurrent: Boolean): NotifyAsk? {
     // Read just before the request; with the read after it, PushLogic.afterAsk tells a refusal in the box from no box.
     // Saveable: the box can outlive a recreation (rotation, dark mode), and a reset false would misread a second refusal.
     var rationaleBefore by rememberSaveable { mutableStateOf(false) }
-    // The settings path does not mark the ask asked, so this keeps a quick second tap from opening a second settings
-    // page. Cleared when the app comes back to the front.
-    var settingsOpened by remember { mutableStateOf(false) }
+    // The settings path does not mark the ask asked, so a quick second tap would open a second settings page;
+    // PushLogic.repeatTap drops a tap that follows the last one too closely.
+    var lastTapAt by remember { mutableLongStateOf(0L) }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
         granted = notificationsGranted(context)
         val after = context.findActivity()?.shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)
@@ -153,10 +155,7 @@ fun rememberNotifyAsk(agentsCurrent: Boolean): NotifyAsk? {
     }
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_START) {
-                granted = notificationsGranted(context)
-                settingsOpened = false
-            }
+            if (event == Lifecycle.Event.ON_START) granted = notificationsGranted(context)
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
@@ -168,13 +167,15 @@ fun rememberNotifyAsk(agentsCurrent: Boolean): NotifyAsk? {
         allow = allow@{
             // A second tap before the card leaves would launch a second request, which Android answers at once with a
             // refusal while the first box is still up, and that would read as no box and open the settings over it.
-            if (asked || settingsOpened) return@allow
+            if (asked) return@allow
+            val now = SystemClock.elapsedRealtime()
+            if (PushLogic.repeatTap(now, lastTapAt)) return@allow
+            lastTapAt = now
             PushLogic.tapAllow(
                 Build.VERSION.SDK_INT,
                 permissionGranted(context),
                 openSettings = {
-                    settingsOpened = PushNotices.openSettings(context)
-                    if (!settingsOpened) Log.w(TAG, "no settings page opened")
+                    if (!PushNotices.openSettings(context)) Log.w(TAG, "no settings page opened")
                 },
                 markAsked = {
                     store.markAsked()

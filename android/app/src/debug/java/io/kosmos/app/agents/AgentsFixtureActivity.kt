@@ -17,7 +17,8 @@ import io.kosmos.app.push.PushNotices
  *     adb shell am start -n io.kosmos.app/io.kosmos.app.agents.AgentsFixtureActivity [--ez notice true]
  *
  * It answers the ask in the app's own NotifyAskStore, so on a debug install it also hides the real Agents tab's ask;
- * check from a fresh install. It draws edge to edge with no top inset, unlike the real host's tabs.
+ * check from a fresh install. Below API 33 the card shows only once the app's notifications are switched off in
+ * Android's settings (they are on from install). It draws edge to edge with no top inset, unlike the real host's tabs.
  */
 class AgentsFixtureActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {

@@ -129,6 +129,16 @@ class PushLogicTest {
         assertFalse("from 33, allowed but switched off", PushLogic.granted(sdkInt = 33, permissionGranted = true, appSwitchOn = false))
         assertFalse(PushLogic.granted(sdkInt = 36, permissionGranted = false, appSwitchOn = false))
         assertTrue(PushLogic.offersAsk(PushLogic.granted(32, false, false), asked = false, agentsCurrent = true, dismissed = false))
+        assertTrue(PushLogic.offersAsk(PushLogic.granted(33, true, false), asked = false, agentsCurrent = true, dismissed = false))
+    }
+
+    /** A second tap on Turn on notifications within a second of the last is dropped; the first tap never is. */
+    @Test fun aQuickSecondTapIsDropped() {
+        assertFalse("no tap yet", PushLogic.repeatTap(now = 5_000, last = 0))
+        assertTrue(PushLogic.repeatTap(now = 5_500, last = 5_000))
+        assertTrue(PushLogic.repeatTap(now = 5_999, last = 5_000))
+        assertFalse(PushLogic.repeatTap(now = 6_000, last = 5_000))
+        assertFalse("a clock that went back is not a repeat", PushLogic.repeatTap(now = 4_000, last = 5_000))
     }
 
     /** Android's box only where it can grant something; otherwise Turn on notifications opens the app's settings. */
@@ -170,15 +180,15 @@ class PushLogicTest {
 
     /** kosmos#10105: an answer in Android's box ends the ask; no box at all (or none answered) opens the settings. */
     @Test fun aRequestAndroidAnsweredWithoutItsBoxOpensTheNotificationSettings() {
-        assertEquals(PushLogic.AfterAsk.DONE, PushLogic.afterAsk(granted = true, rationaleBefore = false, rationaleAfter = false))
+        assertEquals(PushLogic.AfterAsk.DONE, PushLogic.afterAsk(granted = true, rationaleBefore = false, rationaleAfter = false, noticesOn = true))
         assertEquals("first refusal in the box", PushLogic.AfterAsk.DONE,
-            PushLogic.afterAsk(granted = false, rationaleBefore = false, rationaleAfter = true))
+            PushLogic.afterAsk(granted = false, rationaleBefore = false, rationaleAfter = true, noticesOn = true))
         assertEquals("second refusal in the box (Android clears the flag)", PushLogic.AfterAsk.DONE,
-            PushLogic.afterAsk(granted = false, rationaleBefore = true, rationaleAfter = false))
+            PushLogic.afterAsk(granted = false, rationaleBefore = true, rationaleAfter = false, noticesOn = true))
         assertEquals("box closed unanswered after one refusal (flag stays set)", PushLogic.AfterAsk.DONE,
-            PushLogic.afterAsk(granted = false, rationaleBefore = true, rationaleAfter = true))
+            PushLogic.afterAsk(granted = false, rationaleBefore = true, rationaleAfter = true, noticesOn = true))
         assertEquals("no box, or closed unanswered", PushLogic.AfterAsk.OPEN_SETTINGS,
-            PushLogic.afterAsk(granted = false, rationaleBefore = false, rationaleAfter = false))
+            PushLogic.afterAsk(granted = false, rationaleBefore = false, rationaleAfter = false, noticesOn = true))
         assertEquals("allowed, but the app's switch is still off", PushLogic.AfterAsk.OPEN_SETTINGS,
             PushLogic.afterAsk(granted = true, rationaleBefore = false, rationaleAfter = false, noticesOn = false))
         assertEquals(PushLogic.AfterAsk.DONE,

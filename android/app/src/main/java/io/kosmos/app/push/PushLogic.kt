@@ -144,6 +144,12 @@ object PushLogic {
         showBox()
     }
 
+    /** How close two taps on Turn on notifications are taken as one (ms). */
+    const val REPEAT_TAP_MS = 1000L
+
+    /** Whether a tap at [now] repeats the one at [last] (elapsed-realtime ms; 0 means none yet) and is dropped. */
+    fun repeatTap(now: Long, last: Long): Boolean = last != 0L && now - last in 0 until REPEAT_TAP_MS
+
     /** Which settings page shows the app's notification switch. */
     enum class SettingsPage { APP_NOTIFICATIONS, APP_DETAILS }
 
@@ -163,7 +169,7 @@ object PushLogic {
      * settings open, where the switch is. Allowed while notices are still off ([noticesOn] false: the app's switch is
      * off) also opens them, since the box changed nothing the person can see.
      */
-    fun afterAsk(granted: Boolean, rationaleBefore: Boolean, rationaleAfter: Boolean, noticesOn: Boolean = true): AfterAsk =
+    fun afterAsk(granted: Boolean, rationaleBefore: Boolean, rationaleAfter: Boolean, noticesOn: Boolean): AfterAsk =
         when {
             granted -> if (noticesOn) AfterAsk.DONE else AfterAsk.OPEN_SETTINGS
             rationaleBefore || rationaleAfter -> AfterAsk.DONE
