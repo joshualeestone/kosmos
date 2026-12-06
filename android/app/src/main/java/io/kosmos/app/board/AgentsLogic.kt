@@ -624,7 +624,7 @@ object Agents {
     /**
      * Everything the Agents tab decides with. [seenMac]: the Mac the board page last settled on. [listMac]: the Mac whose
      * /api/status answered with a list, the only one the native list is drawn for, so a gate sign-in page on [seenMac] is
-     * never covered (kosmos#8046 review 1). [boardOver]: a board page (an agent's chat, or the hand-back) is open over the
+     * never covered (kosmos#8046 review 1). [boardOver]: a board page (an agent's web chat, or the hand-back) is open over the
      * tabs. [handBack]: that page is the hand-back (the Mac's session ended), not a chat the person opened, so the loop
      * keeps reading under it and takes it down when the Mac answers with a list again (review 4).
      */
@@ -717,8 +717,9 @@ object Agents {
         state.chat?.takeIf { it.mac == state.listMac && !state.boardOver }
 
     /**
-     * The chat's hand-back (its Mac's session ended, kosmos#8046 slice 3): the chat closes and that agent's web chat
-     * opens as a board page, as a tapped row did before, so the board's own sign-in takes over.
+     * The native chat hands over to the board (kosmos#8046 slice 3): its Mac's session ended, or the person pressed Open
+     * on the board on its failure screen. The chat closes and that agent's web chat opens as a board page, as a tapped
+     * row did before, so the board's own sign-in takes over; closing that page lands on the list.
      */
     fun chatHandedBack(state: TabState, session: String, coordinatorHost: String): Step =
         openChat(chatClosed(state), session, coordinatorHost)
@@ -726,7 +727,8 @@ object Agents {
     /** A new run (the tab back on screen, the app back in front, Try again); see [Feed.start]. */
     fun startRun(state: TabState, now: Long): TabState = state.copy(feed = state.feed.start(now))
 
-    /** A row tapped: its chat on the board, over the tabs (Effect.LoadBoard), or nothing for an address not a Mac's. */
+    /** An agent's web chat on the board, over the tabs (Effect.LoadBoard), or nothing for an address not a Mac's. A row
+     *  tap opens the native chat now (chatOpened); this is the native chat's way to the board (chatHandedBack). */
     fun openChat(state: TabState, session: String, coordinatorHost: String): Step {
         val mac = state.listMac ?: return Step(state)
         val url = chatUrl(mac, session, coordinatorHost) ?: return Step(state)
@@ -735,7 +737,7 @@ object Agents {
 
     /**
      * A tapped notification's page is on screen (kosmos#8046 native push, merged from android-shell-8046). On the Agents
-     * tab, where the list would cover the WebView, it opens as a board page over the tab, as a tapped row's chat does
+     * tab, where the list would cover the WebView, it opens as a board page over the tab, as an agent's web chat does
      * (openChat): Close goes back to the list, and the loop does not read under it, so the list never covers it. On
      * another tab the WebView is in view already, so nothing changes. Used for the page the app opens on ([pushOpened])
      * and for a later tap ([pushTapped]).
@@ -794,8 +796,10 @@ object Agents {
      */
     fun afterRead(state: TabState, mac: String, reply: BoardReply?, now: Long): Step {
         if (target(state) != mac) return Step(state, stop = true)
-        // A read in the air when the person opened a chat: it changes nothing and ends the run (review 7).
+        // A read in the air when the person opened a chat (the web one, review 7, or the native one): it changes nothing
+        // and ends the run.
         if (state.boardOver && !state.handBack) return Step(state, stop = true)
+        if (chatShown(state) != null) return Step(state, stop = true)
         val read = if (reply == null) read(state.feed, 401, null, null, now)
         else read(state.feed, reply.status, reply.body, reply.contentType, now)
         if (!read.ended) {
@@ -811,7 +815,9 @@ object Agents {
             ))
         }
         if (state.listMac == null) return Step(state.copy(feed = read.feed))
-        return Step(loadStarted(state.copy(listMac = null, feed = read.feed, boardOver = true, handBack = true)), Effect.LoadBoard(mac))
+        // The session ended: any chat kept for this Mac goes too (the iPhone closes it on sign-out, chatEpoch), so the
+        // list coming back never brings back a chat the person had lost.
+        return Step(loadStarted(state.copy(listMac = null, feed = read.feed, boardOver = true, handBack = true, chat = null)), Effect.LoadBoard(mac))
     }
 
     /** One picture's answer, for [agent] as it was listed when asked: taken only while [mac] is still the list's Mac and

@@ -33,6 +33,18 @@ Part of #8046. Branch `chatwire-8046`, from origin/chat-8046 (#10089, 1fe66e363d
 - `agentRunning` comes from the list's row for that session (`Agent.running`), so the chat shows the same not-running
   state the row does.
 
+## Known gaps (accepted here)
+
+- The chat's not-running state is the row's at the moment of the tap: the list does not read under the chat, so an
+  agent that starts while its chat is open still shows as not running until the chat is reopened. The iPhone reads it
+  live from its client. Rejected for this step: reading the list under the chat, which review 7 stopped on purpose
+  (two pollers on one Mac). What would change it: the thread read carrying the agent's running state.
+- A rotation closes the chat: the Agents tab's state is not saved across a recreation (the board page reloads too),
+  which predates this branch. The draft survives (kept per process). What would change it: saving TabState, which is a
+  change to the whole tab, not to the chat.
+- Open on the board, on the chat's failure screen, closes the native chat (Agents.chatHandedBack), so closing the web
+  page lands on the list; the iPhone keeps the chat under it.
+
 ## Raiden's NITs
 
 - #10089 (comment 7439965756): the chat's Mac must be one of the person's Macs. Met by construction rather than by

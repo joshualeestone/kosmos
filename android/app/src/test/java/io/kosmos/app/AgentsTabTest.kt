@@ -148,9 +148,19 @@ class AgentsTabTest {
         s = Agents.afterRead(s, mac, list("dana"), 1).state
         assertNull("not an agent's session", Agents.chatOpened(s, "../etc").chat)
         val open = Agents.chatOpened(s, "dana")
-        // The list moves to another Mac: the chat opened on the first is not drawn over the second's list.
-        val other = open.copy(listMac = "https://other.kosmosplus.com/")
-        assertNull(Agents.chatShown(other))
+        // A read already in the air when the chat opened, even one saying the session ended, changes nothing and ends
+        // that loop; the chat's own reads find an ended session and hand back.
+        for (reply in listOf(list("dana", "milo"), gatePage)) {
+            val inAir = Agents.afterRead(open, mac, reply, 2)
+            assertTrue(inAir.stop)
+            assertSame(open, inAir.state)
+        }
+        // A session that ends while a chat is kept but not drawn takes the chat with it, so the list coming back for
+        // that Mac never brings back a chat the person had lost.
+        val kept = open.copy(chat = Agents.OpenChat("https://other.kosmosplus.com/", "dana"))
+        val ended = Agents.afterRead(kept, mac, gatePage, 3)
+        assertTrue(ended.state.handBack)
+        assertNull(ended.state.chat)
         // A board page over the tab (a tapped notification) hides the chat; closing it brings the chat back.
         val board = Agents.pushOpened(open, agentsTab = true)
         assertNull(Agents.chatShown(board))

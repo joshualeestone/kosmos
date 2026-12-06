@@ -62,13 +62,6 @@ class AgentsPoller(
         return step.effect
     }
 
-    /** A row tapped: the effect to apply to the WebView (its chat), or null. */
-    fun openChat(session: String): Agents.Effect? {
-        val step = Agents.openChat(_state.value, session, coordinatorHost)
-        _state.value = step.state
-        return step.effect
-    }
-
     /**
      * One run: reads every [Agents.pollEveryMs] until cancelled (the tab hidden, a chat opened over it, the app in the
      * background, another Mac) or a step ends it (an answer for a Mac no longer asked). A step's effect (the hand-back's

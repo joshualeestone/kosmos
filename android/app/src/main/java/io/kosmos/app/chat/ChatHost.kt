@@ -28,7 +28,7 @@ import kotlinx.coroutines.withContext
 private fun chatKey(mac: String, session: String) = mac.trimEnd('/') + "|" + session
 
 /** Each agent's unsent words, kept while the app runs (BoardClient.drafts; not kept past the app's process). Keyed by Mac
- *  and agent; [clear] is for a change of account, which the wiring after agents-8046 calls (nothing calls it yet). */
+ *  and agent; [clear] is for a change of account (MainActivity's native sign-in calls it, with ChatPollers.clear). */
 object ChatDrafts {
     private val drafts = HashMap<String, String>()
     fun get(mac: String, session: String): String = drafts[chatKey(mac, session)].orEmpty()
