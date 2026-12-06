@@ -342,9 +342,9 @@ private fun BoardHost(session: String?, pushTap: PushTap? = null) {
                     // Hidden (not removed, so the board keeps its page and session) while the native list covers it, so
                     // it takes no touches meant for the list.
                     //
-                    // This visibility change is also when Android decides the window's keyboard mode again after a native chat
-                    // (ChatScreen.KeyboardLeftToTheChat). Until it comes the window keeps the chat's mode, which suits a
-                    // native screen with a text box (its own imePadding lifts it).
+                    // The window's keyboard mode after a native chat needs no visibility change: the manifest declares
+                    // adjustResize, which ChatScreen.KeyboardLeftToTheChat reads as the original and puts back when the
+                    // chat closes (EdgeToEdgeGuardTest pins the declaration).
                     update = { it.visibility = if (nativeShown) View.INVISIBLE else View.VISIBLE },
                 )
 

@@ -27,6 +27,13 @@ What the window manager read (`dumpsys window`, the `sim=` of the fixture's wind
   read `adjust=nothing`, which is Back onto the Agents list (the WebView stays hidden; the list has no text box, and
   any way to the board shows the WebView).
 
+Those readings are of an unspecified window mode, which MainActivity had before this branch merged the shell
+(987b641e71). The shell declares `adjustResize` on MainActivity, and the fixture now takes `--ez resize true` to give
+its window the same declared mode. Read again on Android 15 at d38a81235b with it: `adjust=resize` before the chat,
+`adjust=nothing` with the chat open and after Home and back, and `adjust=resize` after the back arrow (the hold puts
+the declared mode back at once, with no visibility change needed). Without `--ez resize` the window still read
+`adjust=pan forwardNavigation` before the chat, as above.
+
 Set without posting, from the composition, the change never reached the window manager (it still read
 `adjust=pan`), which is why ChatScreen posts it.
 

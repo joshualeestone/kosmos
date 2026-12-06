@@ -1,7 +1,8 @@
 # kosmos#8046: a tapped agent opens the native chat
 
-Part of #8046. Branch `chatwire-8046`, from origin/chat-8046 (#10089, 1fe66e363d) with origin/notifyask-10105 (#10129,
-1b7880709c) merged in, since both are still open into agents-8046. When they merge, this branch merges agents-8046.
+Part of #8046. Branch `chatwire-8046`, started from origin/chat-8046 (#10089) with origin/notifyask-10105 (#10129)
+merged in. Both have since landed in android-shell-8046, and this branch merged origin/android-shell-8046 at
+f3c711bf0b (code 6's tip) in 987b641e71. The PR goes into android-shell-8046.
 
 ## Finished looks like
 
@@ -46,13 +47,17 @@ Part of #8046. Branch `chatwire-8046`, from origin/chat-8046 (#10089, 1fe66e363d
   the keyboard was counted twice and the header left the screen; taking one piece away at a time showed the weighted
   Box is what triggers it, not the tab bar or the Scaffold's insets. The change is posted (set from the composition it
   never reached the window manager) and the window's own mode is posted back on leaving, through the attributes
-  (setSoftInputMode drops unspecified). MainActivity's mode is unspecified, which Android resolves again on each view
-  visibility change: measured in the fixture, with a scroll container that shows when the chat closes (as the board
-  WebView does), the window read resize after close; with no visibility change it stays on nothing until the next one.
-  In the app that is the Agents list, which has no text box, until the WebView next shows. Rejected: a fixed pan or a
-  copy of Android's rule run at close (the WebView is hidden then, so it would pin pan), and an explicit mode in the
-  manifest (changes the board's keyboard for everyone, unmeasured: the board needs a sign-in). The app cannot read the
-  mode Android resolved (attributes and the decor view's params both read 0). Weakest part of this piece: the board's
+  (setSoftInputMode drops unspecified). Since the shell merge (987b641e71) MainActivity declares adjustResize
+  (rooms-8046, for the room's box below 15), so the hold reads that as the original and puts it back as soon as the
+  chat closes. Measured on Android 15 through the fixture with the same declared mode (`--ez resize true`, at
+  d38a81235b): resize before the chat, nothing while it is open and after Home and back, resize again after Back.
+  Below 15 the hold sets resize, the declared mode, so it changes nothing there. Before the merge MainActivity's mode
+  was unspecified, which Android resolves again on each view visibility change; the earlier readings below (pan before,
+  nothing after Back until the next visibility change) are of that mode, and the fixture without `--ez resize`
+  still reads it (pan before the chat, measured again at d38a81235b as the control). Rejected before the merge: a
+  fixed pan or a copy of Android's rule run at close (the WebView is hidden then, so it would pin pan); the declared
+  mode the shell brought is now pinned by EdgeToEdgeGuardTest, so a change to it is looked at with the hold.
+  Weakest part of this piece: the board's
   own keyboard after a chat is not measured on MainActivity's window, which needs a sign-in. The hold's bookkeeping
   (KeyboardHold: a close and an open in one frame in either order, an unspecified original, only the adjust bits
   changed) is unit-tested, shared with chat-8046; its use of the window rests on the device readings. While a chat
@@ -120,8 +125,7 @@ Part of #8046. Branch `chatwire-8046`, from origin/chat-8046 (#10089, 1fe66e363d
   the PR marks the first "Finished looks like" item as not checked on a device.
 - The board settling on another Mac while a chat is open (a redirect in the hidden WebView) closes the chat
   (pageSettled starts the tab over); the draft is kept.
-- Base: stacked on 33def5a150 (chat-8046 with notifyask-10105 merged). Once both land in agents-8046, this branch is
-  rebased onto agents-8046 and revalidated before its PR opens.
+- Base: android-shell-8046 at f3c711bf0b, merged in 987b641e71 and revalidated (Verified, below).
 
 ## Raiden's NITs
 
@@ -129,11 +133,19 @@ Part of #8046. Branch `chatwire-8046`, from origin/chat-8046 (#10089, 1fe66e363d
   `requireNotNull` in makeChatPoller: `Agents.OpenChat.mac` is only ever `TabState.listMac`, which is set only from a
   `macOrigin` result (`Agents.target`), never a URL read from the WebView. Rejected: the check inside makeChatPoller,
   which has no coordinator host to check against (ChatPollers is a process object with no Context).
-- #10129 (m8182): below API 33 a phone with notifications switched off never gets the ask. Not here: it changes the
-  ask's behaviour on old Android (the button would go straight to the settings), so it gets its own small PR once
-  #10129 lands, rather than riding in the chat wiring.
+- #10129 (m8182): below API 33 a phone with notifications switched off never gets the ask. Not here: its own PR,
+  notifyoff-10105, into android-shell-8046.
 
-## Taken from Kano's #10089 review (2026-12-06, PR comment 7457360283), not yet done
-- Nit 1 (Liu Kang m8397: in this branch, after code 6 ships): KeyboardLeftToTheChat uses SDK_INT >= 35 as a stand-in for "drawn edge to edge". Add a JVM test that fails if a theme or the manifest opts out of edge to edge (or edge to edge is turned on below 15), placed in this PR because MainActivity lives here. Written as EdgeToEdgeGuardTest (an opt-out in res or the manifest, an enableEdgeToEdge or setDecorFitsSystemWindows call in code, or targetSdk below 35 fails it); not yet built.
-- Nit 2: done. Retaken at 6dd473926b on 2026-12-06 11:06 (adjust=resize), committed d3d4032dca, merged into the shell with #10089 (f3c711bf0b).
+## Taken from Kano's #10089 review (2026-12-06, PR comment 7457360283)
+- Nit 1 (Liu Kang m8397: in this branch, after code 6 ships): done. KeyboardLeftToTheChat uses SDK_INT >= 35 as a
+  stand-in for "drawn edge to edge"; EdgeToEdgeGuardTest fails on an opt-out in res or the manifest, an
+  enableEdgeToEdge or setDecorFitsSystemWindows call in code, targetSdk below 35, or a change to MainActivity's
+  declared keyboard mode (adjustResize, which the hold reads as the window's original).
+- Nit 2: done. Retaken at 6dd473926b on 2026-12-06 11:06 (adjust=resize), committed d3d4032dca, merged into the
+  shell with #10089 (f3c711bf0b).
+
+## Verified after the shell merge
 - 2026-12-06 12:51, after merging origin/android-shell-8046 (32306129b1 to f3c711bf0b, code 6) into this branch (987b641e71) and adding EdgeToEdgeGuardTest: Gradle testDebugUnitTest + assembleDebug through the queue at 2ca01a9faa, 549 tests, 0 failures (EdgeToEdgeGuardTest 3 of 3).
+- 2026-12-06 13:11, at d38a81235b (the declared-mode guard and the fixture's `--ez resize`): 550 tests, 0 failures
+  (EdgeToEdgeGuardTest 4 of 4); Android 15 read-only emulator: resize before, nothing open, resize after Back,
+  nothing after Home and back; control without the declared mode pan before; FATAL=0.
