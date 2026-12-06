@@ -28,7 +28,9 @@ timer runs it.
   after the person turns notices on.
 - **At most one push an hour per task** (missedPushSentAt, kept after a stall ends): a task that repeats every few
   minutes and runs late now and then starts a new stall each time. A stall inside the hour is recorded unsent, like
-  one the cooldown drops, so it is not sent late.
+  one the cooldown drops, so it is not sent late. For a task the person reviews that keeps running late, that is still
+  up to 24 pushes a day, the rate owed() allows the agent-reviewer tell (#6893); a per-day limit for minute tasks is the
+  change if that proves too many.
 - **The minute step is missedtell.missedPushTick** (the down-time record check and the seed mark), so the tests run it
   rather than reading server.js.
 - **Each stall has its own id** (the missed slot, the minute the stall began, the task number, then the project
