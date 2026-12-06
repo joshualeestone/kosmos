@@ -33,3 +33,8 @@ Four of the causes were read from the code, not reproduced before the fix; the u
 ## Not here
 Two things read on the way, written on the card: on Linux a failed installer start may leave its marker behind; and
 on a disk that reports no birth time a resumed old session is read from its start.
+
+## Review round 1 (sonnet): 0 BLOCKER, 1 WARNING, 3 NIT
+- clearInstallMarker would throw on a null path if called before the installed root is set: FIXED (guarded).
+- NITs not changed: the fixture's assert names the exit handler; the 20 ms gap is below a coarse disk's birth-time
+  resolution (fine on ubuntu and on a Mac); the shape check changes nothing on a Mac.
