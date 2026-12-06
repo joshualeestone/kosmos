@@ -30,9 +30,9 @@ timer runs it.
   one the cooldown drops, so it is not sent late.
 - **The minute step is missedtell.missedPushTick** (the down-time record check and the seed mark), so the tests run it
   rather than reading server.js.
-- **A pause, hold or removed holder that ends a stall and a return to the same missed slot reuse the push's id**, which
-  the coordinator drops as a duplicate (reasoned from coordinator/src/notify.rs, not measured), so no second push goes
-  out for that slot.
+- **Each stall has its own id** (the missed slot, the task, and the minute the stall began): the coordinator drops an
+  id it has stored, so a stall that ends (pause, hold, a holder removed) and comes back for the same missed slot sends a
+  new push, within the hourly limit, rather than one the coordinator would drop.
 - **Its own cooldown class** (`needs_you_missed`, a board-side flag as #7212's stall and #9705's stop), so it neither
   swallows nor is swallowed by the agent's own needs_you buzz.
 - **No burst on update:** the board's first sweep after this ships records what already waits without sending

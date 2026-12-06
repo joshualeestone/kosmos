@@ -48,7 +48,8 @@ test('#10152: a task put on the person by a missed run sends one needs_you, name
   assert.equal(ev.project, 'Garden');
   assert.equal(ev.levelProjectId, 'garden');
   assert.equal(ev.missed, true, 'its own cooldown class (board-side flag)');
-  assert.match(ev.id, /^missedrun:\d{4}-\d\d-\d\dT[\d:.]+Z:garden#4$/);
+  assert.match(ev.id, /^missedrun:\d{4}-\d\d-\d\dT[\d:.]+Z:garden#4:[0-9a-z]+$/);
+  assert.ok(ev.id.length + 64 - 'garden'.length <= 120, 'fits the coordinator id cap with a 64-character project id');
   assert.equal(r.task.missedPushId, ev.id);
   assert.equal(r.task.missedPushSent, true);
   assert.deepEqual(r.acks, []);
@@ -277,4 +278,20 @@ test('#10152: an ack still being retried when the task waits again is finished f
   const next = run(st, LATER + 60 * 1000, downs);
   assert.equal(next.sent.length, 1, 'then the new stall');
   assert.notEqual(next.sent[0].id, first.sent[0].id);
+});
+
+test('#10152: a stall that ends and comes back for the same missed slot gets a new id, an hour on', () => {
+  const st = store([daily()]);
+  const first = run(st);
+  st.list[0] = { ...st.list[0], paused: true };
+  run(st, NOW + 60 * 1000);   // paused: acked
+  st.list[0] = { ...st.list[0], paused: false };
+  const back = run(st, NOW + 61 * 60 * 1000);
+  assert.equal(back.sent.length, 1);
+  assert.notEqual(back.sent[0].id, first.sent[0].id, 'not an id the coordinator has stored');
+});
+
+test('#10152: a last push time from the future (the clock went back) does not hold every later push', () => {
+  const st = store([daily({ missedPushSentAt: iso(NOW + 5 * H) })]);
+  assert.equal(run(st).sent.length, 1);
 });
