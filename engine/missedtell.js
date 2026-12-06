@@ -212,6 +212,9 @@ function missedPushOwed(projectList, now = Date.now(), downs = []) {
         continue;
       }
       if (held) continue;
+      // A task that runs late now and then starts a new stall each time: one push an hour at most, as owed() (#6893).
+      const lastSent = Date.parse(t.missedPushSentAt || '');
+      if (Number.isFinite(lastSent) && now - lastSent < MISSED_PUSH_EVERY_MS) continue;
       const missed = taskrepeat.missedRuns(t, now);
       if (!missed || !Number.isFinite(missed.lastAt)) continue;
       send.push({ projectId: p.id, project: typeof p.name === 'string' && p.name ? p.name : p.id, n: t.number,
@@ -221,7 +224,8 @@ function missedPushOwed(projectList, now = Date.now(), downs = []) {
   return { send, ack };
 }
 
-const MAX_ACK_TRIES = 10;   // an ack the board cannot hand over (no token, Kosmos+ off) is tried each minute, then let go
+const MAX_ACK_TRIES = 10;
+const MISSED_PUSH_EVERY_MS = 60 * 60 * 1000;   // at most one missed-run push an hour per task   // an ack the board cannot hand over (no token, Kosmos+ off) is tried each minute, then let go
 
 /* kosmos#10152: acts on missedPushOwed. `happened` is phonenotify.happened, `acked` phonenotify.acked, `nameOf` an agent's
    shown name. `seed` true (the board's first sweep after this shipped) records what is already waiting without sending,
@@ -255,7 +259,9 @@ function missedPushSweep({ projects: projectList, now = Date.now(), downs = [], 
       } catch { sent = false; }
     }
     if (sent) nSent += 1;
-    try { setOn(item, { missedPushId: item.id, missedPushSent: sent ? true : undefined }); } catch { /* sent again next sweep */ }
+    const fields = { missedPushId: item.id, missedPushSent: sent ? true : undefined };
+    if (sent) fields.missedPushSentAt = new Date(now).toISOString();   // kept after the stall ends, for the hourly limit
+    try { setOn(item, fields); } catch { /* sent again next sweep */ }
   }
   return { sent: nSent, acked: nAcked };
 }

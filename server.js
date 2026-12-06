@@ -33683,8 +33683,10 @@ function start(port = PORT) {
           const boardup = require('./engine/boardup');
           // boardup.downs() answers [] for a file it cannot read, which would make every sleep-missed task look dealt with
           // and ack its push, so the sweep runs only on a record that reads.
-          if (boardup.read()) {
-            const downs = boardup.downs(at);
+          const rec = boardup.read();
+          if (rec) {
+            // From this record, not boardup.downs(), whose list is cached for a minute and may predate it.
+            const downs = rec.downs.map((d) => ({ from: Date.parse(d.from), to: Date.parse(d.to) }));
             // The first sweep after this shipped records what already waits without sending (no burst on update). The
             // mark is written first: a store that cannot take it skips the sweep, rather than seeding every minute.
             const seedMark = path.join(store.ROOT, 'missedpush-seeded');
