@@ -1,0 +1,28 @@
+# roots-rest-10018 (kosmos#10018 items 3 to 6)
+
+Stacked on roots-forms-10128 (#10132, on #10127): same file. Rebased onto main as those merge.
+
+## State found on main (measured: git log -S on origin/main)
+- Item 3 (a Windows sandbox under the default %TEMP% flagged): done in #9942's branch, cb948fce80. The account temp
+  folder is carved out of AppData.
+- Item 5 (sign-in variable names matched case-sensitively): done in #9942's branch, 01ab997109 (toUpperCase).
+- Item 4: .gnupg, .pypirc, .cargo, .azure were added then. Left: .gem, .cloudflared, .wrangler, .vercel, .terraform.d,
+  .cache, .local/state.
+- Item 6: open.
+
+## Decision
+- Item 4: add .gem, .cloudflared, .wrangler, .vercel, .terraform.d, and .cache/huggingface (the one sign-in in ~/.cache).
+  ~/.local/state is reached through ~/.local (a test arm shows it). The header names SIGNIN_PLACES as common places, not
+  every tool's.
+- Item 6: the CLI test's second run (no tmux socket folder) expects the SAME exit as its first run, not "1 on a Mac, else
+  2". The old expectation fails on any Linux machine with ~/.ssh or a Claude folder, where both runs exit 1.
+
+## Rejected
+- Walking the whole of ~/.cache: a used sandbox's cache passes the 20000-folder budget and reads "cannot tell" for ever,
+  the failure items 1 and 2 fixed.
+- Pinning accountHasInstall for the CLI test: the CLI reads the account from the uid, not the environment, so a test
+  cannot set it without a new seam in the product for a test.
+
+## Weakest premise
+Item 6's fix is reasoned: this Mac exits 1 either way, so the old and new expectation cannot be told apart here. Linux CI
+(a bare runner) gives 2 and 2.
