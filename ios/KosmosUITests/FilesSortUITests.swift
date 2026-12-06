@@ -38,10 +38,16 @@ final class FilesSortUITests: XCTestCase {
         return shown.first
     }
 
-    // The name of the file drawn higher on the Files page.
-    private func top(_ app: XCUIApplication, _ screen: String) -> String {
-        guard let a = row(app, newer, screen), let b = row(app, older, screen) else { return "" }
-        return a.frame.minY < b.frame.minY ? newer : older
+    // The name of the file drawn higher on the Files page. A re-sort can animate the rows past each other, so with `want`
+    // it reads again (both rows found afresh each time) until that file is on top or 5 s pass, then gives what it saw.
+    private func top(_ app: XCUIApplication, _ screen: String, want: String? = nil) -> String {
+        let deadline = Date().addingTimeInterval(5)
+        while true {
+            guard let a = row(app, newer, screen), let b = row(app, older, screen) else { return "" }
+            let seen = a.frame.minY < b.frame.minY ? newer : older
+            if want == nil || seen == want || Date() >= deadline { return seen }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.25))
+        }
     }
 
     // The order in force, as the sort button says it ("Sort: A to Z", Board.sortButtonLabel).
@@ -102,7 +108,7 @@ final class FilesSortUITests: XCTestCase {
             if files.waitForExistence(timeout: 3), files.isHittable { break }
             app.swipeUp()
         }
-        XCTAssertTrue(files.exists, "the project page has no Files row")
+        XCTAssertTrue(files.exists && files.isHittable, "the project page has no Files row that can be tapped")
         files.tap()
         XCTAssertTrue(app.navigationBars["Files"].waitForExistence(timeout: 10), "the project's Files did not open")
     }
@@ -129,11 +135,11 @@ final class FilesSortUITests: XCTestCase {
 
     private func cycle(_ app: XCUIApplication, _ screen: String) {
         assertOrder(app, "Newest first", screen)
-        XCTAssertEqual(top(app, screen), newer, "\(screen): Newest first is not the default")
+        XCTAssertEqual(top(app, screen, want: newer), newer, "\(screen): Newest first is not the default")
         shot(app, "\(screen)-newest-default")
         for (label, want) in orders {
             pick(app, label, screen)
-            XCTAssertEqual(top(app, screen), want, "\(screen): \(label) put the wrong file on top")
+            XCTAssertEqual(top(app, screen, want: want), want, "\(screen): \(label) put the wrong file on top")
         }
     }
 
@@ -148,7 +154,7 @@ final class FilesSortUITests: XCTestCase {
         // Kept across a relaunch, on the agent's screen: the button names it and the files are in that order.
         openAgentFiles(app)
         assertOrder(app, "A to Z", "agent after relaunch")
-        XCTAssertEqual(top(app, "agent after relaunch"), older, "the agent's A to Z was not kept across a relaunch")
+        XCTAssertEqual(top(app, "agent after relaunch", want: older), older, "the agent's A to Z was not kept across a relaunch")
         pick(app, "Newest first", "agent")
         app.terminate()
     }
@@ -159,7 +165,7 @@ final class FilesSortUITests: XCTestCase {
         // The agent's screen set to A to Z first, and seen to take: the project's keeps its own order (Newest first).
         openAgentFiles(app, fresh: true)
         pick(app, "A to Z", "agent")
-        XCTAssertEqual(top(app, "agent"), older, "the agent's A to Z did not take")
+        XCTAssertEqual(top(app, "agent", want: older), older, "the agent's A to Z did not take")
         app.terminate()
         openProjectFiles(app)
         cycle(app, "project")
@@ -169,7 +175,7 @@ final class FilesSortUITests: XCTestCase {
         app.terminate()
         openProjectFiles(app)
         assertOrder(app, "Z to A", "project after relaunch")
-        XCTAssertEqual(top(app, "project after relaunch"), newer, "the project's Z to A was not kept across a relaunch")
+        XCTAssertEqual(top(app, "project after relaunch", want: newer), newer, "the project's Z to A was not kept across a relaunch")
         pick(app, "Newest first", "project")
         app.terminate()
         // The agent's screen kept its own A to Z through the project's picks (review 3), then back on Newest first.
