@@ -74,9 +74,11 @@ function offThreadScanner(scan, workerFile, waitMs = SCAN_WAIT_MS) {
       if (me !== w) return;
       if (m && m.ready === true) {   // its scanner loaded (dataexport-scan-worker.js)
         online = true;
-        /* Files are sent only now (#10268): an error is raised on another port than ready, and the two are not
-           ordered, so a worker that threw on a file sent before ready could read as one that never started. */
-        for (const [id, r] of waiting) { try { me.postMessage({ id, rel: r.rel, buf: r.buf }); } catch { waiting.delete(id); clearTimeout(r.timer); r.skip(); } }
+        /* Files are sent only now (#10268): the Worker's error event is not ordered with the messages on its port, so
+           a worker that threw on a file sent before ready could read as one that never started. */
+        for (const [id, r] of waiting) {
+          try { me.postMessage({ id, rel: r.rel, buf: r.buf }); } catch { waiting.delete(id); clearTimeout(r.timer); r.skip(); }
+        }
         return;
       }
       const r = waiting.get(m && m.id);
