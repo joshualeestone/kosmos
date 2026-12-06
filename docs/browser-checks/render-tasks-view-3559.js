@@ -1,4 +1,4 @@
-// Browser-check-surface: panel-tasks tsk-tiles tsk-groups tsk-search tsk-bulk rail-projects tsk-view tsk-band tsk-below tsk-list tsk-title tsk-searchbox tsk-repeat tskRepeatSentence tskRepeatMissed
+// Browser-check-surface: tsk-leave data-leave-missed tskLeaveMissed panel-tasks tsk-tiles tsk-groups tsk-search tsk-bulk rail-projects tsk-view tsk-band tsk-below tsk-list tsk-title tsk-searchbox tsk-repeat tskRepeatSentence tskRepeatMissed
 'use strict';
 /**
  * The Tasks view on a screen (#3559): the third top-level tab, every task on every project,
@@ -760,8 +760,24 @@ function chk(ok, label, extra) {
         const down = await repeatRow();
         const downRed = await red();
         chk(down.state === 'decision' && never.missed && downRed.missed
-          && / Kosmos was not running then, so the run did not happen\. Ask its agent to run it now, or leave it for the next run\. Repeats every day at /.test(down.line || ''),
+          && / Kosmos was not running then, so the run did not happen\. Ask its agent to run it now, or leave it for the next run\. (Leave it )?Repeats every day at /.test(down.line || ''),
           `${tag} #10146 a run missed while Kosmos was not running is the person's, and says why and what to do (control: the same miss kept no down time)`, JSON.stringify({ down, downRed }));
+        /* kosmos#10153: "Leave it", right after the sentence that offers it, takes the row off the person and out of the
+           red; the page says so. The button is real (pressed by the mouse); on a touch screen it is at least 44px tall. */
+        const leaveBox = await page.evaluate(() => { const r = [...document.querySelectorAll('#tsk-groups .tsk-row')].find((x) => x.querySelector('.tl').textContent === 'Clean up bounced addresses');
+          const b = r && r.querySelector('.tsk-repeat button.tsk-leave');
+          const prev = b && b.previousSibling;
+          const touch = matchMedia('(hover: none)').matches;
+          return b ? { touch, h: b.getBoundingClientRect().height, text: b.textContent, before: prev ? prev.textContent.trim().slice(-26) : '' } : null; });
+        await page.click('#tsk-groups .tsk-row .tsk-repeat button.tsk-leave');
+        await page.waitForFunction(() => /Left task 1 for its next run\./.test((document.getElementById('tsk-msg') || {}).textContent || ''), null, { timeout: 6000 }).catch(() => {});
+        await page.waitForTimeout(300);
+        const left = await repeatRow();
+        const leftRed = await red();
+        const said = await page.evaluate(() => (document.getElementById('tsk-msg') || {}).textContent);
+        chk(leaveBox && leaveBox.text === 'Leave it' && (!leaveBox.touch || leaveBox.h >= 44) && leaveBox.before === 'leave it for the next run.'
+          && left.state !== 'decision' && !leftRed.missed && !/Kosmos was not running then/.test(left.line || '') && /Left task 1 for its next run\./.test(said || ''),
+          `${tag} #10153 Leave it sits after its sentence and takes the row off the person and out of the red`, JSON.stringify({ leaveBox, left, leftRed, said }));
         fs.writeFileSync(boardup.file(), JSON.stringify({ lastBeatAt: new Date().toISOString(), downs: [] }));
         boardup.atStart(Date.now());
         tasks.setRepeat(news.id, 1, null);
