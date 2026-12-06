@@ -26,6 +26,12 @@ on loopback, arm A) is unchanged: it must keep the policy and ask no other compu
 - After review 1 the control arm also asserts the Mac's own window keeps the policy: 52 passed, 0 failed.
 - Mutants, each run with the check as committed: the board's lift removed (headers still sent), 20 passed, 32 failed;
   the board's policy removed, 50 passed, 2 failed (the two new control assertions).
+- After review 3: the forwarded page asserts it carries no connect policy, and the control arm counts policy
+  violations in the page and has the same computers list as the other arms: 58 passed, 0 failed.
+- A mutant that removes only the first https guard in oaRound leaves the control arm green: the page has two more
+  layers (aoOn needs https, and oaEligible needs the page to be this computer's own address). So the arm cannot be
+  shown red by a one-line mutant; instead the check itself makes one read by hand from that page and asserts the
+  policy stopped it and the counter saw it.
 - render-allagents-4812 uses the same harness and is NOT changed: it is green on main with #8909 (the red CI run
   47647122739 lists render-otheraccounts-6178 as its only failure, and the 0.8.50 cut's page layer passed it).
 

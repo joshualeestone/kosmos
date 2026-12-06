@@ -24,7 +24,10 @@
  *   S2 CONTROL studio answers its gate on the next read: its accounts are DROPPED, not kept;
  *   N  the way a person gets there: Settings on Your profile, then a click on AI Models in the Settings menu, with no
  *      DOM forced open (settingsGo's own call reads the other computers);
- *   A  CONTROL the Mac's own window (http://127.0.0.1): no computers listed and not one request to another computer;
+ *   S1 the page behind the Kosmos+ address carries no connect policy (kosmos#8909's lift);
+ *   A  CONTROL the Mac's own window (http://127.0.0.1): it keeps the connect policy, no computers listed, and not one
+ *      request to another computer, counted in the page too (the policy stops such a request before any route sees it;
+ *      a read made by hand shows the count can move);
  *   P  at 390 px nothing scrolls sideways.
  *
  *   NODE_PATH=~/work/pw-runtime/node_modules HEADED=0 node docs/browser-checks/render-otheraccounts-6178.js
@@ -153,7 +156,8 @@ const cors = { 'access-control-allow-origin': HOME, 'access-control-allow-creden
       for (const [w, h] of [[1280, 900], [390, 844]]) {
         const { ctx, page } = await fresh({ viewport: { width: w, height: h } });
         const tag = w === 390 ? ' (390)' : '';
-        await page.goto(HOME + '/', { waitUntil: 'networkidle' });
+        const home = await page.goto(HOME + '/', { waitUntil: 'networkidle' });
+        chk(!!home && home.status() === 200 && home.headers()['content-security-policy'] === undefined, 'S1 the page behind the Kosmos+ address carries no connect policy (#8909)' + tag, JSON.stringify(home ? [home.status(), home.headers()['content-security-policy'] || null] : null));
         await settle(page);
         await openModels(page);
         const landed = await until(page, () => document.querySelectorAll('#set-other .ao-acct').length >= 2
@@ -206,6 +210,9 @@ const cors = { 'access-control-allow-origin': HOME, 'access-control-allow-creden
         await ctx.addInitScript(() => { try { localStorage.setItem('kosmos.switcherTipSeen', '1'); } catch {} });   // #6403: the switcher's one-time tip is not this check's subject
         await ctx.route('**/api/first-run', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ done: true }) }));
         await ctx.route('https://*.kosmosplus.com/**', (route) => { elsewhere.push(route.request().url()); return route.abort(); });
+        /* The same list of computers as the other arms, so a page that did ask from here would have someone to ask. */
+        await ctx.route('http://127.0.0.1:' + port + '/api/remote/computers', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(COMPUTERS) }));
+        await ctx.addInitScript(() => { window.__oaBlocked = []; document.addEventListener('securitypolicyviolation', (e) => { window.__oaBlocked.push(String(e.blockedURI)); }); });
         const page = await ctx.newPage();
         const before = elsewhere.length;
         const own = await page.goto('http://127.0.0.1:' + port + '/', { waitUntil: 'networkidle' });
@@ -215,7 +222,12 @@ const cors = { 'access-control-allow-origin': HOME, 'access-control-allow-creden
         await openModels(page);
         await page.waitForTimeout(1500);
         const r = await read(page);
-        chk(r.groups.length === 0 && elsewhere.length === before, 'A CONTROL the Mac\'s own window lists no other computer and asks none', JSON.stringify({ groups: r.groups.length, asked: elsewhere.slice(before) }));
+        const blocked = await page.evaluate(() => window.__oaBlocked);
+        chk(r.groups.length === 0 && elsewhere.length === before && Array.isArray(blocked) && blocked.length === 0, 'A CONTROL the Mac\'s own window lists no other computer and asks none', JSON.stringify({ groups: r.groups.length, asked: elsewhere.slice(before), blocked }));
+        /* The counter can see a try: one read made by hand from this page is stopped by the policy, before any route. */
+        await page.evaluate(() => fetch('https://studio.kosmosplus.com/api/status').then(() => {}, () => {}));
+        const tried = await page.evaluate(() => window.__oaBlocked);
+        chk(Array.isArray(tried) && tried.length === 1 && /studio\.kosmosplus\.com/.test(tried[0]) && elsewhere.length === before, 'A CONTROL a read made by hand from the Mac\'s own window is stopped by the policy, and counted', JSON.stringify({ tried, asked: elsewhere.slice(before) }));
         await ctx.close();
       }
     } catch (e) {
