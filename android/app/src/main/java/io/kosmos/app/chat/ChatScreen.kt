@@ -326,7 +326,8 @@ private fun Conversation(
             viewportWas = viewport; atEndWas = end
             // A drag or fling refusing this scroll is caught in toTheEnd, so the watch carries on for the next shrink.
             // After a follow the list is at the end, whatever was read before it: the keyboard's animation on Android
-            // 15 shrinks the list over several frames, and each later frame is followed too.
+            // 15 shrinks the list over several frames, and the later frames are followed too (after a refused follow,
+            // the next reading decides).
             // Aimed at the newest line, measured or not yet, so a row arriving in the same frame is not left below (the
             // list clamps an index past its measured items).
             val last = maxOf(list.layoutInfo.totalItemsCount, lineCount) - 1
