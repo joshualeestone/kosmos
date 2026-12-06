@@ -185,37 +185,26 @@ test('kosmos#9874: the hold step names this room by its id, and only a plain id'
   }
 });
 
-test('kosmos#9872/#9874 review 10: names ending a post with a question or after thanks are told; annotations after an opener are not', () => {
+test('kosmos#9872 review 10/12: after a weak opener only a request counts; a run ending a post is silent, since placement cannot tell code', () => {
   const told = (text) => assert.match(send({ text }).ambiguousNote || '', /^@Marla and @Quist are not names/, text);
   const quiet = (text) => assert.equal(send({ text }).ambiguousNote, undefined, text);
-  // Measured silent on the branch before this round, told on main.
-  told('Can you two check the lease draft @Marla, @Quist?');
-  told('Could you look at PR 12, @Marla and @Quist?');
-  told('great work @Marla, @Quist');
-  told('thanks for the review @Marla and @Quist');
-  told('lgtm @Marla @Quist');
-  told('done\n@Marla, @Quist - can you sign');
-  // Kept: a greeting with a short phrase, and a plain clause start, still take any lower-case word.
-  told('Hi team, @Marla and @Quist review this');
-  told('Thanks. @Marla, @Quist, can you sign');
-  told('So @Marla and @Quist can you sign');   // after an opener, a request word still counts
-  // Measured told on the branch before this round, silent on main: an annotation list after an opener.
+  // Weak openers (so, ok, okay, a bare short phrase and a comma): an annotation list after them is silent (it spoke).
   quiet('So @Transactional and @Cacheable fix it');
   quiet('Also, @Transactional and @Cacheable are needed');
-  // CONTROLS, kosmos#9872's own shapes stay quiet: a list ending a plain post, and one ending with a full stop.
-  quiet('added @Transactional, @Cacheable and @Async');
   quiet('done, @Marla and @Quist.');   // commalist-9872.md: silent; a later opener rule had made it speak
-  // and a real greeting ending the post still speaks.
+  // ...but a request after a weak opener still speaks, as do a real greeting and a plain clause start.
+  told('So @Marla and @Quist can you sign');
+  told('Hi team, @Marla and @Quist review this');
+  told('Thanks. @Marla, @Quist, can you sign');
   told('Thanks all, @Marla and @Quist.');
-  // Review 11 (measured): a one-line dash form speaks; a question, an exclamation, or a thanks about code does not; a
-  // dash before a prose word after annotations is still code.
-  told('@Marla @Quist - can you sign');
-  quiet('Is it @Transactional or @Cacheable?');
-  quiet('Why does it break with @Transactional and @Cacheable?');
-  quiet('It needs @Transactional and @Cacheable!');
-  quiet('Thanks for adding @Transactional and @Cacheable.');
-  quiet('thanks, added @Transactional and @Cacheable!');
-  quiet('Thank you, config uses @Transactional @Cacheable');
-  quiet('@Service @Transactional - will do\nclass A{}');
-  quiet('note\n@Transactional, @Cacheable - are used here');
+  // Review 12, measured: the end of a post, thanks and a dash were tried and reverted. Each pair stands in the same place,
+  // so telling the first would tell the second; the rule stays silent on both (the plan's side).
+  for (const [person, code] of [
+    ['lgtm @Marla @Quist', 'LGTM @Transactional @Cacheable'],
+    ['Can you two check the lease draft @Marla, @Quist?', 'Can you add @Transactional and @Cacheable?'],
+    ['thanks for the review @Marla and @Quist', 'Thanks for the fix @Transactional and @Cacheable'],
+    ['@Marla @Quist - can you sign', '@Transactional, @Cacheable - can you explain the difference?'],
+  ]) { quiet(person); quiet(code); }
+  // CONTROL: kosmos#9872's own shape.
+  quiet('added @Transactional, @Cacheable and @Async');
 });
