@@ -35,10 +35,11 @@ Then it is kept unscanned only when BOTH hold:
 - Not on a worker thread: the check is a magic-byte test plus one `includes` on a PDF, cheap on the board thread.
 
 ## Weakest premise
-That "the Files page serves it" is exactly these paths. The export's roots are named by backuptick, the pages by
-dmfiles.filesDir and the project's folder: a Files folder whose instructions file is not at the agent folder's top,
-or a project nested in another root, would be judged by the path rule here, not by the page. Both directions are
-conservative except one: a folder named `Files` one level under workers that is not an agent's.
+That "the Files pages serve it" is these path shapes. The rule judges the export path, not the pages: `workers/<x>`
+and `projects/<x>` count only where Kosmos records an agent or a project in that folder (reviews 3 and 4), and
+`agents/<id>` and `elsewhere/<id>` roots exist only for recorded ones. An agent whose instructions file is not at its
+folder's top has its real Files elsewhere; this rule then looks at `<agent>/Files` instead, which is a folder the
+page does not show. Accepted: that folder is the agent's own, inside its work.
 
 ## Not in this slice
 Item 2 (repositories whole) and item 3 (the cancel page's link, which follows Kitty's button PR #10088's second half;
