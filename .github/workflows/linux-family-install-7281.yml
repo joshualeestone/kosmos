@@ -106,12 +106,12 @@ jobs:
         #    Both are hard checks. The shell that reads the file holding the marker tests the installer's line (today
         #    ~/.bashrc, so bash -ic). A line in ~/.profile alone fails bash -ic on purpose: a new non-login terminal would
         #    not find kosmos. A ~/.bash_profile on the runner would stop bash -lc reading ~/.profile and turn it red.
-        #    Both shells' answers (and kosmos's own words, "command not found" included) print before any check runs.
+        #    Both shells' answers (and kosmos's own words, "command not found" included) print before the per-shell checks.
         # bash -i with no terminal prints "no job control" lines; those two are filtered, anything else is shown.
         # The installer writes its line only when ~/.local/bin is not on ITS PATH: the hide-node step above sets a PATH
         # without it, which is what makes check 1 meaningful here. MARK is a copy of the checkout's PATH_MARKER, and this
         # installs the SERVED build, so a change to the marker's words needs a served build before this step passes.
-        # kosmos --version must exit 0 and its first word must be the version the pointer named (WANT_VERSION, from the
+        # kosmos --version must exit 0 and print a line that starts with the version the pointer named (WANT_VERSION, from the
         # first step), so neither a stale kosmos nor one that prints and then fails passes.
         run: |
           test -n "$WANT_VERSION" || { echo "FAIL: WANT_VERSION is empty (the first step sets it)" >&2; exit 1; }
