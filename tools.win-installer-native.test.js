@@ -531,8 +531,8 @@ test('#10184 source: the Path names bin\\terminal, the build ships kosmos.exe al
   const terminalLines = build.split('\n').filter((l) => /\$STAGE\/bin\/terminal\b/.test(l));
   assert.deepEqual(terminalLines, ['mkdir -p "$STAGE/bin/terminal"', 'cp "$KOSMOS_CLI_EXE" "$STAGE/bin/terminal/kosmos.exe"'], 'something besides kosmos.exe goes in bin\\terminal, and PowerShell may pick it');
   const cli = fs.readFileSync(path.join(REPO, 'tools', 'windows', 'cli', 'KosmosCli.cs'), 'utf8').replace(/\/\/[^\n]*/g, '');
-  assert.match(cli, /if \(!File\.Exists\(Path\.Combine\(bin, "kosmos-cli\.js"\)\) && File\.Exists\(Path\.Combine\(above, "kosmos-cli\.js"\)\)\) bin = above;/,
-    'kosmos.exe does not look one folder up for kosmos-cli.js, or goes up even when the folder above lacks it (then a damaged bin\\ blames the runtime)');
+  assert.match(cli, /if \(string\.Equals\(Path\.GetFileName\(bin\.TrimEnd\('\\\\'\)\), "terminal", StringComparison\.OrdinalIgnoreCase\)\) bin = Path\.GetFullPath\(Path\.Combine\(bin, "\.\."\)\);/,
+    'kosmos.exe in bin\\terminal does not use the bin folder above it');
   assert.match(build, /\*" bin\/terminal\/kosmos\.exe"\$'\\n'\*\) ;;/, 'the build does not check that its zip holds bin/terminal/kosmos.exe');
 });
 

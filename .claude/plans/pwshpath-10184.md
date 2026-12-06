@@ -40,3 +40,13 @@ was run.
 - tools.win-installer-native.test.js: #10184 source test (Path entry, build lines, CLI fallback); the #5358 probe
   now expects Restricted and RemoteSigned PowerShell both to run kosmos, plus an arm that swaps an earlier `bin\`
   entry for `bin\terminal`.
+
+## Review notes
+- Iteration 2: kosmos.exe decides "use the folder above" by its own folder being named `terminal`, not by what
+  files are present, so a damaged install names the missing kosmos-cli.js rather than a runtime path that never
+  exists. The signer test now pins `bin/terminal/kosmos.exe` as a file it checks against the commit.
+- Accepted, not fixed: AddBinToUserPath does not check that `bin\terminal` exists before swapping an older `bin\`
+  entry for it. Kosmos.exe and `bin\` arrive in the same zip and the same update, and the build refuses a zip
+  without `bin/terminal/kosmos.exe`, so a launcher newer than its `bin\` needs a hand-assembled folder. A guard
+  would also make every probe arm stage the folder. Would change my mind: an update path that moves Kosmos.exe
+  without `bin\`.
