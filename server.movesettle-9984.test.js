@@ -14,6 +14,10 @@ require('./test-support/tmpscope'); // this file's temp dirs, removed when it ex
  *   node --test server.movesettle-9984.test.js
  */
 
+/* The watch reads an agent's tmux pane. A Windows agent has none, and there the move has nothing to watch BY DESIGN
+   (moveWatchBefore and moveOneWatchBefore answer null on win32, and the sentence keeps the old words). So the tests
+   that need a pane to read do not run there; the two that pin the unwatched answer (the old words, at once) do. */
+const SKIP_PANE = require('./test-support/skip-on-win32').skipOnWin32('it reads a tmux pane, which a Windows agent does not have; on Windows an account move has nothing to watch and keeps the old words, which the unwatched tests in this file pin there');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const os = require('node:os');
@@ -99,7 +103,7 @@ async function moveSeveral() {
   }
 }
 
-test('one agent, asked to watch: a new session at a startup question is said as stopped there', async (t) => {
+test('one agent, asked to watch: a new session at a startup question is said as stopped there', { skip: SKIP_PANE }, async (t) => {
   const calls = world(t, { screen: NOTICE });
   const r = await moveOne({ watch: true });
   assert.equal(r.status, 200, JSON.stringify(r.body));
@@ -110,14 +114,14 @@ test('one agent, asked to watch: a new session at a startup question is said as 
   assert.doesNotMatch(r.body.because, /look idle/);
 });
 
-test('CONTROL: one agent, asked to watch, no question on screen: the old words, and reached says prompt', async (t) => {
+test('CONTROL: one agent, asked to watch, no question on screen: the old words, and reached says prompt', { skip: SKIP_PANE }, async (t) => {
   world(t, { screen: BOX });
   const r = await moveOne({ watch: true });
   assert.equal(r.body.reached, 'prompt', JSON.stringify(r.body));
   assert.equal(r.body.because, 'mara runs on Spare now. ' + IDLE + ' Everything it has done comes with it.');
 });
 
-test('CONTROL: a box under the OLD pid is the old session\'s, never read as the new one at its prompt', async (t) => {
+test('CONTROL: a box under the OLD pid is the old session\'s, never read as the new one at its prompt', { skip: SKIP_PANE }, async (t) => {
   world(t, { screen: BOX, pids: () => '100' });
   const r = await moveOne({ watch: true });
   assert.equal(r.body.reached, 'unsure', JSON.stringify(r.body));
@@ -147,7 +151,7 @@ test('one agent: a restart that did not happen is not watched, and another runne
   assert.match(r.body.because, /look idle/);
 });
 
-test('several agents: the move\'s record says where the new session stopped, with no flag asked', async (t) => {
+test('several agents: the move\'s record says where the new session stopped, with no flag asked', { skip: SKIP_PANE }, async (t) => {
   world(t, { screen: NOTICE });
   const a = await moveSeveral();
   assert.equal(a.outcome, 'changed', JSON.stringify(a));
@@ -156,14 +160,14 @@ test('several agents: the move\'s record says where the new session stopped, wit
   assert.doesNotMatch(a.because, /look idle/);
 });
 
-test('CONTROL: several agents, no question on screen: the old words, and the record says prompt', async (t) => {
+test('CONTROL: several agents, no question on screen: the old words, and the record says prompt', { skip: SKIP_PANE }, async (t) => {
   world(t, { screen: BOX });
   const a = await moveSeveral();
   assert.equal(a.reached, 'prompt', JSON.stringify(a));
   assert.equal(a.because, 'mara runs on Spare now. ' + IDLE + ' Everything it has done comes with it.');
 });
 
-test('the move\'s deps: nothing to watch for another runner or an agent with no window; a dry-run restart is never watched', async (t) => {
+test('the move\'s deps: nothing to watch for another runner or an agent with no window; a dry-run restart is never watched', { skip: SKIP_PANE }, async (t) => {
   world(t, { screen: NOTICE });
   const d = boardModule._accountMoveDepsForTest();
   assert.equal(typeof d.settle.before, 'function');
@@ -187,7 +191,7 @@ test('the move\'s deps: nothing to watch for another runner or an agent with no 
   assert.ok(await d.settle.before('mara'), 'CONTROL: the same agent is watched here once the platform is put back');
 });
 
-test('review 6: a board that cannot read its agents before the restart says it could not watch, never "idle"', async (t) => {
+test('review 6: a board that cannot read its agents before the restart says it could not watch, never "idle"', { skip: SKIP_PANE }, async (t) => {
   world(t, { screen: BOX });
   const src = fs.readFileSync(path.join(__dirname, 'server.js'), 'utf8');
   const at = src.indexOf('async function moveWatchBefore(name)');
@@ -204,7 +208,7 @@ test('review 6: a board that cannot read its agents before the restart says it c
   assert.doesNotMatch(a.because, /look idle/);
 });
 
-test('the several-agents move reads the pane off the board\'s thread: no synchronous tmux read during its watch', async (t) => {
+test('the several-agents move reads the pane off the board\'s thread: no synchronous tmux read during its watch', { skip: SKIP_PANE }, async (t) => {
   world(t, { screen: NOTICE });
   /* Two guards, each for what the other cannot see. The COUNTER sees the watch's own reads (switchsettle reads through
      status.captureAnsi and status.panePid when it is handed none; measured: 4 calls with the async reads taken away).
@@ -228,7 +232,7 @@ test('the several-agents move reads the pane off the board\'s thread: no synchro
   assert.equal(sync, 0, 'the several-agents move made ' + sync + ' synchronous pane reads through engine/status');
 });
 
-test('review 7: a pane whose pid cannot be read before the restart is never watched by "any pid counts"', async (t) => {
+test('review 7: a pane whose pid cannot be read before the restart is never watched by "any pid counts"', { skip: SKIP_PANE }, async (t) => {
   // The old session's box under a pid nobody could read: a watch with an empty pid would take it for the new session.
   world(t, { screen: BOX, pids: () => '' });
   const d = boardModule._accountMoveDepsForTest();
@@ -243,7 +247,7 @@ test('review 7: a pane whose pid cannot be read before the restart is never watc
   assert.doesNotMatch(r.body.because, /look idle/);
 });
 
-test('review 8: the one-agent route keeps the same three answers: nothing to watch on Windows, a failed read is never "ready"', async (t) => {
+test('review 8: the one-agent route keeps the same three answers: nothing to watch on Windows, a failed read is never "ready"', { skip: SKIP_PANE }, async (t) => {
   world(t, { screen: NOTICE });
   // Windows: no pane to read, so nothing to watch: the old words, as the several-agents move says there.
   const realPlatform = Object.getOwnPropertyDescriptor(process, 'platform');
