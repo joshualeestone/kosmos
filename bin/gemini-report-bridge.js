@@ -146,19 +146,27 @@ function reportFor(event, env, seams) {
 /* kosmos#9496: did the model answer in the turn this AfterAgent ends? MEASURED on gemini-cli 0.61.0 (2026-12-06, an
    interactive session with a made-up key, so every turn was refused with a 400): BeforeAgent and AfterAgent both fire
    as for any turn, AfterAgent's prompt_response is exactly "[no response text]", and no session file is written.
-   So: words in prompt_response, the model came back. With none (that placeholder, or nothing), the turn may have been
-   refused, or the model may have ended a turn in silence, which is what the answer check asks of it. The agent's own
-   session file (transcript_path, in the payload) tells the two apart: a model reply is a row of type "gemini" there,
-   written when it arrives (read in the real session files of 0.61.0 on one Mac), so the turn counts only when the
-   file's last message row is one, written within RECENT_REPLY_MS of now. The time bound is for a refused turn in a
-   session that had good ones: its last "gemini" row is the turn before's.
-   NOT MEASURED, and the side it errs on: what a healthy turn that ends in silence writes (no working Gemini key was
-   at hand). If it writes no "gemini" row, such a turn carries no mark and the agent reads as not having finished: a
-   missing answer for a healthy agent, never an answer for a refused one. The one way to a false mark: a turn refused
-   within RECENT_REPLY_MS of the turn before's reply.
-   Only the file's last TRANSCRIPT_TAIL bytes are read, once, and any failure reads as "did not come back". */
+   So: words in prompt_response, the model came back. With none (that placeholder, or nothing), the agent's own
+   session file (transcript_path, in the payload) is asked: a model reply is a row of type "gemini" there (read in
+   the 20 real session files of 0.61.0 on one Mac), and the turn counts only when the file's last message row is
+   one, written within RECENT_REPLY_MS of now.
+   READ IN THE INSTALLED 0.61.0 CODE, not measured on a live turn (review 1):
+   - A reply with no text at all to a person's prompt is an error to gemini-cli (it asks the model again) and is not
+     written to the file. So a turn that ends in plain silence carries NO mark, and the agent reads as not having
+     finished: the reason the answer check now asks for one word (engine/answercheck.js pingText). The file branch
+     marks the one silent end that is written: a reply with no text after a tool's result.
+   - prompt_response is every word the model said since the prompt, not the last reply. A turn whose LATER model call
+     was refused, or that was interrupted after the model had said something, still carries words, and so an end
+     mark. Known and left: the bridge cannot tell that turn from a finished one, and the check's own message is one
+     call with no tool, where only a failure in the middle of the reply fits.
+   - AfterAgent also fires for a turn that returns before any model call (the context is full, the session's turn
+     limit, a loop caught), with nothing written. Such a turn within RECENT_REPLY_MS of the turn before's reply is the
+     one way to a mark from the file branch that is not earned.
+   Only the file's last TRANSCRIPT_TAIL bytes are read, once; only a regular file is opened (a pipe there would hold
+   the hook, and the hook runs inside the agent's turn); any failure reads as "did not come back". */
 const NO_RESPONSE_TEXT = '[no response text]';
 const RECENT_REPLY_MS = 15 * 1000;
+const CLOCK_SKEW_MS = 5 * 1000;   // a reply row dated a little after now is still this turn's; one dated well after is not believed
 const TRANSCRIPT_TAIL = 256 * 1024;
 function cameBack(event, seams) {
   const said = typeof event.prompt_response === 'string' ? event.prompt_response.trim() : '';
@@ -170,6 +178,7 @@ function cameBack(event, seams) {
   let text;
   let fd = null;
   try {
+    if (!fs.statSync(file).isFile()) return false;   // review 1: never open a pipe or a device
     fd = fs.openSync(file, 'r');
     const size = fs.fstatSync(fd).size;
     const from = Math.max(0, size - TRANSCRIPT_TAIL);
@@ -184,7 +193,7 @@ function cameBack(event, seams) {
     if (!row || typeof row !== 'object' || typeof row.type !== 'string') continue;   // a "$set" row, or the file's head
     if (row.type !== 'gemini') return false;   // the last message is the person's, a tool's result, or a notice
     const at = Date.parse(row.timestamp || '');
-    return Number.isFinite(at) && at <= now + 5000 && now - at <= RECENT_REPLY_MS;
+    return Number.isFinite(at) && at <= now + CLOCK_SKEW_MS && now - at <= RECENT_REPLY_MS;
   }
   return false;
 }

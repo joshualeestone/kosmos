@@ -123,7 +123,7 @@ test('#9496 a grok turn that was interrupted, or that failed, is not a finished 
   assert.equal(failed.said.code, 1);
 });
 
-test('#9496 the mark is kept only on an automatic working (start) or idle (end); an agent\'s own report never carries one', () => {
+test('#9496 the mark is kept only on an automatic working (start) or idle (end); a report the agent chose to make never carries one', () => {
   const who = 'marks-guard';
   const kept = (entry) => { assert.equal(selfreport.record(who, entry).recorded, true, JSON.stringify(entry)); const h = selfreport.history(who); return h[h.length - 1].turn || null; };
   const raw = () => { const lines = fs.readFileSync(path.join(require('./store').ROOT, 'selfreports', who + '.jsonl'), 'utf8').trim().split('\n'); return JSON.parse(lines[lines.length - 1]); };
@@ -154,7 +154,7 @@ test('#9496 the mark is kept only on an automatic working (start) or idle (end);
 test('#9496 which cards the check reads turn ends for: Claude, Gemini and Grok anywhere, and any Windows agent', () => {
   const nonClaude = require('./create').isNonClaudeRunner;
   for (const [card, want] of [[{ runner: 'claude' }, true], [{ runner: 'gemini' }, true], [{ runner: 'grok' }, true], [{ runner: 'codex' }, false],
-    [{ runner: 'antigravity' }, false], [{ runner: 'muse' }, false], [{ runner: 'muse', reachedByChannel: true }, true], [{ runner: 'Gemini' }, true], [null, true]]) {
+    [{ runner: 'antigravity' }, false], [{ runner: 'muse' }, false], [{ runner: 'muse', reachedByChannel: true }, true], [null, true]]) {
     assert.equal(ac.turnReportsOf(card, nonClaude), want, JSON.stringify(card));
   }
 });

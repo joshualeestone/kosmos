@@ -38,7 +38,9 @@ test('every target is sent one message that says nothing need be done, and a ref
   assert.deepEqual(sent.map((x) => x[0]).sort(), ['a', 'b', 'c', 'd', 'e', 'f']);
   assert.ok(most > 1 && most <= 4, 'sends at once: ' + most);
   assert.ok(sent.every(([, t]) => t === sent[0][1]));
-  assert.match(sent[0][1], /^Answer check c[0-9a-f]{8}, asked for by Writer with kosmos agent check, .*just end your turn\.$/);
+  assert.match(sent[0][1], /^Answer check c[0-9a-f]{8}, asked for by Writer with kosmos agent check, .*say the one word ok here in your own window, send no message back, and end your turn\.$/);
+  // kosmos#9496: never "nothing to reply": an empty reply is a fault to gemini-cli and to grok, and the turn does not end on it.
+  assert.doesNotMatch(sent[0][1], /nothing to reply/);
   const v = ac.view(out.id, 'writer', (id) => ({ found: true, status: 'read_no_answer', at: at(0), turnEndedAt: at(4), id }));
   assert.equal(v.done, true);
   const by = Object.fromEntries(v.agents.map((x) => [x.name, x]));
@@ -202,7 +204,7 @@ test('a "cannot tell" is unknown only for an agent whose runner reports no turn 
     assert.equal(gone.unsure, undefined, JSON.stringify(hist)); assert.match(gone.words, /no longer a running agent/);
   }
   assert.equal(ac.view(out.id, 'writer', () => status('m1', { rows: [msg], history: () => [end(-60), start(1), end(3)], sessionOf: (n) => n }), () => false).agents[1].kind, 'answered');
-  // Which cards report their turns: a Claude runner, a Gemini or Grok one (their bridges mark a turn's two ends, the next slice), and any Windows agent; a card with no runner recorded reads as Claude.
+  // Which cards report their turns: a Claude runner, a Gemini or Grok one (their bridges mark a turn's two ends), and any Windows agent; a card with no runner recorded reads as Claude.
   const nonClaude = require('./create').isNonClaudeRunner;
   for (const [card, want] of [[{ runner: 'claude' }, true], [{ runner: '' }, true], [{}, true], [null, true], [{ runner: 'codex' }, false],
     [{ runner: 'gemini' }, true], [{ runner: 'grok' }, true], [{ runner: 'antigravity' }, false], [{ runner: 'muse' }, false], [{ runner: 'codex', reachedByChannel: true }, true], [{ runner: 'codex', reachedByChannel: false }, false]]) {
