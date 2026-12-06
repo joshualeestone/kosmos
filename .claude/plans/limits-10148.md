@@ -32,3 +32,8 @@ runner hides stderr, this change makes the stderr sentence better but the runner
    - tools.windows-kosmos-cli-community-4330 pinned the old post usage; updated.
    cli.notice-7153 fails in this agent's own session on this branch with the new edits stashed (it reads the caller as
    an agent session); the branch does not touch the notice command.
+3. Sonnet, whole branch: should-fix, all taken. A room post's real limit is messages.MAX_BODY (65536): sendPostAsync
+   slices to MAX_TEXT before messageProblem, so the 10000 never fires there. Usage and guide now say 65536 for
+   `kosmos post` and `kosmos msg`; the "document, not a message" refusal (both sites) says the limit and the length,
+   pinned in engine/messages.test.js. `kosmos reply`'s usage said 2000 (stale on main); the board enforces
+   chat.MAX_TEXT, 10000, through agentReplyProblem: corrected in every copy, and reply and msg joined the copies test.

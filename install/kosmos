@@ -3051,7 +3051,7 @@ cmd_msg() {
     esac
   done
   to="${1:-}"
-  case "$to" in --[ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz]*) _refuse_option msg "Usage: kosmos msg [--no-reply] [--in-reply-to <id>] [--stdin] <agent> <what you want to tell them>" "$to" target ;; esac   # kosmos#4889
+  case "$to" in --[ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz]*) _refuse_option msg "Usage: kosmos msg [--no-reply] [--in-reply-to <id>] [--stdin] <agent> <what you want to tell them>  (up to 65536 characters)" "$to" target ;; esac   # kosmos#4889
   shift 2>/dev/null || true
   # #7893 round 3: a leading flag typed after the agent is told where it goes; called an unknown option, it would read
   # as "this flag does not exist" while the usage lists it. It stops at --, the #4889 escape for words that start with
@@ -3063,7 +3063,7 @@ cmd_msg() {
         # With --stdin (leading or late) the words after the agent are never message text, so the -- tip would lead
         # to a second refusal.
         if [ "$from_stdin" = 1 ] || printf '%s\n' "$@" | grep -qx -- '--stdin'; then _tip=""; else _tip="  (to say ${_a%%=*} in the message, put -- before it)"; fi
-        say "${_a%%=*} must come before the agent name: kosmos msg [--no-reply] [--in-reply-to <id>] [--stdin] <agent> <what you want to tell them>${_tip}"
+        say "${_a%%=*} must come before the agent name: kosmos msg [--no-reply] [--in-reply-to <id>] [--stdin] <agent> <what you want to tell them>  (up to 65536 characters)${_tip}"
         exit 2 ;;
     esac
   done
@@ -3086,11 +3086,11 @@ cmd_msg() {
         exit 2
       fi
     done
-    _text_args msg "Usage: kosmos msg [--no-reply] [--in-reply-to <id>] [--stdin] <agent> <what you want to tell them>" "$@"; set -- ${KOSMOS_TEXT_ARGS[@]+"${KOSMOS_TEXT_ARGS[@]}"}   # kosmos#4889
+    _text_args msg "Usage: kosmos msg [--no-reply] [--in-reply-to <id>] [--stdin] <agent> <what you want to tell them>  (up to 65536 characters)" "$@"; set -- ${KOSMOS_TEXT_ARGS[@]+"${KOSMOS_TEXT_ARGS[@]}"}   # kosmos#4889
     text="$*"
   fi
   if [ -z "$to" ] || [ -z "$text" ]; then
-    say "Usage: kosmos msg [--no-reply] [--in-reply-to <id>] [--stdin] <agent> <what you want to tell them>  (--stdin: read the message from stdin, so backticks and \$ arrive as written; --no-reply: they are told no answer is wanted)"
+    say "Usage: kosmos msg [--no-reply] [--in-reply-to <id>] [--stdin] <agent> <what you want to tell them>  (up to 65536 characters)  (--stdin: read the message from stdin, so backticks and \$ arrive as written; --no-reply: they are told no answer is wanted)"
     say "   or: kosmos msg --status <id>  (whether they replied to a message you sent, read it without replying, or have not read it yet)"   # kosmos#8961
     exit 2
   fi
@@ -3462,11 +3462,11 @@ cmd_reply() {
         exit 2
       fi
     done
-    _text_args reply "Usage: kosmos reply [--stdin] <what you want to tell them>" "$@"; set -- ${KOSMOS_TEXT_ARGS[@]+"${KOSMOS_TEXT_ARGS[@]}"}   # kosmos#4889
+    _text_args reply "Usage: kosmos reply [--stdin] <what you want to tell them>   (up to 10000 characters)" "$@"; set -- ${KOSMOS_TEXT_ARGS[@]+"${KOSMOS_TEXT_ARGS[@]}"}   # kosmos#4889
     text="$*"
   fi
   if [ -z "$text" ] && [ -z "$_rfile" ]; then
-    say "Usage: kosmos reply [--stdin] <what you want to tell them>   (up to 2000 characters; longer is refused, not truncated; --stdin: read the reply from stdin, so backticks and \$ arrive as written)"
+    say "Usage: kosmos reply [--stdin] <what you want to tell them>   (up to 10000 characters; longer is refused, not truncated; --stdin: read the reply from stdin, so backticks and \$ arrive as written)"
     say "       kosmos reply --file <path> [\"what it is\"]   (attach one file from your Files folder, or from inside a project you are on, up to 100 MB: they download it from your conversation)"   # #6726
     say "       kosmos reply --status   (whether your last reply reached them, and whether they opened the conversation since)"   # kosmos#9810
     exit 2
@@ -3749,7 +3749,7 @@ cmd_post() {
     exit 2
   fi
   project="${1:-}"
-  case "$project" in --[ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz]*) _refuse_option post "Usage: kosmos post [--no-reply] [--in-reply-to <id>] [--new] [--stdin] [--file <path>] <project-id> <what you want to tell the room>  (up to 10000 characters)" "$project" target ;; esac   # kosmos#4889
+  case "$project" in --[ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz]*) _refuse_option post "Usage: kosmos post [--no-reply] [--in-reply-to <id>] [--new] [--stdin] [--file <path>] <project-id> <what you want to tell the room>  (up to 65536 characters)" "$project" target ;; esac   # kosmos#4889
   shift 2>/dev/null || true
   # kosmos#8769: a lone --stdin after the project id has one reading only (the message is on stdin), so it is taken as the
   # flag. With any other word beside it the intent is unclear, and it is refused as before (#2909).
@@ -3797,7 +3797,7 @@ cmd_post() {
         exit 2
       fi
     done
-    _text_args post "Usage: kosmos post [--no-reply] [--in-reply-to <id>] [--new] [--stdin] [--file <path>] <project-id> <what you want to tell the room>  (up to 10000 characters)" "$@"; set -- ${KOSMOS_TEXT_ARGS[@]+"${KOSMOS_TEXT_ARGS[@]}"}   # kosmos#4889
+    _text_args post "Usage: kosmos post [--no-reply] [--in-reply-to <id>] [--new] [--stdin] [--file <path>] <project-id> <what you want to tell the room>  (up to 65536 characters)" "$@"; set -- ${KOSMOS_TEXT_ARGS[@]+"${KOSMOS_TEXT_ARGS[@]}"}   # kosmos#4889
     text="$*"
   fi
   if [ -z "$project" ] || { [ -z "$text" ] && [ -z "$_pfile" ]; }; then
@@ -3806,7 +3806,7 @@ cmd_post() {
     # reading it (review 2), so both lines are written to be true whether anything was piped or not, and name no word
     # of the caller's.
     say "Nothing was posted: kosmos post needs a project id, then the message."
-    say "Usage: kosmos post [--no-reply] [--in-reply-to <id>] [--new] [--stdin] [--file <path>] <project-id> <what you want to tell the room>  (up to 10000 characters)  (--stdin: read the message from stdin, so backticks and \$ arrive as written; --file <path>: attach one file from your Files folder or a project you are on, up to 100 MB) @-name each member you need an answer from: a post that names nobody may not wake an idle colleague (kosmos#4624)."
+    say "Usage: kosmos post [--no-reply] [--in-reply-to <id>] [--new] [--stdin] [--file <path>] <project-id> <what you want to tell the room>  (up to 65536 characters)  (--stdin: read the message from stdin, so backticks and \$ arrive as written; --file <path>: attach one file from your Files folder or a project you are on, up to 100 MB) @-name each member you need an answer from: a post that names nobody may not wake an idle colleague (kosmos#4624)."
     say "A message piped in is read only with --stdin: kosmos post --stdin <project-id> < message.md"
     exit 2
   fi

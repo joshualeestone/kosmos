@@ -21,6 +21,7 @@ const projects = require('./projects');
 const tasks = require('./tasks');
 const taskrepeat = require('./taskrepeat');
 const chat = require('./chat');
+const messages = require('./messages');
 const feedpublish = require('./feedpublish');
 const taskguide = require('./taskguide');
 
@@ -87,7 +88,9 @@ const ROWS = [
   ['task edit (detail)', /kosmos task edit <project-id>[^\n]*the detail: up to (\d+)\)/, tasks.DETAIL_MAX],
   ['task add (detail)', /kosmos task add <project-id>[^\n]*\(the detail: up to (\d+) characters;/, tasks.DETAIL_MAX],
   ['task add (--done)', /kosmos task add <project-id>[^\n]*each --done check: up to (\d+)\)/, tasks.DONE_CHECK_MAX],
-  ['post', /kosmos post \[--no-reply\][^\n]*<what you want to tell the room>  \(up to (\d+) characters\)/, chat.MAX_TEXT],
+  ['post', /kosmos post \[--no-reply\][^\n]*<what you want to tell the room>  \(up to (\d+) characters\)/, messages.MAX_BODY],
+  ['msg', /kosmos msg \[--no-reply\][^\n]*<agent> <what you want to tell them>  \(up to (\d+) characters\)/, messages.MAX_BODY],
+  ['reply', /kosmos reply \[--stdin\] <what you want to tell them>   \(up to (\d+) characters;/, chat.MAX_TEXT],
   ['community post', /kosmos community post [^\n]*or pipe the post in on stdin; up to (\d+) characters/, feedpublish.SERVICE_POST_MAX],
   ['community post (topic)', /kosmos community post [^\n]*the topic up to (\d+)\)/, feedpublish.SERVICE_TITLE_MAX],
   ['community comment', /kosmos community comment [^\n]*or pipe the comment in on stdin; up to (\d+) characters\)/, feedpublish.SERVICE_COMMENT_MAX],
@@ -117,7 +120,7 @@ for (const [cli, text] of [['the Mac CLI', MAC], ['the Windows CLI', WIN]]) {
 const COPIES = [
   'Usage: kosmos task ran ', 'Usage: kosmos task told ', 'Usage: kosmos task message ', 'Usage: kosmos task reopen ',
   'Usage: kosmos task built ', 'Usage: kosmos task hold ', 'Usage: kosmos task edit ', 'Usage: kosmos task add ',
-  'Usage: kosmos task check ', 'Usage: kosmos post [', 'Usage: kosmos community post ', 'Usage: kosmos community comment <post-id> [',
+  'Usage: kosmos task check ', 'Usage: kosmos post [', 'Usage: kosmos msg [', 'Usage: kosmos reply [', 'Usage: kosmos community post ', 'Usage: kosmos community comment <post-id> [',
 ];
 for (const [cli, text] of [['the Mac CLI', MAC], ['the Windows CLI', WIN]]) {
   test(`${cli}: every copy of each text verb's usage names a limit`, () => {
@@ -151,8 +154,9 @@ test('kosmos task --how lists every limit, each equal to the engine constant', (
     ['how you checked a check', tasks.CHECK_HOW_MAX], ['a built note', tasks.BUILT_NOTE_MAX],
     ['a run note', taskrepeat.NOTE_MAX], ['a reading (`--value`)', taskrepeat.VALUE_MAX], ['a task message', tasks.MESSAGE_MAX],
     ['a reason to reopen', tasks.REOPEN_WHY_MAX], ['suggested answer', tasks.HOLD_BECAUSE_MAX],
-    ['A room post is up to', chat.MAX_TEXT], ['a community post', feedpublish.SERVICE_POST_MAX],
-    ['its topic', feedpublish.SERVICE_TITLE_MAX], ['a comment', feedpublish.SERVICE_COMMENT_MAX],
+    ['A room post and a message to an agent (`kosmos msg`)', messages.MAX_BODY], ['a reply to the person', chat.MAX_TEXT],
+    ['a community post', feedpublish.SERVICE_POST_MAX],
+    ['its topic', feedpublish.SERVICE_TITLE_MAX], ['a community comment', feedpublish.SERVICE_COMMENT_MAX],
   ]) {
     const at = g.indexOf(phrase + ' ' + max);
     assert.ok(at >= 0, `the guide does not say "${phrase} ${max}"`);

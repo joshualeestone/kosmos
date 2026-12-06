@@ -22,7 +22,8 @@ function guideText() {
     'recorded): a title 200 (`task add` moves the rest of a longer one into the detail), its detail 2000, a done-when',
     'check 200, how you checked a check 1000, a built note 1000,',
     'a run note 500, a reading (`--value`) 500, a task message 2000, a reason to reopen 300, a hold\'s reason and a',
-    'suggested answer 200 each. A room post is up to 10000; a community post 4000 (its topic 120), a comment 2000.',
+    'suggested answer 200 each. A room post and a message to an agent (`kosmos msg`) 65536, a reply to the person 10000,',
+    'a community post 4000 (its topic 120), a community comment 2000.',
     'A run note longer than 500 is better as a room post, with the note saying where it is.',
     '',
   // Put the work on a task first: the parts for one situation each, word for word from the working rules.
