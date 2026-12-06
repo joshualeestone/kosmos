@@ -78,7 +78,7 @@ test('kosmos#10151: with no writes left the reminder is held, nothing is recorde
   assert.deepEqual(store.get('kim') || [], [], 'the held comments were recorded as told, so they would never be offered');
   const held = (r1.results || r1).find((r) => r.act === 'community-limit-held');
   assert.ok(held, 'the pass did not say why it held: ' + JSON.stringify(r1));
-  assert.match(held.because, /its limit of 10 times in the last hour; it can write again in about 23 minutes/);
+  assert.match(held.because, /^not looked at for comments: it has written to the community its limit of 10 times in the last hour; it can write again in about 23 minutes$/, 'the count-time hold claimed a reminder nothing counted');
   await rn.sweepOnce(o);
   assert.equal(said.filter((r) => r.act === 'community-limit-held').length, 1, 'the hold was logged on every pass, not once');
   allow = { cap: 10, left: 4, wait: null };
@@ -113,6 +113,7 @@ test('kosmos#10151: a cap of 0 holds with no time promised; an allowance that ca
   const r = await rn.sweepOnce(a.o);
   const held = (r.results || r).find((x) => x.act === 'community-limit-held');
   assert.ok(held && !/write again/.test(held.because), 'a cap of 0 promised a time');
+  assert.match(held.because, /^not looked at for comments: community writing is switched off for agents$/, 'a cap of 0 said the agent wrote');
   assert.equal(a.typed.length, 0);
   for (const allowance of [() => { throw new Error('x'); }, () => null, () => ({ left: 'none' }), () => ({ left: -1 }), () => ({ left: 0 })]) {
     const b = rig({ allowance });
@@ -133,7 +134,7 @@ test('kosmos#10151: the last write going between the count and the line holds it
   assert.ok(calls >= 2, 'the allowance was not asked again at the line: ' + calls);
   assert.equal(typed.length, 0, 'a line was typed after the last write went');
   assert.deepEqual(store.get('kim') || [], [], 'the told record was written ahead of a held line');
-  assert.ok((r.results || r).some((x) => x.act === 'community-limit-held'), 'the line-time hold was not said');
+  assert.ok((r.results || r).some((x) => x.act === 'community-limit-held' && /^its reminder is held: /.test(x.because)), 'the line-time hold was not said as a held reminder');
   lineLeft = 5;
   await rn.sweepOnce(o);
   assert.equal(typed.length, 1, 'CONTROL: with room at the line too, it was never typed');
