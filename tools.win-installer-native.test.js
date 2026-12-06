@@ -633,6 +633,11 @@ test('#5358 probe: install adds bin\\terminal to the user\'s Path once and keeps
     // #10184: an earlier build put bin\ itself on the Path and recorded it. The next launch swaps it for bin\terminal.
     assert.equal(reg('add', 'HKCU\\' + parent + '\\Kosmos', '/v', 'KosmosPathEntry', '/t', 'REG_SZ', '/d', path.join(first, 'bin'), '/f').status, 0);
     assert.equal(reg('add', envKey, '/v', 'Path', '/t', 'REG_EXPAND_SZ', '/d', own + path.join(first, 'bin') + ';', '/f').status, 0);
+    // CONTROL for the Restricted arm above: with bin\ on the Path, Restricted refuses kosmos.ps1. So the policy did take
+    // effect on this machine, and it is bin\terminal that makes PowerShell work.
+    const fromBin = ps('Restricted');
+    assert.doesNotMatch(String(fromBin.stdout), STUB, 'CONTROL: Restricted ran kosmos from bin\\, so the policy is not in force here and the arm above proves nothing');
+    assert.match(String(fromBin.stderr), /kosmos\.ps1/i, 'CONTROL: under Restricted with bin\\ on the Path, PowerShell did not even find kosmos.ps1: ' + fromBin.stderr);
     assert.deepEqual(fields(run('userpath', parent, 'add', first, '0').out), { result: 'OK', broadcasts: '1' });
     assert.equal(userPath(), 'REG_EXPAND_SZ ' + own + path.join(first, 'bin', 'terminal') + ';', 'an earlier build\'s bin\\ entry was not swapped for bin\\terminal');
     assert.equal(remembered(), path.join(first, 'bin', 'terminal'));

@@ -547,7 +547,7 @@ It is not in win32update's `REQUIRED_ENTRIES`, because a build from before #8770
 
 The same `kosmos.exe` also ships alone in `bin\terminal\`, and that is the folder `Kosmos.exe` puts on a person's own Path (#5358). In `bin\` a person's PowerShell would pick `kosmos.ps1`, and a stock Windows PowerShell (execution policy Restricted) refuses every script. In `bin\terminal\` the exe is the only `kosmos`, so cmd.exe and every PowerShell run it. Kosmos does not change anyone's execution policy.
 
-From `bin\terminal\` the exe does not find `kosmos-cli.js` beside it, so it uses the `bin\` folder above it. That one source change is why `KosmosCli.cs` and `kosmos.exe` were rebuilt for #10184. Agents keep `bin\` first on their Path, unchanged. A person's own Git Bash now runs this exe too, not the extensionless shim, which stays in `bin\` for agents.
+When the exe's own folder is named `terminal`, it uses the `bin\` folder above it for `kosmos-cli.js` and the runtime. That one source change is why `KosmosCli.cs` and `kosmos.exe` were rebuilt for #10184. Agents keep `bin\` first on their Path, unchanged. A person's own Git Bash now runs this exe too, not the extensionless shim, which stays in `bin\` for agents. If a person typed `bin\` into their own Path themselves, Kosmos leaves it there, and it comes first, so their PowerShell still picks `kosmos.ps1`.
 
 ## The port
 
