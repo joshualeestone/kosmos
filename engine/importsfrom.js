@@ -314,7 +314,9 @@ function accountImports(file, realHome) {
   const had = keptAccounts.get(file);
   if (had && had.key === key) return had.has;
   const text = readCapped(file);
-  const has = text === null ? true : importTokens(text, 1).length > 0;
+  // Any `@` that starts a word, code or not (review round 8: an import on an indented list row was dropped as code,
+  // and here reading LESS is what makes the answer yes).
+  const has = text === null ? true : /(^|\s)@\S/.test(text);
   keptAccounts.delete(file);
   keptAccounts.set(file, { key, has });
   while (keptAccounts.size > MAX_KEPT) keptAccounts.delete(keptAccounts.keys().next().value);
@@ -347,8 +349,12 @@ function fromHomeInstructions(screenText, opts) {
     if (process.platform !== 'win32' && !listed.every((p) => p.startsWith('/'))) return false;
     who = [home, configDir, (opts && opts.agentDir) || ''].join('\0');
     if (heldAnswer(who)) return false;
+    // A walk of the home files that was refused is the same fact for every agent of that home (review round 8:
+    // twenty agents each paid the budget again).
+    const homeKey = '\0\0\0' + home;
+    if (heldAnswer(homeKey)) return false;
     const slowKey = who + '\0\0' + listed.join('\0');
-    const was = heldAnswer(slowKey);
+    const was = slowKey.length <= 8192 ? heldAnswer(slowKey) : null;
     if (was) return was.answer;
     const began = Date.now();
     deadline = began + budgetMs;
@@ -376,7 +382,8 @@ function fromHomeInstructions(screenText, opts) {
       // Round 5: an agent folder inside the home .claude has the home file as its own project file. Not measured.
       if (realDir === homeClaude || under(realDir, homeClaude)) return false;
     }
-    const targets = keptTargets(home);
+    let targets;
+    try { targets = keptTargets(home); } catch (e) { if (e instanceof No) hold(homeKey, false); throw e; }
     // A listed path is resolved through links only when it is under the home folder: these rows come off the
     // agent's screen, and a path on a slow or dead disk would hold the server.
     return listed.every((p) => {
@@ -386,7 +393,7 @@ function fromHomeInstructions(screenText, opts) {
       return r !== null && targets.has(r);
     });
     })();
-    if (Date.now() - began >= SLOW_MS) hold(slowKey, answer);
+    if (Date.now() - began >= SLOW_MS && slowKey.length <= 8192) hold(slowKey, answer);
     return answer;
   } catch (e) {
     // Out of time, or a path that cannot be asked about: no, and no more disk work for this agent for ten seconds.

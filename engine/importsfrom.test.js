@@ -281,6 +281,18 @@ test('a path that cannot be resolved is a no, never "no such link"; twelve refus
   importsfrom._test.setBudget(60 * 1000, true);
   for (const a of accounts) assert.equal(importsfrom.fromHomeInstructions(screen, { home, configDir: a }), false);
   assert.equal(lookups, 0, 'no agent of the twelve touched the disk in the second round');
+  // Round 8: a home whose walk is refused is refused for every agent of it, not agent by agent.
+  importsfrom._test.setBudget(60 * 1000);
+  const stuck = homeWith('@LOOP.md\n', {});
+  fs.symlinkSync(path.join(stuck, '.claude', 'LOOP2.md'), path.join(stuck, '.claude', 'LOOP.md'));
+  fs.symlinkSync(path.join(stuck, '.claude', 'LOOP.md'), path.join(stuck, '.claude', 'LOOP2.md'));
+  const stuckScreen = dialog([path.join(stuck, '.claude', 'LOOP.md')]);
+  const one = path.join(stuck, '.claude-one'); const two = path.join(stuck, '.claude-two');
+  fs.mkdirSync(one); fs.mkdirSync(two);
+  assert.equal(importsfrom.fromHomeInstructions(stuckScreen, { home: stuck, configDir: one }), false, 'an import that is a loop of links refuses the walk');
+  lookups = 0;
+  assert.equal(importsfrom.fromHomeInstructions(stuckScreen, { home: stuck, configDir: two }), false, 'and another agent of that home');
+  assert.equal(lookups, 0, 'is refused without touching the disk');
   // The exported reader never throws, even on a home file with an `@` word too long to be a path.
   const odd = homeWith('@' + 'x'.repeat(1100) + '.md\n', {});
   assert.doesNotThrow(() => importsfrom.homeImportTargets(odd));
@@ -428,6 +440,11 @@ test('yes only when every listed file is a home import and the agent is on anoth
     fs.mkdirSync(linkedAway);
     fs.symlinkSync(path.join(away, 'CLAUDE.md'), path.join(linkedAway, 'CLAUDE.md'));
     assert.equal(ask([d, b], linkedAway), false, 'an account whose CLAUDE.md is a link to a file outside the home folder');
+    // Round 8: an import on an indented list row of the account's file is still an import.
+    const listRow = path.join(home, '.claude-listrow');
+    fs.mkdirSync(listRow);
+    fs.writeFileSync(path.join(listRow, 'CLAUDE.md'), '- shared rules:\n\n    @~/.claude/CLAUDE.md\n- more\n');
+    assert.equal(ask([d, b], listRow), false, 'an account whose CLAUDE.md imports on an indented row');
     // Round 5: an account folder inside the home .claude was never measured.
     const inside = path.join(home, '.claude', 'accounts', 'second');
     fs.mkdirSync(inside, { recursive: true });
