@@ -9,7 +9,7 @@ largest brief stays under #8735's ceiling.
 
 ## Why
 An agent sent its person two messages and could not tell whether either was read, so it held back a third on a guess.
-`kosmos reply --status` (#9810, in 0.8.48) already answers this: "Sent: ... They opened the conversation after it, at
+`kosmos reply --status` (#9810, already shipped) answers this for a direct message: "Sent: ... They opened the conversation after it, at
 ..." or "They have not opened the conversation since". It was named only in the owed-reply reminder, which fires when
 the person is owed an answer, never for an agent that has said more than it heard.
 
