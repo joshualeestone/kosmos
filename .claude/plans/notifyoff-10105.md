@@ -56,6 +56,10 @@ was never offered and pushes stayed silent (PushNotices.show already refuses whe
   away; reasoned, not measured). The settings intent is
   the same one the 33+ path already opens and was device-checked under #10129 for API 33 and up; the API 24-25
   app-details page and the below-33 path are not device-checked.
+- `lastTapAt` is `rememberSaveable { mutableLongStateOf(0L) }`, saved across a recreation so a rotation between two
+  taps cannot open the settings twice: Compose runtime 1.7.3 (BOM 2024.09.03) creates it as
+  ParcelableSnapshotMutableLongState (javap of ActualAndroid_androidKt.createSnapshotMutableLongState), which the
+  saved-state registry can keep. Not rotated on a device.
 - Not covered: a person who blocks only the app's notification channel (API 26+). Neither this ask nor
   PushNotices.show reads channel state; outside this change.
 
