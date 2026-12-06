@@ -12,15 +12,25 @@ directly under the temp folder is the product's own (kosmos#10018). So from a cu
 product's temp folder and was flagged. Reproduced on this Mac from a copy of main at such a path: 53 pass, 1 fail.
 
 ## Change
-- `tools/print-roots.js`: `untrustedOwn` does not judge a folder that is not absolute. Its row already reads
-  "unresolved (a relative path ...)", which makes the answer "cannot tell" (exit 2).
+- `tools/print-roots.js`: `untrustedOwn` does not judge a folder that is not absolute. The report lists each such
+  value itself as unresolved (`own:<variable>` in its cannot-tell list), so the answer is "cannot tell" (exit 2)
+  whether or not that variable has a row of its own.
 - `tools.print-roots-9942.test.js`: a test that runs the report from a `kosmos-release.*` folder directly under the
   account's temp folder and from the home folder, expects `undecided` from both, and keeps a control: an absolute
   sandbox folder that is the real home is still flagged.
 
 ## Safety reading
 Before: such a folder answered `shared` (exit 1) or `undecided` (exit 2) depending on where the tool ran. After: always
-`undecided`. Both refuse; neither is "nothing found". No environment that was refused is now passed.
+`undecided`. Both refuse; neither is "nothing found".
+
+## Review round 1 (opus)
+- WARNING fixed: my first form dropped a relative value and relied on its row saying unresolved. Not every sandbox
+  variable has a row (on Windows the board's home has none once the folders under it are set), so such a value could
+  go from flagged to nothing. The report now adds every relative value to its cannot-tell list itself. Test: the
+  Windows case, asked about from here; a mutant without the new entries turns the test red.
+- WARNING fixed: the control now asserts the `own:` entry for the absolute folder, which only this check makes.
+- NIT fixed: the control runs from the temp tree.
+Not measured: the Windows case on a Windows host (it is asked about as Windows from a Mac).
 
 ## Measured
 - With the change: 55 pass, 0 fail, here and from a copy of the tree under the temp folder.
