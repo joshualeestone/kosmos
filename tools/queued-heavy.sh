@@ -531,7 +531,7 @@ if [ -n "$QH_INHERITED_MAIN" ]; then
   if command -v kosmos_holds_machine_claim >/dev/null && kosmos_holds_machine_claim; then
     echo "QUEUED-HEAVY $(date '+%H:%M:%S') $WHAT runs now, inside the turn that already holds the box (it claims and releases nothing)"
     # Review 13: the same clean command environment an ordinary turn gives (no queue controls, no side labels).
-    unset ${KOSMOS_WAIT_CONTROL_VARS:-KOSMOS_NO_WAIT} KOSMOS_SIDE_CAPABLE KOSMOS_SIDE_AWARE QH_TEST_LOSE_TAKES QH_TEST_LOST_PAUSE_S QH_TEST_PS QH_TEST_PS_NAME QH_TEST_CWD QH_TEST_MOVE_FAIL QH_TEST_RESTORE_FAIL 2>/dev/null
+    unset ${KOSMOS_WAIT_CONTROL_VARS:-KOSMOS_NO_WAIT} KOSMOS_SIDE_CAPABLE KOSMOS_SIDE_AWARE QH_TEST_LOSE_TAKES QH_TEST_LOST_PAUSE_S QH_TEST_PS QH_TEST_PS_NAME QH_TEST_CWD QH_TEST_MOVE_FAIL QH_TEST_RESTORE_FAIL QH_CALLER_NOTE QUEUED_HEAVY_NEEDS_CALLER QH_TEST_CALLER_BLIND QH_TEST_CALLER_START 2>/dev/null
     exec "$@"
   fi
   unset KOSMOS_MACHINE_CLAIM_COOKIE   # a cookie whose claim is gone names nothing; this run takes its own
@@ -626,14 +626,15 @@ _qh_caller_gone() {
 # this script from the step's own shell, which is the case this is built for.
 # The line's write cannot end the run before the exit does (review 2: stderr may be a pipe whose reader went with the
 # cancelled job; a SIGPIPE there would skip the EXIT trap).
-# The EXIT trap does not release a beside slot; that slot names this pid and is read as dead by the next reader.
-# Test seam QH_TEST_CALLER_BLIND, a list of looks to skip (poll, take, after), so each can be shown alone; any other
-# value skips nothing.
+# Test seam QH_TEST_CALLER_BLIND, a list of looks to skip (poll, cap, cut, side, take, after: the wait's sleep, the
+# capped wait's own sleep, a pass behind a cut, the side lane's sleep, the take, the last look), so each can be shown
+# alone; any other value skips nothing.
 _qh_leave_if_orphan() {
   case ",${QH_TEST_CALLER_BLIND:-}," in *",$1,"*) return 0 ;; esac
   _qh_caller_gone || return 0
   trap '' PIPE
   echo "QUEUED-HEAVY $(date '+%H:%M:%S') the process that started this run (pid $QH_CALLER) has gone while it waited; leaving the queue, nothing was run (kosmos#10196): $WHAT" >&2 2>/dev/null || true
+  _qh_slot_release 2>/dev/null   # a beside slot this run took (review 4); the EXIT trap does not know of it
   exit 129
 }
 # The wait's sleep, with the look before it. The sleep it wraps is the one the wait would have used.
@@ -899,7 +900,7 @@ _qh_after_bound() {
   if [ $(( QH_CAP_END - $(date +%s) )) -gt 0 ]; then
     _qh_ev="${KOSMOS_WAIT_EVERY_S:-30}"; case "$_qh_ev" in ''|*[!0-9]*|0) _qh_ev=30 ;; esac
     [ "$_qh_ev" -gt $(( QH_CAP_END - $(date +%s) )) ] && _qh_ev=$(( QH_CAP_END - $(date +%s) ))
-    _qh_leave_if_orphan poll
+    _qh_leave_if_orphan cap
     [ "$_qh_ev" -gt 0 ] && sleep "$_qh_ev"
     return 1
   fi
@@ -914,7 +915,7 @@ _qh_cut_or_beside() {
   local every="${KOSMOS_WAIT_EVERY_S:-30}" waited=0 why
   case "$every" in ''|*[!0-9]*|0) every=30 ;; esac
   while why="$(_qh_beside_blocker)"; do
-    _qh_leave_if_orphan poll   # kosmos#10196
+    _qh_leave_if_orphan cut   # kosmos#10196
     waited=1; QH_HOLD_PASSES=$((QH_HOLD_PASSES + 1))
     # Review 3: said on the first pass and every tenth, not on every pass of a two-hour cut. Review 5: the count is kept
     # across calls (a local restarted at 1 on every return here, so every pass printed "pass 1").
@@ -967,7 +968,7 @@ until { { kosmos_wait_until_clear "$WHAT" --suite-queue ${SIDE_ARGS[@]+"${SIDE_A
   # A side wait returns before any sleep, so a take that keeps losing (say, a marker dir it cannot write) would spin.
   # Side lane only: a main-lane loser keeps its place (its marker, or the re-mark above), and a pause there only lets
   # a later joiner past it.
-  if [ "${KOSMOS_WAIT_LANE:-main}" = side ]; then _qh_leave_if_orphan poll; sleep "${KOSMOS_WAIT_EVERY_S:-30}"; fi
+  if [ "${KOSMOS_WAIT_LANE:-main}" = side ]; then _qh_leave_if_orphan side; sleep "${KOSMOS_WAIT_EVERY_S:-30}"; fi
 done
 _qh_leave_if_orphan after   # kosmos#10196: the last look before the command starts (a run going BESIDE a holder never took)
 if [ -n "$QH_BESIDE" ]; then   # kosmos#9139: no claim was taken; leave the queue, say so, note the start

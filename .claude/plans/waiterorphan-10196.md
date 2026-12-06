@@ -63,6 +63,15 @@ quoted on the card stops at "deploy shell". So the likelier fault is a near-miss
 - The withdraw list prints a label whole, less C0 control characters and DEL only.
 - The new knobs and the note are unset before the command starts.
 
+## After review round 4
+- Each look has its own name in the test seam (poll, cap, cut, side, take, after). The cut arm blinds poll and cap; a
+  new arm shows the capped wait's own sleep alone.
+- An orphan leaving releases a beside slot it took. The inherited-turn path unsets the new knobs too.
+- Left, said here: the side lane's look (`side`) has no arm of its own. It is reached only after a lost take in the
+  side lane; the take's look and the last look stand behind it, and both are tested alone.
+- Follow-up for the relay (frozen tonight): `deploy/ci-queued.sh` can set `QUEUED_HEAVY_NEEDS_CALLER=1` itself, so
+  the watch there does not rest on `GITHUB_ACTIONS` reaching the step.
+
 ## Reaching the machines
 The copy agents and relay CI run is `~/.cache/claude-handoffs/queued-heavy.sh` on each Mac, installed by hand
 (write beside, then mv; never edit in place). Mortals' copy (Nov 27) is already older than main's. This change does
