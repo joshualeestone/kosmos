@@ -30,6 +30,8 @@ a test that stands tmux in never reaches a real process):
 - `endLeftover(owner, folder, { except, atBoot })`: ends the recorded process if it is still the same one (same pid
   AND start time), then removes the record. At the board's start-up (`atBoot`), a record whose board is still running
   is that board's live sign-in (several boards can share one data folder) and is left alone.
+  When `ps` cannot run (a timeout, the gate closed), the record is KEPT for the next start or start-up (review 2):
+  "ps failed" is not "the process is gone", and dropping the record there would make the leftover unfindable.
 - `agysignin.endLeftover()` and `musesignin.endLeftover()` (both `atBoot`), called by the board at start-up after live
   execution is on (`server.js`, beside `worldstarts.drainAtBoot()`).
 
@@ -61,5 +63,6 @@ also ignores TERM) outlives its pane (the CONTROL arm shows it), and is gone aft
 the next Sign in, Muse Stop (Mac only, as the Muse flag is), and a leftover after a board restart. A reused pid is left
 alone, and at start-up another running board's record is left alone until that board is gone.
 Measured: with main's agysignin.js and musesignin.js, 6 arms fail (agy Stop, give-up, next Sign in, TERM-ignoring,
-restart, Muse Stop); the 3 that pass are the CONTROL and two arms that call the helper directly (reused pid, two
-boards). The two-boards arm fails with the running-board check turned off.
+restart, Muse Stop); the 4 that pass are the CONTROL and three arms that call the helper directly (reused pid, two
+boards, ps failing). The two-boards arm fails with the running-board check turned off, and the ps-failing arm with
+the keep-the-record check turned off.

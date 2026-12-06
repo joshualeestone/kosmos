@@ -77,11 +77,12 @@ function ps(owner, args) {
   if (!live(owner, '/bin/ps', args)) throw new Error('live execution is off');
   return execFileSync('/bin/ps', args, { encoding: 'utf8', timeout: TMUX_CALL_MS, stdio: ['ignore', 'pipe', 'pipe'], env: PS_ENV });
 }
-/* Every process's parent and start time, in ONE ps (review 1: one call per process ran on the board's event loop). */
+/* Every process's parent and start time, in ONE ps (review 1: one call per process ran on the board's event loop).
+   null when ps could not run (review 2): "ps failed" is not "the process is gone", and only the second may drop a record. */
 function table(owner) {
   const rows = new Map();
   let out;
-  try { out = ps(owner, ['-A', '-o', 'pid=', '-o', 'ppid=', '-o', 'lstart=']); } catch { return rows; }
+  try { out = ps(owner, ['-A', '-o', 'pid=', '-o', 'ppid=', '-o', 'lstart=']); } catch { return null; }
   for (const line of out.split('\n')) {
     const m = line.match(/^\s*(\d+)\s+(\d+)\s+(\S.*?)\s*$/);
     if (m) rows.set(Number(m[1]), { ppid: Number(m[2]), started: m[3] });
@@ -95,9 +96,10 @@ function startedAt(owner, pid) {
 function isPid(pid) { return Number.isInteger(pid) && pid > 1 && pid !== process.pid; }
 /* pid and every process under it, each with its start time, read while the tree is still whole: once a parent dies
    its children belong to launchd and no longer look like its children. `knownStart`, when given, must match. */
-function snapshot(owner, pid, knownStart) {
+function snapshot(owner, pid, knownStart, given) {
   if (!isPid(pid)) return [];
-  const rows = table(owner);
+  const rows = given || table(owner);
+  if (!rows) return [];
   const root = rows.get(pid);
   if (!root || (knownStart && root.started !== knownStart)) return [];
   const out = [];
@@ -112,15 +114,15 @@ function snapshot(owner, pid, knownStart) {
 }
 function signal(owner, pid, sig) {
   if (!isPid(pid)) return;
-  if (!live(owner, '/bin/kill', ['-' + sig, String(pid)])) return;
-  try { process.kill(pid, sig); } catch { /* already gone */ }
+  /* The gate's report throws in a test process (review 2): never out of end(), start() or the KILL timer. */
+  try { if (!live(owner, '/bin/kill', ['-' + sig, String(pid)])) return; process.kill(pid, sig); } catch { /* gone, or refused */ }
 }
 /* TERM to the whole tree now; KILL later to any of it still running with the same start time. */
 function endTree(owner, members) {
   if (!members.length) return;
   for (const m of members) signal(owner, m.pid, 'SIGTERM');
   const t = setTimeout(() => {
-    for (const m of members) if (startedAt(owner, m.pid) === m.started) signal(owner, m.pid, 'SIGKILL');
+    try { for (const m of members) if (startedAt(owner, m.pid) === m.started) signal(owner, m.pid, 'SIGKILL'); } catch { /* nothing escapes a timer */ }
   }, killAfterMs);
   if (t.unref) t.unref();
 }
@@ -128,7 +130,8 @@ function endTree(owner, members) {
    test that stands tmux in never reaches a real process: anything but a pid there means none. */
 function panePid(tmux, session) {
   let out;
-  try { out = tmux(['list-panes', '-t', session, '-F', '#{pane_pid}']); } catch { return null; }
+  // '=' (review 2): this session by its exact name, never a prefix or pattern match.
+  try { out = tmux(['list-panes', '-t', '=' + session, '-F', '#{pane_pid}']); } catch { return null; }
   const first = String(out == null ? '' : out).split('\n')[0].trim();
   return /^\d+$/.test(first) ? Number(first) : null;
 }
@@ -146,7 +149,7 @@ function recordPane(owner, tmux, session, folder) {
   const pid = panePid(tmux, session);
   if (!pid) return;
   const rows = table(owner);
-  const pane = rows.get(pid);
+  const pane = rows && rows.get(pid);
   if (!pane) return;
   const board = rows.get(process.pid);
   const rec = { pid, started: pane.started, board: process.pid, boardStarted: board ? board.started : null };
@@ -160,20 +163,29 @@ function endLeftover(owner, folder, opts) {
   const o = opts || {};
   const r = readRecord(folder);
   if (!r) { forgetRecord(folder); return; }
-  if (o.atBoot && isPid(r.board) && r.boardStarted && startedAt(owner, r.board) === r.boardStarted) return;
+  const rows = o.rows || table(owner);
+  /* ps could not run: keep the record for the next start or start-up (review 2: dropping it here made the leftover
+     unfindable, the three-day orphan again). */
+  if (!rows) return;
+  if (o.atBoot && isPid(r.board)) {
+    const board = rows.get(r.board);
+    // Another board still running owns this sign-in. A board whose start time was not read counts as running while its pid does.
+    if (board && (!r.boardStarted || board.started === r.boardStarted)) return;
+  }
   forgetRecord(folder);
   if (r.pid === o.except) return;
-  endTree(owner, snapshot(owner, r.pid, r.started));
+  endTree(owner, snapshot(owner, r.pid, r.started, rows));
 }
 /** Ends a sign-in's session AND what ran in it: the pane's process tree, then anything the record still names. */
 function endSession(owner, tmux, session, folder) {
   const pid = panePid(tmux, session);
   /* Read BEFORE the session is killed: its death ends a shell in the pane at once, and the program under that shell
      then belongs to launchd and is no longer found under it (measured: Muse's sh -c ... muse login). */
-  const members = pid ? snapshot(owner, pid) : [];
+  const rows = pid ? table(owner) : null;   // one ps for the pane's tree and the record both (review 2)
+  const members = pid ? snapshot(owner, pid, null, rows) : [];
   try { tmux(['kill-session', '-t', session]); } catch { /* already gone */ }
   endTree(owner, members);
-  if (folder) endLeftover(owner, folder, { except: pid });
+  if (folder) endLeftover(owner, folder, rows ? { except: pid, rows } : { except: pid });
 }
 
 function setForTests(o) { if (o.killAfterMs) killAfterMs = o.killAfterMs; }
