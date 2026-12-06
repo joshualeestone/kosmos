@@ -513,7 +513,7 @@ test('#988 CONTROL: an accepted announce is silent', async () => {
 /* kosmos#10142: an earlier fake install in this file leaves logs/install.started behind (a fake child never runs the
    shell that removes it). On Linux a fresh marker this process does not hold reads as another installer under way, and
    beginInstall throws before any child is wired; the catch below then hid it. A real run's shell removes the marker. */
-function clearInstallMarker() { fs.rmSync(update.installStartedFile(), { force: true }); }
+function clearInstallMarker() { const f = update.installStartedFile(); if (f) fs.rmSync(f, { force: true }); }   // null with no installed root set
 function freshChild() {
   update.resetCache();
   const handlers = {};
