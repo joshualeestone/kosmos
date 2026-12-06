@@ -358,12 +358,18 @@ function refuseRealLaunchWriteUnderTest(file, env = process.env) {
 /* kosmos#10167: the same for a READ. A test that reads this computer's real launch jobs passes or fails on which
    agents the computer happens to run: kosmos#10166 was a fixture name that a real agent also had, and 160 test files
    were reading the real folder when this was added. Refused at the read, by the same test of "real" and "under test"
-   as the write above, so a test file that forgets the line is told at once and by name. Called OUTSIDE the readers'
-   own try blocks, which treat any error as "no job". */
+   as the write above, so a test file that forgets the line is told by name. Called OUTSIDE the readers' own try
+   blocks, which treat any error as "no job". A CALLER that catches everything around a reader still hides the throw
+   (the line on stderr is then the only sign), and nothing is read either way. Covered: the lookups by agent name
+   here, register.js's and setup-assistant.js's, machine.js's two checks and boardrestart.js's. agyrefresh.js's read
+   is one of the hidden ones (it catches around plistArgs, and its wiring test pins which of these functions it uses). Not
+   covered: register.js's whole-folder scan for other people's jobs (readRoot, inside a try that reads any error as
+   "could not look"), and any reader added later that does not call this. */
 function refuseRealLaunchReadUnderTest(file, env = process.env) {
   if (!isRealLaunchTargetUnderTest(file, env)) return;
   const msg = `kosmos#10167: refused to read ${path.basename(String(file))} in the real ${realLaunchAgentsDir()} from a test. ` +
-    'Set process.env.AGENT_WORKFORCE_LAUNCH to a folder inside this test file\'s sandbox, right after it sets its data folder.';
+    'Set process.env.AGENT_WORKFORCE_LAUNCH to a folder inside this test file\'s sandbox: right after the line that sets its data folder, ' +
+    'or, in a file that sets none, to a folder under os.tmpdir() right after it loads test-support/tmpscope.';
   try { process.stderr.write(msg + '\n'); } catch { /* the throw still carries it */ }
   throw new Error(msg);
 }
@@ -1409,6 +1415,7 @@ function plannedModelArg(name) {
      is not a guarantee, it is a coincidence we would inherit. */
   if (!NAME_RE.test(String(name == null ? '' : name))) return null;
   let text;
+  refuseRealLaunchReadUnderTest(plistPath(name));
   try {
     text = fs.readFileSync(plistPath(name), 'utf8');
   } catch {

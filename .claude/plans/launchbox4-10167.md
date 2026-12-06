@@ -4,7 +4,8 @@ Card: kosmos#10167 (from kosmos#10166, where a fixture agent shared a name with 
 test went red on that computer only).
 
 ## Finished looks like
-No test file reads the real launch folder, and one that starts to is refused at the read, by name, with the line to add.
+No test file reads the real launch folder, and one that starts to through the engine's lookups by agent name, the
+machine checks or the self-restart check is refused at the read, by name, with the line to add.
 
 ## Measured first
 The whole node suite on main with a recorder on every read under the real launch folder: 160 test files read it,
@@ -44,3 +45,16 @@ counts equal main's but for the one red.
 A read by a program a test starts that does not go through these engine functions (the recorder follows node
 children only). A test that reads the folder with its own fs call is not refused; one did (engine/stallpush-7212)
 through a path the engine gave it, and reads the sandbox now.
+
+## Review round 1 (opus): 0 BLOCKER, 4 WARNING, 4 NIT
+- Readers left unguarded (plannedModelArg, register.js's survey): FIXED, with setup-assistant.js's read and
+  register.js's two folder listings. Left out and said in the code: register.js's whole-folder scan (readRoot), which
+  sits inside a try.
+- agyrefresh.js catches around plistArgs, so the refusal is silent there: NOT CHANGED. A call before its catch was
+  tried and undone: its wiring test pins the exact set of create functions it uses. Nothing is read; the stderr line
+  is the sign. The code comment and the claim above are narrowed to say so.
+- No whole-suite run with the refusal recorded here: see "Whole suite with the refusal" below, added when it ended.
+- Linux and Windows not measured: a hosted ubuntu run of the whole node suite on this branch is added below; Windows
+  is read from the pull request's own checks.
+- NITs: the test's call shape, the control's title, the message naming both shapes: FIXED. The second refusal in
+  boardrestart.js is kept (the function can gain another caller).

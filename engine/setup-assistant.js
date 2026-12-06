@@ -868,6 +868,7 @@ function agentJobConfigDirs(workersRoot, platform) {   // platform: the guard's 
     if (!job && v && !v.absent && !v.masked && !v.win32) {
       const linux = (platform || process.platform) === 'linux';
       let text = null;
+      if (!linux) create.refuseRealLaunchReadUnderTest(create.plistPath(name));   // kosmos#10167
       try { text = fs.readFileSync(linux ? require('./linuxjob').unitPath(name) : create.plistPath(name), 'utf8'); } catch (e) {
         if (!(e && e.code === 'ENOENT') || v.because) (out.failed = out.failed || []).push(`${name} (${v.because || `its job file is there but could not be read: ${(e && e.code) || e}`})`);
       }
