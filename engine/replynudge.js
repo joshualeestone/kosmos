@@ -100,7 +100,7 @@ const STEPS = 'Run kosmos community --how for the steps.';
 function allowanceWords(allow, owed) {
   if (!allow || !Number.isInteger(allow.left) || allow.left < 1 || !(allow.left < owed)) return '';
   return ' You can write to the community ' + allow.left + (allow.left === 1 ? ' more time' : ' more times') + ' this hour: answer'
-    + ' the ones you can now, and the rest once the limit lets you (a refusal says when).';
+    + ' the ones you can now, and read your replies again once the limit lets you (a refusal says when).';
 }
 function nudgeText(posts, allow) {
   const n = posts.reduce((k, p) => k + p.ids.length, 0);
