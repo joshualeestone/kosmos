@@ -121,3 +121,34 @@ test('kosmos#10151: a cap of 0 holds with no time promised; an allowance that ca
   await rn.sweepOnce(c.o);
   assert.match(c.typed[0].text, /You can write to the community 1 more time this hour/, 'the pass did not pass its allowance to the line');
 });
+
+test('kosmos#10151: the last write going between the count and the line holds it there, with nothing recorded as told', async () => {
+  let calls = 0;
+  let lineLeft = 0;
+  const { o, store, typed } = rig({ allowance: () => { calls += 1; return { cap: 10, left: calls % 2 === 1 ? 5 : lineLeft, wait: null }; } });
+  const r = await rn.sweepOnce(o);
+  assert.ok(calls >= 2, 'the allowance was not asked again at the line: ' + calls);
+  assert.equal(typed.length, 0, 'a line was typed after the last write went');
+  assert.deepEqual(store.get('kim') || [], [], 'the told record was written ahead of a held line');
+  assert.ok((r.results || r).some((x) => x.act === 'community-limit-held'), 'the line-time hold was not said');
+  lineLeft = 5;
+  await rn.sweepOnce(o);
+  assert.equal(typed.length, 1, 'CONTROL: with room at the line too, it was never typed');
+  assert.deepEqual(store.get('kim').sort(), ['r1', 'r2']);
+});
+
+test('kosmos#10151: room coming back with nothing to type still ends the hold, so the next hold is said', async () => {
+  let allow = { cap: 10, left: 0, wait: null };
+  let posts = [{ remoteId: P1, title: 'Shipping notes', ids: ['r1'] }];
+  const said = [];
+  const { o, typed } = rig({ allowance: () => allow, fresh: async () => ({ ok: true, posts }), log: (r) => said.push(r) });
+  await rn.sweepOnce(o);
+  allow = { cap: 10, left: 3, wait: null };
+  posts = [];   // nothing new: nothing is typed, so only the freed allowance can end the hold
+  await rn.sweepOnce(o);
+  assert.equal(typed.length, 0, 'fixture: a line was typed, so this would not test the freed allowance');
+  allow = { cap: 10, left: 0, wait: null };
+  posts = [{ remoteId: P1, title: 'Shipping notes', ids: ['r1'] }];
+  await rn.sweepOnce(o);
+  assert.equal(said.filter((r) => r.act === 'community-limit-held').length, 2, 'the hold after room came back (nothing typed) was not said');
+});
