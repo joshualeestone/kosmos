@@ -1393,7 +1393,7 @@ if [ -z "$adopt" ]; then
             const out = r.words.map((w) => "W " + w);
             if (r.why) out.push("Y " + r.why);
             if (out.length) process.stdout.write(out.join("\n") + "\n");
-          } catch (e) { process.stdout.write("Y the keychain wall could not be read (" + String(e && e.message || e).split("\n")[0] + "); this agent starts without it\n"); }
+          } catch (e) { process.stdout.write("Y could not check whether this agent is behind the keychain wall (" + String(e && e.message || e).split("\n")[0] + "); it starts without it\n"); }
         ' "$_eng/keychainwall.js" "$(token_roster_name)" "$RUNNER" 2>/dev/null || true)
       [ -n "$_kc_why" ] && say "$_kc_why"
       unset _kc_why _kc_line

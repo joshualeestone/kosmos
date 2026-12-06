@@ -41,7 +41,7 @@ function fakeDom(ids) {
   };
 }
 
-const IDS = ['acct-add-modal', 'acct-add-dialog', 'acct-add-t', 'acct-add-in', 'acct-provider-field', 'acct-claude-flow',
+const IDS = ['acct-add-modal', 'acct-add-dialog', 'acct-add-t', 'acct-add-in', 'acct-runs-as-you', 'acct-provider-field', 'acct-claude-flow',
   'acct-openai-flow', 'acct-apikey-flow', 'acct-grok-flow', 'acct-gemini-flow', 'acct-qwen-flow', 'acct-compat-flow', 'acct-add-acts', 'acct-success', 'acct-success-say', 'acct-success-close',
   // #2241: acctShowSuccess now also touches these (the gold-box arm hides the default
   // check/heading and shows the box; the else-arm restores them). The stub throws on an
@@ -73,7 +73,7 @@ test('kosmos#1656: on an OPEN modal, success shows, names the account, and hides
   show('your Claude account');
   assert.equal(els.get('acct-success').hidden, false, 'the success panel is shown');
   assert.equal(els.get('acct-success-say').textContent, 'Successfully connected to your Claude account.');
-  for (const id of ['acct-add-t', 'acct-add-in', 'acct-policy-note', 'acct-provider-field', 'acct-claude-flow', 'acct-openai-flow', 'acct-apikey-flow', 'acct-grok-flow', 'acct-gemini-flow', 'acct-qwen-flow', 'acct-compat-flow', 'acct-add-acts']) {
+  for (const id of ['acct-add-t', 'acct-add-in', 'acct-policy-note', 'acct-runs-as-you', 'acct-provider-field', 'acct-claude-flow', 'acct-openai-flow', 'acct-apikey-flow', 'acct-grok-flow', 'acct-gemini-flow', 'acct-qwen-flow', 'acct-compat-flow', 'acct-add-acts']) {
     assert.equal(els.get(id).hidden, true, id + ' is hidden while success shows');
   }
   assert.equal(els.get('acct-add-dialog').attrs['aria-labelledby'], 'acct-success-t', 'the dialog is renamed to its success heading, not the hidden form title');
@@ -135,7 +135,7 @@ test('kosmos#1656: closeAcctAdd puts the modal back to its form state on the way
     'acct-openai-sub-open-row', 'acct-openai-sub-cancel-row', 'acct-openai-sub-code', 'acct-openai-sub-go']);
   // start from a success state: success shown, the form pieces and title hidden, dialog renamed
   dom.els.get('acct-success').hidden = false;
-  for (const id of ['acct-add-t', 'acct-add-in', 'acct-provider-field', 'acct-add-acts']) dom.els.get(id).hidden = true;
+  for (const id of ['acct-add-t', 'acct-add-in', 'acct-runs-as-you', 'acct-provider-field', 'acct-add-acts']) dom.els.get(id).hidden = true;
   dom.els.get('acct-add-dialog').attrs['aria-labelledby'] = 'acct-success-t';
   // #2802: closeAcctAdd now reads the module-level ACCT_ADD_RETURN_FOCUS (the
   // control that opened the modal, to return focus to it). Inject it as a param
@@ -147,7 +147,7 @@ test('kosmos#1656: closeAcctAdd puts the modal back to its form state on the way
   const close = new Function('document', 'acctAddConfirmReset', 'acctOpenaiSubStop', 'acctOpenaiSubReset', 'ACCT_ADD_RETURN_FOCUS', 'acctApikeyShow', 'acctMuseShow', 'ACCT_ADD_VISIT', 'acctQwenShow', 'loginAdvInert', 'acctCompatShow', lift(SCRIPT, 'closeAcctAdd') + '\nreturn closeAcctAdd;')(dom.document, () => {}, () => {}, () => {}, null, () => {}, () => {}, 0, () => {}, () => {}, () => {});
   close();
   assert.equal(dom.els.get('acct-success').hidden, true, 'the success panel is hidden on close');
-  for (const id of ['acct-add-t', 'acct-add-in', 'acct-provider-field', 'acct-add-acts']) {
+  for (const id of ['acct-add-t', 'acct-add-in', 'acct-runs-as-you', 'acct-provider-field', 'acct-add-acts']) {
     assert.equal(dom.els.get(id).hidden, false, id + ' is restored on close');
   }
   assert.equal(dom.els.get('acct-add-dialog').attrs['aria-labelledby'], 'acct-add-t', 'the dialog title is restored on close');
