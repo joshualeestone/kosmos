@@ -3,14 +3,16 @@ require('./test-support/tmpscope'); // this file's temp dirs, removed when it ex
 /**
  * #10275: while the board restarts itself for an update nothing listens on its port, and every verb that needs it said
  * "Kosmos is not running ... Start it with: kosmos start", which invites a restart in the middle of the update. The CLI
- * now looks for the two marks an update leaves while it runs (logs/install.started under 30 minutes old, and a live
- * installer's pause on the board) and, if either is there, waits for the board as it waits for a busy one, then says
- * "updating itself ... do not restart it" if the board is still not back.
+ * now looks for a live installer's pause on the board (board.stopped plus a by-install name whose installer still runs)
+ * and, if it is there, waits for the board as it waits for a busy one, then says "updating itself ... do not restart it"
+ * if the board is still not back. `status` says it at once, with its exit code unchanged.
  * These arms drive the REAL install/kosmos against a closed port, each with its own KOSMOS_HOME:
- *   - an update in flight, board never back: the updating words after the wait, never the start advice;
- *   - CONTROL: the same with a stale start stamp (31 minutes): "not running" and the start advice, as before;
- *   - an update in flight and the board back during the wait: the post goes through;
- *   - a live installer's pause (no start stamp): the updating words too.
+ *   - a live pause, board never back: the updating words after the wait, never the start advice;
+ *   - a live pause and the board back during the wait: the post goes through;
+ *   - `status` with a live pause: the updating words at once (no wait), exit 1 as before;
+ *   - CONTROLS: a fresh start stamp with no pause (an interrupted install), and a pause whose installer has exited,
+ *     both still say "not running" with the start advice.
+ * Not here: `kosmos start` itself (it would launch a board); it sets the same no-wait local as `status`.
  */
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -19,7 +21,7 @@ const http = require('node:http');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { execFile } = require('node:child_process');
+const { execFile, spawnSync } = require('node:child_process');
 const { scaleBudget } = require('./test-support/eventually');
 
 const CLI = path.join(__dirname, 'install', 'kosmos');
@@ -74,9 +76,11 @@ function env(port, kosmosHome, extra = {}) {
   };
 }
 
+const deadPid = () => spawnSync(process.execPath, ['-e', '0']).pid;   // a pid whose process has exited
+
 test('#10275 an update in flight and the board never back: the updating words after the wait, never the start advice', { skip: SKIP_POSIX_SHELL }, async () => {
   const port = await closedPort();
-  const r = await runCli(['post', 'proj', 'hello'], env(port, home({ started: 60 * 1000 }), { KOSMOS_BUSY_WAIT: '4' }));
+  const r = await runCli(['post', 'proj', 'hello'], env(port, home({ started: 60 * 1000, pauseBy: process.pid }), { KOSMOS_BUSY_WAIT: '4' }));
   assert.notEqual(r.code, 0);
   assert.match(r.stdout, UPDATING, r.stdout + r.stderr);
   assert.match(r.stderr, /Kosmos is updating itself, waiting\.\.\./);
@@ -84,12 +88,30 @@ test('#10275 an update in flight and the board never back: the updating words af
   assert.ok(r.ms >= 3000, `it gave up without waiting for the board (${r.ms} ms against a 4 s wait)`);
 });
 
-test('#10275 CONTROL: a start stamp 31 minutes old is not an update in flight: "not running" and the start advice', { skip: SKIP_POSIX_SHELL }, async () => {
+test('#10275 CONTROL: a fresh start stamp with no pause is an interrupted install: "not running" and the start advice', { skip: SKIP_POSIX_SHELL }, async () => {
   const port = await closedPort();
-  const r = await runCli(['post', 'proj', 'hello'], env(port, home({ started: 31 * 60 * 1000 }), { KOSMOS_BUSY_WAIT: '4' }));
+  const r = await runCli(['post', 'proj', 'hello'], env(port, home({ started: 60 * 1000 }), { KOSMOS_BUSY_WAIT: '4' }));
   assert.notEqual(r.code, 0);
   assert.match(r.stdout, /Kosmos is not running, so nothing can be posted\. Start it with: kosmos start/);
   assert.doesNotMatch(r.stdout + r.stderr, /updating itself/);
+});
+
+test('#10275 CONTROL: a pause whose installer has exited is not an update in flight', { skip: SKIP_POSIX_SHELL }, async () => {
+  const port = await closedPort();
+  const r = await runCli(['post', 'proj', 'hello'], env(port, home({ started: 60 * 1000, pauseBy: deadPid() }), { KOSMOS_BUSY_WAIT: '4' }));
+  assert.notEqual(r.code, 0);
+  assert.match(r.stdout, /Kosmos is not running, so nothing can be posted/);
+  assert.doesNotMatch(r.stdout + r.stderr, /updating itself/);
+});
+
+test('#10275 `kosmos status` during an update says so at once, with the exit code it always had', { skip: SKIP_POSIX_SHELL }, async () => {
+  const port = await closedPort();
+  const r = await runCli(['status'], env(port, home({ pauseBy: process.pid }), { KOSMOS_BUSY_WAIT: '20' }));
+  assert.equal(r.code, 1);
+  assert.match(r.stdout, /Kosmos is updating itself and is not answering yet\. Try again in a minute; do not restart it\./);
+  assert.doesNotMatch(r.stdout + r.stderr, START_ADVICE);
+  assert.doesNotMatch(r.stderr, /waiting/);
+  assert.ok(r.ms < 10000, `status waited for the update (${r.ms} ms against a 20 s wait): it must answer the watchdog at once`);
 });
 
 test('#10275 an update in flight and the board back during the wait: the post goes through', { skip: SKIP_POSIX_SHELL }, async () => {
@@ -105,7 +127,7 @@ test('#10275 an update in flight and the board back during the wait: the post go
   });
   const up = setTimeout(() => board.listen(port, '127.0.0.1'), 1500);
   try {
-    const r = await runCli(['post', 'proj', 'hello'], env(port, home({ started: 60 * 1000 }), { KOSMOS_BUSY_WAIT: '20' }));
+    const r = await runCli(['post', 'proj', 'hello'], env(port, home({ pauseBy: process.pid }), { KOSMOS_BUSY_WAIT: '20' }));
     assert.equal(r.code, 0, r.stdout + r.stderr);
     assert.match(r.stderr, /Kosmos is updating itself, waiting\.\.\./);
     assert.doesNotMatch(r.stdout + r.stderr, /not running|updating itself, so/);
