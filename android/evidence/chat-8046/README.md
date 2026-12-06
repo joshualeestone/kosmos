@@ -23,7 +23,7 @@ Typing with the keyboard up, the same fixture full screen, on the read-only moto
 
 | Shot | Android | What it shows |
 |---|---|---|
-| chat--keyboard-android14-before | 14 (API 34), before this change | Android pans the window (dumpsys `adjust=pan`): the box sits on the keyboard, the header and back arrow slide off the top |
+| chat--keyboard-android14-before | 14 (API 34), before this change | Android pans the window (dumpsys `adjust=pan`): the box is half under the keyboard, the header and back arrow slide off the top |
 | chat--keyboard-android14-after | 14, with it | the window resizes (`adjust=resize`): header on screen, box on the keyboard |
 | chat--keyboard-android15 | 15 (API 35), with it | edge to edge: the chat's imePadding lifts the box and the window does nothing (`adjust=nothing`) |
 

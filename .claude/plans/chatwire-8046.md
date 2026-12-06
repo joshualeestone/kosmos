@@ -48,18 +48,19 @@ Part of #8046. Branch `chatwire-8046`, from origin/chat-8046 (#10089, 1fe66e363d
   copy of Android's rule run at close (the WebView is hidden then, so it would pin pan), and an explicit mode in the
   manifest (changes the board's keyboard for everyone, unmeasured: the board needs a sign-in). The app cannot read the
   mode Android resolved (attributes and the decor view's params both read 0). Weakest part of this piece: the board's
-  own keyboard after a chat is not measured on MainActivity's window, which needs a sign-in. The per-window hold count
-  (a close and an open in one frame) is reasoned, not tested: it needs a window, so a Robolectric or device test, not
-  a plain unit test. While a chat holds it, the hold is set again each time the app comes back to the front
-  (ON_RESUME): Android may decide the mode afresh from the window's first one when its views are shown again (reasoned
-  from its source by review 15; measured on Android 15: still nothing after Home and back). The keyboard is down after
-  Back closes the chat with it open (measured: mInputShown=false). Only the adjust part of the mode is changed, so a
-  restore never shows or hides the keyboard. The original mode is kept per window by the first chat to hold it and put
-  back when the last lets go, so a close and an open in one frame cannot leave the app on nothing. The keyboard fix
-  does not depend on the tab bar: measured with it and without it. Below Android 15 the app is not drawn edge to edge,
-  so imePadding reads nothing: the hold sets resize there (Android 14 panned the header off, measured; see the Android
-  14 bullet). Weakest part: Android 13 and earlier, the same call, not measured. MainActivity's hunks: the
-  account-change clear and `consumeWindowInsets` on the Scaffold content (the same line is on rooms-8046, m8209).
+  own keyboard after a chat is not measured on MainActivity's window, which needs a sign-in. The hold's bookkeeping
+  (KeyboardHold: a close and an open in one frame in either order, an unspecified original, only the adjust bits
+  changed) is unit-tested, shared with chat-8046; its use of the window rests on the device readings. While a chat
+  holds it, the hold is set again each time the app comes back to the front (ON_RESUME): Android may decide the mode
+  afresh from the window's first one when its views are shown again (reasoned from its source by review 15; measured
+  on Android 15: still nothing after Home and back). The keyboard is down after Back closes the chat with it open
+  (measured: mInputShown=false). Only the adjust part of the mode is changed, so a restore never shows or hides the
+  keyboard. The original mode is kept per window by the first chat to hold it and put back when the last lets go, so a
+  close and an open in one frame cannot leave the app on nothing. The keyboard fix does not depend on the tab bar:
+  measured with it and without it. Below Android 15 the app is not drawn edge to edge, so imePadding reads nothing:
+  the hold sets resize there (Android 14 panned the header off, measured; see the Android 14 bullet). Weakest part:
+  Android 13 and earlier, the same call, not measured. MainActivity's hunks: the account-change clear and
+  `consumeWindowInsets` on the Scaffold content (the same line is on rooms-8046, m8209).
 - The tab bar is hidden while the native chat shows (`Agents.tabBarShown`), as on the iPhone, where an open chat has
   no tab bar on a phone (TwoPanes.swift, #7847). So no tab change happens under a chat, and Back (ChatHost's handler,
   the only one while it shows) or its back arrow returns to the list and the tabs. MainActivity's bottomBar returns
