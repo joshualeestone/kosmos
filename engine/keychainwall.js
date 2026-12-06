@@ -24,6 +24,17 @@
  * here. Reading and writing files, git on a local repo, https requests and a Playwright browser all worked. These
  * costs are why the setting is off by default.
  *
+ * OTHER PROCESSES' ENVIRONMENTS (found by Mona Lisa's review of her own launcher, 2026-12-06; this slice shipped
+ * its first reviews without it). With only the folder rule, a walled program could still read the arguments and the
+ * ENVIRONMENT of any other process of the person with one system call (sysctl kern.procargs2: the raw call, not
+ * `ps`), and other processes' environments hold tokens. Two more rules refuse that, and only TOGETHER, and only
+ * when the reader is in another process group than the process it reads (measured on macOS 27.0.1 by Mona Lisa and
+ * again here; neither of us can say why the group matters, so treat it as this macOS version's behaviour). The
+ * supervisor starts the tool as its own tmux pane, which is its own session and group, so every process outside
+ * the pane is refused. STILL READABLE from inside the wall: the tool's own processes (its children share its
+ * group); the NAMES and ids of all processes (`pgrep` lists them); and the environment of an Apple system program
+ * was never returned to anyone. A walled process can still signal the person's other processes.
+ *
  * WHAT IT DOES NOT DO. It refuses the read to the tool and to every command the tool starts. It does not stop a
  * process that asks a helper OUTSIDE the wall to do the read for it (measured: `tmux run-shell` from inside the
  * wall still read the entry, because the tmux server is outside). So this is a wall against a tool's own habits
@@ -49,7 +60,12 @@ const store = require('./store');
 const SANDBOX_EXEC = '/usr/bin/sandbox-exec';
 /* Everything allowed except the one folder. The folder is a parameter, never spliced into the text, as
    engine/pdfpages.js does: a path with a quote or a parenthesis in it cannot change the profile. */
-const PROFILE = '(version 1)(allow default)(deny file-read* file-write* (subpath (param "KEYCHAINS")))';
+const PROFILE = '(version 1)(allow default)(deny file-read* file-write* (subpath (param "KEYCHAINS")))'
+  /* The two rules for other processes' environments, as Mona Lisa measured them (her closed launcher, review round
+     7): the PREFIX form with its trailing dot (the plain name does nothing), and the process-information rule aimed
+     at others. Either one alone refuses nothing. */
+  + '(deny sysctl-read (sysctl-name-prefix "kern.procargs2."))'
+  + '(deny process-info* (target others))';
 const RUNNERS = ['codex', 'grok'];
 
 function wallFile() { return path.join(store.ROOT, 'agent-keychain-wall.json'); }
