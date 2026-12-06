@@ -17,7 +17,10 @@ work, the third report in a row to do so.
 - The heading must say only "Not retried" (or "Not re-tried", "Not tried again"), with an optional version after
   "on" or in parentheses: "Not retried, still broken" stays an ordinary heading. The section holds only its bullet
   items; any other heading, a bare paragraph, or the "Added later (" line `kosmos feedback note` writes ends it, so a
-  note added later the same day is an ordinary item again (review 1).
+  note added later the same day is an ordinary item again (review 1). A paragraph before the section's first bullet (an
+  intro line) is an ordinary item and does not end the section (review 2).
+- Not matched, deliberately: a heading worded otherwise ("Items not retried", "Carried over, not retried"). Its items
+  stay candidates, as before this change, which is the safe direction.
 - The #admin post (`adminSummary`) and docs/feedback-triage.md name the new section.
 
 ## Calls
@@ -35,4 +38,5 @@ test pins only that the ask names the heading triage reads.
 `engine/feedback-notretried-10235.test.js`: a not-retried item is kept apart (control: the same item under another
 heading is a candidate); the heading's spellings, and a later heading ends the section; the digest section; the ask
 names the heading triage reads; a note added later with `feedback note`, and a closing paragraph, are ordinary items
-again (fails with the section-ending checks removed); the #admin post counts carried items.
+again (fails with the section-ending checks removed); an intro line under the heading is ordinary and its bullets stay
+carried (fails with that guard removed); the #admin post counts carried items.

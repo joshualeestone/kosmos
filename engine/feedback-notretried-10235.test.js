@@ -88,6 +88,13 @@ test('#10235 a note added later, or a closing paragraph, after the section is an
   assert.ok(t2.candidates.some((c) => c.text.includes('crashes on save')), 'a closing paragraph was swallowed');
 });
 
+test('#10235 an intro line under the heading is an ordinary item and leaves the section\'s bullets carried', () => {
+  const INTRO = 'These were copied from yesterday and the cache page now crashes when it opens.';
+  const r = t.triage([report(body('## Not retried on 0.8.50\n' + INTRO))]);
+  assert.deepEqual(r.notRetried.map((n) => n.text), [FIXED], 'the intro line ended the section before its bullets');
+  assert.ok(r.candidates.some((c) => c.text === INTRO), 'the intro line was carried: it must stay an ordinary item');
+});
+
 test('#10235 the #admin post counts the carried items, so a day of them never reads as empty', () => {
   const s = t.adminSummary([report(body('## Not retried on 0.8.50'))], '', '');
   assert.match(String(s.text || s), /1 carried from an earlier report, not retried/);
