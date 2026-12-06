@@ -110,15 +110,30 @@ test('kosmos#10151: communityAllowance counts the hour, never goes below 0, and 
   const now = Date.parse('2026-12-05T23:00:00Z');
   const min = 60000;
   v.set('Allow', []);
-  assert.deepEqual(v.allowance('Allow', now), { cap: 2, left: 2, wait: null }, 'no writes: the whole cap is left');
+  assert.deepEqual(v.allowance('Allow', now), { cap: 2, left: 2, frees: null, wait: null }, 'no writes: the whole cap is left, and no write in the hour to free');
   v.set('Allow', [now - 90 * min, now - 10 * min]);
-  assert.deepEqual(v.allowance('Allow', now), { cap: 2, left: 1, wait: null }, 'a write older than the hour still counted');
+  assert.deepEqual(v.allowance('Allow', now), { cap: 2, left: 1, frees: 51, wait: null }, 'a write older than the hour still counted, or frees read it');
   v.set('Allow', [now - 50 * min, now - 10 * min]);
-  assert.deepEqual(v.allowance('Allow', now), { cap: 2, left: 0, wait: { secs: 601, mins: 11 } }, 'at the cap: none left, and the wait is the valve\'s');
+  assert.deepEqual(v.allowance('Allow', now), { cap: 2, left: 0, frees: null, wait: { secs: 601, mins: 11 } }, 'at the cap: none left, and the wait is the valve\'s');
   v.set('Allow', [now - 50 * min, now - 10 * min, now - 1 * min]);
   assert.equal(v.allowance('Allow', now).left, 0, 'over the cap went below 0');
-  assert.deepEqual(v.allowance('Allow', now, 0), { cap: 0, left: 0, wait: null }, 'cap 0: none left and no time promised');
-  assert.deepEqual(v.allowance('Allow', now, 2.5), { cap: 3, left: 0, wait: { secs: 601, mins: 11 } }, 'cap 2.5 is the valve\'s 3');
+  assert.deepEqual(v.allowance('Allow', now, 0), { cap: 0, left: 0, frees: null, wait: null }, 'cap 0: none left and no time promised');
+  assert.deepEqual(v.allowance('Allow', now, 2.5), { cap: 3, left: 0, frees: null, wait: { secs: 601, mins: 11 } }, 'cap 2.5 is the valve\'s 3');
   assert.equal(v.allowance('Allow', now, 4).left, 1, 'CONTROL: a larger cap leaves room');
+  // frees is the OLDEST write in the hour leaving it, not the newest (post-rebase review 1: the card asks when).
+  v.set('Allow', [now - 1 * min, now - 50 * min]);
+  assert.deepEqual(v.allowance('Allow', now, 3), { cap: 3, left: 1, frees: 11, wait: null }, 'frees read a write other than the oldest');
   v.set('Allow', []);
+});
+
+test('kosmos#10151: the reply reminder is handed this board\'s allowance (the one line that turns slice 3 on)', () => {
+  /* Post-rebase review 1: every other test injects the allowance, so deleting this line would leave them green and the
+     feature silently off (replynudge treats a missing allowance as "changes nothing"). Read from server.js's source. */
+  const src = fs.readFileSync(path.join(__dirname, 'server.js'), 'utf8');
+  const tick = src.indexOf('replynudge.tick({');
+  assert.ok(tick > 0, 'CONTROL: server.js no longer calls replynudge.tick({ ... }), so this test reads nothing');
+  const call = src.slice(tick, src.indexOf('});', tick));
+  const wired = /\ballowance:\s*\(session\)\s*=>\s*communityAllowance\(session\)/;
+  assert.match(call, wired, 'replynudge.tick is not handed communityAllowance as its allowance');
+  assert.doesNotMatch(call.replace('communityAllowance(session)', 'null'), wired, 'CONTROL: the pattern matches a call that is not wired');
 });

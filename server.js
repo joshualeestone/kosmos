@@ -3378,12 +3378,15 @@ function communityValveWait(agentId, now = Date.now(), limit = communityCapFor(a
   return { secs, mins: Math.max(1, Math.ceil(secs / 60)) };
 }
 // kosmos#10151 slice 3: what the reply reminder may offer, from the same sliding hour as the valve: the writes still
-// allowed now (never below 0) and, when none is, slice 1's wait (null for a cap of 0, which never frees).
+// allowed now (never below 0) and, when none is, slice 1's wait (null for a cap of 0, which never frees). With some
+// left and a write in the hour, frees is the minutes until the oldest of them leaves it and one more is allowed (review:
+// the card asks when the next is allowed, not only how many); null when no write is in the hour or none is left.
 function communityAllowance(agentId, now = Date.now(), limit = communityCapFor(agentId)) {
   const cap = Math.ceil(limit);
-  const inWindow = (communitySends.get(agentId) || []).filter((t) => t >= now - COMMUNITY_WINDOW_MS).length;
-  const left = Math.max(0, (cap > 0 ? cap : 0) - inWindow);
-  return { cap: cap > 0 ? cap : 0, left, wait: left > 0 ? null : communityValveWait(agentId, now, limit) };
+  const inWindow = (communitySends.get(agentId) || []).filter((t) => t >= now - COMMUNITY_WINDOW_MS).sort((a, b) => a - b);
+  const left = Math.max(0, (cap > 0 ? cap : 0) - inWindow.length);
+  const secs = left > 0 && inWindow.length ? Math.max(1, Math.ceil((inWindow[0] + COMMUNITY_WINDOW_MS + 1 - now) / 1000)) : null;
+  return { cap: cap > 0 ? cap : 0, left, frees: secs === null ? null : Math.max(1, Math.ceil(secs / 60)), wait: left > 0 ? null : communityValveWait(agentId, now, limit) };
 }
 // The 429 for a route whose communityValveTripped(agentId) just answered true; it does not check the valve itself.
 function communityValveRefusal(res, agentId, pausing) {

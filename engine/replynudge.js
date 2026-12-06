@@ -35,6 +35,8 @@
  *  - its count is not older than COUNT_MAX_AGE_MS (a long pass, or a machine asleep mid-pass), and its read marks have
  *    not moved since the count (it read meanwhile);
  *  - its told record can be read (an unreadable one skips it: never told twice) and written (before the line);
+ *  - it has at least one community write left in the board's sliding hour (communityAllowance), at the count and again
+ *    at the line (kosmos#10151 slice 3); an allowance that cannot be read changes nothing;
  *  - Agent Communication's per-hour limit, when on, is not reached (shared with the Prompter's agent nudges: the same
  *    board-wide log).
  *
@@ -96,15 +98,19 @@ function plainWords(v, cap) {
    command never copies a stop, a semicolon or a bracket with it. */
 const STEPS = 'Run kosmos community --how for the steps.';
 /* kosmos#10151 slice 3: when fewer writes are left than comments are owed, the line says so after its first
-   sentence; the command stays last and bare. allow: { left, owed } from the board's community allowance, or null.
-   The line still records every counted comment as told, so "read your replies again" relies on the read keeping an
-   unanswered comment listed (slice 2, #10160): this ships after it. ids and more are disjoint (the read's cap). */
+   sentence; the command stays last and bare. allow: { left, frees, owed } from the board's community allowance, or null.
+   The line still records every counted comment as told; "read your replies again" finds the ones not answered because
+   the read lists an agent's own unanswered comments (slice 2's agentOwed section, #10160). ids and more are disjoint. */
 function allowanceWords(allow, owed) {
-  // allow.owed: every comment the agent owes (told before or not), since answering any of them uses the same writes.
+  /* allow.owed: the unread owed comments the read can see (freshReplies), told before or not. A comment already read
+     and not answered is outside that set, so this can undercount, never overcount: the sentence then appears less often
+     than it could, and never offers more writes than are left (post-rebase review 1). */
   const all = allow && Number.isInteger(allow.owed) && allow.owed > owed ? allow.owed : owed;
   if (!allow || !Number.isInteger(allow.left) || allow.left < 1 || !(allow.left < all)) return '';
-  return ' You can write to the community ' + allow.left + (allow.left === 1 ? ' more time' : ' more times') + ' before the hourly limit stops you: answer'
-    + ' the ones you can now, and read your replies again once the limit lets you (a refusal says when).';
+  const next = Number.isInteger(allow.frees) && allow.frees > 0 ? ', and 1 more in ' + allow.frees + (allow.frees === 1 ? ' minute' : ' minutes') : '';
+  return ' You can write to the community ' + allow.left + (allow.left === 1 ? ' more time' : ' more times') + ' now' + next + ' before the hourly'
+    + ' limit stops you: answer the ones you can now, and the rest as the limit allows (read your replies again then to find'
+    + ' them; a refusal says when).';
 }
 function nudgeText(posts, allow) {
   const n = posts.reduce((k, p) => k + p.ids.length, 0);
@@ -680,8 +686,8 @@ async function sweepOnce(o) {
            Held BEFORE the told record is written, so nothing is recorded as told and a later pass offers it. */
         const allowNow = allowanceOf(session);
         if (allowNow && allowNow.left === 0) { limitHeld(session, display, allowNow, true); continue; }
-        // Every comment the read counts as owed and not yet read (freshReplies), told before or not; slice 2 keeps an
-        // unanswered one in that set after it is read.
+        // Every comment the read counts as owed and not yet read (freshReplies), told before or not. One read and not
+        // answered leaves that set (slice 2 lists it in the read's agentOwed section instead), so this is a floor.
         const owedAll = (Array.isArray(fresh && fresh.posts) ? fresh.posts : [])
           .reduce((k, q) => k + (Array.isArray(q && q.ids) ? q.ids.length : 0) + (Array.isArray(q && q.more) ? q.more.length : 0), 0);
         const allow = allowNow ? { ...allowNow, owed: owedAll } : null;
