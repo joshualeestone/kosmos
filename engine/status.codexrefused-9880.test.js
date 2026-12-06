@@ -136,6 +136,20 @@ test('#9880 review 1: the sweep reads the run start from the session list and th
   assert.equal(status.codexFailedTurnOf(pane, { found: false }, sess, NOW).state, 'blocked');
   status.setSessionSource(() => { throw new Error('tmux is gone'); });
   assert.equal(status.codexFailedTurnOf(pane, { found: false }, sess, NOW).state, 'blocked');
+  // Review 2: the list is keyed by the SESSION's name, which is not the card's name for most agents.
+  const suffixed = { name: 'kappa', session: 'kappa-discord' };
+  status.setSessionSource(() => 'kappa\t1\nkappa-discord\t' + Math.floor((failedMs + 5000) / 1000) + '\n');
+  assert.deepEqual(status.codexFailedTurnOf(suffixed, { found: false }, sess, NOW), { found: false }, 'restarted, by its session name');
+  status.setSessionSource(() => 'kappa\t' + Math.floor((failedMs + 5000) / 1000) + '\nkappa-discord\t1\n');
+  assert.equal(status.codexFailedTurnOf(suffixed, { found: false }, sess, NOW).state, 'blocked', 'another session that has the card name is not this agent');
+  // A Windows agent has no tmux session: tmux is not asked, and the block stands.
+  let askedWin = 0;
+  status.setSessionSource(() => { askedWin += 1; return pane.name + '\t' + Math.floor((failedMs + 5000) / 1000) + '\n'; });
+  const win32roster = require('./win32roster');
+  const winPane = { ...pane, command: win32roster.WIN32_COMMAND };
+  assert.equal(win32roster.isWin32Pane(winPane), true, 'the stand-in is a Windows pane, or the two lines below test nothing');
+  assert.equal(status.codexFailedTurnOf(winPane, { found: false }, sess, NOW).state, 'blocked');
+  assert.equal(askedWin, 0);
   // No failure: nothing is asked of tmux at all.
   let asked = 0;
   status.setSessionSource(() => { asked += 1; return ''; });

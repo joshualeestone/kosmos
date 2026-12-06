@@ -89,3 +89,24 @@ Rejected:
 - A side effect the reviewer named: with a restart on record, the first tick after the pane returns can read blocked
   where it read unknown, which ends the restart record a tick sooner. With the fix above a restart drops the failure,
   so this needs a failure newer than the restart.
+
+## Review round 2 (blind, read only): 0 BLOCKER, 1 MAJOR, 3 MINOR, 1 NIT. "Ship: no" until the MAJOR is settled
+
+- MAJOR, fixed: round 1's restart rule looked the session up by the card's name. The tmux session of most agents has
+  another name (a `-discord` suffix or a world key; the reviewer counted 16 of 21 sessions on this Mac), so the lookup
+  found nothing and a restart did not end the block: round 1's MAJOR, still there. Now by `pane.session`, as the
+  file's other caller does. My tests had built a pane whose name was its session, which is why they passed.
+- MINOR, fixed: on a Windows board a failed Codex agent made the sweep run tmux on the board's own thread each tick
+  (no gathered list there). A Windows agent has no tmux session, so the read is skipped for it.
+- MINOR, left: when one sweep's session list is missing (tmux did not answer in time), a restarted agent can read
+  blocked for that one tick. It heals on the next.
+- MINOR, left: the job rule can hide a live refusal when the job is rewritten and the run is NOT replaced (a model or
+  account change whose restart failed; on Windows, the task file moving on enable or disable). The card then reads
+  Idle, as before this branch, and the block returns at the next failed turn. The reviewer found no job rewrite on
+  macOS or Linux that does not also restart.
+- NIT, left: a restart in the same wall-clock second as the failure keeps the block (session times are whole
+  seconds). A restart takes several seconds.
+- Checked sound by the reviewer, from source: every way Kosmos replaces a Codex process on macOS and Linux renews the
+  tmux session (restart, model, account and provider changes; a crashed agent); a healthy Codex agent costs nothing
+  new per tick.
+- Mutations: the lookup by the card's name, and tmux asked for a Windows agent, both red.
