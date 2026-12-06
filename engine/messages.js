@@ -2872,6 +2872,9 @@ function personNamed(cleaned, roster, from, raw, personKeys) {
    woke no agent either. It claims nothing about the phone: whether a notice goes depends on the route, the person's
    settings and a cooldown, none of which this sees. No double quote: kosmos post reads the note out of the JSON with
    sed up to the first one. */
+/* kosmos#10149: the state of an answer to a check (`check: true` on an agent's room post): nothing was sent. Not one of
+   chat.DELIVERY's states on purpose, so no caller that reads a delivery can take it for one. */
+const CHECKED = 'checked';
 const PERSON_REACH = 'To reach them, use kosmos reply.';
 function personNote(word, wokeNone) {
   const w = printableName(String(word || '').slice(0, 40)) || 'the person';
@@ -2880,7 +2883,7 @@ function personNote(word, wokeNone) {
     : 'This post names ' + w + ', the person who runs this computer, who is not a member of this room; they see it when they read the room. ' + PERSON_REACH;
 }
 
-function sendPostWithDelivery({ fromPane, sender: resolvedSender, senderByToken, project, projectName, text, operator, attachment, attachments, trailer, replyExpected, askWhichRoom, projectNameOf, membersOf, newPost, federated, replyTo, alsoAnswers }, roster, members, deliverToPane, asynchronousDelivery, deliverAutomaticToPane) {
+function sendPostWithDelivery({ fromPane, sender: resolvedSender, senderByToken, project, projectName, text, operator, attachment, attachments, trailer, replyExpected, askWhichRoom, projectNameOf, membersOf, newPost, federated, replyTo, alsoAnswers, check, holdUnreached }, roster, members, deliverToPane, asynchronousDelivery, deliverAutomaticToPane) {
   const at = new Date().toISOString();
   /* The OPERATOR path: no pane to derive (the post comes off the room's
      composer through the server, which is the operator's own surface),
@@ -2910,6 +2913,8 @@ function sendPostWithDelivery({ fromPane, sender: resolvedSender, senderByToken,
        directly, so the sentence has its surface -- the refused-row
        contract exists for refusals an AGENT meets invisibly. */
     if (operator === true) return { state: chat.DELIVERY.COULD_NOT, because, id: null, at, outcomes: null };   // never a toAgent here
+    /* kosmos#10149: a check sends nothing, so its refusal leaves no row either (and no Add offer for a post nobody sent). */
+    if (check === true) return { state: chat.DELIVERY.COULD_NOT, because: because + toAgent, id: null, at, outcomes: null };
     logRoomRefusal({ from, project, because, at, addable: opts.addable === true });
     return { state: chat.DELIVERY.COULD_NOT, because: because + toAgent, id: null, at, outcomes: null };
   };
@@ -3070,7 +3075,8 @@ function sendPostWithDelivery({ fromPane, sender: resolvedSender, senderByToken,
   const fileOf = (a, as) => { const f = Array.isArray(as) && as[0] ? as[0] : a; return f && typeof f.name === 'string' ? f.name + '\u0000' + f.size : ''; };
   const fileKey = fileOf(attachment, attachments);
   const postKey = sendKey('post', from, projectId + '\u0000' + (answeredId || '') + (alsoIds.length ? ',' + [...alsoIds].sort().join(',') : '') + '\u0000' + fileKey, stored);
-  if (operator !== true) {
+  /* kosmos#10149: a check sends nothing, so it is never answered as a repeat of a post that did go. */
+  if (operator !== true && check !== true) {
     const unrecorded = unrecordedTwin(postKey, log, projectId);   // #4926 review 2: delivered but not recorded
     if (unrecorded) return asDuplicate(unrecorded);
     const samePost = recentSameSend(log, at, (r) => r.kind === 'post' && r.from === from && r.project === projectId && r.text === stored && r.operator !== true && (r.replyTo || null) === answeredId && (Array.isArray(r.alsoAnswers) ? [...r.alsoAnswers].sort().join(',') : '') === [...alsoIds].sort().join(',')
@@ -3098,7 +3104,7 @@ function sendPostWithDelivery({ fromPane, sender: resolvedSender, senderByToken,
     const owed = owedElsewhere(from, projectId, Date.parse(at), { canPostIn });
     if (owed) {
       /* Counted, never named: no agent, project or post id in the log line. */
-      console.error('#3224: held a room post to ask which room it meant');
+      if (check !== true) console.error('#3224: held a room post to ask which room it meant');   // kosmos#10149: a check is not a post
       const safe = (v) => (v && /^[A-Za-z0-9._ -]+$/.test(v) && !v.includes(']') ? v : null);
       let otherName = null;
       try { otherName = safe(typeof projectNameOf === 'function' ? projectNameOf(owed.project) : null); } catch { otherName = null; }
@@ -3249,7 +3255,8 @@ function sendPostWithDelivery({ fromPane, sender: resolvedSender, senderByToken,
   const personWord = personKeys ? personNamed(cleaned, roster, from, text, personKeys) : null;
   const quietRoom = personOff || mentioned.size > 0 || answered || !recipients.some((m) => m !== from);
   /* kosmos#8270: an agent's post that addressed someone off the project is told so, in the same sentence slot. */
-  const note4653 = [ambiguous.size ? ambiguousNote(ambiguous, atNamed.mentioned, shown) : '',
+  const wokeNone = mentioned.size === 0 && !answeredAsked;
+  const unreachedNotes = [ambiguous.size ? ambiguousNote(ambiguous, atNamed.mentioned, shown) : '',
     operator === true ? '' : outsidersNote(cleaned, recipients, roster, from, text),
     // kosmos#8566: a header name (kosmos#9871: or an @-name) that named no one here; not for a name outsidersNote just named, nor in a shared room.
     // Only for a post that woke no member at all, which is when nothing else tells the poster why: no @-name, header
@@ -3259,7 +3266,26 @@ function sendPostWithDelivery({ fromPane, sender: resolvedSender, senderByToken,
     /* kosmos#8699: any agent post that names the person, whatever else it woke (12-01: the sender must learn at once that
        the room does not reach them, and how to). Not a reply to the person's own post: that one reaches them as the
        names-you notice a reply gets (repliesToPerson). personWord is null when personOff. */
-    !personWord || (answered && answered.operator === true) ? '' : personNote(personWord, mentioned.size === 0 && !answeredAsked)].filter(Boolean).join(' ');
+  ];
+  const personSaid = !personWord || (answered && answered.operator === true) ? '' : personNote(personWord, wokeNone);
+  const note4653 = [...unreachedNotes, personSaid].filter(Boolean).join(' ');
+  /* kosmos#10149: SAID BEFORE SENDING. `holdUnreached` (both CLIs send it unless told --send-anyway) asks that a post
+     naming someone it will not reach is NOT sent: the sentence comes back instead, in one request, decided here where
+     the send itself would decide it, so the two can never disagree. Held: an @-word two members share (it reached
+     neither, and a corrected post later would wake the others twice); and a post that would wake NO ONE and has a
+     sentence (a colleague who is not on the project, a name no member has, the person). NOT held: a post that wakes
+     a member and also names someone it does not reach (review 2: `Leo -> Kano: I asked @casey` is for Kano; the
+     sentence follows the post as before, and the remedy for the other name is kosmos msg or kosmos reply, not a
+     second post); any post in a room shared with another computer (the name may be the other side's); and a post that simply
+     addresses no one (measured 12-05 on one board: 173 of 2,185 agent posts in 7 days, 14 followed by a second that
+     did address someone). Returned before the room's pause is looked at (that look can START a pause), and before
+     anything is typed, recorded or charged. Same shape as a check's answer. */
+  /* Review 3: never an answer to a post that asked this sender (the person's post, or a colleague's question to it):
+     that answer reaches the one who asked, whatever else it names. */
+  if (holdUnreached === true && check !== true && operator !== true && federated !== true && !answeredAsked
+    && (ambiguous.size > 0 || (mentioned.size === 0 && note4653))) {
+    return { state: CHECKED, because: null, id: null, at, outcomes: null, held: true, ambiguousNote: note4653 };
+  }
   const projectsMod = require('./projects');   // lazy: projects requires this module
   const offInProject = projectsMod.swarmOffSet(projectId);
   /* #3564: a swarm switched OFF in this project is not woken by the room, unless the
@@ -3267,7 +3293,8 @@ function sendPostWithDelivery({ fromPane, sender: resolvedSender, senderByToken,
      sent to it, so an @-name later tells it what it missed. */
   const offHere = new Set(recipients.filter((n) => !namedHere.has(n) && offInProject.has(String(n))));
   /* C, decided once per post (round 1): the whole post is quiet or none of it, so an @all never stops partway. */
-  const loopPaused = operator !== true && require('./roomloop').paused(projectId);
+  /* kosmos#10149: a check only looks (pausedNow); paused() starts the hour when it finds the cap used. */
+  const loopPaused = operator !== true && (check === true ? require('./roomloop').pausedNow(projectId) : require('./roomloop').paused(projectId));
   const asksMember = (name) => mentioned.has(name) || Boolean(answeredAsked && answered.operator !== true && answered.from === name);
   /* kosmos#7461: while paused, a post asking exactly ONE member still wakes it (a handoff; a summary to one member),
      within the pair's and the project's budget for this pause (engine/roomloop.js pairCan; spent with the wake count,
@@ -3276,10 +3303,27 @@ function sendPostWithDelivery({ fromPane, sender: resolvedSender, senderByToken,
      one other member and goes through as a handoff would: accepted, it is one wake, within the same caps. */
   const askedHere = operator === true ? [] : recipients.filter((n) => !offHere.has(n) && asksMember(n));
   const askedAll = operator === true ? 0 : recipients.filter((n) => asksMember(n)).length;
-  const oneThrough = loopPaused && askedAll === 1 && askedHere.length === 1 && require('./roomloop').pairCan(projectId, from, askedHere[0]);
+  const oneThrough = loopPaused && askedAll === 1 && askedHere.length === 1
+    && (check === true ? require('./roomloop').pairCanNow(projectId, from, askedHere[0]) : require('./roomloop').pairCan(projectId, from, askedHere[0]));
   const loopQuiet = loopPaused && !oneThrough;
   /* kosmos#8535 review 2: why a quiet post was quiet, taken now, for the note it is given back (roomloop.senderNote). */
   const quietCtx = loopQuiet ? require('./roomloop').quietWhy(projectId, from, askedAll, askedHere.length === 1 ? askedHere[0] : null) : null;
+  /* kosmos#10149: THE CHECK. An agent asks what this post would do before sending it: who it would wake, and the
+     sentence it would be given back (a name that is no member's, a colleague who is not on the project, the person named
+     in a room that does not reach them, an @-word two members share). Nothing above writes for a check: its refusals
+     leave no row, and the room's pause is only looked at (pausedNow). Nothing is typed, recorded, charged to the room's
+     budget or spent from a pause's allowance here, and nothing below runs, so a check does not know what the room's own
+     limits would then say to the post (the valve, a run of acknowledgements): it answers for the names. The answer
+     is as of now: a room paused or a member switched off between the check and the send changes who the send wakes,
+     and the send says so as it always has. `ambiguousNote` stays the last key, as on a sent post (the CLIs read it
+     anchored on the end). Never for the person's own post, which has its own route and no such notes. */
+  if (check === true && operator !== true) {
+    return { state: CHECKED, because: null, id: null, at, outcomes: null,
+      wouldWake: loopQuiet ? [] : askedHere.slice(),
+      others: recipients.filter((m) => m !== from && !offHere.has(m)).length,
+      ...(loopQuiet ? { paused: true } : {}),
+      ...(note4653 ? { ambiguousNote: note4653 } : {}) };
+  }
   /* #3564: the post is charged for the members it is sent to. kosmos#7246 slice 2 (round 3): an agent's post is charged
      only for the members it will wake (addressed, not switched off here, the project not paused, or kosmos#7461 a one-member
      post the pause lets through), as reachedCount

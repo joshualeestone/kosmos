@@ -6057,7 +6057,7 @@ const ALSO_ANSWERS_MAX = 19;
  * order the route has always answered in), or null for the pane path. Returns the
  * delivery verdict.
  */
-function sendRoomPostAsAgent({ fromPane, sender, senderByToken, project, text, replyExpected, inReplyTo, askWhichRoom, newPost, citationMustResolve, files }, roster, asynchronousDelivery) {
+function sendRoomPostAsAgent({ fromPane, sender, senderByToken, project, text, replyExpected, inReplyTo, askWhichRoom, newPost, citationMustResolve, files, check, holdUnreached }, roster, asynchronousDelivery) {
   let found = null;
   try { found = projects.get(String(project == null ? '' : project).trim(), roster); } catch { found = null; }
   if (!found) return { state: 'could_not', because: 'there is no project by that name, so there is no room to post into' };
@@ -6212,6 +6212,8 @@ function sendRoomPostAsAgent({ fromPane, sender, senderByToken, project, text, r
     // #3745: kept on the post, so the room shows what it answers. The engine re-checks it is a post in this room.
     replyTo: citedId && /^m\d+$/.test(citedId) ? citedId : null,
     ...(alsoIds.length ? { alsoAnswers: alsoIds } : {}),   // kosmos#9422
+    ...(check === true ? { check: true } : {}),   // kosmos#10149: say what the post would do, send nothing
+    ...(holdUnreached === true ? { holdUnreached: true } : {}),   // kosmos#10149: do not send a post that names someone it will not reach
   }, roster, members);
   const finish = (result) => {
     federateOut(found.id, result, false);
@@ -6290,6 +6292,8 @@ function drainOutboxNow(pass) {
       }, now));
     },
     deliverPost: (entry) => {
+      // kosmos#10149: a check asks, it is not a post. The CLIs never keep one; if one is here anyway it is not sent.
+      if (entry && entry.body && entry.body.check === true) return { outcome: 'dropped', because: 'it was a check, not a post' };
       const now = rosterNow();
       if (now === null) return { outcome: 'retry', because: 'we could not check which agents are running' };
       return outboxOutcomeOf(sendRoomPostAsAgent({
@@ -23213,6 +23217,23 @@ const server = http.createServer(async (req, res) => {
           bad.status = 400;
           throw bad;
         }
+        /* kosmos#10149: `check: true` asks what this post would do and sends nothing (engine/messages.js, THE CHECK).
+           A board older than this ignores the key and posts: the CLIs read the answer's state, and take a post that
+           went as the post. */
+        if ('check' in body && typeof body.check !== 'boolean') {
+          const bad = new Error('check must be true or false');
+          bad.status = 400;
+          throw bad;
+        }
+        /* `hold_unreached: true` (both CLIs, unless --send-anyway) asks that a post naming someone it will not reach is
+           not sent: the answer is then `checked` with `held: true` and the sentence. The live route only: a post kept
+           for later and replayed by the outbox drain is sent as it is. */
+        if ('hold_unreached' in body && typeof body.hold_unreached !== 'boolean') {
+          const bad = new Error('hold_unreached must be true or false');
+          bad.status = 400;
+          throw bad;
+        }
+        const checkOnly = body.check === true;
         const roster = safeRoster();
         if (roster === null) {
           sendJson(res, 200, { delivery: { state: 'could_not', because: 'we could not check which agents are running, so nothing was posted' } });
@@ -23232,7 +23253,9 @@ const server = http.createServer(async (req, res) => {
         if (body.file !== undefined && body.file !== null && typeof body.file !== 'string') {
           const bad = new Error('file is the path of one file'); bad.status = 400; throw bad;
         }
-        const postFile = typeof body.file === 'string' && body.file ? body.file : null;
+        // kosmos#10149: a check copies no file; with no words it is checked under the file's name, as the post would read.
+        if (checkOnly && typeof body.file === 'string' && body.file && (typeof body.text !== 'string' || !body.text.trim())) body.text = path.basename(body.file);
+        const postFile = !checkOnly && typeof body.file === 'string' && body.file ? body.file : null;
         let postFiles = null;
         if (postFile) {
           if (isRemoteRequest(req)) { sendJson(res, 200, { delivery: { state: 'could_not', because: 'a file can be attached only by an agent running on this computer, so nothing was posted' } }); return; }
@@ -23268,6 +23291,8 @@ const server = http.createServer(async (req, res) => {
             newPost: body.new_post === true,        // #3224: recorded on the row (acknowledges; not a suspected misroute)
             citationMustResolve: true,              // kosmos#8165: a citation naming no room post is refused here (not on drain)
             files: postFiles,                       // kosmos#9242
+            check: checkOnly,                       // kosmos#10149
+            holdUnreached: body.hold_unreached === true,
           }, roster, true);
         } catch (err) {
           if (postFiles) require('./engine/replyfile').discard(postFiles[0]);

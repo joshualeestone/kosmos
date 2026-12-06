@@ -122,7 +122,7 @@ const USAGE = {
   heavy: 'Usage: kosmos heavy | kosmos heavy start "<what the job is>" [--pid N] | kosmos heavy end [--pid N] | kosmos heavy take "<what the job is>" [--pid N] | kosmos heavy release [--pid N]   (shows other agents and the person that a heavy job, such as a long test run, is running on this computer; it clears itself when the process you name, or you, are gone; a job started with --pid ends with that --pid. take is the turn (exit 0) when nobody has one and nobody is ahead of you, else it keeps your place in line and exits 10: ask again at least once a minute to keep it (a place not asked for in 30 minutes is gone), and take a free turn within 2 minutes or go to the back of the line (out on a second miss). Run the job only when take exits 0; on any other exit (Kosmos not up, a refusal) you do not have the turn. With --pid, name a wrapper that runs the whole wait and the job, not the shell of your tool call; a take with --pid while you hold the turn with no process moves that turn to the process. release ends your turn or gives up your place)',
   'reply-channel': 'Usage: kosmos reply-channel <where you answer the person>   (for an agent whose instructions say to answer somewhere other than kosmos reply, Discord say: Kosmos then stops reminding you that nothing reached them, and their thread with you says you answer there, since it cannot see that channel; kosmos reply-channel --clear goes back to kosmos reply)',
   reply: 'Usage: kosmos reply [--stdin] <what you want to tell them>   (up to 2000 characters; longer is refused, not truncated; --stdin: read the reply from stdin, so backticks and $ arrive as written)',
-  post: 'Usage: kosmos post [--no-reply] [--in-reply-to <id>] [--new] [--stdin] [--file <path>] <project-id> <what you want to tell the room>  (--stdin: read the message from stdin, so backticks and $ arrive as written; --file <path>: attach one file from your Files folder or a project you are on, up to 100 MB) @-name each member you need an answer from: a post that names nobody may not wake an idle colleague (kosmos#4624).',
+  post: 'Usage: kosmos post [--no-reply] [--in-reply-to <id>] [--new] [--check] [--send-anyway] [--stdin] [--file <path>] <project-id> <what you want to tell the room>  (--stdin: read the message from stdin, so backticks and $ arrive as written; --file <path>: attach one file from your Files folder or a project you are on, up to 100 MB) @-name each member you need an answer from: a post that names nobody may not wake an idle colleague (kosmos#4624).',
   react: 'Usage: kosmos react <project-id> <post-id> <emoji>   (the post id is in brackets before each post in kosmos room, e.g. [m3])',
   claim: 'Usage: kosmos claim <project-id> <post-id> [--release | --status | --say]   (plain claim TAKES the post; --status only says who holds it; --say <what you will say> (or on stdin) posts it to the room only if the claim is yours; the post id is in brackets before each post in kosmos room, e.g. [m3]); kosmos claim --how: what to do in the cases that come up now and then',
   records: 'Usage: kosmos records <project-id> | kosmos records set <project-id> "<name>" [--status "<status>"] [--confirmed YYYY-MM-DD] [--source "<link or file>"] | kosmos records remove <project-id> "<name>" | kosmos records label <project-id> "<what the rows are>". A name can be up to 200 characters, a status 80, a source 500 and a label 40.',
@@ -1033,11 +1033,14 @@ async function verbPost(ctx, args) {
   let fromStdin = false;
   // #3224: --new says this post is deliberately new for this room, so the board does not
   // hold it back to ask about a question the agent owes the person in another room.
+  let checkOnly = false; let sendAnyway = false;   // kosmos#10149
   let newPost = false;
   for (;;) {
     if (args[0] === '--no-reply') { noReply = true; args.shift(); continue; }
     if (args[0] === '--stdin') { fromStdin = true; args.shift(); continue; }
     if (args[0] === '--new') { newPost = true; args.shift(); continue; }
+    if (args[0] === '--check') { checkOnly = true; args.shift(); continue; }   // kosmos#10149, as install/kosmos
+    if (args[0] === '--send-anyway') { sendAnyway = true; args.shift(); continue; }
     if (args[0] === '--in-reply-to') {
       args.shift();
       inReplyTo = args.shift() || '';
@@ -1058,6 +1061,7 @@ async function verbPost(ctx, args) {
   }
   // #3224: a reply is already bound to its room, so --new has nothing to say about it (parity with install/kosmos).
   if (newPost && inReplyTo) { ctx.err('Use --new or --in-reply-to, not both: a reply is already bound to the room its message came from.'); return 2; }
+  if (checkOnly && sendAnyway) { ctx.err('Use --check or --send-anyway, not both: --check sends nothing, --send-anyway sends without asking first.'); return 2; }
   const project = args.shift();
   /* kosmos#8769, as install/kosmos: a lone --stdin after the project has one reading only, so it is the flag. */
   if (!fromStdin && args.length === 1 && args[0] === '--stdin') { fromStdin = true; args.shift(); }
@@ -1107,6 +1111,10 @@ async function verbPost(ctx, args) {
   /* The board drops a request body over its limit, which would read as unreachable; measured on the
      encoded body, as install/kosmos does. */
   if (Buffer.byteLength(JSON.stringify(body), 'utf8') > POST_BODY_MAX_BYTES) { ctx.err('Nothing was posted: that message is too large to send to the board at all. Post a summary, or split it.'); keepPiped(); return 2; }
+  /* kosmos#10149, as install/kosmos (the reasons are written there): the post carries hold_unreached, so the board does
+     not send one that names someone it will not reach; --send-anyway leaves the key off; --check sends `check` and the
+     board sends nothing. A board older than this ignores either key and posts. */
+  if (checkOnly) body.check = true; else if (!sendAnyway) body.hold_unreached = true;
   let r = await ctx.call('POST', '/api/post', body, { timeoutMs: POST_TIMEOUT_MS });
   // #4580: a CUT reply may come after the board kept the post, so ask once more (the board keeps one copy).
   // Not after a timeout: with a 120 s budget the post is still being delivered.
@@ -1121,6 +1129,8 @@ async function verbPost(ctx, args) {
     if (!r.reached && r.refused) r = first;
   }
   if (!r.reached) {
+    // kosmos#10149 review 3, as install/kosmos: a check that got no answer is not a post that may have gone.
+    if (checkOnly) { ctx.err('Nothing was posted, and nothing was checked: Kosmos did not answer. Ask again in a moment.'); return 1; }
     if (r.timedOut) return maybe(ctx.err, 'Kosmos is still delivering that post and we stopped waiting. Do not re-post; the room screen shows who got it.');
     // #4580: as in msg, a first attempt that was cut may have landed, whatever the retry did.
     if (retried) return maybe(ctx.err, 'Kosmos did not answer, and did not answer when asked once more. The post may have been delivered; check the room before posting it again.');
@@ -1129,6 +1139,8 @@ async function verbPost(ctx, args) {
     return code;
   }
   if (ctx.wrongWorld(r)) {
+    // kosmos#10149, as install/kosmos: a check is a question, never kept: kept, it would be replayed later as a post.
+    if (checkOnly) { ctx.err('Nothing was posted, and nothing was checked: this board is serving another Kosmos. Ask again once your own Kosmos is open.'); return 1; }
     // kosmos#9242, as install/kosmos: a kept post would be replayed without its file, so one with a file is not kept.
     if (file) { ctx.err('Nothing was posted: this board is serving another Kosmos, and a post with a file is not kept to send later. Post it again once your own Kosmos is open.'); keepPiped(); return 1; }
     let kept = 1;
@@ -1141,6 +1153,21 @@ async function verbPost(ctx, args) {
   /* #4653 parity with install/kosmos: an @-word that named two members reached neither as a request, and
      the board's sentence saying so follows the verdict, on the same stream. */
   const ambig = typeof d.ambiguousNote === 'string' ? d.ambiguousNote.trim() : '';
+  if (d.state === 'checked') {   // kosmos#10149: nothing was sent
+    if (checkOnly) {
+      const wake = Array.isArray(d.wouldWake) ? d.wouldWake.filter((x) => typeof x === 'string') : [];
+      ctx.out(wake.length ? 'Nothing was posted. Going by the names in it, this post would wake: ' + wake.join(', ') + '.'
+        : d.paused === true ? 'Nothing was posted. This post would wake no agent on this computer: the project\'s room is paused.'
+          : 'Nothing was posted. Going by the names in it, this post would wake no agent on this computer. To reach someone, start with \'YourName -> Their Name:\', @-name them, or use @all.');
+      if (ambig) ctx.out('Kosmos would also answer: ' + ambig);
+      return 0;
+    }
+    ctx.err('Nothing was posted. Sent as it is, Kosmos would answer: ' + (ambig || 'that it names someone this room does not reach'));
+    ctx.err('Correct it and post again, or post it as it is with --send-anyway (before the project id).');
+    keepPiped();
+    return 4;
+  }
+  if (checkOnly && (d.state === 'placed' || d.state === 'unconfirmed')) ctx.out('This Kosmos is older than --check, so it posted the message. What it said:');
   if (d.state === 'placed') {
     /* kosmos#7246 slice 2, parity with install/kosmos. Round 5: a folded retry reports the first copy's outcomes, so a quiet
        one is said as quiet, never as "everyone on it has it". */
@@ -5053,7 +5080,7 @@ async function verbClaim(ctx, args) {
     c.psPipeline = false;
     c.readStdin = async () => ({ text: sayText, ended: true, overflow: false });
     /* A post that fails after the claim was won leaves the claim held: say so, so it is not taken for a refused claim. */
-    return verbPost(c, ['--stdin', project]).then((code) => {
+    return verbPost(c, ['--send-anyway', '--stdin', project]).then((code) => {   // kosmos#10149: the claim is won; what it says goes with it
       /* As install/kosmos: any failure leaves the claim held and the post may still have arrived, so look first. */
       if (code) ctx.err('The claim is still yours, and that post may or may not be in the room: run kosmos room before saying anything again (kosmos claim ' + project + ' ' + of + ' --release gives the claim back).');
       return code;
