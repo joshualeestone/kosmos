@@ -32678,7 +32678,8 @@ function acctMoveNote(cards) {
    agent the record never confirms (no answer in time, or a board that restarted and lost the move: 404) is said as
    not confirmed yet, never as moved. */
 /* #6214: stop the running account move, whichever page started it. Answers { ok, said, waitingFor }: `said` is what to
-   tell the person when it did not stop (no move running, or the board could not be reached). */
+   tell the person when it did not stop (no move running, or the board could not be reached). A stop that worked while
+   the move waits for an agent's handoff also carries waitingForHandoff: true (kosmos#10189). */
 async function stopAccountMove() {
   try {
     const ctl = typeof AbortController === 'function' ? new AbortController() : null;
