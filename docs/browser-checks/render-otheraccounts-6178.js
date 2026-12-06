@@ -96,7 +96,11 @@ const cors = { 'access-control-allow-origin': HOME, 'access-control-allow-creden
         try {
           const u = new URL(route.request().url());
           if (u.pathname === '/api/remote/computers') return await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(COMPUTERS) });
-          const resp = await route.fetch({ url: 'http://127.0.0.1:' + port + u.pathname + u.search });
+          /* kosmos#8909: the three headers the real connector sets on every request it forwards (kosmos-relay
+             crates/tunnel proxy.rs), so the board answers as it does behind a Kosmos+ address. Without them the page
+             keeps the board's connect policy and no other computer can be read (the red this check had). */
+          const fwd = Object.assign({}, route.request().headers(), { 'x-forwarded-for': '203.0.113.7', 'x-forwarded-proto': 'https', 'x-forwarded-host': 'laptop.kosmosplus.com' });
+          const resp = await route.fetch({ url: 'http://127.0.0.1:' + port + u.pathname + u.search, headers: fwd });
           return await route.fulfill({ response: resp });
         } catch { await route.abort().catch(() => {}); }
       });
