@@ -130,6 +130,14 @@ jobs:
             echo "bash $how: ${got:-<not found>}"
             case "$got" in */kosmos) ;; *) echo "FAIL: a new shell (bash $how) does not find kosmos" >&2; exit 1 ;; esac
           done
+          # The control: the same login-shell probe on the person's ~/.bash_profile as it was before the install must
+          # NOT find kosmos, or the check above proves nothing (something else on the image would be answering).
+          cp "$HOME/.bash_profile" "$RUNNER_TEMP/bash_profile.wired"
+          cp "$RUNNER_TEMP/bash_profile.before" "$HOME/.bash_profile"
+          ctl="$(env -i HOME="$HOME" USER="$USER" TERM=dumb PATH=/usr/bin:/bin bash -lc 'command -v kosmos' </dev/null 2>/dev/null | tail -n 1 || true)"
+          cp "$RUNNER_TEMP/bash_profile.wired" "$HOME/.bash_profile"
+          echo "control, bash -lc without the ~/.bash_profile lines: ${ctl:-<not found>}"
+          case "$ctl" in */kosmos) echo "FAIL: a login shell finds kosmos without the ~/.bash_profile lines, so this check cannot fail" >&2; exit 1 ;; esac
 
       - name: Verify installed pieces
         run: |
@@ -283,6 +291,10 @@ jobs:
         run: |
           MARK='# kosmos: PATH for the kosmos command (removed by --uninstall)'
           cmp "$HOME/.bash_profile" "$RUNNER_TEMP/bash_profile.before"
+          # A common shape: the login file sources ~/.bashrc. With ~/.local/bin on PATH the installer writes nothing to
+          # ~/.bashrc, so sourcing it reaches no line, and the login file still needs its own.
+          printf '[ -f ~/.bashrc ] && . ~/.bashrc\n' >> "$HOME/.bash_profile"
+          cp "$HOME/.bash_profile" "$RUNNER_TEMP/bash_profile.sourcing"
           mkdir -p "$HOME/.local/bin"
           PATH="$HOME/.local/bin:$PATH" sh install/setup.sh
           grep -qxF "$MARK" "$HOME/.bash_profile" || { echo "FAIL: no PATH line in ~/.bash_profile with ~/.local/bin on PATH" >&2; exit 1; }
@@ -290,8 +302,9 @@ jobs:
           echo "bash -lc: ${got:-<not found>}"
           case "$got" in */kosmos) ;; *) echo "FAIL: a new login shell does not find kosmos" >&2; exit 1 ;; esac
           sh install/setup.sh --uninstall
-          cmp "$HOME/.bash_profile" "$RUNNER_TEMP/bash_profile.before" || { echo "FAIL: ~/.bash_profile is not as it was" >&2; exit 1; }
+          cmp "$HOME/.bash_profile" "$RUNNER_TEMP/bash_profile.sourcing" || { echo "FAIL: ~/.bash_profile is not as it was" >&2; exit 1; }
           cmp "$HOME/.bashrc" "$RUNNER_TEMP/bashrc.before" || { echo "FAIL: ~/.bashrc is not as it was" >&2; exit 1; }
+          cp "$RUNNER_TEMP/bash_profile.before" "$HOME/.bash_profile"
 
       - name: An update keeps an old unit's other processes alive (KillMode fix, measured both ways)
         # 0.7.27's shell-written unit has no KillMode=, so stopping it kills its whole cgroup, which on an in-app update

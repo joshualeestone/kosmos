@@ -4825,13 +4825,21 @@ ok
 # '# export ...' and any person-owned export of that shape anywhere in the file.) STICKY across every marker
 # occurrence: a scan that latched on the first marker never recognized the repaired pair below an orphan, so each
 # rerun appended another pair, unbounded.
+profile_is_wired() { # FILE: holds the marker with an export-shaped line directly after it
+  [ -f "$1" ] \
+    && awk -v m="$PATH_MARKER" '
+         $0 == m { f = 1; next }
+         f == 1 { if ($0 ~ /^export PATH=".*:\$PATH"$/) ok = 1; f = 0 }
+         END { exit (ok == 1) ? 0 : 1 }
+       ' "$1" 2>/dev/null
+}
+# file_sources FILE NAME: FILE has a source line for ~/NAME (by ~, $HOME or ${HOME}; NAME is .profile or .bashrc), so
+# /etc/bash.bashrc or ~/.bashrc_local never count. A file that reaches it some other way reads as not sourcing it.
+file_sources() {
+  [ -f "$1" ] && grep -qE "(^|[;&|]|then)[[:space:]]*(\\.|source)[[:space:]]+\"?(~|\\\$HOME|\\\$\\{HOME\\})/\\$2([^A-Za-z0-9_.-]|\$)" "$1" 2>/dev/null
+}
 wire_profile_file() {
-  if [ -f "$1" ] \
-     && awk -v m="$PATH_MARKER" '
-          $0 == m { f = 1; next }
-          f == 1 { if ($0 ~ /^export PATH=".*:\$PATH"$/) ok = 1; f = 0 }
-          END { exit (ok == 1) ? 0 : 1 }
-        ' "$1" 2>/dev/null; then
+  if profile_is_wired "$1"; then
     # No works-claim here: the wired export names whatever bin dir
     # the EARLIER install used, which this run cannot vouch for.
     info "the kosmos command is already wired into ${1##*/}"
@@ -4908,9 +4916,8 @@ esac
 # lines go there too.
 # - Whether or not ~/.local/bin is on THIS run's PATH: a desktop session's stock ~/.profile puts it there when the
 #   folder exists, and the ssh login shell that cannot find kosmos is a different shell from the terminal running this.
-# - "Sources the file" means a source line naming ~/.profile, or ~/.bashrc when that is where the line went (stock
-#   Ubuntu's ~/.profile sources ~/.bashrc), by ~ or $HOME, so /etc/bash.bashrc does not count. A file that reaches it
-#   some other way gets a second, identical PATH entry, which is harmless.
+# - The login file is left alone only when it reaches a profile that holds the line (see _reached below). A file that
+#   reaches it some way file_sources cannot see gets a second, identical PATH entry, which is harmless.
 # - Linux only: on a Mac the line is in ~/.zprofile, which a login zsh reads. Not when KOSMOS_PROFILE_FILE names the
 #   file (that run asked for one file), nor in a sandboxed run (PROFILE_FILE is then empty), and uninstall matches.
 if [ -n "$PROFILE_FILE" ] && [ "$(uname -s)" = "Linux" ] && [ -z "${KOSMOS_PROFILE_FILE:-}" ]; then
@@ -4922,12 +4929,18 @@ if [ -n "$PROFILE_FILE" ] && [ "$(uname -s)" = "Linux" ] && [ -z "${KOSMOS_PROFI
       for _lf in "$HOME/.bash_profile" "$HOME/.bash_login"; do
         [ -f "$_lf" ] && { LOGIN_FILE="$_lf"; break; }
       done
-      case "${PROFILE_FILE##*/}" in
-        .bashrc) _reads='(profile|bashrc)' ;;
-        *) _reads='profile' ;;
-      esac
-      if [ -n "$LOGIN_FILE" ] && [ "$LOGIN_FILE" != "$PROFILE_FILE" ] \
-         && ! grep -qE "(^|[;&|]|then)[[:space:]]*(\\.|source)[[:space:]]+\"?(~|\\\$HOME|\\\$\\{HOME\\})/\\.$_reads([^A-Za-z0-9_.-]|\$)" "$LOGIN_FILE" 2>/dev/null; then
+      # The login file reaches the line only when the main profile really holds it (it is skipped while ~/.local/bin
+      # is on this run's PATH) and the login file reads that profile: directly, or for ~/.bashrc through a
+      # ~/.profile that itself sources ~/.bashrc (stock Ubuntu's does).
+      _reached=no
+      if profile_is_wired "$PROFILE_FILE"; then
+        if file_sources "$LOGIN_FILE" "${PROFILE_FILE##*/}"; then
+          _reached=yes
+        elif [ "${PROFILE_FILE##*/}" = .bashrc ] && file_sources "$LOGIN_FILE" .profile && file_sources "$HOME/.profile" .bashrc; then
+          _reached=yes
+        fi
+      fi
+      if [ -n "$LOGIN_FILE" ] && [ "$LOGIN_FILE" != "$PROFILE_FILE" ] && [ "$_reached" = no ]; then
         wire_profile_file "$LOGIN_FILE" "a login shell (ssh, a console login) finds kosmos too" \
           "note: a login shell (ssh, a console login) will not find the kosmos command yet (could not write ${LOGIN_FILE##*/})"
       fi
