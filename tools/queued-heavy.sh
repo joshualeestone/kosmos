@@ -70,8 +70,8 @@ else
   _qh_af=""; trap '[ -n "$_qh_af" ] && rm -f "$_qh_af"' EXIT; trap 'exit 130' INT; trap 'exit 143' TERM; trap 'exit 129' HUP   # review 5: each signal's own code
   # Review 1: a stale TMPDIR (a folder since removed) falls back to /tmp, as the capper's files do below (review 3 there).
   _qh_af="$(umask 077 && { mktemp "${TMPDIR:-/tmp}/queued-heavy-args.XXXXXX" 2>/dev/null || mktemp /tmp/queued-heavy-args.XXXXXX; })" \
-    || { echo "QUEUED-HEAVY: could not write its arguments aside (mktemp)" >&2; exit 3; }
-  printf '%s\0' "$@" > "$_qh_af" || { rm -f "$_qh_af"; echo "QUEUED-HEAVY: could not write its arguments aside" >&2; exit 3; }
+    || { echo "QUEUED-HEAVY: could not write its arguments aside (mktemp); if the disk is full, that is why (#10262): $(df -Pk "${TMPDIR:-/tmp}" 2>/dev/null | awk "NR==2 {print int(\$4/1048576) \" GB free\"}")" >&2; exit 3; }
+  printf '%s\0' "$@" > "$_qh_af" || { rm -f "$_qh_af"; echo "QUEUED-HEAVY: could not write its arguments aside; if the disk is full, that is why (#10262)" >&2; exit 3; }
   trap - INT TERM HUP
   shopt -s execfail   # review 5: without it a failed exec ends this shell at once (126) and the line below never runs
   # Review 7: a script fed on stdin has no file to restart from; the exec below would then run nothing.
@@ -233,13 +233,20 @@ fi
 # started with 13 GB and 6 GB free were read as code results; one died on mkstemp and named an unrelated test as red.
 # Checked where a run joins, before it marks a place or claims anything, so a refusal leaves nothing to undo. The volume
 # measured is the one TMPDIR is on, where tests write. KOSMOS_DISK_MIN_GB sets the floor (default 20, the fleet's own
-# guidance); 0 turns the check off. Skipped under CI (GitHub sets CI on every runner, its own too): a runner has its own disk,
-# often under 20 GB free by design, and is not the fleet Mac this guards. Exit 7, so a caller can tell it from a red (1) and from try-again-later (75).
+# guidance); 0 turns the check off. Skipped only on GitHub-hosted runners (RUNNER_ENVIRONMENT=github-hosted): those have
+# their own disk, often under 20 GB free by design. A self-hosted runner on a fleet Mac (relay CI on Mortals) shares that
+# Mac's disk, so it is checked like any other run (review 1). Exit 7, so a caller can tell it from a red (1) and from
+# try-again-later (75).
 QH_DISK_MIN_GB="${KOSMOS_DISK_MIN_GB:-20}"
-case "$QH_DISK_MIN_GB" in ''|*[!0123456789]*) echo "QUEUED-HEAVY: KOSMOS_DISK_MIN_GB must be a whole number of GB (0 turns the check off), not '$QH_DISK_MIN_GB'" >&2; exit 2 ;; esac
-if [ "$QH_DISK_MIN_GB" -gt 0 ] && [ -z "${CI:-}" ]; then
+# Review 1: a whole number of at most 4 digits, read as decimal (10#), so 010 is 10, not octal 8, and 08 or a 20-digit
+# value is refused here instead of breaking the comparison below and skipping the check without a word.
+case "$QH_DISK_MIN_GB" in ''|*[!0123456789]*|?????*) echo "QUEUED-HEAVY: KOSMOS_DISK_MIN_GB must be a whole number of GB, at most 4 digits (0 turns the check off), not '$QH_DISK_MIN_GB'" >&2; exit 2 ;; esac
+QH_DISK_MIN_GB=$(( 10#$QH_DISK_MIN_GB ))
+if [ "$QH_DISK_MIN_GB" -gt 0 ] && [ "${RUNNER_ENVIRONMENT:-}" != github-hosted ]; then
   QH_DISK_DIR="${TMPDIR:-/tmp}"
   QH_FREE_K=$(df -Pk "$QH_DISK_DIR" 2>/dev/null | awk 'NR==2 {print $4}')
+  # Review 1: a stale TMPDIR (a folder since removed) is measured at /tmp instead, the fallback the script uses elsewhere.
+  case "$QH_FREE_K" in ''|*[!0123456789]*) QH_DISK_DIR=/tmp; QH_FREE_K=$(df -Pk /tmp 2>/dev/null | awk 'NR==2 {print $4}') ;; esac
   case "$QH_FREE_K" in
     ''|*[!0123456789]*) echo "QUEUED-HEAVY $(date '+%H:%M:%S') could not read free disk space for $QH_DISK_DIR; going on without the check (#10262)" >&2 ;;
     *) if [ "$QH_FREE_K" -lt $(( QH_DISK_MIN_GB * 1048576 )) ]; then
