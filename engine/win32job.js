@@ -509,7 +509,7 @@ function installPlan(spec) {
      rewrite the real task to run the SANDBOX's shim (and from then on the task would read as "created here").
      A new task (absent) and the board's own task go ahead; any other registered one is refused. Shared by
      install and installSteps. */
-  const refused = sandboxRefusal(s.name, world);
+  const refused = sandboxRefusal(s.name, world) || sandboxSameNameRefusal(s.name, world);
   if (refused) return refused;
   /* 🛑 #2717: FORGET THE REMEMBERED DEFINITION AT THE TOP (after only the sandbox refusal above, which changes nothing), before anything can
      fail partway. `/Create /F` REWRITES the definition, so a re-registered agent
@@ -600,9 +600,10 @@ function* installSteps(spec) {
 /*
  * 🛑 kosmos#9549: A SANDBOXED BOARD ACTS ONLY ON THE TASKS IT CREATED. Task Scheduler is the
  * computer's, not the store's: a board started with its own AGENT_WORKFORCE_DATA (a test's or a
- * check's throwaway store) still names `Kosmos\agent-<name>` exactly as the real install does
- * (taskName: only the WORLD keys a name), so its Remove, Restart and Restore reached the person's
- * REAL agents' tasks (read in code at 0.8.39, #9549 item 1; nothing was tried on a real agent).
+ * check's throwaway store) named `Kosmos\agent-<name>` exactly as the real install does, so its Remove,
+ * Restart and Restore reached the person's REAL agents' tasks (read in code at 0.8.39, #9549 item 1).
+ * Since kosmos#10188 it names `KosmosSandbox\agent-<name>` (taskPrefix), so it can no longer name the
+ * person's tasks at all; this guard still keeps it off other sandboxes' tasks in that folder.
  *
  * 🔑 WHAT "CREATED HERE" MEANS, READ FROM THE TASK ITSELF. Every agent task runs the supervisor
  * shim anchored under the store that registered it (taskExec + anchorFor: `<anchor>\runtime\
@@ -617,8 +618,8 @@ function* installSteps(spec) {
  * task that does not exist is left to the act itself (there is nothing of anyone's to reach).
  *
  * 📌 THE PER-NAME READS ARE NOT FILTERED, ON PURPOSE: presence, status, taskSpec, cachedTaskSpec and
- * configDirFor still see a real task of that name. create's duplicate-name refusal reads presence, and it is what
- * keeps a sandbox from registering a fresh task over a real one; and nothing a read returns can change a task.
+ * configDirFor read whatever task taskName names, which for a sandbox is now its own folder's (kosmos#10188). A
+ * sandbox registering an agent the person already has by name is refused by sandboxSameNameRefusal, in installPlan.
  * Only the roster (folderRowsNow) and the acts (here and installPlan) follow the sandbox. remove.js (remove, restart,
  * put-back) and delete-leftover ask sandboxRefusal up front, so a refusal reaches the person as its own sentence.
  *
@@ -719,6 +720,25 @@ function sandboxRefusal(name, worldId) {
        the sandbox could never remove it again (it fails closed on every registered task). So it registers none. */
     absentRefused: boot === '' ? "its startup files cannot be told from the person's own" : null,
   });
+}
+
+/* kosmos#10188: a sandbox's agents live in KosmosSandbox\, so its own presence reads can no longer see the person's agent
+   of the same name, and create's duplicate-name refusal (which reads presence) no longer stops it. A second supervisor of
+   that name would share the person's agent's pipe (win32channel keys the pipe by name and world only). So a sandbox
+   registers no agent whose name the person's folder already has, read from the whole task list (locale-free); a list
+   that cannot be read refuses too (fail closed). Null for the product, or when the person has no agent of that name. */
+function sandboxSameNameRefusal(name, worldId) {
+  if (guardBoot() === null) return null;
+  const world = worldId === undefined ? launchidentity.currentWorldId() : worldId;
+  const theirs = TASK_PREFIX + launchidentity.launchKey(name, world);
+  const all = machineTaskPaths(run);
+  if (all.known && !all.paths.some((at) => at.toLowerCase() === theirs.toLowerCase())) return null;
+  return {
+    ok: false, refused: 'sandbox',
+    because: 'this board runs in a sandbox and the person already has an agent named "' + name + '" (' + theirs + ')'
+      + (all.known ? '' : ', or Task Scheduler could not say whether they do')
+      + ', so it does not register a second one of that name',
+  };
 }
 
 /* kosmos#9557: the file a task of THIS sandbox runs from its anchor (`board-boot.js`, `board-watchdog.js`, ...), or null
@@ -1559,5 +1579,5 @@ module.exports = {
   install, installSteps, disable, enable, end, start, endSteps, startSteps, runningSteps, win32StepResult, remove, status, presence, list, machineTaskPaths, kosmosFolderTasks, configDirFor, taskSpec, taskFilePath,
   cachedTaskSpec, cachedTaskSpecAsync /* kosmos#9403 */, switchedOffNames, taskEnabled, taskEnabledFromQuery, taskEnabledSteps, csvFields, commandsAreReal, REFUSED_IN_TEST,
   schtasksMayRunInThisProcess,
-  sandboxBootPath, sandboxRefusal, setSandboxGuard, verboseCsvFields /* kosmos#9549 */, sandboxAnchoredPath, foreignTaskRefusal /* kosmos#9557 */,
+  sandboxBootPath, sandboxRefusal, sandboxSameNameRefusal /* kosmos#10188 */, setSandboxGuard, verboseCsvFields /* kosmos#9549 */, sandboxAnchoredPath, foreignTaskRefusal /* kosmos#9557 */,
   setRunner, setAnchorer, setLiveness, setRunningClock, setPresenceTtl, PRESENCE_TTL_MS, statusAsync, presenceAsync, runAsync /* kosmos#9403 */, taskEnabledAsync, startAsync /* kosmos#9705 */ };
