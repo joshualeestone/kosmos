@@ -9,8 +9,9 @@ run 45341038927 never name it. So the done-when has never been checked by anythi
 
 ## Change
 One line in ui-sample.sh, on its own line as the other single-class additions are:
-`classes="$classes AgentActionsUITests:1"`. It falls in the lazy arm's 2/2 half (not named in lazyfirst) and is also
-in the UIKit arm's list, as every class in `classes` is unless that arm takes it out.
+`classes="$classes AgentActionsUITests:1"`. It falls in the lazy arm's 2/2 half (not named in lazyfirst). The UIKit
+arm keeps its own list and does not take it (measured: UI_SAMPLE_PRINT_CLASSES=1 --uikit prints it 0 times); the test
+opens a chat only to reach AI Settings, so the chat list it draws does not matter.
 
 ## Tests
 - The shard tests (8453, 9582) confirm the halves are still the whole list, each class once.
