@@ -30,6 +30,8 @@
  *     step 2, against the vector pinned on kosmos-relay sealkey-8733, comment 7016119703.)
  *   - the local signed-item log and the 4 h no-fresh-head alarm, and checking a signed roster head against this
  *     Mac's own challenge (the plan's head-read rules).
+ * runHelper runs the path it is given, so a caller passes only enrolsign.helperPath (the signed app's own copy), never a
+ * path from anything a page or the coordinator supplies.
  * A key's access control is fixed when the key is made, so createKey makes a `presence` key (Touch ID or password on
  * every signature) unless told otherwise; see native-se/main.swift for what is and is not measured about that.
  */

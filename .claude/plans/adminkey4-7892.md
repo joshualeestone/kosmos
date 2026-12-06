@@ -54,3 +54,10 @@ measured with a person at the screen.
 ## Review round 3 (Sonnet, whole branch)
 - WARNING taken: the Change section now says which half is measured and which is the unmeasured premise.
 - NIT taken: the freeze claim corrected (it checks the signature; the sha only when given).
+
+## Review round 4 (Opus, whole branch): NITs only (converged); three taken
+- The helper-path rule is back in seadmin.js's header (pointing at enrolsign.helperPath): round 2's cleanup had dropped
+  the rule along with the finished TODO.
+- A test title no longer says "before any signature"; it says what the test checks (no signature printed).
+- The serial test's stand-in loses its unreachable pub arm.
+- Not taken: the caller suites' stand-ins (as in round 2).
