@@ -53,6 +53,8 @@ test('#10231: nothing is added when the folder does not exist, or is switched of
   fs.mkdirSync(other, { recursive: true });
   assert.equal(add('/a', { KOSMOS_PANE_TOOL_DIR: other }), `/a:${other}`, 'KOSMOS_PANE_TOOL_DIR was not used');
   assert.equal(add(`/a:${other}`, { KOSMOS_PANE_TOOL_DIR: other + '/' }), `/a:${other}`, 'an override ending in / added a second copy');
+  // A relative folder is refused, even one that exists from where the supervisor runs.
+  assert.equal(sh('cd "$2" && with_tool_dirs "$1"', { KOSMOS_PANE_TOOL_DIR: 'other-tools' }, ['/a', SANDBOX]), '/a', 'a relative folder was added');
 });
 
 test('#10231: a claude agent\'s supervisor PATH gets the folder (the pane inherits it); another runner\'s does not', { skip: BIN_BASH }, () => {
@@ -76,10 +78,13 @@ test('#10231: the token-only guard is given the same folder, before the PATH cle
   assert.ok(/PANE_ENV\+=\(-e "PATH=\$_guard_path"\)/.test(SUP), 'CONTROL: the pane no longer gets the guard PATH');
 });
 
-test('#10231: the guard scan takes a bun folder (a program and a link to it) whole, with nothing unsafe', { skip: POSIX_GUARD }, () => {
+test('#10231: the guard scan takes a bun folder (a program and a link to it) whole, with nothing unsafe', { skip: POSIX_GUARD }, (t) => {
   // What the guard is given is what it scans: a folder shaped like ~/.bun/bin (the bun binary and bunx, a link to it)
   // must come out as one guarded folder, not as a reason to refuse the token-only agent.
-  // Always the sandbox, never a data folder inherited from the environment.
+  // Always the sandbox, never a data folder inherited from the environment; put back as they were after.
+  const before = { d: process.env.AGENT_WORKFORCE_DATA, h: process.env.AGENT_WORKFORCE_HOME };
+  const put = (k, v) => { if (v === undefined) delete process.env[k]; else process.env[k] = v; };
+  t.after(() => { put('AGENT_WORKFORCE_DATA', before.d); put('AGENT_WORKFORCE_HOME', before.h); });
   process.env.AGENT_WORKFORCE_DATA = path.join(SANDBOX, 'support');
   process.env.AGENT_WORKFORCE_HOME = path.join(SANDBOX, 'awhome');
   fs.mkdirSync(process.env.AGENT_WORKFORCE_DATA, { recursive: true });
@@ -105,8 +110,9 @@ test('#10231: no PATH line given to the pane other than the guard\'s reaches a c
   assert.ok(lines.length >= 2, `fixture: expected the guard line and the bridge line, found ${lines.length}`);
   for (const l of lines) {
     if (/PATH=\$_guard_path/.test(l)) continue;
-    const at = SUP.indexOf(l);
-    const head = SUP.slice(Math.max(0, at - 1200), at);
-    assert.ok(/RUNNER" = codex \] \|\| \[ "\$RUNNER" = gemini \] \|\| \[ "\$RUNNER" = grok \]/.test(head), `a pane PATH line not limited to other runners: ${l.trim()}`);
+    // The nearest enclosing `if` line above it must be the codex/gemini/grok condition.
+    const above = SUP.slice(0, SUP.indexOf(l)).split('\n');
+    const cond = [...above].reverse().find((x) => /^\s*if /.test(x)) || '';
+    assert.ok(/RUNNER" = codex \] \|\| \[ "\$RUNNER" = gemini \] \|\| \[ "\$RUNNER" = grok \]/.test(cond), `a pane PATH line not limited to other runners: ${l.trim()} (under: ${cond.trim()})`);
   }
 });
