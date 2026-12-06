@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Debug build only (kosmos#8046 text size, Liu Kang's review of #10041 item 3): a gallery of native screens that need
+     a signed-in account to reach on a phone, so their layout can be looked at on an emulator at a large text size
+     without signing in. Exported so adb can open it; it is never in a release build. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <activity
+            android:name="io.kosmos.app.TextSizeGalleryActivity"
+            android:exported="true"
+            android:theme="@android:style/Theme.Material.Light.NoActionBar" />
+    </application>
+</manifest>

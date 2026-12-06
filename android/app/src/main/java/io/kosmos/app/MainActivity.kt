@@ -8,6 +8,8 @@ import android.view.View
 import android.webkit.WebView
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -15,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -29,6 +32,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -43,6 +47,12 @@ import io.kosmos.app.board.Agents
 import io.kosmos.app.push.FirebasePush
 import io.kosmos.app.push.PushNotices
 import io.kosmos.app.shell.AppTabs
+import io.kosmos.app.shell.AppTextSize
+import io.kosmos.app.shell.BoardTextSizeScript
+import io.kosmos.app.shell.loadPxPages
+import io.kosmos.app.shell.savePxPages
+import io.kosmos.app.shell.LocalAppTextSize
+import io.kosmos.app.shell.TextSizePanel
 import io.kosmos.app.shell.BoardSessionScripts
 import io.kosmos.app.shell.BoardWebViewClient
 import io.kosmos.app.shell.ShellLoad
@@ -79,9 +89,11 @@ class MainActivity : ComponentActivity() {
             taps = savedInstanceState.getInt(KEY_TAPS)
         }
         setContent {
-            MaterialTheme {
-                Surface(modifier = Modifier.fillMaxSize()) {
-                    BoardApp(pushTap)
+            AppTextSize { // kosmos#8046 text size: every native text at the app's own size (TextSizeLogic)
+                MaterialTheme {
+                    Surface(modifier = Modifier.fillMaxSize()) {
+                        BoardApp(pushTap)
+                    }
                 }
             }
         }
@@ -167,10 +179,16 @@ private fun BoardHost(session: String?, pushTap: PushTap? = null) {
     val firstTap = remember { pushTap?.seq }
 
     var webView by remember { mutableStateOf<WebView?>(null) }
-    val chromeClient = rememberBoardChromeClient() // kosmos#8046 attach: a board <input type=file> opens a picker
     // Launch tab: with Today off, AppTabs.keep opens on Agents (the tested rule). Tasks starts hidden until the
     // board's own flag turns it on (a later increment wires the read); false is the safe default.
     var selected by remember { mutableStateOf(AppTabs.keep(AppTabs.Tab.AGENTS, tasksTab = false)) }
+    val textSize = LocalAppTextSize.current.factor // kosmos#8046 text size: board pages follow the same factor
+    var textSizeScript by remember { mutableStateOf<BoardTextSizeScript?>(null) }
+    val currentTextSize by rememberUpdatedState(textSize) // the WebView's client is made once; it reads the newest
+    // kosmos#8046: the WebView's one chrome client. Attach: a board <input type=file> opens a picker. Text size (Liu
+    // Kang's review of #10041 item 2): the after-load check a finish skipped (progress under 100) runs at 100.
+    val chromeClient = rememberBoardChromeClient { p -> textSizeScript?.progressed(p, currentTextSize) }
+    LaunchedEffect(textSize) { textSizeScript?.apply(textSize) }
 
     // kosmos#8046 slice 2: the native Agents list (agents/AgentsHost). The poller also holds the board WebView's load
     // state, so closing a page over the list, or the list coming up, clears its loader and error (Agents steps).
@@ -197,6 +215,7 @@ private fun BoardHost(session: String?, pushTap: PushTap? = null) {
     }
 
     Scaffold(
+        topBar = { if (selected == AppTabs.Tab.SETTINGS) TextSizePanel(Modifier.statusBarsPadding()) }, // kosmos#8046 text size
         bottomBar = {
             BoardTabBar(selected = selected, tasksTab = false) { tab ->
                 selected = tab
@@ -232,12 +251,18 @@ private fun BoardHost(session: String?, pushTap: PushTap? = null) {
                                 coordinatorOrigin = coordinatorOrigin,
                                 isOnline = { isOnline(ctx) },
                                 onLoadFailure = { f, _ -> poller.loadFailed(f) },
-                                onMainFrameFinished = { poller.loadFinished() },
+                                onMainFrameFinished = { poller.loadFinished(); textSizeScript?.afterLoad(currentTextSize) },
                                 onPageUrl = { url, failed -> poller.pageSettled(url, failed) },
+                                onMainFrameStarted = { url -> textSizeScript?.started(url, currentTextSize) },
+                                onMainFrameNotOk = { url -> textSizeScript?.mainFrameNotOk(url) },
                             )
-                            webChromeClient = chromeClient // kosmos#8046 attach: the board's file inputs open a picker
+                            webChromeClient = chromeClient
                             // Arm the document-start session hand-over BEFORE the first load, so it runs before restore().
                             BoardSessionScripts(this, coordinatorOrigin).apply(session)
+                            textSizeScript = BoardTextSizeScript(
+                                this, coordinatorOrigin,
+                                rememberedPx = loadPxPages(ctx), savePx = { pages -> savePxPages(ctx, pages) },
+                            ).also { it.apply(textSize) }
                             loadUrl(boardUrl)
                         }
                     },
@@ -266,23 +291,30 @@ private fun BoardHost(session: String?, pushTap: PushTap? = null) {
     }
 }
 
-/** A minimal native load-error page; the fuller ShellLoad-driven page (retry/back/other-computer) is a later increment. */
+/** A minimal native load-error page; the fuller ShellLoad-driven page (retry/back/other-computer) is a later increment.
+ *  Internal for the debug build's text size gallery. */
 @Composable
-private fun BoardErrorPane(failure: ShellLoad.LoadFailure, onRetry: () -> Unit) {
+internal fun BoardErrorPane(failure: ShellLoad.LoadFailure, onRetry: () -> Unit) {
     val context = LocalContext.current
     val title = if (failure == ShellLoad.LoadFailure.MAC_UNREACHABLE) ShellLoad.macUnreachableTitle(null)
     else context.getString(R.string.loadErrorTitle)
     val message = if (failure == ShellLoad.LoadFailure.MAC_UNREACHABLE) ShellLoad.macUnreachableMessage(null)
     else context.getString(R.string.loadErrorMessage)
 
-    Column(
-        modifier = Modifier.fillMaxSize().padding(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
-    ) {
-        Text(text = title, style = MaterialTheme.typography.titleLarge)
-        Text(text = message, style = MaterialTheme.typography.bodyMedium)
-        Button(onClick = onRetry) { Text(context.getString(R.string.loadErrorRetry)) }
+    // Scrolls: at a large text size the words can be taller than a short or landscape screen. Centred in at least the
+    // screen's height, as before, when they fit.
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
+        val screen = maxHeight
+        Column(
+            modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
+                .heightIn(min = screen).padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
+        ) {
+            Text(text = title, style = MaterialTheme.typography.titleLarge)
+            Text(text = message, style = MaterialTheme.typography.bodyMedium)
+            Button(onClick = onRetry) { Text(context.getString(R.string.loadErrorRetry)) }
+        }
     }
 }
 
