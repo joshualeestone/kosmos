@@ -44,11 +44,18 @@ function withRealFolder(fn) {
     };
   }
   delete process.env.AGENT_WORKFORCE_LAUNCH;
+  /* CI's node shards and a release cut run with AGENT_WORKFORCE_HOME set to an empty folder (kosmos#9636), and the
+     engine then looks for jobs under THAT, which is no real folder and is rightly not refused. This file's subject is
+     the real one, so both seams are taken away for the call. (First CI run of this file: six arms red on that arm
+     only, each reading null where a refusal was expected.) */
+  const cutHome = process.env.AGENT_WORKFORCE_HOME;
+  delete process.env.AGENT_WORKFORCE_HOME;
   let threw = null; let exitCode;
   process.exitCode = undefined;
   try { fn(); } catch (e) { threw = e; } finally {
     exitCode = process.exitCode; process.exitCode = undefined;
     process.env.AGENT_WORKFORCE_LAUNCH = BOX;
+    if (cutHome !== undefined) process.env.AGENT_WORKFORCE_HOME = cutHome;
     for (const n of names) fs[n] = orig[n];
   }
   return { threw, reads, exitCode };
