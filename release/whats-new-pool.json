@@ -4856,7 +4856,7 @@
     },
     {
       "title": "Updates no longer look failed when they worked",
-      "line": "An update that worked is no longer shown as failed. An automatic update that does fail waits an hour, not seconds, to try again.",
+      "line": "An update that worked is no longer shown as failed. An automatic update that does fail waits an hour to try again.",
       "icon": "spark",
       "rank": 192,
       "since": "0.8.51",
