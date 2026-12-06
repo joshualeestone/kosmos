@@ -5773,7 +5773,9 @@ test('kosmos#9897: the Mac grok launch turns off all eighteen cells grok names, 
   // does not parse or sets a different name, and the name-by-name read above cannot see either.
   const block = launch.slice(launch.indexOf('PANE_ENV+=('), launch.lastIndexOf(')') + 1);
   assert.match(block, /^PANE_ENV\+=\( \\\n(?: +-e "[A-Z_]+=[a-z0-9]+"(?: -e "[A-Z_]+=[a-z0-9]+")?(?: \\)?\n)+ +\)$/, 'every entry is -e "NAME=value", one or two to a line');
-  require('node:child_process').execFileSync('/bin/bash', ['-n', require('node:path').join(__dirname, '..', 'bin', 'agent-supervisor.sh')]);
+  // The launcher is the Mac and Linux launch and Windows has no /bin/bash (the first run of this on the Windows
+  // runner died on ENOENT), so the parse check runs where the launcher runs. The shape check above runs everywhere.
+  if (process.platform !== 'win32') require('node:child_process').execFileSync('/bin/bash', ['-n', require('node:path').join(__dirname, '..', 'bin', 'agent-supervisor.sh')]);
 });
 
 test('kosmos#9897: the Mac grok launch turns Grok subagents off, the one thing measured to keep ~/.claude/agents out of a request', () => {
