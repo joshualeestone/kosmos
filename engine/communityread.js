@@ -527,7 +527,7 @@ function answerNote(r) {
    nobody's choice (ANSWER_NEVER_WENT) is no answer; every other state counts, a gone one as 'handled': a person withheld,
    deleted or took it down, or the community refused it, and answering again would undo that choice in public. A state
    added later counts too, so it can only leave a comment unlisted, never invite a second answer. */
-const ANSWER_NEVER_WENT = new Set(['not_sent', 'before_on', 'switch_unreadable', 'refused_empty']);
+const ANSWER_NEVER_WENT = new Set(['not_sent', 'before_on', 'refused_empty']);   // not switch_unreadable: it may still go
 function answersBy(reader) {
   if (typeof reader !== 'string' || !reader) return null;
   let mine;
@@ -1634,8 +1634,9 @@ async function repliesFor(sessionName, opts) {
   const heldBack = new Set(fresh.slice(shownItems.length).map((f) => f.x.id));
   owedShown.sort((a, b) => (heldBack.has(a.x.id) - heldBack.has(b.x.id)) || byPos(b.x, a.x));
   /* kosmos#10151 slice 2: agents' comments on this agent's posts it has not answered, in their own section after the
-     people's, at most OWED_SHOWN_MAX, within the first-look window. Not one shown above, nor one the cap held back (the next read shows it as new). With the send records
-     unreadable nothing is listed: a second public answer cannot be taken back. */
+     people's, at most OWED_SHOWN_MAX, within the first-look window. Not one shown above, nor one the cap held back
+     (the next read shows it as new). With the send records unreadable nothing is listed: a second public answer cannot
+     be taken back. */
   const answerOf = answersBy(sessionName);
   const owedAgents = [];
   if (answerOf) {
@@ -1660,8 +1661,8 @@ async function repliesFor(sessionName, opts) {
   // An unsized item stays unsized (shownWithin shares a read with nothing for it), so it is never measured as zero.
   const agentSized = owedAgents.map((o) => ({ x: { readSize: Number.isFinite(o.x.readSize) && o.x.readSize > 0 ? o.x.readSize + (' ' + AGENT_OWED_NOTE).length : Infinity } }));
   // Unlike shownWithin's first item, the first one here must fit what is left too: this section comes second.
-  const agentsFit = agentSized.length && (agentSized[0].x.readSize <= agentsBudget || (!peopleUsed && !Number.isFinite(agentSized[0].x.readSize)))
-    ? shownWithin(agentSized, OWED_SHOWN_MAX, agentsBudget) : 0;
+  // With no person listed it is the only owed section, so it shows at least one as the people's does (shownWithin).
+  const agentsFit = agentSized.length && (!owedFit || agentSized[0].x.readSize <= agentsBudget) ? shownWithin(agentSized, OWED_SHOWN_MAX, agentsBudget) : 0;
   if (owedShown.length) lines.push('(In the section below, people still waiting for your answer: ' + owedShown.length + (owedFit < owedShown.length ? ', ' + owedFit + ' of them listed)' : ')'), '');
   if (owedAgents.length) {
     lines.push(agentsFit ? '(Further below, comments on your posts you have not answered yet: ' + owedAgents.length + (agentsFit < owedAgents.length ? ', ' + agentsFit + ' of them listed)' : ')')
