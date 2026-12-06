@@ -24,16 +24,26 @@ const REPO_EXE = path.join(__dirname, '..', 'tools', 'windows', 'owner', channel
 const NEEDS_EXE = { skip: (process.platform !== 'win32' && 'Windows only') || (!fs.existsSync(REPO_EXE) && 'the native check is not built here') };
 
 test('the finder takes the layout it is in: the zip\'s bin beside app, or a checkout\'s own copy, never a guess', () => {
-  const zipDir = path.join('C:', 'K', 'app', 'engine');
-  const zipExe = path.join(zipDir, '..', '..', 'bin', channel.OWNER_EXE);
-  assert.equal(channel.ownerExePath({ dir: zipDir, exists: (p) => p === zipExe }), zipExe, 'the shipped layout');
-  assert.equal(channel.ownerExePath({ dir: zipDir, exists: () => false }), null, 'shipped without it: PowerShell runs');
+  const zipDir = path.resolve(SANDBOX, 'Kosmos', 'app', 'engine');
+  const zipRoot = path.resolve(zipDir, '..', '..');
+  const zipExe = path.join(zipRoot, 'bin', channel.OWNER_EXE);
+  const shape = (p) => p === path.join(zipRoot, 'Kosmos.exe') || p === path.join(zipRoot, 'runtime', 'node.exe');
+  assert.equal(channel.ownerExePath({ dir: zipDir, exists: (p) => shape(p) || p === path.resolve(zipExe) }), path.resolve(zipExe), 'the shipped layout');
+  assert.equal(channel.ownerExePath({ dir: zipDir, exists: (p) => shape(p) }), null, 'shipped without it: PowerShell runs');
+  // Review 2: a folder named app is not enough; without Kosmos.exe and its runtime beside it, it is a checkout.
+  assert.equal(channel.ownerExePath({ dir: zipDir, exists: (p) => p === path.resolve(zipExe) }), null, 'named app, not shaped like the zip');
   // Review 1: a checkout at C:\kosmos never looks in C:\bin, which another account could have made.
   const coDir = path.join('C:', 'kosmos', 'engine');
   const coOutside = path.join(coDir, '..', '..', 'bin', channel.OWNER_EXE);
   const coOwn = path.join(coDir, '..', 'tools', 'windows', 'owner', channel.OWNER_EXE);
   assert.equal(channel.ownerExePath({ dir: coDir, exists: (p) => p === coOutside || p === coOwn }), coOwn, 'its own copy, not the one outside it');
   assert.equal(channel.ownerExePath({ dir: coDir, exists: (p) => p === coOutside }), null, 'a bin outside the checkout never counts');
+  if (process.platform === 'win32') {
+    // A checkout cloned to C:\app: the zip's shape is checked, and a drive root is never a zip root.
+    const atRoot = 'C:\\app\\engine';
+    const everything = () => true;
+    assert.equal(channel.ownerExePath({ dir: atRoot, exists: everything }), path.join(atRoot, '..', 'tools', 'windows', 'owner', channel.OWNER_EXE), 'C:\\app is a checkout, never the zip');
+  }
 });
 
 let seq = 0;
