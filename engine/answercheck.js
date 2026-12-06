@@ -204,9 +204,14 @@ function lines(agents, waitS, stopped) {
 /* Whether a roster card's turn ends are reported, which is what an answer is read from (kosmos#9496). Claude Code's
    report hook marks them. On Windows (`reachedByChannel`) the per-turn supervisor sends the same mark for the other
    runners at a turn's ordinary end, though not at every one, so those agents are read as reporting: the side on which
-   a hung one stays a missing answer. The other runners' bridges on a Mac or Linux mark none. */
+   a hung one stays a missing answer. On a Mac or Linux the Gemini and Grok bridges mark a turn's start and its end
+   (bin/gemini-report-bridge.js BeforeAgent and AfterAgent, bin/grok-report-bridge.js UserPromptSubmit and Stop), so
+   those two read exactly as a Claude agent does: one whose hooks do not reach the board is a missing answer with its
+   reason, as a Claude agent with a broken hook is. The bridges of the rest (Codex, Antigravity, Muse) mark none. */
+const MARKS_TURNS = Object.freeze(['gemini', 'grok']);
 function turnReportsOf(card, isNonClaudeRunner) {
-  return !isNonClaudeRunner(card && card.runner) || Boolean(card && card.reachedByChannel === true);
+  const runner = card && card.runner;
+  return !isNonClaudeRunner(runner) || MARKS_TURNS.includes(runner) || Boolean(card && card.reachedByChannel === true);
 }
 
 /* `--wait <seconds>`: a whole number in range, or null. */

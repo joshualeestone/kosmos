@@ -257,6 +257,16 @@ function lineUnderProviderBlock(sessionName, goneRuns) {
    proof of that), as an ISO time no later than a minute after this report and no older than a week. Anything else is
    dropped: the field says only when, never why. */
 const MISSED_MAX_AGE_MS = 7 * 24 * 3600 * 1000;
+/* kosmos#9496: a turn's start or end, as a hook that fires at exactly those two moments says it (the Gemini and Grok
+   bridges: their working and idle carry the agent's own words or none, so the two sentences history() knows a Claude
+   turn by are not there to read). Kept only on an automatic working ('start') or an automatic idle ('end'); anything
+   else is dropped, so an agent's own report can never carry one. */
+function turnOf(state, turn, auto) {
+  if (auto !== true) return undefined;
+  if (state === 'working' && turn === 'start') return 'start';
+  if (state === 'idle' && turn === 'end') return 'end';
+  return undefined;
+}
 function missedOf(state, missed, auto, nowMs) {
   if (state !== 'working' || auto !== true || typeof missed !== 'string' || missed.length > 40) return undefined;
   if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?Z$/.test(missed)) return undefined;
@@ -521,6 +531,8 @@ function record(sessionName, entry) {
     /* kosmos#9539: when this agent's hook last lost a turn-end report to the board, carried by the next prompt's automatic
        working report (the hook's .reportlost mark). Only on that report; see missedOf and lostReportsOf. */
     missed: missedOf(state, entry.missed, entry.auto, Date.parse(at)),
+    /* kosmos#9496: this report is a turn's start or its end, said by the hook that sent it (turnOf). */
+    turn: turnOf(state, entry.turn, entry.auto),
     /* #4612: a turn's answer, { text, startedAt }, on an idle or working report. The Muse front sends it; any agent's
        own report could too, but it shows only under that agent's own DM, escaped, and only when the person's latest
        message there is unanswered and startedAt is not before it (server.js), so a false one says nothing the agent
@@ -817,8 +829,9 @@ function history(sessionName, tailBytes, opts) {
     const held = row.state === 'needs_you' && row.held === true;
     /* kosmos#8961: the report hook's turn marks, by the same rule toolloop.endsTurn reads them (its prompt sentence
        starts a turn, its idle ends one), so engine/msgstatus.js can tell a turn's start and end from other reports. */
-    const turn = by !== 'auto' ? null : (row.state === 'working' && row.because === TURN_START_TEXT ? 'start'
-      : row.state === 'idle' && row.because === TURN_END_TEXT ? 'end' : null);
+    /* kosmos#9496: or the mark the hook itself put on the row (turnOf: a Gemini or Grok bridge's, whose words differ). */
+    const turn = by !== 'auto' ? null : (row.state === 'working' && (row.because === TURN_START_TEXT || row.turn === 'start') ? 'start'
+      : row.state === 'idle' && (row.because === TURN_END_TEXT || row.turn === 'end') ? 'end' : null);
     const fields = !withFields ? {} : Object.fromEntries(['because', 'on', 'owner', 'until', 'project']
       .filter((k) => typeof row[k] === 'string' && row[k] !== '').map((k) => [k, row[k]]));
     // kosmos#9539: a lost report's time, as the record kept it (missedOf), for lostReportsOf.

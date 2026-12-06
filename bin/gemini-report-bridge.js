@@ -129,7 +129,13 @@ function reportFor(event, env) {
       ? event.message
       : 'the agent is waiting for a person';
   }
-  return { state, text };
+  /* kosmos#9496: BeforeAgent and AfterAgent are a turn's two edges, and the board is told so (`turn`), because it
+     cannot read that from the words: the idle carries the agent's last words and the working none, where the Claude
+     hook sends two fixed sentences. With the mark, `kosmos msg --status` and `kosmos agent check` can say a Gemini
+     agent took a message in and finished its turn. Not for a per-turn agent (Windows): its supervisor marks the turn's
+     end itself, and that is left as it was. */
+  const turn = env && env[PER_TURN_ENV] === '1' ? null : (state === 'working' ? 'start' : state === 'idle' ? 'end' : null);
+  return turn ? { state, text, turn } : { state, text };
 }
 
 /* #5812: just before gemini writes (write_file) or edits (replace) a file, the board is asked to keep a copy (#5153,
@@ -161,7 +167,7 @@ function keepRequestFor(event, platform) {
    deliberate blocked), and dropping it here would pass green with no coverage, so it
    is asserted directly. `env` is injectable for the test; production passes
    process.env. */
-function buildBody(state, text, env) {
+function buildBody(state, text, env, turn) {
   const e = env || process.env;
   return {
     state,
@@ -172,6 +178,7 @@ function buildBody(state, text, env) {
     until: '',
     auto: true,
     from_pane: e.TMUX_PANE || '',
+    ...(turn === 'start' || turn === 'end' ? { turn } : {}),   // kosmos#9496: see reportFor
   };
 }
 
@@ -273,7 +280,7 @@ async function main(io) {
   const mapped = reportFor(event, env);
   if (!mapped) return;
   const { state, text } = mapped;
-  const body = JSON.stringify(buildBody(state, text, env));
+  const body = JSON.stringify(buildBody(state, text, env, mapped.turn));
   await post(port, '/api/report', headersFor(env, o.readBoardToken), body, TIMEOUT_MS, o.fetchImpl);
 }
 

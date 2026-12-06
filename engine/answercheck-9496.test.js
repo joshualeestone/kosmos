@@ -202,16 +202,16 @@ test('a "cannot tell" is unknown only for an agent whose runner reports no turn 
     assert.equal(gone.unsure, undefined, JSON.stringify(hist)); assert.match(gone.words, /no longer a running agent/);
   }
   assert.equal(ac.view(out.id, 'writer', () => status('m1', { rows: [msg], history: () => [end(-60), start(1), end(3)], sessionOf: (n) => n }), () => false).agents[1].kind, 'answered');
-  // Which cards report their turns: a Claude runner, and any Windows agent; a card with no runner recorded reads as Claude.
+  // Which cards report their turns: a Claude runner, a Gemini or Grok one (their bridges mark a turn's two ends, the next slice), and any Windows agent; a card with no runner recorded reads as Claude.
   const nonClaude = require('./create').isNonClaudeRunner;
   for (const [card, want] of [[{ runner: 'claude' }, true], [{ runner: '' }, true], [{}, true], [null, true], [{ runner: 'codex' }, false],
-    [{ runner: 'gemini' }, false], [{ runner: 'grok' }, false], [{ runner: 'codex', reachedByChannel: true }, true], [{ runner: 'codex', reachedByChannel: false }, false]]) {
+    [{ runner: 'gemini' }, true], [{ runner: 'grok' }, true], [{ runner: 'antigravity' }, false], [{ runner: 'muse' }, false], [{ runner: 'codex', reachedByChannel: true }, true], [{ runner: 'codex', reachedByChannel: false }, false]]) {
     assert.equal(ac.turnReportsOf(card, nonClaude), want, JSON.stringify(card));
   }
   // An unknown row with no words (a board of another version) still says why.
   assert.equal(ac.lines([{ name: 'a', kind: 'waiting', unsure: true }], 30).lines[1], '  a  its turns are not reported to Kosmos');
   // "No turn seen to start": a missing answer for a Claude agent; for the other it is every healthy agent. The second
-  // history is a Gemini or Grok agent on a Mac as its bridge reports it: a session mark, then rows with no turn words.
+  // history is an agent whose bridge marks no turn (a Gemini or Grok one before theirs did): a session mark, then rows with no turn words.
   const session = { state: 'started', at: ms(-600), by: 'auto' };
   const idle = (s) => ({ state: 'idle', at: ms(s), by: 'auto' });
   for (const hist of [[end(-60)], [session, hb(-500), idle(-490), hb(1), idle(3)]]) {

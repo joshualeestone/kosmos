@@ -279,3 +279,26 @@ test('#9048: a resumed gemini session does not report started; startup and clear
   const fresh = await drive(JSON.stringify({ hook_event_name: 'SessionStart', source: 'startup' }));
   assert.equal(JSON.parse(fresh[0].body).state, 'started');
 });
+
+/* kosmos#9496: BeforeAgent and AfterAgent are a turn's two edges, and the report says so, since the board cannot read
+   it from the words (the idle carries the agent's last words). Nothing else carries a mark, and a per-turn agent
+   (Windows, whose supervisor marks the end itself) carries none. */
+test('#9496: a turn\'s start and end are marked on the report; no other event, and no per-turn agent, carries a mark', async () => {
+  const { reportFor, buildBody, PER_TURN_ENV } = require('./bin/gemini-report-bridge');
+  assert.deepEqual(reportFor({ hook_event_name: 'BeforeAgent', prompt: 'go' }, {}), { state: 'working', text: '', turn: 'start' });
+  assert.deepEqual(reportFor({ hook_event_name: 'AfterAgent', prompt: 'go', prompt_response: 'done' }, {}), { state: 'idle', text: 'done', turn: 'end' });
+  assert.equal(reportFor({ hook_event_name: 'AfterAgent' }).turn, 'end', 'with no environment passed');
+  for (const name of ['SessionStart', 'SessionEnd', 'Notification']) assert.equal('turn' in reportFor({ hook_event_name: name, message: 'x' }, {}), false, name);
+  const perTurn = { [PER_TURN_ENV]: '1' };
+  assert.deepEqual(reportFor({ hook_event_name: 'BeforeAgent' }, perTurn), { state: 'working', text: '' });
+  assert.deepEqual(reportFor({ hook_event_name: 'AfterAgent', prompt_response: 'done' }, perTurn), { state: 'idle', text: 'done' });
+  // The body: the mark only when it is one of the two, beside auto.
+  assert.equal(buildBody('idle', 'done', {}, 'end').turn, 'end');
+  assert.equal(buildBody('idle', 'done', {}, 'end').auto, true);
+  for (const bad of [undefined, null, '', 'stop', true]) assert.equal('turn' in buildBody('idle', 'done', {}, bad), false, String(bad));
+  // And through the real process, as gemini runs it.
+  assert.equal(JSON.parse((await drive(JSON.stringify({ hook_event_name: 'BeforeAgent', prompt: 'go' })))[0].body).turn, 'start');
+  assert.equal(JSON.parse((await drive(TURN))[0].body).turn, 'end');
+  assert.equal('turn' in JSON.parse((await drive(TURN, perTurn))[0].body), false);
+  assert.equal('turn' in JSON.parse((await drive(JSON.stringify({ hook_event_name: 'SessionEnd' })))[0].body), false);
+});
