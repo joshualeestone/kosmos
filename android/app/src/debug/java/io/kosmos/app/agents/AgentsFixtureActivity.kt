@@ -11,8 +11,8 @@ import io.kosmos.app.push.PushNotices
 /**
  * Debug builds only (kosmos#10105): the Agents list over fixed rows, with the real notification ask
  * ([rememberNotifyAsk], the code AgentsHost uses), so the ask and Android's permission box (or, below API 33, the
- * app's notification settings) can be checked on an emulator with no Mac and no sign-in. With `--ez notice true` it also posts one test notice through PushNotices, the
- * path a real push takes, and logs whether Android took it:
+ * app's notification settings) can be checked on an emulator with no Mac and no sign-in. With `--ez notice true` it
+ * also posts one test notice through PushNotices, the path a real push takes, and logs whether Android took it:
  *
  *     adb shell am start -n io.kosmos.app/io.kosmos.app.agents.AgentsFixtureActivity [--ez notice true]
  *

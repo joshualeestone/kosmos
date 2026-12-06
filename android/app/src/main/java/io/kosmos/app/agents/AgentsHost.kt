@@ -4,7 +4,6 @@ import android.Manifest
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
-import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.util.Log
@@ -126,8 +125,8 @@ fun AgentsHost(
  * kosmos#10105: the notification ask for the Agents list, or null when PushLogic.offersAsk says not to offer it. The
  * permission and the app's notification switch are read from Android, never kept, and read again each time the app
  * comes to the front, so a change made in Android's settings is seen; the person's answer (asked, or Not now) is kept
- * by NotifyAskStore. Allow shows Android's own box, or the app's notification settings when there is no box to show (PushLogic.allow). Shared with the debug
- * AgentsFixtureActivity, so the emulator check runs this code, not a copy.
+ * by NotifyAskStore. Allow shows Android's own box, or the app's notification settings when there is no box to show
+ * (PushLogic.allow). Shared with the debug AgentsFixtureActivity, so the emulator check runs this code, not a copy.
  */
 @Composable
 fun rememberNotifyAsk(agentsCurrent: Boolean): NotifyAsk? {
@@ -140,18 +139,24 @@ fun rememberNotifyAsk(agentsCurrent: Boolean): NotifyAsk? {
     // Read just before the request; with the read after it, PushLogic.afterAsk tells a refusal in the box from no box.
     // Saveable: the box can outlive a recreation (rotation, dark mode), and a reset false would misread a second refusal.
     var rationaleBefore by rememberSaveable { mutableStateOf(false) }
+    // The settings path does not mark the ask asked, so this keeps a quick second tap from opening a second settings
+    // page. Cleared when the app comes back to the front.
+    var settingsOpened by remember { mutableStateOf(false) }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
         granted = notificationsGranted(context)
         val after = context.findActivity()?.shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)
         // Defensive (a Compose tree in an Activity always finds one): with no activity to ask, treat the refusal as an
         // answer rather than open the settings on a guess.
-        if (PushLogic.afterAsk(ok, rationaleBefore, after ?: true) == PushLogic.AfterAsk.OPEN_SETTINGS) {
+        if (PushLogic.afterAsk(ok, rationaleBefore, after ?: true, noticesOn = granted) == PushLogic.AfterAsk.OPEN_SETTINGS) {
             if (!PushNotices.openSettings(context)) Log.w(TAG, "no settings page opened")
         }
     }
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_START) granted = notificationsGranted(context)
+            if (event == Lifecycle.Event.ON_START) {
+                granted = notificationsGranted(context)
+                settingsOpened = false
+            }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
@@ -163,11 +168,14 @@ fun rememberNotifyAsk(agentsCurrent: Boolean): NotifyAsk? {
         allow = allow@{
             // A second tap before the card leaves would launch a second request, which Android answers at once with a
             // refusal while the first box is still up, and that would read as no box and open the settings over it.
-            if (asked) return@allow
+            if (asked || settingsOpened) return@allow
             PushLogic.tapAllow(
                 Build.VERSION.SDK_INT,
                 permissionGranted(context),
-                openSettings = { if (!PushNotices.openSettings(context)) Log.w(TAG, "no settings page opened") },
+                openSettings = {
+                    settingsOpened = PushNotices.openSettings(context)
+                    if (!settingsOpened) Log.w(TAG, "no settings page opened")
+                },
                 markAsked = {
                     store.markAsked()
                     asked = true

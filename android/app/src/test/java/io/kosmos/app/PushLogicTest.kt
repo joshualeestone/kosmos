@@ -179,6 +179,10 @@ class PushLogicTest {
             PushLogic.afterAsk(granted = false, rationaleBefore = true, rationaleAfter = true))
         assertEquals("no box, or closed unanswered", PushLogic.AfterAsk.OPEN_SETTINGS,
             PushLogic.afterAsk(granted = false, rationaleBefore = false, rationaleAfter = false))
+        assertEquals("allowed, but the app's switch is still off", PushLogic.AfterAsk.OPEN_SETTINGS,
+            PushLogic.afterAsk(granted = true, rationaleBefore = false, rationaleAfter = false, noticesOn = false))
+        assertEquals(PushLogic.AfterAsk.DONE,
+            PushLogic.afterAsk(granted = true, rationaleBefore = false, rationaleAfter = false, noticesOn = true))
     }
 
     /** A tap goes through the coordinator's front door (sw.js frontDoorUrl's form), never with a credential in it. */

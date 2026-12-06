@@ -147,7 +147,7 @@ object PushLogic {
     /** Which settings page shows the app's notification switch. */
     enum class SettingsPage { APP_NOTIFICATIONS, APP_DETAILS }
 
-    /** The app's own notification page exists from API 26 (ACTION_APP_NOTIFICATION_SETTINGS); below, its details page. */
+    /** The app's notification page exists from API 26 (ACTION_APP_NOTIFICATION_SETTINGS); below it, its details page. */
     fun settingsPage(sdkInt: Int): SettingsPage = if (sdkInt >= 26) SettingsPage.APP_NOTIFICATIONS else SettingsPage.APP_DETAILS
 
     /** What follows Android's answer to the ask's permission request. */
@@ -160,10 +160,15 @@ object PushLogic {
      * true before means the box could show, so false after is a second refusal in it. Refused with both false means
      * Android showed no box (refused for good earlier, for example through the web app's notifications) or its box was
      * closed unanswered: the person asked to turn notifications on and nothing happened, so the app's notification
-     * settings open, where the switch is.
+     * settings open, where the switch is. Allowed while notices are still off ([noticesOn] false: the app's switch is
+     * off) also opens them, since the box changed nothing the person can see.
      */
-    fun afterAsk(granted: Boolean, rationaleBefore: Boolean, rationaleAfter: Boolean): AfterAsk =
-        if (granted || rationaleBefore || rationaleAfter) AfterAsk.DONE else AfterAsk.OPEN_SETTINGS
+    fun afterAsk(granted: Boolean, rationaleBefore: Boolean, rationaleAfter: Boolean, noticesOn: Boolean = true): AfterAsk =
+        when {
+            granted -> if (noticesOn) AfterAsk.DONE else AfterAsk.OPEN_SETTINGS
+            rationaleBefore || rationaleAfter -> AfterAsk.DONE
+            else -> AfterAsk.OPEN_SETTINGS
+        }
 
     /** The words a notification shows. The coordinator sends who and where, never the message (apns.rs payload()). */
     data class Notice(val title: String, val body: String?, val address: String?, val session: String?, val id: String?)

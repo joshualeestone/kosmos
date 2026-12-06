@@ -59,7 +59,8 @@ object PushNotices {
     /**
      * Opens the app's notification settings, where its switch is: the app's notification page from API 26
      * (PushLogic.settingsPage), and its details page below or when that page cannot open. [start] is the activity start,
-     * a parameter so the choice is unit-tested. False when no page opened.
+     * a parameter so the choice is unit-tested. False when no page opened. Callers pass an Activity context: the default
+     * start sets no FLAG_ACTIVITY_NEW_TASK.
      */
     fun openSettings(
         context: Context,
