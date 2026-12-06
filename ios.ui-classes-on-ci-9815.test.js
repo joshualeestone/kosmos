@@ -155,7 +155,12 @@ function runsArm(block, uikit) {
 // conditions, exactly as written, are the only ones allowed: any other if: is a way for a class to run nowhere.
 const ARM_IF = "if: ${{ !cancelled() && needs.uibuild.result == 'success' }}";
 const UIBUILD_IF = "if: ${{ !cancelled() && needs.route.outputs.skip != 'true' }}";
-const otherIf = (block, allowed) => (block.match(/^    if:.*$/gm) || []).some((l) => l.trim() !== allowed);
+// An allowed line must also end the condition: the next line is the job's next key, so a continuation cannot add to it.
+const otherIf = (block, allowed) => {
+  const L = block.split('\n');
+  return L.some((l, i) => /^    if:/.test(l) &&
+    (l.trim() !== allowed || (i + 1 < L.length && !/^    [A-Za-z0-9_-]+:/.test(L[i + 1]))));
+};
 function armProblems(y, name, uikit) {
   const b = job(y, name);
   if (!b) return ['the ' + name + ' job was not found'];
@@ -198,12 +203,16 @@ test('kosmos#9815: CONTROL, each workflow rule turns red on its own change to th
     ['the uikit job has an if: of its own, a continue-on-error: or a matrix exclude:']);
   assert.deepEqual(one(edit(at('uibuild'), '    if: false')), ['uibuild has an if: other than the skip on a tree already tested']);
   // kosmos#9889 C: the allowed conditions, each swapped for another, turn red (and as written they are green, above).
-  const ifOf = (key) => L.findIndex((l, k) => k > at(key) && /^    if:/.test(l));
+  const endOf = (key) => { let j = at(key) + 1; while (j < L.length && !/^  [A-Za-z0-9_-]+:\s*$/.test(L[j])) j++; return j; };
+  const ifOf = (key) => L.findIndex((l, k) => k > at(key) && k < endOf(key) && /^    if:/.test(l));
   assert.ok(ifOf('uikit') > at('uikit') && ifOf('uibuild') > at('uibuild'), 'CONTROL: the if: lines were not found');
   assert.deepEqual(one(swap(ifOf('uikit'), "    if: ${{ github.event_name == 'pull_request' }}")),
     ['the uikit job has an if: of its own, a continue-on-error: or a matrix exclude:']);
   assert.deepEqual(one(swap(ifOf('uibuild'), "    if: ${{ github.event_name == 'pull_request' }}")),
     ['uibuild has an if: other than the skip on a tree already tested']);
+  // A continuation line under an allowed condition (review: the first line alone would still match).
+  assert.deepEqual(one(edit(ifOf('uikit'), '      && false')),
+    ['the uikit job has an if: of its own, a continue-on-error: or a matrix exclude:']);
   const needsLine = L.findIndex((l, k) => k > at('uikit') && /^    needs:/.test(l));
   assert.deepEqual(one(swap(needsLine, '    needs: [uibuild, route]')), ['the uikit job needs more than uibuild']);
   assert.deepEqual(one(edit(stepLine, pad(2) + 'if: false')),
