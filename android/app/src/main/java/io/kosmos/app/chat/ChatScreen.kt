@@ -1,5 +1,6 @@
 package io.kosmos.app.chat
 
+import android.view.WindowManager
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -35,6 +36,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -75,6 +77,9 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import io.kosmos.app.board.Chat
 import io.kosmos.app.board.ChatPoller
 import io.kosmos.app.sweep.SweepDots
@@ -139,6 +144,7 @@ fun ChatScreen(
     val time: (Long) -> String = remember(timeFormat) { { ms: Long -> timeFormat.format(java.util.Date(ms)) } }
     var blocked by rememberSaveable { mutableStateOf<String?>(null) }   // kept across a rotation, as the draft is
 
+    KeyboardLeftToTheChat()
     Column(modifier.fillMaxSize().background(p.ground).statusBarsPadding().imePadding()) {
         TopBar(name, p, onBack)
         HorizontalDivider(color = p.separator, thickness = 0.5.dp)
@@ -472,4 +478,85 @@ private fun Composer(name: String, draft: String, p: ChatPalette, note: String?,
             }
         }
     }
+}
+
+/**
+ * While the chat is drawn, the window keeps the header on screen with the keyboard up (kosmos#8046, measured through
+ * ChatFixtureActivity; evidence in android/evidence/chat-8046 for Android 14, chatwire-8046 for the tabs):
+ * - Android 15 and later: the app is drawn edge to edge (targetSdk 36), so the chat's imePadding lifts the box and the
+ *   window does nothing. Without it, inside the app's tabs (a Column with a weighted Box, MainActivity's BoardHost)
+ *   Android also slides the window up, so the keyboard is counted twice and the header leaves the screen.
+ * - Android 14 and earlier: the window fits the system bars, imePadding reads nothing, and Android panned the window,
+ *   header off the top, full screen too; the window resizes instead (measured on 14, 13 and earlier not).
+ * The window's own mode is put back when the last chat leaves, unspecified included, which Android resolves again on
+ * the next view visibility change.
+ */
+@Composable
+private fun KeyboardLeftToTheChat() {
+    // Edge to edge from Android 15 for targetSdk 35 and later (the app sets no windowOptOutEdgeToEdgeEnforcement):
+    // there the chat's imePadding lifts the box and the window does nothing. Below, the window fits the system bars
+    // and Android pans it, which slides the header off (measured on Android 14); resize keeps it.
+    @Suppress("DEPRECATION")
+    val hold = if (android.os.Build.VERSION.SDK_INT >= 35) WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING
+        else WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+    val window = LocalContext.current.findActivity()?.window ?: return
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(window, lifecycle) {
+        val held = KeyboardHolds.forWindow(window)
+        // The window's own mode is read once, by the first chat to hold it, and kept until the last lets go: a chat
+        // closing and another opening in one frame would otherwise read the first one's setting as the original.
+        // Two assumptions hold this up: Compose runs a leaving effect's onDispose before an entering one starts, and
+        // the restore below is posted, not run in onDispose, so it checks the count after both have run.
+        if (held.count++ == 0 && held.original == null) held.original = window.attributes.softInputMode
+        // Posted: set while the frame is being drawn, the change stays on this side and never reaches the window
+        // manager (measured: dumpsys still read adjust=pan).
+        val set = Runnable { if (held.count > 0) window.setAdjust(hold) }
+        window.decorView.post(set)
+        // Set again each time the app comes back to the front (and once at once: an observer added to a resumed
+        // lifecycle hears ON_RESUME straight away): Android may decide the mode afresh when its views are shown again.
+        // Measured on Android 15: still nothing after Home and back.
+        val again = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) { window.decorView.removeCallbacks(set); window.decorView.post(set) }
+        }
+        lifecycle.addObserver(again)
+        onDispose {
+            lifecycle.removeObserver(again)
+            held.count--
+            window.decorView.removeCallbacks(set)
+            // Posted for the same reason, and only once no chat holds it, so the board gets its handling back.
+            window.decorView.post {
+                val original = held.original
+                if (held.count == 0 && original != null) {
+                    held.original = null
+                    // Through the attributes: setSoftInputMode drops an unspecified mode on this side. For an unspecified
+                    // original this only clears the hold: Android keeps nothing until the next view visibility change
+                    // (the board WebView's, between the list and a board page) decides afresh, as before the chat
+                    // (measured: nothing after Back onto the list, resize once a scroll container shows). A copy, so
+                    // the change does not rest on the window's own params object being compared with itself.
+                    val mask = WindowManager.LayoutParams.SOFT_INPUT_MASK_ADJUST
+                    window.attributes = WindowManager.LayoutParams().apply {
+                        copyFrom(window.attributes)
+                        softInputMode = (softInputMode and mask.inv()) or (original and mask)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Changes only the adjust part of the window's mode, so the keyboard is never shown or hidden by a restore. */
+private fun android.view.Window.setAdjust(adjust: Int) =
+    setSoftInputMode((attributes.softInputMode and WindowManager.LayoutParams.SOFT_INPUT_MASK_ADJUST.inv()) or adjust)
+
+/** Per window: how many chats hold the keyboard mode, and the mode from before the first (main thread only). */
+private object KeyboardHolds {
+    class Held { var count = 0; var original: Int? = null }
+    private val byWindow = java.util.WeakHashMap<android.view.Window, Held>()
+    fun forWindow(window: android.view.Window): Held = byWindow.getOrPut(window) { Held() }
+}
+
+private tailrec fun android.content.Context.findActivity(): android.app.Activity? = when (this) {
+    is android.app.Activity -> this
+    is android.content.ContextWrapper -> baseContext.findActivity()
+    else -> null
 }
