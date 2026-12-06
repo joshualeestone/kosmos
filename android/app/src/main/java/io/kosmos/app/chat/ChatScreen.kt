@@ -46,6 +46,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -290,14 +291,22 @@ private fun Conversation(
         pendingCount = state.pending.size
         newestShown = newest
         if (!opened || wasAtEnd || ownSend) {
-            // Then to the very end of the last item, measured, so a last bubble taller than the screen shows its end.
-            list.scrollToItem(lines.size - 1)
-            val info = list.layoutInfo
-            val over = info.visibleItemsInfo.lastOrNull()?.let { it.offset + it.size - info.viewportEndOffset } ?: 0
-            if (over > 0) list.scrollBy(over.toFloat())
+            list.toTheEnd()
             opened = true; unseen = false
         }
         else if (!onlyOlder) unseen = true
+    }
+    // The keyboard coming up shrinks the list from below: a reader who was at the end stays there, as the iPhone's
+    // keyboard hold keeps the newest row in view. "At the end" is the reading from before the shrink.
+    var viewportWas by remember { mutableStateOf(0) }
+    var atEndWas by remember { mutableStateOf(true) }
+    LaunchedEffect(list) {
+        snapshotFlow { list.layoutInfo.viewportEndOffset to atEnd }.collect { (viewport, end) ->
+            val shrank = viewport < viewportWas
+            val endBefore = atEndWas
+            viewportWas = viewport; atEndWas = end
+            if (shrank && endBefore && opened && list.layoutInfo.totalItemsCount > 0) list.toTheEnd()
+        }
     }
     LaunchedEffect(atEnd) { if (atEnd) unseen = false }
     val maxWidth = (LocalConfiguration.current.screenWidthDp * if (LocalConfiguration.current.fontScale > 1.3f) 0.85f else 0.78f).dp
@@ -483,7 +492,7 @@ private fun Composer(name: String, draft: String, p: ChatPalette, note: String?,
 /**
  * While the chat is drawn, the window keeps the header on screen with the keyboard up (kosmos#8046, measured through
  * ChatFixtureActivity on a read-only emulator, API 34 and 35; shots in android/evidence/chat-8046):
- * - Android 15 and later: the app is drawn edge to edge (targetSdk 36), so the chat's imePadding lifts the box and the
+ * - Android 15 and later: the app is drawn edge to edge (targetSdk 36, where a theme can no longer opt out), so the chat's imePadding lifts the box and the
  *   window does nothing. Without it, inside the app's tabs (a Column with a weighted Box, MainActivity's BoardHost)
  *   Android also slides the window up, so the keyboard is counted twice and the header leaves the screen.
  *   The version stands in for "drawn edge to edge": if the app ever opts in earlier (enableEdgeToEdge below 15),
@@ -505,8 +514,8 @@ private fun KeyboardLeftToTheChat() {
         val held = KeyboardHolds.forWindow(window)
         // The window's own mode is read once, by the first chat to hold it, and kept until the last lets go: a chat
         // closing and another opening in one frame would otherwise read the first one's setting as the original.
-        // Two assumptions hold this up: Compose runs a leaving effect's onDispose before an entering one starts, and
-        // the restore below is posted, not run in onDispose, so it checks the count after both have run.
+        // What holds this up: the restore below is posted, not run in onDispose, so it checks the count after both the
+        // leaving and the entering chat have run, in either order.
         if (held.count++ == 0 && held.original == null) held.original = window.attributes.softInputMode
         // Posted: set while the frame is being drawn, the change stays on this side and never reaches the window
         // manager (measured: dumpsys still read adjust=pan).
@@ -523,7 +532,8 @@ private fun KeyboardLeftToTheChat() {
             lifecycle.removeObserver(again)
             held.count--
             window.decorView.removeCallbacks(set)
-            // Posted for the same reason, and only once no chat holds it, so the board gets its handling back. When the
+            // Posted for the same reason, and only once no chat holds it; the window's own handling then comes back at the
+            // next view visibility change (below). When the
             // activity is going away (a rotation, a finish) it may never run: that window is gone with its mode.
             window.decorView.post {
                 val original = held.original
@@ -545,9 +555,25 @@ private fun KeyboardLeftToTheChat() {
     }
 }
 
-/** Changes only the adjust part of the window's mode, so the keyboard is never shown or hidden by a restore. */
-private fun android.view.Window.setAdjust(adjust: Int) =
-    setSoftInputMode((attributes.softInputMode and WindowManager.LayoutParams.SOFT_INPUT_MASK_ADJUST.inv()) or adjust)
+/**
+ * Changes only the adjust part of the window's mode, so the keyboard is never shown or hidden by a restore; nothing when
+ * it is already so (each return to the front sets it again).
+ */
+private fun android.view.Window.setAdjust(adjust: Int) {
+    val mask = WindowManager.LayoutParams.SOFT_INPUT_MASK_ADJUST
+    val mode = attributes.softInputMode
+    if (mode and mask != adjust) setSoftInputMode((mode and mask.inv()) or adjust)
+}
+
+/** To the very end of the last item, measured, so a last bubble taller than the screen shows its end. */
+private suspend fun androidx.compose.foundation.lazy.LazyListState.toTheEnd() {
+    val count = layoutInfo.totalItemsCount
+    if (count == 0) return
+    scrollToItem(count - 1)
+    val info = layoutInfo
+    val over = info.visibleItemsInfo.lastOrNull()?.let { it.offset + it.size - info.viewportEndOffset } ?: 0
+    if (over > 0) scrollBy(over.toFloat())
+}
 
 /** Per window: how many chats hold the keyboard mode, and the mode from before the first (main thread only). */
 private object KeyboardHolds {
