@@ -1185,6 +1185,7 @@ if ! git -C "$REPO" diff --quiet -- package.json; then
       echo "   ⚠️  COULD NOT PUSH THE BUMP TO MAIN. It is kept on the remote as the tag"
       echo "      $_BUMP_KEPT ($_BUMP_SHA), so the stamp resolves there."
       [ -z "$_BUMP_OTHER" ] || echo "      The tag archive/$V-app-commit names an earlier commit of this version ($_BUMP_OTHER) and was left as it is: THIS cut's commit is the one under the longer name."
+      [ -z "$_BUMP_OTHER" ] || echo "      Anyone told to fetch archive/$V-app-commit (the Windows signer is) gets that earlier commit: give them the longer name."
       echo "      Main does NOT hold this release's commit. A cut from a commit behind main"
       echo "      never can put it there; any other cut should still get it onto main."
       echo "      This machine's main still holds the commit, so the next cut here refuses"
