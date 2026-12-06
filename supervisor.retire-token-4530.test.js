@@ -65,6 +65,9 @@ function fixture(runnerKind = 'claude') {
     '  list-sessions) fmt="$3";',
     /* The names alone (#4530's twin check). NOTWIN: the -discord twin has no session. */
     '    if [ "$fmt" = "#{session_name}" ]; then [ -f "$S/notwin" ] || printf "%s\\n" "$NAME-discord"; [ -f "$S/alive" ] && printf "%s\\n" "$NAME"; exit 0; fi',
+    /* #10205: only the adopt path reads the instance this way (agent-supervisor.sh), so this marker says an adopter has
+       read the session's record, the moment a test may end the session without racing that read. */
+    '    case "$fmt" in *token_instance*) touch "$S/read-instance" ;; esac',
     /* The twin is listed FIRST, so a read that takes the first row or matches by prefix gets the twin's run. */
     '    case "$fmt" in *session_id*) printf "%s\\t%s\\n" "$NAME-discord" "\\$2" ;; *token_instance*) printf "%s\\t%s\\n" "$NAME-discord" "abcabcabcabc" ;; esac',
     '    if [ -f "$S/alive" ]; then case "$fmt" in *session_id*) printf "%s\\t%s\\n" "$NAME" "\\$1" ;; *token_instance*) printf "%s\\t%s\\n" "$NAME" "$(cat "$S/opt-kosmos_token_instance" 2>/dev/null)" ;; esac; fi',
@@ -291,8 +294,12 @@ test('#4530 TWIN, adopt: the adopter reads THIS session\'s run, not the -discord
     await f.ends(one);
     const recorded = fs.readFileSync(opt, 'utf8');
     assert.match(recorded, /^[0-9a-f]{12}$/, 'the run did not record its instance on its session');
+    const marker = path.join(f.root, 'state', 'read-instance');
+    assert.equal(fs.existsSync(marker), false, 'CONTROL: the record was read before the restarted supervisor started');
     const two = f.start();   // adopts, and must read THIS session's record, not the twin's
-    await new Promise((r) => setTimeout(r, 1500));
+    /* #10205: end the session only once the adopter has read the record. A fixed 1.5 s went red on a loaded CI runner
+       (load 5.53): the read came after the session was gone, so nothing was retired. */
+    await f.until(() => fs.existsSync(marker), 'the restarted supervisor to read the session\'s record');
     f.endSession();
     await f.ends(two);
     assert.deepEqual(f.live(), [], 'the adopted run\'s own token was not the one retired');
