@@ -146,7 +146,11 @@ fun BoardApp(pushTap: PushTap? = null) {
     val savedToken = remember { runCatching { KeystoreSessionStore(context).load() }.getOrNull() }
     var token by remember { mutableStateOf(savedToken) }
     var skipNative by remember { mutableStateOf(false) }
-    var signedOutThrough by rememberSaveable { mutableStateOf(0) } // kept across recreation, as the tap itself is
+    // Saved so it stays in the same numbering as the taps, which are also kept across recreation (KEY_TAPS). The tap
+    // itself is not restored (see onCreate: a recreation restores only the count), so after one there is no tap, this
+    // records nothing until a new one comes, and every new tap is numbered above anything this holds. Keeping it
+    // therefore changes no answer today; it matters only if a tap is ever restored again.
+    var signedOutThrough by rememberSaveable { mutableStateOf(0) }
     if (token == null) SideEffect { pushTap?.let { if (it.seq > signedOutThrough) signedOutThrough = it.seq } }
 
     if (token == null && !skipNative) {
