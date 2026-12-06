@@ -30,3 +30,7 @@ Typing with the keyboard up, the same fixture full screen, on the read-only moto
 Below Android 15 the app is not drawn edge to edge, so imePadding reads nothing and the window has to make room; from
 15 it is, and the window must not also move (inside the app's tabs it would count the keyboard twice, measured on the
 wiring branch, chatwire-8046). Android 13 and earlier take the same resize call and were not measured.
+
+With the keyboard up the newest rows stay in view: a reader at the end stays there when the list shrinks (the
+Android 15 shot, retaken at that code). The Android 14 "after" shot predates that change, so its list still shows
+the older rows; its header and box are what it shows.
