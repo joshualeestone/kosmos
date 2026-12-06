@@ -32,7 +32,8 @@ Below Android 15 the app is not drawn edge to edge, so imePadding reads nothing 
 wiring branch, chatwire-8046). Android 13 and earlier take the same resize call and were not measured.
 
 With the keyboard up the newest rows stay in view: a reader at the end stays there when the list shrinks (Android 14
-with the window resizing, 15 with imePadding). Both shots are from the first version of that follow (Android 15
-at 3c18303e74, 14 at 4ee201d20a); later review rounds refined it (a scroll taken over, every frame of 15's animated
-shrink, a row arriving in the same frame); those are reasoned and not yet re-shot, and the last of them not yet
-built: the 0.8.49 cut holds the machine, and the build and retake follow it.
+with the window resizing, 15 with imePadding). The two shots with the change are from the first version of that follow
+(Android 15 at 3c18303e74, 14 at 4ee201d20a). Later review rounds refined it: a scroll taken over, every frame of
+15's animated shrink (built, 406 tests on the wiring branch), then the capsule decided on the laid-out new lines and
+the follow aimed at a row arriving in the same frame (not yet built). None of those is re-shot: the 0.8.49 cut holds
+the machine, and the build and retake follow it.

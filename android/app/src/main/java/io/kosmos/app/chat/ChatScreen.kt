@@ -514,8 +514,8 @@ private fun Composer(name: String, draft: String, p: ChatPalette, note: String?,
  *   chat's imePadding lifts the box and the window does nothing. Without it, inside the app's tabs (a Column with a
  *   weighted Box, MainActivity's BoardHost, on the wiring branch) Android also slides the window up, so the keyboard
  *   is counted twice and the header leaves the screen. The version stands in for "drawn edge to edge": if the app
- *   ever opts in earlier (enableEdgeToEdge below 15), resize would count the keyboard twice there, so revisit this
- *   then.
+ *   ever opts in earlier (enableEdgeToEdge below 15), measure those versions again, since the window's handling of
+ *   the keyboard there changes with it.
  * - Android 14 and earlier: the window fits the system bars, imePadding reads nothing, and Android panned the window,
  *   header off the top, full screen too; the window resizes instead (measured on 14; 13 and earlier not measured).
  * The window's own mode is put back when the last chat leaves, unspecified included, which Android resolves again on

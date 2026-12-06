@@ -55,8 +55,15 @@ class KeyboardHoldTest {
         assertEquals(LayoutParams.SOFT_INPUT_ADJUST_UNSPECIFIED, h.restoreDue())
     }
 
-    @Test(expected = IllegalStateException::class) fun lettingGoOfAHoldNeverTakenFailsLoudly() {
-        KeyboardHold().leave()
+    @Test fun lettingGoOfAHoldNeverTakenChangesNothing() {
+        val h = KeyboardHold()
+        h.leave()
+        assertFalse(h.held)
+        assertNull(h.restoreDue())
+        h.enter(pan)
+        assertTrue("one enter still holds: the stray leave did not count below zero", h.held)
+        h.leave()
+        assertEquals(pan, h.restoreDue())
     }
 
     @Test fun onlyTheAdjustPartChanges() {

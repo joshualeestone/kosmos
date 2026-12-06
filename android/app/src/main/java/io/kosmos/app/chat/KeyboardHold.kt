@@ -17,10 +17,9 @@ internal class KeyboardHold {
         if (count++ == 0 && original == null) original = current
     }
 
-    /** A chat lets go; only after its [enter] (one DisposableEffect pairs them). */
+    /** A chat lets go. One DisposableEffect pairs it with [enter]; an unpaired one is ignored rather than counted. */
     fun leave() {
-        check(count > 0) { "a keyboard hold let go that was never taken" }
-        count--
+        if (count > 0) count--
     }
 
     /** Whether any chat holds the window. */
