@@ -131,6 +131,7 @@ test("#10188 review 1: a sandbox registers no agent the person already has by na
   assert.equal(calls3.length, 0, 'the product read the task list for a refusal it never makes');
 });
 
+/* A PIN, not new behaviour: 'kosmossandbox\\' never started with 'kosmos\\'. It holds that line if the filter is ever widened. */
 test("#10188: uninstall's folder read keeps the person's folder only; a sandbox's tasks are not counted", () => {
   const seen = job.kosmosFolderTasks(() => ({ ok: true, out: ['"\\Microsoft\\Windows\\Fixture\\Task","N/A","Ready"',
     '"\\Kosmos\\agent-homer","N/A","Ready"', '"\\Kosmos\\board","N/A","Running"', '"\\KosmosSandbox\\agent-zz9087a","N/A","Ready"'].join('\r\n') }));
@@ -173,4 +174,23 @@ test("#10188: the product's roster keeps only Kosmos\\ tasks, even if a listing 
   assert.equal(l.known, true);
   assert.deepEqual([...l.names], ['homer'], 'a throwaway board\'s agent is on the person\'s roster');
   assert.deepEqual(asked, [['/Query', '/TN', 'Kosmos\\', '/FO', 'CSV', '/NH']], "the product's query changed");
+});
+
+test('#10188 review 5: uninstall leaves the person\'s agents alone when it runs in a sandbox, and acts as before otherwise', () => {
+  const uninstall = require('./win32uninstall');
+  job.setSandboxGuard(true);
+  sandboxed();
+  assert.match(String(uninstall.agentsLeftBySandbox()), /leaves the person's agents alone/);
+  notSandboxed();
+  assert.equal(uninstall.agentsLeftBySandbox(), null, 'CONTROL: the product would leave its own agents behind');
+});
+
+test("#10188 review 5: print-roots says KosmosSandbox only for a board with its own data root; other isolation keeps the warning", () => {
+  const roots = require('../tools/print-roots');
+  const home = path.join(sandboxDir, 'h');
+  const withData = roots.report({ USERPROFILE: home, HOME: home, AGENT_WORKFORCE_DATA: path.join(sandboxDir, 'data') }, 'win32').notes.join('\n');
+  assert.match(withData, /own folder \(\\KosmosSandbox\\/);
+  assert.doesNotMatch(withData, /REPLACES/);
+  const launchOnly = roots.report({ USERPROFILE: home, HOME: home, AGENT_WORKFORCE_LAUNCH: path.join(sandboxDir, 'l') }, 'win32').notes.join('\n');
+  assert.match(launchOnly, /REPLACES that agent's task/, 'a board isolated without a data root lost the warning that still applies to it');
 });

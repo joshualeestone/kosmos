@@ -61,5 +61,8 @@ all go through taskName; uninstall is the product's. Not run on Windows.
   roster, where the person's board can remove them as any agent; nothing migrates them.
 - Review 3, scope: a board isolated only by PROJECTS, WORKERS or LAUNCH is not a sandbox to guardBoot (#9549's
   definition) and still names Kosmos\ tasks; this card covers the boards #9549 covers.
-- Review 3, accepted and to be filed: a crashed test's leftover KosmosSandbox\ task now shows on no roster and is not
-  removed by uninstall, and it still starts at sign-in. Follow-up card, linked from the PR.
+- Review 3, accepted: a crashed test's leftover KosmosSandbox\ task now shows on no roster and is not removed by
+  uninstall, and it still starts at sign-in. Filed as kosmos#10190.
+- Review 5: uninstall run in a sandboxed process found the person's Kosmos\ agents but would have acted by name on
+  the sandbox's folder; it now leaves them and says why (agentsLeftBySandbox). print-roots names KosmosSandbox\ only
+  for a board with its own data root and keeps the replace warning for every other isolation.
