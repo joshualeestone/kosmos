@@ -217,7 +217,9 @@ private fun BoardHost(session: String?, pushTap: PushTap? = null) {
         },
     ) { innerPadding ->
         // Consumed as well as padded, so a screen inside that pads for the bars or the keyboard itself (the native chat,
-        // kosmos#8046) does not count the status bar, the tab bar and the navigation bar a second time.
+        // kosmos#8046) does not count the status bar, the tab bar and the navigation bar a second time. The chat's
+        // keyboard hold takes this window as edge to edge only from Android 15: an enableEdgeToEdge for earlier
+        // versions would need ChatScreen.KeyboardLeftToTheChat changed with it.
         Column(modifier = Modifier.fillMaxSize().padding(innerPadding).consumeWindowInsets(innerPadding)) {
             if (tabState.boardOver && agentsTab) {
                 // The board page over the Agents tab, with Close back to the list (ContentView.boardPage).

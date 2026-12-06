@@ -300,6 +300,7 @@ private fun Conversation(
             val there = list.toTheEnd(lines.size - 1)
             opened = true; unseen = false
             if (!there) {
+                // Ends when the lines are laid out, or with this effect when the next change arrives.
                 snapshotFlow { list.layoutInfo.totalItemsCount }.first { it >= lines.size }
                 unseen = (list.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1) < lines.size - 1
             }
