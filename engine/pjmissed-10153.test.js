@@ -173,3 +173,24 @@ test('#10153 review 6: the task\'s run list still shows a left run as missed (it
   const rows = taskrepeat.occurrences({ ...t, repeatMissedLeftAt: new Date(left).toISOString() }, [], now);
   assert.ok(rows.some((r) => r.kind === 'missed' && Date.parse(r.due) === left), JSON.stringify(rows));
 });
+
+test('#10153 review 7: a task never run says its left runs were left; a run after a leave is on time in the run list too', () => {
+  const taskrepeat = require('./taskrepeat');
+  const D = 24 * H;
+  const now = Date.parse('2026-12-10T18:00:00Z');
+  const t = { number: 1, repeat: { every: 'day', at: '09:00' }, repeatSetAt: new Date(now - 6 * D).toISOString() };
+  assert.doesNotMatch(taskrepeat.missedLine(t, now), /were left/, 'CONTROL');
+  const leftAt = new Date(taskrepeat.missedRuns(t, now - 2 * D).lastAt).toISOString();
+  const lt = { ...t, repeatMissedLeftAt: leftAt };
+  assert.match(taskrepeat.missedLine(lt, now), /^No run yet; .*\(earlier missed runs were left for the next run\)/, taskrepeat.missedLine(lt, now));
+  // Left everything up to today's run, then the agent ran it late: not late on the task, nor in the run list.
+  const today = taskrepeat.missedRuns(t, now).lastAt;
+  const all = { ...t, repeatMissedLeftAt: new Date(today).toISOString() };
+  const ranAt = now + 10 * 60 * 1000;
+  assert.equal(taskrepeat.runIsLate(all, ranAt), false);
+  const row = taskrepeat.occurrences(all, [{ kind: 'run', at: new Date(ranAt).toISOString(), by: 'ada' }], ranAt).find((r) => r.kind === 'delivered');
+  assert.ok(row, 'no delivered row');
+  assert.equal(row.late, false, 'the run list called it late');
+  const ctl = taskrepeat.occurrences(t, [{ kind: 'run', at: new Date(ranAt).toISOString(), by: 'ada' }], ranAt).find((r) => r.kind === 'delivered');
+  assert.equal(ctl.late, true, 'CONTROL: late without the leave');
+});
