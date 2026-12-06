@@ -227,7 +227,7 @@ test('#10157 review 5: kept zips that would make the export too large are left o
     const { files, left } = await zipOf(w.input, { maxBytes });
     assert.strictEqual(files.get('Kosmos/workers/ada/Files/note.md').toString(), 'hello\n');
     assert.ok(!files.has('Kosmos/workers/ada/Files/big.zip'));
-    assert.match(left, /workers\/ada\/Files\/big\.zip: compressed; kept from Files only when the download has room/);
+    assert.match(left, /workers\/ada\/Files\/big\.zip: named as a compressed file; left out so the download fits/);
     const { files: roomy } = await zipOf(w.input, { maxBytes: 1 << 20 });
     assert.ok(roomy.has('Kosmos/workers/ada/Files/big.zip'), 'CONTROL: with room it is kept');
     const s = await dataexport.summary(w.input, { maxBytes });

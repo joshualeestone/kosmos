@@ -35,9 +35,10 @@ Then it is kept unscanned only when BOTH hold:
 - Not on a worker thread: the check is a magic-byte test plus one `includes` on a PDF, cheap on the board thread.
 
 ## Size (review 5)
-The kept compressed files count toward the export's size and entry limits. When they are what makes it too large,
-they are left out and named in LEFT-OUT.txt rather than the whole export being refused; an export too large without
-them is refused as before. `compressed()` also recognises gzip, zlib, lzma and an appended zip, so "compressed"
+Files listed only because the waiver set aside the compressed-NAME rule count toward the export's size and entry
+limits. When they are what makes it too large, they are left out and named in LEFT-OUT.txt rather than the whole
+export being refused; an export too large without them is refused as before. A compressed file whose name the rule
+never refused (a PDF) counted toward the limits before this change too, and still does. `compressed()` also recognises gzip, zlib, lzma and an appended zip, so "compressed"
 here is whatever that function says, wider than zip, Office and PDF.
 
 ## Weakest premise
