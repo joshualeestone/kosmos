@@ -744,6 +744,26 @@ function chk(ok, label, extra) {
         chk(never.missed && /^Missed (the run due|\d+ runs, the latest due) .+ at 9am\. Repeats every day at 9am\. Next (today|tomorrow) at 9am\.$/.test(never.line || '')
           && !/No run reported yet/.test(never.line || ''),
           `${tag} #5444 a missed run on a task never run says the miss once, not "No run reported yet" after it`, JSON.stringify(never));
+        /* kosmos#10146: the same task, nobody named to review it, its latest run due while Kosmos was not running for
+           hours: the row is the person's (Needs Your Decision) and says why and what to do, in Mona Lisa's words. Its daily
+           time is three hours ago, so the latest run is inside the down time (which ends two hours ago) at any hour this
+           runs. Control: `never` above, the same miss with no down time kept, was not the person's. */
+        const boardup = require('../../engine/boardup');
+        const three = new Date(Date.now() - 3 * 3600000);
+        tasks.setRepeat(news.id, 1, { every: 'day', at: String(three.getHours()).padStart(2, '0') + ':' + String(three.getMinutes()).padStart(2, '0') });
+        projects.mutate(news.id, (p) => ({ ...p, tasks: (p.tasks || []).map((t) => (t.number === 1 ? { ...t, repeatSetAt: back } : t)) }));
+        fs.writeFileSync(boardup.file(), JSON.stringify({ lastBeatAt: new Date().toISOString(),
+          downs: [{ from: new Date(Date.now() - 4 * 86400000).toISOString(), to: new Date(Date.now() - 2 * 3600000).toISOString() }] }));
+        boardup.atStart(Date.now());
+        await page.evaluate(() => tskLoad());
+        await page.waitForTimeout(300);
+        const down = await repeatRow();
+        const downRed = await red();
+        chk(down.state === 'decision' && never.missed && downRed.missed
+          && / Kosmos was not running then, so the run did not happen\. Ask its agent to run it now, or leave it for the next run\. Repeats every day at /.test(down.line || ''),
+          `${tag} #10146 a run missed while Kosmos was not running is the person's, and says why and what to do (control: the same miss kept no down time)`, JSON.stringify({ down, downRed }));
+        fs.writeFileSync(boardup.file(), JSON.stringify({ lastBeatAt: new Date().toISOString(), downs: [] }));
+        boardup.atStart(Date.now());
         tasks.setRepeat(news.id, 1, null);
         await page.evaluate(() => tskLoad());
         await page.waitForTimeout(300);
