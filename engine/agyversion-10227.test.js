@@ -14,7 +14,7 @@ const path = require('node:path');
 process.env.AGENT_WORKFORCE_DATA = fs.mkdtempSync(path.join(os.tmpdir(), 'agyv-data-'));
 const av = require('./agyversion');
 const agystatus = require('./agystatus');
-test.after(() => { av.setDirForTests(null); av.setNowForTests(null); agystatus.resetForTests(); });
+test.after(() => { av.setDirForTests(null); av.setNowForTests(null); av.setLaterForTests(null); agystatus.resetForTests(); });
 
 function world() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'agyv-'));
@@ -26,7 +26,9 @@ function world() {
   let t = 1_800_000_000_000;
   av.setDirForTests(d);
   av.setNowForTests(() => t);
-  return { root, d, bin, tick: (ms) => { t += ms; }, log: () => { try { return fs.readFileSync(path.join(d, 'binary-changes.log'), 'utf8').split('\n').filter(Boolean); } catch { return []; } } };
+  const timers = [];   // the look after an agy run, fired by hand
+  av.setLaterForTests((fn, ms) => { timers.push({ fn, ms }); return {}; });
+  return { root, d, bin, timers, tick: (ms) => { t += ms; }, log: () => { try { return fs.readFileSync(path.join(d, 'binary-changes.log'), 'utf8').split('\n').filter(Boolean); } catch { return []; } } };
 }
 /* An update as measured: a new file renamed over the old (new size, new date, new file id). */
 function update(w, body) {
@@ -187,7 +189,7 @@ test('#10227: a change already last in the log is not logged again (its record w
   // As if that record write had failed: the record holds the old reading again, so the next look sees the same change.
   fs.writeFileSync(path.join(w.d, 'binary.json'), JSON.stringify(was));
   w.tick(av.EVERY_MS);
-  av.notice(w.bin);
+  assert.equal(av.notice(w.bin), null, 'a change already logged was reported (and said on the board) again');
   assert.equal(w.log().length, 1, 'the same change was logged twice');
   assert.equal(JSON.parse(fs.readFileSync(path.join(w.d, 'binary.json'), 'utf8')).size, c.to.size, 'the record did not move on');
 });
@@ -214,4 +216,31 @@ test('#10227: the usage reading records an update its own agy run made', async (
     agystatus.setPlatformForTests(null);
     agyusage.resetForTests();
   }
+});
+
+test('#10227: an update agy finishes after its run returns is caught by the look AFTER_RUN_MS later', () => {
+  const w = world();
+  av.notice(w.bin);
+  av.afterRun(w.bin);   // the run returned; agy's own updater is still going
+  assert.equal(w.log().length, 0);
+  assert.equal(w.timers.length, 1, 'no later look was set');
+  assert.equal(w.timers[0].ms, av.AFTER_RUN_MS);
+  av.afterRun(w.bin);
+  assert.equal(w.timers.length, 1, 'a second run set a second later look while one was pending');
+  update(w, 'v2-binary-is-longer');   // the updater finishes
+  w.timers[0].fn();
+  assert.equal(w.log().length, 1, 'the later look did not record the update');
+  av.afterRun(w.bin);
+  assert.equal(w.timers.length, 2, 'once the later look ran, the next run could not set another');
+});
+
+test('#10227: the sign-in check sets the later look', async () => {
+  const w = world();
+  agystatus.setPlatformForTests('darwin');
+  agystatus.setRunnerForTests((bin, done) => done(null, 'ok\n'));
+  await withAgyAt(w.bin, () => agystatus.check()).finally(() => agystatus.resetForTests());
+  assert.equal(w.timers.length, 1, 'the sign-in check set no later look');
+  update(w, 'v2-binary-is-longer');
+  w.timers[0].fn();
+  assert.equal(w.log().length, 1);
 });

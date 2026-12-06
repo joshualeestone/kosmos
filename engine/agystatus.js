@@ -98,7 +98,7 @@ function checkOnce() {
     const cap = setTimeout(() => { if (!done) { done = true; resolve(unknown); } }, KILL_MS + 5000);
     runAgy(inst.bin, (err, out, win) => {
       // kosmos#10227: this check is itself a start of agy, which can update it: look at the file again now.
-      require('./agyversion').notice(inst.bin, { force: true });
+      require('./agyversion').afterRun(inst.bin);
       if (done) return;
       done = true; clearTimeout(cap);
       if (win) {   // Windows: agy models' own answer; false (signed out) stays "could not confirm" to the screen
