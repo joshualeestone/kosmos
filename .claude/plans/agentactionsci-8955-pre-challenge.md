@@ -1,0 +1,76 @@
+---
+pre_challenge: true
+method: challenge-loop
+branch: agentactionsci-8955
+diff_hash: 8c4ab3d1ce98b82f503b05f295dc58412fabfa58715e3fe03de75e08036023ee
+validation: focused
+subdir_audit: passed
+timestamp: 2026-12-06T01:50:41Z
+iterations: 4
+converged: true
+---
+
+## [CHALLENGE-LOOP] Summary
+
+**Iterations:** 4
+**Converged:** Yes. Iteration 4 raised no new actionable finding: its first warning is the plan's stated weakest
+premise (the first CI run is the measurement of the layout), and its second confirmed the change rather than naming a
+defect.
+**Total findings:** 6 actionable (0 BLOCKERs, 6 WARNINGs, 0 CONVENTIONs) plus NITs
+**Fixed:** 4 | **Deferred:** 2 | **Asked:** 0
+
+Validation is focused (`yarn test:pre-pr`: guards plus the tests of what changed, 70 files, 522 tests, 0 failed, at
+dee40f3964). CI runs the whole suite and, for the first time, this UI test on a simulator.
+
+### Per-Iteration Breakdown
+
+#### Iteration 1
+**Reviewer model:** opus (default)
+**New findings:** 0 BLOCKERs, 2 WARNINGs, 0 CONVENTIONs, 1 NIT
+**Self-generated:** 0 of the above
+- [WARNING] ios/KosmosUITests/AgentActionsUITests.swift:59 — footer read right after Remove became tappable may not be built yet --> FIXED (6a54be319e): swipe until the footer exists
+- [WARNING] ios/tools/ui-sample.sh:195 — class went to the heavier 2/2 half --> FIXED (6a54be319e): named in lazyfirst (1/2)
+- [NIT] plan named the UIKit shard test for the lazy arm (fixed, 6a54be319e)
+
+#### Iteration 2
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 2 WARNINGs, 0 CONVENTIONs, 2 NITs
+**Self-generated:** 1 of the above
+- [WARNING] ios/KosmosUITests/AgentActionsUITests.swift:63 — the footer swipes can carry Remove under the nav bar --> FIXED (55a5491e43): swipe back until Remove is tappable before the shot and tap
+- [WARNING] ios/KosmosUITests/AgentActionsUITests.swift:63 — the sample board may never draw Remove (.unreached) --> DEFERRED: not so; applySample sets removal = .can (AgentInfoView.swift:818) and load returns before loadRemoval (:719); recorded in the plan
+- [NIT] class count 14 vs 15; "lighter" unmeasured (fixed, 55a5491e43)
+
+#### Iteration 3
+**Reviewer model:** opus (default)
+**New findings:** 0 BLOCKERs, 1 WARNING, 0 CONVENTIONs, 3 NITs
+**Self-generated:** 0 of the above
+- [WARNING] .claude/plans/agentactionsci-8955.md:23 — a green run keeps no screenshots (bundle copied out only on failure) --> FIXED (dee40f3964): the plan no longer claims it; the card's screenshot per screen stays open on the card
+- [NIT] scroll-back without exists guard; comment's by-count reason; class header not naming CI (all fixed, dee40f3964)
+
+#### Iteration 4
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 0 new actionable (1 WARNING restating the plan's weakest premise; 1 WARNING confirming the footer pair), 0 CONVENTIONs, 2 NITs
+**Self-generated:** 0 of the above
+- [WARNING] ios/KosmosUITests/AgentActionsUITests.swift:62 — the swipe bounds assume an unmeasured runner layout --> DEFERRED: the plan's stated weakest premise; this PR's first CI run measures it, and a red there is fixed on this branch
+- [WARNING] ios/KosmosUITests/AgentActionsUITests.swift:66 — the negative footer check is now meaningful, with footer.exists as its control --> no change needed (a confirmation)
+**Converged:** zero NEW actionable findings after deduplication, no ASKED finding open.
+
+### Final Ledger
+
+| # | Iter | Category | File:Line | Origin | Description | Status | Resolution |
+|---|------|----------|-----------|--------|-------------|--------|------------|
+| 1 | 1 | WARNING | AgentActionsUITests.swift:59 | BRANCH | footer read too soon | FIXED | 6a54be319e |
+| 2 | 1 | WARNING | ui-sample.sh:195 | BRANCH | heavier 2/2 half | FIXED | 6a54be319e |
+| 3 | 2 | WARNING | AgentActionsUITests.swift:63 | SELF | Remove carried off screen | FIXED | 55a5491e43 |
+| 4 | 2 | WARNING | AgentActionsUITests.swift:63 | BRANCH | sample may not draw Remove | DEFERRED | not so (AgentInfoView.swift:718-819) |
+| 5 | 3 | WARNING | agentactionsci-8955.md:23 | BRANCH | green run keeps no screenshots | FIXED | dee40f3964 (plan) |
+| 6 | 4 | WARNING | AgentActionsUITests.swift:62 | BRANCH | unmeasured layout | DEFERRED | stated weakest premise; CI measures |
+
+### NITs (non-blocking, across all iterations)
+- [NIT] ui-sample.sh — the comment says "(1 check)" while the diff also edits lazyfirst and the Swift test (iteration 4)
+- [NIT] plan — the 14-to-25 count is by class, not minutes (iteration 4, stated in the plan)
+
+### Strengths (across all iterations)
+- The `:1` count matches the single test method, and the per-class tally turns a filtered or skipped run red (iterations 1-4)
+- The opener rule holds (AIPoliciesUITests still sorts first in 1/2), and the shard tests pass (iterations 1-4)
+- Every launch setting and label the test uses exists in the Debug app, and both dialogs are closed with their harmless answer (iterations 1-3)
