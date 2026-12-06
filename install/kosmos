@@ -2683,12 +2683,15 @@ cmd_status() {
 }
 
 cmd_open() {
-  local _HEALTH_NO_UPDATE_WAIT=1   # #10275: open goes on to start a down board, so it must not wait first
+  local _HEALTH_NO_UPDATE_WAIT=1   # #10275: answer at once; an update in flight is refused below, not waited on
   # #4466: a busy board is running, so do not start one (#1765: open still refuses if its proof or nonce runs out
   # of time); a down board is started
   # through the same agent guard as `kosmos start`.
   if ! healthy && [ "$HEALTH_STATE" != busy ]; then
     if [ "$HEALTH_STATE" = unreachable ]; then say_not_up "it cannot be opened from here"; exit 5; fi   # #4636
+    # #10275 review 2: a live installer holds the pause, so the board is down for an update. Starting it here would
+    # clear that pause and run a board in the middle of the file swap; say so and leave it to the installer.
+    if [ -n "${HEALTH_UPDATING:-}" ]; then say_not_up "it cannot be opened yet"; exit 1; fi
     # In a subshell: the guard EXITS 0 ("already running") if the board came up since, which here must
     # not end `open` before the browser opens. Its refusal (exit 1) still ends it.
     ( agent_board_guard start ) || exit 1

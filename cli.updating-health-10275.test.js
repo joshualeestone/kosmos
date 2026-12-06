@@ -12,6 +12,8 @@ require('./test-support/tmpscope'); // this file's temp dirs, removed when it ex
  *   - `status` with a live pause: the updating words at once (no wait), exit 1 as before;
  *   - CONTROLS: a fresh start stamp with no pause (an interrupted install), and a pause whose installer has exited,
  *     both still say "not running" with the start advice.
+ *   - `open` during an update refuses with the updating words and leaves the installer's pause in place (it used to
+ *     clear the pause and start a board in the middle of the update).
  * Not here: `kosmos start` itself (it would launch a board); it sets the same no-wait local as `status`.
  */
 const test = require('node:test');
@@ -143,4 +145,14 @@ test('#10275 a live installer\'s pause on the board (no start stamp) is an updat
   assert.notEqual(r.code, 0);
   assert.match(r.stdout, UPDATING, r.stdout + r.stderr);
   assert.doesNotMatch(r.stdout + r.stderr, START_ADVICE);
+});
+
+test('#10275 `kosmos open` during an update refuses, and leaves the installer\'s pause in place', { skip: SKIP_POSIX_SHELL }, async () => {
+  const port = await closedPort();
+  const h = home({ pauseBy: process.pid });
+  const r = await runCli(['open'], env(port, h, { KOSMOS_BUSY_WAIT: '20', KOSMOS_NO_OPEN: '1' }));
+  assert.equal(r.code, 1, r.stdout + r.stderr);
+  assert.match(r.stdout, /Kosmos is updating itself, so it cannot be opened yet\. Try again in a minute; do not restart it\./);
+  assert.ok(fs.existsSync(path.join(h, 'board.stopped')), 'open cleared the installer\'s pause, as a start would');
+  assert.ok(r.ms < 10000, `open waited for the update (${r.ms} ms)`);
 });
