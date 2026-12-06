@@ -66,3 +66,5 @@ was never offered and pushes stayed silent (PushNotices.show already refuses whe
   on right after the answer) and the card gone; FATAL=0. Not checked there: below 33, and the 24-25 details page.
 - 4211ae463a: 546 tests, 0 failures, 0 errors, 0 skipped (12:29 CST); the same API 35 Allow check again: box shown,
   granted=true after Allow, app back in front, card gone, FATAL=0.
+- 0310cef578: 546 tests, 0 failures, 0 errors, 0 skipped (12:47 CST); API 35 Allow check again: granted=true after
+  Allow, app back in front, card gone, FATAL=0.
