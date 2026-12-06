@@ -200,6 +200,11 @@ classes="$classes RoomSlowArrivalUITests:4"
 # of the room's list is put back (KOSMOS_SAMPLE_SIDEWAYS). Lazy arm only. Its three probes of build 84's
 # room were removed on 12-07 (kosmos#9644): with build 84's changes off they never reached their case.
 classes="$classes RoomQuickSendsUITests:4"
+# kosmos#8955: AgentActionsUITests, an agent page's AI Settings restarting and removing the agent on the phone, each
+#   asking first in the board's words and closed by its harmless answer (the sample board has no computer, so nothing is
+#   sent), and the footer naming only what still needs the board (1 check). It was opt-in and in no list, so no run had
+#   ever run it. Its own line, as above.
+classes="$classes AgentActionsUITests:1"
 skip=""
 arm="lazy"
 if [ "$uikit" = 1 ]; then
