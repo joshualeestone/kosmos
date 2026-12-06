@@ -2162,14 +2162,33 @@ test('a leftover lock that cannot be REMOVED does not spin forever', () => {
   const old = Date.now() - (60 * 1000);
   fs.utimesSync(file + '.lock', new Date(old), new Date(old));
 
+  /* kosmos#5727: this asserted the clock first (under 5000 ms) and went red on a Windows runner at 7663 ms, on a pull
+     request that changes no JavaScript. A clock cannot tell a spin from slow file calls, and the message could not
+     either. What tells a working steal from a broken one is the answer: with the steal by rename the message is
+     recorded; with a steal that fails on a non-empty folder the loop turns until its 2-second wait runs out and
+     answers "busy", so nothing is recorded. So that is asserted first. The clock stays only as a ceiling for a real
+     hang (15 s was measured before the fix). The turns at the lock are counted for the messages alone: every turn
+     of the loop begins with a mkdir of the lock (2 here on the fixed engine, 14 or 15 with the old bug), but a Windows
+     runner may honestly take more (a refused rename or mkdir is a turn), so the count is not a bound. */
+  const lockDir = file + '.lock';
+  const realMkdir = fs.mkdirSync;
+  let turns = 0;
+  fs.mkdirSync = function (target, ...rest) {
+    if (String(target) === lockDir) turns += 1;
+    return realMkdir.call(this, target, ...rest);
+  };
   const started = Date.now();
-  const kept = chat.appendMessage('wedged', 'casey', {
-    text: 'after the un-removable lock', delivery: { state: chat.DELIVERY.PLACED },
-  });
+  let kept;
+  try {
+    kept = chat.appendMessage('wedged', 'casey', {
+      text: 'after the un-removable lock', delivery: { state: chat.DELIVERY.PLACED },
+    });
+  } finally { fs.mkdirSync = realMkdir; }
   const took = Date.now() - started;
+  const how = `${turns} turns at the lock, ${took}ms`;
 
-  assert.ok(took < 5000, `it spun for ${took}ms rather than answering`);
-  assert.equal(kept.recorded, true, 'a lock with a file in it wedged the conversation for good');
+  assert.equal(kept.recorded, true, `a lock with a file in it wedged the conversation for good (${how}): ${kept.because || ''}`);
+  assert.ok(took < 15000, `it hung rather than answering (${how})`);
   assert.equal(chat.readThread('wedged', 'casey').messages.length, 1);
 });
 
