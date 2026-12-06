@@ -332,16 +332,24 @@ function signedBefore(logFile, version) {
   return found.length ? found : null;
 }
 
-/* The environment of EVERY git call this command makes, the checks and the read of the commit's files alike, so what
- * is checked is what is read. Replace refs are off (a local refs/replace entry would let one commit be read as
- * another, and no fetch brings such refs, so nothing honest depends on them), and the variables that point git at
- * another repository, object store, index or grafts file are not passed on. */
-const GIT_ENV_DROPPED = ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_COMMON_DIR', 'GIT_INDEX_FILE', 'GIT_OBJECT_DIRECTORY', 'GIT_ALTERNATE_OBJECT_DIRECTORIES', 'GIT_GRAFT_FILE', 'GIT_SHALLOW_FILE', 'GIT_NAMESPACE', 'GIT_REPLACE_REF_BASE'];
-function gitEnv() {
-  const env = { ...process.env, GIT_NO_REPLACE_OBJECTS: '1' };
-  for (const k of GIT_ENV_DROPPED) delete env[k];
+/* The environment and the leading arguments of EVERY git call this command makes, the checks and the read of the
+ * commit's files alike. Replace refs are off (a local refs/replace entry would let one commit be read as another, and
+ * no fetch brings such refs, so nothing honest depends on them); the commit-graph cache is not consulted (a rewritten
+ * cache gives a commit parents it does not have, as a grafts file does); and the variables that point git at another
+ * repository, object store, index, grafts file or configuration are not passed on.
+ *
+ * WHAT THIS IS NOT: a defence against someone who can already write this checkout's .git folder or choose the
+ * signer's environment. They could change the remote, the hooks, PATH, or use the key. These settings only stop a
+ * leftover of ordinary work (a replace ref, a graft, an exported GIT_DIR) from changing an answer unnoticed. The read
+ * of the commit's files (git archive) also still follows the commit's own .gitattributes and the checkout's
+ * info/attributes, as it did before kosmos#10233. */
+const GIT_ENV_DROPPED = ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_COMMON_DIR', 'GIT_INDEX_FILE', 'GIT_OBJECT_DIRECTORY', 'GIT_ALTERNATE_OBJECT_DIRECTORIES', 'GIT_GRAFT_FILE', 'GIT_SHALLOW_FILE', 'GIT_NAMESPACE', 'GIT_REPLACE_REF_BASE', 'GIT_ATTR_SOURCE'];
+function gitEnv(from = process.env) {
+  const env = { ...from, GIT_NO_REPLACE_OBJECTS: '1' };
+  for (const k of Object.keys(env)) if (GIT_ENV_DROPPED.includes(k) || k.startsWith('GIT_CONFIG')) delete env[k];
   return env;
 }
+const GIT_FIRST = Object.freeze(['-c', 'core.commitGraph=false']);
 
 const realSigner = (...args) => spawnSync(process.execPath, [SIGNER, ...args], { encoding: 'utf8' }).status;
 
@@ -361,12 +369,12 @@ const realSigner = (...args) => spawnSync(process.execPath, [SIGNER, ...args], {
  * Mac release's signed manifest names. Keep that check first. */
 function commitRefusal(commit, version, { root = ROOT, fetch = true, how = null } = {}) {
   const env = gitEnv();
-  const git = (...args) => spawnSync('git', ['-C', root, ...args], { encoding: 'utf8', env });
+  const git = (...args) => spawnSync('git', [...GIT_FIRST, '-C', root, ...args], { encoding: 'utf8', env });
   if (!isSha40(commit)) return 'the manifest names no app commit';
   /* A grafts file gives a commit parents it does not have, and git still honours it: main's tip could be given any
    * commit as a parent, and that commit would then read as on main. No honest checkout of this repository has one. */
   const common = git('rev-parse', '--path-format=absolute', '--git-common-dir');
-  if (common.status !== 0) return 'this is not a git checkout: ' + root;
+  if (common.status !== 0 || !path.isAbsolute(common.stdout.trim())) return 'this is not a git checkout, or its git is too old to say where its files are: ' + root;
   let grafts = false;
   try { grafts = fs.statSync(path.join(common.stdout.trim(), 'info', 'grafts')).size > 0; } catch { /* none */ }
   if (grafts) return 'this checkout has a grafts file (' + path.join(common.stdout.trim(), 'info', 'grafts') + '), which can give a commit parents it does not have; sign from a checkout without one';
@@ -394,7 +402,7 @@ function commitRefusal(commit, version, { root = ROOT, fetch = true, how = null 
      * this version now. That is what makes it THE version key: with one line changed, a nested "version" line
      * changed alone leaves the top level as it was, and is refused. */
     const notOneLine = notMain + ', and its change to package.json is not the one line that sets the version to ' + version;
-    const blob = (id) => spawnSync('git', ['-C', root, 'cat-file', 'blob', id], { encoding: 'latin1', env, maxBuffer: 64 * 1024 * 1024 });
+    const blob = (id) => spawnSync('git', [...GIT_FIRST, '-C', root, 'cat-file', 'blob', id], { encoding: 'latin1', env, maxBuffer: 64 * 1024 * 1024 });
     const was = blob(rec[1]), now = blob(rec[2]);
     if (was.status !== 0 || now.status !== 0) return notOneLine;
     const a = was.stdout.split('\n'), b = now.stdout.split('\n');
@@ -488,7 +496,7 @@ function main(argv, deps = {}) {
     fs.mkdirSync(treeDir);
     try { win32zip.extractZip(zipBytes, zipDir, ZIP_LIMITS); } catch (e) { return refuse('the installer\'s zip reader refuses the zip: ' + e.message); }
     // tar is given names relative to the scratch folder: a tar that reads "C:" as a host never sees a drive letter.
-    if (spawnSync('git', ['-C', root, 'archive', '--format=tar', '-o', path.join(scratch, 'commit.tar'), commit], { stdio: 'ignore', env: gitEnv() }).status !== 0 ||
+    if (spawnSync('git', [...GIT_FIRST, '-C', root, 'archive', '--format=tar', '-o', path.join(scratch, 'commit.tar'), commit], { stdio: 'ignore', env: gitEnv() }).status !== 0 ||
         spawnSync('tar', ['-x', '-f', 'commit.tar', '-C', 'commit'], { stdio: 'ignore', cwd: scratch }).status !== 0) return refuse('could not read the app commit ' + commit + ' from this checkout');
 
     const { problems, facts } = inspect({ version, wantManifest, wantZip, manifestBytes, zipBytes, zipDir, treeDir, runtime: runtime(treeDir, scratch), ...(notes ? { notes } : {}), ...(keys ? { keys } : {}) });
@@ -542,4 +550,4 @@ function main(argv, deps = {}) {
 }
 
 if (require.main === module) process.exit(main(process.argv.slice(2)));
-module.exports = { inspect, expectedFromCommit, runtimePins, isStampOf, commitRefusal, releaseCommit, runtimeFromPins, noKeyTwice, signedBefore, UNVERIFIED, RUNTIME, TOP_KEYS, MAIN_REF, MAC_BASES, BASES, CURL, main };
+module.exports = { gitEnv, GIT_ENV_DROPPED, inspect, expectedFromCommit, runtimePins, isStampOf, commitRefusal, releaseCommit, runtimeFromPins, noKeyTwice, signedBefore, UNVERIFIED, RUNTIME, TOP_KEYS, MAIN_REF, MAC_BASES, BASES, CURL, main };
