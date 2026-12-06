@@ -7591,6 +7591,41 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     }
 }
 
+// kosmos#10144: a self-test run from the board's own app/Kosmos.app. macOS marks a Developer ID bundle (the
+// com.apple.macl attribute) the first time its binary runs, and from then on App Management refuses the board's
+// updater when it changes that bundle (kosmos#10082: a Mac lost an automatic update to one such run). The mark is
+// written as the program starts, so this cannot refuse; it says what happened and names the copy to run next time.
+// app/bin/kosmos-app is this same program as a plain file, in no bundle, and running it marks nothing.
+func selftestFromOwnBundleWarning(arguments: [String], bundlePath: String) -> String? {
+    guard arguments.dropFirst().contains(where: { $0.hasPrefix("--kosmos-app-") && $0.hasSuffix("selftest") }) else { return nil }
+    let suffix = "/app/Kosmos.app"
+    guard bundlePath.hasSuffix(suffix) else { return nil }
+    let plain = String(bundlePath.dropLast("Kosmos.app".count)) + "bin/kosmos-app"
+    return "kosmos-app: this self-test ran from Kosmos's own copy of the app (\(bundlePath)). macOS has now marked that copy, and the next automatic update on this computer will be refused until the install line is pasted in Terminal. Run self-tests through \(plain): it is the same program, and running it marks nothing."
+}
+if let warning = selftestFromOwnBundleWarning(arguments: CommandLine.arguments, bundlePath: Bundle.main.bundlePath) {
+    FileHandle.standardError.write(Data((warning + "\n").utf8))
+}
+// Every arm of that decision, diffed at bundle build (tools/build-kosmos-bundle.sh).
+if CommandLine.arguments.contains("--kosmos-app-ownbundle-selftest") {
+    let home = "/Users/x/.local/share/kosmos"
+    let rows: [(String, [String], String)] = [
+        ("own copy, a self-test", ["k", "--kosmos-app-mode-selftest"], home + "/app/Kosmos.app"),
+        ("own copy, another self-test", ["k", "--kosmos-app-selftest"], home + "/app/Kosmos.app"),
+        ("own copy, opened normally", ["k"], home + "/app/Kosmos.app"),
+        ("own copy, another flag", ["k", "--kosmos-app-handoff"], home + "/app/Kosmos.app"),
+        ("the plain file", ["k", "--kosmos-app-selftest"], home + "/app/bin"),
+        ("the Applications copy", ["k", "--kosmos-app-selftest"], "/Applications/Kosmos.app"),
+        ("a scratch copy", ["k", "--kosmos-app-selftest"], "/tmp/scratch/Kosmos.app"),
+        ("the flag only as the program name", ["--kosmos-app-selftest"], home + "/app/Kosmos.app"),
+    ]
+    for (name, args, bundle) in rows {
+        let w = selftestFromOwnBundleWarning(arguments: args, bundlePath: bundle)
+        print("\(name) -> \(w == nil ? "quiet" : "warns, naming " + (w!.contains(home + "/app/bin/kosmos-app:") ? "app/bin/kosmos-app" : "NO PATH"))")
+    }
+    exit(0)
+}
+
 // Build-time self-test (tools/build-kosmos-bundle.sh): proves the signed
 // binary loads and executes under hardened runtime -- the same purpose as
 // kosmos-tunnel's `--help` check in that build script -- without needing a
