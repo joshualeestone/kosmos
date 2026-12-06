@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: movesettle-9984
-diff_hash: a21af690bf24212e1099db7f95c673d96e4645a7922bcce30c3eb3a5814aa722
+diff_hash: 72ed04152a47f16802bf2c616042bcce99fa02945a6dbc6ed94526fb247957fb
 validation: passed (the repo's pre-PR check on 5dc77b334f: 628 test files and the gates, 5,572 tests, 0 fail; the whole suite is CI's)
 subdir_audit: passed
 timestamp: 2026-12-06T06:57:55Z
@@ -89,3 +89,4 @@ Each reviewer read the branch with no knowledge of earlier rounds, one at a time
 - The repo's pre-PR check passed on 5dc77b334f on the fleet Mac: 628 test files and the gates, 5,572 tests, 0 fail, 7 skipped. The whole suite was queued on Mortals and withdrawn unrun for the 0.8.49 cut; CI runs it.
 - All 48 test files that touch the move, and the tree guards (fixture-discipline, no-name-refs, no-brand-refs, engine.reachable), pass on 5dc77b334f. The rendered Settings check (render-acct-stopmove-6214) passes in Chromium and WebKit.
 - Not measured: a real moved agent sitting at a real startup question. The proof is the board's routes driven end to end with a stood-in screen.
+- 0ac2d1e5cd (after the pull request's first CI run): Windows CI ran ten of the new tests that read a tmux pane and read the old words, which is the designed answer there (a Windows agent has no pane; the move has nothing to watch). Those ten now skip on Windows with a stated reason; the two unwatched tests still run there. Test file only, no reviewer round. The pre-PR check passed again on that head: 5,572 tests, 0 fail.
