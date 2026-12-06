@@ -21,7 +21,7 @@
 - `tools/test-release-bump-archive-10232.sh` extracts that block from release.sh and runs it against real local
   repositories: pinned, ordinary (control: no tag), tag taken by another commit, run twice, remote unreachable,
   HEAD unreadable (nothing pushed, so nothing deleted), an annotated tag on the same commit, both names taken, and
-  the next cut's refusal (one bump, one commit that is not a bump, two stranded commits, a level main). 61 checks; registered in
+  the next cut's refusal (one bump, one commit that is not a bump, two stranded commits, a level main). 63 checks; registered in
   `test:shell`.
 
 ## Not in this branch (later slices of #10232)

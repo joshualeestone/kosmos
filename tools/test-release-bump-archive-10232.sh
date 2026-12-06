@@ -75,6 +75,7 @@ chk "pinned: the remote's main did not move" test "$(git -C "$ORIGIN" rev-parse 
 chk "pinned: it says main does not hold the commit" has "$OUT" "Main does NOT hold this release's commit"
 chk "pinned: it names the tag and the commit" has "$OUT" "archive/$V-app-commit ($BUMP)"
 chk "pinned: it does not say the commit is on this machine only" hasnt "$OUT" "only this machine has"
+chk "pinned: nobody is sent to a longer name that does not exist" hasnt "$OUT" "give them the longer name"
 chk "pinned: one tag is made, not two" test "$(git -C "$ORIGIN" for-each-ref refs/tags | grep -c .)" = 1
 chk "pinned: it says the next cut here refuses until main is put back" has "$OUT" "the next cut here refuses"
 chk "pinned: the cut machine's main does still hold the commit, as the line says" test "$(git -C "$R" rev-parse main)" = "$BUMP"
@@ -98,6 +99,7 @@ chk "taken: the remote's first tag is left as it was" test "$(remote_tag)" = "$R
 chk "taken: the second name holds this cut's commit" test "$(git -C "$ORIGIN" rev-parse -q --verify "$LONG" 2>/dev/null || true)" = "$BUMP"
 chk "taken: it says kept, under the longer name" has "$OUT" "${LONG#refs/tags/} ($BUMP)"
 chk "taken: it names the earlier commit the first tag holds" has "$OUT" "names an earlier commit of this version ($REMOTE_MAIN)"
+chk "taken: it says whoever fetches the plain name must be given the longer one" has "$OUT" "gets that earlier commit: give them the longer name."
 chk "taken: it does not say the commit is on this machine only" hasnt "$OUT" "only this machine has"
 
 # 3b. BOTH names are taken by other commits: nothing is replaced, and the plain warning says so.
@@ -151,7 +153,7 @@ chk "annot: the remote's tag is left as it was" test "$(remote_tag)" = "$TAGOBJ"
 chk "annot: it says kept, naming the commit" has "$OUT" "archive/$V-app-commit ($BUMP)"
 chk "annot: it does not say the tag names another commit" hasnt "$OUT" "names another commit"
 
-# THE NEXT CUT, step 1: the refusal on a diverged main reads the remote for the one stranded commit.
+# THE NEXT CUT, step 1: the refusal on a diverged main. It reads nothing from the remote; it prints the check to run.
 GUARD="$(awk '
   /^if git -C "\$REPO" rev-parse --verify --quiet origin\/main >\/dev\/null 2>&1; then$/ { f=1 }
   f { print }
@@ -213,4 +215,4 @@ chk "level: the guard lets a level main through (rc 0)" test "$RC" = 0
 chk "level: and the script goes on" has "$OUT" "GUARD-LET-IT-THROUGH"
 
 echo "test-release-bump-archive-10232: $PASS passed, $FAIL failed"
-[ "$FAIL" = 0 ] && [ "$PASS" = 61 ]
+[ "$FAIL" = 0 ] && [ "$PASS" = 63 ]
