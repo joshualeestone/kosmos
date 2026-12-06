@@ -226,7 +226,7 @@ sha256>`). If it was only put up and never signed, send nothing extra.
    `node tools/whats-new-pool.js build <the next cut's version>`, merged to main. Until then the next
    Mac cut stops at its What's New check (`prod-check` exit 3, naming Windows prod), unless that Windows build
    showed no What's New and is the very next version after `lastProdWin` (kosmos#9779). Say on the release
-   thread that Windows `<v>` is promoted, so whoever cuts next builds the pool first. The commit this build was made from is the one the Mac release's manifest names, which must be on origin's main BEFORE promoting (the signing command refuses it otherwise): the pool reads Windows prod's What's New at that commit, and every later `build` refuses while it is not fetchable.
+   thread that Windows `<v>` is promoted, so whoever cuts next builds the pool first. The commit this build was made from is the one the Mac release's manifest names, which must be on origin's main BEFORE promoting (the signing command refuses it otherwise; the one exception, kosmos#10233, is a release cut from a pin behind main, whose version commit sits on a main commit, changes only the version line of package.json, and is on origin as the tag `archive/<v>-app-commit`, not on main): the pool reads Windows prod's What's New at that commit, and every later `build` refuses while it is not fetchable.
 
 ## A check that "decided nothing" (#7951)
 

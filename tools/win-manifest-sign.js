@@ -17,7 +17,9 @@
  *      the keys this checkout pins (the Mac cut is made on the release Mac, not by the Windows PC). Being on main
  *      is not enough: main is rebase-merged, so every pull request's intermediate commits are on it, reviewed or
  *      not. The commit must also be on the remote's main (fetched now into refs/remotes/origin/main and asked for
- *      by that full name, so a tag or branch called "origin/main" cannot stand in) and carry this version. Only
+ *      by that full name, so a tag or branch called "origin/main" cannot stand in) and carry this version. One
+ *      shape that is not on main is accepted too (kosmos#10233): the version commit of a release cut from a pin
+ *      behind main, whose one parent is on main and whose whole diff is the version line of package.json. Only
  *      after all of that does the command run anything from the commit (its notes command, its pinned keys);
  *   3. the zip unpacks under the installer's own strict reader (engine/win32zip.js); every path the manifest lists
  *      is a plain forward-slash path, listed once, with no second path that differs only in case; every listed file
@@ -333,14 +335,38 @@ function signedBefore(logFile, version) {
 const realSigner = (...args) => spawnSync(process.execPath, [SIGNER, ...args], { encoding: 'utf8' }).status;
 
 /* Check 2's second half, in the checkout at root. Returns the sentence to refuse with, or null. fetch:false is for
- * tests of the other arms; the command always fetches. */
-function commitRefusal(commit, version, { root = ROOT, fetch = true } = {}) {
+ * tests of the other arms; the command always fetches.
+ *
+ * kosmos#10233: a release cut from a pin behind main ships the pin PLUS ITS VERSION COMMIT, and that commit can never
+ * be pushed to main (main has moved on). So a commit that is not on main is still accepted when it is exactly that
+ * shape: ONE parent, the parent on the remote's main, and a diff against the parent that is one file, package.json,
+ * one line, the "version" key, whose new value is the version being signed. Anything more is refused.
+ * `how`, when given, is told which arm accepted: how.arm is 'main' or 'version-commit' (then how.parent too).
+ *
+ * THE TRAP THIS DOES NOT CLOSE, AND MUST NOT BE ASKED TO: main can itself hold a version commit of the same version,
+ * left by a cut that was stopped (0.8.50, 2026-12-06: 479fde8936 on main read 0.8.50 and was not what shipped). It
+ * passes the first arm here. Only the caller's check before this one refuses it: the commit must BE the commit the
+ * Mac release's signed manifest names. Keep that check first. */
+function commitRefusal(commit, version, { root = ROOT, fetch = true, how = null } = {}) {
   const git = (...args) => spawnSync('git', ['-C', root, ...args], { encoding: 'utf8' });
   if (!isSha40(commit)) return 'the manifest names no app commit';
   if (fetch && git('fetch', '-q', 'origin', '+refs/heads/main:' + MAIN_REF).status !== 0) return 'could not fetch the remote\'s main to check the app commit against';
   if (git('cat-file', '-e', commit + '^{commit}').status !== 0) return 'the app commit ' + commit + ' is not in this checkout';
   if (git('rev-parse', '-q', '--verify', MAIN_REF + '^{commit}').status !== 0) return 'this checkout has no ' + MAIN_REF;
-  if (git('merge-base', '--is-ancestor', commit, MAIN_REF).status !== 0) return 'the app commit ' + commit + ' is not on the remote\'s main';
+  if (git('merge-base', '--is-ancestor', commit, MAIN_REF).status !== 0) {
+    const notMain = 'the app commit ' + commit + ' is not on the remote\'s main';
+    const row = git('rev-list', '--parents', '-n', '1', commit);
+    const parents = row.status === 0 ? row.stdout.trim().split(/\s+/).slice(1) : [];
+    if (parents.length !== 1 || !isSha40(parents[0])) return notMain + ', and it is not a version commit on a main commit (it has ' + parents.length + ' parents)';
+    if (git('merge-base', '--is-ancestor', parents[0], MAIN_REF).status !== 0) return notMain + ', and neither is its parent ' + parents[0];
+    const names = git('diff', '--no-renames', '--name-only', parents[0], commit);
+    if (names.status !== 0 || names.stdout.trim() !== 'package.json') return notMain + ', and it changes more than package.json against its parent';
+    const body = git('diff', '--no-renames', '-U0', parents[0], commit, '--', 'package.json');
+    const changed = body.status === 0 ? body.stdout.split('\n').filter((l) => /^[+-]/.test(l) && !/^(\+\+\+|---) /.test(l)) : [];
+    const versionLine = (sign, l) => { const m = new RegExp('^\\' + sign + '\\s*"version":\\s*"([^"]*)",?\\s*$').exec(l || ''); return m ? m[1] : null; };
+    if (changed.length !== 2 || versionLine('-', changed[0]) === null || versionLine('+', changed[1]) !== version) return notMain + ', and its change to package.json is not the one line that sets the version to ' + version;
+    if (how) { how.arm = 'version-commit'; how.parent = parents[0]; }
+  } else if (how) { how.arm = 'main'; }
   const pkg = git('show', commit + ':package.json');
   let v = null;
   try { v = JSON.parse(pkg.stdout).version; } catch { /* v stays null */ }
@@ -412,7 +438,8 @@ function main(argv, deps = {}) {
     if (!isSha40(commit)) return refuse('the manifest names no app commit');
     const cutFrom = releaseCommit(version, scratch, releaseKeys);
     if (commit !== cutFrom) return refuse('the app commit ' + commit + ' is not the commit ' + version + ' was cut from (' + cutFrom + ', named by the Mac release\'s signed manifest)');
-    const notMain = commitRefusal(commit, version, { root, fetch });
+    const how = {};
+    const notMain = commitRefusal(commit, version, { root, fetch, how });
     if (notMain) return refuse(notMain);
     const zipDir = path.join(scratch, 'zip'), treeDir = path.join(scratch, 'commit');
     fs.mkdirSync(treeDir);
@@ -450,7 +477,7 @@ function main(argv, deps = {}) {
     if (signer('verify', tampered, draft) !== 1) return refuse('the control failed: a changed manifest was not plainly refused');
     const sigBytes = fs.readFileSync(draft), sigSha = sha(sigBytes);
     const record = 'signed win x64 ' + version + ' manifest sha256 ' + wantManifest + ' -> sig sha256 ' + sigSha +
-      ' (app ' + facts.commit.slice(0, 12) + ' clean, the commit the Mac release names, on the remote\'s main; zip ' + wantZip.slice(0, 8) + ', ' + facts.files + ' files, none extra, none missing; ' +
+      ' (app ' + facts.commit.slice(0, 12) + ' clean, the commit the Mac release names, ' + (how.arm === 'version-commit' ? 'NOT on the remote\'s main: the version commit of ' + how.parent.slice(0, 12) + ', which is on it' : 'on the remote\'s main') + '; zip ' + wantZip.slice(0, 8) + ', ' + facts.files + ' files, none extra, none missing; ' +
       facts.fromCommit + ' are the commit\'s own, ' + facts.fromPins + ' are from the downloads its build pins, the notes are its own; ' + facts.unverified +
       ' files (the connector, the read-me) checked against the manifest only; the build machine says the connector is ' + String(facts.connector || '').slice(0, 12) +
       '; changed-manifest control refused; nothing was run on Windows' + (fromFolder ? '; files read from a local folder, not downloaded' : '') + (replaces ? '; replaces the manifest ' + replaces : '') + ')';
