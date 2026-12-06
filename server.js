@@ -1473,6 +1473,7 @@ const tokendoors = require('./engine/tokendoors');
 const BOOTED_AT = new Date().toISOString();
 const forget = require('./engine/forget');
 const feedback = require('./engine/feedback');
+const feedbackverbs = require('./engine/feedbackverbs');   // kosmos#10272
 const localstamp = require('./engine/localstamp');
 const clilists = require('./engine/clilists');
 const communityread = require('./engine/communityread'); // #4373: an agent reads the community through its board, bounded and framed
@@ -8095,7 +8096,8 @@ const AGENT_TOKEN_ROUTES = new Set(['POST /api/msg', 'POST /api/msg/status',
   'GET /api/projects/overview', 'GET /api/roles', 'GET /api/agents/list', 'GET /api/find', 'GET /api/projects/find', 'GET /api/attachments/allowance', 'GET /api/tasks', 'GET /api/tasks/mine', 'GET /api/community/read',
   'POST /api/undo/keep', 'POST /api/agent/reply-channel', 'POST /api/toolfail', 'GET /api/project-file/who',
   'POST /api/heavy', 'GET /api/heavy',   // kosmos#9217: an agent records its heavy job (the handler names the caller), and lists them
-  'GET /api/connections/found', 'POST /api/connections/found']);   // kosmos#8519: the read is the disk only; the write names the caller (resolveAgentSender)   // overview: #4581, `kosmos project list`; undo/keep: #5153 (Baron's review), owner-checked in its handler; toolfail: #6071, its handler resolves the caller token-first (resolveAgentSender)
+  'GET /api/connections/found', 'POST /api/connections/found',
+  'POST /api/feedback/run']);   // kosmos#10272: an agent's own feedback verbs, run for the agent its token names (the handler derives it)   // kosmos#8519: the read is the disk only; the write names the caller (resolveAgentSender)   // overview: #4581, `kosmos project list`; undo/keep: #5153 (Baron's review), owner-checked in its handler; toolfail: #6071, its handler resolves the caller token-first (resolveAgentSender)
 /* kosmos#7989 slice 2: `kosmos project who <file>` (GET /api/project-file/who) joins, a READ, so a token-only agent can
    check a file before calling a change unexplained, as it can read `project show`. WHO GAINS: for a path inside a
    project's folder (any project's, .git and .env included), whether it exists, its modification time, and the agents last
@@ -14436,6 +14438,40 @@ const server = http.createServer(async (req, res) => {
         sendJson(res, 200, { ok: true, date: saved.date });
       })
       .catch(() => sendJson(res, 400, { error: 'we could not save that report' }));
+    return;
+  }
+
+  /* kosmos#10272: an agent's own `kosmos feedback` verbs (write, write --unchanged, note, show, day, day note), run
+     here for a session that cannot run them itself: the token-only sandbox (#4491) refuses its reads of the token
+     folder and its writes outside its own folder, so its report would not save and `feedback day` could not tell who
+     was asking. WHO: derived from the agent's token and never named, as /api/whoami derives it; there is no agent
+     parameter, so an agent reads and writes only its own section. The verbs are given an environment holding that
+     token and nothing else, and decide who is asking with the code a session outside the sandbox runs
+     (engine/feedbackverbs.js). WHAT IT GAINS a token holder: what `kosmos feedback` already gives any agent on this
+     computer, and no more: its own report and day, and `show --all`, which prints every agent's report as it does
+     from the CLI. The answer is the verb's exit code and text. */
+  if (pathname === '/api/feedback/run' && req.method === 'POST') {
+    readBody(req, 1024 * 1024)
+      .then(async (buf) => {
+        let body;
+        try { body = JSON.parse(buf.toString('utf8') || '{}'); } catch { body = null; }
+        if (!body || typeof body !== 'object' || typeof body.verb !== 'string') {
+          sendJson(res, 400, { error: 'that request is not the shape we expect' }); return;
+        }
+        const token = req.headers['x-kosmos-agent-token'];
+        if (typeof token !== 'string' || !/^[0-9a-f]+$/.test(token)) {
+          sendJson(res, 403, { error: 'a feedback command run through the board needs the agent\'s own token' }); return;
+        }
+        const roster = safeRoster();
+        if (roster === null) {
+          sendJson(res, 503, { error: 'we could not check which agents are running, so we could not tell who this is; try again' }); return;
+        }
+        const sender = resolveAgentSender(req, null, roster);
+        if (!sender.ok) { sendJson(res, 403, { error: sender.because }); return; }
+        const r = await feedbackverbs.run(body.verb, body.input, { KOSMOS_AGENT_TOKEN: token });
+        sendJson(res, 200, { code: r.code, out: r.out, err: r.err });
+      })
+      .catch(() => sendJson(res, 400, { error: 'we could not read that request' }));
     return;
   }
 

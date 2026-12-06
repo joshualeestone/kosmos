@@ -7176,6 +7176,9 @@ cmd_feedback() {
       fi
       ;;
   esac
+  # kosmos#10272: a session in the token-only sandbox cannot read the token folder or write Kosmos's data folder, so
+  # its own verbs (write, note, show, day) are run by the board (engine/feedbackverbs.js). This is where the board is.
+  export KOSMOS_FEEDBACK_URL="$URL"
   case "$sub" in
     write)
       local body _fb_unchanged=0 _fb_day=""
@@ -7208,6 +7211,8 @@ cmd_feedback() {
         [ $# -eq 0 ] && _u_stdin=1
         body="$(KOSMOS_FEEDBACK_NOTE="$*" KOSMOS_FEEDBACK_NOTE_STDIN="$_u_stdin" KOSMOS_FEEDBACK_NOTE_QUIET_S="$_u_quiet" KOSMOS_FEEDBACK_NOTE_MAX="$_u_max" "$NODE" -e '
           const go = (note) => {
+            let v = null; try { v = require(process.argv[1] + "/engine/feedbackverbs"); } catch { v = null; }   /* kosmos#10272; an older engine has none: as before, below */
+            if (v) { v.main("unchanged", { note }, process.env, { engineDir: process.argv[1] + "/engine" }).then((c) => { process.exitCode = c; }, () => { process.exitCode = 1; }); return; }
             let u;   /* review round 3: a read that throws exits 1 quietly, so only the sentence below is shown */
             try { const fb = require(process.argv[1] + "/engine/feedback"); u = fb.unchanged(fb.writer(process.env), note); } catch { process.exit(1); }
             if (u && u.why === "today") process.exit(5);
@@ -7262,6 +7267,8 @@ cmd_feedback() {
       local fb_msg fb_rc
       fb_msg="$(KOSMOS_FEEDBACK_BODY="$body" KOSMOS_FEEDBACK_DAY="$_fb_day" "$NODE" -e '
         const app = process.argv[1];
+        let v = null; try { v = require(process.argv[1] + "/engine/feedbackverbs"); } catch { v = null; }   /* kosmos#10272; an older engine has none: as before, below */
+        if (v) { v.main("write", { body: process.env.KOSMOS_FEEDBACK_BODY || "", day: process.env.KOSMOS_FEEDBACK_DAY || "" }, process.env, { engineDir: process.argv[1] + "/engine" }).then((c) => { process.exitCode = c; }, () => { process.exitCode = 3; }); } else {
         let d;
         /* kosmos#5317: written as the section of the day for THIS agent (its token, else its tmux window), so a second agent
            the same day no longer replaces the report the first agent wrote. */
@@ -7275,6 +7282,7 @@ cmd_feedback() {
         try { fbs = require(app + "/engine/feedbacksend"); } catch { process.stdout.write("Saved the product-feedback report on this computer. Kosmos could not check whether it was sent."); process.exit(0); }
         fbs.sendNow(d).then((r) => process.stdout.write(fbs.writeMessage(r && r.state)),
           () => process.stdout.write(fbs.writeMessage("failed")));
+        }
       ' "$KOSMOS_HOME/app")" && fb_rc=0 || fb_rc=$?   # under set -e, a plain `; fb_rc=$?` would never run (see :392)
       # review 3: SAVED on the first line is the only proof of the save (a node that cannot run, or a throw before the
       # write, prints nothing). Without it: not saved, the safe direction. With it, a later failure is said as such.
@@ -7319,6 +7327,8 @@ cmd_feedback() {
       local fb_msg fb_rc
       fb_msg="$(KOSMOS_FEEDBACK_BODY="$body" KOSMOS_FEEDBACK_DAY="$_nd" "$NODE" -e '
         const app = process.argv[1];
+        let v = null; try { v = require(process.argv[1] + "/engine/feedbackverbs"); } catch { v = null; }   /* kosmos#10272; an older engine has none: as before, below */
+        if (v) { v.main("note", { body: process.env.KOSMOS_FEEDBACK_BODY || "", day: process.env.KOSMOS_FEEDBACK_DAY || "" }, process.env, { engineDir: process.argv[1] + "/engine" }).then((c) => { process.exitCode = c; }, () => { process.exitCode = 3; }); } else {
         let r;
         try { const fb = require(app + "/engine/feedback"); r = fb.note(fb.writer(process.env), process.env.KOSMOS_FEEDBACK_BODY || "", process.env.KOSMOS_FEEDBACK_DAY || undefined); } catch { process.exit(3); }
         if (!r || !r.ok) process.exit(r && r.why === "empty" ? 5 : r && r.why === "date" ? 6 : 4);
@@ -7328,6 +7338,7 @@ cmd_feedback() {
         try { fbs = require(app + "/engine/feedbacksend"); } catch { process.stdout.write("Added the note on this computer. Kosmos could not check whether it will be sent."); process.exit(0); }
         if (r.date !== fb.today()) { process.stdout.write(fbs.noteEarlierDay(r.date)); process.exit(0); }   /* kosmos#8900: queued for the hourly check, or why not */
         fbs.sendNow(r.date).then((x) => process.stdout.write(fbs.noteMessage(x && x.state)), () => process.stdout.write(fbs.noteMessage("failed")));
+        }
       ' "$KOSMOS_HOME/app")" && fb_rc=0 || fb_rc=$?
       # Review 5: node's own fatal exits can reuse 4 to 6 (5 is out of memory), so they mean "refused" only when the save
       # line never printed. With SAVED, the note is on disk whatever the exit code.
@@ -7350,12 +7361,15 @@ cmd_feedback() {
     show)
       # kosmos#9495: the asking agent's own report, and its first line says whose it is; --all prints every agent's.
       "$NODE" -e '
+        let v = null; try { v = require(process.argv[1] + "/engine/feedbackverbs"); } catch { v = null; }   /* kosmos#10272; an older engine has none: as before, below */
+        if (v) { v.main("show", { argv: process.argv.slice(2) }, process.env, { engineDir: process.argv[1] + "/engine" }).then((c) => { process.exitCode = c; }, () => { process.exitCode = 1; }); } else {
         const fb = require(process.argv[1] + "/engine/feedback");
         const a = fb.showArgs(process.argv.slice(2));
         if (a.error) { console.error(a.error); process.exit(2); }
         /* kosmos#8260, kosmos#8462: no report yet is an answer, not a failure: the sentence on stdout, exit 0 (PowerShell
            shows the stderr of a native command as a red error record). Agents are told to check with this before writing. */
         process.stdout.write(fb.showText(a.date, fb.writer(process.env), a.all));
+        }
       ' "$KOSMOS_HOME/app" "$@"
       exit $?
       ;;
@@ -7365,11 +7379,14 @@ cmd_feedback() {
       if [ "${1:-}" = note ]; then
         shift
         "$NODE" -e '
+          let v = null; try { v = require(process.argv[1] + "/engine/feedbackverbs"); } catch { v = null; }   /* kosmos#10272; an older engine has none: as before, below */
+          if (v) { v.main("daynote", { argv: process.argv.slice(2) }, process.env, { engineDir: process.argv[1] + "/engine" }).then((c) => { process.exitCode = c; }, () => { process.exitCode = 1; }); } else {
           const day = require(process.argv[1] + "/engine/feedbackday");
           if (typeof day.addNote !== "function") { console.error("This Kosmos cannot keep day notes yet."); process.exit(2); }
           const r = day.addNote(day.recordWho(process.env), process.argv.slice(2));
           if (r.error) { console.error(r.error); process.exit(r.error === day.NOTE_USAGE ? 2 : 1); }
           console.log("Noted for your day on this computer (" + r.count + " today). It shows in kosmos feedback day; nothing is sent.");
+          }
         ' "$KOSMOS_HOME/app" "$@"
         exit $?
       fi
@@ -7379,6 +7396,8 @@ cmd_feedback() {
       # The agent is the one asking (its token's key, or its window); none identified prints nobody's day.
       # kosmos#8948: --date YYYY-MM-DD reads an earlier day (a session resumed across days), checked in feedbackday.dayArg.
       "$NODE" -e '
+        let v = null; try { v = require(process.argv[1] + "/engine/feedbackverbs"); } catch { v = null; }   /* kosmos#10272; an older engine has none: as before, below */
+        if (v) { v.main("day", { argv: process.argv.slice(2) }, process.env, { engineDir: process.argv[1] + "/engine" }).then((c) => { process.exitCode = c; }, () => { process.exitCode = 1; }); } else {
         const day = require(process.argv[1] + "/engine/feedbackday");
         const arg = typeof day.dayArg === "function" ? day.dayArg(process.argv.slice(2))
           : (process.argv.length > 2 ? { error: "Usage: kosmos feedback day" } : { date: null });   /* an older engine: as before */
@@ -7386,6 +7405,7 @@ cmd_feedback() {
         const who = day.recordWho(process.env);
         if (!who) { console.error("Kosmos cannot tell which agent is asking, so it prints nobody\x27s day. Run this from your own agent session."); process.exit(1); }
         process.stdout.write(day.digest(arg.date ? { ...who, date: arg.date, asked: true } : who).join("\n") + "\n");
+        }
       ' "$KOSMOS_HOME/app" "$@"
       exit $?
       ;;
