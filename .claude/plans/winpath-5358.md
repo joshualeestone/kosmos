@@ -43,3 +43,5 @@ with a control that the runner's real user Path is unchanged, and new-terminal c
 - Every launch re-adds the entry if the person took it off by hand while Kosmos is installed. Accepted: the
   command staying reachable is the point of the card, and the uninstall is the way to take Kosmos off a Path.
   Revisit if a person asks to keep Kosmos without the command on their Path.
+- (iteration 5) During a move the record names the old entry and the new one until the Path is written, so a move
+  stopped by a crash or a sign-out is finished by the next launch, and an uninstall in between takes both off.
