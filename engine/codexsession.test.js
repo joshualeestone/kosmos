@@ -514,3 +514,53 @@ test('answerTo: only the end of the file is read, and a line cut at the start of
   assert.deepEqual(codex.answerTo(wd, undefined, NEED, size - startOfUser - 5), { found: true, receivedAt: null, completeAt: null, failedAt: null, quietAt: null, abortedAt: null });
   assert.deepEqual(codex.answerTo(wd, undefined, NEED, size - startOfUser), { found: true, receivedAt: t(1), completeAt: t(3), failedAt: null, quietAt: null, abortedAt: null }, 'a read starting exactly on the line reads the whole row');
 });
+
+/* kosmos#9880: the last turn ended in an error. The failed end below is the SHAPE codex-cli 0.149.1 wrote on
+   2026-12-06 for a key the API refused (the sentence shortened, its ids left out). */
+const failedEnd9880 = (s, error) => ({ timestamp: ANS_T(s), type: 'event_msg', payload: { type: 'task_complete', last_agent_message: null,
+  error: error === undefined ? { message: 'unexpected status 401 Unauthorized: Missing bearer or basic authentication in header, url: https://api.example/v1/responses', codex_error_info: 'other' } : error } });
+const goodEnd9880 = (s) => ({ timestamp: ANS_T(s), type: 'event_msg', payload: { type: 'task_complete', last_agent_message: 'done' } });
+const read9880 = (rows) => { const wd = ansFolder(); ansWrite(wd, rows); return codex.read(wd); };
+
+test('#9880: a last turn that ended in an error is read, with its time and a short code, and never the API sentence', () => {
+  const r = read9880([ansEv(1, 'task_started'), failedEnd9880(17)]);
+  assert.equal(r.found, true);
+  assert.equal(r.turnFailedAt, ANS_T(17));
+  assert.equal(r.turnFailedCode, '401 other');
+  assert.equal(JSON.stringify(r).includes('Unauthorized'), false, 'the sentence is nowhere in what is returned');
+  // CONTROL: a turn that ended well, and a session with no turn end at all, say nothing failed.
+  for (const rows of [[ansEv(1, 'task_started'), goodEnd9880(5)], [ansEv(1, 'task_started')], []]) {
+    const ok = read9880(rows);
+    assert.equal(ok.turnFailedAt, null);
+    assert.equal(ok.turnFailedCode, null);
+  }
+});
+
+test('#9880: a failed turn stands only while nothing has happened since', () => {
+  const failed = [ansEv(1, 'task_started'), failedEnd9880(17)];
+  assert.equal(read9880([...failed, ansEv(30, 'task_started')]).turnFailedAt, null, 'a new turn has started');
+  assert.equal(read9880([...failed, ansEv(30, 'task_started'), goodEnd9880(40)]).turnFailedAt, null, 'a later turn ended well');
+  assert.equal(read9880([...failed, ansEv(30, 'turn_aborted')]).turnFailedAt, null, 'an interruption');
+  assert.equal(read9880([...failed, ansEv(30, 'task_started'), failedEnd9880(45)]).turnFailedAt, ANS_T(45), 'the newest failure is the one named');
+  // Rows that are not a turn starting or ending change nothing (a count, the agent's words, an unknown event).
+  assert.equal(read9880([...failed, ansCount(20, 5), ansSaid(21, 'x'), ansEv(22, 'something_new')]).turnFailedAt, ANS_T(17));
+  assert.equal(read9880([ansEv(1, 'task_started'), goodEnd9880(5), ansEv(6, 'task_started'), failedEnd9880(9)]).turnFailedAt, ANS_T(9));
+});
+
+test('#9880: the short code is a status number and a plain word only', () => {
+  const code = (error) => read9880([ansEv(1, 'task_started'), failedEnd9880(3, error)]).turnFailedCode;
+  assert.equal(code({ message: 'unexpected status 429 Too Many Requests: x', codex_error_info: 'usage_limit_exceeded' }), '429 usage_limit_exceeded');
+  assert.equal(code({ message: 'stream disconnected before completion', codex_error_info: 'other' }), 'other');
+  assert.equal(code({ message: 'the person wrote unexpected status 503 in a prompt' }), '', 'the number only where Codex writes it, at the start');
+  assert.equal(code({ message: 'unexpected status 4013 x' }), '');
+  assert.equal(code({ message: 'unexpected status 601 x' }), '');
+  assert.equal(code({ message: 'unexpected status 500 x', codex_error_info: 'Has Spaces and Capitals' }), '500');
+  assert.equal(code({ message: 'unexpected status 500 x', codex_error_info: { http: 500 } }), '500', 'a kind that is not a word is left out');
+  assert.equal(code({ message: 'unexpected status 500 x', codex_error_info: 'a'.repeat(41) }), '500');
+  // Any value but null is a failure (the same rule answerTo uses); one that is not an object has no code.
+  for (const odd of ['a string', true, 0]) {
+    const r = read9880([ansEv(1, 'task_started'), failedEnd9880(3, odd)]);
+    assert.equal(r.turnFailedAt, ANS_T(3)); assert.equal(r.turnFailedCode, '');
+  }
+  assert.equal(read9880([ansEv(1, 'task_started'), failedEnd9880(3, null)]).turnFailedAt, null, 'an error of null is a healthy end');
+});
