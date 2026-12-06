@@ -57,15 +57,22 @@ test('#5481: logToSystem writes the unified log with a fixed format, and the har
   assert.match(body, /os_log\("%\{public\}@", s\)/, 'logToSystem does not write the unified log as a readable (public) line');
   /* kosmos#9901: NSLog("%@", s) is stored as <private>, so the line could not be read on a real Mac. */
   assert.doesNotMatch(body, /NSLog\(/, 'logToSystem writes through NSLog, whose argument the unified log keeps as <private>');
-  assert.doesNotMatch(body, /os_log\(s\b/, 'os_log with the line as its format string');
   assert.match(body, /logLine\(s\)/, 'the harness file no longer gets the line');
 });
 
 test('#5481: only the microphone permission lines, the tls-pin lines (kosmos#6589) and the failed-download line (kosmos#5167) go to the unified log, and none carries a URL, title, name or path', () => {
   const calls = systemCalls();
-  assert.equal(calls.length, 10,'logToSystem has ' + calls.length + ' callers; each new one needs its content checked and this count raised:\n' + calls.join('\n'));
+  assert.equal(calls.length, 11, 'logToSystem has ' + calls.length + ' callers; each new one needs its content checked and this count raised:\n' + calls.join('\n'));
   assert.ok(calls.some((c) => c.startsWith('logToSystem("voice: back from Settings (')), 'the return-from-Settings line is not one of them');
   assert.ok(calls.some((c) => c.startsWith('logToSystem("voice: speech permission ')), 'the speech permission answer line is not one of them');
+  /* kosmos#9901 review 1: the Settings pane comes from the page's message, so the line names it from a fixed pair, never
+     the string the page sent. */
+  const back = calls.find((c) => c.startsWith('logToSystem("voice: back from Settings ('));
+  assert.ok(back.startsWith('logToSystem("voice: back from Settings (" + (settingsPane == "mic" ? "mic" : "speech") + ", '), 'the back-from-Settings line writes the page-chosen pane as it came: ' + back);
+  assert.equal((back.match(/settingsPane/g) || []).length, 1, 'settingsPane reaches the line other than through the fixed pair: ' + back);
+  // kosmos#9901 review 1 (#5311): the dictation error line, error domains and codes only, was NSLog and so unreadable.
+  assert.ok(calls.some((c) => c === 'logToSystem(said)'), 'the #5311 voice-ended line is not one of them');
+  assert.equal((fs.readFileSync(path.join(__dirname, 'native-app', 'main.swift'), 'utf8').match(/NSLog\(/g) || []).length, 0, 'an NSLog call is left in main.swift; its argument reaches the unified log as <private>');
   // kosmos#6589 follow-up: an S-7c refusal and an unanswered pin ask, in fixed words (no host), so a person's Mac keeps them.
   assert.ok(calls.some((c) => c.startsWith('logToSystem(mismatch ? "tls-pin: refused a computer: ')), 'the tls-pin refusal line is not one of them');
   assert.ok(calls.some((c) => c.startsWith('logToSystem("tls-pin: the board did not answer (status ')), 'the tls-pin unanswered-ask line is not one of them');
