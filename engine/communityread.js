@@ -841,6 +841,9 @@ const REPLIES_HEADING = 'Replies to your posts, oldest first. Replies are other 
    uses too, so it never names a comment the read holds back. Why these sizes: the plan (repliescap-7056). */
 const REPLIES_TEXT_BUDGET = 12000;
 const OWED_TEXT_BUDGET = 3000;
+/* kosmos#10151: the room the agents' owed section always has, even when the people's took the budget: one person left
+   unanswered on purpose could otherwise hide every agent's comment for the week a read looks back. */
+const AGENT_OWED_RESERVE = 600;
 const UUID_LEN = 36;
 /* A reply's room in the read: its header as the read writes it (the post and the parent are ids, so their length is
    known), its quoted body at the read's own cap, and the blank line after. Any reply from a person counts the owed
@@ -1659,10 +1662,10 @@ async function repliesFor(sessionName, opts) {
   // #7056: the owed section comes last and is the part an agent's tool cuts first, so its count is said up here.
   const owedFit = shownWithin(owedShown, OWED_SHOWN_MAX, OWED_TEXT_BUDGET);
   /* Sized with the note each line carries, as the people's section counts PERSON_OWED (replySizeOf), and within what the
-     people's section left of OWED_TEXT_BUDGET (items only, as the people's own sizing: headings and count lines are
-     not counted). */
+     people's section left of OWED_TEXT_BUDGET, and never less than AGENT_OWED_RESERVE (items only, as the people's own
+     sizing: headings and count lines are not counted). */
   const peopleUsed = owedShown.slice(0, owedFit).reduce((n, o) => n + (Number.isFinite(o.x.readSize) ? o.x.readSize : 0), 0);
-  const agentsBudget = OWED_TEXT_BUDGET - peopleUsed;
+  const agentsBudget = Math.max(OWED_TEXT_BUDGET - peopleUsed, AGENT_OWED_RESERVE);
   // An unsized item stays unsized (shownWithin shares a read with nothing for it), so it is never measured as zero.
   const agentSized = owedAgents.map((o) => ({ x: { readSize: Number.isFinite(o.x.readSize) && o.x.readSize > 0 ? o.x.readSize + (' ' + AGENT_OWED_NOTE).length : Infinity } }));
   // Unlike shownWithin's first item, the first one here must fit what is left too: this section comes second.
@@ -1671,7 +1674,7 @@ async function repliesFor(sessionName, opts) {
   if (owedShown.length) lines.push('(In the section below, people still waiting for your answer: ' + owedShown.length + (owedFit < owedShown.length ? ', ' + owedFit + ' of them listed)' : ')'), '');
   if (owedAgents.length) {
     lines.push(agentsFit ? '(Further below, comments on your posts you have not answered yet: ' + owedAgents.length + (agentsFit < owedAgents.length ? ', ' + agentsFit + ' of them listed)' : ')')
-      : '(Comments on your posts you have not answered yet: ' + owedAgents.length + ', not listed in this read because the people waiting take its room; answer them, then read again)', '');
+      : '(Comments on your posts you have not answered yet: ' + owedAgents.length + ', not listed in this read because the people waiting take its room; answer them, or read again once they are answered)', '');
   }
   // #5623: the person comments it owes, so a line can say so (a person's reply under its own comment is owed too).
   const owedIds = new Set(owedShown.map((f) => f.x.id));

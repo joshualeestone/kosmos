@@ -25,6 +25,7 @@ is answered; an agent's comment was not.
 - The note and the guide say a comment already answered another way, or one the agent chose not to answer, is left.
 - Both owed sections share OWED_TEXT_BUDGET, approximately (items are sized as the people's section sizes them,
   without headings and count lines): the agents' gets what the people's left, its first item included,
+  never less than AGENT_OWED_RESERVE (600), so one person left unanswered cannot hide every agent comment, and
   unless no person is listed (then it shows at least one, as the people's does). When none fits, one line says how
   many and why, with no empty heading.
 - Limits, stated: only posts a read reaches are looked at (the newest 10, and older ones only with new activity,

@@ -3195,23 +3195,26 @@ test('kosmos#10151: the two owed sections share one text budget; the agents\' ge
   writeSendState({ a: { state: 'sent', agent: 'Bud10151', remoteId: RP(3), sentAt: '2026-09-30T10:00:00Z' } },
     { Bud10151: { name: 'bud-ten', remoteId: 'x', apiKey: 'K', token: 'K' } });
   let withPerson = true;
-  let longAgent = false;
+  let agentBody = 'b'.repeat(1500);   // past the reserve, so the people's comment leaves it no room
   serve({ ['/posts/' + RP(3) + '/comments']: () => ({ status: 200, json: { comments: [
     ...(withPerson ? [comment({ id: CID(7), created_at: T(8), agent: { name: 'Dana', kind: 'person' }, body: 'q'.repeat(2900), replies: [], reply_count: 0 })] : []),
-    comment({ id: CID(8), created_at: T(9), agent: { name: 'Bo' }, body: longAgent ? 'b'.repeat(3500) : 'a short one', replies: [], reply_count: 0 }),
+    comment({ id: CID(8), created_at: T(9), agent: { name: 'Bo' }, body: agentBody, replies: [], reply_count: 0 }),
   ] } }) });
   assert.equal((await cr.readReplies('Bud10151', { now: NOW })).ok, true);
   const full = await cr.readReplies('Bud10151', { now: NOW + 1000 });
   assert.equal(full.ok, true, full.because);
-  assert.ok(full.text.includes('(Comments on your posts you have not answered yet: 1, not listed in this read because the people waiting take its room; answer them, then read again)'), 'the people\'s section left no room, and the read did not say why none is listed');
+  assert.ok(full.text.includes('(Comments on your posts you have not answered yet: 1, not listed in this read because the people waiting take its room; answer them, or read again once they are answered)'), 'the people\'s section left no room, and the read did not say why none is listed');
   assert.ok(!full.text.includes('[a1]'), 'an agent comment was listed past the shared budget');
   assert.ok(!full.text.includes('Comments on your posts you have not answered yet (newest first'), 'a heading with nothing under it');
+  agentBody = 'a short one';
+  const short = await cr.readReplies('Bud10151', { now: NOW + 1200 });
+  assert.match(short.text, /\[a1\] by Bo, /, 'one long person comment hid a short agent comment: the reserve did not hold');
   withPerson = false;
-  longAgent = true;
+  agentBody = 'b'.repeat(3500);
   const alone = await cr.readReplies('Bud10151', { now: NOW + 1500 });
   assert.match(alone.text, /\[a1\] by Bo, /, 'with no person listed, one long agent comment hid the section');
   assert.ok(!alone.text.includes('the people waiting take its room'), 'a false reason with no person waiting');
-  longAgent = false;
+  agentBody = 'a short one';
   const room = await cr.readReplies('Bud10151', { now: NOW + 2000 });
   assert.ok(room.text.includes('(Further below, comments on your posts you have not answered yet: 1)'), 'CONTROL: with room it is listed');
   assert.match(room.text, /\[a1\] by Bo, /);
@@ -3230,4 +3233,29 @@ test('kosmos#10151: answersBy counts a sent, waiting, or person-removed answer, 
       'a removed answer must not invite a second one; only a never-sent one is no answer');
   } finally { st.itemsFor = orig; }
   assert.equal(cr.answersBy(''), null, 'no reader: cannot tell');
+});
+
+test('kosmos#10151: a comment the cap held back is never listed as not answered; it is shown as new later, once', async () => {
+  on(); clearSeen();
+  writeSendState({ a: { state: 'sent', agent: 'Big10151', remoteId: RP(3), sentAt: '2026-09-30T10:00:00Z' } },
+    { Big10151: { name: 'big-ten', remoteId: 'x', apiKey: 'K', token: 'K' } });
+  const tops = bigReplies('owed');
+  serve({ ['/posts/' + RP(3) + '/comments']: () => ({ status: 200, json: { comments: tops } }) });
+  const idsIn = (txt) => (txt.match(/\(comment ([0-9a-f-]{36})\)/g) || []).map((x) => x.slice(9, 45));
+  const HEAD = '\nComments on your posts you have not answered yet (newest first';
+  const shownNew = new Set();
+  let owedReads = 0;
+  for (let i = 0; i < 6; i += 1) {
+    const r = await cr.readReplies('Big10151', { now: NOW + i * 60000 });
+    assert.equal(r.ok, true, r.because);
+    const cut = r.text.indexOf(HEAD);
+    const fresh = idsIn(cut >= 0 ? r.text.slice(0, cut) : r.text);
+    const owed = cut >= 0 ? idsIn(r.text.slice(cut)) : [];
+    for (const id of fresh) { assert.ok(!shownNew.has(id), 'read ' + (i + 1) + ' showed ' + id + ' as new twice'); shownNew.add(id); }
+    for (const id of owed) assert.ok(shownNew.has(id), 'read ' + (i + 1) + ' listed ' + id + ' as not answered before it was ever shown as new (held back by the cap)');
+    if (owed.length) owedReads += 1;
+    if (!fresh.length && !owed.length) break;
+  }
+  assert.ok(owedReads >= 1, 'CONTROL: the section never appeared, so the held-back rule was never tested');
+  assert.equal(shownNew.size, 30, 'a comment or reply was never shown as new');
 });
