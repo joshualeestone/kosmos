@@ -160,8 +160,9 @@ function reportFor(event, env, seams) {
      mark. Known and left: the bridge cannot tell that turn from a finished one, and the check's own message is one
      call with no tool, where only a failure in the middle of the reply fits.
    - AfterAgent also fires for a turn that returns before any model call (the context is full, the session's turn
-     limit, a loop caught), with nothing written. Such a turn within RECENT_REPLY_MS of the turn before's reply is the
-     one way to a mark from the file branch that is not earned.
+     limit, a loop caught), with nothing written, and whether a refused turn's prompt is written to a file that
+     already exists is not measured. So the reply row must also answer THIS prompt (review 2, below): the one way
+     left to a mark not earned is the same words sent twice inside RECENT_REPLY_MS, the second one refused.
    Only the file's last TRANSCRIPT_TAIL bytes are read, once; only a regular file is opened (a pipe there would hold
    the hook, and the hook runs inside the agent's turn); any failure reads as "did not come back". */
 const NO_RESPONSE_TEXT = '[no response text]';
@@ -186,16 +187,39 @@ function cameBack(event, seams) {
     const n = fs.readSync(fd, buf, 0, buf.length, from);
     text = buf.slice(0, n).toString('utf8');
   } catch { return false; } finally { if (fd !== null) { try { fs.closeSync(fd); } catch { /* already closed */ } } }
-  const lines = text.split('\n');
+  /* Review 2: the reply must be THIS turn's. Walking back from the end: the last message row must be a model reply,
+     written just now, and the person's words before it (the nearest row of theirs that carries text, past any
+     tool results) must be the prompt this AfterAgent names. So the reply of the turn before, still the last row
+     when this turn was refused or never reached the model, earns nothing. A last line that does not parse is
+     something newer being written, and is "did not come back", not a reason to believe the row before it. */
+  const asked = typeof event.prompt === 'string' ? event.prompt.trim() : '';
+  const lines = text.split('\n').filter((l) => l.trim());
+  let replied = false;
   for (let i = lines.length - 1; i >= 0; i -= 1) {
     let row;
-    try { row = JSON.parse(lines[i]); } catch { continue; }   // blank, or the piece of a line the tail began inside
+    try { row = JSON.parse(lines[i]); } catch { return false; }   // a torn last line, or the piece of a line the tail began inside
     if (!row || typeof row !== 'object' || typeof row.type !== 'string') continue;   // a "$set" row, or the file's head
-    if (row.type !== 'gemini') return false;   // the last message is the person's, a tool's result, or a notice
-    const at = Date.parse(row.timestamp || '');
-    return Number.isFinite(at) && at <= now + CLOCK_SKEW_MS && now - at <= RECENT_REPLY_MS;
+    if (!replied) {
+      if (row.type !== 'gemini') return false;   // the last message is the person's, a tool's result, or a notice
+      const at = Date.parse(row.timestamp || '');
+      if (!(Number.isFinite(at) && at <= now + CLOCK_SKEW_MS && now - at <= RECENT_REPLY_MS)) return false;
+      replied = true;
+      continue;
+    }
+    if (row.type !== 'user') continue;   // an earlier reply of the same turn (one that called a tool)
+    const words = userWords(row);
+    if (words === null) continue;   // a tool's result, handed back in the person's name
+    return words === asked;   // an AfterAgent that names no prompt matches nothing: a row's words are never empty
   }
   return false;
+}
+// The text of a person's row in a gemini session file (content: [{ text }]); null for a row with none (a tool result).
+function userWords(row) {
+  const c = row.content;
+  if (typeof c === 'string') return c.trim() || null;
+  if (!Array.isArray(c)) return null;
+  const parts = c.filter((x) => x && typeof x.text === 'string').map((x) => x.text);
+  return parts.length ? parts.join('').trim() : null;
 }
 
 /* #5812: just before gemini writes (write_file) or edits (replace) a file, the board is asked to keep a copy (#5153,
