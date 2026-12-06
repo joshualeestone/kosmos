@@ -150,10 +150,9 @@ class RoomsPoller(
      * once, as the iPhone's (ProjectsView reloads it when the room closes). The room's seen call runs beside its loop:
      * one still fetching its cookie is cancelled with the loop, and one already sent may land after this read, so the
      * unread bubble goes at once only when the Mac has recorded seen first. No room open (a Projects press on the list
-     * itself): nothing to come back from, so no read. A Back
-     * with no list loop running (the tab away) leaves the wake for the next one, which drops it, its first read being
-     * at once anyway. Not from [close]'s other callers: a project gone from the list was just read there, so a second
-     * read would learn nothing.
+     * itself): nothing to come back from, so no read. A Back with no list loop running (the tab away) leaves the wake
+     * for the next one, which drops it, its first read being at once anyway. Not from [close]'s other callers: each
+     * follows a read of its own, so a second read would learn nothing.
      */
     fun back() {
         if (_room.value == null) return
