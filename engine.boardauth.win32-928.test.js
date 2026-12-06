@@ -13,6 +13,7 @@ const path = require('node:path');
 const { spawn } = require('node:child_process');
 const boardauth = require('./engine/boardauth');
 const { stopBoard } = require('./test-support/board-child');
+const { removeTree } = require('./test-support/remove-tree');
 
 const FULL = {
   AGENT_WORKFORCE_DATA: 'S/data',
@@ -140,20 +141,17 @@ const compact = (port, headers = {}) => fetch('http://127.0.0.1:' + port + '/api
 }).then((r) => r.status);
 const REFUSED = [401, 403];
 /* #10269: on Windows a file in the sandbox can stay locked for a moment after the board has stopped (a process it
-   started, or a virus scan), and rmSync then throws EPERM. Run 47708886819 went red on exactly that, after every assertion
-   had passed. So the removal is retried (rmSync's own retries, for EBUSY, EPERM and ENOTEMPTY), and a folder still locked
-   after them is left to tmpscope, which removes this process's temp folder when it exits: a locked leftover is not what
-   this file tests. It also keeps a cleanup failure from replacing a boot failure's own error. */
-function cleanup(sb) {
-  try { fs.rmSync(sb, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); } catch (e) {
-    console.log('wintoken-928: the sandbox stayed locked after retries (' + e.code + '), left to tmpscope: ' + sb);
-  }
-}
+   started, or a virus scan), and a bare rmSync then throws EPERM. Run 47708886819 went red on exactly that, after every
+   assertion had passed. So the removal goes through removeTree (test-support/remove-tree.js: about 7 s of retries on the
+   codes Windows gives for this hold, which rmSync's own maxRetries does not retry on every Node 26). Past those it stays
+   red, as remove-tree's rule says. On a failed boot the cleanup's own error is dropped, so the boot's error is the one
+   reported. */
+function cleanupAfterBootFailed(sb) { try { removeTree(sb); } catch { /* the boot's error matters more; tmpscope sweeps at exit */ } }
 
 test('relay#928 (Windows): a fully sandboxed throwaway refuses a tokenless call, and takes its own token', { skip: process.platform !== 'win32' }, async () => {
   const sb = fs.mkdtempSync(path.join(os.tmpdir(), 'wintoken-928-'));
   let b;
-  try { b = await boot(sb, {}); } catch (e) { cleanup(sb); throw e; }
+  try { b = await boot(sb, {}); } catch (e) { cleanupAfterBootFailed(sb); throw e; }
   try {
     const bare = await compact(b.port);
     assert.ok(REFUSED.includes(bare), 'a tokenless compact must be refused, got ' + bare + '\n' + b.log().slice(-1500));
@@ -166,19 +164,19 @@ test('relay#928 (Windows): a fully sandboxed throwaway refuses a tokenless call,
     assert.equal(withToken, 404, 'with the board token the call passes the check and meets "no such agent"');
   } finally {
     assert.ok(await stopBoard(b.child), 'the board stopped');
-    cleanup(sb);
+    removeTree(sb);
   }
 });
 
 test('relay#928 (Windows) CONTROL: the same board with the test runners\' sentence answers a tokenless call', { skip: process.platform !== 'win32' }, async () => {
   const sb = fs.mkdtempSync(path.join(os.tmpdir(), 'wintoken-928c-'));
   let b;
-  try { b = await boot(sb, OFF); } catch (e) { cleanup(sb); throw e; }
+  try { b = await boot(sb, OFF); } catch (e) { cleanupAfterBootFailed(sb); throw e; }
   try {
     const bare = await compact(b.port);
     assert.equal(bare, 404, 'with the sentence the tokenless call passes the check and meets "no such agent"');
   } finally {
     assert.ok(await stopBoard(b.child), 'the board stopped');
-    cleanup(sb);
+    removeTree(sb);
   }
 });
