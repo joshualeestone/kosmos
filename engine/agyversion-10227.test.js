@@ -167,3 +167,51 @@ test('#10227: a change whose log line cannot be written is not lost: the record 
   assert.ok(av.notice(w.bin), 'the change was not recorded once the log could be written');
   assert.equal(w.log().length, 1);
 });
+
+test('#10227: a clock stepped back does not stop the looking', () => {
+  const w = world();
+  av.notice(w.bin);
+  w.tick(-3600 * 1000);   // the computer's clock was set back an hour
+  update(w, 'v2-binary-is-longer');
+  assert.ok(av.notice(w.bin), 'a clock set back held off every look until it caught up');
+});
+
+test('#10227: a change already last in the log is not logged again (its record write had failed)', () => {
+  const w = world();
+  av.notice(w.bin);
+  const was = JSON.parse(fs.readFileSync(path.join(w.d, 'binary.json'), 'utf8'));
+  update(w, 'v2-binary-is-longer');
+  w.tick(av.EVERY_MS);
+  const c = av.notice(w.bin);
+  assert.ok(c);
+  // As if that record write had failed: the record holds the old reading again, so the next look sees the same change.
+  fs.writeFileSync(path.join(w.d, 'binary.json'), JSON.stringify(was));
+  w.tick(av.EVERY_MS);
+  av.notice(w.bin);
+  assert.equal(w.log().length, 1, 'the same change was logged twice');
+  assert.equal(JSON.parse(fs.readFileSync(path.join(w.d, 'binary.json'), 'utf8')).size, c.to.size, 'the record did not move on');
+});
+
+test('#10227: the usage reading records an update its own agy run made', async () => {
+  const w = world();
+  const runners = require('./runners');
+  const agyusage = require('./agyusage');
+  const realResolve = runners.resolveBin;
+  runners.resolveBin = (p) => (p === 'antigravity' ? { present: true, bin: w.bin } : realResolve(p));
+  agystatus.setPlatformForTests('darwin');   // a reading is asked for only on a Mac
+  agyusage.resetForTests();
+  agyusage.setTokenFileForTests(__filename);
+  agyusage.setStoppedFileForTests(path.join(w.root, 'usage-stopped'));
+  agyusage.setRunnerForTests((bin, done) => { update(w, 'v2-binary-is-longer'); done(null, '{}'); });
+  try {
+    av.notice(w.bin);   // the baseline
+    const p = agyusage.refresh(Date.now());
+    assert.ok(p, 'CONTROL: the usage reading ran agy');
+    await p;
+    assert.equal(w.log().length, 1, 'the update made by the usage reading\'s own agy run was not recorded');
+  } finally {
+    runners.resolveBin = realResolve;
+    agystatus.setPlatformForTests(null);
+    agyusage.resetForTests();
+  }
+});

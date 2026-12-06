@@ -135,6 +135,8 @@ function refresh(now = Date.now()) {
       if (cap.unref) cap.unref();   // a hung run never holds the board (or a test) open
       try {
         runAgy(inst.bin, (err, out) => {
+          // kosmos#10227: this reading is itself a start of agy, which can update it: look at the file again now.
+          require('./agyversion').notice(inst.bin, { force: true });
           if (done) return;
           done = true; clearTimeout(cap);
           if (gen !== generation) { resolve(null); return; }   // the sign-in changed while it ran (review 2): not this row's

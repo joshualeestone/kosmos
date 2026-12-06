@@ -57,12 +57,15 @@ function writeRecord(d, rec) {
     return true;
   } catch { return false; }
 }
-function appendChange(d, line) {
+function appendChange(d, change) {
   const file = path.join(d, 'binary-changes.log');
   try {
     let keep = [];
     try { keep = fs.readFileSync(file, 'utf8').split('\n').filter(Boolean); } catch { /* first one */ }
-    keep.push(line);
+    let prev = null;
+    try { prev = keep.length ? JSON.parse(keep[keep.length - 1]) : null; } catch { /* not ours */ }
+    if (prev && same(prev.to, change.to) && same(prev.from, change.from)) return true;   // logged already, the record write after it failed
+    keep.push(JSON.stringify(change));
     require('./store').saveFlushed(file, keep.slice(-KEEP_LINES).join('\n') + '\n');
     return true;
   } catch { return false; }
@@ -76,7 +79,7 @@ function notice(bin, { force = false } = {}) {
   try {
     if (!bin) return null;
     const t = now();
-    if (!force && bin === lastBin && t - lastAt < EVERY_MS) return null;
+    if (!force && bin === lastBin && t >= lastAt && t - lastAt < EVERY_MS) return null;
     const d = dir();
     if (!d) return null;
     const cur = reading(bin);
@@ -87,7 +90,7 @@ function notice(bin, { force = false } = {}) {
     const noticedAt = new Date(t).toISOString();
     if (!was) { writeRecord(d, { ...cur, noticedAt }); return null; }   // the first reading is a baseline, not a change
     const change = { noticedAt, from: { size: was.size, mtimeMs: was.mtimeMs, ino: was.ino, real: was.real }, to: { size: cur.size, mtimeMs: cur.mtimeMs, ino: cur.ino, real: cur.real } };
-    if (!appendChange(d, JSON.stringify(change))) return null;   // the record keeps the old reading
+    if (!appendChange(d, change)) return null;   // the record keeps the old reading
     writeRecord(d, { ...cur, noticedAt });
     const how = was.size === cur.size ? 'replaced, same size' : was.size + ' to ' + cur.size + ' bytes';
     console.log('agy: the Antigravity program changed (' + how + '); recorded in agy-account/binary-changes.log (kosmos#10227)');
