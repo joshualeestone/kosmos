@@ -155,7 +155,18 @@ function forWorkdir(dir, home) {
 
 /* The running fields read() derives from a rollout, all null/0 when nothing has set them. */
 function freshAcc() {
-  return { contextWindow: null, contextUsed: null, contextUsedAt: null, lastAt: null, messages: 0, model: null, lastAgentMessage: null };
+  return { contextWindow: null, contextUsed: null, contextUsedAt: null, lastAt: null, messages: 0, model: null, lastAgentMessage: null, turnFailedAt: null, turnFailedCode: null };
+}
+
+/* kosmos#9880: a short code for a failed turn, never the API's sentence (it can quote the request and names ids):
+   the HTTP status when the sentence starts the way Codex writes one ("unexpected status 401 ..."), and Codex's own
+   kind when it is a plain lower-case word. '' when neither is there. */
+function failedTurnCode(error) {
+  if (!error || typeof error !== 'object') return '';
+  const msg = typeof error.message === 'string' ? error.message.slice(0, 200) : '';
+  const num = /^unexpected status ([1-5]\d\d)(?!\d)/.exec(msg);
+  const kind = typeof error.codex_error_info === 'string' && /^[a-z][a-z_]{0,39}$/.test(error.codex_error_info) ? error.codex_error_info : '';
+  return [num && num[1], kind].filter(Boolean).join(' ');
 }
 
 /* Apply one parsed rollout row to the running fields. Extracted from read()'s old per-line loop
@@ -209,6 +220,17 @@ function foldRow(acc, row) {
     }
     if (p.type === 'task_complete' && typeof p.last_agent_message === 'string') {
       acc.lastAgentMessage = p.last_agent_message;
+    }
+    /* kosmos#9880: the LAST turn ended in an error and nothing has happened since. Measured (codex-cli 0.149.1,
+       12-06, a key the API refused): the turn's end is a task_complete whose `error` holds the API's sentence and a
+       `codex_error_info`, and Codex calls nobody (its notify program fires only for a turn that completes), so this
+       file is the only place the failure is written. A healthy end has no `error` key (see answerTo's note: any
+       value but null is a failure). A new turn, a good end and an interruption each clear it. */
+    if (p.type === 'task_started' || p.type === 'turn_aborted') { acc.turnFailedAt = null; acc.turnFailedCode = null; }
+    if (p.type === 'task_complete') {
+      const failed = p.error != null;
+      acc.turnFailedAt = failed ? (row.timestamp || null) : null;
+      acc.turnFailedCode = failed ? failedTurnCode(p.error) : null;
     }
   }
 }
@@ -345,6 +367,10 @@ function read(dir, home) {
     messages: acc.messages,
     lastAt: acc.lastAt,
     lastAgentMessage: acc.lastAgentMessage,
+    /* kosmos#9880: when the last turn ended in an error with nothing after it (an ISO time), and a short code for
+       it. Both null when the last turn did not fail, or a new one has started. */
+    turnFailedAt: acc.turnFailedAt,
+    turnFailedCode: acc.turnFailedCode,
   };
 }
 
