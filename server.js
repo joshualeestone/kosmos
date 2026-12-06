@@ -6463,7 +6463,7 @@ function cameThroughForwarder(headers) {
    come from another port on this computer over plain http either: an image, media, a font, a frame, an object, a
    script, a style or a form post to 127.0.0.1:<other port> would carry the board's cookie (per host, not per port).
    Each load type is limited to the board itself, embedded data or blob, or https (the Kosmos+ address and the
-   other-computers read), and default-src holds every type with no directive of its own (a prefetch, the manifest).
+   other-computers read), and default-src holds a prefetch and the manifest.
    Inline script and style stay allowed: the page is one file of both, and this is about where
    loads go. Not covered, by nature: a top-level navigation (a clicked link is the person's own choice; navigate-to
    never shipped, so script already running in the page can still navigate there, with the cookie), https to another local port, and another NAME for this computer (the cookie is tied to its host).

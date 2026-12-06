@@ -61,6 +61,8 @@ function aim({ other, tag }) {
   const pf = add(document.createElement('link')); pf.rel = 'prefetch'; pf.href = at('prefetch');
 }
 const KINDS = ['img', 'style', 'script', 'frame', 'audio', 'object', 'form'];
+/* A refused frame or object is reported by its origin only (no path), so each load is named by its directive. */
+const DIRECTIVE = { img: 'img-src', style: 'style-src', script: 'script-src', frame: 'frame-src', audio: 'media-src', object: 'object-src', form: 'form-action' };
 /* Waits until every kind in `want` has reached the listener under `tag`, or `ms` has passed. */
 async function heardAll(heard, tag, want, ms) {
   const t = Date.now();
@@ -104,13 +106,12 @@ const FALLBACK_KINDS = ['prefetch'];
         await page.evaluate(aim, { other: OTHER, tag: 'p2' });
         /* Until the browser has reported a refusal for every kind (or 8 s, as long as P4 allows to hear), then a moment
            more for any load that went out anyway. */
-        await page.waitForFunction((n) => new Set(window.__violations.map((v) => v.split(' ')[0])).size >= n, KINDS.length, { timeout: 8000 }).catch(() => {});
+        await page.waitForFunction(({ kinds, dir, other }) => kinds.every((k) => window.__violations.some((v) => v.startsWith(dir[k]) && v.includes(other))),
+          { kinds: KINDS, dir: DIRECTIVE, other: OTHER }, { timeout: 8000 }).catch(() => {});
         await page.waitForTimeout(1000);
         const got = heard.filter((u) => u.startsWith('p2-'));
         chk(got.length === 0, `${E} P2 nothing the page loads reaches another port on this computer`, JSON.stringify(got));
         const seen = await page.evaluate(() => window.__violations.slice());
-        /* A refused frame or object is reported by its origin only (no path), so each load is named by its directive. */
-        const DIRECTIVE = { img: 'img-src', style: 'style-src', script: 'script-src', frame: 'frame-src', audio: 'media-src', object: 'object-src', form: 'form-action' };
         const named = KINDS.filter((k) => seen.some((v) => v.startsWith(DIRECTIVE[k]) && v.includes(OTHER)));
         chk(named.length === KINDS.length, `${E} P2 the browser reports the refused loads (${named.length} of ${KINDS.length})`, JSON.stringify(seen));
 

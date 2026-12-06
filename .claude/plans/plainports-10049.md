@@ -18,7 +18,7 @@ all still work, and so does everything over https (the Kosmos+ address and the o
   data: blob: https:; font-src 'self' data: https:; frame-src 'self' https:; object-src 'none'; script-src 'self'
   'unsafe-inline' 'unsafe-eval' blob: https:; style-src 'self' 'unsafe-inline' data: blob: https:; form-action
   'self' https:
-- default-src covers every load type with no directive of its own (a prefetch, the manifest).
+- default-src holds a prefetch and the manifest.
 - script-src and style-src keep 'unsafe-inline' and 'unsafe-eval': the page is one file of inline script and style,
   and this card is about where loads go, not about inline script.
 - Tests: the existing #8909 tests read the new string; a test that the server's and the worker's strings are equal;
