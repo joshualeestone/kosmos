@@ -361,7 +361,7 @@ function read(dir, home) {
    turn writes turn_aborted. Words from a turn that was aborted, or that ended in an error, do not count for a later
    turn's end. A later turn that does end well still is an answer. An event_msg of type error or stream_error also
    clears the words: no such row was seen in those files, it is kept only as a guard.
-   Review 6: the check's message tells the agent there is nothing to reply, so an agent that obeys in silence writes no
+   Review 6: the check's message told the agent there was nothing to reply (it asks for one word now, kosmos#9496's next slice; an agent may still say nothing), so an agent that obeys in silence writes no
    words. A count of what its model sent back (an event_msg token_count whose last_token_usage has output tokens)
    stands in for words: measured, all 22 healthy turn ends had one in the turn and none of the 4 failed ends did.
    Review 7: only a NEW count. Codex writes the last count again without a new reply (9 of the 106 real count rows

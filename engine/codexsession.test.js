@@ -326,7 +326,7 @@ test('answerTo: a new turn over an open one means the reader is blind only when 
   assert.deepEqual(ansRead([ansEv(0, 'task_started'), ansUser(1, NEED), otherEnd(3), ansEv(4, 'task_started'), ansUser(5, 'x'), ansSaid(6, 'ok'), ansEv(7, 'task_complete')]), { found: true, receivedAt: t(1), completeAt: t(7), failedAt: null, quietAt: null, abortedAt: null });
 });
 
-// Review 6: the check tells the agent there is nothing to reply. A count of what its model sent back stands in for words.
+// Review 6: the check told the agent there was nothing to reply (it asks for one word now; an agent may still say nothing). A count of what its model sent back stands in for words.
 test('answerTo: a turn that ended with no words but a count of what the model sent back is an answer', () => {
   const t = ANS_T;
   const count = (s, info) => (info === undefined ? ansCount(s) : { timestamp: t(s), type: 'event_msg', payload: { type: 'token_count', info } });

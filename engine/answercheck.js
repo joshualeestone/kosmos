@@ -36,9 +36,16 @@ let starts = [];   // when checks were started, the last hour's
 
 const oneLine = (s) => String(s == null ? '' : s).replace(/[\u0000-\u001f\u007f-\u009f]+/g, ' ').trim();
 
+/* kosmos#9496, the Gemini and Grok slice: the message asks for ONE WORD, said in the agent's own window. It used to
+   say there was nothing to reply. A model that took that at its word sent back nothing at all, and two of the
+   programs treat an empty reply as a fault: gemini-cli 0.61.0 raises it as an error and asks the model again (read in
+   its installed code), and grok 1.0.77 showed "Empty response | Retrying (attempt 4)" for 28 s and more on that
+   wording (seen once, 2026-12-06). So the wording itself could keep a healthy agent from ending its turn. A word
+   costs nothing and gives every program a reply to end the turn on. "Send no message back" stays: an answer by
+   command would land in the asker's own session. */
 function pingText(id, askerName) {
   return 'Answer check ' + id + ', asked for by ' + oneLine(askerName) + ' with kosmos agent check, to see that every agent answers. '
-    + 'There is nothing to do and nothing to reply: just end your turn.';
+    + 'There is nothing to do: say the one word ok here in your own window, send no message back, and end your turn.';
 }
 
 /**
@@ -122,7 +129,7 @@ function outcome(row, s, runsNow, sessionAnswer, id, since) {
    cannot say yet often can after the next turn ends) | no (nothing was typed to it, so it cannot answer).
    `unsure: true` on a waiting row, and only there: the status reader cannot say (or says only that it saw no turn
    start, or a turn start with no end), AND the agent's turn ends are not reported (`row.turnReports === false`, set by the caller from the roster:
-   today a runner other than Claude Code, on a Mac or Linux). The check reads an answer from a turn's end, so for such an agent it has nothing to read either way.
+   turnReportsOf, today a Codex, Antigravity or Muse agent on a Mac or Linux). The check reads an answer from a turn's end, so for such an agent it has nothing to read either way.
    kosmos#9496: five healthy Codex agents read as "No answer". Such a row is neither an answer nor a missing one, and
    lines() says so. The same "cannot tell" for an agent whose runner does report turns (its history is cut, missing or
    unreadable, or a wait stood) stays a missing answer, as before: a hung or stopped agent can be behind it. Decided
@@ -204,9 +211,20 @@ function lines(agents, waitS, stopped) {
 /* Whether a roster card's turn ends are reported, which is what an answer is read from (kosmos#9496). Claude Code's
    report hook marks them. On Windows (`reachedByChannel`) the per-turn supervisor sends the same mark for the other
    runners at a turn's ordinary end, though not at every one, so those agents are read as reporting: the side on which
-   a hung one stays a missing answer. The other runners' bridges on a Mac or Linux mark none. */
+   a hung one stays a missing answer. On a Mac or Linux the Gemini and Grok bridges mark a turn's start and its end
+   (bin/gemini-report-bridge.js BeforeAgent and AfterAgent, bin/grok-report-bridge.js UserPromptSubmit and Stop), so
+   those two are read from their marks, as a Claude agent is from its hook's two sentences. Two differences, both on
+   the side of a missing answer. A turn that was refused or interrupted leaves a start with no end (Gemini has no
+   report of a failed turn; Grok's is a block), so such an agent reads "started its turn and has not finished it"
+   though the turn is over, and its next good turn reads "finished the turn it was in". And this is decided by the
+   runner, not by whether marks arrive: an agent whose hooks do not reach the board, or whose bridge copy was not
+   refreshed when the board started (create.installSupervisor; a failure there is not fatal), is listed as a missing
+   answer (exit 1: "it has not started a turn", or "cannot tell" when not even its session's start is on record), where
+   it used to be set apart as "cannot tell" (exit 4). The bridges of the rest (Codex, Antigravity, Muse) mark none. */
+const MARKS_TURNS = Object.freeze(['gemini', 'grok']);
 function turnReportsOf(card, isNonClaudeRunner) {
-  return !isNonClaudeRunner(card && card.runner) || Boolean(card && card.reachedByChannel === true);
+  const runner = card && card.runner;
+  return !isNonClaudeRunner(runner) || MARKS_TURNS.includes(runner) || Boolean(card && card.reachedByChannel === true);
 }
 
 /* `--wait <seconds>`: a whole number in range, or null. */

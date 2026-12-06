@@ -23,7 +23,7 @@ async function begun(names, send, now) {
 }
 const row = (id, st) => ac.view(id, 'writer', () => st).agents[0];
 
-test('every target is sent one message that says nothing need be done, and a refusal is that agent\'s outcome', async () => {
+test('every target is sent one message that asks for one word and nothing else, and a refusal is that agent\'s outcome', async () => {
   const sent = [];
   let busy = 0; let most = 0;
   const out = await begun(['a', 'b', 'c', 'd', 'e', 'f'], async (to, text) => {
@@ -38,7 +38,9 @@ test('every target is sent one message that says nothing need be done, and a ref
   assert.deepEqual(sent.map((x) => x[0]).sort(), ['a', 'b', 'c', 'd', 'e', 'f']);
   assert.ok(most > 1 && most <= 4, 'sends at once: ' + most);
   assert.ok(sent.every(([, t]) => t === sent[0][1]));
-  assert.match(sent[0][1], /^Answer check c[0-9a-f]{8}, asked for by Writer with kosmos agent check, .*just end your turn\.$/);
+  assert.match(sent[0][1], /^Answer check c[0-9a-f]{8}, asked for by Writer with kosmos agent check, .*say the one word ok here in your own window, send no message back, and end your turn\.$/);
+  // kosmos#9496: never "nothing to reply": an empty reply is a fault to gemini-cli and to grok, and the turn does not end on it.
+  assert.doesNotMatch(sent[0][1], /nothing to reply/);
   const v = ac.view(out.id, 'writer', (id) => ({ found: true, status: 'read_no_answer', at: at(0), turnEndedAt: at(4), id }));
   assert.equal(v.done, true);
   const by = Object.fromEntries(v.agents.map((x) => [x.name, x]));
@@ -202,16 +204,16 @@ test('a "cannot tell" is unknown only for an agent whose runner reports no turn 
     assert.equal(gone.unsure, undefined, JSON.stringify(hist)); assert.match(gone.words, /no longer a running agent/);
   }
   assert.equal(ac.view(out.id, 'writer', () => status('m1', { rows: [msg], history: () => [end(-60), start(1), end(3)], sessionOf: (n) => n }), () => false).agents[1].kind, 'answered');
-  // Which cards report their turns: a Claude runner, and any Windows agent; a card with no runner recorded reads as Claude.
+  // Which cards report their turns: a Claude runner, a Gemini or Grok one (their bridges mark a turn's two ends), and any Windows agent; a card with no runner recorded reads as Claude.
   const nonClaude = require('./create').isNonClaudeRunner;
   for (const [card, want] of [[{ runner: 'claude' }, true], [{ runner: '' }, true], [{}, true], [null, true], [{ runner: 'codex' }, false],
-    [{ runner: 'gemini' }, false], [{ runner: 'grok' }, false], [{ runner: 'codex', reachedByChannel: true }, true], [{ runner: 'codex', reachedByChannel: false }, false]]) {
+    [{ runner: 'gemini' }, true], [{ runner: 'grok' }, true], [{ runner: 'antigravity' }, false], [{ runner: 'muse' }, false], [{ runner: 'codex', reachedByChannel: true }, true], [{ runner: 'codex', reachedByChannel: false }, false]]) {
     assert.equal(ac.turnReportsOf(card, nonClaude), want, JSON.stringify(card));
   }
   // An unknown row with no words (a board of another version) still says why.
   assert.equal(ac.lines([{ name: 'a', kind: 'waiting', unsure: true }], 30).lines[1], '  a  its turns are not reported to Kosmos');
   // "No turn seen to start": a missing answer for a Claude agent; for the other it is every healthy agent. The second
-  // history is a Gemini or Grok agent on a Mac as its bridge reports it: a session mark, then rows with no turn words.
+  // history is an agent whose bridge marks no turn (a Gemini or Grok one before theirs did): a session mark, then rows with no turn words.
   const session = { state: 'started', at: ms(-600), by: 'auto' };
   const idle = (s) => ({ state: 'idle', at: ms(s), by: 'auto' });
   for (const hist of [[end(-60)], [session, hb(-500), idle(-490), hb(1), idle(3)]]) {
