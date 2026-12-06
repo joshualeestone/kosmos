@@ -29,5 +29,17 @@ engine/update-alivebackoff-10255.test.js: alive failure (96) holds the next life
 code-0 alive end keeps no stamp and the next life installs; a stamp over an hour old holds nothing. Red on main
 (no stamp file) before the change.
 
+## Not covered (deliberately)
+- A failure the installer's shell could not write to install.status (a full disk, a read-only logs folder) reads as
+  code 0 (the child's own exit), so it keeps no stamp: the pre-existing residual the exit handler's comment names.
+- Windows: noteAutoEndedAlive returns at once on win32 (its Windows half is #9987), so this keeps nothing there.
+
+## Review rounds
+- 1 (opus): the test passed the code on the child's exit, not through install.status as production does; no
+  spawn-error case; a record with no usable start kept nothing (now: from now, as seedAutoFailure). Fixed.
+- 2 (sonnet): the comment named failures the code does not all catch and left out Windows. The comment was the loop's
+  own, so it was cut to what the test file guards; the two gaps are written above instead. Added cases: a landed
+  version keeps nothing, no start keeps a stamp from now.
+
 ## Weakest premise
 The measured restart was mine; any new board life reads the stamp once the same way, so the case is the same.

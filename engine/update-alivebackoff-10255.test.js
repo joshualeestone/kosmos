@@ -18,6 +18,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { EventEmitter } = require('node:events');
 const update = require('./update');
+const { version: RUNNING } = require('../package.json');
 
 let server;
 test.before(async () => {
@@ -67,7 +68,9 @@ test('kosmos#10255: a failure that leaves the board alive still holds the next b
     const at = await endedAlive(first, 96);
     await update.refresh();
     assert.equal(first.children.length, 1, 'control: this board life itself installed again inside the hour');
-    assert.deepEqual(JSON.parse(fs.readFileSync(first.stamp, 'utf8')), { to: '99.0.0', at }, 'no backoff stamp was kept for later board lives');
+    const kept = JSON.parse(fs.readFileSync(first.stamp, 'utf8'));
+    assert.equal(kept.to, '99.0.0', 'no backoff stamp was kept for later board lives');
+    assert.equal(Date.parse(kept.at), Date.parse(at), 'the stamp is not timed from the attempt\'s start');
     const next = boardLife(first.root);   // a person's restart, the watchdog, a reboot
     await update.refresh();
     assert.equal(next.children.length, 0, 'the next board life installed again on its first look after a failure that left the board alive');
@@ -110,5 +113,36 @@ test('kosmos#10255: an automatic installer that could not even be started holds 
     const next = boardLife(first.root);
     await update.refresh();
     assert.equal(next.children.length, 0, 'the next board life installed again after an installer that could not be started');
+  } finally { clear(); }
+});
+
+/* Ends an automatic attempt alive after replacing its record with `rec`, as a stale or older record would read. */
+async function endedAliveWith(b, rec) {
+  await update.refresh();
+  assert.equal(b.children.length, 1, 'control: the first look did not start the automatic install');
+  const at = JSON.parse(fs.readFileSync(b.record, 'utf8')).startedAt;
+  fs.writeFileSync(b.record, JSON.stringify(rec) + '\n');
+  fs.writeFileSync(b.status, `96 ${at}\n`);
+  b.children[0].emit('exit', 0);
+}
+
+test('kosmos#10255: a record naming the version this board already runs keeps no stamp', async () => {
+  try {
+    const first = boardLife();
+    await endedAliveWith(first, { from: RUNNING, to: RUNNING, channel: 'prod', startedAt: new Date().toISOString() });
+    assert.equal(fs.existsSync(first.record), false, 'control: the alive branch did not run');
+    assert.equal(fs.existsSync(first.stamp), false, 'a record of a version that landed left a backoff stamp');
+  } finally { clear(); }
+});
+
+test('kosmos#10255: a record with no usable start keeps a stamp from now', async () => {
+  try {
+    const first = boardLife();
+    const before = Date.now();
+    await endedAliveWith(first, { from: RUNNING, to: '99.0.0', channel: 'prod' });
+    const st = JSON.parse(fs.readFileSync(first.stamp, 'utf8'));
+    assert.equal(st.to, '99.0.0');
+    const t = Date.parse(st.at);
+    assert.ok(t >= before && t <= Date.now(), 'the stamp is not from now: ' + st.at);
   } finally { clear(); }
 });
