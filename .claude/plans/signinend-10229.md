@@ -27,9 +27,10 @@ a test that stands tmux in never reaches a real process):
   Used by both `end()`s and by both `start()`s' clear-the-socket step.
 - `recordPane(owner, tmux, session, folder)`: after `new-session`, writes the pane's pid and start time, and the
   board's own pid and start time, to `<sign-in folder>/signin-process.json` (flushed temp-then-rename, #8718).
-- `endLeftover(owner, folder, { except, atBoot })`: ends the recorded process if it is still the same one (same pid
-  AND start time), then removes the record. At the board's start-up (`atBoot`), a record whose board is still running
-  is that board's live sign-in (several boards can share one data folder) and is left alone.
+- `endLeftover(owner, folder, { except, replacing })`: ends the recorded process if it is still the same one (same pid
+  AND start time), then removes the record. A record whose board is still running is that board's live sign-in
+  (several boards can share one data folder): only a new Sign in (`replacing`) ends it; the start-up sweep and an
+  `end()` leave it (reviews 1 and 6).
   When `ps` cannot run (a timeout, the gate closed), the record is KEPT for the next start or start-up (review 2):
   "ps failed" is not "the process is gone", and dropping the record there would make the leftover unfindable.
   A tree is the pane process's descendants plus its process group (review 3): tmux starts each pane in a new session,
@@ -37,7 +38,7 @@ a test that stands tmux in never reaches a real process):
   `muse login` is no longer its child but is still in its group. A group number is not given to a new process while
   the group has members. With the pane's process gone, its number may since have led an unrelated group (review 5),
   so only members started within 10 seconds after the recorded pane count; muse login starts within milliseconds.
-- `agysignin.endLeftover()` and `musesignin.endLeftover()` (both `atBoot`), called by the board at start-up after live
+- `agysignin.endLeftover()` and `musesignin.endLeftover()`, called by the board at start-up after live
   execution is on (`server.js`, beside `worldstarts.drainAtBoot()`).
 
 One `ps -A -o pid= -o ppid= -o pgid= -o lstart=` gives the tree and every start time (review 1: one call per process ran on the
@@ -48,8 +49,9 @@ sign-ins do not run there.
 ## Calls
 - **End by pid, not by name.** The card forbids pkill, and a name could match the person's own agy. Only the pane's
   own process and its descendants are signalled.
-- **A start time with the pid.** A record read after a board restart can name a pid the system has reused. lstart is
-  per second; a different process on the same pid in the same second is the residual.
+- **A start time with the pid.** A record read after a board restart can name a pid the system has reused. Start
+  times within 2 seconds count as the same (lstart is per second, and Linux derives it from a boot time that can move
+  by a second; review 6); a different process on the same pid within those 2 seconds is the residual.
 - **TERM, then KILL.** TERM ended the real agy (measured). KILL is for a program that ignores TERM, and is sent only to
   a pid whose start time is still the recorded one.
 - **The whole tree, not only the pane's process** (review 1 warned the other way). Muse's pane is a shell, so the
@@ -59,8 +61,8 @@ sign-ins do not run there.
 - **Overlapping boards, a residual kept** (review 3): a board that boots while the previous board is still shutting
   down leaves that board's live sign-in alone, and nothing ends a sign-in when a board exits. Its program is then ended
   at the next Sign in or the next start-up, not at once. Ending another board's live sign-in is the worse error.
-  Only the start-up sweep spares another board's record. A Sign in or an end ends whatever the record names, as the
-  session kill already did on the one socket a macOS account's boards share: a new sign-in replaces any other.
+  A new Sign in replaces another board's running sign-in, as the session kill already did on the one socket a macOS
+  account's boards share.
 
 ## Weakest premise
 That the pane's process tree is the whole of what a sign-in started. A program that double-forks out of its tree

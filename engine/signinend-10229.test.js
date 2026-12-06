@@ -66,7 +66,7 @@ function detached(bin) {
 function killServer(socket) {
   try { execFileSync(TMUX, ['-L', socket, 'kill-server'], { stdio: 'ignore' }); } catch { /* none */ }
   // kill-server leaves the socket file behind; remove this run's own.
-  try { fs.rmSync(path.join(process.env.TMUX_TMPDIR || '/private/tmp', 'tmux-' + process.getuid(), socket), { force: true }); } catch { /* none */ }
+  try { fs.rmSync(path.join(process.env.TMUX_TMPDIR || '/tmp', 'tmux-' + process.getuid(), socket), { force: true }); } catch { /* none */ }
 }
 
 function setupAgy(flow) {
@@ -220,15 +220,27 @@ test('#10229 at start-up, a record whose board is still running is that board\'s
   try {
     const record = path.join(dir, tmuxsignin.RECORD);
     fs.writeFileSync(record, JSON.stringify({ pid, started: lstart(pid), board, boardStarted: lstart(board) }));
-    tmuxsignin.endLeftover('signinend-test', dir, { atBoot: true });
+    tmuxsignin.endLeftover('signinend-test', dir, {});
     await new Promise((r) => setTimeout(r, 800));
     assert.equal(alive(pid), true, 'a board starting up ended another running board\'s sign-in');
     assert.equal(fs.existsSync(record), true, 'the running board\'s record was dropped');
-    // The other board goes; the next start-up ends what it left.
+    // An end() on this board leaves it too; only a new Sign in replaces it.
+    tmuxsignin.endLeftover('signinend-test', dir, {});
+    await new Promise((r) => setTimeout(r, 800));
+    assert.equal(alive(pid), true, 'an end() ended another running board\'s sign-in');
+    // A new Sign in replaces it, though its board is still running.
+    tmuxsignin.endLeftover('signinend-test', dir, { replacing: true });
+    await gone(pid, 'a new Sign in to replace the other board\'s sign-in');
+    assert.equal(fs.existsSync(record), false, 'the replaced record was kept');
+    // And a leftover whose board has gone is ended at start-up.
+    const prog2 = standIn(dir, 'agy2');
+    detached(prog2.bin);
+    const pid2 = await pidOf(prog2.pidFile);
+    fs.writeFileSync(record, JSON.stringify({ pid: pid2, started: lstart(pid2), board, boardStarted: lstart(board) }));
     process.kill(board, 'SIGKILL');
     await gone(board, 'the other board to be gone');
-    tmuxsignin.endLeftover('signinend-test', dir, { atBoot: true });
-    await gone(pid, 'the gone board\'s leftover to be ended at start-up');
+    tmuxsignin.endLeftover('signinend-test', dir, {});
+    await gone(pid2, 'the gone board\'s leftover to be ended at start-up');
     assert.equal(fs.existsSync(record), false, 'the record was kept');
   } finally { gate.resetForTests(); for (const p of [pid, board]) { try { process.kill(p, 'SIGKILL'); } catch { /* gone */ } } }
 });
@@ -243,11 +255,11 @@ test('#10229 when ps cannot run, the record is kept for the next start, and the 
     fs.writeFileSync(record, JSON.stringify({ pid, started: lstart(pid) }));
     // The gate closed: every ps is refused (in a test process its report throws), as a ps that times out fails.
     gate.resetForTests();
-    tmuxsignin.endLeftover('signinend-test', dir, { atBoot: true });
+    tmuxsignin.endLeftover('signinend-test', dir, {});
     assert.equal(fs.existsSync(record), true, 'the record was dropped while nothing could be checked: the leftover is unfindable');
     assert.equal(alive(pid), true);
     gate.allowLiveExecution();
-    tmuxsignin.endLeftover('signinend-test', dir, { atBoot: true });
+    tmuxsignin.endLeftover('signinend-test', dir, {});
     await gone(pid, 'the leftover to be ended once ps can run');
     assert.equal(fs.existsSync(record), false);
   } finally { gate.resetForTests(); try { process.kill(pid, 'SIGKILL'); } catch { /* gone */ } }
@@ -269,7 +281,7 @@ test('#10229 a program under a pane shell is still found after the shell died wi
     killServer(socket);
     await gone(rec.pid, 'the pane shell to die with its server');
     assert.equal(alive(pid), true, 'CONTROL: the program did not outlive its shell, so this proves nothing');
-    tmuxsignin.endLeftover('signinend-test', dir, { atBoot: true });
+    tmuxsignin.endLeftover('signinend-test', dir, {});
     await gone(pid, 'the program to be found by its process group and ended');
   } finally { gate.resetForTests(); killServer(socket); }
 });
@@ -291,12 +303,12 @@ test('#10229 a dead pane\'s group number, since led by an unrelated group, is le
     // The record's pane started a minute before this group existed: the number was reused.
     const earlier = new Date(Date.parse(lstart(pid) + ' UTC') - 60000).toUTCString().replace(/^(\w+), (\d+) (\w+) (\d+) (\S+) GMT$/, (m, d, day, mon, y, t) => d + ' ' + mon + ' ' + String(Number(day)).padStart(2) + ' ' + t + ' ' + y);
     fs.writeFileSync(record, JSON.stringify({ pid: group, started: earlier }));
-    tmuxsignin.endLeftover('signinend-test', dir, { atBoot: true });
+    tmuxsignin.endLeftover('signinend-test', dir, {});
     await new Promise((r) => setTimeout(r, 800));
     assert.equal(alive(pid), true, 'a process in a group that only reused the dead pane\'s number was ended');
     // Positive arm, same instrument: with the group's real start, its member is ours and is ended.
     fs.writeFileSync(record, JSON.stringify({ pid: group, started: lstart(pid) }));
-    tmuxsignin.endLeftover('signinend-test', dir, { atBoot: true });
+    tmuxsignin.endLeftover('signinend-test', dir, {});
     await gone(pid, 'the member of the recorded group to be ended');
   } finally { gate.resetForTests(); try { process.kill(pid, 'SIGKILL'); } catch { /* gone */ } }
 });

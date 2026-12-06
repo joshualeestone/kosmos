@@ -90,6 +90,14 @@ function table(owner) {
   }
   return rows;
 }
+/* Two start times are the same process's when within 2 s: lstart is per second, and on Linux procps derives it
+   from the boot time, which can move by a second between calls (review 6). A reused pid would have to start within
+   those 2 s of the recorded one. Unparseable text compares only as equal strings. */
+function sameStart(a, b) {
+  if (a === b) return true;
+  const d = Math.abs(utc(a) - utc(b));
+  return Number.isFinite(d) && d <= 2000;
+}
 /* ps prints UTC (PS_ENV); read it as UTC, never in the board's zone (a DST gap would move it). NaN fails closed. */
 function utc(text) { return text ? Date.parse(text + ' UTC') : NaN; }
 function isPid(pid) { return Number.isInteger(pid) && pid > 1 && pid !== process.pid; }
@@ -100,7 +108,7 @@ function snapshot(owner, pid, knownStart, given) {
   const rows = given || table(owner);
   if (!rows) return [];
   const root = rows.get(pid);
-  if (root && knownStart && root.started !== knownStart) return [];   // a reused pid: not ours
+  if (root && knownStart && !sameStart(root.started, knownStart)) return [];   // a reused pid: not ours
   /* The pane's process leads its own process group (tmux starts each pane in a new session), and what it runs stays in
      that group. A group's number is never given to a new process while the group has members, so after the pane's
      shell has died (Muse: sh -c ... muse login, its tmux server gone) the group still finds muse login.
@@ -137,7 +145,7 @@ function endTree(owner, members) {
   const t = setTimeout(() => {
     try {
       const rows = table(owner);   // one ps for every member (review 3)
-      if (rows) for (const m of members) { const r = rows.get(m.pid); if (r && r.started === m.started) signal(owner, m.pid, 'SIGKILL'); }
+      if (rows) for (const m of members) { const r = rows.get(m.pid); if (r && sameStart(r.started, m.started)) signal(owner, m.pid, 'SIGKILL'); }
     } catch { /* nothing escapes a timer */ }
   }, killAfterMs);
   if (t.unref) t.unref();
@@ -173,8 +181,8 @@ function recordPane(owner, tmux, session, folder) {
   try { require('./securewrite').writeSecret(recordFile(folder), JSON.stringify(rec) + '\n', 0o600, { atomicOnly: true }); } catch { /* the session still ends; only a restart cannot find it */ }
 }
 /** The recorded program, if it is still the same one (same pid AND start time), is ended; the record goes.
-    opts.except: a pid already ended. opts.atBoot: a record whose board is still running is that board's live
-    sign-in (several boards can share one data folder), so a board starting up leaves it alone (review 1). */
+    opts.except: a pid already ended. opts.replacing: a new Sign in, which replaces another running board's sign-in
+    (several boards can share one data folder); the start-up sweep and an end() leave that one alone (reviews 1, 6). */
 function endLeftover(owner, folder, opts) {
   const o = opts || {};
   const r = readRecord(folder);
@@ -183,17 +191,20 @@ function endLeftover(owner, folder, opts) {
   /* ps could not run: keep the record for the next start or start-up (review 2: dropping it here made the leftover
      unfindable, the three-day orphan again). */
   if (!rows) return;
-  if (o.atBoot && isPid(r.board)) {
+  /* Another board still running owns this sign-in, and only a new Sign in replaces it (review 6): the start-up
+     sweep and an end() leave it. A board whose start time was not read counts as running while its pid does.
+     (A record this board wrote names process.pid, which isPid() excludes, so it is never spared.) */
+  if (!o.replacing && isPid(r.board)) {
     const board = rows.get(r.board);
-    // Another board still running owns this sign-in. A board whose start time was not read counts as running while its pid does.
-    if (board && (!r.boardStarted || board.started === r.boardStarted)) return;
+    if (board && (!r.boardStarted || sameStart(board.started, r.boardStarted))) return;
   }
   forgetRecord(folder);
   if (r.pid === o.except) return;
   endTree(owner, snapshot(owner, r.pid, r.started, rows));
 }
 /** Ends a sign-in's session AND what ran in it: the pane's process tree, then anything the record still names. */
-function endSession(owner, tmux, session, folder) {
+function endSession(owner, tmux, session, folder, opts) {
+  if (process.platform === 'win32') return;   // the tmux sign-ins do not run there
   const pid = panePid(tmux, session);
   /* Read BEFORE the session is killed: its death ends a shell in the pane at once, and the program under that shell
      then belongs to launchd and is no longer found under it (measured: Muse's sh -c ... muse login). */
@@ -202,7 +213,8 @@ function endSession(owner, tmux, session, folder) {
   try { tmux(['kill-session', '-t', session]); } catch { /* already gone */ }
   endTree(owner, members);
   /* `except` only when the pane's tree was read and ended: after a failed ps the record must still end it (review 3). */
-  if (folder) endLeftover(owner, folder, rows ? { except: pid, rows } : {});
+  const replacing = !!(opts && opts.replacing);
+  if (folder) endLeftover(owner, folder, rows ? { except: pid, rows, replacing } : { replacing });
 }
 
 function setForTests(o) { if (o.killAfterMs) killAfterMs = o.killAfterMs; }
