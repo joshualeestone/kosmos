@@ -1,0 +1,187 @@
+'use strict';
+/**
+ * kosmos#10228, slice 1: the keychain wall. A Codex or Grok agent the person listed in agent-keychain-wall.json is
+ * started behind a macOS sandbox that refuses the account's Keychains folder; every other agent's launch command is
+ * exactly what it was. EXECUTES the shipped bin/agent-supervisor.sh with a recorder fake tmux and fake tools, as
+ * supervisor.grokplugins-9897 and supervisor.codexhook-5812 do, so no real tool starts and no real keychain is read.
+ *
+ * The three arms Splinter's ruling on the card names:
+ *   1. setting OFF: the built launch command is identical to the one built with no list at all (the command is
+ *      compared, not behaviour);
+ *   2. setting ON: a read of a file inside the walled folder, named by its path, returns nothing;
+ *   3. control, same run: the same read outside the wall returns the file.
+ * Arms 2 and 3 run the real /usr/bin/sandbox-exec with the shipped profile aimed at a folder of the test's own
+ * (keychainwall.wordsFor), because a test must not read the real keychain of the computer it runs on.
+ */
+require('./test-support/tmpscope');
+const test = require('node:test');
+const SKIP_POSIX_SUPERVISOR = require('./test-support/skip-on-win32').skipOnWin32('it runs the Mac and Linux supervisor (bin/agent-supervisor.sh) through /bin/bash by an absolute POSIX path');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const nodePath = require('node:path');
+const { spawnSync } = require('node:child_process');
+
+const SUP = nodePath.join(__dirname, 'bin', 'agent-supervisor.sh');
+const WALL = nodePath.join(__dirname, 'engine', 'keychainwall.js');
+const SANDBOX = fs.realpathSync.native(fs.mkdtempSync(nodePath.join(os.tmpdir(), 'aw-sup-keychainwall-10228-')));
+const DATA = nodePath.join(SANDBOX, 'data');
+const MAC = process.platform === 'darwin';
+
+const FAKE_TMUX = nodePath.join(SANDBOX, 'rec-tmux.sh');
+fs.writeFileSync(FAKE_TMUX, [
+  '#!/bin/bash',
+  'case "$1" in',
+  // One word per line, so a word with spaces in it (the profile) stays one word in the record.
+  '  new-session) printf "%s\\n" "$@" >> "$REC"; exit 0 ;;',
+  '  has-session) exit 1 ;;',
+  '  *) exit 0 ;;',
+  'esac',
+].join('\n') + '\n', { mode: 0o755 });
+const FAKE_GROK = nodePath.join(SANDBOX, 'grok.sh');
+fs.writeFileSync(FAKE_GROK, '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+const FAKE_CODEX = nodePath.join(SANDBOX, 'codex.sh');
+fs.writeFileSync(FAKE_CODEX, `#!/bin/sh\nif [ "$1" = --version ]; then echo "codex-cli ${require('./engine/runners').MANIFEST.openai.version}"; fi\nexit 0\n`, { mode: 0o755 });
+const CODEX_HOME = nodePath.join(SANDBOX, '.codex-acct');
+fs.mkdirSync(CODEX_HOME, { recursive: true });
+fs.writeFileSync(nodePath.join(CODEX_HOME, 'auth.json'), '{"OPENAI_API_KEY":null,"tokens":{}}', { mode: 0o600 });
+const WORK = nodePath.join(SANDBOX, 'work');
+fs.mkdirSync(WORK, { recursive: true });
+
+const ENV = { PATH: process.env.PATH, AGENT_WORKFORCE_GONE_RECHECK_SECS: '0', TMPDIR: process.env.TMPDIR || '', HOME: SANDBOX, AGENT_WORKFORCE_HOME: SANDBOX, AGENT_WORKFORCE_DATA: DATA, CODEX_HOME };
+
+/* Where the engine itself says the list lives, asked under the same environment the supervisor runs in. */
+const LIST = spawnSync(process.execPath, ['-e', 'process.stdout.write(require(process.argv[1]).wallFile())', WALL], { env: ENV, encoding: 'utf8' }).stdout;
+function setList(value) {
+  if (value === null) { fs.rmSync(LIST, { force: true }); return; }
+  fs.mkdirSync(nodePath.dirname(LIST), { recursive: true });
+  fs.writeFileSync(LIST, typeof value === 'string' ? value : JSON.stringify({ agents: value }));
+}
+
+let n = 0;
+function launch(name, runner) {
+  const rec = nodePath.join(SANDBOX, `rec-${++n}.txt`);
+  const bin = runner === 'codex' ? FAKE_CODEX : FAKE_GROK;
+  const model = runner === 'codex' ? 'gpt-5.2' : 'grok-4.6';
+  const r = spawnSync('/bin/bash', [SUP, name, WORK, bin, FAKE_TMUX, '', model, runner], { env: { ...ENV, REC: rec }, encoding: 'utf8', timeout: 30000 });
+  // The launch-secrets file gets a fresh random name at every launch; it is the one word that differs run to run.
+  const words = (fs.existsSync(rec) ? fs.readFileSync(rec, 'utf8').split('\n').filter(Boolean) : [])
+    .map((w) => w.replace(/(\/launch-secrets\/agent-secrets\.)[A-Za-z0-9]+$/, '$1RANDOM'));
+  return { code: r.status, out: (r.stdout || '') + (r.stderr || ''), words };
+}
+const wallWords = (words) => words.filter((w) => w === '/usr/bin/sandbox-exec' || w.startsWith('KEYCHAINS=') || w.startsWith('(version 1)'));
+
+test('the list lives in the store root the supervisor uses', { skip: SKIP_POSIX_SUPERVISOR }, () => {
+  assert.ok(LIST.startsWith(DATA + nodePath.sep) && LIST.endsWith('agent-keychain-wall.json'), LIST);
+});
+
+for (const runner of ['codex', 'grok']) {
+  test(`${runner}, setting OFF: the launch command is the same with no list, an empty list, a list naming another agent, and a damaged list`, { skip: SKIP_POSIX_SUPERVISOR }, () => {
+    const name = `wall-off-${runner}`;
+    setList(null);
+    const none = launch(name, runner);
+    assert.ok(none.words.includes('new-session'), none.out);
+    assert.deepEqual(wallWords(none.words), [], 'no list: nothing of the wall is in the launch');
+    for (const [label, value] of [['an empty list', []], ['a list naming another agent', ['somebody-else', `${name}x`]], ['a list that is not JSON', '{"agents": ['], ['a list of the wrong shape', '{"agents":"' + name + '"}']]) {
+      setList(value);
+      const r = launch(name, runner);
+      assert.deepEqual(r.words, none.words, `${label}: word for word the launch built with no list`);
+    }
+    setList(null);
+  });
+
+  test(`${runner}, setting ON: the tool is started behind the wall, and nothing else in the launch changes`, { skip: SKIP_POSIX_SUPERVISOR }, () => {
+    const name = `wall-on-${runner}`;
+    setList(null);
+    const off = launch(name, runner);
+    setList(['somebody-else', name]);
+    const on = launch(name, runner);
+    setList(null);
+    if (!MAC) {
+      assert.deepEqual(on.words, off.words, 'off the Mac a listed agent starts as before');
+      assert.match(on.out, /keychain wall is built for the Mac only/, 'and its log says the wall is not there');
+      return;
+    }
+    const at = on.words.indexOf('/usr/bin/sandbox-exec');
+    assert.ok(at > 0, `the wall is in the launch: ${on.words.join(' | ')}`);
+    const wall = on.words.slice(at, at + 5);
+    const { PROFILE } = require('./engine/keychainwall');
+    assert.deepEqual(wall.slice(0, 4), ['/usr/bin/sandbox-exec', '-p', PROFILE, '-D']);
+    assert.equal(wall[4], 'KEYCHAINS=' + fs.realpathSync(nodePath.join(os.userInfo().homedir, 'Library', 'Keychains')), 'the folder is the ACCOUNT\'s, not the sandbox HOME\'s');
+    const without = on.words.slice(0, at).concat(on.words.slice(at + 5));
+    assert.deepEqual(without, off.words, 'take the five wall words out and the launch is today\'s, word for word');
+    const tool = runner === 'codex' ? FAKE_CODEX : FAKE_GROK;
+    assert.ok(on.words.indexOf(tool) > at, 'the wall comes before the tool, so the tool runs inside it');
+    assert.match(on.out, /keychain wall is on/, 'the agent\'s log says so');
+  });
+}
+
+test('the wall covers Codex and Grok only: a listed Gemini agent starts as before', { skip: SKIP_POSIX_SUPERVISOR }, () => {
+  const { launchPrefix } = require('./engine/keychainwall');
+  const saved = process.env.AGENT_WORKFORCE_DATA;
+  // launchPrefix reads the same list file; ask it directly for the runners the supervisor never asks about.
+  const r = spawnSync(process.execPath, ['-e', 'const k=require(process.argv[1]); process.stdout.write(JSON.stringify(["gemini","antigravity","claude","muse"].map((x)=>k.launchPrefix("listed",x))))', WALL], { env: ENV, encoding: 'utf8' });
+  setList(['listed']);
+  const listed = JSON.parse(spawnSync(process.execPath, ['-e', 'const k=require(process.argv[1]); process.stdout.write(JSON.stringify(["gemini","antigravity","claude","muse"].map((x)=>k.launchPrefix("listed",x))))', WALL], { env: ENV, encoding: 'utf8' }).stdout);
+  setList(null);
+  assert.equal(saved, process.env.AGENT_WORKFORCE_DATA);
+  assert.deepEqual(JSON.parse(r.stdout).map((x) => x.words.length + x.why.length), [0, 0, 0, 0], 'not listed: nothing, and nothing to say');
+  for (const x of listed) {
+    assert.deepEqual(x.words, []);
+    assert.match(x.why, /covers Codex and Grok only/);
+  }
+  assert.equal(typeof launchPrefix, 'function');
+});
+
+test('a listed agent whose wall cannot be built starts without it and says why', () => {
+  const dir = fs.mkdtempSync(nodePath.join(SANDBOX, 'unit-'));
+  const code = `
+    process.env.AGENT_WORKFORCE_DATA = ${JSON.stringify(dir)};
+    const k = require(${JSON.stringify(WALL)});
+    const fs = require('fs'), path = require('path');
+    fs.mkdirSync(path.dirname(k.wallFile()), { recursive: true });
+    fs.writeFileSync(k.wallFile(), JSON.stringify({ agents: ['a'] }));
+    const out = {
+      linux: k.launchPrefix('a', 'codex', { platform: 'linux' }),
+      noTool: k.launchPrefix('a', 'codex', { platform: 'darwin', exists: () => false }),
+      noFolder: k.launchPrefix('a', 'grok', { platform: 'darwin', exists: () => true, realpath: () => { throw new Error('gone'); } }),
+      built: k.launchPrefix('a', 'grok', { platform: 'darwin', exists: () => true, realpath: (p) => '/real' + p }),
+      unlisted: k.launchPrefix('b', 'grok', { platform: 'darwin', exists: () => true, realpath: (p) => p }),
+    };
+    process.stdout.write(JSON.stringify(out));`;
+  const out = JSON.parse(spawnSync(process.execPath, ['-e', code], { encoding: 'utf8' }).stdout);
+  assert.deepEqual(out.linux.words, []); assert.match(out.linux.why, /Mac only/);
+  assert.deepEqual(out.noTool.words, []); assert.match(out.noTool.why, /sandbox-exec/);
+  assert.deepEqual(out.noFolder.words, []); assert.match(out.noFolder.why, /could not find/);
+  assert.equal(out.built.words.length, 5); assert.match(out.built.words[4], /^KEYCHAINS=\/real.*Library\/Keychains$/);
+  assert.deepEqual(out.unlisted, { words: [], why: '' });
+});
+
+/* Arms 2 and 3. Skipped, with the reason shown, where a sandbox cannot be started at all: off the Mac, and inside
+   another sandbox (a sandbox cannot be nested, which is also why the wall is off by default). */
+function sandboxUsable() {
+  if (!MAC || !fs.existsSync('/usr/bin/sandbox-exec')) return 'it needs macOS sandbox-exec';
+  const r = spawnSync('/usr/bin/sandbox-exec', ['-p', '(version 1)(allow default)', '/usr/bin/true'], { encoding: 'utf8' });
+  return r.status === 0 ? false : `this run is already inside a sandbox, and a sandbox cannot be nested (${(r.stderr || '').trim()})`;
+}
+test('behind the wall a file in the walled folder cannot be read by its path; outside the wall, in the same run, it can', { skip: sandboxUsable() }, () => {
+  const { wordsFor } = require('./engine/keychainwall');
+  const walled = fs.mkdtempSync(nodePath.join(SANDBOX, 'Keychains-'));
+  const secret = nodePath.join(walled, 'login.keychain-db');
+  const beside = nodePath.join(SANDBOX, 'beside.txt');
+  fs.writeFileSync(secret, 'thirteen-byte');
+  fs.writeFileSync(beside, 'ordinary');
+  const [exe, ...args] = wordsFor(walled);
+  const inside = spawnSync(exe, [...args, '/bin/cat', secret], { encoding: 'utf8' });
+  assert.equal(inside.stdout.length, 0, 'ON: the read named by its path returns 0 bytes');
+  assert.notEqual(inside.status, 0);
+  const child = spawnSync(exe, [...args, '/bin/sh', '-c', `/bin/cat '${secret}'`], { encoding: 'utf8' });
+  assert.equal(child.stdout.length, 0, 'and a command the walled process starts is walled too');
+  const write = spawnSync(exe, [...args, '/bin/sh', '-c', `echo x >> '${secret}'`], { encoding: 'utf8' });
+  assert.notEqual(write.status, 0, 'writes are refused as well');
+  const ordinary = spawnSync(exe, [...args, '/bin/cat', beside], { encoding: 'utf8' });
+  assert.equal(ordinary.stdout, 'ordinary', 'a file outside the walled folder reads as usual from inside the wall');
+  const outside = spawnSync('/bin/cat', [secret], { encoding: 'utf8' });
+  assert.equal(outside.stdout.length, 13, 'CONTROL, same run: outside the wall the same read returns its 13 bytes');
+  assert.equal(fs.readFileSync(secret, 'utf8'), 'thirteen-byte', 'and the refused write changed nothing');
+});
