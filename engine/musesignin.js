@@ -308,6 +308,12 @@ function retry(id) {
   S.state = 'starting'; S.because = null; S.seenAt = now(); S.screen = null; S.startedAt = now(); S.retrying = true;
   return { ok: true };
 }
+/** #10229: at the board's start, a muse login an earlier board's sign-in left running is ended (by its record only). */
+function endLeftover() {
+  if (process.platform === 'win32') return;
+  tmuxsignin.endLeftover('musesignin', musestatus.signinFolder(), { atBoot: true });
+}
+
 function stop(id) {
   if (!isMine(id)) return { ok: false, because: NOT_MINE };
   if (S.timer) end('stopped');
@@ -315,12 +321,6 @@ function stop(id) {
 }
 
 /* ---- tests -------------------------------------------------------------------------------- */
-/** #10229: at the board's start, a muse login an earlier board's sign-in left running is ended (by its record only). */
-function endLeftover() {
-  if (process.platform === 'win32') return;
-  tmuxsignin.endLeftover('musesignin', musestatus.signinFolder());
-}
-
 const REAL = { tmux, museBin, now };
 function setForTests(o) {
   if (o.tmux) tmux = o.tmux;

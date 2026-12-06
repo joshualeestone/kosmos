@@ -806,7 +806,7 @@ function stop(id) {
 /** #10229: at the board's start, an agy an earlier board's sign-in left running is ended (by its record only). */
 function endLeftover() {
   if (process.platform === 'win32') return;
-  tmuxsignin.endLeftover('agysignin', signinFolder());
+  tmuxsignin.endLeftover('agysignin', signinFolder(), { atBoot: true });
 }
 
 /* ---- tests ------------------------------------------------------------------------------ */
