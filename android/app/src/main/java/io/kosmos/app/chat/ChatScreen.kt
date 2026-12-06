@@ -481,14 +481,15 @@ private fun Composer(name: String, draft: String, p: ChatPalette, note: String?,
 }
 
 /**
- * While the chat is drawn, the window does nothing for the keyboard: the chat's own imePadding lifts the message box.
- * Without it, inside the app's tabs (a Column with a weighted Box, MainActivity's BoardHost) Android also slides the
- * window up, so the keyboard is counted twice and the header leaves the screen; measured on an Android 15 emulator
- * through ChatFixtureActivity, with the same layout without this as the control (kosmos#8046, evidence in
- * android/evidence/chatwire-8046). Android 15 and later only: there the app is drawn edge to edge (targetSdk 36), so
- * imePadding sees the keyboard. Below that the window's own handling is left as it was, not measured. The window's
- * own mode is put back when the last chat leaves, unspecified included, which Android resolves again on the next
- * view visibility change.
+ * While the chat is drawn, the window keeps the header on screen with the keyboard up (kosmos#8046, measured through
+ * ChatFixtureActivity, evidence in android/evidence/chatwire-8046):
+ * - Android 15 and later: the app is drawn edge to edge (targetSdk 36), so the chat's imePadding lifts the box and the
+ *   window does nothing. Without it, inside the app's tabs (a Column with a weighted Box, MainActivity's BoardHost)
+ *   Android also slides the window up, so the keyboard is counted twice and the header leaves the screen.
+ * - Android 14 and earlier: the window fits the system bars, imePadding reads nothing, and Android panned the window,
+ *   header off the top, full screen too; the window resizes instead (measured on 14, 13 and earlier not).
+ * The window's own mode is put back when the last chat leaves, unspecified included, which Android resolves again on
+ * the next view visibility change.
  */
 @Composable
 private fun KeyboardLeftToTheChat() {
