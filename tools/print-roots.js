@@ -445,7 +445,13 @@ function untrustedOwn(env, before = env, platform = process.platform) {
   const homeVar = platform === 'win32' ? 'USERPROFILE' : 'HOME';
   const movedHome = env[homeVar] && relation(env[homeVar], anchors.profile, platform) !== 'same' && !trustedOwn(env[homeVar], anchors, platform)
     ? [[homeVar, env[homeVar]]] : [];
+  /* A relative folder is not judged here: it is read against the folder the board starts in, which this tool does not
+     know, and its row already says unresolved (so the answer is "cannot tell"). Judged here, it was read against the
+     folder the TOOL runs in, so the same environment answered differently from a checkout under the temp folder
+     (the 0.8.49 release cut, whose tree is built there, read "shared" where every other run read "cannot tell"). */
+  const pj = platform === 'win32' ? path.win32 : path.posix;
   return movedHome.concat(SANDBOX_VARS.flatMap((k) => [[k, env[k]], [k, before[k]]]).filter(([, d], i, all) => d && all.findIndex(([k2, d2]) => d2 === d) === i)
+    .filter(([, d]) => pj.isAbsolute(String(d)))
     .filter(([, d]) => !trustedOwn(d, anchors, platform)));
 }
 /* A TMUX_TMPDIR is a socket folder of the sandbox's OWN only when it sits inside one of the sandbox's own folders; one
