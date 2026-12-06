@@ -178,6 +178,47 @@ class AgentsTabTest {
         return Agents.chatOpened(s, "dana")
     }
 
+    // kosmos#8046 (Raiden's #10249 NIT): a chat open when the activity is recreated comes back, once its Mac's list is
+    // up, from a fresh state as a recreation makes it; the list reads until then.
+    @Test fun aChatOpenBeforeARecreationComesBackWithItsList() {
+        val saved = Agents.savedChat(openChat().chat)
+        val chat = Agents.chatFromSaved(saved)
+        assertEquals(Agents.OpenChat(mac, "dana"), chat)
+        for (settleFirst in listOf(false, true)) {
+            var s = TabState()
+            if (settleFirst) s = Agents.pageSettled(s, mac, false, host)
+            s = Agents.chatRestored(s, chat)
+            if (!settleFirst) s = Agents.pageSettled(s, mac, false, host)
+            assertEquals("kept through the board's first settle ()", chat, s.chat)
+            s = Agents.startRun(s, 100_000)
+            assertNull("not drawn before its list is up", Agents.chatShown(s))
+            assertTrue("so the list reads", Agents.polls(true, s, true))
+            assertTrue(Agents.tabBarShown(true, s))
+            s = Agents.afterRead(s, mac, list("dana"), 1).state
+            assertEquals(chat, Agents.chatShown(s))
+            assertFalse("no reading under it once drawn", Agents.polls(true, s, true))
+            assertFalse(Agents.tabBarShown(true, s))
+        }
+        // Put back for one Mac, the board settling on another drops it.
+        val restored = Agents.chatRestored(TabState(), chat)
+        assertNull(Agents.pageSettled(restored, "https://other.kosmosplus.com/", false, host).chat)
+        // Nothing is put back over a board page, over a chat already open, for a session not an agent's, or when
+        // nothing was saved.
+        val board = TabState(boardOver = true)
+        assertSame(board, Agents.chatRestored(board, chat))
+        val open = openChat()
+        assertSame(open, Agents.chatRestored(open, Agents.OpenChat(mac, "milo")))
+        val fresh = TabState()
+        assertSame(fresh, Agents.chatRestored(fresh, Agents.OpenChat(mac, "../etc")))
+        assertSame(fresh, Agents.chatRestored(fresh, null))
+        // What is saved: nothing for no chat, and only a well-formed pair comes back.
+        assertNull(Agents.savedChat(null))
+        assertNull(Agents.chatFromSaved(null))
+        assertNull(Agents.chatFromSaved(listOf(mac)))
+        assertNull(Agents.chatFromSaved(listOf(mac, "")))
+        assertNull(Agents.chatFromSaved(listOf(mac, "dana", "x")))
+    }
+
     // A tapped notification's page closes the chat, so Close lands on the list, not on another agent's conversation
     // (the iPhone starts the tapped agent's chat afresh, kosmos#7418).
     @Test fun aTappedNotificationClosesTheNativeChat() {

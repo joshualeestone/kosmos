@@ -668,7 +668,10 @@ object Agents {
     fun pageSettled(state: TabState, pageUrl: String?, failed: Boolean, coordinatorHost: String): TabState {
         val mac = if (failed) null else macOrigin(pageUrl, coordinatorHost)
         if (mac == null || mac == state.seenMac) return state
-        return TabState(seenMac = mac, boardOver = state.boardOver, handBack = state.handBack, load = state.load)
+        // A chat for the Mac it settles on is kept: one put back after a recreation ([chatRestored]) arrives before the
+        // board's first page settles. A chat for another Mac goes, as the rest of the state does.
+        return TabState(seenMac = mac, boardOver = state.boardOver, handBack = state.handBack, load = state.load,
+            chat = state.chat?.takeIf { it.mac == mac })
     }
 
     /** The Mac the read loop asks: the list's own, else the one the board is on. */
@@ -719,6 +722,24 @@ object Agents {
 
     /** The chat left (Back, Close, or handed to the board): the list again, and the loop reads again. */
     fun chatClosed(state: TabState): TabState = if (state.chat == null) state else state.copy(chat = null)
+
+    /**
+     * kosmos#8046: a chat that was open when the activity was recreated (a rotation, dark mode, the process ended in
+     * the background), put back into the new poller's state. Unlike [chatOpened] it needs no list yet: [chatShown]
+     * draws it once that Mac's list is up, and until then the loop reads as usual ([polls] and [afterRead] go by
+     * chatShown). Nothing is put back over a board page, over a chat already open, or for a session that is not an
+     * agent's.
+     */
+    fun chatRestored(state: TabState, chat: OpenChat?): TabState {
+        if (chat == null || state.chat != null || state.boardOver || !isAgentSession(chat.session)) return state
+        return state.copy(chat = chat)
+    }
+
+    /** [OpenChat] as AgentsHost saves it across a recreation (a Bundle holds a list of strings), and back. */
+    fun savedChat(chat: OpenChat?): List<String>? = chat?.let { listOf(it.mac, it.session) }
+
+    fun chatFromSaved(saved: List<String>?): OpenChat? =
+        saved?.takeIf { it.size == 2 && it.all(String::isNotEmpty) }?.let { OpenChat(it[0], it[1]) }
 
     /**
      * The chat to draw, or null: one is open, it is for the Mac whose list is up (a list from another Mac never shows

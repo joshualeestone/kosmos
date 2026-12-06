@@ -60,6 +60,9 @@ class AgentsPoller(
     /** The native chat closed (Agents.chatClosed). */
     fun closeChat() { _state.value = Agents.chatClosed(_state.value) }
 
+    /** A chat open before a recreation, put back ([Agents.chatRestored]). */
+    fun restoreChat(chat: Agents.OpenChat?) { _state.value = Agents.chatRestored(_state.value, chat) }
+
     /**
      * The native chat's Mac session ended, or Open on the board was pressed on its failure screen: the effect that opens
      * its web chat instead (Agents.chatHandedBack).
