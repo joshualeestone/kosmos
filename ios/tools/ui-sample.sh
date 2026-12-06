@@ -188,6 +188,11 @@ classes="$classes RoomSlowArrivalUITests:4"
 # sideways shift of the room's list is put back (KOSMOS_SAMPLE_SIDEWAYS), and two probes with build 84's changes on, which
 # only print (UI-NOTE) what that room did: a box that will not take typing there is printed, not failed. Lazy arm only.
 classes="$classes RoomQuickSendsUITests:6"
+# kosmos#8955: AgentActionsUITests, an agent page's AI Settings restarting and removing the agent on the phone, each
+#   asking first in the board's words and closed by its harmless answer (the sample board has no computer, so nothing is
+#   sent), and the footer naming only what still needs the board (1 check). It was opt-in and in no list, so no run had
+#   ever run it. Its own line, as above.
+classes="$classes AgentActionsUITests:1"
 skip=""
 arm="lazy"
 if [ "$uikit" = 1 ]; then
