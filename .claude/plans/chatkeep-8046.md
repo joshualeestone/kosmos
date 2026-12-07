@@ -1,7 +1,7 @@
 # kosmos#8046: an open native chat survives a rotation; the sign-in clear is looked at again
 
 Branch `chatkeep-8046`, from origin/android-shell-8046 at 43a1dda01d (#10249 merged), rebased onto b2d8f9897f
-(#10267 merged, one Mac request builder). PR into android-shell-8046.
+(#10267 merged, one Mac request builder), then onto 8814d92986 (#10295 merged). PR into android-shell-8046.
 Taken from Raiden's two NITs on #10249 (m8432), agreed with Liu Kang (m8465).
 
 ## Finished looks like
@@ -80,3 +80,7 @@ Found in the challenge loop and built:
   chat is still open; rotated back, still open. Controls: Back closes it to the list, and a rotation then keeps the
   list (no chat comes back). No crash. Screenshots in `android/evidence/chatkeep-8046/`.
 - Challenge loop: 5 blind rounds alternating opus and sonnet, converged on round 5 (NITs only).
+- Rebased onto origin/android-shell-8046 at 8814d92986 (#10295, room bubbles: rooms files only, none of this
+  branch's); `git range-diff` shows all nine commits unchanged. Again at the rebased 03423cbf0e (clean tree): Gradle
+  582 tests, 0 failures, 0 errors, 0 skipped (582 = the `@Test` count with #10295's tests), and the same emulator
+  reading (chat open after the rotation and back; Back then a rotation keeps the list; FATAL=0).
