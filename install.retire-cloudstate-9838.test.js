@@ -24,13 +24,17 @@ const WAIT = (() => {
 })();
 
 /* answer: what the stand-in remote.stateDir() gives, or 'throws' / 'hangs'. before: shell lines run first. */
-function run(answer, before = '', osName = 'Linux') {
+function run(answer, before = '', osName = 'Linux', cloudThere = true) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-retire9838-'));
   const home = path.join(root, 'kosmos');
   fs.mkdirSync(path.join(home, 'runtime', 'bin'), { recursive: true });
   fs.mkdirSync(path.join(home, 'app', 'engine'), { recursive: true });
   fs.symlinkSync(process.execPath, path.join(home, 'runtime', 'bin', 'node'));
-  if (answer !== 'oldengine') fs.writeFileSync(path.join(home, 'app', 'engine', 'tunnelstate.js'), 'exports.CLOUD_DIR = "/var/lib/kosmos-tunnel";\n');
+  /* The note reads the folder's path from tunnelstate.js's own `const CLOUD_DIR = '...';` line (one copy, review 7):
+     here a temp folder, there or not as asked. The node ask compares against the export, the real path. */
+  const cloudDir = path.join(root, 'var-lib-kosmos-tunnel');
+  if (cloudThere) fs.mkdirSync(cloudDir);
+  if (answer !== 'oldengine') fs.writeFileSync(path.join(home, 'app', 'engine', 'tunnelstate.js'), `const CLOUD_DIR = '${cloudDir}';\nexports.CLOUD_DIR = "/var/lib/kosmos-tunnel";\n`);
   fs.writeFileSync(path.join(home, 'app', 'engine', 'remote.js'),
     answer === 'noisy' ? 'console.log("/elsewhere/remote"); exports.stateDir = () => "/var/lib/kosmos-tunnel";\n'
       : answer === 'throws' ? 'throw new Error("no engine");\n'
@@ -77,6 +81,7 @@ test('#9838 anything else keeps the folder the uninstall always used', { skip: S
   assert.equal(failed.state, path.join(failed.support, 'remote'));
   assert.equal(failed.said, true, 'the engine could not be asked and the usual folder has no key: said (review 3)');
   assert.equal(run('throws', '', 'Darwin').said, false, 'a Mac has nothing outside to miss: not said (review 4)');
+  assert.equal(run('throws', '', 'Linux', false).said, false, 'Linux with no folder outside: nothing outside to miss, not said (review 7)');
   const mac = run('/var/lib/kosmos-tunnel', '', 'Darwin');
   assert.equal(mac.state, path.join(mac.support, 'remote'), 'a Mac does not ask the engine at all (review 6)');
   const old = run('oldengine');
@@ -101,4 +106,36 @@ test('#9838 not asked at all after an earlier node step was stopped', { skip: SK
     assert.equal(said, true, flag + ': not asked: said');
   }
   assert.equal(run('/var/lib/kosmos-tunnel', '_other_flag=yes\n').state, '/var/lib/kosmos-tunnel', 'CONTROL: another flag, asked');
+});
+
+test('the shipped tunnelstate.js has the line the note reads its folder from (review 7)', () => {
+  const real = fs.readFileSync(path.join(__dirname, 'engine', 'tunnelstate.js'), 'utf8');
+  const m = real.match(/^const CLOUD_DIR = '(\/[^']*)';$/m);
+  assert.ok(m, 'setup.sh reads the folder from this line; it moved');
+  assert.equal(m[1], require('./engine/tunnelstate').CLOUD_DIR);
+});
+
+/* The removal after a retire: the Cloud folder is emptied through a link, never only the link taken (review 7). */
+const REMOVE = (() => {
+  const from = SETUP.indexOf('        if [ -n "${_remote_cloud:-}" ]; then\n          # The Cloud folder is emptied');
+  const to = SETUP.indexOf('\n        fi\n', from);
+  return from > -1 && to > from ? SETUP.slice(from, to + '\n        fi\n'.length) : null;
+})();
+
+test('the Cloud folder is emptied through a link after a retire; the home folder is removed as before (review 7)', { skip: SKIP_POSIX_SETUP }, () => {
+  assert.ok(REMOVE, 'the removal lines moved; this test must follow them');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-remove9838-'));
+  const target = path.join(root, 'target'); fs.mkdirSync(target);
+  for (const f of ['mac_key', 'tls.key', '.hidden']) fs.writeFileSync(path.join(target, f), 'x');
+  fs.mkdirSync(path.join(target, 'sub')); fs.writeFileSync(path.join(target, 'sub', 'f'), 'x');
+  const link = path.join(root, 'kosmos-tunnel'); fs.symlinkSync(target, link);
+  const sh = (vars) => spawnSync('/bin/sh', ['-c', `set -eu\n${vars}${REMOVE}`], { encoding: 'utf8', env: { PATH: '/usr/bin:/bin' } });
+  let r = sh(`_remote_cloud=${JSON.stringify(link)}\n_remote_state=${JSON.stringify(link)}\n`);
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(fs.readdirSync(target), [], 'every file in the folder the link names is gone, the hidden one too');
+  assert.ok(fs.lstatSync(link).isSymbolicLink(), 'the link itself is left (it is root\'s to remove)');
+  const homeState = path.join(root, 'remote'); fs.mkdirSync(homeState); fs.writeFileSync(path.join(homeState, 'mac_key'), 'x');
+  r = sh(`_remote_cloud=\n_remote_state=${JSON.stringify(homeState)}\n`);
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(fs.existsSync(homeState), false, 'CONTROL: the home folder is removed whole, as before');
 });
