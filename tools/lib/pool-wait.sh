@@ -39,15 +39,16 @@ kosmos_pool_waiting() {
 }
 
 # kosmos_pool_wait_applies <only> <part> <class> <repo> <argv0> <pid>: succeeds when a run of tools/run-tests.sh is one
-# the pool check is for: a whole suite (not --only, not a CI part or shard, not a CI job), not started by a test, and not the main
-# canary. The canary counts only when it was started by absolute path on a commit already on origin/main (the queue's
+# the pool check is for: a whole suite (not --only, not a CI part or shard, not a CI job), not started by a test, and
+# not the main canary. The canary counts only when it was started by absolute path on a commit already on origin/main (the queue's
 # _kosmos_canary_genuine in cut-guard.sh also requires "bash" in front; a run cannot see that, so this is a little
 # wider). A run that only names itself canary is asked. Known residual: the canary is a whole suite too, and it waits
 # first in the queue (#5272), so while it runs the probe still waits behind it; it is kept because main's own canary
 # is the one whole suite the fleet relies on locally.
 kosmos_pool_wait_applies() {
   [ "$1" = 0 ] && [ "$2" = all ] || return 1
-  [ "${GITHUB_ACTIONS:-}" = true ] && return 1   # a CI job is never refused: CI decides its own runs (kosmos-relay's runner is on this Mac)
+  # A CI job is never refused: CI decides its own runs (kosmos-relay's runner is on this Mac).
+  [ "${GITHUB_ACTIONS:-}" = true ] && return 1
   if command -v _kosmos_pid_is_test_fixture >/dev/null 2>&1 && _kosmos_pid_is_test_fixture "$6" "$5" 2>/dev/null; then
     return 1
   fi
