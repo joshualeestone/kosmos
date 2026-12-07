@@ -173,4 +173,33 @@ class ChatHapticsTest {
         val placed = Chat.Row("x", "B", null, "hi", Chat.Who.PERSON)
         assertFalse("not offered", p.retryRow(placed))
     }
+
+    @Test fun aTryAgainWithNoAnswerIsRefusedAndOneOnAnEndedSessionIsNot() = runBlocking {
+        val replies = ArrayDeque(listOf(failedRow, BoardReply(0, null), failedRow, BoardReply(401, null)))
+        val p = ChatPoller(mac, "dana", { replies.removeFirst() }, { "tok" })
+        p.readOnce()
+        assertTrue("no answer (the iPhone's out.refused)", p.retryRow(p.state.value.thread!!.rows.single()))
+        assertFalse("an ended session hands back to sign in, silently", p.retryRow(p.state.value.thread!!.rows.single()))
+        assertTrue(p.state.value.signedOut)
+    }
+
+    // MARK: ChatPoller.press hands its result over before the read after it
+
+    @Test fun aPressResultComesBeforeTheReadAfterIt() = runBlocking {
+        val asking = BoardReply(200, mapOf("messages" to listOf(mapOf("kind" to "question", "text" to "Which one?", "at" to "2026-12-05T10:00:00Z")),
+            "olderCount" to 0, "options" to listOf(mapOf("n" to 1, "label" to "Yes"), mapOf("n" to 2, "label" to "No")),
+            "asking" to true, "asked" to "Which one?", "question" to mapOf("text" to "Which one?")), contentType = "application/json")
+        val placedReply = BoardReply(200, mapOf("delivery" to mapOf("state" to "placed")), contentType = "application/json")
+        var calls = 0
+        val replies = ArrayDeque(listOf(asking, placedReply, asking))
+        val p = ChatPoller(mac, "dana", { calls++; replies.removeFirst() }, { "tok" })
+        p.readOnce()
+        val c = p.state.value.thread!!.choices!!
+        var seenAt = -1
+        var got: Chat.PressResult? = null
+        assertEquals(Chat.PressResult.Sent, p.press(c.options[0], c) { got = it; seenAt = calls })
+        assertEquals(Chat.PressResult.Sent, got)
+        assertEquals("handed over after the press, before the read", 2, seenAt)
+        assertEquals("the read still follows", 3, calls)
+    }
 }

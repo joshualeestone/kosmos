@@ -462,7 +462,12 @@ class ChatPoller(
      * - The guards run before the arm step, and the arm, unsure mark and press line are cleared only once they pass:
      *   the iPhone's view does both regardless. The buttons are off whenever a guard would refuse, so no tap reaches it.
      */
-    suspend fun press(option: Chat.ChoiceOption, choices: Chat.Choices, macName: String? = null): Chat.PressResult? {
+    suspend fun press(
+        option: Chat.ChoiceOption, choices: Chat.Choices, macName: String? = null,
+        /** The result as soon as it is known, before the read after it (the host's haptics, ChatView's switch before its
+         *  read); not called when nothing was sent. */
+        onResult: (Chat.PressResult) -> Unit = {},
+    ): Chat.PressResult? {
         val s0 = _state.value
         // The question pressed must still be the one the conversation holds: a tap on a frame drawn before a drop (no
         // thread read) or a reopen sends nothing, so "no thread read, no buttons" holds here and not only on screen.
@@ -506,6 +511,7 @@ class ChatPoller(
                 note = if (s.note == Chat.choiceWaitLine) null else s.note,
             )
         }
+        result?.let(onResult)
         if (result != null) readOnce()
         return result
     }

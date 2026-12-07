@@ -4,6 +4,7 @@ import android.os.Build
 import android.view.HapticFeedbackConstants
 import android.view.View
 import io.kosmos.app.board.Chat
+import kotlinx.coroutines.flow.Flow
 
 /**
  * kosmos#8046 audit item 10, ported from the iPhone's Haptics.swift (kosmos#8246, Josh 11-08 07:53, picks 1, 3, 4): the
@@ -15,6 +16,12 @@ import io.kosmos.app.board.Chat
  * setting (Settings > Sound and vibration > Vibration and haptics > Touch feedback, the system setting
  * haptic_feedback_enabled) silences all of it, as iOS's System Haptics switch does on the iPhone. Kosmos adds no setting
  * of its own. No VIBRATE permission is needed for this call, and the app asks for none.
+ *
+ * Two differences from the iPhone, both deliberate: a press or send that finds the session ended hands back to sign in
+ * (ChatPoller.press returns null) and stays silent, where the iPhone reads it as a refusal and buzzes; and the host's
+ * view is the one the chat was shown in, so a tap whose answer lands after a rotation or after the chat closed goes to a
+ * view no longer on screen, where the phone plays nothing (that view is held only until the answer, at most one request
+ * and one read).
  */
 object ChatHaptics {
     enum class Feel { SENT, DECIDED, FAILED }
@@ -85,11 +92,12 @@ object ChatHaptics {
      * change, so one that fails while the app is in the background is taken in silently, as on the iPhone). Seeded with
      * the failures already there, so opening a chat never buzzes for an old one. Runs until cancelled (the chat closes).
      */
-    suspend fun watchFailures(view: View, pending: kotlinx.coroutines.flow.Flow<List<Chat.Pending>>, inFront: () -> Boolean) {
+    suspend fun watchFailures(view: View, pending: Flow<List<Chat.Pending>>, inFront: () -> Boolean) {
         var seen: Set<String>? = null
         pending.collect { list ->
             val now = failedIds(list)
-            if (seen != null && inFront() && newFailure(seen!!, now)) failed(view)
+            val before = seen
+            if (before != null && inFront() && newFailure(before, now)) failed(view)
             seen = now
         }
     }

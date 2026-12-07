@@ -21,6 +21,8 @@ iPhone's ios/Kosmos/Haptics.swift and its ChatView call sites on main (kosmos#82
   (Sub-Zero's #10356/#10357/#10362 and Johnny's chatfiles-8046 stack through it).
 - ChatPoller.retryRow returns true when the Try again was refused (no session, or the Mac's no, or no answer, as the
   iPhone's `out.refused`).
+- ChatPoller.press takes an onResult callback, called with the result before the read after the press, so the tap lands
+  as the answer does (ChatView taps inside its switch, before `await read()`), not a read later.
 
 ## Decisions
 - View.performHapticFeedback without FLAG_IGNORE_GLOBAL_SETTING, not the Vibrator service: it is the touch feedback
@@ -32,6 +34,9 @@ iPhone's ios/Kosmos/Haptics.swift and its ChatView call sites on main (kosmos#82
   11+, LONG_PRESS before (the strongest older one, so a failure never feels like a success).
 - The calls sit in ChatHost, where the send and press results are known, so ChatScreen.kt carries none.
 - "In front" is the host's lifecycle at least STARTED, read at each change (the iPhone's `visible`).
+- Silent where the iPhone buzzes: a press or send that finds the session ended hands back to sign in instead. And a tap
+  whose answer lands after a rotation or a close goes to the old view, which plays nothing (bounded: one request and
+  one read). Rejected: a process-wide "current view" holder, more moving parts for a tap the person has left behind.
 - Not built: anything for incoming messages, streaming, scrolling or typing; pick 2 (task done); pick 5 (the Agents
   swipe star) is the Agents list's, not this card's. No Kosmos setting.
 

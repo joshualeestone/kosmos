@@ -179,7 +179,7 @@ fun ChatHost(
         onRetryEarlier = { poller.retryEarlier() },
         onDelete = { poller.delete(it) },
         // In the poller's own scope, as a send: a press goes on if the chat closes meanwhile.
-        onPress = { option, choices -> val d = ChatHaptics.decides(option, choices, poller.state.value.thread); ChatPollers.scope(poller).launch { ChatHaptics.pressed(view, poller.press(option, choices, macName), d) } },
+        onPress = { option, choices -> val d = ChatHaptics.decides(option, choices, poller.state.value.thread); ChatPollers.scope(poller).launch { poller.press(option, choices, macName) { ChatHaptics.pressed(view, it, d) } } },
         onHoldForPress = { poller.holdForPress() }, clock = poller::clock,
         onOpenBoard = onOpenBoard, onBack = onClose, currentDraft = { draft }, now = now,
         macName = macName, agentRunning = agentRunning, agent = agent, waiting = waiting, approval = approval, modifier = modifier,
