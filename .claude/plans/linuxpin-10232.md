@@ -40,4 +40,5 @@ That GitHub reports head_branch as the bare tag name (archive/<V>-app-commit) fo
 ## Status
 - [x] read run 47676916122: workflow_dispatch, head_branch archive/0.8.50-app-commit, path with no @ suffix, head_sha the shipped commit cb0ea13b4d; GitHub commit record: one parent, one file package.json, +1 -1
 - [x] workflows, checker, tests (70 pass; a mutant for each refusal reds a test), doc
+- [x] round 1 (opus): a suffixed tag must name its own commit (12 hex = the start of its sha); docs, hint and comments say what is enforced (main code plus the version line, not the release pin) and that a pin cut before this change records nothing and needs --skip-linux-check; header and workflow comments updated; tests for a mismatched suffix and a commit record with no patch
 - [ ] challenge loop
