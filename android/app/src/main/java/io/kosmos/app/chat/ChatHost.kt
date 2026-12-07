@@ -42,22 +42,31 @@ object ChatDrafts {
 /** kosmos#8046 slice 3: the chat's poller, wired to the network and to the WebView's cookie jar (the Mac's gate session,
  *  put there by the sign-in's letBoardIn), as rememberAgentsPoller. */
 @Composable
-fun rememberChatPoller(mac: String, session: String): ChatPoller =
-    // reopen() is in the remember block on purpose: it must clear a flag left from last time BEFORE the host first reads
-    // the state, or the hand-back below fires on it. It runs once per opening, not on every recomposition, and not on a
+fun rememberChatPoller(mac: String, session: String): ChatPoller {
+    // reopen() runs in composition on purpose: it must clear a flag left from last time BEFORE the host first reads the
+    // state, or the hand-back below fires on it. It runs once per opening, not on every recomposition, and not on a
     // recreation of the activity with the chat still open (a rotation, dark mode: kosmos#10334), which keeps the earlier
-    // pages, the reader's place and an armed choice, as the iPhone's view outlives a rotation. A session found ended just
-    // before such a recreation hands back at once, as it would have without it. After the process ended in the
-    // background the poller is a new one (ChatPollers starts empty), with nothing to keep and a new opening of its own.
-    rememberChatOpening(mac, session) { fresh -> ChatPollers.get(mac, session).also { if (fresh) it.reopen() } }
+    // pages, the reader's place and an armed choice, as the iPhone's view outlives a rotation. A signed-out flag is kept
+    // too: the hand-back follows when the host reads it, or at the next read that finds the session ended. After the
+    // process ended in the background the poller is a new one (ChatPollers starts empty), whose opening is not the one
+    // saved, so it is opened as new.
+    val poller = remember(mac, session) { ChatPollers.get(mac, session) }
+    rememberChatOpening(mac, session, poller = poller)
+    return poller
+}
 
-/** kosmos#10334: [make] once per opening of the chat for [keys]; fresh is true when the chat is opened, false when the
- *  activity is recreated with it still open (a saved marker that only a recreation brings back). */
+/** kosmos#10334: [poller] is opened ([ChatPoller.reopen]) unless the activity was recreated with this same opening on
+ *  screen: the opening's id ([ChatPoller.State.chatOpening]) is saved with the screen, and only a restore that brings back
+ *  the poller's own current id is a recreation. So a saved value left unused (a restored chat that was not drawn) never
+ *  passes for another chat's, nor for a poller made again after the process ended. */
 @Composable
-internal fun <T> rememberChatOpening(vararg keys: Any?, make: (fresh: Boolean) -> T): T {
-    var fresh = false
-    androidx.compose.runtime.saveable.rememberSaveable(*keys) { fresh = true; true }
-    return remember(*keys) { make(fresh) }
+internal fun rememberChatOpening(vararg keys: Any?, poller: ChatPoller) {
+    val saved = androidx.compose.runtime.saveable.rememberSaveable(*keys,
+        saver = androidx.compose.runtime.saveable.Saver<Array<String>, String>(save = { it[0] }, restore = { arrayOf(it) })) { arrayOf("") }
+    remember(poller) {
+        if (saved[0] != poller.state.value.chatOpening) poller.reopen()
+        saved[0] = poller.state.value.chatOpening
+    }
 }
 
 /** One poller per Mac and agent for the app's process, so a reopening, or a rotation, keeps the conversation and

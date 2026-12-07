@@ -10,9 +10,10 @@ Stacked on older-8046 (#8046 slice B). Addresses #10334.
 
 ## Decisions
 
-- A rotation is told from an opening by a saved marker (`rememberChatOpening`, a `rememberSaveable` whose initializer
-  runs only when nothing was saved): the chat's host is in an `if`, so closing the chat drops the marker and opening it
-  again runs `reopen()`; a recreation with the chat still open brings it back, so no `reopen()`.
+- A rotation is told from an opening by the opening's id saved with the screen (`rememberChatOpening`): only a restore
+  that brings back the poller's own current `chatOpening` is a recreation; anything else runs `reopen()`. Rejected: a
+  bare saved marker, since a restored value nobody drew (a restored chat refused under a board page) would be taken by
+  the next chat opened, of any agent. The id also makes a poller made again after the process ended an opening.
 - Nothing of the poller is reset on a rotation: the earlier pages, an armed choice, the unsure mark and the press line all
   stay, as the iPhone's view outlives a rotation. Slice A1 cleared the armed choice on a rotation only because a rotation
   was an opening; rejected: keeping that, since it is the same gap this card closes.
@@ -22,10 +23,18 @@ Stacked on older-8046 (#8046 slice B). Addresses #10334.
   again (a new poller, nothing kept) opens at the newest message rather than at a saved index into other lines.
 - The follow-down's first run after a rotation only counts what is shown (its bookkeeping is not saved) and scrolls
   nothing.
+- The place is also saved by the key of the first message on screen (read from the layout when the state is saved) and
+  put back on the first composition after a restore: an earlier page goes on across a rotation (the poller's scope) and
+  can land meanwhile, which would move the list's saved index under the reader.
+- The capsule's clearing waits for a layout: before the first one after a restore, the list reads as "at the end" for
+  want of lines and would clear a saved capsule.
+- The debug fixture runs its pages in a scope kept with its poller, as the app's run in `ChatPollers.scope`, so a
+  rotation with a page in the air is the app's case.
 
 ## Weakest part
 
 The Compose side (the marker, the saved keys, the first follow-down run) has no automated test: the build has no
 Compose UI test support. The poller side is tested (`eachOpeningHasItsOwnIdAndPagesStayUntilOne`); the rest is checked
-on the emulator. A rotation while a page is in the air keeps the request going (the poller outlives the activity); its
-landing is anchored by a fresh `Seen` only from the second layout on, which is not measured.
+on the emulator, a page in the air across a rotation included. A restored value left unused (a restored chat that was
+not drawn) stays in the saved state; the opening id keeps it from passing for another chat's, but the same chat opened
+again later, its poller not reopened since, would take it for a recreation and keep its last place.

@@ -25,6 +25,7 @@ import io.kosmos.app.board.Chat
 import io.kosmos.app.board.ChatPoller
 import io.kosmos.app.shell.AppTabs
 import io.kosmos.app.shell.AppTextSize
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 
 /**
@@ -112,14 +113,18 @@ class ChatFixtureActivity : ComponentActivity() {
         }
         // Kept across a rotation, as ChatPollers keeps the app's (kosmos#10334); a new launch makes a new one.
         val paging = if (show != "earlier") null
-            else (if (savedInstanceState != null) keptPaging else null) ?: earlierPoller(now).also { keptPaging = it }
+            else (if (savedInstanceState != null) keptPaging else null) ?: earlierPoller(now).also {
+                keptPaging = it
+                // Its pages run here, as the app's run in ChatPollers.scope: a page in the air goes on across a rotation.
+                keptScope?.cancel(); keptScope = kotlinx.coroutines.MainScope()
+            }
         setContent {
             // Under the app's own text size, as MainActivity draws: a menu's own window takes the size only through it.
             AppTextSize {
             MaterialTheme {
                 val pagingScope = androidx.compose.runtime.rememberCoroutineScope()
                 // The app's own opening rule: reopened when the chat opens, kept on a rotation.
-                if (paging != null) rememberChatOpening("earlier") { fresh -> if (fresh) paging.reopen() }
+                if (paging != null) rememberChatOpening("earlier", poller = paging)
                 if (paging != null) androidx.compose.runtime.LaunchedEffect(paging) { paging.run() }
                 val shown = paging?.state?.collectAsState()?.value ?: state
                 // The back arrow closes the chat and leaves the activity up, as AgentsHost does, so the window's keyboard
@@ -131,7 +136,7 @@ class ChatFixtureActivity : ComponentActivity() {
                         name = "Dana", state = shown, draft = draft, onDraft = { draft = it },
                         onSend = { true }, onRetryPending = {}, onRetryRow = {}, onDelete = {}, onOpenBoard = {}, onBack = { open = false }, currentDraft = { draft },
                         now = now, clock = { now }, waiting = show == "asking", approval = show == "asking",
-                        onEarlier = { paging?.let { pagingScope.launch { it.loadEarlier(settled = true, topVisible = true) } } },
+                        onEarlier = { paging?.let { (keptScope ?: pagingScope).launch { it.loadEarlier(settled = true, topVisible = true) } } },
                         onRetryEarlier = { paging?.retryEarlier() },
                     )
                 }
@@ -169,6 +174,8 @@ class ChatFixtureActivity : ComponentActivity() {
     private companion object {
         /** The `--es show earlier` poller, for a rotation (a recreated activity) to find again. */
         var keptPaging: ChatPoller? = null
+        /** Where its earlier pages run: outlives the activity, as ChatPollers.scope does the app's. */
+        var keptScope: kotlinx.coroutines.CoroutineScope? = null
     }
 
     /** `--es show earlier`: a real poller over a fake Mac whose conversation is numbered from the oldest message. */

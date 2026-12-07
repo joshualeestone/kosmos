@@ -320,12 +320,13 @@ class ChatEarlierTest {
         p.readOnce(); p.readOnce()
         p.loadEarlier(true, true)
         val pages = p.state.value.earlier
+        assertTrue("a page loaded", pages.open && pages.rows.isNotEmpty())
         p.readOnce()
         assertEquals("reads do not change the opening", first, p.state.value.chatOpening)
         assertEquals("nor drop the pages (a rotation runs no reopen)", pages.rows, p.state.value.earlier.rows)
         p.reopen()
         assertNotEquals(first, p.state.value.chatOpening)
-        assertEquals(false, p.state.value.earlier.open)
+        assertFalse(p.state.value.earlier.open)
     }
 
     @Test fun messagesThatLeaveTheWindowWhileOpenAreKeptOrFetched() = runBlocking {
