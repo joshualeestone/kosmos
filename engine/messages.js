@@ -1864,7 +1864,8 @@ function sendWithDelivery({ fromPane, sender: resolvedSender, to, text, inReplyT
     // `to` becomes [name, [a,b,c]] and silently fails while looking
     // unchanged.
     const cited = log.find((m) => m && (m.kind === 'message' || m.kind === 'post') && m.id === wanted);
-    /* #7886 item 3: a direct message's `to` is logged as the sender typed it, and delivery resolves case (#989), so
+    /* #7886 item 3: a direct message's `to` is logged as the sender typed it (a display name as the handle it reached,
+       kosmos#10423), and delivery resolves case (#989), so
        `kosmos msg Mara` reaches mara. Resolved the same way here, or mara is refused when she runs the answer command
        her own envelope gives her. Through resolveCard, never a plain lower-casing: two agents can differ only in case. */
     const sameAgent = (typed) => typed === from || ((chat.resolveCard(roster, typed) || {}).sessionName === from);
@@ -2137,9 +2138,10 @@ function displayNameTarget(name, roster, { from = null, agents = null } = {}) {
     const taken = (a) => takenKey(a.handle) === key || (typeof a.shown === 'string' && takenKey(a.shown) === key);
     if (others !== null && !others.some(taken)) { out.to = byName[0]; return out; }
     // Another agent's handle or shown name, or the list could not be read: refused, naming nobody. Typed as that
-    // agent's own handle, the person already used it: that agent has no pane now, so say that instead (round 7).
+    // agent's own handle, the person already used it, and the board sees no session of that agent's (stopped, starting
+    // or restarting), so say that instead of telling them to use the handle.
     const own = others === null ? null : others.find((a) => a.handle.toLowerCase() === want);
-    out.hint = others === null ? '' : own ? '; ' + own.handle + ' is not running right now'
+    out.hint = others === null ? '' : own ? '; ' + own.handle + ' has no session open on this computer right now'
       : '; another agent has a name spelled like that, so use the one you mean by its handle';
     return out;
   }
