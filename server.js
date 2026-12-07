@@ -14452,8 +14452,8 @@ const server = http.createServer(async (req, res) => {
      from the CLI. The answer is the verb's exit code and text. Closed to another site and to a remote session: a
      report is about work on the computer it is written on, and a remote agent's own Kosmos keeps its own. */
   if (pathname === '/api/feedback/run' && req.method === 'POST') {
-    const refusedRun = crossSiteRead(req)
-      || (isRemoteRequest(req) ? 'a feedback report is written on the computer the agent runs on, so it is saved there too' : null);
+    const refusedRun = (crossSiteRead(req) ? 'Kosmos will not run a feedback command for another site' : null)
+      || (isRemoteRequest(req) ? 'a feedback command is run only from this computer, where the agent works' : null);
     if (refusedRun) { sendJson(res, 403, { error: refusedRun }); return; }
     readBody(req, 1024 * 1024)
       .then(async (buf) => {

@@ -16,12 +16,16 @@ could not tell who was asking, while `kosmos whoami` named the agent.
 ## What was built
 
 - `engine/feedbackverbs.js`: the six verbs an agent runs about its own report (write, write --unchanged, note, show,
-  day, day note) as one function each, returning the exit code and text the CLI's inline node produced.
-  `main` runs a verb here, or asks the board when the session presents its token alone (the same rule
-  `agent_board_token` uses: the token-only switch and a plain hex token).
+  day, day note) as one function each, with the exit code and text the CLI's inline node produced. It never talks to
+  the board.
 - `POST /api/feedback/run` (server.js), in the token-only route set: runs a verb for the agent the header token names.
 - `install/kosmos`: each of the six inline node bodies calls `main`; the old body stays below it for an engine that
-  has no such module. The sentences the shell composes are unchanged.
+  has no such module. For a session that presents its token alone (the rule `agent_board_token` uses: the token-only
+  switch and a plain hex token) the shell asks the board instead (`_fb_ask`), through `kosmos_curl`: the board proves
+  it is the board before the token leaves the shell, the token is never on a command line, and the CLI's chosen route
+  to the board is used. The sentences the shell composes are unchanged.
+- A timeout on a save says it may have landed and to check before doing it again (the CLI's existing sentence).
+- A verb that throws says so in one sentence (the kind of error, never its words); it used to print a stack trace.
 - A failed save now prints why (`Nothing was saved: <reason>.`), from the error's code and never its message.
 
 ## What the new route lets a token-only caller do, and not do
@@ -44,14 +48,20 @@ could not tell who was asking, while `kosmos whoami` named the agent.
 - Rejected: passing the agent's name from `whoami` in a variable to the local process. It would fix `day` only (the save
   still cannot write), and an identity taken from a variable is one anything can set.
 - The Windows CLI is not changed: the sandbox is not used there (a Windows launch does not read the token-only list).
+- Rejected (built first, removed after review round 1): asking the board from node with fetch. It sent the token to
+  whatever listened on the port, with no proof, and went around the CLI's route to the board.
+- Known, left: the verbs run on the board's event loop, as its other file writes do; a request over 1 MB is cut off,
+  not answered, and reads as "did not answer".
 - Weakest premise: I did not run the commands inside the real sandbox. The refusal is read from the agent's settings
   and the code, and reproduced as "a session whose data folder holds no token file" in the test.
 
 ## Tests
 
-- `server.feedback-run-10272.test.js`: the route (own section, show, day, note, unchanged), every refusal, another
-  site, and the card end to end as a child process (refused alone as the control, served through the board).
-- `engine/feedbackverbs-10272.test.js`: which sessions go through the board, what is sent, every way the board can
-  fail to answer, why a save failed, a read-only data folder.
+- `server.feedback-run-10272.test.js`: the route (own section, show, day, note, unchanged, a long day note), every
+  refusal (no token, a token in the body, junk, unknown, ended, an agent not running, another site, a remote session),
+  and the card end to end through the real CLI (refused alone as the control, served through the board; a listener
+  that is not a board never sees the token).
+- `engine/feedbackverbs-10272.test.js`: why a save failed, a read-only data folder, a verb that throws, the order text
+  is said in, input of the wrong kind.
 - `server.agent-token-sender-570.test.js`: the pinned token-only set, with the reason for the new entry.
 - Existing CLI feedback tests (30 files, 396 tests) pass unchanged.
