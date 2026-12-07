@@ -141,6 +141,9 @@ fun ChatHost(
         },
         onRetryPending = { id -> ChatPollers.scope(poller).launch { poller.retryPending(id) } },
         onRetryRow = { row -> ChatPollers.scope(poller).launch { poller.retryRow(row) } },
+        // In the poller's own scope, as a send: a page in the air is not cut off by a rotation; a reopen drops its answer.
+        onEarlier = { settled, top -> ChatPollers.scope(poller).launch { poller.loadEarlier(settled, top) } },
+        onRetryEarlier = { poller.retryEarlier() },
         onDelete = { poller.delete(it) },
         // In the poller's own scope, as a send: a press goes on if the chat closes meanwhile.
         onPress = { option, choices -> ChatPollers.scope(poller).launch { poller.press(option, choices, macName) } },

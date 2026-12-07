@@ -13,6 +13,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -23,6 +24,7 @@ import io.kosmos.app.board.Agents
 import io.kosmos.app.board.Chat
 import io.kosmos.app.board.ChatPoller
 import io.kosmos.app.shell.AppTabs
+import kotlinx.coroutines.launch
 
 /**
  * Debug builds only: ChatScreen over fixed rows, so the screen can be photographed on an emulator without a Mac
@@ -39,6 +41,10 @@ import io.kosmos.app.shell.AppTabs
  * `--es show permission` ends them with a live permission card instead (slice A2; `--es kind delete` for a delete, and
  * the same `--es choice` states, `answered` being Allowed.), `--es show denyonly` with the deny-only card, and
  * `--es show asking` with a permission that has no buttons while the agent waits on it ("Answer it on your computer").
+ * `--es show earlier` (slice B) runs a real ChatPoller against a fake Mac: a conversation of `--ei older` (400) messages
+ * before the latest 30, numbered from the oldest, served 200 to an earlier page after `--el delay` ms (1500). `--ei fail
+ * <k>` answers the k-th earlier page with the Mac's refusal; `--ei moved <k>` answers it as a page that is not the range
+ * asked for (the conversation moved). Scrolling to the top loads the page before it, as against a real Mac.
  */
 class ChatFixtureActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -99,17 +105,23 @@ class ChatFixtureActivity : ComponentActivity() {
                 Chat.Pending("f1", "Can you also check the invoice dates?", now - 60_000, Chat.PendingState.Failed("Dana is busy")),
             ))
         }
+        val paging = if (show == "earlier") earlierPoller(now) else null
         setContent {
             MaterialTheme {
+                val pagingScope = androidx.compose.runtime.rememberCoroutineScope()
+                if (paging != null) androidx.compose.runtime.LaunchedEffect(paging) { paging.run() }
+                val shown = paging?.state?.collectAsState()?.value ?: state
                 // The back arrow closes the chat and leaves the activity up, as AgentsHost does, so the window's keyboard
                 // mode can be read after the chat has gone.
                 var open by remember { mutableStateOf(!intent.getBooleanExtra("closed", false)) }
                 var draft by remember { mutableStateOf(if (show == "conversation") "Thanks, that looks right" else "") }
                 val screen: @Composable () -> Unit = {
                     ChatScreen(
-                        name = "Dana", state = state, draft = draft, onDraft = { draft = it },
+                        name = "Dana", state = shown, draft = draft, onDraft = { draft = it },
                         onSend = { true }, onRetryPending = {}, onRetryRow = {}, onDelete = {}, onOpenBoard = {}, onBack = { open = false }, currentDraft = { draft },
                         now = now, clock = { now }, waiting = show == "asking", approval = show == "asking",
+                        onEarlier = { settled, top -> paging?.let { pagingScope.launch { it.loadEarlier(settled, top) } } },
+                        onRetryEarlier = { paging?.retryEarlier() },
                     )
                 }
                 // A scroll container that shows when the chat closes, as the board WebView does between the list and a
@@ -141,4 +153,40 @@ class ChatFixtureActivity : ComponentActivity() {
         mapOf("at" to "2026-12-05T10:30:00Z", "text" to "Send it to the printer too.",
             "delivery" to mapOf("state" to "could_not", "retryable" to true, "because" to "dana was restarting")),
     )
+
+    /** `--es show earlier`: a real poller over a fake Mac whose conversation is numbered from the oldest message. */
+    private fun earlierPoller(now: Long): ChatPoller {
+        val total = intent.getIntExtra("older", 400) + 30
+        val delayMs = intent.getLongExtra("delay", 1500)
+        val failAt = intent.getIntExtra("fail", 0)
+        val movedAt = intent.getIntExtra("moved", 0)
+        val minute = 60_000L
+        // One message every 23 minutes up to the fixture's now, every third from the person.
+        val rows = (0 until total).map { i ->
+            val at = java.time.Instant.ofEpochMilli(now - (total - 1 - i) * 23 * minute).toString()
+            if (i % 3 == 1) mapOf("at" to at, "text" to "Message ${i + 1}, from me")
+            else mapOf("at" to at, "from" to "dana", "text" to "Message ${i + 1}")
+        }
+        var pages = 0
+        val net: suspend (io.kosmos.app.board.BoardRequest) -> io.kosmos.app.board.BoardReply = { r ->
+            val json = "application/json"
+            val before = Regex("thread/older\\?before=(\\d+)").find(r.url)?.groupValues?.get(1)?.toInt()
+            when {
+                before != null -> {
+                    kotlinx.coroutines.delay(delayMs)
+                    pages++
+                    val start = maxOf(0, before - Chat.olderPage)
+                    when (pages) {
+                        failAt -> io.kosmos.app.board.BoardReply(503, mapOf("error" to "we could not read all of the earlier messages just now. Try again in a moment."), contentType = json)
+                        movedAt -> io.kosmos.app.board.BoardReply(200, mapOf("messages" to rows.subList(start, before), "olderCount" to start + 1), contentType = json)
+                        else -> io.kosmos.app.board.BoardReply(200, mapOf("messages" to rows.subList(start, before), "olderCount" to start), contentType = json)
+                    }
+                }
+                r.url.endsWith("/thread") || r.url.contains("/thread?") ->
+                    io.kosmos.app.board.BoardReply(200, mapOf("messages" to rows.takeLast(30), "olderCount" to total - 30), contentType = json, etag = "w")
+                else -> io.kosmos.app.board.BoardReply(200, mapOf<String, Any>(), contentType = json)
+            }
+        }
+        return ChatPoller("https://fixture.invalid/", "dana", net, { "fixture" })
+    }
 }

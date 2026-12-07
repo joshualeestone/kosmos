@@ -55,6 +55,8 @@ class ChatPoller(
         val pressLineKey: String? = null,
         /** The question a press may have answered without a sure answer: its buttons say so ([Chat.choicesState]). */
         val unsureKey: String? = null,
+        /** The earlier messages loaded above the latest read (kosmos#8046 slice B; ChatView's `earlier`). */
+        val earlier: Chat.Earlier = Chat.Earlier(),
     ) {
         /** A typed send in the air (BoardClient.isSending): a send, a Try again of one, or a Try again of a kept row. */
         val sending: Boolean get() = pending.any { it.state == Chat.PendingState.Sending } || retrying.isNotEmpty() || flying.isNotEmpty()
@@ -116,9 +118,13 @@ class ChatPoller(
         // A closed chat's armed choice, its unsure mark and its press line go with it (ChatView's onDisappear); a
         // rotation recreates the activity, so it clears them too. The answered lock and a press in the air stay: they are
         // about the Mac, not the screen.
+        // Earlier pages go with the closed chat, as a new ChatView starts with none; an answer still in the air for them is
+        // dropped (a new opening). No page is asked for until a whole read of this opening: the kept olderCount is old.
         _state.value = s.copy(signedOut = false,
             thread = t?.let(Chat::withoutChoices), etag = if (t?.let(::drops) == true) null else s.etag,
-            armed = null, unsureKey = null, pressLine = null, pressLineKey = null)
+            armed = null, unsureKey = null, pressLine = null, pressLineKey = null,
+            earlier = Chat.Earlier(opening = s.earlier.opening + 1))
+        earlierWaitsFor = readsStarted
     }
 
     /** One read of the conversation, applied. true when it was the newest page only, and it landed. While the chat is
@@ -142,6 +148,8 @@ class ChatPoller(
         // Only an answer moves the mark: a newer read that got no answer does not make an older good one stale (else a
         // Try again's failed read could drop the read that would have settled its message, and it would be sent twice).
         if (read != Chat.ThreadRead.NoAnswer) readApplied = n
+        // A whole window as it is now (a 304 says the whole window shown is): an earlier page may be asked from it.
+        if ((read is Chat.ThreadRead.Got && tail == null) || read == Chat.ThreadRead.Unchanged) windowReadShown = n
         // The state as it is now (an overlapping read may have applied meanwhile), not as this read began.
         val shownNewest = _state.value.thread?.rows?.let { Chat.newestAt(it) }?.let { Agents.isoDate(it) }
         val hadThread = _state.value.thread != null
@@ -169,7 +177,96 @@ class ChatPoller(
                 if (newAsk || read.thread.rows.any { it.who == Chat.Who.AGENT && newer(it) }) seenThisOpening = seen()
             }
         }
+        // Messages that left the latest window while earlier pages were open are fetched into them (a failed or moved fill
+        // is tried again after the next read).
+        if (read is Chat.ThreadRead.Got || read == Chat.ThreadRead.Unchanged) fillGap()
         return tail != null && read is Chat.ThreadRead.Got && !_state.value.fullRead
+    }
+
+    // MARK: earlier messages (kosmos#8046 slice B; ChatView's loadEarlier, fillGap, restartEarlier)
+
+    /** After a moved answer (or a reopen), the read count it was at: no page is asked for until a whole read started
+     *  after it has landed ([windowReadShown]), so a page is never asked from a count read before the move. */
+    private var earlierWaitsFor: Int? = null
+    private var windowReadShown = 0
+
+    /**
+     * One page before what is loaded, when the person is at the top of it ([topVisible]) and the open has settled at the
+     * newest message ([settled]); never while one loads, never after a failure until [retryEarlier], never before a whole
+     * window has landed. The screen calls it when the top shows and after each read. Nothing suspends between the
+     * check and marking it loading, so two calls never ask for the same page.
+     */
+    suspend fun loadEarlier(settled: Boolean, topVisible: Boolean) {
+        earlierWaitsFor?.let { if (windowReadShown > it) earlierWaitsFor = null else return }
+        val s = _state.value
+        val t = s.thread ?: return
+        if (!s.fullRead || !Chat.shouldAsk(settled, topVisible, s.earlier, t.olderCount)) return
+        val start = Chat.startLoad(s.earlier, t.olderCount)
+        _state.value = s.copy(earlier = start)
+        var landed = false
+        try {
+            val read = older(start.before)
+            val next = Chat.finishLoad(_state.value.earlier, read, start.opening) ?: return
+            _state.value = _state.value.copy(earlier = next)
+            landed = true
+            // The thread moved under the page: the next one waits for a read of it as it is.
+            if (read == Chat.OlderRead.Moved) earlierWaitsFor = readsStarted
+        } finally {
+            // Cancelled (the chat closed) or dropped: not left loading for good, and with no failure said.
+            if (!landed) _state.value.earlier.let { if (it.opening == start.opening && it.loading) _state.value = _state.value.copy(earlier = it.copy(loading = false)) }
+        }
+    }
+
+    /** Try again under a failed page: the failure cleared (and, after a thread that kept moving, the pages started again
+     *  from the latest read). The screen asks for the page after it. */
+    fun retryEarlier() {
+        val s = _state.value
+        if (s.earlier.because != null) _state.value = s.copy(earlier = Chat.retryEarlier(s.earlier))
+    }
+
+    /** earlierFillGap: messages that left the latest window while the chat was open are fetched into the loaded pages, so
+     *  nothing falls between them and the latest read. Dropped if a reset came while it ran. */
+    private suspend fun fillGap() {
+        val s = _state.value
+        val t = s.thread ?: return
+        val e0 = s.earlier
+        if (!s.fullRead || !e0.open || e0.filling || e0.loading || !Chat.hasGap(e0.end, t.olderCount)) return
+        val end = e0.end
+        val token = e0.opening
+        _state.value = s.copy(earlier = e0.copy(filling = true))
+        try {
+            var got = emptyList<Chat.Row>()
+            var before = t.olderCount
+            // Newest page first, each next one ending where the last began, so a page size other than 200 leaves no hole.
+            while (before > end) {
+                val read = older(before)
+                if (_state.value.earlier.opening != token) return
+                when (read) {
+                    is Chat.OlderRead.Page -> { got = Chat.gapRows(read.rows, read.positions, end) + got; before = read.olderCount }
+                    // Moved: start again, and wait for a read of the thread as it is; failed: the next read tries again.
+                    Chat.OlderRead.Moved -> {
+                        _state.value = _state.value.copy(earlier = Chat.resetEarlier(_state.value.earlier))
+                        earlierWaitsFor = readsStarted
+                        return
+                    }
+                    is Chat.OlderRead.Failed -> return
+                }
+            }
+            // A row carried in meanwhile (carryDropped) is not added twice, and the end never moves back.
+            val e = _state.value.earlier
+            val known = e.rows.mapTo(HashSet()) { it.id }
+            _state.value = _state.value.copy(earlier = e.copy(rows = e.rows + got.filter { it.id !in known },
+                end = maxOf(e.end, t.olderCount), filling = false))
+        } finally {
+            _state.value.earlier.let { if (it.opening == token && it.filling) _state.value = _state.value.copy(earlier = it.copy(filling = false)) }
+        }
+    }
+
+    /** One earlier page ending at [before], read with the gate session (none: the board's failure sentence). */
+    private suspend fun older(before: Int): Chat.OlderRead {
+        val c = readCookie()
+        val request = if (c === CookieFailed) null else Chat.olderRequest(mac, session, c as String?, before)
+        return if (request == null) Chat.OlderRead.Failed(Chat.olderFailed) else Chat.readOlder(ask(request), before)
     }
 
     private fun apply(read: Chat.ThreadRead, wholeWindow: Boolean) {
@@ -179,6 +276,9 @@ class ChatPoller(
             is Chat.ThreadRead.Got -> s.copy(
                 // A first page that already holds the whole conversation counts as the whole window: no second read.
                 thread = read.thread, etag = read.etag, fullRead = s.fullRead || wholeWindow || read.thread.olderCount == 0,
+                // kosmos#7265: rows this read slid out of the latest window stay, so nothing above the reader vanishes; only
+                // from a whole window read after another (a first page's positions are not the window's).
+                earlier = if (s.fullRead && wholeWindow) Chat.carryDropped(s.earlier, s.thread, read.thread) else s.earlier,
                 failures = 0, refused = null,
                 lastChecked = t, pending = Chat.settled(s.pending, read.thread),
             ).let { n ->

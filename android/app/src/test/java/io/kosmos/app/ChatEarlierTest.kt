@@ -1,0 +1,299 @@
+package io.kosmos.app
+
+import io.kosmos.app.board.BoardReply
+import io.kosmos.app.board.BoardRequest
+import io.kosmos.app.board.Chat
+import io.kosmos.app.board.ChatPoller
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.yield
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** kosmos#8046 slice B (kosmos#7016 part 3 on the iPhone): earlier messages in the native chat. */
+class ChatEarlierTest {
+
+    private val mac = "https://studio.kosmosplus.com/"
+    private val json = "application/json"
+
+    /** Message i of a conversation numbered from the oldest; every third from the person. */
+    private fun msg(i: Int): Map<String, Any> {
+        val at = "2026-12-0" + (1 + i / 1000) + "T" + "%02d:%02d:00Z".format((i / 60) % 24, i % 60)
+        return if (i % 3 == 1) mapOf("at" to at, "text" to "m$i") else mapOf("at" to at, "from" to "dana", "text" to "m$i")
+    }
+    private fun page(from: Int, until: Int, olderCount: Int = from) =
+        BoardReply(200, mapOf("messages" to (from until until).map(::msg), "olderCount" to olderCount), contentType = json)
+    private fun texts(rows: List<Chat.Row>) = rows.map { it.text }
+
+    // MARK: the pure rules
+
+    @Test fun aPageIsAskedByItsPositionFromTheOldest() {
+        val r = Chat.olderRequest(mac, "dana", "tok", 250)!!
+        assertEquals("https://studio.kosmosplus.com/api/agent/dana/thread/older?before=250", r.url)
+        assertEquals("GET", r.method)
+        assertNull("nothing before the first message", Chat.olderRequest(mac, "dana", "tok", 0))
+        assertNull(Chat.olderRequest(mac, "dana", "tok", 1_000_000_000))
+        assertNull(Chat.olderRequest(mac, "../x", "tok", 5))
+    }
+
+    @Test fun aPageIsTakenOnlyWhenItIsExactlyTheRangeAskedFor() {
+        val p = Chat.readOlder(page(50, 250), 250) as Chat.OlderRead.Page
+        assertEquals(50, p.olderCount)
+        assertEquals((50 until 250).map { "m$it" }, texts(p.rows))
+        assertEquals((50 until 250).toList(), p.positions)
+        assertTrue("ids apart from the latest read's", p.rows.all { it.id.startsWith("older|50|") })
+        // A thread that shrank answers a clamped range: moved, never prepended.
+        assertEquals(Chat.OlderRead.Moved, Chat.readOlder(page(50, 249), 250))
+        assertEquals(Chat.OlderRead.Moved, Chat.readOlder(page(50, 250, olderCount = 51), 250))
+        // An empty page makes no progress.
+        assertEquals(Chat.OlderRead.Failed(Chat.olderFailed), Chat.readOlder(page(250, 250), 250))
+        // The Mac's own words, else the board's; no answer is the board's.
+        assertEquals(Chat.OlderRead.Failed("Not now."), Chat.readOlder(BoardReply(503, mapOf("error" to "not now"), contentType = json), 250))
+        assertEquals(Chat.OlderRead.Failed(Chat.olderFailed), Chat.readOlder(BoardReply(500, null), 250))
+        assertEquals(Chat.OlderRead.Failed(Chat.olderFailed), Chat.readOlder(BoardReply(0, mapOf("error" to "x")), 250))
+    }
+
+    @Test fun aRowThePhoneCannotDrawShiftsNoPosition() {
+        val rows = listOf(msg(10), mapOf("at" to "x"), msg(12))
+        val p = Chat.readOlder(BoardReply(200, mapOf("messages" to rows, "olderCount" to 10), contentType = json), 13) as Chat.OlderRead.Page
+        assertEquals(listOf(10, 12), p.positions)
+        assertEquals(listOf("m12"), texts(Chat.gapRows(p.rows, p.positions, 11)))
+    }
+
+    @Test fun aPageIsAskedOnlyAtTheTopOnceSettledAndNeverWhileOneLoadsOrAfterAFailure() {
+        val closed = Chat.Earlier()
+        assertTrue(Chat.shouldAsk(true, true, closed, 10))
+        assertFalse("nothing older", Chat.shouldAsk(true, true, closed, 0))
+        assertFalse("not settled", Chat.shouldAsk(false, true, closed, 10))
+        assertFalse("top not shown", Chat.shouldAsk(true, false, closed, 10))
+        val open = Chat.Earlier(open = true, before = 5)
+        assertTrue(Chat.shouldAsk(true, true, open, 10))
+        assertFalse("loading", Chat.shouldAsk(true, true, open.copy(loading = true), 10))
+        assertFalse("failed", Chat.shouldAsk(true, true, open.copy(because = "x"), 10))
+        assertFalse("the first message loaded", Chat.shouldAsk(true, true, open.copy(before = 0), 10))
+    }
+
+    @Test fun aLoadOpensAtTheReadsCountAndPrependsItsPage() {
+        val s = Chat.startLoad(Chat.Earlier(), 250)
+        assertEquals(Chat.Earlier(open = true, before = 250, end = 250, loading = true, opening = 1), s)
+        val p = Chat.readOlder(page(50, 250), 250)
+        val e = Chat.finishLoad(s, p, 1)!!
+        assertFalse(e.loading); assertEquals(50, e.before); assertEquals(250, e.end); assertEquals(200, e.rows.size)
+        val s2 = Chat.startLoad(e, 999)
+        assertEquals("already open: its own before", 50, s2.before)
+        val e2 = Chat.finishLoad(s2, Chat.readOlder(page(0, 50), 50), 1)!!
+        assertEquals((0 until 250).map { "m$it" }, texts(e2.rows))
+        assertEquals(0, e2.before)
+        assertNull("an answer for an older opening", Chat.finishLoad(s2, p, 0))
+        assertNull("not loading", Chat.finishLoad(e2, p, 1))
+    }
+
+    @Test fun aMovedAnswerStartsAgainOnceThenFailsAndTryAgainStartsFromTheLatestRead() {
+        val s = Chat.startLoad(Chat.Earlier(), 250)
+        val once = Chat.finishLoad(s, Chat.OlderRead.Moved, 1)!!
+        assertEquals(Chat.Earlier(moved = 1, opening = 2), once)
+        val twice = Chat.finishLoad(Chat.startLoad(once, 251), Chat.OlderRead.Moved, 3)!!
+        assertEquals(Chat.olderFailed, twice.because); assertTrue(twice.movedOut); assertEquals(2, twice.moved)
+        assertEquals(Chat.Earlier(opening = 4), Chat.retryEarlier(twice))
+        // A plain failure keeps what is loaded.
+        val failed = Chat.finishLoad(s, Chat.OlderRead.Failed("No."), 1)!!
+        assertEquals("No.", failed.because); assertTrue(failed.open)
+        assertEquals(failed.copy(because = null), Chat.retryEarlier(failed))
+        // A page resets the moved count.
+        assertEquals(0, Chat.finishLoad(Chat.startLoad(once, 250), Chat.readOlder(page(50, 250), 250), 3)!!.moved)
+    }
+
+    @Test fun rowsThatLeaveTheLatestWindowAreKept() {
+        fun window(from: Int) = (Chat.readThread(BoardReply(200, mapOf("messages" to (from until from + 5).map(::msg), "olderCount" to from), contentType = json)) as Chat.ThreadRead.Got).thread
+        val a = window(10); val b = window(12)
+        val closed = Chat.carryDropped(Chat.Earlier(), a, b)
+        assertTrue(closed.open); assertEquals(listOf("m10", "m11"), texts(closed.rows)); assertEquals(10, closed.before); assertEquals(12, closed.end)
+        assertEquals(texts(a.rows) + listOf("m15", "m16"), texts(Chat.shownRows(closed, b)))
+        // Open and reaching the previous window: only what lies at or after its end.
+        val open = Chat.Earlier(open = true, before = 0, end = 11, rows = (0 until 11).map { a.rows[0].copy(id = "older|$it", text = "m$it") })
+        assertEquals((0 until 12).map { "m$it" }, texts(Chat.carryDropped(open, a, b).rows))
+        assertEquals(12, Chat.carryDropped(open, a, b).end)
+        // Not when the reads do not overlap, not while a page or a fill is in flight, not when nothing slid.
+        assertEquals(Chat.Earlier(), Chat.carryDropped(Chat.Earlier(), a, window(40)))
+        assertEquals(open.copy(loading = true), Chat.carryDropped(open.copy(loading = true), a, b))
+        assertEquals(open.copy(filling = true), Chat.carryDropped(open.copy(filling = true), a, b))
+        assertEquals(open, Chat.carryDropped(open, a, a))
+        assertEquals("loaded rows not reaching the previous window", open.copy(end = 9), Chat.carryDropped(open.copy(end = 9), a, b))
+    }
+
+    // MARK: the poller
+
+    private class Stop : kotlinx.coroutines.CancellationException("script ran out")
+    /** A Mac whose conversation is [total] messages (msg(i), each with its own time, so ids follow the message). */
+    private inner class Mac(var latest: Int, val total: () -> Int) {
+        val asked = mutableListOf<String>()
+        var gate: CompletableDeferred<Unit>? = null
+        var answer: ((Int) -> BoardReply)? = null
+        val net: suspend (BoardRequest) -> BoardReply = { r ->
+            asked.add(r.url.substringAfter("/api/agent/dana/"))
+            val before = Regex("older\\?before=(\\d+)").find(r.url)?.groupValues?.get(1)?.toInt()
+            if (before != null) {
+                gate?.await()
+                answer?.invoke(before) ?: page(maxOf(0, before - 200), before)
+            } else if (r.url.contains("/thread")) {
+                val t = total()
+                BoardReply(200, mapOf("messages" to (t - latest until t).map(::msg), "olderCount" to t - latest), contentType = json, etag = "e$t")
+            } else BoardReply(200, mapOf<String, Any>(), contentType = "application/json")
+        }
+        fun olderAsks() = asked.count { it.startsWith("thread/older") }
+    }
+    private var total = 450
+    private fun poller(m: Mac) = ChatPoller(mac, "dana", m.net, { "tok" }, now = { 1L }, sleep = {})
+    private fun shown(p: ChatPoller) = p.state.value.let { s -> texts(Chat.shownRows(s.earlier, s.thread!!)) }
+
+    @Test fun reachingTheTopLoadsThePageBeforeItAndNothingBeforeAWholeWindow() = runBlocking {
+        val m = Mac(50) { total }
+        val p = poller(m)
+        p.readOnce()   // a first page only
+        p.loadEarlier(settled = true, topVisible = true)
+        assertEquals("no page before a whole window", 0, m.olderAsks())
+        p.readOnce()
+        assertTrue(p.state.value.fullRead)
+        p.loadEarlier(settled = false, topVisible = true)
+        p.loadEarlier(settled = true, topVisible = false)
+        assertEquals(0, m.olderAsks())
+        p.loadEarlier(settled = true, topVisible = true)
+        assertEquals(listOf("thread/older?before=400"), m.asked.filter { it.startsWith("thread/older") })
+        assertEquals((200 until 450).map { "m$it" }, shown(p))
+        p.loadEarlier(true, true); p.loadEarlier(true, true)
+        assertEquals((0 until 450).map { "m$it" }, shown(p))
+        assertEquals(2, m.olderAsks())
+        p.loadEarlier(true, true)
+        assertEquals("the first message loaded: nothing more", 2, m.olderAsks())
+    }
+
+    @Test fun twoCallsWhileAPageIsInTheAirAskForItOnce() = runBlocking {
+        val m = Mac(50) { total }
+        val p = poller(m)
+        p.readOnce(); p.readOnce()
+        m.gate = CompletableDeferred()
+        val first = launch { p.loadEarlier(true, true) }
+        yield()
+        assertTrue(p.state.value.earlier.loading)
+        p.loadEarlier(true, true)
+        m.gate!!.complete(Unit); first.join()
+        assertEquals(1, m.olderAsks())
+        assertFalse(p.state.value.earlier.loading)
+    }
+
+    @Test fun aFailedPageWaitsForTryAgain() = runBlocking {
+        val m = Mac(50) { total }
+        m.answer = { BoardReply(503, mapOf("error" to "not now"), contentType = json) }
+        val p = poller(m)
+        p.readOnce(); p.readOnce()
+        p.loadEarlier(true, true)
+        assertEquals("Not now.", p.state.value.earlier.because)
+        p.loadEarlier(true, true); p.readOnce(); p.loadEarlier(true, true)
+        assertEquals("nothing by itself", 1, m.olderAsks())
+        m.answer = null
+        p.retryEarlier()
+        assertNull(p.state.value.earlier.because)
+        p.loadEarlier(true, true)
+        assertEquals(2, m.olderAsks())
+        assertEquals(250, shown(p).size)
+    }
+
+    @Test fun aMovedPageStartsAgainAfterAReadOfTheThreadAsItIs() = runBlocking {
+        val m = Mac(50) { total }
+        m.answer = { b -> BoardReply(200, mapOf("messages" to listOf(mapOf("text" to "x")), "olderCount" to b), contentType = json) }
+        val p = poller(m)
+        p.readOnce(); p.readOnce()
+        p.loadEarlier(true, true)
+        assertEquals(Chat.Earlier(moved = 1, opening = 2), p.state.value.earlier)
+        p.loadEarlier(true, true)
+        assertEquals("waits for a read", 1, m.olderAsks())
+        m.answer = null
+        p.readOnce()
+        p.loadEarlier(true, true)
+        assertEquals(2, m.olderAsks())
+        assertEquals(250, shown(p).size)
+    }
+
+    @Test fun aCancelledPageIsNotLeftLoading() = runBlocking {
+        val m = Mac(50) { total }
+        val p = poller(m)
+        p.readOnce(); p.readOnce()
+        m.gate = CompletableDeferred()
+        val job = launch { p.loadEarlier(true, true) }
+        yield()
+        job.cancel(); job.join()
+        val e = p.state.value.earlier
+        assertFalse(e.loading); assertNull("no failure said", e.because)
+        m.gate!!.complete(Unit)
+        p.loadEarlier(true, true)
+        assertEquals(200, p.state.value.earlier.rows.size)
+    }
+
+    @Test fun aReopenDropsThePagesAndAnAnswerStillInTheAir() = runBlocking {
+        val m = Mac(50) { total }
+        val p = poller(m)
+        p.readOnce(); p.readOnce()
+        p.loadEarlier(true, true)
+        m.gate = CompletableDeferred()
+        val job = launch { p.loadEarlier(true, true) }
+        yield()
+        p.reopen()
+        m.gate!!.complete(Unit); job.join()
+        assertEquals(Chat.Earlier(opening = 2), p.state.value.earlier)
+        p.loadEarlier(true, true)
+        assertEquals("no page from the kept count until a read", 2, m.olderAsks())
+        p.readOnce(); p.loadEarlier(true, true)
+        assertEquals(3, m.olderAsks())
+    }
+
+    @Test fun messagesThatLeaveTheWindowWhileOpenAreKeptOrFetched() = runBlocking {
+        val m = Mac(50) { total }
+        val p = poller(m)
+        p.readOnce(); p.readOnce()
+        p.loadEarlier(true, true)
+        // Two new messages slide the window by two: carried from the previous read, no page asked.
+        total = 452
+        p.readOnce()
+        assertEquals((200 until 452).map { "m$it" }, shown(p))
+        assertEquals(1, m.olderAsks())
+        // A jump past the window (60 new messages): the reads do not overlap, so the gap is fetched.
+        total = 512
+        p.readOnce()
+        assertEquals((200 until 512).map { "m$it" }, shown(p))
+        assertEquals("thread/older?before=462", m.asked.last { it.startsWith("thread/older") })
+        assertFalse(p.state.value.earlier.filling)
+        assertEquals(462, p.state.value.earlier.end)
+    }
+
+    @Test fun aGapFillThatFailsIsTriedAfterTheNextRead() = runBlocking {
+        val m = Mac(50) { total }
+        val p = poller(m)
+        p.readOnce(); p.readOnce()
+        p.loadEarlier(true, true)
+        m.answer = { BoardReply(0, null) }
+        total = 512
+        p.readOnce()
+        assertFalse(p.state.value.earlier.filling)
+        assertNull("a fill's failure says nothing", p.state.value.earlier.because)
+        m.answer = null
+        p.readOnce()
+        assertEquals((200 until 512).map { "m$it" }, shown(p))
+    }
+
+    @Test fun noPageWithoutASession() = runBlocking {
+        val m = Mac(50) { total }
+        var cookie: String? = "tok"
+        val p = ChatPoller(mac, "dana", m.net, { cookie }, now = { 1L }, sleep = {})
+        p.readOnce(); p.readOnce()
+        cookie = null
+        p.loadEarlier(true, true)
+        assertEquals(Chat.olderFailed, p.state.value.earlier.because)
+        assertEquals(0, m.olderAsks())
+        assertNotNull(p.state.value.thread)
+    }
+}
