@@ -47,7 +47,7 @@ kosmos_pool_waiting() {
 # is the one whole suite the fleet relies on locally.
 kosmos_pool_wait_applies() {
   [ "$1" = 0 ] && [ "$2" = all ] || return 1
-  [ "${GITHUB_ACTIONS:-}" = true ] && return 1   # a CI job is never refused: its runner is not the pool's Mac
+  [ "${GITHUB_ACTIONS:-}" = true ] && return 1   # a CI job is never refused: CI decides its own runs (kosmos-relay's runner is on this Mac)
   if command -v _kosmos_pid_is_test_fixture >/dev/null 2>&1 && _kosmos_pid_is_test_fixture "$6" "$5" 2>/dev/null; then
     return 1
   fi
@@ -82,6 +82,8 @@ kosmos_refuse_whole_suite_if_pool_waiting() {
   _kosmos_pool_wait_cut_holds && return 0
   n="$(kosmos_pool_waiting)" || return 0
   if [ "${KOSMOS_FULL_SUITE_DESPITE_POOL:-0}" = 1 ]; then
+    [ -n "${_kosmos_pool_override_said:-}" ] && return 0   # said once per run, not at both checks
+    _kosmos_pool_override_said=1
     echo "run-tests: the merge pool has $n head(s) waiting, and KOSMOS_FULL_SUITE_DESPITE_POOL=1 runs the whole suite anyway (kosmos#10368)" >&2
     return 0
   fi
