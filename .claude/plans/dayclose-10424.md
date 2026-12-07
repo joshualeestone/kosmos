@@ -36,5 +36,5 @@ it, so a close named nobody.
 
 ## Steps
 1. [x] Record the closer; label the replaced close.
-2. [x] engine/feedbackday-close-10424.test.js (9 tests; the first four failed on main's two files when written, the later ones cover what review added).
+2. [x] engine/feedbackday-close-10424.test.js (10 tests, the last pinning that server.js's close and part routes pass the closer; the first four failed on main's two files when written, the later ones cover what review added).
 3. [ ] Review, PR.
