@@ -20,3 +20,12 @@ per run on a pool of five).
 **Weakest premise:** one run's per-class times. Class times vary run to run (the 12-07 classes ran 30 to 50 percent
 longer than the same classes on 12-03), so the halves may come out a few minutes apart. The pull request's own two
 jobs are the measurement.
+
+**Open pull requests that also edit ui-sample.sh (PigeonPete's list, read 05:5x 12-07):**
+- #10317 drops ChatTallOpenUITests (6.6 min on 12-07) from the lazy list, so 2/2 loses that much more when it lands.
+- #10053 (FilesSortUITests) and #10047 (PasteFileUITests) add a class to 2/2; their minutes are not measured yet.
+- #10174 adds AgentActionsUITests to lazyfirst, on the same line as this change: whichever lands second rebases one
+  line by hand.
+- #10126 (DesignShotsUITests, only with UI_SAMPLE_SHOTS), #9983 (RoomListUITests, the UIKit list), #10062 and #9822
+  (comments only) do not change the lazy halves.
+Net: still about even. If #10317 lands first, 2/2 is about 7 minutes lighter than 1/2, well inside the limit either way.
