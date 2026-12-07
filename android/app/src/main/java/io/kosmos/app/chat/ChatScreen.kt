@@ -304,22 +304,29 @@ internal sealed interface AnchorMove {
 /** The anchor step's rule, apart from the list so it is tested (ChatAnchorTest): the anchor is the first item on screen
  *  below [top] that is a message (never a day line, which a page ending on the same day moves above its new rows, nor the
  *  failed line); it moves only when its index in [keys] changed. Its offset counts from the start of the list's content,
- *  as the scroll offset does, so -offset puts it back exactly. */
-internal fun anchorMove(visible: List<AnchorItem>, top: Int, keys: List<Any>): AnchorMove {
+ *  as the scroll offset does, so -offset puts it back exactly. [replace]: an ask made from this same layout is still
+ *  waiting (the list has not been laid out since), so the anchor is asked for again even where its index is unchanged,
+ *  to replace an ask aimed at lines that are no longer there. */
+internal fun anchorMove(visible: List<AnchorItem>, top: Int, keys: List<Any>, replace: Boolean = false): AnchorMove {
     val anchor = visible.firstOrNull { v -> (v.key as? String)?.let { it.startsWith("day|") || it.startsWith("earlier|") } == false && v.offset + v.size > top }
         ?: return AnchorMove.Stay
     val at = keys.indexOf(anchor.key)
     return when {
         at < 0 -> AnchorMove.Gone
-        at != anchor.index -> AnchorMove.To(at, -anchor.offset, at - anchor.index)
+        at != anchor.index || replace -> AnchorMove.To(at, -anchor.offset, at - anchor.index)
         else -> AnchorMove.Stay
     }
 }
 
 /** What the conversation remembers between compositions without drawing from it (kosmos#8046 slice B): the lines last
  *  laid out (any change runs the anchor step), whether a failed page's line shows, and the line count and last line's key
- *  at the last follow-down, kept in step as lines come above. */
-private class Seen { var lines: List<Any>? = null; var failed = false; var shownCount = 0; var endKey: Any? = null }
+ *  at the last follow-down, kept in step as lines come above, and the scroll ask still waiting for a layout. */
+private class Seen {
+    var lines: List<Any>? = null; var failed = false; var shownCount = 0; var endKey: Any? = null
+    /** The layout the last scroll ask was made from, the count it added and whether it was to the top: an ask waits for
+     *  the next layout, so a step that still sees this layout replaces it. */
+    var askedFrom: Any? = null; var askedShift = 0; var askedTop = false
+}
 
 /** Over the top of the chat while an earlier page loads (ChatView's earlierLoadingLine): the dots and the words, on a
  *  capsule of the ground colour, said as it shows. */
@@ -388,37 +395,44 @@ private fun Conversation(
     // Any change of the lines, not only of the first: a gap fill inserts rows in the middle, which can change the key of
     // the day line the reader is on (the list would then fall back to its index). A new line below moves nothing above.
     SideEffect {
-        // A failed page's line comes in at the very top, above what was the first line: the list would keep that line where
-        // it was and leave the failure just above the screen. A reader at the top is shown it, in place of the anchor step
-        // (read first: a scroll request remeasures at once, so the first visible index after one is no longer the reader's).
-        val failedShows = earlierFailed != null && !seen.failed &&
-            androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation { list.firstVisibleItemIndex == 0 }
-        seen.failed = earlierFailed != null
-        if (lines !== seen.lines) {
+        if (lines !== seen.lines) androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation {
             val had = seen.lines
             seen.lines = lines
-            if (had != null) androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation {
-                val info = list.layoutInfo
-                val move = anchorMove(info.visibleItemsInfo.map { AnchorItem(it.key, it.index, it.offset, it.size) },
-                    info.viewportStartOffset, lines.map { it.key })
-                // Only when lines came or went above it (its index moved): a send or a new message below changes nothing here.
-                // Went: earlier pages dropped (the conversation moved under them), and the reader is kept where they were too.
+            val info = list.layoutInfo
+            // requestScrollToItem moves the list at the next layout, not at once. So two compositions before one layout
+            // both read the layout from before the first: the second replaces the first one's ask (and undoes its count)
+            // rather than adding to it.
+            val stale = info === seen.askedFrom
+            if (stale) seen.shownCount -= seen.askedShift
+            // A failed page's line comes in at the very top, above what was the first line: the list would keep that line
+            // where it was and leave the failure just above the screen. A reader at the top (in the layout they see) is
+            // shown it, in place of the anchor step.
+            val failedNew = earlierFailed != null && (!seen.failed || (stale && seen.askedTop))
+            val failedShows = failedNew && info.visibleItemsInfo.firstOrNull()?.index == 0
+            seen.failed = earlierFailed != null
+            seen.askedFrom = null; seen.askedShift = 0; seen.askedTop = false
+            if (had != null) when (val move = anchorMove(info.visibleItemsInfo.map { AnchorItem(it.key, it.index, it.offset, it.size) },
+                    info.viewportStartOffset, lines.map { it.key }, replace = stale)) {
+                // Only when lines came or went above it (its index moved): a send or a new message below changes nothing.
+                // Went: earlier pages dropped (the conversation moved under them), and the reader is kept where they were.
                 // The offset is negative when the message sat below the top (a day line above it, as at the top of a chat):
                 // the list then draws what is above it in that space, so the message stays exactly where it was.
-                // An item's offset counts from the start of the list's content (after its top padding), as the scroll offset
-                // does: so -offset puts it back exactly (viewportStartOffset is the padding, which is not part of either).
-                if (move is AnchorMove.To) {
+                // An item's offset counts from the start of the list's content (after its top padding), as the scroll
+                // offset does: so -offset puts it back exactly (viewportStartOffset is the padding, part of neither).
+                is AnchorMove.To -> {
                     if (!failedShows) list.requestScrollToItem(move.index, move.offset)
                     // The lines counted at the last follow-down moved by as many: its "at the end" test counts them.
                     seen.shownCount += move.shift
+                    seen.askedFrom = info; seen.askedShift = move.shift
                 }
                 // The reader's message itself went (they were reading earlier pages that were dropped): they are not at the
                 // end, and the count is kept no higher than the lines there are.
-                else if (move == AnchorMove.Gone) seen.shownCount = minOf(seen.shownCount, lines.size)
+                AnchorMove.Gone -> seen.shownCount = minOf(seen.shownCount, lines.size)
+                AnchorMove.Stay -> {}
             }
+            // Its coming or going moves the lines below by one: counted by the anchor step above, as any line above.
+            if (failedShows) { list.requestScrollToItem(0); seen.askedFrom = info; seen.askedTop = true }
         }
-        // Its coming or going moves the lines below by one: counted by the anchor step above, as any line above.
-        if (failedShows) list.requestScrollToItem(0)
     }
     // The top of the chat on screen: the page before it is owed, once the open has settled at the newest message.
     val topShown by remember { derivedStateOf { list.layoutInfo.visibleItemsInfo.firstOrNull()?.index == 0 } }

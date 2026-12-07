@@ -6,6 +6,7 @@ import io.kosmos.app.board.Chat
 import io.kosmos.app.board.ChatPoller
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
@@ -136,6 +137,9 @@ class ChatEarlierTest {
         val asked = mutableListOf<String>()
         var gate: CompletableDeferred<Unit>? = null
         var answer: ((Int) -> BoardReply)? = null
+        /** A thread read waits on this while set; with [threadDown], a thread read gets no answer. */
+        var threadGate: CompletableDeferred<Unit>? = null
+        var threadDown = false
         val net: suspend (BoardRequest) -> BoardReply = { r ->
             asked.add(r.url.substringAfter("/api/agent/dana/"))
             val before = Regex("older\\?before=(\\d+)").find(r.url)?.groupValues?.get(1)?.toInt()
@@ -143,8 +147,10 @@ class ChatEarlierTest {
                 gate?.await()
                 answer?.invoke(before) ?: page(maxOf(0, before - 200), before)
             } else if (r.url.contains("/thread")) {
+                threadGate?.await()
                 val t = total()
-                BoardReply(200, mapOf("messages" to (t - latest until t).map(::msg), "olderCount" to t - latest), contentType = json, etag = "e$t")
+                if (threadDown) BoardReply(0, null)
+                else BoardReply(200, mapOf("messages" to (t - latest until t).map(::msg), "olderCount" to t - latest), contentType = json, etag = "e$t")
             } else BoardReply(200, mapOf<String, Any>(), contentType = "application/json")
         }
         fun olderAsks() = asked.count { it.startsWith("thread/older") }
@@ -251,6 +257,42 @@ class ChatEarlierTest {
         assertEquals("no page from the kept count until a read", 2, m.olderAsks())
         p.readOnce(); p.loadEarlier(true, true)
         assertEquals(3, m.olderAsks())
+    }
+
+    @Test fun aReadBegunBeforeAReopenDoesNotCountForTheNewOpening() = runBlocking {
+        val m = Mac(50) { total }
+        val p = poller(m)
+        p.readOnce(); p.readOnce()
+        m.threadGate = CompletableDeferred()
+        val asked = m.asked.size
+        val job = launch { p.readOnce() }
+        kotlinx.coroutines.withTimeout(5_000) { while (m.asked.size == asked) yield() }
+        p.reopen()
+        m.threadGate!!.complete(Unit); m.threadGate = null; job.join()
+        // Had it counted, this read would carry the two that left the window into new pages of this opening.
+        total += 2; p.readOnce()
+        assertFalse("not carried from a read of the last opening", p.state.value.earlier.open)
+        total += 2; p.readOnce()
+        assertTrue("carried from one of this opening", p.state.value.earlier.open)
+    }
+
+    @Test fun theLoopStartsNoGapFillAfterAReadWithNoAnswer() = runBlocking {
+        val m = Mac(50) { total }
+        val p = ChatPoller(mac, "dana", m.net, { "tok" }, now = { 1L }, sleep = { kotlinx.coroutines.delay(1_000_000) })
+        p.readOnce(); p.readOnce()
+        p.loadEarlier(true, true)
+        // Too many to carry: a gap between the pages and the latest window, left for the loop's fill.
+        total += 250; p.readOnce()
+        val pages = m.olderAsks()
+        m.threadDown = true
+        val reads = m.asked.count { it.startsWith("thread") && !it.startsWith("thread/older") }
+        val job = launch { p.run() }
+        kotlinx.coroutines.withTimeout(5_000) {
+            while (m.asked.count { it.startsWith("thread") && !it.startsWith("thread/older") } == reads) yield()
+        }
+        repeat(5) { yield() }
+        assertEquals("no fill after a read with no answer", pages, m.olderAsks())
+        job.cancelAndJoin()
     }
 
     @Test fun messagesThatLeaveTheWindowWhileOpenAreKeptOrFetched() = runBlocking {

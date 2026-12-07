@@ -26,6 +26,10 @@ on the code that lands first. Retargeted onto android-shell-8046 once A merges.
   composition that brings the rows, from the layout before them. The list's own key anchoring is not enough: at the
   top the first item is a day line (measured on the emulator: 74 px, then 13 px from the content padding; 0 px now).
   The iPhone's earlierLanding hold is for its UIKit list and is not ported.
+  `requestScrollToItem` (foundation 1.7.3) moves the list at the next layout, not at once: two compositions before one
+  layout both read the layout from before the first, so the step remembers its ask and the layout it came from, and a
+  step that still sees that layout replaces the ask and undoes its count rather than adding to it. (An earlier version
+  assumed the request remeasured at once; read from the 1.7.3 bytecode, it does not.)
   Its rule (which item is the anchor, and where it goes) is a plain function, `anchorMove`, tested in ChatAnchorTest;
   only the list calls around it are checked on the emulator alone.
   It runs on any change of the lines (a gap fill in the middle can change the key of the day line on screen), and it

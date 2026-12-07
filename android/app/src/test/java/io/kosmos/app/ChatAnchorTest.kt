@@ -34,6 +34,14 @@ class ChatAnchorTest {
         assertEquals(AnchorMove.Stay, anchorMove(shown, 0, listOf("m401", "m402", "m403")))
     }
 
+    @Test fun anAskStillWaitingForItsLayoutIsReplacedEvenWhereNothingMoved() {
+        // Two compositions before one layout: the second sees the same layout, where the anchor's index happens to be its
+        // index in the new lines; the first one's ask (for lines now gone) is replaced, with no shift of its own.
+        val shown = listOf(AnchorItem("m401", 1, 20, 80))
+        assertEquals(AnchorMove.To(1, -20, 0), anchorMove(shown, 0, listOf("x", "m401"), replace = true))
+        assertEquals(AnchorMove.Stay, anchorMove(shown, 0, listOf("x", "m401")))
+    }
+
     @Test fun linesGoneAboveMoveItUp() {
         val shown = listOf(AnchorItem("m401", 5, 10, 80))
         assertEquals(AnchorMove.To(1, -10, -4), anchorMove(shown, 0, listOf("x", "m401")))
