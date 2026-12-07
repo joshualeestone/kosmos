@@ -54,6 +54,9 @@ class ChatEarlierTest {
         assertEquals(Chat.OlderRead.Failed(Chat.olderFailed), Chat.readOlder(page(250, 250), 250))
         // The Mac's own words, else the board's; no answer is the board's.
         assertEquals(Chat.OlderRead.Failed("Not now."), Chat.readOlder(BoardReply(503, mapOf("error" to "not now"), contentType = json), 250))
+        // An entry that is not a message object: not read, as on the iPhone (not taken as a moved range).
+        assertEquals(Chat.OlderRead.Failed(Chat.olderFailed),
+            Chat.readOlder(BoardReply(200, mapOf("messages" to listOf("x"), "olderCount" to 249), contentType = json), 250))
         assertEquals(Chat.OlderRead.Failed(Chat.olderFailed), Chat.readOlder(BoardReply(500, null), 250))
         assertEquals(Chat.OlderRead.Failed(Chat.olderFailed), Chat.readOlder(BoardReply(0, mapOf("error" to "x")), 250))
     }

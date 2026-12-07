@@ -26,6 +26,9 @@ on the code that lands first. Retargeted onto android-shell-8046 once A merges.
   composition that brings the rows, from the layout before them. The list's own key anchoring is not enough: at the
   top the first item is a day line (measured on the emulator: 74 px, then 13 px from the content padding; 0 px now).
   The iPhone's earlierLanding hold is for its UIKit list and is not ported.
+  It runs on any change of the lines (a gap fill in the middle can change the key of the day line on screen), and it
+  stops a fling still running when rows land above (kept: the place over the momentum; rejected: skipping it during a
+  scroll, which loses the place exactly when a fast reader reaches the top).
   A page is asked for only from the screen, once the open has settled at the newest message and the top is on screen,
   read after a frame so a page that just landed (and pushed the top away) is not followed by another at once.
 - Earlier pages reset when the chat is opened again (as a new ChatView on the iPhone). On Android a rotation recreates

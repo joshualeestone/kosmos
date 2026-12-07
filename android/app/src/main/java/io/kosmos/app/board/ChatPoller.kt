@@ -242,7 +242,8 @@ class ChatPoller(
 
     /** earlierFillGap: messages that left the latest window while the chat was open are fetched into the loaded pages, so
      *  nothing falls between them and the latest read. Dropped if a reset came while it ran. Started by [run] after each
-     *  read (internal for tests). */
+     *  read (internal for tests). A page can be in the air with it (as on the iPhone): the page adds rows above the
+     *  loaded ones and the fill below them, each by position, so the two do not overlap. */
     internal suspend fun fillGap() {
         val s = _state.value
         val t = s.thread ?: return

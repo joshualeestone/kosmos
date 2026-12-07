@@ -650,7 +650,8 @@ object Chat {
     fun readOlder(reply: BoardReply, before: Int): OlderRead {
         val obj = reply.body
         val rows = obj?.get("messages") as? List<*>
-        if (reply.status !in 200..299 || rows == null) {
+        // Every entry a message object, or the answer is not read (the iPhone's [[String: Any]]).
+        if (reply.status !in 200..299 || rows == null || rows.any { it !is Map<*, *> }) {
             val said = str(obj?.get("error"))?.let(::sentence)?.takeIf { it.isNotBlank() }
             return OlderRead.Failed(if (reply.status == 0) olderFailed else said ?: olderFailed)
         }
