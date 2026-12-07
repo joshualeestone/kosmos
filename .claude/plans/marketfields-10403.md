@@ -2,7 +2,7 @@
 
 Josh's go: 2026-12-07 14:20 CST. Claimed for April by Splinter 14:21. The slice plan is on the card (comment 7495005022).
 
-## Measured first (14:25 CST)
+## Measured first (between 14:22 and 14:23 CST)
 
 - catalogue.json: 768,153 bytes, fetched in 0.28 to 0.40 s, against an 8 MiB cap (MAX_BYTES).
 - It holds 154 roles, 77 teams, about 6.3 KB per team. JSON.parse from disk takes 0.7 ms.
