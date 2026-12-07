@@ -199,15 +199,19 @@ function setupFileText(teamLabel, s) {
 }
 
 /** The section added to the LEAD's brief only: what was answered, where the answers live, and what to ask next. */
-function setupBriefSection(s) {
-  const out = ['', '## Your setup', '',
-    'The person answered these before your team was made. They are kept in ' + SETUP_FILE + ' in your project folder;',
-    'read that file before you rely on an answer, since the person may change it there.', ''];
+function setupBriefSection(s, inProject) {
+  const where = inProject
+    ? ['The person answered these before your team was made. They are kept in ' + SETUP_FILE + ' in your project folder;',
+      'read that file before you rely on an answer, since the person may change it there.']
+    : ['The person answered these before your team was made. Your team has no project, so these lines are the only copy:',
+      'if the person changes an answer, keep the new one in your own notes.'];
+  const out = ['', '## Your setup', ''].concat(where, ['']);
   if (s.answers.length) for (const a of s.answers) out.push('- ' + a.ask + ' ' + a.answer);
   else out.push('- (none answered yet)');
   if (s.later.length) {
     out.push('', 'Still to ask, in conversation, one at a time once your team is working, saying why you need each.',
-      'Write each answer into ' + SETUP_FILE + ' as "- key: answer". Where a question has no answer, do what its note says.', '');
+      (inProject ? 'Write each answer into ' + SETUP_FILE + ' as "- key: answer".' : 'Keep each answer in your own notes.')
+        + ' Where a question has no answer, do what its note says.', '');
     for (const q of s.later) out.push('- ' + q.key + ': ' + q.ask + (q.help ? ' (' + q.help + ')' : ''));
   }
   out.push('', 'Never ask for a password, key, token or account number in conversation or in that file: those go through',
@@ -407,12 +411,13 @@ function specs(req, cat, deps) {
      for the caller to write. Sent for a team with no workflow, they are refused (another version of the team).
      Not sent at all: the team is made exactly as before, with no section and no file. */
   let setup = null;
+  const inProject = Boolean(req && typeof req.project === 'string' && req.project.trim());
   if (req && req.setup !== undefined && req.setup !== null) {
     const wf = workflowOf(team);
     if (!wf) return { ok: false, because: CHANGED };
     const s = setupAnswers(wf, req.setup);
     if (!s.ok) return s;
-    briefs[lead] = briefs[lead] + setupBriefSection(s);
+    briefs[lead] = briefs[lead].replace(/\n*$/, '\n') + setupBriefSection(s, inProject);   // one blank line before the section
     setup = { file: SETUP_FILE, text: setupFileText(team.label, s) };
   }
 

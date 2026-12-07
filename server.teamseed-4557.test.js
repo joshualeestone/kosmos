@@ -223,6 +223,41 @@ test('the specs, made in order through the real POST /api/agents, give a team: r
   assert.deepEqual([...proj.agents].sort(), ['ana-reyes', 'leo-brand', 'maya-okafor']);
 });
 
+/* kosmos#10405, through the real route: a workflow team's answers are checked, the lead's brief carries them, and
+   setup-answers.md lands in the project folder only on the making call (never on the name check), once. The answer
+   to the page carries only the team and its specs. */
+test('#10405: setup answers through the specs route: the check writes nothing, the making call writes the file once', async () => {
+  const GUIDED = { ...TEAM, workflow: { promise: 'Your bills paid.', setup: [{ key: 'ledger', ask: 'Which system do you use?', choices: ['Xero', 'Other'] }] } };
+  teamseed.setCatalogue({ ...CATALOGUE, teams: () => [GUIDED], team: (k) => (k === GUIDED.key ? GUIDED : null) });
+  try {
+    const p = await call('POST', '/api/projects', { name: 'Bills 10405' });
+    const projectId = (p.json && (p.json.project ? p.json.project.id : p.json.id));
+    assert.ok(projectId, 'CONTROL: the project was made: ' + JSON.stringify(p.json));
+    const folder = projects.readAll().find((x) => x.id === projectId).folder;
+    const file = path.join(folder, 'setup-answers.md');
+    const names = { lead: 'Rae Lind', content: 'Cal Moss', social: 'Ivy Holt' };
+
+    const bad = await call('POST', '/api/teams/seeded/marketing/specs', { names, project: projectId, setup: { ledger: 'Sage' } });
+    assert.equal(bad.status, 400);
+    assert.match(bad.json.error, /must be one of its choices/);
+
+    const check = await call('POST', '/api/teams/seeded/marketing/specs', { names, project: projectId, check: true, setup: { ledger: 'Xero' } });
+    assert.equal(check.status, 200, JSON.stringify(check.json));
+    assert.equal(fs.existsSync(file), false, 'the name check writes nothing');
+
+    const make = await call('POST', '/api/teams/seeded/marketing/specs', { names, project: projectId, setup: { ledger: 'Xero' } });
+    assert.equal(make.status, 200, JSON.stringify(make.json));
+    assert.deepEqual(Object.keys(make.json).sort(), ['specs', 'team']);
+    assert.match(make.json.specs[0].spec.teamInstructions, /## Your setup[\s\S]*Which system do you use\? Xero/);
+    assert.match(fs.readFileSync(file, 'utf8'), /^- ledger: Xero$/m);
+
+    fs.writeFileSync(file, '- ledger: Other\n');
+    const again = await call('POST', '/api/teams/seeded/marketing/specs', { names, project: projectId, setup: { ledger: 'Xero' } });
+    assert.equal(again.status, 200);
+    assert.equal(fs.readFileSync(file, 'utf8'), '- ledger: Other\n', 'a retry never writes over the file');
+  } finally { teamseed.setCatalogue(CATALOGUE); }
+});
+
 /* #4632, through the REAL engine/catalogue.js: nothing held, the list read downloads the published
    files (served here, verified against the shipped PUBLIC_KEY with their own signature), and the three
    routes then answer from them. The fixtures above stand in for the catalogue everywhere else in this
