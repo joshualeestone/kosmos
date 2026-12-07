@@ -72,7 +72,7 @@ test('refusals write nothing, and each says its own reason', () => {
   const rsa = crypto.generateKeyPairSync('rsa', { modulusLength: 1024 }).privateKey.export({ format: 'pem', type: 'pkcs8' });
   const locked = ROOT.export({ format: 'pem', type: 'pkcs8', cipher: 'aes-256-cbc', passphrase: 'x' });
   const cases = [
-    [['1', out, 'current=' + spki(CUR)], 'not a key', 2, /does not hold a private key/],
+    [['1', out, 'current=' + spki(CUR)], 'not a key', 2, /does not hold a PKCS#8 private key/],
     [['1', out, 'current=' + spki(CUR)], locked, 2, /passphrase-protected/],
     [['1', out, 'current=' + spki(CUR)], rsa, 2, /not an Ed25519 key/],
     [['1', out, 'current=' + spki(CUR)], pem(CUR), 2, /one of the service keys named/],
@@ -195,7 +195,7 @@ test('a check that fails AFTER the move leaves the pair and says not to publish 
   let n = 0;
   const r = inproc(['1', out, 'current=' + spki(CUR)], { verify: (o) => (++n === 1 ? sk.verifyServiceKeySet(o) : { ok: false, why: 'made to fail' }) });
   assert.equal(n, 2, 'CONTROL: the second check ran');
-  assert.equal(r.code, 1); assert.match(r.said, /do not publish it/);
+  assert.equal(r.code, 1); assert.match(r.said, /still in place as .*service-keys\.json and .*service-keys\.json\.sig: do not publish it/);
   assert.deepEqual(fs.readdirSync(out).sort(), ['service-keys.json', 'service-keys.json.sig']);
   // And a second check that passes but on OTHER bytes (a different sha256) is a failure too.
   const out2 = dir(); let m = 0;
@@ -313,6 +313,13 @@ test('a signature that is a link is refused, not replaced', { skip: process.plat
   const r = run(['1', out, 'current=' + spki(CUR)]);
   assert.equal(r.status, 1); assert.match(r.stderr, /not a plain file/);
   assert.deepEqual(fs.readdirSync(out).sort(), ['elsewhere.sig', 'service-keys.json.sig']);
+});
+
+test('an OpenSSH private key is named as the wrong format, not as a copy error', () => {
+  const out = dir();
+  const r = run(['1', out, 'current=' + spki(CUR)], '-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAA\n-----END OPENSSH PRIVATE KEY-----\n');
+  assert.equal(r.status, 2); assert.match(r.stderr, /OpenSSH private key; this needs a PKCS#8 PEM/);
+  assert.deepEqual(fs.readdirSync(out), []);
 });
 
 test('a check that passes without a digest is not taken', () => {
