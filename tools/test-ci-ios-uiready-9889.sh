@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # kosmos#9889 (fix 5, the middle form): with the repository variable KOSMOS_IOS_UI_WHEN_READY "on", ios.yml runs the UI
 # jobs on a pull request's first run and on a push while it carries the label ui-ready, and skips them on a push in
-# between; the record then marks the head PENDING, never success. Off (unset), every run tests the UI as before. This
+# between; the record then marks the head FAILURE with words that say why, never success and never pending. Off (unset), every run tests the UI as before. This
 # runs the REAL bodies of route's ui step and of the record step, taken from the parsed workflow, under the shell flags
 # GitHub uses for `shell: bash`, against a stub gh that runs the step's own --jq filter on JSON shaped as GitHub's; and
 # pins the wiring. Modelled on tools/test-ci-ios-treeskip-9889.sh.
@@ -107,29 +107,34 @@ expect "switch on, the count fails: the UI runs" "run=true" on pull_request owne
 echo 'not json' > "$S/runs.json"
 expect "switch on, the count answers oddly: the UI runs" "run=true" on pull_request owner/kosmos false
 
-# The record step: a purposeful skip is PENDING, never success and never the red "not all green".
+# The record step: a purposeful skip is a red status with its own words (UI NOT TESTED), never success, never pending
+# (a pending status makes every watcher wait for ever), and not the words of a real "not all green".
 HEAD=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb; KEY=1111111111111111111111111111111111111111.2222222222222222222222222222222222222222
 record() { # <ui> <results> -> exit code; what it posted is in $S/posted
   rm -f "$S/posted"
   (cd "$T/cwd" && STUB="$S" GITHUB_REPOSITORY=owner/kosmos HEAD_SHA="$HEAD" RESULTS="$2" UI="$1" KEY="$KEY" GITHUB_SERVER_URL=https://github.com \
     GITHUB_RUN_ID=77 GH_TOKEN=x PATH="$T/bin:/usr/bin:/bin" bash --noprofile --norc -eo pipefail "$T/record.sh" > "$T/log" 2>&1); echo $?
 }
-state() { sed -n 's/.* -f state=\([a-z]*\) .*/\1/p' "$S/posted" 2>/dev/null | tr '\n' ' ' | sed 's/ $//'; }
-[ "$(record false "success skipped skipped skipped")" = 0 ] && [ "$(state)" = pending ] && grep -q "statuses/$HEAD .*context=ios-tested-tree" "$S/posted" \
-  && pass "UI skipped on purpose, the rest green: the head is marked ios-tested-tree PENDING" || fail "not pending: $(cat "$S/posted" 2>/dev/null) $(cat "$T/log")"
+state() { # "skipped" for the purposeful-skip status, else the state posted
+  if grep -q -- '-f state=failure .*-f description=UI NOT TESTED on this push' "$S/posted" 2>/dev/null; then echo skipped; return; fi
+  sed -n 's/.* -f state=\([a-z]*\) .*/\1/p' "$S/posted" 2>/dev/null | tr '\n' ' ' | sed 's/ $//'
+}
+[ "$(record false "success skipped skipped skipped")" = 0 ] && [ "$(state)" = skipped ] && grep -q "statuses/$HEAD .*context=ios-tested-tree" "$S/posted" \
+  && pass "UI skipped on purpose, the rest green: the head is marked ios-tested-tree red with the words UI NOT TESTED" || fail "not so marked: $(cat "$S/posted" 2>/dev/null) $(cat "$T/log")"
 printf '{"statuses":[{"context":"ios-tested-tree","state":"success","description":"%s"}]}\n' "$KEY" > "$S/status.json"
 [ "$(record false "success skipped skipped skipped")" = 0 ] && [ ! -e "$S/posted" ] && pass "the same head already holds a green record of this very key (closed and opened again): kept, nothing written" || fail "a green record of this key was written over: $(cat "$S/posted" 2>/dev/null)"
 printf '{"statuses":[{"context":"ios-tested-tree","state":"success","description":"%s"}]}\n' "${KEY}0" > "$S/status.json"
-[ "$(record false "success skipped skipped skipped")" = 0 ] && [ "$(state)" = pending ] && pass "a green record of ANOTHER key on the head does not stand: PENDING" || fail "another key's record was kept: $(state)"
+[ "$(record false "success skipped skipped skipped")" = 0 ] && [ "$(state)" = skipped ] && pass "a green record of ANOTHER key on the head does not stand: marked UI NOT TESTED" || fail "another key's record was kept: $(state)"
 printf '{"statuses":[{"context":"ios-tested-tree","state":"failure","description":"%s"}]}\n' "$KEY" > "$S/status.json"
-[ "$(record false "success skipped skipped skipped")" = 0 ] && [ "$(state)" = pending ] && pass "a red record on the head is not kept: PENDING" || fail "a red record was kept: $(state)"
+[ "$(record false "success skipped skipped skipped")" = 0 ] && [ "$(state)" = skipped ] && pass "a red record on the head is not kept: marked UI NOT TESTED" || fail "a red record was kept: $(state)"
 rm -f "$S/status.json"
+grep -q -- '-f state=pending' "$S/posted" && fail "a pending status was written: every watcher would wait on it" || pass "no pending status is ever written for a skip"
 [ "$(record false "failure skipped skipped skipped")" = 0 ] && [ "$(state)" = failure ] && pass "UI skipped on purpose but the build failed: failure, as before" || fail "a failed build was not recorded as failure: $(state)"
 [ "$(record "" "success skipped skipped skipped")" = 0 ] && [ "$(state)" = failure ] && pass "UI jobs skipped with no word from route (the switch off, or uibuild never ran): failure, as before" || fail "an unexplained skip was not a failure: $(state)"
 [ "$(record true "success success success success")" = 0 ] && [ "$(state)" = success ] && grep -q "description=$KEY " "$S/posted" && pass "the UI ran and all is green: success with the key, as before" || fail "a green run was not recorded: $(cat "$S/posted" 2>/dev/null)"
 [ "$(record false "success success success success")" = 0 ] && [ "$(state)" = success ] && pass "all four green whatever route said: success (the results decide)" || fail "four greens were not success: $(state)"
 : > "$S/post-fails"
-[ "$(record false "success skipped skipped skipped")" = 0 ] && grep -q '^::warning::' "$T/log" && pass "the pending mark cannot be written: a warning, and the job still ends green" || fail "a failed post was not a warning: $(cat "$T/log")"
+[ "$(record false "success skipped skipped skipped")" = 0 ] && grep -q '^::warning::' "$T/log" && pass "the mark cannot be written: a warning, and the job still ends green" || fail "a failed post was not a warning: $(cat "$T/log")"
 rm -f "$S/post-fails"
 
 [ "$fails" = 0 ] && { echo "all passed"; exit 0; }
