@@ -3944,10 +3944,20 @@ test('#3827: a device verb hanging on a dead network cannot hang Forget', async 
       allowSettled = Date.now() - t0;
       allowSaid = r ? (r.because || (r.ok ? 'answered' : 'refused')) : 'no result';
     }, (e) => { allowSettled = Date.now() - t0; allowSaid = 'threw: ' + (e && e.message); });
+    // Each tunnel call with when it appeared in the record (read on the tick below). The device call's own line is
+    // left out wherever it lands: its child is spawned before this, but may write its line after (review 2).
     const callsBefore = recorded().length;
+    const seen = [];
+    const note = () => {
+      const all = recorded();
+      while (callsBefore + seen.length < all.length) {
+        const c = all[callsBefore + seen.length];
+        seen.push({ what: Array.isArray(c) ? c.slice(0, 2).join(' ') : '?', at: Date.now() - t0 });
+      }
+    };
     let lastTick = Date.now();
     let longestGap = 0;
-    const ticker = setInterval(() => { const now = Date.now(); longestGap = Math.max(longestGap, now - lastTick); lastTick = now; }, 50);
+    const ticker = setInterval(() => { const now = Date.now(); longestGap = Math.max(longestGap, now - lastTick); lastTick = now; note(); }, 50);
     try {
       await remote.forget();
     } finally {
@@ -3955,10 +3965,12 @@ test('#3827: a device verb hanging on a dead network cannot hang Forget', async 
     }
     const took = Date.now() - t0;
     const lateTick = Math.max(longestGap, Date.now() - lastTick) - 50;
-    const calls = recorded().slice(callsBefore).map((c) => (Array.isArray(c) ? c.slice(0, 2).join(' ') : '?')).join(', ');
+    note();
+    const calls = seen.filter((c) => c.what !== 'devices allow').map((c) => c.what + ' by ' + c.at + 'ms').join(', ');
     assert.ok(took < 3000, 'Forget waited out a hung device call (' + took + 'ms; the device call settled at '
       + (allowSettled === null ? 'not yet' : allowSettled + 'ms (' + allowSaid + ')')
-      + '; a 50 ms tick at most ' + lateTick + 'ms late; tunnel calls during Forget: ' + (calls || 'none') + ')');
+      + '; a 50 ms tick at most ' + lateTick + 'ms late (under about 30 is normal on Windows); other tunnel calls, seen by: '
+      + (calls || 'none') + ')');
     await allowing;   // let the hung call finish inside this test
   } finally {
     delete process.env.FAKE_TUNNEL_MODE;
