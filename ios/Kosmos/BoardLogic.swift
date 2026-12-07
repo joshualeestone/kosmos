@@ -97,6 +97,9 @@ enum Board {
     /// The value when the person never set it. Both views that read the switch start from this one constant.
     static let showDiagnosticsDefault = false
     static let diagnosticsSwitchWord = "Show diagnostic messages"
+    // kosmos#9644 (Splinter 12-05 07:19): the way back to the old room list, shown only while diagnostic messages are.
+    static let roomsEarlierWord = "Project rooms on the earlier list"
+    static let roomsEarlierFooter = "Only for comparing, if a project room misbehaves. Applies to the next room you open."
     static let diagnosticsFooter = "Shows a short note on the Agents tab when the app closes a chat by itself. It is for finding problems, and you can leave it off."
     /// The word over a diagnostic note, so the sentence under it is not read as an error the person caused.
     static let diagnosticWord = "Diagnostic"
@@ -1126,9 +1129,22 @@ enum Board {
     }
     // kosmos#9644 slice 1: a project room's showing, counted in its build's room block. Its own path, as the UIKit list's:
     // a board older than the route answers 404, so the showing is lost there rather than counted as a chat's.
-    static func roomOpenRequest(mac: URL, body: [String: Any]) -> URLRequest? {
+    // kosmos#9644 slice 2: a room on the new list goes to /api/phone/room-open-uikit (its build's roomuikit block), by path
+    // for the same reason: a board older than that route answers 404, and the showing is not counted as a lazy room.
+    static func roomOpenRequest(mac: URL, body: [String: Any], uikit: Bool = false) -> URLRequest? {
         guard let data = try? JSONSerialization.data(withJSONObject: body) else { return nil }
+        return uikit ? roomOpenUIKitRequest(mac: mac, data: data) : roomOpenLazyRequest(mac: mac, data: data)
+    }
+    private static func roomOpenLazyRequest(mac: URL, data: Data) -> URLRequest {
         var r = URLRequest(url: URL(string: "/api/phone/room-open", relativeTo: mac)!.absoluteURL)
+        r.httpMethod = "POST"
+        r.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        r.setValue("application/json", forHTTPHeaderField: "Accept")
+        r.httpBody = data
+        return r
+    }
+    private static func roomOpenUIKitRequest(mac: URL, data: Data) -> URLRequest {
+        var r = URLRequest(url: URL(string: "/api/phone/room-open-uikit", relativeTo: mac)!.absoluteURL)
         r.httpMethod = "POST"
         r.setValue("application/json", forHTTPHeaderField: "Content-Type")
         r.setValue("application/json", forHTTPHeaderField: "Accept")

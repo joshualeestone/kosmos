@@ -9,7 +9,8 @@ import XCTest
 // that long, then its row replaces the pending bubble) and Dana answering each one (KOSMOS_SAMPLE_ROOM_ANSWER=<seconds>).
 // Four posts sent one after another with the keyboard up, the room read for 14 s, then a drag on the posts and a tap on the box.
 //
-// Three CHECKS, on the room as a person's build has it since build 85 (build 84's room changes off, RoomView.build84):
+// Three CHECKS, on the old list as build 85 has it (build 84's room changes off, RoomView.build84); since kosmos#9983 a
+// person's room opens on the new list and this one is the way back under Settings > Diagnostics:
 // the room never says it rebuilt or did not load (it cannot say it rebuilt with the report off, so whether the list WAS
 // rebuilt is printed from the sample marker, not failed), an agent's words never move left of where they started, and the box
 // goes on taking typing through the sends, the drag and a tap. What they do NOT show: a box coming back after its
@@ -115,6 +116,7 @@ final class RoomQuickSendsUITests: XCTestCase {
         let rebuilt = words(app, "went blank and was rebuilt"), loading = words(app, "Loading the conversation"), failed = words(app, "did not load")
         var sawRebuilt = false, sawLoading = false, sawFailed = false, minX = x0, lastY = -1, lastDir = 0, turns = 0, blankLooks = 0, looks = 0
         var gap = -1
+        var keptLeft = false
         let until = Date().addingTimeInterval(14)
         // The watch only reads and prints, and makes no assertion of its own: a row that leaves the lazy list between two
         // reads makes XCTest record a failure by itself, which is not a fault of the room. So expected here, not strict.

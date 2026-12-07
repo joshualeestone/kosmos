@@ -19,7 +19,7 @@ struct ChatList: UIViewRepresentable {
     var dropped: Int = 0
     // kosmos#9644 step 2: go to this row and put it in the middle of what shows (a reply's header, a search result). Followed
     // when n changes, as newest is; an id that is not in ids moves nothing (it still replaces an ask kept for a list with
-    // no room). Nothing a person can reach passes it yet.
+    // no room). A project room passes it on the UIKit list (kosmos#9983): a reply's header and the way back from the archive.
     // Two things a caller must know: a list MADE with goTo already set does not go there (as a list made with newest set
     // does not jump: a list made again mid-chat must not replay an old ask), so the ask is a change of n on a list that
     // exists; and n starts at 0 with no ask, so the first ask is n = 1 or more.
@@ -46,6 +46,20 @@ struct ChatList: UIViewRepresentable {
     // the kind VoiceOver makes (told through personScrolls, then the scroll; see Coordinator.sampleA11yScroll for its four
     // modes), then what the list did, for a check. KOSMOS_SAMPLE_A11YFOCUS and KOSMOS_SAMPLE_A11YACTIONS report through it too.
     var sampleA11y: ((String) -> Void)? = nil
+    // kosmos#9644: how a UI check tells which list drew a chat or a room.
+    var listId: String = "chat-list-uikit"
+    // kosmos#9644 (build 85): how a drag on the posts takes the keyboard down. A chat's list follows the finger
+    // (.interactive). A room's follows RoomView.build84("drag"): build 84's interactive drag, off since build 85 outside a
+    // Debug sample run, because one came just before every dead box on build 84; off, the keyboard goes as the drag
+    // starts (.onDrag), as the old list's SwiftUI .automatic does in a ScrollView, which is what build 83 and 85 have.
+    var keyboardDismiss: UIScrollView.KeyboardDismissMode = .interactive
+    // kosmos#9644: a room's list takes a drag even when its posts fit on screen, as the old SwiftUI list did, so a drag
+    // puts the keyboard away in a short room too. Only true is ever written: false leaves the collection view's own
+    // setting, which a chat's end pull needs (writing false broke EndPullUITests' short-chat pull on #9983's CI, 12-05).
+    var bouncesWhenShort: Bool = false
+    #if DEBUG
+    static var made = 0   // kosmos#9644: how many lists were made, for the mark makeUIView sets (Debug only)
+    #endif
 
     // How close to the end still counts as at the newest message after the person's own scroll.
     static let endSlack: CGFloat = 40
@@ -895,7 +909,7 @@ struct ChatList: UIViewRepresentable {
         func endReached(_ sv: UIScrollView) -> Bool { sv.contentOffset.y >= maxY(sv) - (heldByFocus ? 0.5 : ChatList.endSlack) }
         deinit { if let focusObserver { NotificationCenter.default.removeObserver(focusObserver) } }
         // The rows ChatView puts after the newest message (its working line and the spacer under it).
-        static let afterNewest: Set<String> = ["working", "end"]
+        static let afterNewest: Set<String> = ["working", "room-failed", "end"]   // kosmos#9644: a room's "cannot read" line too (review 2)
         func focusFollow(_ element: Any) {
             #if DEBUG
             // KOSMOS_SAMPLE_NOFOCUSFOLLOW=1: the list as before this slice, the control arm of A11yFocusUITests.
@@ -1233,9 +1247,16 @@ struct ChatList: UIViewRepresentable {
         config.backgroundColor = .clear
         let list = List(frame: .zero, collectionViewLayout: UICollectionViewCompositionalLayout.list(using: config))
         list.backgroundColor = .clear
-        // kosmos#8221 slice 5: how a UI check tells which list drew the chat (the UIKit list, or the lazy list Debug sample runs still draw).
-        list.accessibilityIdentifier = "chat-list-uikit"
-        list.keyboardDismissMode = .interactive
+        // kosmos#8221 slice 5: how a UI check tells which list drew the chat (the UIKit list, or the lazy list Debug sample
+        // runs still draw); a room's list sets its own (kosmos#9644).
+        list.accessibilityIdentifier = listId
+        list.keyboardDismissMode = keyboardDismiss
+        if bouncesWhenShort { list.alwaysBounceVertical = true }
+        #if DEBUG
+        // kosmos#9644: a UI check reads this to tell whether the list was replaced (a new scroll view) while it watched.
+        ChatList.made &+= 1
+        list.accessibilityValue = "made \(ChatList.made)"
+        #endif
         list.alwaysBounceHorizontal = false
         list.showsHorizontalScrollIndicator = false
         // A cell is built only as it comes on screen: a cell prepared ahead would keep what it was built with, and only the cells

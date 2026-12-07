@@ -13,6 +13,8 @@ final class RoomStore: ObservableObject {
     @Published private(set) var listState: ListState = .reaching
     @Published private(set) var rows: [String: [Board.RoomRow]] = [:]
     @Published private(set) var older: [String: (count: Int, cursor: String?)] = [:]
+    // kosmos#9644 slice 2: bumped when a read takes away rows the room had loaded (Board.roomRowsDropped); the new list's dropped.
+    @Published private(set) var dropped: [String: Int] = [:]
     @Published private(set) var roomFailed: Set<String> = []
     // kosmos#7096: rooms whose last read said it could not read all of it (ok false): a search there cannot say nothing
     // matches (the board's paint holds the sentence back on body.ok === false).
@@ -230,14 +232,31 @@ final class RoomStore: ObservableObject {
                 room = room.replacingOccurrences(of: #""text":"@dana thanks, start on 9 to 12 when they land.","mentioned":["dana"],"#,
                     with: #""text":"@dana thanks, start on 9 to 12 when they land.","mentioned":["dana"],"replyTo":"m4","alsoAnswers":["m3","m90"],"#)
             }
-            rows[project] = Board.withoutDeleted(Board.parseRoom(Data((Self.sampleLongRoom ?? room).utf8), names: names)?.rows ?? [], hiddenIn(project))
-            let kept = sampleKeptRows(project)   // kosmos#9644: posts kept under KOSMOS_SAMPLE_ROOM_SEND stay across reads
-            if !kept.isEmpty { rows[project]?.append(contentsOf: kept) }
+            // kosmos#9644: posts kept under KOSMOS_SAMPLE_ROOM_SEND and rows KOSMOS_SAMPLE_ROOM_REPLY added stay across reads,
+            // as the room's newest rows (inside the newest page when KOSMOS_SAMPLE_ROOM_PAGED pages it).
+            let full = Board.withoutDeleted(Board.parseRoom(Data((Self.sampleLongRoom ?? room).utf8), names: names)?.rows ?? [], hiddenIn(project))
+                + sampleKeptRows(project) + (Self.sampleAdded[project] ?? [])
             // kosmos#7072: KOSMOS_SAMPLE_HELD=1 shows the sample room held, for its screenshots (a Debug build only).
             if ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_HELD"] == "1", !Self.sampleReopened.contains(project) {
                 held[project] = .some(Self.sampleHeldUntil)
             }
-            older[project] = (0, nil)
+            // kosmos#9644 slice 2: KOSMOS_SAMPLE_ROOM_PAGED=1 serves a long room as the computer does, its newest pageSize
+            // posts and a cursor before them (loadOlder answers from samplePage), so earlier pages run in a check. A re-read
+            // keeps the pages already read and their cursor, as a real re-read that overlaps them does (mergeRoom).
+            if Self.samplePaged, full.count > Self.pageSize {
+                let start = full.count - Self.pageSize
+                let page = Array(full[start...])
+                if let shown = rows[project], !shown.isEmpty, let kept = older[project] {
+                    rows[project] = Board.mergeRoom(shown, with: page)
+                    older[project] = kept
+                } else {
+                    rows[project] = page
+                    older[project] = (start, "sample-\(start)")
+                }
+            } else {
+                rows[project] = full
+                older[project] = (0, nil)
+            }
             // kosmos#7365 slice 3c: KOSMOS_SAMPLE_ARCHIVE=1 gives the sample room an archive, for its screenshots.
             archivedCount[project] = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_ARCHIVE"] == "1" ? 1240 : 0
             return true
@@ -276,6 +295,7 @@ final class RoomStore: ObservableObject {
                                           fresh: fresh.rows, unread: page.unread, at: Date())
         spokeAt[project] = stamped.spokeAt
         if stamped.baselined { spokeBaseline.insert(project) }
+        if Board.roomRowsDropped(before: rows[project], after: fresh.rows) { dropped[project, default: 0] &+= 1 }
         rows[project] = Board.withoutDeleted(fresh.rows, hiddenIn(project))
         older[project] = fresh.older
         if newest { archivedCount[project] = page.archivedCount }
@@ -364,6 +384,19 @@ final class RoomStore: ObservableObject {
         loadingOlder.insert(project)
         olderFailed.remove(project)
         defer { loadingOlder.remove(project) }
+        #if DEBUG
+        // kosmos#9644 slice 2: the paged sample room's earlier pages (KOSMOS_SAMPLE_ROOM_PAGED, loadRoom), after a moment, as
+        // a read through the computer takes one. The cursor is where the rows shown begin in the whole sample room.
+        if Self.sample, let end = Self.sampleCursorEnd(cursor) {
+            try? await Task.sleep(nanoseconds: 600_000_000)
+            guard older[project]?.cursor == cursor, !Task.isCancelled else { return }
+            let full = Board.withoutDeleted(Board.parseRoom(Data((Self.sampleLongRoom ?? Self.sampleRoom).utf8), names: names)?.rows ?? [], hiddenIn(project))
+            let start = max(0, min(end, full.count) - Self.pageSize)
+            rows[project] = Board.mergeRoom(rows[project] ?? [], with: Array(full[start..<min(end, full.count)]))
+            older[project] = (start, start > 0 ? "sample-\(start)" : nil)
+            return
+        }
+        #endif
         let epoch = client.chatEpoch
         let answer = await client.throughMac { Board.roomRequest(mac: $0, project: project, n: Self.pageSize, cursor: cursor) }
         guard same(epoch), older[project]?.cursor == cursor else { return }   // a re-read replaced the room meanwhile
@@ -446,11 +479,18 @@ final class RoomStore: ObservableObject {
         pending[project, default: []].append(item)
         #if DEBUG
         if Self.sample {
+            // kosmos#9644 (Josh 12-05, build 84): KOSMOS_SAMPLE_ROOM_REPLY=1, sampleConfirmAndAnswer below. Which switch wins:
+            // REPLY, then SEND (with ANSWER), then KEEPPOST.
+            if ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_ROOM_REPLY"] == "1" { sampleConfirmAndAnswer(item, in: project); return }
             // kosmos#9644 (Josh on build 84: "the messages are jumping up and down a bit as I send"), KOSMOS_SAMPLE_ROOM_SEND=<seconds>:
             // a sample post is kept as a real one is. It stays in the air that long, then its row is in the room in the same
             // update that takes the pending bubble away (a read showing it kept). Without the switch the post vanishes, as before.
             // KOSMOS_SAMPLE_ROOM_ANSWER=<seconds>: Dana answers each kept post that long after it, a few lines long.
-            guard let wait = Self.sampleRoomSeconds("KOSMOS_SAMPLE_ROOM_SEND") else { pending[project]?.removeAll { $0.id == item.id }; return }
+            // kosmos#9644: KOSMOS_SAMPLE_ROOM_KEEPPOST=1 keeps the post on its way in the room, so a check can see where it is drawn.
+            guard let wait = Self.sampleRoomSeconds("KOSMOS_SAMPLE_ROOM_SEND") else {
+                if ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_ROOM_KEEPPOST"] != "1" { pending[project]?.removeAll { $0.id == item.id } }
+                return
+            }
             try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
             sampleKeep(["from": "operator", "operator": true, "text": item.text], in: project, replacing: item.id)
             if let answer = Self.sampleRoomSeconds("KOSMOS_SAMPLE_ROOM_ANSWER") {
@@ -744,10 +784,57 @@ final class RoomStore: ObservableObject {
     }
     // kosmos#9644: when each sample room's first read lands under KOSMOS_SAMPLE_ROOM_SLOW (loadRoom).
     static var sampleSlowDue: [String: Date] = [:]
+    // kosmos#9644 (Josh 12-05 07:09 to 07:21, build 84): KOSMOS_SAMPLE_ROOM_REPLY=1. A post is confirmed 0.5 s after Post (its
+    // row on its way swapped for the room's own, as a real send's is), and 0.8 s later Eli answers it, the way an agent's
+    // post arrives while the person is still in the room. The second answer carries a picture (Josh 07:21: "My tiny preview
+    // image failed to load in"), whose small picture the sample draws (BoardClient.sampleThumbnail).
+    static var sampleAnswers = 0
+    static var sampleAdded: [String: [Board.RoomRow]] = [:]
+    nonisolated static let sampleAnswerFile = "5a3b1e0000000000000000a2"
+    private func sampleConfirmAndAnswer(_ item: Pending, in project: String) {
+        Self.sampleAnswers += 1
+        let n = Self.sampleAnswers
+        let stamp: (Date) -> String = { d in
+            let f = ISO8601DateFormatter(); f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]; return f.string(from: d)
+        }
+        func add(_ row: [String: Any]) {
+            let body: [String: Any] = ["ok": true, "olderCount": 0, "olderCursor": NSNull(), "rows": [row]]
+            guard let data = try? JSONSerialization.data(withJSONObject: body),
+                  let parsed = Board.parseRoom(data, names: names)?.rows else { return }
+            Self.sampleAdded[project, default: []].append(contentsOf: parsed)
+            rows[project, default: []].append(contentsOf: parsed)
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
+            guard let self else { return }
+            var mine: [String: Any] = ["kind": "post", "id": "s-mine-\(n)", "from": "operator", "operator": true, "at": stamp(Date())]
+            mine["text"] = item.text
+            mine["mentioned"] = [String]()
+            add(mine)
+            self.pending[project]?.removeAll { $0.id == item.id }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
+                var answer: [String: Any] = ["kind": "post", "id": "s-answer-\(n)", "from": "eli", "at": stamp(Date())]
+                answer["text"] = "Eli answers \(n)."
+                answer["mentioned"] = [String]()
+                if n == 2 {
+                    let url = "/api/attachment/" + Self.sampleAnswerFile
+                    answer["attachments"] = [["url": url, "preview": url + "/preview", "name": "photo.png", "type": "image/png",
+                                              "kind": "image", "size": 2048] as [String: Any]]
+                }
+                add(answer)
+            }
+        }
+    }
     static let sampleRefusal = #"{"kind":"refused","from":"farah","because":"farah is not on this project","addable":true,"key":"2026-10-23T15:11:00.000Z|r","at":"2026-10-23T15:11:00.000Z"}"#
     // kosmos#7645: KOSMOS_SAMPLE_ROOM_LONG=1 is a room of 220 posts ("Post 1 of 220." to "Post 220 of 220."), as the DM's
     // KOSMOS_SAMPLE_LONG, to check whether the keyboard moves a room read higher up; =<n> makes it n posts (#7654: 50 is a
     // real room's first page, RoomStore.pageSize). Its own name, so the DM's long-chat runs never change the room.
+    // kosmos#9644 slice 2: KOSMOS_SAMPLE_ROOM_PAGED=1, with KOSMOS_SAMPLE_ROOM_LONG, serves that room a page at a time.
+    static var samplePaged: Bool { ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_ROOM_PAGED"] == "1" }
+    // The index in the whole sample room where a "sample-<n>" cursor's rows begin; nil for any other cursor.
+    static func sampleCursorEnd(_ cursor: String) -> Int? {
+        guard cursor.hasPrefix("sample-"), let n = Int(cursor.dropFirst("sample-".count)), n > 0 else { return nil }
+        return n
+    }
     static var sampleLongRoom: String? {
         guard let v = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_ROOM_LONG"], let asked = Int(v), asked > 0 else { return nil }
         let n = asked == 1 ? 220 : asked
@@ -764,6 +851,9 @@ final class RoomStore: ObservableObject {
             if ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_ROOM_TALL"] == "1", i == n - 12 || i == n - 4 {
                 row["text"] = "Post \(i + 1) of \(n), a tall one." + String(repeating: "\nA line of a long post, so this post is far taller than a screen row.", count: 30)
             }
+            // kosmos#9644 slice 2: in the paged room the newest post answers the oldest post of the first page, the farthest
+            // reply jump that page holds.
+            if samplePaged, i == n - 1, n > pageSize { row["replyTo"] = "p\(n - pageSize + 1)" }
             row["mentioned"] = [String]()
             rows.append(row)
         }

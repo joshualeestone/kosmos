@@ -1,12 +1,13 @@
 import XCTest
 
 /// kosmos#9644 step 2: the UIKit message list can be asked to go to one row and put it in the middle of what shows (a
-/// reply's header and a search result will ask, once project rooms draw with this list). Nothing a person can reach asks
-/// yet, so the sample chat asks through the list's own input, 6 s after it opens (KOSMOS_SAMPLE_GOTO, with
+/// reply's header and a search result). A project room's reply header asks since kosmos#9983; this check runs in a chat,
+/// where nothing a person can reach asks, so the sample chat asks through the list's own input, 6 s after it opens (KOSMOS_SAMPLE_GOTO, with
 /// KOSMOS_SAMPLE_GOTO_MODE naming the row: see ChatView), and the list reports where it then is, after one more layout
 /// pass (a list that would put the reader back at the end does it there). The UIKit list only.
 ///
-/// What these do not show: that a real reply header or search result ends up centred (nothing passes the input yet); a
+/// What these do not show: that a real reply header or search result ends up centred (a room's reply header asks since kosmos#9983; no check here
+/// taps one); a
 /// go-to during an animated scroll; and VoiceOver's focus after one.
 final class GoToRowUITests: XCTestCase {
     override func setUp() { super.setUp(); continueAfterFailure = false }

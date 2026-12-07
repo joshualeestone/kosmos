@@ -447,6 +447,15 @@ extension Board {
         return refreshRoom(kept, older: start, page: page)
     }
 
+    // kosmos#9644 slice 2: a read took away rows the room had loaded (a page sharing none of them replaced them, or posts
+    // were archived), so the new list puts a reader who was in them at the top of what remains, as the chat's list does
+    // when its earlier pages are dropped (ChatList.dropped). Rows only added, or nothing shown before, are not a drop.
+    static func roomRowsDropped(before: [RoomRow]?, after: [RoomRow]) -> Bool {
+        guard let before, !before.isEmpty else { return false }
+        let now = Set(after.map { $0.id })
+        return before.contains { !now.contains($0.id) }
+    }
+
     static func refreshRoom(_ shown: [RoomRow]?, older: (count: Int, cursor: String?)?, page: RoomPage)
         -> (rows: [RoomRow], older: (count: Int, cursor: String?)) {
         guard let shown, let older else { return (page.rows, (page.olderCount, page.olderCursor)) }
