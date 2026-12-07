@@ -300,12 +300,30 @@ jobs:
       # default; #1025's "a range is reduced to its base" resolves a git range,
       # which needs the history a depth-1 clone truncates. The other #1025 arms
       # (plain ref, cutoff filtering) pass shallow; only the range-base one needs it.
-      # #9889 lever 5: the shell macOS job only checks out as a partial clone (blob:none, as the scope job does):
-      # full history, past file contents fetched when read. The node and Linux shell jobs keep every blob.
+      # #9889: every suite job checks out as a partial clone (blob:none, as the scope job does): full history,
+      # every commit and tree, and a PAST file's contents fetched only when something reads them. Measured
+      # 2026-12-07 (the card): the full clone took 110 to 126 s of each Linux job, the partial one about 40 s.
+      # What reads past contents here, each a handful of files (about 7 s in all on a real partial clone):
+      #   node: browser-checks-pr-select-4119, web.change-dialog, tools.whats-new-pool-sync-5713 and -win-8924
+      #   shell: tools/test-light-side-4911.sh; and the surface gate in run-tests.sh (the step below)
+      # A SHALLOW clone would be wrong: the first to fail is browser-checks-pr-select-4119 (its needCommit).
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-          filter: ${{ matrix.platform == 'mac' && 'blob:none' || '' }}
+          filter: blob:none
+      # The surface gate (#2518, run-tests.sh) diffs web/index.html against the merge base and stands down if it
+      # cannot read that copy. On a partial clone that copy is a fetch, so it is fetched HERE, where a failure is a
+      # red job, and the gate later reads it from disk. On main the merge base is HEAD, already on disk.
+      - name: fetch the merge base's web/index.html, which the surface gate diffs against (kosmos#9889)
+        shell: bash
+        run: |
+          set -euo pipefail
+          bases="$(git merge-base --all origin/main HEAD)"
+          [ -n "$bases" ] || { echo "::error::no merge base with origin/main: the surface gate could not judge this change"; exit 1; }
+          for mb in $bases; do
+            git cat-file blob "${mb}:web/index.html" > /dev/null
+            echo "read web/index.html at $mb"
+          done
       # #1794: install tmux. run-tests.sh boots boards, and last-look's healthy test
       # starts its own tmux server (#5073) and reads it through status.snapshot();
       # macos-latest ships no tmux, so without this that test cannot start a server.

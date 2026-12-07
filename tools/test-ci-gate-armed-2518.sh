@@ -199,4 +199,30 @@ if grep -E "$COARSE_CALL_RE" "$tmp/run-tests-comment-coarse.sh" | grep -qvE '^[[
 fi
 pass "RED-CAPABILITY: commenting out the coarse-gate call reds the coarse assertion"
 
+# 5. kosmos#9889: the suite job is a partial clone (past file contents are fetched when read), and the surface gate
+#    stands down when it cannot read the merge base's web/index.html. So a step must read that copy BEFORE the suite
+#    runs, where a failed fetch is a red job and not a gate that quietly judged nothing.
+PREFETCH_RE='^[[:space:]]*git cat-file blob "\$\{mb\}:web/index\.html" > /dev/null[[:space:]]*$'
+SUITE_STEP_RE="^[[:space:]]*- name: this job's part of the suite"
+prefetch_before_suite() {   # $1 = a workflow file; 0 when the read is there, on a live line, above the suite step
+  local pre suite
+  pre="$(grep -nE "$PREFETCH_RE" "$1" | head -1 | cut -d: -f1)"
+  suite="$(grep -nE "$SUITE_STEP_RE" "$1" | head -1 | cut -d: -f1)"
+  [ -n "$pre" ] && [ -n "$suite" ] && [ "$pre" -lt "$suite" ]
+}
+grep -qE "$SUITE_STEP_RE" "$WF" || fail "CONTROL: the suite step was not found in test.yml, so arm 5 could not judge the order"
+if [ "$(grep -cE '^[[:space:]]*filter:[[:space:]]*blob:none[[:space:]]*$' "$WF")" -ge 2 ]; then
+  prefetch_before_suite "$WF" \
+    || fail "test.yml's suite job is a partial clone but no step reads the merge base's web/index.html before the suite: a failed fetch would leave the surface gate (#2518) judging nothing, silently (kosmos#9889)"
+  pass "the suite job is a partial clone and reads the merge base's web/index.html before the suite runs (kosmos#9889)"
+  grep -vE "$PREFETCH_RE" "$WF" > "$tmp/test-noprefetch.yml"
+  if prefetch_before_suite "$tmp/test-noprefetch.yml"; then fail "RED-CAPABILITY: arm 5 still passed after the read was removed"; fi
+  sed -E "s|${PREFETCH_RE#^}|            # git cat-file blob (the read, commented out)|" "$WF" > "$tmp/test-prefetch-commented.yml"
+  grep -q 'the read, commented out' "$tmp/test-prefetch-commented.yml" || fail "CONTROL: the copy with the read commented out was not made"
+  if prefetch_before_suite "$tmp/test-prefetch-commented.yml"; then fail "RED-CAPABILITY: arm 5 still passed after the read was commented out"; fi
+  pass "RED-CAPABILITY: removing the read, or commenting it out, reds arm 5"
+else
+  pass "the suite job is not a partial clone, so the gate reads the merge base from disk (arm 5 has nothing to guard)"
+fi
+
 echo "ci-gate-armed (#2518): all arms passed -- the PR-time browser-check gates are armed in CI and guarded against silent disarming"
