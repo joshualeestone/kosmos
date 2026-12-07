@@ -338,7 +338,8 @@ private fun EarlierLoadingLine(p: ChatPalette, modifier: Modifier) {
  *  earlierFailedLine). */
 @Composable
 private fun EarlierFailedLine(why: String, p: ChatPalette, onRetry: () -> Unit) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally,
+    // Space below only, as the iPhone's (.padding(.bottom, 10)): it sits at the very top.
+    Column(Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, bottom = 10.dp), horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(why, color = p.secondary, fontSize = 13.sp, lineHeight = 17.sp, textAlign = TextAlign.Center)
         Text("Try again", color = p.primary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,

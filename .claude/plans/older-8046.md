@@ -39,7 +39,11 @@ on the code that lands first. Retargeted onto android-shell-8046 once A merges.
   whole chat's rotation behaviour; deferred. Android has no delete of a Mac message (`ChatPoller.delete` removes only a
   phone-sent message the Mac does not hold), so the iPhone's delete reset (after a delete from this phone) does not
   apply. A conversation that gets shorter under open pages (a delete on the board or
-  another phone) starts them again from the read, as a moved page does; the iPhone has no such guard. Not covered: a
+  another phone) starts them again from the read, as a moved page does; the iPhone has no such guard. The cost: a reader deep in the
+  pages loses their place (their message is gone with the pages, and the list keeps its index into the shorter lines).
+  Rejected: dropping only the rows at or after the new olderCount, which is right only when the delete was in the latest
+  window; a delete among the pages would leave a row twice or missing for the rest of the opening, and a read cannot tell
+  the two apart. A delete on the Mac is rare (Android deletes no Mac message), so the rows are kept right over the place. Not covered: a
   delete in the pages' range that lands in the same read as a new message, or while a gap is pending (the count does
   not drop below the pages' end). Then the deleted message stays drawn and one message can fall into a hole until the
   chat is opened again or a page comes back moved. Only ids from the Mac would close it; the iPhone has the same gap.

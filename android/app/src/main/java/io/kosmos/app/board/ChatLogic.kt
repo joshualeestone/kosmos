@@ -621,7 +621,7 @@ object Chat {
 
     // MARK: earlier messages (kosmos#8046 slice B; the iPhone's BoardLogic "Earlier messages", the board's EARLIER)
 
-    /** Rows per earlier page the Mac serves (server.js DM_OLDER_PAGE); only for tests and the fixture to reason with. */
+    /** Rows per earlier page the Mac serves (server.js DM_OLDER_PAGE); for the debug fixture to reason with. */
     const val olderPage = 200
 
     /** A page of up to 200 messages ending just before [before], which counts from the OLDEST message, so a send
