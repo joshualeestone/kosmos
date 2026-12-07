@@ -334,7 +334,9 @@ class ChatChoicesTest {
     }
 
     @Test fun reopeningTakesAwayTheLastOpeningsPressLineAndArmButKeepsTheLock() {
-        val m = Mac(got(asking(options = listOf(opt(1, "Yes"), opt(2, "Always", true)))), BoardReply(0, null), got(asking()))
+        val q = asking(options = listOf(opt(1, "Yes"), opt(2, "Always", true)))
+        // The read after the press shows the same question, so its line stays until the chat is opened again.
+        val m = Mac(got(q), BoardReply(0, null), got(q))
         val (p, c) = shown(m)
         runBlocking { p.press(c.options[0], c) }
         assertEquals(Chat.choiceUnsure, p.state.value.pressLine)
