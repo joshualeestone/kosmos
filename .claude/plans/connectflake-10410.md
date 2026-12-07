@@ -7,10 +7,14 @@ correct answer, and the fixed checkpoint read it as a broken reset. Renet's re-r
 passed (12-07 16:42).
 
 **Call.** Keep real time (connect.js has no clock seam, and adding one only for a test widens production code). Each
-attempt records when the code went in and when the state was read, and is judged only when its timing can tell a
-reset from none: the code went in inside the original window, the read came inside the reset window (measured from
-the submission, which is no later than the re-arm), and the read came after the original window ended. An attempt
-that misses any of these is run again; three in a row skip with the timings, never a red.
+attempt records when it reached the paste prompt, when the code went in and when the state was read, and is judged
+only when its timing can tell a reset from none: the code went in inside the original window, the read came inside
+the reset window (measured from the submission, which is no later than the re-arm), and the read came after the
+original window ended. An attempt that misses any of these, or whose start() could not reach the paste prompt before
+until()'s 3000 ms deadline, is run again; three in a row skip with the timings. A second test makes the first attempt
+land late on purpose (submitting at 2700 ms, so the code is refused) and asserts the second attempt is the judged one.
+A stall in the other shapes still reads red: inside the first attempt's start() before 3000 ms have passed (until()
+throws for a reason other than time), or in the healthy path when the reset is really broken.
 
 **Rejected:** widening the margins again (the run stalled by about 4 s; any fixed margin loses to a larger stall);
 a clock seam in connect.js (production change for a test); retrying on failure (would hide a real broken reset).
