@@ -43,12 +43,26 @@ Rejected:
 ## Review round 2 (sonnet): 0 BLOCKER, 2 WARNING, 4 NIT
 - W1 fixed: a shell helper given no key uses shellKey() (this computer's own key), never the bare CPU; tested. On a Mac
   the two are equal, so only the Linux test job can tell them apart.
-- W2 not changed, the limit stated: the proof is `--version`, as on the Mac. Playwright launches Chromium with its
-  sandbox off by default (chromiumSandbox false), so a root agent or an AppArmor user-namespace limit does not stop a
-  page load. A real page load is only seen on a real Linux machine (said on the card).
+- W2 not changed, the limit stated: the proof is `--version`, as on the Mac. A real page load is only seen on a real
+  Linux machine (said on the card). (Round 3 corrected this line: the sandbox is off on Linux only; see below.)
 - N3 fixed: one decision (unzipperFor) and a test that runs it with a recording seam. N4 fixed: comments beside their code.
 - N5 not changed: a musl (Alpine) board is not a supported Kosmos platform; fonts are a quality matter for a later card.
 - N6: no change needed.
+
+## Review round 3 (opus): 1 BLOCKER, 3 WARNING, 2 CONVENTION, 2 NIT
+- BLOCKER fixed: the old "CPU default has one source" test compared against the bare CPU and would fail on a Linux
+  runner; it now compares against shellKey(). The whole file run with process.platform faked as linux: 43 pass, 0 fail,
+  5 skipped (Mac-only arms).
+- W1 decided, recorded on the card: on Linux the pinned Playwright runs the shell with Chromium's sandbox OFF (its
+  default for this channel on Linux); on a Mac it is on. Kept for this slice: `--sandbox` on Ubuntu 24.04 needs
+  unprivileged user namespaces that AppArmor restricts, so it would likely stop the browser altogether. A follow-up
+  measures it on a Cloud computer. Weakest premise of the whole card.
+- W2 fixed in words: the launchConfig comment says Linux's orphan sweep is a dry run until measured.
+- W3: as round 2's W2 (the proof is --version; a real launch is seen only on a real machine).
+- C1 fixed: stale test title and skip text. C2 fixed: the arm64 reason now says Chrome for Testing has no Linux
+  arm64 shell and Playwright's own would be a separate pin.
+- N1 fixed: the stray " . " in the message. N2: no change (both small Mac changes are deliberate and now named here:
+  an unpinned Mac CPU stops before fetching the server tree; a missing ditto is said once).
 
 ## Tests
 `engine/agentbrowser.test.js`, five new tests: the pin, the config, an install then a launch (a Mac shell never

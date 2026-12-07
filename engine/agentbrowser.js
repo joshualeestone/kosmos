@@ -80,9 +80,11 @@ const PIN = Object.freeze({
  * The Mac browser pin: the `chrome-headless-shell` build the pinned playwright-core
  * asks for (its `install --dry-run` names 154.0.8037.0), one zip per Mac CPU. The
  * sha256 values and byte sizes were measured on 2026-09-24 by downloading each zip.
- * kosmos#10376: the Linux build of the same version, keyed `linux-x64` (Kosmos ships
- * Linux for x64 only, and Chrome for Testing has no Linux arm64 shell), measured the
- * same way on 2026-12-07.
+ * kosmos#10376: the Linux build of the same version, keyed `linux-x64`, measured the
+ * same way on 2026-12-07. x64 only for now: Chrome for Testing publishes no Linux arm64
+ * shell (Playwright's own arm64 build would be a separate pin, not made here).
+ * On Linux the pinned Playwright runs this shell with Chromium's sandbox OFF (its own
+ * default for this channel there); on a Mac it stays on. Recorded on kosmos#10376.
  * PINNED for the same reason as the server: the bytes must not change because a
  * release happened.
  */
@@ -515,7 +517,8 @@ function launchConfig(opts) {
       platform, executablePath: byPath ? shellExe(key) : undefined,
     }), null, 2) + '\n';
     /* kosmos#8928 slice 2: an agent's first launch (its output folder did not exist yet) has had no session that could
-       have left a server, so it sweeps nothing. Every later launch sweeps (on a Mac, within its 2 s budget). */
+       have left a server, so it sweeps nothing. Every later launch sweeps (on a Mac, within its 2 s budget). On Linux the
+       sweep is a dry run (agent-browser-config.js passes live only on a Mac) until it is measured there (kosmos#10376). */
     let hadSession = false;
     if (o.agent) { try { hadSession = fs.existsSync(outputDir(o.agent)); fs.mkdirSync(outputDir(o.agent), { recursive: true }); } catch { /* the server can still make it; never costs the browser */ } }   // kosmos#8928
     if (o.agent && hadSession) {
@@ -790,7 +793,7 @@ async function ensureShell(opts) {
       /* kosmos#10376: on Linux the shell needs system libraries a minimal install may lack. That will not fix itself,
          so it is said once, with the packages to add, and not retried. */
       const lib = (String((e && e.message) || e).match(/error while loading shared libraries: (\S+?):/) || [])[1];
-      if (lib) return { ok: false, terminal: true, afterDownload: true, because: 'the agents\' browser needs ' + lib + ', which this computer does not have. On Ubuntu 24.04 (a Kosmos Cloud computer), add what it needs with: sudo apt-get install -y ' + LINUX_SHELL_PACKAGES.join(' ') + ' . On another system, install the package that provides ' + lib + '. Then restart Kosmos' };
+      if (lib) return { ok: false, terminal: true, afterDownload: true, because: 'the agents\' browser needs ' + lib + ', which this computer does not have. On Ubuntu 24.04 (a Kosmos Cloud computer), add what it needs with: sudo apt-get install -y ' + LINUX_SHELL_PACKAGES.join(' ') + '; on another system, install the package that provides ' + lib + '. Then restart Kosmos' };
       throw e;
     }
     if (!said.includes(SHELL.version)) throw new Error('the browser did not answer with its version');

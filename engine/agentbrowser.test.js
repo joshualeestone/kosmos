@@ -58,8 +58,8 @@ test('the config: Edge, headless, isolated profile, output kept out of the agent
   }
 });
 
-test('launchConfig is Windows and Mac only, honours the opt-out, and is null until installed', () => {
-  assert.equal(ab.launchConfig({ platform: 'linux', install: false , env: {} }), null, 'any other platform is untouched');
+test('launchConfig honours the opt-out, and is null until installed', () => {
+  assert.equal(ab.launchConfig({ platform: 'linux', install: false , env: {} }), null, 'a Linux computer with nothing installed gets no flag');
   assert.equal(ab.launchConfig({ platform: 'darwin', install: false , env: {} }), null, 'a Mac with nothing installed gets no flag');
   assert.equal(ab.launchConfig({ platform: 'win32', env: { KOSMOS_AGENT_BROWSER: 'off' } }), null);
   assert.equal(ab.isInstalled(), false);
@@ -499,7 +499,7 @@ test('#10376 the Linux unpack keeps the shell executable and refuses a member ou
 /* kosmos#8929, the path the bug took: the supervisor's shim, as a child process, with NO runners sandbox, so it falls
    back to HOME's .local/share/kosmos/runners as it does from a worktree. HOME is a sandbox holding a copy of the fake
    install, so the fallback lands on a file this test owns. */
-test('#8929 the shim inside a test run leaves the fallback config untouched; CONTROL: outside a test run it writes it', { skip: process.platform !== 'darwin' && 'the shim writes a config only on a Mac or Windows; this arm runs where the suite runs, a Mac' }, (t) => {
+test('#8929 the shim inside a test run leaves the fallback config untouched; CONTROL: outside a test run it writes it', { skip: process.platform !== 'darwin' && 'this arm runs where the suite runs, a Mac' }, (t) => {
   const { spawnSync } = require('node:child_process');
   assert.equal(ab.isInstalled(), true, 'fixture: the fake tree is installed');
   assert.equal(ab.shellInstalled(), true, 'fixture: this CPU\'s fake shell is installed (the Mac test above)');
@@ -835,9 +835,10 @@ test('an opted-out board says so in its log', () => {
   assert.match(lines.join('\n'), /off \(opt-out\)/);
 });
 
-test('the CPU default has one source: every shell path defaults to hostArch()', () => {
-  const a = ab.hostArch();
-  assert.equal(a, process.arch);
+test('the CPU default has one source: every shell path defaults to this computer\'s key, built from hostArch()', () => {
+  assert.equal(ab.hostArch(), process.arch);
+  const a = ab.shellKey();   // kosmos#10376: the CPU on a Mac, linux-<cpu> on Linux
+  assert.equal(a, (process.platform === 'linux' ? 'linux-' : '') + process.arch);
   assert.equal(ab.shellDir(), ab.shellDir(a));
   assert.equal(ab.shellExe(), ab.shellExe(a));
   assert.equal(ab.shellInstalled(), ab.shellInstalled(a));
