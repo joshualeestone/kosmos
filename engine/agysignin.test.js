@@ -221,6 +221,9 @@ function scripted(s, first) {
   return st;
 }
 const settle = () => new Promise((r) => setImmediate(r));
+/* The kills a start's own clean-up makes: one on a Mac, none on Windows, where tmuxsignin.endSession returns before
+   it kills (the terminal sign-ins do not run there). A count above this is a session killed by something else. */
+const START_KILLS = process.platform === 'win32' ? 0 : 1;
 /* agy 1.2.11's terms (each item on its own line), kept for the Down path. */
 const TERMS = (marked) => 'Terms of Service & Data Use\n\n' + ['[ ] Yes, I agree', 'Previous', '[Done]']
   .map((l) => (l === marked ? '> ' : '  ') + l).join('\n') + '\n';
@@ -281,7 +284,7 @@ test('#3998 W1/W2 (#4960): the terms get each key once, and a missing Done is sh
     for (const m of marks) { st2.screen = TERMS2({ focus: m }); s.tickForTests(); }
     assert.equal(s.status().state, 'stuck');
     assert.match(s.status().because, /Done button/);
-    assert.equal(st2.killed, 1, 'the session was killed (only the start\'s own clean-up may kill one), so Show had nothing to show');
+    assert.equal(st2.killed, START_KILLS, 'the session was killed (only the start\'s own clean-up may kill one), so Show had nothing to show');
     s.setForTests({ openFile: (f, done) => done(null) });
     assert.deepEqual(await s.show(again.id), { ok: true }, 'Show did nothing on a stuck terms screen');
     assert.equal(id === again.id, false);
@@ -967,7 +970,7 @@ test('#3998 round 20: after Show, a blank frame or a passing redraw is not asked
     assert.equal(st.checks, 0, 'a frame seen once was asked about');
     st.screen = TERMS('[Done]'); st.t += 1000; s.tickForTests(); await settle();
     assert.notEqual(s.status().state, 'done', 'the sign-in ended done with the terms unanswered');
-    assert.equal(st.killed, 1, 'the person\'s window was closed mid-setup (only the start\'s clean-up kills)');
+    assert.equal(st.killed, START_KILLS, 'the person\'s window was closed mid-setup (only the start\'s clean-up kills)');
     // CONTROL: the same unknown frame twice in a row is asked about (a hand-finished sign-in still ends).
     st.screen = 'j@example.com - Gemini Pro plan\n> \n';
     st.t += 9000; s.tickForTests(); await settle();
