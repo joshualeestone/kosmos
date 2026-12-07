@@ -88,9 +88,9 @@ private fun FileCard(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         modifier = Modifier.widthIn(max = maxWidth).heightIn(min = 56.dp).clip(shape)
+            .alpha(if (dimmed) 0.5f else 1f)   // first, so the whole card fades, bubble and border too
             .background(if (mine) p.personBubble else p.agentBubble)
             .border(0.5.dp, p.separator, shape)
-            .alpha(if (dimmed) 0.5f else 1f)
             .then(if (tappable) Modifier.clickable(role = Role.Button, onClickLabel = "Open", onClick = open) else Modifier)
             // Cleared and set, so TalkBack reads the card once as one item, tappable or not.
             .clearAndSetSemantics {

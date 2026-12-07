@@ -56,14 +56,13 @@ object ChatFileStore {
 
     private val sweeper = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    /** Moves [f] out of the way at once (a rename beside it, cheap on any thread) and deletes it off the main thread
-     * : a kept file can be 100 MB, and the callers are on the main thread. Moved first, so a fetch of the
-     *  same file that starts next is never what the late delete removes. The `.gone-*` name is one every sweep takes. */
+    /** Moves [f] out of the way at once (a rename beside it, cheap on any thread) and deletes it off the main thread:
+     *  a kept file can be 100 MB, and the callers are on the main thread. Moved first, so a fetch of the same file
+     *  that starts next is never what the late delete removes. The `.gone-*` name is one every sweep takes. */
     fun discard(f: File) {
         if (!f.exists()) return
         val gone = File(f.parentFile, ".gone-" + System.nanoTime() + "-" + f.name)
-        // If it cannot be moved it is left for the next sweep, never deleted late under a name a new fetch may reuse
-        //.
+        // If it cannot be moved it is left for the next sweep, never deleted late under a name a new fetch may reuse.
         if (f.renameTo(gone)) sweeper.launch { gone.deleteRecursively() }
     }
 
@@ -103,8 +102,8 @@ object ChatFileStore {
 
     /**
      * Moves a whole download from [staging] into [id]'s place and returns the file [name] there. The earlier
-     * copy of this same file is moved aside, not deleted, until the new one is in place, and put back if the move fails
-     *, so a download that does not land never costs the copy already kept. Then every other kept file goes
+     * copy of this same file is moved aside, not deleted, until the new one is in place, and put back if the move fails,
+     * so a download that does not land never costs the copy already kept. Then every other kept file goes
      * (only the file opened last is kept; the accepted cost: an app still showing the earlier one loses it).
      */
     fun place(dir: File, id: String, name: String, staging: File): File {
@@ -182,8 +181,8 @@ class ChatFileOpener(
         _notes.value = if (note == null) _notes.value - id else _notes.value + (id to note)
     }
 
-    /** The file saved under its own folder, or null when it could not be fetched or the answer is not the file. */
-    /** [placed] hears the file the moment it is in the store, before this returns, so a chat closed in between still
+    /** The file saved under its own folder, or null when it could not be fetched or the answer is not the file.
+     *  [placed] hears the file the moment it is in the store, before this returns, so a chat closed in between still
      *  knows it is there and removes it. */
     private suspend fun fetch(a: ChatFiles.Attachment, placed: (File) -> Unit): File? {
         val job = kotlin.coroutines.coroutineContext[kotlinx.coroutines.Job]

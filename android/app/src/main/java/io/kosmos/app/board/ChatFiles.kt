@@ -200,8 +200,9 @@ object ChatFiles {
     /**
      * The text as whole characters, as Swift's Character splits it for the cases a file name meets: a mark, a variation
      * selector, a skin tone, a tag and a zero-width joiner stay with the character before them, and so does whatever
-     * follows a joiner (a family emoji is one character), and two regional indicators make one flag. Written out rather than java.text.BreakIterator, whose
-     * clusters differ between Java versions (an emoji's skin tone is its own character on older ones).
+     * follows a joiner (a family emoji is one character), and two regional indicators make one flag. Written out rather
+     * than java.text.BreakIterator, whose clusters differ between Java versions (an emoji's skin tone is its own
+     * character on older ones).
      */
     internal fun characters(s: String): List<String> {
         val out = ArrayList<String>()
@@ -246,11 +247,11 @@ object ChatFiles {
     fun opensHere(a: Attachment, lookup: MimeLookup): Boolean {
         val saved = savedName(a.name, a.type, lookup)
         val known = knownType(saved, lookup)
-        // The phone's own type for the extension is checked too: it is what picks the app, so an extension
-        // missing from the list above that the phone takes for an installer's type still never goes to one.
         // A file the row says is over the cap keeps the computer line rather than a tap that downloads 100 MB to fail
         // every time.
         if ((a.size ?: 0L) > maxFileBytes) return false
+        // The phone's own type for the extension is checked too: it is what picks the app, so an extension
+        // missing from the list above that the phone takes for an installer's type still never goes to one.
         return !isWebDocument(a.name, a.type, lookup) && !isInstaller(saved, a.type) && known != null && known !in installerTypes
     }
 
@@ -268,8 +269,8 @@ object ChatFiles {
             ?.takeIf { bareType(it) != "application/octet-stream" }
 
     /** The type the file is handed over as: by its saved name's extension, as the iPhone's viewer picks by the saved
-     *  name and as the FileProvider reports it, never the sender's own type, which could pick another kind of app
-     * . An extension the phone does not know hands it over as plain bytes. */
+     *  name and as the FileProvider reports it, never the sender's own type, which could pick another kind of app.
+     *  An extension the phone does not know hands it over as plain bytes. */
     fun intentType(savedName: String, lookup: MimeLookup): String = knownType(savedName, lookup) ?: "application/octet-stream"
 
     /** FileCardState (ChatFiles.swift): where one card is. */
