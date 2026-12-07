@@ -49,8 +49,11 @@ class ChatFileFetchTest {
     private val release = CountDownLatch(1)
 
     /** One answer: status line, headers, then the body. [declared] false sends no length and closes to end it. */
-    private fun OutputStream.answer(code: Int, type: String?, body: ByteArray, declared: Boolean = true, extra: String = "") {
+    /** As the board's file route answers: a download (Content-Disposition: attachment) unless [download] is false. */
+    private fun OutputStream.answer(code: Int, type: String?, body: ByteArray, declared: Boolean = true, extra: String = "",
+                                    download: Boolean = true) {
         val head = StringBuilder("HTTP/1.1 $code X\r\n")
+        if (download) head.append("Content-Disposition: attachment; filename*=UTF-8''Q3.pdf\r\n")
         type?.let { head.append("Content-Type: $it\r\n") }
         if (declared) head.append("Content-Length: ${body.size}\r\n")
         head.append(extra).append("Connection: close\r\n\r\n")
@@ -70,11 +73,12 @@ class ChatFileFetchTest {
             }
             "/moved" -> out.answer(302, null, ByteArray(0), extra = "Location: $base/elsewhere\r\n")
             "/elsewhere" -> { elsewhereHits.incrementAndGet(); out.answer(200, "application/pdf", "other".toByteArray()) }
-            "/signin" -> out.answer(200, "text/html; charset=utf-8", "<html>Sign in</html>".toByteArray())
+            "/signin" -> out.answer(200, "text/html; charset=utf-8", "<html>Sign in</html>".toByteArray(), download = false)
+            "/proxypage" -> out.answer(200, "text/plain", "Please sign in to continue".toByteArray(), download = false)
             "/big" -> out.answer(200, "application/pdf", ByteArray(2_000))
             "/bigchunked" -> out.answer(200, "application/pdf", ByteArray(2_000), declared = false)
             "/stall" -> {
-                out.write("HTTP/1.1 200 OK\r\nContent-Type: application/pdf\r\nConnection: close\r\n\r\n".toByteArray())
+                out.write("HTTP/1.1 200 OK\r\nContent-Type: application/pdf\r\nContent-Disposition: attachment\r\nConnection: close\r\n\r\n".toByteArray())
                 out.write(ByteArray(100_000)); out.flush()
                 stalled.countDown()
                 release.await(20, TimeUnit.SECONDS)
@@ -125,6 +129,8 @@ class ChatFileFetchTest {
     @Test fun theSignInPageIsNeverSavedAsTheFile() {
         val d = dir()
         assertNull(fetch(d, "/signin"))
+        // Nor a page of another type that does not say it is a download (a proxy's, say).
+        assertNull(fetch(d, "/proxypage"))
         assertEquals(emptySet<String>(), d.list()!!.toSet())
     }
 

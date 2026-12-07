@@ -236,14 +236,19 @@ class ChatFilesTest {
 
     @Test fun onlyAWholeTwoHundredAnswerThatIsNotTheSignInPageIsTheFile() {
         val pdf = "application/pdf"
-        assertTrue(ChatFiles.answerIsTheFile(200, 10, pdf, "", lookup))
-        assertTrue(ChatFiles.answerIsTheFile(200, -1, pdf, "", lookup))   // no declared length: capped while reading
-        assertTrue(ChatFiles.answerIsTheFile(200, ChatFiles.maxFileBytes, pdf, "", lookup))
+        val dl = "attachment; filename*=UTF-8''Q3.pdf"
+        assertTrue(ChatFiles.answerIsTheFile(200, 10, pdf, dl, lookup))
+        assertTrue(ChatFiles.answerIsTheFile(200, -1, pdf, dl, lookup))   // no declared length: capped while reading
+        assertTrue(ChatFiles.answerIsTheFile(200, ChatFiles.maxFileBytes, pdf, dl, lookup))
         for (code in listOf(199, 201, 204, 206, 301, 302, 303, 307, 308, 401, 404, 500))
-            assertFalse("$code", ChatFiles.answerIsTheFile(code, 10, pdf, "", lookup))
-        assertFalse(ChatFiles.answerIsTheFile(200, ChatFiles.maxFileBytes + 1, pdf, "", lookup))
+            assertFalse("$code", ChatFiles.answerIsTheFile(code, 10, pdf, dl, lookup))
+        assertFalse(ChatFiles.answerIsTheFile(200, ChatFiles.maxFileBytes + 1, pdf, dl, lookup))
         // The gate's sign-in page, answered 200 for a file that is not a page.
-        assertFalse(ChatFiles.answerIsTheFile(200, 10, "text/html; charset=utf-8", "", lookup))
+        assertFalse(ChatFiles.answerIsTheFile(200, 10, "text/html; charset=utf-8", dl, lookup))
+        // Not said to be a download: a page the gate or a proxy sends with another type is not the file.
+        for (d in listOf("", "inline", "form-data; name=x"))
+            assertFalse(d, ChatFiles.answerIsTheFile(200, 10, "text/plain", d, lookup))
+        assertTrue(ChatFiles.answerIsTheFile(200, 10, pdf, "  Attachment", lookup))
     }
 
     @Test fun anAppPackageOrAWebPageIsNeverOpenedHere() {

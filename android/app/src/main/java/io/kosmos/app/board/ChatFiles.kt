@@ -276,10 +276,15 @@ object ChatFiles {
     /** Whether the Mac's answer is the file, decided before a byte is kept (out of the fetch, so it is tested):
      *  a 200, the only answer the board's file route sends for a whole file (so a 204 with nothing in it, a part, and a
      *  redirect, which is never followed, are all refused), no longer than [maxFileBytes] by its declared
-     *  length (-1, not declared, is capped while reading), and not the gate's sign-in page ([fileAnswerAccepted]). */
+     *  length (-1, not declared, is capped while reading), and not the gate's sign-in page ([fileAnswerAccepted]).
+     *  Stricter than the iPhone, which asks this only of a page: the answer must also say it is a download
+     *  (Content-Disposition: attachment), as the board's file route has said for every file since it was written
+     *  (kosmos#389), so a page the gate or a proxy sends with any other type is never saved as the file. */
     fun answerIsTheFile(code: Int, contentLength: Long, contentType: String, disposition: String, lookup: MimeLookup,
                         cap: Long = maxFileBytes): Boolean =
-        code == 200 && contentLength <= cap && fileAnswerAccepted(false, contentType, disposition, lookup)
+        code == 200 && contentLength <= cap && isDownload(disposition) && fileAnswerAccepted(false, contentType, disposition, lookup)
+
+    private fun isDownload(disposition: String): Boolean = disposition.trim().lowercase(Locale.ROOT).startsWith("attachment")
 
     /** The phone's type for the saved name's extension; plain bytes (octet-stream, which the phone answers for
      *  ".bin" and the like) counts as not known, since an app could sniff it into a page. */

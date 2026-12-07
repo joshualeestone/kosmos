@@ -63,6 +63,15 @@ ACTION_VIEW through a FileProvider (read grant only).
 - Thumbnails (the picture on an image or PDF card): a symbol stands in. Follow-up.
 - Sending a file: E2.
 
+## Stricter than the iPhone, on purpose
+
+- Only a 200 is the file (the iPhone takes any 2xx), and the answer must say it is a download (Content-Disposition:
+  attachment), which the board's file route has said for every file since kosmos#389; the iPhone asks that only of a
+  page. A page a gate or proxy sends with any type is then never saved as the file.
+- The request goes only to the chat's own Mac over https: Android refuses plain http from version 9 on (the app
+  targets 36), and on older phones the session cookie is a secure `__Host-` one the phone gives only to https, so
+  with no cookie no request is made (Board.macHeaders).
+
 ## Accepted costs
 
 - Only the file opened last is kept on the phone. When the next one has been handed to its app, the earlier one is
