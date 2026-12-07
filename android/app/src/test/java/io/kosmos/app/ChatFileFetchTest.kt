@@ -1,7 +1,5 @@
 package io.kosmos.app
 
-import com.sun.net.httpserver.HttpExchange
-import com.sun.net.httpserver.HttpServer
 import io.kosmos.app.board.ChatFiles
 import io.kosmos.app.chat.ChatFileFetch
 import kotlinx.coroutines.CancellationException
@@ -20,14 +18,17 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
-import java.net.InetSocketAddress
+import java.io.OutputStream
+import java.net.InetAddress
+import java.net.ServerSocket
+import java.net.Socket
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * kosmos#8046 slice E1: the network half of opening a chat file (ChatFileFetch.into), against a real HTTP server on
- * this machine, so what the fetch does with a redirect, a sign-in page, a file over the cap and a chat closed
+ * this machine (a few lines over a ServerSocket: the JDK's own server is not on an Android test's classpath), so what the fetch does with a redirect, a sign-in page, a file over the cap and a chat closed
  * mid-read is measured rather than reasoned from the code.
  */
 class ChatFileFetchTest {
@@ -39,7 +40,7 @@ class ChatFileFetchTest {
         override fun extFor(type: String) = mapOf("application/pdf" to "pdf")[type]
     }
     private val id = "0123456789abcdef01234567"
-    private lateinit var server: HttpServer
+    private lateinit var server: ServerSocket
     private lateinit var base: String
     private val elsewhereHits = AtomicInteger()
     @Volatile private var acceptEncoding: String? = null
@@ -47,43 +48,55 @@ class ChatFileFetchTest {
     private val stalled = CountDownLatch(1)
     private val release = CountDownLatch(1)
 
-    private fun HttpExchange.send(code: Int, type: String?, body: ByteArray, declared: Boolean = true) {
-        type?.let { responseHeaders.add("Content-Type", it) }
-        sendResponseHeaders(code, if (!declared) 0 else if (body.isEmpty()) -1 else body.size.toLong())
-        responseBody.use { if (body.isNotEmpty()) it.write(body) }
+    /** One answer: status line, headers, then the body. [declared] false sends no length and closes to end it. */
+    private fun OutputStream.answer(code: Int, type: String?, body: ByteArray, declared: Boolean = true, extra: String = "") {
+        val head = StringBuilder("HTTP/1.1 $code X\r\n")
+        type?.let { head.append("Content-Type: $it\r\n") }
+        if (declared) head.append("Content-Length: ${body.size}\r\n")
+        head.append(extra).append("Connection: close\r\n\r\n")
+        write(head.toString().toByteArray()); write(body); flush()
     }
 
-    @Before fun start() {
-        server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
-        server.executor = java.util.concurrent.Executors.newCachedThreadPool()
-        server.createContext("/file") { x ->
-            acceptEncoding = x.requestHeaders.getFirst("Accept-Encoding"); cookie = x.requestHeaders.getFirst("Cookie")
-            x.send(200, "application/pdf", "%PDF-1.7 hello".toByteArray())
-        }
-        server.createContext("/moved") { x ->
-            x.responseHeaders.add("Location", "$base/elsewhere"); x.send(302, null, ByteArray(0))
-        }
-        server.createContext("/elsewhere") { x -> elsewhereHits.incrementAndGet(); x.send(200, "application/pdf", "other".toByteArray()) }
-        server.createContext("/signin") { x -> x.send(200, "text/html; charset=utf-8", "<html>Sign in</html>".toByteArray()) }
-        server.createContext("/big") { x -> x.send(200, "application/pdf", ByteArray(2_000)) }
-        server.createContext("/bigchunked") { x -> x.send(200, "application/pdf", ByteArray(2_000), declared = false) }
-        server.createContext("/stall") { x ->
-            x.responseHeaders.add("Content-Type", "application/pdf")
-            x.sendResponseHeaders(200, 0)
-            runCatching {
-                x.responseBody.write(ByteArray(100_000)); x.responseBody.flush()
+    private fun serve(sock: Socket): Unit = sock.use {
+        val input = it.getInputStream().bufferedReader()
+        val path = input.readLine()?.split(" ")?.getOrNull(1) ?: return
+        val headers = generateSequence { input.readLine()?.takeIf { l -> l.isNotEmpty() } }
+            .associate { l -> l.substringBefore(":").trim().lowercase() to l.substringAfter(":").trim() }
+        val out = it.getOutputStream()
+        when (path) {
+            "/file" -> {
+                acceptEncoding = headers["accept-encoding"]; cookie = headers["cookie"]
+                out.answer(200, "application/pdf", "%PDF-1.7 hello".toByteArray())
+            }
+            "/moved" -> out.answer(302, null, ByteArray(0), extra = "Location: $base/elsewhere\r\n")
+            "/elsewhere" -> { elsewhereHits.incrementAndGet(); out.answer(200, "application/pdf", "other".toByteArray()) }
+            "/signin" -> out.answer(200, "text/html; charset=utf-8", "<html>Sign in</html>".toByteArray())
+            "/big" -> out.answer(200, "application/pdf", ByteArray(2_000))
+            "/bigchunked" -> out.answer(200, "application/pdf", ByteArray(2_000), declared = false)
+            "/stall" -> {
+                out.write("HTTP/1.1 200 OK\r\nContent-Type: application/pdf\r\nConnection: close\r\n\r\n".toByteArray())
+                out.write(ByteArray(100_000)); out.flush()
                 stalled.countDown()
                 release.await(20, TimeUnit.SECONDS)
             }
-            runCatching { x.close() }
+            else -> out.answer(404, null, ByteArray(0))
         }
-        server.start()
-        base = "http://127.0.0.1:${server.address.port}"
+    }
+
+    @Before fun start() {
+        server = ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"))
+        base = "http://127.0.0.1:${server.localPort}"
+        Thread {
+            while (!server.isClosed) {
+                val sock = runCatching { server.accept() }.getOrNull() ?: break
+                Thread { runCatching { serve(sock) } }.apply { isDaemon = true }.start()
+            }
+        }.apply { isDaemon = true }.start()
     }
 
     @After fun stop() {
         release.countDown()
-        server.stop(0)
+        server.close()
     }
 
     private fun dir() = tmp.newFolder("chatfiles")
