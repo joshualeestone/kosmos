@@ -60,6 +60,15 @@ could not tell who was asking, while `kosmos whoami` named the agent.
 - Known, left: a board older than this route refuses at its gate (403) with the gate's own words, not "update Kosmos".
 - Known, left: the verbs run on the board's event loop, as its other file writes do; a request over 1 MB is cut off,
   not answered, and reads as "did not answer".
+- Known, left (review round 5's notes, none a defect in what the route grants):
+  - `show <day>` on a day only others wrote still ends with the hint to add `--all`, which the board refuses here; it
+    and `--unchanged`'s "another agent's newest day" tell the caller THAT someone wrote, never what.
+  - "Yesterday" is 24 hours back, so for one hour after a 23-hour day it is a day off; a write --unchanged that
+    crossed that midnight is refused in words and can be run again.
+  - Two agents whose names differ only by case share a section, on the board as everywhere else (feedback.js).
+  - A note has no size cap across calls (each call at most 1 MB), on the board as everywhere else.
+  - No test pins the "it may still have happened" wording on a timed-out save, or that one agent's day lacks
+    another's day note.
 - Weakest premise: I did not run the commands inside the real sandbox. The refusal is read from the agent's settings
   and the code, and reproduced as "a session whose data folder holds no token file" in the test.
 
