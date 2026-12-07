@@ -1,0 +1,208 @@
+// Browser-check-surface: cstep-guided gs-title gs-promise gs-why gs-form gs-list gs-later gs-back gs-go gs-msg guidedSetupOpen
+'use strict';
+/**
+ * kosmos#10405 (slice C of #10403): a workflow team asks its setup questions before it is made, on a real board.
+ *
+ * What this pins, and why each line can fail:
+ *  - guidedSetupOpen(key, onBack) lands on the setup step: the team's name and promise, ONLY the questions asked
+ *    "now" (a "later" one is never shown), a choice as a menu pre-filled with its default, an optional one marked,
+ *    each help line tied to its box, and a line saying how many the lead asks later;
+ *  - Continue with a required question blank stays here, says which one, and puts focus on it;
+ *  - answered, Continue opens the Team step; Back there returns here with the answers kept;
+ *  - making the team sends the answers with the specs (never on another call), and the board writes
+ *    setup-answers.md into the new project's folder with them;
+ *  - Back on the setup step calls the marketplace's own Back and makes nothing (no project, no specs);
+ *  - a team with no workflow goes straight to the Team step and sends no setup;
+ *  - 390 wide with no sideways scroll, chromium and webkit, no page errors.
+ *
+ * POST /api/agents is INTERCEPTED and refused, so nothing here makes an agent. The seeded-team routes are the
+ * REAL ones, reading a fixture catalogue injected through engine/teamseed.setCatalogue.
+ *
+ *   node docs/browser-checks/render-guidedsetup-10405.js            # headed
+ *   HEADED=0 node docs/browser-checks/render-guidedsetup-10405.js   # headless
+ */
+require('./lib-sandbox-home.js'); // #3675: never read the host computer's real accounts
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+
+const SANDBOX = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-guidedsetup-bc-'));
+process.env.AGENT_WORKFORCE_DATA = SANDBOX;
+process.env.AGENT_WORKFORCE_WORKERS = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-guidedsetup-bc-workers-'));
+process.env.AGENT_WORKFORCE_PROJECTS = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-guidedsetup-bc-projects-'));
+process.env.AGENT_WORKFORCE_LAUNCH = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-guidedsetup-bc-launch-'));
+process.env.AGENT_WORKFORCE_CLAUDE_CONFIG = path.join(SANDBOX, 'claude.json');
+process.env.AGENT_WORKFORCE_CONFIG_ROOT = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-guidedsetup-bc-config-'));
+process.env.AGENT_WORKFORCE_TMUX_BIN = '/bin/echo';
+const SANDBOXES = [SANDBOX, process.env.AGENT_WORKFORCE_WORKERS, process.env.AGENT_WORKFORCE_PROJECTS,
+  process.env.AGENT_WORKFORCE_LAUNCH, process.env.AGENT_WORKFORCE_CONFIG_ROOT];
+
+const playwright = require('playwright');
+const fleet = require('../../test-support/fleet');
+const srv = require('../../server.js');
+const projects = require('../../engine/projects');
+const teamseed = require('../../engine/teamseed');
+const { PHONE } = require('./lib-phone');   // kosmos#9783: a phone is narrow AND touch
+const { pastFirstRun } = require('./lib-past-firstrun.js'); // kosmos#9519
+
+const MEMBERS = (p) => [
+  { slot: 'lead', role: 'marketing', title: 'Payables Lead', name: p + 'Rae', reportsTo: null, avatar: { image: null, presentation: 'woman' } },
+  { slot: 'clerk', role: 'copy', title: 'Invoice Clerk', name: p + 'Cal', reportsTo: 'lead', avatar: { image: null, presentation: 'man' } },
+];
+const GUIDED = {
+  key: 'payables', kind: 'business', rank: 1, label: 'Payables Team', blurb: 'b', purpose: 'Pays your bills.', project: { name: 'Payables', goal: 'Bills paid' },
+  members: MEMBERS(''),
+  workflow: { promise: 'Your bills matched, drafted and routed for approval.', setup: [
+    { key: 'ledger', ask: 'Which accounting system do you use?', choices: ['Xero', 'QuickBooks Online', 'Other'], default: 'Xero' },
+    { key: 'inbox', ask: 'Which inbox do bills arrive in?', help: 'The team reads it; it never sends from it.' },
+    { key: 'volume', ask: 'About how many bills a month?', optional: true },
+    { key: 'approvers', ask: 'Who approves bills over the limit?', asked: 'later' },
+    { key: 'terms', ask: 'Which payment terms do you use?', asked: 'later', optional: true },
+  ] },
+};
+const PLAIN = { key: 'plain', kind: 'business', rank: 2, label: 'Plain Team', blurb: 'b', purpose: 'Does things.', members: MEMBERS('P') };
+const TEAMS = [GUIDED, PLAIN];
+teamseed.setCatalogue({
+  teams: () => TEAMS,
+  team: (k) => TEAMS.find((t) => t.key === k) || null,
+  memberInstructions: (k, slot, names) => 'You are **' + names[slot] + '**, the ' + slot + '.\n',
+});
+
+const fail = [];
+function chk(ok, label, extra) {
+  console.log((ok ? 'PASS  ' : 'FAIL  ') + label + (extra ? '  ' + extra : ''));
+  if (!ok) fail.push(label);
+}
+
+(async () => {
+  fleet.install([fleet.agent('ada', { state: 'idle', displayName: 'Ada', role: 'a planner' })]);
+  const server = await srv.start(0);
+  const URL = 'http://127.0.0.1:' + server.address().port;
+  const settle = (page, pred) => page.waitForFunction(pred, null, { timeout: 8000 }).catch(() => null);
+  try {
+    for (const engineName of ['chromium', 'webkit']) {
+      const browser = await playwright[engineName].launch({ headless: process.env.HEADED === '0' });
+      const E = `[${engineName}]`;
+      try {
+        const newPage = async (width) => {
+          // serviceWorkers: 'block' so page.route sees every fetch in webkit (render-teamcreate-4557.js says why).
+          const ctx = await browser.newContext({ viewport: { width, height: 1000 }, serviceWorkers: 'block', ...(width <= 640 ? PHONE : {}) });
+          const page = await ctx.newPage();
+          const errs = [];
+          page.on('pageerror', (e) => errs.push(e.message));
+          const specs = [];
+          const projectPosts = [];
+          await page.route('**/api/teams/seeded/*/specs', async (r) => {
+            try { specs.push(JSON.parse(r.request().postData() || '{}')); return await r.continue(); } catch { await r.abort().catch(() => {}); }
+          });
+          await page.route('**/api/projects', async (r) => {
+            if (r.request().method() === 'POST') projectPosts.push(JSON.parse(r.request().postData() || '{}').name);
+            return r.continue();
+          });
+          await page.route('**/api/agents', (r) => (r.request().method() === 'POST'
+            ? r.fulfill({ status: 400, json: { error: 'not in this check' } }) : r.continue()));
+          await page.goto(URL, { waitUntil: 'networkidle' });
+          await pastFirstRun(page);
+          return { page, errs, specs, projectPosts };
+        };
+        const onStep = (page, id) => page.evaluate((x) => !document.getElementById(x).hidden, id);
+
+        /* --- the step, its checks, and the hand-on to the Team step ------------------------------- */
+        {
+          const { page, errs, specs, projectPosts } = await newPage(1280);
+          await page.evaluate(() => { window.__backs = 0; guidedSetupOpen('payables', () => { window.__backs += 1; }); });
+          await settle(page, () => document.querySelectorAll('#gs-list [data-key]').length > 0);
+          const seen = await page.evaluate(() => ({
+            title: document.getElementById('gs-title').textContent,
+            promise: document.getElementById('gs-promise').textContent,
+            keys: [...document.querySelectorAll('#gs-list [data-key]')].map((e) => e.dataset.key),
+            ledger: document.querySelector('[data-key="ledger"]').value,
+            ledgerTag: document.querySelector('[data-key="ledger"]').tagName,
+            optional: document.querySelector('label[for="' + document.querySelector('[data-key="volume"]').id + '"]').textContent,
+            help: (() => { const i = document.querySelector('[data-key="inbox"]'); const h = document.getElementById(i.getAttribute('aria-describedby') || 'x'); return h ? h.textContent : null; })(),
+            later: document.getElementById('gs-later').hidden ? null : document.getElementById('gs-later').textContent,
+            focus: document.activeElement && document.activeElement.id,
+          }));
+          chk(seen.title === 'Payables Team' && /matched, drafted/.test(seen.promise), `${E} the step names the team and its promise`, JSON.stringify(seen));
+          chk(JSON.stringify(seen.keys) === '["ledger","inbox","volume"]', `${E} only the questions asked now are shown, in order`, JSON.stringify(seen.keys));
+          chk(seen.ledgerTag === 'SELECT' && seen.ledger === 'Xero', `${E} a choice is a menu, pre-filled with its default`, JSON.stringify(seen));
+          chk(/\(optional\)/.test(seen.optional) && seen.help === 'The team reads it; it never sends from it.', `${E} the optional one is marked and the help line is tied to its box`, JSON.stringify(seen));
+          chk(seen.later === 'The team\'s lead will ask you 2 more questions once the team is working, one at a time.', `${E} it says how many the lead asks later`, String(seen.later));
+          chk(seen.focus === 'gs-title', `${E} the step's title takes focus on arrival`, String(seen.focus));
+
+          await page.click('#gs-go');
+          const blocked = await page.evaluate(() => ({ msg: document.getElementById('gs-msg').hidden ? null : document.getElementById('gs-msg').textContent,
+            focus: document.activeElement && document.activeElement.dataset.key, guided: !document.getElementById('cstep-guided').hidden }));
+          chk(blocked.guided && blocked.focus === 'inbox' && /Which inbox do bills arrive in\?/.test(blocked.msg || ''), `${E} a blank required answer stays here, says which, and focuses it`, JSON.stringify(blocked));
+
+          await page.fill('[data-key="inbox"]', '  bills   desk  ');
+          await page.click('#gs-go');
+          await settle(page, () => !document.getElementById('cstep-teammake').hidden && document.querySelectorAll('#tc-list li').length === 2);
+          chk(await onStep(page, 'cstep-teammake'), `${E} Continue opens the Team step for the same team`);
+          chk(specs.length === 0 && projectPosts.length === 0, `${E} nothing is asked of the board yet (no specs, no project)`, JSON.stringify({ specs, projectPosts }));
+
+          await page.click('#tc-back');
+          await settle(page, () => !document.getElementById('cstep-guided').hidden && document.querySelectorAll('#gs-list [data-key]').length === 3);
+          const kept = await page.evaluate(() => document.querySelector('[data-key="inbox"]').value);
+          chk(kept === 'bills desk', `${E} Back on the Team step returns here with the answer kept (one line)`, JSON.stringify(kept));
+
+          await page.click('#gs-go');
+          await settle(page, () => !document.getElementById('tc-go').hidden && !document.getElementById('tc-go').disabled);
+          await page.click('#tc-go');
+          for (let i = 0; i < 40 && !specs.some((b) => !b.check); i++) await page.waitForTimeout(200);
+          const made = specs.find((b) => !b.check);
+          const check = specs.find((b) => b.check);
+          chk(Boolean(made) && JSON.stringify(made.setup) === JSON.stringify({ ledger: 'Xero', inbox: 'bills desk' }), `${E} making the team sends the answers with the specs`, JSON.stringify(made && made.setup));
+          chk(Boolean(check) && JSON.stringify(check.setup) === JSON.stringify(made && made.setup), `${E} the name check carries the same answers (refused early if the team changed)`, JSON.stringify(check && check.setup));
+          const proj = made && made.project && projects.readAll().find((x) => x.id === made.project);
+          const text = proj ? (() => { try { return fs.readFileSync(path.join(proj.folder, 'setup-answers.md'), 'utf8'); } catch { return null; } })() : null;
+          chk(Boolean(text) && /^- ledger: Xero$/m.test(text) && /^- inbox: bills desk$/m.test(text) && /^- approvers: $/m.test(text),
+            `${E} the board wrote setup-answers.md into the new project's folder`, JSON.stringify(text));
+          chk(errs.length === 0, `${E} no page errors (the step)`, errs.join(' | '));
+          await page.close();
+        }
+
+        /* --- Back on the step, and a team with no workflow ---------------------------------------- */
+        {
+          const { page, errs, specs, projectPosts } = await newPage(1280);
+          await page.evaluate(() => { window.__backs = 0; guidedSetupOpen('payables', () => { window.__backs += 1; }); });
+          await settle(page, () => document.querySelectorAll('#gs-list [data-key]').length > 0);
+          await page.click('#gs-back');
+          const backs = await page.evaluate(() => window.__backs);
+          chk(backs === 1 && specs.length === 0 && projectPosts.length === 0, `${E} Back calls the marketplace's own Back and makes nothing`, JSON.stringify({ backs, specs, projectPosts }));
+
+          await page.evaluate(() => guidedSetupOpen('plain', () => {}));
+          await settle(page, () => !document.getElementById('cstep-teammake').hidden && document.querySelectorAll('#tc-list li').length === 2);
+          chk(await onStep(page, 'cstep-teammake'), `${E} a team with no workflow goes straight to the Team step`);
+          await settle(page, () => !document.getElementById('tc-go').hidden && !document.getElementById('tc-go').disabled);
+          await page.click('#tc-go');
+          for (let i = 0; i < 40 && !specs.some((b) => b.check); i++) await page.waitForTimeout(200);
+          chk(specs.length > 0 && specs.every((b) => !('setup' in b)), `${E} and sends no setup`, JSON.stringify(specs.map((b) => Object.keys(b))));
+          chk(errs.length === 0, `${E} no page errors (Back, plain team)`, errs.join(' | '));
+          await page.close();
+        }
+
+        /* --- phone width ------------------------------------------------------------------------ */
+        {
+          const { page, errs } = await newPage(390);
+          await page.evaluate(() => guidedSetupOpen('payables', () => {}));
+          await settle(page, () => document.querySelectorAll('#gs-list [data-key]').length === 3);
+          const fit = await page.evaluate(() => ({ sw: document.documentElement.scrollWidth, vw: innerWidth,
+            boxes: [...document.querySelectorAll('#gs-list [data-key]')].map((i) => Math.round(i.getBoundingClientRect().width)),
+            foot: (() => { const f = document.querySelector('#cstep-guided .sfoot'); return f.scrollWidth - f.clientWidth; })() }));
+          chk(fit.sw <= fit.vw && fit.boxes.every((w) => w >= 200) && fit.foot <= 0, `${E} 390 wide: no sideways scroll, usable boxes, the footer fits`, JSON.stringify(fit));
+          chk(errs.length === 0, `${E} no page errors (390)`, errs.join(' | '));
+          await page.close();
+        }
+      } finally { await browser.close(); }
+    }
+    const real = require('../../engine/create').createdCount();
+    chk(real === 0, 'no create reached the real /api/agents (the sandboxed server counted ' + real + ')');
+  } finally {
+    try { server.closeAllConnections(); server.close(); } catch { /* going away */ }
+    teamseed.setCatalogue(null);
+    for (const d of SANDBOXES) { try { fs.rmSync(d, { recursive: true, force: true }); } catch { /* best effort */ } }
+  }
+  console.log('\n' + (fail.length ? fail.length + ' FAILED' : 'ALL PASSED'));
+  process.exit(fail.length ? 1 : 0);
+})().catch((e) => { console.error('FAIL  render-guidedsetup-10405 crashed: ' + ((e && e.stack) || e)); process.exit(1); });
