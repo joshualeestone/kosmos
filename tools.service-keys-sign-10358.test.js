@@ -42,7 +42,7 @@ test('it reproduces the relay test vector exactly, bytes and signature, and the 
   assert.equal(fs.readFileSync(path.join(out, 'service-keys.json'), 'utf8'), VECTOR, 'the document bytes are the vector');
   assert.equal(fs.readFileSync(path.join(out, 'service-keys.json.sig'), 'utf8').trim(), VECTOR_SIG, 'the signature is the vector');
   assert.ok(r.stdout.includes('signed by the key whose public half is ' + ROOT_PUB), r.stdout);
-  assert.match(r.stdout, /No recovery key is built into this copy of Kosmos yet/, 'with none built in, the screen says nothing checked it');
+  assert.match(r.stdout.split('\n')[0], /^CHECK BY HAND: no recovery key is built into this copy of Kosmos yet/, 'with none built in, the FIRST line says nothing checked it');
   const v = sk.verifyServiceKeySet({ bytes: fs.readFileSync(path.join(out, 'service-keys.json')), sig: fs.readFileSync(path.join(out, 'service-keys.json.sig'), 'utf8'), recoveryKeys: [ROOT_PUB] });
   assert.equal(v.ok, true, v.why);
   assert.deepEqual(v.keys.map((k) => k.role), ['current', 'next']);
@@ -203,22 +203,67 @@ test('a check that fails AFTER the move leaves the pair and says not to publish 
   assert.equal(m, 2); assert.equal(r2.code, 1); assert.match(r2.said, /its bytes changed/);
 });
 
-test('a second move that fails puts the previous signature back, so the previous pair still verifies', () => {
+function failSecondMove(alsoRestore) {
+  const real = fs.renameSync; const seen = { failed: false };
+  fs.renameSync = function (a, b) {
+    const to = String(b);
+    if (to.endsWith('service-keys.json')) { seen.failed = true; const e = new Error('made to fail'); e.code = 'EPERM'; throw e; }
+    if (alsoRestore && String(a).endsWith('.sig.old')) { const e = new Error('made to fail'); e.code = 'EPERM'; throw e; }
+    return real.call(fs, a, b);
+  };
+  return { seen, undo: () => { fs.renameSync = real; } };
+}
+
+test('a second move that fails renames the previous signature back, so the previous pair still verifies', () => {
   const out = dir();
   assert.equal(run(['1', out, 'current=' + spki(CUR)]).status, 0);
   const oldSet = fs.readFileSync(path.join(out, 'service-keys.json'));
   const oldSig = fs.readFileSync(path.join(out, 'service-keys.json.sig'));
-  const real = fs.renameSync; let failed = false;
-  fs.renameSync = function (a, b) { if (String(b).endsWith('service-keys.json') && !String(b).endsWith('.sig')) { failed = true; const e = new Error('made to fail'); e.code = 'EPERM'; throw e; } return real.call(fs, a, b); };
-  let r;
-  try { r = inproc(['2', out, 'current=' + spki(NEXT)], {}); } finally { fs.renameSync = real; }
-  assert.ok(failed, 'CONTROL: the second move was made to fail');
+  const f = failSecondMove(false); let r;
+  try { r = inproc(['2', out, 'current=' + spki(NEXT)], {}); } finally { f.undo(); }
+  assert.ok(f.seen.failed, 'CONTROL: the second move was made to fail');
   assert.equal(r.code, 1); assert.match(r.said, /previous pair is as it was/);
-  assert.deepEqual(fs.readdirSync(out).sort(), ['service-keys.json', 'service-keys.json.sig'], 'no temporary file left');
+  assert.deepEqual(fs.readdirSync(out).sort(), ['service-keys.json', 'service-keys.json.sig'], 'no temporary or .old file left');
   assert.ok(fs.readFileSync(path.join(out, 'service-keys.json')).equals(oldSet));
   assert.ok(fs.readFileSync(path.join(out, 'service-keys.json.sig')).equals(oldSig), 'the previous signature is back');
-  const v = sk.verifyServiceKeySet({ bytes: oldSet, sig: oldSig.toString(), recoveryKeys: [ROOT_PUB] });
-  assert.equal(v.ok, true, 'and the previous pair still verifies');
+  assert.equal(sk.verifyServiceKeySet({ bytes: oldSet, sig: oldSig.toString(), recoveryKeys: [ROOT_PUB] }).ok, true, 'and the previous pair still verifies');
+});
+
+test('with no previous pair, a failed second move leaves no signature behind', () => {
+  const out = dir();
+  const f = failSecondMove(false); let r;
+  try { r = inproc(['1', out, 'current=' + spki(CUR)], {}); } finally { f.undo(); }
+  assert.ok(f.seen.failed);
+  assert.equal(r.code, 1); assert.match(r.said, /previous pair is as it was/);
+  assert.deepEqual(fs.readdirSync(out), []);
+});
+
+test('if the previous signature cannot be put back, it says so, keeps it in .sig.old, and the next run will not start beside it', () => {
+  const out = dir();
+  assert.equal(run(['1', out, 'current=' + spki(CUR)]).status, 0);
+  const oldSig = fs.readFileSync(path.join(out, 'service-keys.json.sig'));
+  const f = failSecondMove(true); let r;
+  try { r = inproc(['2', out, 'current=' + spki(NEXT)], {}); } finally { f.undo(); }
+  assert.equal(r.code, 1); assert.match(r.said, /could NOT be put back.*sig\.old/);
+  assert.ok(fs.readFileSync(path.join(out, 'service-keys.json.sig.old')).equals(oldSig), 'the old signature is kept aside');
+  const next = run(['3', out, 'current=' + spki(NEXT)]);
+  assert.equal(next.status, 1); assert.match(next.stderr, /sig\.old/);
+});
+
+test('a signature that is a link is refused, not replaced', { skip: process.platform === 'win32' ? 'symlinks need rights on Windows' : false }, () => {
+  const out = dir();
+  fs.writeFileSync(path.join(out, 'elsewhere.sig'), 'x');
+  fs.symlinkSync(path.join(out, 'elsewhere.sig'), path.join(out, 'service-keys.json.sig'));
+  const r = run(['1', out, 'current=' + spki(CUR)]);
+  assert.equal(r.status, 1); assert.match(r.stderr, /not a plain file/);
+  assert.deepEqual(fs.readdirSync(out).sort(), ['elsewhere.sig', 'service-keys.json.sig']);
+});
+
+test('a check that passes without a digest is not taken', () => {
+  const out = dir();
+  const r = inproc(['1', out, 'current=' + spki(CUR)], { verify: (o) => { const v = sk.verifyServiceKeySet(o); delete v.sha256; return v; } });
+  assert.equal(r.code, 1); assert.match(r.said, /no digest/);
+  assert.deepEqual(fs.readdirSync(out), []);
 });
 
 test('a set with no sequence number is refused with "move it aside", not "a higher number"', () => {

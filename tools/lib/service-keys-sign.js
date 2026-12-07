@@ -25,7 +25,8 @@
  * new or holds one that cannot be read, a .tmp from an earlier run in the folder, --issued twice, a write that failed,
  * the bytes read back not the bytes written, a set that did not check out); every refusal before the write leaves the
  * folder untouched, and a failure before the pair is moved into place removes only files this run made. A failure of
- * the check AFTER the move leaves the new pair in place and says not to publish it. 2 the private
+ * the check AFTER the move leaves the new pair in place and says not to publish it. 2 stdin is a terminal or cannot be
+ * read, or the private
  * key on stdin is not usable here (not an Ed25519 key, passphrase-protected, the private half of one of the listed
  * service keys, or not the built-in recovery key). */
 const fs = require('fs');
@@ -106,11 +107,14 @@ function main(argv, stdin, { verify = verifyServiceKeySet, RECOVERY_KEYS = BUILT
   if (RECOVERY_KEYS.length && !RECOVERY_KEYS.includes(recoveryPub)) { console.error('that private key is not the Kosmos recovery key (its public half is ' + recoveryPub + ')'); return 2; }
   const text = JSON.stringify({ type: SERVICE_KEYS_TYPE, service_keys: entries, seq, issued }, null, 2) + '\n';
   // The set first, then the signature over the bytes READ BACK from it, both under temporary names; checked as a pair
-  // with the board's own verifier before either is moved into place. A failed step leaves the folder's previous pair as
-  // it was: the previous signature is held in memory before the moves, and put back if the second move fails.
+  // with the board's own verifier before either is moved into place. Before the two moves the previous signature gets a
+  // second name, service-keys.json.sig.old (a hard link, so no copy), and a failed second move renames it back: the
+  // previous pair is then as it was. A run KILLED between the two moves leaves the new signature beside the old set (a
+  // pair that does not verify, so nothing takes it) and the .old file, which the next run refuses to start beside; the
+  // old signature is in it, to put back by hand.
   const j = path.join(outDir, SET), g = j + '.sig';
   // A .tmp left by an earlier run (killed between its writes) is not this run's to delete: refuse and say so.
-  const stale = [j + '.tmp', g + '.tmp'].filter((t) => fs.existsSync(t));
+  const stale = [j + '.tmp', g + '.tmp', g + '.old'].filter((t) => fs.existsSync(t));
   if (stale.length) { console.error(`a .tmp from an earlier run is in ${outDir} (${stale.map((t) => path.basename(t)).join(', ')}); look at it, then move it aside`); return 1; }
   // Only what this run created is ever removed.
   const made = [];
@@ -132,13 +136,18 @@ function main(argv, stdin, { verify = verifyServiceKeySet, RECOVERY_KEYS = BUILT
     console.error('the set could not be written (' + (e && e.code || 'error') + ')');
     return 1;
   }
-  if (!check.ok) { cleanup(); console.error('the signed set did not check out: ' + check.why); return 1; }
+  if (!check.ok || typeof check.sha256 !== 'string' || !/^[0-9a-f]{64}$/.test(check.sha256)) { cleanup(); console.error('the signed set did not check out: ' + (check.why || 'no digest')); return 1; }
   if (!same(check.keys, entries)) { cleanup(); console.error('the signed set does not name the keys given; nothing was moved into place'); return 1; }
   const heldNow = heldBack();
   if (heldNow) { cleanup(); console.error(heldNow + ' (it appeared while this run was signing; nothing was moved)'); return 1; }
-  let oldSig = null;
-  try { oldSig = fs.readFileSync(g); } catch (e) {
+  // The previous signature, if any, gets a second name before anything moves. A link is refused for it: renaming over a
+  // link replaces the link, not what it points at, so "as it was" could not be kept.
+  let hadSig = false;
+  try { const st = fs.lstatSync(g); hadSig = true; if (!st.isFile()) { cleanup(); console.error(`the folder's ${SET}.sig is not a plain file; look at it, then move it aside`); return 1; } } catch (e) {
     if (!e || e.code !== 'ENOENT') { cleanup(); console.error(`the folder's ${SET}.sig cannot be read (${e && e.code || 'error'}); nothing was moved`); return 1; }
+  }
+  if (hadSig) {
+    try { fs.linkSync(g, g + '.old'); } catch (e) { cleanup(); console.error(`the previous signature could not be kept aside (${e && e.code || 'error'}); nothing was moved`); return 1; }
   }
   let sigMoved = false;
   try {
@@ -147,24 +156,27 @@ function main(argv, stdin, { verify = verifyServiceKeySet, RECOVERY_KEYS = BUILT
   } catch (e) {
     let restored = !sigMoved;
     if (sigMoved) {
-      try { if (oldSig === null) fs.rmSync(g, { force: true }); else fs.writeFileSync(g, oldSig); restored = true; } catch { /* said below */ }
+      try { if (hadSig) fs.renameSync(g + '.old', g); else fs.rmSync(g, { force: true }); restored = true; } catch { /* said below */ }
+    } else if (hadSig) {
+      try { fs.rmSync(g + '.old', { force: true }); } catch { /* the next run names it */ }
     }
     cleanup();
     console.error('the set could not be moved into place (' + (e && e.code || 'error') + '); '
-      + (restored ? 'the folder\'s previous pair is as it was' : 'the previous signature could NOT be put back, so the folder\'s set no longer verifies: look at ' + outDir + ' before anything is published'));
+      + (restored ? 'the folder\'s previous pair is as it was' : 'the previous signature could NOT be put back, so the folder\'s set no longer verifies; it is kept in ' + SET + '.sig.old in ' + outDir + ': put it back before anything is published'));
     return 1;
   }
+  if (hadSig) { try { fs.rmSync(g + '.old', { force: true }); } catch { /* the next run names it */ } }
   // Once more, from the final names: the pair as a reader will find it.
   // The pair is now in place; a failure here leaves it there (moving it back could lose the previous pair too) and
   // says so, so nobody publishes it unread.
   let final;
   try { final = verify({ bytes: fs.readFileSync(j), sig: fs.readFileSync(g, 'utf8'), recoveryKeys: [recoveryPub] }); } catch (e) { final = { ok: false, why: e && e.code || 'unreadable' }; }
-  if (!final.ok || final.sha256 !== check.sha256) { console.error('the set in place did not check out (' + (final.why || 'its bytes changed') + '); it is still in ' + outDir + ': do not publish it, look first'); return 1; }
+  if (!final.ok || typeof final.sha256 !== 'string' || final.sha256 !== check.sha256) { console.error('the set in place did not check out (' + (final.why || 'its bytes changed') + '); it is still in ' + outDir + ': do not publish it, look first'); return 1; }
+  // Before activation nothing here can say whether that is the Kosmos recovery key: say so FIRST on the screen, not only
+  // in this file, because the wrong note from the password manager signs just as well.
+  if (!RECOVERY_KEYS.length) console.log('CHECK BY HAND: no recovery key is built into this copy of Kosmos yet, so nothing checked that the signing key is the right one. Compare the public half below with the one being built in before publishing.');
   console.log(`service key set ${seq} written to ${outDir}, ${check.keys.length} key(s) (${check.keys.map((e) => e.role + ' ' + e.kid).join(', ')}), sha256 ${check.sha256}, signed by the key whose public half is ${recoveryPub}`);
-  // Before activation nothing here can say whether that is the Kosmos recovery key: say so on the screen, not only in
-  // this file, because the wrong note from the password manager signs just as well.
-  if (!RECOVERY_KEYS.length) console.log('No recovery key is built into this copy of Kosmos yet, so nothing checked that this is the right one: compare the public half above with the one being built in before publishing.');
-  else console.log('That is the recovery key built into this copy of Kosmos.');
+  if (RECOVERY_KEYS.length) console.log('That is the recovery key built into this copy of Kosmos.');
   return 0;
 }
 
