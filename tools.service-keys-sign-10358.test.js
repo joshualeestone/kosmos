@@ -368,6 +368,28 @@ test('with a recovery key built in: another signing key is refused (exit 2), and
   assert.equal(r.code, 0, r.said);
 });
 
+test('a release signing key is refused as the signing key, even before a recovery key is built in (exit 2)', () => {
+  const out = dir();
+  let r = inproc(['1', out, 'current=' + spki(CUR)], { RECOVERY_KEYS: [], KEYS: [spki(OTHER), ROOT_PUB] });
+  assert.equal(r.code, 2, r.said); assert.match(r.said, /that private key is a release key/);
+  assert.deepEqual(fs.readdirSync(out), [], 'nothing written');
+  // CONTROL: the same run with the signing key not among the release keys signs.
+  r = inproc(['1', out, 'current=' + spki(CUR)], { RECOVERY_KEYS: [], KEYS: [spki(OTHER)] });
+  assert.equal(r.code, 0, r.said);
+  // The default is the release key list this copy ships (manifest-verify KEYS), as release-keys-sign uses.
+  assert.match(fs.readFileSync(path.join(__dirname, 'tools', 'lib', 'service-keys-sign.js'), 'utf8'), /KEYS: RELEASE_KEYS \} = require\('\.\.\/\.\.\/engine\/manifest-verify'\)/);
+});
+
+test('--issued after tomorrow (UTC) is refused; today and tomorrow are taken', () => {
+  const today = () => new Date('2025-08-24T23:30:00Z');
+  for (const [d, code] of [['2025-08-26', 1], ['2026-08-24', 1], ['2025-08-25', 0], ['2025-08-24', 0], ['2025-08-01', 0]]) {
+    const out = dir();
+    const r = inproc(['1', out, 'current=' + spki(CUR), '--issued', d], { RECOVERY_KEYS: [], today });
+    assert.equal(r.code, code, d + ': ' + r.said);
+    if (code === 1) { assert.match(r.said, /--issued is after tomorrow \(2025-08-25 UTC\)/); assert.deepEqual(fs.readdirSync(out), []); }
+  }
+});
+
 test('a set already in the folder: same or lower number refused, higher written, unreadable left alone', () => {
   const out = dir();
   assert.equal(run(['2', out, 'current=' + spki(CUR)]).status, 0);
