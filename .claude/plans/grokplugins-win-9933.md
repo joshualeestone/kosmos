@@ -21,9 +21,12 @@ one headless grok process per turn, driven by `engine/win32codexsup.js`; nothing
      is still out for a folder, no second is started (`STAT_OUT`): a stat that never answers holds one of libuv's four
      threads, so a folder that stays dead cannot use them all up. The timer is unref'd;
    - otherwise `namePluginsOff`: the Mac CLI's steps in-process (the Mac's `grokplugins.claudePlugins` from the
-     person's `.claude` folders, then `grokplugins.ensureDisabled` into `<workdir>\.grok\config.toml`). The folders:
-     `os.homedir()` (USERPROFILE) AND the turn env's own `HOME` when it differs (round 5): which one the grok child
-     calls `~` is live check 1, not yet run, and naming a plugin Grok would not have loaded costs nothing;
+     person's `.claude` folders, then `grokplugins.ensureDisabled` into `<workdir>\.grok\config.toml`). The folders
+     (`claudeHomesOf`): `os.homedir()` (USERPROFILE) AND the turn env's own `HOME` when it differs (round 5): which one
+     the grok child calls `~` is live check 1, not yet run, and naming a plugin Grok would not have loaded costs
+     nothing. Each `.claude` is asked first with the same bounded async stat (round 6: HOME can be a mapped network
+     share); one that does not answer is left out and said, never read synchronously; one that is not there is kept;
+   - a work folder path that is a file is said as "not a folder" (round 6);
    - says each line once PER WORK FOLDER (`SAID_PLUGINS`, a Map, round 5: one process serving two agents never hides
      one agent's line behind the other's), and forgets a line once its cause is gone: only a turn that read the Claude
      settings can tell, and then every earlier line not said now is forgotten (`namePluginsOff` reports whether it read
@@ -60,15 +63,18 @@ The card's sketch named `claudePluginNames`; the merged Mac module exports `clau
 - The upward walk from the work folder (up to 64 levels, two reads each) is the Mac module's and synchronous; it starts
   only after the work folder has answered the bounded async stat. A drive that answers once and then hangs mid-walk
   could still stall a turn's start: not covered, stated.
+- `SAID_PLUGINS` (per work folder) and `STAT_OUT` live for the process and are not pruned. A Windows supervisor process
+  serves one agent, so each holds one work folder's entries; a process serving many would grow them (round 6, a NIT).
 - The managed-settings path for Windows (`C:\Program Files\ClaudeCode\managed-settings.json`) comes from the Mac
   module; whether current Claude Code for Windows reads it there is unverified (out of scope).
 - `bin/agent-supervisor.sh` (the Mac) is untouched.
 
 ## Checks
 
-- `engine/win32keyed.grokplugins-9933.test.js`, 14 tests, each passing alone too. The step: the list is written; a Grok
-  home with Claude-shaped settings is not read; the turn env's HOME is read too; two work folders with the same failure
-  are each said; an existing config keeps its lines and `\r\n` and is not rewritten when unchanged; no / missing
+- `engine/win32keyed.grokplugins-9933.test.js`, 16 tests, each passing alone too. The step: the list is written; a Grok
+  home with Claude-shaped settings is not read (through the process env and the turn env); the turn env's HOME is read
+  too; a HOME `.claude` that never answers is left out and said, with no synchronous read under it; a work folder path
+  that is a file is said; two work folders with the same failure are each said; an existing config keeps its lines and `\r\n` and is not rewritten when unchanged; no / missing
   work folder is said; an unwritable list is said once, and again after a recovery; an unreadable settings file is said
   once, and again after a repair and a new break; a name left out as not writable likewise; a work folder whose stat
   never answers: no read, timers tick, one stat out at a time. The supervisor: the list is in place when each turn
@@ -76,8 +82,9 @@ The card's sketch named `claudePluginNames`; the merged Mac module exports `clau
   `grokPluginsDeps`) runs before the turn; a stop during the step means no turn; controls (a throwing step still runs
   the turn, a test run with no step or deps writes nothing, Gemini runs no step, `grokPluginsStep: false` writes
   nothing even with deps).
-- Measured controls: against main's code 13 of 14 fail (the controls test passes, as it should); with the chain's
-  `!running` check removed, the stop test fails; against the round-4 commit, the HOME and two-agents tests fail. (An
+- Measured controls: against main's code 15 of 16 fail (the controls test passes, as it should); with the chain's
+  `!running` check removed, the stop test fails; against the round-4 commit, the HOME and two-agents tests fail;
+  against the round-5 commit, the dead-HOME and not-a-folder tests fail. (An
   earlier commit message counts "8 of 8" for an earlier, smaller test file; this line is the current measurement.)
 - Left, with reason: the first commit's subject (`grokplugins-win-9933: ...`) does not use the `<branch> -- <message>`
   form the later ones do (round 4, a NIT); it is not rewritten, since the branch is squashed on merge.

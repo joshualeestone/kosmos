@@ -301,8 +301,8 @@ const UNREAD = 'kosmos#9897: a Claude settings file could not be read, so plugin
  * Claude settings were read }; writes nothing to stderr itself. Never throws.
  *
  * @param {string} workdir
- * @param {object} [o]  { env (the turn's env, for its HOME); seams: homeDir (default os.homedir()), managed (Claude
- *                      Code's managed-settings files) }
+ * @param {object} [o]  { claudeHomes (the .claude folders to read; grokPluginsStep gives the ones that answered, see
+ *                      claudeHomesOf); seam: managed (Claude Code's managed-settings files) }
  */
 function namePluginsOff(workdir, o = {}) {
   const lines = [];
@@ -315,12 +315,7 @@ function namePluginsOff(workdir, o = {}) {
     try { isDir = fs.statSync(workdir).isDirectory(); } catch { /* not there */ }
     if (!isDir) return fail('the work folder is not there');
     const gp = require('./grokplugins');
-    const envHome = (() => {   // the turn env's HOME, in any spelling (#5358)
-      const env = o.env && typeof o.env === 'object' ? o.env : {};
-      const k = Object.keys(env).find((n) => n.toUpperCase() === 'HOME');
-      return k && env[k] ? String(env[k]) : null;
-    })();
-    const homes = [...new Set([o.homeDir || os.homedir(), envHome].filter(Boolean).map((h) => path.join(path.resolve(h), '.claude')))];
+    const homes = Array.isArray(o.claudeHomes) ? o.claudeHomes : [];
     const found = gp.claudePlugins(homes, workdir, o.managed);   // undefined: claudePlugins' own default, the real files
     read = true;
     for (const file of found.unread) lines.push(UNREAD + file);
@@ -355,10 +350,30 @@ function folderAnswers(dir, ms) {
         STAT_OUT.delete(dir);
         if (done) return;
         done = true; clearTimeout(timer);
-        resolve(!e && st.isDirectory() ? 'yes' : 'no');
+        resolve(e ? 'no' : st.isDirectory() ? 'yes' : 'file');
       });
     } catch { STAT_OUT.delete(dir); if (!done) { done = true; clearTimeout(timer); resolve('no'); } }
   });
+}
+
+/* The .claude folders to read for one turn, each asked first like the work folder: os.homedir() (USERPROFILE) and the
+   turn env's own HOME when it differs. Which home the grok child calls `~` on Windows is the card's live check 1, not
+   yet run, and naming a plugin Grok would not have loaded costs nothing, so both. HOME can be a mapped network share
+   (Git Bash sets it, Windows can derive it from HOMEDRIVE/HOMEPATH), so a .claude that does not answer in time is left
+   out and said, never read synchronously. One that is not there is kept: claudePlugins reads its absence quickly.
+   Returns { homes, lines }. */
+async function claudeHomesOf(w) {
+  const env = w.env && typeof w.env === 'object' ? w.env : {};
+  const k = Object.keys(env).find((n) => n.toUpperCase() === 'HOME');   // any spelling (#5358)
+  const bases = [w.homeDir || os.homedir(), k && env[k] ? String(env[k]) : null].filter(Boolean);
+  const candidates = [...new Set(bases.map((h) => path.join(path.resolve(h), '.claude')))];
+  const homes = []; const lines = [];
+  for (const dir of candidates) {
+    const answer = await folderAnswers(dir, w.workdirAnswerMs || WORKDIR_ANSWER_MS);
+    if (answer === 'slow') lines.push(UNREAD + dir + ' (it did not answer in time)');
+    else homes.push(dir);
+  }
+  return { homes, lines };
 }
 
 /**
@@ -378,7 +393,12 @@ async function grokPluginsStep(o) {
     const answer = await folderAnswers(String(w.cwd), w.workdirAnswerMs || WORKDIR_ANSWER_MS);
     if (answer === 'slow') lines = [NOT_NAMED + 'the work folder did not answer in time'];
     else if (answer === 'no') lines = [NOT_NAMED + 'the work folder is not there'];
-    else { const r = namePluginsOff(String(w.cwd), { env: w.env, homeDir: w.homeDir, managed: w.managed }); lines = r.lines; read = r.read; }
+    else if (answer === 'file') lines = [NOT_NAMED + 'the work folder is not a folder'];
+    else {
+      const h = await claudeHomesOf(w);
+      const r = namePluginsOff(String(w.cwd), { claudeHomes: h.homes, managed: w.managed });
+      lines = h.lines.concat(r.lines); read = r.read;
+    }
   }
   const key = String(w.cwd || '');
   if (!SAID_PLUGINS.has(key)) SAID_PLUGINS.set(key, new Set());
