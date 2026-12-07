@@ -51,6 +51,7 @@ class ChatEmojiTest {
         // "x👍y": 👍 is two UTF-16 units at 1 and 2; a cursor at 2 is between them.
         assertEquals(Pair("x🎉👍y", 3), ChatEmoji.insert("🎉", "x👍y", 2, 2))
         assertEquals("a selection ending inside one takes it whole", Pair("🎉y", 2), ChatEmoji.insert("🎉", "x👍y", 0, 2))
+        assertEquals("a selection starting inside one takes it whole", Pair("x🎉", 3), ChatEmoji.insert("🎉", "x👍y", 2, 4))
     }
 
     @Test fun aPickGoesWhereTheBoxSaysWhileItHoldsTheSameWords() {

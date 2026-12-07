@@ -39,7 +39,7 @@ Closing the panel by Back leaves the keyboard down (as Back does to a keyboard);
 box bring it back. The cursor and a kept selection are not kept through a rotation (the box's cursor never was): a pick
 after one goes at the end. Whatever closes the panel, the kept selection goes with it (one effect on emojiOpen).
 
-Landscape on a phone leaves little room for the conversation with the panel open (216 dp plus the box and the header),
+Landscape on a phone leaves little room for the conversation with the panel open (216 dp plus the navigation bar, the box and the header),
 as on the iPhone; seen in the rotated shot.
 
 While the keyboard is still animating down after the panel opens, the screen's keyboard padding and the 216 dp panel

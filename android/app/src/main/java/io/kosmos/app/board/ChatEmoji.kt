@@ -46,6 +46,7 @@ object ChatEmoji {
     /** TalkBack's words for the button, as the iPhone's (the board's aria-label). */
     const val buttonLabel = "Add an emoji"
     const val keyboardLabel = "Back to the keyboard"
+    // The iPhone's accessibilityHint, kept as the port's reference; TalkBack says buttonClickLabel.
     const val buttonHint = "Shows emoji in place of the keyboard"
     /** The same hint as TalkBack says it, after "double-tap to" (Android's click label is a verb phrase). */
     const val buttonClickLabel = "show emoji in place of the keyboard"
