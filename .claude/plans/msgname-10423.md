@@ -16,8 +16,15 @@ does the resolving (engine/messages.js sendWithDelivery); neither CLI checks the
 - Only agents of ours (isNamedOurs) count, as for the router.
 - The display name is the card's `name`, the one the page shows: the board's own record when it has one, else the
   agent's instruction file (engine/status.js readIdentity). An agent that edits its file can take a name nobody holds
-  and so receive messages sent to it; room @-names (nameResolves) already deliver by this same field, so this adds
-  no new trust. A name two agents hold sends nothing.
+  and so receive messages sent to it, as room @-names (nameResolves) already deliver by this field. A name two agents
+  hold sends nothing.
+- A display name never routes when it is spelled as another agent's handle or shown name (agentnames.fleet, every
+  agent of this board running or not, compared by takenKey), or when that list cannot be read. Without this,
+  `kosmos msg leo` while leo restarts (no card) would reach another agent shown as "Leo" (review 3), and "Kitty"
+  would reach a running agent while another shown as Kitty is stopped (review 4).
+- The hint goes to the sender only; the record keeps the board's sentence (the conversation screens show it). The
+  sender is always one of our agents by then (sendWithDelivery resolves `from` to a card first and refuses anyone
+  else), so an unidentified process learns no names from it. The hint never names the sender.
 - A sessionName always wins (chat.resolveCard runs first), and a session not ours under the typed name is refused
   as before, with no hint.
 - The hint is appended only to chat.addressable's "we cannot see an agent by exactly this name" refusal
@@ -31,5 +38,5 @@ does the resolving (engine/messages.js sendWithDelivery); neither CLI checks the
 
 ## Steps
 1. [x] displayNameTarget + rewrite/hint in sendWithDelivery.
-2. [x] Tests in engine/messages.test.js (7; the five behaviour tests fail on main's messages.js).
+2. [x] Tests in engine/messages.test.js (10; the five behaviour tests fail on main's messages.js; the handle and shown guards each fail under a mutation that removes them).
 3. [ ] Review, PR.
