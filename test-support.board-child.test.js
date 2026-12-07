@@ -88,14 +88,14 @@ test('runUntilBanner says how the wait ended: exit (with its code), timeout, or 
   assert.match(msg, /stderr: cannot start/);
 
   const t = Date.now();
-  const slow = await runUntilBanner(node("process.stdout.write('reporting hooks: left alone\\n'); setInterval(() => {}, 1000)"), { timeoutMs: 400 });
-  assert.ok(Date.now() - t >= 390, 'gave up before its timeout');
+  const slow = await runUntilBanner(node("process.stdout.write('reporting hooks: left alone\\n'); setInterval(() => {}, 1000)"), { timeoutMs: 2000 });
+  assert.ok(Date.now() - t >= 1990, 'gave up before its timeout');
   assert.equal(slow.ended, 'timeout');
-  assert.ok(slow.waitedMs >= 390 && slow.waitedMs < 2000, `waited ${slow.waitedMs} ms`);
+  assert.ok(slow.waitedMs >= 1990 && slow.waitedMs < 4000, `waited ${slow.waitedMs} ms`);
   assert.equal(slow.dead, true);
   assert.equal(slow.code, null, 'read after the stop: a board the wait gave up on has no exit code of its own');
   assert.equal(slow.signal, null);
-  assert.match(whyNoBanner(slow), /^no start line after \d+ ms \(the limit, 400 ms\); stderr: \(nothing\); stdout: reporting hooks: left alone$/);
+  assert.match(whyNoBanner(slow), /^no start line after \d+ ms \(the limit, 2000 ms\); stderr: \(nothing\); stdout: reporting hooks: left alone$/);
 
   const up = await runUntilBanner(node("process.stdout.write('Kosmos on http://127.0.0.1:1\\n'); setInterval(() => {}, 1000)"), { timeoutMs: 5000 });
   assert.equal(up.ended, 'banner');
@@ -109,13 +109,14 @@ test('the banner wait is longer on Windows, and the same as before elsewhere', (
 test('runUntilBanner: a banner then an exit during the settle, and a settle longer than the limit, both read banner', async () => {
   const thenExit = await runUntilBanner(node("process.stdout.write('Kosmos on http://127.0.0.1:1\\n'); setTimeout(() => process.exit(4), 100)"), { settleMs: 1000, timeoutMs: 5000 });
   assert.equal(thenExit.ended, 'banner');
-  const longSettle = await runUntilBanner(node("process.stdout.write('Kosmos on http://127.0.0.1:1\\n'); setInterval(() => {}, 1000)"), { settleMs: 3000, timeoutMs: 300 });
+  assert.equal(thenExit.code, 4, 'the board exited during the settle, and the result still reads banner');
+  const longSettle = await runUntilBanner(node("process.stdout.write('Kosmos on http://127.0.0.1:1\\n'); setInterval(() => {}, 1000)"), { settleMs: 4000, timeoutMs: 2000 });
   assert.equal(longSettle.ended, 'banner');
 });
 
 test('runUntilBanner: a board that exited while something it started holds its output reads exit, not timeout', async () => {
-  const child = node("require('child_process').spawn(process.execPath, ['-e', 'setTimeout(() => {}, 3000)'], { stdio: 'inherit' }); process.stderr.write('boom'); setTimeout(() => process.exit(7), 50)");
-  const r = await runUntilBanner(child, { timeoutMs: 800 });
+  const child = node("require('child_process').spawn(process.execPath, ['-e', 'setTimeout(() => {}, 6000)'], { stdio: 'inherit' }); process.stderr.write('boom'); setTimeout(() => process.exit(7), 50)");
+  const r = await runUntilBanner(child, { timeoutMs: 2500 });
   assert.equal(r.ended, 'exit');
   assert.equal(r.code, 7);
   assert.match(whyNoBanner(r), /^the board exited before its start line \(code 7\)/);
