@@ -1393,7 +1393,9 @@ if [ "$_cut_parallel" = 1 ]; then
   echo "   #2760 P1: KOSMOS_CUT_PARALLEL=1 and the box has spare cycles -- running the node suite at low priority (nice) CONCURRENTLY with the render checks, which keep scheduling priority. Both gates still run and still abort on red below."
   _suite_log="$(mktemp)"
   _suite_exit=0
-  _page_log="$(mktemp)"
+  # kosmos#10327: by name under TMPDIR (a bare mktemp ignores TMPDIR on a Mac), so the step's test can stand a folder
+  # where the watch's stop file goes. Same name family and, with TMPDIR unset or the default, the same place as before.
+  _page_log="$(mktemp "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
   _page_exit=0
   # The node suite, backgrounded at the lowest user priority. A `( ... ) &` job
   # never trips errexit; its exit is reaped by `wait` below. nice -n 19 means the
