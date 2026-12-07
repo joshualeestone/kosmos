@@ -26,6 +26,8 @@ does the resolving (engine/messages.js sendWithDelivery); neither CLI checks the
 ## Not done
 - The #8658 wait for a just-started agent (server.js /api/msg, knownAgent and startingAgent on body.to) reads the
   name as typed, so a display name never gets that wait; it is refused as before and can be sent again.
+  Resolving it there would not help: a starting agent has no roster row yet, so no card carries its display name
+  to match. The window is seconds (START_GRACE_MS), and a resend after it reaches the agent.
 
 ## Steps
 1. [x] displayNameTarget + rewrite/hint in sendWithDelivery.
