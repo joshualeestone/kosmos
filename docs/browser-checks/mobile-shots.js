@@ -5199,9 +5199,31 @@ async function run() {
               // wants the tip clears the key after load and then drives a one-computer read followed by a two-computer
               // read (the tip shows on the first change to two computers in a page, which the boot read has already made).
               await ctx.addInitScript(() => { try { localStorage.setItem('kosmos.switcherTipSeen', '1'); } catch { /* no storage */ } });
+              /* kosmos#8909 sweep: MSHOTS_CSP_SWEEP=<file> records every request the page's content security policy
+                 refused, on every screen this run visits, one JSON line each (screen, what was blocked, by which rule,
+                 the script line). The board sends `connect-src 'self'` on this computer, so a fetch of a data: or blob:
+                 address, or of another address, is refused there and nowhere else. Two listeners: the page's own
+                 securitypolicyviolation event (set before any script runs), and the console's refusal line as a second
+                 witness, since an event raised in a worker or a frame does not reach this document. */
+              if (process.env.MSHOTS_CSP_SWEEP) await ctx.addInitScript(() => {
+                document.addEventListener('securitypolicyviolation', (e) => {
+                  const u = String(e.blockedURI || '');
+                  const kind = /^data/.test(u) ? 'data:' : /^blob/.test(u) ? 'blob:' : /^wss?:/.test(u) ? 'websocket to ' + u.split('/').slice(0, 3).join('/') : /^https?:/.test(u) ? 'address ' + u.split('/').slice(0, 3).join('/') : u.slice(0, 40);
+                  console.log('MSHOTS-CSP ' + JSON.stringify({ kind, directive: e.violatedDirective, source: String(e.sourceFile || '').split('/').pop() + ':' + e.lineNumber + ':' + e.columnNumber }));
+                });
+              });
               const page = await ctx.newPage();
               const pageErrors = [];
               page.on('pageerror', (e) => pageErrors.push(String(e)));
+              if (process.env.MSHOTS_CSP_SWEEP) {
+                const put = (o) => { try { fs.appendFileSync(process.env.MSHOTS_CSP_SWEEP, JSON.stringify({ screen: sc.name, size: sz, theme, engine: en, ...o }) + '\n'); } catch { /* the log is best effort */ } };
+                put({ visited: true });
+                page.on('console', (m) => {
+                  const t = m.text();
+                  if (t.startsWith('MSHOTS-CSP ')) { try { put({ via: 'event', ...JSON.parse(t.slice(11)) }); } catch { put({ via: 'event', raw: t.slice(0, 300) }); } }
+                  else if (/Content Security Policy|Refused to (connect|load|frame|execute|apply|create)/i.test(t)) put({ via: 'console', text: t.replace(/(data:[^;,'" ]*)[^'" ]{24,}/g, '$1,(cut)').slice(0, 400), source: (m.location().url || '').split('/').pop() + ':' + m.location().lineNumber });
+                });
+              }
               const file = `${sc.name}--${sz}--${theme}--${en}.png`;
               let note = '';
               let fit = { taps: [], fields: [], covers: [] };
