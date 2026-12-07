@@ -2,11 +2,11 @@
 pre_challenge: true
 method: challenge-loop
 branch: shellmac-10214
-diff_hash: 1c0340cebc0c29a656ca0454761f9e17ec0d426b5b2318bce903ffd598384861
+diff_hash: 5832dc884cba7ccb19d4ca0cf8a7b3796f75fedf1c5d4927becc82d2d8768110
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-06T12:27:50Z
-iterations: 6
+timestamp: 2026-12-07T04:53:47Z
+iterations: 8
 converged: true
 ---
 
@@ -24,6 +24,26 @@ diff): pre-pr's 100 test files and gates, 0 fail, and the yarn build. Both route
 (tools/test-ci-runner-route-5488.sh 0 failures; tools/test-ci-runner-setup-4601.sh all passed). Perturbations, each
 committed first and restored from a scratch copy: removing `sm="$mac"`, the runs-on alternative, the checkout filter's
 hosted condition, and `mac` from shards_check each turned its guard red.
+
+## Re-review after the rebase onto main (2026-12-06 22:40 to 22:53 CST)
+
+#10163 merged 19:00 CST, so the branch was replayed onto main with only its own 8 commits (`rebase --onto origin/main 2558dcee0b`, no conflicts). The diff no longer includes #10163, so the old hash no longer applied and two more blind rounds ran on the rebased branch. Validation passed on the new head, and both route guards pass (test-ci-runner-route-5488.sh 0 failures; test-ci-runner-setup-4601.sh all passed).
+
+#### Iteration 7
+**Reviewer model:** opus
+**New findings:** 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 3 NITs
+**Self-generated:** 0 of the above
+- [NIT] shellmac-10214.md:4 - the plan still said the branch was stacked on #10163 --> FIXED (68d278dfec)
+- [NIT] shellmac-10214.md:12 - the Change list left out the runner-setup preflight --> FIXED (68d278dfec)
+- [NIT] test.yml:183 - the log line says "macOS" while the token is `mac` (comments explain it; left)
+
+#### Iteration 8
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 2 NITs
+**Self-generated:** 0 of the above
+- [NIT] test.yml:177 - one comment line runs past 120 columns (left)
+- [NIT] test.yml:140 - "most of all" reads as a measurement it is not (left)
+**Converged** - no new actionable findings.
 
 ### Per-Iteration Breakdown
 
