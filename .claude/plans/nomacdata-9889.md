@@ -34,10 +34,17 @@ The macOS shell job runs the 30 commands of `tools/shell-macos-only.txt` and the
 - The syntax checks read shell files. No named file is one.
 - Each of the 30 tests was searched for the named files and for lines that walk or copy the tree:
   - `tools/test-release-detached.sh` names the pool, and writes its own under a temp tree.
-  - `tools/test-launchagent-leak-guard-3011.sh` searches the whole tree for the word `zz-livecheck`, leaving
+  - `tools/test-launchagent-leak-guard-3011.sh` searches the whole tree for the prefix the LaunchAgents guard reserves, leaving
     `.claude/plans/` out. The decider therefore refuses a named data file that holds that word.
   - Six name `tools/run-tests.sh`: as text they assert on, or as a fixture command line. None runs the suite.
 - A workflow file is NOT named: node tests and shell tests read workflows.
+
+## Found after the pull request opened (fix 3's review, round 2)
+
+The decider and its test spelled the reserved word, and `tools/test-launchagent-leak-guard-3011.sh` counts every
+tracked file that does. That test runs only in the macOS shell job, which `tools/pre-pr.sh` does not run, so three
+review rounds and the pre-PR run missed it. Both files now build the word from two pieces, and a test fails if either
+spells it.
 
 ## Not done here
 

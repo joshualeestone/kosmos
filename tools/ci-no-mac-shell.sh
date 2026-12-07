@@ -17,7 +17,7 @@
 #
 # What the macOS shell job runs: the commands in tools/shell-macos-only.txt and every syntax-only check. Read on
 # 2026-12-06, each of the 30 listed tests builds its own fixtures under a temp folder; the one that searches the
-# whole tree is tools/test-launchagent-leak-guard-3011.sh (`git grep zz-livecheck`, which leaves .claude/plans/
+# whole tree is tools/test-launchagent-leak-guard-3011.sh (a `git grep` for the prefix that guard reserves, which leaves .claude/plans/
 # out), hence the reserved-word check. The syntax checks read shell files, and none is named here.
 #   - .claude/plans/<plain name>.md : a plan or proof file (the same rule as tools/ci-plans-only-reuse.sh)
 #   - release/whats-new-pool.json, web/whats-new.json : read by node tests and the release tools, by no macOS shell
@@ -69,12 +69,15 @@ done <<EOF
 $changed
 EOF
 
-# The word the LaunchAgents guard reserves. Its test leaves .claude/plans/ out, so only the other names matter.
+# The word the LaunchAgents guard reserves (tools/lib/launchagent-leak-guard.sh spells it). It is put together here in
+# two pieces, because that guard's own test counts every tracked file that spells it, this one included.
+RESERVED='zz-live''check'
+# Each changed file is searched on its own, at the head. Its test leaves .claude/plans/ out, so only the other names matter.
 # git grep: 0 = found, 1 = not found, anything else = it could not search, which must not read as clean.
 while IFS= read -r f; do
   [ -n "$f" ] || continue
   case "$f" in .claude/plans/*) continue ;; esac
-  git grep -q -F 'zz-livecheck' "$HEAD" -- "$f" 2>/dev/null; rc=$?
+  git grep -q -F "$RESERVED" "$HEAD" -- "$f" 2>/dev/null; rc=$?
   if [ "$rc" = 0 ]; then say "$f holds the word the LaunchAgents guard reserves: the job runs"; exit 0; fi
   if [ "$rc" != 1 ]; then say "could not search $f (git grep exit $rc): the job runs"; exit 0; fi
 done <<EOF

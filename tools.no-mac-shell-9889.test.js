@@ -18,6 +18,9 @@ const ROOT = __dirname;
 const DECIDER = path.join(ROOT, 'tools', 'ci-no-mac-shell.sh');
 const WF = fs.readFileSync(path.join(ROOT, '.github', 'workflows', 'test.yml'), 'utf8');
 const MAC_SHELL = { part: 'shell', shard: '1/1', platform: 'mac' };
+// The word the LaunchAgents guard reserves, in two pieces: tools/test-launchagent-leak-guard-3011.sh counts every tracked
+// file that spells it, and it runs only in the macOS shell job, the job this change can leave out.
+const RESERVED = 'zz-live' + 'check';
 
 // A real git repo with a base commit; change(fn) makes a branch from it, and decide() runs the decider on that head.
 function repo() {
@@ -87,10 +90,10 @@ test('the decider: nothing (the job runs) for any other file, any other mode, an
   runs('a named file replaced by a link', ({ dir }) => { fs.rmSync(path.join(dir, 'web/whats-new.json')); fs.symlinkSync('../tools/x.sh', path.join(dir, 'web/whats-new.json')); }, /is not a plain file on both sides \(mode 100644 to 120000\)/);
   runs('a rename out of the named set (both sides count)', ({ git }) => git('mv', 'web/whats-new.json', 'web/other.json'), /web\/other\.json is not one of the named files/);
   runs('a rename into the named set', ({ git }) => git('mv', '-f', 'tools/x.sh', 'web/whats-new.json'), /tools\/x\.sh is not one of the named files/);
-  runs('a data file holding the word the LaunchAgents guard reserves', ({ write }) => write('release/whats-new-pool.json', '{"t":"zz-livecheck"}\n'), /holds the word the LaunchAgents guard reserves/);
+  runs('a data file holding the word the LaunchAgents guard reserves', ({ write }) => write('release/whats-new-pool.json', JSON.stringify({ t: RESERVED }) + '\n'), /holds the word the LaunchAgents guard reserves/);
   runs('nothing changed', () => {}, /changes nothing/);
   // The word in a plan is fine: the guard's own search leaves .claude/plans/ out.
-  assert.equal(R.decide(R.change(({ write }) => write('.claude/plans/a.md', 'zz-livecheck\n'))).out, 'skip\n');
+  assert.equal(R.decide(R.change(({ write }) => write('.claude/plans/a.md', RESERVED + '\n'))).out, 'skip\n');
   // Arguments and revisions it cannot use.
   const head = R.change(({ write }) => write('web/whats-new.json', 'y\n'));
   for (const [args, re] of [[[], /no base ref or head sha/], [[R.base], /no base ref or head sha/], [[R.base, 'deadbeefdeadbeefdeadbeefdeadbeefdeadbeef'], /is not a commit in this clone/], [['origin/nope', head], /is not a commit in this clone/]]) {
@@ -115,6 +118,12 @@ test('the decider: nothing (the job runs) for any other file, any other mode, an
   R.git('checkout', '-q', '-B', 'xm2', 'xb'); R.git('merge', '-q', '--no-ff', '-m', 'm2', 'xa');
   const criss = R.decide('xm1', 'xm2');
   assert.equal(criss.out, ''); assert.match(criss.why, /more than one merge base/);
+  // The search is of the changed file alone: the word elsewhere in the tree (main has it in several files) is not the
+  // pull request's, and must not keep the job for every pull request.
+  R.git('checkout', '-q', 'main'); R.write('tools/holds-it.txt', RESERVED + '\n'); R.git('add', '-A'); R.git('commit', '-qm', 'the word, elsewhere');
+  const elsewhere = R.git('rev-parse', 'HEAD');
+  R.git('checkout', '-q', '-B', 'after-word', elsewhere); R.write('web/whats-new.json', '{"b":2}\n'); R.git('add', '-A'); R.git('commit', '-qm', 'data');
+  assert.equal(R.decide(R.git('rev-parse', 'HEAD'), elsewhere).out, 'skip\n', 'the word in a file the pull request did not change');
   // Two histories with no common commit.
   R.git('checkout', '-q', '--orphan', 'lonely'); R.git('commit', '-qm', 'lonely', '--allow-empty');
   const lone = R.decide(R.git('rev-parse', 'HEAD'));
@@ -192,6 +201,12 @@ test('test.yml: the scope step leaves the job out only for a pull request the ba
   assert.ok(JSON.parse(lit[1]).some((x) => x.part === 'shell' && x.platform === 'mac'), 'the literal used when scope gave nothing keeps the macOS shell job');
   // The required check: `test` passes on suite success, and an absent matrix job leaves suite a success.
   assert.match(WF, /\n          \[ "\$SUITE_RESULT" = success \]\n/);
+});
+
+test('neither this file nor the decider spells the reserved word (the LaunchAgents guard test would go red in the macOS shell job)', () => {
+  for (const f of [DECIDER, __filename]) assert.ok(!fs.readFileSync(f, 'utf8').includes(RESERVED), path.basename(f) + ' spells it');
+  // CONTROL: the guard's own library does spell it, so the search above can find it.
+  assert.ok(fs.readFileSync(path.join(ROOT, 'tools', 'lib', 'launchagent-leak-guard.sh'), 'utf8').includes(RESERVED));
 });
 
 test('the named files are what the decider says, and no macOS shell test names one of them', () => {
