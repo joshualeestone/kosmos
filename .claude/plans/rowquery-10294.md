@@ -1,0 +1,44 @@
+# rowquery-10294: the room quick-sends test measures the words, not the row that holds them
+
+Card: kosmos#10294 (Angel). RoomQuickSendsUITests' tall-post and three-post rooms go red on unrelated pull requests with
+"an agent's words moved left of where they started (x62 to x12)".
+
+## Finished looks like
+
+The test reads where a post's words are, whichever accessibility element the query meets first, so a post that has not
+moved never reads as moved, and one that has moved still does.
+
+## Evidence (no simulator here)
+
+- PR #10299's probe (run of 12-07, job 146388914362): in both rooms the element read at x12 is `w340 h156`, a whole
+  row, where the words were at x62. The probe's own line: "shift at 18.5s ... read at x12, started at x62, on the next
+  read x12 y116 w340 h156".
+- The room's message row is one combined element (`RoomView.swift`, `.accessibilityElement(children: .combine)`): the
+  28 pt avatar slot, 8 pt spacing and the bubble, from the list's 12 pt edge. Combined, it is a static text whose label
+  holds the post's words, so `staticTexts ... label CONTAINS ... .firstMatch` can return it.
+- My 12-06 21:09 reading of two kept result bundles: in their screenshots Dana's avatar starts at x12 and her words at
+  about x62 after the "shift"; nothing on screen moved. Every failure is exactly 62 to 12 (50 = avatar 28 + spacing 8
+  + bubble padding 14), never another distance.
+
+## Change
+
+`ios/KosmosUITests/RoomQuickSendsUITests.swift`: `wordsX(app, part)`, the x of the NARROWEST drawn static text that
+matches (the words, never the row around them), read at the moment of the look. Used for the starting x and both
+reads in the watch. `words()` stays for existence checks and the trace line. The sideways test
+(`testASidewaysShiftOfTheRoomIsPutBack`) is unchanged: it stages a real shift and measures it.
+
+## Rejected
+
+- Uncombining the row in the app: the combined element is what VoiceOver reads as one post; the test must not change
+  the app's accessibility to suit itself.
+- Filtering by `minX > 30`: a number standing in for "not the row"; the narrowest match says it directly.
+
+## Weakest premise
+
+That the row is never narrower than its words. A row holds the words plus the avatar slot, so it is at least 36 pt
+wider; this would fail only if the words element were wider than its row, which cannot be drawn.
+
+## Not run here
+
+No simulator on the fleet Mac. The file type-checks against the iOS simulator SDK (a broken copy fails). The pull
+request's own iPhone run is the measurement: `ui tests (sample board) 2/2` green on the tall and three-post rooms.
