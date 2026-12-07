@@ -23,17 +23,19 @@ gate never tried it.
 
 ## Tests
 
-`tools/test-staging-agent-online-check.sh`, five cases: usual out with agents on another account; usual out with
-no account named; usual signed in (no change); agents on a vendor folder (not counted); agents on a dead account
-(not followed).
+`tools/test-staging-agent-online-check.sh`, ten cases: usual out with agents on another account; a 2-to-1 split; usual
+out with no account named; usual signed in (no change); agents on a vendor folder (not counted); agents on a dead
+account and on the usual account itself (not followed); stopped agents and a left-over gate agent (not counted); a
+first status read answering 503; a usable Claude row plus an unknown one (read once).
 
 ## Weakest premise
 
-Only agents the board reads as idle or working are counted, so a stopped or stuck agent does not vote. That the board's agents' account is past Claude Code's first-run questions. It is true on Mortals (they run there
+That the board's agents' account is past Claude Code's first-run questions (only idle or working agents are counted, so a stopped or stuck agent does not vote). It is true on Mortals (they run there
 every day), and a new account with agents on it has answered them by construction; a board with no agents falls
 back to the old choice.
 
 - [x] change and tests
 - [x] round 1 (opus): BLOCKER fixed, a usable Claude row sets seen again (#10207's re-read had read every Claude row as unusable), test with --reject; status read used only on HTTP 200; dead-account case also rejects the agents note; note wording; awk comment back beside acct_field
 - [x] round 2 (sonnet): the status read moved after the accounts answer 200, on the first read only (a silent board is told at once); only idle or working agents count; tests for a 2-to-1 split, stopped agents and a 503 whose body would count; comment wording
+- [x] round 3 (opus): no WARNING; plan test list and premise fixed; left-over verify2129- gate agents not counted (test, mutant red); a test for agents on the usual account itself; comment wording; indent
 - [ ] challenge loop

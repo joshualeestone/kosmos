@@ -254,7 +254,7 @@ case "$route" in
       # MOCK_PRE_ACCOUNT_LAST gives the LAST one another folder; MOCK_PRE_STATE their state (default idle).
       pa="${MOCK_PRE_ACCOUNT:-}"; [ -z "${MOCK_PRE_ACCOUNT_LAST:-}" ] || [ "$i" != "$((pre-1))" ] || pa="$MOCK_PRE_ACCOUNT_LAST"
       acct=""; [ -z "$pa" ] || acct=",\"account\":{\"dir\":\"$pa\"${MOCK_PRE_PROVIDER:+,\"provider\":\"$MOCK_PRE_PROVIDER\"}}"
-      parts="$parts{\"sessionName\":\"pre-$i\",\"state\":\"${MOCK_PRE_STATE:-idle}\",\"because\":\"pre\"$acct}"
+      parts="$parts{\"sessionName\":\"${MOCK_PRE_NAME:-pre}-$i\",\"state\":\"${MOCK_PRE_STATE:-idle}\",\"because\":\"pre\"$acct}"
       i=$((i+1))
     done
     # noshow: emit NO card for the created agents (a board-shape mismatch / never-spawned
@@ -522,7 +522,7 @@ run_case() {
   # exported scenario and goes red with nothing naming why. The "CALLER exports" case below is the control for this
   # list: the caller exports every name on it.
   outp="$(env -u KOSMOS_HOME -u KOSMOS_AGENT_REPLY_TIMEOUT -u KOSMOS_AGENT_RESEND_AFTER -u KOSMOS_WORLD \
-    -u KOSMOS_AOC_ACCT_READS -u KOSMOS_AOC_ACCT_GAP -u MOCK_ACCOUNTS -u MOCK_PRE_ACCOUNT -u MOCK_PRE_ACCOUNT_LAST -u MOCK_PRE_STATE -u MOCK_STATUS_FIRST -u MOCK_PRE_PROVIDER -u MOCK_AGENT_STATE -u MOCK_CREATE -u MOCK_PREEXISTING -u MOCK_REPLY -u MOCK_SEND -u MOCK_REMOVE -u MOCK_STATUS_AFTER_RM -u MOCK_LEFTOVER -u MOCK_LEFTOVER_TYPED -u MOCK_LABEL_SUFFIX -u MOCK_SHOWN -u MOCK_WRITE_HOME -u MOCK_PLAN -u MOCK_NO_FILES -u MOCK_SEQ -u MOCK_SEQ_GET -u MOCK_SEQ_ENFORCE \
+    -u KOSMOS_AOC_ACCT_READS -u KOSMOS_AOC_ACCT_GAP -u MOCK_ACCOUNTS -u MOCK_PRE_ACCOUNT -u MOCK_PRE_NAME -u MOCK_PRE_ACCOUNT_LAST -u MOCK_PRE_STATE -u MOCK_STATUS_FIRST -u MOCK_PRE_PROVIDER -u MOCK_AGENT_STATE -u MOCK_CREATE -u MOCK_PREEXISTING -u MOCK_REPLY -u MOCK_SEND -u MOCK_REMOVE -u MOCK_STATUS_AFTER_RM -u MOCK_LEFTOVER -u MOCK_LEFTOVER_TYPED -u MOCK_LABEL_SUFFIX -u MOCK_SHOWN -u MOCK_WRITE_HOME -u MOCK_PLAN -u MOCK_NO_FILES -u MOCK_SEQ -u MOCK_SEQ_GET -u MOCK_SEQ_ENFORCE \
     AGENT_WORKFORCE_LAUNCH="$root/LaunchAgents" AGENT_WORKFORCE_WORKERS="$root/workers" AGENT_WORKFORCE_DATA="$root/data" \
     `# #7086: before "$@", so a case's own value wins (env keeps the last one)` \
     KOSMOS_AOC_LOST_TRIES=3 KOSMOS_AOC_LOST_GAP=0 \
@@ -569,6 +569,8 @@ run_case "#10086 review 2: agents on another account but stopped do not count ->
 run_case "#10086 review 2: the first status read answers 503 -> no preference, the first usable (0)" 0 --expect "made on /x/.claude-first instead." --reject "of this board's own agents" MOCK_ACCOUNTS=claude-usual-out MOCK_PREEXISTING=2 MOCK_PRE_ACCOUNT=/x/.claude-agents MOCK_STATUS_FIRST=503
 run_case "#10086: usual account out, no agent names an account -> the first usable, as before (0)" 0 --expect "The Claude agent is made on /x/.claude-first instead." MOCK_ACCOUNTS=claude-usual-out MOCK_PREEXISTING=2
 run_case "#10086 review 1: a usable Claude account plus one the board does not know yet is read once (0)" 0 --expect "The Claude agent is made on /x/.claude." --reject "does not know yet" MOCK_ACCOUNTS=claude-ok-plus-unknown KOSMOS_AOC_ACCT_GAP=0
+run_case "#10086 review 3: agents on the usual account itself, which is out, are not followed onto it (0)" 0 --expect "made on /x/.claude-first instead." --reject "of this board's own agents" MOCK_ACCOUNTS=claude-usual-out MOCK_PREEXISTING=2 MOCK_PRE_ACCOUNT=/x/.claude
+run_case "#10086 review 3: idle gate agents an earlier run left (verify2129-) are not counted (0)" 0 --expect "made on /x/.claude-first instead." --reject "of this board's own agents" MOCK_ACCOUNTS=claude-usual-out MOCK_PREEXISTING=2 MOCK_PRE_ACCOUNT=/x/.claude-agents MOCK_PRE_NAME=verify2129-old
 run_case "#10086: usual account signed in -> it is used, whatever the agents run on (0)" 0 --expect "The Claude agent is made on /x/.claude." MOCK_ACCOUNTS=claude-usual-ok MOCK_PREEXISTING=2 MOCK_PRE_ACCOUNT=/x/.claude-agents
 run_case "#10086: agents on a vendor folder (account names a provider) do not count -> the first usable (0)" 0 --expect "The Claude agent is made on /x/.claude-first instead." MOCK_ACCOUNTS=claude-usual-out MOCK_PREEXISTING=2 MOCK_PRE_ACCOUNT=/x/.claude-agents MOCK_PRE_PROVIDER=deepseek
 run_case "#10086: agents on a dead account are not followed onto it, and not named (0)" 0 --expect "made on /x/.claude instead." --reject "of this board's own agents" MOCK_ACCOUNTS=claude-ended-first MOCK_PREEXISTING=2 MOCK_PRE_ACCOUNT=/x/.claude-dead
