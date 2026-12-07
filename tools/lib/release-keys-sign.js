@@ -78,8 +78,13 @@ function main(argv, stdin) {
   return 0;
 }
 
-module.exports = { main };
+// kosmos#10358 review: a terminal on stdin means the key was not piped in; refuse rather than wait for a paste.
+const ttyRefusal = (stdin) => (stdin && stdin.isTTY ? 'pipe the recovery key in (for example: pbpaste | node tools/lib/release-keys-sign.js ...); do not type or paste it here' : null);
+
+module.exports = { main, ttyRefusal };
 if (require.main === module) {
+  const tty = ttyRefusal(process.stdin);
+  if (tty) { console.error(tty); process.exit(2); }
   const chunks = [];
   process.stdin.on('data', (d) => chunks.push(d)).on('end', () => process.exit(main(process.argv.slice(2), Buffer.concat(chunks).toString('utf8'))));
 }
