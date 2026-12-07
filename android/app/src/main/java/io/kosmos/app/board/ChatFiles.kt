@@ -230,15 +230,21 @@ object ChatFiles {
         extensionOf(savedName) in setOf("apk", "apks", "xapk", "apkm", "aab") ||
             bareType(type) == "application/vnd.android.package-archive"
 
-    /** Whether the phone opens [a] here: never a web page or markup file (isWebDocument), never an app package. */
-    fun opensHere(a: Attachment, lookup: MimeLookup): Boolean =
-        !isWebDocument(a.name, a.type, lookup) && !isInstaller(savedName(a.name, a.type, lookup), a.type)
+    /** Whether the phone opens [a] here: never a web page or markup file (isWebDocument), never an app package, and
+     *  never a file whose saved name the phone has no type for (round 3): it would go over as plain bytes, and an app
+     *  that judges such bytes by their content could draw a page from them. */
+    fun opensHere(a: Attachment, lookup: MimeLookup): Boolean {
+        val saved = savedName(a.name, a.type, lookup)
+        return !isWebDocument(a.name, a.type, lookup) && !isInstaller(saved, a.type) && knownType(saved, lookup) != null
+    }
+
+    private fun knownType(savedName: String, lookup: MimeLookup): String? =
+        extensionOf(savedName).takeIf { it.isNotEmpty() }?.let { lookup.typeFor(it) }
 
     /** The type the file is handed over as: by its saved name's extension, as the iPhone's viewer picks by the saved
      *  name and as the FileProvider reports it, never the sender's own type, which could pick another kind of app
      *  (review round 1). An extension the phone does not know hands it over as plain bytes. */
-    fun intentType(savedName: String, lookup: MimeLookup): String =
-        extensionOf(savedName).takeIf { it.isNotEmpty() }?.let { lookup.typeFor(it) } ?: "application/octet-stream"
+    fun intentType(savedName: String, lookup: MimeLookup): String = knownType(savedName, lookup) ?: "application/octet-stream"
 
     /** FileCardState (ChatFiles.swift): where one card is. */
     enum class CardState { READY, LOADING, FAILED }

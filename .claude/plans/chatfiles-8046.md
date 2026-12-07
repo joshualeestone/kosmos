@@ -47,6 +47,10 @@ ACTION_VIEW through a FileProvider (read grant only).
 
 ## Not ported in E1, and why
 
+- A file whose saved name has no type this phone knows (after the type's own extension is added, as savedName does):
+  it would go over as plain bytes, which an app could sniff into a page. Its card says to open it on the computer.
+- XML-based types the iPhone treats as XML through UTType (a property list, say) are not all named here; that matters
+  less on Android, which hands a file to another app rather than drawing it, and the rule above catches most.
 - App packages (apk and its kin): nothing on the iPhone can install a file, and Android would hand one to its
   installer. Their card says "Open it on your computer's board".
 - Web pages and markup files (html, svg, xml, web archives): the iPhone draws them in its own locked viewer

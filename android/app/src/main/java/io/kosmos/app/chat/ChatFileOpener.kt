@@ -40,9 +40,10 @@ object PhoneMime : ChatFiles.MimeLookup {
 object ChatFileStore {
     fun folder(context: Context): File = File(context.cacheDir, "chatfiles")
 
-    /** Every kept file. Never anything outside chatfiles/. One small folder at most, so it is removed where it is asked. */
-    fun forgetAll(context: Context) {
-        folder(context).listFiles()?.forEach { it.deleteRecursively() }
+    /** Every kept file, or every one but [keep]'s folder. Never anything outside chatfiles/. One folder at most, so it
+     *  is removed where it is asked. */
+    fun forgetAll(context: Context, keep: String? = null) {
+        folder(context).listFiles()?.forEach { if (it.name != keep) it.deleteRecursively() }
     }
 }
 
@@ -86,7 +87,11 @@ class ChatFileOpener(
             }
             if (!stillCurrent()) { set(a.id, CardState.READY, null); return@launch }
             if (file == null) { set(a.id, CardState.FAILED, ChatFiles.failedLine); return@launch }
-            if (hand(file)) set(a.id, CardState.READY, null) else set(a.id, CardState.FAILED, ChatFiles.noAppLine)
+            if (hand(file)) set(a.id, CardState.READY, null)
+            else {
+                file.parentFile?.deleteRecursively()   // round 3: a file is kept only once it was handed over
+                set(a.id, CardState.FAILED, ChatFiles.noAppLine)
+            }
         }
     }
 
@@ -100,7 +105,6 @@ class ChatFileOpener(
         val job = kotlin.coroutines.coroutineContext[kotlinx.coroutines.Job]
         val request = ChatFiles.attachmentRequest(mac, a.url, cookie()) ?: return null
         val dir = ChatFileStore.folder(context)
-        ChatFileStore.forgetAll(context)   // only the file opened last is kept
         val folder = File(dir, a.id)
         val target = File(folder, ChatFiles.savedName(a.name, a.type, PhoneMime))
         return try {
@@ -139,6 +143,9 @@ class ChatFileOpener(
                         }
                     }
                 }
+                // Only the file opened last is kept, and only once this one is whole (round 3): a fetch that fails
+                // leaves the last one for the app that may still be reading it.
+                ChatFileStore.forgetAll(context, keep = a.id)
                 target
             } finally {
                 stop?.cancel()

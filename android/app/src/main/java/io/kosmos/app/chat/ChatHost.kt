@@ -9,7 +9,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -132,7 +131,10 @@ fun ChatHost(
     // kosmos#8046 slice E1: a file card's tap, in this open chat's own scope (closing the chat stops a fetch, so nothing is
     // handed over after the person left), and only while the chat's account is still the one signed in.
     val context = LocalContext.current.applicationContext
-    val openScope = rememberCoroutineScope()
+    // Its own scope per chat, ended when the chat closes or another agent's chat takes its place (round 3), so a fetch
+    // for one chat is never handed over in the next.
+    val openScope = remember(poller) { kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.Main.immediate) }
+    DisposableEffect(openScope) { onDispose { openScope.cancel() } }
     val files = remember(poller) {
         ChatFileOpener(
             context, mac,

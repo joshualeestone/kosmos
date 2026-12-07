@@ -58,7 +58,7 @@ internal fun FileCards(files: List<ChatFiles.Attachment>, opener: ChatFileOpener
 
 /** The short word on a card's square, for its kind (the iPhone's Board.fileSymbol stands a picture there). */
 internal fun cardBadge(a: ChatFiles.Attachment): String {
-    val ext = a.name.substringAfterLast('.', "").uppercase()
+    val ext = a.name.substringAfterLast('.', "").uppercase(java.util.Locale.ROOT)
     return when {
         a.kind == "pdf" -> "PDF"
         ext.length in 1..4 && ext.all { it.isLetterOrDigit() } -> ext

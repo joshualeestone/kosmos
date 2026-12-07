@@ -226,7 +226,12 @@ class ChatFilesTest {
         assertFalse(ChatFiles.opensHere(a("x.dat", "application/x-mimearchive"), lookup))
         assertFalse(ChatFiles.opensHere(a("report.pdf", "text/html"), lookup))
         assertTrue(ChatFiles.opensHere(a("report.pdf", "application/pdf"), lookup))
-        assertTrue(ChatFiles.opensHere(a("x.dat", "application/octet-stream"), lookup))
+        // A saved name with no type the phone knows would go over as plain bytes: not opened here (round 3).
+        assertFalse(ChatFiles.opensHere(a("x.dat", "application/octet-stream"), lookup))
+        assertFalse(ChatFiles.opensHere(a("notes", ""), lookup))
+        // ...unless the sender's type gives it an extension the phone knows (savedName adds it).
+        assertTrue(ChatFiles.opensHere(a("notes", "text/plain"), lookup))
+        assertTrue(ChatFiles.opensHere(a("photo.JPG"), lookup))
     }
 
     // MARK: one file at a time (FilesBubble.busy)
