@@ -2,19 +2,19 @@
 pre_challenge: true
 method: challenge-loop
 branch: nomacdata-9889
-diff_hash: ac68c3a53b274a07b517f3c19ec4086fc2eaeba14609d6fdd3103f3bd6f1298e
-validation: tools/pre-pr.sh through tools/queued-heavy.sh on the rebased head 089b058df2 (main d01f41f03d), 708 tests, 707 pass, 0 fail, the gates passed; tools/test-ci-tree-reuse-9526.sh 0 failures
+diff_hash: 44da4e93aee54cf121a607928b9a1a3f8a5837ee6d3a0d736ec76d7d68a2a2a6
+validation: tools/pre-pr.sh through tools/queued-heavy.sh on the head rebased over main e39086a6cb (8fbc6428fd): 72 test files and the gates, passed; after the two review fixes tools.no-mac-shell-9889.test.js and tools.node-platform-10135.test.js 16 of 16; tools/test-ci-tree-reuse-9526.sh 0 failures
 subdir_audit: not run (no CLAUDE.md in the diff)
-timestamp: 2026-12-07T03:58:16Z
-iterations: 5
+timestamp: 2026-12-07T15:45:09Z
+iterations: 7
 converged: true
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
 Three blind rounds, one reviewer at a time, Sonnet, Opus, Sonnet. Rounds 2 and 3 read the whole branch and both
-converged with no blocker or warning. The reviews ran before the rebase onto main; the rebase changed no file of this
-branch (the diff against main is the same), and the tests were rerun after it.
+converged with no blocker or warning. Those ran before the first rebase onto main, which changed no file of this
+branch. The second rebase (2026-12-07) had one conflict resolved by hand and was re-reviewed: iterations 6 and 7.
 
 ### Per-Iteration Breakdown
 
@@ -64,3 +64,29 @@ Whole stack (this branch and the change built on it), Opus. No blocker.
   exit 0.
 - [NIT] Two mutants survive (search the working tree instead of the head; drop the macOS shell row count). Taken up
   in the change built on this one.
+
+#### Iteration 6 (after the rebase onto main e39086a6cb, 2026-12-07)
+
+The rebase had one conflict, resolved by hand: package.json's `test:shell` line (main added one entry, this branch
+one; the result is main's list plus this branch's entry at its old place). .github/workflows/test.yml merged without
+a conflict. Whole branch, Opus, blind.
+- The rebase: nothing broken. The reviewer measured the `test:shell` list (346 entries on main, 347 here, one added,
+  none lost or doubled) and that test.yml parses and every output it reads exists.
+- [WARNING] Only the exact value `off` turned the feature off, so a mistyped `OFF`, `false` or `0` left pull requests
+  without the macOS shell job. Fixed: unset, empty or exactly `on` and it is in force; any other value keeps the
+  job. The test went red against the old line (1 fail, on `OFF`) and is green with the fix.
+- [NIT] deferred, six: `git diff` obeys diff configuration (a gitlink under diff.ignoreSubmodules; no fresh CI clone
+  has that setting and the repository has no gitlink); an older test now runs the new lines with RUNNER_TEMP unset;
+  one assertion matches an unchanged line; the "could not diff" branch has no test; the decider file is not
+  executable though its header shows it run directly (the workflow runs it through bash); a skip that is decided and
+  then dropped is not said in the log.
+
+#### Iteration 7
+
+Whole branch, Sonnet, blind. No blocker; no hole found in the decider, the condition's shell grouping, the matrix
+check or main's reuse.
+- [WARNING] The comment said the switch needs the exact value `on`, while unset and empty also count. The code and
+  its test agreed; the comment was wrong. Fixed in the comment (it now says the feature is in force with nothing set).
+- [NIT] fixed: an over-long comment line, and a test comment that called every case above it "unset".
+- Not reviewed by a further round: that last comment-only commit. No line of code changed in it (measured: the
+  commit's changed lines outside comments number 0), the two test files pass (16 of 16) and test.yml parses.
