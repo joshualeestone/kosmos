@@ -274,33 +274,41 @@ test('#10423: a sessionName wins over another agent\'s display name, and an agen
     assert.equal(sent.state, chat.DELIVERY.PLACED, sent.because);
     assert.ok(tmux.sends()[0][2].startsWith('=leo-discord:'), 'a display name took a message meant for the sessionName');
   });
-  withFleet([fleet.agent('leo', { state: 'idle' })], (board) => {
+  // A stranger's pane reads as its session name (the board shows no display name for it), so the case a real board can
+  // hold is a stranger whose name is the typed one's letters.
+  withFleet([fleet.agent('leo', { state: 'idle' }), fleet.stranger('icecreamkitty', { state: 'idle' })], (board) => {
     armSender('leo-discord');
     const tmux = arm([ok(), ok()]);
-    const roster = [...board.agents, { sessionName: 'stranger', name: 'Ice Cream Kitty', isNamedOurs: false }];
-    for (const to of ['Ice Cream Kitty', 'icecream-kitty']) {
-      const sent = messages.send({ fromPane: '%7', to, text: 'hello' }, roster);
+    const card = board.agents.find((c) => c.sessionName === 'icecreamkitty');
+    assert.ok(card && card.isNamedOurs !== true, 'the fixture holds a stranger under icecreamkitty');
+    for (const to of ['Ice Cream Kitty', 'ice-cream-kitty']) {
+      const sent = messages.send({ fromPane: '%7', to, text: 'hello' }, board.agents);
       assert.equal(sent.state, chat.DELIVERY.COULD_NOT, to);
-      assert.ok(!/stranger/.test(sent.because), to + ': an agent not ours was named: ' + sent.because);
+      assert.ok(!/icecreamkitty/.test(sent.because), to + ': an agent not ours was named: ' + sent.because);
     }
     assert.equal(tmux.sends().length, 0, 'a message reached an agent not ours');
   });
 });
 
 test('#10423: a display name spelled as another agent\'s handle never reaches the look-alike, even while that agent has no card', () => {
-  const roster = [{ sessionName: 'lion', name: 'Leo', isNamedOurs: true }];   // leo is restarting: no card of its own
-  assert.equal(messages.displayNameTarget('Leo', roster, { agents: [{ handle: 'leo' }, { handle: 'lion' }] }).to, null, 'leo\'s handle reached lion');
-  assert.equal(messages.displayNameTarget('L.E.O', [{ sessionName: 'lion', name: 'L.E.O', isNamedOurs: true }], { agents: [{ handle: 'leo' }, { handle: 'lion' }] }).to, null, 'a punctuated spelling of the handle reached lion');
-  assert.equal(messages.displayNameTarget('Leo', roster, { agents: [{ handle: 'lion' }] }).to, 'lion', 'CONTROL: with no agent called leo, the display name reaches lion');
-  assert.equal(messages.displayNameTarget('Leo', [{ sessionName: 'leo', name: 'Leo', isNamedOurs: true }], { agents: [{ handle: 'leo' }] }).to, 'leo', 'its own handle does not block an agent');
-  const kitty = [{ sessionName: 'aa', name: 'Kitty', isNamedOurs: true }];
-  assert.equal(messages.displayNameTarget('Kitty', kitty, { agents: [{ handle: 'aa', shown: 'Kitty' }, { handle: 'bb', shown: 'Kitty' }] }).to, null,
-    'a display name a stopped agent is shown under reached the running one');
-  assert.equal(messages.displayNameTarget('Kitty', kitty, { agents: [{ handle: 'aa', shown: 'Kitty' }, { handle: 'bb', shown: 'Bee' }] }).to, 'aa', 'CONTROL');
-  const agentnames = require('./agentnames');
-  agentnames.setFleetSource(() => null);   // fleet() throws: the list could not be read
-  try { assert.deepEqual(messages.displayNameTarget('Kitty', kitty), { to: null, hint: '' }, 'an unreadable agent list still routed by display name'); }
-  finally { agentnames.setFleetSource(null); }
+  // leo is restarting: no card of its own; lion is shown as Leo.
+  withFleet([fleet.agent('lion', { state: 'idle', displayName: 'Leo' })], (board) => {
+    assert.equal(messages.displayNameTarget('Leo', board.agents, { agents: [{ handle: 'leo' }, { handle: 'lion' }] }).to, null, 'leo\'s handle reached lion');
+    assert.equal(messages.displayNameTarget('Leo', board.agents, { agents: [{ handle: 'l.e.o' }, { handle: 'lion' }] }).to, null, 'a punctuated spelling of the handle reached lion');
+    assert.equal(messages.displayNameTarget('Leo', board.agents, { agents: [{ handle: 'lion' }] }).to, 'lion', 'CONTROL: with no agent called leo, the display name reaches lion');
+  });
+  withFleet([fleet.agent('leo', { state: 'idle', displayName: 'Leo' })], (board) => {
+    assert.equal(messages.displayNameTarget('Leo', board.agents, { agents: [{ handle: 'leo' }] }).to, 'leo', 'its own handle does not block an agent');
+  });
+  withFleet([fleet.agent('aa', { state: 'idle', displayName: 'Kitty' })], (board) => {
+    assert.equal(messages.displayNameTarget('Kitty', board.agents, { agents: [{ handle: 'aa', shown: 'Kitty' }, { handle: 'bb', shown: 'Kitty' }] }).to, null,
+      'a display name a stopped agent is shown under reached the running one');
+    assert.equal(messages.displayNameTarget('Kitty', board.agents, { agents: [{ handle: 'aa', shown: 'Kitty' }, { handle: 'bb', shown: 'Bee' }] }).to, 'aa', 'CONTROL');
+    const agentnames = require('./agentnames');
+    agentnames.setFleetSource(() => null);   // fleet() throws: the list could not be read
+    try { assert.deepEqual(messages.displayNameTarget('Kitty', board.agents), { to: null, hint: '' }, 'an unreadable agent list still routed by display name'); }
+    finally { agentnames.setFleetSource(null); }
+  });
 });
 
 test('#10423: through send, the wired agent list keeps a restarting agent\'s handle from reaching its look-alike', () => {
@@ -322,8 +330,9 @@ test('#10423: through send, the wired agent list keeps a restarting agent\'s han
 });
 
 test('#10423: the hint never names the sender, and the record keeps the board\'s own refusal', () => {
-  assert.equal(messages.displayNameTarget('ice-cream-kitty', [{ sessionName: 'icecreamkitty', name: 'Ice Cream Kitty', isNamedOurs: true }], { from: 'icecreamkitty' }).hint, '');
   withFleet([fleet.agent('leo', { state: 'idle' }), fleet.agent('icecreamkitty', { state: 'idle', displayName: 'Ice Cream Kitty' })], (board) => {
+    assert.equal(messages.displayNameTarget('ice-cream-kitty', board.agents, { from: 'icecreamkitty' }).hint, '', 'the sender was suggested to itself');
+    assert.match(messages.displayNameTarget('ice-cream-kitty', board.agents, { from: 'leo' }).hint, /icecreamkitty/, 'CONTROL');
     armSender('leo-discord');
     arm([ok(), ok()]);
     const sent = messages.send({ fromPane: '%7', to: 'ice-cream-kitty', text: 'hello' }, board.agents);
@@ -335,8 +344,9 @@ test('#10423: the hint never names the sender, and the record keeps the board\'s
 });
 
 test('#10423: more than three agents with one display name: three are named and the rest counted', () => {
-  assert.equal(messages.displayNameTarget('Kitty', ['k1', 'k2', 'k3', 'k4', 'k5'].map((s) => ({ sessionName: s, name: 'Kitty', isNamedOurs: true }))).hint,
-    '; the closest agent names are k1, k2, k3 and 2 more');
+  withFleet(['k1', 'k2', 'k3', 'k4', 'k5'].map((s) => fleet.agent(s, { state: 'idle', displayName: 'Kitty' })), (board) => {
+    assert.equal(messages.displayNameTarget('Kitty', board.agents).hint, '; the closest agent names are k1, k2, k3 and 2 more');
+  });
 });
 
 test('#10423: the hint is added to the sentence chat.addressable says for a name that matches no agent', () => {
