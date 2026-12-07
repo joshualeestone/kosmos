@@ -3215,7 +3215,7 @@ const SCREENS = [
   } },
   /* kosmos#10405: a workflow team's setup step (guidedSetupOpen), with three questions asked now and two later. No team
      in the published catalogue carries a workflow yet, so this screen's own read of the team is answered here. */
-  { name: 'guided-setup', owner: 'Mona Lisa', go: async (page) => {
+  { name: 'guided-setup', owner: 'Mona Lisa', noServiceWorker: true, go: async (page) => {
     const team = { key: 'payables', label: 'Payables Team', purpose: 'Pays your bills.', lead: 'lead', caution: null, project: null,
       workflow: { promise: 'Your bills matched, drafted and routed for approval.', featured: false, setup: [
         { key: 'ledger', ask: 'Which accounting system do you use?', choices: ['Xero', 'QuickBooks Online', 'Other'], default: 'Xero', asked: 'now', optional: false },

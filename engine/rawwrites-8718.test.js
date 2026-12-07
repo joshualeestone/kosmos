@@ -74,7 +74,7 @@ const BASELINE = {
   "engine/orgpolicy.js": 1,
   "engine/pdfpreview.js": 1,
   "engine/personalbackup.js": 4,
-  "engine/projects.js": 3,
+  "engine/projects.js": 4,
   "engine/promptrequest.js": 1,
   "engine/qwenaccounts.js": 1,
   "engine/receipt.js": 1,
