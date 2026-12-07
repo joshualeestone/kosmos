@@ -347,8 +347,11 @@ class ChatChoicesTest {
         // The read after it failed too, so the buttons went: a press on them now (a stale frame) sends nothing.
         assertNull(p.state.value.thread!!.choices)
         cookie = { "tok" }
+        val line = p.state.value.pressLine
+        assertEquals("Studio isn't answering. Try again in a moment.", line)
         assertNull(runBlocking { p.press(c.options[0], c, macName = "Studio") })
-        assertNull(p.state.value.pressLine)
+        assertEquals("the stale press changes nothing, the refusal's line included", line, p.state.value.pressLine)
+        assertFalse(p.state.value.pressing)
         assertEquals(0, m.posts().size)
         // Control: a read brings them back, and the press is taken again.
         runBlocking { p.readOnce() }
