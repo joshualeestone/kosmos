@@ -34,6 +34,8 @@ import io.kosmos.app.shell.AppTabs
  * the board WebView does, for reading the window's keyboard mode after the chat. `--ez bar false` leaves the tab bar out,
  * as the app draws the chat (Agents.tabBarShown). `--ez resize true` gives the window adjustResize before the chat opens,
  * as MainActivity's manifest entry declares it, so the hold's restore can be read with a declared original.
+ * `--es show question` ends the rows with a live question and its buttons (slice A1), one of them lasting; `--es choice
+ * <armed|pressing|answered|unsure|typing>` draws the buttons in that state, read against a fixed clock.
  */
 class ChatFixtureActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -46,7 +48,27 @@ class ChatFixtureActivity : ComponentActivity() {
         @Suppress("DEPRECATION")
         if (intent.getBooleanExtra("resize", false)) window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         val now = Agents.isoDate("2026-12-05T15:20:00Z")!!
+        val choices = Chat.parseChoices(mapOf(
+            "asking" to true, "asked" to "Which version should go to the printer?",
+            "question" to mapOf("text" to "Two drafts are ready.\nWhich version should go to the printer?"),
+            "options" to listOf(mapOf("n" to 1, "label" to "The short one"), mapOf("n" to 2, "label" to "The long one"),
+                mapOf("n" to 3, "label" to "Always the short one from now on", "lasting" to true)),
+        ))!!
         val state = when (show) {
+            "question" -> {
+                val thread = Chat.Thread(Chat.parseRows(rows.dropLast(1) + mapOf("at" to "2026-12-05T15:19:00Z",
+                    "text" to "Two drafts are ready.\nWhich version should go to the printer?", "kind" to "question")), 0, choices)
+                val base = ChatPoller.State(thread = thread)
+                when (intent.getStringExtra("choice")) {
+                    "armed" -> base.copy(armed = Chat.Armed(choices.key, 3, now))
+                    "pressing" -> base.copy(pressing = true)
+                    "answered" -> base.copy(answered = Chat.Answered(choices.key, now, sure = true, n = 1))
+                    "unsure" -> base.copy(answered = Chat.Answered(choices.key, now, sure = false, n = 1), unsureKey = choices.key,
+                        pressLine = Chat.choiceUnsure, pressLineKey = choices.key)
+                    "typing" -> base.copy(pending = listOf(Chat.Pending("s1", "Actually, wait", now, Chat.PendingState.Sending)))
+                    else -> base
+                }
+            }
             "empty" -> ChatPoller.State(thread = Chat.Thread(emptyList(), 0))
             "loading" -> ChatPoller.State()
             "failed" -> ChatPoller.State(failures = Chat.failuresBeforeNotAnswering)
@@ -64,7 +86,7 @@ class ChatFixtureActivity : ComponentActivity() {
                     ChatScreen(
                         name = "Dana", state = state, draft = draft, onDraft = { draft = it },
                         onSend = { true }, onRetryPending = {}, onRetryRow = {}, onDelete = {}, onOpenBoard = {}, onBack = { open = false }, currentDraft = { draft },
-                        now = now,
+                        now = now, clock = { now },
                     )
                 }
                 // A scroll container that shows when the chat closes, as the board WebView does between the list and a
