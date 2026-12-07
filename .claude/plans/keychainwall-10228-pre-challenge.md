@@ -2,17 +2,17 @@
 pre_challenge: true
 method: challenge-loop
 branch: keychainwall-10228
-diff_hash: 1344ec46956db2e917fcdec833410e36260b0cbbbdc376f219d7b93ffd8fdcf2
+diff_hash: a683444542d66907c2b2657a90c724b62b56a5bd429041fc195d341617e85048
 validation: local (full suite through the queue on the fleet Mac, ended 2026-12-06 11:58:44 CST with rc 0 at 74ef37472b; node stage 35202 tests, 34541 pass, 0 fail, 661 skipped; shell and browser gates passed. The one commit after it, f26f47d94f, changes one test's skip on Windows only; the file was run again alone, 13 of 13)
 subdir_audit: not run (no CLAUDE.md in the diff)
-timestamp: 2026-12-06T18:02:17Z
-iterations: 4
+timestamp: 2026-12-07T14:40:46Z
+iterations: 7
 converged: true
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
-**Iterations:** 4
+**Iterations:** 7 (4, then 3 more after the proof, 2026-12-07)
 **Converged:** Yes, on the rule this fleet uses: stop when no BLOCKER is open. Round 4 raised no BLOCKER and one MAJOR, a test that Windows would refuse; it is fixed by a skip on Windows, following the precedent the reviewer named. That last fix was not put to a fifth reviewer, and it has not run on a Windows host: the pull request's Windows job is its first real run.
 **Total actionable findings:** 3 BLOCKERs, 6 MAJORs, 16 MINORs (plus 10 NITs)
 **Fixed:** 3 BLOCKERs, 6 MAJORs | **MINORs:** fixed or said in the plan, per round below | **Left on purpose:** the new sentence is not in the dialog's aria-describedby (web.membertold-8938 pins that attribute); `_KC_WALL` is not unset after the launch lines; the node call has no timeout, as its neighbours have none
@@ -71,3 +71,25 @@ Each reviewer was a blind subagent given the branch and the diff against origin/
 | 4 | 0 | 1 | 0 | 0 | 0 BLOCKER, 0 MAJOR |
 
 Weakest point of this proof: the full suite ran one commit before the head, and the Windows skip in the head is reasoned, not run. The pull request's own checks are the first run of both.
+
+#### Iteration 5 (re-review after the proof, 2026-12-07, Opus)
+Splinter's 08:20 room rule: the commits after this proof's first version (12-06 14:03 to 15:42, closing the env and launchd routes Mona Lisa found, and the 23:12 Mac-only listing) had no recorded review round. This round read `c051b20382..ef9d7bf013` only.
+**New findings:** 0 BLOCKERs, 0 MAJORs, 4 MINORs, 3 NITs
+- [MINOR] the env comments ("only across groups", "only together") were measured on the two-rule profile and are false on the shipped one --> FIXED (repeated by me, each rule removed, both groups: procargs2 rule refuses, untargeted rule holds the same group, target-others changes nothing; comments rewritten; a same-group arm and two pinning controls added; each control's rule removed from the shipped profile reds the arm)
+- [MINOR] the plan claimed every rule's removal reds the test; removing target-others stays green --> FIXED (said in the plan, by design)
+- [MINOR] the Mac-only listing drops the supervisor-level off-Mac arm from every CI job --> KEPT, cost said in the list (the list's own rule puts the file there; the engine's off-Mac decision stays pinned on every runner by the seam test)
+- [MINOR] the launchd arm runs a stub that opens an install dialog on a Mac without the developer tools --> FIXED (skips with its reason)
+- NITs: the env reader had no timeout or error handler (FIXED); "measured cost: none found" overclaimed (FIXED); own-child env unconfirmed (said, then confirmed in round 7)
+
+#### Iteration 6 (Sonnet, over the fix commit c9f664df9f)
+**New findings:** 0 BLOCKERs, 0 MAJORs, 3 MINORs (2 left by design), 3 NITs
+- [MINOR] the old "red, never a quiet pass" line in the test and the plan contradicted the new skip --> FIXED (edited where written; the skip and why)
+- [MINOR] the skip's check is a stand-in --> FIXED (said; a broken developer path still reds)
+- [MINOR] "succeeds in both groups" without procargs2 was pinned only detached --> FIXED (same-group control added)
+- Left by design: no test pins target-others as irrelevant (said); a timed-out reader (comment added, corrected in round 7)
+
+#### Iteration 7 (Opus, over the whole range c051b20382..86d4699069)
+**New findings:** 0 BLOCKERs, 0 MAJORs, 0 MINORs, 4 NITs. Converged.
+- NITs, all FIXED in 939e373746: own-child env now measured (the reviewer's probe, rerun by me: FOUND with and without the wall); target-others is redundant only while the untargeted rule stays; sandbox-exec becomes perl, so kill stops the reader; the list says three arms skip.
+
+Validation for iterations 5 to 7: supervisor.keychainwall-10228.test.js and tools.node-platform-10135.test.js, 25 of 25, on this Mac at 939e373746. The full suite was not rerun locally; CI runs it on the push.
