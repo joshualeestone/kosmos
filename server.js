@@ -14449,8 +14449,9 @@ const server = http.createServer(async (req, res) => {
      token and nothing else, and decide who is asking with the code a session outside the sandbox runs
      (engine/feedbackverbs.js). WHAT IT GAINS a token holder: its OWN report and day, to write and to read, and no
      more. It is refused `show --all` (every agent's report: the sandbox hides the reports folder, and this route does
-     not hand it back), a write to any day but today or yesterday, and anything at all when the feedback code cannot
-     name it (the verbs run with `own`). The answer is the verb's exit code and text. Closed to another site and to a remote session: a
+     not hand it back), a new report for any day but today or yesterday, and anything at all when the feedback code
+     cannot name it (the verbs run with `own`). A NOTE may go on its own existing report of an earlier day, as
+     `kosmos feedback note --date` offers every agent: it adds to a section the caller already wrote, and makes none. The answer is the verb's exit code and text. Closed to another site and to a remote session: a
      report is about work on the computer it is written on, and a remote agent's own Kosmos keeps its own. */
   if (pathname === '/api/feedback/run' && req.method === 'POST') {
     const refusedRun = (crossSiteRead(req) ? 'Kosmos will not run a feedback command for another site' : null)
