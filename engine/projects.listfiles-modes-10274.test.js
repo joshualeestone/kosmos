@@ -51,24 +51,37 @@ test('#10274: a project lists a file readable only by its owner, beside a file e
   assert.equal(modeOf(deep), 0o600);
 });
 
-test('#10274: a file nobody may read (mode 000) is still listed, not left out silently', { skip: NO_POSIX_MODES }, () => {
+test('#10274: a file nobody may read (mode 000) is still listed after its hash is tried, not left out silently', { skip: NO_POSIX_MODES }, async () => {
+  const filehash = require('./filehash');
+  filehash._settleForTest(0);   // hash at once, as the Files routes do once a file has settled
   const dir = folder();
   put(dir, 'everyone.txt', 0o644);
   const locked = put(dir, 'locked.txt', 0o000);
   try {
-    // With fingerprints asked, as the Files routes ask: the hash cannot read it, and the row must stay all the same.
+    // With fingerprints asked, as the Files routes ask. The first list queues both hashes; wait until they have run.
+    projects.listFiles(dir, 50, { fingerprint: true });
+    for (let i = 0; i < 100 && !filehash._idleForTest(); i++) await new Promise((r) => setTimeout(r, 20));
+    assert.equal(filehash._idleForTest(), true, 'the queued hashes finished');
     const r = projects.listFiles(dir, 50, { fingerprint: true });
     assert.equal(r.ok, true);
-    const row = r.files.find((f) => f.name === 'locked.txt');
-    assert.ok(row, 'the unreadable file is listed: ' + JSON.stringify(r.files));
+    const rowOf = (name) => r.files.find((f) => f.name === name);
+    // CONTROL: the hash really ran, so the locked row below is a row whose hash was tried and failed.
+    assert.match(String((rowOf('everyone.txt') || {}).sha256), /^[0-9a-f]{64}$/, 'the readable file was hashed: ' + JSON.stringify(r.files));
+    const row = rowOf('locked.txt');
+    assert.ok(row, 'the unreadable file is listed after its hash failed: ' + JSON.stringify(r.files));
     assert.equal(row.size, 'contents of locked.txt'.length, 'its size comes from stat, which needs no read permission');
+    // Root reads a mode 000 file all the same (projects.test.js says the same of a 000 folder), so only a non-root run
+    // can see the failed hash.
+    const root = process.getuid && process.getuid() === 0;
+    if (!root) assert.equal(row.sha256, undefined, 'a file we cannot read gets no fingerprint, and keeps its row');
     assert.equal(modeOf(locked), 0o000, 'listing it must not widen its permissions');
   } finally {
     fs.chmodSync(locked, 0o644);   // so the temp-dir cleanup can remove it
+    filehash._settleForTest(null);
   }
 });
 
-test('#10274: an agent Files folder (flat list) lists an owner-only file too', { skip: NO_POSIX_MODES }, () => {
+test('#10274: an agent Files folder (flat list, fingerprints asked but no hash run yet) lists an owner-only file too', { skip: NO_POSIX_MODES }, () => {
   const dir = folder();
   put(dir, 'everyone.pdf', 0o644);
   put(dir, 'owner-only.pdf', 0o600);
