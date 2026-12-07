@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: winrest3-9689
-diff_hash: 333e81f7e9e95c476e1a7fbdd722a3491a67fff1c7dd08c640fd076fc301ddec
+diff_hash: 54131d5a962927b3562f6ad64efc38aba38c4d9bb6ab5af35ea2c98a175ad846
 validation: passed (the two files, the Windows selection guards and the platform guard: 46 of 46 on this Mac; the Windows results are the branch's windows-rest run 47752166870 and this pull request's own Windows job)
 subdir_audit: passed
 timestamp: 2026-12-07T04:54:11Z
@@ -28,3 +28,8 @@ kosmos#9689: two test lines that are red only on Windows. One blind round (opus)
 - Sibling files with an unguarded mode check were listed as information; the nightly reports none of them red.
 - Mutation, reasoned: without mode 0o600 the file would be 0o644 here and the line fails.
 - Tally: the two files 21 of 21; selection and guard tests green.
+
+#### Addendum after the first Windows job (no blind round on this commit)
+- The pull request's Windows job (shard 4) went red on another test in the same file: Angel's "#9809 review 4", which never reached its runner on Windows. The review's MINOR above predicted this kind of red.
+- Cause, found by Angel (the test's owner): the test's fake program was not named agy.exe, which the Windows resolver requires. Her fix, commit e4c2811b0b from branch agywin-9809, is cherry-picked here: one file, test only.
+- Checked on this Mac: the two files 21 of 21. NOT measured on Windows: this pull request's next Windows job is the measurement.
