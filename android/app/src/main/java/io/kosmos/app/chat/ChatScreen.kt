@@ -1,5 +1,16 @@
 package io.kosmos.app.chat
 
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.activity.compose.BackHandler
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.withFrameNanos
+import io.kosmos.app.board.ChatEmoji
 import android.view.WindowManager
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -207,6 +218,11 @@ fun ChatScreen(
     // One function per format, so the rows taking it can skip recomposing while the person types.
     val time: (Long) -> String = remember(timeFormat) { { ms: Long -> timeFormat.format(java.util.Date(ms)) } }
     var blocked by rememberSaveable { mutableStateOf<String?>(null) }   // kept across a rotation, as the draft is
+    // kosmos#8046 audit item 8: the emoji panel, in the keyboard's place while open (ChatView's emojiOpen). Kept through a
+    // rotation; a new opening of the chat starts with it closed (ChatView's onDisappear). Back closes it first: this is
+    // composed after ChatHost's own Back, which closes the chat.
+    var emojiOpen by rememberSaveable(state.chatOpening, key = "chat-emoji-" + state.chatOpening) { mutableStateOf(false) }
+    BackHandler(enabled = emojiOpen) { emojiOpen = false }
 
     KeyboardLeftToTheChat()
     Column(modifier.fillMaxSize().background(p.ground).statusBarsPadding().imePadding()) {
@@ -251,6 +267,7 @@ fun ChatScreen(
         val note = blocked ?: state.note
         Composer(
             name = name, draft = draft, p = p, note = note ?: state.pressLine, noteDanger = note == null && state.pressLine != null,
+            emojiOpen = emojiOpen, onEmojiOpen = { emojiOpen = it }, currentDraft = currentDraft,
             onDraft = { onDraft(it); blocked = null },
             onSend = {
                 // Chat.submit (tested): the box as it is now, not as this composition drew it, so a second tap in the
@@ -1167,23 +1184,49 @@ private fun messageText(text: String, p: ChatPalette, open: (String) -> Unit): A
 @Composable
 private fun Composer(
     name: String, draft: String, p: ChatPalette, note: String?, onDraft: (String) -> Unit, onSend: () -> Unit, noteDanger: Boolean = false,
+    /** kosmos#8046 audit item 8: the emoji panel open, in the keyboard's place (the caller keeps it). */
+    emojiOpen: Boolean = false, onEmojiOpen: (Boolean) -> Unit = {},
+    /** The box's words now, not as this composition drew them: two picks in one frame are two picks (the iPhone's
+     *  kosmos#7268 review 3). */
+    currentDraft: () -> String = { draft },
 ) {
+    // The box's words with their cursor, so an emoji goes in at the cursor (ChatEmoji.insert, the board's pjEmojiInsert).
+    // The words themselves are the caller's [draft]: when it changes from outside (a send empties it, a restore), the
+    // cursor goes to its end.
+    var field by remember { mutableStateOf(TextFieldValue(draft, TextRange(draft.length))) }
+    val value = if (field.text == draft) field else TextFieldValue(draft, TextRange(draft.length))
+    val focus = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+    val focusManager = LocalFocusManager.current
+    // The face opens the panel and lets the keyboard go; the keyboard symbol closes it and brings the keyboard back
+    // (ChatView's ComposerEmojiButton action). Asked a frame later, once the panel has gone from the layout.
+    var typeAsk by remember { mutableIntStateOf(0) }
+    LaunchedEffect(typeAsk) { if (typeAsk > 0) { withFrameNanos { }; runCatching { focus.requestFocus() }; keyboard?.show() } }
     Column(Modifier.fillMaxWidth().background(p.ground).navigationBarsPadding()) {
         note?.let { Text(it, color = if (noteDanger) p.danger else p.secondary, fontSize = 13.sp,
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) }
         Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.Bottom) {
-            Box(Modifier.weight(1f).clip(RoundedCornerShape(20.dp)).background(p.field).padding(horizontal = 14.dp, vertical = 10.dp)) {
+            Row(Modifier.weight(1f).clip(RoundedCornerShape(20.dp)).background(p.field).padding(start = 14.dp, end = 2.dp),
+                verticalAlignment = Alignment.Bottom) {
+              Box(Modifier.weight(1f).padding(vertical = 10.dp)) {
                 if (draft.isEmpty()) Text(Chat.placeholder(name), color = p.secondary, fontSize = 16.sp)
                 BasicTextField(
-                    value = draft, onValueChange = onDraft, minLines = 1, maxLines = 6,
+                    value = value, onValueChange = { v -> field = v; if (v.text != draft) onDraft(v.text) }, minLines = 1, maxLines = 6,
                     keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
                         capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Sentences),
                     textStyle = TextStyle(color = p.primary, fontSize = 16.sp),
                     cursorBrush = SolidColor(p.link),
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 21.dp)
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 21.dp).focusRequester(focus)
+                        // Typing in the box closes the panel (ChatView: composerFocused closes emojiOpen).
+                        .onFocusChanged { if (it.isFocused && emojiOpen) onEmojiOpen(false) }
                         // Named only while empty, so TalkBack reads the typed words, not the placeholder, once there are some.
                         .then(if (draft.isEmpty()) Modifier.semantics { contentDescription = Chat.placeholder(name) } else Modifier),
                 )
+              }
+              EmojiButton(emojiOpen, p) {
+                  if (emojiOpen) { onEmojiOpen(false); typeAsk++ }
+                  else { keyboard?.hide(); focusManager.clearFocus(); onEmojiOpen(true) }
+              }
             }
             // The arrow shows only when there is something to send (ComposerLogic); Return makes a new line.
             if (Chat.sameWords(draft).isNotEmpty()) {
@@ -1194,6 +1237,14 @@ private fun Composer(
                 }
             }
         }
+        // In the keyboard's place while open: the keyboard has gone, so the panel sits where it was.
+        if (emojiOpen) EmojiPanel(p, pick = { g ->
+            val now = currentDraft()
+            val at = if (field.text == now) field.selection else TextRange(now.length)
+            val (t, c) = ChatEmoji.insert(g, now, at.start, at.end)
+            field = TextFieldValue(t, TextRange(c))
+            onDraft(t)
+        })
     }
 }
 
