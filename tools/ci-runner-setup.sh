@@ -1608,6 +1608,6 @@ case "$STAGE" in
   keepalive) keepalive ;;
   daemon) daemon ;;
   machine-settings) machine_settings ;;
-  jq-programs) printf '%s\n' "$JQ_VAR" "$(jq_busy)" "$(jq_row)" ;;   # changes nothing; for the test
+  jq-programs) printf '%s\n' "$JQ_VAR" "$(jq_busy)" "$(jq_row)" "$(jq_ios_carriers kosmos-ci-ios)" ;;   # changes nothing; for the test
   *) echo "usage: tools/ci-runner-setup.sh [--apply] preflight | create-user | install <commit> <sha256> | register | keepalive | daemon | verify | machine-settings | jq-programs" >&2; exit 2 ;;
 esac

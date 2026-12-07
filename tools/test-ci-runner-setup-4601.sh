@@ -374,6 +374,10 @@ if command -v jq >/dev/null 2>&1; then
   printf '{"total_count":2,"runners":[{"name":"other","status":"offline","busy":false,"labels":[{"name":"x"}]},{"name":"kosmos-ci-agent1s","status":"online","busy":true,"labels":[{"name":"self-hosted"},{"name":"macOS"},{"name":"ARM64"},{"name":"kosmos-ci"}]}]}' > "$T/runners.json"
   [ "$(jq -r "$(jq_prog 1)" "$T/var.json")" = "=" ] && pass "jq: a set-but-empty variable reads '='" || fail "jq var: $(jq -r "$(jq_prog 1)" "$T/var.json" 2>&1)"
   [ "$(jq -r "$(jq_prog 2)" "$T/runners.json")" = "true" ] && pass "jq: busy is read from the named runner only" || fail "jq busy: $(jq -r "$(jq_prog 2)" "$T/runners.json" 2>&1)"
+  # kosmos#8993 (review round 2): the carriers count, by the real jq: online runners only, the label in any case.
+  printf '{"runners":[{"name":"a","status":"online","labels":[{"name":"kosmos-ci"},{"name":"Kosmos-CI-iOS"}]},{"name":"b","status":"offline","labels":[{"name":"kosmos-ci-ios"}]},{"name":"c","status":"online","labels":[{"name":"kosmos-ci"}]},{"name":"d","status":"online","labels":[{"name":"kosmos-ci-ios2"}]}]}' > "$T/carriers.json"
+  [ "$(jq -r "$(jq_prog 4)" "$T/carriers.json")" = "1" ] && pass "jq: carriers counts online runners with exactly the label, in any case (not an offline one, not a longer label)" || fail "jq carriers: $(jq -r "$(jq_prog 4)" "$T/carriers.json" 2>&1)"
+  [ "$(jq -r "$(jq_prog 4)" "$T/runners.json")" = "0" ] && pass "jq: carriers is 0 when no runner has the label" || fail "jq carriers none: $(jq -r "$(jq_prog 4)" "$T/runners.json" 2>&1)"
   [ "$(jq -r "$(jq_prog 3)" "$T/runners.json")" = "online true arm64,kosmos-ci,macos,self-hosted" ] && pass "jq: the runner row is status, busy, sorted lower-case labels" || fail "jq row: $(jq -r "$(jq_prog 3)" "$T/runners.json" 2>&1)"
 else
   fail "no jq to run the script's jq programs (macOS ships /usr/bin/jq)"
