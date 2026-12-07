@@ -64,9 +64,24 @@ test('#6411: isOwnBoardPage is the own-board half of isBoardPage, and its rows a
   fs.chmodSync(cloudDir, 0o700); fs.writeFileSync(path.join(cloudDir, 'mac_key'), '');
   const uid = typeof process.getuid === 'function' ? process.getuid() : undefined;
   const mac = { platform: 'darwin', homeDir: '/data/remote', cloudDir, uid };
-  if (uid !== undefined) assert.equal(tunnelstate.pick({ ...mac, platform: 'linux' }), cloudDir, 'CONTROL: the same folder on Linux is taken');
+  assert.equal(tunnelstate.pick({ ...mac, platform: 'linux' }), cloudDir, 'CONTROL: the same folder on Linux is taken');
+  tunnelstate.forgetForTests();
+  assert.equal(tunnelstate.pick({ ...mac, platform: 'linux', dataOverride: '/d' }), '/data/remote', 'CONTROL: AGENT_WORKFORCE_DATA keeps it home on Linux too');
   tunnelstate.forgetForTests();
   assert.equal(tunnelstate.pick({ ...mac, envState: '/given' }), '/given', 'the override first');
   assert.equal(tunnelstate.pick({ ...mac, envState: '' }), '/data/remote', 'an empty override falls through to the store\'s remote');
-  assert.equal(tunnelstate.pick(mac), '/data/remote');
+  assert.equal(tunnelstate.pick(mac), '/data/remote', 'no override: the store\'s remote, as storeFileURL("remote/address")');
+  // With AGENT_WORKFORCE_DATA set too, the override still comes first, as the Swift reader takes it first.
+  assert.equal(tunnelstate.pick({ ...mac, dataOverride: '/d', envState: '/given' }), '/given');
+  assert.equal(tunnelstate.pick({ ...mac, dataOverride: '/d' }), '/data/remote');
+  // And the inputs come from the real environment the Swift reader reads: the same variable, the same folder name.
+  const keep = process.env.AGENT_WORKFORCE_TUNNEL_STATE;
+  try {
+    process.env.AGENT_WORKFORCE_TUNNEL_STATE = '/given';
+    assert.equal(tunnelstate.realInputs('/b').envState, '/given', 'the variable the Swift reader reads');
+    assert.equal(tunnelstate.stateDir('/b'), '/given');
+    process.env.AGENT_WORKFORCE_TUNNEL_STATE = '';
+    assert.equal(tunnelstate.realInputs('/b').homeDir, path.join('/b', 'remote'), 'the folder name storeFileURL("remote/...") reads');
+    if (process.platform !== 'linux') assert.equal(tunnelstate.stateDir('/b'), path.join('/b', 'remote'), 'an empty override falls through');
+  } finally { if (keep === undefined) delete process.env.AGENT_WORKFORCE_TUNNEL_STATE; else process.env.AGENT_WORKFORCE_TUNNEL_STATE = keep; }
 });
