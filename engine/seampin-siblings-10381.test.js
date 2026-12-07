@@ -67,5 +67,8 @@ test('#10381: reading a large messages.jsonl keeps no buffer its size (messages.
   const before = buffersMiB();
   messages.unreadAll();
   const kept = buffersMiB() - before;
+  // Measured first, then this precondition: list() reads through the same cache, so it proves the log was read (a
+  // drifted path would read nothing, hold nothing, and pass) without adding to the number above.
+  assert.equal(messages.list().length, 2000, 'precondition: every row of the log was read');
   assert.ok(kept < 4, 'the messages reader still holds ' + kept.toFixed(1) + ' MiB of Buffers after reading a ' + sizeMiB.toFixed(1) + ' MiB log');
 });
