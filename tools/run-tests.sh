@@ -1419,7 +1419,7 @@ fi
 # the #3011 snapshot was made, this run has its own temp root, and the #4273 launchd labels were snapshotted. Looked:
 # the #3011 check did not report UNCHECKED, its folder could be listed, and the label snapshot was still there.
 # NOT seen, and named so nobody reads this as complete: a guard whose own tools fail quietly inside it (ps or
-# launchctl printing nothing, the temp root itself removed). Those need a broken machine, not a loaded one, and the
+# launchctl printing nothing, a fork that fails under a full process table, the temp root itself removed). Those need a broken machine, not a loaded one, and the
 # guards are fail-soft by design; this record says "the guards ran and gave no sign they could not look". With no record the cut reads it as unchecked and stops.
 # The node path keeps its #9708 meaning (the guards that were armed ran).
 _rt_shell_gates_armed=0
