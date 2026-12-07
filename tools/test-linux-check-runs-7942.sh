@@ -115,7 +115,7 @@ PIN=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb; PAR=cccccccccccccccccccccccccccccc
 com() { printf '{"sha":"%s","parents":%s,"files":%s}' "$1" "$2" "$3" > "$FX/com-$1.json"; }
 # pfile <old version> <new version> [extra patch line]: package.json changed on its version line only
 pfile() { local x="${3:-}" a=1 d=1; [ -z "$x" ] || a=2
-  printf '{"filename":"package.json","status":"modified","additions":%s,"deletions":%s,"patch":"@@ -1,6 +1,6 @@\\n {\\n   \\"name\\": \\"agent-workforce\\",\\n-  \\"version\\": \\"%s\\",\\n+  \\"version\\": \\"%s\\",%s\\n   \\"engines\\": {"}' "$a" "$d" "$1" "$2" "$x"; }
+  printf '{"filename":"package.json","status":"modified","additions":%s,"deletions":%s,"patch":"@@ -1,6 +1,6 @@\\n {\\n   \\"name\\": \\"agent-workforce\\",\\n-%s\\"version\\": \\"%s\\",\\n+%s\\"version\\": \\"%s\\",%s\\n   \\"engines\\": {"}' "$a" "$d" "${IND:-  }" "$1" "${IND:-  }" "$2" "$x"; }
 pinned() {  # both runs dispatched at <tag> on a version commit of 9.9.9 whose parent is on main
   local tag="${1:-archive/$V-app-commit}"
   art "linux-family-install-$V-$SHA" "11:false"; runj 11 success workflow_dispatch o/r "$PIN" "$tag" ".github/workflows/$FI"
@@ -124,7 +124,7 @@ pinned() {  # both runs dispatched at <tag> on a version commit of 9.9.9 whose p
 
 reset; pinned
 chk "PINNED CONTROL: both runs at archive/$V-app-commit, a version commit on main's commit -> 0" [ "$(run "$V" "$SHA")" = 0 ]
-chk "and the line says which arm counted it" grep -qF "pinned cut: dispatched at refs/tags/archive/$V-app-commit, a version commit on main's $PAR" "$T/out"
+chk "and the line says which arm counted it" grep -qF "pinned cut: dispatched at archive/$V-app-commit, a version commit on main's $PAR" "$T/out"
 reset; pinned "archive/$V-app-commit-${PIN:0:12}"
 chk "the second tag name, -app-commit-<the commit's 12 hex>, counts too -> 0" [ "$(run "$V" "$SHA")" = 0 ]
 reset; pinned "archive/$V-app-commit-0123456789ab"
@@ -157,6 +157,12 @@ reset; pinned; com "$PIN" "[{\"sha\":\"$PAR\"}]" "[$(pfile "$V" "$V")]"
 chk "a tag commit whose version was already $V does not count -> 1" [ "$(run "$V" "$SHA")" = 1 ]
 reset; pinned; com "$PIN" "[{\"sha\":\"$PAR\"}]" "[$(pfile 9.9.8 "$V" | sed 's/"package.json"/"engine\/package.json"/')]"
 chk "the one file must be the top-level package.json -> 1" [ "$(run "$V" "$SHA")" = 1 ]
+reset; pinned; com "$PIN" "[{\"sha\":\"$PAR\"}]" "[$(IND="      " pfile 9.9.8 "$V")]"
+chk "a version line indented deeper than the top level (a nested key) does not count -> 1" [ "$(run "$V" "$SHA")" = 1 ]
+reset; pinned "archive/$V-app-commit-0123456789ab"; runj 21 success workflow_dispatch o/r "$PIN" "archive/$V-app-commit" ".github/workflows/$PC"
+art "linux-promote-check-$V-$SHA" "21:false" "22:false"; com "$PIN" "[{\"sha\":\"$PAR\"},{\"sha\":\"$HS\"}]" "[$(pfile 9.9.8 "$V")]"
+run "$V" "$SHA" >/dev/null
+chk "every refused tag run is named, not only the last" [ "$(grep -F "dispatch of $PC" "$T/out" | grep -o '(run [0-9]*, at' | sort -u | wc -l | tr -d ' ')" = 2 ]
 reset; pinned; runj 22 success workflow_dispatch o/r "$PIN" "archive/$V-app-commit" ".github/workflows/$PC@refs/tags/archive/$V-app-commit"
 chk "a path suffix naming that same tag still counts -> 0" [ "$(run "$V" "$SHA")" = 0 ]
 reset; pinned; runj 22 success workflow_dispatch o/r "$PIN" "archive/$V-app-commit" ".github/workflows/$PC@refs/heads/main"
