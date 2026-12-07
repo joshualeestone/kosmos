@@ -44,8 +44,8 @@ internal fun FileCards(files: List<ChatFiles.Attachment>, opener: ChatFileOpener
     val notes by opener.notes.collectAsState()
     val busy = !ChatFiles.mayOpen(states)
     Column(verticalArrangement = Arrangement.spacedBy(6.dp), horizontalAlignment = if (mine) Alignment.End else Alignment.Start) {
-        // By position as well as id: a row that names one file twice still draws two cards.
-        files.forEachIndexed { _, f ->
+        // Every entry draws, so a row that names one file twice still draws two cards.
+        files.forEach { f ->
             val state = states[f.id] ?: CardState.READY
             FileCard(
                 file = f, state = state, note = notes[f.id], here = opener.opensHere(f),
@@ -81,13 +81,14 @@ private fun FileCard(
     }
     val shape = RoundedCornerShape(14.dp)
     val tappable = here && !waiting && state != CardState.LOADING
+    val dimmed = waiting && here   // a card that takes no tap anyway is not drawn off
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         modifier = Modifier.widthIn(max = maxWidth).heightIn(min = 56.dp).clip(shape)
             .background(if (mine) p.personBubble else p.agentBubble)
             .border(0.5.dp, p.separator, shape)
-            .alpha(if (waiting) 0.5f else 1f)
+            .alpha(if (dimmed) 0.5f else 1f)
             .then(if (tappable) Modifier.clickable(role = Role.Button, onClickLabel = "Open", onClick = open) else Modifier)
             .semantics {
                 contentDescription = file.name + ", " + meta

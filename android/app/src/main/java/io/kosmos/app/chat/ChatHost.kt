@@ -70,7 +70,6 @@ object ChatPollers {
         if (pollers[chatKey(poller.mac, poller.session)] !== poller) dead
         else scopes.getOrPut(poller) { kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.Main.immediate) }
     fun clear() {
-        ChatFileStore.forgetAll()   // kosmos#8046 slice E1: a file fetched under the old account goes with it
         scopes.values.forEach { it.cancel() }
         scopes.clear(); pollers.clear()
     }

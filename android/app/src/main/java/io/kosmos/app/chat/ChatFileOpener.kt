@@ -31,19 +31,17 @@ object PhoneMime : ChatFiles.MimeLookup {
 
 /**
  * kosmos#8046 slice E1: where a fetched chat file is kept, under the app's cache in `chatfiles/<file id>/`, the folder
- * res/xml/filepaths.xml shares. Only the file opened last is kept: the next open, and an account change
- * ([forgetAll], from ChatPollers.clear), remove it, as the iPhone removes its copy when Quick Look closes
- * (BoardClient.closed). Android does not say when the other app is done with it.
+ * res/xml/filepaths.xml shares. Only the file opened last is kept: the next open, and a sign-in ([forgetAll], from
+ * MainActivity's onSignedIn, with ChatPollers.clear), remove it, as the iPhone removes its copy when Quick Look closes
+ * (BoardClient.closed). Android does not say when the other app is done with it. Read from the Context each time, so a
+ * process started fresh (after the app was ended) still finds a file an earlier one kept.
  */
 object ChatFileStore {
-    @Volatile private var root: File? = null
+    fun folder(context: Context): File = File(context.cacheDir, "chatfiles")
 
-    fun folder(context: Context): File = File(context.cacheDir, "chatfiles").also { root = it }
-
-    /** Every kept file, or every one but [keep]'s folder. Never anything outside chatfiles/. */
-    fun forgetAll(keep: String? = null) {
-        val dir = root ?: return
-        dir.listFiles()?.forEach { if (it.name != keep) it.deleteRecursively() }
+    /** Every kept file. Never anything outside chatfiles/. One small folder at most, so it is removed where it is asked. */
+    fun forgetAll(context: Context) {
+        folder(context).listFiles()?.forEach { it.deleteRecursively() }
     }
 }
 
@@ -70,8 +68,8 @@ class ChatFileOpener(
     /** The line under a card after an open that did not work (ChatFiles.failedLine or noAppLine). */
     val notes: StateFlow<Map<String, String>> = _notes
 
-    /** Whether this phone opens [a] here at all: a web page or markup file never is (ChatFiles.isWebDocument). */
-    fun opensHere(a: ChatFiles.Attachment): Boolean = !ChatFiles.isWebDocument(a.name, a.type, PhoneMime)
+    /** Whether this phone opens [a] here at all (ChatFiles.opensHere: never a web page, markup file or app package). */
+    fun opensHere(a: ChatFiles.Attachment): Boolean = ChatFiles.opensHere(a, PhoneMime)
 
     fun open(a: ChatFiles.Attachment) {
         if (!opensHere(a) || !ChatFiles.mayOpen(_states.value)) return
@@ -80,7 +78,7 @@ class ChatFileOpener(
             val file = withContext(Dispatchers.IO) { fetch(a) }
             if (!isActive || !stillCurrent()) { set(a.id, CardState.READY, null); return@launch }
             if (file == null) { set(a.id, CardState.FAILED, ChatFiles.failedLine); return@launch }
-            if (hand(file, a)) set(a.id, CardState.READY, null) else set(a.id, CardState.FAILED, ChatFiles.noAppLine)
+            if (hand(file)) set(a.id, CardState.READY, null) else set(a.id, CardState.FAILED, ChatFiles.noAppLine)
         }
     }
 
@@ -91,9 +89,10 @@ class ChatFileOpener(
 
     /** The file saved under its own folder, or null when it could not be fetched or the answer is not the file. */
     private suspend fun fetch(a: ChatFiles.Attachment): File? {
+        val job = kotlin.coroutines.coroutineContext[kotlinx.coroutines.Job]
         val request = ChatFiles.attachmentRequest(mac, a.url, cookie()) ?: return null
         val dir = ChatFileStore.folder(context)
-        ChatFileStore.forgetAll(keep = null)   // only the file opened last is kept
+        ChatFileStore.forgetAll(context)   // only the file opened last is kept
         val folder = File(dir, a.id)
         val target = File(folder, ChatFiles.savedName(a.name, a.type, PhoneMime))
         return try {
@@ -120,6 +119,8 @@ class ChatFileOpener(
                             if (n < 0) break
                             total += n
                             if (total > ChatFiles.maxFileBytes) throw IOException("over the cap")
+                            // The chat closed: the read stops here rather than finishing a file nobody will see.
+                            if (job?.isActive == false) throw IOException("the chat closed")
                             out.write(buf, 0, n)
                         }
                     }
@@ -136,19 +137,19 @@ class ChatFileOpener(
     }
 
     /** Hands [file] to an app that opens its type; false when no app on the phone does. */
-    private fun hand(file: File, a: ChatFiles.Attachment): Boolean {
+    /** Hands [file] to an app that opens its type (by its saved name, ChatFiles.intentType); false when no app on the
+     *  phone does or the hand-over failed, which the card says and never crashes the app. */
+    private fun hand(file: File): Boolean = try {
         val uri = FileProvider.getUriForFile(context, context.getString(R.string.providerAuthority), file)
-        val ext = file.name.substringAfterLast('.', "").lowercase()
-        val type = ChatFiles.bareType(a.type).takeIf { it.isNotEmpty() && '/' in it }
-            ?: PhoneMime.typeFor(ext) ?: "application/octet-stream"
         val intent = Intent(Intent.ACTION_VIEW).apply {
-            setDataAndType(uri, type)
+            setDataAndType(uri, ChatFiles.intentType(file.name, PhoneMime))
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
         }
-        return try {
-            context.startActivity(intent); true
-        } catch (_: ActivityNotFoundException) {
-            false
-        }
+        context.startActivity(intent); true
+    } catch (_: ActivityNotFoundException) {
+        false
+    } catch (e: Exception) {
+        Log.w(TAG, "a chat file could not be handed over", e)
+        false
     }
 }

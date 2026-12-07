@@ -9,8 +9,9 @@ item 2 ("Attachments") and proposed slice E. E2 (sending a file) is a later PR.
    "PDF · 2.4 MB"-style meta), in the sender's bubble, instead of "A file. Open it on your computer's board".
 2. Tapping a card fetches the file from the Mac through the chat's own session and hands it to an app on the phone
    that opens that type; a failed fetch says so on the card and a tap tries again.
-3. Nothing the Mac sends can point the phone at another host or path, a sign-in page is never saved as the file, and a
-   web page or markup file is never handed to another app (it keeps the computer line, see "Not ported").
+3. Nothing the Mac sends can point the phone at another host or path, a sign-in page is never saved as the file, a
+   web page, markup file or app package is never handed to another app (it keeps the computer line, see "Not ported"),
+   and the app a file goes to is chosen by its saved name's extension, never by the type the sender gave.
 
 ## Ported from the iPhone (ios/Kosmos on origin/main), per piece
 
@@ -24,8 +25,9 @@ item 2 ("Attachments") and proposed slice E. E2 (sending a file) is a later PR.
 | `wordsShown(text, files)` | `Board.wordsShown` |
 | `bareType(type)` | `Board.bareType` |
 | `isWebDocument(name, type)` | `Board.isWebDocument` (by extension list and markup MIME types; Android has no UTType) |
-| `savedName(name, type, extFor)` | `Board.savedName` (extension lookup injected: MimeTypeMap on the phone, a map in tests) |
+| `savedName(name, type, lookup)` | `Board.savedName` (extension lookup injected: MimeTypeMap on the phone, a map in tests) |
 | `fileAnswerAccepted(webDocument, contentType, disposition)` | `Board.fileAnswerAccepted` |
+| `opensHere`, `isInstaller`, `intentType` | none: Android hands the file to another app where the iPhone shows it in Quick Look, so what may be handed over, and as what type, is decided here (review round 1) |
 | `attachmentRequest(mac, path, cookie)` | `Board.attachmentRequest`, through `Board.macRequest` |
 | `CardState` (READY, LOADING, FAILED), one fetch at a time | `FileCardState`, `FilesBubble.busy` (ChatFiles.swift) |
 
@@ -37,13 +39,16 @@ ACTION_VIEW through a FileProvider (read grant only).
 ## Touched in shared files (told to Sub-Zero, m8668)
 
 - ChatLogic.kt: `Row.files` (new field, default empty), set in `parseRows`. Nothing else.
-- ChatScreen.kt: `MessageRow`'s ATTACHMENT branch draws `FilesBubble`; one `onOpenFile` parameter through
-  `ChatScreen` and `Conversation`.
+- ChatScreen.kt: `MessageRow`'s ATTACHMENT branch draws the cards (`FileCards`); one `files: ChatFileOpener?`
+  parameter through `ChatScreen`, `Conversation` and `MessageRow` (null keeps the computer line).
 - ChatHost.kt: passes the opener.
-- AndroidManifest.xml + res/xml: the FileProvider.
+- res/xml/filepaths.xml: a `cache-path` for `chatfiles/` on the app's existing FileProvider (the manifest is unchanged).
+- MainActivity.kt: one line in onSignedIn, beside ChatPollers.clear(), removing any kept file (ChatFileStore.forgetAll).
 
 ## Not ported in E1, and why
 
+- App packages (apk and its kin): nothing on the iPhone can install a file, and Android would hand one to its
+  installer. Their card says "Open it on your computer's board".
 - Web pages and markup files (html, svg, xml, web archives): the iPhone draws them in its own locked viewer
   (WebFileView). Handing one to another Android app would let it load from elsewhere and run script. Their card says
   "Open it on your computer's board" until a locked viewer is ported.

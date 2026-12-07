@@ -128,7 +128,8 @@ object ChatFiles {
     /** The iPhone's conformance to .html, .xml, .svg and .webArchive, spelled as MIME types. */
     internal fun isMarkupType(t: String): Boolean =
         t == "text/html" || t == "application/xhtml+xml" || t == "text/xml" || t == "application/xml" ||
-            t.endsWith("+xml") || t == "application/x-webarchive" || t == "message/rfc822" || t == "multipart/related"
+            t.endsWith("+xml") || t == "application/x-webarchive" || t == "message/rfc822" || t == "multipart/related" ||
+            t == "application/x-mimearchive"
 
     /** Board.fileAnswerAccepted (kosmos#8953): whether a fetched answer is the file asked for. A page or markup file only
      *  as a download (`Content-Disposition: attachment`), which every file route of the board sends and a sign-in page
@@ -148,9 +149,12 @@ object ChatFiles {
         fun extFor(type: String): String?
     }
 
-    private fun extensionOf(name: String): String {
+    private fun extensionOf(name: String): String = rawExtension(name).lowercase(Locale.ROOT)
+
+    /** The text after the name's last dot, as written (empty for none, a leading dot alone, or a trailing dot). */
+    private fun rawExtension(name: String): String {
         val dot = name.lastIndexOf('.')
-        return if (dot <= 0 || dot == name.length - 1) "" else name.substring(dot + 1).lowercase(Locale.ROOT)
+        return if (dot <= 0 || dot == name.length - 1) "" else name.substring(dot + 1)
     }
 
     /** Board.savedName: the name the file is saved under: its own name, never a path, never hidden, never empty, cut to
@@ -169,7 +173,7 @@ object ChatFiles {
             }
         }
         val cleaned = trimDotsAndSpace(visible.replace('/', '-').replace(':', '-'))
-        val ext = extensionOf(cleaned).let { e -> if (e.isEmpty()) "" else cleaned.substring(cleaned.length - e.length) }
+        val ext = rawExtension(cleaned)
         val keepExt = ext.isNotEmpty() && ext.toByteArray(Charsets.UTF_8).size <= 16
         val stem = if (keepExt) cleaned.substring(0, cleaned.length - ext.length - 1) else cleaned
         val room = 200 - if (keepExt) ext.toByteArray(Charsets.UTF_8).size + 1 else 0
@@ -192,13 +196,14 @@ object ChatFiles {
     /**
      * The text as whole characters, as Swift's Character splits it for the cases a file name meets: a mark, a variation
      * selector, a skin tone, a tag and a zero-width joiner stay with the character before them, and so does whatever
-     * follows a joiner (a family emoji is one character). Written out rather than java.text.BreakIterator, whose
+     * follows a joiner (a family emoji is one character), and two regional indicators make one flag. Written out rather than java.text.BreakIterator, whose
      * clusters differ between Java versions (an emoji's skin tone is its own character on older ones).
      */
     internal fun characters(s: String): List<String> {
         val out = ArrayList<String>()
         val cur = StringBuilder()
         var joined = false
+        var flagHalf = false   // the character so far is one regional indicator, waiting for its pair
         var i = 0
         while (i < s.length) {
             val cp = s.codePointAt(i)
@@ -206,14 +211,33 @@ object ChatFiles {
             val extends = type == Character.NON_SPACING_MARK.toInt() || type == Character.ENCLOSING_MARK.toInt() ||
                 type == Character.COMBINING_SPACING_MARK.toInt() || cp in 0xFE00..0xFE0F || cp in 0x1F3FB..0x1F3FF ||
                 cp in 0xE0020..0xE007F || cp == 0x200D
-            if (cur.isNotEmpty() && !extends && !joined) { out.add(cur.toString()); cur.setLength(0) }
+            val indicator = cp in 0x1F1E6..0x1F1FF
+            val pairs = indicator && flagHalf
+            if (cur.isNotEmpty() && !extends && !joined && !pairs) { out.add(cur.toString()); cur.setLength(0) }
             cur.appendCodePoint(cp)
             joined = cp == 0x200D
+            flagHalf = indicator && !pairs
             i += Character.charCount(cp)
         }
         if (cur.isNotEmpty()) out.add(cur.toString())
         return out
     }
+
+    /** An app package, which Android hands to its installer: nothing on the iPhone can install a file, so the phone
+     *  never opens one here (review round 1). By the saved name's extension or the sender's type. */
+    fun isInstaller(savedName: String, type: String): Boolean =
+        extensionOf(savedName) in setOf("apk", "apks", "xapk", "apkm", "aab") ||
+            bareType(type) == "application/vnd.android.package-archive"
+
+    /** Whether the phone opens [a] here: never a web page or markup file (isWebDocument), never an app package. */
+    fun opensHere(a: Attachment, lookup: MimeLookup): Boolean =
+        !isWebDocument(a.name, a.type, lookup) && !isInstaller(savedName(a.name, a.type, lookup), a.type)
+
+    /** The type the file is handed over as: by its saved name's extension, as the iPhone's viewer picks by the saved
+     *  name and as the FileProvider reports it, never the sender's own type, which could pick another kind of app
+     *  (review round 1). An extension the phone does not know hands it over as plain bytes. */
+    fun intentType(savedName: String, lookup: MimeLookup): String =
+        extensionOf(savedName).takeIf { it.isNotEmpty() }?.let { lookup.typeFor(it) } ?: "application/octet-stream"
 
     /** FileCardState (ChatFiles.swift): where one card is. */
     enum class CardState { READY, LOADING, FAILED }

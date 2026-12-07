@@ -186,6 +186,7 @@ fun BoardApp(pushTap: PushTap? = null) {
                 // A sign-in may be another account: no chat or draft kept from the last one (kosmos#8046 chat).
                 ChatPollers.clear()
                 ChatDrafts.clear()
+                io.kosmos.app.chat.ChatFileStore.forgetAll(context)   // kosmos#8046 slice E1: and no file kept from it
                 runCatching { KeystoreSessionStore(context).save(t) }
                 token = t
             },

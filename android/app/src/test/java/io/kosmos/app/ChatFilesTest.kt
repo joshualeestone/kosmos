@@ -197,6 +197,38 @@ class ChatFilesTest {
         assertEquals(listOf("a", "b"), ChatFiles.characters("ab"))
     }
 
+    @Test fun aFlagIsOneCharacterAndTwoFlagsAreTwo() {
+        val de = "🇩🇪"; val fr = "🇫🇷"
+        assertEquals(listOf(de, fr), ChatFiles.characters(de + fr))
+        assertEquals(listOf(de, "x"), ChatFiles.characters(de + "x"))
+    }
+
+    @Test fun anExtensionWhoseCaseChangesLengthIsKeptWhole() {
+        // Locale.ROOT lowercases U+0130 to two chars; the cut must use the extension as written.
+        assertEquals("a.İ", ChatFiles.savedName("a.İ", "", lookup))
+    }
+
+    // MARK: what the phone hands over, and as what (opensHere, isInstaller, intentType)
+
+    @Test fun theTypeHandedOverIsTheSavedNamesNeverTheSenders() {
+        assertEquals("application/pdf", ChatFiles.intentType("Q3.pdf", lookup))
+        assertEquals("image/png", ChatFiles.intentType("a.PNG", lookup))
+        assertEquals("application/octet-stream", ChatFiles.intentType("x.dat", lookup))
+        assertEquals("application/octet-stream", ChatFiles.intentType("notes", lookup))
+    }
+
+    @Test fun anAppPackageOrAWebPageIsNeverOpenedHere() {
+        fun a(name: String, type: String = "") = ChatFiles.parse(mapOf("attachment" to file(name = name, type = type)))[0]
+        assertFalse(ChatFiles.opensHere(a("tool.apk"), lookup))
+        assertFalse(ChatFiles.opensHere(a("tool.APKS"), lookup))
+        assertFalse(ChatFiles.opensHere(a("x.dat", "application/vnd.android.package-archive"), lookup))
+        assertFalse(ChatFiles.opensHere(a("page.html"), lookup))
+        assertFalse(ChatFiles.opensHere(a("x.dat", "application/x-mimearchive"), lookup))
+        assertFalse(ChatFiles.opensHere(a("report.pdf", "text/html"), lookup))
+        assertTrue(ChatFiles.opensHere(a("report.pdf", "application/pdf"), lookup))
+        assertTrue(ChatFiles.opensHere(a("x.dat", "application/octet-stream"), lookup))
+    }
+
     // MARK: one file at a time (FilesBubble.busy)
 
     @Test fun aTapDoesNothingWhileAFileIsOnItsWay() {
