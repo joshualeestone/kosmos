@@ -473,25 +473,27 @@ ACCT_READS="${KOSMOS_AOC_ACCT_READS:-7}"; case "$ACCT_READS" in ''|*[!0-9]*|????
 ACCT_READS=$((10#$ACCT_READS)); [ "$ACCT_READS" -ge 1 ] || ACCT_READS=1; [ "$ACCT_READS" -le 30 ] || ACCT_READS=30
 ACCT_GAP="${KOSMOS_AOC_ACCT_GAP:-5}"; case "$ACCT_GAP" in ''|*[!0-9]*|?????*) ACCT_GAP=5 ;; esac
 ACCT_GAP=$((10#$ACCT_GAP)); [ "$ACCT_GAP" -le 60 ] || ACCT_GAP=60
-# (awk reads to the end, no early exit: kosmos#8195, a reader that stops early under pipefail.)
 # kosmos#10086 item 3: the Claude accounts this board's own agents run on, as "<count>\t<folder>" lines (most first).
-# When the machine's usual Claude account cannot be used, the agent is made on the one most of them use: it is signed
+# When the machine's usual Claude account cannot be used, the agent is made on the one the most of them use: it is signed
 # in, and Claude Code has already asked it its first-run questions (on Mortals 12-05 to 12-07 the first-listed
 # fall-back sat 180 s on one and the gate read that as a broken build). Read once, here; an unreadable answer means no
 # preference, and the first usable account is used as before. Never used while the usual account can be used.
 api_get /api/status
-AGENT_DIRS="$(printf '%s' "$RESP_BODY" | "$NODE" -e '
+AGENT_DIRS=""
+[ "$HTTP_CODE" = 200 ] && AGENT_DIRS="$(printf '%s' "$RESP_BODY" | "$NODE" -e '
 let s=""; process.stdin.on("data",d=>s+=d).on("end",()=>{
   let j; try{ j=JSON.parse(s) }catch{ process.exit(0) }
   const n={};
   for (const a of (j && Array.isArray(j.agents) ? j.agents : [])) {
     const acct = a && a.account;
-    if (!acct || typeof acct.dir !== "string" || !acct.dir || acct.provider) continue;   // a vendor or Qwen agent names its provider
+    // A vendor or Qwen agent names its provider; a Gemini or Grok agent does not, but its folder never equals a Claude row.
+    if (!acct || typeof acct.dir !== "string" || !acct.dir || acct.provider) continue;
     const d = acct.dir.replace(/[\t\n\r]/g, " ");
     n[d] = (n[d] || 0) + 1;
   }
   for (const [d,c] of Object.entries(n).sort((x,y)=>y[1]-x[1])) process.stdout.write(c+"\t"+d+"\n");
 })' 2>/dev/null || true)"
+# (awk reads to the end, no early exit: kosmos#8195, a reader that stops early under pipefail.)
 acct_field() { printf '%s\n' "$PROV_DIRS" | awk -F'\t' -v k="$1" -v p="$2" -v f="$3" '$1==k && $2==p && !d{print $f; d=1}'; }
 ACCT_N=0
 while :; do
@@ -569,11 +571,11 @@ let s=""; process.stdin.on("data",d=>s+=d).on("end",()=>{
       process.stdout.write("skipped\t"+(dir || "(no folder named)")+"\t"+dead+"\n");
       continue;
     }
-    if (prov==="anthropic") { cands.push({ idx, dir }); continue; }
+    if (prov==="anthropic") { seen[prov]=1; cands.push({ idx, dir }); continue; }   // seen: #10207 reads it below
     if (!seen[prov]) { seen[prov]=1; process.stdout.write(prov+"\t"+dir+"\n"); }
   }
   // The first usable Claude row, as always; but when the usual account is not among them, the one most of this
-  // board agents run on (kosmos#10086 item 3), if any of them does.
+  // board agents run on, the one with the most of them (kosmos#10086 item 3), if any of them does.
   let pick = cands.length ? cands[0] : null, onAgents = 0;
   if (pick && usual && usual.why) {
     for (const c of cands) if ((agentCount[c.dir]||0) > onAgents) { onAgents = agentCount[c.dir]; pick = c; }
@@ -626,7 +628,7 @@ FELLBACK_WHY="$(printf '%s\n' "$PROV_DIRS" | awk -F'\t' '$1=="fellback"{print $3
 if [ -n "$FELLBACK_FROM" ] && [ -n "$ANTHROPIC_DIR" ]; then
   ACCOUNT_NOTE="SIGN-IN: this machine's usual Claude account ($FELLBACK_FROM) was not used: $FELLBACK_WHY. The Claude agent is made on $ANTHROPIC_DIR instead."
   ON_AGENTS="$(printf '%s\n' "$PROV_DIRS" | awk -F'\t' '$1=="onagents"{print $2; exit}')"
-  [ -z "$ON_AGENTS" ] || ACCOUNT_NOTE="$ACCOUNT_NOTE It is the account $ON_AGENTS of this board's own agents run on (kosmos#10086)."
+  [ -z "$ON_AGENTS" ] || ACCOUNT_NOTE="$ACCOUNT_NOTE It is the account that $ON_AGENTS of this board's own agents run on (kosmos#10086)."
 else
   FELLBACK_FROM=""
   DEFAULT_LATER="$(printf '%s\n' "$PROV_DIRS" | awk -F'\t' '$1=="defaultlater"{print $2; exit}')"
