@@ -10,12 +10,16 @@ count (#3306). No file time on a Mac can tell that copy apart: change times move
 ditto, unzip, clone, touch -t). So Kosmos keeps its own record.
 
 ## The change
-- engine/firstseen.js: one JSON per project at `<store>/firstseen/<safeKey(id)>.json`, `{ v: 1, base, seen }`,
-  owner-only, atomic and flushed (securewrite, as filewriters). `stamp(id, names, { complete })` returns each name's
-  first-seen time; unknown names get now; a project's first listing gives every name `base`. Names gone are dropped
-  only after a complete walk. Cached in memory by file size and time. Any trouble returns null.
-- engine/projects.js `listFiles`: with `opts.firstSeen` (a project id) the newest-first cut sorts by first seen,
-  ties by modified time; with no record, or no option, the modified-time order as before.
+- engine/firstseen.js: one JSON per project at `<store>/firstseen/<safeKey(id)>.json`, `{ v: 2, dirs, seen }`,
+  owner-only, atomic and flushed (securewrite, as filewriters; listed in records.fsync-5434's writers).
+  `stamp(id, names, { readInFull })` returns each name's first-seen time. A new name is stamped now only when its
+  folder was read in full on an earlier look (`dirs`); otherwise 0, meaning "its modified time" (a project's first
+  look, a folder first reached because the walk now gets there, a folder that was unreadable). A recorded name is
+  dropped only when its folder was read in full this time without it. Cached in memory by inode, size and time.
+  Any trouble returns null. `removeProject(id)` deletes the record; projects.remove calls it (ids are reused).
+- engine/projects.js `listFiles`: records which folders it read in full; with `opts.firstSeen` (a project id) the
+  cut sorts on the later of first seen and modified time, ties by modified time, so a file edited in place still
+  rises; with no record, or no option, the modified-time order as before.
 - server.js documents route: passes `firstSeen: record.id` only when no `?limit=` was given (the tile). View All
   (`?limit=500`) keeps modified-time order, matching its page's sort and its "showing the newest N" line.
 
@@ -27,7 +31,8 @@ A broken record is left untouched and the listing falls back (tested).
 - Everything present at the first listing shares one stamp: a file copied in before the tile was ever shown sorts by
   modified time.
 - A rename reads as new; a file deleted and restored is new again.
-- A removed project's record stays behind (as filewriters' does): names only, owner-only.
+- A newcomer in a folder that was not read in full on the look before (a brand-new subfolder, or one past the walk's
+  budget) sorts by its modified time, so a copy into a new subfolder can still sit below the ten.
 - An agent's Files, View All, the room's change check and find are unchanged.
 
 ## Rejected
@@ -39,6 +44,11 @@ That a per-project record stays a pure ordering aid and never becomes a second s
 code reads only the walk's names into it and only its times out of it.
 
 ## Validation
-- engine/firstseen-10274.test.js: 7 pass. Ignoring the record (main's order) reds the report test.
+- engine/firstseen-10274.test.js: 11 pass. Mutants (each on a copy): ignoring the record reds the report test;
+  sorting on first seen alone reds the edited-in-place test; stamping every new name now reds the first-reached
+  folder test; pruning regardless of folder reds both pruning tests; no removeProject reds the removal test.
+- Review round 1 (Opus) found: edited files no longer rose, the record never pruned in deep or large projects, old
+  files first reached by the walk read as new, project ids are reused, the fsync writer list. All fixed as above.
+- At 02ce793e (before round 1): pre-pr PASSED (117 test files and the gates).
 - engine/projects.test.js 167, web.files-sort-8627 6, windows-tests-1777 31, find-9488 11, and all 8 test files
   naming /documents (server.test.js 370 among them) green.

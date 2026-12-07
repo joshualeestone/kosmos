@@ -2011,6 +2011,7 @@ function listFiles(folder, limit, opts) {
   let scanned = 0;
   let truncated = false;
   let notWalked = 0;   // kosmos#9488: folders left out because they were too deep or could not be read
+  const readInFull = [];   // kosmos#10274: folders whose every entry was read (rel; '' is the folder itself)
   /* BREADTH-FIRST, so shallower files are reached before deeper ones when the budget runs out. */
   const queue = [{ abs: state.real, rel: '', depth: 0 }];
   const take = (ent, abs, rel, depth) => {
@@ -2039,6 +2040,7 @@ function listFiles(folder, limit, opts) {
         return { ...unreadFolder(err), files: [] };   // #7850
       }
       for (const ent of ents) take(ent, abs, rel, depth);
+      readInFull.push(rel);
       continue;
     }
     /* A subfolder is read ENTRY BY ENTRY (opendir), so the budget also bounds the
@@ -2051,11 +2053,14 @@ function listFiles(folder, limit, opts) {
       continue; // unreadable subfolder: skipped
     }
     try {
-      for (let ent = dir.readSync(); ent !== null; ent = dir.readSync()) {
+      let ended = false;
+      for (let ent = dir.readSync(); ; ent = dir.readSync()) {
+        if (ent === null) { ended = true; break; }
         if (scanned >= LIST_MAX_SCAN) { truncated = true; break; }
         scanned += 1;
         take(ent, abs, rel, depth);
       }
+      if (ended) readInFull.push(rel);
     } catch (err) {
       // A read error mid-folder keeps what was read; the rest of the project still lists.
       // A programming error is ours and throws loud, as elsewhere in this module.
@@ -2067,14 +2072,19 @@ function listFiles(folder, limit, opts) {
   // kosmos#8627: newest first BEFORE the cap below; the project Files screen says "showing the newest N" on that basis
   // (web.files-sort-8627.test.js reds if the cut keeps any other files).
   const byModified = (a, b) => (a.modified < b.modified ? 1 : a.modified > b.modified ? -1 : 0);
-  /* kosmos#10274: the project tile (opts.firstSeen, its project id) cuts on when Kosmos first saw each file, so a file
-     copied in with an old modified time is on the tile at the next look. It only orders: a record it cannot use is
-     null, and the list keeps the modified-time order. A walk cut short, or one that left a folder unread, is not
-     complete, so it never drops names from the record. */
+  /* kosmos#10274: the project tile (opts.firstSeen, its project id) cuts on the later of when Kosmos first saw each
+     file and its modified time, so a file copied in with an old modified time is on the tile at the next look, and a
+     file edited in place still rises as it always did. It only orders: a record it cannot use is null, and the list
+     keeps the modified-time order. Only folders read in full this time can lose names from the record. */
   const seen = opts && opts.firstSeen != null
-    ? require('./firstseen').stamp(opts.firstSeen, files.map((f) => f.name), { complete: !truncated && notWalked === 0 })
+    ? require('./firstseen').stamp(opts.firstSeen, files.map((f) => f.name), { readInFull })
     : null;
-  files.sort(seen ? (a, b) => ((seen.get(b.name) || 0) - (seen.get(a.name) || 0)) || byModified(a, b) : byModified);
+  if (seen) {
+    const key = (f) => Math.max(seen.get(f.name) || 0, f.st ? f.st.mtimeMs : 0);
+    files.sort((a, b) => (key(b) - key(a)) || byModified(a, b));
+  } else {
+    files.sort(byModified);
+  }
   /* #761: a stamp that changes whenever the list would, so a page can ask every
      few seconds and repaint only on change (Josh had to hard-refresh to see a
      file arrive). Names, sizes and times of every file, not only the capped
@@ -3824,6 +3834,8 @@ function remove(id) {
   // #1307: its webhooks go with it, so a new project that reuses this id does not inherit them.
   // Best effort: each webhook also carries this project's createdAt, which still refuses them.
   try { require('./webhooks').removeProject(id); } catch { /* the createdAt stamp still holds */ }
+  // kosmos#10274: a project id is reused when a project of the same name is made again; its first-seen record goes too.
+  try { require('./firstseen').removeProject(id); } catch { /* an orphan record only orders, and only that id's tile */ }
   return found;
 }
 
