@@ -13,6 +13,12 @@ const os = require('node:os');
 const path = require('node:path');
 const cp = require('node:child_process');
 const { matrix } = require('./tools/ci-suite-matrix');
+const { skipOnWin32 } = require('./test-support/skip-on-win32');
+
+// The decider is a bash script that reads POSIX file modes and links out of git, and the scope step is bash that CI runs
+// on ubuntu only. The matrix and the spelling tests below are plain node and run on Windows too.
+const POSIX_GIT = skipOnWin32('it commits an executable bit and a link and reads their modes back from git (100755, 120000), which a Windows checkout does not record');
+const POSIX_STEP = skipOnWin32('it runs a stub git by its shebang line from a POSIX PATH, as the ubuntu scope job would, which Windows cannot do');
 
 const ROOT = __dirname;
 const DECIDER = path.join(ROOT, 'tools', 'ci-no-mac-shell.sh');
@@ -51,7 +57,7 @@ function repo() {
   return { dir, base, git, write, change, decide };
 }
 
-test('the decider: skip for the named files, each alone and all together', () => {
+test('the decider: skip for the named files, each alone and all together', { skip: POSIX_GIT }, () => {
   const R = repo();
   for (const f of ['.claude/plans/a.md', '.claude/plans/new-plan_2.pre-challenge.md', 'release/whats-new-pool.json', 'web/whats-new.json', 'tools/node-macos-only.txt']) {
     const r = R.decide(R.change(({ write }) => write(f, 'changed\n')));
@@ -68,7 +74,7 @@ test('the decider: skip for the named files, each alone and all together', () =>
   assert.equal(R.decide(head, 'main').out, 'skip\n', 'a change on the base since the branch was cut is not the pull request\'s');
 });
 
-test('the decider: nothing (the job runs) for any other file, any other mode, and every doubt', () => {
+test('the decider: nothing (the job runs) for any other file, any other mode, and every doubt', { skip: POSIX_GIT }, () => {
   const R = repo();
   const runs = (why, fn, re) => {
     const r = R.decide(R.change(fn));
@@ -147,7 +153,7 @@ test('the matrix: skip removes the macOS shell job and nothing else, in both sha
   assert.equal(cli.stdout.trim().split('\n').length, 1, 'one line: it is written to GITHUB_OUTPUT as name=value');
 });
 
-test('test.yml: the scope step leaves the job out only for a pull request the base copy of the decider clears', () => {
+test('test.yml: the scope step leaves the job out only for a pull request the base copy of the decider clears', { skip: POSIX_STEP }, () => {
   // The lines that decide and write the matrix, run for real. `git show` is a stub: it stands for the base branch's
   // copy of the decider, and records what it was asked for.
   const from = WF.indexOf('\n          split=off\n');
@@ -209,7 +215,7 @@ test('neither this file nor the decider spells the reserved word (the LaunchAgen
   assert.ok(fs.readFileSync(path.join(ROOT, 'tools', 'lib', 'launchagent-leak-guard.sh'), 'utf8').includes(RESERVED));
 });
 
-test('the named files are what the decider says, and no macOS shell test names one of them', () => {
+test('the named files are what the decider says, and no macOS shell test names one of them', { skip: POSIX_GIT }, () => {
   const src = fs.readFileSync(DECIDER, 'utf8');
   const named = src.match(/\n    (release\/[^)]+)\) ;;\n/);
   assert.ok(named, 'the named files are one case arm');
