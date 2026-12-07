@@ -69,3 +69,14 @@ Found in the challenge loop and built:
 - Weakest part: after a recreation the board, then the list, shows for a moment before the chat comes back; the
   wiring between the saved value and the poller has no Compose test (the poller half is in AgentsPollerTest). A
   board launch page that settles on another Mac than the chat's closes it (see Finished looks like).
+
+## Verified
+
+- Gradle `testDebugUnitTest` + `assembleDebug` through the heavy queue at b5704fca3c (clean tree): 564 tests, 0
+  failures, 0 errors, 0 skipped (564 = the `@Test` count). Commits after it: this section, the screenshots, and the
+  challenge proof.
+- Read-only API 35 emulator (moto-g-play-2024-api35, port 5590) at b5704fca3c, `AgentsHostFixtureActivity`: the list
+  shows dana; a tap opens the chat; rotated to landscape the activity is recreated (logged `restored=true`) and the
+  chat is still open; rotated back, still open. Controls: Back closes it to the list, and a rotation then keeps the
+  list (no chat comes back). No crash. Screenshots in `android/evidence/chatkeep-8046/`.
+- Challenge loop: 5 blind rounds alternating opus and sonnet, converged on round 5 (NITs only).
