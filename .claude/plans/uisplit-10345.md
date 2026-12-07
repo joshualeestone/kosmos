@@ -29,3 +29,15 @@ jobs are the measurement.
 - #10126 (DesignShotsUITests, only with UI_SAMPLE_SHOTS), #9983 (RoomListUITests, the UIKit list), #10062 and #9822
   (comments only) do not change the lazy halves.
 Net: still about even. If #10317 lands first, 2/2 is about 7 minutes lighter than 1/2, well inside the limit either way.
+
+**After the open pull requests land (Splinter 05:52: even AFTER, not today).** Minutes from each pull request's own
+iPhone run: FilesSortUITests 4.0 (#10053, job 146286985494), PasteFileUITests 0.9 (#10047, job 146280382578),
+AgentActionsUITests 0.8 (#10174, job 146545060640); ChatTallOpenUITests leaves 2/2 (6.6, #10317). With this move and
+all four: 1/2 about 49.3, 2/2 about 46.5. Without this move: 31.9 and 63.9. Moving TextSizeUITests alone: 41.8 and
+54.0. So the two classes stay.
+
+**Merge order, decided:** this merges FIRST, not last. Rejected: last (Splinter's default), because until it lands every
+iPhone run's 2/2 sits at 66 to 76 minutes and can be cut, and the four that add or remove 2/2 classes change it by
+only about 2 minutes net. Only #10174 touches the same line (a one-line rebase). Re-measured on the first main run
+after all of them land; a class moves again if a half passes 55 minutes. What would change it: one of the four turning
+out much longer on main than on its own run.
