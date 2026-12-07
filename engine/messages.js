@@ -1015,7 +1015,7 @@ function record() {
       parseLinesInto(settled, cache.rows, cache.parsed);
       cache.offset += settledBytes;
       cache.fragment = lastNl + 1 < tail.length ? tail.slice(lastNl + 1) : '';
-      cache.seam = Buffer.concat([cache.seam, tailBuf.slice(0, settledBytes)]).slice(-SEAM_BYTES);
+      cache.seam = Buffer.from(Buffer.concat([cache.seam, tailBuf.slice(0, settledBytes)]).slice(-SEAM_BYTES));   // kosmos#10381: a copy, never a view: a view pins its whole parent (a day's transcript)
       cache.size = st.size;
       cache.mtimeMs = st.mtimeMs;
     }
