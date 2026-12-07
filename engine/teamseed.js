@@ -150,6 +150,8 @@ const SETUP_KEY = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 // whitespace characters in a row. The board is otherwise more lenient than the builder (an unknown field is dropped,
 // not refused; a non-true featured reads as false); this rule is repeated because the page renders these strings.
 const line = (v) => typeof v === 'string' && v.length >= 1 && v.length <= 200 && v.trim() === v && !/\s{2}|\n/.test(v);
+/** A choice or default as the page sends it back (trimmed, one space between words), or the page could never match it. */
+const normalLine = (v) => line(v) && v === v.trim().replace(/\s+/g, ' ');
 /** The most questions a team's setup may hold (the catalogue builder's MAX_SETUP, kosmos#10405: 40 became 60). */
 const MAX_SETUP = 60;
 /** The longest answer kept (kosmos#10405). */
@@ -159,7 +161,7 @@ const MAX_ANSWER = 500;
 function setupFileFor(teamKey) { return 'setup-answers-' + teamKey + '.md'; }
 
 /** kosmos#10405: the person's setup answers for a workflow team, checked against its questions. Returns
- *  { ok:true, answers:[{ key, ask, answer }], later:[{ key, ask, help? }] } or { ok:false, because }. An answer is
+ *  { ok:true, answers:[{ key, ask, answer }], later:[{ key, ask, help?, choices?, default? }] } or { ok:false, because }. An answer is
  *  one line (a newline or another control character is refused, never silently joined); a "now" question that is
  *  not optional needs one; a question with choices takes only one of them; a key the team does not ask is
  *  refused, since it means the page read another version of the team. */
@@ -178,7 +180,8 @@ function setupAnswers(wf, given) {
     if (a && q.choices && !q.choices.includes(a)) return { ok: false, because: 'the answer to "' + q.ask + '" must be one of its choices' };
     if (q.asked === 'later') {
       if (a) answers.push({ key: q.key, ask: q.ask, answer: a });
-      else later.push({ key: q.key, ask: q.ask, ...(q.help ? { help: q.help } : {}) });
+      else later.push({ key: q.key, ask: q.ask, ...(q.help ? { help: q.help } : {}), ...(q.choices ? { choices: q.choices } : {}),
+        ...(q.default !== undefined ? { default: q.default } : {}) });
       continue;
     }
     if (!a && !q.optional) return { ok: false, because: 'answer "' + q.ask + '"' };
@@ -201,20 +204,24 @@ function setupFileText(teamLabel, s) {
 }
 
 /** The section added to the LEAD's brief only: what was answered, where the answers live, and what to ask next. */
-function setupBriefSection(s, inProject, file) {
-  const where = inProject
-    ? ['The person answered these before your team was made. A copy is kept in ' + file + ' in your project folder,',
-      'where the person may change an answer. If that file is missing, or it disagrees with these lines, ask the person which is right.']
-    : ['The person answered these before your team was made. Your team has no project, so these lines are the only copy:',
-      'if the person changes an answer, keep the new one in your own notes.'];
-  const out = ['', '## Your setup', ''].concat(where, ['']);
-  if (s.answers.length) for (const a of s.answers) out.push('- ' + a.ask + ' ' + a.answer);
+function setupBriefSection(s, inProject, file, fileThere) {
+  const where = !inProject ? null : fileThere
+    ? ['The person answered these before your team was made. ' + file + ' was already in your project folder, from an earlier',
+      'time this team was made, and was left as it is: these lines are the newer answers. Tell the person, and ask which to keep.']
+    : ['The person answered these before your team was made. A copy is kept in ' + file + ' in your project folder,',
+      'where the person may change an answer. If that file is missing, or it disagrees with these lines, ask the person which is right.'];
+  const out = ['', '## Your setup', ''].concat(where || ['The person answered these before your team was made. Your team has no project, so these lines are the only copy:',
+    'if the person changes an answer, keep the new one in your own notes.'], ['']);
+  if (s.answers.length) for (const a of s.answers) out.push('- ' + a.key + ' (' + a.ask + '): ' + a.answer);
   else out.push('- (none answered yet)');
   if (s.later.length) {
     out.push('', 'Still to ask, in conversation, one at a time once your team is working, saying why you need each.',
       (inProject ? 'Write each answer into ' + file + ' as "- key: answer".' : 'Keep each answer in your own notes.')
         + ' Where a question has no answer, do what its note says.', '');
-    for (const q of s.later) out.push('- ' + q.key + ': ' + q.ask + (q.help ? ' (' + q.help + ')' : ''));
+    for (const q of s.later) {
+      const notes = [q.help, q.choices ? 'one of: ' + q.choices.join(', ') : '', q.default !== undefined ? 'with no answer: ' + q.default : ''].filter(Boolean);
+      out.push('- ' + q.key + ': ' + q.ask + (notes.length ? ' (' + notes.join('; ') + ')' : ''));
+    }
   }
   out.push('', 'Never ask for a password, key, token or account number in conversation or in that file: those go through',
     'Connections in Kosmos.');
@@ -242,11 +249,11 @@ function workflowOf(team) {
   for (const q of w.setup) {
     if (!q || typeof q !== 'object' || typeof q.key !== 'string' || !SETUP_KEY.test(q.key) || keys.has(q.key) || !line(q.ask)) return null;
     if (q.help !== undefined && !line(q.help)) return null;
-    if (q.choices !== undefined && (!Array.isArray(q.choices) || q.choices.length < 2 || q.choices.length > 12 || !q.choices.every(line)
+    if (q.choices !== undefined && (!Array.isArray(q.choices) || q.choices.length < 2 || q.choices.length > 12 || !q.choices.every(normalLine)
       || new Set(q.choices.map((x) => x.toLowerCase())).size !== q.choices.length)) return null;
     if (q.asked !== undefined && q.asked !== 'now' && q.asked !== 'later') return null;
     if (q.optional !== undefined && typeof q.optional !== 'boolean') return null;
-    if (q.default !== undefined && (!line(q.default) || (q.choices !== undefined && !q.choices.includes(q.default)))) return null;
+    if (q.default !== undefined && (!normalLine(q.default) || (q.choices !== undefined && !q.choices.includes(q.default)))) return null;
     keys.add(q.key);
     setup.push({ key: q.key, ask: q.ask, ...(q.help !== undefined ? { help: q.help } : {}), ...(q.choices !== undefined ? { choices: q.choices.slice() } : {}),
       asked: q.asked === 'later' ? 'later' : 'now', optional: q.optional === true, ...(q.default !== undefined ? { default: q.default } : {}) });
@@ -420,7 +427,7 @@ function specs(req, cat, deps) {
     const s = setupAnswers(wf, req.setup);
     if (!s.ok) return s;
     const file = setupFileFor(team.key);
-    briefs[lead] = briefs[lead].replace(/\n*$/, '\n') + setupBriefSection(s, inProject, file);   // one blank line before the section
+    briefs[lead] = briefs[lead].replace(/\n*$/, '\n') + setupBriefSection(s, inProject, file, req.setupFileThere === true);   // one blank line before the section
     setup = { file, text: setupFileText(team.label, s) };
   }
 

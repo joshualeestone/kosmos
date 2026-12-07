@@ -248,13 +248,17 @@ test('#10405: setup answers through the specs route: the check writes nothing, t
     const make = await call('POST', '/api/teams/seeded/marketing/specs', { names, project: projectId, setup: { ledger: 'Xero' } });
     assert.equal(make.status, 200, JSON.stringify(make.json));
     assert.deepEqual(Object.keys(make.json).sort(), ['specs', 'team']);
-    assert.match(make.json.specs[0].spec.teamInstructions, /## Your setup[\s\S]*Which system do you use\? Xero/);
+    assert.match(make.json.specs[0].spec.teamInstructions, /## Your setup[\s\S]*ledger \(Which system do you use\?\): Xero/);
+    assert.match(make.json.specs[0].spec.teamInstructions, /A copy is kept in setup-answers-marketing\.md/, 'CONTROL: no file yet, so it is a copy');
     assert.match(fs.readFileSync(file, 'utf8'), /^- ledger: Xero$/m);
 
     fs.writeFileSync(file, '- ledger: Other\n');
     const again = await call('POST', '/api/teams/seeded/marketing/specs', { names, project: projectId, setup: { ledger: 'Xero' } });
     assert.equal(again.status, 200);
     assert.equal(fs.readFileSync(file, 'utf8'), '- ledger: Other\n', 'a retry never writes over the file');
+    assert.match(again.json.specs[0].spec.teamInstructions, /setup-answers-marketing\.md was already in your project folder/, 'and the brief says the file is older');
+    const recheck = await call('POST', '/api/teams/seeded/marketing/specs', { names, project: projectId, check: true, setup: { ledger: 'Xero' } });
+    assert.doesNotMatch(recheck.json.specs[0].spec.teamInstructions, /already in your project folder/, 'the name check looks at no folder');
   } finally { teamseed.setCatalogue(CATALOGUE); }
 });
 

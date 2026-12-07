@@ -22,13 +22,14 @@ later, by the lead, in conversation.
 1. engine/teamseed.js: `workflowOf` carries asked/optional/default, takes 60. `specs()` takes optional `setup`
    answers, checks them against the team's questions (required now-answers, choices, one line, 500 chars, no unknown
    key), adds "Your setup" to the LEAD's brief only (with no project: "these lines are the only copy"), and returns
-   the setup-answers.md text. No answers sent: specs byte for byte as before.
+   the text of the team's answers file, setup-answers-<team>.md (one per team). No answers sent: specs byte for byte
+   as before. An earlier file for the team is never overwritten; the brief then says so and asks the lead to check.
 2. engine/projects.js `seedSetupAnswers` + server.js specs route: the file goes into the project folder on the making
    call only (never the name check), with the brief stub's no-clobber rule ('wx'). Never logged; the route's answer
    carries only team and specs.
 3. web/index.html: the `cstep-guided` step (`guidedSetupOpen`), `openTeamCreate(key, opts)` holding the answers,
    `tcSpecs` sending them, Team step Back returning to the questions.
-4. docs/browser-checks/render-guidedsetup-10405.js (41 arms, chromium + webkit), wired; mobile-shots `guided-setup`.
+4. docs/browser-checks/render-guidedsetup-10405.js (chromium + webkit), wired; mobile-shots `guided-setup`.
 
 ## Weakest premise
 

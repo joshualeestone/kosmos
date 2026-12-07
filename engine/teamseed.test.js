@@ -472,8 +472,8 @@ test('#10405 specs: answers reach the lead brief only, and the file text; no ans
   const lead = r.specs[0].spec.teamInstructions;
   assert.ok(lead.startsWith(before.specs[0].spec.teamInstructions.replace(/\n*$/, '')), 'the lead keeps its brief, with the section after it');
   assert.match(lead, /[^\n]\n\n## Your setup\n/, 'one blank line before the section');
-  assert.match(lead, /- Which system do you use\? Xero\n- How many staff\? 12\n- Who approves bills over the limit\? Dana\n/);
-  assert.match(lead, /Still to ask[\s\S]*- terms: Which payment terms do you use\?/);
+  assert.match(lead, /- ledger \(Which system do you use\?\): Xero\n- size \(How many staff\?\): 12\n- approvers \(Who approves bills over the limit\?\): Dana\n/);
+  assert.match(lead, /Still to ask[\s\S]*\n- terms: Which payment terms do you use\?\n/, 'a later question with no notes has none');
   assert.doesNotMatch(lead, /- approvers: /, 'an answered later question is not asked again');
   assert.match(lead, /A copy is kept in setup-answers-marketing\.md in your project folder/);
   assert.match(lead, /If that file is missing, or it disagrees with these lines, ask the person which is right/);
@@ -520,6 +520,21 @@ test('#10405 specs: each bad answer set is refused with words, and nothing is ma
   const choosy = (f) => withMarket(f, (ts) => { ts[0].workflow = GUIDED(); ts[0].workflow.setup[3].choices = ['Net 30', 'Net 60']; });
   assert.match(teamseed.specs({ team: 'marketing', names: NAMES, setup: { ledger: 'Xero', terms: 'Net 90' } }, choosy(fixture())).because, /must be one of its choices/);
   assert.equal(teamseed.specs({ team: 'marketing', names: NAMES, setup: { ledger: 'Xero', terms: 'Net 30' } }, choosy(fixture())).ok, true, 'CONTROL: one of them passes');
+  // A later question left blank reaches the lead with its help, its choices and its default, so the lead can ask it.
+  const noted = withMarket(fixture(), (ts) => { ts[0].workflow = GUIDED(); Object.assign(ts[0].workflow.setup[3], { choices: ['Net 30', 'Net 60'], default: 'Net 30' }); });
+  const nb = teamseed.specs({ team: 'marketing', names: NAMES, project: 'bills', setup: { ledger: 'Xero' } }, noted).specs[0].spec.teamInstructions;
+  assert.match(nb, /\n- approvers: Who approves bills over the limit\? \(With no answer, the team holds them for you\.\)\n/);
+  assert.match(nb, /\n- terms: Which payment terms do you use\? \(one of: Net 30, Net 60; with no answer: Net 30\)\n/);
+  // An earlier answers file already in the project is kept, and the brief says so rather than calling it a copy.
+  const there = teamseed.specs({ team: 'marketing', names: NAMES, project: 'bills', setup: { ledger: 'Xero' }, setupFileThere: true }, guided(fixture())).specs[0].spec.teamInstructions;
+  assert.match(there, /setup-answers-marketing\.md was already in your project folder[\s\S]*these lines are the newer answers\. Tell the person, and ask which to keep\./);
+  assert.doesNotMatch(there, /A copy is kept in/);
+  // A choice or default not in the form the page sends back (padded, two spaces) could never be picked: dropped.
+  for (const bad of [{ choices: [' Xero', 'Other'] }, { choices: ['Xero  One', 'Other'] }, { choices: ['Xero', 'Other'], default: 'Xero ' }]) {
+    const f = withMarket(fixture(), (ts) => { ts[0].workflow = GUIDED(); Object.assign(ts[0].workflow.setup[0], bad); });
+    assert.equal(teamseed.detail('marketing', f).team.workflow, null, JSON.stringify(bad));
+  }
+  assert.notEqual(teamseed.detail('marketing', guided(fixture())).team.workflow, null, 'CONTROL: the normal form is kept');
   // Answers sent for a team that asks nothing mean the page read another version of it.
   assert.equal(teamseed.specs({ team: 'marketing', names: NAMES, setup: {} }, fixture()).because, teamseed.CHANGED);
   // A null setup is the same as none (a page that sends the field empty).

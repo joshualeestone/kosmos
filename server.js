@@ -12444,7 +12444,10 @@ const server = http.createServer(async (req, res) => {
         try { body = JSON.parse(buf.toString('utf8') || '{}') || {}; } catch { sendJson(res, 400, { error: 'we could not read that request' }); return; }
         const r = teamseed.specs({ team: key, names: body.names, project: body.project, checkTaken: body.check === true,
           provider: body.provider, account: body.account, model: body.model,   // #4719/#4935: one choice for the whole team
-          setup: body.setup });   // kosmos#10405: a workflow team's setup answers, checked against its questions
+          setup: body.setup,   // kosmos#10405: a workflow team's setup answers, checked against its questions
+          // and whether an earlier answers file for this team is already in the project (kept, so the brief says so)
+          setupFileThere: Boolean(body.setup && body.check !== true && typeof body.project === 'string' && body.project.trim()
+            && projects.projectFileThere(body.project.trim(), teamseed.setupFileFor(key))) });
         if (!r.ok) {
           const code = r.unavailable ? 503 : (r.notFound ? 404 : 400);   // flags, never the English (round 1)
           sendJson(res, code, { error: r.because });
