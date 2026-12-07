@@ -78,7 +78,7 @@ jq -r "$filter" "$file"
 STUB
 chmod +x "$T/bin/gh"
 HEAD=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb; OTHER=cccccccccccccccccccccccccccccccccccccccc
-world() { rm -f "$S"/*.json "$S"/*.json.* "$S"/*.count "$S"/*-fails "$S/posted" "$S/calls"; : > "$S/calls"; head_is "$HEAD"; }
+world() { rm -f "$S"/*.json "$S"/*.json.* "$S"/*.count "$S"/*-fails "$S/posted" "$S/calls"; : > "$S/calls"; : > "$T/summary"; head_is "$HEAD"; }
 run_is() { printf '{"workflow_runs":[{"id":501,"status":"%s","head_sha":"%s"}]}\n' "$1" "${2:-$HEAD}" > "$S/runs.json"; }   # <status> [head]
 uibuild() { # <UI build word> [file suffix] [route word]: the jobs as GitHub lists them. Route ended green unless said.
   # Before route ends GitHub lists the UI build as queued whether or not it will run; "absent" lists no UI build.
@@ -94,7 +94,7 @@ uibuild() { # <UI build word> [file suffix] [route word]: the jobs as GitHub lis
 head_is() { local n=0 h; for h in "$@"; do n=$((n + 1)); printf '{"number":41,"head":{"sha":"%s"}}\n' "$h" > "$S/pull.json.$n"; done; printf '{"number":41,"head":{"sha":"%s"}}\n' "$h" > "$S/pull.json"; }   # the pull request's head, call by call
 status_then() { local n=0 s; for s in "$@"; do n=$((n + 1)); printf '{"id":501,"status":"%s"}\n' "$s" > "$S/run.json.$n"; done; }   # the run's status, call by call
 start() { # [head] -> exit code; log in $T/log
-  (cd "$T/cwd" && STUB="$S" HEAD_SHA="${1-$HEAD}" PR_NUMBER="${PRN-41}" WAIT_TRIES=5 SETTLE_TRIES=2 NONE_TRIES=2 WAIT_SLEEP=0 GITHUB_REPOSITORY=owner/kosmos GH_TOKEN=x GITHUB_STEP_SUMMARY="$T/summary" \
+  (cd "$T/cwd" && STUB="$S" HEAD_SHA="${1-$HEAD}" PR_NUMBER="${PRN-41}" WAIT_TRIES="${WT-5}" SETTLE_TRIES=2 NONE_TRIES=2 WAIT_SLEEP=0 GITHUB_REPOSITORY=owner/kosmos GH_TOKEN=x GITHUB_STEP_SUMMARY="$T/summary" \
     PATH="$T/bin:/usr/bin:/bin" bash --noprofile --norc -eo pipefail "$T/start.sh" > "$T/log" 2>&1); echo $?
 }
 posted() { [ -f "$S/posted" ] || return 0; tr '\n' ' ' < "$S/posted" | sed 's/ $//'; }
@@ -139,6 +139,8 @@ is "route still going, then ended with the UI build running: nothing to start" 0
 # Route has just ended: GitHub may not have marked the UI build skipped yet, so "queued" is asked about again.
 world; run_is in_progress; uibuild skipped ""; uibuild queued 1; status_then in_progress completed
 is "route just ended and the UI build is still listed queued; a moment later it is skipped: stopped and started again" 0 "$CANCEL $RERUN" "^started: "
+world; run_is in_progress; uibuild skipped ""; uibuild queued 1 in_progress; uibuild queued 2; status_then in_progress in_progress completed
+WT=1 is "route ends on the LAST read the wait allows, UI build still queued: the settle reads are made all the same; it is then skipped: stopped and started again" 0 "$CANCEL $RERUN" "^started: "
 world; run_is in_progress; uibuild queued ""
 is "route ended and the UI build stays queued (waiting for a Mac): nothing to start" 0 "" "^nothing to start: .*(queued)"
 [ "$(cat "$S/jobs.count")" = 3 ] && pass "and it was asked about twice more before that was believed" || fail "the jobs were read $(cat "$S/jobs.count") times, wanted 3"
