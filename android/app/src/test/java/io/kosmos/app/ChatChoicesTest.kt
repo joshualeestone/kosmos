@@ -399,12 +399,17 @@ class ChatChoicesTest {
         p.retryPending(failed.id)
         assertEquals("nothing typed while the press is in the air", postsBefore, asked.count { it.method == "POST" })
         assertEquals(Chat.choiceWaitLine, p.state.value.note)
-        // A kept row's Try again waits the same way.
+        // A kept row's Try again (offered: failed, sendable again, the newest of the person's) waits the same way.
         p.clearNote()
         p.retryRow(Chat.Row("r", "2026-12-05T10:00:01Z", null, "x", Chat.Who.PERSON, notSent = Chat.failedWords,
             resendable = true, retryable = true))
         assertEquals(postsBefore, asked.count { it.method == "POST" })
         assertEquals(Chat.choiceWaitLine, p.state.value.note)
+        // A Try again on nothing offered says nothing about the press (the offer is checked first).
+        p.clearNote()
+        p.retryPending("no such send")
+        p.retryRow(Chat.Row("r", "2026-12-05T10:00:01Z", null, "x", Chat.Who.PERSON))
+        assertNull(p.state.value.note)
         // Control: once the press has gone, the same Try again goes out.
         gate.complete(placed)
         press.join()

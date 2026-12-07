@@ -49,7 +49,8 @@ class ChatPoller(
         /** A lasting choice pressed once, waiting for its second press ([Chat.armStep]). */
         val armed: Chat.Armed? = null,
         /** Why the last press did not go, or that it may have gone, said above the box (in the danger colour) until a send
-         *  or press, or until the next read shows another question or none ([pressLineKey] is the one it was about). */
+         *  or press, until a read the Mac answered shows another question or none ([pressLineKey] is the one it was about),
+         *  or until the chat is opened again. A refused or unanswered read leaves it, as the iPhone's read does. */
         val pressLine: String? = null,
         val pressLineKey: String? = null,
         /** The question a press may have answered without a sure answer: its buttons say so ([Chat.choicesState]). */
@@ -269,11 +270,12 @@ class ChatPoller(
      * tap while this one runs does nothing.
      */
     suspend fun retryPending(id: String) {
-        // A Try again types into the same window: it waits for a press in the air (BoardClient.retry, sendWhenFree).
-        if (holdForPress()) return
         val s0 = _state.value
         val p = s0.pending.firstOrNull { it.id == id } ?: return
         if (!p.failed || id in s0.retrying) return
+        // A Try again types into the same window: once it is offered, it waits for a press in the air (BoardClient.retry,
+        // sendWhenFree).
+        if (holdForPress()) return
         _state.value = s0.copy(retrying = s0.retrying + id)
         try {
             // Only one that got no answer may have arrived: a refusal with a reason was not kept (sendResult reads a kept
@@ -363,11 +365,11 @@ class ChatPoller(
     /** Try again on a row the Mac could not deliver (retry_of): the same row, so it stays one message. */
     suspend fun retryRow(row: Chat.Row) {
         val at = row.atRaw ?: return
-        // As retryPending: nothing types into the window while a press is in the air (BoardClient.sendAgain).
-        if (holdForPress()) return
         // Offered at all? Checked first, as the iPhone's sendAgain does, so a tap on a row not offered says nothing.
         val offered = _state.value.let { s0 -> Chat.failedLine(row, s0.thread?.let { Chat.newestMineAt(it.rows) }, flying = at in s0.flying) }
         if (offered?.canRetry != true) return
+        // As retryPending: once offered, nothing types into the window while a press is in the air (BoardClient.sendAgain).
+        if (holdForPress()) return
         // The session is read before the state: reading it suspends, and a read, a send or a second tap may land meanwhile,
         // so the state is read (and the tap checked) only after, with no suspension before it is marked flying.
         val c = readCookie()
