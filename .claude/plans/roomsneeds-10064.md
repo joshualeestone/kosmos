@@ -53,7 +53,8 @@ needsRow, dismiss.
   live region too). A retry of the failed row clears its line when it starts, so failing again is a fresh change,
   drawn and said again; dismissing another row leaves that line until its answer. Both spoken lines stay composed
   (empty, they take no room) and change their words, the change Compose announces for a live region; a node that
-  appears from nothing is not reliably said (review 5). The same sentence twice goes blank for a frame first. The host numbers each room visit,
+  appears from nothing is not reliably said (review 5). The same sentence twice goes blank for a frame first. So does the failure line when another row fails. Dismiss
+  is dimmed while its dismiss is out, as Post is while it cannot send. The host numbers each room visit,
   and a dismiss answered in another visit says nothing and leaves no failure line (the iPhone's visible guard).
 - RoomsHost and MainActivity: `onOpenAgent(session): Boolean`. MainActivity (agreed with Sub-Zero, m8476) returns
   false for an agent the Agents list does not have (the iPhone's store.agent(session) == nil), while that list has no Mac (tabState.listMac null: its chatOpened would change nothing) or a board page

@@ -534,6 +534,15 @@ private fun NeedsBand(
     var open by remember(projectId) { mutableStateOf(false) }
     // A failure line from an earlier visit says nothing about this one.
     LaunchedEffect(projectId) { onClearFailed() }
+    // The failure line's words. Another row failing says the same sentence, so the line goes blank for a frame first:
+    // its words changing is what is announced.
+    var failText by remember(projectId) { mutableStateOf("") }
+    LaunchedEffect(failed) {
+        val said = failed?.second
+        if (said == null) { failText = ""; return@LaunchedEffect }
+        if (failText.isNotEmpty()) { failText = ""; withFrameNanos { } }
+        failText = said
+    }
     // The rows changed: an old failure line no longer says anything about them.
     val keys = notice.rows.map { it.key }
     var lastKeys by remember(projectId) { mutableStateOf(keys) }
@@ -568,12 +577,13 @@ private fun NeedsBand(
                     modifier = Modifier.heightIn(min = 48.dp),
                 ) {
                     val label = if (failed?.first == row.session) "Try again" else "Dismiss"
-                    Text(label, color = p.primary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                    // Dimmed while its dismiss is out, as Post is while it cannot send.
+                    Text(label, color = if (row.session in dismissing) p.secondary else p.primary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.semantics { contentDescription = if (label == "Dismiss") "Dismiss ${row.name}" else "Try again, dismiss ${row.name}" })
                 }
             }
         }
-        SpokenLine(failed?.second ?: "", p.secondary)
+        SpokenLine(failText, p.secondary)
     }
 }
 

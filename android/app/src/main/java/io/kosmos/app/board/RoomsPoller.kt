@@ -159,7 +159,8 @@ class RoomsPoller(
     /**
      * Dismiss on a needs-you row (the board's pjNeedsDismissClick): the Mac is told, then the list is read again (twice
      * at most, as the board) so the row goes. The sentence to say comes back only once a read has landed; a dismiss that
-     * did not go is kept under the notice and said. null: nothing to say (another computer meanwhile, or no read landed).
+     * did not go is kept under the notice and said. null: nothing to say (another computer meanwhile, no read landed, or
+     * this row's dismiss is already out).
      */
     suspend fun dismissNeeds(mac: String, project: String, row: Rooms.NeedsRow): String? {
         val out = project to row.session

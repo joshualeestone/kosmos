@@ -1031,4 +1031,14 @@ class RoomsPollerTest {
         assertEquals(Rooms.needsDismissed, first.await())
         assertTrue("and stops waiting once it is answered", p.dismissing.value.isEmpty())
     }
+
+    @Test fun aDismissCancelledOnItsWayStopsWaiting() = runBlocking {
+        var posts = 0
+        val p = RoomsPoller({ r -> if (r.method == "POST") { posts++; awaitCancellation() } else springNeeds() }, { "tok" }, sleep = { yield() })
+        val job = launch { p.dismissNeeds(mac, "spring", cleoRow) }
+        withTimeout(5_000) { while (posts < 1) yield() }
+        assertEquals(setOf("spring" to "cleo"), p.dismissing.value)
+        job.cancelAndJoin()
+        assertTrue("a dismiss whose scope went leaves no row waiting", p.dismissing.value.isEmpty())
+    }
 }
