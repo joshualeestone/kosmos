@@ -1360,6 +1360,9 @@ _rt_gates_blind=0
 # The whole-suite guard for the leak class (a test missing its AGENT_WORKFORCE_LAUNCH
 # sandbox). Runs regardless of the test verdict, so a leak is reported even beside a red.
 if [ -n "$_la_guard_before" ]; then
+  # kosmos#10331 review 4: a folder that is there and cannot be listed gives two empty snapshots, which compare as
+  # "nothing leaked" without a look. Remembered for the record; the check itself is unchanged.
+  if [ -e "$_la_guard_dir" ] && { [ ! -r "$_la_guard_dir" ] || [ ! -x "$_la_guard_dir" ]; }; then _rt_gates_blind=1; fi
   # #5092: plists the machine's LIVE Kosmos rewrote for its own agents during the run are skipped, and said.
   # No notes file means no skip (live root "/"), so a skip is never silent (review 1).
   _la_live_root=""
@@ -1391,6 +1394,9 @@ fi
 # tools/test-leak-allowlist.txt: families that already leak are listed until fixed,
 # and a NEW one fails. The whole per-run root is removed at exit regardless.
 if [ "${TMPDIR:-}" = "$KOSMOS_RUN_TMPDIR" ]; then
+  # kosmos#10331 review 4: the guard skips its launchd check without a word when the label snapshot is gone (a test
+  # that emptied the temp root, say). Remembered for the record.
+  if [ -n "$_tl_labels_before" ] && [ ! -f "$_tl_labels_before" ]; then _rt_gates_blind=1; fi
   if ! _tl_out="$(leak_guard_after_suite "$_tl_labels_before" "$KOSMOS_RUN_TMPDIR" "$REPO/tools/test-leak-allowlist.txt")"; then
     printf '%s\n' "$_tl_out" | sed 's/^/  /' >&2
     echo "run-tests: #4273 LEAK -- the suite left the things listed above behind (launchd jobs are booted out and processes stopped already). Make the test that made them clean up: require('./test-support/tmpscope') at the top of a test file contains its temp dirs, a launchd job needs a bootout in its cleanup even on failure, and a spawned process needs a kill. A family that is known to leak and not yet fixed can be added to tools/test-leak-allowlist.txt." >&2
@@ -1411,7 +1417,10 @@ fi
 # guards were armed AND looked (reviews 2 and 3): the cut reads "checked" with no red line as "no leak, a second run
 # is safe", and a run that could not arm a guard, or whose guard returned without looking, cannot say that. Armed:
 # the #3011 snapshot was made, this run has its own temp root, and the #4273 launchd labels were snapshotted. Looked:
-# the #3011 check did not report UNCHECKED. With no record the cut reads it as unchecked and stops.
+# the #3011 check did not report UNCHECKED, its folder could be listed, and the label snapshot was still there.
+# NOT seen, and named so nobody reads this as complete: a guard whose own tools fail quietly inside it (ps or
+# launchctl printing nothing, the temp root itself removed). Those need a broken machine, not a loaded one, and the
+# guards are fail-soft by design; this record says "the guards ran and gave no sign they could not look". With no record the cut reads it as unchecked and stops.
 # The node path keeps its #9708 meaning (the guards that were armed ran).
 _rt_shell_gates_armed=0
 if [ "$KOSMOS_TEST_PART" = shell ] && [ -n "$_la_guard_before" ] && [ "${TMPDIR:-}" = "$KOSMOS_RUN_TMPDIR" ] && [ -n "$_tl_labels_before" ] && [ "$_rt_gates_blind" = 0 ]; then _rt_shell_gates_armed=1; fi
