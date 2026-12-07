@@ -7051,9 +7051,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         case cannotTell
         /// No answer at all (the page is mid-load or its process is gone): ask again shortly.
         case noReply
-        /// Not now: What's New is deciding or open (and something else on the page would be lost, or it would be
-        /// holdWhatsNew), or the person just did something. Wait; kosmos#9901: on a Mac nobody is at, ask once after
-        /// relaunchHoldUnattendedLimit rather than wait for ever.
+        /// Not now, for a reason other than What's New alone: the page answers 'hold'. Wait; kosmos#9901: on a Mac
+        /// with no input for relaunchHoldUnattendedLimit, ask once rather than wait for ever.
         case hold
         /// kosmos#9901: the only thing holding is What's New, open in a window the person has not used lately. The app
         /// waits while the person is at the Mac (Kosmos in front, recent input), and otherwise restarts, carrying What's New
@@ -7128,10 +7127,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     /// input on the Mac within this long. Otherwise the restart goes ahead and What's New is shown again in the new window.
     static let relaunchWhatsNewAttended: TimeInterval = 300   // the page's 30 s rule only decides whether it says What's New
     /* kosmos#9901, 0.8.51 on a fleet Mac: the 0.8.50 window waited on a plain hold for hours on a locked Mac nobody had
-       touched for days, What's New open, with no question and one log line. A hold that lasts this long after the new app
-       is on disk, with nobody at the Mac, becomes the one Restart question (askToRestart, words-may-be-lost wording),
-       so the person who comes back finds a question, not a silent old window. Longer than the page's own 65-minute bound
-       on a What's New still deciding, so that hold alone never reaches it. */
+       touched for days, What's New open, with no question and one log line. Both the new app's time on disk and the
+       Mac's time with no input must reach this before a plain hold becomes the one Restart question (askToRestart). */
     static let relaunchHoldUnattendedLimit: TimeInterval = 2 * 60 * 60
     /* kosmos#9901: the relaunch line is logged when it changes, and once an hour while it stays the same, so a loop that is
        still asking can be told from one that stopped (both used to leave one line and then nothing). */
@@ -7142,7 +7139,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     }
     static func relaunchStep(freshFound: Bool, waited: TimeInterval, freshFor: TimeInterval,
                              page: PageSays, toldGaveUp: Bool = false, askedBefore: Bool = false,
-                             seenFresh: Bool = false, attended: Bool = true, macIdle: Bool = true) -> RelaunchStep {
+                             seenFresh: Bool = false, attended: Bool = true, idleFor: TimeInterval = 0) -> RelaunchStep {
         /* Give up only if the new app was never seen: one that was seen and is briefly unreadable (mid-swap) is
            waited for. Once the person has been told, keep looking quietly: a late app still wins. */
         guard freshFound else {
@@ -7150,8 +7147,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         }
         switch page {
         case .safe: return .relaunchNow
-        // kosmos#9901: and the whole Mac idle (macIdle), so the question never lands over another app someone is typing in.
-        case .hold: return (!attended && macIdle && !askedBefore && freshFor >= relaunchHoldUnattendedLimit) ? .askPerson : .wait
+        case .hold:
+            return (!attended && !askedBefore && idleFor >= relaunchHoldUnattendedLimit && freshFor >= relaunchHoldUnattendedLimit)
+                ? .askPerson : .wait
         // kosmos#9901: never asks; waits only while someone is at the Mac (an unattended Mac used to wait for ever).
         case .holdWhatsNew: return attended ? .wait : .relaunchNow
         // The person is asked at most once: after a Not Now, only the silent restart remains.
@@ -7334,10 +7332,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
             decided = true
             // The same test as `cameBack` after the hand-over below; change both together, or the two disagree and it flaps.
             let attended = NSApp.isActive && Self.systemIdleSeconds() < Self.relaunchWhatsNewAttended
-            let macIdle = Self.systemIdleSeconds() >= Self.relaunchWhatsNewAttended
+            let idleFor = Self.systemIdleSeconds()
             var step = Self.relaunchStep(freshFound: target != nil, waited: waited, freshFor: freshFor, page: page,
                                          toldGaveUp: toldGaveUp, askedBefore: askedBefore, seenFresh: freshAt != nil,
-                                         attended: attended, macIdle: macIdle)
+                                         attended: attended, idleFor: idleFor)
             // A dialog may have opened while the page was answering: never act under it.
             let underDialog = (step == .relaunchNow || step == .askPerson) && self.ownDialogOpen
             if underDialog { step = .wait }
@@ -10415,22 +10413,26 @@ if CommandLine.arguments.contains("--kosmos-app-stale-selftest") {
               "after a Not Now, an unattended Mac still restarts silently")
     stepCheck(AppDelegate.relaunchStep(freshFound: false, waited: 5, freshFor: 0, page: .holdWhatsNew, attended: false), .wait,
               "no new app on disk yet: wait, whatever What's New is doing")
-    stepCheck(AppDelegate.relaunchStep(freshFound: true, waited: 9999, freshFor: 600, page: .hold, attended: false), .wait,
-              "CONTROL: any other hold (the person just used the window, What's New still deciding) is not cut short")
+    stepCheck(AppDelegate.relaunchStep(freshFound: true, waited: 9999, freshFor: 9999, page: .hold, attended: false, idleFor: 600), .wait,
+              "CONTROL: any other hold (the person used the Mac in the last two hours) is not cut short")
     /* kosmos#9901, 0.8.51: a plain hold on a Mac nobody is at waited for ever. Past two hours of it, the person is asked
        once; with someone at the Mac, or after a Not Now, or before the two hours, it still waits. */
     let holdLimit = AppDelegate.relaunchHoldUnattendedLimit
-    stepCheck(AppDelegate.relaunchStep(freshFound: true, waited: holdLimit, freshFor: holdLimit, page: .hold, attended: false), .askPerson,
-              "a plain hold two hours after the new app, nobody at the Mac: ask once")
-    stepCheck(AppDelegate.relaunchStep(freshFound: true, waited: holdLimit, freshFor: holdLimit - 1, page: .hold, attended: false), .wait,
-              "CONTROL: just under two hours: still waits")
-    stepCheck(AppDelegate.relaunchStep(freshFound: true, waited: 99999, freshFor: 99999, page: .hold, attended: true), .wait,
-              "CONTROL: someone at the Mac: a hold never asks")
+    stepCheck(AppDelegate.relaunchStep(freshFound: true, waited: holdLimit, freshFor: holdLimit, page: .hold, attended: false,
+                                       idleFor: holdLimit), .askPerson,
+              "a plain hold, the new app two hours on disk, no input on the Mac for two hours: ask once")
+    stepCheck(AppDelegate.relaunchStep(freshFound: true, waited: holdLimit, freshFor: holdLimit - 1, page: .hold, attended: false,
+                                       idleFor: 99999), .wait,
+              "CONTROL: the new app on disk just under two hours: still waits")
+    stepCheck(AppDelegate.relaunchStep(freshFound: true, waited: 99999, freshFor: 99999, page: .hold, attended: false,
+                                       idleFor: holdLimit - 1), .wait,
+              "CONTROL: input on the Mac just under two hours ago (the person left at the two-hour mark): still waits")
+    stepCheck(AppDelegate.relaunchStep(freshFound: true, waited: 99999, freshFor: 99999, page: .hold, attended: true,
+                                       idleFor: 99999), .wait,
+              "CONTROL: Kosmos in front with recent input: a hold never asks")
     stepCheck(AppDelegate.relaunchStep(freshFound: true, waited: 99999, freshFor: 99999, page: .hold, askedBefore: true,
-                                       attended: false), .wait,
+                                       attended: false, idleFor: 99999), .wait,
               "CONTROL: after a Not Now, a hold is not asked about again")
-    stepCheck(AppDelegate.relaunchStep(freshFound: true, waited: 99999, freshFor: 99999, page: .hold, attended: false, macIdle: false),
-              .wait, "CONTROL: someone typing in another app: the question waits for the Mac to go quiet")
     /* kosmos#9901: the relaunch line again once an hour while it stays the same, so a loop still asking leaves a trace. */
     func dueCheck(_ got: Bool, _ want: Bool, _ why: String) {
         let ok = got == want
@@ -10444,6 +10446,8 @@ if CommandLine.arguments.contains("--kosmos-app-stale-selftest") {
     dueCheck(AppDelegate.relaunchLogDue(line: "a", last: "a", lastAt: 10, now: 10 + rep - 1), false,
              "CONTROL: the same line within the hour is not repeated")
     dueCheck(AppDelegate.relaunchLogDue(line: "a", last: "a", lastAt: 10, now: 10 + rep), true, "the same line after an hour is logged again")
+    dueCheck(AppDelegate.relaunchLogDue(line: "a", last: "a", lastAt: 10, now: 5), true,
+             "a clock that went backwards logs rather than going quiet")
 
     /* kosmos#9901: What's New carried across the restart: only a version and its highlights, only from another process,
        only within two hours. */
