@@ -411,20 +411,23 @@ private fun Conversation(
     // bookkeeping, so the next one asks again. Bookkeeping only, so plain holders (a state would compose again).
     // Set once the open has settled at the newest message (the follow-down below). Until then that scroll owns the place:
     // the anchor step asks nothing, so it cannot cancel it (a request cancels a scroll in progress).
-    var opened by rememberSaveable(key = "chat-opened-" + state.chatOpening) { mutableStateOf(false) }
+    var opened by rememberSaveable(state.chatOpening, key = "chat-opened-" + state.chatOpening) { mutableStateOf(false) }
     val seen = remember { Seen() }
     // kosmos#10334: the list saves its place by index, and an earlier page can land during a rotation (it runs in the
     // poller's scope, which outlives the activity), which would move that index under the reader. So the first message
     // on screen is saved by its key as well, read from the layout at the moment of saving, and put back on the first
     // composition after a restore (below). Keyed on the opening, as opened is.
-    val place = rememberSaveable(key = "chat-place-" + state.chatOpening, saver = androidx.compose.runtime.saveable.Saver<Array<Any?>, ArrayList<Any?>>(
-        save = { _ ->
+    // Saved with it: whether the reader was at the newest message (then they are put back there, however the new shape
+    // cuts the lines) and the newest message shown (one that came during the rotation is then offered with the capsule).
+    val place = rememberSaveable(state.chatOpening, key = "chat-place-" + state.chatOpening, saver = androidx.compose.runtime.saveable.Saver<Array<Any?>, ArrayList<Any?>>(
+        save = { held ->
             val info = androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation { list.layoutInfo }
             val at = anchorItem(info.visibleItemsInfo.map { AnchorItem(it.key, it.index, it.offset, it.size) }, info.viewportStartOffset)
-            arrayListOf(at?.key as? String, -(at?.offset ?: 0))
+            val end = info.visibleItemsInfo.lastOrNull()?.let { it.index == info.totalItemsCount - 1 && it.offset + it.size <= info.viewportEndOffset + 1 } ?: true
+            arrayListOf(at?.key as? String, -(at?.offset ?: 0), end, held[3])
         },
-        restore = { arrayOf(it[0], it[1]) },
-    )) { arrayOf<Any?>(null, 0) }
+        restore = { arrayOf(it[0], it[1], it[2], it[3]) },
+    )) { arrayOf<Any?>(null, 0, false, null) }
     // Any change of the lines, not only of the first: a gap fill inserts rows in the middle, which can change the key of
     // the day line the reader is on (the list would then fall back to its index). A new line below moves nothing above.
     SideEffect {
@@ -433,7 +436,7 @@ private fun Conversation(
             seen.lines = lines
             val info = list.layoutInfo
             // Back after a rotation: the reader's message, by key, wherever lines that came meanwhile have put it.
-            if (had == null && opened) (place[0] as? String)?.let { key ->
+            if (had == null && opened && place[2] != true) (place[0] as? String)?.let { key ->
                 place[0] = null
                 val at = lines.indexOfFirst { it.key == key }
                 if (at >= 0) list.requestScrollToItem(at, place[1] as? Int ?: 0)
@@ -491,7 +494,7 @@ private fun Conversation(
     } }
     // Saved per opening of the chat (kosmos#10334): a rotation keeps them, with the list's own saved place; a new
     // opening, or the process started again, has another id, so nothing saved from before applies.
-    var unseen by rememberSaveable(key = "chat-unseen-" + state.chatOpening) { mutableStateOf(false) }
+    var unseen by rememberSaveable(state.chatOpening, key = "chat-unseen-" + state.chatOpening) { mutableStateOf(false) }
     // The failed count too: a send turning failed adds its not-sent line, which follows down like any new line.
     // And the live question's key: buttons arriving on a row already shown (a reopen, or a read after one that took them
     // away) grow that row, which follows down like a new line when the reader was at the end.
@@ -505,11 +508,16 @@ private fun Conversation(
     LaunchedEffect(follow) {
         if (lines.isEmpty()) return@LaunchedEffect
         // Back after a rotation (opened is saved, the bookkeeping is not): the restored place is the reader's, so this
-        // run only counts what is shown, and follows nothing down.
+        // run counts what is shown and follows nothing down, unless they were at the newest message (followed there).
+        // A message newer than the one shown before it came meanwhile: offered with the capsule.
         if (opened && seen.endKey == null) {
             seen.shownCount = lines.size; seen.endKey = lines.last().key
             pendingCount = state.pending.size
-            newestShown = thread.rows.lastOrNull { it.atRaw != null }?.id
+            val newest = thread.rows.lastOrNull { it.atRaw != null }?.id
+            val came = place[3] != null && newest != place[3]
+            newestShown = newest; place[3] = newest
+            if (place[2] == true) { if (!list.toTheEnd(lines.size - 1)) unseen = !lastShown }
+            else if (came) unseen = true
             return@LaunchedEffect
         }
         val lastSeen = list.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
@@ -531,6 +539,7 @@ private fun Conversation(
         seen.endKey = lines.last().key
         pendingCount = state.pending.size
         newestShown = newest
+        place[3] = newest
         if (!opened || wasAtEnd || ownSend) {
             // From the lines, not the measured count: the layout may not have them yet. The person's drag or fling,
             // or the capsule's own scroll, can take this one over: then, once the new lines are laid out, the capsule
@@ -570,9 +579,10 @@ private fun Conversation(
     // a capsule it set after a taken-over follow (which the loose one may already read as at the end).
     // Only from a layout: before the first one (as after a rotation) both read "at the end" for want of any line, which
     // would clear a capsule saved across it.
-    LaunchedEffect(Unit) {
-        snapshotFlow { (atEnd || lastShown) && list.layoutInfo.totalItemsCount > 0 }.collect { if (it) unseen = false }
-    }
+    // Two, as before: each clears on its own turning true (the strict one after a follow that a scroll took over, while the
+    // loose one already reads true).
+    LaunchedEffect(Unit) { snapshotFlow { atEnd && list.layoutInfo.totalItemsCount > 0 }.collect { if (it) unseen = false } }
+    LaunchedEffect(Unit) { snapshotFlow { lastShown && list.layoutInfo.totalItemsCount > 0 }.collect { if (it) unseen = false } }
     // kosmos#8046 slice B: the page before what is shown, when the top shows and after each answered read (a page owed
     // after a moved answer or a reopen waits for one), and after Try again. One frame first, so a page that just landed
     // (which moves the top away) is read from the layout that has it; the poller decides whether one is owed.

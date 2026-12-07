@@ -58,7 +58,9 @@ fun rememberChatPoller(mac: String, session: String): ChatPoller {
 /** kosmos#10334: [poller] is opened ([ChatPoller.reopen]) unless the activity was recreated with this same opening on
  *  screen: the opening's id ([ChatPoller.State.chatOpening]) is saved with the screen, and only a restore that brings back
  *  the poller's own current id is a recreation. So a saved value left unused (a restored chat that was not drawn) never
- *  passes for another chat's, nor for a poller made again after the process ended. */
+ *  passes for another chat's, nor for a poller made again after the process ended. Not covered: that same chat opened
+ *  later with its poller not opened since, which takes the leftover for a recreation and keeps its last pages and place
+ *  (only after a restored chat was not drawn, under a board page or for another Mac). */
 @Composable
 internal fun rememberChatOpening(vararg keys: Any?, poller: ChatPoller) {
     val saved = androidx.compose.runtime.saveable.rememberSaveable(*keys,
