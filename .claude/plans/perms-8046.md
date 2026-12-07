@@ -36,3 +36,11 @@ shows only "asked for your permission", with nothing to press and no word on whe
   the same reason.
 - **Show details open state** lives with the card on screen, per prompt (`remember(choices.key)`), as SwiftUI's @State
   lives with the view: a new prompt starts closed, and a card scrolled out of the list and back starts closed too.
+
+## Verified
+
+- Gradle testDebugUnitTest + assembleDebug through tools/queued-heavy.sh at 247b9943da (clean tree, the last code
+  change): 665 tests, 0 failures, 0 errors, 0 skipped; 665 is the `@Test` count in app/src/test.
+- Fixture screenshots on a read-only Android 15 emulator (port 5590, headless) at 247b9943da, light, dark and large
+  text, Show details opened by a real tap; no crash in the log. In android/evidence/perms-8046 with its README.
+- Not done: a press against a live Mac. No Mac on the test account can raise a permission prompt.
