@@ -321,7 +321,7 @@ final class RoomListUITests: XCTestCase {
         // kosmos#9644 slice 3: the archive draws on the UIKit list too, its own rows (the sample archive's first post), and
         // not the live room's boundary row. The list is made again for the archive and again for the way back.
         let archList = app.collectionViews["room-list-uikit"]
-        XCTAssertTrue(archList.waitForExistence(timeout: 10), "the archive is not on the UIKit list")
+        XCTAssertTrue(archList.waitForExistence(timeout: 10), "no UIKit list while the archive shows")
         let archived = archList.staticTexts.matching(NSPredicate(format: "label CONTAINS 'spring catalogue goes to print'")).firstMatch
         XCTAssertTrue(archived.waitForExistence(timeout: 10), "the archive's posts are not drawn on the UIKit list")
         XCTAssertFalse(archList.staticTexts["Older messages are archived."].exists, "the live room's boundary row is on the archive's list")

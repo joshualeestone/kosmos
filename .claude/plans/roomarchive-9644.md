@@ -19,6 +19,10 @@ old list draws a room only when Settings > Diagnostics chooses it. This is step 
 - The new list is made again on every archive change, before the search guard: a search started in the archive closes
   it, and the live rows must not replace the archive's in the same list.
 - roomDiagCheckUIKit stays off in the archive, as before (the archive is excused from the count).
+- A page still loading when the archive opens or closes belongs to the list going away: the swap clears the loading
+  flag and the hold, and the landing is dropped (loadOlderUIKit compares roomListEpoch).
+- The "own post shows" rule reads the live room's send count, which the archive toggle does not change, so it never
+  asks for the newest post over the way back to the boundary.
 - `loadOlderUIKit` loads the archive's earlier pages (`RoomStore.loadArchiveOlder`) in the archive; `olderFailedUIKit`
   reads the archive's failure there. The callbacks use it.
 - A search put away inside the archive follows the live room's rule (it is on this list now).

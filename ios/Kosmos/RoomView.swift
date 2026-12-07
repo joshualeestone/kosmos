@@ -987,7 +987,7 @@ struct RoomView: View {
     // (roomDiagDone, shared with the old list's report), after the looks (Board.diagCheckWaits) and ChatView.blankConfirm again,
     // so a list empty for an instant (a page landing, cells reconfigured) is never reported. Needs a post drawn in this showing,
     // or the posts here past Board.endNeverShownAfter. Never under a finger, over a search that filters (each keystroke takes cells away) or the
-    // archive (it is excused from the count too, roomOpenExcused; slice 3 draws it on this list), or while the person's own sends fill the screen at the end. roomDrawn counts hosted cells' onAppear, which
+    // archive (sendOpenCount excuses it too), or while the person's own sends fill the screen at the end. roomDrawn counts hosted cells' onAppear, which
     // prefetching can keep set off screen, so this can miss a blank, as the chat's can.
     private func roomDiagCheckUIKit() {
         let posts = items.count
@@ -1092,7 +1092,9 @@ struct RoomView: View {
                 // list opens at its end), and a drawn row or a look from the list going away never counts for the one coming in.
                 // Before the search guard: a search started in the archive closes it, and the live rows must not replace the
                 // archive's in the same list (the list would hold a place in rows that are gone).
-                if roomUIKit { roomListEpoch &+= 1; roomDrawn = []; olderShowing = false; pendingCount = (store.pending[project.id] ?? []).count }
+                // A page still loading belongs to the part going away: its landing is dropped (loadOlderUIKit), so the part
+                // coming in can ask for its own pages at once.
+                if roomUIKit { roomListEpoch &+= 1; roomDrawn = []; olderShowing = false; roomOlderLoading = false; roomLandingHold = false; pendingCount = (store.pending[project.id] ?? []).count }
                 // Only when this list was (or will be) the one showing. Not while searching: a search closes the archive and hides
                 // the boundary row, so the archive cannot open or close under one (review 9; the search is on this list since slice 2).
                 guard roomUIKit, !searching else { return }
@@ -1198,11 +1200,11 @@ struct RoomView: View {
             (a.older.cursor != nil && !searchMode && a.olderFailed ? ["earlier-failed"] : [])
                 + (a.older.cursor == nil ? ["archive-start"] : [])
                 + (a.rows.isEmpty ? ["archive-empty"] : [])
-        } ?? first + (cursor != nil && !searchMode && store.olderFailed.contains(project.id) ? ["earlier-failed"] : [])   // hidden under the magnifier, as the old list
+        } ?? (first + (cursor != nil && !searchMode && store.olderFailed.contains(project.id) ? ["earlier-failed"] : [])   // hidden under the magnifier, as the old list
             + (read && Board.Archive.boundaryShown(olderCursor: cursor, archivedCount: store.archivedCount[project.id] ?? 0, searching: searchMode) ? ["archiveBoundary"] : [])
             + (read && rows.isEmpty && (store.archivedCount[project.id] ?? 0) == 0 ? ["empty"] : [])
             // Slice 2: a search that matches nothing says so (or, after a partial read, that matches may be in the part missed).
-            + (read && searching && shownRows.isEmpty && !rows.isEmpty ? ["no-match:" + query.trimmingCharacters(in: .whitespacesAndNewlines)] : [])   // the words in its id, so the line is redrawn with them (spoken once a search, as the old list)
+            + (read && searching && shownRows.isEmpty && !rows.isEmpty ? ["no-match:" + query.trimmingCharacters(in: .whitespacesAndNewlines)] : []))   // the words in its id, so the line is redrawn with them (spoken once a search, as the old list)
         let tail: [String] = arch == nil && store.roomFailed.contains(project.id) ? ["room-failed"] : []
         // Each id once: the list's diffable source throws on a repeat.
         var seen = Set<String>()
@@ -1282,8 +1284,10 @@ struct RoomView: View {
         }
         .id(roomListEpoch)
         // The person's own post always shows: pressing Post is asking to see it.
-        .onChange(of: sends.count) { n in
-            if n > pendingCount { roomNewest &+= 1 }
+        // The live room's sends, not the list's (none in the archive): opening or closing the archive changes no count here,
+        // so it never asks for the newest post over the way back to the boundary (slice 3).
+        .onChange(of: (store.pending[project.id] ?? []).count) { n in
+            if n > pendingCount && archiveShown == nil { roomNewest &+= 1 }
             pendingCount = n
         }
         .onReceive(NotificationCenter.default.publisher(for: .roomScrollToEnd)) { note in
@@ -1341,8 +1345,10 @@ struct RoomView: View {
         guard visible, uikitShowing, !searchMode, !roomOlderLoading, cursor != nil else { return }
         roomOlderLoading = true
         roomLandingHold = true
+        let at = roomListEpoch
         Task {
             if archive { await store.loadArchiveOlder(project.id) } else { await store.loadOlder(project.id) }
+            guard at == roomListEpoch else { return }   // slice 3: the archive opened or closed meanwhile; that list is gone
             roomOlderLoading = false
             roomLandings &+= 1
             let mine = roomLandings
@@ -1376,8 +1382,8 @@ struct RoomView: View {
     // the person's own post ("pull"); and a line saying the room was rebuilt, with a Send button ("report").
     // Which of them kills the box is NOT established (it was not reproduced before this went in), so all four are off in
     // every build a person gets: a room scrolls, rebuilds and treats its keyboard as it did in build 83. Since kosmos#9983
-    // a person's room is the new list (uikitRoomChosen), which reads "drag" too (ChatList.keyboardDismiss); the rest apply
-    // to the old list, still drawn for the archive, and the way back under Settings > Diagnostics. Other build 84
+    // a person's room and its archive are the new list (uikitRoomChosen), which reads "drag" too (ChatList.keyboardDismiss);
+    // the rest apply to the old list, the way back under Settings > Diagnostics. Other build 84
     // work is untouched (the count a room sends when it is left, the text size setting). The code stays, each part behind
     // its name: KOSMOS_SAMPLE_ROOM_84=looks,drag,pull,report (a Debug build, sample rows only) turns the named parts on.
     // KOSMOS_SAMPLE_NOLOCK=1 (a Debug build): the room's list without its sideways lock, the control, as the chat's.
