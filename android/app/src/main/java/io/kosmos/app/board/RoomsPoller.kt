@@ -97,7 +97,8 @@ class RoomsPoller(
      * not (the board's #6168: kept is kept); until then it holds on to the row that shows it, so a later post with the
      * same words is not dropped by it. The rows match the posts in order, which is safe because only one post is in the
      * air at a time: a post kept before the next one left has its row in every read that shows the next one's. A
-     * not-confirmed one that went: its words are not given back, and a box holding
+     * kept post whose answer came while a read was already on its way stays through that read even when it shows the
+     * row, so for one read the row and the bubble both show: the price of going by read number. A not-confirmed one that went: its words are not given back, and a box holding
      * exactly them is cleared. A refused post never settles.
      */
     private fun settle(project: String, rows: List<Rooms.Row>?, read: Int) {
@@ -222,7 +223,9 @@ class RoomsPoller(
             if (current == null || current.project != project) break
             val next = Rooms.roomAfterRead(current, read, reply, names, now())
             _room.value = next
-            if (next.landed == read) settle(project, next.rows, read)
+            // Only a read that showed the room settles anything: a failed, ended or signed-out one keeps the old rows,
+            // which say nothing of what the room holds now (a kept post never vanishes while the room cannot be read).
+            if (next.landed == read && !next.failed && !next.ended && next.unauthorizedSince == null) settle(project, next.rows, read)
             if (next.landed == read && seenJob?.isActive != true && Rooms.shouldMarkSeen(next, lastSeen, seenOnce)) {
                 seenOnce = true
                 lastSeen = next.rows?.lastOrNull()?.id

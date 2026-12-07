@@ -742,4 +742,31 @@ class RoomsPollerTest {
         assertEquals("hello", p.returned.value["spring"])
         assertEquals(Rooms.unsureLine, p.boxes.value["spring"]?.line)
     }
+
+    @Test fun aKeptPostStaysThroughAReadThatFailed() = runBlocking {
+        val reads = mutableListOf<CompletableDeferred<BoardReply>>()
+        val p = RoomsPoller({ r ->
+            when {
+                r.url.endsWith("/seen") -> reply(mapOf("ok" to true))
+                r.method == "POST" -> reply(mapOf("delivery" to mapOf("state" to "placed")))
+                else -> CompletableDeferred<BoardReply>().also { reads.add(it) }.await()
+            }
+        }, { "tok" }, sleep = { awaitCancellation() })
+        p.open("spring", emptyMap())
+        val job = launch { p.runRoom(mac) }
+        withTimeout(5_000) { while (reads.size < 1) yield() }
+        reads[0].complete(room(postRow("m1", 1)))
+        withTimeout(5_000) { while (p.room.value?.rows == null) yield() }
+        p.submit(mac, "spring", "hello")   // kept; its wake starts read 2
+        withTimeout(5_000) { while (reads.size < 2) yield() }
+        reads[1].complete(reply(null, 502))   // read 2, started after it was kept, fails: the old rows stay
+        withTimeout(5_000) { while (p.room.value?.failed != true) yield() }
+        assertEquals("a read that failed shows nothing new: the bubble stays", listOf("hello"), p.pending.value["spring"]?.map { it.words })
+        p.wake()
+        withTimeout(5_000) { while (reads.size < 3) yield() }
+        reads[2].complete(room(postRow("m1", 1), mineRow("m5", "hello", 5)))
+        withTimeout(5_000) { while (!p.pending.value["spring"].isNullOrEmpty()) yield() }
+        job.cancel()
+        assertTrue("the next read that shows the room drops it", p.pending.value["spring"].isNullOrEmpty())
+    }
 }

@@ -293,11 +293,14 @@ fun RoomScreen(
     }
     val timeFormat = remember(context) { android.text.format.DateFormat.getTimeFormat(context) }
     val listState = rememberLazyListState()
-    // A new post's bubble is shown at once: the list goes to its end (index 0, reversed) for a new one only.
-    var pendingCount by remember(project.id) { mutableStateOf(pending.size) }
-    LaunchedEffect(pending.size) {
-        if (pending.size > pendingCount) listState.animateScrollToItem(0)
-        pendingCount = pending.size
+    // A new post's bubble is shown at once: the list goes to its end (index 0, reversed) for a new one only, by id, so
+    // one dropped and one added in the same frame still scrolls, and a Delete never does.
+    val shownPending = remember(project.id) { pending.map { it.id }.toMutableSet() }
+    val pendingIds = pending.map { it.id }
+    LaunchedEffect(pendingIds) {
+        val added = pendingIds.any { it !in shownPending }
+        shownPending += pendingIds
+        if (added) listState.animateScrollToItem(0)
     }
 
     // The list is reversed (newest at the bottom, index 0): reaching its far end reads the page before.
@@ -462,7 +465,7 @@ private fun PendingBubble(p: AgentsPalette, item: Rooms.Pending, onDiscard: () -
         // A post that did not go, or cannot be told, is marked apart from one on its way (the iPhone's dangerWord).
         Text(item.line ?: SENDING_WORD, color = if (item.line != null) p.pillWord(Agents.Pill.PROBLEM) else p.secondary, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
         if (item.line != null) TextButton(onClick = onDiscard, modifier = Modifier.heightIn(min = 48.dp)) {
-            Text(DELETE_WORD, color = p.primary, fontSize = 13.sp, modifier = Modifier.semantics { contentDescription = "Delete this post" })
+            Text(DELETE_WORD, color = p.primary, fontSize = 13.sp, modifier = Modifier.semantics { contentDescription = "Delete this post: " + item.words })
         }
     }
 }

@@ -28,7 +28,8 @@ has a line). Files on a post are not ported: Android rooms have no attachments y
   read it); the list is beside it.
   - submit appends a Pending before the request leaves (before and after taken from the room as now).
   - Posted: marked kept; the room's next read drops it whether or not it matched (a kept post is kept, the board's
-    #6168); a read that fails leaves it, so a kept post never vanishes while the room cannot be read.
+    #6168); a read that fails, ends or is signed out leaves it (only a read that showed the room settles anything), so
+    a kept post never vanishes while the room cannot be read.
   - Refused: its line is the Mac's sentence; it never settles (it did not go). Words given back as today.
   - Unsure: its line is the not-confirmed line; a read that shows it drops it, clears a box holding its words, and
     takes its words off the hand-back (today's settle, per post).
@@ -73,7 +74,7 @@ double showing confusing on a small screen.
   removes one; a second post while one is sending is given back; another computer clears the lists; a second post
   with the same words is not dropped by the kept one's row; a read that shows a post before its answer (then not
   confirmed: nothing said; refused: the bubble comes back; the run ending: a free box); the run ending with the post
-  on its way marks it not confirmed.
+  on its way marks it not confirmed; a kept post stays through a read that failed.
 
 ## Not in this piece
 
