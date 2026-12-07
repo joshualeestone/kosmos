@@ -571,8 +571,12 @@ class RoomsPollerTest {
 
     @Test fun aPostShowsAtOnceAndWhatItCameToStaysUnderIt() = runBlocking {
         val gate = CompletableDeferred<BoardReply>()
+        // Only posts are sent here (no room is open): the first waits on the gate, the next two answer in turn.
         val answers = ArrayDeque(listOf(reply(null, 502), reply(mapOf("delivery" to mapOf("state" to "placed")))))
-        val p = RoomsPoller({ if (gate.isCompleted) answers.removeFirst() else gate.await() }, { "tok" }, sleep = { yield() })
+        val p = RoomsPoller({ r ->
+            assertEquals("POST", r.method)
+            if (gate.isCompleted) answers.removeFirst() else gate.await()
+        }, { "tok" }, sleep = { yield() })
         val job = launch { p.submit(mac, "spring", "first") }
         withTimeout(5_000) { while (p.boxes.value["spring"]?.sending != true) yield() }
         assertEquals("shown at once, on its way", listOf("first" to null), p.pending.value["spring"]?.map { it.words to it.line })

@@ -95,7 +95,9 @@ class RoomsPoller(
      * After read number [read] landed with [rows]: a post on its way or not confirmed that the room now shows is
      * dropped (its row replaces it), and a kept post goes once a read started after it was kept has landed, matched or
      * not (the board's #6168: kept is kept); until then it holds on to the row that shows it, so a later post with the
-     * same words is not dropped by it. A not-confirmed one that went: its words are not given back, and a box holding
+     * same words is not dropped by it. The rows match the posts in order, which is safe because only one post is in the
+     * air at a time: a post kept before the next one left has its row in every read that shows the next one's. A
+     * not-confirmed one that went: its words are not given back, and a box holding
      * exactly them is cleared. A refused post never settles.
      */
     private fun settle(project: String, rows: List<Rooms.Row>?, read: Int) {
