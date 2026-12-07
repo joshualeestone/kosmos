@@ -47,9 +47,13 @@ object ChatFileStore {
     }
 
     /** Every kept file but [keep]'s, leaving any download still being written (`.incoming-*`), which may be another
-     *  chat's (round 5). */
+     *  chat's (round 5), unless it is an hour old: a download the app was ended in the middle of (round 6). */
     fun forgetKeptBut(context: Context, keep: String) {
-        folder(context).listFiles()?.forEach { if (it.name != keep && !it.name.startsWith(".incoming-")) it.deleteRecursively() }
+        val stale = System.currentTimeMillis() - 60 * 60 * 1000L
+        folder(context).listFiles()?.forEach {
+            val inFlight = it.name.startsWith(".incoming-") && it.lastModified() > stale
+            if (it.name != keep && !inFlight) it.deleteRecursively()
+        }
     }
 }
 
@@ -155,8 +159,16 @@ class ChatFileOpener(
                 }
                 // Only the file opened last is kept, and only once this one is whole (round 3). The cost, accepted: an app
                 // still reading the earlier file loses it now, when the person has opened another (round 4).
-                folder.deleteRecursively()
-                if (!staging.renameTo(folder)) throw IOException("could not move the file into place")
+                // The earlier copy of this same file is moved aside, not deleted, until the new one is in place, and put
+                // back if the move fails (round 6).
+                val aside = File(dir, ".replaced-" + a.id)
+                aside.deleteRecursively()
+                if (folder.exists() && !folder.renameTo(aside)) throw IOException("could not move the earlier copy aside")
+                if (!staging.renameTo(folder)) {
+                    aside.renameTo(folder)
+                    throw IOException("could not move the file into place")
+                }
+                aside.deleteRecursively()
                 ChatFileStore.forgetKeptBut(context, keep = a.id)
                 File(folder, name)
             } finally {
@@ -164,6 +176,8 @@ class ChatFileOpener(
                 c.disconnect()
             }
         } catch (e: Exception) {
+            // Only blocking calls are in the try, so no CancellationException can be caught here: a closed chat reaches
+            // it as the IOException its disconnect causes. A suspending call added inside would need it rethrown.
             Log.w(TAG, "a chat file could not be fetched", e)
             staging.deleteRecursively()
             null
