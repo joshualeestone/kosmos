@@ -3100,8 +3100,8 @@ const BOARD_V2_FILE = 'board-v2';
    7 days of that (its old sign-in keeps working until then). KOSMOS_BOARD_V2=0 holds the write back, and so does any
    other value but 1 or on (an off switch for a one-way step holds when it is mistyped, never the other way). Nothing an
    installed Kosmos runs sets it, so it holds back only a board started by hand with it set: a release that carries
-   this writes the marker on every computer that meets (a) to (e). Once written, only the tunnel's own off switch undoes
-   enforcement. */
+   this writes the marker on every computer that meets (a) to (e). Once written, the board never removes it (a Forget
+   empties the whole folder, the marker with it); otherwise only the tunnel's own off switch undoes enforcement. */
 const BOARD_V2_CAPABILITY = 'device-proof-v2';
 /* `caps`: the connector's capabilities (connectorCapabilities; a test passes its own). It reads a connector's answer once
    and keeps it, so a connector updated under a running board is seen at the board's next start, which a Kosmos update
@@ -3143,7 +3143,7 @@ function writeBoardV2IfReady(caps = connectorCapabilities) {
     tmp = null;
     boardV2Failure = null;
     flushWaiting();
-    process.stderr.write('kosmos+: this computer will soon let in a new phone or browser only by the code its own page shows (its tunnel starts within a few hours)\n');
+    process.stderr.write('kosmos+: this computer will soon let in a new phone or browser only by the code its own page shows (its tunnel starts enforcing within a few hours, and each phone or browser allowed before must be allowed again within 7 days)\n');
     return true;
   } catch (err) {
     if (tmp !== null) { try { fs.unlinkSync(tmp); } catch { /* nothing was left, or it cannot be removed */ } }
