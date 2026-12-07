@@ -121,5 +121,24 @@ grep -q -- '--paginate' "$T/r/calls" && pass "every page of a run's jobs is aske
   && pass "all-ui reads the four UI jobs together, each job once" || fail "all-ui: $(cat "$T/out" "$T/err")"
 [ "$(rcount 10 "$J" all nope)" = 2 ] && grep -q 'every or latest' "$T/err" && [ ! -s "$T/r/calls" ] && pass "an unknown fourth word is refused before GitHub is asked" || fail "fourth word: $(cat "$T/err")"
 
+# Review 4: the shapes that shift columns or defeat the order. Run 31: a job carried into attempt 2 under a LOWER id
+# than its first (the oldest attempt must be read, so the order is by attempt, not id); a runner that is an empty
+# string with a start time; a runner with no start time; empty strings, not nulls, in the other fields.
+mkdir -p "$T/q"; printf '31\tshapes\tpull_request\tcompleted\n' > "$T/q/runs.tsv"
+cat > "$T/q/jobs-31.json" <<JSON
+{"jobs":[
+ {"id":90,"name":"$J","conclusion":"success","runner_name":"r9","started_at":"2026-12-06T01:00:00Z","run_attempt":1},
+ {"id":50,"name":"$J","conclusion":"success","runner_name":"r9","started_at":"2026-12-06T01:00:00Z","run_attempt":2},
+ {"id":91,"name":"$J","conclusion":"cancelled","runner_name":"","started_at":"2026-12-06T01:00:03Z","run_attempt":1},
+ {"id":92,"name":"$J","conclusion":"cancelled","runner_name":"r8","started_at":null,"run_attempt":1},
+ {"id":93,"name":"$J","conclusion":"","runner_name":"r7","started_at":"","run_attempt":1}]}
+JSON
+printf '%s\n' "2026-12-06T01:00:01Z PASS  ui-sample: 70 of 70 UI checks passed" "2026-12-06T01:00:02Z FLAKY Carried.first: failed once" > "$T/q/log-90"
+printf '%s\n' "2026-12-06T01:00:01Z PASS  ui-sample: 70 of 70 UI checks passed" "2026-12-06T01:00:02Z FLAKY WrongCopy.read: failed once" > "$T/q/log-50"
+qcount() { : > "$T/q/calls"; WORLD="$T/q" PATH="$T/bin:/usr/bin:/bin" bash --noprofile --norc "$SCRIPT" "$@" > "$T/out" 2> "$T/err"; echo $?; }
+[ "$(qcount 10 "$J")" = 0 ] && has 'Carried\.first' && ! has 'WrongCopy' && pass "a carried job is read by its oldest attempt's id, even when that id is the higher one" || fail "order: $(cat "$T/out")"
+has '1 jobs that ran: 1 with a verdict' && has '^3 jobs never started' && ! grep -q -E 'jobs/9[123]/logs' "$T/q/calls" \
+  && pass "an empty-string runner, a missing start time, and empty strings elsewhere: never started, not read" || fail "shapes: $(cat "$T/out") calls: $(cat "$T/q/calls")"
+
 [ "$fails" = 0 ] && { echo "all passed"; exit 0; }
 echo "$fails failed"; exit 1
