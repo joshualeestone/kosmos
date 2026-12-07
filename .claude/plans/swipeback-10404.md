@@ -22,7 +22,11 @@ is unchanged.
   older when it sits above the middle of the window and toward newer when below, so a message covered by the bar at
   the top or the working line at the bottom is brought toward the middle. If it has not, the drag goes toward older
   while every drawn message is newer than it, else toward newer (it was passed).
-- The loop gets up to 24 drags, against 20 swipes before: a third of a screen is shorter than a fling.
+- The loop gets up to 24 drags, against 20 swipes before. The arithmetic, from the failing run's frames (iPhone 17
+  Pro Max, 932 pt tall): at 125% a message with its time line takes about 85 pt, and a drag of 0.35 of the screen
+  moves about 325 pt, so about 4 messages a drag. 252 is one message above the reopened screen (1 drag); 230 is 22
+  further (about 6). Both are far inside 24, which leaves room for a drag that lands short on a slow runner. The PR's
+  own iPhone run is the measurement.
 
 ## Tests
 - No simulator on this Mac: the test runs on the pull request's own iPhone run ("ui tests (sample board) 2/2", where

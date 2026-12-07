@@ -218,8 +218,12 @@ final class TextSizeUITests: XCTestCase {
     // above it), newer if below. When it has not: older while every drawn message is newer than n, else newer.
     // From one snapshot, not a query per element, which a lazy list can recycle between two reads.
     private func towardOlder(_ app: XCUIApplication, _ n: Int) -> Bool {
-        guard let root = try? app.snapshot() else { return true }
         let midY = app.windows.firstMatch.frame.midY
+        guard let root = try? app.snapshot() else {
+            // No snapshot this time: the message's own place if it is there, else older (the reopen case).
+            let m = message(app, n)
+            return m.exists ? m.frame.midY < midY : true
+        }
         var lowest: Int?
         var stack: [XCUIElementSnapshot] = [root]
         while let s = stack.popLast() {
