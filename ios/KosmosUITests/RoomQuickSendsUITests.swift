@@ -111,16 +111,16 @@ final class RoomQuickSendsUITests: XCTestCase {
             let drawn = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Quick ' OR label CONTAINS 'Answer to'")).allElementsBoundByIndex.filter { $0.exists }
             let newest = drawn.max(by: { $0.frame.maxY < $1.frame.maxY })
             let answer = words(app, "Answer to")
-            if answer.exists { minX = min(minX, answer.frame.minX) }
-            if agentPost.exists { minX = min(minX, agentPost.frame.minX) }
-            // #10294: at the first read where the words sit more than 2 pt left of where they started, name the
-            // element and its frame and keep a picture, so the sideways shift is caught while it is on screen.
+            // #10294: keep the x each element was read at, so a shift is reported with the reading that crossed the line.
+            let answerX = answer.exists ? answer.frame.minX : x0, agentX = agentPost.exists ? agentPost.frame.minX : x0
+            minX = min(minX, answerX, agentX)
             if !shiftShown, minX < x0 - 2 {
                 shiftShown = true
-                for (which, e) in [("answer", answer), ("agent", agentPost)] where e.exists {
-                    let r = e.frame
-                    let at = String(format: "%.1f", Date().timeIntervalSince(t0))
-                    print("UI-NOTE \(name): shift at \(at)s, \(which) '\(e.label.prefix(60))' frame x\(n(r.minX)) y\(n(r.minY)) w\(n(r.width)) h\(n(r.height)), started at x\(n(x0))")
+                let at = String(format: "%.1f", Date().timeIntervalSince(t0))
+                for (which, e, readX) in [("answer", answer, answerX), ("agent", agentPost, agentX)] where readX < x0 - 2 {
+                    let label = e.exists ? String(e.label.prefix(60)).replacingOccurrences(of: "\n", with: " ") : "(gone)"
+                    let now = e.exists ? "x\(n(e.frame.minX)) y\(n(e.frame.minY)) w\(n(e.frame.width)) h\(n(e.frame.height))" : "none"
+                    print("UI-NOTE \(name): shift at \(at)s, \(which) '\(label)' read at x\(n(readX)), started at x\(n(x0)), on the next read \(now)")
                 }
                 shot(app, "\(name)-2b-shifted")
             }
