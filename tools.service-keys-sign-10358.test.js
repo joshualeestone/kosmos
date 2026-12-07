@@ -376,13 +376,16 @@ test('a release signing key is refused as the signing key, even before a recover
   // CONTROL: the same run with the signing key not among the release keys signs.
   r = inproc(['1', out, 'current=' + spki(CUR)], { RECOVERY_KEYS: [], KEYS: [spki(OTHER)] });
   assert.equal(r.code, 0, r.said);
-  // The default is the release key list this copy ships (manifest-verify KEYS), as release-keys-sign uses.
-  // A shipped release key named as a service key is refused too (exit 1), before anything is written.
-  const out2 = dir();
-  r = inproc(['1', out2, 'current=' + spki(CUR), 'next=' + spki(NEXT)], { RECOVERY_KEYS: [], KEYS: [spki(NEXT)] });
-  assert.equal(r.code, 1, r.said); assert.match(r.said, /a key in the set is a shipped release key/);
-  assert.deepEqual(fs.readdirSync(out2), []);
-  assert.match(fs.readFileSync(path.join(__dirname, 'tools', 'lib', 'service-keys-sign.js'), 'utf8'), /KEYS: RELEASE_KEYS \} = require\('\.\.\/\.\.\/engine\/manifest-verify'\)/);
+  // The default is the release key list this copy ships (manifest-verify KEYS): with no KEYS seam, a key added to
+  // that very list is refused, and the same run without it signs.
+  const shipped = require('./engine/manifest-verify').KEYS;
+  shipped.push(ROOT_PUB);
+  try {
+    const out3 = dir();
+    r = inproc(['1', out3, 'current=' + spki(CUR)], { RECOVERY_KEYS: [] });
+    assert.equal(r.code, 2, r.said); assert.match(r.said, /that private key is a release key/);
+  } finally { shipped.splice(shipped.indexOf(ROOT_PUB), 1); }
+  assert.equal(inproc(['1', dir(), 'current=' + spki(CUR)], { RECOVERY_KEYS: [] }).code, 0, 'CONTROL: not in the shipped list, it signs');
 });
 
 test('--issued after tomorrow (UTC) is refused; today and tomorrow are taken', () => {
