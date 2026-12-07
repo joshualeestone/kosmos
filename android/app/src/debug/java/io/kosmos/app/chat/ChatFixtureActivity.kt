@@ -44,7 +44,8 @@ import kotlinx.coroutines.launch
  * `--es show earlier` (slice B) runs a real ChatPoller against a fake Mac: a conversation of `--ei older` (400) messages
  * before the latest 30 (a real Mac's window is the latest 200; 30 here, so the top is a few swipes away), numbered from the oldest, served 200 to an earlier page after `--el delay` ms (1500). `--ei fail
  * <k>` answers the k-th earlier page with the Mac's refusal; `--ei moved <k>` answers it as a page that is not the range
- * asked for (the conversation moved). Scrolling to the top loads the page before it, as against a real Mac.
+ * asked for (the conversation moved). `--el grow <ms>` adds a message from Dana every so often (the window slides).
+ * Scrolling to the top loads the page before it, as against a real Mac.
  */
 class ChatFixtureActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -156,17 +157,21 @@ class ChatFixtureActivity : ComponentActivity() {
 
     /** `--es show earlier`: a real poller over a fake Mac whose conversation is numbered from the oldest message. */
     private fun earlierPoller(now: Long): ChatPoller {
-        val total = intent.getIntExtra("older", 400) + 30
+        val first = intent.getIntExtra("older", 400) + 30
         val delayMs = intent.getLongExtra("delay", 1500)
+        val growMs = intent.getLongExtra("grow", 0)
+        val started = System.currentTimeMillis()
+        fun total() = first + if (growMs > 0) ((System.currentTimeMillis() - started) / growMs).toInt() else 0
         val failAt = intent.getIntExtra("fail", 0)
         val movedAt = intent.getIntExtra("moved", 0)
         val minute = 60_000L
-        // One message every 23 minutes up to the fixture's now, every third from the person.
-        val rows = (0 until total).map { i ->
-            val at = java.time.Instant.ofEpochMilli(now - (total - 1 - i) * 23 * minute).toString()
-            if (i % 3 == 1) mapOf("at" to at, "text" to "Message ${i + 1}, from me")
+        // One message every 23 minutes up to the fixture's now, every third from the person; a grown one is Dana's.
+        fun row(i: Int): Map<String, Any> {
+            val at = java.time.Instant.ofEpochMilli(now - (first - 1 - i) * 23 * minute).toString()
+            return if (i % 3 == 1 && i < first) mapOf("at" to at, "text" to "Message ${i + 1}, from me")
             else mapOf("at" to at, "from" to "dana", "text" to "Message ${i + 1}")
         }
+        fun rows(from: Int, until: Int) = (from until until).map(::row)
         var pages = 0
         val net: suspend (io.kosmos.app.board.BoardRequest) -> io.kosmos.app.board.BoardReply = { r ->
             val json = "application/json"
@@ -178,12 +183,12 @@ class ChatFixtureActivity : ComponentActivity() {
                     val start = maxOf(0, before - Chat.olderPage)
                     when (pages) {
                         failAt -> io.kosmos.app.board.BoardReply(503, mapOf("error" to "we could not read all of the earlier messages just now. Try again in a moment."), contentType = json)
-                        movedAt -> io.kosmos.app.board.BoardReply(200, mapOf("messages" to rows.subList(start, before), "olderCount" to start + 1), contentType = json)
-                        else -> io.kosmos.app.board.BoardReply(200, mapOf("messages" to rows.subList(start, before), "olderCount" to start), contentType = json)
+                        movedAt -> io.kosmos.app.board.BoardReply(200, mapOf("messages" to rows(start, before), "olderCount" to start + 1), contentType = json)
+                        else -> io.kosmos.app.board.BoardReply(200, mapOf("messages" to rows(start, before), "olderCount" to start), contentType = json)
                     }
                 }
                 r.url.endsWith("/thread") || r.url.contains("/thread?") ->
-                    io.kosmos.app.board.BoardReply(200, mapOf("messages" to rows.takeLast(30), "olderCount" to total - 30), contentType = json, etag = "w")
+                    total().let { t -> io.kosmos.app.board.BoardReply(200, mapOf("messages" to rows(t - 30, t), "olderCount" to t - 30), contentType = json, etag = "w$t") }
                 else -> io.kosmos.app.board.BoardReply(200, mapOf<String, Any>(), contentType = json)
             }
         }
