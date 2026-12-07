@@ -23,12 +23,13 @@
 # version commit of this version on a main commit: one parent, the parent on main, and the whole change against it
 # one line of package.json setting "version" to this version (GitHub's commit record). So the code the run used is
 # a main commit's (that parent, perhaps behind main's tip, as on the main arm) plus the version line: the same trust
-# as the main arm. It does NOT prove the parent is the pin the served build was cut from (after a re-cut of one version, the bare tag name can still name the earlier
-# cut's commit), only that no code outside main ran. A pin cut before #10232 has the old workflows, whose record
+# as the main arm. It does NOT prove the parent is the pin the served build was cut from (after a re-cut of one
+# version, the bare tag name can still name the earlier cut's commit), only that no code outside main ran. A pin cut before #10232 has the old workflows, whose record
 # needs refs/heads/main: such a run goes green and records nothing, so that release still needs --skip-linux-check.
 # A BRANCH named archive/<version>-app-commit reaches the tag arm too (head_branch is the bare name for both); it
 # cannot count, since main's workflows record only at refs/tags/archive/ and the commit check is the same.
-# Records are kept 90 days: a named promote or rollback of an older build finds none and needs --skip-linux-check (an old build can no longer be staged to check it).
+# Records are kept 90 days: a named promote or rollback of an older build finds none and needs --skip-linux-check
+# (an old build can no longer be staged to check it).
 #
 # Exit: 0 both found and green | 1 one or both missing or not green (says which, and how to run them) |
 #       2 cannot tell (no gh, not signed in, or GitHub did not answer): the promote HOLDS, as for a gate's cannot-tell.
@@ -83,7 +84,7 @@ one() {
           && [ "${rec[3]}" = package.json ] && [ "${rec[4]}" = modified ] && [ "${rec[5]}" = 1 ] && [ "${rec[6]}" = 1 ] \
           && [[ "${rec[7]}" =~ ^-\ \ \"version\":\ \"[0-9.]+\",?$ ]] \
           && [[ "${rec[8]}" =~ ^\+\ \ \"version\":\ \"${V//./\\.}\",?$ ]] \
-          && [ "${rec[7]}" != "-${rec[8]#+}" ] \
+          && [ "${rec[7]}" != "-${rec[8]#+}" ] && [ "${rec[7]: -1}" = "${rec[8]: -1}" ] \
           || { why="$why (run $id, at $branch: its commit $hsha is not one package.json line setting version $V on one parent)"; continue; }
         hsha="${rec[1]}"   # from here on, the question is whether the PARENT is on main
       fi

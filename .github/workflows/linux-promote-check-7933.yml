@@ -6,9 +6,9 @@
 #     gh workflow run linux-family-install-7281.yml -f channel=staging
 #     gh workflow run linux-promote-check-7933.yml
 # Not on pull requests: it reads the live site, so a PR cannot change what it tests. A promote needs it: a green run
-# from main (or from a pinned cut's archive tag, kosmos#10232) records the build it checked (the record job below), and tools/promote-channel.sh refuses to move
-# latest-linux.json without that record and linux-family-install-7281.yml's for the same sha (kosmos#7942). The legs are
-# tools/promote-check-legs-7933.sh (verify and data also run on a Mac: `bash tools/promote-check-legs-7933.sh data mac`).
+# from main (or from a pinned cut's archive tag, kosmos#10232) records the build it checked (the record job below),
+# and tools/promote-channel.sh refuses to move latest-linux.json without that record and
+# linux-family-install-7281.yml's for the same sha (kosmos#7942). The legs are tools/promote-check-legs-7933.sh (verify and data also run on a Mac: `bash tools/promote-check-legs-7933.sh data mac`).
 
 name: linux-promote-check
 
