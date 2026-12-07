@@ -14,7 +14,8 @@ One test file, engine/projects.listfiles-modes-10274.test.js, three tests:
 2. a mode 000 file is listed with its size after its hash has really been tried and failed (settle 0, wait for the
    queue; a 644 control in the same folder gets its sha256, so the hash ran); its mode is left at 000;
 3. an agent Files folder (flat, fingerprints) lists an owner-only file.
-Skipped on Windows (POSIX modes not enforced there), as projects.test.js's chmod tests are.
+Skipped on Windows (POSIX modes not enforced there). Every test skips there, so the file is named in tools/windows-tests.js
+ALL_SKIP_OK (unlike projects.test.js, where only some tests skip and the file is counted, not judged).
 
 ## Rejected
 - A product change: nothing hides by mode, so there is nothing to change.
@@ -25,4 +26,6 @@ Skipped on Windows (POSIX modes not enforced there), as projects.test.js's chmod
 - The file: 3 pass, 0 fail.
 - Perturbation in a copy (never the worktree): hiding unreadable files (`accessSync R_OK`) reds test 2 only; also
   hiding owner-only files reds all three. Review round 1 (Sonnet) found test 2 never ran the hash (5 s settle); it
-  now does, and a row dropped when its hash fails reds it.
+  now does, and a row dropped when its hash fails reds it. Round 2 (Opus): the Windows job would judge the file red
+  (all skipped, not in ALL_SKIP_OK), now listed; the test records that the locked file's hash was tried; the second
+  list's re-queued hash is drained before the mode is restored.
