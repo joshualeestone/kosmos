@@ -1,0 +1,26 @@
+# promoterun-10350: a promote from the repo that ends on a hold (kosmos#10350)
+
+## Problem
+The promote runs from per-version hand copies on Mortals (promote-<V>-{a,b,run,go}.sh). On 0.8.51 phase A exited 0
+while promote-channel.sh held (its last command was an echo), so phase B started and waited up to 2 hours for a
+go-file; the hold was found 16 minutes later by reading the log.
+
+## Decision
+- tools/promote-run.sh takes the version and approved bytes as arguments, runs the same site and byte checks the
+  0.8.51 copy ran, runs promote-channel.sh, and on rc 2 or 3 ENDS with exit 20 and a last line
+  `PROMOTE-HELD <V>: <gate line>`. No go-file wait; --force --hand-check is a second run.
+- promote-channel.sh is unchanged: it already exits 2 (cannot-tell) and 3 (PARTIAL) on a hold. Card item 1 was the
+  wrapper's exit, not the tool's.
+- No room post from inside the promote (the fleet Mac's watcher reads the last line). Weakest premise: someone
+  starts the watcher.
+- Not in scope: the wrapper bringing its own checkout up to date (#10232).
+
+## Test
+tools/test-promote-run-10350.sh, wired into test:shell. Stand-ins for promote-channel and deploy-site through two
+seams (KOSMOS_PROMOTE_RUN_CHANNEL_CMD, KOSMOS_PROMOTE_RUN_DEPLOY_CMD). Mutant: hold returning 0 reds 4 checks.
+
+## Status
+- [x] wrapper, test, runbook paragraph (docs/releasing.md)
+- [x] yarn test:pre-pr PASSED; #8195 ratchet fixed
+- [ ] challenge loop, PR, CI, merge
+- [ ] next promote runs through it (the card closes on that, served)
