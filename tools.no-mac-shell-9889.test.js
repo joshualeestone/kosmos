@@ -192,7 +192,7 @@ test('test.yml: the scope step leaves the job out only for a pull request the ba
     assert.equal(x.written, '', JSON.stringify(env)); assert.equal(x.asked, '', JSON.stringify(env) + ' read the decider');
   }
   assert.deepEqual(decide({ ...PR, NODE_SPLIT: 'on', NO_MAC_SHELL: 'off' }).matrix, matrix('on'));
-  // CONTROL: unset (every case above this block) and exactly `on` are the two values that let the job be dropped.
+  // CONTROL: the values that let the job be dropped: unset (the PR cases further up), empty, and exactly `on`.
   assert.deepEqual(decide({ ...PR, NO_MAC_SHELL: 'on' }).matrix, matrix('off', 'skip'), 'exactly `on` is the same as unset');
   assert.deepEqual(decide({ ...PR, NO_MAC_SHELL: '' }).matrix, matrix('off', 'skip'), 'an empty value is the same as unset');
   // A generator whose answer is not the shape asked for is not written: the job would be lost or kept by accident.
