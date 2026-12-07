@@ -31,3 +31,11 @@ draw), and nothing in the unit suite checks the stop. The repo has no Compose UI
 and adding one for one label is beyond this follow-up; the emulator run checks the label node is a leaf, sits before
 the options, and is absent when Show details is closed and on a question (android/evidence/choicesname-8046). A
 Compose upgrade that changed how a leaf with words is focused would show there, not in Gradle.
+
+## Verified
+
+- Gradle `:app:testDebugUnitTest :app:assembleDebug` through tools/queued-heavy.sh at 4d8eba7f43 (the last code change,
+  2026-12-07 09:0x CST): TALLY 729 tests, 0 failures, 0 errors, 0 skipped.
+- Emulator, same queued turn: the label leaf before the option with Show details open (default and 1.5x text), absent
+  when closed and on a question; FATAL 0. android/evidence/choicesname-8046 (with the layout dumps).
+- Not run: TalkBack switched on. Observed: at default text the leaf is 12 x 2 px, at 1.5x full width (not explained).
