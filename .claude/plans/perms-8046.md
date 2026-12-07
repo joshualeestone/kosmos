@@ -34,5 +34,5 @@ shows only "asked for your permission", with nothing to press and no word on whe
 - **TalkBack groups:** Allow and Deny sit in a traversal group with no label of its own (a label would add a stop the
   iPhone's `.contain` group does not have); the iPhone's "Choices" / "Other choices" group labels are not ported, for
   the same reason.
-- **Show details open state** lives with the row on screen (keyed by the row's id), as SwiftUI's @State lives with the
-  view: a card scrolled away and back, or a new prompt on the same synthetic row id, starts closed or keeps its state.
+- **Show details open state** lives with the card on screen, per prompt (`remember(choices.key)`), as SwiftUI's @State
+  lives with the view: a new prompt starts closed, and a card scrolled out of the list and back starts closed too.

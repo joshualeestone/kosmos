@@ -86,6 +86,8 @@ class ChatFixtureActivity : ComponentActivity() {
                     "kind" to "question", "denyOnly" to mapOf("n" to 3, "label" to "No", "asked" to "Do you want to run this?"))), 0)
                 choiceState(ChatPoller.State(thread = t), Chat.liveChoices(t)!!, armedN = 3, answeredN = 3)
             }
+            // A permission row with no buttons: what a read that failed leaves (withoutChoices), or a prompt whose
+            // options the Mac could not read; a plain question row reads the same way while the agent awaits approval.
             "asking" -> ChatPoller.State(thread = Chat.Thread(Chat.parseRows(rows.dropLast(1) + permRow), 0))
             "question" -> choiceState(ChatPoller.State(thread = Chat.Thread(Chat.parseRows(rows.dropLast(1) + mapOf("at" to "2026-12-05T15:19:00Z",
                 "text" to "Two drafts are ready.\nWhich version should go to the printer?", "kind" to "question")), 0, choices)),

@@ -376,12 +376,26 @@ object Chat {
      *  line stays while these keep the pressed key; a press on any other key sends nothing. */
     fun liveChoices(t: Thread): Choices? = t.choices ?: liveAsk(t.rows)?.let { choicesFor(it, t) }
 
-    /** No thread read, no buttons (dropChoices): the thread without its buttons and without any row's No. */
     /** No thread read, no buttons (ChatView.dropChoices): the Mac's buttons and every row's deny-only No go. The same
      *  thread back when there is nothing to drop (the poller keeps its ETag then). */
     fun withoutChoices(t: Thread): Thread =
         if (t.choices == null && t.rows.none { it.denyOnly != null }) t
         else t.copy(choices = null, rows = t.rows.map { if (it.denyOnly == null) it else it.copy(denyOnly = null) })
+
+    /** What a live ask's choices are drawn as (ChatView.choicesView's order): the deny-only card, then a permission's
+     *  card when its Allow and Deny are among the options, else the question's buttons (a permission whose card does not
+     *  fit its options too, as on the iPhone). */
+    sealed interface Shape {
+        data class DenyOnly(val deny: ChoiceOption) : Shape
+        data class Card(val perm: Permission, val buttons: CardButtons) : Shape
+        data object Question : Shape
+    }
+
+    fun shape(row: Row, choices: Choices): Shape {
+        if (choices.denyOnly) return choices.options.firstOrNull()?.let { Shape.DenyOnly(it) } ?: Shape.Question
+        val perm = row.permission ?: return Shape.Question
+        return cardButtons(choices, perm)?.let { Shape.Card(perm, it) } ?: Shape.Question
+    }
 
     /** A permission prompt's card as the Mac sends it on a question row: what it wants to do ([kind]: delete, command,
      *  create, edit, fetch, or other), its own words, its target, the detail and reason under Show details, and which

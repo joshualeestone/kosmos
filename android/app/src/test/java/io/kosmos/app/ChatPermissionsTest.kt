@@ -70,6 +70,19 @@ class ChatPermissionsTest {
         assertNull("Allow and Deny the same: no card", Chat.cardButtons(c, p.copy(deny = 1)))
     }
 
+    @Test fun theLiveAskIsDrawnAsTheDenyOnlyCardThenThePermissionCardElseTheQuestion() {
+        val t = thread(body(listOf(row("May I?", "permission" to perm))))
+        val c = t.choices!!
+        val card = Chat.shape(t.rows[0], c) as Chat.Shape.Card
+        assertEquals(Chat.cardButtons(c, Chat.parsePermission(perm)!!), card.buttons)
+        // A permission whose Allow is not among the options falls back to the question's buttons, as on the iPhone.
+        val odd = thread(body(listOf(row("May I?", "permission" to perm + ("allow" to 7)))))
+        assertEquals(Chat.Shape.Question, Chat.shape(odd.rows[0], odd.choices!!))
+        assertEquals(Chat.Shape.Question, Chat.shape(thread(body(listOf(row("Which?")))).rows[0], c))
+        val d = thread(body(listOf(denyRow), options = null))
+        assertEquals(Chat.Shape.DenyOnly(Chat.ChoiceOption(3, "No", false)), Chat.shape(d.rows[0], Chat.liveChoices(d)!!))
+    }
+
     @Test fun whatThePermissionWantsIsSaidInTheBoardsWords() {
         assertEquals("Wants to change a file: notes.md.", Chat.permissionAsk(Chat.parsePermission(perm)!!))
         assertEquals("Wants to run a command that deletes files.", Chat.permissionAsk(Chat.Permission("delete", null, null, null, null, 1, 2)))
@@ -195,7 +208,7 @@ class ChatPermissionsTest {
         val c = Chat.liveChoices(p.state.value.thread!!)!!
         assertEquals(Chat.PressResult.Sent, runBlocking { p.press(c.options[2], c) })
         val b = m.posts().single().body!!
-        assertEquals(hex, b["request"]); assertEquals("3", b["text"]); assertNull(b["denyOnly"])
+        assertEquals(hex, b["request"]); assertEquals("3", b["text"]); assertNull("a card Deny is not deny-only", b["denyOnly"])
     }
 
     @Test fun aDroppedNoIsNotPressedAndItsTagGoes() {

@@ -432,16 +432,14 @@ private fun ChoicesView(
     row: Chat.Row, choices: Chat.Choices, state: ChatPoller.State, now: Long, p: ChatPalette, width: androidx.compose.ui.unit.Dp,
     onPress: (Chat.ChoiceOption, Chat.Choices) -> Unit,
 ) {
-    val deny = choices.options.firstOrNull()
-    val perm = row.permission
-    val card = perm?.let { Chat.cardButtons(choices, it) }
-    when {
-        choices.denyOnly && deny != null -> DenyOnlyCard(deny,
-            choicesState(choices, state, now, Chat.ChoicesPart.Main(allow = -1, deny = deny.n), listOf(deny)), p, width) { onPress(it, choices) }
-        perm != null && card != null -> PermissionCard(perm, card,
-            mainState = choicesState(choices, state, now, Chat.ChoicesPart.Main(perm.allow, perm.deny), listOf(card.allow, card.deny)),
-            moreState = choicesState(choices, state, now, Chat.ChoicesPart.More, card.more), p = p, width = width) { onPress(it, choices) }
-        else -> QuestionBubble(row.text, choices, choicesState(choices, state, now), p, width, onPress)
+    when (val shape = Chat.shape(row, choices)) {
+        is Chat.Shape.DenyOnly -> DenyOnlyCard(shape.deny, choicesState(choices, state, now,
+            Chat.ChoicesPart.Main(allow = -1, deny = shape.deny.n), listOf(shape.deny)), p, width) { onPress(it, choices) }
+        is Chat.Shape.Card -> PermissionCard(shape.perm, shape.buttons, choices.key,
+            mainState = choicesState(choices, state, now, Chat.ChoicesPart.Main(shape.perm.allow, shape.perm.deny),
+                listOf(shape.buttons.allow, shape.buttons.deny)),
+            moreState = choicesState(choices, state, now, Chat.ChoicesPart.More, shape.buttons.more), p = p, width = width) { onPress(it, choices) }
+        Chat.Shape.Question -> QuestionBubble(row.text, choices, choicesState(choices, state, now), p, width, onPress)
     }
 }
 
@@ -471,10 +469,11 @@ private fun ChoiceNote(s: Chat.ChoicesState, p: ChatPalette) {
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun PermissionCard(
-    perm: Chat.Permission, card: Chat.CardButtons, mainState: Chat.ChoicesState, moreState: Chat.ChoicesState, p: ChatPalette,
+    perm: Chat.Permission, card: Chat.CardButtons, key: String, mainState: Chat.ChoicesState, moreState: Chat.ChoicesState, p: ChatPalette,
     width: androidx.compose.ui.unit.Dp, onPress: (Chat.ChoiceOption) -> Unit,
 ) {
-    var details by remember { mutableStateOf(false) }
+    // Per prompt: a new prompt on the same row starts closed (the row's list item can outlive one prompt).
+    var details by remember(key) { mutableStateOf(false) }
     // The arm note can sit in Show details, so it opens when a choice there is armed.
     LaunchedEffect(moreState.armedN) { if (moreState.armedN != null) details = true }
     // Opened, the details grow the card downward, below the screen's edge when it is the newest row (the list keeps its
