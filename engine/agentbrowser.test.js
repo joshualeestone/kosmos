@@ -416,13 +416,49 @@ test('#10376 a Linux shell missing a system library: said once with the packages
   const r = await ab.ensureShell(shellSeams('linux-x64', { proveShell: async () => { throw missing; } }));
   assert.equal(r.ok, false);
   assert.equal(r.terminal, true, 'a missing library will not fix itself');
-  assert.match(r.because, /needs libnss3\.so, which this computer does not have/);
+  assert.match(r.because, /needs libnss3\.so, which this computer does not have\. On Ubuntu 24\.04/);
+  assert.match(r.because, /install the package that provides libnss3\.so\. Then restart Kosmos$/);
   assert.ok(r.because.includes('sudo apt-get install -y ' + ab.LINUX_SHELL_PACKAGES.join(' ')), r.because);
   assert.equal(ab.shellInstalled('linux-x64'), false);
   const other = await ab.ensureShell(shellSeams('linux-x64', { proveShell: async () => { throw new Error('Command failed: timed out'); } }));
   assert.equal(other.ok, false);
   assert.notEqual(other.terminal, true, 'CONTROL: a timeout may pass, so it is retried');
   assert.deepEqual(fs.readdirSync(ab.homeDir()).filter((f) => f.startsWith('.shell-staging')), [], 'staging cleaned up');
+});
+
+test('#10376 the board\'s install on Linux fetches the Linux shell, unpacked with python3; CONTROL: a Mac key uses ditto', async () => {
+  await ensureTree();
+  fs.rmSync(ab.shellDir('linux-x64'), { recursive: true, force: true });
+  const r = await ab.kickInstall(Object.assign(fakeSeams(), shellSeams('linux-x64'), { arch: 'x64', platform: 'linux', force: true }));
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.equal(ab.shellInstalled('linux-x64'), true, 'the Linux key, not the Mac x64 one');
+  assert.equal(ab.shellKey('linux', 'linux-x64'), 'linux-x64', 'a key passed back in stays the same key');
+  assert.equal(ab.unzipperFor.tool('linux-x64'), 'python3');
+  assert.equal(ab.unzipperFor.tool('arm64'), '/usr/bin/ditto');
+  assert.equal(ab.unzipperFor.tool('x64'), '/usr/bin/ditto');
+});
+
+test('#10376 Linux on arm64 is told why at once and fetches nothing; CONTROL: an unknown Mac CPU keeps its Mac wording', async () => {
+  fs.rmSync(ab.treeDir(), { recursive: true, force: true });   // so a fetch of the server tree would be seen
+  const r = await ab.kickInstall({ platform: 'linux', arch: 'arm64', force: true, download: async () => { throw new Error('must not download'); } });
+  assert.equal(ab.isInstalled(), false, 'nothing was fetched');
+  assert.equal(r.ok, false);
+  assert.equal(r.terminal, true);
+  assert.match(r.because, /on Linux needs an x64 \(Intel or AMD\) processor, and this one is arm64/);
+  assert.match((await ab.ensureShell({ arch: 'ppc' })).because, /no pinned browser for this Mac CPU \(ppc\)/);
+  await ensureTree();   // put back the fake tree later tests lean on
+});
+
+test('#10376 no python3 to unpack: said once, not downloaded again; CONTROL: another unpack failure is retried', async () => {
+  fs.rmSync(ab.shellDir('linux-x64'), { recursive: true, force: true });
+  const enoent = Object.assign(new Error('spawn python3 ENOENT'), { code: 'ENOENT' });
+  const r = await ab.ensureShell(shellSeams('linux-x64', { unzip: async () => { throw enoent; } }));
+  assert.equal(r.terminal, true);
+  assert.match(r.because, /needs python3 to unpack, which this computer does not have\. Install it, then restart Kosmos/);
+  const other = await ab.ensureShell(shellSeams('linux-x64', { unzip: async () => { throw new Error('disk full'); } }));
+  assert.equal(other.ok, false);
+  assert.notEqual(other.terminal, true);
+  assert.equal(ab.shellInstalled('linux-x64'), false);
 });
 
 test('#10376 the Linux unpack keeps the shell executable and refuses a member outside the folder', { skip: require('node:child_process').spawnSync('python3', ['-c', '0']).status !== 0 && 'no python3' }, (t) => {

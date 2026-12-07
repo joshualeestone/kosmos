@@ -27,6 +27,19 @@ Rejected:
   lands, a Cloud box logs the one-line reason and its agents run without a browser, exactly as today.
 - Not seen on a real Linux machine: no Linux runner or VM on this Mac.
 
+## Review round 1 (opus): 0 BLOCKER, 4 WARNING, 2 CONVENTION, 4 NIT
+- W1 fixed: no python3 to unpack (ENOENT) is terminal, said once ("Install it, then restart Kosmos").
+- W2 fixed: the apt line is named for Ubuntu 24.04 (a Cloud computer); elsewhere it names the library's package; it says restart.
+- W3 fixed: a kickInstall test on platform linux (the Linux key reaches ensureShell; a Mac key would fail the size check),
+  and unzipperFor.tool for each key.
+- W4 deferred to the card: Linux orphan sweeping stays a dry run; when it goes live, a subreaper parent (systemd --user)
+  must count as gone.
+- C1 fixed: `mac` is `byPath`; comments say Mac and Linux.
+- C2 fixed: Linux arm64 is told why at once and fetches nothing.
+- N1 fixed: chmod targets the path extract returned. N2 fixed: shellKey keeps a key passed back in.
+- N3 not changed: the test Macs have the developer tools, so python3 is real there; the skip covers a missing one.
+- N4 not changed: the list is read from the shell's own NEEDED entries, so it covers every library it loads directly.
+
 ## Tests
 `engine/agentbrowser.test.js`, five new tests: the pin, the config, an install then a launch (a Mac shell never
 stands in), a missing library (terminal) against another failure (retried), and the real python3 unpack (mode kept,
