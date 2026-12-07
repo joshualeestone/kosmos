@@ -74,7 +74,10 @@ case "$addr" in
 esac
 n=$(cat "$STUB/$f.count" 2>/dev/null || echo 0); n=$((n + 1)); echo "$n" > "$STUB/$f.count"
 file="$STUB/$f.json"; [ -f "$file.$n" ] && file="$file.$n"
-[ -e "$STUB/again" ] && file="$STUB/$f-again.json"   # once the run has been started again, only the "-again" answers
+if [ -e "$STUB/again" ]; then   # once the run has been started again, only the "-again" answers, call by call
+  m=$(cat "$STUB/$f-again.count" 2>/dev/null || echo 0); m=$((m + 1)); echo "$m" > "$STUB/$f-again.count"
+  file="$STUB/$f-again.json"; [ -f "$file.$m" ] && file="$file.$m"
+fi
 filter=.; while [ $# -gt 0 ]; do [ "$1" = --jq ] && filter="$2"; shift; done
 # The run's attempt number is asked for at the same address as its status; before the run is started again it is
 # answered from a file of its own, so the call-by-call status answers keep their order.
@@ -84,7 +87,7 @@ jq -r "$filter" "$file"
 STUB
 chmod +x "$T/bin/gh"
 HEAD=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb; OTHER=cccccccccccccccccccccccccccccccccccccccc
-world0() { rm -f "$S"/*.json "$S"/*.json.* "$S"/*.count "$S"/*-fails "$S/posted" "$S/calls" "$S/again" "$S"/*.tmp; : > "$S/calls"; : > "$T/summary"; head_is "$HEAD"; }
+world0() { rm -f "$S"/*.json "$S"/*.json.* "$S"/*.count "$S"/*-fails "$S/posted" "$S/calls" "$S/again" "$S"/*.tmp "$S"/*-again.count; : > "$S/calls"; : > "$T/summary"; head_is "$HEAD"; }
 world() { world0; echo '{"id":501,"run_attempt":1}' > "$S/attempt.json"; }   # the attempt before any start
 run_is() { printf '{"workflow_runs":[{"id":501,"status":"%s","head_sha":"%s"}]}\n' "$1" "${2:-$HEAD}" > "$S/runs.json"; }   # <status> [head]
 uibuild() { # <UI build word> [file suffix] [route word]: the jobs as GitHub lists them. Route ended green unless said.
@@ -106,9 +109,10 @@ ann() { # <file suffix or ""> <yes|no|other>: route's annotations; "yes" holds i
     *) echo '[]' > "$f" ;;
   esac
 }
-again() { # <attempt> <UI build word> [route word]: what GitHub says once the run has been started again
+again() { # <attempt> <UI build word> [route word] [the attempt the jobs belong to] [answer number]: GitHub once the run has been started again
   printf '{"id":501,"status":"in_progress","run_attempt":%s}\n' "$1" > "$S/run-again.json"
-  uibuild "$2" tmp "${3:-success}"; mv "$S/jobs.json.tmp" "$S/jobs-again.json"
+  uibuild "$2" tmp "${3:-success}"
+  jq -c --argjson a "${4:-$1}" '.jobs |= map(. + {run_attempt: $a})' "$S/jobs.json.tmp" > "$S/jobs-again.json${5:+.$5}"
 }
 head_is() { local n=0 h; for h in "$@"; do n=$((n + 1)); printf '{"number":41,"state":"open","head":{"sha":"%s"}}\n' "$h" > "$S/pull.json.$n"; done; printf '{"number":41,"state":"open","head":{"sha":"%s"}}\n' "$h" > "$S/pull.json"; }   # the pull request's head, call by call
 status_then() { local n=0 s; for s in "$@"; do n=$((n + 1)); printf '{"id":501,"status":"%s","run_attempt":1}\n' "$s" > "$S/run.json.$n"; done; }   # the run's status, call by call
@@ -190,17 +194,32 @@ is "the pull request's head cannot be read: red, nothing stopped or started" 1 "
 grep -q -- '-X GET repos/owner/kosmos/pulls/41 ' "$S/calls" && pass "the head is asked for this pull request" || fail "the head was not asked for: $(cat "$S/calls")"
 
 # After the start: did the run started again TAKE the UI jobs?
-world; run_is completed; uibuild skipped; again 2 queued
-is "the run started again takes the UI jobs: green, and it says its route took them" 0 "$RERUN" "^started: the ios run for this head (501) runs again (attempt 2), and its route took the UI jobs"
+world; run_is completed; uibuild skipped; again 2 in_progress; ann again no
+is "the run started again has its UI build going: green, and it says its route took them" 0 "$RERUN" "^started: the ios run for this head (501) runs again (attempt 2), and its route took the UI jobs"
 world; run_is completed; uibuild skipped; again 2 skipped
 is "the run started again SKIPS its UI jobs again (a run from before the live label read, or the label taken off): RED, push" 1 "$RERUN" "^::error::UI JOBS STILL NOT TESTED: .*Push an empty commit"
 world; run_is completed; uibuild skipped; again 2 queued; ann again yes
 is "the run started again lists its UI build queued but its route SAID it skips: RED" 1 "$RERUN" "^::error::UI JOBS STILL NOT TESTED: "
-world; run_is completed; uibuild skipped; again 2 queued; ann again other
-is "another notice on route is not that one: green" 0 "$RERUN" "^started: .*its route took the UI jobs"
+world; run_is completed; uibuild skipped; again 2 queued; ann again no
+is "the run started again lists its UI build queued and stays so: NOT taken for a UI run; a warning, no verdict" 0 "$RERUN" "^started: .*not seen in time"
+grep -q ', and its route took the UI jobs' "$T/log" && fail "a queued UI build was called taken: $(cat "$T/log")" || pass "and it never says its route took them"
+world; run_is completed; uibuild skipped; again 2 queued
+is "the same with route's notices unreadable" 0 "$RERUN" "^::warning::.*not seen in time"
+world; run_is completed; uibuild skipped; again 2 skipped; again 2 queued "" "" 1; ann again no
+is "queued just after route ends, then marked skipped: RED (the first read is not believed)" 1 "$RERUN" "^::error::UI JOBS STILL NOT TESTED: "
+world; run_is completed; uibuild skipped; again 2 success; again 2 queued "" "" 1; ann again other
+is "queued, another notice on route, then the UI build runs: green" 0 "$RERUN" "^started: .*its route took the UI jobs"
+world; run_is completed; uibuild skipped; again 2 absent; ann again no
+is "the run started again never lists a UI build: a warning, no verdict" 0 "$RERUN" "^::warning::.*not seen in time"
+world; run_is completed; uibuild skipped; again 2 skipped cancelled
+is "the run started again was itself stopped (a newer push): its skipped UI build is no answer; a warning, not red" 0 "$RERUN" "^::warning::.*not seen in time"
+world; run_is completed; uibuild skipped; again 2 cancelled
+is "a UI build stopped in the run started again: no verdict" 0 "$RERUN" "^::warning::.*not seen in time"
+world; run_is completed; uibuild skipped; again 2 skipped success 1
+is "the run says attempt 2 but the jobs listed are still attempt 1's: the OLD skipped job is not read as the new one's" 0 "$RERUN" "^::warning::.*not seen in time"
 world; run_is completed; uibuild skipped; again 1 skipped
-is "the attempt has not moved on yet (the old attempt's skipped job is NOT read as the new one's): a warning, not red" 0 "$RERUN" "^::warning::.*not seen in time"
-world; run_is completed; uibuild skipped; again 2 queued in_progress
+is "the attempt has not moved on yet: a warning, not red" 0 "$RERUN" "^::warning::.*not seen in time"
+world; run_is completed; uibuild skipped; again 2 in_progress in_progress
 is "the run started again never gets its route done in time: a warning, green, and it says to look" 0 "$RERUN" "^started: .*not seen in time"
 world; run_is completed; uibuild skipped; rm -f "$S/attempt.json"; again 2 skipped
 is "the attempt before the start could not be read: nothing to compare with, so a warning and no verdict" 0 "$RERUN" "^::warning::.*not seen in time"
