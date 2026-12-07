@@ -408,7 +408,7 @@ private fun Conversation(
     // bookkeeping, so the next one asks again. Bookkeeping only, so plain holders (a state would compose again).
     // Set once the open has settled at the newest message (the follow-down below). Until then that scroll owns the place:
     // the anchor step asks nothing, so it cannot cancel it (a request cancels a scroll in progress).
-    var opened by remember { mutableStateOf(false) }
+    var opened by rememberSaveable(key = "chat-opened-" + state.chatOpening) { mutableStateOf(false) }
     val seen = remember { Seen() }
     // Any change of the lines, not only of the first: a gap fill inserts rows in the middle, which can change the key of
     // the day line the reader is on (the list would then fall back to its index). A new line below moves nothing above.
@@ -468,7 +468,9 @@ private fun Conversation(
         val info = list.layoutInfo
         info.visibleItemsInfo.lastOrNull()?.let { it.index == info.totalItemsCount - 1 && it.offset + it.size <= info.viewportEndOffset + 1 } ?: true
     } }
-    var unseen by remember { mutableStateOf(false) }
+    // Saved per opening of the chat (kosmos#10334): a rotation keeps them, with the list's own saved place; a new
+    // opening, or the process started again, has another id, so nothing saved from before applies.
+    var unseen by rememberSaveable(key = "chat-unseen-" + state.chatOpening) { mutableStateOf(false) }
     // The failed count too: a send turning failed adds its not-sent line, which follows down like any new line.
     // And the live question's key: buttons arriving on a row already shown (a reopen, or a read after one that took them
     // away) grow that row, which follows down like a new line when the reader was at the end.
@@ -481,6 +483,14 @@ private fun Conversation(
     var newestShown by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(follow) {
         if (lines.isEmpty()) return@LaunchedEffect
+        // Back after a rotation (opened is saved, the bookkeeping is not): the restored place is the reader's, so this
+        // run only counts what is shown, and follows nothing down.
+        if (opened && seen.endKey == null) {
+            seen.shownCount = lines.size; seen.endKey = lines.last().key
+            pendingCount = state.pending.size
+            newestShown = thread.rows.lastOrNull { it.atRaw != null }?.id
+            return@LaunchedEffect
+        }
         val lastSeen = list.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
         // Where the last line at the last follow is now: rows that came or went above it since (a page, a gap fill, a
         // reset) move it. If that line itself is gone (a re-read renumbered it), the count kept at the follow, as moved.

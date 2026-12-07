@@ -10,6 +10,7 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -307,6 +308,24 @@ class ChatEarlierTest {
         assertEquals((200 until 950).map { "m$it" }, shown(p))
         assertEquals(3, m.olderAsks() - asked)
         assertEquals(900, p.state.value.earlier.end)
+    }
+
+    // kosmos#10334: the screen keys its saved place on the opening, so a rotation (no reopen) keeps it and an opening,
+    // or a new poller (the process started again), does not.
+    @Test fun eachOpeningHasItsOwnIdAndPagesStayUntilOne() = runBlocking {
+        val m = Mac(50) { total }
+        val p = poller(m)
+        val first = p.state.value.chatOpening
+        assertTrue("a new poller has an opening of its own", first.isNotEmpty() && first != poller(m).state.value.chatOpening)
+        p.readOnce(); p.readOnce()
+        p.loadEarlier(true, true)
+        val pages = p.state.value.earlier
+        p.readOnce()
+        assertEquals("reads do not change the opening", first, p.state.value.chatOpening)
+        assertEquals("nor drop the pages (a rotation runs no reopen)", pages.rows, p.state.value.earlier.rows)
+        p.reopen()
+        assertNotEquals(first, p.state.value.chatOpening)
+        assertEquals(false, p.state.value.earlier.open)
     }
 
     @Test fun messagesThatLeaveTheWindowWhileOpenAreKeptOrFetched() = runBlocking {

@@ -44,15 +44,23 @@ object ChatDrafts {
 @Composable
 fun rememberChatPoller(mac: String, session: String): ChatPoller =
     // reopen() is in the remember block on purpose: it must clear a flag left from last time BEFORE the host first reads
-    // the state, or the hand-back below fires on it. It runs once per opening, not on every recomposition. A chat
-    // brought back after a recreation (AgentsHost's saved chat, Agents.chatRestored) is composed afresh, so it runs
-    // then too; the poller is the same one (ChatPollers outlives the activity). A session it found ended has normally
-    // handed back and closed the chat before the recreation. If the recreation lands between the flag and its
-    // hand-back, the flag is cleared here and the chat shows until its next read finds the session ended again and
-    // hands back.
-    remember(mac, session) { ChatPollers.get(mac, session).also { it.reopen() } }
+    // the state, or the hand-back below fires on it. It runs once per opening, not on every recomposition, and not on a
+    // recreation of the activity with the chat still open (a rotation, dark mode: kosmos#10334), which keeps the earlier
+    // pages, the reader's place and an armed choice, as the iPhone's view outlives a rotation. A session found ended just
+    // before such a recreation hands back at once, as it would have without it. After the process ended in the
+    // background the poller is a new one (ChatPollers starts empty), with nothing to keep and a new opening of its own.
+    rememberChatOpening(mac, session) { fresh -> ChatPollers.get(mac, session).also { if (fresh) it.reopen() } }
 
-/** One poller per Mac and agent for the app's process, so a reopening, after a rotation included, keeps the conversation and
+/** kosmos#10334: [make] once per opening of the chat for [keys]; fresh is true when the chat is opened, false when the
+ *  activity is recreated with it still open (a saved marker that only a recreation brings back). */
+@Composable
+internal fun <T> rememberChatOpening(vararg keys: Any?, make: (fresh: Boolean) -> T): T {
+    var fresh = false
+    androidx.compose.runtime.saveable.rememberSaveable(*keys) { fresh = true; true }
+    return remember(*keys) { make(fresh) }
+}
+
+/** One poller per Mac and agent for the app's process, so a reopening, or a rotation, keeps the conversation and
  *  the phone-sent messages, a failed one included, as BoardClient keeps them on the iPhone. [clear] goes with drafts. */
 object ChatPollers {
     private val pollers = HashMap<String, ChatPoller>()

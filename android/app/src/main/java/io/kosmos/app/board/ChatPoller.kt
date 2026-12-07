@@ -24,6 +24,10 @@ class ChatPoller(
     private val sleep: suspend (Long) -> Unit = { kotlinx.coroutines.delay(it) },
 ) {
     data class State(
+        /** kosmos#10334: which opening of the chat this is, new on each [reopen] and on a new poller (the process
+         *  started again), never on a rotation: the screen keys its saved place on it, so a rotation keeps the reader's
+         *  place and a new opening starts at the newest message. */
+        val chatOpening: String = "",
         val thread: Chat.Thread? = null,
         val etag: String? = null,
         /** A whole window (not only the newest [Chat.firstPage]) has landed. */
@@ -69,7 +73,7 @@ class ChatPoller(
     /** The clock this poller stamps an armed choice and the answered lock with, for the screen to read them against. */
     fun clock(): Long = now()
 
-    private val _state = MutableStateFlow(State())
+    private val _state = MutableStateFlow(State(chatOpening = newOpening()))
     val state: StateFlow<State> = _state
     private var nextId = 0
     /** Reads are numbered as they start; an answer is applied only if no later-started read has been applied already,
@@ -130,12 +134,12 @@ class ChatPoller(
         // No thread read, no buttons: what is kept from last time is shown without them until a read brings them back,
         // and asked for whole, since the shown window no longer matches the Mac's body (ChatView.dropChoices).
         val t = s.thread
-        // A closed chat's armed choice, its unsure mark and its press line go with it (ChatView's onDisappear); a
-        // rotation recreates the activity, so it clears them too. The answered lock and a press in the air stay: they are
-        // about the Mac, not the screen.
+        // A closed chat's armed choice, its unsure mark and its press line go with it (ChatView's onDisappear). A rotation
+        // is not an opening (rememberChatOpening), so it keeps them, as the iPhone's view does. The answered lock and a
+        // press in the air stay: they are about the Mac, not the screen.
         // Earlier pages go with the closed chat, as a new ChatView starts with none; an answer still in the air for them is
         // dropped (a new opening). No page is asked for until a whole read of this opening: the kept olderCount is old.
-        _state.value = s.copy(signedOut = false,
+        _state.value = s.copy(signedOut = false, chatOpening = newOpening(),
             thread = t?.let(Chat::withoutChoices), etag = if (t?.let(::drops) == true) null else s.etag,
             armed = null, unsureKey = null, pressLine = null, pressLineKey = null,
             earlier = Chat.Earlier(opening = s.earlier.opening + 1))
@@ -568,3 +572,7 @@ class ChatPoller(
         }
     }
 }
+
+/** A new opening's id (ChatPoller.State.chatOpening): never one an earlier process used, so a place saved by that one is
+ *  not taken for this one's. */
+private fun newOpening(): String = java.util.UUID.randomUUID().toString()

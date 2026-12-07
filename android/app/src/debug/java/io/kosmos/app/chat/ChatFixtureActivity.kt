@@ -110,12 +110,16 @@ class ChatFixtureActivity : ComponentActivity() {
                 Chat.Pending("f1", "Can you also check the invoice dates?", now - 60_000, Chat.PendingState.Failed("Dana is busy")),
             ))
         }
-        val paging = if (show == "earlier") earlierPoller(now) else null
+        // Kept across a rotation, as ChatPollers keeps the app's (kosmos#10334); a new launch makes a new one.
+        val paging = if (show != "earlier") null
+            else (if (savedInstanceState != null) keptPaging else null) ?: earlierPoller(now).also { keptPaging = it }
         setContent {
             // Under the app's own text size, as MainActivity draws: a menu's own window takes the size only through it.
             AppTextSize {
             MaterialTheme {
                 val pagingScope = androidx.compose.runtime.rememberCoroutineScope()
+                // The app's own opening rule: reopened when the chat opens, kept on a rotation.
+                if (paging != null) rememberChatOpening("earlier") { fresh -> if (fresh) paging.reopen() }
                 if (paging != null) androidx.compose.runtime.LaunchedEffect(paging) { paging.run() }
                 val shown = paging?.state?.collectAsState()?.value ?: state
                 // The back arrow closes the chat and leaves the activity up, as AgentsHost does, so the window's keyboard
@@ -161,6 +165,11 @@ class ChatFixtureActivity : ComponentActivity() {
         mapOf("at" to "2026-12-05T10:30:00Z", "text" to "Send it to the printer too.",
             "delivery" to mapOf("state" to "could_not", "retryable" to true, "because" to "dana was restarting")),
     )
+
+    private companion object {
+        /** The `--es show earlier` poller, for a rotation (a recreated activity) to find again. */
+        var keptPaging: ChatPoller? = null
+    }
 
     /** `--es show earlier`: a real poller over a fake Mac whose conversation is numbered from the oldest message. */
     private fun earlierPoller(now: Long): ChatPoller {
