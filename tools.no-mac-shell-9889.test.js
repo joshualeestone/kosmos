@@ -83,8 +83,8 @@ test('the decider: nothing (the job runs) for any other file, any other mode, an
   runs('a plan in a subfolder', ({ write }) => write('.claude/plans/sub/a.md', 'x\n'), /is not a plain plan file/);
   runs('a plan folder file that is not markdown', ({ write }) => write('.claude/plans/run.sh', 'x\n'), /is not a plain plan file/);
   runs('a plan with a space in its name', ({ write }) => write('.claude/plans/a b.md', 'x\n'), /is not a plain plan file/);
-  runs('a named file made executable', ({ dir }) => fs.chmodSync(path.join(dir, 'web/whats-new.json'), 0o755), /web\/whats-new\.json changed mode \(100644 to 100755\)/);
-  runs('a named file replaced by a link', ({ dir }) => { fs.rmSync(path.join(dir, 'web/whats-new.json')); fs.symlinkSync('../tools/x.sh', path.join(dir, 'web/whats-new.json')); }, /changed mode \(100644 to 120000\)/);
+  runs('a named file made executable', ({ dir }) => fs.chmodSync(path.join(dir, 'web/whats-new.json'), 0o755), /web\/whats-new\.json is not a plain file on both sides \(mode 100644 to 100755\)/);
+  runs('a named file replaced by a link', ({ dir }) => { fs.rmSync(path.join(dir, 'web/whats-new.json')); fs.symlinkSync('../tools/x.sh', path.join(dir, 'web/whats-new.json')); }, /is not a plain file on both sides \(mode 100644 to 120000\)/);
   runs('a rename out of the named set (both sides count)', ({ git }) => git('mv', 'web/whats-new.json', 'web/other.json'), /web\/other\.json is not one of the named files/);
   runs('a rename into the named set', ({ git }) => git('mv', '-f', 'tools/x.sh', 'web/whats-new.json'), /tools\/x\.sh is not one of the named files/);
   runs('a data file holding the word the LaunchAgents guard reserves', ({ write }) => write('release/whats-new-pool.json', '{"t":"zz-livecheck"}\n'), /holds the word the LaunchAgents guard reserves/);
@@ -97,6 +97,24 @@ test('the decider: nothing (the job runs) for any other file, any other mode, an
     const r = cp.spawnSync('bash', [DECIDER, ...args], { cwd: R.dir, encoding: 'utf8' });
     assert.equal(r.status, 0); assert.equal(r.stdout, '', JSON.stringify(args)); assert.match(r.stderr, re);
   }
+  // A search that cannot run (a blob that could not be fetched in CI's partial clone) is not a clean answer.
+  const stub = fs.mkdtempSync(path.join(os.tmpdir(), 'nomac-9889-gitstub-'));
+  const realGit = cp.spawnSync('bash', ['-c', 'command -v git'], { encoding: 'utf8' }).stdout.trim();
+  fs.writeFileSync(path.join(stub, 'git'), `#!/bin/bash\n[ "$1" = grep ] && exit 128\nexec ${JSON.stringify(realGit)} "$@"\n`, { mode: 0o755 });
+  const blind = cp.spawnSync('bash', [DECIDER, R.base, head], { cwd: R.dir, encoding: 'utf8', env: { ...process.env, PATH: stub + path.delimiter + process.env.PATH } });
+  assert.equal(blind.status, 0); assert.equal(blind.stdout, ''); assert.match(blind.stderr, /could not search web\/whats-new\.json \(git grep exit 128\)/);
+  // A file that was a link and becomes a plain file: the old side counts too.
+  const linked = R.change(({ dir }) => { fs.rmSync(path.join(dir, 'web/whats-new.json')); fs.symlinkSync('../tools/x.sh', path.join(dir, 'web/whats-new.json')); });
+  R.git('checkout', '-q', '-B', 'unlink', linked); fs.rmSync(path.join(R.dir, 'web/whats-new.json')); R.write('web/whats-new.json', '{}\n'); R.git('add', '-A'); R.git('commit', '-qm', 'plain again');
+  const un = R.decide(R.git('rev-parse', 'HEAD'), linked);
+  assert.equal(un.out, ''); assert.match(un.why, /mode 120000 to 100644/);
+  // Two merge bases (a criss-cross).
+  R.git('checkout', '-q', '-B', 'xa', R.base); R.write('web/whats-new.json', 'a\n'); R.git('add', '-A'); R.git('commit', '-qm', 'a');
+  R.git('checkout', '-q', '-B', 'xb', R.base); R.write('.claude/plans/a.md', 'b\n'); R.git('add', '-A'); R.git('commit', '-qm', 'b');
+  R.git('checkout', '-q', '-B', 'xm1', 'xa'); R.git('merge', '-q', '--no-ff', '-m', 'm1', 'xb');
+  R.git('checkout', '-q', '-B', 'xm2', 'xb'); R.git('merge', '-q', '--no-ff', '-m', 'm2', 'xa');
+  const criss = R.decide('xm1', 'xm2');
+  assert.equal(criss.out, ''); assert.match(criss.why, /more than one merge base/);
   // Two histories with no common commit.
   R.git('checkout', '-q', '--orphan', 'lonely'); R.git('commit', '-qm', 'lonely', '--allow-empty');
   const lone = R.decide(R.git('rev-parse', 'HEAD'));
@@ -131,7 +149,7 @@ test('test.yml: the scope step leaves the job out only for a pull request the ba
     fs.writeFileSync(out, ''); fs.writeFileSync(asked, ''); fs.mkdirSync(bin); fs.mkdirSync(path.join(dir, 'tools')); fs.mkdirSync(path.join(dir, 'tmp'));
     fs.writeFileSync(path.join(bin, 'git'), `#!/bin/bash\nprintf '%s\\n' "$*" >> ${JSON.stringify(asked)}\n[ "$1" = show ] || exit 3\n${decider === null ? 'exit 128' : `cat <<'D_END'\nprintf '%s\\n' "args: $*" >> ${JSON.stringify(asked)}\n${decider}\nD_END`}\n`, { mode: 0o755 });
     fs.writeFileSync(path.join(dir, 'tools', 'ci-suite-matrix.js'), fake === undefined ? fs.readFileSync(path.join(ROOT, 'tools', 'ci-suite-matrix.js'), 'utf8').replace("require('./node-shard')", `require(${JSON.stringify(path.join(ROOT, 'tools', 'node-shard'))})`) : fake);
-    const r = cp.spawnSync('bash', ['-e', '-c', block], { cwd: dir, encoding: 'utf8', env: { PATH: bin + path.delimiter + process.env.PATH, GITHUB_OUTPUT: out, RUNNER_TEMP: path.join(dir, 'tmp'), BASE_REF: 'main', HEAD_SHA: 'abc123', ...env } });
+    const r = cp.spawnSync('bash', ['--noprofile', '--norc', '-eo', 'pipefail', '-c', block], { cwd: dir, encoding: 'utf8', env: { PATH: bin + path.delimiter + process.env.PATH, GITHUB_OUTPUT: out, RUNNER_TEMP: path.join(dir, 'tmp'), BASE_REF: 'main', HEAD_SHA: 'abc123', ...env } });
     assert.equal(r.status, 0, r.stderr);
     const written = fs.readFileSync(out, 'utf8'); const m = written.match(/^suite_matrix=(.*)\n$/);
     return { written, matrix: m ? JSON.parse(m[1]) : null, said: r.stdout, asked: fs.readFileSync(asked, 'utf8') };
@@ -161,7 +179,7 @@ test('test.yml: the scope step leaves the job out only for a pull request the ba
   assert.deepEqual(decide({ ...PR, NO_MAC_SHELL: 'OFF' }).matrix, matrix('off', 'skip'), 'only exactly `off` is the kill switch');
   // A generator whose answer is not the shape asked for is not written: the job would be lost or kept by accident.
   const J = (rows) => `console.log(${JSON.stringify(JSON.stringify(rows))})`;
-  for (const rows of [matrix('off'), matrix('on', 'skip'), matrix('off', 'skip').slice(1), matrix('off', 'skip').filter((x) => x.part !== 'shell'), [...matrix('off', 'skip'), MAC_SHELL, MAC_SHELL].slice(1)]) {
+  for (const rows of [matrix('off'), matrix('on', 'skip'), matrix('off', 'skip').slice(1), matrix('off', 'skip').filter((x) => x.part !== 'shell'), [...matrix('off', 'skip'), MAC_SHELL, MAC_SHELL].slice(1), [...matrix('off', 'skip'), { part: 'x' }]]) {
     assert.equal(decide({ ...PR }, { fake: J(rows) }).written, '', JSON.stringify(rows));
   }
   for (const rows of [matrix('on'), matrix('off', 'skip'), matrix('on', 'skip').slice(0, 5)]) {
@@ -188,12 +206,13 @@ test('the named files are what the decider says, and no macOS shell test names o
   assert.ok(cmds.length > 30, 'CONTROL: the macOS shell job has commands');
   const tests = cmds.filter((c) => !sh.SYNTAX_ONLY.test(c)).map((c) => c.split(' ').pop());
   assert.ok(tests.length >= 30, 'CONTROL: and at least the 30 listed tests');
-  const OWN_FIXTURE = { 'tools/test-release-detached.sh': /> "\$BUILD\/release\/whats-new-pool\.json"/ };
+  // Read, and why each is safe: one writes a pool of its own; one names the plans folder only to leave it OUT of its search.
+  const OWN_FIXTURE = { 'tools/test-release-detached.sh': /> "\$BUILD\/release\/whats-new-pool\.json"/, 'tools/test-launchagent-leak-guard-3011.sh': /':!\.claude\/plans\/'/ };
   for (const f of tests) {
     const text = fs.readFileSync(path.join(ROOT, f), 'utf8');
-    for (const n of ['whats-new-pool.json', 'whats-new.json', 'node-macos-only.txt']) {
+    for (const n of ['whats-new-pool.json', 'whats-new.json', 'node-macos-only.txt', '.claude/plans']) {
       if (!text.includes(n)) continue;
-      assert.ok(OWN_FIXTURE[f] && OWN_FIXTURE[f].test(text), f + ' names ' + n + ': read it, then either take the file out of tools/ci-no-mac-shell.sh or record here that the test builds its own');
+      assert.ok(OWN_FIXTURE[f] && OWN_FIXTURE[f].test(text), f + ' names ' + n + ': read it, then either take the file out of tools/ci-no-mac-shell.sh or record here why it is safe');
     }
   }
 });

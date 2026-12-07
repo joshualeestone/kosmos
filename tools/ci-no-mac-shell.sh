@@ -38,7 +38,10 @@ if [ -z "$BASE" ] || [ -z "$HEAD" ]; then say "no base ref or head sha given: th
 for rev in "$BASE" "$HEAD"; do
   if ! git cat-file -e "${rev}^{commit}" 2>/dev/null; then say "$rev is not a commit in this clone: the job runs"; exit 0; fi
 done
-if ! mb="$(git merge-base "$BASE" "$HEAD" 2>/dev/null)" || [ -z "$mb" ]; then say "no merge base of $BASE and $HEAD: the job runs"; exit 0; fi
+if ! mb="$(git merge-base --all "$BASE" "$HEAD" 2>/dev/null)" || [ -z "$mb" ]; then say "no merge base of $BASE and $HEAD: the job runs"; exit 0; fi
+# Two merge bases (a criss-cross history): a diff from either one could leave out a file the other side changed.
+case "$mb" in *"
+"*) say "more than one merge base of $BASE and $HEAD: the job runs"; exit 0 ;; esac
 if ! changed="$(git diff --no-renames --raw "$mb" "$HEAD" 2>/dev/null)"; then say "could not diff $mb..$HEAD: the job runs"; exit 0; fi
 if [ -z "$changed" ]; then say "the pull request changes nothing: the job runs"; exit 0; fi
 
@@ -50,7 +53,7 @@ while IFS= read -r line; do
   om="${meta%% *}"; rest="${meta#* }"; nm="${rest%% *}"
   case "$om:$nm" in
     100644:100644|000000:100644|100644:000000) ;;
-    *) say "$f changed mode ($om to $nm): the job runs"; exit 0 ;;
+    *) say "$f is not a plain file on both sides (mode $om to $nm): the job runs"; exit 0 ;;
   esac
   case "$f" in
     release/whats-new-pool.json|web/whats-new.json|tools/node-macos-only.txt) ;;
