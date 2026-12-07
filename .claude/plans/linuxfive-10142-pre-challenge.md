@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: linuxfive-10142
-diff_hash: cf1eae1bdcf6e15fd83700c826ebaddb684e279e265b1a38b4390ef340bc642a
+diff_hash: 6865881a788452d2c29093787e14fa49c59ebadde7bba73aa1bffbe4eb28d157
 validation: passed (the repo's pre-PR set on e21cfd3e80: 103 test files and the gates, 1,327 tests, 0 fail; the five files green on a Mac and on hosted ubuntu, run 47590747353)
 subdir_audit: passed
 timestamp: 2026-12-06T01:42:01Z
