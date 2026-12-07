@@ -8,16 +8,19 @@
  * (its door reads "View All" with no count, #3306). No file time on a Mac tells that copy from an old file (measured on
  * the card: change times move in bulk sweeps and on Open; creation time is pulled back with the modified time).
  *
- * How: one small JSON file per project, { v, root, dirs, seen: { name: ms } }. `root` is the folder's real path: a
- * project pointed at another folder (or its folder renamed) starts again as a first look, since its names are new. The tile sorts on the later of a file's
- * first-seen time and its modified time (projects.listFiles), so a stamp of 0 means "its modified time, as before".
- *   - A name not yet recorded is stamped NOW only when its folder was read in full on an earlier look (`dirs`): that is
- *     a file that came in since. Anywhere else (a project's first look, a folder reached for the first time because
+ * How: one small JSON file per project, { v, root, last, dirs, seen: { name: ms } }. `root` is the folder's real
+ * path: a project pointed at another folder (or its folder renamed) starts again as a first look, since its names are
+ * new. The tile sorts on the later of a file's first-seen time and its modified time (projects.listFiles), so a stamp
+ * of 0 means "its modified time, as before".
+ *   - A name not yet recorded, in a folder read in full on the last saved look (`dirs`), came in since that look, so
+ *     it is stamped with that look's time (`last`): a lower bound on when it arrived. Not the time it was found, which
+ *     can be hours later, and would put it above a file edited after it arrived. Anywhere else (a project's first look, a folder reached for the first time because
  *     the walk's budget or depth now reaches it, a folder that could not be read before) it is stamped 0, so files
  *     that were simply never looked at do not crowd the tile as new.
  *   - A recorded name is dropped when its folder was read in full this time and the name was not in it, or when a
  *     folder above it was read in full and the subfolder on its path was not there (deleted, renamed, or made a
- *     scratch name), so names under a folder that is gone do not pile up.
+ *     scratch name), or when it is stamped 0 and was not listed this time (it would be stamped 0 again if it came
+ *     back), so names do not pile up. A record still past MAX_NAMES (a top level of that many files) is not kept.
  *
  * 🛑 IT ONLY ORDERS. The rows and the total come from the walk alone; this never adds or hides a file. Any trouble with
  * the record returns null, and the list keeps its modified-time order for that listing: a file that cannot be read,
@@ -28,7 +31,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const store = require('./store');
 
-const VERSION = 2;
+const VERSION = 3;
 /* A backstop, not a rule of the walk: names are dropped as their folders are read, so a record this large means
    something is wrong with it, and the list falls back to its old order rather than keep a record this big. */
 const MAX_NAMES = 20000;
@@ -63,13 +66,13 @@ function readRecord(projectId) {
   let rec = { missing: true };   // unusable content: start again as a first look
   try {
     const got = JSON.parse(fs.readFileSync(file, 'utf8'));
-    const ok = got && typeof got === 'object' && got.v === VERSION && typeof got.root === 'string' && Array.isArray(got.dirs)
+    const ok = got && typeof got === 'object' && got.v === VERSION && typeof got.root === 'string' && Number.isFinite(got.last) && Array.isArray(got.dirs)
       && got.seen && typeof got.seen === 'object' && !Array.isArray(got.seen);
     if (ok) {
       const seen = new Map();
       for (const [name, t] of Object.entries(got.seen)) if (Number.isFinite(t)) seen.set(name, t);
       const dirs = new Set(got.dirs.filter((d) => typeof d === 'string'));
-      if (seen.size <= MAX_NAMES) rec = { root: got.root, dirs, seen };
+      if (seen.size <= MAX_NAMES) rec = { root: got.root, last: got.last, dirs, seen };
     }
   } catch { rec = { missing: true }; }
   cache.set(projectId, { key, rec });
@@ -78,7 +81,7 @@ function readRecord(projectId) {
 
 function save(projectId, rec) {
   const file = fileFor(projectId);
-  const body = JSON.stringify({ v: VERSION, root: rec.root, dirs: [...rec.dirs], seen: Object.fromEntries(rec.seen) });
+  const body = JSON.stringify({ v: VERSION, root: rec.root, last: rec.last, dirs: [...rec.dirs], seen: Object.fromEntries(rec.seen) });
   fs.mkdirSync(dir(), { recursive: true });
   require('./securewrite').writeSecret(file, body, 0o600, { atomicOnly: true });
   cache.delete(projectId);   // the next read takes the file as written
@@ -96,24 +99,29 @@ function stamp(projectId, names, { readInFull = [], dirsSeen = [], root = '', no
     // A copy, so a save that fails leaves the cached record as it is on disk.
     // Another folder (repointed, or renamed) is a first look: the old names say nothing about this one.
     const fresh = read.missing || read.root !== String(root);
-    const rec = fresh ? { root: String(root), dirs: new Set(), seen: new Map() }
-      : { root: read.root, dirs: new Set(read.dirs), seen: new Map(read.seen) };
+    const rec = fresh ? { root: String(root), last: now, dirs: new Set(), seen: new Map() }
+      : { root: read.root, last: read.last, dirs: new Set(read.dirs), seen: new Map(read.seen) };
     let changed = fresh;
     const here = new Set(names);
     for (const name of here) {
       if (rec.seen.has(name)) continue;
-      rec.seen.set(name, rec.dirs.has(folderOf(name)) ? now : 0);
+      rec.seen.set(name, rec.dirs.has(folderOf(name)) ? rec.last : 0);
       changed = true;
     }
     const full = new Set(readInFull);
     const met = new Set(dirsSeen);
     for (const name of [...rec.seen.keys()]) {
-      if (!here.has(name) && (full.has(folderOf(name)) || folderGone(name, full, met))) { rec.seen.delete(name); changed = true; }
+      if (here.has(name)) continue;
+      if (rec.seen.get(name) === 0 || full.has(folderOf(name)) || folderGone(name, full, met)) { rec.seen.delete(name); changed = true; }
     }
     if (full.size !== rec.dirs.size || [...full].some((d) => !rec.dirs.has(d))) { rec.dirs = full; changed = true; }
     if (rec.seen.size > MAX_NAMES) return null;
     if (changed) {
+      const out = new Map();
+      for (const name of here) out.set(name, rec.seen.get(name));
+      rec.last = now;   // this look, read in full where `dirs` says, is the lower bound for the next newcomers
       try { save(projectId, rec); } catch { return null; }
+      return out;
     }
     const out = new Map();
     for (const name of here) out.set(name, rec.seen.get(name));

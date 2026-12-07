@@ -10,14 +10,16 @@ count (#3306). No file time on a Mac can tell that copy apart: change times move
 ditto, unzip, clone, touch -t). So Kosmos keeps its own record.
 
 ## The change
-- engine/firstseen.js: one JSON per project at `<store>/firstseen/<safeKey(id)>.json`, `{ v: 2, root, dirs, seen }`,
+- engine/firstseen.js: one JSON per project at `<store>/firstseen/<safeKey(id)>.json`, `{ v: 3, root, last, dirs, seen }`,
   where `root` is the folder's real path: a project repointed at another folder, or its folder renamed, starts again
   as a first look (modified-time order) rather than stamping the whole folder as new.
   owner-only, atomic and flushed (securewrite, as filewriters; listed in records.fsync-5434's writers).
-  `stamp(id, names, { readInFull })` returns each name's first-seen time. A new name is stamped now only when its
-  folder was read in full on an earlier look (`dirs`); otherwise 0, meaning "its modified time" (a project's first
-  look, a folder first reached because the walk now gets there, a folder that was unreadable). A recorded name is
-  dropped only when its folder was read in full this time without it. Cached in memory by inode, size and time.
+  `stamp(id, names, { readInFull, dirsSeen, root })` returns each name's first-seen time. A new name is stamped with
+  the last saved look's time (`last`, a lower bound on its arrival) only when its folder was read in full on that look
+  (`dirs`); otherwise 0, meaning "its modified time" (a project's first
+  look, a folder first reached because the walk now gets there, a folder that was unreadable). A recorded name absent this time is
+  dropped when its folder was read in full, when a folder above it was read in full without the subfolder on its path
+  (folderGone), or when it is stamped 0 (it would be 0 again). Cached in memory by inode, size and time.
   Any trouble returns null. `removeProject(id)` deletes the record; projects.remove calls it (ids are reused).
 - engine/projects.js `listFiles`: records which folders it read in full and every subfolder entry it met (so a
   name under a folder that is gone is dropped once a folder above it is read in full); with `opts.firstSeen` (a project id) the
@@ -68,6 +70,13 @@ code reads only the walk's names into it and only its times out of it.
   Windows short names); the listFiles docblock (fixed). Deferred: stamp copies the record each poll (O(names), a
   few thousand at most in practice); a save that keeps failing retries each poll (returns null, falls back; a
   read-only or full store has bigger problems); both cost only, never order or rows.
+- Review round 5 (Opus): a newcomer stamped at the look that found it outranked a file edited after it arrived
+  (fixed: stamped with the last saved look's time); names in a folder never read in full could pass MAX_NAMES and
+  switch the order off for good (fixed: absent names stamped 0 are dropped; only a top level past MAX_NAMES files
+  remains, stated in the module). Mutants, each on a copy: stamping newcomers now reds the edited-after test;
+  keeping absent 0-stamped names reds the budget test; freezing `last` at the first look reds the new lower-bound
+  test; no folderGone reds the gone-folder test; a cut-short folder counted as read in full reds the budget test.
+  The three keep tests now pin names with a real stamp (0-stamped names are dropped on purpose). 16 + 1 pass.
 - pre-pr at 65f74566 (turn 18:59:10, after the commit): PASSED, 119 test files and the gates.
 - pre-pr at cd5c8ac8 (turn 18:53:35, after the commit): PASSED, 118 test files and the gates.
 - At 02ce793e (before round 1): pre-pr PASSED (117 test files and the gates).
