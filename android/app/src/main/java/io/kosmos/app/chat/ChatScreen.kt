@@ -356,8 +356,18 @@ private fun Conversation(
             val anchor = info.visibleItemsInfo.firstOrNull { v -> (v.key as? String)?.let { it.startsWith("day|") || it.startsWith("earlier|") } == false && v.offset + v.size > top }
             val at = anchor?.let { a -> lines.indexOfFirst { it.key == a.key } } ?: -1
             // Only when the rows came above it (its index moved down): a send or a new message below changes nothing here.
-            if (anchor != null && at > anchor.index) list.requestScrollToItem(at, maxOf(0, top - anchor.offset))
+            // The offset is negative when the message sat below the top (a day line above it, as at the top of a chat):
+            // the list then draws what is above it in that space, so the message stays exactly where it was.
+            if (anchor != null && at > anchor.index) list.requestScrollToItem(at, top - anchor.offset)
         }
+    }
+    // A failed page's line comes in at the very top, above what was the first line: the list would keep that line where
+    // it was and leave the failure just above the screen. A reader at the top is shown it.
+    var failedWas by remember { mutableStateOf(earlierFailed != null) }
+    if ((earlierFailed != null) != failedWas) {
+        failedWas = earlierFailed != null
+        if (earlierFailed != null && androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation { list.firstVisibleItemIndex == 0 })
+            list.requestScrollToItem(0)
     }
     // The top of the chat on screen: the page before it is owed, once the open has settled at the newest message.
     val topShown by remember { derivedStateOf { list.layoutInfo.visibleItemsInfo.firstOrNull()?.index == 0 } }
