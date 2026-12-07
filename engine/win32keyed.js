@@ -65,14 +65,16 @@ const KEY_VAR = Object.freeze({ gemini: 'GEMINI_API_KEY', grok: 'XAI_API_KEY' })
    person's ~/.claude CLAUDE.md, skills, rules, ~/.claude.json MCP servers or ~/.claude hooks.
    Grok still reads a plain CLAUDE.md in the agent's own working folder (its docs: those "stay
    recognized"), and whatever the grok home itself configures. The Mac supervisor's grok launch
-   sets the same list; a test in create.test.js pins the two equal.
+   sets this list plus engine/grokcompat.js's GROK_COMPAT_OFF_REST (the other eight cells) and GROK_AGENT_OFF
+   (GROK_SUBAGENTS=0), and so does turnEnv below (kosmos#10222), from those same objects, never a copy:
+   create.test.js pins the Mac launcher to the three, win32keyed.grokrest-10222.test.js pins turnEnv to them.
    #4446 (Angel): the same for [compat.cursor], on by default too: without its five cells a grok agent
    loads the person's ~/.cursor rules, skills, agents, mcp.json and hooks (measured in a sandboxed HOME,
    grok 1.0.41: 2 live [cursor] entries to 0). The cursor cells also cover a PROJECT's own
    <cwd>/.cursor rules, skills, mcp.json and hooks.json (its docs, [compat.cursor]), the same trade #4426 made for <dir>/.claude: an agent's context is
-   its brief. [compat.codex] has no environment name to set: the configuration guide calls its cells
-   reserved and inert, while the reference table says codex hooks and skills are scanned "when present".
-   REOPEN THIS if a grok release makes them live: only config.toml could then turn them off.
+   its brief. [compat.codex]: grok 1.0.41's documents gave its cells no environment name, but the 1.0.100 binary
+   names them (GROK_CODEX_*_ENABLED), so they are set off in grokcompat.js's GROK_COMPAT_OFF_REST, with the two
+   SESSIONS cells; measured inert on 1.0.100, and off already for the day a grok update makes them live.
    GROK_CLAUDE_HOOKS_ENABLED is '0' because #3391 shipped it that way and measured that it takes effect (its
    report hook still fires, the ~/.claude hooks do not); the cells added since use 'false', the spelling the
    docs give. That '0' works is measured for this one cell, not documented. */
@@ -701,8 +703,11 @@ function turnEnv(runner, base, configDir, deps) {
       if (r && r.prepared === false && r.because) process.stderr.write('kosmos#8348: the Grok report and edit hooks were not set up: ' + r.because + '\n');
     }
     /* Run only its own hooks and AGENTS.md, not the person's Claude Code or Cursor setup (#4426,
-       #4446, agent-supervisor.sh). */
-    for (const [k, v] of Object.entries(GROK_COMPAT_OFF)) envSet(env, k, v);
+       #4446, agent-supervisor.sh). kosmos#10222: and every other cell grok's binary names, plus no subagents (a file in
+       the person's ~/.claude/agents is otherwise sent with every request), exactly as the Mac launch: the same objects
+       from engine/grokcompat.js, so the two platforms cannot drift. */
+    const { GROK_COMPAT_OFF_REST, GROK_AGENT_OFF } = require('./grokcompat');
+    for (const [k, v] of Object.entries({ ...GROK_COMPAT_OFF, ...GROK_COMPAT_OFF_REST, ...GROK_AGENT_OFF })) envSet(env, k, v);
     let kind = null;
     try { const who = mod.identityOf(dir); kind = who ? who.authMode : null; } catch { kind = null; }
     if (kind === 'subscription') { envDelete(env, 'XAI_API_KEY'); return env; }
