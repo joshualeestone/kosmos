@@ -159,7 +159,7 @@ test('#7543 review 2: a --public read is its own read job, never the company rea
   const i = SRC.indexOf("const asked = new URLSearchParams();");
   assert.notEqual(i, -1);
   const keyed = SRC.slice(i, SRC.indexOf('readjobs.ask(', i));
-  assert.match(keyed, /\['following', 'replies', 'public'\]/, 'public is not part of the read job key');
+  assert.match(keyed, /\['following', 'replies', 'public', 'again'\]/, 'public (and kosmos#10278 again) is not part of the read job key');
 });
 
 test('kosmos#7649 review 1: the book is saved after each booking (a stop mid-pass keeps it), and the log line is unchanged', () => {
