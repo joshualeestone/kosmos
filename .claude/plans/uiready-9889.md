@@ -179,3 +179,14 @@ Nits left, all said by the reviewer and kept here:
 workflow's run again. The whole-path test is its first measurement.
 Seven rounds, one reviewer at a time, Sonnet and Opus alternating, every round on the whole change; rounds 1 to 6
 each found one to three real defects, all fixed with an arm and a mutant.
+
+### Baron's answer on red or pending (2026-12-07 06:39 CST, his merge gates)
+RED stays. His pool and hand-merge gates count a check green only when it passes; a pending check makes a watcher wait
+on the head with no end, and a red ends the wait and prints the check's name and link. Two things he asked for, both
+now fixed points of this change:
+1. the status name stays `ios-tested-tree` and its words start "UI NOT TESTED on this push". His pool will print that
+   as "not yet tested, needs the ui-ready label", not as a failed test, and never rerun for it.
+2. when the label runs the ios run again, the status must turn green on the SAME head, or his merge by matching head
+   sees a stale red. The record step writes on the pull request's head, so it should; the whole-path test must SHOW
+   it (step "label on: the status on that head turns green"), and it is not measured until then.
+He is told when the variable goes on, not before the promote.
