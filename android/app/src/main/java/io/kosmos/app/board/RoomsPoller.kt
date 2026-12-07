@@ -61,25 +61,66 @@ class RoomsPoller(
     val kept: StateFlow<Map<String, String>> = _kept
     fun takeKept(project: String) { _kept.value = _kept.value - project }
 
-    /** A post that could not be told, per project, waiting to be found in the room ([Rooms.settled]). */
-    private class Unsure(val words: String, val before: Set<String>, val after: Long?)
-    private val unsure = mutableMapOf<String, Unsure>()
+    /**
+     * kosmos#10064: each room's posts in the air and the ones that did not go, by project, oldest first (the iPhone's
+     * RoomStore.pending). The room draws them as the person's own faded bubbles; a read that shows one drops it.
+     */
+    private val _pending = MutableStateFlow<Map<String, List<Rooms.Pending>>>(emptyMap())
+    val pending: StateFlow<Map<String, List<Rooms.Pending>>> = _pending
+    private var pendingIds = 0
 
-    /** The room as it was when the post left: the person's own rows then, and the newest row's time. */
-    private fun unsureFrom(project: String, words: String): Unsure {
+    /** A post as it leaves: the room as it was then (the person's own rows, and the newest row's time). */
+    private fun pendingFrom(project: String, words: String): Rooms.Pending {
         val rows = _room.value?.takeIf { it.project == project }?.rows.orEmpty()
-        return Unsure(words, rows.filter { it.byPerson }.map { it.id }.toSet(), rows.lastOrNull()?.at)
+        return Rooms.Pending("p${++pendingIds}", words.trim(), before = rows.filter { it.byPerson }.map { it.id }.toSet(),
+            after = rows.lastOrNull()?.at)
     }
 
-    /** After a read: a not-confirmed post now in the room was kept, so its line goes and its words are not given back. */
-    private fun settle(project: String, rows: List<Rooms.Row>?) {
-        val u = unsure[project] ?: return
-        if (rows == null || !Rooms.settled(u.words, u.before, u.after, rows)) return
-        unsure.remove(project)
-        _returned.value[project]?.let { if (Rooms.flat(it) == Rooms.flat(u.words)) takeReturned(project) }
-        if (Rooms.flat(_drafts.value[project].orEmpty()) == Rooms.flat(u.words)) _drafts.value = _drafts.value + (project to "")
-        _kept.value = _kept.value + (project to u.words)
-        _boxes.value[project]?.let { if (it.line == Rooms.unsureLine) setBox(project, it.copy(line = null)) }
+    private fun pendingIn(project: String, id: String): Rooms.Pending? = _pending.value[project]?.firstOrNull { it.id == id }
+
+    private fun putPending(project: String, item: Rooms.Pending) {
+        val list = _pending.value[project].orEmpty()
+        val i = list.indexOfFirst { it.id == item.id }
+        _pending.value = _pending.value + (project to (if (i < 0) list + item else list.toMutableList().also { it[i] = item }))
+    }
+
+    /** Delete on a bubble that did not go: it goes, and so do its words waiting to come back into the box. */
+    fun discard(project: String, id: String) {
+        val p = pendingIn(project, id) ?: return
+        _pending.value = _pending.value + (project to _pending.value[project].orEmpty().filterNot { it.id == id })
+        _returned.value[project]?.let { if (Rooms.flat(it) == Rooms.flat(p.words)) takeReturned(project) }
+    }
+
+    /**
+     * After read number [read] showed the room with [rows]:
+     * - A post on its way or not confirmed that the rows show is dropped: its row replaces it. A not-confirmed one that
+     *   went has its words taken off the hand-back, and a box holding exactly them is cleared.
+     * - A kept post goes once a read started after it was kept has landed, matched or not (the board's #6168: kept is
+     *   kept). Until then it holds on to the row that shows it, so a later post with the same words is not dropped by
+     *   it; for that one read its row and its bubble both show.
+     * - A refused post never settles: it did not go.
+     * - A row a post took as it went is never another's: it joins every post still here as one from before it, so a
+     *   later post with the same words is not dropped by the first one's row on any later read.
+     * The rows match the posts in order (oldest first): only one post is in the air at a time, so an older post's row
+     * is the older one.
+     */
+    private fun settle(project: String, rows: List<Rooms.Row>?, read: Int) {
+        rows ?: return
+        val list = _pending.value[project]?.takeIf { it.isNotEmpty() } ?: return
+        val matched = Rooms.settledPosts(list.filter(Rooms::settles), rows)
+        val gone = list.filter { if (it.keptAt != null) read > it.keptAt else it.id in matched }.map { it.id }.toSet()
+        val claimed = gone.mapNotNull { matched[it] }.toSet()
+        if (gone.isEmpty()) return
+        for (p in list) {
+            if (p.id !in matched || p.line == null) continue
+            _returned.value[project]?.let { if (Rooms.flat(it) == Rooms.flat(p.words)) takeReturned(project) }
+            if (Rooms.flat(_drafts.value[project].orEmpty()) == Rooms.flat(p.words)) _drafts.value = _drafts.value + (project to "")
+            _kept.value = _kept.value + (project to p.words)
+            // The could-not-tell line goes only when no other post here is still not confirmed.
+            val stillUnsure = list.any { it.id !in gone && it.line == Rooms.postLine(Rooms.PostResult.Unsure) }
+            _boxes.value[project]?.let { if (it.line == Rooms.unsureLine && !stillUnsure) setBox(project, it.copy(line = null)) }
+        }
+        _pending.value = _pending.value + (project to list.filterNot { it.id in gone }.map { if (claimed.isEmpty()) it else it.copy(before = it.before + claimed) })
     }
 
     /** The board's own page is open over the Projects tab (Close, Back or a tab press closes it). */
@@ -123,7 +164,7 @@ class RoomsPoller(
             _boxes.value = emptyMap()
             _returned.value = emptyMap()
             _kept.value = emptyMap()
-            unsure.clear()
+            _pending.value = emptyMap()
             // A board page over the tab stays: the WebView is the page that moved (a tapped notification for another
             // computer, or the page's own switch), as Agents.pageSettled keeps boardOver. Close then reloads the new
             // computer's Projects page under the list.
@@ -188,7 +229,9 @@ class RoomsPoller(
             if (current == null || current.project != project) break
             val next = Rooms.roomAfterRead(current, read, reply, names, now())
             _room.value = next
-            if (next.landed == read) settle(project, next.rows)
+            // Only a read that showed the room settles anything: a failed, ended or signed-out one keeps the old rows,
+            // which say nothing of what the room holds now (a kept post never vanishes while the room cannot be read).
+            if (next.landed == read && !next.failed && !next.ended && next.unauthorizedSince == null) settle(project, next.rows, read)
             if (next.landed == read && seenJob?.isActive != true && Rooms.shouldMarkSeen(next, lastSeen, seenOnce)) {
                 seenOnce = true
                 lastSeen = next.rows?.lastOrNull()?.id
@@ -268,34 +311,52 @@ class RoomsPoller(
         // One post at a time per room: words sent meanwhile go back into the box (if empty), never dropped.
         if (_boxes.value[project]?.sending == true) { giveBack(project, words); return }
         val gen = macGen
-        val leaving = unsureFrom(project, words)   // taken before it leaves: a read meanwhile may already show it
+        val item = pendingFrom(project, words)   // taken before it leaves: a read meanwhile may already show it
         setDraft(project, "")
         setBox(project, Box(sending = true))
+        putPending(project, item)
         val result = try {
             post(mac, project, words)
         } catch (e: CancellationException) {
-            // The run ended with the post on its way (the app went away): it may have gone, so say so and give it back.
+            // The run ended with the post on its way (the app went away): it may have gone, so say so and give it back,
+            // unless a read already showed it.
             if (gen == macGen) {
-                giveBack(project, words)
-                unsure[project] = leaving
-                setBox(project, Box(line = Rooms.unsureLine))
+                pendingIn(project, item.id)?.let {
+                    giveBack(project, words)
+                    putPending(project, it.copy(line = Rooms.postLine(Rooms.PostResult.Unsure)))
+                    setBox(project, Box(line = Rooms.unsureLine))
+                } ?: setBox(project, Box())
             }
             throw e
         } catch (e: Exception) {
             // Anything else on the way (the cookie jar mid-update, say): it cannot be told, never a box stuck sending.
             Rooms.PostResult.Unsure
         }
-        // Another computer meanwhile: its boxes started empty, and these words were for the one before.
+        // Another computer meanwhile: its rooms started empty, and these words were for the one before.
         if (gen != macGen) return
+        // A read already showed it (it went): not confirmed is then nothing to say, and refused means that row was
+        // another post with the same words, so the bubble comes back, marked (the iPhone's settledByRead).
+        val shown = pendingIn(project, item.id) == null
+        when (result) {
+            is Rooms.PostResult.Posted -> pendingIn(project, item.id)?.let { putPending(project, it.copy(keptAt = reads)) }
+            is Rooms.PostResult.Refused -> {
+                // Shown first: it comes back at the end of the list, as the iPhone appends it.
+                putPending(project, (pendingIn(project, item.id) ?: item).copy(line = Rooms.postLine(result)))
+                giveBack(project, words)
+            }
+            Rooms.PostResult.Unsure -> if (!shown) {
+                // The live entry, never the one taken at the press: a read meanwhile may have added rows to its before.
+                putPending(project, (pendingIn(project, item.id) ?: item).copy(line = Rooms.postLine(result)))
+                giveBack(project, words)
+            }
+        }
         val line = when (result) {
             is Rooms.PostResult.Posted -> result.note
             is Rooms.PostResult.Refused -> Rooms.postLine(result)
-            Rooms.PostResult.Unsure -> Rooms.unsureLine
+            Rooms.PostResult.Unsure -> if (shown) null else Rooms.unsureLine
         }
-        if (result !is Rooms.PostResult.Posted) giveBack(project, words)
-        if (result == Rooms.PostResult.Unsure) unsure[project] = leaving else unsure.remove(project)
         setBox(project, Box(line = line))
-        if (result == Rooms.PostResult.Unsure) wake()   // read now: it may be in the room already
+        if (result == Rooms.PostResult.Unsure && !shown) wake()   // read now: it may be in the room already
     }
 
     /** Words that did not go: into the draft if it is empty, and waiting as [returned] until the box is (never dropped). */
