@@ -32,7 +32,8 @@
  * rule taken out): the `kern.procargs2` sysctl rule is the one that refuses the read (without it the read succeeds
  * in both groups); the untargeted `(deny process-info*)` is what makes the refusal hold in the same group too
  * (without it, a reader in its target's group reads the environment); `(deny process-info* (target others))`
- * changes nothing measured and is kept only as defence. (An earlier note said the rules refused only across process
+ * changes nothing measured WHILE the untargeted rule is there, and is kept as defence: in the old two-rule profile it
+ * was the rule that closed the cross-group read, so if the untargeted rule is ever dropped it holds that again. (An earlier note said the rules refused only across process
  * groups and only together; that was measured on a profile without the untargeted rule, and is no longer true.)
  * STILL READABLE from inside the wall: the tool's own processes (they run in the same sandbox, which the last rule
  * allows); the NAMES and ids of all processes (`pgrep` lists them); and the environment of an Apple system program
@@ -43,9 +44,9 @@
  * the four process-information rules it refuses. Measured by hand with her probe, and pinned by a test (the same
  * question asked from the system Python, so no compiler). Behind the four rules Node, Python, git, Codex, Grok and the
  * Gemini CLI START, and a walled process lists its own open files. NOT measured behind the four rules: a whole Codex
- * or Grok turn, and a Playwright browser (the Playwright run above was behind the folder rule alone). That a walled
- * process reads its own child's environment was said in an earlier round and not confirmed in the 2026-12-07 one
- * (its probe's child was an Apple program, which returns no environment anyway). Not probed: the newer
+ * or Grok turn, and a Playwright browser (the Playwright run above was behind the folder rule alone). A walled
+ * process reads its own child's environment (measured 2026-12-07: a walled perl read its node child's marker through
+ * kern.procargs2, as with no wall). Not probed: the newer
  * launchd interface that `launchctl print` uses, which can show a job's environment.
  *
  * WHAT IT DOES NOT DO. It refuses the read to the tool and to every command the tool starts. It does not stop a
@@ -77,11 +78,10 @@ const SANDBOX_EXEC = '/usr/bin/sandbox-exec';
 /* Everything allowed except the one folder. The folder is a parameter, never spliced into the text, as
    engine/pdfpages.js does: a path with a quote or a parenthesis in it cannot change the profile. */
 const PROFILE = '(version 1)(allow default)(deny file-read* file-write* (subpath (param "KEYCHAINS")))'
-  /* The two rules for other processes' environments, as Mona Lisa measured them (her closed launcher, review round
-     7): the PREFIX form with its trailing dot (the plain name does nothing), and the process-information rule aimed
-     at others. On the shipped profile (measured 2026-12-07) this sysctl rule is the one that refuses the read, the
-     untargeted process-information rule below holds it in the reader's own process group, and the rule aimed at
-     others changes nothing measured (kept as defence). */
+  /* Other processes' environments: this sysctl rule, in the PREFIX form with its trailing dot (the plain name does
+     nothing; Mona Lisa's closed launcher, review round 7). On the shipped profile (measured 2026-12-07) it is the rule
+     that refuses the read; the untargeted process-information rule below holds the refusal in the reader's own
+     process group; the rule aimed at others is redundant while that untargeted rule is there (see the module). */
   + '(deny sysctl-read (sysctl-name-prefix "kern.procargs2."))'
   /* Four process-information rules, in Mona Lisa's order (her review round 8). The first, with no target, is what
      makes launchd refuse the walled tool the ARGUMENTS of every job it manages (an old call over the port every
