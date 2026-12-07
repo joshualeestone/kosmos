@@ -1,0 +1,21 @@
+# poolwait-10368: a whole local suite refuses while the merge pool has heads waiting (kosmos#10368)
+
+Plan (April). Building ask 1, because ask 2 would not have helped either time (nobody was queued ahead; the probe waited behind a HOLDER).
+
+**The call:** a whole-suite run on this Mac (`tools/run-tests.sh` with no `--only` and no part, which is also what `yarn test` and the validation helper's `VALIDATION_LOG_FULL=1` run) refuses while the merge pool has heads waiting. It checks twice: when it starts, and again just before it takes its turn, so a suite already waiting when the pool fills steps aside instead of holding the machine for 50 minutes. The refusal names the pool, the head count, `yarn test:pre-pr` / `--only` as what to run instead, and that CI runs the whole suite on every pull request.
+
+**How the pool says it is waiting:** one marker file the pool writes, `<marker dir>/merge-pool-waiting` (the same dir as the suite waiters, `~/.cache/kosmos-run-markers`): line 1 the epoch it was written, line 2 the pool process's pid, line 3 the number of heads waiting. A suite treats it as live only when the pid is alive and the write is under 15 minutes old, so a pool that died or stopped never blocks anyone. Writing it is one line in merge-train.sh, which is Baron's; I ask him in the room.
+
+**Not refused:** the main canary (#5272), `--only`, a CI part or shard, a run with no marker present, and anyone who sets `KOSMOS_FULL_SUITE_DESPITE_POOL=1` with a reason (logged).
+
+**Rejected:** reading Baron's pool.spec directly (a repo tool depending on one agent's private folder); refusing every local full suite always (the canary and a real need would have no way through); a probe class (ask 2: it changes the order among waiters, and both stalls had no waiter ahead).
+
+**Weakest premise:** that no gate needs a whole local suite (Splinter 09:31 says none found). If one does, the override is its way through, and the refusal says so.
+
+**Would change my mind:** Baron preferring a different signal, or a named gate that needs the whole suite.
+
+## Built
+
+- tools/lib/pool-wait.sh: reads <marker dir>/merge-pool-waiting (epoch, pid, heads); live only while the pid is alive, the write is at most 900 s old and the count is above 0; refuses with what to run instead; KOSMOS_FULL_SUITE_DESPITE_POOL=1 overrides; a machine-claim holder is never refused.
+- tools/run-tests.sh: asks at its start and again right after it takes its queue turn, whole suites only (not --only, CI parts, the canary, or suites inside tests); exits 2 on refusal; fail-open if the lib does not load.
+- tools.pool-wait-10368.test.js: each refusal case with its control, and the wiring in run-tests.sh.
