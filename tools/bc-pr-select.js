@@ -22,7 +22,7 @@
  * a line of them to a check, so the list is kept by hand, and its header says how a check earns a place. A name on
  * it that cannot run is an error (exit 2), never a silent drop.
  *
- * SIX WAYS A CHECK IS SELECTED, each printed as its reason:
+ * SEVEN WAYS A CHECK IS SELECTED, each printed as its reason (the seventh, `server`, is described above):
  *   `changed`  the PR edits the check's own file, a `lib-*.js` helper the check requires, or
  *              another file under docs/browser-checks/ (a fixture) whose name the check's source uses.
  *   `surface`  its `// Browser-check-surface:` tokens (#2518), through
@@ -319,6 +319,8 @@ function serverReads(text = fs.readFileSync(SERVER_LIST, 'utf8'), can = runnable
   const names = text.split('\n').map((l) => l.replace(/#.*/, '').trim()).filter(Boolean);
   const bad = names.filter((n) => !/^[\w-]+$/.test(n) || !can.has(n));
   if (bad.length) throw new Error(`server-reads.txt names ${bad.join(', ')}, which the driver cannot run`);
+  const twice = names.filter((n, i) => names.indexOf(n) !== i);
+  if (twice.length) throw new Error(`server-reads.txt names ${[...new Set(twice)].join(', ')} more than once`);
   return names;
 }
 
