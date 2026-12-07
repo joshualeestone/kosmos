@@ -76,13 +76,13 @@ one() {
         local rec=() l; while IFS= read -r l; do rec+=("$l"); done <<< "$cmp"
         [ "${#rec[@]}" = 9 ] && [ "${rec[0]}" = 1 ] && [[ "${rec[1]}" =~ ^[0-9a-f]{40}$ ]] && [ "${rec[2]}" = 1 ] \
           && [ "${rec[3]}" = package.json ] && [ "${rec[4]}" = modified ] && [ "${rec[5]}" = 1 ] && [ "${rec[6]}" = 1 ] \
-          && [[ "${rec[7]}" =~ ^-[\ $'\t']*\"version\":[\ $'\t']*\"[0-9.]+\",?$ ]] \
-          && [[ "${rec[8]}" =~ ^\+[\ $'\t']*\"version\":[\ $'\t']*\"${V//./\\.}\",?$ ]] \
+          && [[ "${rec[7]}" =~ ^-\ \ \"version\":\ \"[0-9.]+\",?$ ]] \
+          && [[ "${rec[8]}" =~ ^\+\ \ \"version\":\ \"${V//./\\.}\",?$ ]] \
           && [ "${rec[7]}" != "-${rec[8]#+}" ] \
-          || { why=" (run $id, at refs/tags/$branch: its commit $hsha is not one package.json line setting version $V on one parent)"; continue; }
+          || { why="$why (run $id, at $branch: its commit $hsha is not one package.json line setting version $V on one parent)"; continue; }
         # The -<12 hex> name is the cut's own (tools/release.sh: ${_BUMP_SHA:0:12}): it must name this commit.
         case "$branch" in "archive/$V-app-commit-"*) [ "${branch##*-}" = "${hsha:0:12}" ] \
-          || { why=" (run $id, at refs/tags/$branch: the tag's 12 hex are not the start of its commit $hsha)"; continue; } ;; esac
+          || { why="$why (run $id, at $branch: the tag's 12 hex are not the start of its commit $hsha)"; continue; } ;; esac
         hsha="${rec[1]}"   # from here on, the question is whether the PARENT is on main
       fi
       # A TAG can be named main, and a dispatch on it reports head_branch main too. So the commit the run ran (for a
@@ -91,7 +91,7 @@ one() {
       cmp="$("$GH" api "repos/$REPO/compare/$hsha...heads/main" --jq '.status' 2>/dev/null)" \
         || { echo "linux-check-runs: GitHub did not answer whether $hsha is on main" >&2; unknown=1; continue; }
       case "$cmp" in identical|ahead)
-        if [ "$arm" = tag ]; then echo "ok $file run $id (pinned cut: dispatched at refs/tags/$branch, a version commit on main's $hsha)"
+        if [ "$arm" = tag ]; then echo "ok $file run $id (pinned cut: dispatched at $branch, a version commit on main's $hsha)"
         else echo "ok $file run $id"; fi
         return 0 ;; esac
     fi
