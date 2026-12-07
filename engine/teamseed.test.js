@@ -526,9 +526,15 @@ test('#10405 specs: each bad answer set is refused with words, and nothing is ma
   assert.match(nb, /\n- approvers: Who approves bills over the limit\? \(With no answer, the team holds them for you\.\)\n/);
   assert.match(nb, /\n- terms: Which payment terms do you use\? \(one of: Net 30, Net 60; with no answer: Net 30\)\n/);
   // An earlier answers file already in the project is kept, and the brief says so rather than calling it a copy.
-  const there = teamseed.specs({ team: 'marketing', names: NAMES, project: 'bills', setup: { ledger: 'Xero' }, setupFileThere: true }, guided(fixture())).specs[0].spec.teamInstructions;
+  const there = teamseed.specs({ team: 'marketing', names: NAMES, project: 'bills', setup: { ledger: 'Xero' }, setupFileText: '- ledger: Other\n' }, guided(fixture())).specs[0].spec.teamInstructions;
   assert.match(there, /setup-answers-marketing\.md was already in your project folder[\s\S]*these lines are the newer answers\. Tell the person, and ask which to keep\./);
   assert.doesNotMatch(there, /A copy is kept in/);
+  const own = teamseed.specs({ team: 'marketing', names: NAMES, project: 'bills', setup: { ledger: 'Xero' } }, guided(fixture()));
+  const retry = teamseed.specs({ team: 'marketing', names: NAMES, project: 'bills', setup: { ledger: 'Xero' }, setupFileText: own.setup.text }, guided(fixture()));
+  assert.deepEqual(retry, own, 'a retry finding its own file is made exactly as the first call');
+  // An answer never carries a comment marker: the brief is rewritten by them.
+  for (const bad of ['a <!-- b', 'a --> b']) assert.match(teamseed.specs({ team: 'marketing', names: NAMES, setup: { ledger: 'Xero', size: bad } }, guided(fixture())).because, /cannot hold/);
+  assert.equal(teamseed.specs({ team: 'marketing', names: NAMES, setup: { ledger: 'Xero', size: 'a -- b <!- c' } }, guided(fixture())).ok, true, 'CONTROL: near misses pass');
   // A choice or default not in the form the page sends back (padded, two spaces) could never be picked: dropped.
   for (const bad of [{ choices: [' Xero', 'Other'] }, { choices: ['Xero  One', 'Other'] }, { choices: ['Xero', 'Other'], default: 'Xero ' }]) {
     const f = withMarket(fixture(), (ts) => { ts[0].workflow = GUIDED(); Object.assign(ts[0].workflow.setup[0], bad); });

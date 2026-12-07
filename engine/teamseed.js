@@ -175,6 +175,8 @@ function setupAnswers(wf, given) {
     const raw = given[q.key];
     if (raw !== undefined && raw !== null && typeof raw !== 'string') return { ok: false, because: 'the answer to "' + q.ask + '" is not text' };
     const a = typeof raw === 'string' ? raw.trim() : '';
+    // The brief is marked out with <!-- --> comments the board rewrites by, so an answer never carries one.
+    if (/<!--|-->/.test(a)) return { ok: false, because: 'the answer to "' + q.ask + '" cannot hold <!-- or -->' };
     if (/[\u0000-\u001f\u007f\u0085\u2028\u2029]/.test(a)) return { ok: false, because: 'the answer to "' + q.ask + '" must be one line' };
     if (a.length > MAX_ANSWER) return { ok: false, because: 'the answer to "' + q.ask + '" is longer than ' + MAX_ANSWER + ' characters' };
     if (a && q.choices && !q.choices.includes(a)) return { ok: false, because: 'the answer to "' + q.ask + '" must be one of its choices' };
@@ -427,8 +429,11 @@ function specs(req, cat, deps) {
     const s = setupAnswers(wf, req.setup);
     if (!s.ok) return s;
     const file = setupFileFor(team.key);
-    briefs[lead] = briefs[lead].replace(/\n*$/, '\n') + setupBriefSection(s, inProject, file, req.setupFileThere === true);   // one blank line before the section
-    setup = { file, text: setupFileText(team.label, s) };
+    const text = setupFileText(team.label, s);
+    // An answers file already there with other text is an earlier one, kept; the same text is this make's own retry.
+    const older = inProject && typeof req.setupFileText === 'string' && req.setupFileText !== text;
+    briefs[lead] = briefs[lead].replace(/\n*$/, '\n') + setupBriefSection(s, inProject, file, older);   // one blank line before the section
+    setup = { file, text };
   }
 
   const project = (req && typeof req.project === 'string' && req.project.trim()) ? req.project.trim() : null;
