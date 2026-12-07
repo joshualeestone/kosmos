@@ -151,7 +151,7 @@ function outputDir(agent) {
   const k = agentKey(agent);
   return k ? path.join(outputRoot(), k) : outputRoot();
 }
-/* The Mac browser, per CPU, beside the server tree. hostArch() is the one place a
+/* The Mac and Linux browser, per CPU, beside the server tree. hostArch() is the one place a
    default CPU comes from: the board that installs and the shim that asks both call
    it, so they agree when both run the same node (the bundled one, installed). */
 function hostArch() { return process.arch; }
@@ -159,6 +159,7 @@ function hostArch() { return process.arch; }
    Linux, so a Linux shell can never be read as a Mac one. Every shell helper below takes this key. */
 function shellKey(platform, arch) {
   const cpu = arch || hostArch();
+  if (String(cpu).startsWith('linux-')) return cpu;   // already a key
   return (platform || process.platform) === 'linux' ? 'linux-' + cpu : cpu;
 }
 /* The platforms whose agents drive Playwright's own shell by path (Windows uses the installed Edge). */
@@ -215,9 +216,9 @@ function configFor(o) {
   /* The Mac and Linux drive Playwright's own shell by path (`--browser chromium` alone
      would ask for the full "Chrome for Testing", which is not installed). Asked for
      such a config with no path, it throws. */
-  const mac = SHELL_PLATFORMS.has(x.platform);
-  if (mac && !x.executablePath) throw new Error('a Mac or Linux browser config needs the shell\'s path');
-  const browser = mac
+  const byPath = SHELL_PLATFORMS.has(x.platform);
+  if (byPath && !x.executablePath) throw new Error('a Mac or Linux browser config needs the shell\'s path');
+  const browser = byPath
     ? ['--browser', 'chromium', '--executable-path', String(x.executablePath)]
     : ['--browser', 'msedge'];
   return {
@@ -497,9 +498,9 @@ function launchConfig(opts) {
     if (platform !== 'win32' && !SHELL_PLATFORMS.has(platform)) return null;
     if (disabled(o.env)) return null;
     if (inTestRunUnsandboxed()) return null;   // kosmos#8929
-    const mac = SHELL_PLATFORMS.has(platform);   // a shell by path: the Mac, and Linux since kosmos#10376
+    const byPath = SHELL_PLATFORMS.has(platform);   // a shell by path: the Mac, and Linux since kosmos#10376
     const key = shellKey(platform, o.arch);
-    if (!isInstalled() || (mac && !shellInstalled(key))) {
+    if (!isInstalled() || (byPath && !shellInstalled(key))) {
       if (o.install !== false) kickInstall({ platform, arch: o.arch });
       return null;
     }
@@ -510,7 +511,7 @@ function launchConfig(opts) {
     }
     const text = JSON.stringify(configFor({
       node: o.node || process.execPath, cli: cliPath(), outputDir: outputDir(o.agent),
-      platform, executablePath: mac ? shellExe(key) : undefined,
+      platform, executablePath: byPath ? shellExe(key) : undefined,
     }), null, 2) + '\n';
     /* kosmos#8928 slice 2: an agent's first launch (its output folder did not exist yet) has had no session that could
        have left a server, so it sweeps nothing. Every later launch sweeps (on a Mac, within its 2 s budget). */
@@ -534,9 +535,13 @@ function kickInstall(opts) {
   if (!inflight) {
     const o = opts || {};
     const platform = o.platform || process.platform;
-    const mac = SHELL_PLATFORMS.has(platform);
+    const byPath = SHELL_PLATFORMS.has(platform);
+    const key = shellKey(platform, o.arch);
+    /* kosmos#10376: a computer with no pinned shell (Linux arm64) is told so, and does not fetch the server tree for a
+       browser it can never get. */
+    if (byPath && !shellBuild(key)) return Promise.resolve({ ok: false, terminal: true, because: noBuildBecause(key) });
     inflight = ensureInstalled(o)
-      .then((r) => (mac && r.ok ? ensureShell(Object.assign({}, o, { platform, arch: shellKey(platform, o.arch) })) : r))
+      .then((r) => (byPath && r.ok ? ensureShell(Object.assign({}, o, { platform, arch: key })) : r))
       .catch((e) => ({ ok: false, because: String((e && e.message) || e) }))
       .finally(() => { inflight = null; });
   }
@@ -599,7 +604,7 @@ async function ensureInstalled(opts) {
   }
 }
 
-/* Mostly one Mac browser install at a time, across processes: a lock file holding
+/* Mostly one browser install at a time, across processes: a lock file holding
    the owner's pid, which the owner touches every LOCK_BEAT_MS while it works. It
    is taken over only when its owner is gone OR its heartbeat stopped for
    LOCK_STALE_MS, so a dead owner whose pid was reused cannot hold it forever.
@@ -699,6 +704,16 @@ function sweepLeftovers() {
 /* kosmos#10376: the Linux shell's zip, unpacked with python3 (Ubuntu's cloud image has it, not always unzip): every
    member stays inside dest, and each keeps its Unix mode bits, so the shell stays executable. The zip holds no
    symlinks (measured 2026-12-07: 287 plain files). */
+/* Which unpacker a shell key uses: python3 on Linux (below), ditto on a Mac (it keeps the bundle's symlinks and modes). */
+function unzipperFor(key) {
+  return String(key).startsWith('linux-')
+    ? (zip, dest) => execP('python3', ['-I', '-c', LINUX_UNZIP, zip, dest], { timeout: 300000 })
+    : (zip, dest) => execP('/usr/bin/ditto', ['-x', '-k', zip, dest], { timeout: 300000 });
+}
+unzipperFor.tool = (key) => (String(key).startsWith('linux-') ? 'python3' : '/usr/bin/ditto');
+const noBuildBecause = (key) => (String(key).startsWith('linux-')
+  ? 'no pinned browser for this computer: the agents\' browser on Linux needs an x64 (Intel or AMD) processor, and this one is ' + String(key).slice(6)
+  : 'no pinned browser for this Mac CPU (' + key + ')');
 const LINUX_UNZIP = [
   'import os, sys, zipfile',
   'zp, dest = sys.argv[1], os.path.realpath(sys.argv[2])',
@@ -706,9 +721,9 @@ const LINUX_UNZIP = [
   '    for m in z.infolist():',
   '        out = os.path.realpath(os.path.join(dest, m.filename))',
   '        if out != dest and not out.startswith(dest + os.sep): sys.exit("refused: " + m.filename + " is outside the folder")',
-  '        z.extract(m, dest)',
+  '        got = z.extract(m, dest)',
   '        mode = (m.external_attr >> 16) & 0o777',
-  '        if mode and not m.is_dir(): os.chmod(out, mode)',
+  '        if mode and not m.is_dir(): os.chmod(got, mode)',
 ].join('\n');
 /* The Ubuntu 24.04 packages for the shared libraries the pinned Linux shell names (read from its ELF NEEDED list on
    2026-12-07; libc, libm, libgcc, glib, dbus, udev and expat are in every Ubuntu server image). */
@@ -732,17 +747,14 @@ async function ensureShell(opts) {
   const o = opts || {};
   const arch = o.arch || hostArch();
   const build = shellBuild(arch);
-  if (!build) return { ok: false, terminal: true, because: 'no pinned browser for this computer (' + arch + ')' };
-  const linux = arch.startsWith('linux-');
+  if (!build) return { ok: false, terminal: true, because: noBuildBecause(arch) };
   if (shellInstalled(arch)) return { ok: true, already: true };
   if (!takeLock()) return { ok: false, because: lockError };
   /* Another installer may have finished between the check above and the lock. */
   if (shellInstalled(arch)) { dropLock(); return { ok: true, already: true }; }
   const doDownload = o.download || ((url, file) => runners.download(url, file, { receivedBytes: 0 }));
   const hashOf = o.sha256Of || sha256Of;
-  const unzip = o.unzip || (linux
-    ? ((zip, dest) => execP('python3', ['-I', '-c', LINUX_UNZIP, zip, dest], { timeout: 300000 }))
-    : ((zip, dest) => execP('/usr/bin/ditto', ['-x', '-k', zip, dest], { timeout: 300000 })));
+  const unzip = o.unzip || unzipperFor(arch);
   const prove = o.proveShell || ((exe) => execP(exe, ['--version'], { timeout: 60000 }));
 
   const staging = path.join(homeDir(), '.shell-staging-' + process.pid + '-' + Date.now());
@@ -764,7 +776,11 @@ async function ensureShell(opts) {
     stage = 'unpack';
     const tree = path.join(staging, 'tree');
     fs.mkdirSync(tree, { recursive: true });
-    await unzip(zip, tree);
+    try { await unzip(zip, tree); } catch (e) {
+      /* kosmos#10376: no python3 on this Linux computer will not fix itself; say it once rather than download again. */
+      if (e && e.code === 'ENOENT') return { ok: false, terminal: true, afterDownload: true, because: 'the agents\' browser needs ' + unzipperFor.tool(arch) + ' to unpack, which this computer does not have. Install it, then restart Kosmos' };
+      throw e;
+    }
     fs.rmSync(zip, { force: true });
     stage = 'prove';
     let said;
@@ -772,7 +788,7 @@ async function ensureShell(opts) {
       /* kosmos#10376: on Linux the shell needs system libraries a minimal install may lack. That will not fix itself,
          so it is said once, with the packages to add, and not retried. */
       const lib = (String((e && e.message) || e).match(/error while loading shared libraries: (\S+?):/) || [])[1];
-      if (lib) return { ok: false, terminal: true, afterDownload: true, because: 'the agents\' browser needs ' + lib + ', which this computer does not have. On Ubuntu or Debian, add it with: sudo apt-get install -y ' + LINUX_SHELL_PACKAGES.join(' ') };
+      if (lib) return { ok: false, terminal: true, afterDownload: true, because: 'the agents\' browser needs ' + lib + ', which this computer does not have. On Ubuntu 24.04 (a Kosmos Cloud computer), add what it needs with: sudo apt-get install -y ' + LINUX_SHELL_PACKAGES.join(' ') + ' . On another system, install the package that provides ' + lib + '. Then restart Kosmos' };
       throw e;
     }
     if (!said.includes(SHELL.version)) throw new Error('the browser did not answer with its version');
@@ -793,14 +809,14 @@ async function ensureShell(opts) {
 }
 
 /**
- * The board's Mac install: kick it, and if it fails, say why and try again later,
+ * The board's Mac and Linux install: kick it, and if it fails, say why and try again later,
  * backing off from RETRY_FIRST_MS to RETRY_MAX_MS. A login-time download that
  * meets no network would otherwise leave every agent without a browser until the
  * next board start. Timers are unref'd, so this never keeps a process alive.
  * Returns a stop function. It stops, until the next board start, at:
  *   - success;
  *   - the operator's opt-out, or AGENT_WORKFORCE_DRY_RUN=1 (a sandboxed board);
- *   - no pinned browser for this Mac's CPU;
+ *   - no pinned browser for this computer's CPU (or Linux without python3, or a missing system library);
  *   - STUCK_GIVE_UP failures in a row after a complete download;
  *   - MAX_ATTEMPTS attempts this run, whatever the cause.
  */
@@ -868,7 +884,7 @@ function installWithRetry(opts) {
 
 module.exports = {
   inKtRunRoot,   // kosmos#8929
-  PIN, SHELL, SERVER_NAME, shellKey, LINUX_UNZIP, LINUX_SHELL_PACKAGES, configFor, launchConfig, ensureInstalled, ensureShell, kickInstall, isInstalled,
+  PIN, SHELL, SERVER_NAME, shellKey, LINUX_UNZIP, LINUX_SHELL_PACKAGES, unzipperFor, configFor, launchConfig, ensureInstalled, ensureShell, kickInstall, isInstalled,
   installWithRetry, hostArch, shellInstalled, shellExe, shellDir, homeDir, treeDir, cliPath, configPath, outputDir, agentKey, orphanedServers, endingOrder, endOrphanedServers, defaultEnd, endablePid, parseTable, WIN_END, WIN_TABLE, psArgs,
   optOutPath, lockPath, disabled,
 };

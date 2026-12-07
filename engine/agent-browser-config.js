@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 'use strict';
 /*
- * #3633: print the agent browser's --mcp-config path for ONE Mac agent launch, or
+ * #3633, kosmos#10376: print the agent browser's --mcp-config path for ONE Mac or Linux agent launch, or
  * nothing. bin/agent-supervisor.sh runs this with Kosmos's own node on the Claude
  * arm and adds `--mcp-config <path>` only when a path comes back.
  *
