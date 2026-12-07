@@ -38,7 +38,7 @@ listing and is started again as a first look (tested); only an unreadable file o
 - Everything present at the first listing shares one stamp: a file copied in before the tile was ever shown sorts by
   modified time.
 - A rename reads as new; a file deleted and restored is new again, and so is a file missing for one look (mid
-  replace, or a stat that failed once): it was dropped from a folder read in full, and comes back stamped now.
+  replace, or a stat that failed once): it was dropped from a folder read in full, and comes back stamped with the last look's time.
 - A newcomer in a folder that was not read in full on the look before (a brand-new subfolder, or one past the walk's
   budget) sorts by its modified time, so a copy into a new subfolder can still sit below the ten.
 - An agent's Files, View All, the room's change check and find are unchanged.
@@ -77,6 +77,11 @@ code reads only the walk's names into it and only its times out of it.
   keeping absent 0-stamped names reds the budget test; freezing `last` at the first look reds the new lower-bound
   test; no folderGone reds the gone-folder test; a cut-short folder counted as read in full reds the budget test.
   The three keep tests now pin names with a real stamp (0-stamped names are dropped on purpose). 16 + 1 pass.
+- Review round 6 (Sonnet): `last` moved only on saving looks, so an edit-only project kept an old bound and a copy
+  sank (fixed: a no-change look moves `last` in memory); the edited-after test had 10 tied newcomers in 9 slots
+  (fixed: 9); `now` taken after the walk (fixed: listFiles passes the time before it); a future `last` (clamped);
+  comments. Mutant: dropping the in-memory move reds the new quiet-project test.
+- pre-pr at 7aaae24d (turn 19:08:06): PASSED, 119 test files and the gates.
 - pre-pr at 65f74566 (turn 18:59:10, after the commit): PASSED, 119 test files and the gates.
 - pre-pr at cd5c8ac8 (turn 18:53:35, after the commit): PASSED, 118 test files and the gates.
 - At 02ce793e (before round 1): pre-pr PASSED (117 test files and the gates).
