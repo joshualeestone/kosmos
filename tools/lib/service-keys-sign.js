@@ -10,7 +10,8 @@
  * <role> is current, next or retiring (exactly one current, at most 3 keys); <service-key> is a coordinator signing
  * key's public half as SubjectPublicKeyInfo base64 (what key-status prints). Each key's kid is computed here, never
  * typed. --issued is for reproducing a set (the test vectors); without it the set carries today's UTC date
- * (after 6 or 7 in the evening in Texas that is tomorrow's date; the verifier only asks that it is a real date).
+ * (after 6 or 7 in the evening in Texas that is tomorrow's date; the verifier only asks that it is a real date, and
+ * this tool also refuses a date after tomorrow, UTC, as a typo).
  * The recovery private key (PKCS#8 PEM) arrives on stdin only, from the password manager it lives in, and is never
  * written anywhere. Writes <out-dir>/service-keys.json FIRST, then signs the bytes READ BACK from that file (what every
  * verifier reads; never a re-serialised copy), writes <out-dir>/service-keys.json.sig, checks the pair with the same
@@ -22,14 +23,15 @@
  * live set is NOT checked here (key-status on the coordinator shows its seq; a new set needs a higher one).
  * The pair is checked twice: under temporary names before they move, and again from their final names after.
  * Exit 0 written and checked; 1 refused or not written (a bad seq or date, a key or role that is not one, no current or
- * two, a duplicate, too many keys, a built-in recovery key named as a service key, a folder that already holds a set as
+ * two, a duplicate, too many keys, a built-in recovery key or a shipped release key named as a service key, an
+ * --issued after tomorrow, a folder that already holds a set as
  * new or holds one that cannot be read, a .tmp from an earlier run in the folder, --issued twice, a write that failed,
  * the bytes read back not the bytes written, a set that did not check out); every refusal before the write leaves the
  * folder untouched, and a failure before the pair is moved into place removes only files this run made. A failure of
  * the check AFTER the move leaves the new pair in place and says not to publish it. 2 stdin is a terminal or cannot be
  * read, or the private
  * key on stdin is not usable here (not an Ed25519 key, passphrase-protected, the private half of one of the listed
- * service keys, or not the built-in recovery key). */
+ * service keys, a shipped release key, or not the built-in recovery key). */
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
@@ -39,8 +41,9 @@ const { SERVICE_KEYS_TYPE, MAX_SEQ, MAX_SERVICE_KEYS, verifyServiceKeySet, kidOf
 const ROLES = ['current', 'next', 'retiring'];
 const SET = 'service-keys.json';
 
-/* `seams` is for the test only: the verifier and the built-in recovery keys, so the branches that need a built-in key
-   or a failed check can be reached. The command line never passes it. */
+/* `seams` is for the test only: the verifier, the built-in recovery keys, the shipped release keys and the clock, so
+   the branches that need a built-in key, a release key, a given day or a failed check can be reached. The command line
+   never passes it. */
 function main(argv, stdin, { verify = verifyServiceKeySet, RECOVERY_KEYS = BUILT_IN, KEYS = RELEASE_KEYS, today = () => new Date() } = {}) {
   const args = [];
   let issued = null;
@@ -56,7 +59,7 @@ function main(argv, stdin, { verify = verifyServiceKeySet, RECOVERY_KEYS = BUILT
       i++;
     } else args.push(argv[i]);
   }
-  if (issued === null) issued = new Date().toISOString().slice(0, 10);
+  if (issued === null) issued = today().toISOString().slice(0, 10);
   const [seqArg, outDir, ...pairs] = args;
   const seq = Number(seqArg);
   if (!/^[1-9]\d*$/.test(String(seqArg || '')) || !Number.isInteger(seq) || seq > MAX_SEQ) { console.error(`the sequence number must be a whole number from 1 to ${MAX_SEQ}`); return 1; }
@@ -106,6 +109,9 @@ function main(argv, stdin, { verify = verifyServiceKeySet, RECOVERY_KEYS = BUILT
   const recoveryPub = crypto.createPublicKey(priv).export({ format: 'der', type: 'spki' }).toString('base64');
   // The recovery key is never also a service key: whoever held that service key would hold the root.
   if (entries.some((e) => RECOVERY_KEYS.includes(e.pub))) { console.error('a key in the set is a built-in recovery key; recovery keys are never service keys'); return 1; }
+  // Review of the follow-up: a shipped release key named as a service key would put the release private key on the
+  // coordinator, the reuse the signing-key check below stops from the other side.
+  if (entries.some((e) => KEYS.includes(e.pub))) { console.error('a key in the set is a shipped release key; release keys are never service keys'); return 1; }
   if (entries.some((e) => e.pub === recoveryPub)) { console.error('that private key is one of the service keys named; the recovery key must be a different key'); return 2; }
   // Angel's second read of #10370, as tools/lib/release-keys-sign.js does: a release signing key is never the recovery
   // key. Before a recovery key is built in, nothing else here would stop one pasted by mistake.
