@@ -4,17 +4,17 @@
     {
       "icon": "spark",
       "title": "Kosmos uses far less memory",
-      "line": "Kosmos no longer keeps old agent conversations in memory after reading them. A busy computer that grew to 8 GB now stays under 400 MB."
+      "line": "Kosmos no longer keeps old agent conversations in memory after reading them. A computer that grew to 8 GB now uses a small fraction."
     },
     {
       "icon": "chat",
       "title": "Messages no longer get stuck unsent",
-      "line": "A message to an agent could sit undelivered when it ended in a semicolon, or had one at certain lengths. It now goes through."
+      "line": "A message to an agent could sit undelivered when a semicolon ended it, or ended one part of a long message. It now goes through."
     },
     {
       "icon": "shield",
       "title": "Mac notifications, in Settings",
-      "line": "Settings shows whether this Mac lets Kosmos send notifications, with a button to turn them on.",
+      "line": "Settings shows whether this Mac lets Kosmos send notifications, with a button for what to do next.",
       "platforms": [
         "mac"
       ]
