@@ -39,12 +39,12 @@ test('#10380: read() never throws, and says null when the runtime cannot answer'
   assert.equal(selfmemory.line(), 'board memory: could not be read');
   selfmemory.setUsageForTests(() => ({ rss: -1, heapTotal: NaN, heapUsed: 1 * MIB, external: undefined, arrayBuffers: 2 * MIB }));
   assert.deepEqual(selfmemory.read(), { rss: null, heapUsed: 1, heapTotal: null, external: null, arrayBuffers: 2 });
-  assert.match(selfmemory.line(), /^board memory: \? MiB resident; JavaScript heap 1 of \? MiB; outside the heap \? MiB, of it buffers 2 MiB$/);
+  assert.match(selfmemory.line(), /^board memory: \? MiB resident \(compressed pages not counted\); JavaScript heap 1 of \? MiB; outside the heap \? MiB, of it buffers 2 MiB$/);
 });
 
 test('#10380: the log line names where the memory sits', () => {
   const s = selfmemory.line({ rss: 5500, heapUsed: 261, heapTotal: 300, external: 4800, arrayBuffers: 4700 });
-  assert.equal(s, 'board memory: 5500 MiB resident; JavaScript heap 261 of 300 MiB; outside the heap 4800 MiB, of it buffers 4700 MiB');
+  assert.equal(s, 'board memory: 5500 MiB resident (compressed pages not counted); JavaScript heap 261 of 300 MiB; outside the heap 4800 MiB, of it buffers 4700 MiB');
   assert.ok(!s.includes(String.fromCharCode(0x2014)), 'no em dash in a line a person may read');
 });
 
@@ -59,7 +59,7 @@ test('#10380: startHourly writes once at once, then on every tick, and stops', a
   assert.ok(n >= 3, 'a line per tick, got ' + n);
   await new Promise((r) => setTimeout(r, 60));
   assert.equal(got.length, n, 'nothing after stop');
-  assert.ok(got.every((s) => s === 'board memory: 10 MiB resident; JavaScript heap 3 of 4 MiB; outside the heap 1 MiB, of it buffers 0 MiB'));
+  assert.ok(got.every((s) => s === 'board memory: 10 MiB resident (compressed pages not counted); JavaScript heap 3 of 4 MiB; outside the heap 1 MiB, of it buffers 0 MiB'));
   assert.equal(selfmemory.HOUR_MS, 3600000, 'the real interval is an hour');
 });
 

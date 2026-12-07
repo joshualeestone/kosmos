@@ -38,6 +38,6 @@ test('#10380: a booted board writes its memory line to its log, after its start 
   assert.equal(r.dead, true, 'the board was still running, so deleting its sandbox now would race it');
   assert.match(r.out, /Kosmos on http/, whyNoBanner(r, 'the board must start'));
   const at = r.out.indexOf('Kosmos on http');
-  const mem = /board memory: \d+ MiB resident; JavaScript heap \d+ of \d+ MiB; outside the heap \d+ MiB, of it buffers \d+ MiB/.exec(r.out.slice(at));
+  const mem = /board memory: \d+ MiB resident \(compressed pages not counted\); JavaScript heap \d+ of \d+ MiB; outside the heap \d+ MiB, of it buffers \d+ MiB/.exec(r.out.slice(at));
   assert.ok(mem, 'no memory line after the start line; stdout was:\n' + r.out.slice(-1500));
 });
