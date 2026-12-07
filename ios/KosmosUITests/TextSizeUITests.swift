@@ -218,11 +218,20 @@ final class TextSizeUITests: XCTestCase {
         }
         return m.isHittable ? m.frame.height : nil
     }
-    // The numbers of the sample chat's messages that can be touched now ("Message 252 of 260." reads 252).
+    // The numbers of the sample chat's messages drawn inside the window now ("Message 252 of 260." reads 252), from one
+    // snapshot of the screen rather than a query per element, which a lazy list can recycle between two reads.
     private func shownMessages(_ app: XCUIApplication) -> [Int] {
-        app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Message ' AND label CONTAINS ' of 260'"))
-            .allElementsBoundByIndex.filter { $0.isHittable }
-            .compactMap { el in el.label.split(separator: " ").dropFirst().first.flatMap { Int($0) } }
+        guard let root = try? app.snapshot() else { return [] }
+        let win = app.windows.firstMatch.frame
+        var out: [Int] = []
+        var stack: [XCUIElementSnapshot] = [root]
+        while let s = stack.popLast() {
+            stack.append(contentsOf: s.children)
+            guard s.elementType == .staticText, s.label.hasPrefix("Message "), s.label.contains(" of 260"),
+                  win.contains(CGPoint(x: s.frame.midX, y: s.frame.midY)) else { continue }
+            if let k = s.label.split(separator: " ").dropFirst().first.flatMap({ Int($0) }) { out.append(k) }
+        }
+        return out
     }
     // About a third of the screen, held at the end so the list does not coast on.
     private func drag(_ app: XCUIApplication, older: Bool) {
