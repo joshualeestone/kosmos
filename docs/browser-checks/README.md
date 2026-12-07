@@ -100,9 +100,14 @@ A check that is red on
 the CI runner for a reason that is not the PR's (the nightly card, #3973) is listed in the
 tool's `KNOWN_RED` and left out of this selection, with a line saying so. Run the selector
 yourself to see what a branch will run, and why. A change to `test-support/`, the driver,
-or a `web/` file other than `index.html` still runs the allowlist only:
+or a `web/` file other than `index.html` and `sw.js` still runs the allowlist only:
 
     node tools/bc-pr-select.js origin/main HEAD
+
+A change to `server.js` or `web/sw.js` (kosmos#10327) runs the allowlist plus every check named in
+`server-reads.txt`: the checks that read what the server sends the page, which no line of either file can be
+traced to. The file's header says how a check earns a place there. A name on it that cannot run, or one listed
+twice, stops the selection, so the browser-checks job goes red after its allowlist runs.
 
 **Which OS runs a check in a pull request (kosmos#9889).** The browser-checks job runs on ubuntu-latest. A check
 measured red on Linux and green on a Mac is listed in `mac-only.txt` with its class and cause, and runs in the
