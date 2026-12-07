@@ -2,11 +2,11 @@
 pre_challenge: true
 method: challenge-loop
 branch: linuxbrowser-10376
-diff_hash: 8c394bb7bfd6a67e8b9a1de1839341d9a1e773be1ec65d2155779d99a1dd2fc4
-validation: passed
+diff_hash: 141e52b3eca4d81f46e654286e8d882645d3e2ef5bb0e03be564e0880b5ca693
+validation: pending
 subdir_audit: passed
-timestamp: 2026-12-07T19:03:10Z
-iterations: 8
+timestamp: 2026-12-07T21:37:25Z
+iterations: 9
 converged: false
 ---
 
@@ -115,3 +115,12 @@ behaviour was checked with a mutant that turns at least one test red.
 ### Weakest premise
 That the pinned Playwright MCP drives this shell on a real Ubuntu 24.04 computer the way it does on a Mac. Every
 Linux path here is tested by seams and a faked platform; nothing has loaded a page on a real Linux machine.
+
+### Iteration 9 (sonnet, after CI): one commit, 28f76c5ab4
+CI on the PR went red on the branch's own tests: the Linux shell shard (tools/test-supervisor-agentbrowser-3633.sh read
+the output folder without the uid that outputName() adds on Linux) and two engine arms on Windows (no process.getuid;
+no Unix file modes). Fixed: the shell test computes the expected name the way outputName() does; the two arms skip on
+Windows with the reason. Controls, each able to fail: getuid deleted and the skip removed throws "process.getuid is not
+a function"; uname faked to Linux x86_64 on a Mac reds the shell check. The blind round on that commit found no
+BLOCKER, WARNING or CONVENTION; one [NIT] (two skip expressions in different styles), left as is. The round-8 cap was
+exceeded by one round because a CI red on the branch's own tests is a blocker on the PR.
