@@ -3935,11 +3935,16 @@ test('#3827: a device verb hanging on a dead network cannot hang Forget', async 
     const allowing = remote.deviceAllow('dev-1', 'iPhone');   // out before the Forget, on a dead network
     const t0 = Date.now();
     /* kosmos#10401: seen once on Windows at 4887 ms. Say, on a failure, which wait it was: when the device call
-       settled and with what (its own 800 ms timer, or the 4000 ms hang), and the longest gap between 50 ms ticks
-       (the event loop held, so every timer fired late). */
+       settled and with what (its own 800 ms timer, the 4000 ms hang run out, or a throw), the longest delay of a
+       50 ms tick beyond its 50 ms (the event loop held, so every timer fired late), and which tunnel calls Forget
+       made (review 1: when the device call settled on time, this names what else Forget spent the time on). */
     let allowSettled = null;
-    let allowSaid = null;
-    allowing.then((r) => { allowSettled = Date.now() - t0; allowSaid = r && r.because; }, () => { allowSettled = Date.now() - t0; });
+    let allowSaid = 'no result';
+    allowing.then((r) => {
+      allowSettled = Date.now() - t0;
+      allowSaid = r ? (r.because || (r.ok ? 'answered' : 'refused')) : 'no result';
+    }, (e) => { allowSettled = Date.now() - t0; allowSaid = 'threw: ' + (e && e.message); });
+    const callsBefore = recorded().length;
     let lastTick = Date.now();
     let longestGap = 0;
     const ticker = setInterval(() => { const now = Date.now(); longestGap = Math.max(longestGap, now - lastTick); lastTick = now; }, 50);
@@ -3949,9 +3954,11 @@ test('#3827: a device verb hanging on a dead network cannot hang Forget', async 
       clearInterval(ticker);
     }
     const took = Date.now() - t0;
+    const lateTick = Math.max(longestGap, Date.now() - lastTick) - 50;
+    const calls = recorded().slice(callsBefore).map((c) => (Array.isArray(c) ? c.slice(0, 2).join(' ') : '?')).join(', ');
     assert.ok(took < 3000, 'Forget waited out a hung device call (' + took + 'ms; the device call settled at '
-      + (allowSettled === null ? 'not yet' : allowSettled + 'ms') + (allowSaid ? ' (' + allowSaid + ')' : '')
-      + '; longest event-loop gap ' + Math.max(longestGap, Date.now() - lastTick) + 'ms)');
+      + (allowSettled === null ? 'not yet' : allowSettled + 'ms (' + allowSaid + ')')
+      + '; a 50 ms tick at most ' + lateTick + 'ms late; tunnel calls during Forget: ' + (calls || 'none') + ')');
     await allowing;   // let the hung call finish inside this test
   } finally {
     delete process.env.FAKE_TUNNEL_MODE;
