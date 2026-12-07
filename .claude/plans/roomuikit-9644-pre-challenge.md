@@ -2,11 +2,11 @@
 pre_challenge: true
 method: challenge-loop
 branch: roomuikit-9644
-diff_hash: 617a15b48a95b9e87e121f0e25a62d25c0aef827952a8203b1b56a7a55dce8ae
+diff_hash: 07dde2c5de5ddaf5a8a447ab4902a2b8d59cf157c7183fb8d992f509201c1aee
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-05T15:12:09Z
-iterations: 17
+timestamp: 2026-12-07T17:13:42Z
+iterations: 19
 converged: true
 ---
 
@@ -158,6 +158,31 @@ Slice 2 (roompaged-9644: paged sample and earlier-pages and reply-jump checks, b
 return to the boundary, search on the new list, dropped rows) fast-forwarded onto this branch as its own commits. Its 7
 rounds (5 on the old base, 2 after the replay, the last clean) are in .claude/plans/roompaged-9644-pre-challenge.md.
 Validation passed on the folded branch.
+
+#### Iterations 18 and 19: stacked on #10333 and #10352 (12-07, Splinter 11:04)
+Resolved by hand, re-reviewed 2 rounds. This branch's commit was replayed onto origin/main 7e3e77c52d with #10333's
+(rowquery-10294) and #10352's (noprobe-9644) commits under it, so it merges after those two. Two test files conflicted:
+RoomQuickSendsUITests.swift (kept #10333's word-position read, which replaces this branch's left-shift diagnostic, and
+dropped the then-unused keptLeft) and ui-sample.sh (kept #10352's probe removal and count 4). The app code is
+byte-identical to this branch's before the replay. UI tests type-check against the iOS 27 simulator SDK, 0 errors.
+Final validation (6j) in a queued-heavy turn ending 11:13 CST: 604 tests, 603 pass, 0 fail, subdir audit run;
+the helper logged the run as failed only because this proof file was being edited during it (the hash leaves it out).
+
+#### Iteration 18
+**Reviewer model:** opus
+**New findings:** 0 BLOCKERs, 1 WARNING, 0 CONVENTIONs, 1 NIT
+**Self-generated:** 0 of the above
+- [WARNING] ios/tools/ui-sample.sh:193 - the resolution took #10352's comment, which again said the quick-sends checks run on the room as a person's build has it; since this branch a person's room is the new list --> FIXED (2de6a38e8b): this branch's "old room list ... a person's room being the new list" clause put back
+- [NIT] this file still describes the dropped left-shift diagnostic in an earlier round --> left: a record of that round; this section says it was replaced
+
+#### Iteration 19
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 3 NITs
+**Self-generated:** 0 of the above
+- [NIT] ios/tools/ui-sample.sh:197 - "Lazy arm only" next to a class outside the uikit block (wording from main, not this rebase)
+- [NIT] ios/KosmosUITests/RoomQuickSendsUITests.swift:19 - the sideways check's comment does not say old list (true, optional)
+- [NIT] rowquery-10294's proof file rides in the stack (expected)
+**Converged** -- no new actionable findings.
 
 ### Final Ledger
 
