@@ -57,6 +57,28 @@ async function isBoardShell(res) {
     return seen.slice(0, SHELL_SCAN_CHARS).includes(SHELL_MARK);
   } catch (_e) { return false; }
 }
+/* kosmos#8909: the board sends `connect-src 'self'` on every response made on this computer, so neither the page nor a
+   frame or popup of it can open a WebSocket to another port here (the handshake would carry the board's cookie). A
+   copy served from this worker's cache is not the board's response: it is whatever is in Cache Storage, which page
+   script can write, so a page put there by script could be served (while the board is down) with no policy. So
+   anything served from the cache on an http page, which is the board on this computer, gets the policy put back. Not
+   on https: that is the Kosmos+ address, where the board sends none, and where the other-computers read reaches the
+   account's other computers. */
+const CONNECT_POLICY = "connect-src 'self'";
+function withConnectPolicy(res) {
+  if (!res || self.location.protocol !== 'http:') return res;
+  /* Review 5: an opaque copy (status 0; only page script could have put one there) cannot be rebuilt with a header, and
+     served as it is it would carry no policy: refused instead, as a network error. */
+  if (res.type === 'opaque' || res.status === 0) return Response.error();
+  const headers = new Headers(res.headers);
+  /* Review 4: a policy the copy already carries is kept, and ours is added as a SEPARATE policy (comma-separated
+     policies are each enforced), never merged into it: a copy forged with a loose policy (connect-src *) cannot loosen
+     ours, and a stricter one stays stricter. */
+  const had = headers.get('content-security-policy');
+  if (had && had.split(',').some((p) => p.trim() === CONNECT_POLICY)) { /* already ours, as the board sent it */ }
+  else headers.set('content-security-policy', had ? had + ', ' + CONNECT_POLICY : CONNECT_POLICY);
+  return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
+}
 /* Put a navigation's response into the cache as '/', only when it is the board. `probe` and `copy` are two clones
    taken before the response is handed to the page. */
 async function cacheShellIfBoard(probe, copy) {
@@ -194,7 +216,7 @@ self.addEventListener('fetch', (event) => {
         return res;
       } catch (_e) {
         const hit = await caches.match('/');
-        return hit || Response.error();
+        return hit ? withConnectPolicy(hit) : Response.error();
       }
     })());
     return;
@@ -213,7 +235,7 @@ self.addEventListener('fetch', (event) => {
   if (url.pathname !== '/' && SHELL_ASSETS.includes(url.pathname)) {
     event.respondWith((async () => {
       const hit = await caches.match(req);
-      if (hit) return hit;
+      if (hit) return withConnectPolicy(hit);
       const res = await fetch(req);
       if (res && res.ok && res.type === 'basic') {
         const copy = res.clone();
