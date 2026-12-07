@@ -34,6 +34,8 @@ could not tell who was asking, while `kosmos whoami` named the agent.
 - NOT: `show --all` (every agent's report). A session outside the sandbox can read the reports folder and so has it;
   the sandbox hides that folder, and the route does not hand it back. Refused in words, with not a line of any report.
 - NOT: write a report for any day but today (or yesterday, for a midnight between `--unchanged` and the save).
+  A note may still be added to its OWN existing report of an earlier day (`note --date`, as for every agent): it
+  adds to a section the caller wrote and creates none; a day with no report of the caller's is refused.
 - NOT: act with no name. A token the board accepts but the feedback code cannot name is refused, never filed unnamed.
 - NOT: name another agent. The caller is taken from the header token alone (no body field, no pane); a missing, junk,
   unknown or ended token is refused. Not `pull`, `triage` or `list` (not verbs here). Not from another site or a

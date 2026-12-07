@@ -21,7 +21,8 @@ const verbs = require('./feedbackverbs');
 
 test('#10272 a save that fails says why, from the error\'s code and never its message', () => {
   assert.match(verbs.whySave({ code: 'EACCES', message: '/Users/someone/secret/path' }), /not allowed to write/);
-  assert.match(verbs.whySave({ code: 'EPERM' }), /not allowed to write/);
+  assert.match(verbs.whySave({ code: 'EPERM' }), /^this session is not allowed to write/);
+  assert.match(verbs.whySave({ code: 'EPERM' }, true), /^Kosmos itself is not allowed to write/, 'on the board it is the board that could not');
   assert.match(verbs.whySave({ code: 'ENOSPC' }), /disk is full/);
   assert.match(verbs.whySave({ code: 'ENOENT' }), /not where it is expected/);
   assert.equal(verbs.whySave({ code: 'EIO' }), 'the file could not be written (EIO)');

@@ -131,6 +131,14 @@ test('#10272 a note, and write --unchanged, go through the same way', async (t) 
   // --unchanged through to success: nina has a report on an earlier day and none today.
   const earlier = new Date(Date.now() - 3 * 86400000).toISOString().slice(0, 10);
   feedback.write('nina earlier report 10272', { from: 'nina', date: earlier });   // seeded on disk: the route writes no earlier day
+  // A note on an earlier day goes only onto a report the caller already has there (note --date, as for every agent).
+  const back = await run('note', { body: 'nina earlier note 10272', day: earlier }, asAgent(w.nina));
+  assert.equal(back.j.code, 0, back.text);
+  assert.match(feedback.showText(earlier, 'nina', false), /nina earlier note 10272/);
+  const notHers = await run('note', { body: 'mara earlier note 10272', day: earlier }, asAgent(w.mara));
+  assert.equal(notHers.j.code, 4, 'mara has no report that day: refused, and no section is made for her');
+  assert.doesNotMatch(feedback.showText(earlier, 'mara', true), /mara earlier note 10272/);
+  assert.equal((await run('note', { body: 'x', day: '9999-12-31' }, asAgent(w.nina))).j.code, 6, 'a day after today is refused');
   const un = await run('unchanged', { note: 'one new thing' }, asAgent(w.nina));
   assert.equal(un.j.code, 0, un.text);
   assert.match(un.j.out, /^\d{4}-\d{2}-\d{2}\n[\s\S]*one new thing/, 'the day pointed back to, then the body to save');

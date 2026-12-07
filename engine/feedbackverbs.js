@@ -30,9 +30,9 @@ function loader(dir) {
 }
 
 /** A sentence for why a save failed, from the error's code. Never the error's message: it can hold a path. */
-function whySave(e) {
+function whySave(e, onBoard) {
   const c = e && e.code;
-  if (c === 'EACCES' || c === 'EPERM' || c === 'EROFS') return 'this session is not allowed to write in Kosmos\'s data folder on this computer';
+  if (c === 'EACCES' || c === 'EPERM' || c === 'EROFS') return (onBoard ? 'Kosmos itself' : 'this session') + ' is not allowed to write in Kosmos\'s data folder on this computer';
   if (c === 'ENOSPC' || c === 'EDQUOT') return 'this computer\'s disk is full';
   if (c === 'ENOENT') return 'Kosmos\'s data folder is not where it is expected';
   return 'the file could not be written' + codeOf(e);
@@ -100,7 +100,7 @@ const VERBS = {
       const w = fb.write(body, { from, ...(input.day ? { date: input.day } : {}) });
       d = w.date;
       try { gone = typeof fb.replacedNotesLine === 'function' ? fb.replacedNotesLine(w.notesReplaced) : ''; } catch { gone = ''; }
-    } catch (e) { return { code: 3, err: whySave(e) }; }
+    } catch (e) { return { code: 3, err: whySave(e, x.own) }; }
     if (!d) return { code: 3, err: 'the save did not say which day it wrote' };
     x.say('SAVED\n' + (gone ? 'GONE ' + gone + '\n' : ''));
     let fbs;
@@ -122,7 +122,7 @@ const VERBS = {
       const from = fb.writer(env);
       if (x.own && !from) return { code: 3, err: NOBODY };
       r = fb.note(from, body, input.day ? input.day : undefined);
-    } catch (e) { return { code: 3, err: whySave(e) }; }
+    } catch (e) { return { code: 3, err: whySave(e, x.own) }; }
     if (!r || !r.ok) return { code: r && r.why === 'empty' ? 5 : r && r.why === 'date' ? 6 : 4 };
     x.say('SAVED ' + r.date + '\n');
     let fbs;
@@ -183,7 +183,7 @@ async function run(verb, input, env, o) {
     /* A verb that throws used to end the CLI's node with a stack trace. It still fails with its own code, and says so
        in a sentence: the kind of error and its code, never its message (it can hold a path). */
     const kind = e && typeof e.name === 'string' && /^[A-Za-z]{1,40}$/.test(e.name) ? e.name : 'an error';
-    r = { code: failCode(verb), err: verb === 'write' || verb === 'note' ? whySave(e) : 'Kosmos hit ' + kind + codeOf(e) + ' while doing it' };
+    r = { code: failCode(verb), err: verb === 'write' || verb === 'note' ? whySave(e, opt.own === true) : 'Kosmos hit ' + kind + codeOf(e) + ' while doing it' };
   }
   return { code: Number.isInteger(r && r.code) ? r.code : 1, out: parts.join(''), err: errText(verb, r && r.err) };
 }
