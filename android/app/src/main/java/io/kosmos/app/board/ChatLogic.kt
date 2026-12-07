@@ -1117,7 +1117,7 @@ object Chat {
         }
         fun str(cps: List<Int>) = buildString { cps.forEach { appendCodePoint(it) } }
         if (kept.size <= 80) return str(kept)
-        // Trailing space as JavaScript's \\s reads it, Unicode spaces included: not a regex, whose \\s is ASCII on the
+        // Trailing space as JavaScript's \s reads it, Unicode spaces included: not a regex, whose \s is ASCII on the
         // JVM the tests run on and Unicode on the phone (ICU).
         return str(kept.take(80)).trimEnd { it.isWhitespace() } + "\u2026"
     }

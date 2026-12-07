@@ -463,6 +463,10 @@ private fun Conversation(
     val shownRows = remember(thread, state.earlier.open, state.earlier.rows) { Chat.shownRows(state.earlier, thread) }
     val headsHidden = remember(shownRows) { Chat.repliesUnderOriginal(shownRows) }
     val olderLeft = if (state.earlier.open) state.earlier.before else thread.olderCount
+    // Each reply's line, by row id, worked out once when what it reads changes (not per row on every composition).
+    val heads = remember(shownRows, olderLeft, name, session) {
+        shownRows.mapNotNull { r -> r.replyTo?.let { to -> Chat.replyHead(to, shownRows, name, session, olderLeft)?.let { r.id to it } } }.toMap()
+    }
     val list = rememberLazyListState()
     // Rows landing above the reader (an earlier page) keep the reader where they were: the first message on screen stays
     // where it was (the iPhone's anchorItem: never a day line, which a page ending on the same day moves above its new
@@ -705,9 +709,7 @@ private fun Conversation(
                             if (choices != null) ChoicesView(it.row, choices, state, choiceClock, p, maxWidth, onPress)
                             else MessageRow(it, name, p, time, maxWidth, newestMine, state.flying,
                                 asking = Chat.askingNow(it.row, thread.rows, waiting, approval), approval = approval,
-                                head = it.row.replyTo?.let { to ->
-                                    remember(to, shownRows, olderLeft, name, session) { Chat.replyHead(to, shownRows, name, session, olderLeft) }
-                                },
+                                head = heads[it.row.id],
                                 headHidden = it.row.id in headsHidden,
                                 onRetry = { r -> scope.launch { onRetryRow(r) } })
                         }

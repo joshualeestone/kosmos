@@ -28,7 +28,8 @@ strip, then reactions, one PR each.
   part 2), heads on file and way-through rows (Android draws those as one line), search (Android has none).
 - ChatScreen gains `session` (default: the list row's, so other callers are unchanged), passed from ChatHost's poller,
   so an agent that has left the list still has its session name dropped from a gist (the iPhone always has it).
-- The line is worked out only for a reply, and kept per row (remember) across the minute clock's recompositions.
+- The lines are worked out once per change of what they read, as a map by row id beside headsHidden (ChatView's
+  hiddenHeads), not per row on every composition.
 - The trailing-space trim before the ellipsis is trimEnd(isWhitespace), not a \\s regex: \\s is ASCII on the JVM the
   tests run on and Unicode on the phone (ICU), so a regex would pass the tests and differ on the device.
 
