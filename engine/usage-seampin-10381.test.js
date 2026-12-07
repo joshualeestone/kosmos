@@ -62,9 +62,13 @@ test('#10381: a cursor read keeps no buffer the size of the transcript it read',
 test('#10381: a large append read in place keeps no buffer its size either (runs after the first test)', async () => {
   // In place, the seam came from a buffer of the seam plus the appended bytes, so an append bigger than the limit
   // is what the old line would pin here (an ordinary small append would pass either way).
+  // One small append first, so whatever the first read left pinned is replaced before the baseline is taken (with
+  // the old line, that baseline would otherwise already count the 24 MiB pin and the large append would read as a fall).
+  fs.appendFileSync(nodePath.join(ROOT, 'projects', 'p/a.jsonl'), row(2000));
+  await usage.scanDayCursor(DAY);
   const before = buffersMiB();
   const fd = fs.openSync(nodePath.join(ROOT, 'projects', 'p/a.jsonl'), 'a');
-  for (let i = 2000; i < 2600; i++) fs.writeSync(fd, row(i));
+  for (let i = 2001; i < 2600; i++) fs.writeSync(fd, row(i));
   fs.closeSync(fd);
   const got = await usage.scanDayCursor(DAY);
   assert.equal(got.days[DAY].m.output_tokens, 2600);
