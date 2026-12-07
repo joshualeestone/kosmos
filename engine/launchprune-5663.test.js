@@ -322,7 +322,7 @@ test('#5663 review 9: a folder a launch denied while it was absent is never reco
   const rec = JSON.parse(fs.readFileSync(path.join(dir, '.claude', 'kosmos-launch-rules.json'), 'utf8'));
   assert.ok(![...rec.deny, ...rec.denyWrite].some((e) => e.includes('not-installed-yet')), 'an absent path was recorded: ' + JSON.stringify(rec));
   assert.ok(rec.deny.includes(dirRule(v)), 'CONTROL: a present launch folder is recorded');
-  // The tmux server's PATH changes: the next launch does not have it.
+  // The launch PATH changes: the next launch does not have it.
   setup.guardTokenOnlyFolder(dir, 'lp-absent', { ...BASE, atLaunch: true, panePath: v });
   const s2 = readSettings(dir);
   for (const r of before) assert.ok(s2.permissions.deny.includes(r), 'a launch pruned a folder denied while absent: ' + r);

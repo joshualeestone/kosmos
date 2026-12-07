@@ -164,7 +164,7 @@ test('#4417: the supervisor seeds idle AFTER claiming the session, only for an a
   const arm = sh.slice(at, end);
   /* The launch arm produces the three values and the pane id; nothing in it reports. */
   assert.match(arm, /_AGY_TRUSTED="\$\("\$NODE_BIN" "\$_eng\/agytrust\.js" "\$WORKDIR" \|\| true\)"/);
-  assert.match(arm, /_AGY_PANE="\$\("\$TMUX_BIN" new-session -d -s "\$SESSION" -P -F '#\{pane_id\}' -c "\$WORKDIR"/,
+  assert.match(arm, /_AGY_PANE="\$\(tmux_new_session -d -s "\$SESSION" -P -F '#\{pane_id\}' -c "\$WORKDIR"/,
     'the pane id is not taken from new-session itself (a lookup by name can resolve another agent\'s session)');
   const reset = sh.indexOf('_AGY_TRUSTED=""; _AGY_HOOKED=""; _AGY_PANE=""; _AGY_BRIDGE=""');
   assert.ok(reset > -1 && reset < sh.indexOf('\nadopt='), 'the gate values are not reset before any path runs, so an inherited value could pass the gate on the adopt path');
