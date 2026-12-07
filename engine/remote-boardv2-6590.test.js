@@ -75,7 +75,8 @@ test('c6: the marker turns on what is built for it, and nothing in the board rem
     assert.doesNotMatch(fs.readFileSync(path.join(__dirname, '..', f), 'utf8'), /['"`]board-v2['"`]/, f + ' names the marker');
   }
   // The tick writes it: ensure() calls the writer (review 1: deleting the call kept every test green).
-  const ensure = src.slice(src.indexOf('function ensure(port)'), src.indexOf('function ensure(port)') + 1200);
+  const ensureAt = src.indexOf('function ensure(port)');
+  const ensure = src.slice(ensureAt, src.indexOf('\n      return;', ensureAt));   // up to the child branch's return
   assert.ok(/\n\s*if \(!boardV2\(\)\) writeBoardV2IfReady\(\);/.test(ensure), 'ensure() no longer writes the marker');
 });
 
@@ -135,7 +136,20 @@ test('#10378: never on a Kosmos cloud machine (its latch in the state folder), o
   assert.equal(remote.writeBoardV2IfReadyForTests(WITH), false, 'written on a cloud machine');
   assert.ok(!fs.existsSync(MARKER));
   fs.rmSync(path.join(STATE, 'hosted'));
+  fs.mkdirSync(path.join(STATE, 'hosted'));
+  assert.equal(remote.writeBoardV2IfReadyForTests(WITH), false, 'written where something other than a file holds the latch name');
+  fs.rmSync(path.join(STATE, 'hosted'), { recursive: true });
   assert.equal(remote.writeBoardV2IfReadyForTests(WITH), true, 'control: the same computer without the latch');
+});
+
+test('#10378 review 2: not while the own-browser grant call is out', () => {
+  setup();
+  remote.selfAllowingForTests(true);
+  try {
+    assert.equal(remote.writeBoardV2IfReadyForTests(WITH), false, 'written while the grant call is out');
+    assert.ok(!fs.existsSync(MARKER));
+  } finally { remote.selfAllowingForTests(false); }
+  assert.equal(remote.writeBoardV2IfReadyForTests(WITH), true, 'control: once it is back');
 });
 
 test('#10378: not while a sign-in\'s automatic Allow of this computer\'s own browser runs (it began under the old rule)', () => {
