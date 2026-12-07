@@ -107,6 +107,11 @@ same: flip the pointer back (and, #5032, put back the installer that pointer nam
    none and needs `--skip-linux-check`, with the reason in the promote report. If GitHub cannot be read (no `gh`,
    not signed in, an outage) the promote HOLDS with exit 2 like the other gates' cannot-tell, but `--force` does not
    pass it: only `--skip-linux-check` does.
+   A release cut from a pin behind main (kosmos#10232) has a version commit that is not on main, kept as the tag
+   `archive/<version>-app-commit` (or the `-app-commit-<12 hex>` name the cut printed). Dispatch both workflows at
+   that tag, `gh workflow run <file> --ref archive/<version>-app-commit` (with `-f channel=staging` for the install
+   one), so the release is checked with its own workflow files. Such a run counts only for that version's tag, and
+   only when the tag's commit is one package.json line setting the version on a commit that is on main.
    Then `tools/promote-channel.sh <site-checkout> <that-board's-port>` points `latest.json`
    at the same bytes `latest-staging.json` names, gated on (a) the served sha matching, (b) the
    board-reachability gate passing, and (c) the agent-spawn gate passing. Either gate: exit 1

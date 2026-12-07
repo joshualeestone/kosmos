@@ -185,7 +185,7 @@ jobs:
       # green staging run against the live site counts, and only if the pointer still names the build installed above.
       - name: Record the build this run checked (staging, live site)
         id: record
-        if: success() && github.ref == 'refs/heads/main' && inputs.channel == 'staging' && inputs.site == 'https://installkosmos.com'
+        if: success() && (github.ref == 'refs/heads/main' || (startsWith(github.ref, 'refs/tags/archive/') && contains(github.ref, '-app-commit'))) && inputs.channel == 'staging' && inputs.site == 'https://installkosmos.com'
         run: |
           now="$(curl -fsS -m 30 "${{ inputs.site }}/dist/$PTR")"
           printf '%s' "$now" | grep -qF "\"$WANT_SHA\"" || { echo "FAIL: the staging pointer moved during this run (it no longer names $WANT_SHA); nothing is recorded" >&2; exit 1; }
