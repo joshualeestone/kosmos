@@ -85,14 +85,21 @@ function launch(runner, serverPath = 'PATH=/usr/bin:/bin') {
   return { r, rec: fs.existsSync(rec) ? fs.readFileSync(rec, 'utf8') : '' };
 }
 
-test('#3953: a Grok, Gemini or Codex pane gets node on its PATH, after the server\'s own PATH', { skip: SKIP_POSIX_SUPERVISOR }, () => {
+/* kosmos#10250: a new session gets the PATH of the client that makes it (this job), never the tmux server's, so node
+   goes after THIS JOB's PATH, with its empty and relative entries removed (they would mean the pane's own folder).
+   The stub's server PATH (/usr/bin:/bin) is the control: a pane handed that one would not match what it really gets. */
+test('#3953: a Grok, Gemini or Codex pane gets node on its PATH, after this job\'s own PATH (not the tmux server\'s)', { skip: SKIP_POSIX_SUPERVISOR }, () => {
   const nodeDir = nodePath.dirname(spawnSync('/bin/bash', ['-c', 'command -v node'], { encoding: 'utf8' }).stdout.trim());
   assert.ok(nodeDir && nodeDir !== '.', 'this machine has no node on PATH, so the supervisor resolves none and the test proves nothing');
+  const jobPath = String(process.env.PATH || '').split(':').filter((e) => e.startsWith('/')).join(':');
+  assert.notStrictEqual(jobPath, '/usr/bin:/bin', 'this job\'s PATH equals the stub server\'s, so the two cannot be told apart here');
   for (const runner of ['grok', 'gemini', 'codex']) {
     const out = launch(runner);
     assert.ok(/new-session/.test(out.rec), `the ${runner} arm did not launch: ${out.r.stderr}`);
-    assert.ok(out.rec.includes(`-e PATH=/usr/bin:/bin:${nodeDir} `),
-      `a ${runner} pane's report bridge cannot find node: ${out.rec}`);
+    assert.ok(out.rec.includes(`-e PATH=${jobPath}:${nodeDir} `),
+      `a ${runner} pane's report bridge cannot find node after this job's PATH: ${out.rec}`);
+    assert.ok(!out.rec.includes(`-e PATH=/usr/bin:/bin:${nodeDir} `),
+      `a ${runner} pane was handed the tmux server's PATH, which a new session never gets: ${out.rec}`);
   }
 });
 
