@@ -23,3 +23,7 @@ kosmos#10311: the iPhone flake counter reads pull request runs. Two blind rounds
 
 #### Iteration 2
 - No defects found. Ship: yes.
+- Checked and found sound: a failed run list ends 1 with a message; a failed per-run jobs call is counted on its own line; every other run lands in exactly one bucket.
+- Checked and found sound: the gh calls inside the loop do not eat the run list (15 asked, 15 read live).
+- The test's stub applies --branch, --event, --status and --limit for real and runs the script's own filters through jq.
+- Accepted, said in the pull request: only a run's latest attempt is read; one branch pushed many times reads as one branch.
