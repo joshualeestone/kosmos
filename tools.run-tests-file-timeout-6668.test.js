@@ -196,6 +196,28 @@ test('#6668 CONTROL: a file under the limit is not stopped and the run is green'
   assert.match(r.out, /tests 1\b/);
 });
 
+/* kosmos#10382: a ps whose etime says every process is a day old (what a hosted Ubuntu 26.04 runner's ps said of a
+   file that had run for seconds) must not stop a file under the limit: the watchdog also counts its own ticks. The
+   stand-in rewrites etime only in the watchdog's etime query and logs that it did, so the arm proves it was used. */
+const LIAR_DIR = fs.mkdtempSync(path.join(DIR, 'liarps-'));
+const LIAR_LOG = path.join(DIR, 'liarps.log');
+const REAL_PS = (spawnSync('sh', ['-c', 'command -v ps'], { encoding: 'utf8' }).stdout || '').trim();
+fs.writeFileSync(path.join(LIAR_DIR, 'ps'), `#!/bin/sh
+case " $* " in
+  *etime=*) echo used >> ${JSON.stringify(LIAR_LOG)}; ${JSON.stringify(REAL_PS)} "$@" | awk '{ $3 = "1-00:00:00"; print }' ;;
+  *) exec ${JSON.stringify(REAL_PS)} "$@" ;;
+esac
+`, { mode: 0o755 });
+const SKIP_WIN_PS = require('./test-support/skip-on-win32').skipOnWin32('the Windows watchdog reads ages from a PowerShell snapshot, not ps');
+test('#10382 a ps that says a file is a day old does not stop a file under the limit; CONTROL: the stand-in was used', { skip: SKIP_WIN_PS }, () => {
+  assert.ok(REAL_PS.startsWith('/'), 'no ps found to wrap: ' + REAL_PS);
+  fs.rmSync(LIAR_LOG, { force: true });
+  const r = run(['--only', QUICK], { KOSMOS_TEST_FILE_TIMEOUT_S: QUICK_LIMIT_S, PATH: LIAR_DIR + ':' + process.env.PATH });
+  assert.ok(fs.existsSync(LIAR_LOG), 'CONTROL: the watchdog never asked the stand-in ps for etime, so this arm tested nothing: ' + r.out.slice(-800));
+  assert.doesNotMatch(r.out, /TIMED OUT/, 'a file under the limit was stopped on ps\'s etime alone');
+  assert.equal(r.code, 0, r.out.slice(-1500));
+});
+
 test('#6668 a limit that is not a whole number above 0 (or has a leading 0, or is over a day) is refused before anything runs', () => {
   for (const [k, v] of [['KOSMOS_TEST_FILE_TIMEOUT_MIN', '0'], ['KOSMOS_TEST_FILE_TIMEOUT_MIN', '1.5'], ['KOSMOS_TEST_FILE_TIMEOUT_MIN', '010'],
     ['KOSMOS_TEST_FILE_TIMEOUT_S', 'x'], ['KOSMOS_TEST_FILE_TIMEOUT_S', '0'], ['KOSMOS_TEST_FILE_TIMEOUT_S', '010']]) {
