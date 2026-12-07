@@ -367,6 +367,10 @@ function superviseCodexStreaming(spec, opts) {
       : runner === 'antigravity' ? (t) => require('./win32agy').runAgyTurn(Object.assign({ name: s.name }, t))
         : runner === 'muse' ? (t) => require('./win32muse').runMuseTurn(t)
         : (t) => win32keyed.runKeyedTurn(Object.assign({ runner, name: s.name }, t));
+  /* kosmos#9933: the per-turn Grok plugin step (win32keyed.grokPluginsStep). A test that gives `env` (as it does for
+     turnEnv below) gets none unless it passes its own; `grokPluginsStep: false` turns it off. */
+  const grokPluginsStep = typeof o.grokPluginsStep === 'function' ? o.grokPluginsStep
+    : (o.grokPluginsStep === false || o.env) ? null : (w) => win32keyed.grokPluginsStep(w);
   const prepare = typeof o.prepare === 'function' ? o.prepare : (meta) => win32create.prepareSession(meta);
   const retireRun = typeof o.retireRun === 'function' ? o.retireRun
     : (name, instance) => win32create.retireRun(name, instance);
@@ -968,7 +972,13 @@ function superviseCodexStreaming(spec, opts) {
       /* kosmos#5953 slice 4: a Muse turn waits out an install of Kosmos's own Muse Code. The lock is found from the bin
          this agent runs when that is the managed copy (the Codex rule: two processes may spell one folder differently),
          else from the managed path this process sees (a stale or bare bin; a pinned copy is never installed over). */
-      : runner === 'muse' ? swapWait(require('./runners').swapLockFor(binNow()) ? binNow() : require('./runners').museWin32Bin()) : true).then(() => (!running ? { ok: false, stopped: true } : runTurn({
+      : runner === 'muse' ? swapWait(require('./runners').swapLockFor(binNow()) ? binNow() : require('./runners').museWin32Bin())
+      /* kosmos#9933: before every Grok turn, the person's Claude plugins named as off in the work folder. Here, in the
+         pre-turn chain, so the `!running` check below also covers a stop that lands while it runs (it can wait up to
+         3 s on a work folder that does not answer). Best effort: it never rejects, and a failure costs the list, never
+         the turn. */
+      : runner === 'grok' && grokPluginsStep ? Promise.resolve().then(() => grokPluginsStep({ cwd: s.cwd || null })).catch(() => {})
+      : true).then(() => (!running ? { ok: false, stopped: true } : runTurn({
       bin: binNow(),
       message: msg,
       sessionId: threadId || undefined,   // resume the codex thread for continuity

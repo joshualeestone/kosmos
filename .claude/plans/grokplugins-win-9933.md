@@ -8,43 +8,43 @@ Splinter's ruling (12-04): a Kosmos Grok agent never gets the person's Claude Co
 switches (`GROK_COMPAT_OFF`) do not cover plugins, and Grok has no switch that refuses them all, only a
 `[plugins] disabled = [...]` list in a `config.toml`. The Mac half (#9897, pull request #9989, on main) added
 `engine/grokplugins.js` and calls it from `bin/agent-supervisor.sh` before every Grok launch. Windows Grok agents run
-one headless grok process per turn (`engine/win32keyed.js` `runKeyedTurn`, driven by `engine/win32codexsup.js`);
-nothing there did this.
+one headless grok process per turn, driven by `engine/win32codexsup.js`; nothing there did this.
 
-## Change (one file plus its test)
+## Change
 
-`engine/win32keyed.js`:
-1. `namePluginsOff(workdir, { homeDir, managed })`: the Mac CLI's steps, in-process. Refuses a work folder that is
-   not there; reads the plugin names with the Mac's `grokplugins.claudePlugins` from the person's `~\.claude` (and,
-   as that function does, the work folder's `.claude` settings up the tree and the managed settings); writes them with
-   `grokplugins.ensureDisabled` into `<workdir>\.grok\config.toml`. Returns the lines to say, in the Mac CLI's words.
-   Never throws.
-2. `runKeyedTurn`, for a Grok turn: runs `grokPluginsStep` BEFORE the grok process is spawned, at EVERY turn, then the
-   turn as before (`runTurnNow`, the old body unchanged). The step:
-   - no `cwd`: says "no work folder given" (the Mac CLI's words), never silent (review round 2);
+`engine/win32keyed.js` (exported for the supervisor, `runKeyedTurn` itself unchanged):
+1. `grokPluginsStep({ cwd, homeDir, managed, workdirAnswerMs })`, never rejects:
+   - no `cwd`: says "no work folder given" (the Mac CLI's words), never silent;
    - asks the work folder with an ASYNC stat bounded at 3 s (`folderAnswers`) before any synchronous read: on the Mac
      this step is its own node process, so a dead network drive costs one launch; here it would stall the whole
-     supervisor's event loop (review round 2). Not answering in time: says so and the turn goes ahead without the list;
-   - otherwise `namePluginsOff`;
+     supervisor's event loop. Not answering in time: says so, and the turn goes ahead without the list. While one stat
+     is still out for a folder, no second is started (`STAT_OUT`): a stat that never answers holds one of libuv's four
+     threads, so a folder that stays dead cannot use them all up. The timer is unref'd;
+   - otherwise `namePluginsOff`: the Mac CLI's steps in-process (the Mac's `grokplugins.claudePlugins` from the person's
+     `~\.claude`, then `grokplugins.ensureDisabled` into `<workdir>\.grok\config.toml`);
    - says each line once per supervisor (`SAID_PLUGINS`, the pattern #5812's left-out project folders use), and forgets
-     the "not named" lines once a list is written again, so a failure that comes back is said again (review round 2).
+     a line once its cause is gone (a "not named" line once a list is written again; an unread-file line once that file
+     reads again), so a cause that comes back is said again and the log never reads as protected while it is not.
 
-Design decisions:
-- **Per turn, not once per supervisor** (review round 1): every Windows turn is a new grok process, and a supervisor can
-  live for days. The Mac writes before every launch for the same reason; once per supervisor would let a plugin enabled
-  mid-run reach every later turn. Cost: one read of a few small files per turn, and no rewrite when unchanged.
-- **Only `~\.claude`** (review round 1): `turnEnv` deletes `CLAUDE_CONFIG_DIR`, so `~\.claude` is the one Claude folder
-  the grok child can see; and for a named Grok account `childEnv` sets `CLAUDE_CONFIG_DIR` to the Grok home itself, so
-  reading it would treat Grok's own folder as a Claude folder. (The Mac passes its CLAUDE_CONFIG_DIRs because there the
-  Grok pane inherits them; here it does not.)
-- **The work folder, never the Grok home**: a default-account agent's home is the person's own `~\.grok`, as on the Mac.
-- **Best effort**: a list that cannot be written costs the protection, never the turn.
-- Seams on `runKeyedTurn`: `grokPlugins: false` skips it; `homeDir` and `managed` point the read at test folders. Not
-  exported (reached through `runKeyedTurn`, so `engine.reachable` stays clean).
+`engine/win32codexsup.js`: the step runs in the supervisor's PRE-TURN CHAIN for Grok (beside Codex's and Muse's swap
+waits), before EVERY turn. So the chain's existing `!running` check also covers a stop that lands while the step runs
+(it can wait up to 3 s): no grok is spawned for an agent that was stopped. Seam `grokPluginsStep` (a function, or
+false); a test that passes `env` gets no step unless it passes its own (the convention `turnEnv` already follows), so
+every existing supervisor test is unchanged.
+
+Design decisions, with the review round that settled each:
+- **Per turn, not once per supervisor** (round 1): every Windows turn is a new grok process, and a supervisor can live
+  for days. The Mac writes before every launch for the same reason.
+- **Only `~\.claude`** (round 1): `turnEnv` deletes `CLAUDE_CONFIG_DIR`, so `~\.claude` is the one Claude folder the
+  grok child can see; for a named Grok account `childEnv` sets `CLAUDE_CONFIG_DIR` to the Grok home itself.
+- **Async, bounded first look at the work folder** (round 2) and **one stat out per folder** (round 3).
+- **In the supervisor's chain, not inside `runKeyedTurn`** (round 3): inside the turn function, a stop during the step
+  found no child to kill and grok was spawned anyway.
+- **The work folder, never the Grok home**: a default-account agent's home is the person's own `~\.grok`.
+- **Best effort**: a list that cannot be made costs the protection, never the turn.
 
 The card's sketch named `claudePluginNames`; the merged Mac module exports `claudePlugins` returning
-`{ names, unread, skipped }`, which this follows. `engine/win32codexsup.js` is unchanged: it already passes the
-agent's `cwd` to every turn.
+`{ names, unread, skipped }`, which this follows.
 
 ## Not in this change, on purpose
 
@@ -52,24 +52,25 @@ agent's `cwd` to every turn.
   `[plugins] disabled`, and one real agent) need an xAI sign-in and Grok installed on the Windows box: parked on Josh.
   Until they run, the Windows half rests on the Mac's measurements of the same Grok behaviour, and on the reasoned
   claim that Grok for Windows reads `%USERPROFILE%\.claude` (check 1 is what would show otherwise).
-- `bin/agent-supervisor.sh` (the Mac) is untouched.
 - The upward walk from the work folder (up to 64 levels, two reads each) is the Mac module's and synchronous; it starts
-  only after the work folder has answered the bounded async stat, so a drive that is dead outright never reaches it. A
-  drive that answers once and then hangs mid-walk could still stall a turn's start: not covered, stated.
+  only after the work folder has answered the bounded async stat. A drive that answers once and then hangs mid-walk
+  could still stall a turn's start: not covered, stated.
 - The managed-settings path for Windows (`C:\Program Files\ClaudeCode\managed-settings.json`) comes from the Mac
-  module; whether current Claude Code for Windows reads it there is unverified (review round 2, a NIT; out of scope).
-- One older test (`engine/win32keyed.test.js`, a Grok turn with the made-up cwd `C:\w`) now passes `grokPlugins: false`,
-  so it can never read a real home or write into a real `C:\w`.
+  module; whether current Claude Code for Windows reads it there is unverified (out of scope).
+- `bin/agent-supervisor.sh` (the Mac) is untouched.
 
 ## Checks
 
-- `engine/win32keyed.grokplugins-9933.test.js`, 8 tests through `runKeyedTurn` with a spawn seam: the list is in place
-  when grok is spawned; a plugin enabled between two turns is named at the next; a Grok-home `CLAUDE_CONFIG_DIR` is not
-  read; an existing config keeps its lines and `\r\n` and is not rewritten when unchanged; controls (Gemini, the seam
-  off) write nothing and no work folder is said; an unwritable list is said once, and again after a recovery; a work
-  folder whose stat never answers lets the turn go ahead with timers still ticking and nothing written; a missing work
-  folder and an unreadable settings file are said in the Mac's words. Against main's code all 8 fail (measured); against
-  the round-1 commit (synchronous, silent without a cwd) exactly the 3 round-2 tests fail (measured).
-- Existing: win32keyed (27), win32keyed.signedout-5948 (26), grokplugins (40), win32codexsup and its 7 sibling files,
-  all green; policy tests green (fixture-discipline, no-name-refs, engine.reachable, windows-tests-1777, separator
-  guard, coupling audit, tmpscope-first); once with an 8.3 TEMP.
+- `engine/win32keyed.grokplugins-9933.test.js`, 10 tests. The step: the list is written; a Grok home with Claude-shaped
+  settings is not read; an existing config keeps its lines and `\r\n` and is not rewritten when unchanged; no / missing
+  work folder is said; an unwritable list is said once, and again after a recovery; an unreadable settings file is said
+  once, and again after a repair and a new break; a work folder whose stat never answers: no read, timers tick, one
+  stat out at a time. The supervisor: the list is in place when each turn starts and a plugin enabled between turns is
+  named at the next; a stop during the step means no turn; controls (a throwing step still runs the turn, `env` without
+  a step writes nothing, Gemini runs no step).
+- Measured controls: against main's code 9 of 10 fail (the controls test passes, as it should); with the chain's
+  `!running` check removed, the stop test fails.
+- Existing: win32keyed (27), win32keyed.signedout-5948 (26), grokplugins (40), geminidirs-5812 (24), win32codexsup and
+  its 7 sibling files, all green, 3 runs of the new file in a row; policy tests green (fixture-discipline,
+  no-name-refs, engine.reachable, windows-tests-1777, separator guard, coupling audit, tmpscope-first); once with an
+  8.3 TEMP.

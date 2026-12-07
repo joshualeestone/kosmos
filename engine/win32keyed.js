@@ -298,17 +298,22 @@ const SAID_PLUGINS = new Set();
  * @param {string} workdir
  * @param {object} [o]  seams: { homeDir (default os.homedir()), managed (Claude Code's managed-settings files) }
  */
+const NOT_NAMED = 'kosmos#9897: the Claude plugins were not named as off for Grok: ';
+const UNREAD = 'kosmos#9897: a Claude settings file could not be read, so plugins named only there are NOT off for Grok: ';
+
 function namePluginsOff(workdir, o = {}) {
   const lines = [];
-  const fail = (why) => { lines.push('kosmos#9897: the Claude plugins were not named as off for Grok: ' + why); return lines; };
+  const fail = (why) => { lines.push(NOT_NAMED + why); return lines; };
   try {
+    /* Stated again here, synchronously, on purpose: this function stands alone. grokPluginsStep asks the folder
+       asynchronously FIRST (folderAnswers), so on a dead drive this line is never reached; do not drop that one. */
     let isDir = false;
     try { isDir = fs.statSync(workdir).isDirectory(); } catch { /* not there */ }
     if (!isDir) return fail('the work folder is not there');
     const gp = require('./grokplugins');
     const homes = [path.join(o.homeDir || os.homedir(), '.claude')];
     const found = gp.claudePlugins(homes, workdir, o.managed);   // undefined: claudePlugins' own default, the real files
-    for (const file of found.unread) lines.push('kosmos#9897: a Claude settings file could not be read, so plugins named only there are NOT off for Grok: ' + file);
+    for (const file of found.unread) lines.push(UNREAD + file);
     if (found.skipped) lines.push('kosmos#9897: ' + found.skipped + ' plugin name(s) were left out as not writable');
     const w = gp.ensureDisabled(path.join(workdir, '.grok', 'config.toml'), found.names);
     if (!w.written) fail(w.because);
@@ -318,42 +323,57 @@ function namePluginsOff(workdir, o = {}) {
   return lines;
 }
 
-const NOT_NAMED = 'kosmos#9897: the Claude plugins were not named as off for Grok: ';
 /* How long the work folder may take to answer before this turn goes ahead without the list. */
 const WORKDIR_ANSWER_MS = 3000;
+/* The folders whose stat is still out. A stat that never answers keeps a libuv thread (four by default) until it does,
+   so while one is out for a folder no second one is started: that turn reads the folder as slow at once. */
+const STAT_OUT = new Set();
 
 /* Whether `dir` answers a stat as a folder within `ms`, without blocking the event loop: a work folder on a dead
    network drive (a stale SMB or WebDAV path) can hang a stat for a long time, and on the Mac this step runs in its own
    node process, so a hang there costs one launch. Here it would stall the whole supervisor (stop handling, idle
    reports), so the synchronous reads in namePluginsOff only start once the folder has answered. */
 function folderAnswers(dir, ms) {
+  if (STAT_OUT.has(dir)) return Promise.resolve('slow');
   return new Promise((resolve) => {
     let done = false;
     const timer = setTimeout(() => { if (!done) { done = true; resolve('slow'); } }, ms);
+    if (typeof timer.unref === 'function') timer.unref();   // a pending check never keeps a stopping process alive
+    STAT_OUT.add(dir);
     try {
       fs.stat(dir, (e, st) => {
+        STAT_OUT.delete(dir);
         if (done) return;
         done = true; clearTimeout(timer);
         resolve(!e && st.isDirectory() ? 'yes' : 'no');
       });
-    } catch { if (!done) { done = true; clearTimeout(timer); resolve('no'); } }
+    } catch { STAT_OUT.delete(dir); if (!done) { done = true; clearTimeout(timer); resolve('no'); } }
   });
 }
 
-/* kosmos#9933: the per-turn step for a Grok turn: say why the list was not made, or make it. Each line is said once per
-   supervisor; once a list is written again, the "not named" lines are forgotten, so a later failure is said again
-   (a long-lived supervisor's log never reads as protected while it is not). Never rejects. */
+/**
+ * kosmos#9933: the step the Windows supervisor runs before EVERY Grok turn (engine/win32codexsup.js, in its pre-turn
+ * chain, so its `!running` check also covers a stop that lands while this runs): say why the list was not made, or
+ * make it. Each line is said once per supervisor; a line is forgotten once its cause is gone (a "not named" line once a
+ * list is written again, an unread-file line once that file reads again), so a cause that comes back is said again and
+ * a long-lived supervisor's log never reads as protected while it is not. Never rejects.
+ *
+ * @param {object} o  { cwd (the agent's work folder), homeDir, managed, workdirAnswerMs: seams }
+ */
 async function grokPluginsStep(o) {
+  const w = o || {};
   let lines;
-  if (!o.cwd) lines = [NOT_NAMED + 'no work folder given'];
+  let read = false;   // whether the Claude settings were read this turn (only then can an unread-file line be cleared)
+  if (!w.cwd) lines = [NOT_NAMED + 'no work folder given'];
   else {
-    const answer = await folderAnswers(String(o.cwd), o.workdirAnswerMs || WORKDIR_ANSWER_MS);
+    const answer = await folderAnswers(String(w.cwd), w.workdirAnswerMs || WORKDIR_ANSWER_MS);
     if (answer === 'slow') lines = [NOT_NAMED + 'the work folder did not answer in time'];
     else if (answer === 'no') lines = [NOT_NAMED + 'the work folder is not there'];
-    else lines = namePluginsOff(String(o.cwd), { homeDir: o.homeDir, managed: o.managed });
+    else { lines = namePluginsOff(String(w.cwd), { homeDir: w.homeDir, managed: w.managed }); read = true; }
   }
-  if (!lines.some((l) => l.startsWith(NOT_NAMED))) {
-    for (const said of [...SAID_PLUGINS]) if (said.startsWith(NOT_NAMED)) SAID_PLUGINS.delete(said);
+  const failed = lines.some((l) => l.startsWith(NOT_NAMED));
+  for (const said of [...SAID_PLUGINS]) {
+    if ((!failed && said.startsWith(NOT_NAMED)) || (read && said.startsWith(UNREAD) && !lines.includes(said))) SAID_PLUGINS.delete(said);
   }
   for (const line of lines) {
     if (!SAID_PLUGINS.has(line)) { SAID_PLUGINS.add(line); process.stderr.write(line + '\n'); }
@@ -380,10 +400,6 @@ function spawner() { return spawnFn || spawn; }
  * @param {string}  [opts.platform]   seam for runners.spawnTarget
  * @param {string}  [opts.name]       the agent, for its project folders (gemini, #5812)
  * @param {string[]} [opts.includeDirs] seam: those folders, instead of reading projects.json
- * @param {boolean} [opts.grokPlugins] seam: false skips naming the Claude plugins as off (kosmos#9933)
- * @param {number}  [opts.workdirAnswerMs] seam: how long the work folder may take to answer first (default 3000)
- * @param {string}  [opts.homeDir]    seam: the home whose .claude is read for that (default os.homedir())
- * @param {string[]} [opts.managed]   seam: Claude Code's managed-settings files for that (default: the real ones)
  * @returns {Promise<{ ok: boolean, response?: string, sessionId: string|null,
  *                     resetSession?: boolean, error?: string, signedOut?: true, quota?: true, because?: string }>}
  *   `signedOut` / `quota` (#5948): this turn failed because the account is not signed in, or is out of
@@ -392,16 +408,6 @@ function spawner() { return spawnFn || spawn; }
  *   `sessionId` is the conversation the NEXT turn should resume, or null to start fresh.
  */
 function runKeyedTurn(opts) {
-  const o = opts || {};
-  /* kosmos#9933: before every Grok turn, the person's Claude plugins named as off in the work folder (grokPluginsStep).
-     Best effort: a list that cannot be made costs the protection, never the turn. `grokPlugins: false` skips it. */
-  if (String(o.runner || '') === 'grok' && o.grokPlugins !== false) {
-    return grokPluginsStep(o).catch(() => {}).then(() => runTurnNow(opts));
-  }
-  return runTurnNow(opts);
-}
-
-function runTurnNow(opts) {
   return new Promise((resolve) => {
     const o = opts || {};
     const runner = String(o.runner || '');
@@ -644,6 +650,6 @@ function turnEnv(runner, base, configDir, deps) {
 module.exports = {
   CANON_READS,
   KEYED_RUNNERS, DEFAULT_MODEL, KEY_VAR, GROK_COMPAT_OFF, isKeyedRunner,
-  turnArgs, parseTurn, runKeyedTurn, turnEnv, setSpawn, defaultGrokBridge,
+  turnArgs, parseTurn, runKeyedTurn, turnEnv, setSpawn, defaultGrokBridge, grokPluginsStep,
   GROK_SIGNED_OUT, GEMINI_SIGNED_OUT, GROK_QUOTA, GEMINI_QUOTA, heldSentence, heldKindOf,
 };
