@@ -1,0 +1,34 @@
+# swipeback-10404: the TextSize chat check reaches its older messages without flinging past them
+
+Card: kosmos#10404 (Angel, claimed 12-07).
+
+## Finished means
+TextSizeUITests.testAChatOpenedAgainAfterASizeChangeDrawsAtTheNewSize reaches messages 252 and 230 however far one
+gesture carries the list. A gesture that lands past the message is followed by one back toward it. The rest of the test
+is unchanged.
+
+## What failed (shown, from #9983's run 47876231050, job 146874558510, its screen recordings)
+- At 125% the chat reopens on messages 253 to 260.
+- `height(app, 252)` used `swipeDown()` while 252 was not hittable. The first swipe flung the list about ten messages
+  past 252 (try 1: to 236-243; try 2: to 243-250, with 252 under the working line).
+- The loop only swiped further back, so 252 was never hittable and the height came back nil: "an older message could
+  not be reached", 3 tries of 3.
+- The same test passed today on #10352 and #10333, so the distance of one swipe varies, which fits a busy runner.
+
+## The change (ios/KosmosUITests/TextSizeUITests.swift only)
+- `height(_:_:)` drags about a third of the screen (0.35 to 0.7 of its height), at slow velocity, held 0.4 s at the
+  end, so the list does not coast. This is the same drag EarlierDeleteShiftUITests uses.
+- Each drag goes toward older messages only while every message on screen is newer than the one looked for (the
+  lowest hittable "Message k of 260" has k > n). Otherwise it goes toward newer. That covers both a pass and a message
+  on screen but covered (under the working line at the bottom).
+- The loop gets up to 24 drags, against 20 swipes before: a third of a screen is shorter than a fling.
+
+## Tests
+- No simulator on this Mac: the test runs on the pull request's own iPhone run ("ui tests (sample board) 2/2", where
+  TextSizeUITests sits).
+- Local: all 68 KosmosUITests files type-check against the iOS simulator SDK.
+
+## Weakest premise
+That a held slow drag does not coast. The same shape is used by EarlierDeleteShiftUITests and RoomKeyboardUITests for
+exactly that reason, but it has not been measured on a loaded runner. If it overshoots anyway, the steering still
+brings it back. It costs drags, not the test.
