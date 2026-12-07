@@ -265,6 +265,32 @@ test('#10423: a name that is no agent\'s names the closest agent name, and a nam
   });
 });
 
+test('#10423: a sessionName wins over another agent\'s display name, and an agent not ours is never sent to or named', () => {
+  withFleet([fleet.agent('leo', { state: 'idle', displayName: 'Leonardo' }), fleet.agent('mara', { state: 'idle' }), fleet.agent('lion', { state: 'idle', displayName: 'Leo' })], (board) => {
+    armSender('mara-discord');
+    const tmux = arm([ok(), ok()]);
+    const sent = messages.send({ fromPane: '%7', to: 'Leo', text: 'for leo' }, board.agents);
+    assert.equal(sent.state, chat.DELIVERY.PLACED, sent.because);
+    assert.ok(tmux.sends()[0][2].startsWith('=leo-discord:'), 'a display name took a message meant for the sessionName');
+  });
+  withFleet([fleet.agent('leo', { state: 'idle' })], (board) => {
+    armSender('leo-discord');
+    const tmux = arm([ok(), ok()]);
+    const roster = [...board.agents, { sessionName: 'stranger', name: 'Ice Cream Kitty', isNamedOurs: false }];
+    for (const to of ['Ice Cream Kitty', 'icecream-kitty']) {
+      const sent = messages.send({ fromPane: '%7', to, text: 'hello' }, roster);
+      assert.equal(sent.state, chat.DELIVERY.COULD_NOT, to);
+      assert.ok(!/stranger/.test(sent.because), to + ': an agent not ours was named: ' + sent.because);
+    }
+    assert.equal(tmux.sends().length, 0, 'a message reached an agent not ours');
+  });
+});
+
+test('#10423: more than three agents with one display name: three are named and the rest counted', () => {
+  assert.equal(messages.displayNameTarget('Kitty', ['k1', 'k2', 'k3', 'k4', 'k5'].map((s) => ({ sessionName: s, name: 'Kitty', isNamedOurs: true }))).hint,
+    '; did you mean one of k1, k2, k3 (and 2 more)?');
+});
+
 test('#10423: the hint is added to the sentence chat.addressable says for a name that matches no agent', () => {
   assert.ok(chat.addressable('nobody-at-all', []).because.startsWith(messages.NO_SUCH_AGENT));
 });

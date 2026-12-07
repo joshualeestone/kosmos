@@ -14,14 +14,20 @@ does the resolving (engine/messages.js sendWithDelivery); neither CLI checks the
   case-only on purpose (#989). A display name is matched exactly (ignoring case and outer spaces), so a name
   that only sanitises to an agent is never sent to; it gets a hint instead.
 - Only agents of ours (isNamedOurs) count, as for the router.
+- The display name is the card's `name`, the one the page shows: the board's own record when it has one, else the
+  agent's instruction file (engine/status.js readIdentity). An agent that edits its file can take a name nobody holds
+  and so receive messages sent to it; room @-names (nameResolves) already deliver by this same field, so this adds
+  no new trust. A name two agents hold sends nothing.
+- A sessionName always wins (chat.resolveCard runs first), and a session not ours under the typed name is refused
+  as before, with no hint.
 - The hint is appended only to chat.addressable's "we cannot see an agent by exactly this name" refusal
   (NO_SUCH_AGENT; a test pins the two together).
 
 ## Not done
-- server.js waits for a just-started agent (#8658) only when the name given is its sessionName; a display name
-  for an agent still starting is refused as before and can be sent again.
+- The #8658 wait for a just-started agent (server.js /api/msg, knownAgent and startingAgent on body.to) reads the
+  name as typed, so a display name never gets that wait; it is refused as before and can be sent again.
 
 ## Steps
 1. [x] displayNameTarget + rewrite/hint in sendWithDelivery.
-2. [x] Tests in engine/messages.test.js (5; all fail on main's messages.js).
+2. [x] Tests in engine/messages.test.js (7; the five behaviour tests fail on main's messages.js).
 3. [ ] Review, PR.
