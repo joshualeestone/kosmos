@@ -258,7 +258,10 @@ test('review 1: a queued post with no topic takes its title from the NEW body (i
   assert.ok(!JSON.stringify(sentPost.body).includes('A slip'), 'no old words at all');
 });
 
-test('review 1: a queued row held for the person cannot be edited; one older than the sending period changes but will not go', async () => {
+test('review 1: a queued row held for the person cannot be edited; one older than the sending period changes but will not go', async (t) => {
+  // kosmos#10328: the row must be OLDER than the period, whatever the machine's clock does. With the real clock the two
+  // could share a millisecond, and a row at the period's start goes (as it should), so the edit read "changed".
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
   agentFolder('ava');
   const held = feedpublish.publishServiceComment({ kind: 'community_post', agent: 'ava', at: new Date().toISOString(), body: 'Held for the person.', servicePostId: POST }, { trusted: false });
   assert.equal(held.status, 'held', 'fixture: held');
@@ -266,6 +269,7 @@ test('review 1: a queued row held for the person cannot be edited; one older tha
   assert.equal(r.notEligible, true, JSON.stringify(r));
   assert.match(r.because, /held for your person/);
   const old = comment('ava', 'Made before sending was turned on.');
+  t.mock.timers.tick(1000);   // without this line, on a pinned clock, the test fails (measured on the card)
   await on();   // the period starts now, after the row
   assert.deepEqual(await cs.editFor('ava', 'comment', old.id, { body: 'Changed anyway.' }), { ok: true, outcome: 'queued_not_going' });
 });
