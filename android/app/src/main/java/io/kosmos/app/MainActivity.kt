@@ -32,6 +32,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -50,6 +51,7 @@ import io.kosmos.app.chat.ChatDrafts
 import io.kosmos.app.chat.ChatPollers
 import io.kosmos.app.push.FirebasePush
 import io.kosmos.app.push.PushNotices
+import io.kosmos.app.rooms.PressHold
 import io.kosmos.app.rooms.RoomsHost
 import io.kosmos.app.rooms.rememberRoomsPoller
 import io.kosmos.app.rooms.roomsListShown
@@ -59,6 +61,7 @@ import io.kosmos.app.rooms.roomsPressStillOwes
 import io.kosmos.app.rooms.roomsPushOpensBoard
 import io.kosmos.app.rooms.roomsReloadUnderList
 import io.kosmos.app.rooms.roomsShownOwesReload
+import io.kosmos.app.rooms.roomsTabBarShown
 import io.kosmos.app.shell.AppTabs
 import io.kosmos.app.shell.AppTextSize
 import io.kosmos.app.shell.BoardTextSizeScript
@@ -74,6 +77,12 @@ import io.kosmos.app.signin.KeystoreSessionStore
 import io.kosmos.app.signin.NativeSignIn
 import io.kosmos.app.signin.NativeSignInScreen
 import io.kosmos.app.sweep.SweepDots
+import kotlin.coroutines.resume
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * kosmos#8046 slice 1 (hybrid shell): the native entry point. Mirrors iOS ContentView's minimal board host: one
@@ -229,6 +238,7 @@ private fun BoardHost(session: String?, pushTap: PushTap?, restoreChat: Boolean)
     val roomsList by rooms.list.collectAsState()
     val roomsBoardOver by rooms.boardOver.collectAsState()
     val roomsShown = roomsListShown(projectsTab, Agents.target(tabState), roomsList, roomsBoardOver)
+    val roomsRoom by rooms.room.collectAsState()
     val nativeShown = listShown || roomsShown
     // The board page opened from Projects closed with a native list covering the WebView: it is moved off that page to
     // the board's Projects page. A room's page left under the list could mark posts seen the person never saw (the
@@ -245,19 +255,96 @@ private fun BoardHost(session: String?, pushTap: PushTap?, restoreChat: Boolean)
         if (roomsShownOwesReload(nativeWasShown, nativeShown, webView?.url)) roomsReloadOwed = true
         nativeWasShown = nativeShown
     }
+    // kosmos#10064 piece 4: a tab press that owes the move off a Projects page waits while the page it would act on is
+    // on its way, and runs on the page that arrives (PressHold, whose orders of events are tested there; a late event
+    // from a page's own navigation is not told apart). A held press is released by the failure itself (it runs on the
+    // error page, where there is no door, so the reload stays owed); the error pane's Retry is a page asked for like
+    // any other (askedFor), so a press made during it waits for the retried page.
+    var pressHold by remember { mutableStateOf(PressHold.State()) }
+    // The released press's door retries (runHeldPress); a new page asked for, or a newer press, stops them.
+    val heldJob = remember { arrayOfNulls<Job>(1) }   // read by no composition, so not state
+    /** Our own loadUrl, as PressHold sees it: the held press and its retries end, a new page is on its way. */
+    fun askedFor(reload: Boolean = false) { heldJob[0]?.cancel(); pressHold = PressHold.requested(reload) }
     // Keyed on roomsReloadOwed too: a tab press the board refused owes it again from its answer (roomsPressStillOwes).
     LaunchedEffect(roomsBoardOver, nativeShown, roomsReloadOwed) {
         if (roomsWasOver && !roomsBoardOver) roomsReloadOwed = true
         roomsWasOver = roomsBoardOver
         if (roomsReloadUnderList(roomsReloadOwed, roomsBoardOver, covered = nativeShown)) {
             val url = Agents.target(tabState)?.let { Rooms.boardPage(it, coordinatorHost) }
-            webView?.let { w -> url?.let { poller.loadStarted(); w.loadUrl(it); roomsReloadOwed = false } }
+            webView?.let { w -> url?.let { poller.loadStarted(); askedFor(reload = true); w.loadUrl(it); roomsReloadOwed = false } }
+        }
+    }
+
+    /** A tab's press into the board's door; when it closed a Projects page ([owed]), a refusal owes the reload. */
+    fun runPress(tab: AppTabs.Tab, owed: Boolean) {
+        val js = AppTabs.pressScript(tab) ?: return
+        val w = webView ?: return
+        w.evaluateJavascript(js) { r -> if (owed && roomsPressStillOwes(r)) roomsReloadOwed = true }
+    }
+    // A released press asks the door again while the arrived board has yet to set it up (PressHold.afterHeldRun), in a
+    // scope of its own: the release effect restarts as it clears the hold. It gives up once the person has moved on.
+    val heldScope = rememberCoroutineScope()
+    /** The page moved on by itself while a released press was asking its door: hold the press for the page coming. */
+    fun rehold(tab: AppTabs.Tab) { PressHold.reheld(pressHold, selected, tab)?.let { pressHold = it } }
+    fun runHeldPress(tab: AppTabs.Tab, owesOnRefusal: Boolean) {
+        val js = AppTabs.pressScript(tab) ?: return
+        heldJob[0]?.cancel()
+        heldJob[0] = heldScope.launch {
+            for (attempt in 0 until PressHold.doorTries) {
+                if (attempt > 0) delay(PressHold.doorRetryMs)
+                if (!PressHold.stillMine(pressHold, selected, tab)) { rehold(tab); return@launch }
+                val w = webView ?: return@launch
+                // The WebView drops the callback when the page navigates: unanswered in time (null), see afterAnswer.
+                val r = withTimeoutOrNull(PressHold.doorAnswerMs) {
+                    suspendCancellableCoroutine<String?> { c -> w.evaluateJavascript(js) { c.resume(it) } }
+                }
+                val answer = r?.let { AppTabs.answer(it.removeSurrounding("\""), null) }
+                when (PressHold.afterAnswer(pressHold, selected, tab, answer, attempt)) {
+                    PressHold.HeldRun.PAID -> { roomsReloadOwed = false; return@launch }
+                    PressHold.HeldRun.RETRY -> Unit
+                    PressHold.HeldRun.REHOLD -> { rehold(tab); return@launch }
+                    PressHold.HeldRun.DROP -> return@launch
+                    PressHold.HeldRun.OWED -> { if (owesOnRefusal) roomsReloadOwed = true; return@launch }
+                }
+            }
+        }
+    }
+    /**
+     * The board's side of a tab press (kosmos#10064 piece 4). Transitional: until the native per-tab screens land, a tab
+     * drives the board's section through its JS door (AppTabs.pressScript); Agents has none. Not into the gate's
+     * sign-in page the Projects hand-back put there (roomsPressReachesBoard).
+     */
+    fun pressTheBoard(tab: AppTabs.Tab, reachesBoard: Boolean) {
+        if (reachesBoard && roomsPressReachesBoard(tab, roomsList) && AppTabs.pressScript(tab) != null && webView != null) {
+            val owed = PressHold.owed(pressHold, roomsReloadOwed, roomsWasOver)
+            // The press moves the board off the page it closed, if the door opens; otherwise the reload is owed. With
+            // the page still on its way it waits for the page that arrives.
+            val press = PressHold.pressed(pressHold, tab, owed)
+            pressHold = press.state
+            heldJob[0]?.cancel()   // a newer press decides what is owed; an older press's retries stop
+            // Run at once while still held (the held tab pressed again with the page on its way): its answer is the
+            // replaced page's, so it decides nothing; the held run on the arrived page does.
+            press.runNow?.let { runPress(it, owed && press.state.held == null) }
+            roomsWasOver = false; roomsReloadOwed = press.oweReload
+        } else if (pressHold.held != null) {
+            heldJob[0]?.cancel()
+            val press = PressHold.passedBy(pressHold)
+            pressHold = press.state
+            if (press.oweReload) roomsReloadOwed = true
+        }
+    }
+    LaunchedEffect(pressHold) {
+        val (next, release) = PressHold.release(pressHold, selected) ?: return@LaunchedEffect
+        pressHold = next
+        when (release) {
+            is PressHold.Release.Run -> runHeldPress(release.tab, release.owesOnRefusal)
+            PressHold.Release.OweReload -> roomsReloadOwed = true
         }
     }
 
     fun applyEffect(effect: Agents.Effect) {
         when (effect) {
-            is Agents.Effect.LoadBoard -> webView?.loadUrl(effect.url)
+            is Agents.Effect.LoadBoard -> webView?.let { askedFor(); it.loadUrl(effect.url) }
         }
     }
 
@@ -282,8 +369,11 @@ private fun BoardHost(session: String?, pushTap: PushTap?, restoreChat: Boolean)
         bottomBar = bottomBar@{
             // None under the native chat, as on the iPhone (#7847, Agents.tabBarShown): Back leaves it.
             if (!Agents.tabBarShown(agentsTab, tabState)) return@bottomBar
+            // Nor under an open room (kosmos#10064 piece 4, as the iPhone's RoomView): Back leaves it.
+            if (!roomsTabBarShown(projectsTab, Agents.target(tabState), roomsList, roomsBoardOver, roomsRoom)) return@bottomBar
             BoardTabBar(selected = selected, tasksTab = false) { tab ->
-                // Projects pressed while on it: back to the list, as the iPhone's tab press pops to its root.
+                // Projects pressed while on it: back to the list, as the iPhone's tab press pops to its root (a drawn room
+                // has no tab bar, so this is for a room open but not drawn yet; Back leaves a drawn one).
                 // A board page over a room closes back to that room (as Close and Back do), not past it to the list.
                 if (roomsPressClosesRoom(tab, selected, roomsBoardOver)) rooms.back()
                 selected = tab
@@ -291,17 +381,8 @@ private fun BoardHost(session: String?, pushTap: PushTap?, restoreChat: Boolean)
                 val reachesBoard = Agents.tabPressReachesBoard(tabState)
                 if (tabState.boardOver) poller.closeBoard(agentsTab = tab == AppTabs.Tab.AGENTS)
                 rooms.closeBoard()   // likewise the board page opened from the Projects list or a room
-                // Transitional: until the native per-tab screens land, a tab drives the board's section through
-                // the board's JS door (AppTabs.pressScript). Agents has no board section (boardName null), so it
-                // is a no-op here. The full native-screen + PressTracker lifecycle is a following increment.
-                // Not into the gate's sign-in page the Projects hand-back put there (roomsPressReachesBoard).
-                if (reachesBoard && roomsPressReachesBoard(tab, roomsList)) AppTabs.pressScript(tab)?.let { js ->
-                    val w = webView ?: return@let
-                    val owed = roomsReloadOwed || roomsWasOver
-                    // The press moves the board off the page it closed, if the door opens; otherwise the reload is owed.
-                    w.evaluateJavascript(js) { r -> if (owed && roomsPressStillOwes(r)) roomsReloadOwed = true }
-                    roomsWasOver = false; roomsReloadOwed = false
-                }
+                // The full native-screen + PressTracker lifecycle is a following increment.
+                pressTheBoard(tab, reachesBoard)
             }
         },
     ) { innerPadding ->
@@ -330,10 +411,14 @@ private fun BoardHost(session: String?, pushTap: PushTap?, restoreChat: Boolean)
                                 context = ctx,
                                 coordinatorOrigin = coordinatorOrigin,
                                 isOnline = { isOnline(ctx) },
-                                onLoadFailure = { f, _ -> poller.loadFailed(f) },
+                                onLoadFailure = { f, _ -> poller.loadFailed(f); pressHold = PressHold.failed(pressHold) },
                                 onMainFrameFinished = { poller.loadFinished(); textSizeScript?.afterLoad(currentTextSize) },
-                                onPageUrl = { url, failed -> poller.pageSettled(url, failed) },
-                                onMainFrameStarted = { url -> textSizeScript?.started(url, currentTextSize) },
+                                // Before onMainFrameFinished, in the same onPageFinished: the address the page settled on.
+                                onPageUrl = { url, failed ->
+                                    poller.pageSettled(url, failed)
+                                    pressHold = PressHold.finished(pressHold, PressHold.isFrontDoor(url, coordinatorHost), failed)
+                                },
+                                onMainFrameStarted = { url -> pressHold = PressHold.started(pressHold); textSizeScript?.started(url, currentTextSize) },
                                 onMainFrameNotOk = { url -> textSizeScript?.mainFrameNotOk(url) },
                             )
                             webChromeClient = chromeClient
@@ -343,6 +428,7 @@ private fun BoardHost(session: String?, pushTap: PushTap?, restoreChat: Boolean)
                                 this, coordinatorOrigin,
                                 rememberedPx = loadPxPages(ctx), savePx = { pages -> savePxPages(ctx, pages) },
                             ).also { it.apply(textSize) }
+                            // Not through PressHold.requested: the first load has no earlier load whose finish could come late.
                             loadUrl(boardUrl)
                         }
                     },
@@ -364,6 +450,8 @@ private fun BoardHost(session: String?, pushTap: PushTap?, restoreChat: Boolean)
                         failure = f,
                         onRetry = {
                             poller.loadStarted()
+                            // A reload() with no page committed starts nothing, so it is not a page asked for.
+                            if (webView?.url != null) askedFor()
                             webView?.reload()
                         },
                     )
@@ -373,7 +461,7 @@ private fun BoardHost(session: String?, pushTap: PushTap?, restoreChat: Boolean)
                     restoreChat = restoreChat)
                 RoomsHost(
                     poller = rooms, projectsTab = projectsTab, mac = Agents.target(tabState), coordinatorHost = coordinatorHost,
-                    onLoadBoard = { url -> webView?.let { poller.loadStarted(); it.loadUrl(url); true } ?: false },
+                    onLoadBoard = { url -> webView?.let { poller.loadStarted(); askedFor(); it.loadUrl(url); true } ?: false },
                     // kosmos#10064: a needs-you row's Answer or Open, as a tapped Agents row (agreed with Sub-Zero). Not
                     // while the Agents list has no Mac or a board page is over it (the chat would not show), nor for an
                     // agent that list does not have (the iPhone's store.agent(session) == nil): the room opens its

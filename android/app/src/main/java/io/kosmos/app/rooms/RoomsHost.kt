@@ -46,6 +46,24 @@ fun roomsListShown(projectsTab: Boolean, mac: String?, list: Rooms.ListState, bo
     projectsTab && !boardOver && mac != null && list.mac == mac && Rooms.listShown(list)
 
 /**
+ * kosmos#10064 piece 4: whether a room is drawn, by the host's own rule: the list shown, a room open, and its project
+ * on the list read and not archived (an archived or removed project's room closes on the next frame).
+ */
+fun roomDrawn(projectsTab: Boolean, mac: String?, list: Rooms.ListState, boardOver: Boolean, room: Rooms.RoomState?): Boolean {
+    if (room == null || !roomsListShown(projectsTab, mac, list, boardOver)) return false
+    val project = list.list?.projects?.firstOrNull { it.id == room.project } ?: return false
+    return !project.archived
+}
+
+/**
+ * kosmos#10064 piece 4: an open room has no tab bar on a phone, as on the iPhone (RoomView's hidesTabBarInOneColumn,
+ * #7847), the same rule as the native chat (Agents.tabBarShown). Back leaves the room; a board page over the room
+ * keeps the bar, as a board page over the tabs does (a tab press closes it).
+ */
+fun roomsTabBarShown(projectsTab: Boolean, mac: String?, list: Rooms.ListState, boardOver: Boolean, room: Rooms.RoomState?): Boolean =
+    !roomDrawn(projectsTab, mac, list, boardOver, room)
+
+/**
  * A tab press, for the Projects tab's part: Projects pressed while on it closes the room back to the list (the
  * iPhone's tab press pops to its root), unless a board page is over the room (that press closes the page, back to the
  * room, as Close and Back do).
@@ -203,7 +221,8 @@ fun RoomsHost(
 
     if (!shown || projects == null) return
     val current = room
-    if (project != null && current != null) {
+    // roomDrawn itself, which MainActivity reads to hide the tab bar under this room, so the two never drift apart.
+    if (project != null && current != null && roomDrawn(projectsTab, mac, list, boardOver, current)) {
         RoomScreen(
             project = project,
             state = current,
