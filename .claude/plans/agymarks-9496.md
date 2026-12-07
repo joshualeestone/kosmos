@@ -141,3 +141,7 @@ session-start hook (outside this diff, and a script deploy guards compare; the b
 correction), and an agy that marks ends and not starts (a candidate for 1.2.x, unmeasured) is not listed among the
 shapes: it passes the gate and reads as the plan already states for a count that never returns to 0.
 
+After the PR opened (#10282): its Windows run failed this slice's server test. On Windows every agent is read as
+reporting its turns (the rule is not gated there), so the test's "cannot tell" phase does not hold; the test is now
+skipped on Windows with that reason, and the engine test holds the Windows rule for an Antigravity card. Not seen:
+what a Windows Antigravity agent reads end to end; no Windows machine ran it.

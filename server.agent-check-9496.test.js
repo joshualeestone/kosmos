@@ -456,7 +456,10 @@ test('#9496 a Gemini or Grok agent is read from the turn marks its bridge sends:
 // while his newest turn end on record was marked (an agy that marks none, or starts only, must not be listed as a
 // missing answer); otherwise he is "cannot tell". While it was, a turn he started and did not finish is a missing
 // answer. The bodies are the ones the bridge builds from the measured payloads (agy 1.5.25).
-test('#9496 an Antigravity agent is read from its turn marks while its newest turn end was marked, and is "cannot tell" otherwise', async () => {
+// Not on Windows: there every agent is read as reporting its turns whatever the marks say (turnReportsOf, "any
+// Windows agent", held for an Antigravity card in engine/turnmarks-9496.test.js), so the rule this test walks is not
+// applied, and its first check reads "the message has not reached its session" (seen on PR #10282's Windows run).
+test('#9496 an Antigravity agent is read from its turn marks while its newest turn end was marked, and is "cannot tell" otherwise', { skip: process.platform === 'win32' }, async () => {
   const agy = require('./bin/agy-report-bridge');
   const dir = path.join(require('./engine/store').ROOT, 'selfreports');
   const away = dir + '.away4';
