@@ -51,3 +51,13 @@ Why first (Liu Kang): #10303's needs-you Answer opens the native chat, where tod
 - **Out of scope** (Liu Kang m8525): iPhone chat work on main newer than the shell (#9923, #9644, #9857); the
   "Reply here or on your computer" line for a question with no buttons (askingNow) goes with A2, which owns where
   to answer.
+
+## Verified
+
+- Gradle `:app:testDebugUnitTest` through tools/queued-heavy.sh: 648 tests, 0 failures, 0 errors, 0 skipped, equal to the
+  `@Test` count in android/app/src/test (648), at the last code change (2173cc6cbc, clean tree). The race test for a
+  press landing during a Try again's session read was shown to fail with its fix taken out (round 5 control).
+- The debug fixture drawn on a read-only Android 15 emulator (port 5590) in every button state, light, dark and font
+  scale 1.5, no crash: android/evidence/choices-8046. Two line heights were fixed from what it showed.
+- Not verified: a press against a live Mac. No Mac on the test account can raise a question (named in the PR).
+- Challenge loop: blind reviewers alternating opus and sonnet; see the proof file for the rounds.
