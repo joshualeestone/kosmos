@@ -672,7 +672,8 @@ private fun PermissionCard(
                 }
             }
             if (card.more.isNotEmpty()) {
-                ChoiceButtons(card.more, moreState, p, onPress)
+                // kosmos#10329 review (Kano): named for TalkBack, as the iPhone's "Other choices" group.
+                ChoiceButtons(card.more, moreState, p, groupLabel = Chat.otherChoices, onPress = onPress)
                 ChoiceNote(moreState, p)
             }
         }
@@ -692,13 +693,18 @@ private fun DenyOnlyCard(deny: Chat.ChoiceOption, s: Chat.ChoicesState, p: ChatP
     }
 }
 
-/** The options, wrapping like words; one per line, full width, at large text sizes. */
+/**
+ * The options, wrapping like words; one per line, full width, at large text sizes. With a [groupLabel] (ChatChoices.swift's
+ * groupLabel) TalkBack reads that name once, as its own stop, before the options in it.
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ChoiceButtons(options: List<Chat.ChoiceOption>, s: Chat.ChoicesState, p: ChatPalette, onPress: (Chat.ChoiceOption) -> Unit) {
-    if (LocalDensity.current.fontScale > 1.3f) Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+private fun ChoiceButtons(options: List<Chat.ChoiceOption>, s: Chat.ChoicesState, p: ChatPalette, groupLabel: String? = null,
+                          onPress: (Chat.ChoiceOption) -> Unit) {
+    val group = if (groupLabel == null) Modifier else Modifier.semantics { isTraversalGroup = true; contentDescription = groupLabel }
+    if (LocalDensity.current.fontScale > 1.3f) Column(group, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         for (o in options) ChoiceButton(o, s, p, fill = true, onPress)
-    } else FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    } else FlowRow(group, horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         for (o in options) ChoiceButton(o, s, p, fill = false, onPress)
     }
 }
