@@ -17585,7 +17585,7 @@ window.kosmosMeasureScrollbarWidth();
   <div id="cstep-guided" hidden>
     <h2 class="tc-h" id="gs-title" tabindex="-1"></h2>
     <p class="rolehelp" id="gs-promise"></p>
-    <p class="rolehelp" id="gs-why">A few questions first, so the team starts with what it needs. Your answers stay on this computer.</p>
+    <p class="rolehelp" id="gs-why">A few questions first, so the team starts with what it needs. Your answers are given to the team's lead.</p>
     <form id="gs-form" novalidate>
       <div id="gs-list"></div>
       <p class="dhint" id="gs-later" hidden></p>
@@ -68627,7 +68627,7 @@ async function guidedSetupOpen(key, onBack, answers) {
   }
   const wf = body.team.workflow;
   // No questions to ask now (or none at all): straight on to the Team step, as a team without a workflow goes.
-  if (!wf || !gsQuestionsNow(wf).length) { openTeamCreate(key, wf ? { setup: GS.answers, back: GS.back } : undefined); return; }
+  if (!wf || !gsQuestionsNow(wf).length) { openTeamCreate(key, wf ? { setup: GS.answers, back: GS.back, skipped: true } : undefined); return; }
   GS.workflow = wf;
   document.getElementById('gs-title').textContent = body.team.label || 'Your team';
   document.getElementById('gs-promise').textContent = wf.promise || '';
@@ -68640,7 +68640,8 @@ document.getElementById('gs-form').addEventListener('submit', (e) => {
   const { answers, missing } = gsCollect();
   const msg = document.getElementById('gs-msg');
   if (missing) {
-    msg.hidden = false; msg.textContent = 'Answer this one to go on: ' + (missing.labels && missing.labels[0] ? missing.labels[0].firstChild.textContent : 'the marked question') + '.';
+    const which = missing.labels && missing.labels[0] ? missing.labels[0].firstChild.textContent : 'the marked question';
+    msg.hidden = false; msg.textContent = 'Answer this one to go on: ' + which + (/[.?!]$/.test(which) ? '' : '.');
     missing.focus();
     return;
   }
@@ -68675,6 +68676,10 @@ async function openTeamCreate(key, opts) {
     // Review 24/25: set before the paint, so the note names where it will go. Coming back to this team drops a request
     // for another; picking another records it (opened once this one finishes, if the person is still here).
     if (TC.key === key) delete TC.askedKey; else TC.askedKey = key;
+    /* kosmos#10405: a team picked through its setup questions keeps them, for when it opens after this one; and the
+       same team's answers changed on the questions step are the ones sent, while nothing has been made yet. */
+    if (TC.key !== key) { if (opts && opts.setup) TC.askedOpts = opts; else delete TC.askedOpts; }
+    else if (opts && opts.setup && !TC.started) { TC.setup = opts.setup; TC.guidedBack = opts.back || null; TC.guidedSkipped = Boolean(opts.skipped); }
     tcPaint();
     if (TC.key === key && tcFinished() && TC.helloStarted && !document.getElementById('tc-hello').hidden) {
       // Review 12: the same team picked again while one is not said hello to resumes it; say how to make another.
@@ -68733,7 +68738,7 @@ async function openTeamCreate(key, opts) {
     leadSlot: (body.team && body.team.lead) || (body.members[0] && body.members[0].slot) || null,
     started: false,
     /* kosmos#10405: the answers from the setup step, sent with every specs call, and where Back on this step goes. */
-    ...(opts && opts.setup ? { setup: opts.setup, guidedBack: opts.back || null } : {}),
+    ...(opts && opts.setup ? { setup: opts.setup, guidedBack: opts.back || null, guidedSkipped: Boolean(opts.skipped) } : {}),
   };
   document.getElementById('tc-title').textContent = body.team.label || 'Your team';
   tcLoadBoardNames(gen);   // kosmos#8092: not awaited; Another name avoids them once they are in
@@ -69350,7 +69355,7 @@ function tcPaint() {
   // A request to open another team goes with it: it was for "once this one finishes", which a stay is not.
   const stillGoing = Boolean(TC.running || TC.watching || TC.busy || TC.greeting || TC.leaving);
   if (msgEl.dataset.kind === 'resume' && (!tcLive() || !stillGoing)) { msgEl.hidden = true; msgEl.textContent = ''; delete msgEl.dataset.kind; }
-  if (!stillGoing && TC.askedKey) delete TC.askedKey;
+  if (!stillGoing && TC.askedKey) { delete TC.askedKey; delete TC.askedOpts; }
   /* Progress is spoken politely (tc-note is a live region): a screen-reader user heard nothing before.
      "Ready" only once the board has seen every member running, not when every create was accepted. */
   let note;
@@ -69543,9 +69548,10 @@ async function tcLeaveWhenSettled(gen) {
   if (TC.askedKey && TC.askedKey !== TC.key && tcStepShown()) {
     // Review 26: and say the first team is done, where a screen reader hears it, since the step it was on is replaced.
     const k = TC.askedKey;
+    const kOpts = TC.askedOpts;   // kosmos#10405: its setup answers, if it was picked through them
     const done = 'Kosmos said hello to your ' + ((TC.team && TC.team.label) || 'team') + '. It is on your board.';
     TC_GEN += 1; TC = null;
-    openTeamCreate(k);
+    openTeamCreate(k, kOpts);
     tcAnnounce(done);
     return;
   }
@@ -69724,12 +69730,14 @@ async function tcSpecs(project, check) {
    (round 3: resetting it here left an empty project behind, or dropped rows and the watcher). */
 /* Back is the Team path's pick screen (#4556), where this step was opened from. */
 document.getElementById('tc-back').addEventListener('click', () => {
-  if (TC) delete TC.askedKey;   // review 24: leaving the step drops a request to open another team after this one
+  if (TC) { delete TC.askedKey; delete TC.askedOpts; }   // review 24: leaving the step drops a request to open another team after this one
   // kosmos#10405: a team reached through its setup questions goes back to them, answers kept.
-  const guided = TC && TC.setup && TC.guidedBack ? { key: TC.key, back: TC.guidedBack, setup: TC.setup } : null;
-  if (tcLive()) { if (guided) guidedSetupOpen(guided.key, guided.back, guided.setup); else chooseCreatePath('team'); return; }
+  // A team whose questions are all asked later never showed them, so Back goes to the marketplace, not round again.
+  const guided = TC && TC.setup && TC.guidedBack ? { key: TC.key, back: TC.guidedBack, setup: TC.setup, skipped: TC.guidedSkipped } : null;
+  const backTo = () => { if (!guided) chooseCreatePath('team'); else if (guided.skipped) guided.back(); else guidedSetupOpen(guided.key, guided.back, guided.setup); };
+  if (tcLive()) { backTo(); return; }
   TC_GEN += 1; TC = null;
-  if (guided) guidedSetupOpen(guided.key, guided.back, guided.setup); else chooseCreatePath('team');
+  backTo();
 });
 
 document.getElementById('tc-tell').addEventListener('change', (e) => {

@@ -444,7 +444,7 @@ test('#10403: each malformed workflow or look is dropped alone, never refused (C
 });
 
 /* kosmos#10405: guided setup. The answers are checked against the team's own questions, reach the LEAD's brief only,
-   and come back as the project folder's setup-answers.md text. With no answers sent, specs are exactly as before. */
+   and come back as the text of the team's own answers file (setup-answers-<team>.md). With no answers sent, specs are exactly as before. */
 const GUIDED = () => ({ promise: 'Your bills paid on time.', setup: [
   { key: 'ledger', ask: 'Which system do you use?', choices: ['Xero', 'Other'], default: 'Xero' },
   { key: 'size', ask: 'How many staff?', optional: true },
@@ -475,16 +475,18 @@ test('#10405 specs: answers reach the lead brief only, and the file text; no ans
   assert.match(lead, /- Which system do you use\? Xero\n- How many staff\? 12\n- Who approves bills over the limit\? Dana\n/);
   assert.match(lead, /Still to ask[\s\S]*- terms: Which payment terms do you use\?/);
   assert.doesNotMatch(lead, /- approvers: /, 'an answered later question is not asked again');
-  assert.match(lead, /setup-answers\.md/);
+  assert.match(lead, /A copy is kept in setup-answers-marketing\.md in your project folder/);
+  assert.match(lead, /If that file is missing, or it disagrees with these lines, ask the person which is right/);
   assert.match(lead, /Never ask for a password/);
   for (const i of [1, 2]) assert.equal(r.specs[i].spec.teamInstructions, before.specs[i].spec.teamInstructions, 'a report gets nothing');
   // With no project the file has nowhere to go: the brief says these lines are the only copy, and never names the file.
   const loose = teamseed.specs({ team: 'marketing', names: NAMES, setup: { ledger: 'Xero', approvers: 'Dana' } }, guided(fixture()));
   assert.equal(loose.ok, true);
   assert.match(loose.specs[0].spec.teamInstructions, /no project, so these lines are the only copy/);
-  assert.doesNotMatch(loose.specs[0].spec.teamInstructions, /setup-answers\.md/);
+  assert.doesNotMatch(loose.specs[0].spec.teamInstructions, /setup-answers/);
   assert.doesNotMatch(lead, /only copy/);
-  assert.equal(r.setup.file, teamseed.SETUP_FILE);
+  assert.equal(r.setup.file, 'setup-answers-marketing.md', 'one file per team, so two workflow teams on a project keep their own');
+  assert.equal(teamseed.setupFileFor('home'), 'setup-answers-home.md');
   assert.equal(r.setup.text, '# Setup answers for Marketing Team\n\nYour answers when the team was made. Change any line here and tell the team\'s lead; the lead reads this file.\n\n'
     + '- ledger: Xero\n- size: 12\n- approvers: Dana\n\n## Still to answer\n\nThe lead asks these once the team is working. Add the answer after the colon.\n\n- terms: \n');
 });
@@ -499,6 +501,9 @@ test('#10405 specs: each bad answer set is refused with words, and nothing is ma
     [{ ledger: 'xero' }, /must be one of its choices/],
     [{ ledger: 'Xero', size: 'a\nb' }, /must be one line/],
     [{ ledger: 'Xero', size: 'a\tb' }, /must be one line/],
+    [{ ledger: 'Xero', size: 'a\u2028b' }, /must be one line/],
+    [{ ledger: 'Xero', size: 'a\u2029b' }, /must be one line/],
+    [{ ledger: 'Xero', size: 'a\u0085b' }, /must be one line/],
     [{ ledger: 'Xero', size: 'x'.repeat(501) }, /longer than 500/],
     [{ ledger: 'Xero', size: 12 }, /is not text/],
     [{ ledger: 'Xero', colour: 'red' }, new RegExp(teamseed.CHANGED.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))],
@@ -511,6 +516,10 @@ test('#10405 specs: each bad answer set is refused with words, and nothing is ma
     assert.match(r.because, want, JSON.stringify(setup));
     assert.equal('specs' in r, false);
   }
+  // A later question with choices, answered early, takes only one of them too (the board is the real guard).
+  const choosy = (f) => withMarket(f, (ts) => { ts[0].workflow = GUIDED(); ts[0].workflow.setup[3].choices = ['Net 30', 'Net 60']; });
+  assert.match(teamseed.specs({ team: 'marketing', names: NAMES, setup: { ledger: 'Xero', terms: 'Net 90' } }, choosy(fixture())).because, /must be one of its choices/);
+  assert.equal(teamseed.specs({ team: 'marketing', names: NAMES, setup: { ledger: 'Xero', terms: 'Net 30' } }, choosy(fixture())).ok, true, 'CONTROL: one of them passes');
   // Answers sent for a team that asks nothing mean the page read another version of it.
   assert.equal(teamseed.specs({ team: 'marketing', names: NAMES, setup: {} }, fixture()).because, teamseed.CHANGED);
   // A null setup is the same as none (a page that sends the field empty).

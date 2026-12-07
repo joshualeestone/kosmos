@@ -224,7 +224,7 @@ test('the specs, made in order through the real POST /api/agents, give a team: r
 });
 
 /* kosmos#10405, through the real route: a workflow team's answers are checked, the lead's brief carries them, and
-   setup-answers.md lands in the project folder only on the making call (never on the name check), once. The answer
+   its answers file (setup-answers-<team>.md) lands in the project folder only on the making call (never on the name check), once. The answer
    to the page carries only the team and its specs. */
 test('#10405: setup answers through the specs route: the check writes nothing, the making call writes the file once', async () => {
   const GUIDED = { ...TEAM, workflow: { promise: 'Your bills paid.', setup: [{ key: 'ledger', ask: 'Which system do you use?', choices: ['Xero', 'Other'] }] } };
@@ -234,7 +234,7 @@ test('#10405: setup answers through the specs route: the check writes nothing, t
     const projectId = (p.json && (p.json.project ? p.json.project.id : p.json.id));
     assert.ok(projectId, 'CONTROL: the project was made: ' + JSON.stringify(p.json));
     const folder = projects.readAll().find((x) => x.id === projectId).folder;
-    const file = path.join(folder, 'setup-answers.md');
+    const file = path.join(folder, 'setup-answers-marketing.md');
     const names = { lead: 'Rae Lind', content: 'Cal Moss', social: 'Ivy Holt' };
 
     const bad = await call('POST', '/api/teams/seeded/marketing/specs', { names, project: projectId, setup: { ledger: 'Sage' } });
