@@ -19,6 +19,7 @@
 kosmos_pool_waiting() {
   local f now ts pid n fresh="${KOSMOS_POOL_WAIT_FRESH_S:-900}"
   case "$fresh" in ''|*[!0-9]*) fresh=900 ;; esac
+  [ "${#fresh}" -le 7 ] || fresh=900
   # The same dir as _kosmos_marker_dir in cut-guard.sh (keep the two identical); written here so this lib stands alone.
   f="${KOSMOS_RUN_MARKER_DIR:-${HOME:-/tmp}/.cache/kosmos-run-markers}/merge-pool-waiting"
   [ -f "$f" ] || return 1
@@ -32,6 +33,7 @@ kosmos_pool_waiting() {
   now="$(date +%s)"
   [ $((now - 10#$ts)) -le "$((10#$fresh))" ] || return 1
   [ $((10#$ts - now)) -le 60 ] || return 1   # a write from the future is not live
+  [ "$((10#$pid))" -gt 1 ] || return 1   # kill -0 0 signals our own group and would read as alive
   kill -0 "$((10#$pid))" 2>/dev/null || return 1
   printf '%s' "$((10#$n))"
 }
@@ -40,7 +42,9 @@ kosmos_pool_waiting() {
 # the pool check is for: a whole suite (not --only, not a CI part or shard, not a CI job), not started by a test, and not the main
 # canary. The canary counts only when it was started by absolute path on a commit already on origin/main (the queue's
 # _kosmos_canary_genuine in cut-guard.sh also requires "bash" in front; a run cannot see that, so this is a little
-# wider). A run that only names itself canary is asked.
+# wider). A run that only names itself canary is asked. Known residual: the canary is a whole suite too, and it waits
+# first in the queue (#5272), so while it runs the probe still waits behind it; it is kept because main's own canary
+# is the one whole suite the fleet relies on locally.
 kosmos_pool_wait_applies() {
   [ "$1" = 0 ] && [ "$2" = all ] || return 1
   [ "${GITHUB_ACTIONS:-}" = true ] && return 1   # a CI job is never refused: its runner is not the pool's Mac

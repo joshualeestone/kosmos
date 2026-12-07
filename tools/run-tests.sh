@@ -982,8 +982,8 @@ fi
 # tools/lib/pool-wait.sh, which says what counts). A suite REFUSES rather than waits: a waiting suite stays in the queue
 # ahead of a probe queued after it, and the probe would wait behind it. It asks at its start and again right after its
 # wait ends (before any test runs), so a suite that was already waiting when the pool filled steps aside too. Not
-# asked: --only, a CI part or shard, the genuine main canary (#5272), a release cut's own suite (it holds a release
-# claim), a suite a test started, and a CI job. KOSMOS_FULL_SUITE_DESPITE_POOL=1 runs anyway and says so. Exit 2, as
+# asked: --only, a CI part or shard, the genuine main canary (#5272), a suite a test started, and a CI job; a release
+# cut's own suite is asked and not refused (it holds a release claim). KOSMOS_FULL_SUITE_DESPITE_POOL=1 runs anyway and says so. Exit 2, as
 # the light-side-turn refusal above: this run steps aside, it did not fail. A queued-heavy turn holds a claim and skips
 # the waits below, so it is asked only here, after queued-heavy's own wait: it is refused then, and the wait is lost.
 . "$REPO/tools/lib/pool-wait.sh" 2>/dev/null || true
