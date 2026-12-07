@@ -83,7 +83,9 @@ test('a real node --test run: two files, every kind of result, read back per fil
   const out = path.join(dir, 'summary.json');
   const env = { ...process.env };
   delete env.NODE_TEST_CONTEXT;   // this file runs under node --test itself; the child is its own run
-  const r = cp.spawnSync(process.execPath, ['--test', '--test-reporter=' + path.join(ROOT, 'test-support', 'file-summary-reporter.js'), '--test-reporter-destination=' + out, a, b], { encoding: 'utf8', env });
+  // kosmos#9689: the reporter goes as a file: address. node loads a reporter by import, and on Windows an import of a
+  // bare drive path (d:\...) is refused (ERR_UNSUPPORTED_ESM_URL_SCHEME, windows-rest run of 12-07).
+  const r = cp.spawnSync(process.execPath, ['--test', '--test-reporter=' + require('node:url').pathToFileURL(path.join(ROOT, 'test-support', 'file-summary-reporter.js')).href, '--test-reporter-destination=' + out, a, b], { encoding: 'utf8', env });
   assert.equal(r.status, 1, 'CONTROL: the run is red (one test throws): ' + r.stderr);
   const got = JSON.parse(fs.readFileSync(out, 'utf8'));
   assert.equal(got.complete, true);
