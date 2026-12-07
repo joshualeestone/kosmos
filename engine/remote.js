@@ -94,8 +94,11 @@ const childenv = require('./childenv');   // kosmos#5889: what a desktop opener 
 // read the variable at its own moment.
 const BASE = store.ROOT;
 const FILE = path.join(BASE, 'remote.json');
-const STATE_DIR = () => process.env.AGENT_WORKFORCE_TUNNEL_STATE || path.join(BASE, 'remote');
-/* Whether STATE_DIR() is the override rather than the default: one derivation, read by the report. */
+/* kosmos#9838 slice 2a: on a Kosmos Cloud box the default is /var/lib/kosmos-tunnel, outside the home; the rule, and why it
+   is read from the disk and not from a variable, is in tunnelstate.js. */
+const STATE_DIR = () => require('./tunnelstate').stateDir(BASE);
+/* Whether STATE_DIR() is the override rather than the default: one derivation, read by the report. A Cloud box's folder
+   outside the home is that box's default, not an override, so the report's fixed values are unchanged. */
 const STATE_DIR_IS_CUSTOM = () => !!process.env.AGENT_WORKFORCE_TUNNEL_STATE;
 const STATUS_FILE = () => path.join(BASE, 'remote-status.json');
 /* Where the connector lives. An explicit AGENT_WORKFORCE_TUNNEL_BIN wins (the

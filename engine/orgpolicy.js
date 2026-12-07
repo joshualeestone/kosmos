@@ -44,7 +44,7 @@ const trustkeys = require('./trustkeys');
 const TYP = 'org_policy';
 // The tunnel's state folder: the same derivation as remote.js's STATE_DIR, read live rather than frozen at load (so a
 // test can point it elsewhere); remote.js is not required for it because loading it starts that module's timers.
-const stateDir = () => process.env.AGENT_WORKFORCE_TUNNEL_STATE || path.join(store.ROOT, 'remote');
+const stateDir = () => require('./tunnelstate').stateDir(store.ROOT);   // remote.js's rule (kosmos#9838)
 const BUNDLE = () => path.join(stateDir(), 'org_policy.kst');
 const PINNED = () => path.join(stateDir(), 'coordinator_pubkey');
 const APPLIED = () => path.join(store.ROOT, 'org-policy-applied.json');
