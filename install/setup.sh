@@ -3038,7 +3038,8 @@ UNWIREEOF
       # engine/tunnelstate.js, asked here through remote.js so there is one copy of it). Only that answer is taken:
       # anything else keeps the folder this step has always used. Bounded like every node step here (kosmos#8388), and
       # not asked at all after an earlier node step had to be stopped: the same stall would only cost the time again.
-      if [ -z "${_unwire_stopped:-}" ] && [ -z "${_gw_stopped:-}" ]; then
+      # Linux only (review 6): a Kosmos Cloud computer is one, and a Mac never loads the engine on its way out.
+      if [ -z "${_unwire_stopped:-}" ] && [ -z "${_gw_stopped:-}" ] && [ "$(uname -s)" = Linux ]; then
         _remote_tmp="$(mktemp "${TMPDIR:-/tmp}/kosmos-state-dir.XXXXXX" 2>/dev/null)" || _remote_tmp=""
         if [ -n "$_remote_tmp" ]; then
           # Tagged, and the folder named by tunnelstate.js's own constant, so the path is written in one place.
