@@ -1,8 +1,8 @@
 # holdforever-9901: a plain hold on a Mac nobody is at no longer waits for ever (kosmos#9901)
 
-**Finished looks like:** on a Mac nobody is at (Kosmos not in front, or no input for 5 minutes, and the whole Mac idle for 5
-minutes), a restart onto an installed update that the page holds with a plain `hold` becomes the window's one Restart
-question two hours after the new app is on disk, instead of waiting for ever with no question. And while the window
+**Finished looks like:** once the Mac has had no input for two hours and the new app has been on disk for two hours, a
+restart onto an installed update that the page holds with a plain `hold` becomes the window's one Restart question,
+instead of waiting for ever with no question. And while the window
 keeps waiting, its relaunch line is written again once an hour, so a loop that is still asking can be told from one
 that stopped.
 
@@ -19,13 +19,17 @@ that stopped.
   bound), or within 30 s of the person's last input in the window.
 
 ## Call
-- `.hold` stays `.wait` while someone could be at the Mac. With nobody there (`attended` false) AND the whole Mac idle
-  for `relaunchWhatsNewAttended` (5 minutes, so the question never lands over another app someone is typing in), and no
-  Not Now yet, a hold lasting `relaunchHoldUnattendedLimit` (2 hours) after the new app is found becomes `.askPerson`:
+- `.hold` stays `.wait` while someone could be at the Mac. With `attended` false, no input on the whole Mac for
+  `relaunchHoldUnattendedLimit` (2 hours, `systemIdleSeconds`, so the absence itself is measured, not the time since the
+  update), the new app on disk for that long too (`freshFor`), and no Not Now yet, a hold becomes `.askPerson`:
   the existing askToRestart question, with its "anything unfinished in this window will be lost" wording, since a hold
   can hide unsaved words. After Not Now, the hold is not asked about again (the existing at-most-once rule).
-- Two hours: longer than the page's 65-minute bound on a What's New still deciding, so that hold alone never reaches
-  it; long enough that a person who stepped away for lunch does not come back to a question.
+- Two hours of no input: a person who stepped away for lunch does not come back to a question, and someone who was at
+  the Mac a minute ago is never asked (review 1: the first version timed the update, not the absence).
+- Accepted: a message read aloud, or hands-free conversation, also answers a plain hold and produces no input. A
+  two-hour hands-free exchange with no key or mouse at all would see the question; judged rare enough, and Not Now ends it.
+- `freshFor` is `systemUptime`, which stops while the Mac sleeps, so "two hours on disk" means two awake hours; a Mac that
+  sleeps when idle is asked later, never sooner.
 - `relaunchLogDue`: the relaunch line is logged when it changes and again once an hour while it stays the same.
 
 ## Rejected
@@ -43,8 +47,9 @@ Also: that a modal question on a locked screen is shown when the person unlocks 
 measured here, no second Mac).
 
 ## Checks
-- `--kosmos-app-stale-selftest`: 119 PASS, 0 FAIL. New rows: ask once at two hours unattended; controls just under two
-  hours, someone at the Mac, after a Not Now, and another app in use; the hourly repeat and its control.
+- `--kosmos-app-stale-selftest`: 120 PASS, 0 FAIL. New rows: ask once at two hours on disk and two hours idle; controls
+  for just under two hours on disk, input just under two hours ago, Kosmos in front with recent input, and after a Not
+  Now; the hourly repeat, its control, and a backwards clock.
 - Negative control: the same selftest built with the old `case .hold: return .wait` fails the "ask once" row.
 - native-app.whatsnew-hold-9901, stale-silences, quiet-relaunch-6158, applog-5481: 18 of 18.
 - No simulator, no new app run against a board: the AppKit wiring (askToRestart on a locked screen) is not exercised here.
