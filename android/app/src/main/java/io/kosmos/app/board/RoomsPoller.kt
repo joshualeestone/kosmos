@@ -173,6 +173,7 @@ class RoomsPoller(
             _needsFailed.value = _needsFailed.value + (project to (row.session to said))
             return said
         }
+        clearNeedsFailed(project)   // a dismiss that went clears the project's line, whichever row it was (the iPhone's)
         val landed = readListOnce(mac, gen) || (gen == macGen && readListOnce(mac, gen))
         return if (landed && gen == macGen) said else null
     }
