@@ -136,3 +136,19 @@ Nits left, said here: two pull requests on one head share the newest run of eith
 "skipped" over this job's own earlier red line (the red status on the head stays).
 The reviewer, from memory and unmeasured: `paths` does filter a labeled event; the job's token with actions write
 can run another workflow's run again.
+
+### Label half, review 5 (Sonnet, blind, whole change): NOT CONVERGED, two warnings, both fixed
+1. A run started again runs with the workflow file it BEGAN with, so a run from before this change cannot read a label
+   put on later: it skips the UI jobs again while the label job said "started", green. (The same happens if the label
+   is taken off meanwhile.) Fixed: after the start the job LOOKS. It waits for the new attempt's route to end; a UI
+   build skipped again, or route's own notice saying so, is a RED job that says to push an empty commit. If it cannot
+   see in time, it says so in a warning and gives no verdict.
+2. The settle wait was a time bound: a UI build listed queued for longer than 30 seconds after route decided to skip
+   would still be read as "it will run". Fixed with the one answer that does not depend on time: route's own notice
+   ("UI JOBS SKIPPED, NOT TESTED ON THIS PUSH"), read from its job's annotations (`checks: read`). Said: stop and
+   start at once. Not said: the settle reads go on as before.
+Nits taken: any red on the head is replaced by the no-key green when a run is all green (a stopped attempt's red was
+left before); the "no labels at all" arm now really has none; an arm for a UI build not listed after route ends.
+Tests: label 57 arms, uiready 50. The job's limit is 20 minutes (waits add up to 10).
+**NOT measured, added:** that a notice written by a step is readable at `check-runs/<job id>/annotations` with the
+job's id, and at once. If it is not, the job behaves as it did before this round (the settle reads).

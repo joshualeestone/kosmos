@@ -19,7 +19,7 @@
 #     A run somebody stopped by hand counts as not tested: the label starts it again.
 #     ios.yml's route reads the label from GitHub as it is NOW (a run started again carries its first event), so
 #     this time the UI jobs run, and its record step then writes the head's ios-tested-tree over the red
-#     "UI NOT TESTED" one.
+#     "UI NOT TESTED" one. The job then LOOKS: a run started again that skips its UI jobs again is a red job.
 # Anything it cannot do is a RED job whose words say what to do by hand; it never reports green for a start it did
 # not make. Off (the variable unset or anything but "on"): the job is skipped, and nothing is asked of GitHub.
 #
@@ -42,7 +42,7 @@ jobs:
     name: ui-ready label starts the iPhone UI jobs
     if: ${{ github.event.label.name == 'ui-ready' && vars.KOSMOS_IOS_UI_WHEN_READY == 'on' && github.event.pull_request.head.repo.full_name == github.repository }}
     runs-on: ubuntu-latest
-    timeout-minutes: 15   # the waits below add up to 7 minutes at most, plus the calls
+    timeout-minutes: 20   # the waits below add up to 10 minutes at most, plus the calls
     # On the JOB, meant so that only a ui-ready label event takes a place in the group: at workflow level every label
     # does, and GitHub keeps one waiting run per group, so another label could push a waiting ui-ready run out with
     # no red line. (Not measured: whether a job whose `if` is false stays out of its group.) Two ui-ready events
@@ -54,6 +54,7 @@ jobs:
       contents: read
       actions: write        # stop ios.yml's run on this head and start it again
       pull-requests: read   # is this still the pull request's head
+      checks: read          # route's own notice that it skips the UI jobs
     steps:
       - id: start
         name: start the UI jobs on this head (kosmos#9889)
@@ -63,7 +64,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
-          WAIT_TRIES: 36      # asked every 5 seconds, 3 minutes in all, for route's answer and again for a stopped run
+          WAIT_TRIES: 36      # asked every 5 seconds, 3 minutes in all: for route's answer, for a stopped run, and for the run started again
           WAIT_SLEEP: 5
           SETTLE_TRIES: 6     # after route ends, a UI build still listed queued is asked about this many times more
           NONE_TRIES: 6       # a label put on in the seconds after a push: the head's run may not be listed yet
@@ -86,34 +87,48 @@ jobs:
             *) echo "::error::UI JOBS NOT STARTED: the ios run for this head could not be read. $byhand"; exit 1 ;;
           esac
           case "$id" in ''|*[!0-9]*) echo "::error::UI JOBS NOT STARTED: the ios run for this head could not be read. $byhand"; exit 1 ;; esac
-          # Two words: how route ended (or where it is), and the same for the UI build ("absent": no such job).
-          # Until route has ENDED the UI build is listed as queued (or not listed) whether or not it will run, so nothing is read
-          # from it before then: route may have read the labels a moment before this one was put on.
+          # Three words: how route ended (or where it is), the same for the UI build ("absent": no such job), and
+          # route's job id (0: none). Until route has ENDED the UI build is listed as queued (or not listed) whether
+          # or not it will run, so nothing is read from it before then: route may have read the labels a moment
+          # before this one was put on.
           uistate() { gh api -X GET "repos/$GITHUB_REPOSITORY/actions/runs/$id/jobs" -f filter=latest -F per_page=100 \
-                        --jq '[([.jobs[] | select(.name == "route")][0] | if . == null then "absent" else (.conclusion // .status) end), ([.jobs[] | select(.name == "ui build (sample board)")][0] | if . == null then "absent" else (.conclusion // .status) end)] | join(" ")' 2>/dev/null; }
+                        --jq '([.jobs[] | select(.name == "route")][0]) as $r | ([.jobs[] | select(.name == "ui build (sample board)")][0]) as $u | [($r | if . == null then "absent" else (.conclusion // .status) end), ($u | if . == null then "absent" else (.conclusion // .status) end), (($r | if . == null then 0 else (.id // 0) end) | tostring)] | join(" ")' 2>/dev/null; }
+          w1() { echo "${1%% *}"; }; w2() { local r="${1#* }"; echo "${r%% *}"; }; w3() { echo "${1##* }"; }
           ended() { case "$1" in success|failure|cancelled|skipped|timed_out|neutral|action_required|stale) return 0 ;; esac; return 1; }
+          # Did route SAY it skips the UI jobs? Its own notice, read from its job's annotations: the one answer that
+          # does not depend on how fast GitHub marks the UI build skipped. Anything unreadable is "it did not say".
+          skipsaid() {
+            case "$1" in ''|0|*[!0-9]*) return 1 ;; esac
+            [ "$(gh api -X GET "repos/$GITHUB_REPOSITORY/check-runs/$1/annotations" -F per_page=100 \
+                   --jq 'any(.[]; (.message // "") | contains("UI JOBS SKIPPED, NOT TESTED ON THIS PUSH"))' 2>/dev/null)" = true ]
+          }
+          runstatus() { gh api -X GET "repos/$GITHUB_REPOSITORY/actions/runs/$id" --jq '.status // ""' 2>/dev/null; }
           st=$(uistate) || st=''
           n=0
-          while [ -n "$st" ] && ! ended "${st%% *}" && [ "$status" != completed ] && [ "$n" -lt "$WAIT_TRIES" ]; do
+          while [ -n "$st" ] && ! ended "$(w1 "$st")" && [ "$status" != completed ] && [ "$n" -lt "$WAIT_TRIES" ]; do
             sleep "$WAIT_SLEEP"; n=$((n + 1))
-            status=$(gh api -X GET "repos/$GITHUB_REPOSITORY/actions/runs/$id" --jq '.status // ""' 2>/dev/null) || status=''
+            status=$(runstatus) || status=''
             st=$(uistate) || st=''
           done
           # Route has ended. GitHub may take a moment more to mark the UI build skipped, so one that is still queued
-          # (or not listed) is asked about a few times more before "queued" is read as "it will run". A count of
-          # its own: however long route took, these reads are always made.
-          n=0
-          while [ -n "$st" ] && ended "${st%% *}" && [ "$status" != completed ] && [ "$n" -lt "$SETTLE_TRIES" ]; do
-            case "${st#* }" in queued|waiting|pending|absent) ;; *) break ;; esac
+          # (or not listed) is asked about a few times more before "queued" is read as "it will run"; and each time
+          # route's own notice is read, which settles it at once. A count of its own: however long route took,
+          # these reads are always made.
+          n=0; said=no
+          while [ -n "$st" ] && ended "$(w1 "$st")" && [ "$status" != completed ]; do
+            case "$(w2 "$st")" in queued|waiting|pending|absent) ;; *) break ;; esac
+            if skipsaid "$(w3 "$st")"; then said=yes; break; fi
+            [ "$n" -lt "$SETTLE_TRIES" ] || break
             sleep "$WAIT_SLEEP"; n=$((n + 1))
-            status=$(gh api -X GET "repos/$GITHUB_REPOSITORY/actions/runs/$id" --jq '.status // ""' 2>/dev/null) || status=''
+            status=$(runstatus) || status=''
             st=$(uistate) || st=''
           done
           unread="UI JOBS NOT STARTED: the jobs of the ios run for this head ($id) could not be read. $byhand"
-          case "$st" in *" "*) route=${st%% *}; ui=${st#* } ;; *) echo "::error::$unread"; exit 1 ;; esac
+          case "$st" in *" "*" "*) route=$(w1 "$st"); ui=$(w2 "$st") ;; *) echo "::error::$unread"; exit 1 ;; esac
           [ "$route" != absent ] || { echo "::error::$unread"; exit 1; }   # a list with no route in it is not this run's jobs
           notsaid="UI JOBS NOT STARTED: the ios run for this head ($id) has not said in time whether its UI jobs run. Take the label off and put it on again in a few minutes. kosmos#9889"
           if ! ended "$route" && [ "$status" != completed ]; then echo "::error::$notsaid"; exit 1; fi
+          [ "$said" = no ] || ui=skipped   # route said it skips them; GitHub has not marked the job yet
           case "$ui" in
             skipped|cancelled) ;;
             absent) [ "$status" = completed ] || { echo "::error::$notsaid"; exit 1; } ;;
@@ -139,11 +154,34 @@ jobs:
             n=0
             while [ "$status" != completed ] && [ "$n" -lt "$WAIT_TRIES" ]; do
               sleep "$WAIT_SLEEP"; n=$((n + 1))
-              status=$(gh api -X GET "repos/$GITHUB_REPOSITORY/actions/runs/$id" --jq '.status // ""' 2>/dev/null) || status=''
+              status=$(runstatus) || status=''
             done
             [ "$status" = completed ] || { echo "::error::UI JOBS NOT STARTED: the ios run for this head ($id) was asked to stop and had not ended in time. $byhand"; exit 1; }
             still_head
           fi
+          attempt() { gh api -X GET "repos/$GITHUB_REPOSITORY/actions/runs/$id" --jq '.run_attempt // 0' 2>/dev/null; }
+          att=$(attempt) || att=''
           gh api -X POST "repos/$GITHUB_REPOSITORY/actions/runs/$id/rerun" >/dev/null 2>&1 \
             || { echo "::error::UI JOBS NOT STARTED: the ios run for this head ($id) could not be started again. $byhand"; exit 1; }
-          say "started: the ios run for this head ($id) was asked to run again. Its route reads the label then: with ui-ready still on, it takes the UI jobs. kosmos#9889"
+          # Did the run started again TAKE the UI jobs? It reads the label when its route runs; a run that began
+          # before ios.yml could read a label put on later (a run runs again with the workflow file it began with),
+          # or a label taken off meanwhile, skips them again. That is said in red, with the one thing that works.
+          again="UI JOBS STILL NOT TESTED: the ios run for this head ($id) ran again and skipped its UI jobs again (the label was taken off, or the run began before the workflow could read a label put on later). Push an empty commit: a new run sees the label. kosmos#9889"
+          n=0
+          case "$att" in ''|*[!0-9]*) n=$WAIT_TRIES ;; esac   # the attempt before could not be read: nothing to compare with
+          while [ "$n" -lt "$WAIT_TRIES" ]; do
+            sleep "$WAIT_SLEEP"; n=$((n + 1))
+            now=$(attempt) || now=''
+            case "$now" in ''|*[!0-9]*) continue ;; esac
+            [ "$now" -gt "$att" ] || continue
+            st=$(uistate) || st=''
+            case "$st" in *" "*" "*) ;; *) continue ;; esac
+            ended "$(w1 "$st")" || continue
+            case "$(w2 "$st")" in
+              skipped) echo "::error::$again"; exit 1 ;;
+              queued|waiting|pending|absent) if skipsaid "$(w3 "$st")"; then echo "::error::$again"; exit 1; fi ;;
+            esac
+            say "started: the ios run for this head ($id) runs again (attempt $now), and its route took the UI jobs. kosmos#9889"; exit 0
+          done
+          echo "::warning::the ios run for this head ($id) was asked to run again, but it was not seen in time whether its route took the UI jobs: look at the run (kosmos#9889)"
+          say "started: the ios run for this head ($id) was asked to run again; not seen in time whether its route took the UI jobs. kosmos#9889"

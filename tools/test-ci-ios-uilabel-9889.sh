@@ -36,8 +36,8 @@ if ! ruby -ryaml -e '
   raise "only with the switch on" unless i.include?("vars.KOSMOS_IOS_UI_WHEN_READY == '"'"'on'"'"'")
   raise "only this repo'"'"'s own code" unless i.include?("github.event.pull_request.head.repo.full_name == github.repository")
   raise "the three conditions are all required" unless i.scan("&&").size == 2 && !i.include?("||")
-  raise "it may stop and start runs, and nothing more" unless j["permissions"] == { "contents" => "read", "actions" => "write", "pull-requests" => "read" }
-  raise "a Linux job with a short limit" unless j["runs-on"] == "ubuntu-latest" && j["timeout-minutes"] == 15
+  raise "it may stop and start runs, and nothing more" unless j["permissions"] == { "contents" => "read", "actions" => "write", "pull-requests" => "read", "checks" => "read" }
+  raise "a Linux job with a short limit" unless j["runs-on"] == "ubuntu-latest" && j["timeout-minutes"] == 20
   raise "one step" unless j["steps"].size == 1
   s = j["steps"][0]
   raise "the step never pastes a value into its script" if s["run"].include?("${{")
@@ -46,6 +46,7 @@ if ! ruby -ryaml -e '
   raise "so does the pull request number" unless s["env"]["PR_NUMBER"] == "${{ github.event.pull_request.number }}"
   raise "route is found by its real name" unless (ios["jobs"]["route"]["name"] || "route") == "route" && s["run"].include?(%q(select(.name == "route")))
   raise "the job it looks for is ios.yml'"'"'s UI build, by its real name" unless ios["jobs"]["uibuild"]["name"] == "ui build (sample board)" && s["run"].include?(%q(select(.name == "ui build (sample board)")))
+  raise "the notice it looks for is the one ios.yml'"'"'s route writes" unless s["run"].include?("UI JOBS SKIPPED, NOT TESTED ON THIS PUSH") && ios["jobs"]["route"]["steps"].any? { |x| x["id"] == "ui" && x["run"].include?(%q(why="UI JOBS SKIPPED, NOT TESTED ON THIS PUSH)) && x["run"].include?(%q(echo "::notice::$why")) }
   File.write(ARGV[2], s["run"])
 ' "$WF" "$IOS" "$T/start.sh" 2>"$T/rb.err"; then
   fail "ios-ui-label.yml wiring: $(head -2 "$T/rb.err")"; echo "$fails failed"; exit 1
@@ -62,8 +63,9 @@ cat > "$T/bin/gh" <<'STUB'
 printf '%s\n' "$*" >> "$STUB/calls"
 [ "$1" = api ] && [ "$2" = -X ] || exit 2
 addr="$4"
-if [ "$3" = POST ]; then printf '%s\n' "$addr" >> "$STUB/posted"; [ -e "$STUB/${addr##*/}-fails" ] && exit 1; exit 0; fi
+if [ "$3" = POST ]; then printf '%s\n' "$addr" >> "$STUB/posted"; [ -e "$STUB/${addr##*/}-fails" ] && exit 1; [ "${addr##*/}" = rerun ] && : > "$STUB/again"; exit 0; fi
 case "$addr" in
+  repos/owner/kosmos/check-runs/900/annotations) f=ann ;;
   repos/owner/kosmos/actions/workflows/ios.yml/runs) f=runs ;;
   repos/owner/kosmos/actions/runs/501/jobs) f=jobs ;;
   repos/owner/kosmos/actions/runs/501) f=run ;;
@@ -72,27 +74,44 @@ case "$addr" in
 esac
 n=$(cat "$STUB/$f.count" 2>/dev/null || echo 0); n=$((n + 1)); echo "$n" > "$STUB/$f.count"
 file="$STUB/$f.json"; [ -f "$file.$n" ] && file="$file.$n"
+[ -e "$STUB/again" ] && file="$STUB/$f-again.json"   # once the run has been started again, only the "-again" answers
 filter=.; while [ $# -gt 0 ]; do [ "$1" = --jq ] && filter="$2"; shift; done
+# The run's attempt number is asked for at the same address as its status; before the run is started again it is
+# answered from a file of its own, so the call-by-call status answers keep their order.
+case "$f:$filter" in run:*run_attempt*) [ -e "$STUB/again" ] || file="$STUB/attempt.json" ;; esac
 [ -f "$file" ] || { echo '{"message":"Not Found","status":"404"}'; exit 1; }
 jq -r "$filter" "$file"
 STUB
 chmod +x "$T/bin/gh"
 HEAD=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb; OTHER=cccccccccccccccccccccccccccccccccccccccc
-world() { rm -f "$S"/*.json "$S"/*.json.* "$S"/*.count "$S"/*-fails "$S/posted" "$S/calls"; : > "$S/calls"; : > "$T/summary"; head_is "$HEAD"; }
+world0() { rm -f "$S"/*.json "$S"/*.json.* "$S"/*.count "$S"/*-fails "$S/posted" "$S/calls" "$S/again" "$S"/*.tmp; : > "$S/calls"; : > "$T/summary"; head_is "$HEAD"; }
+world() { world0; echo '{"id":501,"run_attempt":1}' > "$S/attempt.json"; }   # the attempt before any start
 run_is() { printf '{"workflow_runs":[{"id":501,"status":"%s","head_sha":"%s"}]}\n' "$1" "${2:-$HEAD}" > "$S/runs.json"; }   # <status> [head]
 uibuild() { # <UI build word> [file suffix] [route word]: the jobs as GitHub lists them. Route ended green unless said.
   # Before route ends GitHub lists the UI build as queued whether or not it will run; "absent" lists no UI build.
   local f="$S/jobs.json${2:+.$2}" r="${3:-success}" rj uj
-  case "$r" in queued|in_progress) rj="{\"name\":\"route\",\"status\":\"$r\",\"conclusion\":null}" ;; *) rj="{\"name\":\"route\",\"status\":\"completed\",\"conclusion\":\"$r\"}" ;; esac
+  case "$r" in queued|in_progress) rj="{\"name\":\"route\",\"id\":900,\"status\":\"$r\",\"conclusion\":null}" ;; *) rj="{\"name\":\"route\",\"id\":900,\"status\":\"completed\",\"conclusion\":\"$r\"}" ;; esac
   case "$1" in
     absent) uj='' ;;
     queued|in_progress) uj=",{\"name\":\"ui build (sample board)\",\"status\":\"$1\",\"conclusion\":null}" ;;
     *) uj=",{\"name\":\"ui build (sample board) x\",\"status\":\"completed\",\"conclusion\":\"success\"},{\"name\":\"ui build (sample board)\",\"status\":\"completed\",\"conclusion\":\"$1\"}" ;;
   esac
-  printf '{"jobs":[{"name":"route x","status":"completed","conclusion":"success"},%s%s]}\n' "$rj" "$uj" > "$f"
+  printf '{"jobs":[{"name":"route x","id":7,"status":"completed","conclusion":"success"},%s%s]}\n' "$rj" "$uj" > "$f"
+}
+ann() { # <file suffix or ""> <yes|no|other>: route's annotations; "yes" holds its notice that the UI jobs are skipped
+  local f="$S/ann${1:+-$1}.json"
+  case "$2" in
+    yes) echo '[{"annotation_level":"warning","message":"x"},{"annotation_level":"notice","message":"UI JOBS SKIPPED, NOT TESTED ON THIS PUSH: an earlier run on this pull request finished"}]' > "$f" ;;
+    other) echo '[{"annotation_level":"notice","message":"the pull request carries ui-ready now"}]' > "$f" ;;
+    *) echo '[]' > "$f" ;;
+  esac
+}
+again() { # <attempt> <UI build word> [route word]: what GitHub says once the run has been started again
+  printf '{"id":501,"status":"in_progress","run_attempt":%s}\n' "$1" > "$S/run-again.json"
+  uibuild "$2" tmp "${3:-success}"; mv "$S/jobs.json.tmp" "$S/jobs-again.json"
 }
 head_is() { local n=0 h; for h in "$@"; do n=$((n + 1)); printf '{"number":41,"state":"open","head":{"sha":"%s"}}\n' "$h" > "$S/pull.json.$n"; done; printf '{"number":41,"state":"open","head":{"sha":"%s"}}\n' "$h" > "$S/pull.json"; }   # the pull request's head, call by call
-status_then() { local n=0 s; for s in "$@"; do n=$((n + 1)); printf '{"id":501,"status":"%s"}\n' "$s" > "$S/run.json.$n"; done; }   # the run's status, call by call
+status_then() { local n=0 s; for s in "$@"; do n=$((n + 1)); printf '{"id":501,"status":"%s","run_attempt":1}\n' "$s" > "$S/run.json.$n"; done; }   # the run's status, call by call
 start() { # [head] -> exit code; log in $T/log
   (cd "$T/cwd" && STUB="$S" HEAD_SHA="${1-$HEAD}" PR_NUMBER="${PRN-41}" WAIT_TRIES="${WT-5}" SETTLE_TRIES=2 NONE_TRIES=2 WAIT_SLEEP=0 GITHUB_REPOSITORY=owner/kosmos GH_TOKEN=x GITHUB_STEP_SUMMARY="$T/summary" \
     PATH="$T/bin:/usr/bin:/bin" bash --noprofile --norc -eo pipefail "$T/start.sh" > "$T/log" 2>&1); echo $?
@@ -169,6 +188,31 @@ is "a finished run whose route is listed as still going, UI build skipped: the r
 world; run_is completed; uibuild skipped; rm -f "$S"/pull.json "$S"/pull.json.1
 is "the pull request's head cannot be read: red, nothing stopped or started" 1 "" "^::error::UI JOBS NOT STARTED: the pull request's head could not be read"
 grep -q -- '-X GET repos/owner/kosmos/pulls/41 ' "$S/calls" && pass "the head is asked for this pull request" || fail "the head was not asked for: $(cat "$S/calls")"
+
+# After the start: did the run started again TAKE the UI jobs?
+world; run_is completed; uibuild skipped; again 2 queued
+is "the run started again takes the UI jobs: green, and it says its route took them" 0 "$RERUN" "^started: the ios run for this head (501) runs again (attempt 2), and its route took the UI jobs"
+world; run_is completed; uibuild skipped; again 2 skipped
+is "the run started again SKIPS its UI jobs again (a run from before the live label read, or the label taken off): RED, push" 1 "$RERUN" "^::error::UI JOBS STILL NOT TESTED: .*Push an empty commit"
+world; run_is completed; uibuild skipped; again 2 queued; ann again yes
+is "the run started again lists its UI build queued but its route SAID it skips: RED" 1 "$RERUN" "^::error::UI JOBS STILL NOT TESTED: "
+world; run_is completed; uibuild skipped; again 2 queued; ann again other
+is "another notice on route is not that one: green" 0 "$RERUN" "^started: .*its route took the UI jobs"
+world; run_is completed; uibuild skipped; again 1 skipped
+is "the attempt has not moved on yet (the old attempt's skipped job is NOT read as the new one's): a warning, not red" 0 "$RERUN" "^::warning::.*not seen in time"
+world; run_is completed; uibuild skipped; again 2 queued in_progress
+is "the run started again never gets its route done in time: a warning, green, and it says to look" 0 "$RERUN" "^started: .*not seen in time"
+world; run_is completed; uibuild skipped; rm -f "$S/attempt.json"; again 2 skipped
+is "the attempt before the start could not be read: nothing to compare with, so a warning and no verdict" 0 "$RERUN" "^::warning::.*not seen in time"
+
+# Route's own notice settles a UI build still listed queued, however long GitHub takes to mark it.
+world; run_is in_progress; uibuild queued ""; ann "" yes; status_then completed
+is "route ended, the UI build stays queued, and route SAID it skips: stopped and started again at once" 0 "$CANCEL $RERUN" "^started: "
+[ "$(cat "$S/jobs.count")" = 1 ] && pass "and the jobs were not asked about again first" || fail "the jobs were read $(cat "$S/jobs.count") times, wanted 1"
+world; run_is in_progress; uibuild queued ""; ann "" other
+is "route ended, the UI build stays queued, and route said something else: nothing to start" 0 "" "^nothing to start: .*(queued)"
+world; run_is in_progress; uibuild skipped ""; uibuild absent 1; status_then in_progress completed
+is "route ended and the UI build is not listed yet; a moment later it is skipped: stopped and started again" 0 "$CANCEL $RERUN" "^started: "
 
 world; echo '{"workflow_runs":[]}' > "$S/runs.json"
 is "GitHub lists no ios run for this head: red, with what to do" 1 "" "^::error::UI JOBS NOT STARTED: GitHub lists no ios run for this head"
