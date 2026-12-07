@@ -86,10 +86,15 @@ launchagent_live_owned() {   # <plist> <live_root> -> 0 when its WorkingDirector
   case "$rest" in ''|*/*|.|..) return 1 ;; esac
   return 0
 }
+LAUNCHAGENT_LEAK_UNCHECKED='launchagent-leak-guard: UNCHECKED:'
 launchagent_leak_check() {
   local dir="$1" before="$2" notes="${3:-}" live_root="${4:-${HOME:-}/work/workers}" after leaked kept="" f
-  [ -n "$dir" ] && [ -f "$before" ] || return 0
-  after="$(mktemp "${TMPDIR:-/tmp}/la-leak-after.XXXXXXXXXX")" || return 0
+  # Fail-soft, never a false red: with no baseline or no room for the second snapshot it returns 0. kosmos#10331: it
+  # then SAYS it did not look (one fixed line on stderr), because a caller that reads "0" as "no leak, safe to run
+  # again" must be able to tell a clean check from no check. LAUNCHAGENT_LEAK_UNCHECKED is that line's start.
+  [ -n "$dir" ] || return 0
+  [ -f "$before" ] || { echo "$LAUNCHAGENT_LEAK_UNCHECKED the snapshot taken before the run is gone" >&2; return 0; }
+  after="$(mktemp "${TMPDIR:-/tmp}/la-leak-after.XXXXXXXXXX" 2>/dev/null)" || { echo "$LAUNCHAGENT_LEAK_UNCHECKED no temp file for the second snapshot" >&2; return 0; }
   launchagent_snapshot "$dir" > "$after"
   # comm -13: lines only in <after> (a new path, or a same path with a new mtime).
   # Both inputs are LC_ALL=C-sorted by launchagent_snapshot. cut drops the mtime column.
