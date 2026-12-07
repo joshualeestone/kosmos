@@ -226,8 +226,8 @@ final class TextSizeUITests: XCTestCase {
     private func towardOlder(_ app: XCUIApplication, _ n: Int) -> Bool {
         let midY = app.windows.firstMatch.frame.midY
         guard let root = try? app.snapshot() else {
-            // No snapshot this time: the message's own place if it is drawn; else its neighbours (the list draws a
-            // run without gaps, so a drawn n+1 means n is older, a drawn n-1 means n is newer); else older.
+            // No snapshot this time: the message's own place if it is drawn; else older if n+1 is drawn, newer if
+            // n-1 is; else older.
             let m = message(app, n)
             if m.exists { return m.frame.midY < midY }
             if message(app, n + 1).exists { return true }
