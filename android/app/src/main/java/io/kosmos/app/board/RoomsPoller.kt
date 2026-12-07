@@ -19,7 +19,8 @@ import kotlin.coroutines.coroutineContext
  * every answer and skip the waits. State changes are made on the caller's thread (the main thread in the app).
  *
  * The room's newest page is read by ONE loop ([runRoom]); a post asks that loop for a read now ([wake]) rather than
- * reading beside it, so two newest-page reads are never in the air for one room.
+ * reading beside it, so two newest-page reads are never in the air for one room. Beside it, while the room can be on
+ * screen, [runStatus] reads api/status for the room's working line (kosmos#10064): a second loop, of its own kind.
  */
 class RoomsPoller(
     private val send: suspend (BoardRequest) -> BoardReply,

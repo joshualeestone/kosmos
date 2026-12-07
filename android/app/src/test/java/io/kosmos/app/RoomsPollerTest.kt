@@ -1270,6 +1270,31 @@ class RoomsPollerTest {
         job.cancelAndJoin()
     }
 
+    @Test fun aComputerChangeMidStatusReadDropsTheOldAnswerAndAsksTheOldComputerNoMore() = runBlocking {
+        val late = CompletableDeferred<BoardReply>()
+        val asked = mutableListOf<BoardRequest>()
+        val p = RoomsPoller({ r ->
+            asked += r
+            if (asked.size == 1) late.await() else awaitCancellation()
+        }, { "tok" }, sleep = { yield() })
+        val job = launch { p.runStatus(mac) }
+        withTimeout(5_000) { while (asked.isEmpty()) yield() }
+        p.macIs("https://other.kosmosplus.com/")       // the read is still out
+        late.complete(status("dana"))
+        withTimeout(5_000) { job.join() }               // the run ends by itself: no next read
+        assertEquals("the old computer's answer never lands", Rooms.RoomStatus(), p.status.value)
+        assertEquals("and the old computer is asked no more", 1, asked.size)
+    }
+
+    @Test fun anEndedSessionDropsTheLineAtOnce() = runBlocking {
+        val (send, asked) = scripted(status("dana"), BoardReply(401, null, contentType = json))
+        val p = RoomsPoller(send, { "tok" }, sleep = { yield() })
+        val job = launch { p.runStatus(mac) }
+        withTimeout(5_000) { while (asked.size < 3) yield() }   // the 401 was applied: the third read is out
+        assertFalse("not current after one 401, unlike an ordinary miss", Rooms.statusCurrent(p.status.value))
+        job.cancelAndJoin()
+    }
+
     @Test fun aStatusRunEndsNotCurrent() = runBlocking {
         val (send, asked) = scripted(status("dana"))
         val p = RoomsPoller(send, { "tok" }, sleep = { yield() })

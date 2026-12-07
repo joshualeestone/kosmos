@@ -231,10 +231,10 @@ object Rooms {
     /**
      * The agents with a post in [fresh] whose id is not in [known] (every row id the room has shown): they spoke in this
      * read. Nobody with no baseline yet (known null), so opening a room never hides everyone until the next status read.
-     * Known ids only grow, so a short page, an earlier page or a partial read never makes an old post look new (a post
-     * the room never showed, such as one brought back from the archive, does: its agent is hidden for one status read,
-     * the safe direction and the iPhone's too) (the
-     * board's ROOM_SPOKE_AT keeps a per-speaker time for the same end; the iPhone compares with the rows shown).
+     * Known ids only grow, so a short page, an earlier page or a partial read never makes an old post look new. The
+     * board's ROOM_SPOKE_AT keeps a per-speaker time for the same end; the iPhone compares with the rows shown.
+     * One exception, as on the iPhone: a post the room never showed, such as one brought back from the archive, counts
+     * as new, so its agent is hidden for one status read (the safe direction).
      */
     fun newSpeakers(known: Set<String>?, fresh: List<Row>): Set<String> {
         known ?: return emptySet()
