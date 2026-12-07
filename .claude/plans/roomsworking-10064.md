@@ -36,7 +36,8 @@ open.
   statusCurrent (read in this visit and fewer than Agents.failuresBeforeNotAnswering misses, the iPhone's live and
   fresh; an ended session or no session is not current at once).
 - RoomsPoller: status and spokeAt flows; runStatus (each run starts and ends not current; its read time is when it was asked); the room loop stamps who spoke on
-  every read that showed the room, before against what the room held until it; the last whole rows per room, which are also its baseline, only grow; a computer
+  every read that showed the room, before against what the room held until it; the known row ids and baselined rooms only grow; open and close make the status not
+  current at once; a computer
   change forgets all three.
 - RoomsHost: runStatus beside runRoom on the same keys; the line computed from the status, the stamps and the
   project's member order (Project.members).
@@ -49,11 +50,11 @@ The board's wave dots (LayerWaveDots): Android has only the sweep loader, the ap
 small. The iPhone's line sits in the room's own list on the UIKit path (WorkingStrip); here it is one line above the
 held notice, as its SwiftUI path.
 
-Who spoke: the poller keeps each room's last rows across visits (the iPhone's rows[project]), so a visit's first read
-stamps posts made since, including a reply that lands between the visit's status ask and its first room read. Unlike the
-iPhone, every read compares against the room's last WHOLE read: a partial read never replaces those rows, so the next
-whole read does not take every post outside the partial page for new (the board reaches the same end with its
-per-speaker time check).
+Who spoke: the poller keeps, per room and across visits, every row id the room has shown (newest-page reads, partial
+ones included, and earlier pages), and a new agent post is one not among them; a room counts them only after one whole
+read (ROOM_SPOKE_SEEDED). The iPhone compares with the rows shown instead; a growing set means a short partial page, an
+earlier page or a re-read never makes an old post look new (the board's per-speaker time check has the same aim), and
+a reply landing between a visit's status ask and its first room read is still stamped.
 
 ## Tests
 

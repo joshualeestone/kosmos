@@ -246,7 +246,8 @@ class RoomsPoller(
             _needsFailed.value = emptyMap()
             _status.value = Rooms.RoomStatus()
             _spokeAt.value = emptyMap()
-            lastRows.clear()
+            knownIds.clear()
+            spokeBaseline.clear()
             _dismissing.value = emptySet()   // the old computer's dismisses say nothing about this one's rows
             // A board page over the tab stays: the WebView is the page that moved (a tapped notification for another
             // computer, or the page's own switch), as Agents.pageSettled keeps boardOver. Close then reloads the new
@@ -261,13 +262,18 @@ class RoomsPoller(
     /** A project tapped: its room, empty until its first read. [members]: session to shown name, for the senders. */
     fun open(project: String, members: Map<String, String>) {
         if (_room.value?.project != project) _room.value = Rooms.RoomState(project)
+        // kosmos#10064 piece 3b: a visit draws no working line before its own first status read, even for the frame
+        // before its status run starts (an old run's send may still be out, keeping its run from ending).
+        notCurrent()
         names = members
         // A wake left over from another room is dropped by the room's loop as it starts (runRoom), which the host starts
         // after every open; dropping it here too guarded nothing a test could tell apart.
     }
 
     /** The room closes (its session ended, or its project went from the list or was archived). Back from it is [back]. */
-    fun close() { _room.value = null }
+    fun close() { _room.value = null; notCurrent() }
+
+    private fun notCurrent() { _status.value = _status.value.copy(readThisRun = false) }
 
     /**
      * Back from the room, by the person (the Back button, the system Back, a Projects press): the list is read again at
@@ -304,14 +310,16 @@ class RoomsPoller(
     private val _spokeAt = MutableStateFlow<Map<String, Map<String, Long>>>(emptyMap())
     val spokeAt: StateFlow<Map<String, Map<String, Long>>> = _spokeAt
     /**
-     * Per project, the rows of its last WHOLE read, kept across visits (the iPhone's rows[project]): every read compares
-     * against them, so a reply that lands between a visit's status ask and its first room read is stamped and the line
-     * never sits under it. A read that could not read the whole room never replaces them: against its shorter page,
-     * every post outside it would look new and hide its agent (the board's per-speaker time check has the same aim).
-     * A room is here only after one whole read, so being here is also its baseline (ROOM_SPOKE_SEEDED). A plain map:
-     * only the room loop and [macIs] touch it, both on the main thread.
+     * Per project, every row id the room has shown on this computer (its newest-page reads, partial ones included, and
+     * its earlier pages), kept across visits: each read's new agent posts are the ones not in it. It only grows, so an
+     * earlier page, a short page or a partial read never makes an old post look new and hide its agent.
      */
-    private val lastRows = mutableMapOf<String, List<Rooms.Row>>()
+    private val knownIds = mutableMapOf<String, MutableSet<String>>()
+    /**
+     * The rooms that have had one whole newest-page read: only then do their known ids count (ROOM_SPOKE_SEEDED). Both
+     * are plain collections: only the room loop, [loadOlder] and [macIs] touch them, all on the main thread.
+     */
+    private val spokeBaseline = mutableSetOf<String>()
     /** The newest status run's number: a cancelled run whose send returns late never touches a newer run's status. */
     private var statusRuns = 0
 
@@ -368,11 +376,12 @@ class RoomsPoller(
             // which say nothing of what the room holds now (a kept post never vanishes while the room cannot be read).
             if (next.landed == read && !next.failed && !next.ended && next.unauthorizedSince == null) {
                 settle(project, next.rows, read)
-                // Who spoke in this read, against the room's last whole read (kosmos#10064 piece 3b, the iPhone's loadRoom).
-                val (stamps, _) = Rooms.stampSpeakers(_spokeAt.value[project].orEmpty(), project in lastRows,
-                    lastRows[project], next.rows.orEmpty(), next.partial, now())
-                if (!next.partial) next.rows?.let { lastRows[project] = it }
+                // Who spoke in this read: agent posts the room has never shown (kosmos#10064 piece 3b, the iPhone's loadRoom).
+                val (stamps, baselined) = Rooms.stampSpeakers(_spokeAt.value[project].orEmpty(), project in spokeBaseline,
+                    knownIds[project], next.rows.orEmpty(), next.partial, now())
                 _spokeAt.value = _spokeAt.value + (project to stamps)
+                if (baselined) spokeBaseline += project
+                knowRows(project, next.rows)
             }
             if (next.landed == read && seenJob?.isActive != true && Rooms.shouldMarkSeen(next, lastSeen, seenOnce)) {
                 seenOnce = true
@@ -436,11 +445,18 @@ class RoomsPoller(
             val current = _room.value ?: return
             if (current.project != state.project) return
             _room.value = Rooms.olderAfterRead(current, cursor, reply, names)
+            // An earlier page's posts are old, never news: known before the next newest read compares with them.
+            knowRows(state.project, _room.value?.rows)
             landed = true
         } finally {
             // Cancelled or failed on the way: never leave the room marked as loading, or it could not load again.
             if (!landed && gen == macGen) _room.value?.takeIf { it.project == state.project && it.loadingOlder }?.let { _room.value = it.copy(loadingOlder = false) }
         }
+    }
+
+    private fun knowRows(project: String, rows: List<Rooms.Row>?) {
+        rows ?: return
+        knownIds.getOrPut(project) { mutableSetOf() }.addAll(rows.map { it.id })
     }
 
     /**

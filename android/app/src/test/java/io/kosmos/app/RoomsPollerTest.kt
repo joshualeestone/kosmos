@@ -9,6 +9,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
@@ -1161,7 +1162,7 @@ class RoomsPollerTest {
         val clock = longArrayOf(100)
         val after = mutableListOf<Map<String, Long>>()
         val pages = ArrayDeque(listOf(room(postRow("m1", 1)), room(postRow("m1", 1), postRow("m2", 2))))
-        var done = CompletableDeferred<Unit>()
+        val done = CompletableDeferred<Unit>()
         val p = stampingPoller(clock, pages, after, done)
         p.open("spring", mapOf("eli" to "Eli"))
         var job = launch { p.runRoom(mac) }
@@ -1187,7 +1188,7 @@ class RoomsPollerTest {
     @Test fun aReplyBetweenTheStatusAskAndAVisitsFirstReadIsStamped() = runBlocking {
         val clock = longArrayOf(100)
         val after = mutableListOf<Map<String, Long>>()
-        var done = CompletableDeferred<Unit>()
+        val done = CompletableDeferred<Unit>()
         val pages = ArrayDeque(listOf(room(postRow("m1", 1))))
         val p = stampingPoller(clock, pages, after, done)
         p.open("spring", mapOf("eli" to "Eli"))
@@ -1203,20 +1204,60 @@ class RoomsPollerTest {
         assertEquals("the visit's first read compares against the room's last rows", setOf("eli"), p.spokeAt.value["spring"]?.keys)
     }
 
-    @Test fun aPartialReadNeverMakesTheRestOfTheRoomLookNew() = runBlocking {
+    @Test fun aShortPartialPageNeverMakesTheRestOfTheRoomLookNew() = runBlocking {
         val clock = longArrayOf(100)
         val after = mutableListOf<Map<String, Long>>()
         val done = CompletableDeferred<Unit>()
-        val p = stampingPoller(clock, ArrayDeque(listOf(
-            room(postRow("m1", 1), postRow("m2", 2)),
-            reply(mapOf("rows" to listOf(postRow("m2", 2)), "olderCount" to 0, "olderCursor" to null, "ok" to false)),
-            room(postRow("m1", 1), postRow("m2", 2)),
-        )), after, done)
+        val pages = ArrayDeque(listOf(room(postRow("m1", 1), postRow("m2", 2))))
+        val p = stampingPoller(clock, pages, after, done)
         p.open("spring", mapOf("eli" to "Eli"))
-        val job = launch { p.runRoom(mac) }
+        var job = launch { p.runRoom(mac) }
         withTimeout(5_000) { done.await() }
         job.cancel()
-        assertEquals("no post is new after a partial read", emptyMap<String, Long>(), p.spokeAt.value["spring"].orEmpty())
+        p.close()
+        // The next visit: its first read could read only the newest post (a short page, nothing shown to merge onto),
+        // then a whole read shows both again. Neither post is news.
+        pages += reply(mapOf("rows" to listOf(postRow("m2", 2)), "olderCount" to 0, "olderCursor" to null, "ok" to false))
+        pages += room(postRow("m1", 1), postRow("m2", 2))
+        p.open("spring", mapOf("eli" to "Eli"))
+        job = launch { p.runRoom(mac) }
+        withTimeout(5_000) { while (pages.isNotEmpty() || p.room.value?.rows?.size != 2) yield() }
+        job.cancel()
+        assertEquals("no post is new after a short partial read", emptyMap<String, Long>(), p.spokeAt.value["spring"].orEmpty())
+    }
+
+    @Test fun anEarlierPageIsNeverNews() = runBlocking {
+        val clock = longArrayOf(100)
+        var reads = 0
+        // Each wait between reads lasts until the test sends a tick: a rendezvous, so a send returns only once the loop
+        // is waiting again (the read before it applied).
+        val tick = Channel<Unit>()
+        val p = RoomsPoller({ r ->
+            when {
+                r.url.endsWith("/seen") -> reply(mapOf("ok" to true))
+                r.url.contains("before=") || r.url.contains("cursor=") -> room(postRow("m0", 0))
+                else -> { reads++; if (reads <= 2) room(postRow("m1", 1), olderCount = 1, cursor = "c1") else awaitCancellation() }
+            }
+        }, { "tok" }, sleep = { clock[0] += 100; tick.receive() }, now = { clock[0] })
+        p.open("spring", mapOf("eli" to "Eli"))
+        val job = launch { p.runRoom(mac) }
+        withTimeout(5_000) { while (p.room.value?.rows == null) yield() }
+        p.loadOlder(mac)                                  // the loop waits for a tick meanwhile: no newest read yet
+        assertEquals(listOf("m0", "m1"), p.room.value!!.rows!!.map { it.id })
+        withTimeout(5_000) { tick.send(Unit); tick.send(Unit) }   // the second newest read ran and was applied
+        job.cancel()
+        assertEquals("an older post shown by scrolling up stamps nobody", emptyMap<String, Long>(), p.spokeAt.value["spring"].orEmpty())
+    }
+
+    @Test fun openingARoomDrawsNoLineBeforeItsOwnStatusRead() = runBlocking {
+        val (send, asked) = scripted(status("dana"))
+        val p = RoomsPoller(send, { "tok" }, sleep = { yield() })
+        val job = launch { p.runStatus(mac) }
+        withTimeout(5_000) { while (asked.size < 2) yield() }
+        assertTrue(Rooms.statusCurrent(p.status.value))
+        p.open("autumn", emptyMap())                     // before any status run for it starts
+        assertFalse(Rooms.statusCurrent(p.status.value))
+        job.cancelAndJoin()
     }
 
     @Test fun aStatusRunEndsNotCurrent() = runBlocking {

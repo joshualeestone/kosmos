@@ -229,25 +229,26 @@ object Rooms {
         }
 
     /**
-     * The agents with a post in [fresh] that [before] did not have: they spoke in this read. Nobody on a room's first
-     * read (before null), so opening a room never hides everyone until the next status read.
+     * The agents with a post in [fresh] whose id is not in [known] (every row id the room has shown): they spoke in this
+     * read. Nobody with no baseline yet (known null), so opening a room never hides everyone until the next status read.
+     * Known ids only grow, so a short page, an earlier page or a partial read never makes an old post look new (the
+     * board's ROOM_SPOKE_AT keeps a per-speaker time for the same end; the iPhone compares with the rows shown).
      */
-    fun newSpeakers(before: List<Row>?, fresh: List<Row>): Set<String> {
-        before ?: return emptySet()
-        val had = before.mapTo(HashSet()) { it.id }
-        return fresh.mapNotNullTo(HashSet()) { r -> if (r.kind == Kind.POST && !r.byPerson && r.id !in had) r.from else null }
+    fun newSpeakers(known: Set<String>?, fresh: List<Row>): Set<String> {
+        known ?: return emptySet()
+        return fresh.mapNotNullTo(HashSet()) { r -> if (r.kind == Kind.POST && !r.byPerson && r.id !in known) r.from else null }
     }
 
     /**
-     * One newest-page read's effect on who spoke since. [before] counts as a baseline only once the room has had a
-     * real read ([baselined]); a read that said it could not read all of the room ([partial]) never makes one, and
-     * nothing unmakes one (the board's ROOM_SPOKE_SEEDED). The room's stamps (session to when this phone learned the
-     * post), and whether it is now baselined.
+     * One newest-page read's effect on who spoke since. [known] counts as a baseline only once the room has had a whole
+     * read ([baselined]); a read that said it could not read all of the room ([partial]) never makes one, and nothing
+     * unmakes one (the board's ROOM_SPOKE_SEEDED). The room's stamps (session to when this phone learned the post), and
+     * whether it is now baselined.
      */
-    fun stampSpeakers(spokeAt: Map<String, Long>, baselined: Boolean, before: List<Row>?, fresh: List<Row>, partial: Boolean,
+    fun stampSpeakers(spokeAt: Map<String, Long>, baselined: Boolean, known: Set<String>?, fresh: List<Row>, partial: Boolean,
                       at: Long): Pair<Map<String, Long>, Boolean> {
         val stamps = spokeAt.toMutableMap()
-        for (who in newSpeakers(if (baselined) before else null, fresh)) stamps[who] = at
+        for (who in newSpeakers(if (baselined) known.orEmpty() else null, fresh)) stamps[who] = at
         return stamps to (baselined || !partial)
     }
 
@@ -289,7 +290,8 @@ object Rooms {
     /**
      * One status read answered: a list replaces the agents; anything else counts a miss and keeps the old list. An
      * ended session (a 401, or the gate's sign-in page), or no session to ask with ([reply] null), is not current at
-     * once, as the iPhone's phase leaving live. A failed connection is a [BoardReply] with status 0: an ordinary miss.
+     * once, as the iPhone's phase leaving live: the room loop's 401 grace is deliberately not applied, since a hidden
+     * line only under-claims. A failed connection is a [BoardReply] with status 0: an ordinary miss.
      */
     fun statusAfterRead(state: RoomStatus, reply: BoardReply?, now: Long): RoomStatus {
         if (reply == null || Agents.sessionEnded(reply.status, reply.contentType))
