@@ -23,8 +23,8 @@ changed, because the app was right.
 reveal(): a row that exists but is not hittable is dragged toward the middle of the window by its own distance from it,
 capped at a third of the window, slowly and held (the repo's EndPull/DotsRefresh drag pattern) so the List does not
 fling. Only a row not built yet gets the old full swipe. The drag starts at the left edge (x 0.12), away from the
-switches on the right. A row within 40 points of the middle that is still not hittable returns at once: something covers
-it and moving cannot help (and a near-zero drag would be a tap).
+switches on the right. A row within 40 points of the middle that is still not hittable gets one more look (a frame can be
+stale) and then reveal() stops moving it: a drag that short would be a tap. Review 1 asked for that second look.
 
 Rejected: more swipes (the swipe is the fault, more of them overshoot more); a longer wait (the row exists, waiting
 changes nothing); swipeUp(velocity: .slow) (still a fling of unknown length).
