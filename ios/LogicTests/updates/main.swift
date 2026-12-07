@@ -100,6 +100,13 @@ check(U.auto(status: 500, data: json("{}"), cloud: false) == .noAnswer(W.autoUnr
       "no answer is its own case (no switch, never a false Off), not an unread Off")
 check(!Updates.Auto.noAnswer("x").isOn && !Updates.Auto.unreadOff("x").isOn && Updates.Auto.on.isOn && Updates.Auto.off.said == nil && Updates.Auto.noAnswer("x").said == "x", "isOn and said")
 check(page.contains("paintSwitch('auto-toggle', unread ? null : r.on === true);"), "the page shows no switch (null) when unread, a real Off otherwise")
+// kosmos#10026: the held sentence, shown in place of the hint; no answer keeps the last caption, as autoPaint.
+check(U.held(status: 200, data: json(#"{"on":true,"heldHere":"held here"}"#)) == .shown("held here"), "a held board's own sentence is shown")
+check(U.held(status: 200, data: json(#"{"on":true}"#)) == .shown(nil) && U.held(status: 200, data: json(#"{"on":true,"heldHere":""}"#)) == .shown(nil), "no sentence, or an empty one: the hint again")
+check(U.held(status: 200, data: json(#"{"ok":false,"heldHere":"held here"}"#)) == .shown("held here"), "an unread setting on a held board still says it is held (the page reads heldHere whenever r is not null)")
+check(U.held(status: 500, data: json(#"{"heldHere":"held here"}"#)) == .keep && U.held(status: 0, data: nil) == .keep && U.held(status: 200, data: json("x")) == .keep, "no answer: the caption stays as it was")
+check(page.contains("const heldHere = !unread && typeof r.heldHere === 'string' && r.heldHere ? r.heldHere : '';"), "the page reads heldHere the same way (control on the page's own line)")
+check(U.held(status: 200, data: json(U.sampleAutoHeld)) != .shown(nil) && U.held(status: 200, data: json(U.sampleAuto)) == .shown(nil), "the two samples: held and not held")
 check(U.autoRefused(status: 403, data: json(#"{"error":"\#(stepSaid)"}"#)) == stepSaid && U.autoRefused(status: 400, data: json("x")) == W.autoSaveFailed, "a refused save: the computer's sentence, else the page's")
 
 section("installing")

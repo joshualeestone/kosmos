@@ -24,6 +24,7 @@ struct UpdatesView: View {
     @State private var auto: Updates.Auto?
     @State private var autoSaving = false
     @State private var autoPending: Bool?   // the value being saved, shown until the computer answers
+    @State private var autoHeld: String?    // kosmos#10026: the board's own sentence when it does not update its install
     // The install and its wait, cancelled when the screen goes; a wait cut short that way resumes when it comes back.
     @State private var installing: Task<Void, Never>?
     @State private var resume: (before: Updates.State, myStart: String?, updating: String?, t0: Date, unanswered: Bool)?
@@ -64,7 +65,7 @@ struct UpdatesView: View {
             if shownURL != mac?.url {
                 shownURL = mac?.url
                 state = nil; failed = false; asked = false; busy = false; confirming = false; note = nil; checkSaid = nil
-                waitLead = nil; settled = nil; doneLine = nil; auto = nil; autoSaving = false; autoPending = nil; autoNote = nil
+                waitLead = nil; settled = nil; doneLine = nil; auto = nil; autoSaving = false; autoPending = nil; autoNote = nil; autoHeld = nil
                 installing?.cancel(); installing = nil; acting = nil; resume = nil; autoActing = nil
                 generation += 1
             }
@@ -163,7 +164,7 @@ struct UpdatesView: View {
             if case .noAnswer? = auto {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(Updates.Words.autoLabel).foregroundColor(Palette.primary)
-                    Text(Updates.autoHint(s)).font(.footnote).foregroundColor(Palette.secondary)
+                    Text(autoHeld ?? Updates.autoHint(s)).font(.footnote).foregroundColor(Palette.secondary)
                 }
                 .accessibilityElement(children: .combine)
             } else {
@@ -176,7 +177,7 @@ struct UpdatesView: View {
                             Text(Updates.Words.autoLabel).foregroundColor(Palette.primary)
                             if autoSaving || auto == nil { SweepDots(size: 16, label: "Loading", scales: false) }
                         }
-                        Text(Updates.autoHint(s)).font(.footnote).foregroundColor(Palette.secondary)
+                        Text(autoHeld ?? Updates.autoHint(s)).font(.footnote).foregroundColor(Palette.secondary)
                     }
                 }
                 .disabled(autoSaving || auto == nil)
@@ -212,7 +213,15 @@ struct UpdatesView: View {
                 #endif
                 state = Updates.state(status: 200, data: Data(Updates.sampleStatus(held: held).utf8))
             }
-            if auto == nil { auto = Updates.auto(status: 200, data: Data(Updates.sampleAuto.utf8), cloud: false) }
+            if auto == nil {
+                #if DEBUG
+                let autoSample = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_UPDATE"] == "autoheld" ? Updates.sampleAutoHeld : Updates.sampleAuto
+                #else
+                let autoSample = Updates.sampleAuto
+                #endif
+                auto = Updates.auto(status: 200, data: Data(autoSample.utf8), cloud: false)
+                if case .shown(let h) = Updates.held(status: 200, data: Data(autoSample.utf8)) { autoHeld = h }
+            }
             return
         }
         guard let mac, mac.url == shownURL else { return }
@@ -227,6 +236,7 @@ struct UpdatesView: View {
             let (a, d) = await send(Updates.autoRequest(mac))
             guard started == generation, mine == autoEpoch else { return }
             auto = Updates.auto(status: a, data: d, cloud: s.cloud)
+            if case .shown(let h) = Updates.held(status: a, data: d) { autoHeld = h }
         }
     }
 
@@ -364,7 +374,10 @@ struct UpdatesView: View {
         let sentTo = mac.url
         let (status, data) = await send(Updates.autoSaveRequest(mac, on: on))
         guard sentTo == shownURL, autoActing == me else { return }
-        if status == 200 { auto = Updates.auto(status: status, data: data, cloud: s.cloud) }
+        if status == 200 {
+            auto = Updates.auto(status: status, data: data, cloud: s.cloud)
+            if case .shown(let h) = Updates.held(status: status, data: data) { autoHeld = h }
+        }
         else { autoNote = Updates.autoRefused(status: status, data: data) }
     }
 }
