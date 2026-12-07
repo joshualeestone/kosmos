@@ -1785,7 +1785,9 @@ function sendWithDelivery({ fromPane, sender: resolvedSender, to, text, inReplyT
   if (!toName) return refuse('(nobody named)', 'say which agent this is for');
   /* kosmos#10423: an agent's display name ("Ice Cream Kitty") is sent to that agent when it names exactly one of ours;
      a name that is neither gets the closest agent name in its refusal. Only when the router finds no card for the name:
-     a sessionName always wins, and a session that is not ours under that name is refused as before, with no hint. */
+     a sessionName always wins, and a session that is not ours under that name is refused as before, with no hint.
+     Rewritten here, before every later use of toName (the self-send guard, the valves, the queue, the record), so all
+     of them key on the sessionName; read toName below, never the raw `to`. */
   if (!chat.resolveCard(roster, toName)) {
     const meant = displayNameTarget(toName, roster);
     if (meant.to) toName = meant.to;
