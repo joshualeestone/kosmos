@@ -22,14 +22,22 @@ class ChatFileStoreTest {
     private fun dir(): File = tmp.newFolder("chatfiles")
     private fun kept(dir: File, id: String, name: String, text: String) =
         File(File(dir, id).apply { mkdirs() }, name).apply { writeText(text) }
-    private fun staged(dir: File, id: String, name: String, text: String) =
-        File(ChatFileStore.staging(dir, id).apply { mkdirs() }, name).apply { writeText(text) }
+    /** A staging folder holding [name], returned so place() is handed it as the fetch hands its own. */
+    private fun staged(dir: File, id: String, name: String, text: String): File =
+        ChatFileStore.staging(dir, id).apply { mkdirs(); File(this, name).writeText(text) }
+
+    /** The deletes run off the main thread: wait for them, up to five seconds. */
+    private fun settled(dir: File, want: Set<String>): Set<String> {
+        val end = System.currentTimeMillis() + 5_000
+        while (dir.list()!!.toSet() != want && System.currentTimeMillis() < end) Thread.sleep(20)
+        return dir.list()!!.toSet()
+    }
 
     @Test fun aWholeDownloadTakesItsPlaceAndIsTheOnlyFileKept() {
         val d = dir()
         kept(d, b, "old.pdf", "other file")
-        staged(d, a, "new.pdf", "new")
-        val f = ChatFileStore.place(d, a, "new.pdf")
+        val st = staged(d, a, "new.pdf", "new")
+        val f = ChatFileStore.place(d, a, "new.pdf", st)
         assertEquals("new", f.readText())
         assertEquals(File(File(d, a), "new.pdf"), f)
         assertEquals(setOf(a), d.list()!!.toSet())
@@ -38,8 +46,8 @@ class ChatFileStoreTest {
     @Test fun theSameFileFetchedAgainReplacesItsEarlierCopy() {
         val d = dir()
         kept(d, a, "q.pdf", "first")
-        staged(d, a, "q.pdf", "second")
-        assertEquals("second", ChatFileStore.place(d, a, "q.pdf").readText())
+        val st = staged(d, a, "q.pdf", "second")
+        assertEquals("second", ChatFileStore.place(d, a, "q.pdf", st).readText())
         assertEquals(setOf(a), d.list()!!.toSet())
     }
 
@@ -47,26 +55,25 @@ class ChatFileStoreTest {
         val d = dir()
         kept(d, a, "q.pdf", "first")
         // No staging folder: the move into place fails.
-        try { ChatFileStore.place(d, a, "q.pdf"); fail("expected the move to fail") } catch (_: IOException) { }
+        try { ChatFileStore.place(d, a, "q.pdf", File(d, ".incoming-missing")); fail("expected the move to fail") } catch (_: IOException) { }
         assertEquals("first", File(File(d, a), "q.pdf").readText())
-        assertFalse(File(d, ".replaced-$a").exists())
+        assertEquals(setOf(a), d.list()!!.toSet())
     }
 
     @Test fun anotherChatsDownloadInFlightIsLeftAndAStaleOneIsSwept() {
         val d = dir()
         val now = 10_000_000_000L
-        staged(d, b, "theirs.pdf", "x")
-        ChatFileStore.staging(d, b).setLastModified(now - 60_000)
+        val theirs = staged(d, b, "theirs.pdf", "x").apply { setLastModified(now - 60_000) }
         val stale = "aaaaaaaaaaaaaaaaaaaaaaaa"
-        staged(d, stale, "dead.pdf", "x")
-        ChatFileStore.staging(d, stale).setLastModified(now - ChatFileStore.staleStagingMs - 1)
+        staged(d, stale, "dead.pdf", "x").setLastModified(now - ChatFileStore.staleStagingMs - 1)
+        File(d, ".gone-1-$stale").apply { mkdirs() }   // a discard the app was ended in the middle of (round 9)
         // Another chat's earlier copy, moved aside until its replacement lands (round 8), fresh and stale.
         val c = "cccccccccccccccccccccccc"
         File(d, ".replaced-$c").apply { mkdirs(); setLastModified(now - 60_000) }
         File(d, ".replaced-$stale").apply { mkdirs(); setLastModified(now - ChatFileStore.staleStagingMs - 1) }
         kept(d, a, "mine.pdf", "x")
         ChatFileStore.forgetKeptBut(d, keep = a, now = now)
-        assertEquals(setOf(a, ".incoming-$b", ".replaced-$c"), d.list()!!.toSet())
+        assertEquals(setOf(a, theirs.name, ".replaced-$c"), d.list()!!.toSet())
     }
 
     @Test fun aSignInForgetsEverythingButNothingOutsideTheFolder() {
@@ -74,8 +81,23 @@ class ChatFileStoreTest {
         val outside = tmp.newFile("keep-me.txt")
         kept(d, a, "x.pdf", "x")
         staged(d, b, "y.pdf", "y")
+        // The path a sign-in takes (forgetAll(context) is this on the cache's folder).
         ChatFileStore.forgetAll(d)
-        assertTrue(d.list()!!.isEmpty())
+        // At once: nothing is kept under its own name; whatever is still being deleted is inside the folder.
+        assertTrue(d.list()!!.all { it.startsWith(".gone-") })
+        assertEquals(emptySet<String>(), settled(d, emptySet()))
         assertTrue(outside.exists())
+        assertTrue(d.exists())
+    }
+
+    @Test fun aDiscardedFileIsOutOfTheWayAtOnceAndGoneSoonAfter() {
+        val d = dir()
+        kept(d, a, "x.pdf", "x")
+        ChatFileStore.discard(File(d, a))
+        assertFalse(File(d, a).exists())
+        // A fetch of the same file that starts now is not what the late delete removes.
+        kept(d, a, "x.pdf", "again")
+        assertEquals(setOf(a), settled(d, setOf(a)))
+        assertEquals("again", File(File(d, a), "x.pdf").readText())
     }
 }

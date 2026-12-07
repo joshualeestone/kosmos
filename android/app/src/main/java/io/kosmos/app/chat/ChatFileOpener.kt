@@ -42,15 +42,20 @@ object PhoneMime : ChatFiles.MimeLookup {
 object ChatFileStore {
     fun folder(context: Context): File = File(context.cacheDir, "chatfiles")
 
-    /** Every kept file and every download in flight (a sign-in). Never anything outside chatfiles/. One folder at most,
-     *  so it is removed where it is asked. */
-    fun forgetAll(context: Context) = discard(folder(context))
+    /** Every kept file and every download in flight (a sign-in). Never anything outside chatfiles/. */
+    fun forgetAll(context: Context) = forgetAll(folder(context))
+
+    /** [forgetAll] on the folder itself: each entry is [discard]ed, so it stays inside the folder until its delete
+     *  ends, where the next sweep takes it if the app was ended first (round 9). */
+    fun forgetAll(dir: File) {
+        dir.listFiles()?.forEach { discard(it) }
+    }
 
     private val sweeper = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    /** Moves [f] out of the way at once (a rename, cheap on any thread) and deletes it off the main thread (round 8):
-     *  a kept file can be 100 MB, and the callers are on the main thread. Moved first, so a fetch of the same file
-     *  that starts next is never what the late delete removes. */
+    /** Moves [f] out of the way at once (a rename beside it, cheap on any thread) and deletes it off the main thread
+     *  (round 8): a kept file can be 100 MB, and the callers are on the main thread. Moved first, so a fetch of the
+     *  same file that starts next is never what the late delete removes. The `.gone-*` name is one every sweep takes. */
     fun discard(f: File) {
         if (!f.exists()) return
         val gone = File(f.parentFile, ".gone-" + System.nanoTime() + "-" + f.name)
@@ -58,13 +63,9 @@ object ChatFileStore {
         sweeper.launch { target.deleteRecursively() }
     }
 
-    /** [forgetAll] on the folder itself, so the JVM tests pin it (ChatFileStoreTest). */
-    fun forgetAll(dir: File) {
-        dir.listFiles()?.forEach { it.deleteRecursively() }
-    }
-
-    /** Where a download is written until it is whole. */
-    fun staging(dir: File, id: String): File = File(dir, ".incoming-$id")
+    /** Where one download of [id] is written until it is whole: its own folder per fetch (round 9), so two fetches of
+     *  the same file (two chats) never write into, or clear, each other's. */
+    fun staging(dir: File, id: String): File = File(dir, ".incoming-$id-" + System.nanoTime())
 
     /** How long a staging folder may sit before a sweep takes it for one the app was ended in the middle of. */
     const val staleStagingMs = 60 * 60 * 1000L
@@ -81,18 +82,17 @@ object ChatFileStore {
     }
 
     /**
-     * Moves a whole download from its staging folder into [id]'s place and returns the file [name] there. The earlier
+     * Moves a whole download from [staging] into [id]'s place and returns the file [name] there. The earlier
      * copy of this same file is moved aside, not deleted, until the new one is in place, and put back if the move fails
      * (round 6), so a download that does not land never costs the copy already kept. Then every other kept file goes
      * (only the file opened last is kept, round 3; the accepted cost: an app still showing the earlier one loses it).
      */
-    fun place(dir: File, id: String, name: String): File {
+    fun place(dir: File, id: String, name: String, staging: File): File {
         val folder = File(dir, id)
-        val aside = File(dir, ".replaced-$id")
-        aside.deleteRecursively()
+        val aside = File(dir, ".replaced-$id-" + System.nanoTime())   // its own per move (round 9), as staging is
         if (folder.exists() && !folder.renameTo(aside)) throw IOException("could not move the earlier copy aside")
         aside.setLastModified(System.currentTimeMillis())   // a rename keeps the old time; the sweep reads it as fresh
-        if (!staging(dir, id).renameTo(folder)) {
+        if (!staging.renameTo(folder)) {
             aside.renameTo(folder)
             throw IOException("could not move the file into place")
         }
@@ -183,11 +183,12 @@ class ChatFileOpener(
                 }
             }
             try {
+                // A chat closed before this point: no connection is made at all (round 9).
+                if (job?.isActive == false) return null
                 if (c.responseCode !in 200..299) return null
                 if (c.contentLengthLong > ChatFiles.maxFileBytes) return null
                 // The gate's sign-in page can stand in for the file (Board.fileAnswerAccepted).
                 if (!ChatFiles.fileAnswerAccepted(false, c.contentType.orEmpty(), c.getHeaderField("Content-Disposition").orEmpty(), PhoneMime)) return null
-                staging.deleteRecursively()
                 staging.mkdirs()
                 var total = 0L
                 c.inputStream.use { input ->
@@ -204,7 +205,7 @@ class ChatFileOpener(
                         }
                     }
                 }
-                ChatFileStore.place(dir, a.id, name)
+                ChatFileStore.place(dir, a.id, name, staging)
             } finally {
                 stop?.cancel()
                 c.disconnect()
