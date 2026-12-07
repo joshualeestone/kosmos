@@ -107,6 +107,9 @@ check(U.held(status: 200, data: json(#"{"ok":false,"heldHere":"held here"}"#)) =
 check(U.held(status: 500, data: json(#"{"heldHere":"held here"}"#)) == .keep && U.held(status: 0, data: nil) == .keep && U.held(status: 200, data: json("x")) == .keep, "no answer: the caption stays as it was")
 check(page.contains("const heldHere = !unread && typeof r.heldHere === 'string' && r.heldHere ? r.heldHere : '';"), "the page reads heldHere the same way (control on the page's own line)")
 check(U.held(status: 200, data: json(U.sampleAutoHeld)) != .shown(nil) && U.held(status: 200, data: json(U.sampleAuto)) == .shown(nil), "the two samples: held and not held")
+if case .shown(let h?) = U.held(status: 200, data: json(U.sampleAutoHeld)) {
+    check(repoText("engine/update.js").contains("const AUTO_HELD_HERE = '\(h)';"), "the held sample is the engine's own sentence, word for word")
+} else { check(false, "the held sample carries a sentence") }
 check(U.autoRefused(status: 403, data: json(#"{"error":"\#(stepSaid)"}"#)) == stepSaid && U.autoRefused(status: 400, data: json("x")) == W.autoSaveFailed, "a refused save: the computer's sentence, else the page's")
 
 section("installing")

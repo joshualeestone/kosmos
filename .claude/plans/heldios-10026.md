@@ -16,6 +16,8 @@ Rejected: folding the sentence into `Updates.Auto` (it would change every equali
 ## Tests
 - `ios/LogicTests/updates/main.swift`: six checks (held, none or empty, unread but held, no answer keeps, the page's
   own line as control, the two samples). Mutants on held() turn 3 and 1 checks red.
+- Not covered by a check: the view applying the sentence (load, a save's answer, the reset on another computer).
+  The logic suite cannot reach SwiftUI state; a simulator look covers it when one is free.
 - An iPhone build of the app target (Debug, unsigned) through the machine queue.
 
 ## Weakest premise
@@ -25,4 +27,5 @@ iPhone candidate today). Design shots follow when a simulator is free.
 ## Progress
 - [x] logic + view + tests
 - [x] app builds (Debug, unsigned, iphoneos27.0, 11:32)
+- [x] round 1 (opus): held sample now the engine sentence word for word (check + mutant); comment says no answer; uncovered view wiring named; comment wrap
 - [ ] challenge loop
