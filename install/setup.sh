@@ -3042,12 +3042,19 @@ UNWIREEOF
         _remote_tmp="$(mktemp "${TMPDIR:-/tmp}/kosmos-state-dir.XXXXXX" 2>/dev/null)" || _remote_tmp=""
         if [ -n "$_remote_tmp" ]; then
           # Tagged, and the folder named by tunnelstate.js's own constant, so the path is written in one place.
-          "$KOSMOS_HOME/runtime/bin/node" -e 'const d = String(require(process.argv[1]).stateDir()); if (d === require(process.argv[2]).CLOUD_DIR) process.stdout.write("@kosmos-cloud-state " + d + "\n")' "$KOSMOS_HOME/app/engine/remote.js" "$KOSMOS_HOME/app/engine/tunnelstate.js" >"$_remote_tmp" 2>/dev/null &
+          "$KOSMOS_HOME/runtime/bin/node" -e 'const d = String(require(process.argv[1]).stateDir()); process.stdout.write(d === require(process.argv[2]).CLOUD_DIR ? "@kosmos-cloud-state " + d + "\n" : "@kosmos-cloud-state-none\n")' "$KOSMOS_HOME/app/engine/remote.js" "$KOSMOS_HOME/app/engine/tunnelstate.js" >"$_remote_tmp" 2>/dev/null &
           { _kosmos_wait_bounded "$!"; } 2>/dev/null || true
           _remote_cloud="$(sed -n 's/^@kosmos-cloud-state \(\/.*\)$/\1/p' "$_remote_tmp" 2>/dev/null | tail -n 1)" || _remote_cloud=""
+          _remote_none="$(sed -n '/^@kosmos-cloud-state-none$/p' "$_remote_tmp" 2>/dev/null | tail -n 1)" || _remote_none=""
           rm -f "$_remote_tmp" 2>/dev/null || true
           if [ -n "$_remote_cloud" ]; then _remote_state="$_remote_cloud"; fi
+          if [ -n "$_remote_cloud$_remote_none" ]; then _remote_asked=yes; fi
         fi
+      fi
+      # Review 3: when the engine could not be asked (skipped after a stall, stopped, failed) and the usual folder holds
+      # no key, a Cloud box's key may be outside it and is not retired here: said, never silent (#793's rule).
+      if [ -z "${_remote_asked:-}" ] && [ ! -f "$_remote_state/mac_key" ]; then
+        info "note: could not check whether this computer keeps its Plus key outside the Kosmos folder; if it is a Kosmos Cloud computer, its address may still show on your account page until you remove it there"
       fi
       _tunnel="$KOSMOS_HOME/app/bin/kosmos-tunnel"
       if [ -f "$_remote_state/mac_key" ] && [ -f "$_tunnel" ] && [ -x "$_tunnel" ]; then
@@ -5920,9 +5927,18 @@ _kosmos_cloud_join() {
   fi
   # kosmos#9838 slice 2a (review 2): cloud-init made a folder outside the home for these files, and this run would not
   # use it (wrong owner or mode, a link). Joining anyway would put the identity in the home, which a later slice
-  # encrypts, so the join stops here with the reason. An engine without the rule (an older release) has nothing to say.
-  _kcj_problem="$("$_kcj_node" -e 'const t = (() => { try { return require(process.argv[1]); } catch { return null; } })(); process.stdout.write(t && typeof t.cloudProblem === "function" ? String(t.cloudProblem(require(process.argv[2]).ROOT)) : "")' "$KOSMOS_HOME/app/engine/tunnelstate.js" "$KOSMOS_HOME/app/engine/store.js" 2>/dev/null)" || _kcj_problem=""
-  if [ -n "$_kcj_problem" ]; then
+  # encrypts, so the join stops here with the reason. An engine without the rule (an older release, no tunnelstate.js)
+  # has nothing to say. An engine WITH the rule whose check fails, or a node that says nothing at all, stops the join
+  # too (review 3: failing open here would put the identity in the home): the step prints "ok" when all is well.
+  _kcj_problem="$("$_kcj_node" -e '
+const fs = require("fs");
+if (!fs.existsSync(process.argv[1])) { process.stdout.write("ok"); process.exit(0); }
+try {
+  const said = String(require(process.argv[1]).cloudProblem(require(process.argv[2]).ROOT));
+  process.stdout.write(said === "" ? "ok" : said);
+} catch (e) { process.stdout.write("the check of its remote-access folder failed (" + String((e && e.message) || e).split("\n")[0] + ")"); }' "$KOSMOS_HOME/app/engine/tunnelstate.js" "$KOSMOS_HOME/app/engine/store.js" 2>/dev/null)" || _kcj_problem=""
+  [ -n "$_kcj_problem" ] || _kcj_problem="the check of its remote-access folder said nothing"
+  if [ "$_kcj_problem" != ok ]; then
     info "This cloud machine did not join: $_kcj_problem."
     return 1
   fi
