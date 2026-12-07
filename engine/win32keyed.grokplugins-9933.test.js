@@ -69,7 +69,7 @@ test('a Grok turn names the person\'s Claude plugins as off in <workdir>\\.grok\
   assert.match(atSpawn[0] || '', /\[plugins\]/, 'the list was there when grok was spawned');
   assert.match(atSpawn[0], /"discord"/);
   assert.match(atSpawn[0], /"swift-lsp"/);
-  assert.deepEqual(lines.filter((l) => l.includes(SANDBOX)), [], 'nothing said about this sandbox when all is well');
+  assert.deepEqual(lines.filter((l) => l.startsWith('kosmos#9897')), [], 'nothing said when all is well');
 });
 
 test('the list is refreshed before EVERY turn: a plugin enabled between two turns is named at the next', async () => {
@@ -108,26 +108,51 @@ test('an existing config.toml keeps its own lines and \\r\\n; an unchanged list 
   assert.equal(fs.statSync(c.config).mtimeMs, st, 'idempotent: not rewritten');
 });
 
-test('the controls: nothing is written for a Gemini turn, with the seam off, or with no work folder', async () => {
+test('the controls: nothing is written for a Gemini turn or with the seam off; no work folder is SAID, not silent', async () => {
   const c = setup();
   await turn(c, { runner: 'gemini', includeDirs: [] });
   assert.equal(fs.existsSync(path.join(c.workdir, '.grok')), false, 'a Gemini turn writes no Grok list');
-  await turn(c, { grokPlugins: false });
+  const off = await turn(c, { grokPlugins: false });
   assert.equal(fs.existsSync(path.join(c.workdir, '.grok')), false, 'grokPlugins: false skips it');
-  const { r } = await turn(c, { cwd: undefined });
-  assert.equal(r.ok, true);
+  assert.deepEqual(off.lines.filter((l) => l.startsWith('kosmos#9897')), [], 'and says nothing');
+  const none = await turn(c, { cwd: undefined });
+  assert.equal(none.r.ok, true);
   assert.equal(fs.existsSync(path.join(c.workdir, '.grok')), false, 'no work folder: nothing written');
+  assert.ok(none.lines.includes('kosmos#9897: the Claude plugins were not named as off for Grok: no work folder given\n'), none.lines.join(''));
 });
 
-test('a list that cannot be written costs the protection, never the turn; the reason is said once per supervisor', async () => {
+test('a list that cannot be written costs the protection, never the turn; said once, and said AGAIN after a recovery', async () => {
   const c = setup();
-  fs.writeFileSync(path.join(c.workdir, '.grok'), 'a file where the folder would go');
+  const blocker = path.join(c.workdir, '.grok');
+  fs.writeFileSync(blocker, 'a file where the folder would go');
+  const NOT = 'kosmos#9897: the Claude plugins were not named as off for Grok: ';
   const first = await turn(c);
   assert.equal(first.r.ok, true, 'the turn still ran');
-  const said = first.lines.filter((l) => l.startsWith('kosmos#9897: the Claude plugins were not named as off for Grok: '));
-  assert.equal(said.length, 1, first.lines.join(''));
+  assert.equal(first.lines.filter((l) => l.startsWith(NOT)).length, 1, first.lines.join(''));
   const second = await turn(c);
-  assert.equal(second.lines.filter((l) => l.startsWith('kosmos#9897')).length, 0, 'the same line is not said again');
+  assert.equal(second.lines.filter((l) => l.startsWith(NOT)).length, 0, 'the same line is not said at every turn');
+  fs.rmSync(blocker);
+  const healed = await turn(c);
+  assert.equal(healed.lines.filter((l) => l.startsWith(NOT)).length, 0);
+  assert.match(fs.readFileSync(c.config, 'utf8'), /"discord"/, 'written once the way is clear');
+  fs.rmSync(path.join(c.workdir, '.grok'), { recursive: true });
+  fs.writeFileSync(blocker, 'blocked again');
+  const again = await turn(c);
+  assert.equal(again.lines.filter((l) => l.startsWith(NOT)).length, 1, 'a failure after a recovery is said again: ' + again.lines.join(''));
+});
+
+test('a work folder that does not answer (a dead network drive) does not stall the turn or block the event loop', async () => {
+  const c = setup();
+  const realStat = fs.stat;
+  let ticks = 0;
+  const ticker = setInterval(() => { ticks++; }, 5);
+  fs.stat = function (p, cb) { if (String(p) === c.workdir) return; return realStat.apply(fs, arguments); };   // never answers
+  let res;
+  try { res = await turn(c, { workdirAnswerMs: 80 }); } finally { fs.stat = realStat; clearInterval(ticker); }
+  assert.equal(res.r.ok, true, 'the turn went ahead');
+  assert.ok(ticks >= 5, 'timers kept running while the folder was being asked (' + ticks + ' ticks)');
+  assert.equal(fs.existsSync(c.config), false, 'nothing was read or written on a folder that did not answer');
+  assert.ok(res.lines.includes('kosmos#9897: the Claude plugins were not named as off for Grok: the work folder did not answer in time\n'), res.lines.join(''));
 });
 
 test('a missing work folder, and an unreadable Claude settings file, are each said in the Mac\'s words', async () => {

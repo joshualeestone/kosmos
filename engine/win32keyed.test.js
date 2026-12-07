@@ -106,7 +106,8 @@ test('runKeyedTurn: spawns grok.exe directly with no shell, the given env, and r
     return fakeChild('{"type":"result","is_error":false,"result":"ok","session_id":"' + args[args.length - 1] + '"}\n', 0);
   });
   const env = { XAI_API_KEY: 'k' };
-  const r = await keyed.runKeyedTurn({ runner: 'grok', bin: 'C:\\r\\grok\\pkg\\bin\\grok.exe', message: 'hi', cwd: 'C:\\w', env, newSessionId: 'new-1', platform: 'win32' });
+  // grokPlugins: false: this arm's cwd is a made-up absolute path; kosmos#9933's plugin list has its own test file.
+  const r = await keyed.runKeyedTurn({ runner: 'grok', bin: 'C:\\r\\grok\\pkg\\bin\\grok.exe', message: 'hi', cwd: 'C:\\w', env, newSessionId: 'new-1', platform: 'win32', grokPlugins: false });
   assert.equal(r.ok, true);
   assert.equal(r.sessionId, 'new-1', 'the next turn resumes the session this one made');
   assert.equal(calls[0].file, 'C:\\r\\grok\\pkg\\bin\\grok.exe');
