@@ -22,8 +22,8 @@ moved never reads as moved, and one that has moved still does.
 
 ## Change
 
-`ios/KosmosUITests/RoomQuickSendsUITests.swift`: `wordsX(app, part)`, the x of the NARROWEST drawn static text that
-matches (the words, never the row around them), read at the moment of the look. Used for the starting x and both
+`ios/KosmosUITests/RoomQuickSendsUITests.swift`: `wordsX(app, part)`: every match's frame read once, any match that holds
+another match dropped (a row around words), then the narrowest. Used for the starting x and both
 reads in the watch. `words()` stays for existence checks and the trace line. The sideways test
 (`testASidewaysShiftOfTheRoomIsPutBack`) is unchanged: it stages a real shift and measures it.
 
@@ -35,8 +35,10 @@ reads in the watch. `words()` stays for existence checks and the trace line. The
 
 ## Weakest premise
 
-That the row is never narrower than its words. A row holds the words plus the avatar slot, so it is at least 36 pt
-wider; this would fail only if the words element were wider than its row, which cannot be drawn.
+That a look never exposes the row alone. The probe saw the words element (x62) on the looks before the "shift", so both
+are exposed at least then; a look with only the row would still read x12 (a lone row contains no other match, and
+nothing else tells it from words). Not guessed around with a width threshold: the trace now prints how many elements
+matched on each look, so a failing run says whether this happened. Review round 1 (Opus) raised it.
 
 ## Not run here
 

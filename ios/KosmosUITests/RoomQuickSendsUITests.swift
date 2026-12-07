@@ -34,12 +34,19 @@ final class RoomQuickSendsUITests: XCTestCase {
     /* kosmos#10294: where a post's WORDS start, read now. A room row is one combined element (the avatar slot and the
        bubble, RoomView's `.accessibilityElement(children: .combine)`), which is a static text carrying the same words and
        starts at the list's 12 pt edge, so `words(...).firstMatch` was the words (x62) on one look and the whole row (x12,
-       340 wide) on the next: an x62 to x12 "move" with nothing on screen moving (PR #10299's probe, runs of 12-07). Of
-       everything that matches, the words are the narrowest. nil when nothing matching is drawn. */
+       340 wide) on the next: an x62 to x12 "move" with nothing on screen moving (PR #10299's probe, runs of 12-07).
+       Each frame is read once (every read of an XCUIElement queries again). A match whose frame holds another match's
+       frame is a row around words, never the words; of the rest, the narrowest. A look that exposes the row ALONE still
+       reads the row's edge: nothing here tells a lone row from words, and no run has shown such a look (the trace's
+       match count says whether one happened). nil when nothing matching is drawn. */
+    private func matches(_ app: XCUIApplication, _ part: String) -> Int {
+        app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", part)).count
+    }
     private func wordsX(_ app: XCUIApplication, _ part: String) -> CGFloat? {
-        let drawn = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", part)).allElementsBoundByIndex
-            .filter { $0.exists && !$0.frame.isEmpty && $0.frame.minX.isFinite }
-        return drawn.min(by: { $0.frame.width < $1.frame.width })?.frame.minX
+        let frames = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", part)).allElementsBoundByIndex
+            .map { $0.frame }.filter { !$0.isEmpty }
+        let inner = frames.enumerated().filter { (i, f) in !frames.enumerated().contains { (k, g) in k != i && f.contains(g) && f != g } }
+        return inner.map { $0.element }.min(by: { $0.width < $1.width })?.minX
     }
     private func shot(_ app: XCUIApplication, _ name: String) {
         let a = XCTAttachment(screenshot: app.screenshot()); a.name = name; a.lifetime = .keepAlways; add(a)
@@ -85,11 +92,11 @@ final class RoomQuickSendsUITests: XCTestCase {
         let agentPost = words(app, anchorWords)
         guard agentPost.waitForExistence(timeout: 15) else { XCTFail("no sample posts"); return }
         Thread.sleep(forTimeInterval: 3)   // the opening's own moves are over
-        let x0 = wordsX(app, anchorWords) ?? agentPost.frame.minX
+        guard let x0 = wordsX(app, anchorWords) else { XCTFail("the anchor post's words are not drawn after the opening"); return }
         box.tap()
         guard app.keyboards.firstMatch.waitForExistence(timeout: 10) else { XCTFail("no on-screen keyboard"); return }
         Thread.sleep(forTimeInterval: 1.5)
-        print("UI-NOTE \(name): keyboard up, an agent's words \(f(agentPost)), box \(f(box)), keyboard top \(n(app.keyboards.firstMatch.frame.minY))")
+        print("UI-NOTE \(name): keyboard up, an agent's words \(f(agentPost)) (words x\(wordsX(app, anchorWords).map { n($0) } ?? -1)), box \(f(box)), keyboard top \(n(app.keyboards.firstMatch.frame.minY))")
         shot(app, "\(name)-1-keyboard-up")
         // Typing only into a box that has the keyboard: XCTest fails a typeText on its own otherwise, which a probe must not.
         func typeIn(_ text: String) -> Bool {
@@ -121,8 +128,9 @@ final class RoomQuickSendsUITests: XCTestCase {
             let drawn = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Quick ' OR label CONTAINS 'Answer to'")).allElementsBoundByIndex.filter { $0.exists }
             let newest = drawn.max(by: { $0.frame.maxY < $1.frame.maxY })
             let answer = words(app, "Answer to")
-            if let x = wordsX(app, "Answer to") { minX = min(minX, x) }
-            if let x = wordsX(app, anchorWords) { minX = min(minX, x) }
+            let ax = wordsX(app, "Answer to"), px = wordsX(app, anchorWords)
+            if let x = ax { minX = min(minX, x) }
+            if let x = px { minX = min(minX, x) }
             if rebuilt.exists { sawRebuilt = true }
             if loading.exists { sawLoading = true }
             if failed.exists { sawFailed = true }
@@ -136,7 +144,7 @@ final class RoomQuickSendsUITests: XCTestCase {
             }
             if y >= 0 { lastY = y; gap = n(box.frame.minY) - y }
             // Not a UI-NOTE: the runner prints those, and this is a line per look.
-            print(String(format: "UI-TRACE \(name) %.1fs newest bottom %d, box top %d, answer %@%@%@%@", Date().timeIntervalSince(t0), y, n(box.frame.minY), f(answer),
+            print(String(format: "UI-TRACE \(name) %.1fs newest bottom %d, box top %d, answer %@ (words x%d of %d matches, post words x%d of %d)%@%@%@", Date().timeIntervalSince(t0), y, n(box.frame.minY), f(answer), ax.map { n($0) } ?? -1, matches(app, "Answer to"), px.map { n($0) } ?? -1, matches(app, anchorWords),
                          rebuilt.exists ? " REBUILT" : "", loading.exists ? " LOADING" : "", failed.exists ? " DID-NOT-LOAD" : ""))
             Thread.sleep(forTimeInterval: 0.15)
         }
