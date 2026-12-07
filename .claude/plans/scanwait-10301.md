@@ -8,8 +8,8 @@ when it ends counts as never started, and the file is scanned on the board's thr
 design). The test used scanWaitMs 50, less than a loaded Mac takes to start a worker thread.
 
 ## Change
-engine/dataexport-10088.test.js: that one test waits 2000 ms. The product is unchanged. The test at line 325 (a worker
-that never says ready) keeps 50 ms: it gives the same answer at any load.
+engine/dataexport-10088.test.js: that one test waits 2000 ms. The product is unchanged. The test "a worker that never says it
+is ready is one that cannot start" keeps 50 ms: it gives the same answer at any load.
 
 ## Evidence
 - Reproduced on a copy: a stub that takes 300 ms to say ready reds the test at 50 ms with the probe's message, and

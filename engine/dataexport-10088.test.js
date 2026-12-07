@@ -303,7 +303,8 @@ test('#10088: a worker that never answers is ended after the wait, and the downl
     const silent = stubWorker(w.root, "parentPort.on('message', () => {});");
     /* #10301: the wait times the worker's START as well as its answer (a worker not ready by then counts as one that
        never started, and the file is scanned here and kept). 50 ms was less than a worker thread takes to start on a
-       loaded Mac, so this test reds under load; 2000 ms covers the start, and the file is still left out after it. */
+       loaded Mac, so this test reds under load. CLAUDE.md is the second file, on a second worker, so the wait covers
+       two starts; 2000 ms covers each, and the file is still left out after it. */
     const { files } = await zipOf(w.input, { offThreadBytes: 0, scanWorkerFile: silent, scanWaitMs: 2000 });
     assert.match(files.get('Kosmos/LEFT-OUT.txt').toString(), /CLAUDE\.md: it could not be checked$/m, 'the first file waited, then was left out');
   } finally { w.done(); }
