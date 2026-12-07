@@ -22,35 +22,36 @@
  * The pair is checked twice: under temporary names before they move, and again from their final names after.
  * Exit 0 written and checked; 1 refused or not written (a bad seq or date, a key or role that is not one, no current or
  * two, a duplicate, too many keys, a built-in recovery key named as a service key, a folder that already holds a set as
- * new, a .tmp from an earlier run in the folder, a write that failed, a set that did not check out); every refusal
- * before the write leaves the folder untouched, and a failure after it removes only files this run made. 2 the private
+ * new or holds one that cannot be read, a .tmp from an earlier run in the folder, --issued twice, a write that failed,
+ * the bytes read back not the bytes written, a set that did not check out); every refusal before the write leaves the
+ * folder untouched, and a failure before the pair is moved into place removes only files this run made. A failure of
+ * the check AFTER the move leaves the new pair in place and says not to publish it. 2 the private
  * key on stdin is not usable here (not an Ed25519 key, passphrase-protected, the private half of one of the listed
  * service keys, or not the built-in recovery key). */
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
-const { RECOVERY_KEYS } = require('../../engine/manifest-verify');
-const { SERVICE_KEYS_TYPE, MAX_SEQ, MAX_SERVICE_KEYS, verifyServiceKeySet, kidOf, rawKey } = require('../../engine/servicekeys');
+const { RECOVERY_KEYS: BUILT_IN } = require('../../engine/manifest-verify');
+const { SERVICE_KEYS_TYPE, MAX_SEQ, MAX_SERVICE_KEYS, verifyServiceKeySet, kidOf, rawKey, realDate } = require('../../engine/servicekeys');
 
 const ROLES = ['current', 'next', 'retiring'];
 const SET = 'service-keys.json';
 
-function realDay(s) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
-  const d = new Date(s + 'T00:00:00Z');
-  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;
-}
-
-function main(argv, stdin) {
+/* `seams` is for the test only: the verifier and the built-in recovery keys, so the branches that need a built-in key
+   or a failed check can be reached. The command line never passes it. */
+function main(argv, stdin, { verify = verifyServiceKeySet, RECOVERY_KEYS = BUILT_IN } = {}) {
   const args = [];
-  let issued = new Date().toISOString().slice(0, 10);
+  let issued = null;
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === '--issued') {
+      if (issued !== null) { console.error('--issued is given twice'); return 1; }
       issued = argv[i + 1];
-      if (typeof issued !== 'string' || !realDay(issued)) { console.error('--issued needs a real date as YYYY-MM-DD'); return 1; }
+      // The verifier's own date rule (engine/servicekeys.js realDate), so a date it would refuse is refused here first.
+      if (typeof issued !== 'string' || !realDate(issued)) { console.error('--issued needs a real date as YYYY-MM-DD'); return 1; }
       i++;
     } else args.push(argv[i]);
   }
+  if (issued === null) issued = new Date().toISOString().slice(0, 10);
   const [seqArg, outDir, ...pairs] = args;
   const seq = Number(seqArg);
   if (!/^[1-9]\d*$/.test(String(seqArg || '')) || !Number.isInteger(seq) || seq > MAX_SEQ) { console.error(`the sequence number must be a whole number from 1 to ${MAX_SEQ}`); return 1; }
@@ -73,8 +74,12 @@ function main(argv, stdin) {
   if (entries.filter((e) => e.role === 'current').length !== 1) { console.error('a service key set names exactly one current key'); return 1; }
   // A set already in the folder with this seq or a higher one is not replaced: publishing it would roll verifiers back
   // (a coordinator and every board refuse an older set than the one they hold). An unreadable one is not replaced either.
+  // Only "no such file" means no set there yet. A set that is there and cannot be read (no permission, a folder of
+  // that name) is refused: its number cannot be compared, so replacing it could roll every verifier back.
   let prevRaw = null;
-  try { prevRaw = fs.readFileSync(path.join(outDir, SET), 'utf8'); } catch { /* no set there yet */ }
+  try { prevRaw = fs.readFileSync(path.join(outDir, SET), 'utf8'); } catch (e) {
+    if (!e || e.code !== 'ENOENT') { console.error(`the folder holds a ${SET} that cannot be read (${e && e.code || 'error'}); look at it, then move it aside`); return 1; }
+  }
   if (prevRaw !== null) {
     let prev;
     try { prev = JSON.parse(prevRaw); } catch { console.error(`the folder holds a ${SET} that cannot be read; move it aside first`); return 1; }
@@ -104,19 +109,25 @@ function main(argv, stdin) {
   // Only what this run created is ever removed.
   const made = [];
   const cleanup = () => { for (const t of made) { try { fs.rmSync(t, { force: true }); } catch { /* best effort */ } } };
-  let bytes, sig;
+  const want = Buffer.from(text);
+  // What is signed and printed must be what this run built: the folder can be shared, so the bytes read back are
+  // compared with the bytes written before the key signs them, and the keys printed are the ones the check read.
+  const same = (a, b) => a.length === b.length && a.every((k, i) => k.kid === b[i].kid && k.pub === b[i].pub && k.role === b[i].role);
+  let check;
   try {
-    fs.writeFileSync(j + '.tmp', text, { flag: 'wx' }); made.push(j + '.tmp');
-    bytes = fs.readFileSync(j + '.tmp');
-    sig = crypto.sign(null, bytes, priv).toString('base64');
+    fs.writeFileSync(j + '.tmp', want, { flag: 'wx' }); made.push(j + '.tmp');
+    const bytes = fs.readFileSync(j + '.tmp');
+    if (!bytes.equals(want)) { cleanup(); console.error(`the set changed in ${outDir} between writing and signing; nothing was signed. Look at the folder`); return 1; }
+    const sig = crypto.sign(null, bytes, priv).toString('base64');
     fs.writeFileSync(g + '.tmp', sig + '\n', { flag: 'wx' }); made.push(g + '.tmp');
+    check = verify({ bytes: fs.readFileSync(j + '.tmp'), sig: fs.readFileSync(g + '.tmp', 'utf8'), recoveryKeys: [recoveryPub] });
   } catch (e) {
     cleanup();
     console.error('the set could not be written (' + (e && e.code || 'error') + ')');
     return 1;
   }
-  const check = verifyServiceKeySet({ bytes: fs.readFileSync(j + '.tmp'), sig: fs.readFileSync(g + '.tmp', 'utf8'), recoveryKeys: [recoveryPub] });
   if (!check.ok) { cleanup(); console.error('the signed set did not check out: ' + check.why); return 1; }
+  if (!same(check.keys, entries)) { cleanup(); console.error('the signed set does not name the keys given; nothing was moved into place'); return 1; }
   try {
     fs.renameSync(g + '.tmp', g);
     fs.renameSync(j + '.tmp', j);
@@ -126,9 +137,12 @@ function main(argv, stdin) {
     return 1;
   }
   // Once more, from the final names: the pair as a reader will find it.
-  const final = verifyServiceKeySet({ bytes: fs.readFileSync(j), sig: fs.readFileSync(g, 'utf8'), recoveryKeys: [recoveryPub] });
-  if (!final.ok || final.sha256 !== check.sha256) { console.error('the set in place did not check out (' + (final.why || 'its bytes changed') + '); look at ' + outDir + ' before using it'); return 1; }
-  console.log(`service key set ${seq} written to ${outDir}, ${entries.length} key(s) (${entries.map((e) => e.role + ' ' + e.kid).join(', ')}), sha256 ${check.sha256}, signed by recovery key ${recoveryPub}`);
+  // The pair is now in place; a failure here leaves it there (moving it back could lose the previous pair too) and
+  // says so, so nobody publishes it unread.
+  let final;
+  try { final = verify({ bytes: fs.readFileSync(j), sig: fs.readFileSync(g, 'utf8'), recoveryKeys: [recoveryPub] }); } catch (e) { final = { ok: false, why: e && e.code || 'unreadable' }; }
+  if (!final.ok || final.sha256 !== check.sha256) { console.error('the set in place did not check out (' + (final.why || 'its bytes changed') + '); it is still in ' + outDir + ': do not publish it, look first'); return 1; }
+  console.log(`service key set ${seq} written to ${outDir}, ${check.keys.length} key(s) (${check.keys.map((e) => e.role + ' ' + e.kid).join(', ')}), sha256 ${check.sha256}, signed by recovery key ${recoveryPub}`);
   return 0;
 }
 
