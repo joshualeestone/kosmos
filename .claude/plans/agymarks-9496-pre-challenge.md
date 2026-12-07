@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: agymarks-9496
-diff_hash: 4fdcaf07d63c2c2c21c5dd79df190ec11aabe9f8396828e2784d66ab8b6ea0d5
+diff_hash: 18d8e9715ffa52c18a49f10f9d753941cd3a5578fa072537977b9d4b8e09a7ae
 validation: passed (the repo's pre-PR set on db63fecbb7: 114 test files and the gates, 1,546 tests, 0 fail, 7 skipped; plus engine.reachable, the tree guards and the slice's server test with AGENT_WORKFORCE_CLAUDE_BIN=/nonexistent/claude, 498 tests, 0 fail, 1 skipped)
 subdir_audit: passed
 timestamp: 2026-12-06T23:58:31Z
@@ -16,6 +16,10 @@ converged: true
 **Converged:** Yes. Iteration 5 read the whole branch with nothing marked settled and found no blocker and no major.
 **Total findings:** 0 BLOCKERs, 4 majors (iterations 1 to 3), the rest minors and nits.
 **Fixed:** every major and every minor taken | **Deferred:** the cases under "Known and left" in .claude/plans/agymarks-9496.md | **Asked (awaiting user):** 0
+
+After the pull request opened, its Windows run failed this slice's server test; the test is now skipped on Windows
+(the rule it walks is not applied there) and the hash above is retaken. The pre-PR set was run before that one-line
+test change; the server test file was run again after it (11 pass).
 
 This branch is stacked on turnmarks-9496 (pull request #10224, not merged). The hash above is taken against main, as
 the gate takes it, so it covers the slices under it; each has its own proof on its branch. The per-round record is in
