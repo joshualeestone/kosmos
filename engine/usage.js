@@ -511,7 +511,7 @@ async function dayCursorPass(day, roots) {
       } finally { await fh.close().catch(() => {}); }
       s.mtimeMs = fst.mtimeMs;
       if (taken) {
-        s.seam = Buffer.concat([s.seam, taken]).subarray(-SEAM_BYTES);
+        s.seam = Buffer.from(Buffer.concat([s.seam, taken]).subarray(-SEAM_BYTES));   // kosmos#10381: a copy, never a view: a view pins its whole parent (a day's transcript)
         s.offset += take;
         bytesConsumed += take;
       }
