@@ -35,10 +35,11 @@ Why first (Liu Kang): #10303's needs-you Answer opens the native chat, where tod
   unanswered read; here only when there were buttons to drop, which keeps the read loop's existing tested behaviour
   and still stops a 304 from leaving the buttons away while the Mac asks.
 - **Buttons on the live question only** (challenge rounds 7 and 8). The iPhone gives the buttons to every
-  unreported question or permission row; here only the live ask's row draws them, and only when it is a question with no permission
-  request. So a press is always under the words it answers, and in A1 a permission's options are never drawn at all.
-  A2 lifts the `request != null` guard and the live-row guard together when it draws the card, so older questions
-  never gain buttons.
+  unreported question or permission row; here only the live ask's row draws them, and only when it is a question with
+  no permission request. So a press is always under the words it answers, and in A1 a permission the Mac marks as one
+  (`permission` or `denyOnly`) draws no buttons. A prompt whose card did not parse comes without either and is a plain
+  question, as on the iPhone. For A2: the Mac puts `permission` on every unreported question row while a card is live
+  (only `denyOnly` rides the last one alone), so A2 keeps the live-row rule when it draws the card.
 - **A press checks its question is still the conversation's** (challenge round 11): a tap on a frame drawn before a
   drop or a reopen sends nothing. The iPhone relies on its buttons being gone.
 - **The follow key carries the line under the buttons**, so an arm note or "Sending..." growing the last row is followed

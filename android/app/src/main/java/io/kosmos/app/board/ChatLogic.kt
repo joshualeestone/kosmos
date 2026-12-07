@@ -142,8 +142,8 @@ object Chat {
     /**
      * The composer's Send, in order (ChatView.send): the box's words as they are now; why they cannot go ([sendBlocked]),
      * returned for the box line; a press in the air ([holdForPress] says so above the box) leaves them where they are;
-     * otherwise the box empties and they go. If they did not go ([send] false: words the board would never take, or a
-     * press that went into the air meanwhile) they come back, only into a box still empty, and the wait line is said
+     * otherwise the box empties and they go. If they did not go ([send] false: words the board would never take, or,
+     * defensively, a press in the air by then, which the app's undispatched start makes unreachable) they come back, only into a box still empty, and the wait line is said
      * again, since refilling the box takes it away as typing does. Returns the line for the screen's own note, or null.
      */
     suspend fun submit(
@@ -286,7 +286,8 @@ object Chat {
      * [asked]: the question's identity, sent back with a press; the Mac answers only the question it names. [key]: the
      * question, its header lines and its options as one value, so a question repeated word for word with other choices
      * or another header is a new question, and an armed or answered state for the old one never carries over.
-     * [request] (#7020) and [denyOnly] (#8952) are a permission's; A1 carries them so a press says what the iPhone's says.
+     * [request] (#7020) and [denyOnly] (#8952) are a permission's. A1 reads [request] (to draw nothing while one is live)
+     * and never sets [denyOnly]; both are in the press body already, for A2.
      */
     data class Choices(
         val options: List<ChoiceOption>,
@@ -352,12 +353,13 @@ object Chat {
     }
 
     /** The buttons a row takes: the live ask's (the last unreported question or permission row), when it is a question
-     *  and the choices carry no permission request (the Mac sets `permission` only on the live row, so a request always
-     *  belongs to it). The iPhone's Board.choices(for:) gives them to every unreported question or permission row; here
-     *  only the live one draws them, so a press is drawn only under the words of the live ask. (The Mac sends one
-     *  synthetic live question row at a time, engine/chat.js withQuestionRow, so that row is the one the choices belong
-     *  to.) A permission keeps its line until slice A2 draws its card, and its options are never drawn: A2 lifts the
-     *  request guard and the live-row guard together, so older questions never gain buttons. */
+     *  and the choices carry no permission request. The iPhone's Board.choices(for:) gives them to every unreported
+     *  question or permission row; here only the live one draws them, so a press is drawn only under the words of the
+     *  live ask. (The Mac sends one synthetic live question row at a time, engine/chat.js withQuestionRow.)
+     *  While a permission card is live the Mac puts `permission` on EVERY unreported question row (server.js, the
+     *  thread route), and `denyOnly` only on the last one; either way A1 draws nothing, as the request guard and the
+     *  row kind both say no. A2 draws the card and keeps the live-row rule, so only the live row takes it. A prompt the
+     *  Mac sends without `permission` or `denyOnly` (its card did not parse) is a plain question here, as on the iPhone. */
     fun choicesFor(row: Row, thread: Thread): Choices? {
         val c = thread.choices ?: return null
         if (row.wayThrough != WayThrough.QUESTION || row.reported || c.request != null) return null

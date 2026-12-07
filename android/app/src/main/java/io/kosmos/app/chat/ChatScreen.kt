@@ -452,7 +452,7 @@ private fun ChoiceButton(o: Chat.ChoiceOption, s: Chat.ChoicesState, p: ChatPale
             .background(p.card).border(if (armed) 2.dp else 1.dp, if (armed) p.primary else p.optionStroke, shape)
             // The lasting hint is what TalkBack says after "double-tap to" (iOS's accessibilityHint), not part of the name.
             .clickable(enabled = !s.off, role = Role.Button,
-                onClickLabel = if (o.lasting) "choose. It changes what the agent may do from now on, so double-tap twice" else null) { onPress(o) }
+                onClickLabel = if (o.lasting) "choose. It changes what the agent may do from now on, so it needs a second double-tap within 15 seconds" else null) { onPress(o) }
             .semantics {
                 contentDescription = o.label
                 if (armed) stateDescription = "Armed"
