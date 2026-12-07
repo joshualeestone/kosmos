@@ -303,6 +303,24 @@ test('#10423: a display name spelled as another agent\'s handle never reaches th
   finally { agentnames.setFleetSource(null); }
 });
 
+test('#10423: through send, the wired agent list keeps a restarting agent\'s handle from reaching its look-alike', () => {
+  const agentnames = require('./agentnames');
+  withFleet([fleet.agent('mara', { state: 'idle' }), fleet.agent('lion', { state: 'idle', displayName: 'Leo' })], (board) => {
+    armSender('mara-discord');
+    const tmux = arm([ok(), ok()]);
+    agentnames.setFleetSource(() => [{ handle: 'leo', shown: 'Leonardo' }, { handle: 'lion', shown: 'Leo' }, { handle: 'mara', shown: 'mara' }]);
+    try {
+      const sent = messages.send({ fromPane: '%7', to: 'Leo', text: 'for leo' }, board.agents);   // leo is restarting: no card
+      assert.equal(sent.state, chat.DELIVERY.COULD_NOT, sent.because);
+      assert.match(sent.because, /another agent has a name spelled like that/);
+      assert.equal(tmux.sends().length, 0, 'leo\'s message was typed into lion\'s pane');
+      agentnames.setFleetSource(() => [{ handle: 'lion', shown: 'Leo' }, { handle: 'mara', shown: 'mara' }]);
+      const control = messages.send({ fromPane: '%7', to: 'Leo', text: 'for lion' }, board.agents);
+      assert.equal(control.state, chat.DELIVERY.PLACED, 'CONTROL: with no agent called leo, Leo reaches lion: ' + control.because);
+    } finally { agentnames.setFleetSource(null); }
+  });
+});
+
 test('#10423: the hint never names the sender, and the record keeps the board\'s own refusal', () => {
   assert.equal(messages.displayNameTarget('ice-cream-kitty', [{ sessionName: 'icecreamkitty', name: 'Ice Cream Kitty', isNamedOurs: true }], { from: 'icecreamkitty' }).hint, '');
   withFleet([fleet.agent('leo', { state: 'idle' }), fleet.agent('icecreamkitty', { state: 'idle', displayName: 'Ice Cream Kitty' })], (board) => {

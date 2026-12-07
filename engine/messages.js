@@ -2137,7 +2137,9 @@ function displayNameTarget(name, roster, { from = null, agents = null } = {}) {
     const key = takenKey(name);
     const taken = (a) => takenKey(a.handle) === key || (typeof a.shown === 'string' && takenKey(a.shown) === key);
     if (others !== null && !others.some(taken)) { out.to = byName[0]; return out; }
-    return out;   // another agent's handle or shown name, or the list could not be read: refused as before, naming nobody
+    // Another agent's handle or shown name, or the list could not be read: refused, naming nobody.
+    out.hint = others === null ? '' : '; another agent has a name spelled like that, so use the one you mean by its handle';
+    return out;
   }
   const nameKey = require('./agentnames').nameKey;
   const key = nameKey(name);
