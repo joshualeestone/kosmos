@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: panepath-939
-diff_hash: 8c234ea50c13853f6b59fcfff9d8f633b6fa836893ea2097f7e0279ab492a639
+diff_hash: 273237a5edcf166dc44cc7baab71cf33f386bf53826fec99e22175bc18e9a6b2
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-06T19:34:02Z
+timestamp: 2026-12-07T06:43:52Z
 iterations: 6
 converged: true
 ---
@@ -74,3 +74,7 @@ After the rebase over kosmos#10231 (the same file, three conflicts resolved by h
   panes once, nothing else writes PATH.
 - [WARNING] No test read a guarded claude pane's real PATH with the tool folder. Fixed: one added, with two controls.
 - [NIT] The plan predated #10231. Fixed: a section added.
+
+#### After the loop: one test-only commit (12-07)
+
+- [WARNING] CI's Linux node suite went red on supervisor.adopt-grok-3953.test.js: it still asserted the tmux server's PATH for a Grok, Gemini or Codex pane, the behaviour this branch replaced --> fixed in the test (this job's absolute entries plus node; the stub's server PATH is the control). Not reviewed blind: a test-only change, 5 of 5 pass, and the four other test files that assert on a pane's PATH pass (70 tests). The local guard run does not include this root file.
