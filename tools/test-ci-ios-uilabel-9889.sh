@@ -23,11 +23,12 @@ if ! ruby -ryaml -e '
   raise "only for pull requests ios.yml runs for: the same paths" unless on["pull_request"]["paths"] == ion["pull_request"]["paths"]
   raise "ios.yml itself does not start on a label" if ion["pull_request"].key?("types")
   raise "the workflow holds no write permission; only the job does" unless wf["permissions"] == { "contents" => "read" }
-  c = wf["concurrency"]
-  raise "a group of its own, so it never cancels an ios run" unless c["group"].start_with?("ios-ui-label-") && c["group"] != ios["concurrency"]["group"]
-  raise "a second label event waits, it is never cancelled" unless c["cancel-in-progress"] == false
+  raise "no group on the WORKFLOW: every label would take a place in it and could push a waiting ui-ready run out" if wf.key?("concurrency")
   raise "one job" unless wf["jobs"].keys == ["start"]
   j = wf["jobs"]["start"]
+  c = j["concurrency"] or raise "the group is on the job, so only a ui-ready event enters it"
+  raise "a group of its own, so it never cancels an ios run" unless c["group"].start_with?("ios-ui-label-") && c["group"] != ios["concurrency"]["group"]
+  raise "a second ui-ready event waits, it is never cancelled" unless c["cancel-in-progress"] == false
   names = ios["jobs"].map { |k, v| v["name"] || k } + ios["jobs"].keys
   raise "a job name of its own, so its skipped line hides no ios result" if names.include?(j["name"]) || names.include?("start")
   i = j["if"]
@@ -35,13 +36,15 @@ if ! ruby -ryaml -e '
   raise "only with the switch on" unless i.include?("vars.KOSMOS_IOS_UI_WHEN_READY == '"'"'on'"'"'")
   raise "only this repo'"'"'s own code" unless i.include?("github.event.pull_request.head.repo.full_name == github.repository")
   raise "the three conditions are all required" unless i.scan("&&").size == 2 && !i.include?("||")
-  raise "it may stop and start runs, and nothing more" unless j["permissions"] == { "contents" => "read", "actions" => "write" }
+  raise "it may stop and start runs, and nothing more" unless j["permissions"] == { "contents" => "read", "actions" => "write", "pull-requests" => "read" }
   raise "a Linux job with a short limit" unless j["runs-on"] == "ubuntu-latest" && j["timeout-minutes"] == 10
   raise "one step" unless j["steps"].size == 1
   s = j["steps"][0]
   raise "the step never pastes a value into its script" if s["run"].include?("${{")
   raise "bash, and a failure is a red job (no continue-on-error)" unless s["shell"] == "bash" && !s.key?("continue-on-error") && !j.key?("continue-on-error")
   raise "the head comes from the event" unless s["env"]["HEAD_SHA"] == "${{ github.event.pull_request.head.sha }}"
+  raise "so does the pull request number" unless s["env"]["PR_NUMBER"] == "${{ github.event.pull_request.number }}"
+  raise "route is found by its real name" unless (ios["jobs"]["route"]["name"] || "route") == "route" && s["run"].include?(%q(select(.name == "route")))
   raise "the job it looks for is ios.yml'"'"'s UI build, by its real name" unless ios["jobs"]["uibuild"]["name"] == "ui build (sample board)" && s["run"].include?(%q(select(.name == "ui build (sample board)")))
   File.write(ARGV[2], s["run"])
 ' "$WF" "$IOS" "$T/start.sh" 2>"$T/rb.err"; then
@@ -64,6 +67,7 @@ case "$addr" in
   repos/owner/kosmos/actions/workflows/ios.yml/runs) f=runs ;;
   repos/owner/kosmos/actions/runs/501/jobs) f=jobs ;;
   repos/owner/kosmos/actions/runs/501) f=run ;;
+  repos/owner/kosmos/pulls/41) f=pull ;;
   *) f=none ;;
 esac
 n=$(cat "$STUB/$f.count" 2>/dev/null || echo 0); n=$((n + 1)); echo "$n" > "$STUB/$f.count"
@@ -74,19 +78,23 @@ jq -r "$filter" "$file"
 STUB
 chmod +x "$T/bin/gh"
 HEAD=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb; OTHER=cccccccccccccccccccccccccccccccccccccccc
-world() { rm -f "$S"/*.json "$S"/*.json.* "$S"/*.count "$S"/*-fails "$S/posted" "$S/calls"; : > "$S/calls"; }
+world() { rm -f "$S"/*.json "$S"/*.json.* "$S"/*.count "$S"/*-fails "$S/posted" "$S/calls"; : > "$S/calls"; head_is "$HEAD"; }
 run_is() { printf '{"workflow_runs":[{"id":501,"status":"%s","head_sha":"%s"}]}\n' "$1" "${2:-$HEAD}" > "$S/runs.json"; }   # <status> [head]
-uibuild() { # <conclusion or status word> [file suffix]: the UI build job as GitHub lists it; "absent" lists none
-  local f="$S/jobs.json${2:+.$2}"
+uibuild() { # <UI build word> [file suffix] [route word]: the jobs as GitHub lists them. Route ended green unless said.
+  # Before route ends GitHub lists the UI build as queued whether or not it will run; "absent" lists no UI build.
+  local f="$S/jobs.json${2:+.$2}" r="${3:-success}" rj uj
+  case "$r" in queued|in_progress) rj="{\"name\":\"route\",\"status\":\"$r\",\"conclusion\":null}" ;; *) rj="{\"name\":\"route\",\"status\":\"completed\",\"conclusion\":\"$r\"}" ;; esac
   case "$1" in
-    absent) echo '{"jobs":[{"name":"route","status":"in_progress","conclusion":null}]}' > "$f" ;;
-    queued|in_progress) printf '{"jobs":[{"name":"ui build (sample board)","status":"%s","conclusion":null}]}\n' "$1" > "$f" ;;
-    *) printf '{"jobs":[{"name":"ui build (sample board) x","status":"completed","conclusion":"success"},{"name":"ui build (sample board)","status":"completed","conclusion":"%s"}]}\n' "$1" > "$f" ;;
+    absent) uj='' ;;
+    queued|in_progress) uj=",{\"name\":\"ui build (sample board)\",\"status\":\"$1\",\"conclusion\":null}" ;;
+    *) uj=",{\"name\":\"ui build (sample board) x\",\"status\":\"completed\",\"conclusion\":\"success\"},{\"name\":\"ui build (sample board)\",\"status\":\"completed\",\"conclusion\":\"$1\"}" ;;
   esac
+  printf '{"jobs":[{"name":"route x","status":"completed","conclusion":"success"},%s%s]}\n' "$rj" "$uj" > "$f"
 }
+head_is() { local n=0 h; for h in "$@"; do n=$((n + 1)); printf '{"number":41,"head":{"sha":"%s"}}\n' "$h" > "$S/pull.json.$n"; done; printf '{"number":41,"head":{"sha":"%s"}}\n' "$h" > "$S/pull.json"; }   # the pull request's head, call by call
 status_then() { local n=0 s; for s in "$@"; do n=$((n + 1)); printf '{"id":501,"status":"%s"}\n' "$s" > "$S/run.json.$n"; done; }   # the run's status, call by call
 start() { # [head] -> exit code; log in $T/log
-  (cd "$T/cwd" && STUB="$S" HEAD_SHA="${1-$HEAD}" WAIT_TRIES=3 WAIT_SLEEP=0 GITHUB_REPOSITORY=owner/kosmos GH_TOKEN=x GITHUB_STEP_SUMMARY="$T/summary" \
+  (cd "$T/cwd" && STUB="$S" HEAD_SHA="${1-$HEAD}" PR_NUMBER="${PRN-41}" WAIT_TRIES=3 WAIT_SLEEP=0 GITHUB_REPOSITORY=owner/kosmos GH_TOKEN=x GITHUB_STEP_SUMMARY="$T/summary" \
     PATH="$T/bin:/usr/bin:/bin" bash --noprofile --norc -eo pipefail "$T/start.sh" > "$T/log" 2>&1); echo $?
 }
 posted() { [ -f "$S/posted" ] || return 0; tr '\n' ' ' < "$S/posted" | sed 's/ $//'; }
@@ -123,14 +131,26 @@ is "a UI build that was cancelled tested nothing: started again" 0 "$RERUN" "^st
 world; run_is completed; uibuild absent
 is "a finished run that lists no UI build at all: started again" 0 "$RERUN" "^started: "
 
-world; run_is in_progress; uibuild absent 1; uibuild skipped 2; status_then in_progress in_progress completed
-is "a run whose route has not answered yet is waited for; it then skips the UI build: stopped and started again" 0 "$CANCEL $RERUN" "^started: "
+# Before route has ended the UI build is listed as queued whether or not it will run: nothing is read from it then.
+world; run_is in_progress; uibuild queued 1 in_progress; uibuild skipped 2; status_then in_progress in_progress completed
+is "route still going, UI build listed queued: waited for; route then skips the UI build: stopped and started again" 0 "$CANCEL $RERUN" "^started: "
+world; run_is in_progress; uibuild queued 1 queued; uibuild queued 2 in_progress; uibuild queued 3; status_then in_progress in_progress
+is "route still going, then ended with the UI build still to run: nothing to start" 0 "" "^nothing to start: "
+world; run_is in_progress; uibuild queued "" in_progress; status_then in_progress in_progress in_progress
+is "a run whose route never ends in time: red, nothing stopped or started (a queued UI build is not taken for a UI run)" 1 "" "^::error::UI JOBS NOT STARTED: .* has not said in time"
+world; run_is in_progress; uibuild absent 1 queued; uibuild skipped 2; status_then in_progress completed
+is "a run that lists no UI build yet is waited for the same way" 0 "$CANCEL $RERUN" "^started: "
+world; run_is in_progress; uibuild queued "" failure
+is "route FAILED, so the UI build runs (ios.yml tests when unsure): nothing to start" 0 "" "^nothing to start: "
 
-world; run_is in_progress; uibuild absent 1; uibuild queued 2; status_then in_progress
-is "a run whose route has not answered yet is waited for; it then takes the UI build: nothing to start" 0 "" "^nothing to start: "
-
-world; run_is in_progress; uibuild absent; status_then in_progress in_progress in_progress
-is "a run that never says whether its UI jobs run: red, nothing stopped or started" 1 "" "^::error::UI JOBS NOT STARTED: .* has not said in time"
+# Still the head? A run started again joins ios.yml's group, and would cancel a newer push's run.
+world; run_is completed; uibuild skipped; head_is "$OTHER"
+is "the pull request's head has moved on: nothing is started, green, and it says the newer push sees the label" 0 "" "^nothing to start: the pull request's head has moved on"
+world; run_is in_progress; uibuild skipped; status_then in_progress completed; head_is "$HEAD" "$OTHER"
+is "the head moves while the stopped run is waited for: stopped, but NOT started again" 0 "$CANCEL" "^nothing to start: the pull request's head has moved on"
+world; run_is completed; uibuild skipped; rm -f "$S"/pull.json "$S"/pull.json.1
+is "the pull request's head cannot be read: red, nothing stopped or started" 1 "" "^::error::UI JOBS NOT STARTED: the pull request's head could not be read"
+grep -q -- '-X GET repos/owner/kosmos/pulls/41 ' "$S/calls" && pass "the head is asked for this pull request" || fail "the head was not asked for: $(cat "$S/calls")"
 
 world; echo '{"workflow_runs":[]}' > "$S/runs.json"
 is "GitHub lists no ios run for this head: red, with what to do" 1 "" "^::error::UI JOBS NOT STARTED: GitHub lists no ios run for this head"
@@ -151,6 +171,8 @@ world; run_is completed; uibuild skipped
 got="$(start "")"; [ "$got" = 1 ] && [ ! -s "$S/calls" ] && pass "no head on the event: red, and GitHub is asked nothing" || fail "no head: exit $got, calls: $(cat "$S/calls")"
 got="$(start "bbbb")"; [ "$got" = 1 ] && [ ! -s "$S/calls" ] && pass "a head that is not 40 hex characters: red, and GitHub is asked nothing" || fail "short head: exit $got, calls: $(cat "$S/calls")"
 got="$(start "${HEAD%b}/")"; [ "$got" = 1 ] && [ ! -s "$S/calls" ] && pass "a head with another character in it: red, and GitHub is asked nothing" || fail "odd head: exit $got, calls: $(cat "$S/calls")"
+got="$(PRN="" start)"; [ "$got" = 1 ] && [ ! -s "$S/calls" ] && pass "no pull request number: red, and GitHub is asked nothing" || fail "no number: exit $got, calls: $(cat "$S/calls")"
+got="$(PRN="41/x" start)"; [ "$got" = 1 ] && [ ! -s "$S/calls" ] && pass "a number that is not a number: red, and GitHub is asked nothing" || fail "odd number: exit $got, calls: $(cat "$S/calls")"
 
 [ "$fails" = 0 ] && { echo "all passed"; exit 0; }
 echo "$fails failed"; exit 1
