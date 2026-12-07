@@ -5,7 +5,7 @@ set -u
 HERE=$(cd "$(dirname "$0")" && pwd)
 CHECK="$HERE/proof-check-10355.sh"
 T=$(mktemp -d "${TMPDIR:-/tmp}/proofcheck.XXXXXX")
-trap 'rm -rf "$T"' EXIT
+trap 'rm -rf "${T:?}"' EXIT
 pass=0; fail=0
 ok() { pass=$((pass + 1)); }
 bad() { fail=$((fail + 1)); echo "FAIL: $*"; }
@@ -24,7 +24,7 @@ mkrepo() {
 # Write the proof the way a writer does: hash git diff main...HEAD without the proof, in git's own spelling.
 proof() {
   local br=$1 branch_field=${2:-$1} h
-  mkdir -p "$R/.claude/plans"
+  mkdir -p "$(dirname "$R/.claude/plans/${br}-pre-challenge.md")"
   h=$(g diff "main...HEAD" -- ":!.claude/plans/${br}-pre-challenge.md" | shasum -a 256 | awk '{print $1}')
   printf -- '---\nbranch: %s\nmethod: challenge-loop\ndiff_hash: %s\n---\nreviewed\n' "$branch_field" "$h" \
     > "$R/.claude/plans/${br}-pre-challenge.md"
@@ -86,5 +86,46 @@ mkrepo gone; proof gone
 out=$(bash "$CHECK" "$R" main 0000000000000000000000000000000000000000 gone 2>&1); rc=$?
 expect "an unknown head" 1 "cannot" "$rc|$out"
 
+# 10. A proof written with ids in full (--full-index) passes through the gate's ids fallback, and says so.
+mkrepo fullids; mkdir -p "$R/.claude/plans"
+h=$(g diff --full-index "main...HEAD" -- ':!.claude/plans/fullids-pre-challenge.md' | shasum -a 256 | awk '{print $1}')
+printf -- '---\nbranch: fullids\nmethod: challenge-loop\ndiff_hash: %s\n---\n' "$h" > "$R/.claude/plans/fullids-pre-challenge.md"
+g add .claude/plans; g commit -q -m proof
+expect "ids spelled in full" 0 "spelled 'full'" "$(verdict fullids)"
+
+# 11. Two diff_hash lines are refused by name, even when the first one is right.
+mkrepo twice; proof twice
+sed -i.bak 's/^diff_hash: \(.*\)$/diff_hash: \1\
+diff_hash: 0000000000000000000000000000000000000000000000000000000000000000/' "$R/.claude/plans/twice-pre-challenge.md"
+rm -f "$R/.claude/plans/twice-pre-challenge.md.bak"; g add .claude/plans; g commit -q -m "second hash"
+expect "two diff_hash lines" 1 "more than one diff_hash" "$(verdict twice)"
+
+# 12. A diff_hash only in the body, outside the front matter, does not count.
+mkrepo bodyhash; proof bodyhash
+f="$R/.claude/plans/bodyhash-pre-challenge.md"; h=$(sed -n 's/^diff_hash: //p' "$f")
+printf -- '---\nbranch: bodyhash\nmethod: challenge-loop\n---\ndiff_hash: %s\n' "$h" > "$f"; g add .claude/plans; g commit -q -m "hash moved to the body"
+expect "a diff_hash outside the front matter" 1 "no diff_hash" "$(verdict bodyhash)"
+
+# 13. A branch name with a slash and a dot is an ordinary branch.
+mkrepo 'feat/x.y'; proof 'feat/x.y'
+expect "a branch name with a slash" 0 "matches" "$(verdict 'feat/x.y')"
+
+# 14. Front matter after a blank first line is read, as the gate reads it.
+mkrepo lead; proof lead
+f="$R/.claude/plans/lead-pre-challenge.md"; { printf '\n'; cat "$f"; } > "$f.new"; mv "$f.new" "$f"
+g add .claude/plans; g commit -q -m "leading blank line"
+expect "front matter after a blank line" 0 "matches" "$(verdict lead)"
+
+# 15. A stacked branch: forked from another branch, judged against main as the gate hashes it.
+mkrepo stackbase; g switch -q -c stacked; printf 'top\n' > "$R/c.txt"; g add c.txt; g commit -q -m top
+proof stacked
+expect "a stacked branch against main" 0 "matches" "$(verdict stacked)"
+
+# 16. A name with shell syntax and no slash, run from a folder where the attack would leave a file.
+mkrepo inj; proof inj
+out=$(cd "$T" && bash "$CHECK" "$R" main "$(g rev-parse HEAD)" 'x;touch${IFS}PWNED16' 2>&1); rc=$?
+expect "a shell-syntax name with no slash" 1 "no review proof" "$rc|$out"
+[ -e "$T/PWNED16" ] && bad "the slashless name ran as a command" || ok
+
 echo "proof-check-10355 tests: $pass passed, $fail failed"
-[ "$fail" -eq 0 ] && [ "$pass" -eq 11 ] || { echo "expected 11 passes and 0 failures"; exit 1; }
+[ "$fail" -eq 0 ] && [ "$pass" -eq 19 ] || { echo "expected 19 passes and 0 failures"; exit 1; }

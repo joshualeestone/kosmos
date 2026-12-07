@@ -29,9 +29,14 @@ case "$branch" in
 esac
 body=$(git -C "$dir" show "${head}:${proof}" 2>/dev/null) || no "no review proof: $proof is not in the pull request. Run the review loop on this branch; it writes the proof."
 
-want=$(printf '%s\n' "$body" | awk 'NR==1 && $0=="---" {f=1; next} f && $0=="---" {exit} f && /^diff_hash:/ {sub(/^diff_hash:[[:space:]]*/, ""); sub(/[[:space:]]+$/, ""); print; exit}')
+# The front matter is read exactly as the gate reads it (extract_field in pre-challenge-gate.sh): it starts at the
+# first line that is exactly ---, ends at the next, and EVERY line of the field is returned. Two diff_hash lines are
+# refused here by name (the gate would refuse them as a mismatch), so this check is never looser than the gate.
+field() { printf '%s\n' "$body" | awk -v key="$1" '/^---$/{if(f){exit}; f=1; next} f && $0 ~ "^"key":"{sub("^"key":[[:space:]]*",""); sub(/[[:space:]]*$/,""); print}'; }
+want=$(field diff_hash)
 [ -n "$want" ] || no "the proof $proof has no diff_hash in its front matter"
-named=$(printf '%s\n' "$body" | awk 'NR==1 && $0=="---" {f=1; next} f && $0=="---" {exit} f && /^branch:/ {sub(/^branch:[[:space:]]*/, ""); sub(/[[:space:]]+$/, ""); print; exit}')
+[ "$(printf '%s\n' "$want" | wc -l | tr -d ' ')" = 1 ] || no "the proof $proof has more than one diff_hash line; it must have exactly one"
+named=$(field branch)
 [ -z "$named" ] || [ "$named" = "$branch" ] || no "the proof $proof names branch '$named', not this pull request's branch '$branch'"
 
 if command -v sha256sum >/dev/null 2>&1; then sum() { sha256sum | awk '{print $1}'; }
