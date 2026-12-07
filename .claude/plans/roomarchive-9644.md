@@ -24,8 +24,9 @@ old list draws a room only when Settings > Diagnostics chooses it. This is step 
   closes the archive already makes a new list; the other part's rows are never applied to the list going away.
 - A new list starts afresh (`freshUIKitList`, at the list's or its first cell's appearing): drawn rows, the top's
   reading, the loading flag and the hold. A page still loading from the list going away has its landing dropped
-  (loadOlderUIKit compares the key). After a quick round trip (archive and back) the key repeats; a live page landing
-  then applies to the live list again, which is where it belongs.
+  (loadOlderUIKit compares uikitListCount, which counts lists that have appeared; the key itself repeats after a
+  round trip, so it is not what the landing is compared with). Archive posts drawn do not count as the live room drawing
+  (roomEverDrew).
 - The "own post shows" rule reads the live room's send count, which the archive toggle does not change, so it never
   asks for the newest post over the way back to the boundary.
 - `loadOlderUIKit` loads the archive's earlier pages (`RoomStore.loadArchiveOlder`) in the archive; `olderFailedUIKit`

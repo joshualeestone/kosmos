@@ -630,9 +630,9 @@ struct RoomView: View {
                 Text(Board.Archive.opening).foregroundColor(Palette.secondary).frame(minHeight: 44)
             } else {
                 Button(Board.Archive.view) {
-                    // kosmos#9644 review 10: from the new list the archive is a freshly built list (a new one since slice 3), whose
-                    // top can ask for an archive page as it appears; unsettled before the swap, so that never depends on which
-                    // handler runs first.
+                    // kosmos#9644 review 10: from the new list the archive is a freshly built list, whose top can ask for an
+                    // archive page as it appears: unsettled here, before it opens. Since slice 3 that list settles itself when
+                    // it is made (ChatList tells "at the end"), so its top may ask at once (the plan's known case a).
                     let fromUIKit = uikitShowing
                     if fromUIKit { settledAtBottom = false }
                     Task {
@@ -1088,6 +1088,9 @@ struct RoomView: View {
     private var uikitListKey: Int { roomListEpoch &* 2 &+ (archiveShown != nil ? 1 : 0) }
     // The key the last UIKit list to appear was made for; a different one is a new list, and its state starts afresh.
     @State private var uikitListSeen = -1
+    // Counts the UIKit lists that have appeared (freshUIKitList). A key repeats after a round trip (archive and back); this
+    // never does, so a page that lands for a list that is gone is dropped (loadOlderUIKit).
+    @State private var uikitListCount = 0
 
     // With the Diagnostics row on (rooms on the earlier list) roomUIKit is false: the old list draws the room and the archive,
     // and the handlers below stand down. roomUIKit is read once, so the room never changes lists while it shows.
@@ -1101,15 +1104,15 @@ struct RoomView: View {
                 guard roomUIKit, !searching else { return }
                 if shown {
                     archiveBackPending = false   // review 4: a Back no list took is over once the archive opens again
-                    // As the old list's own handler: the archive's top asks for earlier pages only once its opening scroll has
-                    // settled (the old list's end marker, or a second).
+                    // Unsettled, so the archive's top does not ask for earlier pages before the new list says it is at its
+                    // end (ChatList's atEnd, usually at once), or a second has passed.
                     archiveWasShown = true
                     settledAtBottom = false
                     DispatchQueue.main.asyncAfter(deadline: .now() + 1) { if archiveShown != nil && !settledAtBottom { settledAtBottom = true } }
                     archiveBackFocused = true
                 } else if archiveWasShown {
                     // Back on the UIKit list: at the boundary row the reader left from, when it is still drawn, else the newest
-                    // post (the old list's rule). The list is rebuilt for the swap, and a list made with goTo set takes that ask as
+                    // post (the old list's rule). The list is made new (uikitListKey), and a list made with goTo set takes that ask as
                     // already done (ChatList.goTo), so the jump is asked from the new list's onAppear (review 1: never by the order
                     // of two updates). The boundary is row 0, so ChatList.go(to:) stops at the top (it goes as far as it can near
                     // either end), as the old list put it.
@@ -1227,7 +1230,7 @@ struct RoomView: View {
                 // .id as the chat's row, so a reused cell is a new row to SwiftUI (its appear, its thumbnails, its state).
                 return AnyView(itemView(item).id(item.id).accessibilityFocused($focusedPost, equals: item.id)
                     .padding(.vertical, 3)
-                    .onAppear { if listAt == uikitListKey { freshUIKitList(listAt); roomDrawn.insert(item.id); roomEverDrew = true; openCount.rows(empty: false) } }
+                    .onAppear { if listAt == uikitListKey { freshUIKitList(listAt); roomDrawn.insert(item.id); if arch == nil { roomEverDrew = true }; openCount.rows(empty: false) } }
                     .onDisappear { if listAt == uikitListKey { roomDrawn.remove(item.id); if roomDrawn.isEmpty { openCount.rows(empty: true); roomDiagTick &+= 1 } } })
             }
             if let p = sends.first(where: { "pending:" + $0.id == id }) { return AnyView(pendingView(p).id(id).padding(.vertical, 3)) }
@@ -1352,6 +1355,7 @@ struct RoomView: View {
     private func freshUIKitList(_ key: Int) {
         guard uikitListSeen != key else { return }
         uikitListSeen = key
+        uikitListCount &+= 1
         roomDrawn = []; olderShowing = false; roomOlderLoading = false; roomLandingHold = false
     }
 
@@ -1363,10 +1367,10 @@ struct RoomView: View {
         guard visible, uikitShowing, !searchMode, !roomOlderLoading, cursor != nil else { return }
         roomOlderLoading = true
         roomLandingHold = true
-        let at = uikitListKey
+        let at = uikitListCount
         Task {
             if archive { await store.loadArchiveOlder(project.id) } else { await store.loadOlder(project.id) }
-            guard at == uikitListKey else { return }   // slice 3: the archive opened or closed meanwhile; that list is gone
+            guard at == uikitListCount else { return }   // slice 3: the archive opened or closed meanwhile; that list is gone
             roomOlderLoading = false
             roomLandings &+= 1
             let mine = roomLandings
