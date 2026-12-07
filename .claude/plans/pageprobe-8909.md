@@ -17,8 +17,10 @@ the page has no policy.
     `securitypolicyviolation` injected at document start in every frame, the board named on the delegate and its
     page loaded at once (as loadBoard does, so the #10049 rules hold for the page's loads), one refusal line each, a
     count per page, and whether the #10049 rules were on the window.
-  - `--kosmos-app-page-probe <seconds> <address> [<address> ...]`: the probe, for a throwaway board. Nothing after
-    a `?` is printed (a token may ride there).
+  - `--kosmos-app-page-probe <seconds> <address> [<address> ...]`: the probe, for a throwaway board. It
+    needs AGENT_WORKFORCE_DATA set to that board's data folder, and every address on the first address's origin.
+    Every address it prints is its origin and path only, never its query, fragment or user info (a token or password
+    can ride there).
   - `--kosmos-app-page-probe-selftest`: the control. One page (a fetch and a WebSocket to another site) served once
     under `connect-src 'self'`, once with no policy.
 - `native-app.pageprobe-8909.test.js`: pins what makes the probe the app's window and not a lookalike.
@@ -51,3 +53,27 @@ WebSocket; images, frames and EventSource are not in the control).
   in the app at all.
 - Reading Safari's Web Inspector console from a script: it needs a person at the screen; that stays the by-hand
   route on the card.
+
+## Review round 1 (Sonnet, whole branch, after the rebase onto main 99a57d977c)
+
+- [BLOCKER] The plan said nothing after a `?` is printed; the code printed whole addresses, hiding only values whose
+  name looked like a credential (a bare query, `sid=`, a fragment, user info and percent-encoded names all printed).
+  FIXED: both the summary line and the refusal lines print origin and path only. Selftest row: its late fetch carries
+  `?token=SELFTESTSECRET#frag` and no printed line may contain either; with the old hiding put back (a copy), that row
+  FAILS. Pinned in the source test.
+- [WARNING] A cancelled or slow navigation could read as 0 refusals, because the readiness check could pass on the
+  previous page. FIXED: the old page's marker is cleared before each load, and a page counts only when a new
+  document at the address asked for is complete. Addresses on another origin than the first are refused (the window
+  sends those to the browser). Pinned; not exercised live (no selftest page navigates away).
+- [WARNING] The offscreen window might be throttled, so later connects (the board polls) could be missed. The probe
+  now sets the web view's inactive scheduling policy to none. The selftest gained a connect one second after load,
+  which is reported. Weakest premise, stated: with the setting removed (a copy) that row still passes, so on this Mac
+  a 1 s timer is not throttled and the setting is a safeguard whose need is NOT measured.
+- [WARNING] A window without the #10049 rules said so and still exited 0. FIXED: exit 1. Pinned; removing it turns the
+  pin red.
+- [WARNING] Report-only policies fire the same event. FIXED: each line starts `enforced` or `report-only` (and prints
+  REPORTED instead of REFUSED for the latter); a selftest row checks the control's lines are all enforced.
+- [WARNING] Run as the app, a signed-out page could read this computer's own board token. FIXED: the probe refuses
+  to run without AGENT_WORKFORCE_DATA; the selftest sets a scratch one. It still shares the app's web data and log.
+- [NIT] not taken: user scripts may not reach about:blank or srcdoc frames; a refusal arriving after the next page
+  starts is counted on that page; the token still appears in `ps` because it rides in the address.
