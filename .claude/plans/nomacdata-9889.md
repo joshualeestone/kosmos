@@ -22,6 +22,8 @@ Measured 2026-12-06, 14:00 to 20:35 CST, from the Actions API:
 - `.github/workflows/test.yml`, scope job: on a pull request, runs the BASE branch's copy of the decider; on `skip`
   the matrix it writes has no macOS shell entry. Repo variable `KOSMOS_CI_NO_MAC_SHELL=off` turns it off. A push to
   main never asks. The row counts that refuse a wrong matrix now depend on the shape asked for.
+- `tools/ci-tree-reuse.sh`: main's push run never reuses the verdict of a run that had no `suite (shell macOS)` job,
+  so main still runs that job on the merged tree (review round 1 found that it would have reused one).
 - The required check `test` is unchanged: the job is absent from the matrix, not skipped, so `suite` succeeds when
   every job it has passed.
 

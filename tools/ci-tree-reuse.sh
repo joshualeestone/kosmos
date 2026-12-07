@@ -58,19 +58,23 @@ if [ "$age" -gt "$MAX_AGE" ]; then say "the green run $id is ${age}s old (over $
 
 jobs="$(gh run view "$id" --json jobs --jq '.jobs[] | "\(.databaseId) \(.conclusion) \(.name)"' 2>/dev/null)" \
   || { say "could not read run $id's jobs: run the suite"; exit 0; }
-scope_id=""; suites=0
+scope_id=""; suites=0; mac_shell=0
 while read -r jid concl name; do
   case "$name" in
     scope) scope_id="$jid" ;;
     # kosmos#10135: a pull request run split by KOSMOS_CI_NODE_SPLIT ran most node files on ubuntu and only the listed
     # ones on a Mac. Main's run is the full Mac run for that tree, so such a verdict is never reused.
     "suite (node linux"*|"suite (node macOS"*) say "run $id split the node files between ubuntu and a Mac (kosmos#10135): run the suite"; exit 0 ;;
-    "suite ("*) suites=$((suites + 1)); if [ "$concl" != success ]; then say "run $id's '$name' is $concl: run the suite"; exit 0; fi ;;
+    "suite ("*) suites=$((suites + 1)); case "$name" in "suite (shell macOS)") mac_shell=1 ;; esac; if [ "$concl" != success ]; then say "run $id's '$name' is $concl: run the suite"; exit 0; fi ;;
   esac
 done <<EOF
 $jobs
 EOF
 if [ "$suites" -lt 2 ]; then say "run $id did not run the suite itself: run the suite"; exit 0; fi
+# kosmos#9889: a pull request that changed only named plan, list or data files ran without `suite (shell macOS)`
+# (tools/ci-no-mac-shell.sh). Main's run is the one that runs that job on the merged tree, so a verdict without it is
+# never reused.
+if [ "$mac_shell" != 1 ]; then say "run $id ran no 'suite (shell macOS)' job (kosmos#9889): run the suite"; exit 0; fi
 case "$scope_id" in ''|*[!0-9]*) say "run $id has no scope job to read the merged base from: run the suite"; exit 0 ;; esac
 
 # The read and the parse are told apart (kosmos#9526, 12-01): the first main push after this merged said "does not say
