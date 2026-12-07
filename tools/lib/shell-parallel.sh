@@ -130,6 +130,19 @@ kosmos_shell_parallel_stop() {
   return 0
 }
 
+# kosmos_shell_parallel_cmd <shard tool> [platform]
+#   Sets the array KOSMOS_SHARDS_AT_ONCE_CMD to the command kosmos_shell_parallel is given for tools/shell-shard.js
+#   (kosmos#9889). kosmos_shell_parallel appends "<i> <n>" to its command, and the tool takes a platform share
+#   (linux or mac) as its LAST argument, after the shard. So with a platform a small sh puts the three in the tool's
+#   order: $0 is the tool, $1 the platform, $2 and $3 the shard. With none the tool is run as it always was.
+kosmos_shell_parallel_cmd() {
+  if [ -n "${2:-}" ]; then
+    KOSMOS_SHARDS_AT_ONCE_CMD=(/bin/sh -c 'exec node "$0" run "$2" "$3" "$1"' "$1" "$2")
+  else
+    KOSMOS_SHARDS_AT_ONCE_CMD=(node "$1" run)
+  fi
+}
+
 # kosmos_shell_parallel_default
 #   Prints the number of shards an unset KOSMOS_SHELL_PARALLEL means: 4 on a plain local run, and 1 (the
 #   one-at-a-time run) in CI (GITHUB_ACTIONS=true, or CI set to anything but false or 0, in any case), in a CI

@@ -276,12 +276,48 @@ for v in 9 0 abc 1x; do
     bad "run-tests KOSMOS_SHELL_PARALLEL=$v: rc=$RT_RC(2) out=$(printf '%s' "$RT_OUT" | head -c 300)"
   fi
 done
-rt KOSMOS_SHELL_PARALLEL=2 KOSMOS_SHELL_CUT_ENV=1
-if [ "$RT_RC" = 2 ] && printf '%s' "$RT_OUT" | grep -q "KOSMOS_SHELL_PARALLEL and KOSMOS_SHELL_CUT_ENV=1 do not combine"; then
-  pass "run-tests refuses KOSMOS_SHELL_PARALLEL with KOSMOS_SHELL_CUT_ENV=1 (exit 2)"
+# kosmos#9889: KOSMOS_SHELL_CUT_ENV=1 is no longer refused with the switch (CI's one Linux shell job runs four shards
+# at once in a cut's shape). Not run here: outside a hosted runner the shape is not used and the suite would start.
+# A TRIPWIRE on the source instead: the parallel call goes through the same wrap as the two one-at-a-time calls, as
+# ONE call (the shape round the whole run, never round a shard), with the command the library builds.
+n=$(grep -c '^      \${_rt_shell_wrap\[@\]+"\${_rt_shell_wrap\[@\]}"} kosmos_shell_parallel "\$_RT_SHELL_PARALLEL" "\$_rt_ps_dir" "\${KOSMOS_SHARDS_AT_ONCE_CMD\[@\]}"$' "$HERE/run-tests.sh")
+m=$(grep -c 'kosmos_shell_parallel "\$_RT_SHELL_PARALLEL"' "$HERE/run-tests.sh")
+c=$(grep -c '^      kosmos_shell_parallel_cmd "\$REPO/tools/shell-shard.js" "\${KOSMOS_SHELL_PLATFORM:-}"$' "$HERE/run-tests.sh")
+if [ "$n" = 1 ] && [ "$m" = 1 ] && [ "$c" = 1 ] && ! grep -q 'KOSMOS_SHELL_CUT_ENV=1 do not combine' "$HERE/run-tests.sh"; then
+  pass "run-tests.sh: the one parallel call is wrapped in the cut's shape and given the library's command, with the platform (#9889)"
 else
-  bad "run-tests parallel+cut-env: rc=$RT_RC(2) out=$(printf '%s' "$RT_OUT" | head -c 300)"
+  bad "run-tests.sh parallel call: wrapped=$n(1) calls=$m(1) cmd=$c(1), or the cut-env refusal is still there"
 fi
+# kosmos#9889: a platform share with the switch. The library's command puts "<i> <n>" BEFORE the platform, the order
+# tools/shell-shard.js reads; with no platform the command is the tool as it always was. The tool here is a stub
+# that prints its arguments.
+printf '%s\n' 'console.log(process.argv.slice(2).join(" "))' > "$T/argv.js"
+for plat in linux mac ""; do
+  mkdir -p "$T/lp-$plat"
+  kosmos_shell_parallel_cmd "$T/argv.js" "$plat"
+  kosmos_shell_parallel 2 "$T/lp-$plat" "${KOSMOS_SHARDS_AT_ONCE_CMD[@]}" > /dev/null; rc=$?
+  want1="run 1 2${plat:+ $plat}"; want2="run 2 2${plat:+ $plat}"
+  if [ "$rc" = 0 ] && [ "$(cat "$T/lp-$plat/shard-1.log")" = "$want1" ] && [ "$(cat "$T/lp-$plat/shard-2.log")" = "$want2" ]; then
+    pass "the shard command with platform '${plat}': each shard is run as '$want1' and '$want2'"
+  else
+    bad "shard command, platform '${plat}': rc=$rc(0) 1=[$(cat "$T/lp-$plat/shard-1.log" 2>&1)]($want1) 2=[$(cat "$T/lp-$plat/shard-2.log" 2>&1)]($want2)"
+  fi
+done
+# The platform's VALUE is still judged with the switch on, and a platform with neither a shard nor the switch is refused.
+rt KOSMOS_SHELL_PARALLEL=2 KOSMOS_SHELL_PLATFORM=bsd
+if [ "$RT_RC" = 2 ] && printf '%s' "$RT_OUT" | grep -q "KOSMOS_SHELL_PLATFORM must be linux or mac and only with KOSMOS_SHELL_SHARD, or with 2 or more shards at once (got platform 'bsd', shard '', at once '2')"; then
+  pass "run-tests refuses KOSMOS_SHELL_PARALLEL=2 with a platform that is not linux or mac (exit 2)"
+else
+  bad "run-tests parallel+platform bsd: rc=$RT_RC(2) out=$(printf '%s' "$RT_OUT" | head -c 300)"
+fi
+for v in 1 ""; do
+  rt KOSMOS_SHELL_PARALLEL="$v" KOSMOS_SHELL_PLATFORM=linux
+  if [ "$RT_RC" = 2 ] && printf '%s' "$RT_OUT" | grep -q "KOSMOS_SHELL_PLATFORM must be linux or mac and only with KOSMOS_SHELL_SHARD, or with 2 or more shards at once (got platform 'linux', shard '', at once '1')"; then
+    pass "run-tests refuses a platform with KOSMOS_SHELL_PARALLEL='$v' and no shard: one at a time takes a shard (exit 2)"
+  else
+    bad "run-tests platform with parallel '$v' and no shard: rc=$RT_RC(2) out=$(printf '%s' "$RT_OUT" | head -c 300)"
+  fi
+done
 # 8, the top of the range, is accepted: it reaches the combination refusal, not the range one.
 rt KOSMOS_SHELL_PARALLEL=8 KOSMOS_SHELL_SHARD=1/2
 if [ "$RT_RC" = 2 ] && printf '%s' "$RT_OUT" | grep -q "KOSMOS_SHELL_PARALLEL and KOSMOS_SHELL_SHARD do not combine (got parallel '8'"; then

@@ -190,6 +190,7 @@ test('test.yml: the scope step leaves the job out only for a pull request the ba
     return { written, matrix: m ? JSON.parse(m[1]) : null, said: r.stdout, asked: fs.readFileSync(asked, 'utf8') };
   };
   const PR = { EVENT_NAME: 'pull_request' };
+  const J = (rows) => `console.log(${JSON.stringify(JSON.stringify(rows))})`;
   // Cleared: the job is gone, in the split shape and in the full Mac shape.
   let r = decide({ ...PR, NODE_SPLIT: 'on' });
   assert.deepEqual(r.matrix, matrix('on', 'skip'));
@@ -212,11 +213,25 @@ test('test.yml: the scope step leaves the job out only for a pull request the ba
     assert.equal(x.written, '', JSON.stringify(env)); assert.equal(x.asked, '', JSON.stringify(env) + ' read the decider');
   }
   assert.deepEqual(decide({ ...PR, NODE_SPLIT: 'on', NO_MAC_SHELL: 'off' }).matrix, matrix('on'));
+  // kosmos#9889: the two shell switches together. Cleared and the shell switch on: the one Linux shell job, no macOS one,
+  // in either shape, and the shell switch is written too. Not cleared: the split keeps the macOS job beside the one Linux job.
+  for (const split of ['on', 'off']) {
+    const x = decide({ ...PR, NODE_SPLIT: split, SHELL_AT_ONCE: 'on' });
+    const m = x.written.match(/^suite_matrix=(.*)$/m);
+    assert.ok(m, split + ': ' + x.written);
+    assert.deepEqual(JSON.parse(m[1]), matrix(split, 'skip', 'on'), split);
+    assert.match(x.written, /^shell_at_once=on$/m);
+    assert.match(x.said, /macOS shell job: skip; shell at once: on/);
+  }
+  const kept = decide({ ...PR, NODE_SPLIT: 'on', SHELL_AT_ONCE: 'on' }, { decider: 'true' }).written.match(/^suite_matrix=(.*)$/m);
+  assert.deepEqual(JSON.parse(kept[1]), matrix('on', 'run', 'on'), 'not cleared: the macOS shell job stays beside the one Linux job');
+  // A generator answering with the two Linux jobs when one was asked for (or the reverse) is not written.
+  assert.ok(!/suite_matrix/.test(decide({ ...PR, SHELL_AT_ONCE: 'on' }, { fake: J(matrix('off', 'skip')) }).written), 'two Linux shell jobs when one was asked for');
+  assert.ok(!/suite_matrix/.test(decide({ ...PR }, { fake: J(matrix('off', 'skip', 'on')) }).written), 'one Linux shell job when two were asked for');
   // CONTROL: the values that let the job be dropped: unset (the PR cases further up), empty, and exactly `on`.
   assert.deepEqual(decide({ ...PR, NO_MAC_SHELL: 'on' }).matrix, matrix('off', 'skip'), 'exactly `on` is the same as unset');
   assert.deepEqual(decide({ ...PR, NO_MAC_SHELL: '' }).matrix, matrix('off', 'skip'), 'an empty value is the same as unset');
   // A generator whose answer is not the shape asked for is not written: the job would be lost or kept by accident.
-  const J = (rows) => `console.log(${JSON.stringify(JSON.stringify(rows))})`;
   for (const rows of [matrix('off'), matrix('on', 'skip'), matrix('off', 'skip').slice(1), matrix('off', 'skip').filter((x) => x.part !== 'shell'), [...matrix('off', 'skip'), MAC_SHELL, MAC_SHELL].slice(1), [...matrix('off', 'skip'), { part: 'x' }]]) {
     assert.equal(decide({ ...PR }, { fake: J(rows) }).written, '', JSON.stringify(rows));
   }
@@ -230,8 +245,10 @@ test('test.yml: the scope step leaves the job out only for a pull request the ba
   // The wiring around the step.
   assert.match(WF, /\n          NO_MAC_SHELL: \$\{\{ vars\.KOSMOS_CI_NO_MAC_SHELL \}\}\n/);
   assert.match(WF, /\n             git show "origin\/\$BASE_REF:tools\/ci-no-mac-shell\.sh" > "\$RUNNER_TEMP\/no-mac-shell\.sh" 2>\/dev\/null &&\n/);
-  const lit = WF.match(/\n        include: \$\{\{ fromJSON\(needs\.scope\.outputs\.suite_matrix \|\| '(\[.*\])'\) \}\}\n/);
-  assert.ok(JSON.parse(lit[1]).some((x) => x.part === 'shell' && x.platform === 'mac'), 'the literal used when scope gave nothing keeps the macOS shell job');
+  // kosmos#9889: two literals (the one-Linux-shell-job shape, then the full shape); NEITHER may leave the macOS shell job out.
+  const lit = WF.match(/\n        include: \$\{\{ fromJSON\(needs\.scope\.outputs\.suite_matrix \|\| needs\.scope\.outputs\.shell_at_once == 'on' && '(\[[^']*\])' \|\| '(\[[^']*\])'\) \}\}\n/);
+  assert.ok(lit, 'the include line with its two literals');
+  for (const k of [1, 2]) assert.ok(JSON.parse(lit[k]).some((x) => x.part === 'shell' && x.platform === 'mac'), 'literal ' + k + ', used when scope gave no matrix, keeps the macOS shell job');
   // The required check: `test` passes on suite success, and an absent matrix job leaves suite a success.
   assert.match(WF, /\n          \[ "\$SUITE_RESULT" = success \]\n/);
 });

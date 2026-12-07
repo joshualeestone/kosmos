@@ -294,9 +294,17 @@ test('test.yml runs every node shard and every shell shard once, and `test` need
   // kosmos#10135: the list is scope's (tools/ci-suite-matrix.js), with the full shape beside it as a literal for when
   // scope gave none. This reads the literal; tools.node-platform-10135.test.js pins it to the generator and covers
   // the pull request split.
-  const lit = String(suite.strategy.matrix.include).match(/^\$\{\{ fromJSON\(needs\.scope\.outputs\.suite_matrix \|\| '(\[.*\])'\) \}\}$/);
-  assert.ok(lit, 'the suite matrix is not the scope output with a literal fallback');
-  const include = JSON.parse(lit[1]);
+  const lit = String(suite.strategy.matrix.include).match(/^\$\{\{ fromJSON\(needs\.scope\.outputs\.suite_matrix \|\| needs\.scope\.outputs\.shell_at_once == 'on' && '(\[[^']*\])' \|\| '(\[[^']*\])'\) \}\}$/);
+  assert.ok(lit, 'the suite matrix is not the scope output with its two literal fallbacks');
+  const include = JSON.parse(lit[2]);
+  // kosmos#9889: the other literal (scope said shell_at_once is on) differs only in the Linux shell rows: ONE job,
+  // no shard (so run-tests.sh takes the whole Linux share), run as several shards at once.
+  const atOnce = JSON.parse(lit[1]);
+  assert.deepEqual(atOnce.filter((m) => !(m.part === 'shell' && m.platform === 'linux')), include.filter((m) => !(m.part === 'shell' && m.platform === 'linux')), 'every other job is the same');
+  const one = atOnce.filter((m) => m.part === 'shell' && m.platform === 'linux');
+  assert.equal(one.length, 1, 'one Linux shell job');
+  assert.equal(one[0].shard, '', 'with no shard: a shard would run a part of the list');
+  assert.match(String(one[0].parallel), /^[2-8]$/, 'run as 2 to 8 shards at once (run-tests.sh refuses a platform with one at a time and no shard)');
   // kosmos#9526: the node files in shards 1..NODE_SHARDS, each once, and never under the shell shard's key.
   const node = include.filter((m) => m.part === 'node');
   assert.deepEqual(node.map((m) => m.node_shard).sort(), Array.from({ length: NODE_SHARDS }, (_, k) => `${k + 1}/${NODE_SHARDS}`).sort(), 'the matrix must run node shards 1..NODE_SHARDS of NODE_SHARDS, each once');
