@@ -8696,10 +8696,21 @@ final class PageProbeMessageProxy: NSObject, WKScriptMessageHandler {
     }
 }
 /// The listener the probe puts on every page and frame: one message per refusal, naming the directive, what was
-/// refused, where in the page's code, and on which page.
+/// refused, where in the page's code, and on which page. The value of any address part whose name looks like a
+/// credential (token, kpt, key, secret, auth, code) is printed as (hidden).
 let pageProbeScript = "(function(){if(window.__kosmosPageProbe)return;window.__kosmosPageProbe=1;"
+    + "function h(u){return String(u).replace(/([?&#][^=&#]*(?:token|kpt|key|secret|auth|code)[^=&#]*=)[^&#]*/gi,'$1(hidden)')}"
     + "document.addEventListener('securitypolicyviolation',function(e){try{window.webkit.messageHandlers.kosmosPageProbe.postMessage("
-    + "[e.effectiveDirective||e.violatedDirective||'',e.blockedURI||'',(e.sourceFile||'')+':'+(e.lineNumber||0),location.href])}catch(_){}},true)})();"
+    + "[e.effectiveDirective||e.violatedDirective||'',h(e.blockedURI||''),h(e.sourceFile||'')+':'+(e.lineNumber||0),h(location.href)])}catch(_){}},true)})();"
+
+/// An address as the probe prints it: whole, except the value of any part whose name looks like a credential.
+func pageProbeShown(_ url: URL) -> String {
+    guard var c = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return "(an address that could not be read)" }
+    c.queryItems = c.queryItems?.map { q in
+        q.name.range(of: "token|kpt|key|secret|auth|code", options: [.regularExpression, .caseInsensitive]) != nil ? URLQueryItem(name: q.name, value: "(hidden)") : q }
+    if c.fragment != nil { c.fragment = "(fragment)" }
+    return c.string ?? "(an address that could not be read)"
+}
 
 /// kosmos#8909 (redo): the board window's real web view (makeWebView, this app's own delegate, the #10049 content
 /// rules for `board`), offscreen, loads each address in turn, waits `seconds` on each, and prints every refusal the
@@ -8734,14 +8745,14 @@ func runPageProbe(urls: [URL], seconds: Double, board: (host: String, port: Int)
                 if (r as? Bool) == true {
                     DispatchQueue.main.asyncAfter(deadline: .now() + seconds) {
                         perPage.append(current.count)
-                        print("page-probe: \(current.count) refusals on \(urls[i].absoluteString.components(separatedBy: "?").first ?? "")")
+                        print("page-probe: \(current.count) refusals on \(pageProbeShown(urls[i]))")
                         next(i + 1)
                     }
                     return
                 }
                 if tries == 0 {
-                    web.evaluateJavaScript("location.href.split('?')[0] + ' ' + document.readyState + ' ' + (window.__kosmosPageProbe === 1)") { r, e in
-                        print("page-probe: the page never finished loading: \(urls[i].absoluteString.components(separatedBy: "?").first ?? "") (the window shows: \(r.map { "\($0)" } ?? e.map { "\($0)" } ?? "nothing"))")
+                    web.evaluateJavaScript("location.protocol + '//' + location.host + location.pathname + ' ' + document.readyState + ' ' + (window.__kosmosPageProbe === 1)") { r, e in
+                        print("page-probe: the page never finished loading: \(pageProbeShown(urls[i])) (the window shows: \(r.map { "\($0)" } ?? e.map { "\($0)" } ?? "nothing"))")
                         exit(1)
                     }
                     return
@@ -8762,7 +8773,7 @@ if CommandLine.arguments.contains("--kosmos-app-page-probe") {
     /* kosmos#8909 (redo): --kosmos-app-page-probe <seconds> <address> [<address> ...]. Loads each address of a board
        (a throwaway one: never the person's own, whose session this would use) in the board window's real web view,
        offscreen, and prints each refusal its security policy reports. The board is the first address's host and
-       port, as loadBoard would set it. Addresses after a ? are never printed (a token may ride there). */
+       port, as loadBoard would set it. The value of any address part named like a credential is printed as (hidden). */
     setvbuf(stdout, nil, _IONBF, 0)
     let args = CommandLine.arguments
     let at = args.firstIndex(of: "--kosmos-app-page-probe")!
