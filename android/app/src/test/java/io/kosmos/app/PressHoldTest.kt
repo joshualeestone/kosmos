@@ -220,6 +220,8 @@ class PressHoldTest {
         assertEquals("then gives up, the reload still owed", PressHold.HeldRun.OWED, PressHold.afterHeldRun(d, PressHold.doorTries - 1))
         assertEquals("opened pays the reload", PressHold.HeldRun.PAID,
             PressHold.afterHeldRun(DoorAnswer.OPENED, 0))
+        assertEquals("an unreadable answer is not asked again", PressHold.HeldRun.OWED,
+            PressHold.afterHeldRun(DoorAnswer.ABSENT, 0))
         assertEquals("a refusal is not asked again", PressHold.HeldRun.OWED,
             PressHold.afterHeldRun(DoorAnswer.REFUSED, 0))
     }

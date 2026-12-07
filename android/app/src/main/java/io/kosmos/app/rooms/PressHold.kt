@@ -68,7 +68,7 @@ object PressHold {
      * A tab press that reaches the board's door. An owed press made while the page is still on its way always owes the
      * reload under the list, whether it waits or runs: run now (the held tab pressed again), the door answers on the
      * page being replaced, and its answer says nothing about the page arriving; held, the page may never arrive (a
-     * front door that opens nothing, a load that hangs). On Projects the list covers the WebView at once, so the reload
+     * front door that opens nothing, a load that hangs). On Projects, once its list is read, the list covers the WebView at once, so the reload
      * runs at once and replaces whatever was on its way (dropping the held press, [requested]); on a tab with no list
      * over the WebView the held press still runs on the page that arrives, and the reload waits for a list to cover.
      */
@@ -124,9 +124,12 @@ object PressHold {
     enum class HeldRun { PAID, RETRY, OWED }
 
     /**
-     * A released press's door answer. The press runs as the page finishes, which can be before the board's script has
-     * set up its door, so no door yet is asked again, up to [doorTries] times. "opened" moved the board off the page
-     * that arrived, so the reload owed at the press is paid; a refusal, or still no door, leaves it owed.
+     * A released press's door answer. The board sets its door up in its top-level script, so "no door" at the finish
+     * is most often a page that never has one (the sign-in step, an error page); it is asked again, up to [doorTries]
+     * times, for a board that is late or a door call left unanswered. "opened" moved the board off the page that
+     * arrived, so the reload owed at the press is paid; a refusal (the board not ready: its tabs inert or a room's
+     * back showing), an unreadable answer, or still no door leaves it owed. Each unanswered call stays queued in the
+     * page and may still run later; for a section door that is one more press of the same section.
      */
     fun afterHeldRun(answer: AppTabs.DoorAnswer, attempt: Int): HeldRun = when {
         answer == AppTabs.DoorAnswer.OPENED -> HeldRun.PAID

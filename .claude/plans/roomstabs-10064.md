@@ -66,8 +66,8 @@ reload under the list has no page to load (no computer chosen), nothing is asked
 runs on whatever arrives next.
 
 The held tab pressed again runs at once and stays held while the page is on its way, so it runs again on the page
-that arrives. A released press asks the board's door four times, 250 ms apart (about 750 ms, more if a call goes unanswered); a board slower than that to set its
-door up leaves the reload owed, and on a tab with no list over the WebView (Settings) the arrived page shows under it
+that arrives. A released press asks the board's door four times, 250 ms apart (about 750 ms, more if a call goes unanswered); a board slower than that to answer, or
+one that refuses (not ready), leaves the reload owed, and on a tab with no list over the WebView (Settings) the arrived page shows under it
 until a list covers or the tab is pressed again.
 
 A door call unanswered for a second (the WebView drops its callback when the page navigates) counts as no door yet: the

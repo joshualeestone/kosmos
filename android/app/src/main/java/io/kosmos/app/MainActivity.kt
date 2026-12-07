@@ -376,7 +376,8 @@ private fun BoardHost(session: String?, pushTap: PushTap?, restoreChat: Boolean)
             // Nor under an open room (kosmos#10064 piece 4, as the iPhone's RoomView): Back leaves it.
             if (!roomsTabBarShown(projectsTab, Agents.target(tabState), roomsList, roomsBoardOver, roomsRoom)) return@bottomBar
             BoardTabBar(selected = selected, tasksTab = false) { tab ->
-                // Projects pressed while on it: back to the list, as the iPhone's tab press pops to its root.
+                // Projects pressed while on it: back to the list, as the iPhone's tab press pops to its root (a drawn room
+                // has no tab bar, so this is for a room open but not drawn yet; Back leaves a drawn one).
                 // A board page over a room closes back to that room (as Close and Back do), not past it to the list.
                 if (roomsPressClosesRoom(tab, selected, roomsBoardOver)) rooms.back()
                 selected = tab
