@@ -9,6 +9,8 @@
     <!-- kosmos#8046 item 8: dictation into the chat's box (chat/Dictation.kt), asked on the first tap of the
          microphone. The audio goes only to the phone's own speech service, on the phone where it can. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- Not required: without this, the permission makes Play hide the whole app from devices with no microphone. -->
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
 
     <!-- Android 11 and later: without this, SpeechRecognizer.isRecognitionAvailable sees no speech service. -->
     <queries>

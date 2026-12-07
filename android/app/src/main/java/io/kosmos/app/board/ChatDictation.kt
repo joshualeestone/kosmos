@@ -94,8 +94,17 @@ object ChatDictation {
     fun afterAsking(granted: Boolean, showRationale: Boolean): Mic =
         when { granted -> Mic.READY; showRationale -> Mic.DENIED; else -> Mic.DENIED_FOR_GOOD }
 
-    /** Whether a tap goes to the app's Settings page instead of asking: only once Android has stopped asking. */
-    fun tapOpensSettings(state: Mic): Boolean = state == Mic.DENIED_FOR_GOOD
+    /** After asking again while already refused for good: still refused with no dialog shown means only Settings can
+     *  allow it, so that tap opens the app's settings page. A dialog closed without an answer also reads as refused
+     *  with no rationale, which is why a refusal for good is asked again first, never sent straight to Settings. */
+    fun opensSettingsAfter(previous: Mic, granted: Boolean, showRationale: Boolean): Boolean =
+        !granted && !showRationale && previous == Mic.DENIED_FOR_GOOD
+
+    /** The phone's own recognizer failed before a word was heard in a way the default service may not (the language
+     *  not on the phone, its server or client side): try the default service once. The iPhone asks for on-device only
+     *  where it is supported; Android cannot ask that before listening on every version, so it tries and falls back. */
+    fun triesDefaultService(code: Int, heard: Boolean, listening: Boolean, onDevice: Boolean): Boolean =
+        onDevice && listening && !heard && code in setOf(4, 5, 12, 13, 14)
 
     /** The iPhone's `.active` case: back on screen, a refusal line goes only once the permission now reads granted,
      *  so the refusal just given (dismissing the dialog also brings the app back) is never wiped. */

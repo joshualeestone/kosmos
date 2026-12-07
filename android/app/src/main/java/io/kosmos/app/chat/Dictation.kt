@@ -1,38 +1,71 @@
 package io.kosmos.app.chat
 
+import android.Manifest
+import android.app.Activity
+import android.content.ActivityNotFoundException
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import io.kosmos.app.board.ChatDictation
-import io.kosmos.app.board.ChatDictation.Mic
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.size
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import io.kosmos.app.board.ChatDictation
+import io.kosmos.app.board.ChatDictation.Mic
+import io.kosmos.app.sweep.SweepDots
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /**
  * kosmos#8046 audit item 8, dictation half: speaking into the chat's box, the iPhone's `Dictation` class
  * (ios/Kosmos/ComposerExtras.swift) over Android's speech service. The words heard so far go after what was in the
  * box at the press (ChatDictation.dictated). Main thread only, as SpeechRecognizer is.
  *
- * The recognizer is handed in ([recognizerFor]), so ChatDictationFlowTest runs every path on the JVM; [SpeechService]
- * is the phone's. The microphone permission is asked by the composer before [toggle]; a refusal reaches here as
- * [refused].
+ * The recognizer is handed in ([recognizerFor]: on this phone first where it can, else the phone's default service),
+ * so ChatDictationFlowTest runs every path on the JVM; [SpeechService] is the phone's. The microphone permission is
+ * asked by the composer before [toggle]; a refusal reaches here as [refused].
  */
 class Dictation(
-    private val recognizerFor: () -> Recognizer?,
+    private val recognizerFor: (onDevice: Boolean) -> Recognizer?,
     private val granted: () -> Boolean,
     private val announce: (String) -> Unit,
     private val scope: CoroutineScope,
@@ -41,6 +74,8 @@ class Dictation(
 ) {
     /** One listening session of a speech service. */
     interface Recognizer {
+        /** Whether it recognizes on this phone (so a failure can try the default service once). */
+        val onDevice: Boolean
         fun start(listener: Listener)
         /** Stops the microphone; the last words still arrive. */
         fun stop()
@@ -81,13 +116,17 @@ class Dictation(
     fun toggle(base: String, current: () -> String, onText: (String) -> Unit) {
         if (finishing) return   // the last words are landing (at most 2 s); a tap must not throw them away
         if (listening) { finish(); return }
-        val r = recognizerFor() ?: run { refuse(Mic.UNAVAILABLE); return }
-        val mine = ++generation
         this.base = base
         lastWritten = base
         heard = false
         this.current = current
         this.onText = onText
+        begin(onDevice = true)
+    }
+
+    private fun begin(onDevice: Boolean) {
+        val r = recognizerFor(onDevice) ?: run { stop(); refuse(Mic.UNAVAILABLE); return }
+        val mine = ++generation
         recognizer = r
         live = true
         // No spoken "Listening": TalkBack through the speaker would be heard by the open microphone and typed into the
@@ -102,6 +141,13 @@ class Dictation(
             }
             override fun error(code: Int) {
                 if (mine != generation) return
+                if (ChatDictation.triesDefaultService(code, heard, listening = state == Mic.LISTENING, onDevice = r.onDevice)) {
+                    // The phone's own recognizer lacks this language or failed before a word: the default service once.
+                    recognizer?.cancel()
+                    recognizer = null
+                    begin(onDevice = false)
+                    return
+                }
                 val m = ChatDictation.mic(ChatDictation.ending(code, heard, listening = state == Mic.LISTENING, granted = granted()))
                 if (m != null) { stop(); refuse(m) } else stop(say = state == Mic.LISTENING)
             }
@@ -129,8 +175,8 @@ class Dictation(
         val mine = generation
         finishing = true
         state = Mic.READY
+        recognizer?.stop()   // the microphone shut before TalkBack speaks
         announce(ChatDictation.stoppedLine)
-        recognizer?.stop()
         scope.launch {
             delay(finishWaitMs)
             if (generation == mine) stop()
@@ -175,11 +221,12 @@ class Dictation(
 }
 
 /**
- * The phone's speech service as a [Dictation.Recognizer]: on this phone where it can (Android 12 and later, when an
- * on-device recognizer is there; else the default service asked to prefer offline), with partial results, so the words
- * appear in the box as they are said. Null when the phone has no speech service at all.
+ * The phone's speech service as a [Dictation.Recognizer], with partial results, so the words appear in the box as they
+ * are said. [create] with onDevice true takes this phone's own recognizer where there is one (Android 12 and later),
+ * so what is said stays on the phone; otherwise, and for the one retry after it fails, the default service, which
+ * decides for itself where it listens. Null when the phone has no speech service at all.
  */
-class SpeechService private constructor(private val sr: SpeechRecognizer) : Dictation.Recognizer {
+class SpeechService private constructor(private val sr: SpeechRecognizer, override val onDevice: Boolean) : Dictation.Recognizer {
     override fun start(listener: Dictation.Listener) {
         sr.setRecognitionListener(object : RecognitionListener {
             override fun onPartialResults(b: Bundle?) { first(b)?.let(listener::partial) }
@@ -195,7 +242,6 @@ class SpeechService private constructor(private val sr: SpeechRecognizer) : Dict
         sr.startListening(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-            putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
         })
     }
 
@@ -206,14 +252,11 @@ class SpeechService private constructor(private val sr: SpeechRecognizer) : Dict
     private fun first(b: Bundle?): String? = b?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
 
     companion object {
-        fun create(context: Context): SpeechService? {
-            val sr = when {
-                Build.VERSION.SDK_INT >= 31 && SpeechRecognizer.isOnDeviceRecognitionAvailable(context) ->
-                    SpeechRecognizer.createOnDeviceSpeechRecognizer(context)
-                SpeechRecognizer.isRecognitionAvailable(context) -> SpeechRecognizer.createSpeechRecognizer(context)
-                else -> return null
-            }
-            return SpeechService(sr)
+        fun create(context: Context, onDevice: Boolean): SpeechService? = when {
+            onDevice && Build.VERSION.SDK_INT >= 31 && SpeechRecognizer.isOnDeviceRecognitionAvailable(context) ->
+                SpeechService(SpeechRecognizer.createOnDeviceSpeechRecognizer(context), onDevice = true)
+            SpeechRecognizer.isRecognitionAvailable(context) -> SpeechService(SpeechRecognizer.createSpeechRecognizer(context), onDevice = false)
+            else -> null
         }
     }
 }
@@ -222,104 +265,105 @@ class SpeechService private constructor(private val sr: SpeechRecognizer) : Dict
 class DictationTap(val dictation: Dictation, val tap: () -> Unit)
 
 /**
- * The chat's dictation, its microphone permission and its lifecycle, kept for as long as the chat is drawn: asked for
- * the first time on a tap (granted: it starts from that same tap); refused once, asked again on the next tap; refused
- * for good (Android no longer shows its dialog), the tap opens the app's settings page. The app leaving the screen
- * stops it (and says so); coming back clears a refusal once the permission reads granted; leaving the chat lets go.
+ * The chat's dictation, its microphone permission and its lifecycle, one per [chat] (a new chat, or another account's,
+ * starts clean and lets the old one go): asked on a tap (granted: it starts from that same tap); refused, asked again on
+ * the next tap; when Android no longer shows its dialog, that tap opens the app's settings page instead. The app
+ * leaving the screen stops it (and says so); coming back clears a refusal once the permission reads granted.
  * [currentDraft] reads the box as it is now; [onDraft] writes it.
  */
-@androidx.compose.runtime.Composable
-fun rememberDictation(scope: CoroutineScope, currentDraft: () -> String, onDraft: (String) -> Unit): DictationTap {
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val view = androidx.compose.ui.platform.LocalView.current
-    val draft by androidx.compose.runtime.rememberUpdatedState(currentDraft)
-    val write by androidx.compose.runtime.rememberUpdatedState(onDraft)
-    val granted = {
-        androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.RECORD_AUDIO) ==
-            android.content.pm.PackageManager.PERMISSION_GRANTED
-    }
-    val d = androidx.compose.runtime.remember {
+@Composable
+fun rememberDictation(chat: Any?, scope: CoroutineScope, currentDraft: () -> String, onDraft: (String) -> Unit): DictationTap {
+    val context = LocalContext.current
+    val view = LocalView.current
+    val draft by rememberUpdatedState(currentDraft)
+    val write by rememberUpdatedState(onDraft)
+    val granted = { ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED }
+    val d = remember(chat) {
         @Suppress("DEPRECATION")   // a one-off line; the refusal lines are also drawn under the box
-        Dictation(recognizerFor = { SpeechService.create(context) }, granted = granted,
+        Dictation(recognizerFor = { SpeechService.create(context, it) }, granted = granted,
             announce = { view.announceForAccessibility(it) }, scope = scope)
     }
     val start = { d.toggle(draft(), { draft() }, { write(it) }) }
-    val ask = androidx.activity.compose.rememberLauncherForActivityResult(
-        androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { ok ->
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
         val activity = context.findActivity()
-        val again = activity != null && androidx.core.app.ActivityCompat.shouldShowRequestPermissionRationale(
-            activity, android.Manifest.permission.RECORD_AUDIO)
-        if (ok) start() else d.refused(ChatDictation.afterAsking(granted = false, showRationale = again))
+        val again = activity != null && ActivityCompat.shouldShowRequestPermissionRationale(activity, Manifest.permission.RECORD_AUDIO)
+        when {
+            ok -> start()
+            // Asked while already refused for good, and still no dialog: only Settings can allow it now.
+            ChatDictation.opensSettingsAfter(d.state, ok, again) -> openSettings(context)
+            else -> d.refused(ChatDictation.afterAsking(granted = false, showRationale = again))
+        }
     }
-    val owner = androidx.compose.ui.platform.LocalLifecycleOwner.current
-    androidx.compose.runtime.DisposableEffect(owner) {
-        val watch = androidx.lifecycle.LifecycleEventObserver { _, e ->
+    val owner = LocalLifecycleOwner.current
+    DisposableEffect(owner, d) {
+        val watch = LifecycleEventObserver { _, e ->
             when (e) {
-                androidx.lifecycle.Lifecycle.Event.ON_STOP -> if (d.listening) d.stop(say = true)
-                androidx.lifecycle.Lifecycle.Event.ON_START -> d.returned()
+                Lifecycle.Event.ON_STOP -> if (d.listening) d.stop(say = true)
+                Lifecycle.Event.ON_START -> d.returned()
                 else -> {}
             }
         }
         owner.lifecycle.addObserver(watch)
         onDispose { owner.lifecycle.removeObserver(watch) }
     }
-    androidx.compose.runtime.DisposableEffect(d) { onDispose { d.reset() } }
-    return androidx.compose.runtime.remember(d) {
+    DisposableEffect(d) { onDispose { d.reset() } }
+    return remember(d) {
         DictationTap(d) {
             when {
                 d.busy -> d.toggle(draft(), { draft() }, { write(it) })   // stop, or nothing while finishing
-                ChatDictation.tapOpensSettings(d.state) -> try {
-                    context.startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                        android.net.Uri.fromParts("package", context.packageName, null)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                } catch (_: android.content.ActivityNotFoundException) { }
                 granted() -> start()
-                else -> ask.launch(android.Manifest.permission.RECORD_AUDIO)
+                // Asked every time, even after a refusal for good: a dialog closed without an answer reads the same as
+                // one Android will no longer show, and only the answer to a fresh ask tells them apart.
+                else -> ask.launch(Manifest.permission.RECORD_AUDIO)
             }
         }
     }
 }
 
-private fun Context.findActivity(): android.app.Activity? {
+private fun openSettings(context: Context) {
+    try {
+        context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    } catch (_: ActivityNotFoundException) { }
+}
+
+private fun Context.findActivity(): Activity? {
     var c: Context? = this
-    while (c is android.content.ContextWrapper) { if (c is android.app.Activity) return c; c = c.baseContext }
+    while (c is ContextWrapper) { if (c is Activity) return c; c = c.baseContext }
     return null
 }
 
 /** The microphone inside the composer: grey at rest, a red stop while listening, the simple dots (not pressable)
  *  while the last words land. The iPhone's ComposerMicButton. */
-@androidx.compose.runtime.Composable
-fun MicButton(tap: DictationTap, rest: androidx.compose.ui.graphics.Color, stop: androidx.compose.ui.graphics.Color) {
+@Composable
+fun MicButton(tap: DictationTap, rest: Color, stop: Color) {
     val d = tap.dictation
     val label = ChatDictation.micLabel(listening = d.listening, finishing = d.finishing)
-    androidx.compose.foundation.layout.Box(
-        androidx.compose.ui.Modifier.size(40.dp)
-            .then(if (d.finishing) androidx.compose.ui.Modifier
-                // TalkBack says "double tap to" before the click label: the iPhone's hint at rest, the action otherwise.
-                else androidx.compose.ui.Modifier.clickable(role = androidx.compose.ui.semantics.Role.Button,
-                    onClickLabel = if (d.listening) label else ChatDictation.micAction, onClick = tap.tap))
+    Box(
+        Modifier.size(40.dp)
+            // TalkBack says "double tap to" before the click label: the iPhone's hint at rest, the action otherwise.
+            .then(if (d.finishing) Modifier
+                else Modifier.clickable(role = Role.Button, onClickLabel = if (d.listening) label else ChatDictation.micAction, onClick = tap.tap))
             .semantics {
                 contentDescription = label
                 if (d.finishing) disabled()
             },
-        contentAlignment = androidx.compose.ui.Alignment.Center,
+        contentAlignment = Alignment.Center,
     ) {
-        if (d.finishing) androidx.compose.ui.viewinterop.AndroidView(factory = { io.kosmos.app.sweep.SweepDots(it).apply { sizeDp = 16f } })
-        else androidx.compose.foundation.Canvas(androidx.compose.ui.Modifier.size(22.dp)) {
+        // The iPhone's SweepDots(size: 16, scales: false), still under reduce motion, as the chat's other dots.
+        if (d.finishing) AndroidView(factory = { SweepDots(it).apply { sizeDp = 16f; framesPerSecond = 15.0; stillWhenReduced = true } })
+        else Canvas(Modifier.size(22.dp)) {
             val w = size.width; val h = size.height
             if (d.listening) {
                 drawCircle(stop)
-                drawRect(androidx.compose.ui.graphics.Color.White, topLeft = androidx.compose.ui.geometry.Offset(w * 0.34f, h * 0.34f),
-                    size = androidx.compose.ui.geometry.Size(w * 0.32f, h * 0.32f))
+                drawRect(Color.White, topLeft = Offset(w * 0.34f, h * 0.34f), size = Size(w * 0.32f, h * 0.32f))
             } else {
-                val stroke = androidx.compose.ui.graphics.drawscope.Stroke(width = w * 0.09f, cap = androidx.compose.ui.graphics.StrokeCap.Round)
-                drawRoundRect(rest, topLeft = androidx.compose.ui.geometry.Offset(w * 0.35f, h * 0.05f),
-                    size = androidx.compose.ui.geometry.Size(w * 0.30f, h * 0.55f),
-                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(w * 0.15f), style = stroke)
-                drawArc(rest, startAngle = 0f, sweepAngle = 180f, useCenter = false,
-                    topLeft = androidx.compose.ui.geometry.Offset(w * 0.2f, h * 0.2f),
-                    size = androidx.compose.ui.geometry.Size(w * 0.6f, h * 0.55f), style = stroke)
-                drawLine(rest, androidx.compose.ui.geometry.Offset(w * 0.5f, h * 0.75f), androidx.compose.ui.geometry.Offset(w * 0.5f, h * 0.95f),
-                    strokeWidth = w * 0.09f, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+                val line = Stroke(width = w * 0.09f, cap = StrokeCap.Round)
+                drawRoundRect(rest, topLeft = Offset(w * 0.35f, h * 0.05f), size = Size(w * 0.30f, h * 0.55f),
+                    cornerRadius = CornerRadius(w * 0.15f), style = line)
+                drawArc(rest, startAngle = 0f, sweepAngle = 180f, useCenter = false, topLeft = Offset(w * 0.2f, h * 0.2f),
+                    size = Size(w * 0.6f, h * 0.55f), style = line)
+                drawLine(rest, Offset(w * 0.5f, h * 0.75f), Offset(w * 0.5f, h * 0.95f), strokeWidth = w * 0.09f, cap = StrokeCap.Round)
             }
         }
     }

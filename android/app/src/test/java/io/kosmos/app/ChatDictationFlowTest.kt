@@ -20,7 +20,7 @@ import org.junit.Test
 class ChatDictationFlowTest {
 
     /** A speech service the test drives: it records what Dictation asked of it and hands results back. */
-    private class FakeService : Dictation.Recognizer {
+    private class FakeService(override val onDevice: Boolean = false) : Dictation.Recognizer {
         var listener: Dictation.Listener? = null
         val calls = mutableListOf<String>()
         override fun start(listener: Dictation.Listener) { this.listener = listener; calls += "start" }
@@ -34,8 +34,8 @@ class ChatDictationFlowTest {
     private var permission = true
     private var clockMs = 10_000L
 
-    private fun dictation(available: Boolean = true, finishWaitMs: Long = 60_000) = Dictation(
-        recognizerFor = { if (available) FakeService().also { services += it } else null },
+    private fun dictation(available: Boolean = true, finishWaitMs: Long = 60_000, onDeviceFirst: Boolean = false) = Dictation(
+        recognizerFor = { onDevice -> if (available) FakeService(onDevice && onDeviceFirst).also { services += it } else null },
         granted = { permission }, announce = { said += it },
         scope = CoroutineScope(Dispatchers.Unconfined), clock = { clockMs }, finishWaitMs = finishWaitMs,
     )
@@ -160,6 +160,61 @@ class ChatDictationFlowTest {
         permission = true
         d.returned()
         assertEquals(Mic.READY, d.state)
+    }
+
+    @Test fun thePhonesOwnRecognizerMissingTheLanguageTriesTheDefaultServiceOnceAndSaysNothing() {
+        val d = dictation(onDeviceFirst = true)
+        d.tap()
+        assertTrue(services[0].onDevice)
+        services[0].listener!!.error(12)          // this language's model is not on the phone
+        assertEquals(2, services.size)
+        assertFalse(services[1].onDevice)
+        assertEquals("cancel", services[0].calls.last())
+        assertTrue(d.listening)
+        assertEquals(emptyList<String>(), said)
+        services[0].listener!!.partial("late")    // the first session is gone
+        assertEquals("", box)
+        services[1].listener!!.error(12)          // the default service lacks it too: now it is said
+        assertEquals(Mic.UNSUPPORTED, d.state)
+        assertEquals(2, services.size)
+    }
+
+    @Test fun anErrorWhileTheLastWordsLandIsQuietAndStillLetsGo() {
+        val d = dictation()
+        d.tap()
+        services[0].listener!!.partial("hello")
+        d.tap()
+        said.clear()
+        services[0].listener!!.error(2)
+        assertEquals(Mic.READY, d.state)
+        assertFalse(d.busy)
+        assertEquals(emptyList<String>(), said)
+        assertEquals("cancel", services[0].calls.last())
+    }
+
+    @Test fun anOldSessionsLateResultNeverWritesIntoANewOne() {
+        val d = dictation()
+        d.tap()
+        services[0].listener!!.partial("first")
+        d.reset()
+        box = "first."
+        d.tap()
+        services[0].listener!!.partial("first and more")   // late, from the session that ended
+        services[0].listener!!.final("first and more")
+        assertEquals("first.", box)
+        assertTrue(d.listening)
+        services[1].listener!!.partial("second")
+        assertEquals("first. second", box)
+    }
+
+    @Test fun aFinalResultAfterTheBoxWasTypedInWritesNothing() {
+        val d = dictation()
+        d.tap()
+        services[0].listener!!.partial("hello")
+        box = "hello?"
+        services[0].listener!!.final("hello there")
+        assertEquals("hello?", box)
+        assertFalse(d.busy)
     }
 
     @Test fun leavingLetsGoAtOnceKeepsTheWordsAndForgetsARefusal() {

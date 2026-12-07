@@ -236,8 +236,8 @@ fun ChatScreen(
     val noThread = state.thread == null
     LaunchedEffect(noThread) { if (noThread) putSearchAway() }
     // kosmos#8046 item 8: speaking into the box (Dictation); anyone else changing the box stops it.
-    val mic = rememberDictation(scope, currentDraft) { onDraft(it); blocked = null }
-    LaunchedEffect(draft) { mic.dictation.boxChanged(draft) }
+    val mic = rememberDictation(session, scope, currentDraft) { onDraft(it); blocked = null }
+    LaunchedEffect(draft) { mic.dictation.boxChanged(currentDraft()) }   // the box as it is now, not this frame's
 
     KeyboardLeftToTheChat()
     Column(modifier.fillMaxSize().background(p.ground).statusBarsPadding().imePadding()) {
@@ -302,7 +302,8 @@ fun ChatScreen(
             noteDanger = note == null && micLine == null && state.pressLine != null,
             onDraft = { onDraft(it); blocked = null }, mic = mic,
             onSend = {
-                // Never while dictating or its last words land, nor in the moment after (the arrow appears where Stop was).
+                // Never in the moment after dictation ends (the arrow appears where Stop was). The busy check is a
+                // backstop: the arrow is not drawn while dictating.
                 if (mic.dictation.busy) { blocked = io.kosmos.app.board.ChatDictation.sendStopDictating; return@Composer }
                 if (!io.kosmos.app.board.ChatDictation.sendTakes(System.currentTimeMillis(), mic.dictation.endedAt)) return@Composer
                 // Chat.submit (tested): the box as it is now, not as this composition drew it, so a second tap in the

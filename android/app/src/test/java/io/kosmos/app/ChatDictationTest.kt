@@ -74,8 +74,20 @@ class ChatDictationTest {
         assertEquals(Mic.READY, ChatDictation.afterAsking(granted = true, showRationale = false))
         assertEquals(Mic.DENIED, ChatDictation.afterAsking(granted = false, showRationale = true))
         assertEquals(Mic.DENIED_FOR_GOOD, ChatDictation.afterAsking(granted = false, showRationale = false))
-        assertTrue(ChatDictation.tapOpensSettings(Mic.DENIED_FOR_GOOD))
-        assertFalse(ChatDictation.tapOpensSettings(Mic.DENIED))
+        // Settings only when asked again while refused for good and still no dialog; a dialog closed without an answer
+        // the first time is asked again, not sent to Settings.
+        assertTrue(ChatDictation.opensSettingsAfter(Mic.DENIED_FOR_GOOD, granted = false, showRationale = false))
+        assertFalse(ChatDictation.opensSettingsAfter(Mic.READY, granted = false, showRationale = false))
+        assertFalse(ChatDictation.opensSettingsAfter(Mic.DENIED, granted = false, showRationale = false))
+        assertFalse(ChatDictation.opensSettingsAfter(Mic.DENIED_FOR_GOOD, granted = true, showRationale = false))
+    }
+
+    @Test fun thePhonesOwnRecognizerFallsBackToTheDefaultServiceOnceBeforeAnyWord() {
+        for (code in listOf(4, 5, 12, 13, 14)) assertTrue("$code", ChatDictation.triesDefaultService(code, heard = false, listening = true, onDevice = true))
+        assertFalse(ChatDictation.triesDefaultService(12, heard = false, listening = true, onDevice = false))   // already the default
+        assertFalse(ChatDictation.triesDefaultService(12, heard = true, listening = true, onDevice = true))
+        assertFalse(ChatDictation.triesDefaultService(12, heard = false, listening = false, onDevice = true))
+        for (code in listOf(2, 6, 7, 9)) assertFalse("$code", ChatDictation.triesDefaultService(code, false, true, true))
     }
 
     @Test fun backOnScreenARefusalGoesOnlyOnceThePermissionReadsGranted() {

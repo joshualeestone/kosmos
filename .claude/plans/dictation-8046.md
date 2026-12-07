@@ -31,9 +31,11 @@ item 8 is Sub-Zero's (emoji-8046); both live in the composer, so the functions e
 
 ## The Android equivalent
 
-- **Recognizer.** `SpeechRecognizer` (main thread only), with `EXTRA_PARTIAL_RESULTS` and `EXTRA_PREFER_OFFLINE`
-  (the iPhone's `requiresOnDeviceRecognition`: what is said stays on the phone where the phone allows it). On Android
-  12 and later, `createOnDeviceSpeechRecognizer` when `isOnDeviceRecognitionAvailable`, else the default service.
+- **Recognizer.** `SpeechRecognizer` (main thread only), with `EXTRA_PARTIAL_RESULTS`. On Android 12 and later,
+  `createOnDeviceSpeechRecognizer` when `isOnDeviceRecognitionAvailable` (the iPhone's `requiresOnDeviceRecognition`:
+  what is said stays on the phone where it can); if it fails before a word with a language, server or client error,
+  the default service once (ChatDictation.triesDefaultService), since Android cannot say before listening whether
+  this language's model is on the phone. No `EXTRA_PREFER_OFFLINE` (it fails rather than going online; review 1).
   `isRecognitionAvailable` false: unavailable, said. Each partial result rewrites the box as `dictated(base, heard)`,
   but first checks the box still holds what dictation last wrote (`overridden`), and stops instead of writing if not.
 - **Stop vs finish.** A tap while listening calls `stopListening()` (the last words still arrive in `onResults`);
@@ -63,16 +65,18 @@ item 8 is Sub-Zero's (emoji-8046); both live in the composer, so the functions e
 2. **Refused once:** the line "Kosmos is not allowed to use the microphone. Tap the microphone to be asked again."
    The next tap asks again.
 3. **Refused for good** (the system no longer shows the dialog: refused twice, or "Don't allow" on Android 11 and
-   later): the request returns false at once with `shouldShowRequestPermissionRationale` false. The line then says
-   "Kosmos is not allowed to use the microphone. You can allow it in Settings, Apps, Kosmos, Permissions." and the tap
-   opens the app's settings page (`ACTION_APPLICATION_DETAILS_SETTINGS`). The rationale is read only after a request
+   later): the request returns false with `shouldShowRequestPermissionRationale` false. The line then says "Kosmos is
+   not allowed to use the microphone. You can allow it in Settings, Apps, Kosmos, Permissions." A dialog closed without
+   an answer reads the same, so the next tap asks again; only when that ask also comes back refused with no dialog
+   does the tap open the app's settings page (`ACTION_APPLICATION_DETAILS_SETTINGS`; review 1). The rationale is read only after a request
    has answered (ChatDictation.afterAsking), so no saved "asked before" flag is needed.
 4. **Back from Settings with it allowed:** the refusal line goes on ON_START when the permission now reads granted
    (the iPhone's `.active` case); never otherwise, so the refusal just given is not wiped.
 5. **"Only this time"** (Android 11+): granted for this visit; the next visit asks again, handled as case 1 or 2.
-6. **Restricted** (a work profile or a device policy that blocks the microphone, the phone's microphone switch off on
-   Android 12+): the recognizer reports `ERROR_INSUFFICIENT_PERMISSIONS` or `ERROR_AUDIO` with permission granted;
-   the line is the restricted one, "This phone does not allow dictation here."
+6. **Restricted** (a work profile or a device policy that blocks the microphone): the recognizer reports
+   `ERROR_INSUFFICIENT_PERMISSIONS` with the permission granted; the line is the restricted one, "This phone does not
+   allow dictation here." The microphone switch off (Android 12+) or a call holding the microphone arrives as
+   `ERROR_AUDIO`, which cannot be told apart, so it reads "not available right now".
 
 ## What TalkBack hears
 
@@ -97,7 +101,8 @@ item 8 is Sub-Zero's (emoji-8046); both live in the composer, so the functions e
 - `ChatScreen.kt`, **`ChatScreen`'s body**: one `remember { Dictation(...) }`, its stop on send and its reset on
   leave, passed to Composer. Kano's search state lives in the same body; mine is separate lines.
 - `ChatHost.kt`: none expected (ON_STOP is read in ChatScreen through `LocalLifecycleOwner`).
-- `AndroidManifest.xml`: `RECORD_AUDIO` and the `<queries>` block.
+- `AndroidManifest.xml`: `RECORD_AUDIO`, the microphone marked not required (`uses-feature ... required="false"`, so
+  Play does not hide the app from devices with none), and the `<queries>` block.
 - Not touched: TopBar, Conversation, MessageRow, ChatPoller.
 
 ## Decision needed (raised with Liu Kang, not blocking the code)
@@ -114,6 +119,14 @@ permission** and would change my mind if the person prefers no new permission ov
 - Android's speech service ends a session on a pause in speech (the iPhone keeps listening until stopped). The words
   stay in the box and "Stopped dictating" is said; a tap starts again after them.
 - Back from the background, dictation does not start again by itself (as the iPhone).
+
+## Device-check list
+
+- A plain run: tap the microphone, allow, speak, stop; the words land; Send sends them.
+- Refuse once, then refuse for good; close the dialog without answering once; back from Settings with it allowed.
+- With TalkBack on: whether the button's change to "Stop dictating" is spoken through the speaker as the microphone
+  opens and typed into the box (review 1). If it is, hold the recognizer's start until TalkBack has finished.
+- A phone with no on-device recognizer, and one whose language model is missing (the fallback to the default service).
 
 ## Weakest part
 
