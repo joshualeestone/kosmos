@@ -142,11 +142,12 @@ fun RoomsHost(
     val kept by poller.kept.collectAsState()
     val pending by poller.pending.collectAsState()
     val needsFailed by poller.needsFailed.collectAsState()
-    // kosmos#10064: moves on whenever a room opens or closes, so a dismiss answered after the person left knows it.
+    val needsDismissing by poller.dismissing.collectAsState()
+    // kosmos#10064: moves on whenever the room stops or starts being shown, so a dismiss answered after the person
+    // left knows it (the iPhone's visible guard).
     var visit by remember { mutableIntStateOf(0) }
     val reading = projectsTab && foreground && mac != null && !boardOver
     val open = room?.project
-    LaunchedEffect(open) { visit++ }
 
     // The list is read all the while (so an open room's name, members and its project's removal stay current), and the
     // open room's newest page beside it.
@@ -175,6 +176,8 @@ fun RoomsHost(
     }
 
     val shown = roomsListShown(projectsTab, mac, list, boardOver)
+    // kosmos#10064: a room shown again (another room, or back from another tab or a board page) is a new visit.
+    LaunchedEffect(open, shown) { visit++ }
     // Back closes the board page over the tab first, then the room; never a Back press swallowed with nothing to close.
     BackHandler(enabled = projectsTab && boardOver) { poller.closeBoard() }
     BackHandler(enabled = shown && open != null) { poller.back() }
@@ -212,6 +215,9 @@ fun RoomsHost(
             onOpenBoard = { openBoard(project.id) },
             needs = remember(project.needs) { Rooms.needsNotice(project.needs) },
             needsFailed = needsFailed[project.id],
+            needsDismissing = remember(needsDismissing, project.id) {
+                needsDismissing.filter { it.first == project.id }.map { it.second }.toSet()
+            },
             onOpenAgent = onOpenAgent,
             onDismissNeeds = { row, done ->
                 val asked = visit

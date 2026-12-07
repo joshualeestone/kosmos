@@ -86,6 +86,14 @@ does not change this; the lambda keeps the tab's list, agreed with Sub-Zero). A 
 clears the project's failure line, the iPhone's visible guard. TalkBack's reading of the lines is not device-checked:
 no emulator TalkBack run here.
 
+Which dismisses are out is kept by the poller, per project and row, so a room rebuilt on the way back from another
+tab still shows that row's Dismiss waiting, and a second tap sends nothing. The host's visit moves whenever the room
+stops or starts being shown (another room, another tab, a board page over it), the iPhone's visible guard.
+
+The board fallback for Answer while an Agents page is over the tabs (tabState.boardOver) is not reachable today: only
+the tab bar moves the app to Projects, and its press closes that page first (poller.closeBoard); pushOpened off the
+Agents tab does not set it. The check stays in the lambda as a guard.
+
 The status card's names in the rows (the iPhone prefers them over the route's): the rooms host has no Agents list,
 so the route's names are used, as the room's senders already are.
 

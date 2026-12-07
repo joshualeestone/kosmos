@@ -275,6 +275,8 @@ fun RoomScreen(
     needs: Rooms.NeedsNotice? = null,
     /** A dismiss that did not go: the row's session and the sentence. */
     needsFailed: Pair<String, String>? = null,
+    /** The sessions in this room whose dismiss is out (their Dismiss waits). */
+    needsDismissing: Set<String> = emptySet(),
     /** Answer or Open on a row: that agent's chat; false when it cannot open now (the board page opens instead). */
     onOpenAgent: (String) -> Boolean = { false },
     /**
@@ -382,7 +384,7 @@ fun RoomScreen(
         }
         HorizontalDivider(color = p.separator)
         needs?.let { notice ->
-            NeedsBand(p, project.id, notice, needsFailed, onAct = { s -> if (!onOpenAgent(s)) onOpenBoard() },
+            NeedsBand(p, project.id, notice, needsFailed, needsDismissing, onAct = { s -> if (!onOpenAgent(s)) onOpenBoard() },
                 onDismiss = onDismissNeeds, onSaid = { heard = ++heardCount to it }, onClearFailed = onClearNeedsFailed)
         }
         // A dismiss that went, said (a polite live region, as the app's other spoken lines) and shown for a moment. Kept
@@ -523,13 +525,13 @@ private fun NeedsBand(
     projectId: String,
     notice: Rooms.NeedsNotice,
     failed: Pair<String, String>?,
+    dismissing: Set<String>,
     onAct: (String) -> Unit,
     onDismiss: (Rooms.NeedsRow, (String?) -> Unit) -> Unit,
     onSaid: (String) -> Unit,
     onClearFailed: () -> Unit,
 ) {
     var open by remember(projectId) { mutableStateOf(false) }
-    var dismissing by remember(projectId) { mutableStateOf(setOf<String>()) }
     // A failure line from an earlier visit says nothing about this one.
     LaunchedEffect(projectId) { onClearFailed() }
     // The rows changed: an old failure line no longer says anything about them.
@@ -557,9 +559,7 @@ private fun NeedsBand(
                 TextButton(
                     onClick = {
                         if (row.session in dismissing) return@TextButton
-                        dismissing = dismissing + row.session
                         onDismiss(row) { said ->
-                            dismissing = dismissing - row.session
                             // A dismiss that did not go is drawn and said once, by the failure line below.
                             if (said == Rooms.needsDismissed) onSaid(said)
                         }

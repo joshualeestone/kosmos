@@ -1017,4 +1017,18 @@ class RoomsPollerTest {
         assertEquals(Rooms.needsDismissed, other.await())
         assertNull("a dismiss that went clears the project's line, as on the iPhone", p.needsFailed.value["spring"])
     }
+
+    @Test fun aRowsDismissGoesOnceAtATimeWhateverTheScreenRemembers() = runBlocking {
+        val answer = CompletableDeferred<BoardReply>()
+        var posts = 0
+        val p = RoomsPoller({ r -> if (r.method == "POST") { posts++; answer.await() } else springNeeds() }, { "tok" }, sleep = { yield() })
+        val first = async { p.dismissNeeds(mac, "spring", cleoRow) }
+        withTimeout(5_000) { while (posts < 1) yield() }
+        assertEquals("the row waits while its dismiss is out", setOf("spring" to "cleo"), p.dismissing.value)
+        assertNull("a second tap from a rebuilt screen sends nothing", p.dismissNeeds(mac, "spring", cleoRow))
+        assertEquals(1, posts)
+        answer.complete(reply(null, 204))
+        assertEquals(Rooms.needsDismissed, first.await())
+        assertTrue("and stops waiting once it is answered", p.dismissing.value.isEmpty())
+    }
 }

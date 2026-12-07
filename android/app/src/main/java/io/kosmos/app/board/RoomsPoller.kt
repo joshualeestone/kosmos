@@ -162,6 +162,20 @@ class RoomsPoller(
      * did not go is kept under the notice and said. null: nothing to say (another computer meanwhile, or no read landed).
      */
     suspend fun dismissNeeds(mac: String, project: String, row: Rooms.NeedsRow): String? {
+        val out = project to row.session
+        if (out in _dismissing.value) return null   // one dismiss per row at a time, whatever the screen remembers
+        _dismissing.value = _dismissing.value + out
+        try { return dismissOnce(mac, project, row) } finally { _dismissing.value = _dismissing.value - out }
+    }
+
+    /**
+     * The rows whose dismiss is out, as (project, session). Kept here, not by the screen, so leaving the tab and coming
+     * back while one is out still shows its button waiting (the screen is rebuilt on the way back).
+     */
+    private val _dismissing = MutableStateFlow<Set<Pair<String, String>>>(emptySet())
+    val dismissing: StateFlow<Set<Pair<String, String>>> = _dismissing
+
+    private suspend fun dismissOnce(mac: String, project: String, row: Rooms.NeedsRow): String? {
         val gen = macGen
         // A retry that fails again is a fresh failure, said again: the line goes while the dismiss is out, so its
         // return is a change the room draws and speaks (an equal value would be dropped and heard by nobody).
