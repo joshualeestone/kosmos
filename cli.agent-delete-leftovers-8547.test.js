@@ -161,11 +161,11 @@ fs.mkdirSync(path.join(HOME, 'runtime', 'bin'), { recursive: true });
 if (!SKIP_POSIX_SHELL) fs.symlinkSync(process.execPath, path.join(HOME, 'runtime', 'bin', 'node'));   // kosmos#8378: the Mac CLI's runtime; a symlink needs a privilege on Windows, and only the Mac half uses it
 test.after(() => fs.rmSync(HOME, { recursive: true, force: true }));
 const CLI = path.join(__dirname, 'install', 'kosmos');
-async function cli(port, args) {
+async function cli(port, args, timeout = 30000) {
   // execFile's stdin is a pipe, never a terminal: the no-TTY case is what a run without --yes meets here.
   const env = { PATH: '/usr/bin:/bin:/usr/sbin:/sbin', HOME, KOSMOS_HOME: HOME, KOSMOS_PORT: String(port), TMPDIR: os.tmpdir(),
     AGENT_WORKFORCE_TMUX_BIN: path.join(__dirname, 'test-support', 'fake-tmux.sh'), KOSMOS_AGENT_TOKEN: 'abc123' };
-  try { const { stdout, stderr } = await run(CLI, args, { env, timeout: 30000 }); return { code: 0, out: stdout + stderr }; }
+  try { const { stdout, stderr } = await run(CLI, args, { env, timeout }); return { code: 0, out: stdout + stderr }; }
   catch (e) { return { code: e.code, out: String(e.stdout || '') + String(e.stderr || '') }; }
 }
 
@@ -351,7 +351,10 @@ test('#8547: with more than 25 removed agents, both CLIs say how far the looking
     const w = await winRun(port, ['agent', 'delete-leftovers', '--yes']);
     assert.match(w.out, /Looked at 25 of 30\.\.\./);
     if (!SKIP_POSIX_SHELL) {   // kosmos#8378: the Mac CLI's half; the Windows CLI's half above runs on Windows too
-      const m = await cli(port, ['agent', 'delete-leftovers', '--yes']);
+      /* kosmos#10253: the Mac CLI starts node and curl for every agent, about 100 ms each here and 13 to 20 times
+         that on a busy CI runner (its small siblings took 12 to 20 s there), so 30 agents can need 40 to 60 s. The
+         shared 30 s limit killed it at 30070 ms on a pull request that never touched this code. */
+      const m = await cli(port, ['agent', 'delete-leftovers', '--yes'], 90000);
       assert.match(m.out, /Looked at 25 of 30\.\.\./);
     }
   });
