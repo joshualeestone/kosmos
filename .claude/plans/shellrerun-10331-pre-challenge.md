@@ -2,12 +2,12 @@
 pre_challenge: true
 method: challenge-loop
 branch: shellrerun-10331
-diff_hash: 5899eb5984898815d16fe3b9a49a1f29a5ba5c5d98422bfc41481746c24f2d0b
-validation: local only (tools/test-cut-rerun-guard.sh and tools/test-leak-gates-9708.sh, both exit 0 on 22afc05391, with tools/test-launchagent-leak-guard-3011.sh and tools/test-mktemp-template-4298.sh, rebased on main bb80bfb0f2); no cut and no suite was run; the full suite runs on the PR's CI
+diff_hash: 1e7f3459c9f0af8463d7f921177b2edd614d90d5536e500ebed51b78436792da
+validation: local only (tools/test-cut-rerun-guard.sh and tools/test-leak-gates-9708.sh, both exit 0 on d1e665fa53, with tools/test-launchagent-leak-guard-3011.sh and tools/test-mktemp-template-4298.sh, rebased on main bb80bfb0f2); no cut and no suite was run; the full suite runs on the PR's CI
 subdir_audit: not run (no CLAUDE.md in the diff)
-timestamp: 2026-12-07T10:56:30Z
-iterations: 6
-converged: false
+timestamp: 2026-12-07T10:57:53Z
+iterations: 7
+converged: true
 ---
 
 ## [CHALLENGE-LOOP] Summary
@@ -54,6 +54,10 @@ Opus, blind. Ship: yes, no blocker. [WARNING] the one 2 h set of claim renewals 
 #### Iteration 6
 
 Opus, blind, whole branch, asked "is it safe to merge". Ship: yes. [WARNING] a red first run, then a second run that does not start, printed "no shell test ran in this cut" and pointed at KOSMOS_SUITE_RERUN_MAX=2; exit status and route were right, the words were wrong. FIXED locally at 04:56 and held until the promote, on the PM's 04:52 word: that branch is for a first run only. One arm, red on a copy without the fix on that arm alone. Strengths: no second run after a leak, never more than 2 attempts, no stale record, route names, the 18 baseline lines match. Not converged: this round changed code (one condition and wording).
+
+#### Iteration 7
+
+Sonnet, blind, on round 6's fix alone. Ship: yes, no blocker, no warning. Walked eight cases by hand: only the words of one case changed; exit status, number of runs and route are as before in all. [NIT] the new arm did not pin its route: added (test only, one assertion, shell_part_red), rerun green, not re-reviewed. Converged, with one limit open and stated: two shell attempts can outlast one set of claim renewals.
 
 ### Final Ledger
 
