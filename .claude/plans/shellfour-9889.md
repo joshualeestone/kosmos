@@ -61,7 +61,7 @@ No pull request until #10326 is on main.
 
 | file | result |
 |---|---|
-| tools/test-shell-parallel-7100.sh | 41 arms pass after round 1; new: the wrapped call (tripwire), the command for linux, mac and no platform, three refusals |
+| tools/test-shell-parallel-7100.sh | 43 arms pass after round 2; new: the wrapped call (tripwire), the command for linux, mac and no platform, three refusals |
 | tools/test-cut-shape-6977.sh | all pass; W counts the parallel call's wrap |
 | tools.node-platform-10135.test.js | 10 of 10; both literals pinned to the generator, the scope lines run for real with the switch each way |
 | tools.shell-shard-4317.test.js | 26 of 26 |
@@ -91,3 +91,22 @@ Four linux shards cover the list: 75 + 81 + 83 + 78 = 317, the whole Linux share
 
 Mutants run after the fixes, each red: the home not divided (2 arms); live lines printed only at the end; live on
 without the switch; the shape swallowing the status. tools/test-shell-parallel-7100.sh: 41 arms pass.
+
+## Review round 2 (Sonnet, blind, whole branch): NOT CONVERGED, one blocker, two warnings
+
+1. BLOCKER, fixed: the live switch was an exported variable, so every test the job runs inherited it, and
+   tools/test-shell-parallel-7100.sh (which calls the same runner and compares its output) would go red ONLY with
+   the repository variable on. run-tests.sh now reads it once and unsets it, and gives it to the runner as a plain
+   shell variable on a line of its own. Arms: a shard's command does not see it; a source tripwire; the test file
+   unsets it for a run by hand. Checked by running the file with the switch inherited: 43 arms pass.
+2. WARNING, not a code change: tests that read the machine-wide process table or start fake cuts may see each other
+   four at once on a fresh hosted runner. Local runs have done this since #7100, on our Macs only. This is exactly
+   what the three measured runs must show; nothing here claims it.
+3. WARNING, fixed: a comment said a shard's supervisor sees its runner gone under the cut's shape. It watches the
+   shape's subshell, so a KILL of the main shell alone leaves the shards. Accepted (hosted runner only, which ends
+   the job's processes) and the comment now says so.
+4. Nits taken: the follower prints only the shard tool's own start line; the live arm no longer depends on a sleep
+   (each stub shard waits to see its own live line); kosmos_shell_parallel_stop stops the follower.
+
+Mutants after round 2, each red: follower prints only when stopped; any "start:" line counts; run-tests.sh does not
+unset the switch; the library exports the switch.

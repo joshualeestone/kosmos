@@ -205,6 +205,10 @@ esac
 # run-tests.sh itself runs its shell part one at a time rather than 4 shards inside a shard. A test that scrubs the
 # environment (env -i, or dropping KOSMOS_ variables) gets the unset default instead, as any run with no value does.
 _RT_SHELL_PARALLEL="$KOSMOS_SHELL_PARALLEL"; export KOSMOS_SHELL_PARALLEL=1
+# kosmos#9889: KOSMOS_SHARDS_LIVE=1 (CI's one Linux shell job) has the at-once run print each command's start line as
+# it happens. Read once and unset, so no test this run starts inherits it (tools/test-shell-parallel-7100.sh calls the
+# same runner and compares what it prints); given back to the runner below as a plain shell variable, never exported.
+_RT_SHARDS_LIVE="${KOSMOS_SHARDS_LIVE:-0}"; unset KOSMOS_SHARDS_LIVE
 # #7247: on a Windows computer (Git Bash, MSYS, Cygwin), every node this run starts loads tools/no-schtasks-preload.cjs
 # unless CI is set or KOSMOS_TESTS_REAL_SCHTASKS=1, so the suite cannot reach the computer's real Task Scheduler,
 # where one test that reaches it could end the board's own task. The rule and the NODE_OPTIONS it builds are
@@ -1424,9 +1428,11 @@ elif [ "$NODE_STATUS" -eq 0 ] && [ "$KOSMOS_TEST_PART" != node ]; then
       kosmos_shell_parallel_cmd "$REPO/tools/shell-shard.js" "${KOSMOS_SHELL_PLATFORM:-}" "${_rt_shell_wrap[@]+own-home}"
       # The cut's shape, when asked for (a hosted runner only, above), goes round the whole parallel run: the wrapper
       # runs kosmos_shell_parallel in a subshell of this shell. On an interruption this shell's EXIT trap then holds no
-      # shard pids (they are the subshell's), and each shard's supervisor ends its own group when it sees its runner
-      # gone (test 4f); on a hosted runner the job's processes are ended with it. The trap then prints no log ends
-      # either, so CI sets KOSMOS_SHARDS_LIVE=1: each command's start line is printed as it happens.
+      # shard pids (they are the subshell's) and prints no log ends, and a shard's supervisor watches that subshell,
+      # not this shell, so a KILL of this shell alone leaves the shards running. That is accepted because the wrap is
+      # used only on a GitHub-hosted runner, which ends every process of the job with the job. For the log, CI sets
+      # KOSMOS_SHARDS_LIVE=1: each command's start line is printed as it happens, so a cut-off job names where it was.
+      KOSMOS_SHARDS_LIVE="$_RT_SHARDS_LIVE"   # a shell variable (unset above, so not exported): the shards do not see it
       ${_rt_shell_wrap[@]+"${_rt_shell_wrap[@]}"} kosmos_shell_parallel "$_RT_SHELL_PARALLEL" "$_rt_ps_dir" "${KOSMOS_SHARDS_AT_ONCE_CMD[@]}"
       _rt_ps_rc=$?
       rm -rf "$_rt_ps_dir"; _rt_ps_dir=""

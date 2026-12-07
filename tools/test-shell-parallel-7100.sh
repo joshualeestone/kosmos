@@ -9,6 +9,9 @@
 set -u
 HERE="$(cd "$(dirname "$0")" && pwd)"
 . "$HERE/lib/shell-parallel.sh"
+# kosmos#9889: this file calls the runner itself and compares what it prints, so a live switch inherited from whoever
+# started it would add lines to every arm. run-tests.sh never exports it; this is for a run by hand.
+unset KOSMOS_SHARDS_LIVE
 T="$(mktemp -d "${TMPDIR:-/tmp}/test-shell-parallel-7100.XXXXXXXXXX")"
 trap 'rm -rf "$T"' EXIT
 fails=0
@@ -338,27 +341,43 @@ mkdir -p "$T/lw0"
 kosmos_cut_shape_run --base "$T/tmp/kt7100" kosmos_shell_parallel 2 "$T/lw0" "$T/stub.sh" > /dev/null 2>&1; rc=$?
 [ "$rc" = 0 ] && pass "CONTROL: through the cut's shape, two green shards are status 0" || bad "green shards through the cut's shape: rc=$rc(0)"
 
-# kosmos#9889: KOSMOS_SHARDS_LIVE=1 prints a command's start line WHILE the shards run (before any shard's ended
-# line), once; without it no live line is printed at all.
+# kosmos#9889: KOSMOS_SHARDS_LIVE=1 prints a command's start line WHILE the shards run, once, and only the shard
+# tool's own line. No sleep decides it: each stub shard waits (up to 30 s) until its own live line is in the runner's
+# output, and exits 9 if it never is, which a follower that prints only at the end cannot satisfy. The stub also says
+# whether it could see the switch: it must not (the switch is a shell variable, so no test a shard runs inherits it).
 cat > "$T/livestub.sh" <<'LIVESTUB'
 #!/bin/bash
 echo "shell-shard $1/$2 [1/1] start: bash the-test-$1.sh"
-echo "not a start line from $1"
-sleep 3
+echo "a test's own output: start: not the tool's line, shard $1"
+echo "switch seen by shard $1: ${KOSMOS_SHARDS_LIVE:-no}"
+[ -n "${LIVE_OUT:-}" ] || exit 0
+k=0; until grep -q "^live: shell-shard $1/$2 " "$LIVE_OUT" 2>/dev/null; do
+  k=$((k + 1)); [ "$k" -gt 300 ] && { echo "shard $1: its live line never appeared while it ran"; exit 9; }
+  sleep 0.1
+done
 LIVESTUB
 chmod +x "$T/livestub.sh"
 mkdir -p "$T/ll1" "$T/ll0"
-KOSMOS_SHARDS_LIVE=1 kosmos_shell_parallel 2 "$T/ll1" "$T/livestub.sh" > "$T/ll1.out" 2>&1
-l1=$(grep -n '^live: shell-shard 1/2 \[1/1\] start: bash the-test-1.sh$' "$T/ll1.out" | cut -d: -f1 | tr '\n' ' ')
-l2=$(grep -n '^live: shell-shard 2/2 \[1/1\] start: bash the-test-2.sh$' "$T/ll1.out" | cut -d: -f1 | tr '\n' ' ')
-e1=$(grep -n '^run-tests: shell shard 1 of 2: status 0' "$T/ll1.out" | cut -d: -f1)
-if [ -n "$e1" ] && [ "$l1" != "" ] && [ "$l2" != "" ] && [ "${l1% }" -lt "$e1" ] 2>/dev/null && [ "${l2% }" -lt "$e1" ] 2>/dev/null && [ "$(grep -c '^live: ' "$T/ll1.out")" = 2 ]; then
-  pass "KOSMOS_SHARDS_LIVE=1: each shard's start line is printed once, before any shard is seen to have ended, and nothing else is"
+KOSMOS_SHARDS_LIVE=1
+LIVE_OUT="$T/ll1.out" kosmos_shell_parallel 2 "$T/ll1" "$T/livestub.sh" > "$T/ll1.out" 2>&1; rc=$?
+unset KOSMOS_SHARDS_LIVE
+if [ "$rc" = 0 ] && [ "$(grep -c '^live: ' "$T/ll1.out")" = 2 ] \
+   && [ "$(grep -c '^live: shell-shard 1/2 \[1/1\] start: bash the-test-1.sh$' "$T/ll1.out")" = 1 ] \
+   && [ "$(grep -c '^live: shell-shard 2/2 \[1/1\] start: bash the-test-2.sh$' "$T/ll1.out")" = 1 ]; then
+  pass "KOSMOS_SHARDS_LIVE=1: each shard saw its own start line printed while it was still running, once, and a test's own 'start:' is not one"
 else
-  bad "live lines: at [$l1] and [$l2], first ended line at [$e1], out=[$(cat "$T/ll1.out")]"
+  bad "live lines: rc=$rc(0) out=[$(cat "$T/ll1.out")]"
 fi
-kosmos_shell_parallel 2 "$T/ll0" "$T/livestub.sh" > "$T/ll0.out" 2>&1
-[ "$(grep -c '^live: ' "$T/ll0.out")" = 0 ] && pass "CONTROL: without KOSMOS_SHARDS_LIVE no live line is printed" || bad "live lines printed without the switch: [$(cat "$T/ll0.out")]"
+if [ "$(grep -c '^switch seen by shard [12]: no$' "$T/ll1.out")" = 2 ]; then pass "the live switch is not inherited by what a shard runs"
+else bad "a shard's command saw the live switch: [$(grep 'switch seen' "$T/ll1.out")]"; fi
+kosmos_shell_parallel 2 "$T/ll0" "$T/livestub.sh" > "$T/ll0.out" 2>&1; rc=$?
+[ "$rc" = 0 ] && [ "$(grep -c '^live: ' "$T/ll0.out")" = 0 ] && [ "$(grep -c '^shell-shard [12]/2 ' "$T/ll0.out")" = 2 ] && pass "CONTROL: without KOSMOS_SHARDS_LIVE no live line is printed (and the same stub's logs are)" || bad "live lines printed without the switch: rc=$rc [$(cat "$T/ll0.out")]"
+# run-tests.sh (a TRIPWIRE on the source): the switch is read once and unset before anything is started, and handed
+# to the runner as a plain assignment on a line of its own (a prefix on the call would export it to the shards).
+a=$(grep -c -x '_RT_SHARDS_LIVE="\${KOSMOS_SHARDS_LIVE:-0}"; unset KOSMOS_SHARDS_LIVE' "$HERE/run-tests.sh")
+b=$(grep -c '^      KOSMOS_SHARDS_LIVE="\$_RT_SHARDS_LIVE"   #' "$HERE/run-tests.sh")
+x=$(grep -v '^ *#' "$HERE/run-tests.sh" | grep -c 'export[^#]*KOSMOS_SHARDS_LIVE\|KOSMOS_SHARDS_LIVE=[^ ]* [^ #]')
+[ "$a" = 1 ] && [ "$b" = 1 ] && [ "$x" = 0 ] && pass "run-tests.sh reads the live switch once, unsets it, and gives it to the runner unexported" || bad "run-tests.sh live switch: read-and-unset=$a(1) plain assignment=$b(1) exported or prefixed=$x(0)"
 # The platform's VALUE is still judged with the switch on, and a platform with neither a shard nor the switch is refused.
 rt KOSMOS_SHELL_PARALLEL=2 KOSMOS_SHELL_PLATFORM=bsd
 if [ "$RT_RC" = 2 ] && printf '%s' "$RT_OUT" | grep -q "KOSMOS_SHELL_PLATFORM must be linux or mac and only with KOSMOS_SHELL_SHARD, or with 2 or more shards at once (got platform 'bsd', shard '', at once '2')"; then
