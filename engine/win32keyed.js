@@ -92,6 +92,10 @@ const GROK_COMPAT_OFF = Object.freeze({
   GROK_CURSOR_MCPS_ENABLED: 'false',
 });
 
+/* kosmos#10222: every Grok setting a Windows turn sets, the Mac launch's three lists in one place (the ten above, then
+   grokcompat.js's eight cells and GROK_SUBAGENTS=0; the lists share no key). */
+const GROK_TURN_SETTINGS = Object.freeze({ ...GROK_COMPAT_OFF, ...GROK_COMPAT_OFF_REST, ...GROK_AGENT_OFF });
+
 function isKeyedRunner(runner) { return KEYED_RUNNERS.includes(String(runner || '')); }
 
 /**
@@ -708,7 +712,7 @@ function turnEnv(runner, base, configDir, deps) {
        the person's ~/.claude/agents is otherwise sent with every request), exactly as the Mac launch: the same objects
        from engine/grokcompat.js, so these SETTINGS cannot drift between the platforms. (Claude plugins are not a
        setting: the Windows step for them is kosmos#9933, pull request #10359.) */
-    for (const [k, v] of Object.entries({ ...GROK_COMPAT_OFF, ...GROK_COMPAT_OFF_REST, ...GROK_AGENT_OFF })) envSet(env, k, v);
+    for (const [k, v] of Object.entries(GROK_TURN_SETTINGS)) envSet(env, k, v);
     let kind = null;
     try { const who = mod.identityOf(dir); kind = who ? who.authMode : null; } catch { kind = null; }
     if (kind === 'subscription') { envDelete(env, 'XAI_API_KEY'); return env; }
