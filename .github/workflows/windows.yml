@@ -73,10 +73,13 @@ jobs:
         shell: bash
         run: git config --global core.autocrlf false
       # Full history: on a PR the script diffs against the base (WINDOWS_TESTS_PR_BASE below) to
-      # decide whether a stale known-red entry is this PR's to fix.
+      # decide whether a stale known-red entry is this PR's to fix. That diff reads file NAMES only, and no test
+      # this job selects reads a past file's contents (kosmos#9889, checked 2026-12-07), so it is a partial clone:
+      # every commit and tree, past contents only if something reads them. The full clone took about 160 s a shard.
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          filter: blob:none
       # Node 26, as test.yml (#1794): the suite is written on node 26.
       - uses: actions/setup-node@v4
         with:
