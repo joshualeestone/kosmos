@@ -22129,7 +22129,7 @@ const AVATAR_BUNDLE_READY = (() => {   // kosmos#9672 slice 3: settled once the 
     /* Decoded here, byte by byte, never by a fetch of a data: address: on this computer the board's own connect policy
        (kosmos#8909, connect-src 'self') refuses that fetch, and every picture then fell back to its own request. A
        picture that does not decode draws from the route. The board caps what this loop decodes before it is sent
-       (engine/avatarbundle.js: PICTURE_MAX 512 KB a picture, TOTAL_MAX 4 MB in all), so it never holds more than that. */
+       (engine/avatarbundle.js: PICTURE_MAX 512 KB a picture, TOTAL_MAX 4 MB in all), so it decodes no more than that. */
     for (const [key, p] of Object.entries(pics)) {
       if (!p || !Number.isFinite(p.v) || p.v <= 0 || typeof p.data !== 'string' || !/^image\/(png|jpeg|gif|webp)$/.test(String(p.type))) continue;
       try {

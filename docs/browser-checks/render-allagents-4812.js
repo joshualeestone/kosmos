@@ -6,7 +6,7 @@
  *
  * Harness: the real board, but the PAGE is served at https://laptop.kosmosplus.com (Playwright answers that origin
  * from the board on loopback, so no certificate is involved), because the section exists only on a page served
- * from this computer's own Kosmos+ address over https. That stand-in forwards each request to the board with the three
+ * from this computer's own Kosmos+ address over https. That stand-in forwards each request it does not answer itself to the board with the three
  * headers the real tunnel adds (x-forwarded-for, -proto, -host; kosmos#8909), so the board answers as it does behind a
  * Kosmos+ address and not as the Mac's own window. The other computers are Playwright routes:
  *   agent1s    answers its /api/status with two agents and the CORS pair for laptop's origin (the relay half's answer)
@@ -262,9 +262,13 @@ const cors = { 'access-control-allow-origin': HOME, 'access-control-allow-creden
     {
       const { ctx, page } = await fresh();
       const before = elsewhere.length;
-      /* kosmos#8909: in this window the board's connect policy is on, so a request to another computer is refused by
-         the browser and never reaches a route above: counting routed requests alone could not fail here. The page's
-         own policy reports are read too, and a refused address on another computer fails this control. */
+      /* kosmos#8909: the sandbox board is not signed in to Kosmos+, so on its own it gives this window no list of
+         computers and the page would never try one: neither arm below could fail. So this window is handed the same
+         list as the laptop page, and only the page's own https and address checks keep it from reading the others.
+         If they let a read through, the board's connect policy (on in this window) refuses it before any route sees
+         it, so the page's policy reports are read too: a refused address on another computer fails this control. */
+      let listGiven = 0;
+      await page.route('http://127.0.0.1:' + port + '/api/remote/computers', (route) => { listGiven++; return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(COMPUTERS) }); });
       await page.addInitScript(() => {
         window.__cspRefused = [];
         document.addEventListener('securitypolicyviolation', (e) => { window.__cspRefused.push(String(e.blockedURI || '')); });
@@ -276,6 +280,7 @@ const cors = { 'access-control-allow-origin': HOME, 'access-control-allow-creden
       const refused = await page.evaluate(() => (window.__cspRefused || []).filter((u) => /kosmosplus\.com/i.test(u)));
       chk(!r.shown && r.groups.length === 0, 'CONTROL A the app\'s 127.0.0.1 window has no other-computers section', JSON.stringify(r).slice(0, 120));
       chk(elsewhere.length === before, 'CONTROL A and asks no other computer', (elsewhere.length - before) + ' requests');
+      chk(listGiven > 0, 'CONTROL A armed: the page was given the list of computers', listGiven + ' answers');
       chk(refused.length === 0, 'CONTROL A and tried no other computer that its policy refused', JSON.stringify(refused).slice(0, 160));
       await ctx.close();
     }

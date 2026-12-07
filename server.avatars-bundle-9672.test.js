@@ -285,7 +285,9 @@ test('kosmos#8909: the page decodes the bundle itself; its only fetch is /api/av
   assert.ok(start > 0, 'the bundle block is in web/index.html');
   const end = html.indexOf('\n})();', start);
   assert.ok(end > start, 'the bundle block ends');
-  // Code only: the block's own comments say "a fetch of a data: address", which is not a call.
+  // Code only: the block's own comments say "a fetch of a data: address", which is not a call. The stripper is naive:
+  // a '//' or '/*' inside a string or a regex would eat code after it, and a fetch called another way (self['fetch'])
+  // is not seen. None of those shapes is in the block today; the one-fetch check below is what caught the real one.
   const code = html.slice(start, end).replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
   assert.match(code, /atob\(/, 'control: the decode loop is in the block read here');
   const calls = code.match(/\bfetch\s*\(([^)]*)\)/g) || [];
