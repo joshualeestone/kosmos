@@ -29,6 +29,13 @@ his, wired by whichever of us rebases second.
   tertiary; secondary reads better on the box).
 - The panel's open state is kept through a rotation and keyed on the chat's opening, so a new opening starts closed.
 
+- A selection is remembered when the panel opens (the box losing focus collapses it), so a pick replaces it; after a
+  pick the remembered place is the cursor after the glyph. The box's own edits are compared with the words now
+  (currentDraft), never with the composition's draft, so a quick type-and-delete is never lost.
+
+Landscape on a phone leaves little room for the conversation with the panel open (216 dp plus the box and the header),
+as on the iPhone; seen in the rotated shot.
+
 Weakest part: the keyboard coming back after the panel closes is asked a frame later; on a slow phone it may lag, and
 the panel's 216 dp is the iPhone's height, not the keyboard's, so the chat shifts as one replaces the other. Would change
 my mind: seeing the jump on a device, which would argue for sizing the panel to the last keyboard height.

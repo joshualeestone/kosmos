@@ -21,7 +21,9 @@ object ChatEmoji {
 
     /** The board's pjEmojiInsert: the glyph replaces the selection (or goes in at the cursor) and the cursor lands after
      *  it. [start] and [end] are in UTF-16 units, as the board's selectionStart/End and Compose's TextRange are (the
-     *  iPhone counts Characters; the result is the same text). Out of range or reversed, they are brought into it; with
+     *  iPhone counts Characters). A surrogate pair is never split; a cursor inside a longer cluster (an emoji and its
+     *  variation selector, a skin tone, a joined sequence) is not moved, as the board does not either, and the box's own
+     *  taps and arrows land on cluster edges. Out of range or reversed, they are brought into it; with
      *  no cursor known, pass the text's length for both. Returns the new text and the cursor. */
     fun insert(glyph: String, text: String, start: Int, end: Int): Pair<String, Int> {
         val lo = minOf(maxOf(minOf(start, end), 0), text.length)

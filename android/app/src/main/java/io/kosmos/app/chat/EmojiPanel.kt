@@ -60,7 +60,7 @@ private fun FaceGlyph(color: Color) = Canvas(Modifier.size(20.dp)) {
         size = Size(w * 0.44f, w * 0.40f), style = Stroke(line, cap = StrokeCap.Round))
 }
 
-/** A keyboard, 20 dp wide, drawn: the iPhone's keyboard symbol. */
+/** A keyboard, 22 by 16 dp, drawn: the iPhone's keyboard symbol. */
 @Composable
 private fun KeyboardGlyph(color: Color) = Canvas(Modifier.size(22.dp, 16.dp)) {
     val line = size.height * 0.1f
