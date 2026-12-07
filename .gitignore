@@ -67,3 +67,8 @@ dist/
 # And its run logs: with no AGENT_WORKFORCE_DATA, record_run writes <folder above bin>/runs/<key>.log (review 1). *.log
 # catches the logs but not a .log.tmp a killed trim leaves.
 /runs/
+
+# kosmos#10358: what tools/lib/service-keys-sign.js leaves when a run does not finish; never committed.
+engine/service-keys.json.tmp
+engine/service-keys.json.sig.tmp
+engine/service-keys.json.sig.old

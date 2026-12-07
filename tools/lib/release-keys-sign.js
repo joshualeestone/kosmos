@@ -85,6 +85,7 @@ module.exports = { main, ttyRefusal };
 if (require.main === module) {
   const tty = ttyRefusal(process.stdin);
   if (tty) { console.error(tty); process.exit(2); }
+  process.stdin.on('error', (e) => { console.error('stdin could not be read (' + (e && e.code || 'error') + ')'); process.exit(2); });
   const chunks = [];
   process.stdin.on('data', (d) => chunks.push(d)).on('end', () => process.exit(main(process.argv.slice(2), Buffer.concat(chunks).toString('utf8'))));
 }
