@@ -235,6 +235,8 @@ case "$route" in
     # status-garbage: a 200 with NO recognized agent list - the gate must FAIL CLOSED (exit 2),
     # never read it as "0 agents" and let the fleet guard pass.
     if [ "${MOCK_AGENT_STATE:-idle}" = status-garbage ]; then emit '{"unexpected":"shape"}' 200; exit 0; fi
+    # kosmos#10086 review 2: MOCK_STATUS_FIRST=<code> answers the FIRST /api/status read (the account preference) with it.
+    if [ -n "${MOCK_STATUS_FIRST:-}" ] && [ ! -e "${STATE}.status1" ]; then : > "${STATE}.status1"; emit '{"agents":[{"sessionName":"x","state":"idle","because":"pre","account":{"dir":"/x/.claude-agents"}}]}' "$MOCK_STATUS_FIRST"; exit 0; fi   # a body that WOULD count: only the code keeps it out
     # kosmos#6906: unreadable once something has been removed (the gate must then keep that agent's files, and say so).
     if [ "${MOCK_STATUS_AFTER_RM:-}" = garbage ] && [ -s "${STATE}.removed" ]; then emit 'not json' 200; exit 0; fi
     # POLLNUM = the Nth /api/status poll AFTER at least one agent was created. The pre-create
@@ -249,8 +251,10 @@ case "$route" in
       [ "$first" = 1 ] || parts="$parts,"; first=0
       # kosmos#10086 item 3: MOCK_PRE_ACCOUNT gives each pre-existing agent the account folder it runs on, as the real
       # /api/status row does (account.dir); MOCK_PRE_PROVIDER adds account.provider, as a vendor or Qwen agent has.
-      acct=""; [ -z "${MOCK_PRE_ACCOUNT:-}" ] || acct=",\"account\":{\"dir\":\"$MOCK_PRE_ACCOUNT\"${MOCK_PRE_PROVIDER:+,\"provider\":\"$MOCK_PRE_PROVIDER\"}}"
-      parts="$parts{\"sessionName\":\"pre-$i\",\"state\":\"idle\",\"because\":\"pre\"$acct}"
+      # MOCK_PRE_ACCOUNT_LAST gives the LAST one another folder; MOCK_PRE_STATE their state (default idle).
+      pa="${MOCK_PRE_ACCOUNT:-}"; [ -z "${MOCK_PRE_ACCOUNT_LAST:-}" ] || [ "$i" != "$((pre-1))" ] || pa="$MOCK_PRE_ACCOUNT_LAST"
+      acct=""; [ -z "$pa" ] || acct=",\"account\":{\"dir\":\"$pa\"${MOCK_PRE_PROVIDER:+,\"provider\":\"$MOCK_PRE_PROVIDER\"}}"
+      parts="$parts{\"sessionName\":\"pre-$i\",\"state\":\"${MOCK_PRE_STATE:-idle}\",\"because\":\"pre\"$acct}"
       i=$((i+1))
     done
     # noshow: emit NO card for the created agents (a board-shape mismatch / never-spawned
@@ -518,7 +522,7 @@ run_case() {
   # exported scenario and goes red with nothing naming why. The "CALLER exports" case below is the control for this
   # list: the caller exports every name on it.
   outp="$(env -u KOSMOS_HOME -u KOSMOS_AGENT_REPLY_TIMEOUT -u KOSMOS_AGENT_RESEND_AFTER -u KOSMOS_WORLD \
-    -u KOSMOS_AOC_ACCT_READS -u KOSMOS_AOC_ACCT_GAP -u MOCK_ACCOUNTS -u MOCK_PRE_ACCOUNT -u MOCK_PRE_PROVIDER -u MOCK_AGENT_STATE -u MOCK_CREATE -u MOCK_PREEXISTING -u MOCK_REPLY -u MOCK_SEND -u MOCK_REMOVE -u MOCK_STATUS_AFTER_RM -u MOCK_LEFTOVER -u MOCK_LEFTOVER_TYPED -u MOCK_LABEL_SUFFIX -u MOCK_SHOWN -u MOCK_WRITE_HOME -u MOCK_PLAN -u MOCK_NO_FILES -u MOCK_SEQ -u MOCK_SEQ_GET -u MOCK_SEQ_ENFORCE \
+    -u KOSMOS_AOC_ACCT_READS -u KOSMOS_AOC_ACCT_GAP -u MOCK_ACCOUNTS -u MOCK_PRE_ACCOUNT -u MOCK_PRE_ACCOUNT_LAST -u MOCK_PRE_STATE -u MOCK_STATUS_FIRST -u MOCK_PRE_PROVIDER -u MOCK_AGENT_STATE -u MOCK_CREATE -u MOCK_PREEXISTING -u MOCK_REPLY -u MOCK_SEND -u MOCK_REMOVE -u MOCK_STATUS_AFTER_RM -u MOCK_LEFTOVER -u MOCK_LEFTOVER_TYPED -u MOCK_LABEL_SUFFIX -u MOCK_SHOWN -u MOCK_WRITE_HOME -u MOCK_PLAN -u MOCK_NO_FILES -u MOCK_SEQ -u MOCK_SEQ_GET -u MOCK_SEQ_ENFORCE \
     AGENT_WORKFORCE_LAUNCH="$root/LaunchAgents" AGENT_WORKFORCE_WORKERS="$root/workers" AGENT_WORKFORCE_DATA="$root/data" \
     `# #7086: before "$@", so a case's own value wins (env keeps the last one)` \
     KOSMOS_AOC_LOST_TRIES=3 KOSMOS_AOC_LOST_GAP=0 \
@@ -560,6 +564,9 @@ run_case() {
 run_case "both agents online (positive control)"        0  MOCK_ACCOUNTS=both MOCK_AGENT_STATE=idle
 # kosmos#10086 item 3: the usual Claude account cannot be used, so the agent is made on the one the board's agents use.
 run_case "#10086: usual account out, two agents on another -> made on the agents' account (0)" 0 --expect "The Claude agent is made on /x/.claude-agents instead. It is the account that 2 of this board's own agents run on" MOCK_ACCOUNTS=claude-usual-out MOCK_PREEXISTING=2 MOCK_PRE_ACCOUNT=/x/.claude-agents
+run_case "#10086 review 2: three agents, two on one account and one on the first listed -> the two (0)" 0 --expect "made on /x/.claude-agents instead. It is the account that 2 of" MOCK_ACCOUNTS=claude-usual-out MOCK_PREEXISTING=3 MOCK_PRE_ACCOUNT=/x/.claude-agents MOCK_PRE_ACCOUNT_LAST=/x/.claude-first
+run_case "#10086 review 2: agents on another account but stopped do not count -> the first usable (0)" 0 --expect "made on /x/.claude-first instead." --reject "of this board's own agents" MOCK_ACCOUNTS=claude-usual-out MOCK_PREEXISTING=2 MOCK_PRE_ACCOUNT=/x/.claude-agents MOCK_PRE_STATE=stopped
+run_case "#10086 review 2: the first status read answers 503 -> no preference, the first usable (0)" 0 --expect "made on /x/.claude-first instead." --reject "of this board's own agents" MOCK_ACCOUNTS=claude-usual-out MOCK_PREEXISTING=2 MOCK_PRE_ACCOUNT=/x/.claude-agents MOCK_STATUS_FIRST=503
 run_case "#10086: usual account out, no agent names an account -> the first usable, as before (0)" 0 --expect "The Claude agent is made on /x/.claude-first instead." MOCK_ACCOUNTS=claude-usual-out MOCK_PREEXISTING=2
 run_case "#10086 review 1: a usable Claude account plus one the board does not know yet is read once (0)" 0 --expect "The Claude agent is made on /x/.claude." --reject "does not know yet" MOCK_ACCOUNTS=claude-ok-plus-unknown KOSMOS_AOC_ACCT_GAP=0
 run_case "#10086: usual account signed in -> it is used, whatever the agents run on (0)" 0 --expect "The Claude agent is made on /x/.claude." MOCK_ACCOUNTS=claude-usual-ok MOCK_PREEXISTING=2 MOCK_PRE_ACCOUNT=/x/.claude-agents

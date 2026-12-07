@@ -29,10 +29,11 @@ no account named; usual signed in (no change); agents on a vendor folder (not co
 
 ## Weakest premise
 
-That the board's agents' account is past Claude Code's first-run questions. It is true on Mortals (they run there
+Only agents the board reads as idle or working are counted, so a stopped or stuck agent does not vote. That the board's agents' account is past Claude Code's first-run questions. It is true on Mortals (they run there
 every day), and a new account with agents on it has answered them by construction; a board with no agents falls
 back to the old choice.
 
 - [x] change and tests
 - [x] round 1 (opus): BLOCKER fixed, a usable Claude row sets seen again (#10207's re-read had read every Claude row as unusable), test with --reject; status read used only on HTTP 200; dead-account case also rejects the agents note; note wording; awk comment back beside acct_field
+- [x] round 2 (sonnet): the status read moved after the accounts answer 200, on the first read only (a silent board is told at once); only idle or working agents count; tests for a 2-to-1 split, stopped agents and a 503 whose body would count; comment wording
 - [ ] challenge loop

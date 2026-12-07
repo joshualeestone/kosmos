@@ -473,26 +473,6 @@ ACCT_READS="${KOSMOS_AOC_ACCT_READS:-7}"; case "$ACCT_READS" in ''|*[!0-9]*|????
 ACCT_READS=$((10#$ACCT_READS)); [ "$ACCT_READS" -ge 1 ] || ACCT_READS=1; [ "$ACCT_READS" -le 30 ] || ACCT_READS=30
 ACCT_GAP="${KOSMOS_AOC_ACCT_GAP:-5}"; case "$ACCT_GAP" in ''|*[!0-9]*|?????*) ACCT_GAP=5 ;; esac
 ACCT_GAP=$((10#$ACCT_GAP)); [ "$ACCT_GAP" -le 60 ] || ACCT_GAP=60
-# kosmos#10086 item 3: the Claude accounts this board's own agents run on, as "<count>\t<folder>" lines (most first).
-# When the machine's usual Claude account cannot be used, the agent is made on the one the most of them use: it is signed
-# in, and Claude Code has already asked it its first-run questions (on Mortals 12-05 to 12-07 the first-listed
-# fall-back sat 180 s on one and the gate read that as a broken build). Read once, here; an unreadable answer means no
-# preference, and the first usable account is used as before. Never used while the usual account can be used.
-api_get /api/status
-AGENT_DIRS=""
-[ "$HTTP_CODE" = 200 ] && AGENT_DIRS="$(printf '%s' "$RESP_BODY" | "$NODE" -e '
-let s=""; process.stdin.on("data",d=>s+=d).on("end",()=>{
-  let j; try{ j=JSON.parse(s) }catch{ process.exit(0) }
-  const n={};
-  for (const a of (j && Array.isArray(j.agents) ? j.agents : [])) {
-    const acct = a && a.account;
-    // A vendor or Qwen agent names its provider; a Gemini or Grok agent does not, but its folder never equals a Claude row.
-    if (!acct || typeof acct.dir !== "string" || !acct.dir || acct.provider) continue;
-    const d = acct.dir.replace(/[\t\n\r]/g, " ");
-    n[d] = (n[d] || 0) + 1;
-  }
-  for (const [d,c] of Object.entries(n).sort((x,y)=>y[1]-x[1])) process.stdout.write(c+"\t"+d+"\n");
-})' 2>/dev/null || true)"
 # (awk reads to the end, no early exit: kosmos#8195, a reader that stops early under pipefail.)
 acct_field() { printf '%s\n' "$PROV_DIRS" | awk -F'\t' -v k="$1" -v p="$2" -v f="$3" '$1==k && $2==p && !d{print $f; d=1}'; }
 ACCT_N=0
@@ -503,6 +483,31 @@ api_get /api/accounts; ACCTS="$RESP_BODY"
 if [ "$HTTP_CODE" != "200" ]; then
   _earlier=""; [ "$ACCT_N" -le 1 ] || _earlier=" on read $ACCT_N of the accounts; the earlier read(s) were answered, so the board stopped answering part-way"
   say "GET /api/accounts -> HTTP ${HTTP_CODE:-<none>} (board not reachable/authorized here)$_earlier - cannot tell"; exit 2
+fi
+# kosmos#10086 item 3: the Claude accounts this board's own agents run on, as "<count>\t<folder>" lines (most first).
+# When the machine's usual Claude account cannot be used, the agent is made on the one the most of them use: it is signed
+# in, and Claude Code has already asked it its first-run questions (on Mortals 12-05 to 12-07 the first-listed
+# fall-back sat 180 s on one and the gate read that as a broken build). Read once, after the board has answered the
+# accounts (so a board that does not answer is still told at once); an answer that is not 200 means no preference,
+# and the first usable account is used as before. Only agents the board reads as idle or working count: a stopped or
+# stuck agent says nothing about whether its account is ready. Never used while the usual account can be used.
+if [ "$ACCT_N" = 1 ]; then
+api_get /api/status
+AGENT_DIRS=""
+[ "$HTTP_CODE" = 200 ] && AGENT_DIRS="$(printf '%s' "$RESP_BODY" | "$NODE" -e '
+let s=""; process.stdin.on("data",d=>s+=d).on("end",()=>{
+  let j; try{ j=JSON.parse(s) }catch{ process.exit(0) }
+  const n={};
+  for (const a of (j && Array.isArray(j.agents) ? j.agents : [])) {
+    const acct = a && a.account;
+    // A vendor or Qwen agent names its provider; a Gemini or Grok agent does not, but its folder never equals a Claude row.
+    if (!acct || typeof acct.dir !== "string" || !acct.dir || acct.provider) continue;
+    if (a.state !== "idle" && a.state !== "working") continue;
+    const d = acct.dir.replace(/[\t\n\r]/g, " ");
+    n[d] = (n[d] || 0) + 1;
+  }
+  for (const [d,c] of Object.entries(n).sort((x,y)=>y[1]-x[1])) process.stdout.write(c+"\t"+d+"\n");
+})' 2>/dev/null || true)"
 fi
 
 # --- discover one CONNECTED account dir per provider (node parses the JSON) ---
@@ -575,7 +580,7 @@ let s=""; process.stdin.on("data",d=>s+=d).on("end",()=>{
     if (!seen[prov]) { seen[prov]=1; process.stdout.write(prov+"\t"+dir+"\n"); }
   }
   // The first usable Claude row, as always; but when the usual account is not among them, the one most of this
-  // board agents run on, the one with the most of them (kosmos#10086 item 3), if any of them does.
+  // board agents run on (the most of them; on a tie, the first listed), kosmos#10086 item 3.
   let pick = cands.length ? cands[0] : null, onAgents = 0;
   if (pick && usual && usual.why) {
     for (const c of cands) if ((agentCount[c.dir]||0) > onAgents) { onAgents = agentCount[c.dir]; pick = c; }
