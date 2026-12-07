@@ -1411,7 +1411,12 @@ if [ "$_cut_parallel" = 1 ]; then
   kosmos_page_red_watch "$_page_log" "$V" "$_page_watch_stop" "${KOSMOS_CUT_PAGE_WATCH_SECS:-20}" &
   _page_watch_pid=$!
   ( cd "$REPO" && env -u AGENT_WORKFORCE_HOME -u KOSMOS_BC_SEED_HOME KOSMOS_IGNORE_MACHINE_CLAIM=1 KOSMOS_PW_STRICT_VERSION=1 bash tools/browser-checks.sh >"$_page_log" 2>&1 ) || _page_exit=$?   # #1398: the cut owns the box; its page layer is never refused by the claim
-  : > "$_page_watch_stop"; wait "$_page_watch_pid" 2>/dev/null || true; rm -f "$_page_watch_stop"   # kosmos#10327: its last read, then gone
+  # kosmos#10327: its last read, then gone. A stop file that cannot be written must neither end the cut here (the
+  # suite is still running behind it and nothing would reap it) nor leave the wait below without an end, so the
+  # watch is then ended by its pid.
+  { : > "$_page_watch_stop"; } 2>/dev/null || kill "$_page_watch_pid" 2>/dev/null || true
+  wait "$_page_watch_pid" 2>/dev/null || true
+  rm -f "$_page_watch_stop" 2>/dev/null || true
   # Reap the backgrounded suite; `|| _suite_exit=$?` captures its exit without
   # tripping errexit, exactly as the serial `( ... ) || _suite_exit=$?` does.
   wait "$_suite_bg_pid" || _suite_exit=$?

@@ -110,6 +110,17 @@ i=0; while [ "$i" -lt 50 ] && ! grep -qF 'early. It failed for good' "$D4/out" 2
 # Unrepaired, the wait between reads fails its own comparison: the watch then reads without pause and writes the
 # shell's complaint into the cut's output each time.
 [ "$(grep -c . "$D4/out")" -eq 1 ] && ok "and writes nothing but the one line (no shell complaint, no spin)" || bad "a non-numeric interval made the watch write $(grep -c . "$D4/out") lines: $(sed -n '1,3p' "$D4/out")"
+# A zero interval is the default too: unrepaired, the watch reads without pause.
+D5="$WORK/w5"; mkdir -p "$D5"; : > "$D5/log"
+cat > "$D5/count.sh" <<'COUNT'
+. "$1"
+D="$2"; n=0; sleep() { n=$((n + 1)); echo "$n" > "$D/sleeps"; command sleep "$@"; }
+( command sleep 2; : > "$D/stop" ) &
+kosmos_page_red_watch "$2/log" 9.9.9 "$2/stop" "$3" "$2/rec" > "$2/out" 2>&1
+wait
+COUNT
+bash "$D5/count.sh" "$LIB" "$D5" 0
+[ "$(cat "$D5/sleeps" 2>/dev/null || echo 0)" -ge 1 ] && ok "a zero interval still waits between reads" || bad "with interval 0 the watch never waited between reads (it would spin beside the page checks)"
 # No stop file and no log name is refused, not looped on.
 out="$(kosmos_page_red_watch "" "" "" 2>&1)"; rc=$?
 [ "$rc" -eq 2 ] && ok "missing arguments are refused (exit 2)" || bad "missing arguments gave exit $rc: $out"
