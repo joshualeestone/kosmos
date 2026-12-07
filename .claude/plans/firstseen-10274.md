@@ -10,13 +10,13 @@ count (#3306). No file time on a Mac can tell that copy apart: change times move
 ditto, unzip, clone, touch -t). So Kosmos keeps its own record.
 
 ## The change
-- engine/firstseen.js: one JSON per project at `<store>/firstseen/<safeKey(id)>.json`, `{ v: 3, root, last, dirs, seen }`,
+- engine/firstseen.js: one JSON per project at `<store>/firstseen/<safeKey(id)>.json`, `{ v: 4, root, dirs, seen }`,
   where `root` is the folder's real path: a project repointed at another folder, or its folder renamed, starts again
   as a first look (modified-time order) rather than stamping the whole folder as new.
   owner-only, atomic and flushed (securewrite, as filewriters; listed in records.fsync-5434's writers).
   `stamp(id, names, { readInFull, dirsSeen, root })` returns each name's first-seen time. A new name is stamped with
-  the last saved look's time (`last`, a lower bound on its arrival) only when its folder was read in full on that look
-  (`dirs`); otherwise 0, meaning "its modified time" (a project's first
+  the time of the look that found it (Splinter: "stamped when a listing runs") only when its folder was read in full
+  on the last saved look (`dirs`); otherwise 0, meaning "its modified time" (a project's first
   look, a folder first reached because the walk now gets there, a folder that was unreadable). A recorded name absent this time is
   dropped when its folder was read in full, when a folder above it was read in full without the subfolder on its path
   (folderGone), or when it is stamped 0 (it would be 0 again). Cached in memory by inode, size and time.
@@ -38,7 +38,10 @@ listing and is started again as a first look (tested); only an unreadable file o
 - Everything present at the first listing shares one stamp: a file copied in before the tile was ever shown sorts by
   modified time.
 - A rename reads as new; a file deleted and restored is new again, and so is a file missing for one look (mid
-  replace, or a stat that failed once): it was dropped from a folder read in full, and comes back stamped with the last look's time.
+  replace, or a stat that failed once): it was dropped from a folder read in full, and comes back stamped new.
+- A newcomer is stamped when a look finds it. When nobody looked for a while, that is after it arrived, so it sits
+  above files edited in the gap; those still show unless ten or more files came in. The other choice (the earlier
+  look's time, tried in round 5) hides the newcomer again behind ten edits, which is the card's bug.
 - A newcomer in a folder that was not read in full on the look before (a brand-new subfolder, or one past the walk's
   budget) sorts by its modified time, so a copy into a new subfolder can still sit below the ten.
 - An agent's Files, View All, the room's change check and find are unchanged.
@@ -81,6 +84,14 @@ code reads only the walk's names into it and only its times out of it.
   sank (fixed: a no-change look moves `last` in memory); the edited-after test had 10 tied newcomers in 9 slots
   (fixed: 9); `now` taken after the walk (fixed: listFiles passes the time before it); a future `last` (clamped);
   comments. Mutant: dropping the in-memory move reds the new quiet-project test.
+- Review round 7 (Opus): a failed READ of the record was treated as bad content and wiped it (fixed: null for that
+  look, left as it is); saved stamps ahead of the clock were never pulled back (fixed: clamped and saved); the
+  plan missed that `last` hid a newcomer behind edits made while nobody looked, the card's own case. Decision:
+  back to Splinter's "stamped when a listing runs" (now), `last` removed, record v4; the round 5 concern (an edit
+  in the gap sorts below the newcomer) is the smaller cost and is listed as a limit. Mutants: an earlier stamp
+  (now - 1 h) reds the gap test and both later-newcomer tests; no clamp reds the clock test; a read error treated
+  as a reset reds the unreadable-record test. 19 + 1 pass.
+- pre-pr at d34a3e65 (turn 19:11:03): PASSED.
 - pre-pr at 7aaae24d (turn 19:08:06): PASSED, 119 test files and the gates.
 - pre-pr at 65f74566 (turn 18:59:10, after the commit): PASSED, 119 test files and the gates.
 - pre-pr at cd5c8ac8 (turn 18:53:35, after the commit): PASSED, 118 test files and the gates.
