@@ -70,6 +70,11 @@ The card's sketch named `claudePluginNames`; the merged Mac module exports `clau
 - The upward walk from the work folder (up to 64 levels, two reads each) is the Mac module's and synchronous; it starts
   only after the work folder has answered the bounded async stat. A drive that answers once and then hangs mid-walk
   could still stall a turn's start: not covered, stated.
+- Review round 8 (the last, by the fleet's 8-round rule) left one WARNING and five NITs, filed as a follow-up on
+  kosmos#9933: `namePluginsOff` repeats the Mac CLI block's steps and wording instead of sharing one exported function
+  with `engine/grokplugins.js` (fixing it touches the Mac's module and CLI, so it is its own change); said-once lines
+  from turns that did not read the settings never clear each other; `winPath` takes a platform and can be tested on any
+  host; `.claude` candidates are de-duplicated by exact string; `STAT_OUT` bounds stats per folder, not per process.
 - The MSYS-form `HOME` conversion has no test: it applies only on a Windows host, and a test that branches on the
   platform must be listed for `engine/windows-tests-1777.test.js`; it is three lines, read rather than run here.
 - `SAID_PLUGINS` (per work folder) and `STAT_OUT` live for the process and are not pruned. A Windows supervisor process
