@@ -38,16 +38,17 @@ final class RoomQuickSendsUITests: XCTestCase {
        Each frame is read once (every read of an XCUIElement queries again). A match whose frame holds another match's
        frame is a row around words, never the words; of the rest, the narrowest. A look that exposes the row ALONE still
        reads the row's edge: nothing here tells a lone row from words, and no run has shown such a look (the trace's
-       match count says whether one happened). nil when nothing matching is drawn. */
-    private func matches(_ app: XCUIApplication, _ part: String) -> Int {
-        app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", part)).count
-    }
-    private func wordsX(_ app: XCUIApplication, _ part: String) -> CGFloat? {
+       match count says whether one happened). x is nil when nothing matching is drawn; count is how many matches were
+       drawn on this same read. With several matching posts the narrowest may be a different post's words each look;
+       their words share one leading edge. */
+    private func wordsRead(_ app: XCUIApplication, _ part: String) -> (x: CGFloat?, count: Int) {
         let frames = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", part)).allElementsBoundByIndex
             .map { $0.frame }.filter { !$0.isEmpty }
+        // A frame that holds another (and is not equal to it) is a row around words.
         let inner = frames.enumerated().filter { (i, f) in !frames.enumerated().contains { (k, g) in k != i && f.contains(g) && f != g } }
-        return inner.map { $0.element }.min(by: { $0.width < $1.width })?.minX
+        return (inner.map { $0.element }.min(by: { $0.width < $1.width })?.minX, frames.count)
     }
+    private func wordsX(_ app: XCUIApplication, _ part: String) -> CGFloat? { wordsRead(app, part).x }
     private func shot(_ app: XCUIApplication, _ name: String) {
         let a = XCTAttachment(screenshot: app.screenshot()); a.name = name; a.lifetime = .keepAlways; add(a)
     }
@@ -128,9 +129,9 @@ final class RoomQuickSendsUITests: XCTestCase {
             let drawn = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Quick ' OR label CONTAINS 'Answer to'")).allElementsBoundByIndex.filter { $0.exists }
             let newest = drawn.max(by: { $0.frame.maxY < $1.frame.maxY })
             let answer = words(app, "Answer to")
-            let ax = wordsX(app, "Answer to"), px = wordsX(app, anchorWords)
-            if let x = ax { minX = min(minX, x) }
-            if let x = px { minX = min(minX, x) }
+            let ar = wordsRead(app, "Answer to"), pr = wordsRead(app, anchorWords)
+            if let x = ar.x { minX = min(minX, x) }
+            if let x = pr.x { minX = min(minX, x) }
             if rebuilt.exists { sawRebuilt = true }
             if loading.exists { sawLoading = true }
             if failed.exists { sawFailed = true }
@@ -144,7 +145,7 @@ final class RoomQuickSendsUITests: XCTestCase {
             }
             if y >= 0 { lastY = y; gap = n(box.frame.minY) - y }
             // Not a UI-NOTE: the runner prints those, and this is a line per look.
-            print(String(format: "UI-TRACE \(name) %.1fs newest bottom %d, box top %d, answer %@ (words x%d of %d matches, post words x%d of %d)%@%@%@", Date().timeIntervalSince(t0), y, n(box.frame.minY), f(answer), ax.map { n($0) } ?? -1, matches(app, "Answer to"), px.map { n($0) } ?? -1, matches(app, anchorWords),
+            print(String(format: "UI-TRACE \(name) %.1fs newest bottom %d, box top %d, answer %@ (words x%d of %d matches, post words x%d of %d)%@%@%@", Date().timeIntervalSince(t0), y, n(box.frame.minY), f(answer), ar.x.map { n($0) } ?? -1, ar.count, pr.x.map { n($0) } ?? -1, pr.count,
                          rebuilt.exists ? " REBUILT" : "", loading.exists ? " LOADING" : "", failed.exists ? " DID-NOT-LOAD" : ""))
             Thread.sleep(forTimeInterval: 0.15)
         }
