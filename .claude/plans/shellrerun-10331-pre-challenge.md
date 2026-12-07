@@ -53,7 +53,7 @@ Opus, blind. Ship: yes, no blocker. [WARNING] the one 2 h set of claim renewals 
 
 #### Iteration 6
 
-Opus, blind, whole branch, asked "is it safe to merge". Ship: yes. [WARNING] a red first run, then a second run that does not start, printed "no shell test ran in this cut" and pointed at KOSMOS_SUITE_RERUN_MAX=2; exit status and route were right, the words were wrong. FIXED locally after the 05:15 push cutoff: that branch is for a first run only. One arm, red on a copy without the fix on that arm alone. Strengths: no second run after a leak, never more than 2 attempts, no stale record, route names, the 18 baseline lines match. Not converged: this round changed code (one condition and wording).
+Opus, blind, whole branch, asked "is it safe to merge". Ship: yes. [WARNING] a red first run, then a second run that does not start, printed "no shell test ran in this cut" and pointed at KOSMOS_SUITE_RERUN_MAX=2; exit status and route were right, the words were wrong. FIXED locally at 04:56 and held until the promote, on the PM's 04:52 word: that branch is for a first run only. One arm, red on a copy without the fix on that arm alone. Strengths: no second run after a leak, never more than 2 attempts, no stale record, route names, the 18 baseline lines match. Not converged: this round changed code (one condition and wording).
 
 ### Final Ledger
 
