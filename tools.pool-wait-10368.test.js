@@ -54,6 +54,8 @@ test('kosmos#10368 CONTROLS: no marker, a dead pid, an old write, a count of 0 o
   assert.equal(ask({ pid: 'dead' }).rc, '0', 'a dead pool pid refused');
   assert.equal(ask({ age: 901 }).rc, '0', 'a write 901 s old refused (the default freshness is 900 s)');
   assert.equal(ask({ age: 890 }).rc, '1', 'CONTROL: a write 890 s old is fresh and refuses');
+  assert.equal(ask({ age: -3600 }).rc, '0', 'a write stamped an hour in the future refused');
+  assert.equal(ask({ age: -30 }).rc, '1', 'CONTROL: a write 30 s ahead (within the clock allowance) refuses');
   assert.equal(ask({ count: '0' }).rc, '0', 'a pool with 0 heads waiting refused');
   assert.equal(ask({ count: 'many' }).rc, '0', 'a junk count refused');
   assert.equal(ask({ age: 60, env: { KOSMOS_POOL_WAIT_FRESH_S: '30' } }).rc, '0', 'KOSMOS_POOL_WAIT_FRESH_S=30 did not shorten the freshness');
@@ -104,9 +106,13 @@ test('kosmos#10368: which runs are asked: whole suites, not --only, a CI part, a
   assert.equal(applies('0', 'node', 'heavy', __dirname, runner), '1', 'a CI part is asked');
   // The canary is exempt only by absolute path on a commit on origin/main. A relative start is not the canary.
   assert.equal(applies('0', 'all', 'canary', __dirname, 'tools/run-tests.sh'), '0', 'a run started by a relative path and named canary was exempted');
-  const head = spawnSync('git', ['-C', __dirname, 'merge-base', '--is-ancestor', 'HEAD', 'refs/remotes/origin/main']).status;
-  assert.equal(applies('0', 'all', 'canary', __dirname, runner), head === 0 ? '1' : '0',
-    'the canary is exempt exactly when this checkout\'s HEAD is on origin/main (git said ' + head + ')');
+  // A throwaway repo pins both canary arms: HEAD on its origin/main is exempt, one commit past it is asked.
+  const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'poolwait-git-'));
+  const git = (...a) => spawnSync('git', ['-C', repo, '-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { encoding: 'utf8' });
+  git('init', '-q'); git('commit', '-q', '--allow-empty', '-m', 'a'); git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+  assert.equal(applies('0', 'all', 'canary', repo, runner), '1', 'the genuine canary (absolute path, HEAD on origin/main) was asked');
+  git('commit', '-q', '--allow-empty', '-m', 'b');
+  assert.equal(applies('0', 'all', 'canary', repo, runner), '0', 'a canary-named run on a commit past origin/main was exempted');
   // A test-started run: the fixture check says so.
   const script = `. ${JSON.stringify(LIB)}; _kosmos_pid_is_test_fixture() { return 0; }; kosmos_pool_wait_applies 0 all heavy / /x 1; echo "rc=$?"`;
   assert.match(spawnSync('bash', ['-c', script], { encoding: 'utf8' }).stdout, /rc=1\s*$/, 'a run a test started is asked');

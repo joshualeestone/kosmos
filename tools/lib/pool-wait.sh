@@ -3,15 +3,17 @@
 # Sourced by tools/run-tests.sh (fail-open: a lib that does not load leaves the run as it was). The pool's probe
 # (yarn test:pre-pr on a head rebased onto main, 3 to 7 minutes) takes an ordinary queue turn, so a whole suite that
 # holds the Mac for about 50 minutes holds every merge behind it (30 and 35 minutes on 2026-12-07, with nobody queued
-# ahead of the probe). The pool says it is waiting in <marker dir>/merge-pool-waiting, three lines it rewrites every
-# 60 s and deletes when the pool ends:
+# ahead of the probe). The pool says it is waiting in <marker dir>/merge-pool-waiting, three lines its owner's
+# tooling rewrites every 60 s and deletes when the pool ends (nothing in this repo writes it):
 #   line 1: the epoch it was written
 #   line 2: the merge pool's pid
 #   line 3: the number of heads waiting (listed, and not red on the listed head)
 # It counts only while all three hold: the pid is alive, the write is at most KOSMOS_POOL_WAIT_FRESH_S seconds old
 # (default 900), and the count is above 0. Anything else (no file, junk, a dead pid, an old write) reads as no pool,
-# so a pool that stopped or crashed never holds anyone back. The writer is the merge pool's own tooling, which lives
-# outside this repo; until it runs, there is no file and nothing is refused.
+# so a pool that stopped or crashed never holds anyone back. A write stamped more than 60 s in the future reads as no
+# pool too, so a skewed clock or a corrupt line cannot keep it live. Limits: "alive" is kill -0, so a recycled pid
+# reads as alive (bounded by the freshness window), and a pool running as another user reads as dead (fail-open).
+# Until the writer runs there is no file and nothing is refused.
 
 # kosmos_pool_waiting: prints the number of heads waiting and succeeds when the pool's marker is live.
 kosmos_pool_waiting() {
@@ -26,6 +28,7 @@ kosmos_pool_waiting() {
   [ "$((10#$n))" -gt 0 ] || return 1
   now="$(date +%s)"
   [ $((now - 10#$ts)) -le "$((10#$fresh))" ] || return 1
+  [ $((10#$ts - now)) -le 60 ] || return 1   # a write from the future is not live
   kill -0 "$((10#$pid))" 2>/dev/null || return 1
   printf '%s' "$((10#$n))"
 }
