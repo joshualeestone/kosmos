@@ -199,6 +199,9 @@ class ChatFileOpener(
                 connectTimeout = 15_000
                 readTimeout = 60_000
                 useCaches = false
+                // The file as it is, not compressed, so the declared length is the file's own and the cap is checked
+                // before a byte is read (a compressed answer would only meet the cap mid-download).
+                setRequestProperty("Accept-Encoding", "identity")
                 request.headers.forEach { (k, v) -> setRequestProperty(k, v) }
             }
             // A chat closed mid-read ends the connection at once, rather than when a stalled read times out: a

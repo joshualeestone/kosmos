@@ -191,8 +191,26 @@ object ChatFiles {
         val cut = if (keepExt) (if (kept.isEmpty()) "file" else kept.toString()) + "." + ext else trimDotsAndSpace(kept.toString())
         var base = if (cut.isEmpty()) "file" else cut
         val known = extensionOf(base).let { it.isNotEmpty() && lookup.typeFor(it) != null }
-        if (!known) lookup.extFor(bareType(type))?.let { base += ".$it" }
+        if (!known) lookup.extFor(bareType(type))?.let { add ->
+            // Room is left for the type's extension, so the name stays within 200 bytes with it added (the iPhone
+            // adds it after the cut and can pass 200).
+            val budget = 200 - add.toByteArray(Charsets.UTF_8).size - 1
+            if (base.toByteArray(Charsets.UTF_8).size > budget) base = cutToBytes(base, budget).ifEmpty { "file" }
+            base += ".$add"
+        }
         return base
+    }
+
+    /** [s] cut to at most [max] UTF-8 bytes at a whole character, its ends then trimmed of dots and spaces. */
+    private fun cutToBytes(s: String, max: Int): String {
+        val kept = StringBuilder()
+        var used = 0
+        for (ch in characters(s)) {
+            val bytes = ch.toByteArray(Charsets.UTF_8).size
+            if (used + bytes > max) break
+            kept.append(ch); used += bytes
+        }
+        return trimDotsAndSpace(kept.toString())
     }
 
     private fun trimDotsAndSpace(s: String): String = s.trim { it == '.' || it.isWhitespace() }

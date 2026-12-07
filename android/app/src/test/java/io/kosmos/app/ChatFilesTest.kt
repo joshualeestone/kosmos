@@ -186,6 +186,16 @@ class ChatFilesTest {
         assertEquals("Photo.jpg", ChatFiles.savedName("Photo.JPG", "", lookup))
     }
 
+    @Test fun aLongNameGivenItsTypesExtensionStillFitsTwoHundredBytes() {
+        val named = ChatFiles.savedName("a".repeat(250), "application/pdf", lookup)
+        assertTrue(named, named.endsWith(".pdf"))
+        assertEquals(199, named.toByteArray(Charsets.UTF_8).size)   // 195 bytes of name, then ".pdf"
+        val wide = ChatFiles.savedName("日".repeat(100), "application/pdf", lookup)
+        assertTrue(wide.endsWith(".pdf"))
+        assertTrue(wide.toByteArray(Charsets.UTF_8).size <= 200)
+        assertEquals("日".repeat(65) + ".pdf", wide)
+    }
+
     @Test fun aLongNameIsCutByBytesAtAWholeCharacterKeepingItsExtension() {
         val long = ChatFiles.savedName("日".repeat(100) + ".pdf", "", lookup)
         assertTrue(long.endsWith(".pdf"))
