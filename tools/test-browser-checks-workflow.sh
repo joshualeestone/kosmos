@@ -67,16 +67,17 @@ pass "the workflow triggers on pull_request"
 #    false pass survived a perturbation). A quoted YAML list item is the filter entry
 #    and prose is not, so this asserts the entry, not a mention of it.
 grep -qE "^[[:space:]]*paths:" "$WF" || fail "the workflow has no paths filter"
-# These eight entries (bc-surface-map.sh and its lib are listed too but not pinned here), not just the rendered surface: provision-pw.sh pins the runtime
+# These ten entries (bc-surface-map.sh and its lib are listed too but not pinned here), not just the rendered surface: provision-pw.sh pins the runtime
 # (a change there can alter what the checks see), test-support/ builds the board the
 # checks assert against, and the self-path re-runs the job when the workflow itself
-# changes (also how THIS PR triggers it). Pinning every entry means a dropped path
+# changes (also how THIS PR triggers it); server.js and web/sw.js run the server-reads.txt checks (kosmos#10327),
+# and each is pinned with its closing quote, so 'server.js' cannot be satisfied by a longer name. Pinning every entry means a dropped path
 # reds here rather than silently narrowing the trigger.
-for p in 'web/index\.html' 'docs/browser-checks/' 'tools/browser-checks\.sh' 'tools/provision-pw\.sh' 'test-support/' '\.github/workflows/browser-checks\.yml' 'tools/bc-pr-select\.js' 'tools/bc-mac-only\.js'; do
+for p in 'web/index\.html' 'docs/browser-checks/' 'tools/browser-checks\.sh' 'tools/provision-pw\.sh' 'test-support/' '\.github/workflows/browser-checks\.yml' 'tools/bc-pr-select\.js' 'tools/bc-mac-only\.js' "server\\.js'" "web/sw\\.js'"; do
   grep -qE "^[[:space:]]*-[[:space:]]*'${p}" "$WF" \
     || fail "the paths filter has no list entry for '${p}'; a change there would not trigger the gate (the #2445 defect)"
 done
-pass "the paths filter LISTS the pinned trigger surfaces (rendered page, checks, driver, runtime pin, test-support deps, self, selectors)"
+pass "the paths filter LISTS the pinned trigger surfaces (rendered page, checks, driver, runtime pin, test-support deps, self, selectors, server and service worker)"
 
 # 5. kosmos#9889: the page checks run on ubuntu-latest, and the Mac-only ones (docs/browser-checks/mac-only.txt)
 #    on macos-latest; the per-job invariants below pin which job is which.

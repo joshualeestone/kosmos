@@ -17,6 +17,11 @@
  * NOT DIFFED: test-support/, tools/browser-checks.sh, and web/ files other than index.html. The job
  * fires on them, but a change there runs the fixed allowlist only, as it did before #4119.
  *
+ * kosmos#10327: a change to server.js or web/sw.js (or to the list itself) selects every check named in
+ * docs/browser-checks/server-reads.txt, reason `server <file>`. Those files are not diffed by line: no rule connects
+ * a line of them to a check, so the list is kept by hand, and its header says how a check earns a place. A name on
+ * it that cannot run is an error (exit 2), never a silent drop.
+ *
  * SIX WAYS A CHECK IS SELECTED, each printed as its reason:
  *   `changed`  the PR edits the check's own file, a `lib-*.js` helper the check requires, or
  *              another file under docs/browser-checks/ (a fixture) whose name the check's source uses.
@@ -288,7 +293,7 @@ function requirersOf(lib) {
 /* A changed file under docs/browser-checks/ that is not a check (a fixture) can break every check
    that loads it; those are the checks whose source names it. */
 function referrersOf(rel) {
-  if (/\.md$/.test(rel) || rel === 'gated.txt') return []; // docs and the run list, not fixtures
+  if (/\.md$/.test(rel) || rel === 'gated.txt' || rel === 'server-reads.txt') return []; // docs and the run lists, not fixtures
   const base = path.basename(rel);
   return fs.readdirSync(CHECKS)
     .filter((f) => f.endsWith('.js') && f !== rel && stripComments(fs.readFileSync(path.join(CHECKS, f), 'utf8')).includes(base))
@@ -304,7 +309,20 @@ function namersOf(name) {
     .map((f) => f.slice(0, -3));
 }
 
-function select(diff, changedChecks = [], page = null) {
+const SERVER_FILES = ['server.js', 'web/sw.js'];
+const SERVER_LIST = path.join(CHECKS, 'server-reads.txt');
+
+/* kosmos#10327: the names in server-reads.txt, comments and blank lines out. A name the driver cannot run throws
+   (main() exits 2), because add() below drops a name it cannot run without a word, which here would read as
+   "this check ran" when it never could. */
+function serverReads(text = fs.readFileSync(SERVER_LIST, 'utf8'), can = runnable()) {
+  const names = text.split('\n').map((l) => l.replace(/#.*/, '').trim()).filter(Boolean);
+  const bad = names.filter((n) => !/^[\w-]+$/.test(n) || !can.has(n));
+  if (bad.length) throw new Error(`server-reads.txt names ${bad.join(', ')}, which the driver cannot run`);
+  return names;
+}
+
+function select(diff, changedChecks = [], page = null, serverChanged = []) {
   const text = changedLines(diff);
   const can = runnable();
   const why = new Map();
@@ -321,6 +339,8 @@ function select(diff, changedChecks = [], page = null) {
     else for (const r of new Set([...requirersOf(n), ...namersOf(n)])) add(r, `changed ${n}`);
   }
   if (text) selectByPage(diff, text, add, page === null ? fs.readFileSync(PAGE_FILE, 'utf8') : page);
+  const servers = [...serverChanged, ...(changedChecks.includes('server-reads.txt') ? ['docs/browser-checks/server-reads.txt'] : [])];
+  if (servers.length) for (const n of serverReads(undefined, can)) for (const f of servers) add(n, `server ${f}`);
   const skipped = new Map();
   for (const [n, reason] of Object.entries(KNOWN_RED)) {
     if (why.has(n) && !why.get(n).includes('changed')) { skipped.set(n, `${why.get(n).join('; ')} -- LEFT OUT, known red: ${reason}`); why.delete(n); }
@@ -384,11 +404,13 @@ function main(argv) {
     changedChecks = git(['diff', '--name-only', `${base}...${head}`, '--', 'docs/browser-checks/'])
       .split('\n').filter(Boolean).map((f) => f.replace(/^docs\/browser-checks\//, ''))
       .map((f) => (/^[\w-]+\.js$/.test(f) ? f.slice(0, -3) : f));
+    // kosmos#10327: server.js and web/sw.js run the checks in server-reads.txt.
+    const serverChanged = git(['diff', '--name-only', `${base}...${head}`, '--', ...SERVER_FILES]).split('\n').filter(Boolean);
     // The diff keeps its header, so bc-surface-map.sh file-scopes it as the gate does.
     // The head's own page: a `function` range is read against the lines this diff numbers.
     // A head without the page (the PR deleted or moved it) is an empty page, so every declaring check selects.
     // Only that case: any other git failure still exits 2 below, which fails the job loudly.
-    why = select(diff, changedChecks, pageAt(head));
+    why = select(diff, changedChecks, pageAt(head), serverChanged);
   } catch (e) {
     process.stderr.write(`bc-pr-select: could not select for ${base}...${head}: ${e.message}\n`);
     return 2;
@@ -399,5 +421,5 @@ function main(argv) {
   return 0;
 }
 
-module.exports = { KNOWN_RED, isPageScoped, declaredFunctions, functionRange, touchedLines, pageAt, requirersOf, referrersOf, namersOf, usedAsSelector, selectorsOf, namesOf, pageIndex, stripComments, hits, changedLines, runnable, select, PAGE_SCOPE };
+module.exports = { SERVER_FILES, serverReads, KNOWN_RED, isPageScoped, declaredFunctions, functionRange, touchedLines, pageAt, requirersOf, referrersOf, namersOf, usedAsSelector, selectorsOf, namesOf, pageIndex, stripComments, hits, changedLines, runnable, select, PAGE_SCOPE };
 if (require.main === module) process.exitCode = main(process.argv.slice(2));

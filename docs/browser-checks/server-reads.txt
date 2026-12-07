@@ -1,0 +1,18 @@
+# kosmos#10327: the page checks a pull request runs when it changes server.js or web/sw.js.
+#
+# Those two files decide what the page is sent (its headers, its content security policy, the data its reads get
+# back, what the service worker lets through) and no rule in the tree connects one of their lines to a page check.
+# Before this list, a change to either started no page check at all: #10048 (kosmos#8909) changed both, reached main
+# green, and broke the three checks below, found only by the 0.8.51 cut two days later.
+#
+# HOW A CHECK EARNS A PLACE: it went red, or would have, because of a change to server.js or web/sw.js alone, and
+# it is cheap and steady on the hosted Linux runner. Add it with that change named beside it. Keep the list short:
+# every pull request that touches either file runs all of it, on a pool capped at 40 runners (kosmos#9889). A check
+# that only reads the page belongs to the page selector (tools/bc-pr-select.js), not here.
+#
+# One check name per line, as it is listed in gated.txt or run by tools/browser-checks.sh. A name that cannot run
+# stops the selection (tools/bc-pr-select.js exits 2), so a typo or a renamed check is never silently skipped.
+
+render-otheraccounts-6178   # #10048: the policy refused the board's read of another account's agents
+render-allagents-4812       # #10048: the policy refused All agents' read of another computer's board
+render-avatar-bundle-9672   # #10048: the policy refused the rail's unpacking of agents' pictures (a data: fetch)
