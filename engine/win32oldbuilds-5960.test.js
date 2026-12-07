@@ -46,7 +46,9 @@ const lines = () => { const l = []; l.log = (s) => l.push(s); return l; };
 /* kosmos#5960 CI flake (3 of 72 Windows runs on main): Windows, and a scanner reading a file just written, can hold a
    freshly copied node.exe or a just-written file for a moment after the program ends or the write closes. A fixed
    pause was sometimes too short. So the test's own setup and its "once nothing holds it" check wait for the hold to
-   clear, up to a deadline, the way the product leaves a held build for a later sweep rather than failing. */
+   clear, up to a deadline, the way the product leaves a held build for a later sweep rather than failing.
+   The setup retry is aimed at a scanner's brief hold on the just-written node.exe and files, not at the running child:
+   a rename Windows refuses because of the child fails at the deadline exactly as it did before. */
 const HELD_CODES = ['EPERM', 'EACCES', 'EBUSY'];
 async function renameWhenFree(from, to, ms = 15000) {
   const end = Date.now() + ms;
@@ -57,11 +59,18 @@ async function renameWhenFree(from, to, ms = 15000) {
     }
   }
 }
+/* Sweeps until the build `name` is gone from `work`, under its own name AND under a removing-<name>-<ms> set-aside name:
+   a delete a brief hold interrupts part way is set aside, and a later sweep removes it under that name. Returns
+   { gone, removed: every name any sweep removed, last: the last sweep's whole result }. */
 async function sweepUntilRemoved(work, opts, name, ms = 15000) {
   const end = Date.now() + ms;
+  const removed = [];
+  const asideOf = (n) => n.startsWith('removing-' + name + '-');
   for (;;) {
-    const r = ob.sweep(work, opts);
-    if (r.removed.includes(name) || Date.now() > end) return r;
+    const last = ob.sweep(work, opts);
+    removed.push(...last.removed);
+    const left = fs.readdirSync(work).filter((n) => n === name || asideOf(n));
+    if (left.length === 0 || Date.now() > end) return { gone: left.length === 0, removed, last };
     await new Promise((res) => setTimeout(res, 250));
   }
 }
@@ -265,7 +274,11 @@ test('a Windows host: a node.exe running from inside an old build keeps it whole
   } finally { try { child.kill(); } catch { /* gone */ } }
   await new Promise((res) => child.on('exit', res));
   const again = await sweepUntilRemoved(work, { installed: '0.8.40', allowed: ALLOWED }, 'previous-0.8.30');
-  assert.deepEqual(again.removed, ['previous-0.8.30'], 'once nothing held it, the build was not removed (within 15 s)');
+  assert.ok(again.gone, 'once nothing held it, the build was not removed (within 15 s): ' + JSON.stringify(again));
+  assert.ok(again.removed.some((n) => n === 'previous-0.8.30' || n.startsWith('removing-previous-0.8.30-')),
+    'the build went, but no sweep reported removing it: ' + JSON.stringify(again));
+  assert.ok(again.removed.every((n) => n === 'previous-0.8.30' || n.startsWith('removing-previous-0.8.30-')),
+    'a sweep removed something other than this build: ' + JSON.stringify(again));
 });
 
 test('a Windows host: a junction named previous-* is never followed, and what it points at survives', { skip: process.platform !== 'win32' && 'a Windows host', timeout: 30000 }, () => {
