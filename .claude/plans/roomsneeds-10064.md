@@ -72,6 +72,10 @@ only says it).
 The rule for when Answer opens the chat lives in MainActivity's lambda, read but not unit-tested: its inputs are the
 Agents tab's state, in AgentsLogic (Sub-Zero's), and moving it there is his call; offered for 3b.
 
+A dismiss the Mac accepted whose two list reads did not land says nothing and leaves the row until the next list
+read (which drops it, as the Mac already has): the iPhone's dismissNeeds does the same, and a third sentence for
+"sent, not confirmed" is a wording call for both apps, not this port's.
+
 The status card's names in the rows (the iPhone prefers them over the route's): the rooms host has no Agents list,
 so the route's names are used, as the room's senders already are.
 

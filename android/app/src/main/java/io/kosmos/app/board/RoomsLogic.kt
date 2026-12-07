@@ -183,7 +183,10 @@ object Rooms {
         return NeedsNotice((if (rows.size == 1) first.name + " needs you" else "${rows.size} agents need you") + " on this project.", rows)
     }
 
-    /** Dismiss: the board's POST /api/project/<id>/needs-dismiss with {agent, reason}. null for a bad id or session. */
+    /**
+     * Dismiss: the board's POST /api/project/<id>/needs-dismiss with {agent, reason}. null for a bad project id or
+     * session, an empty reason, or no sign-in cookie.
+     */
     fun needsDismissRequest(mac: String, project: String, agent: String, reason: String, cookie: String?): BoardRequest? {
         if (!isProjectId(project) || !Agents.isAgentSession(agent) || reason.isEmpty()) return null
         return Board.macRequest(mac, "POST", "api/project/$project/needs-dismiss", cookie, mapOf("agent" to agent, "reason" to reason))
