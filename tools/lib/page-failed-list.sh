@@ -19,6 +19,38 @@
 # Exit 2: the list cannot be read (no FAILED-LIST line, an empty one, or no such file); the reason on stderr and
 #         nothing on stdout. A red run with no list is "cannot read", never zero failures: a run killed before its
 #         summary, or a runner whose summary changed, must not read as a short list.
+# kosmos#10327: say a red page layer while the cut is still running. The 0.8.51 cut's page layer was red on two
+# checks in its first minutes; the cut ran the suite beside it and stopped 2 h 19 min later, and until then the
+# red sat in a log on the gate machine that nobody was shown (0.8.49 lost 2 h 05 min the same way the night before).
+#
+#   kosmos_page_red_watch <browser-checks output> <version> <stop file> [seconds between reads] [record file]
+#
+# Run in the background beside the page layer. For each "FAILED-NOW:  <entry>" line the runner writes (one per
+# final failure, see bc_say_new_failures in tools/browser-checks.sh) it prints one line, once, and appends one to the
+# record of cuts. It ends after the stop file appears, with one last read so nothing written just before is missed.
+# It stops nothing and decides nothing: the cut's verdict is still the runner's exit and its FAILED-LIST.
+kosmos_page_red_watch() {
+  local log="${1:-}" v="${2:-}" stop="${3:-}" every="${4:-20}" rec="${5:-$HOME/.claude/logs/cut-suite-runs.log}"
+  local said=0 last=0 n line entry i
+  [ -n "$log" ] && [ -n "$stop" ] || { echo "page-red-watch: an output file and a stop file are required" >&2; return 2; }
+  while :; do
+    [ ! -e "$stop" ] || last=1
+    if [ -r "$log" ]; then
+      n=0
+      while IFS= read -r line; do
+        n=$((n + 1)); [ "$n" -gt "$said" ] || continue
+        entry="${line#FAILED-NOW:  }"
+        echo "‼️ the page layer is ALREADY RED ($(date '+%H:%M')): $entry. It failed for good; this cut will stop on it when the suite beside it ends. Start on it now; the full list comes then."
+        printf '%s version=%s page_red_now=%s\n' "$(date -u +%FT%TZ)" "$v" "$(printf '%s' "$entry" | tr ' ' '_')" >> "$rec" 2>/dev/null || true
+      done < <(grep '^FAILED-NOW:  ' "$log" 2>/dev/null || true)
+      [ "$n" -le "$said" ] || said=$n
+    fi
+    [ "$last" = 0 ] || return 0
+    # In one-second slices, so the cut is not held for a whole interval once the page layer has returned.
+    i=0; while [ "$i" -lt "$every" ] && [ ! -e "$stop" ]; do sleep 1; i=$((i + 1)); done
+  done
+}
+
 kosmos_page_failed_list() {
   local log="${1:-}" line="" last="" list="" entry n=0 entries=()
   if [ -z "$log" ] || [ ! -r "$log" ]; then
