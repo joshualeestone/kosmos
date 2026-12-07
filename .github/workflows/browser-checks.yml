@@ -165,6 +165,13 @@ on:
       - 'tools/lib/browser-check-surface-lib.sh'
       # kosmos#9889: the split decides which OS runs each check.
       - 'tools/bc-mac-only.js'
+      # kosmos#10327: these two decide what the page is sent (headers, policy, read answers, what the worker lets
+      # through), and #10048 broke three checks through them alone. A change here runs the allowlist plus the
+      # checks in docs/browser-checks/server-reads.txt (tools/bc-pr-select.js), not the whole layer. Last week's
+      # merges: 67 of 369 pull requests touched one of them and nothing else on this list, about 67 more runs a
+      # week of this workflow's three jobs.
+      - 'server.js'
+      - 'web/sw.js'
 
 # Least privilege: reads the repo, runs the checks, needs no write scope. Uses
 # pull_request (not pull_request_target), so untrusted PR code never runs elevated.
