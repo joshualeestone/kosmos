@@ -110,6 +110,11 @@ i=0; while [ "$i" -lt 50 ] && ! grep -qF 'early. It failed for good' "$D4/out" 2
 # Unrepaired, the wait between reads fails its own comparison: the watch then reads without pause and writes the
 # shell's complaint into the cut's output each time.
 [ "$(grep -c . "$D4/out")" -eq 1 ] && ok "and writes nothing but the one line (no shell complaint, no spin)" || bad "a non-numeric interval made the watch write $(grep -c . "$D4/out") lines: $(sed -n '1,3p' "$D4/out")"
+# A record that cannot be written, and an interval too large to compare, cost the line in the record and nothing
+# else: the red is still said, and the shell's own complaint does not reach the cut's output.
+D6="$WORK/w6"; mkdir -p "$D6"; echo "FAILED-NOW:  norec" > "$D6/log"; : > "$D6/stop"
+kosmos_page_red_watch "$D6/log" 9.9.9 "$D6/stop" 99999999999999999999 "$D6/no-such-folder/rec" > "$D6/out" 2>&1
+[ "$(grep -c . "$D6/out")" -eq 1 ] && grep -qF 'norec. It failed for good' "$D6/out" && ok "an unwritable record and an oversized interval add no line to the cut's output" || { bad "the watch wrote more than its one line:"; sed 's/^/         | /' "$D6/out"; }
 # A zero interval is the default too: unrepaired, the watch reads without pause.
 D5="$WORK/w5"; mkdir -p "$D5"; : > "$D5/log"
 cat > "$D5/count.sh" <<'COUNT'

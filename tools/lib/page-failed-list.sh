@@ -37,7 +37,7 @@ kosmos_page_red_watch() {
   local owner="${6:-$$}" said=0 last=0 n line entry i
   # A bad interval must not end the watch without a word, and a zero one must not make it read without pause.
   case "$every" in ''|*[!0-9]*) every=20 ;; esac
-  [ "$every" -ge 1 ] || every=20
+  [ "$every" -ge 1 ] 2>/dev/null || every=20
   [ -n "$log" ] && [ -n "$stop" ] || { echo "page-red-watch: an output file and a stop file are required" >&2; return 2; }
   while :; do
     kill -0 "$owner" 2>/dev/null || return 0
@@ -48,7 +48,8 @@ kosmos_page_red_watch() {
         n=$((n + 1)); [ "$n" -gt "$said" ] || continue
         entry="${line#FAILED-NOW:  }"
         echo "‼️ the page layer is ALREADY RED ($(date '+%H:%M')): $entry. It failed for good; this cut will stop on it when the suite beside it ends. Start on it now; the full list comes then."
-        printf '%s version=%s page_red_now=%s\n' "$(date -u +%FT%TZ)" "$v" "$(printf '%s' "$entry" | tr '[:space:]' '_')" >> "$rec" 2>/dev/null || true
+        # In braces: a redirect that fails complains before a 2>/dev/null written after it takes effect.
+        { printf '%s version=%s page_red_now=%s\n' "$(date -u +%FT%TZ)" "$v" "$(printf '%s' "$entry" | tr '[:space:]' '_')" >> "$rec"; } 2>/dev/null || true
       done < <(grep '^FAILED-NOW:  ' "$log" 2>/dev/null || true)
       [ "$n" -le "$said" ] || said=$n
     fi
