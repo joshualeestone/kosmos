@@ -44,7 +44,7 @@ DP="$SD/deploy.sh"
 cat > "$DP" <<'EOF'
 #!/usr/bin/env bash
 # stand-in deploy-site.sh --promote: records the site it was pointed at; STUB_DEPLOY ok|fail|live
-echo "deployed KOSMOS_SITE=${KOSMOS_SITE:-<unset>}" >> "$STUB_DEPLOYS"
+echo "deployed KOSMOS_SITE=${KOSMOS_SITE:-<unset>} KOSMOS_REPO=${KOSMOS_REPO:-<unset>}" >> "$STUB_DEPLOYS"
 case "${STUB_DEPLOY:-ok}" in
   fail) echo "deploy-site: Error: fetch failed"; exit 1 ;;
   live) echo "deploy-site: --promote but the committed latest.json already equals LIVE -- nothing to promote."; exit 1 ;;
@@ -55,20 +55,25 @@ HD="$SD/hold.sh"
 cat > "$HD" <<'EOF'
 #!/usr/bin/env bash
 # stand-in for gh variable list: STUB_HOLD set|unset|unreadable
-case "${STUB_HOLD:-set}" in
+mode="${STUB_HOLD:-set}"
+if [ "$mode" = once ]; then   # set for the first read only: the hold is cleared while the gates run
+  if [ -f "$STUB_HOLD_SEEN" ]; then mode=unset; else : > "$STUB_HOLD_SEEN"; mode=set; fi
+fi
+case "$mode" in
   set) printf 'OTHER_VAR\tx\t2026-12-07\nSITE_DEPLOY_HOLD\tpromoting 9.9.9\t2026-12-07\n' ;;
   unset) printf 'OTHER_VAR\tx\t2026-12-07\nSITE_DEPLOY_HOLD_OLD\tx\t2026-12-07\n' ;;
   unreadable) echo "HTTP 403"; exit 1 ;;
 esac
 EOF
 export KOSMOS_PROMOTE_RUN_CHANNEL="$CH" KOSMOS_PROMOTE_RUN_DEPLOY="$DP" KOSMOS_PROMOTE_RUN_HOLD="$HD"
-export STUB_ARGS="$T/args" STUB_DEPLOYS="$T/deploys" KOSMOS_PROMOTE_RUN_LOG="$T/promote.log"
+export STUB_HOLD_SEEN="$T/hold-seen" STUB_ARGS="$T/args" STUB_DEPLOYS="$T/deploys" KOSMOS_PROMOTE_RUN_LOG="$T/promote.log"
 
 V=9.9.9
 newsite() {   # a bare origin and a clean clone; prod serves 1.0.0; the commit that published 9.9.9 on staging is NC
   local o="$T/origin-$1.git" s="$T/site-$1"
   git init -q --bare "$o"; git clone -q "$o" "$s" 2>/dev/null
   git -C "$s" config user.email t@t; git -C "$s" config user.name t
+  git -C "$s" symbolic-ref HEAD refs/heads/main   # the site works on main (promote-run and deploy-site refuse anything else)
   mkdir -p "$s/dist"; printf '*.tar.gz\n' > "$s/.gitignore"
   echo '{"version":"1.0.0"}' > "$s/dist/latest.json"; echo '{"version":"1.0.0"}' > "$s/dist/latest-linux.json"
   printf 'PROD-INSTALLER KOSMOS_READONLY_APP\n' > "$s/setup"; ( cd "$s" && shasum -a 256 setup > setup.sha256 )
@@ -109,7 +114,10 @@ export STUB_MODE=refuse; go
 # ---- 4. CONTROL: a passing promote commits, pushes and deploys ----
 export STUB_MODE=pass; go
 [ "$rc" = 0 ] && has "$last" "PROMOTE-DONE $V" && pass "pass: exit 0, PROMOTE-DONE" || bad "pass: rc $rc: $out"
-[ "$(cat "$STUB_DEPLOYS")" = "deployed KOSMOS_SITE=$(cd "$S" && pwd)" ] && pass "pass: deployed, pointed at --site" || bad "pass: deploy record is '$(cat "$STUB_DEPLOYS")' (want KOSMOS_SITE=$S)"
+want="deployed KOSMOS_SITE=$(cd "$S" && pwd) KOSMOS_REPO=$(cd "$HERE/.." && pwd)"
+[ "$(cat "$STUB_DEPLOYS")" = "$want" ] && pass "pass: deployed with --site and this checkout's tools" || bad "pass: deploy record is '$(cat "$STUB_DEPLOYS")' (want '$want')"
+[ "$(git -C "$O" show main:setup | sha)" = "$(git -C "$S" show "$NC:setup-staging" | sha)" ] && pass "pass: /setup pushed as the approved installer" || bad "pass: origin's setup is not the approved installer"
+has "$(git -C "$O" log -1 --format=%B main)" "Promote-Run: $V $MS" && has "$(git -C "$O" log -1 --format=%B main)" "Approval: test GO naming $V" && pass "pass: the pointer commit carries the approval and the Promote-Run trailer" || bad "pass: commit body is '$(git -C "$O" log -1 --format=%B main)'"
 has "$(git -C "$O" show main:dist/latest.json)" "\"version\":\"$V\"" && has "$(git -C "$O" show main:dist/latest-linux.json)" "\"version\":\"$V\"" \
   && pass "pass: both pointers pushed to origin" || bad "pass: origin does not carry the promoted pointers"
 
@@ -147,18 +155,32 @@ echo x > "$S/stray.txt"; git -C "$S" add stray.txt; git -C "$S" commit -qm "a ha
 newsite recover; export STUB_MODE=pass
 cp "$S/dist/latest-staging.json" "$S/dist/latest.json"; cp "$S/dist/latest-linux-staging.json" "$S/dist/latest-linux.json"
 cp "$S/setup-staging" "$S/setup"; ( cd "$S" && shasum -a 256 setup > setup.sha256 )
-git -C "$S" commit -qam "$V: promote to prod (dist/latest.json dist/latest-linux.json setup setup.sha256)"; go
+git -C "$S" commit -qam "$V: promote to prod (dist/latest.json dist/latest-linux.json setup setup.sha256)" -m "Promote-Run: $V $MS"; go
 [ "$rc" = 0 ] && [ ! -s "$STUB_ARGS" ] && has "$(git -C "$O" show main:dist/latest.json)" "\"version\":\"$V\"" && pass "an unpushed promote commit: pushed, gates not rerun" || bad "recover: rc $rc, last '$last'"
 # the same shape, carrying another file: refused
 newsite recoverextra; export STUB_MODE=pass
 cp "$S/dist/latest-staging.json" "$S/dist/latest.json"; cp "$S/dist/latest-linux-staging.json" "$S/dist/latest-linux.json"; echo x > "$S/extra.txt"; git -C "$S" add extra.txt
-git -C "$S" commit -qam "$V: promote to prod (dist/latest.json dist/latest-linux.json)"; go
+git -C "$S" commit -qam "$V: promote to prod (dist/latest.json dist/latest-linux.json)" -m "Promote-Run: $V $MS"; go
 [ "$rc" = 22 ] && has "$last" "not on origin" && prod_untouched && pass "an unpushed promote commit carrying another file: stopped" || bad "recover extra: rc $rc, last '$last'"
 # the same shape, naming V with other bytes: not pushed
 newsite recoverbytes; export STUB_MODE=pass
 sed 's/"sha256":"[0-9a-f]*"/"sha256":"00000000000000000000"/' "$S/dist/latest-staging.json" > "$S/dist/latest.json"; cp "$S/dist/latest-linux-staging.json" "$S/dist/latest-linux.json"
-cp "$S/setup-staging" "$S/setup"; git -C "$S" commit -qam "$V: promote to prod (dist/latest.json dist/latest-linux.json)"; go
+cp "$S/setup-staging" "$S/setup"; git -C "$S" commit -qam "$V: promote to prod (dist/latest.json dist/latest-linux.json)" -m "Promote-Run: $V $MS"; go
 [ "$rc" = 23 ] && has "$last" "sha256 does not start $MS" && prod_untouched && [ ! -s "$STUB_DEPLOYS" ] && pass "an unpushed promote commit naming V with other bytes: not pushed" || bad "recover bytes: rc $rc, last '$last'"
+
+# the same shape made by hand (no Promote-Run trailer): not pushed
+newsite recoverhand; export STUB_MODE=pass
+cp "$S/dist/latest-staging.json" "$S/dist/latest.json"; cp "$S/dist/latest-linux-staging.json" "$S/dist/latest-linux.json"
+cp "$S/setup-staging" "$S/setup"; ( cd "$S" && shasum -a 256 setup > setup.sha256 )
+git -C "$S" commit -qam "$V: promote to prod (dist/latest.json dist/latest-linux.json setup setup.sha256)"; go
+[ "$rc" = 22 ] && has "$last" "not on origin" && prod_untouched && pass "a hand-made promote commit (no trailer): stopped" || bad "recover hand: rc $rc, last '$last'"
+
+# ---- 6e. the site checkout must be on main; the hold is read again before the push ----
+newsite branch; export STUB_MODE=pass
+git -C "$S" checkout -q -b side; go
+[ "$rc" = 22 ] && has "$last" "not on main" && [ ! -s "$STUB_ARGS" ] && pass "site checkout on another branch: stopped before the gates" || bad "branch: rc $rc, last '$last'"
+newsite holdcleared; export STUB_MODE=pass STUB_HOLD=once; : ; go; unset STUB_HOLD
+[ "$rc" = 23 ] && has "$last" "SITE_DEPLOY_HOLD is not set" && prod_untouched && [ ! -s "$STUB_DEPLOYS" ] && pass "hold cleared while the gates ran: nothing pushed" || bad "hold cleared: rc $rc, last '$last'"
 
 # ---- 7. the approved bytes are checked before any gate runs (each with the passing run above as its control) ----
 newsite wrongsha; export STUB_MODE=pass
