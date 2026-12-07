@@ -28864,8 +28864,11 @@ const server = http.createServer(async (req, res) => {
     /* ?limit= for the Documents view (#134), bounded: the tile keeps its 10,
        the view asks for up to 500, and an unbounded ask cannot be minted. */
     let fileCap = 10;
-    try { const l = Number(new URL(req.url, ROUTING_BASE).searchParams.get('limit')); if (Number.isFinite(l) && l > 0) fileCap = Math.min(Math.floor(l), 500); } catch { fileCap = 10; }
-    const listed = projects.listFiles(record.folder, fileCap, { fingerprint: true });   // #6761: each row's sha256
+    let asked = false;   // kosmos#10274: a ?limit= is View All; none is the tile
+    try { const l = Number(new URL(req.url, ROUTING_BASE).searchParams.get('limit')); if (Number.isFinite(l) && l > 0) { fileCap = Math.min(Math.floor(l), 500); asked = true; } } catch { fileCap = 10; }
+    /* #6761: each row's sha256. kosmos#10274: the tile's ten are the files Kosmos first saw most recently (a copied
+       file keeps an old modified time); View All keeps the modified-time order its page sorts and counts by. */
+    const listed = projects.listFiles(record.folder, fileCap, { fingerprint: true, ...(asked ? {} : { firstSeen: record.id }) });
     /* #5812: each row says which agent changed it last, when the board recorded one close enough to the change. */
     if (listed && listed.ok && Array.isArray(listed.files)) {
       try {
