@@ -328,6 +328,13 @@ function digest(o) {
     } else if (theirs > 0 && theirs === talk.length) {
       lines.push('  If you answered them somewhere else, tell Kosmos where with: kosmos reply-channel "<where>" (Kosmos then stops reminding you to answer a first message here, so declare it only where you do answer).');
     }
+    /* kosmos#10225: a script that forwards an outside chat into this conversation writes on the person's side, so each
+       forwarded line counts as theirs unless the script marks it (POST /thread automatic: true, #8864). Kosmos cannot
+       tell which were typed, so it says so where the count could mislead: the agent answers elsewhere, or answered none
+       here. Said once, and never when they wrote nothing. */
+    if (theirs > 0 && (elsewhere || theirs === talk.length)) {
+      lines.push('  "From them" counts every message that arrived here in their name. Kosmos cannot tell one they typed from one a script forwarded from another channel, so a forwarded message counts as theirs.');
+    }
     const shown = talk.slice(-MAX_MESSAGES);
     if (shown.length < talk.length) lines.push('  (the last ' + shown.length + ')');
     for (const t of shown) lines.push('  ' + hhmm(t.d) + ' ' + (t.mine ? 'you' : 'them') + ': ' + t.text);
