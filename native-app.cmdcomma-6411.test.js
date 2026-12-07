@@ -64,8 +64,7 @@ test('#6411: isOwnBoardPage is the own-board half of isBoardPage, and its rows a
   fs.chmodSync(cloudDir, 0o700); fs.writeFileSync(path.join(cloudDir, 'mac_key'), '');
   const uid = typeof process.getuid === 'function' ? process.getuid() : undefined;
   const mac = { platform: 'darwin', homeDir: '/data/remote', cloudDir, uid };
-  assert.equal(tunnelstate.pick({ ...mac, platform: 'linux' }), cloudDir, 'CONTROL: the same folder on Linux is taken');
-  tunnelstate.forgetForTests();
+  try { assert.equal(tunnelstate.pick({ ...mac, platform: 'linux' }), cloudDir, 'CONTROL: the same folder on Linux is taken'); } finally { tunnelstate.forgetForTests(); }
   assert.equal(tunnelstate.pick({ ...mac, platform: 'linux', dataOverride: '/d' }), '/data/remote', 'CONTROL: AGENT_WORKFORCE_DATA keeps it home on Linux too');
   tunnelstate.forgetForTests();
   assert.equal(tunnelstate.pick({ ...mac, envState: '/given' }), '/given', 'the override first');
@@ -82,6 +81,9 @@ test('#6411: isOwnBoardPage is the own-board half of isBoardPage, and its rows a
     assert.equal(tunnelstate.stateDir('/b'), '/given');
     process.env.AGENT_WORKFORCE_TUNNEL_STATE = '';
     assert.equal(tunnelstate.realInputs('/b').homeDir, path.join('/b', 'remote'), 'the folder name storeFileURL("remote/...") reads');
+    // stateDir is pick over the real inputs on every platform; off Linux that is the home (on Linux a real
+    // /var/lib/kosmos-tunnel could answer instead, so only the identity with pick is asserted there).
+    assert.equal(tunnelstate.stateDir('/b'), tunnelstate.pick(tunnelstate.realInputs('/b')));
     if (process.platform !== 'linux') assert.equal(tunnelstate.stateDir('/b'), path.join('/b', 'remote'), 'an empty override falls through');
   } finally { if (keep === undefined) delete process.env.AGENT_WORKFORCE_TUNNEL_STATE; else process.env.AGENT_WORKFORCE_TUNNEL_STATE = keep; }
 });
