@@ -149,6 +149,10 @@ function fetchBoard(route) {
   const headers = { ...route.request().headers() };
   if (headers.origin) headers.origin = REMOTE.board;
   if (headers.referer) headers.referer = boardUrl(headers.referer);
+  /* kosmos#8909: asked as the tunnel asks. A real request through Kosmos+ carries a forwarded header, and the board
+     keeps its on-this-computer policy (connect to itself only) off those answers; without one, every --remote
+     screen was a page the board believed was open on the computer itself. */
+  headers['x-forwarded-host'] = new URL(REMOTE_BASE).host;
   return route.fetch({ url: boardUrl(route.request().url()), headers });
 }
 const DEFAULT_SIZES = ['se', 'iphone15', 'promax', 'android'];
@@ -4214,7 +4218,11 @@ const SCREENS = [
       try {   // #6022: a late answer after close is caught, not a crash
         const u = new URL(r.request().url());
         if (u.pathname === '/api/remote/computers') return await r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(computers) });
-        const resp = await r.fetch({ url: board + u.pathname + u.search });
+        /* kosmos#8909: asked as the tunnel asks. A request that reaches the board through Kosmos+ carries a forwarded
+           header, and the board keeps its on-this-computer policy (connect to itself only) off those answers; asked
+           without one, the board sent that policy to this stand-in page and its reads of the other computers were
+           refused (the screen timed out on a tree with the policy, measured 12-07). */
+        const resp = await r.fetch({ url: board + u.pathname + u.search, headers: { ...r.request().headers(), 'x-forwarded-host': 'laptop.kosmosplus.com' } });
         return await r.fulfill({ response: resp });
       } catch { await r.abort().catch(() => {}); }
     });
