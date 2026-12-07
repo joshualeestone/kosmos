@@ -1208,7 +1208,8 @@ private fun Composer(
     // However the panel closes (the keyboard symbol, a tap in the box, Back, a new opening), the kept place goes with it.
     LaunchedEffect(emojiOpen) { if (!emojiOpen) kept = null }
     LaunchedEffect(typeAsk) { if (typeAsk > 0) { withFrameNanos { }; runCatching { focus.requestFocus() }; keyboard?.show() } }
-    Column(Modifier.fillMaxWidth().background(p.ground).navigationBarsPadding()) {
+    // The navigation bar's room is under the box, or under the panel while it is open (which carries it in its colour).
+    Column(Modifier.fillMaxWidth().background(p.ground).then(if (emojiOpen) Modifier else Modifier.navigationBarsPadding())) {
         note?.let { Text(it, color = if (noteDanger) p.danger else p.secondary, fontSize = 13.sp,
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) }
         Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.Bottom) {

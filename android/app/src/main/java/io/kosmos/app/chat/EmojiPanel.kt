@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -41,7 +42,7 @@ import io.kosmos.app.board.ChatEmoji
 internal fun EmojiButton(open: Boolean, p: ChatPalette, onClick: () -> Unit) {
     // The iPhone's accessibility hint is TalkBack's click label ("double-tap to ..."), only while it opens the panel.
     Box(Modifier.sizeIn(minWidth = 44.dp, minHeight = 44.dp).clip(CircleShape)
-        .clickable(role = Role.Button, onClickLabel = if (open) null else ChatEmoji.buttonHint, onClick = onClick)
+        .clickable(role = Role.Button, onClickLabel = if (open) null else ChatEmoji.buttonClickLabel, onClick = onClick)
         .clearAndSetSemantics { contentDescription = if (open) ChatEmoji.keyboardLabel else ChatEmoji.buttonLabel },
         contentAlignment = Alignment.Center) {
         if (open) KeyboardGlyph(p.secondary) else FaceGlyph(p.secondary)
@@ -78,7 +79,8 @@ private fun KeyboardGlyph(color: Color) = Canvas(Modifier.size(22.dp, 16.dp)) {
  *  28 pt), so eight always fit a row; each is a 44 dp target that TalkBack names by the emoji itself. */
 @Composable
 internal fun EmojiPanel(p: ChatPalette, pick: (String) -> Unit, modifier: Modifier = Modifier) {
-    EmojiGrid(p, pick, modifier.height(216.dp).background(p.card).semantics { paneTitle = ChatEmoji.panelLabel })
+    // The card colour runs down under the navigation bar, as the iPhone's under the home indicator (its review 8).
+    EmojiGrid(p, pick, modifier.background(p.card).navigationBarsPadding().height(216.dp).semantics { paneTitle = ChatEmoji.panelLabel })
 }
 
 /** The grid shared by the panel and More (the iPhone's EmojiPanel and its sheet's picker). */

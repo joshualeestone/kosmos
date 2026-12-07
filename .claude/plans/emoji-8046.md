@@ -22,7 +22,8 @@ his, wired by whichever of us rebases second.
 - The cursor counts UTF-16 units, as the board and Compose do (the iPhone counts Characters; the text comes out the
   same). A bare cursor inside an emoji goes in before it; a selection edge inside one takes it whole.
 - The draft stays the screen's String (ChatDrafts); the composer keeps the cursor beside it, put at the end when the
-  words change from outside (a send, a restore). A pick reads the box's words now (currentDraft), not the composition's.
+  words change from outside (a send, a restore of other words; a failed send putting the same words back keeps the
+  cursor where it was). A pick reads the box's words now (currentDraft), not the composition's.
 - The glyphs keep one size whatever the text size (28 dp, the iPhone's fixed 28 pt), so eight fit a row; each cell is a
   44 dp target named by the emoji itself, the panel announced as "Pick an emoji" (paneTitle).
 - The face and the keyboard symbol are drawn (the app has no icon set), in the secondary grey (the palette has no
