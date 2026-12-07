@@ -2,17 +2,17 @@
 pre_challenge: true
 method: challenge-loop
 branch: flakyprs-10311
-diff_hash: 2c4b6fd165e1152fb44b689fd7111907178ad67853511f61f5129139726ec433
-validation: passed (tools/test-ui-flaky-count-10311.sh 11 of 11 on /bin/bash 3.2; ios.ui-sample-shard-9582 and the tree guards 34 of 34; the shell suite's list checks green; the script run live against the repo in all three modes. No bash 5 on this Mac: CI runs it. The full suite was not run locally: one script, one shell test, one package.json entry)
+diff_hash: f64a76410690ce2727703cc9c1863bbf0a9342abc992ce2119b25a5e2f6aafd2
+validation: passed (tools/test-ui-flaky-count-10311.sh 21 of 21 on /bin/bash 3.2; ios.ui-sample-shard-9582 6 of 6; four mutations of the new handling tried, three caught and the fourth changes nothing the counter decides; the first version run live over 225 runs in all four jobs. The full suite was not run locally: one script, one shell test)
 subdir_audit: passed
-timestamp: 2026-12-07T04:18:48Z
-iterations: 2
+timestamp: 2026-12-07T11:59:02Z
+iterations: 5
 converged: true
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
-kosmos#10311: the iPhone flake counter reads pull request runs. Two blind rounds (opus, sonnet), each on the whole branch.
+kosmos#10311: the iPhone flake counter reads pull request runs. Five blind rounds (opus, sonnet alternating). Rounds 1, 2 and 5 on the whole branch; 3 and 4 on the every-attempt slice added after the recount (kosmos#10311 comment 7481123573).
 
 #### Iteration 1
 - No blocker, major or minor. Nine mutations tried, nine caught. The script ran correctly live.
@@ -27,3 +27,19 @@ kosmos#10311: the iPhone flake counter reads pull request runs. Two blind rounds
 - Checked and found sound: the gh calls inside the loop do not eat the run list (15 asked, 15 read live).
 - The test's stub applies --branch, --event, --status and --limit for real and runs the script's own filters through jq.
 - Accepted, said in the pull request: only a run's latest attempt is read; one branch pushed many times reads as one branch.
+
+#### Iteration 3
+- [SHOULD-FIX] read with a tab IFS folds two tabs into one: a job with no runner but a start time read as one that ran. Fixed (empty fields are "-"), with a fixture.
+- [MINOR] Two never-started jobs of one name deduped into one. Fixed (kept by id).
+- [MINOR] No pagination on filter=all. Fixed (--paginate).
+- [MINOR] Summary said "every attempts" and named "all-ui" as a job. Fixed.
+
+#### Iteration 4
+- No blocker. [SHOULD-FIX] Three changes left the test green (empty-string runner, sort by id only, no start-time check). Fixtures added; each now turns one check red.
+- [MINOR] Empty strings in other fields. Fixed (every field). [MINOR] "read N runs" counted unreadable job lists. Fixed. [MINOR] "no verdict" wording. Fixed.
+- [MINOR] The comment said only the first id serves its own log. Measured on GitHub: both ids serve the same log. Comment corrected.
+
+#### Iteration 5
+- No blocker, no should-fix. Whole branch read.
+- [NIT] Header said a run is read by its latest attempt. Fixed.
+- [NIT] ios.yml comments do not mention all-ui. Still true as written; left.
