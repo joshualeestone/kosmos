@@ -103,8 +103,9 @@ object ChatFileStore {
     /**
      * Moves a whole download from [staging] into [id]'s place and returns the file [name] there. The earlier
      * copy of this same file is moved aside, not deleted, until the new one is in place, and put back if the move fails,
-     * so a download that does not land never costs the copy already kept. Then every other kept file goes
-     * (only the file opened last is kept; the accepted cost: an app still showing the earlier one loses it).
+     * so a download that does not land never costs the copy already kept. The other kept files stay until this one
+     * has been handed over ([forgetKeptBut], from the opener), so another chat's file is never cleared before its
+     * own hand-over.
      */
     fun place(dir: File, id: String, name: String, staging: File): File {
         val folder = File(dir, id)
@@ -116,7 +117,6 @@ object ChatFileStore {
             throw IOException("could not move the file into place")
         }
         aside.deleteRecursively()
-        forgetKeptBut(dir, keep = id)
         return File(folder, name)
     }
 }
@@ -168,10 +168,15 @@ class ChatFileOpener(
             }
             if (!stillCurrent()) { set(a.id, CardState.READY, null); return@launch }
             if (file == null) { set(a.id, CardState.FAILED, ChatFiles.failedLine); return@launch }
-            if (hand(file)) set(a.id, CardState.READY, null)
-            else {
+            val note = hand(file)
+            if (note == null) {
+                // Only the file opened last is kept, and only once it is handed over: the accepted cost is that an app
+                // still showing an earlier one loses it.
+                set(a.id, CardState.READY, null)
+                withContext(Dispatchers.IO) { ChatFileStore.forgetKeptBut(ChatFileStore.folder(context), keep = a.id) }
+            } else {
                 file.parentFile?.let(ChatFileStore::discard)   // a file is kept only once it was handed over
-                set(a.id, CardState.FAILED, ChatFiles.noAppLine)
+                set(a.id, CardState.FAILED, note)
             }
         }
     }
@@ -195,18 +200,20 @@ class ChatFileOpener(
 
     /** Hands [file] to an app that opens its type (by its saved name, ChatFiles.intentType); false when no app on the
      *  phone does or the hand-over failed, which the card says and never crashes the app. */
-    private fun hand(file: File): Boolean = try {
+    /** Hands [file] to an app that opens its type: null when it went, else the card's line, the "no app" one only when
+     *  no app answers, so another failure (the file gone, a path the provider does not share) offers a try again. */
+    private fun hand(file: File): String? = try {
         val uri = FileProvider.getUriForFile(context, context.getString(R.string.providerAuthority), file)
         val intent = Intent(Intent.ACTION_VIEW).apply {
             setDataAndType(uri, ChatFiles.intentType(file.name, PhoneMime))
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
         }
-        context.startActivity(intent); true
+        context.startActivity(intent); null
     } catch (_: ActivityNotFoundException) {
-        false
+        ChatFiles.noAppLine
     } catch (e: Exception) {
         Log.w(TAG, "a chat file could not be handed over", e)
-        false
+        ChatFiles.failedLine
     }
 }
 

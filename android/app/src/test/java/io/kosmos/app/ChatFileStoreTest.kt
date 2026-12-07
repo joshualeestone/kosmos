@@ -51,13 +51,17 @@ class ChatFileStoreTest {
         assertEquals(2, beats)   // at 4 MB and 8 MB
     }
 
-    @Test fun aWholeDownloadTakesItsPlaceAndIsTheOnlyFileKept() {
+    @Test fun aWholeDownloadTakesItsPlaceAndTheRestGoOnlyAfterItIsHandedOver() {
         val d = dir()
         kept(d, b, "old.pdf", "other file")
         val st = staged(d, a, "new.pdf", "new")
         val f = ChatFileStore.place(d, a, "new.pdf", st)
         assertEquals("new", f.readText())
         assertEquals(File(File(d, a), "new.pdf"), f)
+        // Placing clears nothing else: another chat's file may not have been handed over yet.
+        assertEquals(setOf(a, b), d.list()!!.toSet())
+        // Once this one is handed over, the opener clears the rest.
+        ChatFileStore.forgetKeptBut(d, keep = a)
         assertEquals(setOf(a), d.list()!!.toSet())
     }
 
