@@ -388,6 +388,24 @@ test('#10376 the Linux pin: the same version, linux64, keyed linux-x64 so it is 
   assert.equal(ab.SHELL.builds[ab.shellKey('linux', 'arm64')], undefined, 'no Linux arm64 shell is pinned');
 });
 
+test('#10376 the apt line covers every library the check can name', () => {
+  const BASE = new Set(['libc6', 'libgcc-s1']);   // the C library and libgcc: on every system, never in the apt line
+  const PKG = {
+    'libdl.so.2': 'libc6', 'libpthread.so.0': 'libc6', 'libm.so.6': 'libc6', 'libc.so.6': 'libc6', 'libgcc_s.so.1': 'libgcc-s1',
+    'libglib-2.0.so.0': 'libglib2.0-0t64', 'libgobject-2.0.so.0': 'libglib2.0-0t64', 'libgio-2.0.so.0': 'libglib2.0-0t64',
+    'libnspr4.so': 'libnspr4', 'libnss3.so': 'libnss3', 'libnssutil3.so': 'libnss3',
+    'libatk-1.0.so.0': 'libatk1.0-0t64', 'libatk-bridge-2.0.so.0': 'libatk-bridge2.0-0t64', 'libatspi.so.0': 'libatspi2.0-0t64',
+    'libdbus-1.so.3': 'libdbus-1-3', 'libX11.so.6': 'libx11-6', 'libXcomposite.so.1': 'libxcomposite1',
+    'libXdamage.so.1': 'libxdamage1', 'libXext.so.6': 'libxext6', 'libXfixes.so.3': 'libxfixes3', 'libXrandr.so.2': 'libxrandr2',
+    'libgbm.so.1': 'libgbm1', 'libexpat.so.1': 'libexpat1', 'libxcb.so.1': 'libxcb1', 'libxkbcommon.so.0': 'libxkbcommon0',
+    'libudev.so.1': 'libudev1', 'libasound.so.2': 'libasound2t64',
+  };
+  for (const lib of ab.LINUX_SHELL_LIBS) {
+    assert.ok(PKG[lib], lib + ' has no package named in this table');
+    assert.ok(BASE.has(PKG[lib]) || ab.LINUX_SHELL_PACKAGES.includes(PKG[lib]), lib + ' (' + PKG[lib] + ') is not in the apt line');
+  }
+});
+
 test('#10376 the Linux config: the pinned shell by path, as on a Mac; never Edge', () => {
   assert.throws(() => ab.configFor({ platform: 'linux', node: '/K/node', cli: '/R/cli.js', outputDir: '/T/out' }), /needs the shell/);
   const cfg = ab.configFor({ platform: 'linux', node: '/K/node', cli: '/R/cli.js', outputDir: '/T/out', executablePath: '/R/shell' });
@@ -506,7 +524,7 @@ test('#10376 on Linux the output folder carries the account, so a shared /tmp ca
   const real = process.platform;
   try {
     Object.defineProperty(process, 'platform', { value: 'linux' });
-    assert.equal(ab.outputName(), 'kosmos-agent-browser-' + os.userInfo().uid);
+    assert.equal(ab.outputName(), 'kosmos-agent-browser-' + process.getuid());
     Object.defineProperty(process, 'platform', { value: 'darwin' });
     assert.equal(ab.outputName(), 'kosmos-agent-browser');
   } finally { Object.defineProperty(process, 'platform', { value: real }); }
@@ -550,6 +568,12 @@ test('#10376 the Linux unpack keeps the shell executable and refuses a member ou
   assert.notEqual(r2.status, 0);
   assert.match(String(r2.stderr), /refused: \.\.\/escape is outside the folder/);
   assert.equal(fs.existsSync(path.join(dir, 'escape')), false, 'nothing was written outside');
+  const link = path.join(dir, 'link.zip');
+  assert.equal(mk(link, ['f/evil=120777']).status, 0);
+  const out3 = path.join(dir, 'out3'); fs.mkdirSync(out3);
+  const r3 = spawnSync('python3', ['-I', '-c', ab.LINUX_UNZIP, link, out3]);
+  assert.notEqual(r3.status, 0);
+  assert.match(String(r3.stderr), /refused: f\/evil is a link/);
 });
 
 /* kosmos#8929, the path the bug took: the supervisor's shim, as a child process, with NO runners sandbox, so it falls
