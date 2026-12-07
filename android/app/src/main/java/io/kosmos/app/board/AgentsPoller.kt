@@ -74,8 +74,9 @@ class AgentsPoller(
     }
 
     /**
-     * One run: reads every [Agents.pollEveryMs] until cancelled (the tab hidden, a chat opened over it, the app in the
-     * background, another Mac) or a step ends it (an answer for a Mac no longer asked). A step's effect (the hand-back's
+     * One run: reads every [Agents.pollEveryMs] until cancelled (the tab hidden, the web chat or a board page opened
+     * over it, the app in the background, another Mac; it reads on under the native chat, [Agents.polls]) or a step
+     * ends it (an answer for a Mac no longer asked). A step's effect (the hand-back's
      * load) goes to [onEffect], and the run reads on under the hand-back. Pictures load in a child job that never
      * holds up a read; it is cancelled with the run, and a fetch cancelled part way changes nothing.
      */

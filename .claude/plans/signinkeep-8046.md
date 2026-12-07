@@ -7,7 +7,8 @@ android-shell-8046. Agreed with Liu Kang (m8502, m8503).
 
 - (1) A person who chose the web sign-in page stays on it across a rotation (today the native sign-in screen comes
   back), and a chat is still never brought back for them: `restoreChat` stays false on the web route, rotation
-  included. Pinned by a unit test (Liu Kang m8503, Raiden's condition on #10290).
+  included. The rule is pinned by a unit test (NativeSignInTest); keeping the choice across a rotation is wiring
+  (skipNative saveable), read on the emulator (Liu Kang m8503, Raiden's condition on #10290).
 - (2) An agent's running state is current while its native chat is open, as on the iPhone. Today the Agents list
   stops reading under the chat, so the chat's "not sent" line can say an agent runs when it has stopped, until Close.
 - Pure steps unit-tested; Gradle exit 0 through the heavy queue with the expected count; an emulator reading of (1)
@@ -32,7 +33,9 @@ list read there as anywhere. No new request: the loop's own status read is the o
 - Pictures load under the chat too (the loop starts them for the list's Mac). The iPhone does the same.
 - Weakest part: a read every 5 s under the chat that the old design avoided, alongside the chat's own reads; it is
   the iPhone's cost too. The chat hands back on its first ended read (ChatPoller, no grace); the list's 15 s grace
-  under the chat changes only its own record, nothing on screen.
+  under the chat changes only its own record, nothing on screen. One effect of that record: after an ended read under
+  the chat, the next 401 starts a fresh grace, so if the person presses Close before the chat's own hand-back, the
+  list's hand-back to the board can come up to 15 s later than a fresh run would give.
 - What would change my mind: a measured cost on a slow connection (two read loops on one Mac).
 
 ### (1) The web route kept across a rotation

@@ -127,7 +127,7 @@ class AgentsTabTest {
     }
 
     // kosmos#8046: a tapped row opens the native chat over the list; the list goes on reading under it.
-    @Test fun aTappedRowOpensTheNativeChatAndClosingItReadsAgain() {
+    @Test fun aTappedRowOpensTheNativeChatAndTheListReadsOnUnderIt() {
         var s = Agents.startRun(Agents.pageSettled(TabState(), mac, false, host), 100_000)
         s = Agents.afterRead(s, mac, list("dana"), 1).state
         val open = Agents.chatOpened(s, "dana")
@@ -435,9 +435,13 @@ class AgentsTabTest {
         assertEquals("the chat stays", Agents.OpenChat(mac, "dana"), Agents.chatShown(read.state))
         assertFalse("its agent is now not running", Agents.runningForChat(read.state.feed.agents.first { it.session == "dana" }))
         assertFalse(Agents.tabBarShown(true, read.state))
-        // The session ends under the chat: nothing on screen changes here, no board page and no load.
+        // The session ends under the chat: nothing on screen changes here, no board page and no load. A 401 (or no
+        // cookie, read as one) ends it only after the listed run's grace, so it is read twice, the grace apart.
         for (ended in listOf(gatePage, unauthorized, null)) {
-            val step = Agents.afterRead(read.state, mac, ended, 3 + Agents.unauthorizedGraceMs)
+            val first = Agents.afterRead(read.state, mac, ended, 3)
+            val before = if (ended == gatePage) read.state else first.state.also { assertNotNull(it.feed.unauthorizedSince) }
+            val step = Agents.afterRead(before, mac, ended, 3 + Agents.unauthorizedGraceMs)
+            assertNull("ended, so its grace is over", step.state.feed.unauthorizedSince)
             assertNull(step.effect)
             assertFalse(step.stop)
             assertEquals(Agents.OpenChat(mac, "dana"), Agents.chatShown(step.state))

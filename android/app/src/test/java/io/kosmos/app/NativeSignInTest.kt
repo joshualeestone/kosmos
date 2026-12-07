@@ -17,13 +17,15 @@ class NativeSignInTest {
         val boardNoRestore = NativeSignIn.AppScreen.Board(restoreChat = false)
         // A first launch with no session: the native sign-in.
         assertEquals(NativeSignIn.AppScreen.SignIn, NativeSignIn.appScreen(null, webRoute = false, savedAtStart = false))
-        // The web route: the board, with no chat brought back, and still so after a rotation (the choice is kept, and
-        // the web route never saves a session, so the new activity finds none either).
+        // The web route: the board, with no chat brought back. After a rotation the new activity finds no saved session
+        // either (the web route never saves one), so these are its arguments then too. Keeping the choice itself across
+        // the rotation (skipNative saveable) is wiring, read on the emulator.
         assertEquals(boardNoRestore, NativeSignIn.appScreen(null, webRoute = true, savedAtStart = false))
         // A native sign-in in this activity: the board, no chat brought back (it may be another account).
         assertEquals(boardNoRestore, NativeSignIn.appScreen("t", webRoute = false, savedAtStart = false))
         // CONTROL: signed in, then rotated (the new activity finds the saved session): the chat comes back.
         assertEquals(board, NativeSignIn.appScreen("t", webRoute = false, savedAtStart = true))
+        // Defensive: no path gives the web route a saved session today.
         assertEquals(board, NativeSignIn.appScreen("t", webRoute = true, savedAtStart = true))
     }
 
