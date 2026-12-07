@@ -15,7 +15,7 @@
 
 const NOT_PLUS = 'This team comes with Kosmos+. The other teams here are free to add.';
 const SIGNED_OUT = 'This team comes with Kosmos+. Sign in to Kosmos+ in Settings, under Kosmos+, to add it.';
-const CANNOT_TELL = 'This computer has not checked your Kosmos+ membership yet, so this team cannot be added right now. Try again in a minute.';
+const CANNOT_TELL = 'This computer could not check your Kosmos+ membership, so this team cannot be added right now. Check that Kosmos+ is on in Settings, under Kosmos+, then try again.';
 
 /** True when the catalogue team comes with Kosmos+: it carries a workflow block, read or not. */
 function requires(team) {

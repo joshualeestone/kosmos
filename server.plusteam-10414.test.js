@@ -99,8 +99,22 @@ test('#10414: the list marks the workflow team for the tile, and only it', async
   const r = await call('GET', '/api/teams/seeded');
   assert.equal(r.status, 200, JSON.stringify(r.json));
   const by = Object.fromEntries(r.json.teams.map((t) => [t.key, t]));
-  assert.equal(by.payables.workflow.plus, true);
-  assert.equal(by.marketing.workflow, undefined, 'CONTROL: the free team carries no workflow and no mark');
+  assert.equal(by.payables.plus, true);
+  assert.equal(by.marketing.plus, undefined, 'CONTROL: the free team carries no mark');
+});
+
+test('#10414: a workflow block this board cannot read still marks and locks its team, never frees it', async () => {
+  const BROKEN = { ...PAID, key: 'oversize', workflow: { promise: 'Too many questions', setup: Array.from({ length: 61 }, (_, i) => ({ key: 'q' + i, ask: 'Question ' + i + '?' })) } };
+  TEAMS.push(BROKEN);
+  try {
+    plus(NOT_A_MEMBER);
+    const l = await call('GET', '/api/teams/seeded');
+    const t = l.json.teams.find((x) => x.key === 'oversize');
+    assert.equal(t.workflow, undefined, 'the board cannot read the block (over its question limit)');
+    assert.equal(t.plus, true, 'yet the tile still says Kosmos+');
+    const s = await specs('oversize', { lead: 'Ada', clerk: 'Bo' });
+    assert.equal(s.status, 403, 'and the lock holds');
+  } finally { TEAMS.pop(); }
 });
 
 test('#10414: the detail read says whether this computer may add it; the free team says nothing', async () => {

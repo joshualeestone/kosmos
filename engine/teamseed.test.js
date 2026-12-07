@@ -381,7 +381,8 @@ test('#10403 list: a team with a well formed workflow and a heading with a look 
   const r = teamseed.list(withMarket(fixture()));
   const by = Object.fromEntries(r.teams.map((t) => [t.key, t]));
   assert.deepEqual(by.marketing.look, { icon: 'megaphone', colour: 'orange' });
-  assert.deepEqual(by.marketing.workflow, { promise: 'A month of posts planned and drafted.', featured: true, questions: 2, plus: true });   // plus: kosmos#10414's tile mark
+  assert.deepEqual(by.marketing.workflow, { promise: 'A month of posts planned and drafted.', featured: true, questions: 2 });
+  assert.equal(by.marketing.plus, true, 'kosmos#10414: the tile mark');
   assert.equal('look' in by.home, false);
   assert.equal('workflow' in by.home, false);
   // A catalogue object with no groupLooks (every board's catalogue before 10403) lists as before.
