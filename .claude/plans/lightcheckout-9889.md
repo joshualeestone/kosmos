@@ -91,3 +91,7 @@ which the new step has already read.
      clone on those runners since lever 5 (2026-12-04), so the folder already is one. A branch with this change gets
      the new step; a branch without it is as main is today. Arm 5's stand-down line no longer says "from disk".
      Not checked: whether checkout clears the filter on a later unfiltered run.
+- Round 4 (Sonnet, whole branch): CONVERGED, no blocker or warning. NITs left: on the "commit here, file unreadable"
+  path the light-side test's SKIP line under the FAIL still says the clone lacks the commit; a comment in windows.yml
+  wraps oddly.
+- Still owed before the pull request (after #10326 is on main): rebase, pre-pr, the proof stamp.
