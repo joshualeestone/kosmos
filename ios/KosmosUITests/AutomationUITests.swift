@@ -35,7 +35,7 @@ final class AutomationUITests: XCTestCase {
         shot(app, "automation-top")
 
         // kosmos#8959 slice D1d1: the sample's two check-ins under the Prompter box, each a button to its agent. Checked
-        // here, near the top where the Prompter box is: reveal() only swipes down, so after the guards below they are gone.
+        // here, near the top where the Prompter box is: reveal() swipes only down to find a row not built yet, so after the guards below they are gone.
         // Each found top to bottom (the heading, dana, eli), revealed and waited for on its own: the List builds rows
         // lazily, so one reveal for three rows can leave the last unbuilt (review 3).
         let heading = app.staticTexts["Agents that may need you"]
@@ -163,14 +163,20 @@ final class AutomationUITests: XCTestCase {
        label, the whole time. So a built row is dragged toward the middle by its own distance from it, slowly and held so
        the List does not fling; only a row not built yet gets the full swipe. */
     private func reveal(_ app: XCUIApplication, _ element: XCUIElement, swipes: Int = 8, up: Bool = false) {
+        var centred = false
         for _ in 0..<swipes {
             if element.waitForExistence(timeout: 1) {
                 if element.isHittable { return }
                 let window = app.windows.firstMatch.frame
                 let frame = element.frame
-                if !window.isEmpty && !frame.isEmpty && frame.minY.isFinite {
-                    // Near the middle and still not hittable: something else covers it, and moving it cannot help.
-                    if abs(window.midY - frame.midY) < 40 { return }
+                if !window.isEmpty && !frame.isEmpty && !frame.isInfinite {
+                    // Within 40 points of the middle and not hittable: look once more (a frame can be stale), then stop
+                    // moving it. A drag that short would be a tap.
+                    if abs(window.midY - frame.midY) < 40 {
+                        if centred { return }
+                        centred = true
+                        continue
+                    }
                     nudge(app, by: window.midY - frame.midY, window: window)
                     continue
                 }
@@ -179,9 +185,8 @@ final class AutomationUITests: XCTestCase {
         }
     }
 
-    // Drags the List by dy points (negative scrolls the content up), capped at a third of the window so a drag never
-    // reaches a bar and never flings. It starts at the left edge of the rows, away from the switches on the right, so
-    // the drag never slides a switch.
+    // Drags the List by dy points (negative scrolls the content up), at most a third of the window, from the left edge
+    // of the rows (x 0.12), where this screen has no switches.
     private func nudge(_ app: XCUIApplication, by dy: CGFloat, window: CGRect) {
         let cap = window.height / 3
         let move = max(-cap, min(cap, dy))
