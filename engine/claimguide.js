@@ -45,9 +45,9 @@ function guideText() {
     'to run again and says which), 2 a mistake in the command, 1 any other failure.',
     '`--release` and `--status` never exit 4, and `--status` exits 1 when Kosmos was',
     'too slow. Under `--say`, 4 means what it does for a plain claim, and nothing was',
-    'posted. Any other status but 0 can come from the claim or from the post after it,',
-    'so read what it printed: if it says the claim is yours, run `kosmos room` before',
-    'saying anything again.',
+    'posted. Any other status but 0, a 3 included, can come from the claim or from the',
+    'post after it, so read what it printed: if it says the claim is yours, run',
+    '`kosmos room` before saying anything again.',
   ].join('\n');
 }
 
