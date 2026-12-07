@@ -36,6 +36,7 @@ case "$STUB_MODE" in
   forcedrefuse) echo "promote-channel: gate could not run here (exit 2, cannot-tell) and --force was given - promoting on a HAND verification"
                 echo "promote-channel: agent-spawn gate FAILED (exit 1) - REFUSING to promote"; exit 1 ;;
   halfwrite) cp "$site/dist/latest-staging.json" "$site/dist/latest.json"; echo "promote-channel: could not write setup (latest.json is promoted; /setup is NOT yet)"; exit "${STUB_HALF_RC:-1}" ;;
+  rc75)    echo "promote-channel: a live pointer changed while this ran"; exit 75 ;;
   pass)    cp "$site/dist/latest-staging.json" "$site/dist/latest.json"; cp "$site/dist/latest-linux-staging.json" "$site/dist/latest-linux.json"
            cp "$site/setup-staging" "$site/setup"; ( cd "$site" && shasum -a 256 setup > setup.sha256 ); echo "promoted"; exit 0 ;;
 esac
@@ -186,6 +187,24 @@ git -C "$S" checkout -q -b side; go
 newsite holdcleared; export STUB_MODE=pass STUB_HOLD=once; go; unset STUB_HOLD
 [ "$rc" = 23 ] && has "$last" "SITE_DEPLOY_HOLD is not set" && prod_untouched && [ ! -s "$STUB_DEPLOYS" ] && pass "hold cleared while the gates ran: nothing pushed" || bad "hold cleared: rc $rc, last '$last'"
 
+# ---- 6f. origin already names V by a commit this script did not make: stopped, nothing deployed ----
+newsite handpushed; export STUB_MODE=pass
+cp "$S/dist/latest-staging.json" "$S/dist/latest.json"; cp "$S/dist/latest-linux-staging.json" "$S/dist/latest-linux.json"
+cp "$S/setup-staging" "$S/setup"; ( cd "$S" && shasum -a 256 setup > setup.sha256 )
+git -C "$S" commit -qam "$V: promote to prod (by hand)"; git -C "$S" push -q origin HEAD:main 2>/dev/null; go
+[ "$rc" = 22 ] && has "$last" "not made by this script" && [ ! -s "$STUB_DEPLOYS" ] && [ ! -s "$STUB_ARGS" ] && pass "a hand-pushed pointer naming V: stopped, gates and deploy not run" || bad "hand pushed: rc $rc, last '$last'"
+
+# ---- 6g. a checkout behind origin is fast-forwarded first; an unknown promote-channel code is a refusal ----
+newsite behind; export STUB_MODE=hold
+git clone -q "$O" "$T/other-behind" 2>/dev/null; git -C "$T/other-behind" config user.email t@t; git -C "$T/other-behind" config user.name t
+echo "<p>news</p>" > "$T/other-behind/news.html"; git -C "$T/other-behind" add news.html; git -C "$T/other-behind" commit -qm news; git -C "$T/other-behind" push -q origin HEAD:main 2>/dev/null
+go
+[ "$rc" = 20 ] && [ "$(git -C "$S" rev-parse HEAD)" = "$(git -C "$O" rev-parse main)" ] && pass "a checkout behind origin: fast-forwarded, then the gates ran (to the hold)" || bad "behind: rc $rc, last '$last'"
+export STUB_MODE=rc75; go
+[ "$rc" = 21 ] && has "$last" "rc=75" && pass "promote-channel exit 75: REFUSED, code named" || bad "rc75: rc $rc, last '$last'"
+go --force --hand-check "too short"
+[ "$rc" = 2 ] && [ ! -s "$STUB_ARGS" ] && pass "--hand-check under 20 characters: usage error" || bad "short hand-check: rc $rc"
+
 # ---- 7. the approved bytes are checked before any gate runs (each with the passing run above as its control) ----
 newsite wrongsha; export STUB_MODE=pass
 GOOD="$MS"; MS="0000000000ab"; go; MS="$GOOD"
@@ -202,7 +221,7 @@ newsite dirty; export STUB_MODE=hold
 echo stray > "$S/stray.txt"; go; rm -f "$S/stray.txt"
 [ "$rc" = 22 ] && has "$last" "not clean" && pass "dirty site: stopped" || bad "dirty site: rc $rc, last '$last'"
 echo '<article id="v9-9-9">12:00</article>' > "$S/versions.html"; go
-[ "$rc" = 20 ] && git -C "$S" diff --quiet -- versions.html && pass "versions.html edited, origin has v9-9-9: reset, run went on (to the hold)" || bad "versions.html reset: rc $rc, last '$last'"
+[ "$rc" = 20 ] && git -C "$S" diff --quiet -- versions.html && has "$out" "throwing away this local edit" && has "$out" "+<article id=\"v9-9-9\">12:00</article>" && pass "versions.html edited, origin has v9-9-9: the edit is printed, then reset; run went on (to the hold)" || bad "versions.html reset: rc $rc, last '$last'"
 newsite noentry; export STUB_MODE=hold
 echo "<p>no entries</p>" > "$S/versions.html"; git -C "$S" commit -qam "no entry"; git -C "$S" push -q origin HEAD:main 2>/dev/null
 echo '<article id="v9-9-9">12:00</article>' > "$S/versions.html"; go
