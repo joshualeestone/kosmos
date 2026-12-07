@@ -127,6 +127,9 @@ class ChatFilesTest {
         assertEquals("1023 bytes", ChatFiles.sizeText(1023))
         assertEquals("2 KB", ChatFiles.sizeText(1800))
         assertEquals("2.4 MB", ChatFiles.sizeText(2_516_582))
+        // A negative size from the row is read as no size at all.
+        assertEquals(null, ChatFiles.parse(mapOf("attachment" to file(size = -5)))[0].size)
+        assertEquals(7L, ChatFiles.parse(mapOf("attachment" to file(size = 7.0)))[0].size)
     }
 
     @Test fun theMetaLineJoinsWordSizeAndTheCutShortNote() {
@@ -178,7 +181,7 @@ class ChatFilesTest {
         assertEquals("report.pdf", ChatFiles.savedName("report", "application/pdf", lookup))
         assertEquals("Q3.final.pdf", ChatFiles.savedName("Q3.final", "application/pdf", lookup))
         assertEquals("Q3.final", ChatFiles.savedName("Q3.final", "", lookup))
-        // The extension is kept lowercased (round 5: the FileProvider reads the type from it as written).
+        // The extension is kept lowercased (the FileProvider reads the type from it as written).
         assertEquals("a.pdf", ChatFiles.savedName("a.PDF", "image/png", lookup))
         assertEquals("Photo.jpg", ChatFiles.savedName("Photo.JPG", "", lookup))
     }
@@ -224,9 +227,9 @@ class ChatFilesTest {
     @Test fun onlyAWholeTwoHundredAnswerThatIsNotTheSignInPageIsTheFile() {
         val pdf = "application/pdf"
         assertTrue(ChatFiles.answerIsTheFile(200, 10, pdf, "", lookup))
-        assertTrue(ChatFiles.answerIsTheFile(206, -1, pdf, "", lookup))   // no declared length: capped while reading
+        assertTrue(ChatFiles.answerIsTheFile(200, -1, pdf, "", lookup))   // no declared length: capped while reading
         assertTrue(ChatFiles.answerIsTheFile(200, ChatFiles.maxFileBytes, pdf, "", lookup))
-        for (code in listOf(199, 301, 302, 303, 307, 308, 401, 404, 500))
+        for (code in listOf(199, 201, 204, 206, 301, 302, 303, 307, 308, 401, 404, 500))
             assertFalse("$code", ChatFiles.answerIsTheFile(code, 10, pdf, "", lookup))
         assertFalse(ChatFiles.answerIsTheFile(200, ChatFiles.maxFileBytes + 1, pdf, "", lookup))
         // The gate's sign-in page, answered 200 for a file that is not a page.
@@ -236,16 +239,17 @@ class ChatFilesTest {
     @Test fun anAppPackageOrAWebPageIsNeverOpenedHere() {
         fun a(name: String, type: String = "") = ChatFiles.parse(mapOf("attachment" to file(name = name, type = type)))[0]
         assertFalse(ChatFiles.opensHere(a("tool.apk"), lookup))
-        // An extension not on the list that the phone takes for an installer's type (round 11).
+        assertFalse(ChatFiles.opensHere(a("lib.jar"), lookup))
+        // An extension not on the list that the phone takes for an installer's type.
         assertFalse(ChatFiles.opensHere(a("ca.crtx"), lookup))
-        // Plain bytes by the phone's own answer is not a known type (round 11).
+        // Plain bytes by the phone's own answer is not a known type.
         assertFalse(ChatFiles.opensHere(a("blob.bin"), lookup))
-        // Over the cap by the row's own size (round 13); at the cap it still opens.
+        // Over the cap by the row's own size; at the cap it still opens.
         fun sized(n: Long) = ChatFiles.parse(mapOf("attachment" to file(name = "big.pdf", type = "", size = n)))[0]
         assertFalse(ChatFiles.opensHere(sized(ChatFiles.maxFileBytes + 1), lookup))
         assertTrue(ChatFiles.opensHere(sized(ChatFiles.maxFileBytes), lookup))
         assertEquals("application/octet-stream", ChatFiles.intentType("blob.bin", lookup))
-        // Certificates, credentials and Wi-Fi setups go to a system installer (round 7).
+        // Certificates, credentials and Wi-Fi setups go to a system installer.
         for (n in listOf("ca.crt", "ca.CER", "id.der", "id.pem", "me.p12", "me.pfx", "chain.p7b"))
             assertFalse(n, ChatFiles.opensHere(a(n), lookup))
         for (t in listOf("application/x-x509-ca-cert", "application/x-pkcs12", "application/x-wifi-config; x=1"))
@@ -256,7 +260,7 @@ class ChatFilesTest {
         assertFalse(ChatFiles.opensHere(a("x.dat", "application/x-mimearchive"), lookup))
         assertFalse(ChatFiles.opensHere(a("report.pdf", "text/html"), lookup))
         assertTrue(ChatFiles.opensHere(a("report.pdf", "application/pdf"), lookup))
-        // A saved name with no type the phone knows would go over as plain bytes: not opened here (round 3).
+        // A saved name with no type the phone knows would go over as plain bytes: not opened here.
         assertFalse(ChatFiles.opensHere(a("x.dat", "application/octet-stream"), lookup))
         assertFalse(ChatFiles.opensHere(a("notes", ""), lookup))
         // ...unless the sender's type gives it an extension the phone knows (savedName adds it).

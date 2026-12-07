@@ -49,7 +49,7 @@ object ChatFileStore {
     fun forgetAll(context: Context) = forgetAll(folder(context))
 
     /** [forgetAll] on the folder itself: each entry is [discard]ed, so it stays inside the folder until its delete
-     *  ends, where the next sweep takes it if the app was ended first (round 9). */
+     *  ends, where the next sweep takes it if the app was ended first. */
     fun forgetAll(dir: File) {
         dir.listFiles()?.forEach { discard(it) }
     }
@@ -57,22 +57,22 @@ object ChatFileStore {
     private val sweeper = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     /** Moves [f] out of the way at once (a rename beside it, cheap on any thread) and deletes it off the main thread
-     *  (round 8): a kept file can be 100 MB, and the callers are on the main thread. Moved first, so a fetch of the
+     * : a kept file can be 100 MB, and the callers are on the main thread. Moved first, so a fetch of the
      *  same file that starts next is never what the late delete removes. The `.gone-*` name is one every sweep takes. */
     fun discard(f: File) {
         if (!f.exists()) return
         val gone = File(f.parentFile, ".gone-" + System.nanoTime() + "-" + f.name)
         // If it cannot be moved it is left for the next sweep, never deleted late under a name a new fetch may reuse
-        // (round 13).
+        //.
         if (f.renameTo(gone)) sweeper.launch { gone.deleteRecursively() }
     }
 
-    /** Where one download of [id] is written until it is whole: its own folder per fetch (round 9), so two fetches of
+    /** Where one download of [id] is written until it is whole: its own folder per fetch, so two fetches of
      *  the same file (two chats) never write into, or clear, each other's. */
     fun staging(dir: File, id: String): File = File(dir, ".incoming-$id-" + System.nanoTime())
 
     /** Copies [input] to [out], refusing past [cap] bytes and stopping once [stillWanted] says no, both by an
-     *  IOException; [alive] runs every 4 MB. Returns the bytes copied. Out of the fetch so it is tested (round 12). */
+     *  IOException; [alive] runs every 4 MB. Returns the bytes copied. Out of the fetch so it is tested. */
     fun copyCapped(input: InputStream, out: OutputStream, cap: Long, stillWanted: () -> Boolean, alive: () -> Unit): Long {
         val buf = ByteArray(64 * 1024)
         var total = 0L
@@ -91,8 +91,8 @@ object ChatFileStore {
     const val staleStagingMs = 60 * 60 * 1000L
 
     /** Every kept file but [keep]'s, leaving another chat's file in flight: a download still being written
-     *  (`.incoming-*`, round 5) or an earlier copy moved aside until its replacement is in place (`.replaced-*`,
-     *  round 8), unless it is [staleStagingMs] old, left by an app ended in the middle (round 6). */
+     *  (`.incoming-*`) or an earlier copy moved aside until its replacement is in place (`.replaced-*`),
+     *  unless it is [staleStagingMs] old, left by an app ended in the middle. */
     fun forgetKeptBut(dir: File, keep: String, now: Long = System.currentTimeMillis()) {
         dir.listFiles()?.forEach {
             val inFlight = (it.name.startsWith(".incoming-") || it.name.startsWith(".replaced-")) &&
@@ -104,12 +104,12 @@ object ChatFileStore {
     /**
      * Moves a whole download from [staging] into [id]'s place and returns the file [name] there. The earlier
      * copy of this same file is moved aside, not deleted, until the new one is in place, and put back if the move fails
-     * (round 6), so a download that does not land never costs the copy already kept. Then every other kept file goes
-     * (only the file opened last is kept, round 3; the accepted cost: an app still showing the earlier one loses it).
+     *, so a download that does not land never costs the copy already kept. Then every other kept file goes
+     * (only the file opened last is kept; the accepted cost: an app still showing the earlier one loses it).
      */
     fun place(dir: File, id: String, name: String, staging: File): File {
         val folder = File(dir, id)
-        val aside = File(dir, ".replaced-$id-" + System.nanoTime())   // its own per move (round 9), as staging is
+        val aside = File(dir, ".replaced-$id-" + System.nanoTime())   // its own per move, as staging is
         if (folder.exists() && !folder.renameTo(aside)) throw IOException("could not move the earlier copy aside")
         aside.setLastModified(System.currentTimeMillis())   // a rename keeps the old time; the sweep reads it as fresh
         if (!staging.renameTo(folder)) {
@@ -153,15 +153,15 @@ class ChatFileOpener(
         set(a.id, CardState.LOADING, null)
         scope.launch {
             // Kept in a var from inside the fetch, so a file that landed just as the chat closed is still known here and
-            // removed (review round 2): a file is kept on the phone only once it was handed over.
+            // removed: a file is kept on the phone only once it was handed over.
             var landed: File? = null
             val file = try {
-                withContext(Dispatchers.IO) { fetch(a).also { landed = it } }
+                withContext(Dispatchers.IO) { fetch(a) { landed = it } }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 // Anything fetch did not catch itself (its setup, the session's cookie) ends as a failed card, never
-                // a crash or a card left on Opening, which would keep every other card from opening (round 10).
+                // a crash or a card left on Opening, which would keep every other card from opening.
                 Log.w(TAG, "a chat file could not be fetched", e)
                 null
             } finally {
@@ -171,7 +171,7 @@ class ChatFileOpener(
             if (file == null) { set(a.id, CardState.FAILED, ChatFiles.failedLine); return@launch }
             if (hand(file)) set(a.id, CardState.READY, null)
             else {
-                file.parentFile?.let(ChatFileStore::discard)   // round 3: a file is kept only once it was handed over
+                file.parentFile?.let(ChatFileStore::discard)   // a file is kept only once it was handed over
                 set(a.id, CardState.FAILED, ChatFiles.noAppLine)
             }
         }
@@ -183,11 +183,13 @@ class ChatFileOpener(
     }
 
     /** The file saved under its own folder, or null when it could not be fetched or the answer is not the file. */
-    private suspend fun fetch(a: ChatFiles.Attachment): File? {
+    /** [placed] hears the file the moment it is in the store, before this returns, so a chat closed in between still
+     *  knows it is there and removes it. */
+    private suspend fun fetch(a: ChatFiles.Attachment, placed: (File) -> Unit): File? {
         val job = kotlin.coroutines.coroutineContext[kotlinx.coroutines.Job]
         val request = ChatFiles.attachmentRequest(mac, a.url, cookie()) ?: return null
         val dir = ChatFileStore.folder(context)
-        // Written into its own staging folder and moved into place only once whole (round 4), so a fetch that fails
+        // Written into its own staging folder and moved into place only once whole, so a fetch that fails
         // never touches a file already kept, the same file's earlier copy included.
         val name = ChatFiles.savedName(a.name, a.type, PhoneMime)
         val staging = ChatFileStore.staging(dir, a.id)
@@ -200,17 +202,17 @@ class ChatFileOpener(
                 useCaches = false
                 request.headers.forEach { (k, v) -> setRequestProperty(k, v) }
             }
-            // A chat closed mid-read ends the connection at once, rather than when a stalled read times out (round 2): a
+            // A chat closed mid-read ends the connection at once, rather than when a stalled read times out: a
             // child of this fetch is cancelled the moment the chat's scope is, and its finally disconnects. (A completion
             // handler would wait for this blocking read to end first.)
             val stop = job?.let { parent ->
-                // UNDISPATCHED (round 7): it is waiting before this returns, so a chat closed even now still disconnects.
+                // UNDISPATCHED: it is waiting before this returns, so a chat closed even now still disconnects.
                 CoroutineScope(parent + Dispatchers.IO).launch(start = CoroutineStart.UNDISPATCHED) {
                     try { awaitCancellation() } finally { c.disconnect() }
                 }
             }
             try {
-                // A chat closed before this point: no connection is made at all (round 9).
+                // A chat closed before this point: no connection is made at all.
                 if (job?.isActive == false) return null
                 // The gate's sign-in page can stand in for the file (Board.fileAnswerAccepted).
                 val type = c.contentType.orEmpty()
@@ -220,16 +222,16 @@ class ChatFileOpener(
                     File(staging, name).outputStream().use { out ->
                         // The chat closed: the read stops rather than finishing a file nobody will see. Writing inside a
                         // folder does not touch its own time, which a sweep reads to tell a live download from an
-                        // abandoned one, so it is kept fresh (round 11).
+                        // abandoned one, so it is kept fresh.
                         ChatFileStore.copyCapped(input, out, ChatFiles.maxFileBytes, stillWanted = { job?.isActive != false }) {
                             staging.setLastModified(System.currentTimeMillis())
                         }
                     }
                 }
-                // The account is checked before the file is put in place (round 13), as the iPhone checks its epoch
+                // The account is checked before the file is put in place, as the iPhone checks its epoch
                 // before it writes: placing clears every other kept file, which after a sign-in is the new account's.
                 if (!withContext(Dispatchers.Main) { stillCurrent() }) throw IOException("the account changed")
-                ChatFileStore.place(dir, a.id, name, staging)
+                ChatFileStore.place(dir, a.id, name, staging).also(placed)
             } finally {
                 stop?.cancel()
                 c.disconnect()

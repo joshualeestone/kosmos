@@ -47,7 +47,7 @@ object ChatFiles {
         is Long -> v
         is Double -> if (v.isFinite() && v == Math.floor(v)) v.toLong() else null
         else -> null
-    }
+    }?.takeIf { it >= 0 }
 
     /** Board.attachmentId: the id in a file's route, only when the route is exactly /api/attachment/<24 lowercase hex>. */
     fun attachmentId(url: String): String? {
@@ -176,7 +176,7 @@ object ChatFiles {
         val cleaned = trimDotsAndSpace(visible.replace('/', '-').replace(':', '-'))
         // Lowercased on Android (the iPhone keeps its case): the app's FileProvider answers a file's type from its
         // extension as written, and on Android 7 to 9 that lookup is case-sensitive, so "photo.JPG" would be offered
-        // as one type and read as another (round 5).
+        // as one type and read as another.
         val ext = rawExtension(cleaned).lowercase(Locale.ROOT)
         val keepExt = ext.isNotEmpty() && ext.toByteArray(Charsets.UTF_8).size <= 16
         val stem = if (keepExt) cleaned.substring(0, cleaned.length - rawExtension(cleaned).length - 1) else cleaned
@@ -227,13 +227,13 @@ object ChatFiles {
         return out
     }
 
-    /** A file Android hands to one of its installers: an app package (review round 1), or a certificate, a credential
-     *  or a Wi-Fi setup, which the system offers to install (round 7). Nothing on the iPhone installs a file from a
+    /** A file Android hands to one of its installers: an app package, or a certificate, a credential
+     *  or a Wi-Fi setup, which the system offers to install. Nothing on the iPhone installs a file from a
      *  chat, so the phone never opens one here. By the saved name's extension or the sender's type. */
     fun isInstaller(savedName: String, type: String): Boolean =
         extensionOf(savedName) in installerExtensions || bareType(type) in installerTypes
 
-    private val installerExtensions = setOf("apk", "apks", "xapk", "apkm", "aab", "crt", "cer", "der", "pem", "p12", "pfx", "p7b", "p7c")
+    private val installerExtensions = setOf("apk", "apks", "xapk", "apkm", "aab", "jar", "dex", "crt", "cer", "der", "pem", "p12", "pfx", "p7b", "p7c")
     private val installerTypes = setOf(
         "application/vnd.android.package-archive", "application/x-x509-ca-cert", "application/x-x509-user-cert",
         "application/x-x509-server-cert", "application/pkix-cert", "application/x-pem-file", "application/x-pkcs12",
@@ -241,34 +241,35 @@ object ChatFiles {
     )
 
     /** Whether the phone opens [a] here: never a web page or markup file (isWebDocument), never an app package, and
-     *  never a file whose saved name the phone has no type for (round 3): it would go over as plain bytes, and an app
+     *  never a file whose saved name the phone has no type for: it would go over as plain bytes, and an app
      *  that judges such bytes by their content could draw a page from them. */
     fun opensHere(a: Attachment, lookup: MimeLookup): Boolean {
         val saved = savedName(a.name, a.type, lookup)
         val known = knownType(saved, lookup)
-        // The phone's own type for the extension is checked too (round 11): it is what picks the app, so an extension
+        // The phone's own type for the extension is checked too: it is what picks the app, so an extension
         // missing from the list above that the phone takes for an installer's type still never goes to one.
         // A file the row says is over the cap keeps the computer line rather than a tap that downloads 100 MB to fail
-        // every time (round 13).
+        // every time.
         if ((a.size ?: 0L) > maxFileBytes) return false
         return !isWebDocument(a.name, a.type, lookup) && !isInstaller(saved, a.type) && known != null && known !in installerTypes
     }
 
-    /** Whether the Mac's answer is the file, decided before a byte is kept (round 12: out of the fetch, so it is tested):
-     *  a 2xx (a redirect is never followed, so a 3xx is refused here too), no longer than [maxFileBytes] by its declared
+    /** Whether the Mac's answer is the file, decided before a byte is kept (out of the fetch, so it is tested):
+     *  a 200, the only answer the board's file route sends for a whole file (so a 204 with nothing in it, a part, and a
+     *  redirect, which is never followed, are all refused), no longer than [maxFileBytes] by its declared
      *  length (-1, not declared, is capped while reading), and not the gate's sign-in page ([fileAnswerAccepted]). */
     fun answerIsTheFile(code: Int, contentLength: Long, contentType: String, disposition: String, lookup: MimeLookup): Boolean =
-        code in 200..299 && contentLength <= maxFileBytes && fileAnswerAccepted(false, contentType, disposition, lookup)
+        code == 200 && contentLength <= maxFileBytes && fileAnswerAccepted(false, contentType, disposition, lookup)
 
     /** The phone's type for the saved name's extension; plain bytes (octet-stream, which the phone answers for
-     *  ".bin" and the like) counts as not known, since an app could sniff it into a page (round 11). */
+     *  ".bin" and the like) counts as not known, since an app could sniff it into a page. */
     private fun knownType(savedName: String, lookup: MimeLookup): String? =
         extensionOf(savedName).takeIf { it.isNotEmpty() }?.let { lookup.typeFor(it) }
             ?.takeIf { bareType(it) != "application/octet-stream" }
 
     /** The type the file is handed over as: by its saved name's extension, as the iPhone's viewer picks by the saved
      *  name and as the FileProvider reports it, never the sender's own type, which could pick another kind of app
-     *  (review round 1). An extension the phone does not know hands it over as plain bytes. */
+     * . An extension the phone does not know hands it over as plain bytes. */
     fun intentType(savedName: String, lookup: MimeLookup): String = knownType(savedName, lookup) ?: "application/octet-stream"
 
     /** FileCardState (ChatFiles.swift): where one card is. */

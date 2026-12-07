@@ -84,8 +84,8 @@ class ChatFileStoreTest {
         val theirs = staged(d, b, "theirs.pdf", "x").apply { setLastModified(now - 60_000) }
         val stale = "aaaaaaaaaaaaaaaaaaaaaaaa"
         staged(d, stale, "dead.pdf", "x").setLastModified(now - ChatFileStore.staleStagingMs - 1)
-        File(d, ".gone-1-$stale").apply { mkdirs() }   // a discard the app was ended in the middle of (round 9)
-        // Another chat's earlier copy, moved aside until its replacement lands (round 8), fresh and stale.
+        File(d, ".gone-1-$stale").apply { mkdirs() }   // a discard the app was ended in the middle of
+        // Another chat's earlier copy, moved aside until its replacement lands, fresh and stale.
         val c = "cccccccccccccccccccccccc"
         File(d, ".replaced-$c").apply { mkdirs(); setLastModified(now - 60_000) }
         File(d, ".replaced-$stale").apply { mkdirs(); setLastModified(now - ChatFileStore.staleStagingMs - 1) }

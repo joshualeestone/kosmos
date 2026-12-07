@@ -131,14 +131,14 @@ fun ChatHost(
     // kosmos#8046 slice E1: a file card's tap, in this open chat's own scope (closing the chat stops a fetch, so nothing is
     // handed over after the person left), and only while the chat's account is still the one signed in.
     val context = LocalContext.current.applicationContext
-    // Its own scope per chat, ended when the chat closes or another agent's chat takes its place (round 3), so a fetch
+    // Its own scope per chat, ended when the chat closes or another agent's chat takes its place, so a fetch
     // for one chat is never handed over in the next.
     val openScope = remember(poller) { kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.Main.immediate) }
     DisposableEffect(openScope) { onDispose { openScope.cancel() } }
     val files = remember(poller) {
         ChatFileOpener(
             context, mac,
-            // Only the blocking cookie read is in the try, so cancellation is never what it catches (round 10).
+            // Only the blocking cookie read is in the try, so cancellation is never what it catches.
             cookie = { withContext(Dispatchers.IO) { runCatching { Agents.macCookie(CookieManager.getInstance().getCookie(mac)) }.getOrNull() } },
             scope = openScope,
             stillCurrent = { ChatPollers.scope(poller).coroutineContext[kotlinx.coroutines.Job]?.isActive != false },

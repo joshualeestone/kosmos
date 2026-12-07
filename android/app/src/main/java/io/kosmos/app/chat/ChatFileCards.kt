@@ -92,9 +92,9 @@ private fun FileCard(
             .border(0.5.dp, p.separator, shape)
             .alpha(if (dimmed) 0.5f else 1f)
             .then(if (tappable) Modifier.clickable(role = Role.Button, onClickLabel = "Open", onClick = open) else Modifier)
-            // Cleared and set, so TalkBack reads the card once as one item, tappable or not (round 11).
+            // Cleared and set, so TalkBack reads the card once as one item, tappable or not.
             .clearAndSetSemantics {
-                // The tap is set here as well (round 12), so clearing the card's semantics never drops it.
+                // The tap is set here as well, so clearing the card's semantics never drops it.
                 if (tappable) { role = Role.Button; onClick(label = "Open") { open(); true } }
                 contentDescription = file.name + ", " + meta
                 under?.let { stateDescription = it }
