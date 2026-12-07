@@ -868,10 +868,11 @@ object Agents {
                 handBack = if (listed) false else state.handBack,
             ))
         }
-        // The session ended under the native chat: only the read's own record is kept. The chat's reads find the same
-        // ended session and hand back to the agent's web chat, the one hand-back the person sees (a second one here, to
-        // the Mac's home, would race it).
-        if (chatShown(state) != null) return Step(state.copy(feed = read.feed))
+        // The session ended under the native chat: nothing on screen changes. The chat's reads find the same ended
+        // session and hand back to the agent's web chat, the one hand-back the person sees (a second one here, to the
+        // Mac's home, would race it). The run counts as having listed nothing since, so if the person closes the chat
+        // first, the next 401 hands back at once rather than starting a fresh grace.
+        if (chatShown(state) != null) return Step(state.copy(feed = read.feed.copy(listedThisRun = false)))
         // The session ended: any chat kept goes too (the iPhone closes it on sign-out, chatEpoch). With no list up, the
         // only kept chat is one put back after a recreation ([chatRestored]) and not yet drawn: it goes, so a sign-in on
         // the board page then opens the list, not the old chat.

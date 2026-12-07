@@ -165,7 +165,8 @@ class AgentsTabTest {
             assertEquals(Agents.OpenChat(mac, "dana"), Agents.chatShown(under.state))
             assertFalse(under.state.boardOver || under.state.handBack)
         }
-        assertEquals(listOf("dana", "milo"), Agents.afterRead(open, mac, list("dana", "milo"), 2).state.feed.agents.map { it.session }.sorted())
+        val read2 = Agents.afterRead(open, mac, list("dana", "milo"), 2).state
+        assertEquals("the list is current under it", listOf("dana", "milo"), read2.feed.agents.map { it.session }.sorted())
         // A session that ends while a chat is kept but not drawn takes the chat with it, so the list coming back for
         // that Mac never brings back a chat the person had lost.
         // Synthetic: no step builds a kept chat for another Mac than the list's (chatRestored refuses one); this pins
@@ -453,17 +454,16 @@ class AgentsTabTest {
         assertEquals(Effect.LoadBoard(mac), listOnly.effect)
         assertTrue(listOnly.state.handBack)
         // Closed after the session ended under it, before the chat's own hand-back: the run goes on (polls does not
-        // change), so the next 401 starts a fresh grace and the board comes up once it is over, at most
-        // unauthorizedGraceMs later than a fresh run would (the plan's accepted cost).
+        // change), and the next 401 hands back at once, with no fresh grace (the run has listed nothing since the end).
         val endedUnder = Agents.afterRead(read.state, mac, gatePage, 5).state
         val closed = Agents.chatClosed(endedUnder)
         assertTrue(Agents.polls(true, closed, true))
-        val graced = Agents.afterRead(closed, mac, unauthorized, 6)
-        assertNull("in a fresh grace", graced.effect)
-        assertFalse(graced.state.boardOver)
-        val over = Agents.afterRead(graced.state, mac, unauthorized, 6 + Agents.unauthorizedGraceMs)
-        assertEquals(Effect.LoadBoard(mac), over.effect)
-        assertTrue(over.state.handBack)
+        val next = Agents.afterRead(closed, mac, unauthorized, 6)
+        assertEquals(Effect.LoadBoard(mac), next.effect)
+        assertTrue(next.state.handBack)
+        // CONTROL: a list read under the chat in between makes the run a listed one again, so a 401 gets its grace.
+        val back = Agents.afterRead(endedUnder, mac, list("dana"), 6).state
+        assertNull("in its grace", Agents.afterRead(Agents.chatClosed(back), mac, unauthorized, 7).effect)
     }
 
     @Test fun aGoodReadNeverClosesAChatThePersonOpened() {
