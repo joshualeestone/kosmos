@@ -10,7 +10,7 @@ build 84's changes off, "the list was rebuilt" reads false on every probe, so th
 
 **Change:**
 - ios/KosmosUITests/RoomQuickSendsUITests.swift: the three probe tests and their comments removed; the header says so.
-- ios/tools/ui-sample.sh: RoomQuickSendsUITests:7 becomes :4 (the number is the test count the tally checks, line 515;
+- ios/tools/ui-sample.sh: RoomQuickSendsUITests:7 becomes :4 (the number is the test count the tally near the end of the script checks;
   left at 7 the job would report the class short); its comment says the probes were removed.
 
 **Kept, decided:** stage()'s build84 path and KOSMOS_SAMPLE_ROOM_84 stay, so a revert brings the probes back unchanged.
