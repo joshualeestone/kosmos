@@ -12,3 +12,6 @@ Reverting the copy in engine/codexsession.js or engine/messages.js alone turns a
 
 ## Weakest premise
 That `unreadAll()` reads the log even where the room's seen cursor is absent; measured: the old line goes red through it.
+
+GC: the file forces its own collections (v8.setFlagsFromString('--expose-gc') and vm.runInNewContext('gc')),
+so no command-line flag is needed; if gc cannot be had, the run fails loudly rather than passing.
