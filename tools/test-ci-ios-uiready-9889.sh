@@ -50,6 +50,7 @@ f="$STUB/none"
 case " $* " in
   *" -X GET repos/owner/kosmos/actions/workflows/ios.yml/runs "*) f="$STUB/runs.json" ;;
   *" repos/owner/kosmos/commits/"*"/status "*) f="$STUB/status.json" ;;
+  *" -X GET repos/owner/kosmos/pulls/41 "*) f="$STUB/pull.json" ;;
 esac
 filter=.; while [ $# -gt 0 ]; do [ "$1" = --jq ] && filter="$2"; shift; done
 [ -f "$f" ] || { echo '{"message":"Not Found","status":"404"}'; exit 1; }
@@ -67,7 +68,7 @@ runs() { # <id>[:<status>:<conclusion>] ...: the runs GitHub lists, finished and
 }
 decide() { # <switch> <event> <head repo> <ready> -> "run=<x>" as the REAL body wrote it; its log in $T/log
   : > "$T/out"; : > "$S/calls"
-  (cd "$T/cwd" && STUB="$S" WHEN_READY="$1" GITHUB_EVENT_NAME="$2" HEAD_REPO="$3" READY="$4" HEAD_REF=mybranch PR_CREATED=2026-12-01T00:00:00Z \
+  (cd "$T/cwd" && STUB="$S" WHEN_READY="$1" GITHUB_EVENT_NAME="$2" HEAD_REPO="$3" READY="$4" PR_NUMBER="${PRN-41}" HEAD_REF=mybranch PR_CREATED=2026-12-01T00:00:00Z \
     GITHUB_REPOSITORY=owner/kosmos GITHUB_RUN_ID=77 GITHUB_OUTPUT="$T/out" GH_TOKEN=x PATH="$T/bin:/usr/bin:/bin" \
     bash --noprofile --norc -eo pipefail "$T/ui.sh" > "$T/log" 2>&1) || echo "EXIT $?" >> "$T/out"
   tr '\n' ' ' < "$T/out" | sed 's/ $//'
@@ -78,7 +79,9 @@ expect() { # <label> <want> <decide args...>
 }
 quiet() { [ ! -s "$S/calls" ] && pass "$1" || fail "$1: GitHub was asked: $(cat "$S/calls")"; }
 
+labels() { printf '{"number":41,"labels":[%s]}\n' "$(printf '{"name":"%s"},' "$@" | sed 's/,$//')" > "$S/pull.json"; }   # the labels GitHub holds NOW
 runs 70 77   # a world where the switch, if on, WOULD skip: an earlier run exists and there is no label
+labels bug   # ...on the event or on GitHub now
 expect "switch unset: the UI runs, as before" "run=true" "" pull_request owner/kosmos false
 quiet "switch unset: nothing is asked of GitHub"
 expect "switch set to something else (ON, true, 1): the UI runs" "run=true" ON pull_request owner/kosmos false
@@ -89,6 +92,25 @@ expect "switch on, the label ui-ready: the UI runs" "run=true" on pull_request o
 quiet "the label alone decides: nothing is asked of GitHub"
 expect "switch on, no label, an earlier run of this workflow on the pull request finished green: the UI is SKIPPED" "run=false" on pull_request owner/kosmos false
 grep -q '^::notice::UI JOBS SKIPPED, NOT TESTED ON THIS PUSH' "$T/log" && pass "a skip says NOT TESTED ON THIS PUSH and how to get the UI run" || fail "the skip did not say so: $(cat "$T/log")"
+grep -q 'Add the label ui-ready when it is ready to merge: that starts the UI jobs on this head, no push needed' "$T/log" && pass "the skip says the label needs no push" || fail "the skip still asks for a push: $(cat "$T/log")"
+grep -q -- '-X GET repos/owner/kosmos/pulls/41 ' "$S/calls" && pass "the label is also read from GitHub as it is now, for this pull request" || fail "the labels were not asked for: $(cat "$S/calls")"
+# kosmos#9889, the label half: a run started again by ios-ui-label.yml carries its FIRST event (no label on it).
+labels bug ui-ready
+expect "no label on the event, ui-ready on GitHub now (a run started again): the UI runs" "run=true" on pull_request owner/kosmos false
+grep -q 'carries ui-ready now' "$T/log" && pass "and it says the label was read now" || fail "it did not say why: $(cat "$T/log")"
+labels ui-ready-later not-ui-ready
+expect "a label whose name only contains ui-ready is not the label: SKIPPED" "run=false" on pull_request owner/kosmos false
+labels
+expect "no labels at all on GitHub now: SKIPPED" "run=false" on pull_request owner/kosmos false
+rm -f "$S/pull.json"
+expect "the labels cannot be read: unsure, so the UI runs" "run=true" on pull_request owner/kosmos false
+grep -q "labels could not be read" "$T/log" && pass "and it says the labels could not be read" || fail "it did not say why: $(cat "$T/log")"
+echo 'not json' > "$S/pull.json"
+expect "the labels answer oddly: the UI runs" "run=true" on pull_request owner/kosmos false
+labels bug
+PRN="" expect "no pull request number on the event: unsure, so the UI runs" "run=true" on pull_request owner/kosmos false
+PRN="41/../../x" expect "a number that is not a number is never put in an address: the UI runs" "run=true" on pull_request owner/kosmos false
+grep -q 'pulls/41/' "$S/calls" && fail "an odd number reached an address: $(cat "$S/calls")" || pass "and GitHub is not asked with it"
 grep -q -- '-f event=pull_request -f branch=mybranch -f created=>=2026-12-01T00:00:00Z' "$S/calls" && pass "earlier runs are counted for this branch, since the pull request opened, pull_request runs only" || fail "the count asked something else: $(cat "$S/calls")"
 grep -q -- '-F per_page=30 ' "$S/calls" && pass "the count reads 30 runs, so a few cancelled ones do not hide a finished one" || fail "the count asked for another page size: $(cat "$S/calls")"
 grep -q -- '-X GET repos/owner/kosmos/actions/workflows/ios.yml/runs ' "$S/calls" && pass "the count asks for THIS workflow's runs, not every workflow's" || fail "the count asked another address: $(cat "$S/calls")"
@@ -116,7 +138,7 @@ record() { # <ui> <results> -> exit code; what it posted is in $S/posted
     GITHUB_RUN_ID=77 GH_TOKEN=x PATH="$T/bin:/usr/bin:/bin" bash --noprofile --norc -eo pipefail "$T/record.sh" > "$T/log" 2>&1); echo $?
 }
 state() { # "skipped" for the purposeful-skip status, else the state posted
-  if grep -q -- '-f state=failure .*-f description=UI NOT TESTED on this push' "$S/posted" 2>/dev/null; then echo skipped; return; fi
+  if grep -q -- '-f state=failure .*-f description=UI NOT TESTED on this push (not a test failure): add the label ui-ready, no push needed' "$S/posted" 2>/dev/null; then echo skipped; return; fi
   sed -n 's/.* -f state=\([a-z]*\) .*/\1/p' "$S/posted" 2>/dev/null | tr '\n' ' ' | sed 's/ $//'
 }
 [ "$(record false "success skipped skipped skipped")" = 0 ] && [ "$(state)" = skipped ] && grep -q "statuses/$HEAD .*context=ios-tested-tree" "$S/posted" \

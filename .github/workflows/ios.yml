@@ -208,9 +208,12 @@ jobs:
       # label "ui-ready"; a push in between runs the logic tests and the simulator build only. A run cancelled by the
       # next push, or still going, is not a finished one: open then push two minutes later, and the second push tests
       # the UI, since the first never gave a verdict. After a RED first verdict the fixing push is an in-between
-      # one too: its UI runs only with the label. The label is read from the event, so it takes
-      # effect on the NEXT push (an empty commit will do): this workflow does not start on a label, which would
-      # start a run for every label on every pull request, switch on or off. Unset or anything but "on": every run
+      # one too: its UI runs only with the label. THIS workflow does not start on a label: that would start a run
+      # for every label on every pull request, and a run with every job skipped would write "skipped" over the
+      # head's real results in the pull request's list of checks. Putting the label on is heard by
+      # ios-ui-label.yml instead, which runs this head's own run again; a run started again carries its FIRST
+      # event, so the label is also read from GitHub as it is NOW, not only from the event. So the label works
+      # with no push (Splinter, 12-07), and on every push after it. Unset or anything but "on": every run
       # tests the UI, as before. Anything unsure tests the UI: a fork, a lookup that fails or answers oddly, this
       # step failing (an empty output is not "false"). A SKIPPED UI JOB HERE MEANS NOT TESTED ON THIS PUSH: the
       # `tested` job then marks the head ios-tested-tree FAILURE with words that say why, never success, so nothing that reads that record
@@ -227,6 +230,7 @@ jobs:
           HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
           HEAD_REF: ${{ github.event.pull_request.head.ref }}
           PR_CREATED: ${{ github.event.pull_request.created_at }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
           run=true
           if [ "$WHEN_READY" != on ]; then
@@ -238,16 +242,23 @@ jobs:
           elif [ "$READY" = true ]; then
             why="the pull request carries ui-ready: this run tests the UI"
           else
+            # The label as it is NOW. A run that ios-ui-label.yml started again still carries the event of the push
+            # that first started it, on which the label was not there yet. An answer that is neither true nor false
+            # (a failed call, no number) is unsure, and unsure tests the UI.
+            now=''
+            case "$PR_NUMBER" in ''|*[!0-9]*) ;; *) now=$(gh api -X GET "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq '[.labels[].name] | index("ui-ready") != null' 2>/dev/null) || now='' ;; esac
             # Every other run of this workflow for this branch since the pull request opened that finished with a
             # verdict. This run is taken out by its id. Newest first, 30 a page: 30 newer runs all cancelled read as
             # none, and the UI runs.
             others=$(gh api -X GET "repos/$GITHUB_REPOSITORY/actions/workflows/ios.yml/runs" -f event=pull_request -f branch="$HEAD_REF" \
                        -f created=">=$PR_CREATED" -F per_page=30 --jq '[.workflow_runs[] | select((.id | tostring) != env.GITHUB_RUN_ID) | select(.status == "completed" and (.conclusion == "success" or .conclusion == "failure"))] | length' 2>/dev/null) || others=''
-            case "$others" in
-              0) why="no run of this workflow has finished on this pull request yet: this run tests the UI" ;;
-              ''|*[!0-9]*) why="earlier runs could not be counted: this run tests the UI" ;;
-              *) run=false
-                 why="UI JOBS SKIPPED, NOT TESTED ON THIS PUSH: an earlier run on this pull request finished, and there is no ui-ready label. Add the label ui-ready and push (an empty commit will do) when it is ready to merge. kosmos#9889" ;;
+            case "$now:$others" in
+              true:*) why="the pull request carries ui-ready now (the label was put on after this run's first event): this run tests the UI" ;;
+              false:0) why="no run of this workflow has finished on this pull request yet: this run tests the UI" ;;
+              false:|false:*[!0-9]*) why="earlier runs could not be counted: this run tests the UI" ;;
+              false:*) run=false
+                 why="UI JOBS SKIPPED, NOT TESTED ON THIS PUSH: an earlier run on this pull request finished, and there is no ui-ready label. Add the label ui-ready when it is ready to merge: that starts the UI jobs on this head, no push needed. kosmos#9889" ;;
+              *) why="the pull request's labels could not be read: this run tests the UI" ;;
             esac
           fi
           if [ "$run" = false ]; then echo "::notice::$why"; [ -z "${GITHUB_STEP_SUMMARY:-}" ] || echo "$why" >> "$GITHUB_STEP_SUMMARY"; else echo "$why"; fi
@@ -840,7 +851,7 @@ jobs:
                     --jq '[.statuses[] | select(.context == "ios-tested-tree" and .state == "success") | .description][0] // ""' 2>/dev/null) || had=''
             if [ -n "$had" ] && [ "$had" = "$KEY" ]; then echo "this head already holds a green record of this ios tree, kept (kosmos#9889)"; exit 0; fi
             gh api -X POST "repos/$GITHUB_REPOSITORY/statuses/$HEAD_SHA" -f state=failure -f context=ios-tested-tree \
-              -f description="UI NOT TESTED on this push (not a test failure): add the label ui-ready and push (kosmos#9889)" -f target_url="$url" --jq .state \
+              -f description="UI NOT TESTED on this push (not a test failure): add the label ui-ready, no push needed (kosmos#9889)" -f target_url="$url" --jq .state \
               || { echo "::warning::the head could not be marked as not UI tested (kosmos#9889)"; exit 0; }
             echo "recorded: UI jobs skipped on this push, so the head waits for a ui-ready run (kosmos#9889)"; exit 0
           fi
