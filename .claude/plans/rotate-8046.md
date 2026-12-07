@@ -7,7 +7,9 @@ Stacked on older-8046 (#8046 slice B). Addresses #10334.
 - After a rotation, the earlier pages loaded before it are still shown and the reader is at the same message.
 - Closing and opening the chat still starts with no earlier pages, at the newest message.
 - Checked on the emulator (the debug fixture's `--es show earlier`) at a rotation with a page loaded, with a page in the
-  air (it lands once and the reader stays on their message), and at the newest message (still there after it).
+  air (it lands once and the reader stays on their message), at the newest message (still there after it), and with a
+  message arriving across it (same first message, capsule up). A restored chat refused under a board page, then
+  opened, is reasoned from the code (chatLeft, tested as a rule), not run: the fixture has no board.
 
 ## Decisions
 
