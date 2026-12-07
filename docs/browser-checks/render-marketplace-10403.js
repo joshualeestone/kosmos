@@ -60,10 +60,11 @@ async function run(engine, setting, viewport) {
       window.__calls = [];
       window.fetch = async (url) => {
         const u = String(url);
-        if (u.includes('/api/marketplace-setting')) return setting === 'broken' ? enc({ error: 'x' }, 500) : enc({ on: setting === 'on', ok: true });
+        const now = window.__mkSetting || setting;   // an arm can move the switch between opens
+        if (u.includes('/api/marketplace-setting')) return now === 'broken' ? enc({ error: 'x' }, 500) : enc({ on: now === 'on', ok: true });
         const m = u.match(/\/api\/teams\/seeded\/([^?]+)/);
         if (m) { const d = detail[decodeURIComponent(m[1])]; return d ? enc({ ok: true, ...d }) : enc({ error: 'no such team' }, 404); }
-        if (u.includes('/api/teams/seeded')) return enc({ teams });
+        if (u.includes('/api/teams/seeded')) { window.__listReads = (window.__listReads || 0) + 1; return enc({ teams }); }
         return enc({});
       };
     }, [TEAMS, DETAIL, setting]);
@@ -134,6 +135,25 @@ const screen = (page) => page.evaluate(() => {
     await page.click('#cstep-kind [data-path="team"]');
     await page.waitForTimeout(200);
     chk(!(await page.evaluate(() => document.getElementById('mk-wf-only').checked)) && (await page.$$('#mk-list .mk-tile[data-key="sales"]')).length > 0, `${name}: a fresh open clears the filter`);
+
+    // The board lists workflow teams only while the switch is on, so the team list is read again when it moves.
+    const reopen = async () => {
+      await page.evaluate(() => { openCreate(); });
+      await page.waitForTimeout(150);
+      await page.click('#cstep-kind [data-path="team"]');
+      await page.waitForTimeout(250);
+    };
+    const reads = () => page.evaluate(() => window.__listReads || 0);
+    const r0 = await reads();
+    await reopen();
+    chk((await reads()) === r0 && (await shown(page, 'cstep-market')), `${name}: the same switch keeps the team list it read`, `${r0} -> ${await reads()}`);
+    await page.evaluate(() => { window.__mkSetting = 'off'; });
+    await reopen();
+    const r1 = await reads();
+    chk(r1 === r0 + 1 && (await shown(page, 'cstep-team')), `${name}: switched off, the Team step reads the list again`, `${r0} -> ${r1}`);
+    await page.evaluate(() => { window.__mkSetting = 'on'; });
+    await reopen();
+    chk((await reads()) === r1 + 1 && (await shown(page, 'cstep-market')), `${name}: switched on again, the marketplace reads the list again`, `${r1} -> ${await reads()}`);
 
     await page.click('#mk-list .mk-section:not(:first-child) .mk-tile[data-key="books"]');
     await page.waitForTimeout(250);
