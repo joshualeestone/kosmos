@@ -27,6 +27,12 @@ one headless grok process per turn, driven by `engine/win32codexsup.js`; nothing
      nothing. Each `.claude` is asked first with the same bounded async stat (round 6: HOME can be a mapped network
      share); one that does not answer is left out and said, never read synchronously; one that is not there is kept;
    - a work folder path that is a file is said as "not a folder" (round 6);
+   - **never a Grok home** (round 7): when the work folder's `.grok` IS the turn's `GROK_HOME` or the person's own
+     `~\.grok` (a work folder that is the person's home folder), nothing is read or written and that is said
+     (`isAGrokHome`, case-insensitive on Windows). Before this, the "work folder, never the Grok home" rule was only
+     a comment;
+   - the `.claude` folders are asked together (`Promise.all`), so the wait is one bound for them, not one per folder,
+     and a `HOME` in Git Bash's MSYS form (`/c/Users/x`) is read as `C:\Users\x` on Windows (round 7);
    - says each line once PER WORK FOLDER (`SAID_PLUGINS`, a Map, round 5: one process serving two agents never hides
      one agent's line behind the other's), and forgets a line once its cause is gone: only a turn that read the Claude
      settings can tell, and then every earlier line not said now is forgotten (`namePluginsOff` reports whether it read
@@ -34,7 +40,8 @@ one headless grok process per turn, driven by `engine/win32codexsup.js`; nothing
 
 `engine/win32codexsup.js`: the step runs in the supervisor's PRE-TURN CHAIN for Grok (beside Codex's and Muse's swap
 waits), before EVERY turn. So the chain's existing `!running` check also covers a stop that lands while the step runs
-(it can wait up to 3 s): no grok is spawned for an agent that was stopped. Seams: `grokPluginsStep` (a function, or
+(it can wait about 6 s at most: one bounded stat for the work folder, then one for the `.claude` folders asked
+together): no grok is spawned for an agent that was stopped. Seams: `grokPluginsStep` (a function, or
 false), and `grokPluginsDeps` ({ homeDir, managed, workdirAnswerMs }: the REAL step on test folders). Otherwise, in a
 test run (`live-execution.inTestRun`, as `swapWait` and `installCodexHook` beside it) no step runs, so a suite that
 drives this loop without the seam never reads a real `~\.claude` or writes into a fixture cwd (round 4). Every existing
@@ -63,6 +70,8 @@ The card's sketch named `claudePluginNames`; the merged Mac module exports `clau
 - The upward walk from the work folder (up to 64 levels, two reads each) is the Mac module's and synchronous; it starts
   only after the work folder has answered the bounded async stat. A drive that answers once and then hangs mid-walk
   could still stall a turn's start: not covered, stated.
+- The MSYS-form `HOME` conversion has no test: it applies only on a Windows host, and a test that branches on the
+  platform must be listed for `engine/windows-tests-1777.test.js`; it is three lines, read rather than run here.
 - `SAID_PLUGINS` (per work folder) and `STAT_OUT` live for the process and are not pruned. A Windows supervisor process
   serves one agent, so each holds one work folder's entries; a process serving many would grow them (round 6, a NIT).
 - The managed-settings path for Windows (`C:\Program Files\ClaudeCode\managed-settings.json`) comes from the Mac
@@ -71,10 +80,11 @@ The card's sketch named `claudePluginNames`; the merged Mac module exports `clau
 
 ## Checks
 
-- `engine/win32keyed.grokplugins-9933.test.js`, 16 tests, each passing alone too. The step: the list is written; a Grok
+- `engine/win32keyed.grokplugins-9933.test.js`, 17 tests, each passing alone too. The step: the list is written; a Grok
   home with Claude-shaped settings is not read (through the process env and the turn env); the turn env's HOME is read
-  too; a HOME `.claude` that never answers is left out and said, with no synchronous read under it; a work folder path
-  that is a file is said; two work folders with the same failure are each said; an existing config keeps its lines and `\r\n` and is not rewritten when unchanged; no / missing
+  too; a HOME `.claude` that never answers is left out and said, with no synchronous read under it; a work folder whose
+  `.grok` is a Grok home (the person's own, or the turn's `GROK_HOME`) is refused and said, with an ordinary folder as
+  the control; a work folder path that is a file is said; two work folders with the same failure are each said; an existing config keeps its lines and `\r\n` and is not rewritten when unchanged; no / missing
   work folder is said; an unwritable list is said once, and again after a recovery; an unreadable settings file is said
   once, and again after a repair and a new break; a name left out as not writable likewise; a work folder whose stat
   never answers: no read, timers tick, one stat out at a time. The supervisor: the list is in place when each turn
@@ -82,9 +92,10 @@ The card's sketch named `claudePluginNames`; the merged Mac module exports `clau
   `grokPluginsDeps`) runs before the turn; a stop during the step means no turn; controls (a throwing step still runs
   the turn, a test run with no step or deps writes nothing, Gemini runs no step, `grokPluginsStep: false` writes
   nothing even with deps).
-- Measured controls: against main's code 15 of 16 fail (the controls test passes, as it should); with the chain's
+- Measured controls: against main's code 16 of 17 fail (the controls test passes, as it should); with the chain's
   `!running` check removed, the stop test fails; against the round-4 commit, the HOME and two-agents tests fail;
-  against the round-5 commit, the dead-HOME and not-a-folder tests fail. (An
+  against the round-5 commit, the dead-HOME and not-a-folder tests fail; against the round-6 commit, the Grok-home
+  guard test fails. (An
   earlier commit message counts "8 of 8" for an earlier, smaller test file; this line is the current measurement.)
 - Left, with reason: the first commit's subject (`grokplugins-win-9933: ...`) does not use the `<branch> -- <message>`
   form the later ones do (round 4, a NIT); it is not rewritten, since the branch is squashed on merge.

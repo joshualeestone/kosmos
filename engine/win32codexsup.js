@@ -979,9 +979,9 @@ function superviseCodexStreaming(spec, opts) {
          else from the managed path this process sees (a stale or bare bin; a pinned copy is never installed over). */
       : runner === 'muse' ? swapWait(require('./runners').swapLockFor(binNow()) ? binNow() : require('./runners').museWin32Bin())
       /* kosmos#9933: before every Grok turn, the person's Claude plugins named as off in the work folder. Here, in the
-         pre-turn chain, so the `!running` check below also covers a stop that lands while it runs (it can wait up to
-         3 s on a work folder that does not answer). Best effort: it never rejects, and a failure costs the list, never
-         the turn. */
+         pre-turn chain, so the `!running` check below also covers a stop that lands while it runs (it can wait about
+         6 s at most: up to 3 s for the work folder, then up to 3 s for the .claude folders, asked together). Best
+         effort: it never rejects, and a failure costs the list, never the turn. */
       : runner === 'grok' && grokPluginsStep ? Promise.resolve().then(() => grokPluginsStep({ cwd: s.cwd || null, env: turnEnv })).catch(() => {})
       : true).then(() => (!running ? { ok: false, stopped: true } : runTurn({
       bin: binNow(),

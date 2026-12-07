@@ -343,7 +343,9 @@ function folderAnswers(dir, ms) {
   return new Promise((resolve) => {
     let done = false;
     const timer = setTimeout(() => { if (!done) { done = true; resolve('slow'); } }, ms);
-    if (typeof timer.unref === 'function') timer.unref();   // a pending check never keeps a stopping process alive
+    /* The timer never keeps a stopping process alive. The fs.stat itself still does while it is out (a libuv request on
+       a dead share), so do not rely on this for how the supervisor exits. */
+    if (typeof timer.unref === 'function') timer.unref();
     STAT_OUT.add(dir);
     try {
       fs.stat(dir, (e, st) => {
@@ -363,17 +365,45 @@ function folderAnswers(dir, ms) {
    out and said, never read synchronously. One that is not there is kept: claudePlugins reads its absence quickly.
    Returns { homes, lines }. */
 async function claudeHomesOf(w) {
-  const env = w.env && typeof w.env === 'object' ? w.env : {};
+  const env = envOf(w);
   const k = Object.keys(env).find((n) => n.toUpperCase() === 'HOME');   // any spelling (#5358)
-  const bases = [w.homeDir || os.homedir(), k && env[k] ? String(env[k]) : null].filter(Boolean);
+  const bases = [w.homeDir || os.homedir(), k && env[k] ? winPath(String(env[k])) : null].filter(Boolean);
   const candidates = [...new Set(bases.map((h) => path.join(path.resolve(h), '.claude')))];
+  /* All at once, so the wait stays one bound, not one per folder. */
+  const answers = await Promise.all(candidates.map((dir) => folderAnswers(dir, w.workdirAnswerMs || WORKDIR_ANSWER_MS)));
   const homes = []; const lines = [];
-  for (const dir of candidates) {
-    const answer = await folderAnswers(dir, w.workdirAnswerMs || WORKDIR_ANSWER_MS);
-    if (answer === 'slow') lines.push(UNREAD + dir + ' (it did not answer in time)');
+  candidates.forEach((dir, i) => {
+    if (answers[i] === 'slow') lines.push(UNREAD + dir + ' (it did not answer in time)');
     else homes.push(dir);
-  }
+  });
   return { homes, lines };
+}
+
+function envOf(w) { return w && w.env && typeof w.env === 'object' ? w.env : {}; }
+
+/* Whether `dotGrok` (a work folder's .grok) IS a Grok home: the turn's GROK_HOME (turnEnv sets it for every Grok turn:
+   the account's home, or for the default account the person's own ~\.grok) or the person's own ~\.grok. The list goes
+   in the work folder and never a Grok home, because a list there would turn off the person's Claude plugins in their
+   own Grok; a work folder that is the person's home folder would otherwise do exactly that. */
+function isAGrokHome(dotGrok, w) {
+  const env = envOf(w);
+  const k = Object.keys(env).find((n) => n.toUpperCase() === 'GROK_HOME');
+  const homes = [k && env[k] ? winPath(String(env[k])) : null, path.join(w.homeDir || os.homedir(), '.grok')].filter(Boolean);
+  return homes.some((h) => samePath(dotGrok, h));
+}
+
+/* A Git Bash parent can hand Windows a HOME in MSYS form (/c/Users/x). On Windows that is C:\Users\x; resolved as it is
+   it would become C:\c\Users\x and be dropped without a word. Other platforms keep the path as given. */
+function winPath(p, platform = process.platform) {
+  if (platform !== 'win32') return p;
+  const m = /^\/([a-zA-Z])(\/.*)?$/.exec(p);
+  return m ? m[1].toUpperCase() + ':' + (m[2] || '/').replace(/\//g, '\\') : p;
+}
+
+/* Whether `a` and `b` name the same folder (case-insensitively on Windows, where the file system is). */
+function samePath(a, b, platform = process.platform) {
+  const x = path.resolve(a); const y = path.resolve(b);
+  return platform === 'win32' ? x.toLowerCase() === y.toLowerCase() : x === y;
 }
 
 /**
@@ -381,6 +411,9 @@ async function claudeHomesOf(w) {
  * chain, so its `!running` check also covers a stop that lands while this runs): say why the list was not made, or
  * make it. Each line is said once per work folder; a line is forgotten once its cause is gone, so a cause that comes
  * back is said again and a long-lived supervisor's log never reads as protected while it is not. Never rejects.
+ *
+ * Refuses, and says so, when the work folder's .grok is a Grok home (isAGrokHome). Waits about 6 s at most: one bounded
+ * stat for the work folder, then one for all the .claude folders together.
  *
  * @param {object} o  { cwd (the agent's work folder), env (the turn's env); seams: homeDir, managed, workdirAnswerMs }
  */
@@ -394,7 +427,9 @@ async function grokPluginsStep(o) {
     if (answer === 'slow') lines = [NOT_NAMED + 'the work folder did not answer in time'];
     else if (answer === 'no') lines = [NOT_NAMED + 'the work folder is not there'];
     else if (answer === 'file') lines = [NOT_NAMED + 'the work folder is not a folder'];
-    else {
+    else if (isAGrokHome(path.join(String(w.cwd), '.grok'), w)) {
+      lines = [NOT_NAMED + "the work folder's .grok is a Grok home, which this never changes"];
+    } else {
       const h = await claudeHomesOf(w);
       const r = namePluginsOff(String(w.cwd), { claudeHomes: h.homes, managed: w.managed });
       lines = h.lines.concat(r.lines); read = r.read;
