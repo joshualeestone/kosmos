@@ -247,6 +247,7 @@ class RoomsPoller(
             _status.value = Rooms.RoomStatus()
             _spokeAt.value = emptyMap()
             spokeBaseline.clear()
+            lastRows.clear()
             _dismissing.value = emptySet()   // the old computer's dismisses say nothing about this one's rows
             // A board page over the tab stays: the WebView is the page that moved (a tapped notification for another
             // computer, or the page's own switch), as Agents.pageSettled keeps boardOver. Close then reloads the new
@@ -308,6 +309,12 @@ class RoomsPoller(
      * plain set: only the room loop and [macIs] touch it, both on the main thread.
      */
     private val spokeBaseline = mutableSetOf<String>()
+    /**
+     * Per project, the rows its last read that showed the room held, kept across visits (the iPhone's rows[project]):
+     * a visit's first read compares against them, so a reply that lands between this visit's status ask and its first
+     * room read is stamped and the line never sits under it.
+     */
+    private val lastRows = mutableMapOf<String, List<Rooms.Row>>()
     /** The newest status run's number: a cancelled run whose send returns late never touches a newer run's status. */
     private var statusRuns = 0
 
@@ -367,7 +374,8 @@ class RoomsPoller(
                 // Who spoke in this read, stamped before the rows are replaced in the room's own sense: `current` is what
                 // the room held until it (kosmos#10064 piece 3b, the iPhone's loadRoom).
                 val (stamps, baselined) = Rooms.stampSpeakers(_spokeAt.value[project].orEmpty(), project in spokeBaseline,
-                    current.rows, next.rows.orEmpty(), next.partial, now())
+                    current.rows ?: lastRows[project], next.rows.orEmpty(), next.partial, now())
+                next.rows?.let { lastRows[project] = it }
                 _spokeAt.value = _spokeAt.value + (project to stamps)
                 if (baselined) spokeBaseline += project
             }

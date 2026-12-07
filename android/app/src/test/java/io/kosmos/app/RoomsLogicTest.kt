@@ -514,8 +514,12 @@ class RoomsLogicTest {
         assertFalse("nothing read in this visit yet", Rooms.statusCurrent(s))
         s = Rooms.statusAfterRead(s, ok, now = 7)
         assertTrue(Rooms.statusCurrent(s)); assertEquals(7L, s.readAt)
-        s = Rooms.statusAfterRead(Rooms.statusAfterRead(s, null, 8), BoardReply(502, null), 9)
+        s = Rooms.statusAfterRead(Rooms.statusAfterRead(s, BoardReply(500, null), 8), BoardReply(502, null), 9)
         assertTrue("two misses keep the list, as the Agents tab", Rooms.statusCurrent(s))
+        assertFalse("an ended session is not current at once",
+            Rooms.statusCurrent(Rooms.statusAfterRead(Rooms.statusAfterRead(Rooms.RoomStatus(), ok, 1), BoardReply(401, null), 2)))
+        assertFalse("nor is no session at all",
+            Rooms.statusCurrent(Rooms.statusAfterRead(Rooms.statusAfterRead(Rooms.RoomStatus(), ok, 1), null, 2)))
         assertEquals("and its read time", 7L, s.readAt)
         s = Rooms.statusAfterRead(s, BoardReply(200, mapOf("x" to 1), contentType = "application/json"), 10)
         assertFalse("a third miss: not current, so no line", Rooms.statusCurrent(s))

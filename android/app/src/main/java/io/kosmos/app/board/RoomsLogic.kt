@@ -286,8 +286,13 @@ object Rooms {
         val failures: Int = 0,
     )
 
-    /** One status read answered: a list replaces the agents; anything else counts a miss and keeps the old list. */
+    /**
+     * One status read answered: a list replaces the agents; anything else counts a miss and keeps the old list. An
+     * ended session (a 401, or the gate's sign-in page) is not current at once, as the iPhone's phase leaving live.
+     */
     fun statusAfterRead(state: RoomStatus, reply: BoardReply?, now: Long): RoomStatus {
+        if (reply == null || Agents.sessionEnded(reply.status, reply.contentType))
+            return state.copy(failures = maxOf(state.failures + 1, Agents.failuresBeforeNotAnswering))
         val agents = if (reply != null && reply.status in 200..299) Agents.parseAgents(reply.body) else null
         return if (agents != null) RoomStatus(agents, now, readThisRun = true, failures = 0) else state.copy(failures = state.failures + 1)
     }

@@ -1111,7 +1111,16 @@ class RoomsPollerTest {
     @Test fun eachRoomVisitWaitsForItsOwnFirstStatusRead() = runBlocking {
         val gate = CompletableDeferred<BoardReply>()
         var reads = 0
-        val p = RoomsPoller({ reads++; if (reads == 1) status("dana") else gate.await() }, { "tok" }, sleep = { yield() })
+        val p = RoomsPoller({
+            reads++
+            when (reads) {
+                1 -> status("dana")
+                // The first visit's second read, as the app's blocking send: its run's end comes only after the next
+                // visit began, so only the next run's own start can make it not current.
+                2 -> withContext(NonCancellable) { gate.await() }
+                else -> awaitCancellation()
+            }
+        }, { "tok" }, sleep = { yield() })
         val first = launch { p.runStatus(mac) }
         withTimeout(5_000) { while (reads < 2) yield() }
         first.cancel()
@@ -1119,7 +1128,9 @@ class RoomsPollerTest {
         val again = launch { p.runStatus(mac) }   // the room opened again: its read is still out
         withTimeout(5_000) { while (reads < 3) yield() }
         assertFalse("an old visit's status draws no line in this one", Rooms.statusCurrent(p.status.value))
-        again.cancel()
+        gate.complete(status("dana"))
+        first.join()
+        again.cancelAndJoin()
     }
 
     private fun stampingPoller(clock: LongArray, pages: ArrayDeque<BoardReply>, after: MutableList<Map<String, Long>>, done: CompletableDeferred<Unit>): RoomsPoller {
@@ -1161,14 +1172,35 @@ class RoomsPollerTest {
         p.macIs(other)
         assertEquals(Rooms.RoomStatus(), p.status.value)
         assertTrue(p.spokeAt.value.isEmpty())
-        // The same room id on the other computer: its first read has a new post, and stamps nobody, so the old
-        // computer's baseline went too.
-        pages += room(postRow("n1", 3))
+        // The same room id on the other computer: a first read that could not read the whole room, then a whole one
+        // with a new post. Neither may stamp: the partial read makes no baseline, so only an old computer's baseline
+        // (or its rows) surviving the change could make the second read stamp eli.
+        pages += reply(mapOf("rows" to listOf(postRow("n1", 3)), "olderCount" to 0, "olderCursor" to null, "ok" to false))
+        pages += room(postRow("n1", 3), postRow("n2", 4))
         p.open("spring", mapOf("eli" to "Eli"))
         job = launch { p.runRoom(other) }
-        withTimeout(5_000) { while (p.room.value?.rows?.map { it.id } != listOf("n1")) yield() }
+        withTimeout(5_000) { while (p.room.value?.rows?.map { it.id } != listOf("n1", "n2")) yield() }
         job.cancel()
         assertEquals(emptyMap<String, Long>(), p.spokeAt.value["spring"].orEmpty())
+    }
+
+    @Test fun aReplyBetweenTheStatusAskAndAVisitsFirstReadIsStamped() = runBlocking {
+        val clock = longArrayOf(100)
+        val after = mutableListOf<Map<String, Long>>()
+        var done = CompletableDeferred<Unit>()
+        val pages = ArrayDeque(listOf(room(postRow("m1", 1))))
+        val p = stampingPoller(clock, pages, after, done)
+        p.open("spring", mapOf("eli" to "Eli"))
+        var job = launch { p.runRoom(mac) }
+        withTimeout(5_000) { done.await() }
+        job.cancel()
+        p.close()                                        // Back: the room's own state goes
+        pages += room(postRow("m1", 1), postRow("m2", 2)) // eli answered while the person was away or as they came back
+        p.open("spring", mapOf("eli" to "Eli"))
+        job = launch { p.runRoom(mac) }
+        withTimeout(5_000) { while (p.room.value?.rows?.size != 2) yield() }
+        job.cancel()
+        assertEquals("the visit's first read compares against the room's last rows", setOf("eli"), p.spokeAt.value["spring"]?.keys)
     }
 
     @Test fun aStatusRunEndsNotCurrent() = runBlocking {
