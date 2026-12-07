@@ -18,8 +18,9 @@ Card: kosmos#9889 (hosted limit of 40 jobs at once; pool minutes are what count)
   - the cut's shape (KOSMOS_SHELL_CUT_ENV=1): the shape goes round the WHOLE parallel run, one stand-in cut and one
     AGENT_WORKFORCE_HOME, never round a shard.
   It still refuses KOSMOS_SHELL_SHARD with the switch, and a platform with neither a shard nor the switch.
-- `tools/lib/shell-parallel.sh`: `kosmos_shell_parallel_cmd <tool> [platform]` builds the shard command (the tool
-  takes the platform LAST, after the "<i> <n>" the runner appends).
+- `tools/lib/shell-parallel.sh`: `kosmos_shell_parallel_cmd <tool> [platform] [own home]` builds the shard command
+  (the tool takes the platform LAST, after the "<i> <n>" the runner appends; own home gives each shard a folder of
+  its own inside the cut shape's home); a live follower prints each command's start line when the caller asks.
 - `tools/ci-suite-matrix.js`: `matrix(split, shell)`; with shell `on` the two Linux shell rows become one row with no
   shard and `parallel: "4"`.
 - `.github/workflows/test.yml`: repository variable `KOSMOS_CI_SHELL_AT_ONCE`. Exactly `on`: scope writes
@@ -110,3 +111,24 @@ without the switch; the shape swallowing the status. tools/test-shell-parallel-7
 
 Mutants after round 2, each red: follower prints only when stopped; any "start:" line counts; run-tests.sh does not
 unset the switch; the library exports the switch.
+
+## Review round 3 (Opus, blind, whole branch, head 0ee006c20b): CONVERGED
+
+No blocker, no warning. The code is unchanged since this round; only this file was edited after it.
+
+Nits, NOT taken, so the reviewed code is the code that converged. Each is a follow-up, listed for the pull request:
+1. No arm for the follower being stopped by kosmos_shell_parallel_stop, nor for it ending when its parent goes.
+   (Round 2's note above says the stop was "taken": the code was, a test for it was not.)
+2. No test pins the workflow's KOSMOS_SHARDS_LIVE line or the one-job row's runner. Dropped, the job stays green and
+   loses its live log.
+3. A COST of the home per shard: four homes instead of one lowers the chance CI reproduces "test A leaves state in
+   the home that breaks test B", which #6977 exists to catch. Two jobs already had two homes; now it is four.
+4. cut-shape.sh still prints the parent home; each shard uses shard-<i> inside it.
+5. The live log names where each of the four shards was, so a cut-off job has four candidates, not one.
+6. Stale text with the switch on: shell-shard.js's "how many shell jobs" comment, the matrix comment's "in two
+   shards", and the near-limit advice to raise the at-once count past the runner's four processors.
+7. If a runner already exports AGENT_WORKFORCE_HOME, the shape keeps it and shard-<i> folders are left in it.
+8. Time bounds four at once on a hosted Linux runner are unmeasured, the new arms' own limits included (5 s for the
+   stand-in to show, 30 s for a live line). The three measured runs settle it.
+
+Review: three blind rounds, one reviewer at a time, Opus, Sonnet, Opus; rounds 2 and 3 read the whole branch.
