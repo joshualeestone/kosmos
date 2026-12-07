@@ -485,24 +485,25 @@ if [ "$HTTP_CODE" != "200" ]; then
   say "GET /api/accounts -> HTTP ${HTTP_CODE:-<none>} (board not reachable/authorized here)$_earlier - cannot tell"; exit 2
 fi
 # kosmos#10086 item 3: the Claude accounts this board's own agents run on, as "<count>\t<folder>" lines (most first).
-# When the machine's usual Claude account cannot be used, the agent is made on the one the most of them use: it is signed
+# When the machine's usual Claude account cannot be used, the agent is made on the one most of them use: it is signed
 # in, and Claude Code has already asked it its first-run questions (on Mortals 12-05 to 12-07 the first-listed
 # fall-back sat 180 s on one and the gate read that as a broken build). Read once, after the board has answered the
 # accounts (so a board that does not answer is still told at once); an answer that is not 200 means no preference,
-# and the first usable account is used as before. Only agents the board reads as idle or working count: a stopped or
-# stuck agent says nothing about whether its account is ready. Never used while the usual account can be used.
+# and the first usable account is used as before. Only agents the board reads as idle or working count (and not a
+# verify2129- agent an earlier run of this check left): a stopped or stuck agent says nothing about its account. Never used while the usual account can be used.
 if [ "$ACCT_N" = 1 ]; then
-api_get /api/status
-AGENT_DIRS=""
-[ "$HTTP_CODE" = 200 ] && AGENT_DIRS="$(printf '%s' "$RESP_BODY" | "$NODE" -e '
+  api_get /api/status
+  AGENT_DIRS=""
+  [ "$HTTP_CODE" = 200 ] && AGENT_DIRS="$(printf '%s' "$RESP_BODY" | "$NODE" -e '
 let s=""; process.stdin.on("data",d=>s+=d).on("end",()=>{
   let j; try{ j=JSON.parse(s) }catch{ process.exit(0) }
   const n={};
   for (const a of (j && Array.isArray(j.agents) ? j.agents : [])) {
     const acct = a && a.account;
-    // A vendor or Qwen agent names its provider; a Gemini or Grok agent does not, but its folder never equals a Claude row.
+    // A vendor or Qwen agent names its provider; an OpenAI, Gemini or Grok agent does not, but its folder never equals a Claude row.
     if (!acct || typeof acct.dir !== "string" || !acct.dir || acct.provider) continue;
     if (a.state !== "idle" && a.state !== "working") continue;
+    if (String(a.sessionName || "").startsWith("verify2129-")) continue;   // a gate agent an earlier run left behind
     const d = acct.dir.replace(/[\t\n\r]/g, " ");
     n[d] = (n[d] || 0) + 1;
   }
@@ -580,7 +581,7 @@ let s=""; process.stdin.on("data",d=>s+=d).on("end",()=>{
     if (!seen[prov]) { seen[prov]=1; process.stdout.write(prov+"\t"+dir+"\n"); }
   }
   // The first usable Claude row, as always; but when the usual account is not among them, the one most of this
-  // board agents run on (the most of them; on a tie, the first listed), kosmos#10086 item 3.
+  // agents on this board run on (the most of them; on a tie, the first listed), kosmos#10086 item 3.
   let pick = cands.length ? cands[0] : null, onAgents = 0;
   if (pick && usual && usual.why) {
     for (const c of cands) if ((agentCount[c.dir]||0) > onAgents) { onAgents = agentCount[c.dir]; pick = c; }
