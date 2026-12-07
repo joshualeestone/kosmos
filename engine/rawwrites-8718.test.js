@@ -79,6 +79,7 @@ const BASELINE = {
   "engine/qwenaccounts.js": 1,
   "engine/receipt.js": 1,
   "engine/register.js": 1,
+  "engine/remote.js": 1,   // kosmos#6590 (c6): the board-v2 marker, an EMPTY file whose bytes nobody reads (only its presence); written to a temp with wx and renamed. securewrite would sweep temps in the tunnel's own state folder.
   "engine/restorekey.js": 1,   // kosmos#11288: into a file opened 'wx' just above (it never overwrites one), flushed, its folder too
   "engine/restoresink.js": 1,
   "engine/restoreworld.js": 5,
