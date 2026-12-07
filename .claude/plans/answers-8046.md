@@ -44,4 +44,6 @@ user finding the separate stop confusing, which would argue for folding it into 
   nodes before their replies; no line in a chat without replies; FATAL 0. android/evidence/answers-8046.
 - Rebased onto android-shell-8046 at 96b4de158e (#10369 haptics merged), the patch unchanged line for line; Gradle
   rerun at d5ce292b47: TALLY 761 tests, 0 failures (the 15 more are #10369's), ChatReplyHeadTest 8 passing.
+- Rebased again onto android-shell-8046 at 3bb6dddbbf (#10373, push on a chat's screen, merged), the patch unchanged
+  line for line; Gradle rerun at 700ba1b5b5: TALLY 769 tests, 0 failures, ChatReplyHeadTest 8 passing.
 - Not run: TalkBack switched on, a right-to-left language.
