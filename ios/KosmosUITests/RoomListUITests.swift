@@ -298,9 +298,11 @@ final class RoomListUITests: XCTestCase {
         let shot = XCTAttachment(screenshot: app.screenshot()); shot.name = "room-list-reply-jump"; shot.lifetime = .keepAlways; add(shot)
     }
 
-    // kosmos#9644 slice 2: the room with an archive (KOSMOS_SAMPLE_ARCHIVE). Swiped up to the boundary row, View archive (on
-    // the new list since slice 3, checked here), then Back to the room: the reader is at the boundary row they left from (on screen, and still 2 s later), not at the newest
-    // post. Control: KOSMOS_SAMPLE_NOARCHIVEBACK=1 (back at the newest, as before) must fail it.
+    // kosmos#9644 slice 2: the room with an archive (KOSMOS_SAMPLE_ARCHIVE). Swiped up to the boundary row, View archive
+    // (on the new list since slice 3, checked here), then Back to the room: the reader is at the boundary row they left
+    // from (on screen, and still 2 s later), not at the newest post. Control: KOSMOS_SAMPLE_NOARCHIVEBACK=1 (back at the
+    // newest, as before) must fail it. Not covered: the archive's earlier pages (the sample archive has none, so its
+    // try-again line and its page loading on the new list are not run here).
     func testRoomOnTheNewListComesBackFromTheArchiveToTheBoundary() throws {
         guard UIKitListArm.on else { throw XCTSkip("the UIKit arm only (ui-sample.sh --uikit)") }
         let (app, list, box) = try Self.open(self, archive: true)

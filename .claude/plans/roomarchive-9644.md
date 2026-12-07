@@ -13,12 +13,17 @@ old list draws a room only when Settings > Diagnostics chooses it. This is step 
 - `uikitShowing` is `roomUIKit` (the archive no longer hands the room to the old list).
 - Opening and closing the archive make a new list (roomListEpoch), as the swap to the old list did: the archive opens at
   its newest post, and the way back still goes to the boundary through `archiveBackPending` in the new list's onAppear.
-- `threadUIKit`: in the archive, its rows under its own top lines (`archive-earlier-failed`, `archive-start`,
-  `archive-empty`, and the no-match line for a search inside it); no sends, no live-room lines, dropped 0.
+- `threadUIKit`: in the archive, its rows under its own top lines (`earlier-failed`, ChatList's own name so it is drawn
+  in place over a reader at the top, with the archive's words; `archive-start`; `archive-empty`); no sends, no
+  live-room lines, dropped 0. A search closes the archive, so it has no search line.
+- The new list is made again on every archive change, before the search guard: a search started in the archive closes
+  it, and the live rows must not replace the archive's in the same list.
+- roomDiagCheckUIKit stays off in the archive, as before (the archive is excused from the count).
 - `loadOlderUIKit` loads the archive's earlier pages (`RoomStore.loadArchiveOlder`) in the archive; `olderFailedUIKit`
   reads the archive's failure there. The callbacks use it.
 - A search put away inside the archive follows the live room's rule (it is on this list now).
-- Removed: the old list's onAppear branch for "opened from the new list with the archive showing" (unreachable now).
+- Removed: the old list's onAppear branch for "opened from the new list with the archive showing", and the
+  onChange(of: uikitShowing) swap handler (both unreachable now: roomUIKit is read once).
 
 **Test:** RoomListUITests' archive check now asserts the archive is on the UIKit list (its first sample post drawn
 there, the live boundary row not), then the way back as before. It fails on the code before this change, where the
@@ -26,6 +31,8 @@ UIKit list is gone under the archive.
 
 **Proof available here:** no simulator on the fleet Mac. The app and the UI test type-check against the iOS simulator
 SDK; room logic tests 1295 of 1295. The UI check runs on the pull request's own iPhone run.
+
+**Not covered by the UI check:** the archive's earlier pages (the sample archive has none).
 
 **Weakest premise:** that ChatList's earlier-page hold (landing, topRead) behaves for the archive's pages as for the
 room's; the store calls differ only in which page they read. Not seen on a screen.

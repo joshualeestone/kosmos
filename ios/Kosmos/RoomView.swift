@@ -630,8 +630,9 @@ struct RoomView: View {
                 Text(Board.Archive.opening).foregroundColor(Palette.secondary).frame(minHeight: 44)
             } else {
                 Button(Board.Archive.view) {
-                    // kosmos#9644 review 10: from the new list the archive is a freshly built old list, whose top can ask for an
-                    // archive page as it appears; unsettled before the swap, so that never depends on which handler runs first.
+                    // kosmos#9644 review 10: from the new list the archive is a freshly built list (a new one since slice 3), whose
+                    // top can ask for an archive page as it appears; unsettled before the swap, so that never depends on which
+                    // handler runs first.
                     let fromUIKit = uikitShowing
                     if fromUIKit { settledAtBottom = false }
                     Task {
@@ -986,12 +987,13 @@ struct RoomView: View {
     // (roomDiagDone, shared with the old list's report), after the looks (Board.diagCheckWaits) and ChatView.blankConfirm again,
     // so a list empty for an instant (a page landing, cells reconfigured) is never reported. Needs a post drawn in this showing,
     // or the posts here past Board.endNeverShownAfter. Never under a finger, over a search that filters (each keystroke takes cells away) or the
-    // archive (the old list draws it), or while the person's own sends fill the screen at the end. roomDrawn counts hosted cells' onAppear, which
+    // archive (it is excused from the count too, roomOpenExcused; slice 3 draws it on this list), or while the person's own sends fill the screen at the end. roomDrawn counts hosted cells' onAppear, which
     // prefetching can keep set off screen, so this can miss a blank, as the chat's can.
     private func roomDiagCheckUIKit() {
         let posts = items.count
         let settled = (roomArrivedAt.map { Date().timeIntervalSince($0) } ?? 0) > Board.endNeverShownAfter
         let sendShowing = endShown && !(store.pending[project.id] ?? []).isEmpty
+        guard archiveShown == nil else { return }   // slice 3: the archive is on this list now; it is not looked at, as before
         if roomDrawn.isEmpty, visible, uikitShowing, !searching, !roomDiagDone, roomUnderFinger {
             guard !roomDiagRetrying else { return }
             roomDiagRetrying = true
@@ -1075,30 +1077,25 @@ struct RoomView: View {
         }
     }
 
-    // kosmos#9644: which list draws the room: the UIKit list for the live room and its search, the old one for the archive.
-    // The handlers below sit on the choice, not inside either list: opening the archive swaps the UIKit list for
-    // the old one, which is built with the change already made, so the old list's own handlers for it never fire (review 1).
-    // The UIKit list draws the live room and its search (slice 2: the filtered posts are its ids, the no-match line a cell);
-    // the archive draws the old list. Opening the magnifier alone keeps the reader's place (review 2).
-    // kosmos#9644 slice 3: the archive draws on this list too, so the room is on it whenever the new list is chosen.
+    // kosmos#9644: which list draws the room. With the new list chosen (Settings > Diagnostics can choose the old one) the
+    // UIKit list draws the live room, its search (slice 2: the filtered posts are its ids, the no-match line a cell) and,
+    // since slice 3, the archive. Opening or closing the archive makes a new list (roomListEpoch, in the handler below), as
+    // the swap to the old list did. Opening the magnifier alone keeps the reader's place (review 2).
     private var uikitShowing: Bool { roomUIKit }
 
-    // With the Diagnostics row on (rooms on the earlier list) roomUIKit is false, so the room never swaps lists and the
-    // handlers below stand down.
+    // With the Diagnostics row on (rooms on the earlier list) roomUIKit is false: the old list draws the room and the archive,
+    // and the handlers below stand down. roomUIKit is read once, so the room never changes lists while it shows.
     private var roomList: some View {
         Group { if uikitShowing { threadUIKit } else { thread } }
-            // Each swap is a new list: a look or a drawn row from the list going away never counts for the one coming in (review 2).
-            // rowsPart is the old list's note of which rows it last drew (live or archive); it is flipped only while that list
-            // is alive, so it is set again here for the list that is coming (review 7).
-            // pendingCount is kept by whichever list is showing; the one coming in starts from the sends there are now.
-            .onChange(of: uikitShowing) { _ in roomListEpoch &+= 1; roomDrawn = []; rowsPart = archiveShown != nil; olderShowing = false; pendingCount = (store.pending[project.id] ?? []).count }   // the new list reads its own top
             .onChange(of: archiveShown != nil) { shown in
+                // Slice 3: each way is a new list, as the swap to the old list was: the archive opens at its newest post (a new
+                // list opens at its end), and a drawn row or a look from the list going away never counts for the one coming in.
+                // Before the search guard: a search started in the archive closes it, and the live rows must not replace the
+                // archive's in the same list (the list would hold a place in rows that are gone).
+                if roomUIKit { roomListEpoch &+= 1; roomDrawn = []; olderShowing = false; pendingCount = (store.pending[project.id] ?? []).count }
                 // Only when this list was (or will be) the one showing. Not while searching: a search closes the archive and hides
                 // the boundary row, so the archive cannot open or close under one (review 9; the search is on this list since slice 2).
                 guard roomUIKit, !searching else { return }
-                // Slice 3: each way is a new list, as the swap to the old list was: the archive opens at its newest post (a new
-                // list opens at its end), and a drawn row or a look from the list going away never counts for the one coming in.
-                roomListEpoch &+= 1; roomDrawn = []; olderShowing = false; pendingCount = (store.pending[project.id] ?? []).count
                 if shown {
                     archiveBackPending = false   // review 4: a Back no list took is over once the archive opens again
                     // As the old list's own handler: the archive's top asks for earlier pages only once its opening scroll has
@@ -1196,10 +1193,11 @@ struct RoomView: View {
         let first: [String] = read || store.roomFailed.contains(project.id) ? [] : ["first-read"]
         let top: [String] = arch.map { a in
             // The archive's top, as the old list's archiveTop: the try-again line, or its start; its dots float as the room's.
-            (a.older.cursor != nil && !searchMode && a.olderFailed ? ["archive-earlier-failed"] : [])
+            // "earlier-failed" is ChatList's own name, so the line is drawn in place over a reader at the top (review 2); the
+            // cell gives it the archive's words. No search line: a search closes the archive.
+            (a.older.cursor != nil && !searchMode && a.olderFailed ? ["earlier-failed"] : [])
                 + (a.older.cursor == nil ? ["archive-start"] : [])
                 + (a.rows.isEmpty ? ["archive-empty"] : [])
-                + (searching && shownRows.isEmpty && !rows.isEmpty ? ["no-match:" + query.trimmingCharacters(in: .whitespacesAndNewlines)] : [])
         } ?? first + (cursor != nil && !searchMode && store.olderFailed.contains(project.id) ? ["earlier-failed"] : [])   // hidden under the magnifier, as the old list
             + (read && Board.Archive.boundaryShown(olderCursor: cursor, archivedCount: store.archivedCount[project.id] ?? 0, searching: searchMode) ? ["archiveBoundary"] : [])
             + (read && rows.isEmpty && (store.archivedCount[project.id] ?? 0) == 0 ? ["empty"] : [])
@@ -1225,15 +1223,12 @@ struct RoomView: View {
             }
             if let p = sends.first(where: { "pending:" + $0.id == id }) { return AnyView(pendingView(p).id(id).padding(.vertical, 3)) }
             switch id {
-            case "earlier-failed":   // ChatList's own name: drawn in place over a reader at the top (review 2)
-                return AnyView(Button("We could not load earlier messages. Try again") { loadOlderUIKit() }
+            case "earlier-failed":   // ChatList's own name: drawn in place over a reader at the top (review 2); the archive's words there
+                return AnyView(Button(arch == nil ? "We could not load earlier messages. Try again" : Board.Archive.couldNotReadEarlier) { loadOlderUIKit() }
                     .font(.footnote).frame(maxWidth: .infinity, minHeight: 44))
             case "archiveBoundary": return AnyView(archiveBoundary)
             case "empty": return AnyView(emptyRoom)
             // Slice 3: the archive's own top lines, as the old list's archiveTop and its empty-archive line.
-            case "archive-earlier-failed":
-                return AnyView(Button(Board.Archive.couldNotReadEarlier) { loadOlderUIKit() }
-                    .font(.footnote).frame(maxWidth: .infinity, minHeight: 44))
             case "archive-start":
                 return AnyView(Text(Board.Archive.start).font(.footnote).foregroundColor(Palette.secondary).frame(maxWidth: .infinity).padding(.vertical, 4))
             case "archive-empty":
