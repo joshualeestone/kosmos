@@ -216,6 +216,6 @@ fun ChatHost(
         onPress = { option, choices -> ChatPollers.scope(poller).launch { ChatHaptics.press(view, poller, option, choices, macName) } },
         onHoldForPress = { poller.holdForPress() }, clock = poller::clock,
         onOpenBoard = onOpenBoard, onBack = onClose, currentDraft = { draft }, now = now,
-        macName = macName, agentRunning = agentRunning, agent = agent, waiting = waiting, approval = approval, modifier = modifier,
+        macName = macName, agentRunning = agentRunning, agent = agent, session = poller.session, waiting = waiting, approval = approval, modifier = modifier,
     )
 }
