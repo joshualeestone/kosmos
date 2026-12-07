@@ -14,7 +14,8 @@ object Chat {
 
     /** What a kept row's Copy text copies, or null where it has no menu: a message from the person or the agent (not a
      *  Kosmos line or a way-through line), with words. The text as the Mac holds it, Markdown marks included, as the
-     *  iPhone's MessageActionTarget text (row.text). */
+     *  iPhone's MessageActionTarget text (row.text). Unlike the iPhone (any text not empty), text of only spaces and new
+     *  lines has no menu: there is nothing to copy. */
     fun copyText(r: Row): String? = r.text.takeIf { r.who != Who.KOSMOS && r.wayThrough == null && it.isNotBlank() }
 
     // MARK: constants (the iPhone's, and the board's)

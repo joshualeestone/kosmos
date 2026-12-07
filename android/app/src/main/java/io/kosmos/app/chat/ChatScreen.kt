@@ -110,6 +110,8 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 
 /** The chat's colours: the board's tokens, as ChatView.swift and AgentsView.swift's Palette list them. */
 class ChatPalette(val dark: Boolean) {
@@ -802,12 +804,14 @@ private fun CopyMenu(key: String, text: String?, p: ChatPalette, content: @Compo
     val menu = rememberMenu(key)
     val clipboard = LocalClipboardManager.current
     val context = LocalContext.current
-    val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val haptics = LocalHapticFeedback.current
+    // Rebuilt with each composition, so a menu left open while a read changes the row copies the text shown now.
     val copy = { clipboard.setText(AnnotatedString(text)); copied(context) }
-    Box(Modifier.pointerInput(Unit) {
+    // Keyed on the menu (its message), so a slot given another message never opens the old one's.
+    Box(Modifier.pointerInput(menu) {
         awaitEachGesture {
             // Opens while the finger is still down, as the iPhone's long press ends, with the system's long-press tick.
-            longPressFirst { menu.show(); haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress) }
+            longPressFirst { menu.show(); haptics.performHapticFeedback(HapticFeedbackType.LongPress) }
         }
     }) {
         content(Modifier.semantics { customActions = listOf(CustomAccessibilityAction(Chat.copyTextAction) { copy(); true }) })
@@ -855,7 +859,9 @@ private fun MessageMenu(expanded: Boolean, close: () -> Unit, p: ChatPalette, it
 /** A long press, seen before the bubble's own links (the Initial pass, as the iPhone's highPriorityGesture): [onLong] runs
  *  once the first finger has stayed down, within the touch slop, for the long-press time, while it is still down. Then
  *  the rest of the press is taken until every finger is up, so the link under it does not open as well. A tap or a drag
- *  (a scroll) is left alone. Before the hold time only the first finger counts: the first one lifting is a tap. */
+ *  (a scroll) is left alone: the list starts a scroll only past the touch slop, where this gives up, so a menu never opens
+ *  mid-scroll. Before the hold time only the first finger counts: the first one lifting is a tap. The down itself is
+ *  left to the link, whose tap the taken rest of the press then cancels. */
 private suspend fun androidx.compose.ui.input.pointer.AwaitPointerEventScope.longPressFirst(onLong: () -> Unit) {
     val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
     var ended = false
