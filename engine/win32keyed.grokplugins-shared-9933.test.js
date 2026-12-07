@@ -41,8 +41,10 @@ function breakLocal(c) {
 }
 /* Only the lines about THIS test's folders. claudePlugins also reads the host's own files (the walk up from the
    sandbox reaches the real home's .claude, and the CLI reads the real managed settings), so a broken settings file on
-   the machine running the test would add an unread line that is not this change's doing (review 1). */
-const ours = (lines) => lines.filter((l) => !l.startsWith(gp.UNREAD) || l.slice(gp.UNREAD.length).startsWith(SANDBOX));
+   the machine running the test would add an unread line, and a plugin name there that cannot be written a "left out"
+   line, neither of them this change's doing (reviews 1 and 2). So only two kinds are kept: a NOT_NAMED line (about
+   the work folder or its config file, always the sandbox's) and a line naming a sandbox path. */
+const ours = (lines) => lines.filter((l) => l.startsWith(gp.NOT_NAMED) || l.includes(SANDBOX));
 const own = (r) => Object.assign({}, r, { lines: ours(r.lines) });
 function cli(args) {
   const r = spawnSync(process.execPath, [CLI, ...args], { encoding: 'utf8' });
@@ -100,7 +102,6 @@ test('one wording: the Mac CLI and the Windows step say the SAME lines for the s
   const bad = breakLocal(a);
   const mac = cli([a.workdir, a.claude]).lines;
   assert.deepEqual(mac, [gp.UNREAD + bad]);   // the control: the case does produce a line, so equality is not two empties
-  fs.rmSync(path.join(a.workdir, '.grok'), { recursive: true, force: true });
   assert.deepEqual(await windowsLines(a), mac);
 
   const b = setup();
@@ -114,7 +115,7 @@ test('the lines the Windows step says before grokplugins.js loads use its NOT_NA
   const orig = process.stderr.write; const lines = [];
   process.stderr.write = (s) => { lines.push(String(s).replace(/\n$/, '')); return true; };
   try { await keyed.grokPluginsStep({ cwd: '', homeDir: SANDBOX, managed: [] }); } finally { process.stderr.write = orig; }
-  assert.deepEqual(lines.filter((l) => l.startsWith('kosmos#9897')), [gp.NOT_NAMED + 'no work folder given']);
+  assert.deepEqual(ours(lines), [gp.NOT_NAMED + 'no work folder given']);
 
   /* UNREAD: a HOME\.claude that never answers (claudeHomesOf says it before the shared step runs). */
   const c = setup();
@@ -126,5 +127,5 @@ test('the lines the Windows step says before grokplugins.js loads use its NOT_NA
   try {
     await keyed.grokPluginsStep({ cwd: c.workdir, homeDir: c.home, env: { HOME: path.dirname(deadClaude) }, managed: [], workdirAnswerMs: 150 });
   } finally { fs.stat = realStat; process.stderr.write = orig; }
-  assert.deepEqual(said.filter((l) => l.startsWith('kosmos#9897')), [gp.UNREAD + deadClaude + ' (it did not answer in time)']);
+  assert.deepEqual(ours(said), [gp.UNREAD + deadClaude + ' (it did not answer in time)']);
 });
