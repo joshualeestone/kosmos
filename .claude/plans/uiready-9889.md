@@ -21,6 +21,9 @@ Ruled by Splinter 2026-12-06: build it, shipped OFF. Switching it on is a later 
   is skipped too; that run is superseded anyway.
 - A second run on the same head (closed and opened again) keeps that head's own green record of the same key (review 1).
 
+- After a red first verdict, the fixing push gets no UI run until the label is on (review 2: by design, said in the
+  workflow's comment).
+
 ## Before the switch is turned on (not part of this change)
 - A head pushed without the label ends ios-tested-tree PENDING and stays so. The fleet's merge watchers and the stranded
   report read any pending status as "still running" and would wait or flag for ever (review 1). They must learn to read
