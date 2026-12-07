@@ -95,19 +95,21 @@ test('kosmos#10368: a release cut holding the claim is not refused; an ordinary 
 });
 
 // kosmos_pool_wait_applies with the fixture check stubbed to "not a test", so only the arguments decide.
-function applies(only, part, cls, repo, argv0) {
+function applies(only, part, cls, repo, argv0, env = {}) {
   const script = `. ${JSON.stringify(LIB)}; _kosmos_pid_is_test_fixture() { return 1; }; kosmos_pool_wait_applies "$@"; echo "rc=$?"`;
-  const r = spawnSync('bash', ['-c', script, 'x', only, part, cls, repo, argv0, '1'], { encoding: 'utf8' });
+  const r = spawnSync('bash', ['-c', script, 'x', only, part, cls, repo, argv0, '1'],
+    { encoding: 'utf8', env: { ...process.env, GITHUB_ACTIONS: '', ...env } });
   return (/rc=(\d+)\s*$/.exec(r.stdout) || [])[1];
 }
 
 test('kosmos#10368: which runs are asked: whole suites, not --only, a CI part, a test-started run or the genuine canary', () => {
   const runner = path.join(__dirname, 'tools', 'run-tests.sh');
-  assert.equal(applies('0', 'all', 'heavy', __dirname, runner), '0', 'a whole heavy suite is not asked');
-  assert.equal(applies('1', 'all', 'heavy', __dirname, runner), '1', '--only is asked');
-  assert.equal(applies('0', 'node', 'heavy', __dirname, runner), '1', 'a CI part is asked');
+  assert.equal(applies('0', 'all', 'heavy', __dirname, runner), '0', 'a whole heavy suite was exempted');
+  assert.equal(applies('1', 'all', 'heavy', __dirname, runner), '1', 'an --only run was asked');
+  assert.equal(applies('0', 'node', 'heavy', __dirname, runner), '1', 'a CI part was asked');
+  assert.equal(applies('0', 'all', 'heavy', __dirname, runner, { GITHUB_ACTIONS: 'true' }), '1', 'a CI job was asked');
   // The canary is exempt only by absolute path on a commit on origin/main. A relative start is not the canary.
-  assert.equal(applies('0', 'all', 'canary', __dirname, 'tools/run-tests.sh'), '0', 'a run started by a relative path and named canary was exempted');
+  assert.equal(applies('0', 'all', 'canary', __dirname, 'tools/run-tests.sh'), '0', 'a run started by a relative path and named canary was exempted (it must be asked)');
   // A throwaway repo pins both canary arms: HEAD on its origin/main is exempt, one commit past it is asked.
   const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'poolwait-git-'));
   const git = (...a) => spawnSync('git', ['-C', repo, '-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { encoding: 'utf8' });
@@ -117,7 +119,7 @@ test('kosmos#10368: which runs are asked: whole suites, not --only, a CI part, a
   assert.equal(applies('0', 'all', 'canary', repo, runner), '0', 'a canary-named run on a commit past origin/main was exempted');
   // A test-started run: the fixture check says so.
   const script = `. ${JSON.stringify(LIB)}; _kosmos_pid_is_test_fixture() { return 0; }; kosmos_pool_wait_applies 0 all heavy / /x 1; echo "rc=$?"`;
-  assert.match(spawnSync('bash', ['-c', script], { encoding: 'utf8' }).stdout, /rc=1\s*$/, 'a run a test started is asked');
+  assert.match(spawnSync('bash', ['-c', script], { encoding: 'utf8' }).stdout, /rc=1\s*$/, 'a run a test started was asked');
 });
 
 test('kosmos#10368: run-tests.sh asks at its start and again after either wait, before any test runs', () => {
@@ -152,7 +154,8 @@ function runBlock(env, marker) {
   const r = spawnSync('bash', ['-c', script], {
     encoding: 'utf8',
     env: { ...process.env, REPO: __dirname, KOSMOS_ONLY: '0', KOSMOS_TEST_PART: 'all', KOSMOS_QUEUE_CLASS: 'heavy',
-      KOSMOS_RUN_MARKER_DIR: dir, KOSMOS_FULL_SUITE_DESPITE_POOL: '', KOSMOS_MACHINE_CLAIM_COOKIE: '', ...env },
+      KOSMOS_RUN_MARKER_DIR: dir, KOSMOS_FULL_SUITE_DESPITE_POOL: '', KOSMOS_MACHINE_CLAIM_COOKIE: '',
+      GITHUB_ACTIONS: '', ...env },
   });
   return { code: r.status, out: r.stdout + r.stderr };
 }
