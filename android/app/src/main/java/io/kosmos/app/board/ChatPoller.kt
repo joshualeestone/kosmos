@@ -1,5 +1,6 @@
 package io.kosmos.app.board
 
+import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -112,6 +113,8 @@ class ChatPoller(
                 if (firstPage) continue
                 sleep(Chat.pollEveryMs)
             }
+            // A loop that ends (signed out, or a newer run) does not wait on a fill still in the air.
+            coroutineContext[kotlinx.coroutines.Job]?.cancelChildren()
         } } finally {
             if (generation == runGeneration) showing = false
         }
@@ -293,7 +296,13 @@ class ChatPoller(
                 thread = read.thread, etag = read.etag, fullRead = s.fullRead || wholeWindow || read.thread.olderCount == 0,
                 // kosmos#7265: rows this read slid out of the latest window stay, so nothing above the reader vanishes; only
                 // from a whole window read after another (a first page's positions are not the window's).
-                earlier = if (s.fullRead && wholeWindow && windowThisOpening) Chat.carryDropped(s.earlier, s.thread, read.thread) else s.earlier,
+                earlier = when {
+                    // The conversation got shorter under open pages (a message deleted on the board or another phone):
+                    // their positions no longer hold, and rows would show twice. Start again, as a moved page does.
+                    s.earlier.open && wholeWindow && read.thread.olderCount < s.earlier.end -> Chat.resetEarlier(s.earlier)
+                    s.fullRead && wholeWindow && windowThisOpening -> Chat.carryDropped(s.earlier, s.thread, read.thread)
+                    else -> s.earlier
+                },
                 failures = 0, refused = null,
                 lastChecked = t, pending = Chat.settled(s.pending, read.thread),
             ).let { n ->

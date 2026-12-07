@@ -312,7 +312,7 @@ private fun EarlierFailedLine(why: String, p: ChatPalette, onRetry: () -> Unit) 
         verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(why, color = p.secondary, fontSize = 13.sp, lineHeight = 17.sp, textAlign = TextAlign.Center)
         Text("Try again", color = p.primary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.heightIn(min = 44.dp).clickable(role = Role.Button, onClick = onRetry).padding(horizontal = 12.dp)
+            modifier = Modifier.heightIn(min = 48.dp).clickable(role = Role.Button, onClick = onRetry).padding(horizontal = 12.dp)
                 .wrapContentHeight())
     }
 }
