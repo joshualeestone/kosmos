@@ -2803,6 +2803,16 @@ const PLAIN_START_MID = /(?:\n|[.!?;:])[ \t>*-]*(?:(?:hi|hey|hello|thanks|thank 
 // Review 10: after a weak opener ('So ', 'Also, ') in a post of one line, only words that ask something of people count;
 // 'are', 'has', 'need' and the like read as prose about the annotations ('Also, @Transactional and @Cacheable are needed').
 const AT_ASK_STRICT = /^[ \t]*(?:please|pls|kindly|can|could|would|will|should|you|both|let(?:'s|[ \t]+(?:me|us))|thanks|thank)\b/i;
+/* kosmos#9874 item 1: two signals that are NOT placement, since placement cannot tell 'Annotations used: @Transactional,
+   @Cacheable' from 'Reviewers used: @Marla, @Quist'. Either makes the whole run code, so it is never an address:
+   - the sentence the run stands in (same line, after the last . ! ? or ;) names what the @-words are (AT_KIND_WORD);
+   - one of the run's words has a capital after a lower-case letter (MainActor, RestController): an identifier.
+   Both fail toward silence, the side this note has kept since #9872: people introduced as 'the attributes owners: @A,
+   @B', or a list holding a name spelled like McDonald or DeShawn, get no note. Not covered, by design: plain
+   capitalised words after a clause start ('Fixed. @Transactional and @Cacheable were missing'), where the people
+   line stands in the same place word for word. */
+const AT_KIND_WORD = /(?:^|[^\p{L}])(?:annotations?|decorators?|attributes?|property wrappers?|macros?|directives?|pragmas?|modifiers?)(?:$|[^\p{L}])/iu;
+const AT_CAMEL = /^\p{Lu}[\p{Ll}\p{N}]+\p{Lu}/u;
 function atRuns(text, oneLine) {
   const words = [];
   for (const m of text.matchAll(AT_ADDR)) {
@@ -2824,6 +2834,10 @@ function atRuns(text, oneLine) {
     const startsClause = (at <= 64 ? CLAUSE_START.test(before) : CLAUSE_START_MID.test(before)) && !NOT_CLAUSE_END.test(before);
     const plainStart = startsClause && (at <= 64 ? PLAIN_START.test(before) : PLAIN_START_MID.test(before));
     const rest = text.slice(words[r].end, words[r].end + 64);
+    // kosmos#9874 item 1: the sentence so far on this line (the 64 characters already sliced), and the run's own words.
+    const sentence = before.slice(Math.max(before.lastIndexOf('\n'), before.lastIndexOf('.'), before.lastIndexOf('!'), before.lastIndexOf('?'), before.lastIndexOf(';')) + 1);
+    let isCode = r > l && AT_KIND_WORD.test(sentence);
+    for (let k = l; !isCode && r > l && k <= r; k += 1) isCode = AT_CAMEL.test(text.slice(words[k].start + 1, words[k].end));
     const left = r > l && oneLine && startsClause ? text.slice(words[r].end).trim() : null;   // trim is linear; a regex here was not
     // Review 10: after a weak opener, only a word that asks something of people (AT_ASK_STRICT), after an optional comma.
     // Review 12: ends of posts, dashes and thanks were tried in rounds 10 and 11 and reverted: 'lgtm @Marla @Quist' and
@@ -2831,9 +2845,9 @@ function atRuns(text, oneLine) {
     const strictAsk = AT_ASK_STRICT.test(rest.replace(/^[ \t]*,[ \t]*/, ''));
     // A colon straight after the run addresses it wherever it stands ('Hi team, @Marla and @Quist: sign'); the other
     // signals count only at a clause start.
-    const addressed = /^[ \t]*:/.test(rest) || (startsClause && (/^[ \t]*[?!]/.test(rest)
+    const addressed = !isCode && (/^[ \t]*:/.test(rest) || (startsClause && (/^[ \t]*[?!]/.test(rest)
       || (oneLine ? ((plainStart && /^[ \t]*,?[ \t]*\p{Ll}/u.test(rest)) || strictAsk) : (/^[ \t]*,[ \t]*\p{Ll}/u.test(rest) || AT_REQUEST_NEXT.test(rest)))
-      || /^[ \t]*,[ \t]*(?:\p{Lu}|\r?\n)/u.test(rest) || (plainStart && (left === '' || left === '.'))));
+      || /^[ \t]*,[ \t]*(?:\p{Lu}|\r?\n)/u.test(rest) || (plainStart && (left === '' || left === '.')))));
     for (let k = l; k <= r; k += 1) out[k] = { size: r - l + 1, addressed };
     l = r + 1;
   }
