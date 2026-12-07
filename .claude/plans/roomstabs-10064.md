@@ -61,7 +61,9 @@ the front door.
 
 The held press's door retries stop when a new page is asked for or a newer press comes (heldJob is cancelled at both,
 and each retry checks PressHold.stillMine again after the board answers); a page the WebView loads by itself between
-two retries is not a page asked for, so it is caught only by stillMine's loading check.
+two retries is not a page asked for: the retries stop on it and the press is held again for that page (reheld). If the
+reload under the list has no page to load (no computer chosen), nothing is asked for and a held press stays held and
+runs on whatever arrives next.
 
 The held tab pressed again runs at once and stays held while the page is on its way, so it runs again on the page
 that arrives. A released press asks the board's door for one second (four tries); a board slower than that to set its

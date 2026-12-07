@@ -32,8 +32,8 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -283,17 +283,21 @@ private fun BoardHost(session: String?, pushTap: PushTap?, restoreChat: Boolean)
     // A released press asks the door again while the arrived board has yet to set it up (PressHold.afterHeldRun), in a
     // scope of its own: the release effect restarts as it clears the hold. It gives up once the person has moved on.
     val heldScope = rememberCoroutineScope()
+    /** The page moved on by itself while a released press was asking its door: hold the press for the page coming. */
+    fun rehold(tab: AppTabs.Tab) { PressHold.reheld(pressHold, selected, tab)?.let { pressHold = it } }
     fun runHeldPress(tab: AppTabs.Tab) {
         val js = AppTabs.pressScript(tab) ?: return
         heldJob?.cancel()
         heldJob = heldScope.launch {
             for (attempt in 0 until PressHold.doorTries) {
                 if (attempt > 0) delay(PressHold.doorRetryMs)
-                if (!PressHold.stillMine(pressHold, selected, tab)) return@launch
+                if (!PressHold.stillMine(pressHold, selected, tab)) { rehold(tab); return@launch }
                 val w = webView ?: return@launch
+                // A callback the WebView drops (the page navigated) leaves this suspended until askedFor or a press
+                // cancels it; nothing else holds it.
                 val r = suspendCancellableCoroutine<String?> { c -> w.evaluateJavascript(js) { c.resume(it) } }
                 // The person moved on while the board answered: a newer page or press decides now, not this answer.
-                if (!PressHold.stillMine(pressHold, selected, tab)) return@launch
+                if (!PressHold.stillMine(pressHold, selected, tab)) { rehold(tab); return@launch }
                 when (PressHold.afterHeldRun(AppTabs.answer(r?.removeSurrounding("\""), null), attempt)) {
                     PressHold.HeldRun.PAID -> { roomsReloadOwed = false; return@launch }
                     PressHold.HeldRun.RETRY -> Unit
@@ -437,6 +441,7 @@ private fun BoardHost(session: String?, pushTap: PushTap?, restoreChat: Boolean)
                         failure = f,
                         onRetry = {
                             poller.loadStarted()
+                            // A reload() with no page committed starts nothing; the press then waits for a second press.
                             askedFor(); webView?.reload()
                         },
                     )

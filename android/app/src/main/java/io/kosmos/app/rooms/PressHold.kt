@@ -106,6 +106,14 @@ object PressHold {
     fun stillMine(s: State, selected: AppTabs.Tab, tab: AppTabs.Tab): Boolean =
         selected == tab && !s.loading && s.held == null
 
+    /**
+     * A released press whose retries stopped because a page began loading by itself (a redirect, the board's own
+     * navigation: no page we asked for, which would have cancelled them) is held again for that page, if its tab is
+     * still selected and nothing newer is held. Otherwise null: the person moved on.
+     */
+    fun reheld(s: State, selected: AppTabs.Tab, tab: AppTabs.Tab): State? =
+        if (selected == tab && s.loading && s.held == null) s.copy(held = tab) else null
+
     /** How many times a released press asks the board's door, and how long apart: see [afterHeldRun]. */
     const val doorTries = 4
     const val doorRetryMs = 250L

@@ -229,6 +229,14 @@ class PressHoldTest {
         assertFalse("a newer press held", PressHold.stillMine(idle.copy(held = Tab.PROJECTS), Tab.SETTINGS, Tab.SETTINGS))
     }
 
+    @Test fun aPressWhosePageMovesOnByItselfIsHeldAgain() {
+        val loading = PressHold.started(idle)   // the board's own navigation, no page we asked for
+        assertEquals(Tab.SETTINGS, PressHold.reheld(loading, Tab.SETTINGS, Tab.SETTINGS)?.held)
+        assertNull("another tab selected since", PressHold.reheld(loading, Tab.AGENTS, Tab.SETTINGS))
+        assertNull("nothing on its way: not held", PressHold.reheld(idle, Tab.SETTINGS, Tab.SETTINGS))
+        assertNull("a newer press already held", PressHold.reheld(loading.copy(held = Tab.PROJECTS), Tab.SETTINGS, Tab.SETTINGS))
+    }
+
     @Test fun theFrontDoorIsTheCoordinatorsOwnHost() {
         assertTrue(PressHold.isFrontDoor("https://kosmosplus.com/?open=studio.kosmosplus.com", host))
         assertTrue(PressHold.isFrontDoor("https://KosmosPlus.com/?open=a.kosmosplus.com&agent=x", host))
