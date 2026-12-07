@@ -29,7 +29,8 @@ builds agents, not the team (no workflow, no brief).
   member briefs included, and POST /api/agents takes any instructions it is given. An agent on a computer without
   Kosmos+ could read the cached catalogue and make the members one at a time. Withholding the content (serving
   workflow briefs only to subscribers) is a catalogue and download change for a separate card;
-  routed to Splinter to file (cards are not mine to file).
+  filed as kosmos#10415, accepted for the first release (the catalogue repository is public, so a board-only
+  lock on the text would protect nothing; what Kosmos+ sells here is the one-step team with its setup).
 - A team step retried partway through re-reads the specs route, so a membership that lapses between the lead and a
   later member leaves a partial team. The members already made stay.
 
