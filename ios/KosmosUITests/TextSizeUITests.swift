@@ -211,7 +211,11 @@ final class TextSizeUITests: XCTestCase {
     // drags held at their end (no fling), each one steered by where the message is.
     private func height(_ app: XCUIApplication, _ n: Int) -> CGFloat? {
         let m = message(app, n)
-        for _ in 0..<24 where !m.isHittable { drag(app, older: towardOlder(app, n)) }
+        for i in 0..<24 where !m.isHittable {
+            let older = towardOlder(app, n)
+            print("TEXTSIZE reach \(n) drag \(i + 1) \(older ? "older" : "newer")")
+            drag(app, older: older)
+        }
         return m.isHittable ? m.frame.height : nil
     }
     // When the list has drawn message n: older if it sits above the middle of the window (covered at the top edge, or
@@ -220,9 +224,12 @@ final class TextSizeUITests: XCTestCase {
     private func towardOlder(_ app: XCUIApplication, _ n: Int) -> Bool {
         let midY = app.windows.firstMatch.frame.midY
         guard let root = try? app.snapshot() else {
-            // No snapshot this time: the message's own place if it is there, else older (the reopen case).
+            // No snapshot this time: the message's own place if it is drawn; else its neighbours (the list draws a
+            // run without gaps, so a drawn n+1 means n is older, a drawn n-1 means n is newer); else older.
             let m = message(app, n)
-            return m.exists ? m.frame.midY < midY : true
+            if m.exists { return m.frame.midY < midY }
+            if message(app, n + 1).exists { return true }
+            return !message(app, n - 1).exists
         }
         var lowest: Int?
         var stack: [XCUIElementSnapshot] = [root]

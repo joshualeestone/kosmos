@@ -34,6 +34,6 @@ is unchanged.
 - Local: all 68 KosmosUITests files type-check against the iOS simulator SDK.
 
 ## Weakest premise
-That a held slow drag does not coast. The same shape is used by EarlierDeleteShiftUITests and RoomKeyboardUITests for
-exactly that reason, but it has not been measured on a loaded runner. If it overshoots anyway, the steering still
+That a held slow drag does not coast. The identical drag is used by EarlierDeleteShiftUITests for exactly that
+reason, but it has not been measured on a loaded runner. If it overshoots anyway, the steering still
 brings it back. It costs drags, not the test.
