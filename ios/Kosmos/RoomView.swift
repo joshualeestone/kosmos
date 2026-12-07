@@ -1084,7 +1084,7 @@ struct RoomView: View {
     private var uikitShowing: Bool { roomUIKit }
     // Slice 3: the UIKit list's identity. The archive's part is in it, so the update that opens or closes the archive already
     // makes a new list: never the other part's rows applied to the list going away, not even for one update (a handler's
-    // epoch bump runs an update late). roomListEpoch still counts rebuilds.
+    // epoch bump runs an update late). The epoch half is the old list's rebuild count; nothing on this list bumps it.
     private var uikitListKey: Int { roomListEpoch &* 2 &+ (archiveShown != nil ? 1 : 0) }
     // The key the last UIKit list to appear was made for; a different one is a new list, and its state starts afresh.
     @State private var uikitListSeen = -1
@@ -1095,7 +1095,7 @@ struct RoomView: View {
         Group { if uikitShowing { threadUIKit } else { thread } }
             .onChange(of: archiveShown != nil) { shown in
                 // Slice 3: each way is a new list (uikitListKey), also when a search started in the archive closes it; its state
-                // starts afresh when it appears (threadUIKit's onAppear).
+                // starts afresh when the list or its first cell appears (freshUIKitList).
                 // Only when this list was (or will be) the one showing. Not while searching: a search closes the archive and hides
                 // the boundary row, so the archive cannot open or close under one (review 9; the search is on this list since slice 2).
                 guard roomUIKit, !searching else { return }
@@ -1122,6 +1122,12 @@ struct RoomView: View {
                     skip = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_NOARCHIVEBACK"] == "1"
                     #endif
                     archiveBackPending = back && !skip
+                    // Slice 3: the list for the way back is made in the same update, so its onAppear may already have run
+                    // (SwiftUI names no order): then the jump is asked here, once; else that onAppear takes the flag.
+                    DispatchQueue.main.async {
+                        guard archiveBackPending, uikitListSeen == uikitListKey, archiveShown == nil else { return }
+                        archiveBackPending = false; roomGoTo = "archiveBoundary"; roomGoToCount &+= 1
+                    }
                 }
             }
             // Slice 2 (review 2): a search that starts filtering opens at the newest match, as the old list did (it was built fresh
@@ -1274,7 +1280,7 @@ struct RoomView: View {
         .onAppear {
             // Slice 3: a new list starts afresh (freshUIKitList), here or at its first cell, whichever comes first.
             if listAt == uikitListKey { freshUIKitList(listAt) }
-            // Review 2: only the list made for the current epoch (listAt is this body's), so the list being replaced, appearing
+            // Review 2: only the list made for the current key (listAt is this body's), so the list being replaced, appearing
             // in the same commit, never takes the flag before the new one is made.
             guard archiveBackPending, listAt == uikitListKey else { return }
             archiveBackPending = false
@@ -1321,7 +1327,7 @@ struct RoomView: View {
         }
         .onAppear { if atBottom && !rows.isEmpty { settledAtBottom = true } }   // opened again with its posts already read
         // kosmos#9644 slice 2: a list that never draws has no post leave, so it is looked at once the never-drew clock has passed,
-        // and again later, as the chat's (ChatView, build 79). Only for this list: a swap is a new epoch.
+        // and again later, as the chat's (ChatView, build 79). Only for this list: a new list is a new key.
         .onAppear {
             let at = uikitListKey
             for wait in [Board.endNeverShownCheck, Board.endNeverShownCheck + 4] {

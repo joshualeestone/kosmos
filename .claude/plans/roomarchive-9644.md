@@ -11,8 +11,9 @@ old list draws a room only when Settings > Diagnostics chooses it. This is step 
 
 **Change (ios/Kosmos/RoomView.swift):**
 - `uikitShowing` is `roomUIKit` (the archive no longer hands the room to the old list).
-- Opening and closing the archive make a new list (roomListEpoch), as the swap to the old list did: the archive opens at
-  its newest post, and the way back still goes to the boundary through `archiveBackPending` in the new list's onAppear.
+- Opening and closing the archive make a new list (uikitListKey), as the swap to the old list did: the archive opens
+  at its newest post, and the way back still goes to the boundary through `archiveBackPending`, taken by the new list's
+  onAppear or, if that already ran, by the archive handler a moment later.
 - `threadUIKit`: in the archive, its rows under its own top lines (`earlier-failed`, ChatList's own name so it is drawn
   in place over a reader at the top, with the archive's words; `archive-start`; `archive-empty`); no sends, no
   live-room lines, dropped 0. A search closes the archive, so it has no search line.
@@ -41,6 +42,11 @@ UIKit list is gone under the archive.
 SDK; room logic tests 1295 of 1295. The UI check runs on the pull request's own iPhone run.
 
 **Not covered by the UI check:** the archive's earlier pages (the sample archive has none).
+
+**Known cases, by reading:** (a) On the new list ChatList tells "at the end" when it is made, which can set
+settledAtBottom before the archive handler unsets it; the archive's top then asks for a page as soon as it shows, on a
+list that opens at its end. (b) A send queued while the archive shows (the archive has no box; a retry or a share)
+does not ask for the newest post; after Back the reader is at the boundary and the post is below.
 
 **Weakest premise (2):** that a cell's or the list's onAppear runs before anything on the new list reads roomDrawn; both call freshUIKitList, so either order works, but it is not seen on a screen.
 
