@@ -26986,7 +26986,8 @@ function updateSafeReload(servedVersion) {
 }
 /* #4347: asked by the Mac window (native-app/main.swift) before it restarts itself after an update.
    'hold': nothing would be lost, but not now (What's New is deciding or open, or the person did something
-   in the last 30 s); the window waits and never asks the person about it. */
+   in the last 30 s); the window waits. kosmos#9901: on a Mac nobody is at, a hold that lasts two hours past the new
+   app becomes the window's one Restart question (relaunchHoldUnattendedLimit), never a wait for ever. */
 const RESTART_QUIET_MS = 30 * 1000;
 if (typeof window !== 'undefined') window.kosmosLastActivity = 0;
 if (typeof document !== 'undefined' && document.addEventListener) {
