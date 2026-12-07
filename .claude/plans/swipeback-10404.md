@@ -28,6 +28,10 @@ is unchanged.
   further (about 6). Both are far inside 24, which leaves room for a drag that lands short on a slow runner. The PR's
   own iPhone run is the measurement.
 
+- Each drag prints one line, `TEXTSIZE reach <n> drag <i> older|newer` (the file already prints TEXTSIZE lines), so a
+  failure on a runner can be read from the log without the screen recordings that #10404 needed. At most 24 a message.
+- Not changed: a message partly under a bar but hittable counts as reached, as before; its frame is the whole frame.
+
 ## Tests
 - No simulator on this Mac: the test runs on the pull request's own iPhone run ("ui tests (sample board) 2/2", where
   TextSizeUITests sits).
