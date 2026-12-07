@@ -7139,7 +7139,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     }
     static func relaunchStep(freshFound: Bool, waited: TimeInterval, freshFor: TimeInterval,
                              page: PageSays, toldGaveUp: Bool = false, askedBefore: Bool = false,
-                             seenFresh: Bool = false, attended: Bool = true, idleFor: TimeInterval = 0) -> RelaunchStep {
+                             seenFresh: Bool = false, attended: Bool = true, idleFor: TimeInterval) -> RelaunchStep {
         /* Give up only if the new app was never seen: one that was seen and is briefly unreadable (mid-swap) is
            waited for. Once the person has been told, keep looking quietly: a late app still wins. */
         guard freshFound else {
@@ -7239,7 +7239,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
             case .some(.wouldLose): why = "the page says something would be lost"
             case .some(.cannotTell): why = "the page cannot tell"
             case .some(.noReply): why = "the page did not answer"
-            case .some(.hold): why = "the page says hold (What's New pending or open, or the person just used the window)"
+            case .some(.hold): why = "the page says hold (What's New pending, open over something that would be lost, reading aloud, "
+                + "or the person just used the window)"
             case .some(.holdWhatsNew): why = step == .wait
                 ? (carried == false ? "the page took back What's New's hold at the hand-over" : "What's New is open and the person is at the Mac")
                 : carried == true ? "What's New was kept for the new window; restarting"
@@ -7256,7 +7257,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         }
         return "#9901: app \(mine), board \(theirs): \(why); next: \(next)"
     }
-    /// The last line written, so a loop that asks every few seconds writes only when its answer changes.
+    /// The last line written and when, so a loop that asks every few seconds writes when its answer changes, and
+    /// otherwise once per relaunchLogRepeat.
     private var lastRelaunchLog: String?
     private var lastRelaunchLogAt: TimeInterval?
     /// kosmos#9901: read once per process and removed, so a later start does not show it again; handed to the first web
@@ -7331,8 +7333,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
             guard !decided, let self else { return }
             decided = true
             // The same test as `cameBack` after the hand-over below; change both together, or the two disagree and it flaps.
-            let attended = NSApp.isActive && Self.systemIdleSeconds() < Self.relaunchWhatsNewAttended
             let idleFor = Self.systemIdleSeconds()
+            let attended = NSApp.isActive && idleFor < Self.relaunchWhatsNewAttended
             var step = Self.relaunchStep(freshFound: target != nil, waited: waited, freshFor: freshFor, page: page,
                                          toldGaveUp: toldGaveUp, askedBefore: askedBefore, seenFresh: freshAt != nil,
                                          attended: attended, idleFor: idleFor)
@@ -10369,7 +10371,7 @@ if CommandLine.arguments.contains("--kosmos-app-stale-selftest") {
     }
     typealias P = AppDelegate.PageSays
     func step(_ fresh: Bool, _ waited: TimeInterval, _ freshFor: TimeInterval, _ page: P) -> AppDelegate.RelaunchStep {
-        AppDelegate.relaunchStep(freshFound: fresh, waited: waited, freshFor: freshFor, page: page)
+        AppDelegate.relaunchStep(freshFound: fresh, waited: waited, freshFor: freshFor, page: page, idleFor: 0)
     }
     stepCheck(step(false, 0, 0, .safe), .wait, "the app on disk is still old: wait, even if the page is safe")
     stepCheck(step(false, 179, 0, .cannotTell), .wait, "still inside the wait limit")
@@ -10386,32 +10388,32 @@ if CommandLine.arguments.contains("--kosmos-app-stale-selftest") {
     stepCheck(step(true, 5, 0, .cannotTell), .askPerson, "the page cannot tell: ask, with Restart as the default")
     stepCheck(step(true, 9999, 9999, .hold), .wait,
               "What's New deciding or open, or the person just active: wait for as long as it takes, never ask")
-    stepCheck(AppDelegate.relaunchStep(freshFound: true, waited: 900, freshFor: 15, page: .cannotTell, askedBefore: true), .wait,
+    stepCheck(AppDelegate.relaunchStep(freshFound: true, waited: 900, freshFor: 15, page: .cannotTell, askedBefore: true, idleFor: 0), .wait,
               "after Not Now, a page that cannot tell is not asked again")
-    stepCheck(AppDelegate.relaunchStep(freshFound: true, waited: 9999, freshFor: 9999, page: .wouldLose, askedBefore: true), .wait,
+    stepCheck(AppDelegate.relaunchStep(freshFound: true, waited: 9999, freshFor: 9999, page: .wouldLose, askedBefore: true, idleFor: 0), .wait,
               "after Not Now, words left for any length of time never bring the dialog back (asked at most once)")
-    stepCheck(AppDelegate.relaunchStep(freshFound: true, waited: 900, freshFor: 15, page: .safe, askedBefore: true), .relaunchNow,
+    stepCheck(AppDelegate.relaunchStep(freshFound: true, waited: 900, freshFor: 15, page: .safe, askedBefore: true, idleFor: 0), .relaunchNow,
               "after Not Now, once the words are sent the restart happens with no question")
     stepCheck(AppDelegate.relaunchStep(freshFound: false, waited: AppDelegate.relaunchWaitLimit + 1, freshFor: 30, page: .safe,
-                                       seenFresh: true), .wait,
+                                       seenFresh: true, idleFor: 0), .wait,
               "the new app was seen, then briefly unreadable (mid-swap) past the limit: wait, do not say it did not update")
-    stepCheck(AppDelegate.relaunchStep(freshFound: false, waited: 9999, freshFor: 0, page: .safe, toldGaveUp: true), .wait,
+    stepCheck(AppDelegate.relaunchStep(freshFound: false, waited: 9999, freshFor: 0, page: .safe, toldGaveUp: true, idleFor: 0), .wait,
               "after telling the person once, keep looking quietly: never a second notice")
     stepCheck(AppDelegate.relaunchStep(freshFound: true, waited: 9999, freshFor: 9999, page: .cannotTell, toldGaveUp: true,
-                                       askedBefore: true), .wait,
+                                       askedBefore: true, idleFor: 0), .wait,
               "an app that lands after the notice, on a page that cannot tell: no second question for the same update")
-    stepCheck(AppDelegate.relaunchStep(freshFound: true, waited: 9999, freshFor: 0, page: .safe, toldGaveUp: true), .relaunchNow,
+    stepCheck(AppDelegate.relaunchStep(freshFound: true, waited: 9999, freshFor: 0, page: .safe, toldGaveUp: true, idleFor: 0), .relaunchNow,
               "an app that lands after the notice still gets the silent restart")
 
     /* kosmos#9901: What's New open is a hold only while someone is at the Mac. On main an unattended Mac waited for ever. */
-    stepCheck(AppDelegate.relaunchStep(freshFound: true, waited: 9999, freshFor: 9999, page: .holdWhatsNew, attended: true), .wait,
+    stepCheck(AppDelegate.relaunchStep(freshFound: true, waited: 9999, freshFor: 9999, page: .holdWhatsNew, attended: true, idleFor: 0), .wait,
               "What's New open, the person at the Mac: wait, never ask")
-    stepCheck(AppDelegate.relaunchStep(freshFound: true, waited: 5, freshFor: 0, page: .holdWhatsNew, attended: false), .relaunchNow,
+    stepCheck(AppDelegate.relaunchStep(freshFound: true, waited: 5, freshFor: 0, page: .holdWhatsNew, attended: false, idleFor: 0), .relaunchNow,
               "What's New open on a Mac nobody is at: restart, with no question (it is shown again afterwards)")
     stepCheck(AppDelegate.relaunchStep(freshFound: true, waited: 9999, freshFor: 9999, page: .holdWhatsNew, askedBefore: true,
-                                       attended: false), .relaunchNow,
+                                       attended: false, idleFor: 0), .relaunchNow,
               "after a Not Now, an unattended Mac still restarts silently")
-    stepCheck(AppDelegate.relaunchStep(freshFound: false, waited: 5, freshFor: 0, page: .holdWhatsNew, attended: false), .wait,
+    stepCheck(AppDelegate.relaunchStep(freshFound: false, waited: 5, freshFor: 0, page: .holdWhatsNew, attended: false, idleFor: 0), .wait,
               "no new app on disk yet: wait, whatever What's New is doing")
     stepCheck(AppDelegate.relaunchStep(freshFound: true, waited: 9999, freshFor: 9999, page: .hold, attended: false, idleFor: 600), .wait,
               "CONTROL: any other hold (the person used the Mac in the last two hours) is not cut short")
@@ -10496,7 +10498,8 @@ if CommandLine.arguments.contains("--kosmos-app-stale-selftest") {
         ran += 1
     }
     lineCheck(AppDelegate.relaunchLogLine(mine: "0.8.44", theirs: "0.8.45", step: .wait, page: .hold, dialogOpen: false, macBusy: false),
-              "#9901: app 0.8.44, board 0.8.45: the page says hold (What's New pending or open, or the person just used the window); next: wait",
+              "#9901: app 0.8.44, board 0.8.45: the page says hold (What's New pending, open over something that would be lost, "
+              + "reading aloud, or the person just used the window); next: wait",
               "a page that holds names the hold and the wait")
     lineCheck(AppDelegate.relaunchLogLine(mine: "0.8.44", theirs: "0.8.45", step: .wait, page: nil, dialogOpen: true, macBusy: false),
               "#9901: app 0.8.44, board 0.8.45: waiting: a dialog of this app's own is open; next: wait",

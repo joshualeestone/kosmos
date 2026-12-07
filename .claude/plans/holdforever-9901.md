@@ -30,6 +30,10 @@ that stopped.
   two-hour hands-free exchange with no key or mouse at all would see the question; judged rare enough, and Not Now ends it.
 - `freshFor` is `systemUptime`, which stops while the Mac sleeps, so "two hours on disk" means two awake hours; a Mac that
   sleeps when idle is asked later, never sooner.
+- After Not Now, a plain hold waits as it did before this change (no second question, no restart until the page says
+  safe): the person was asked and chose.
+- `idleFor` has no default, so a caller cannot leave it out; stepRelaunch reads `systemIdleSeconds()` once and derives
+  `attended` from the same value (review 2).
 - `relaunchLogDue`: the relaunch line is logged when it changes and again once an hour while it stays the same.
 
 ## Rejected
