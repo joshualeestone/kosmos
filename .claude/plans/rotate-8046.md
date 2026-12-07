@@ -42,5 +42,6 @@ The Compose side (the marker, the saved keys, the first follow-down run) has no 
 Compose UI test support. The poller side is tested (`eachOpeningHasItsOwnIdAndPagesStayUntilOne`); the rest is checked
 on the emulator, a page in the air across a rotation included; the decision itself (`isRecreation`) is tested. A
 restored value left unused stays in the saved state (and, across process deaths, a few such entries pile up, a few bytes
-each); the opening id keeps it from matching another chat, and a restored chat the Agents host refuses has its poller
-opened anew. A restored chat accepted but not drawn (another Mac's list showing) keeps its opening until it is drawn.
+each); the opening id keeps it from matching another chat, and the Agents host opens a chat's poller anew whenever that
+chat stops being the open one (refused on restore, closed before it was drawn, or closed by the person), so the leftover
+cannot match it either. A recreation keeps the chat open and reopens nothing.

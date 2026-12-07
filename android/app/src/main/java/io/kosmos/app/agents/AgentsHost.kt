@@ -106,15 +106,19 @@ fun AgentsHost(
     // Safe in any order with BoardHost's notification-tap effect: a recreation reads no tap, and a pushOpened that ran
     // first leaves a board page over the tab, which chatRestored refuses. Running it twice changes nothing (it refuses
     // over a chat already open), and the parent reads the change through collectAsState, a frame later.
-    remember(poller) {
-        if (restoreChat) {
-            poller.restoreChat(savedChat)
-            // kosmos#10334: a saved chat refused here leaves its saved opening unused in the screen's saved state; its
-            // poller is opened anew, so that leftover never passes for a recreation when the person opens it again.
-            savedChat?.let { c -> if (poller.state.value.chat != c) io.kosmos.app.chat.ChatPollers.get(c.mac, c.session).reopen() }
-        }
+    remember(poller) { if (restoreChat) poller.restoreChat(savedChat) }
+    // kosmos#10334: the chat that was open (the restored one, after a recreation), whose poller is opened anew when it
+    // stops being the open chat: refused on restore, closed by a notification tap or another Mac's list before it was
+    // drawn, or closed by the person. Its opening id, saved with the screen, may be left unused in the saved state, and
+    // must never pass for a recreation when that chat is opened again. A recreation keeps the chat open, so it reopens
+    // nothing.
+    val chatWas = remember(poller) { arrayOf(if (restoreChat) savedChat else poller.state.value.chat) }
+    LaunchedEffect(state.chat) {
+        val now = poller.state.value.chat
+        chatWas[0]?.let { was -> if (was != now) io.kosmos.app.chat.ChatPollers.get(was.mac, was.session).reopen() }
+        chatWas[0] = now
+        savedChat = now
     }
-    LaunchedEffect(state.chat) { savedChat = poller.state.value.chat }
 
     LaunchedEffect(Agents.target(state), polls, runs) {
         if (polls) poller.run(onEffect)

@@ -338,6 +338,8 @@ internal fun anchorMove(visible: List<AnchorItem>, top: Int, keys: List<Any>, re
  *  at the last follow-down, kept in step as lines come above, and the scroll ask still waiting for a layout. */
 private class Seen {
     var lines: List<Any>? = null; var failed = false; var shownCount = 0; var endKey: Any? = null
+    /** kosmos#10334: the reader's message to put back after a restore, until the first layout. */
+    var restoreKey: String? = null
     /** The layout the last scroll ask was made from, the count it added and whether it was to the top: an ask waits for
      *  the next layout, so a step that still sees this layout replaces it. */
     var askedFrom: Any? = null; var askedShift = 0; var askedTop = false
@@ -437,10 +439,12 @@ private fun Conversation(
             val had = seen.lines
             seen.lines = lines
             val info = list.layoutInfo
-            // Back after a rotation: the reader's message, by key, wherever lines that came meanwhile have put it.
-            if (had == null && opened && place[2] != true) (place[0] as? String)?.let { key ->
-                val at = lines.indexOfFirst { it.key == key }
-                if (at >= 0) list.requestScrollToItem(at, place[1] as? Int ?: 0)
+            // Back after a rotation: the reader's message, by key, wherever lines that came meanwhile have put it. Asked
+            // again at each new lines until a layout exists (a page landing before it moves the key's index).
+            if (had == null && opened && place[2] != true) seen.restoreKey = place[0] as? String
+            seen.restoreKey?.let { key ->
+                if (had != null && info.totalItemsCount > 0) seen.restoreKey = null
+                else lines.indexOfFirst { it.key == key }.takeIf { it >= 0 }?.let { list.requestScrollToItem(it, place[1] as? Int ?: 0) }
             }
             // requestScrollToItem moves the list at the next layout, not at once. So two compositions before one layout
             // both read the layout from before the first: the second replaces the first one's ask (and undoes its count)
@@ -590,8 +594,10 @@ private fun Conversation(
     val restoredUnseen = remember { unseen }
     LaunchedEffect(Unit) {
         var first = restoredUnseen
-        snapshotFlow { atEnd && list.layoutInfo.totalItemsCount > 0 }.collect {
-            if (first && list.layoutInfo.totalItemsCount > 0) { first = false; return@collect }
+        // null before any layout; the first reading from a layout is skipped after a restore, whatever it says.
+        snapshotFlow { if (list.layoutInfo.totalItemsCount == 0) null else atEnd }.collect {
+            if (it == null) return@collect
+            if (first) { first = false; return@collect }
             if (it) unseen = false
         }
     }
