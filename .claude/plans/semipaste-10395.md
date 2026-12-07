@@ -40,3 +40,7 @@ Two existing tests in engine/chat.test.js asserted that a trailing semicolon rea
 Wider than the card said: a message that simply ENDS in a semicolon ("const total = 0;") lost it too, on every delivery, since the last chunk ends there; and a message of exactly ";" was refused by tmux.
 Also taken: the #5582 dating (the loss dates from #3419, the code was deleted in #5582, confirmed by the reviewer from commit 9a17c4251e); a pointer in the file header.
 Then run: every engine test file that mentions set-buffer, pastedText or setBuffers, one at a time: 33 files, 1067 pass, 0 fail.
+
+## Review 4 (Sonnet, blind, whole branch): no blocker or warning. Converged.
+Checked there: of the seven uses of the changed helper in chat.test.js only the two rewritten tests are affected; no stray backslash reaches a person or an agent (the dry run records nothing, the unsent-line records keep the unescaped line); the code line and its one call site are right for both the synchronous and the asynchronous paste.
+NITs deferred to the card, not taken: about 40 other scripted-tmux helpers across the tests still join the raw argument (no fixture ends a chunk in a semicolon today, so none fails); the rewritten test's in-file control tests the helper against itself (the real-tmux test is the real control); three backslashes before a final semicolon are not in my real-tmux test (round 1's reviewer measured that shape as stored whole).
