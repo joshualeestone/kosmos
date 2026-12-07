@@ -61,18 +61,34 @@ kosmos_pool_wait_applies() {
 
 # _kosmos_pool_wait_is_release_cmd <command line>: succeeds when the command RUNS tools/release.sh: the command starts
 # with that script, or a shell does with the script as its first word after the shell's options (the word after -o,
-# -O, --rcfile or --init-file is that option's value). ps joins argv with spaces, so a path holding a space is read
-# by joining words until they name the script; the first words that name a file on disk are the script being run,
-# so a later argument that names tools/release.sh is never mistaken for it. A command that only names the path among
-# its arguments (an agent prompt, a tmux string) is not a cut.
+# -O, --rcfile or --init-file is that option's value; a -c string counts by its first word). Before either, a few
+# wrappers are skipped with their options and VAR=value words: caffeinate, nice, nohup, time, env, taskpolicy.
+# ps joins argv with spaces, so an absolute path holding a space is read by joining words until they name the
+# script, stopping at the first words that name a file on disk (a relative word is tested against this shell's
+# folder, not the inspected process's). A command that only names the path among its arguments is not a cut.
 _kosmos_pool_wait_is_release_cmd() {
   local -a w
   local i=0 cand
   read -r -a w <<<"$1"
   [ "${#w[@]}" -gt 0 ] || return 1
-  case "${w[0]##*/}" in
+  while [ "$i" -lt "${#w[@]}" ]; do
+    case "${w[$i]##*/}" in
+      caffeinate|nice|nohup|time|env|taskpolicy)
+        i=$((i + 1))
+        while [ "$i" -lt "${#w[@]}" ]; do
+          case "${w[$i]}" in
+            -n|-u|-c|-d|-g|-t|-l|-w) i=$((i + 2)) ;;
+            -*|*=*) i=$((i + 1)) ;;
+            *) break ;;
+          esac
+        done ;;
+      *) break ;;
+    esac
+  done
+  [ "$i" -lt "${#w[@]}" ] || return 1
+  case "${w[$i]##*/}" in
     bash|sh|zsh|dash)
-      i=1
+      i=$((i + 1))
       while [ "$i" -lt "${#w[@]}" ]; do
         case "${w[$i]}" in
           -o|-O|+o|+O|--rcfile|--init-file) i=$((i + 2)) ;;
@@ -85,7 +101,9 @@ _kosmos_pool_wait_is_release_cmd() {
   while [ "$i" -lt "${#w[@]}" ]; do
     cand="${cand:+$cand }${w[$i]}"
     case "$cand" in
-      tools/release.sh|./tools/release.sh|/*/tools/release.sh) return 0 ;;
+      /*/tools/release.sh) return 0 ;;
+      *" "*) ;;
+      tools/release.sh|*/tools/release.sh) return 0 ;;
     esac
     [ -f "$cand" ] && return 1
     i=$((i + 1))

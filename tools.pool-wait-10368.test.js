@@ -216,6 +216,13 @@ test('kosmos#10368: a release cut is read from how its command line runs the scr
     '/bin/bash /Users/x/My Repo/tools/release.sh 0.8.52': 0,
     '/Users/x/My Repo/tools/release.sh 0.8.52': 0,
     './tools/release.sh': 0,
+    'bash ../kosmos/tools/release.sh 0.8.52': 0,
+    'caffeinate -i bash tools/release.sh 0.8.52': 0,
+    'nice -n 5 /bin/bash -e tools/release.sh': 0,
+    'env KOSMOS_CUT_CHANNEL=staging bash tools/release.sh': 0,
+    'taskpolicy -c utility /bin/bash tools/release.sh': 0,
+    'caffeinate -i bash tools/other.sh tools/release.sh': 1,
+    'nice -n 5 vim tools/release.sh': 1,
     // CONTROLS: these only NAME the script, or run nothing.
     'bash -c echo /x/tools/release.sh': 1,
     'claude -p run /x/tools/release.sh for me': 1,
