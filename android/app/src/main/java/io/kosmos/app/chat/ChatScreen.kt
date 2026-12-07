@@ -223,7 +223,8 @@ fun ChatScreen(
     val searching = ChatSearch.searching(query)
     val searchMode = searchOpen || searching
     val putSearchAway = { query = ""; searchOpen = false; sentWhileSearching = false }
-    // Android Back puts the search away before it closes the chat.
+    // Android Back puts the search away before it closes the chat: this handler is composed after ChatHost's own
+    // (BackHandler(onClose)), so it wins while enabled; ChatHost's is the fallback once the search is away.
     BackHandler(enabled = searchMode, onBack = putSearchAway)
     // A conversation gone (a reset, the session handed back) takes the search with it, as on the iPhone. A rotation keeps
     // the thread (the poller outlives the screen), so the search stays; after the process is restarted there is no thread
