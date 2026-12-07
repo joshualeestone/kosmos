@@ -63,8 +63,10 @@ object ChatFiles {
         s.startsWith("/api/") && !s.contains("..") && !s.contains("//") && !s.contains('\\') && !s.contains(':')
 
     /** Board.attachmentRequest: a GET for one of the Mac's file routes, through the chat's own session (Board.macRequest).
-     *  null for a path that is not the board's own, or with no session. */
+     *  null for a path that is not the board's own, for a Mac not reached over https (the session cookie never goes
+     *  out in the clear, whatever the phone's own cleartext rule), or with no session. */
     fun attachmentRequest(mac: String, path: String, cookie: String?): BoardRequest? {
+        if (!mac.lowercase(Locale.ROOT).startsWith("https://")) return null
         if (!isBoardPath(path) || attachmentId(path) == null) return null
         return Board.macRequest(mac, "GET", path.removePrefix("/"), cookie, accept = "*/*")
     }

@@ -95,6 +95,9 @@ class ChatFilesTest {
         assertNull(ChatFiles.attachmentRequest(mac, "/api/agents", cookie))
         assertNull(ChatFiles.attachmentRequest(mac, "https://x.example$route", cookie))
         assertNull(ChatFiles.attachmentRequest(mac, route, null))
+        // Never to a Mac over plain http, whatever the phone allows: the session cookie would go out in the clear.
+        assertNull(ChatFiles.attachmentRequest("http://studio.kosmosplus.com", route, cookie))
+        assertNull(ChatFiles.attachmentRequest("studio.kosmosplus.com", route, cookie))
         assertFalse(ChatFiles.isBoardPath("/api/a/../b"))
         assertFalse(ChatFiles.isBoardPath("/api//x"))
         assertFalse(ChatFiles.isBoardPath("/api/a\\b"))

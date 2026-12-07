@@ -73,9 +73,8 @@ ACTION_VIEW through a FileProvider (read grant only).
 - Only a 200 is the file (the iPhone takes any 2xx), and the answer must say it is a download (Content-Disposition:
   attachment), which the board's file route has said for every file since kosmos#389; the iPhone asks that only of a
   page. A page a gate or proxy sends with any type is then never saved as the file.
-- The request goes only to the chat's own Mac over https: Android refuses plain http from version 9 on (the app
-  targets 36), and on older phones the session cookie is a secure `__Host-` one the phone gives only to https, so
-  with no cookie no request is made (Board.macHeaders).
+- The request goes only to the chat's own Mac over https: attachmentRequest makes none for a Mac address that is not
+  https (review round 24), on top of Android refusing plain http from version 9 on (the app targets 36).
 
 ## Accepted costs
 
