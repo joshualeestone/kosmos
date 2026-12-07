@@ -69821,7 +69821,9 @@ function teamStepBack() {
   const b = TEAM_BACK;
   TEAM_BACK = null;
   if (b && b.to === 'detail') { CREATE_PATH = 'team'; openMarketTeam(b.key); return; }
-  chooseCreatePath('team', b && b.to === 'scratch' ? 'scratch' : undefined);
+  // No way back recorded (a caller this page does not know of): with the switch on, the Team step reached the
+  // marketplace's way, so it is the Team step either way, as before this card.
+  chooseCreatePath('team', (b && b.to === 'scratch') || (!b && MARKET_ON) ? 'scratch' : undefined);
 }
 
 document.getElementById('tc-tell').addEventListener('change', (e) => {
@@ -70254,7 +70256,7 @@ async function openMarketTeam(key) {
     if (gen !== SEEDED_GEN) return;
     if (!res.ok || !d || !d.team) { msg.textContent = (d && d.error) || 'Kosmos could not read this team just now.'; msg.hidden = false; return; }
     document.getElementById('mk-team-purpose').textContent = d.team.purpose || '';
-    add.disabled = typeof window.openTeamCreate !== 'function';
+    add.disabled = !(typeof window.openTeamCreate === 'function' || (t.workflow && typeof window.guidedSetupOpen === 'function'));
     const ms = Array.isArray(d.members) ? d.members : [];
     if (ms.length) {
       document.getElementById('mk-team-members').innerHTML = '<p class="flabel">Who is on it</p><ul class="mk-members">'
