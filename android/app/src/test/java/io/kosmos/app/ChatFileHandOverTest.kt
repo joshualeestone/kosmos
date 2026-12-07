@@ -39,9 +39,14 @@ class ChatFileHandOverTest {
     private fun kept(name: String = "Q3.pdf"): File =
         File(File(ChatFileStore.folder(ctx), "0123456789abcdef01234567").apply { mkdirs() }, name).apply { writeText("%PDF") }
 
-    @Test fun aKeptFileGoesToAnotherAppThroughTheProviderReadOnly() {
-        assertNull(opener.hand(kept()))
-        val sent: Intent = shadowOf(ApplicationProvider.getApplicationContext<android.app.Application>()).nextStartedActivity
+    // One test, on purpose: FileProvider caches its paths once per process, and Robolectric gives each test its own
+    // data folder, so a second test would be checked against the first one's folder (and the "not shared" case would
+    // pass for that wrong reason). Here the first hand-over proves the paths are this test's before the others run.
+    @Test fun aKeptFileGoesReadOnlyThroughTheProviderNoAppSaysSoAndAnUnsharedFileFailsWithoutACrash() {
+        val app = ApplicationProvider.getApplicationContext<android.app.Application>()
+        val note = opener.hand(kept())
+        assertNull("hand said: $note", note)
+        val sent: Intent = shadowOf(app).nextStartedActivity
         assertNotNull(sent)
         assertEquals(Intent.ACTION_VIEW, sent.action)
         assertEquals("application/pdf", sent.type)
@@ -51,15 +56,13 @@ class ChatFileHandOverTest {
         assertEquals("/chat_files/0123456789abcdef01234567/Q3.pdf", uri.path)
         assertTrue(sent.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION != 0)
         assertEquals(0, sent.flags and Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
-    }
 
-    @Test fun noAppForTheTypeSaysSo() {
-        shadowOf(ApplicationProvider.getApplicationContext<android.app.Application>()).checkActivities(true)
-        assertEquals(ChatFiles.noAppLine, opener.hand(kept()))
-    }
-
-    @Test fun aFileTheProviderDoesNotShareIsAFailureNeverACrash() {
+        // A file outside the shared folder: a failure with a try again, never a crash.
         val outside = File(ctx.filesDir, "Q3.pdf").apply { writeText("%PDF") }
         assertEquals(ChatFiles.failedLine, opener.hand(outside))
+
+        // No app answers the type.
+        shadowOf(app).checkActivities(true)
+        assertEquals(ChatFiles.noAppLine, opener.hand(kept()))
     }
 }
