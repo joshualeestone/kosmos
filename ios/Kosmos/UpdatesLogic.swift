@@ -209,7 +209,8 @@ enum Updates {
     }
     // kosmos#10026: a board that does not update its own install says so (heldHere, the board's own sentence), shown in
     // place of the hint, as the page's #auto-held. No answer says nothing about the hold, so the caption stays as the
-    // last answer left it (.keep), as autoPaint does on an unread setting.
+    // last answer left it (.keep), as autoPaint does when it gets no answer. A setting it could not read (ok:false) is
+    // still an answer, so its sentence shows.
     enum Held: Equatable { case keep, shown(String?) }
     static func held(status: Int, data: Data?) -> Held {
         guard status == 200, let o = object(data) else { return .keep }
@@ -369,5 +370,6 @@ enum Updates {
     static let sampleHeldStatus = #"{"version":"0.8.21","updateManual":{"version":"0.8.22","held":"Kosmos does not update this install from here: no board is recorded as running it, so this board cannot confirm that it is the one, and leaves the install alone."},"updateLook":{"looked":true,"reached":true,"readable":true},"updateChannel":"prod","platform":"darwin","cloudMachine":false,"bootedAt":"2026-11-25T06:00:00.000Z"}"#
     static func sampleStatus(held: Bool) -> String { held ? sampleHeldStatus : sampleStatus }
     static let sampleAuto = #"{"on":true}"#
-    static let sampleAutoHeld = #"{"on":true,"heldHere":"This board does not update its install, so this switch has no effect here."}"#
+    // The engine's AUTO_HELD_HERE word for word (engine/update.js), so a shot shows what a board says.
+    static let sampleAutoHeld = #"{"on":true,"heldHere":"This board does not update its install, so this setting has no effect here."}"#
 }
