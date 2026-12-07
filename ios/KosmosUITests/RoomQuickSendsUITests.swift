@@ -116,7 +116,6 @@ final class RoomQuickSendsUITests: XCTestCase {
         let rebuilt = words(app, "went blank and was rebuilt"), loading = words(app, "Loading the conversation"), failed = words(app, "did not load")
         var sawRebuilt = false, sawLoading = false, sawFailed = false, minX = x0, lastY = -1, lastDir = 0, turns = 0, blankLooks = 0, looks = 0
         var gap = -1
-        var keptLeft = false
         let until = Date().addingTimeInterval(14)
         // The watch only reads and prints, and makes no assertion of its own: a row that leaves the lazy list between two
         // reads makes XCTest record a failure by itself, which is not a fault of the room. So expected here, not strict.
