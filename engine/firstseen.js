@@ -15,11 +15,14 @@
  *     a file that came in since. Anywhere else (a project's first look, a folder reached for the first time because
  *     the walk's budget or depth now reaches it, a folder that could not be read before) it is stamped 0, so files
  *     that were simply never looked at do not crowd the tile as new.
- *   - A recorded name is dropped only when its folder was read in full this time and the name was not in it.
+ *   - A recorded name is dropped when its folder was read in full this time and the name was not in it, or when a
+ *     folder above it was read in full and the subfolder on its path was not there (deleted, renamed, or made a
+ *     scratch name), so names under a folder that is gone do not pile up.
  *
  * 🛑 IT ONLY ORDERS. The rows and the total come from the walk alone; this never adds or hides a file. Any trouble with
- * the record (unreadable, wrong shape, too big, a failed save) returns null, and the list keeps its modified-time
- * order for that listing. A record it cannot read is left as it is. Never throws.
+ * the record returns null, and the list keeps its modified-time order for that listing: a file that cannot be read,
+ * a failed save, a record too big. A record that reads but cannot be used (not JSON, another version, wrong shape,
+ * too big) is started again as a first look, so the fallback lasts one listing, not for good. Never throws.
  */
 const fs = require('node:fs');
 const path = require('node:path');
@@ -35,6 +38,18 @@ function fileFor(projectId) { return path.join(dir(), store.safeKey(String(proje
 /* The folder a listed name sits in, as listFiles names folders: '' for the top, 'a/b' below (always '/'). */
 function folderOf(name) { const i = name.lastIndexOf('/'); return i < 0 ? '' : name.slice(0, i); }
 
+/* True when a folder above `name` was read in full and the next subfolder on its path was not among its entries. */
+function folderGone(name, full, met) {
+  const parts = name.split('/');
+  let above = '';
+  for (let i = 0; i < parts.length - 1; i++) {
+    const sub = above ? above + '/' + parts[i] : parts[i];
+    if (full.has(above) && !met.has(sub)) return true;
+    above = sub;
+  }
+  return false;
+}
+
 /* The record as read, or { missing: true }, or null when it cannot be trusted. Kept in memory per project and read
    again only when its file changed (inode, size or time), so a tile poll that finds nothing new costs one stat. */
 const cache = new Map();
@@ -45,7 +60,7 @@ function readRecord(projectId) {
   const key = st.ino + ':' + st.size + ':' + st.mtimeMs;
   const hit = cache.get(projectId);
   if (hit && hit.key === key) return hit.rec;
-  let rec = null;
+  let rec = { missing: true };   // unusable content: start again as a first look
   try {
     const got = JSON.parse(fs.readFileSync(file, 'utf8'));
     const ok = got && typeof got === 'object' && got.v === VERSION && typeof got.root === 'string' && Array.isArray(got.dirs)
@@ -56,7 +71,7 @@ function readRecord(projectId) {
       const dirs = new Set(got.dirs.filter((d) => typeof d === 'string'));
       if (seen.size <= MAX_NAMES) rec = { root: got.root, dirs, seen };
     }
-  } catch { rec = null; }
+  } catch { rec = { missing: true }; }
   cache.set(projectId, { key, rec });
   return rec;
 }
@@ -73,7 +88,7 @@ function save(projectId, rec) {
  * Each of `names`' first-seen time (a Map name -> ms, 0 for "not seen arrive"), or null when the record cannot be
  * used. `readInFull` lists the folders (listFiles' rel names, '' for the top) whose every entry this walk read.
  */
-function stamp(projectId, names, { readInFull = [], root = '', now = Date.now() } = {}) {
+function stamp(projectId, names, { readInFull = [], dirsSeen = [], root = '', now = Date.now() } = {}) {
   try {
     if (projectId == null || projectId === '') return null;
     const read = readRecord(projectId);
@@ -91,8 +106,9 @@ function stamp(projectId, names, { readInFull = [], root = '', now = Date.now() 
       changed = true;
     }
     const full = new Set(readInFull);
+    const met = new Set(dirsSeen);
     for (const name of [...rec.seen.keys()]) {
-      if (!here.has(name) && full.has(folderOf(name))) { rec.seen.delete(name); changed = true; }
+      if (!here.has(name) && (full.has(folderOf(name)) || folderGone(name, full, met))) { rec.seen.delete(name); changed = true; }
     }
     if (full.size !== rec.dirs.size || [...full].some((d) => !rec.dirs.has(d))) { rec.dirs = full; changed = true; }
     if (rec.seen.size > MAX_NAMES) return null;

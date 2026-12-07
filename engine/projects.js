@@ -2012,6 +2012,7 @@ function listFiles(folder, limit, opts) {
   let truncated = false;
   let notWalked = 0;   // kosmos#9488: folders left out because they were too deep or could not be read
   const readInFull = [];   // kosmos#10274: folders whose every entry was read (rel; '' is the folder itself)
+  const dirsSeen = [];     // kosmos#10274: every subfolder entry met, walked or not, so a folder that is gone is known
   /* BREADTH-FIRST, so shallower files are reached before deeper ones when the budget runs out. */
   const queue = [{ abs: state.real, rel: '', depth: 0 }];
   const take = (ent, abs, rel, depth) => {
@@ -2020,6 +2021,7 @@ function listFiles(folder, limit, opts) {
     // ⚠️ isFile()/isDirectory() on the DIRENT, so a symlink is excluded without a
     // second stat: withFileTypes reports the link itself, which is what we want here.
     if (ent.isDirectory()) {
+      dirsSeen.push(relName);
       if (LIST_SKIP_DIRS.has(ent.name)) return;
       if (depth < maxDepth) queue.push({ abs: path.join(abs, ent.name), rel: relName, depth: depth + 1 }); else notWalked += 1;
       return;
@@ -2077,7 +2079,7 @@ function listFiles(folder, limit, opts) {
      file edited in place still rises as it always did. It only orders: a record it cannot use is null, and the list
      keeps the modified-time order. Only folders read in full this time can lose names from the record. */
   const seen = opts && opts.firstSeen != null
-    ? require('./firstseen').stamp(opts.firstSeen, files.map((f) => f.name), { readInFull, root: state.real })
+    ? require('./firstseen').stamp(opts.firstSeen, files.map((f) => f.name), { readInFull, dirsSeen, root: state.real })
     : null;
   if (seen) {
     const key = (f) => Math.max(seen.get(f.name) || 0, f.st ? f.st.mtimeMs : 0);
