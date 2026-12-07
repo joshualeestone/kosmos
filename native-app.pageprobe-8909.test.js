@@ -71,3 +71,11 @@ test('#8909 redo, review 2: the refusal line\'s address function keeps no query,
   for (const [u, want] of Object.entries(cases)) assert.equal(h(u), want, 'the refusal line prints ' + JSON.stringify(u) + ' as ' + JSON.stringify(h(u)));
   assert.equal(h('http://u:pa/ss@host/p'), 'http:(an address that could not be read)', 'an address the parser rejects prints more than its scheme');
 });
+
+test('#8909 redo, review 3: the probe never touches the computer the person\'s app reopens', () => {
+  assert.match(PROBE, /d\.runModeForSelftest\(\)[^\n]*\n\s+d\.reopenSettledForPageProbe\(\)/, 'the probe can ask a page to reopen a kept computer, or forget it');
+  assert.match(SRC, /fileprivate func reopenSettledForPageProbe\(\) \{ reopenAskedThisLaunch = true \}/);
+  const cli = SRC.slice(SRC.indexOf('if CommandLine.arguments.contains("--kosmos-app-page-probe-board-selftest")'),
+    SRC.indexOf('if CommandLine.arguments.contains("--kosmos-app-page-probe-selftest")'));
+  assert.match(cli, /guard Bundle\.main\.bundleIdentifier == nil else/, 'the probe runs inside an app bundle, sharing its saved settings');
+});
