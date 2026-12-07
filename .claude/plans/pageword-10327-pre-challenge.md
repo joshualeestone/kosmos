@@ -2,11 +2,11 @@
 pre_challenge: true
 method: challenge-loop
 branch: pageword-10327
-diff_hash: 2b6a1b60fd654a4c1667543bdd91ca8a13d3516a4cedbe3d0adcb859ba58c53a
+diff_hash: e81b0ce8ed30aca1e46eefb31751a38141727c2df2df1ad61b46b9e41cd31e4f
 validation: local only (tools/test-page-red-watch-10327.sh 24 arms and tools/test-cut-parallel-region.sh, both exit 0 on 7c69a41ba2, rebased on main bb80bfb0f2); no browser was started and no cut was run; the full suite and the page job run on the PR's CI
 subdir_audit: not run (no CLAUDE.md in the diff)
-timestamp: 2026-12-07T10:51:41Z
-iterations: 6
+timestamp: 2026-12-07T17:44:30Z
+iterations: 7
 converged: true
 ---
 
@@ -94,3 +94,17 @@ request; a local run would have shown this. converged is false until a round has
 #### Iteration 6
 
 Sonnet, blind, on the CI fix commit alone. Ship: yes, no blocker, no warning. [NIT] with TMPDIR unset on a Mac the page log now lands in /tmp, not the per-user temp folder; with TMPDIR set but missing the line now fails where a Mac's bare mktemp did not, and the cut exits there under set -e (it already refuses a bad TMPDIR earlier). [NIT] the suite log beside it stays bare. [NIT] on Linux the test's stand-in can also put a folder beside the suite log; harmless, not run on Linux. No change made. Converged.
+
+#### Iteration 7 (re-review after a rebase resolved by hand, 2026-12-07)
+**New findings:** 0 BLOCKERs, 0 MAJORs, 1 MINOR
+The pool parked the head (5180f0aeca) because it no longer rebased cleanly on main. Rebased onto current main; two
+conflicts resolved by hand: package.json test:shell (main's line, which had gained test-release-bump-archive-10232.sh,
+plus this branch's test-page-red-watch-10327.sh after test-page-failed-list-9785.sh) and the generated
+test-support/pipefail-baseline-8195.txt (regenerated on the merged tree with KOSMOS_WRITE_PIPEFAIL_BASELINE; it differs
+from main's by the one test-cut-parallel-region.sh line this branch's fix removes). A blind reviewer compared the
+change before and after (identical for every code file), split test:shell on && (one added segment, no duplicate of
+347), checked what landed on main since the old base (#10331 and #10232 touch tools/release.sh outside the parallel
+region), and ran the page-red, cut-parallel-region, page-failed-list, mktemp-template, cut-rerun-guard and
+release-bump-archive shell tests plus the pipefail ratchet on the merged tree: all green.
+- [MINOR] this proof's diff_hash still described the pre-rebase diff --> FIXED (this update)
+
