@@ -84,7 +84,8 @@ test('#10088: the download is a zip of the work, with the key masked', async () 
   try { execFileSync('python3', ['-I', '-c', 'import zipfile']); } catch { py = false; }
   if (py) {
     const out = execFileSync('python3', ['-I', '-c', 'import sys,zipfile,io; z=zipfile.ZipFile(io.BytesIO(sys.stdin.buffer.read())); assert z.testzip() is None; print("\\n".join(sorted(z.namelist())))'], { input: r.body }).toString();
-    assert.deepEqual(out.trim().split('\n'), ['Kosmos/LEFT-OUT.txt', 'Kosmos/projects/garden/beds.md', 'Kosmos/workers/ada/CLAUDE.md', 'Kosmos/workers/ada/notes.md']);
+    // kosmos#9689: on Windows Python's print ends each line with \r\n; the names are what is checked, not the line ending.
+    assert.deepEqual(out.trim().split(/\r?\n/), ['Kosmos/LEFT-OUT.txt', 'Kosmos/projects/garden/beds.md', 'Kosmos/workers/ada/CLAUDE.md', 'Kosmos/workers/ada/notes.md']);
   }
 });
 
