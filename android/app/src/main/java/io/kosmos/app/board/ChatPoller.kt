@@ -230,7 +230,7 @@ class ChatPoller(
         // A press in the air: the words wait in the box, and the line says why (dmChoiceBlocksSend).
         if (holdForPress()) return false
         val p = Chat.Pending("p${nextId++}", text.trim(), now(), after = _state.value.thread?.let { Chat.newestAt(it.rows) })
-        // The press line goes on the next send (Mona Lisa's spec, section 1).
+        // The press line goes on the next send (ChatView.send: "The composer line goes on the next send or press").
         _state.value = _state.value.copy(pending = _state.value.pending + p, note = null, pressLine = null, pressLineKey = null)
         deliver(p.id, p.text)
         return true
@@ -296,7 +296,9 @@ class ChatPoller(
     /**
      * A press on one of [choices]' buttons (ChatView.press with BoardClient.press). One difference: an ended session (a
      * 401, or the gate's sign-in page) hands back to sign in, as a send's does here, where the iPhone reads it as a
-     * refusal. A lasting choice's first press only
+     * refusal. And the guards run before the arm step, so a lasting choice is not armed while a typed send is in the
+     * air either (the iPhone arms in its view regardless); its buttons are off then, so a tap cannot reach it. A lasting
+     * choice's first press only
      * arms it. Nothing is sent while a press or a typed send is in the air, or while the same question was just answered
      * (the iPhone's BoardClient.press does not check that lock, its buttons being off then; this checks it too, so a tap
      * that lands as they turn off cannot answer twice). The result: nothing sent (null), sent, may have gone, or refused with the Mac's reason,
