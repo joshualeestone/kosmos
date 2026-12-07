@@ -10687,6 +10687,47 @@ html:has(> body > #fr-choice:not([hidden])) { overflow: hidden; scrollbar-gutter
   .nak-name { flex: 1 1 0; min-width: 0; }   /* beside the art, wrapping to two lines (Mona's review), never below it */
   .nak-desc { flex-basis: 100%; }
 }
+/* kosmos#10403 slice B: the team marketplace (New Agent > Create a Team of Agents, with `kosmos marketplace on`).
+   Each catalogue heading has a look (an icon name and a colour name, slice A's groupLooks); the page draws the icon
+   and picks the colour from its own tokens, so the catalogue carries no picture and no colour value. */
+:root { --mk-blue: #2c5aa0; --mk-green: #2f7d5a; --mk-orange: #a85600; --mk-purple: #6b4fa0; --mk-teal: #1f7373;
+        --mk-red: #b3261e; --mk-gold: #876812; --mk-pink: #a3376a; --mk-slate: #4a5563; --mk-indigo: #3b4aa8; }
+#panel-create:has(#cstep-market:not([hidden])) { max-width: 60rem; }
+.mk-bar { display: flex; align-items: center; gap: 12px; margin: -4px 0 6px; }
+.mk-filter { display: inline-flex; align-items: center; gap: 8px; font-size: .9375rem; color: var(--label-2); cursor: pointer; }
+.mk-section { margin-top: 22px; }
+.mk-section h3 { font: 600 .8125rem/1.2 var(--font-ui); text-transform: uppercase; letter-spacing: .04em; color: var(--label-2); margin: 0 0 10px; }
+.mk-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: 12px; }
+.mk-tile { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; text-align: left; padding: 14px;
+           border-radius: 14px; border: 1px solid var(--separator); background: var(--bg-elevated); color: var(--k-ink);
+           font: inherit; cursor: pointer; min-height: 9rem; box-sizing: border-box; }
+.mk-tile:hover { border-color: var(--gold); }
+.mk-tile:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+.mk-icon { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; flex: none;
+           color: var(--mk-slate); background: color-mix(in srgb, currentColor 13%, transparent); }
+.mk-icon svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round; }
+.mk-name { font: 600 1rem/1.3 var(--font-ui); }
+.mk-desc { font-size: .875rem; line-height: 1.4; color: var(--label-2); }
+.mk-meta { margin-top: auto; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: .8125rem; color: var(--label-2); }
+.mk-tag { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: .75rem; font-weight: 600;
+          color: var(--k-ink); background: color-mix(in srgb, var(--gold) 22%, transparent); }
+.mk-tile.mk-scratch { border-style: dashed; }
+.mk-c-blue { color: var(--mk-blue); } .mk-c-green { color: var(--mk-green); } .mk-c-orange { color: var(--mk-orange); }
+.mk-c-purple { color: var(--mk-purple); } .mk-c-teal { color: var(--mk-teal); } .mk-c-red { color: var(--mk-red); }
+.mk-c-gold { color: var(--mk-gold); } .mk-c-pink { color: var(--mk-pink); } .mk-c-slate { color: var(--mk-slate); }
+.mk-c-indigo { color: var(--mk-indigo); }
+.mk-head { display: flex; align-items: center; gap: 12px; }
+.mk-members { margin: 8px 0 0; padding-left: 1.2em; }
+.mk-members li { margin: 2px 0; }
+.mk-wf { margin-top: 16px; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--separator); }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) { --mk-blue: #8fb3ea; --mk-green: #79c59d; --mk-orange: #f0a04b; --mk-purple: #b9a1e6;
+    --mk-teal: #6cc7c7; --mk-red: #ff8c82; --mk-gold: #e3b341; --mk-pink: #f095c0; --mk-slate: #aab4c0; --mk-indigo: #9aa6f0; }
+}
+@media (max-width: 40rem) {
+  .mk-grid { grid-template-columns: 1fr; }
+  .mk-tile { min-height: 0; }
+}
 .fr-back { position: fixed; inset: 0; z-index: 60;
            overflow-y: auto; display: flex; justify-content: center;
            padding: var(--space-8) var(--space-5); }
@@ -12430,6 +12471,9 @@ body.has-myagents #panel-detail[data-to-all] #d-talk-box :is(.d-crumb-back, .d-c
 
 :root[data-theme="dark"] #fr-choice { --frc-bg: #0c0d0f; --frc-card: #17191c; --frc-border: #2a2d31;
                                              --frc-ink: #f5f5f4; --frc-line: #a9adb3; --frc-dim: #676a6e; }
+
+:root[data-theme="dark"] { --mk-blue: #8fb3ea; --mk-green: #79c59d; --mk-orange: #f0a04b; --mk-purple: #b9a1e6;
+    --mk-teal: #6cc7c7; --mk-red: #ff8c82; --mk-gold: #e3b341; --mk-pink: #f095c0; --mk-slate: #aab4c0; --mk-indigo: #9aa6f0; }
 
 :root[data-theme="dark"] #firstrun { --label-2: #4a4f57; --separator: #e3e1dc; }
 
@@ -17424,6 +17468,27 @@ window.kosmosMeasureScrollbarWidth();
     <div class="sfoot">
       <button class="btn uprime big" id="role-next" type="button" disabled>Continue</button>
     </div>
+  </div>
+
+  <!-- kosmos#10403 slice B: the team marketplace, Create a Team of Agents' screen while `kosmos marketplace on`.
+       Every ready-made team by heading, a featured row, a Workflow included filter, and a from-scratch tile that
+       leads to the Team step below. -->
+  <div id="cstep-market" hidden>
+    <h2 id="cstep-market-title" tabindex="-1">Create a Team of Agents</h2>
+    <p class="dhint" style="margin:-6px 0 14px;">Pick a ready-made team, or start one from scratch.</p>
+    <div class="mk-bar"><label class="mk-filter"><input type="checkbox" id="mk-wf-only"> Only teams with a workflow included</label></div>
+    <p class="dhint" id="mk-msg" role="status" aria-live="polite" hidden></p>
+    <div id="mk-list"></div>
+  </div>
+  <div id="cstep-marketteam" hidden>
+    <button class="back" id="mk-back" type="button">&#8592; All teams</button>
+    <div class="mk-head"><span id="mk-team-icon"></span><h2 id="mk-team-title" tabindex="-1"></h2></div>
+    <p class="dhint" id="mk-team-blurb"></p>
+    <p id="mk-team-purpose"></p>
+    <div id="mk-team-members"></div>
+    <div class="mk-wf" id="mk-team-wf" hidden></div>
+    <p class="rolelimit" id="mk-team-msg" role="status" aria-live="polite" hidden></p>
+    <div class="sfoot"><button class="btn uprime big" id="mk-add" type="button">Add this team</button></div>
   </div>
 
   <!-- #4556: the Team path's second screen. A ready-made team from the seeded catalogue (#4555, created by
@@ -70021,25 +70086,26 @@ async function tcRetry(slot) {
 }
 
 function cstep(which) {
-  ['kind', 'role', 'team', 'name', 'made', 'teammake', 'guided'].forEach((s) => {
+  ['kind', 'role', 'team', 'name', 'made', 'teammake', 'guided', 'market', 'marketteam'].forEach((s) => {
     document.getElementById('cstep-' + s).hidden = (s !== which);
   });
   /* #4556: Back to the three-way choice, only from a path's second screen. */
-  document.getElementById('create-path-back').hidden = !(which === 'role' || which === 'team');
+  document.getElementById('create-path-back').hidden = !(which === 'role' || which === 'team' || which === 'market');
   /* Mona's review: one back link on a second screen, "Choose another kind"; All agents is one step further back.
      #4557 round 30: the same on the team step, whose own Back (#tc-back) returns to the Team screen. */
-  document.getElementById('create-back').hidden = (which === 'role' || which === 'team' || which === 'teammake' || which === 'guided');
+  document.getElementById('create-back').hidden = (which === 'role' || which === 'team' || which === 'teammake' || which === 'guided' || which === 'market' || which === 'marketteam');
 }
 
 /* #4556: which of New Agent's three paths the person chose on the first screen: 'single', 'team' or 'swarm'.
    Single and Swarm share the role screen (each shows only its own options); Team has its own screen. The kind
    of agent (agent or swarm) now comes from the path, so the step-2 Agent/Swarm selector is never shown. */
 let CREATE_PATH = null;
-function chooseCreatePath(path) {
+function chooseCreatePath(path, how) {
   CREATE_PATH = path;
   const kind = document.querySelector('input[name="create-kind"][value="' + (path === 'swarm' ? 'swarm' : 'agent') + '"]');
   if (kind) kind.checked = true;
   swarmCreatePaint();
+  if (path === 'team' && MARKET_ON && how !== 'scratch') { openMarketplace(); return; }   // kosmos#10403
   if (path === 'team') {
     cstep('team'); loadSeededTeams(); document.getElementById('cstep-team-title').focus();
     // The org chart needs the roles' own entry: load them if there are none (a failed load is retried here),
@@ -70054,6 +70120,157 @@ function chooseCreatePath(path) {
   /* A swarm has no Project Manager, no import and no org chart (Josh, #4554), so it opens on the role menu. */
   loadRoles(path === 'swarm' ? 'list' : 'pm');
 }
+
+/* kosmos#10403 slice B: the team marketplace. MARKET_ON is read each time New Agent opens (openCreate), and the
+   Team tile decides from it synchronously: until the answer is in, and whenever it cannot be read, the switch is off
+   and the tile goes to the Team step exactly as before. Tiles are drawn from GET /api/teams/seeded's summary (look,
+   workflow { promise, featured, questions }); one team's detail is read only when its tile is opened. */
+let MARKET_ON = false;
+let MARKET_GEN = 0;
+let MARKET_KEY = null;   // the team whose detail is open, so Back returns to its tile
+function marketRead() {
+  const gen = ++MARKET_GEN;
+  MARKET_ON = false;
+  fetch('/api/marketplace-setting', { cache: 'no-store' })
+    .then((r) => (r.ok ? r.json() : null))
+    .then((d) => { if (gen === MARKET_GEN) MARKET_ON = Boolean(d && d.on === true); })
+    .catch(() => { /* unread is off */ });
+}
+/* The 16 icon names the catalogue builder allows (kosmos-catalogue build.js GROUP_ICONS), drawn in one line style.
+   A name with no drawing here gets the plain square, so a newer catalogue never breaks a tile. */
+const MARKET_ICONS = {
+  megaphone: 'M3 10v4h3l7 4V6L6 10H3zM16 9a3 3 0 0 1 0 6',
+  people: 'M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3 19c0-3 3-5 6-5s6 2 6 5M17 11a2.5 2.5 0 1 0 0-5M17 14c2.5 0 4 2 4 5',
+  coins: 'M4 7c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3zM4 7v5c0 1.7 3.6 3 8 3s8-1.3 8-3V7M4 12v5c0 1.7 3.6 3 8 3s8-1.3 8-3v-5',
+  compass: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM15.5 8.5l-2 5-5 2 2-5z',
+  gear: 'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9L7 7M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1',
+  chip: 'M7 7h10v10H7zM10 10h4v4h-4zM9 3v4M15 3v4M9 17v4M15 17v4M3 9h4M3 15h4M17 9h4M17 15h4',
+  house: 'M3 11l9-7 9 7M5 9.5V20h5v-6h4v6h5V9.5',
+  folder: 'M3 6h6l2 2h10v11H3z',
+  heart: 'M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.5-7 10-7 10z',
+  star: 'M12 3l2.8 5.7 6.2.9-4.5 4.4 1 6.2L12 17.3l-5.5 2.9 1-6.2L3 9.6l6.2-.9z',
+  chart: 'M4 20V4M4 20h16M8 16v-4M12 16V8M16 16v-6',
+  shield: 'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z',
+  book: 'M4 5a2 2 0 0 1 2-2h14v16H6a2 2 0 0 0-2 2zM4 5v16M8 7h8',
+  calendar: 'M4 6h16v14H4zM4 10h16M8 3v5M16 3v5',
+  briefcase: 'M3 8h18v11H3zM9 8V5h6v3M3 13h18',
+  pen: 'M4 20l4-1 11-11-3-3L5 16zM14 6l3 3',
+};
+const MARKET_ICON_PLAIN = 'M5 5h14v14H5z';
+const MARKET_COLOURS = new Set(['blue', 'green', 'orange', 'purple', 'teal', 'red', 'gold', 'pink', 'slate', 'indigo']);
+function marketIcon(look) {
+  const icon = look && Object.prototype.hasOwnProperty.call(MARKET_ICONS, look.icon) ? MARKET_ICONS[look.icon] : MARKET_ICON_PLAIN;
+  const colour = look && MARKET_COLOURS.has(look.colour) ? ' mk-c-' + look.colour : '';
+  return '<span class="mk-icon' + colour + '" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="' + icon + '"/></svg></span>';
+}
+function marketCount(t) {
+  const n = Number.isFinite(Number(t.count)) ? Number(t.count) : null;
+  return n ? n + (n === 1 ? ' agent' : ' agents') : '';
+}
+function marketTile(t) {
+  const blurb = t.blurb ? String(t.blurb).trim() : '';
+  return '<button type="button" class="mk-tile" data-key="' + esc(t.key) + '">' + marketIcon(t.look)
+    + '<span class="mk-name">' + esc(t.label) + '</span>'
+    + (blurb ? '<span class="mk-desc">' + esc(blurb) + '</span>' : '')
+    + '<span class="mk-meta">' + esc(marketCount(t)) + (t.workflow ? '<span class="mk-tag">Workflow included</span>' : '') + '</span>'
+    + '</button>';
+}
+function marketSay(text) { const m = document.getElementById('mk-msg'); m.textContent = text; m.hidden = !text; }
+function paintMarketplace() {
+  const teams = SEEDED_TEAMS || [];
+  const wfOnly = document.getElementById('mk-wf-only').checked;
+  const shown = wfOnly ? teams.filter((t) => t.workflow) : teams;
+  const featured = teams.filter((t) => t.workflow && t.workflow.featured === true);
+  let html = '<section class="mk-section"><div class="mk-grid">'
+    + '<button type="button" class="mk-tile mk-scratch" data-scratch="1">' + marketIcon({ icon: 'people' })
+    + '<span class="mk-name">Start from scratch</span><span class="mk-desc">Pick the team yourself, or upload an org chart.</span></button>'
+    + '</div></section>';
+  if (featured.length && !wfOnly) {
+    html += '<section class="mk-section"><h3>Featured</h3><div class="mk-grid">' + featured.map(marketTile).join('') + '</div></section>';
+  }
+  html += seededTeamGroups(shown).map((g) =>
+    '<section class="mk-section"><h3>' + esc(g.name) + '</h3><div class="mk-grid">' + g.teams.map(marketTile).join('') + '</div></section>').join('');
+  document.getElementById('mk-list').innerHTML = html;
+  marketSay(!teams.length ? 'Ready-made teams are coming soon.' : (wfOnly && !shown.length ? 'No team has a workflow included yet.' : ''));
+}
+async function openMarketplace(focusOn) {
+  cstep('market');
+  const gen = ++SEEDED_GEN;
+  if (!SEEDED_TEAMS) {
+    marketSay('Loading the teams...');
+    document.getElementById('mk-list').innerHTML = '';
+    try {
+      const res = await fetch('/api/teams/seeded', { cache: 'no-store' });
+      if (!res.ok) throw new Error('status ' + res.status);
+      const data = await res.json();
+      const list = Array.isArray(data) ? data : (data && Array.isArray(data.teams) ? data.teams : []);
+      const teams = list.filter((t) => t && typeof t.key === 'string' && typeof t.label === 'string');
+      SEEDED_TEAMS = teams.length ? teams : null;
+    } catch { SEEDED_TEAMS = null; }
+    if (gen !== SEEDED_GEN) return;
+  }
+  paintMarketplace();
+  const sel = focusOn === 'scratch' ? '#mk-list .mk-scratch'
+    : (focusOn ? '#mk-list .mk-tile[data-key="' + CSS.escape(focusOn) + '"]' : null);
+  const el = sel && document.querySelector(sel);
+  (el || document.getElementById('cstep-market-title')).focus();
+}
+async function openMarketTeam(key) {
+  const t = (SEEDED_TEAMS || []).find((x) => x.key === key);
+  if (!t) return;
+  MARKET_KEY = key;
+  cstep('marketteam');
+  const gen = ++SEEDED_GEN;
+  document.getElementById('mk-team-icon').innerHTML = marketIcon(t.look);
+  document.getElementById('mk-team-title').textContent = t.label;
+  document.getElementById('mk-team-blurb').textContent = t.blurb ? String(t.blurb).trim() : '';
+  document.getElementById('mk-team-purpose').textContent = '';
+  document.getElementById('mk-team-members').innerHTML = '';
+  const wf = document.getElementById('mk-team-wf'); wf.hidden = true; wf.textContent = '';
+  const msg = document.getElementById('mk-team-msg'); msg.hidden = true; msg.textContent = '';
+  document.getElementById('mk-add').disabled = typeof window.openTeamCreate !== 'function';
+  document.getElementById('mk-team-title').focus();
+  try {
+    const res = await fetch('/api/teams/seeded/' + encodeURIComponent(key), { cache: 'no-store' });
+    const d = await res.json().catch(() => null);
+    if (gen !== SEEDED_GEN) return;
+    if (!res.ok || !d || !d.team) { msg.textContent = (d && d.error) || 'Kosmos could not read this team just now.'; msg.hidden = false; return; }
+    document.getElementById('mk-team-purpose').textContent = d.team.purpose || '';
+    const ms = Array.isArray(d.members) ? d.members : [];
+    if (ms.length) {
+      document.getElementById('mk-team-members').innerHTML = '<p class="flabel">Who is on it</p><ul class="mk-members">'
+        + ms.map((m) => '<li>' + esc(m.title || m.role || '') + '</li>').join('') + '</ul>';
+    }
+    const w = d.team.workflow;
+    if (w && typeof w.promise === 'string') {
+      const n = Array.isArray(w.setup) ? w.setup.length : 0;
+      wf.innerHTML = '<span class="mk-tag">Workflow included</span><p style="margin:8px 0 0;">' + esc(w.promise) + '</p>'
+        + (n ? '<p class="dhint" style="margin:4px 0 0;">After you add it, a few setup questions (' + n + ' in all) tell the team how you work.</p>' : '');
+      wf.hidden = false;
+    }
+  } catch {
+    if (gen !== SEEDED_GEN) return;
+    msg.textContent = 'Kosmos could not read this team just now.'; msg.hidden = false;
+  }
+}
+document.getElementById('mk-list').addEventListener('click', (e) => {
+  const tile = e.target.closest('.mk-tile');
+  if (!tile) return;
+  if (tile.dataset.scratch) { chooseCreatePath('team', 'scratch'); return; }
+  openMarketTeam(tile.dataset.key);
+});
+document.getElementById('mk-wf-only').addEventListener('change', paintMarketplace);
+document.getElementById('mk-back').addEventListener('click', () => { openMarketplace(MARKET_KEY); });
+/* Add: a team with a workflow goes through its guided setup (kosmos#10405's guidedSetupOpen(teamKey, onBack), where
+   onBack reopens this view and nothing is made); without one, or on a page without guided setup, straight to the
+   team step (openTeamCreate), as the Team screen's Create does. */
+document.getElementById('mk-add').addEventListener('click', () => {
+  const key = MARKET_KEY;
+  const t = (SEEDED_TEAMS || []).find((x) => x.key === key);
+  if (!t) return;
+  if (t.workflow && typeof window.guidedSetupOpen === 'function') { window.guidedSetupOpen(key, () => openMarketTeam(key)); return; }
+  if (typeof window.openTeamCreate === 'function') window.openTeamCreate(key);
+});
 
 /* #4556: the Team screen. The ready-made teams come from the seeded catalogue (GET /api/teams/seeded, #4555),
    and creating one is #4557's openTeamCreate(key), which this page now always defines. A catalogue that is missing
@@ -70183,6 +70400,10 @@ document.querySelectorAll('#cstep-kind .nak-btn').forEach((b) => {
   b.addEventListener('click', () => chooseCreatePath(b.dataset.path));
 });
 document.getElementById('create-path-back').addEventListener('click', () => {
+  /* kosmos#10403: the Team step reached from the marketplace's from-scratch tile goes back to the marketplace. */
+  if (MARKET_ON && CREATE_PATH === 'team' && !document.getElementById('cstep-team').hidden) {
+    resetTeamStep(); openMarketplace('scratch'); return;
+  }
   resetTeamStep();
   /* Review round 5: an import still being read must not move the person on to "Set up your agent" after they went
      back to the choice (the panel stays open now, unlike All agents). The import's own generation check bails. */
@@ -72079,6 +72300,7 @@ function openCreate(initialMode) {
   PICKED = null;
   /* #4556: every visit starts on the three-way choice; the first-run import link goes straight to Single. */
   CREATE_PATH = initialMode === 'import' ? 'single' : null;
+  marketRead();   // kosmos#10403: read each time New Agent opens, so `kosmos marketplace on|off` needs no restart
   document.getElementById('nak-swarm').hidden = !SWARMS_ON;
   resetTeamStep();
   /* #3564: each visit starts as a plain Agent. */
