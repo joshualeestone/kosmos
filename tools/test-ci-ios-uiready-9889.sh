@@ -44,14 +44,27 @@ mkdir -p "$T/bin" "$T/cwd" "$T/stub"; S="$T/stub"
 cat > "$T/bin/gh" <<'STUB'
 #!/bin/bash
 printf '%s\n' "$*" >> "$STUB/calls"
-[ "$1" = api ] && [ "$2" = -X ] || exit 2
-if [ "$3" = POST ]; then shift 3; printf '%s\n' "$*" >> "$STUB/posted"; [ -e "$STUB/post-fails" ] && exit 1; exit 0; fi
+[ "$1" = api ] || exit 2
+if [ "$2" = -X ] && [ "$3" = POST ]; then shift 3; printf '%s\n' "$*" >> "$STUB/posted"; [ -e "$STUB/post-fails" ] && exit 1; exit 0; fi
+f="$STUB/none"
+case " $* " in
+  *" -X GET repos/owner/kosmos/actions/workflows/ios.yml/runs "*) f="$STUB/runs.json" ;;
+  *" repos/owner/kosmos/commits/"*"/status "*) f="$STUB/status.json" ;;
+esac
 filter=.; while [ $# -gt 0 ]; do [ "$1" = --jq ] && filter="$2"; shift; done
-[ -f "$STUB/runs.json" ] || { echo '{"message":"Not Found","status":"404"}'; exit 1; }
-jq -r "$filter" "$STUB/runs.json"
+[ -f "$f" ] || { echo '{"message":"Not Found","status":"404"}'; exit 1; }
+jq -r "$filter" "$f"
 STUB
 chmod +x "$T/bin/gh"
-runs() { printf '{"total_count":%s,"workflow_runs":[%s]}\n' "$#" "$(printf '{"id":%s},' "$@" | sed 's/,$//')" > "$S/runs.json"; }
+runs() { # <id>[:<status>:<conclusion>] ...: the runs GitHub lists, finished and green unless said
+  local out="" r id st co
+  for r in "$@"; do
+    id="${r%%:*}"; st=completed; co='"success"'
+    case "$r" in *:*:*) st="${r#*:}"; st="${st%%:*}"; co="${r##*:}"; [ "$co" = null ] || co="\"$co\"" ;; esac
+    out="$out{\"id\":$id,\"status\":\"$st\",\"conclusion\":$co},"
+  done
+  printf '{"total_count":%s,"workflow_runs":[%s]}\n' "$#" "${out%,}" > "$S/runs.json"
+}
 decide() { # <switch> <event> <head repo> <ready> -> "run=<x>" as the REAL body wrote it; its log in $T/log
   : > "$T/out"; : > "$S/calls"
   (cd "$T/cwd" && STUB="$S" WHEN_READY="$1" GITHUB_EVENT_NAME="$2" HEAD_REPO="$3" READY="$4" HEAD_REF=mybranch PR_CREATED=2026-12-01T00:00:00Z \
@@ -74,9 +87,14 @@ expect "switch on, a pull request from a fork: the UI runs" "run=true" on pull_r
 expect "switch on, no head repository on the event: the UI runs" "run=true" on pull_request "" false
 expect "switch on, the label ui-ready: the UI runs" "run=true" on pull_request owner/kosmos true
 quiet "the label alone decides: nothing is asked of GitHub"
-expect "switch on, no label, an earlier run of this workflow on the pull request: the UI is SKIPPED" "run=false" on pull_request owner/kosmos false
+expect "switch on, no label, an earlier run of this workflow on the pull request finished green: the UI is SKIPPED" "run=false" on pull_request owner/kosmos false
 grep -q '^::notice::UI JOBS SKIPPED, NOT TESTED ON THIS PUSH' "$T/log" && pass "a skip says NOT TESTED ON THIS PUSH and how to get the UI run" || fail "the skip did not say so: $(cat "$T/log")"
 grep -q -- '-f event=pull_request -f branch=mybranch -f created=>=2026-12-01T00:00:00Z' "$S/calls" && pass "earlier runs are counted for this branch, since the pull request opened, pull_request runs only" || fail "the count asked something else: $(cat "$S/calls")"
+grep -q -- '-X GET repos/owner/kosmos/actions/workflows/ios.yml/runs ' "$S/calls" && pass "the count asks for THIS workflow's runs, not every workflow's" || fail "the count asked another address: $(cat "$S/calls")"
+runs 70:completed:failure 77
+expect "an earlier run finished red: a verdict was given, the UI is SKIPPED" "run=false" on pull_request owner/kosmos false
+runs 70:completed:cancelled 71:in_progress:null 72:queued:null 73:completed:skipped 77
+expect "earlier runs only cancelled (the next push stopped them), still going, queued or skipped: no verdict yet, the UI runs" "run=true" on pull_request owner/kosmos false
 runs 77
 expect "switch on, no label, this run is the only one listed: the first run, the UI runs" "run=true" on pull_request owner/kosmos false
 runs
@@ -98,6 +116,13 @@ record() { # <ui> <results> -> exit code; what it posted is in $S/posted
 state() { sed -n 's/.* -f state=\([a-z]*\) .*/\1/p' "$S/posted" 2>/dev/null | tr '\n' ' ' | sed 's/ $//'; }
 [ "$(record false "success skipped skipped skipped")" = 0 ] && [ "$(state)" = pending ] && grep -q "statuses/$HEAD .*context=ios-tested-tree" "$S/posted" \
   && pass "UI skipped on purpose, the rest green: the head is marked ios-tested-tree PENDING" || fail "not pending: $(cat "$S/posted" 2>/dev/null) $(cat "$T/log")"
+printf '{"statuses":[{"context":"ios-tested-tree","state":"success","description":"%s"}]}\n' "$KEY" > "$S/status.json"
+[ "$(record false "success skipped skipped skipped")" = 0 ] && [ ! -e "$S/posted" ] && pass "the same head already holds a green record of this very key (closed and opened again): kept, nothing written" || fail "a green record of this key was written over: $(cat "$S/posted" 2>/dev/null)"
+printf '{"statuses":[{"context":"ios-tested-tree","state":"success","description":"%s"}]}\n' "${KEY}0" > "$S/status.json"
+[ "$(record false "success skipped skipped skipped")" = 0 ] && [ "$(state)" = pending ] && pass "a green record of ANOTHER key on the head does not stand: PENDING" || fail "another key's record was kept: $(state)"
+printf '{"statuses":[{"context":"ios-tested-tree","state":"failure","description":"%s"}]}\n' "$KEY" > "$S/status.json"
+[ "$(record false "success skipped skipped skipped")" = 0 ] && [ "$(state)" = pending ] && pass "a red record on the head is not kept: PENDING" || fail "a red record was kept: $(state)"
+rm -f "$S/status.json"
 [ "$(record false "failure skipped skipped skipped")" = 0 ] && [ "$(state)" = failure ] && pass "UI skipped on purpose but the build failed: failure, as before" || fail "a failed build was not recorded as failure: $(state)"
 [ "$(record "" "success skipped skipped skipped")" = 0 ] && [ "$(state)" = failure ] && pass "UI jobs skipped with no word from route (the switch off, or uibuild never ran): failure, as before" || fail "an unexplained skip was not a failure: $(state)"
 [ "$(record true "success success success success")" = 0 ] && [ "$(state)" = success ] && grep -q "description=$KEY " "$S/posted" && pass "the UI ran and all is green: success with the key, as before" || fail "a green run was not recorded: $(cat "$S/posted" 2>/dev/null)"

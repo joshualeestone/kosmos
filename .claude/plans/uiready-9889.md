@@ -14,10 +14,17 @@ Ruled by Splinter 2026-12-06: build it, shipped OFF. Switching it on is a later 
 - The label takes effect on the next push; the workflow does not start on a label. Starting on `labeled` would start a
   run for every label on every pull request, switch on or off, and a skipped run's checks could hide a red.
   Rejected: on.pull_request.types with labeled.
-- "First" is "no other pull_request run of ios.yml for this branch since the pull request opened", asked of GitHub.
-  Any failure to ask means the UI runs.
+- "First" is "no other pull_request run of ios.yml for this branch since the pull request opened has FINISHED green or
+  red", asked of GitHub. A run cancelled by the next push gave no verdict and does not count (review 1). Any failure to
+  ask means the UI runs.
 - A rerun of an in-between run stays skipped (the count still finds others). A rerun of the first run after a later push
   is skipped too; that run is superseded anyway.
+- A second run on the same head (closed and opened again) keeps that head's own green record of the same key (review 1).
+
+## Before the switch is turned on (not part of this change)
+- A head pushed without the label ends ios-tested-tree PENDING and stays so. The fleet's merge watchers and the stranded
+  report read any pending status as "still running" and would wait or flag for ever (review 1). They must learn to read
+  that one status as "needs ui-ready" first. On the card.
 
 ## Weakest premise
 That builders add the label and push. A forgotten label leaves a head pending, which is visible but waits on a person.
