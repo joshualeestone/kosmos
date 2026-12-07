@@ -351,7 +351,7 @@ class ChatPoller(
                 pressing = false,
                 signedOut = s.signedOut || ended,
                 answered = if (r != null && r.mayHaveSent) Chat.Answered(choices.key, now(), sure = r == Chat.PressResult.Sent, n = option.n) else s.answered,
-                pressLine = when (r) { is Chat.PressResult.NotSure -> r.line; is Chat.PressResult.Refused -> r.line; else -> s.pressLine },
+                pressLine = when (r) { is Chat.PressResult.NotSure -> r.line; is Chat.PressResult.Refused -> r.line; Chat.PressResult.Sent -> null; null -> s.pressLine },
                 pressLineKey = if (r != null) choices.key else s.pressLineKey,
                 unsureKey = if (r is Chat.PressResult.NotSure) choices.key else s.unsureKey,
                 note = if (s.note == Chat.choiceWaitLine) null else s.note,
@@ -395,8 +395,9 @@ class ChatPoller(
         val c = readCookie()
         val request = if (c === CookieFailed) null else Chat.retryRequest(mac, session, c as String?, row.text, at)
         if (request == null) {
-            // No gate session to send it with: said, as the iPhone's refused Try again says it.
-            _state.value = _state.value.copy(note = Chat.sentence("we could not send it again"))
+            // No gate session to send it with: said, as the iPhone's refused Try again says it, unless a press went into
+            // the air during the read, which is then the reason given (the wait line).
+            if (!holdForPress()) _state.value = _state.value.copy(note = Chat.sentence("we could not send it again"))
             return
         }
         val s = _state.value
