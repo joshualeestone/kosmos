@@ -53,7 +53,8 @@ function withStub(answers, fn) {
 function cli(port, args, extraEnv = {}) {
   return new Promise((resolve, reject) => {
     const env = { ...process.env, AGENT_WORKFORCE_DATA: DATA, KOSMOS_PORT: String(port) };
-    delete env.KOSMOS_AGENT_TOKEN;   // the caller's own agent token never reaches this test's stub
+    // The CLI asks whether an agent runs it (its token, its session, or its pane's tmux claim): never the runner's own.
+    for (const v of ['KOSMOS_AGENT_TOKEN', 'KOSMOS_AGENT_TOKEN_ONLY', 'KOSMOS_AGENT_SESSION', 'TMUX', 'TMUX_PANE']) delete env[v];
     Object.assign(env, extraEnv);    // ...unless an arm sets one on purpose
     const child = spawn(CLI, args, { env, stdio: ['ignore', 'pipe', 'pipe'] });
     let out = '';
@@ -74,16 +75,30 @@ function cli(port, args, extraEnv = {}) {
 
 const ROUTE = '/api/marketplace-setting';
 
-test('#10403: on and off PUT the setting with the board token and say what changed', { skip: SKIP_POSIX_SHELL }, () => withStub({ ['PUT ' + ROUTE]: { json: { on: true, ok: true } } }, async (port, seen) => {
-  // An agent's session carries KOSMOS_AGENT_TOKEN; the person's setting must still go with the board token only.
-  const r = await cli(port, ['marketplace', 'on'], { KOSMOS_AGENT_TOKEN: 'agent-tok-10403' });
+test('#10403: on and off PUT the setting with the board token and say what changed', { skip: SKIP_POSIX_SHELL }, () => withStub({ ['PUT ' + ROUTE]: { json: { on: true, ok: true } }, ['GET ' + ROUTE]: { json: { on: true, ok: true } } }, async (port, seen) => {
+  const r = await cli(port, ['marketplace', 'on']);
   assert.equal(r.code, 0, r.out);
   assert.match(r.out, /The marketplace is on/);
   const q = seen.find((x) => x.method === 'PUT' && x.url === ROUTE);
   assert.ok(q, 'no PUT reached the route');
   assert.equal(q.headers['x-kosmos-board-token'], 'board-tok-10403', 'the board token did not reach the route');
-  assert.equal(q.headers['x-kosmos-agent-token'], undefined, 'an agent token went with the person\'s setting');
-  assert.ok(!JSON.stringify(q.headers).includes('agent-tok-10403'), 'the agent token travelled in some header');
+  // An agent may read the switch, and even then the read goes with the board token, never its own.
+  const s = await cli(port, ['marketplace', 'status'], { KOSMOS_AGENT_TOKEN: 'agent-tok-10403' });
+  assert.equal(s.code, 0, s.out);
+  const g = seen.find((x) => x.method === 'GET' && x.url === ROUTE);
+  assert.ok(g, 'no GET reached the route');
+  assert.equal(g.headers['x-kosmos-board-token'], 'board-tok-10403');
+  assert.ok(!JSON.stringify(g.headers).includes('agent-tok-10403'), 'the agent token travelled in some header');
+}));
+
+test('#10403: an agent cannot turn the switch on or off; nothing is sent and it is told to ask its person', { skip: SKIP_POSIX_SHELL }, () => withStub({ ['PUT ' + ROUTE]: { json: { on: true, ok: true } } }, async (port, seen) => {
+  for (const [args, marker] of [[['marketplace', 'on'], { KOSMOS_AGENT_TOKEN: 'agent-tok-10403' }], [['marketplace', 'off'], { KOSMOS_AGENT_SESSION: 'zz-agent' }]]) {
+    const r = await cli(port, args, marker);
+    assert.equal(r.code, 1, args.join(' ') + ': ' + r.out);
+    assert.match(r.out, /your person's to change, not an agent's/);
+    assert.match(r.out, new RegExp('kosmos marketplace ' + args[1]));
+  }
+  assert.equal(seen.filter((x) => x.url === ROUTE).length, 0, 'an agent\'s on or off reached the board');
 }));
 
 test('#10403: status reads it; an unreadable setting, a refusal and an old board each say so and exit 1', { skip: SKIP_POSIX_SHELL }, async () => {
@@ -98,6 +113,10 @@ test('#10403: status reads it; an unreadable setting, a refusal and an old board
   await withStub({ ['PUT ' + ROUTE]: { status: 403, json: { error: "this setting is the person's, not an agent's" } } }, async (port) => {
     const r = await cli(port, ['marketplace', 'off']);
     assert.equal(r.code, 1, r.out); assert.match(r.out, /did not change it: this setting is the person's/);
+  });
+  await withStub({ ['GET ' + ROUTE]: { status: 500, json: { error: 'the board is busy' } } }, async (port) => {
+    const r = await cli(port, ['marketplace', 'status']);
+    assert.equal(r.code, 1, r.out); assert.match(r.out, /could not say: the board is busy/); assert.doesNotMatch(r.out, /did not change/);
   });
   await withStub({}, async (port) => {   // a board without the route answers with its page
     const r = await cli(port, ['marketplace', 'on']);

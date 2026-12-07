@@ -5390,12 +5390,18 @@ cmd_inbox() {
 }
 
 # kosmos#10403 slice B: the marketplace switch. On: New Agent's "Create a Team of Agents" opens the marketplace. Off
-# (the default): the Team step as before. The person's setting, so it goes with the board token and no agent token.
+# (the default): the Team step as before. The person's setting, so it goes with the board token and no agent token,
+# and an agent may read it (status) but not change it: on and off refuse before anything is sent. A deterrent, like
+# agent_board_guard; the route's own refusal of an agent token is the boundary.
 cmd_marketplace() {
   local KOSMOS_MKT_USAGE="Usage: kosmos marketplace on|off|status   (on: Create a Team of Agents opens the marketplace; off: it opens the Team step)"
   [ $# -eq 1 ] || { say "$KOSMOS_MKT_USAGE"; exit 2; }
   local _on=""
   case "$1" in on) _on=true ;; off) _on=false ;; status) ;; *) say "$KOSMOS_MKT_USAGE"; exit 2 ;; esac
+  if [ -n "$_on" ] && _invoked_by_agent; then
+    say "The marketplace switch is your person's to change, not an agent's. Tell the person who runs this computer: kosmos marketplace $1"
+    exit 1
+  fi
   if ! healthy; then say_not_up "nothing can be changed"; exit 1; fi
   local _bt; _bt="$(board_token || true)"
   local body rc=0
@@ -5413,7 +5419,9 @@ cmd_marketplace() {
     '{"on":false,"ok":false}') say "Kosmos cannot read the marketplace setting, so it is off. Run kosmos marketplace on or off to set it again."; exit 1 ;;
     '{"error":'*)
       local because; because=$(printf '%s' "$body" | sed -n 's/.*"error":"\([^"]*\)".*/\1/p')
-      say "Kosmos did not change it: ${because:-it did not say why}."; exit 1 ;;
+      if [ -n "$_on" ]; then say "Kosmos did not change it: ${because:-it did not say why}."
+      else say "Kosmos could not say: ${because:-it did not say why}."; fi
+      exit 1 ;;
     *) say "This Kosmos did not understand that: it may be older than kosmos marketplace. Update it, then run this again."; exit 1 ;;
   esac
   exit 0
