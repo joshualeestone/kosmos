@@ -15,7 +15,7 @@ test.after(() => agystatus.resetForTests());   // no stub outlives this file
 
 function withFakeAgy(fn) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'agystatus-test-'));
-  // The basename must be agy, and on Windows agy.exe (runners.resolveBin refuses any other name there).
+  // The basename must be agy (runners.resolveBin). On Windows it is agy.exe: a file with no extension is not runnable there.
   const bin = path.join(dir, process.platform === 'win32' ? 'agy.exe' : 'agy');
   fs.writeFileSync(bin, '#!/bin/sh\nexit 0\n', { mode: 0o755 });
   const was = process.env.AGENT_WORKFORCE_ANTIGRAVITY_BIN;
