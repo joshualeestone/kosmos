@@ -12,9 +12,9 @@ workflow_dispatch job, and close the three cards on its artifacts.
 
 ## Decision
 A Debug-only switch, KOSMOS_DEV_BOARD_URL, beside the KOSMOS_SAMPLE_* ones (compiled out of Release): BoardClient's
-run admits that address as the one computer, without asking Kosmos+; the app starts signed in. A small proxy in
-the job gives the simulator that address and adds the board's own token to each request, as the screen at the
-computer sends it. One UI test class, run only when the switch is set, taps to each screen and attaches shots.
+run admits that address as the one computer, without asking Kosmos+; the app starts signed in. No proxy is needed
+(an earlier draft of this plan had one): the throwaway board is fully sandboxed, so it asks for no token, and the
+simulator shares the runner's loopback address. One UI test class, run only when the switch is set, taps to each screen and attaches shots.
 
 ## Rejected
 - The KOSMOS_STORE_SHOTS build: its tab bar is the old five-tab one (todayTab true), so shots would not be the app.
@@ -24,3 +24,14 @@ computer sends it. One UI test class, run only when the switch is set, taps to e
 ## Weakest premise
 That the native screens work with the board token in place of a phone's Mac session cookie. Tested first in the
 job; if it fails, the cards stay needs-event and the job's log says what stopped it.
+
+## After the first hosted run (12-06) and one blind review before the second
+
+- The first run failed in the build: devBoard was one chained expression the compiler gave up on. Now plain statements.
+- Review (Sonnet, read for what would fail the next run; nothing was run on a simulator): the workflow's env moved to
+  the top level (tools/test-ci-created-url-6742.sh was red on it); the simulator runtime is capped at the selected
+  Xcode's SDK as ui-sample.sh does; CODE_SIGNING_ALLOWED=NO dropped, as the working UI job does not pass it; the test
+  now asserts the cannot-read line is absent on the working board; the board wrapper cannot hang on a stop.
+- The switch's safety was read: nil in Release, set only by a launch variable, nothing stored.
+- Before a pull request: remove the temporary push trigger, and list RealBoardUITests wherever kosmos#9815's guard
+  wants every UI test class once that guard is on main (it skips without the address, so it is safe in any list).

@@ -45,5 +45,8 @@ shots.on('exit', (code, sig) => {
   console.log('the board ended (' + (sig || code) + ')' + (printed ? '' : ': it never came up'));
   process.exit(printed ? 0 : 1);
 });
-process.on('SIGTERM', () => shots.kill('SIGINT'));
-process.on('SIGINT', () => shots.kill('SIGINT'));
+// Asked to stop: Ctrl-C for the board (it deletes its data), and if it has not ended in 30 s, end it and leave, so a
+// board that hangs cannot hang the job.
+const stop = () => { shots.kill('SIGINT'); setTimeout(() => { shots.kill('SIGKILL'); process.exit(1); }, 30000).unref(); };
+process.on('SIGTERM', stop);
+process.on('SIGINT', stop);
