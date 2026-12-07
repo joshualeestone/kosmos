@@ -2127,8 +2127,8 @@ function displayNameTarget(name, roster, { from = null, agents = null } = {}) {
   const ours = roster.filter((c) => c && c.isNamedOurs === true && typeof c.sessionName === 'string' && c.sessionName);
   const want = String(name).trim().toLowerCase();
   const byName = [...new Set(ours.filter((c) => typeof c.name === 'string' && c.name.trim().toLowerCase() === want).map((c) => c.sessionName))];
+  const { nameKey, takenKey, fleet } = require('./agentnames');
   if (byName.length === 1) {
-    const { takenKey, fleet } = require('./agentnames');
     let handles;
     // One read of every agent's handle and shown name per send by display name (status.paneRoster under fleet()); the
     // sessionName path never gets here.
@@ -2141,7 +2141,6 @@ function displayNameTarget(name, roster, { from = null, agents = null } = {}) {
     out.hint = others === null ? '' : '; another agent has a name spelled like that, so use the one you mean by its handle';
     return out;
   }
-  const nameKey = require('./agentnames').nameKey;
   const key = nameKey(name);
   const keys = (c) => [nameKey(c.sessionName), nameKey(c.name)].filter((k) => k.length > 0);
   let close = byName.length > 1 ? byName : [...new Set(ours.filter((c) => keys(c).includes(key)).map((c) => c.sessionName))];
