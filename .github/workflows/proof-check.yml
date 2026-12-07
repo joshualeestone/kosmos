@@ -1,0 +1,58 @@
+# kosmos#10355: every pull request carries a review proof for its own diff.
+#
+# WHY. The review requirement was enforced only on the computer that opens a pull request (the pre-PR gate hook,
+# before `gh pr create`). A check on GitHub's side sees every pull request however it was opened. What it protects
+# is a change MERGING unreviewed (Splinter's ruling, 2026-12-07): the merge pool merges only on all green, so a red
+# here holds a merge.
+#
+# WHAT. tools/proof-check-10355.sh recomputes the gate's diff hash from the pull request's own commits (its head
+# against its merge-base with the base branch) and compares it with .claude/plans/<branch>-pre-challenge.md at the
+# head. Measured before building (2026-12-07): the hash reproduces on ubuntu-24.04 for full and blobless clones.
+#
+# THE SWITCH. The repository variable KOSMOS_CI_PROOF_CHECK:
+#   enforce   a missing or stale proof makes this job RED.
+#   anything else (unset included): the job runs and reports its verdict as a warning, and stays green. This is
+#             how it is read on real pull requests before it is switched on.
+# Making it a REQUIRED check in a ruleset is a separate step (#10308), not done here.
+#
+# Every value reaches the script through env, never pasted into it: a branch name can hold shell syntax.
+name: proof-check
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: proof-check-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  proof:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          # The merge-base needs history; blobless keeps it small (measured to give the same hash).
+          fetch-depth: 0
+          filter: blob:none
+      - name: The review proof matches this pull request's diff (kosmos#10355)
+        env:
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          MODE: ${{ vars.KOSMOS_CI_PROOF_CHECK }}
+        run: |
+          set +e
+          out=$(bash tools/proof-check-10355.sh . "origin/$BASE_REF" "$HEAD_SHA" "$HEAD_REF" 2>&1); rc=$?
+          printf '%s\n' "$out"
+          if [ "$rc" -eq 0 ]; then exit 0; fi
+          if [ "$MODE" = enforce ]; then
+            printf '::error title=No matching review proof::%s\n' "$out"
+            exit 1
+          fi
+          printf '::warning title=No matching review proof (reported only; KOSMOS_CI_PROOF_CHECK is not enforce)::%s\n' "$out"
+          exit 0
