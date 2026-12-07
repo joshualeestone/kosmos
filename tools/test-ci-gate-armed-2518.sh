@@ -204,24 +204,38 @@ pass "RED-CAPABILITY: commenting out the coarse-gate call reds the coarse assert
 #    before the suite runs, and must be able to fail the job: a failed fetch is then a red, not a gate that quietly
 #    judged nothing. Only the suite job's own lines are judged (a read in another job protects nothing here).
 suite_job() { awk '/^  suite:[[:space:]]*$/ { on = 1; next } on && /^  [A-Za-z_-]+:[[:space:]]*$/ { on = 0 } on' "$1"; }
-prefetch_step() {   # the lines of the suite job's step that reads the page: from its "- name:" to the next step
-  suite_job "$1" | awk '/^      - / { on = 0 } /^      - name: fetch the merge base.s web\/index\.html/ { on = 1 } on'
+prefetch_step() {   # the suite job's step that reads the page: from its "- name:" to the next step or comment
+  suite_job "$1" | awk '/^      (- |#)/ { on = 0 } /^      - name: fetch the merge base.s web\/index\.html/ { on = 1 } on'
 }
 # Each read below takes its text from a variable, never from a pipe: under pipefail, grep -q closing a pipe early
 # makes the writer fail, and the whole test would read "not found" for a line that is there.
-suite_is_partial() { local job; job="$(suite_job "$1")"; grep -qE '^[[:space:]]*filter:[[:space:]]*blob:none[[:space:]]*$' <<<"$job"; }
-prefetch_armed() {   # $1 = a workflow file; 0 when the suite job reads the page, fatally, above its suite step
+# ANY filter on the suite job's checkout counts as a partial clone (blob:none, tree:0, a quoted or computed value):
+# review 2 respelled the filter and the arm stood down while the job was still a partial clone.
+suite_is_partial() { local job; job="$(suite_job "$1")"; grep -qE '^[[:space:]]*filter:' <<<"$job"; }
+# The step is pinned WHOLE, line for line. Checking that its four lines exist let review 2 add `set +e` or `exit 0`
+# between them. To change the step, change this text with it and say on the card why it can still fail the job.
+prefetch_expected() {
+  cat <<'STEP_END'
+      - name: fetch the merge base's web/index.html, which the surface gate diffs against (kosmos#9889)
+        shell: bash
+        run: |
+          set -euo pipefail
+          bases="$(git merge-base --all origin/main HEAD)"
+          [ -n "$bases" ] || { echo "::error::no merge base with origin/main: the surface gate could not judge this change"; exit 1; }
+          for mb in $bases; do
+            git cat-file blob "${mb}:web/index.html" > /dev/null
+            echo "read web/index.html at $mb"
+          done
+STEP_END
+}
+PREFETCH_STEP="$(prefetch_expected)"
+prefetch_armed() {   # $1 = a workflow file; 0 when the suite job has exactly that step, above its suite step
   local job pre suite step
   job="$(suite_job "$1")"; step="$(prefetch_step "$1")"
-  pre="$(printf '%s\n' "$job" | grep -nE '^      - name: fetch the merge base.s web/index\.html' | head -1 | cut -d: -f1)"
-  suite="$(printf '%s\n' "$job" | grep -nE "^      - name: this job's part of the suite" | head -1 | cut -d: -f1)"
+  pre="$(grep -nE '^      - name: fetch the merge base.s web/index\.html' <<<"$job" | head -1 | cut -d: -f1)"
+  suite="$(grep -nE "^      - name: this job's part of the suite" <<<"$job" | head -1 | cut -d: -f1)"
   [ -n "$pre" ] && [ -n "$suite" ] && [ "$pre" -lt "$suite" ] || return 1
-  grep -qE '^[[:space:]]*set -euo pipefail[[:space:]]*$' <<<"$step" || return 1
-  grep -qE '^[[:space:]]*bases="\$\(git merge-base --all origin/main HEAD\)"[[:space:]]*$' <<<"$step" || return 1
-  grep -qE '^[[:space:]]*for mb in \$bases; do[[:space:]]*$' <<<"$step" || return 1
-  grep -qE '^[[:space:]]*git cat-file blob "\$\{mb\}:web/index\.html" > /dev/null[[:space:]]*$' <<<"$step" || return 1
-  if grep -qE '^[[:space:]]*(continue-on-error|if):' <<<"$step"; then return 1; fi
-  return 0
+  [ "$step" = "$PREFETCH_STEP" ]
 }
 [ "$(suite_job "$WF" | grep -c .)" -gt 50 ] || fail "CONTROL: the suite job's lines were not found in test.yml, so arm 5 could not judge it"
 grep -qE '^[[:space:]]*scope:[[:space:]]*$' <<<"$(suite_job "$WF")" && fail "CONTROL: the suite job's lines include another job"
@@ -241,7 +255,17 @@ if suite_is_partial "$WF"; then
   mut "continue-on-error on the step" 's/^( *)(- name: fetch the merge base.s web\/index\.html[^\n]*\n)/$1$2$1  continue-on-error: true\n/m'
   mut "the step moved below the suite step" 's/(      - name: fetch the merge base.s web\/index\.html.*?\n)(?=      - )(.*?)(      - name: this job.s part of the suite.*?\n)(?=      - )/$2$3$1/s'
   mut "the step moved into the scope job" 's/(      - name: fetch the merge base.s web\/index\.html.*?\n)(?=      - )//s; s/(\n  suite:\n)/\n      - name: fetch the merge base\x27s web\/index.html (moved)\n        run: |\n          set -euo pipefail\n          bases="\$(git merge-base --all origin\/main HEAD)"\n          for mb in \$bases; do\n            git cat-file blob "\${mb}:web\/index.html" > \/dev\/null\n          done$1/'
-  pass "RED-CAPABILITY: seven ways of disarming the read each red arm 5 (removed, commented, non-fatal, empty loop, continue-on-error, below the suite, in another job)"
+  mut "set +e before the loop" 's/^( *)(for mb in \$bases; do\n)/$1set +e\n$1$2/m'
+  mut "an exit 0 before the read" 's/^( *)(bases="\$\(git merge-base)/$1exit 0\n$1$2/m'
+  mut "if: false on the step" 's/^( *)(- name: fetch the merge base.s web\/index\.html[^\n]*\n)/$1$2$1  if: false\n/m'
+  pass "RED-CAPABILITY: ten ways of disarming the read each red arm 5 (removed, commented, non-fatal, empty loop, continue-on-error, below the suite, in another job, set +e, exit 0, if: false)"
+  # A respelled filter is still a partial clone: the arm must not stand down for it.
+  for spelling in 'tree:0' '"blob:none"' 'blob:none # why' "\${{ matrix.part && 'blob:none' }}"; do
+    SPELL="$spelling" perl -0pe 's/(\n  suite:\n.*?\n *filter: )blob:none\n/$1$ENV{SPELL}\n/s' "$WF" > "$tmp/test-arm5.yml"
+    cmp -s "$WF" "$tmp/test-arm5.yml" && fail "CONTROL: the suite job's filter was not respelled in the copy"
+    suite_is_partial "$tmp/test-arm5.yml" || fail "arm 5 stood down for the filter spelled '$spelling', which is still a partial clone"
+  done
+  pass "arm 5 treats any filter on the suite job's checkout as a partial clone (four spellings)"
   # The scope job's own filter must not decide this: drop it, and the suite job is still seen as a partial clone.
   perl -0pe 's/(\n  scope:\n.*?)\n *filter: blob:none\n/$1\n/s' "$WF" > "$tmp/test-arm5.yml"
   cmp -s "$WF" "$tmp/test-arm5.yml" && fail "CONTROL: the scope job's filter was not removed from the copy"
