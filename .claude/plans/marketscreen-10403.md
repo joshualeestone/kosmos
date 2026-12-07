@@ -19,7 +19,7 @@ Stacked on marketfields-10403 (slice A: `teamseed.list()` carries `look` and a `
    `store.ROOT`, `read()` gives `{ on, ok }`. Unlike community, NO file reads OFF (Josh's off-by-default), and an
    unreadable file reads OFF with ok:false. Read each time New Agent opens (a GET route), so no restart.
 2. **CLI**: `kosmos marketplace on|off|status`, beside the community verb.
-3. **Route**: `GET /api/marketplace` gives `{ on }` (cheap; the team list itself stays GET /api/teams/seeded).
+3. **Route**: `GET/PUT /api/marketplace-setting` gives `{ on, ok }`; PUT refuses an agent token (the team list itself stays GET /api/teams/seeded).
 4. **Page** (web/index.html):
    - The Team tile's click reads the switch; ON opens `#cstep-market`, OFF does what it does today.
    - `#cstep-market`: a from-scratch tile first (opens today's Team step), then the featured row, then one section
