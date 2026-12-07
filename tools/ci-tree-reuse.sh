@@ -14,8 +14,8 @@
 #     included, have already passed. A push whose main moved between the run and the merge has another tree: it runs;
 #   - the change adds no id of a commit that only the pull request's branch had. A rebase merge rewrites those, so a test
 #     that replays one (browser-checks-pr-select-4119 does, by sha) would pass in the PR's clone and not in main's.
-#   - that run had a `suite (shell macOS)` job (kosmos#9889: a pull request that changed only named plan, list or
-#     data files runs without one, and main's run is then the one that runs it);
+#   - that run had a `suite (shell macOS)` job (kosmos#9889: a pull request that changed only files the macOS
+#     shell job does not open runs without one, and main's run is then the one that runs it);
 #
 # Why the same tree is enough: the branch's browser-check gates compare with main, so they ask more of the pull_request
 # run. What equal trees do not cover is history, which a few tests read (a commit by sha, two files' last commits,
@@ -73,7 +73,7 @@ done <<EOF
 $jobs
 EOF
 if [ "$suites" -lt 2 ]; then say "run $id did not run the suite itself: run the suite"; exit 0; fi
-# kosmos#9889: a pull request that changed only named plan, list or data files ran without `suite (shell macOS)`
+# kosmos#9889: a pull request that changed only files the macOS shell job does not open ran without `suite (shell macOS)`
 # (tools/ci-no-mac-shell.sh). Main's run is the one that runs that job on the merged tree, so a verdict without it is
 # never reused.
 if [ "$mac_shell" != 1 ]; then say "run $id ran no 'suite (shell macOS)' job (kosmos#9889): run the suite"; exit 0; fi

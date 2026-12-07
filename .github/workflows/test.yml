@@ -211,9 +211,10 @@ jobs:
           # matrix that is not one line, or has not exactly the rows its shape has, is not written either.
           split=off
           if [ "$EVENT_NAME" = pull_request ] && [ "$NODE_SPLIT" = on ]; then split=on; fi
-          # kosmos#9889: a pull request whose every changed file is one tools/ci-no-mac-shell.sh NAMES (a plan, list or
-          # data file that no macOS shell test reads) leaves out `suite (shell macOS)`, the one suite job that always
-          # takes a hosted Mac. Measured 2026-12-06: a job waited a median of 126 minutes for a hosted Mac, and a
+          # kosmos#9889: a pull request whose every changed file is one the macOS shell job was MEASURED not to open
+          # (tools/ci-no-mac-shell.sh has the list and the measurement: plan files, node test files, server.js, web/,
+          # ios/, android/, docs/, test-support/, never a *.sh file) leaves out `suite (shell macOS)`, the one suite
+          # job that always takes a hosted Mac. Measured 2026-12-06: a job waited a median of 126 minutes for a hosted Mac, and a
           # two-file What's New pull request waited 4 h 54 min for this one job. Like the reuse decider above, the
           # decider is the BASE branch's copy; no copy, any doubt, or the repo variable KOSMOS_CI_NO_MAC_SHELL set to
           # `off`, and the job runs. Never on a push: main's run keeps the job. The `test` job needs no change: the job

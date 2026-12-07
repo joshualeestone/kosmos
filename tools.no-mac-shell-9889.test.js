@@ -57,12 +57,13 @@ function repo() {
   return { dir, base, git, write, change, decide };
 }
 
-test('the decider: skip for the named files, each alone and all together', { skip: POSIX_GIT }, () => {
+test('the decider: skip for the files the macOS shell job was measured not to open, each alone and all together', { skip: POSIX_GIT }, () => {
   const R = repo();
-  for (const f of ['.claude/plans/a.md', '.claude/plans/new-plan_2.pre-challenge.md', 'release/whats-new-pool.json', 'web/whats-new.json', 'tools/node-macos-only.txt']) {
+  for (const f of ['.claude/plans/a.md', '.claude/plans/new-plan_2.pre-challenge.md', 'release/whats-new-pool.json', 'web/whats-new.json', 'tools/node-macos-only.txt',
+    'server.js', 'a.test.js', 'server.thing-12.test.js', 'engine/b.test.js', 'web/app.js', 'web/css/deep/x.css', 'ios/Kosmos/A.swift', 'android/app/B.kt', 'docs/d.md', 'docs/browser-checks/c.js', 'test-support/t.js']) {
     const r = R.decide(R.change(({ write }) => write(f, 'changed\n')));
     assert.equal(r.out, 'skip\n', f + ': ' + r.why);
-    assert.match(r.why, /every changed file is a named plan, list or data file/);
+    assert.match(r.why, /every changed file is one the macOS shell job was measured not to open/);
   }
   const all = R.change(({ write }) => { for (const f of ['.claude/plans/b.md', 'release/whats-new-pool.json', 'web/whats-new.json', 'tools/node-macos-only.txt']) write(f, 'changed\n'); });
   assert.equal(R.decide(all).out, 'skip\n');
@@ -83,19 +84,32 @@ test('the decider: nothing (the job runs) for any other file, any other mode, an
   };
   // CONTROL: the same repo does say skip, so a nothing below is the rule and not a broken fixture.
   assert.equal(R.decide(R.change(({ write }) => write('web/whats-new.json', 'x\n'))).out, 'skip\n');
-  runs('a shell file', ({ write }) => write('tools/x.sh', 'echo y\n'), /tools\/x\.sh is not one of the named files/);
-  runs('a named file beside a shell file', ({ write }) => { write('web/whats-new.json', 'x\n'); write('tools/x.sh', 'echo y\n'); }, /tools\/x\.sh is not one of the named files/);
-  runs('docs', ({ write }) => write('docs/d.md', 'e\n'), /docs\/d\.md is not one of the named files/);
-  runs('another json beside the pool (named, not by extension)', ({ write }) => write('release/other.json', '{}\n'), /release\/other\.json is not one of the named files/);
-  runs('another list in tools (named, not by extension)', ({ write }) => write('tools/shell-macos-only.txt', 'x\n'), /tools\/shell-macos-only\.txt is not one of the named files/);
-  runs('a workflow file', ({ write }) => write('.github/workflows/test.yml', 'x\n'), /is not one of the named files/);
+  runs('a shell file', ({ write }) => write('tools/x.sh', 'echo y\n'), /tools\/x\.sh is a shell file/);
+  runs('a named file beside a shell file', ({ write }) => { write('web/whats-new.json', 'x\n'); write('tools/x.sh', 'echo y\n'); }, /tools\/x\.sh is a shell file/);
+  // A shell file is never cleared, wherever it is: the job checks every one's syntax (one under android/ was opened).
+  for (const f of ['web/x.sh', 'ios/build.sh', 'android/gradle.sh', 'docs/browser-checks/run.sh', 'test-support/s.sh', 'x.sh']) runs(f, ({ write }) => write(f, 'echo y\n'), /is a shell file/);
+  // What the measurement saw opened, or did not clear: engine modules, tools, install, bin, the app's sources, root files.
+  for (const f of ['engine/store.js', 'engine/new-module.js', 'engine/data.json', 'tools/x.js', 'tools/lib/y.bash', 'install/kosmos', 'bin/tool', 'native-app/main.swift', 'native-se/x.swift',
+    '.githooks/pre-commit', 'package.json', 'cli.js', 'server2.js', 'README.md', 'newfolder/a.js', 'webx/a.js', 'assets/a.png', 'deploy/d.yml', 'a.test.mjs', 'x.test.js.bak']) {
+    runs(f, ({ write }) => write(f, 'y\n'), /is not a file the macOS shell job was measured not to open/);
+  }
+  runs('a test file with a space in its name', ({ write }) => write('a b.test.js', 'y\n'), /is not a plain test file name|is not a file the macOS shell job was measured not to open/);
+  runs('a test file in a folder under engine', ({ write }) => write('engine/sub/x.test.js', 'y\n'), /engine\/sub\/x\.test\.js is not a plain test file name/);
+  runs('an engine test file with a space in its name', ({ write }) => write('engine/a b.test.js', 'y\n'), /is not a plain test file name/);
+  // The reserved word, in one file of every cleared kind.
+  for (const f of ['web/app.js', 'a.test.js', 'engine/b.test.js', 'server.js', 'ios/A.swift', 'android/B.kt', 'docs/d.md', 'test-support/t.js', 'tools/node-macos-only.txt', 'web/whats-new.json']) {
+    runs(f + ' holding the reserved word', ({ write }) => write(f, '// ' + RESERVED + '\n'), new RegExp(f.replace(/[.\/]/g, '\\$&') + ' holds the word the LaunchAgents guard reserves'));
+  }
+  runs('another json beside the pool (named, not by extension)', ({ write }) => write('release/other.json', '{}\n'), /is not a file the macOS shell job was measured not to open/);
+  runs('another list in tools (named, not by extension)', ({ write }) => write('tools/shell-macos-only.txt', 'x\n'), /is not a file the macOS shell job was measured not to open/);
+  runs('a workflow file', ({ write }) => write('.github/workflows/test.yml', 'x\n'), /is not a file the macOS shell job was measured not to open/);
   runs('a plan in a subfolder', ({ write }) => write('.claude/plans/sub/a.md', 'x\n'), /is not a plain plan file/);
-  runs('a plan folder file that is not markdown', ({ write }) => write('.claude/plans/run.sh', 'x\n'), /is not a plain plan file/);
+  runs('a plan folder file that is not markdown', ({ write }) => write('.claude/plans/notes.txt', 'x\n'), /is not a plain plan file/);
   runs('a plan with a space in its name', ({ write }) => write('.claude/plans/a b.md', 'x\n'), /is not a plain plan file/);
   runs('a named file made executable', ({ dir }) => fs.chmodSync(path.join(dir, 'web/whats-new.json'), 0o755), /web\/whats-new\.json is not a plain file on both sides \(mode 100644 to 100755\)/);
   runs('a named file replaced by a link', ({ dir }) => { fs.rmSync(path.join(dir, 'web/whats-new.json')); fs.symlinkSync('../tools/x.sh', path.join(dir, 'web/whats-new.json')); }, /is not a plain file on both sides \(mode 100644 to 120000\)/);
-  runs('a rename out of the named set (both sides count)', ({ git }) => git('mv', 'web/whats-new.json', 'web/other.json'), /web\/other\.json is not one of the named files/);
-  runs('a rename into the named set', ({ git }) => git('mv', '-f', 'tools/x.sh', 'web/whats-new.json'), /tools\/x\.sh is not one of the named files/);
+  runs('a rename out of the named set (both sides count)', ({ git }) => git('mv', 'web/whats-new.json', 'tools/other.json'), /tools\/other\.json is not a file the macOS shell job was measured/);
+  runs('a rename into the named set', ({ git }) => git('mv', '-f', 'tools/x.sh', 'web/whats-new.json'), /tools\/x\.sh is a shell file/);
   runs('a data file holding the word the LaunchAgents guard reserves', ({ write }) => write('release/whats-new-pool.json', JSON.stringify({ t: RESERVED }) + '\n'), /holds the word the LaunchAgents guard reserves/);
   runs('nothing changed', () => {}, /changes nothing/);
   // The word in a plan is fine: the guard's own search leaves .claude/plans/ out.
@@ -128,8 +142,14 @@ test('the decider: nothing (the job runs) for any other file, any other mode, an
   // pull request's, and must not keep the job for every pull request.
   R.git('checkout', '-q', 'main'); R.write('tools/holds-it.txt', RESERVED + '\n'); R.git('add', '-A'); R.git('commit', '-qm', 'the word, elsewhere');
   const elsewhere = R.git('rev-parse', 'HEAD');
-  R.git('checkout', '-q', '-B', 'after-word', elsewhere); R.write('web/whats-new.json', '{"b":2}\n'); R.git('add', '-A'); R.git('commit', '-qm', 'data');
+  R.git('checkout', '-q', '-B', 'after-word', elsewhere); R.write('docs/d.md', 'changed\n'); R.git('add', '-A'); R.git('commit', '-qm', 'docs');
   assert.equal(R.decide(R.git('rev-parse', 'HEAD'), elsewhere).out, 'skip\n', 'the word in a file the pull request did not change');
+  // The search is of the HEAD given, not of whatever is checked out: here the working tree holds the clean base while
+  // the head under judgement holds the word.
+  const dirty = R.change(({ write }) => write('docs/d.md', RESERVED + '\n'));
+  R.git('checkout', '-q', R.base);
+  const away = R.decide(dirty);
+  assert.equal(away.out, ''); assert.match(away.why, /docs\/d\.md holds the word/);
   // Two histories with no common commit.
   R.git('checkout', '-q', '--orphan', 'lonely'); R.git('commit', '-qm', 'lonely', '--allow-empty');
   const lone = R.decide(R.git('rev-parse', 'HEAD'));
@@ -197,6 +217,10 @@ test('test.yml: the scope step leaves the job out only for a pull request the ba
   for (const rows of [matrix('off'), matrix('on', 'skip'), matrix('off', 'skip').slice(1), matrix('off', 'skip').filter((x) => x.part !== 'shell'), [...matrix('off', 'skip'), MAC_SHELL, MAC_SHELL].slice(1), [...matrix('off', 'skip'), { part: 'x' }]]) {
     assert.equal(decide({ ...PR }, { fake: J(rows) }).written, '', JSON.stringify(rows));
   }
+  // The macOS shell row swapped for a shell row of no known platform: every other count is right (seven rows, two
+  // ubuntu shell jobs, the node rows), and it is still not the shape asked for.
+  const swapped = (split) => matrix(split).map((x) => (x.part === 'shell' && x.platform === 'mac' ? { part: 'shell', shard: '1/1', platform: 'elsewhere' } : x));
+  assert.equal(decide({ ...PR, NODE_SPLIT: 'on' }, { decider: 'true', fake: J(swapped('on')) }).written, '', 'the macOS shell row swapped away while the job is wanted');
   for (const rows of [matrix('on'), matrix('off', 'skip'), matrix('on', 'skip').slice(0, 5)]) {
     assert.equal(decide({ ...PR, NODE_SPLIT: 'on' }, { fake: J(rows) }).written, '', JSON.stringify(rows));
   }
@@ -215,11 +239,11 @@ test('neither this file nor the decider spells the reserved word (the LaunchAgen
   assert.ok(fs.readFileSync(path.join(ROOT, 'tools', 'lib', 'launchagent-leak-guard.sh'), 'utf8').includes(RESERVED));
 });
 
-test('the named files are what the decider says, and no macOS shell test names one of them', { skip: POSIX_GIT }, () => {
+test('the named files are what the decider says; no macOS shell test names a data file; no syntax-checked file is cleared', { skip: POSIX_GIT }, () => {
   const src = fs.readFileSync(DECIDER, 'utf8');
   const named = src.match(/\n    (release\/[^)]+)\) ;;\n/);
   assert.ok(named, 'the named files are one case arm');
-  assert.deepEqual(named[1].split('|').sort(), ['release/whats-new-pool.json', 'tools/node-macos-only.txt', 'web/whats-new.json']);
+  assert.deepEqual(named[1].split('|').sort(), ['release/whats-new-pool.json', 'server.js', 'tools/node-macos-only.txt', 'web/whats-new.json']);
   // Every command of the macOS shell job that is a test file: none may name a named file, or the job would be
   // left out for a change it judges. tools/test-release-detached.sh writes a pool of its own in a temp tree.
   const sh = require('./tools/shell-shard');
@@ -228,6 +252,19 @@ test('the named files are what the decider says, and no macOS shell test names o
   const tests = cmds.filter((c) => !sh.SYNTAX_ONLY.test(c)).map((c) => c.split(' ').pop());
   assert.ok(tests.length >= 30, 'CONTROL: and at least the 30 listed tests');
   // Read, and why each is safe: one writes a pool of its own; one names the plans folder only to leave it OUT of its search.
+  // server.js is not in that search: many of these tests write a server.js of their own as a fixture. The measurement
+  // (none opened the real one) is what clears it.
+  // Every file the job syntax-checks must run the job. Those named *.sh do by the first arm; the rest (hooks, the
+  // installer) are tried one by one, so a script without a .sh name under a cleared folder cannot be listed unnoticed.
+  const targets = cmds.filter((c) => sh.SYNTAX_ONLY.test(c)).map((c) => c.split(' ').pop());
+  assert.ok(targets.length > 100, 'CONTROL: the syntax checks are found');
+  const odd = targets.filter((f) => !f.endsWith('.sh'));
+  assert.ok(odd.length > 0, 'CONTROL: some syntax-checked files have no .sh name');
+  const R = repo();
+  for (const f of odd) assert.equal(R.decide(R.change(({ write }) => write(f, 'echo y\n'))).out, '', f + ' is syntax-checked by the macOS shell job, and a change to it was cleared');
+  assert.equal(R.decide(R.change(({ write }) => write('ios/Scripts/build', 'echo y\n'))).out, 'skip\n', 'CONTROL: the same loop can read a cleared answer (an unlisted script with no .sh name)');
+  // Every command of the job that is not a syntax check runs a script under tools/, which is never cleared.
+  for (const f of tests) assert.match(f, /^tools\//, f + ': a macOS shell test outside tools/ would need its own look at the cleared list');
   const OWN_FIXTURE = { 'tools/test-release-detached.sh': /> "\$BUILD\/release\/whats-new-pool\.json"/, 'tools/test-launchagent-leak-guard-3011.sh': /':!\.claude\/plans\/'/ };
   for (const f of tests) {
     const text = fs.readFileSync(path.join(ROOT, f), 'utf8');

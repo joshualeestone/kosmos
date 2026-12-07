@@ -12,8 +12,8 @@
  *   on a Mac, in one job (node_platform mac). The shell entries are the same in both shapes (#6791).
  *
  * kosmos#9889: a second argument of exactly `skip` leaves out the macOS shell job, in either shape. The scope job passes
- *   it only for a pull request whose every changed file tools/ci-no-mac-shell.sh names (plan, list and data files that
- *   no macOS shell test reads). Anything else keeps the job.
+ *   it only for a pull request whose every changed file tools/ci-no-mac-shell.sh clears (files the macOS shell job
+ *   was measured not to open). Anything else keeps the job.
  *
  * test.yml carries the `off` list again as a literal, and that literal is what every run that is not split uses: the
  * scope job asks this file only for the `on` shape or a shape without the macOS shell job, and writes nothing otherwise
