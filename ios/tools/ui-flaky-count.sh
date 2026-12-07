@@ -6,7 +6,7 @@
 # kosmos#10311: main skips a tree its pull request already tested (kosmos#9889), so most of main's runs have no UI job
 # (7 of 10 on 2026-12-06) while the pull request runs, where the halves now run, were never read. A third word says
 # which runs: "all" (the default: the last N runs of ios.yml, main's and pull requests' together), "prs" (pull request
-# runs only) or "main" (main's runs only, as before #10311, but finished ones). A run's job list is its latest attempt, each job once. On a pull request a
+# runs only) or "main" (main's runs only, as before #10311, but finished ones). Which attempts it reads is the fourth word (below). On a pull request a
 # red can be that pull request's own fault, so every test is shown with the number of different branches it was seen
 # on: a test FLAKY or still red on several branches is the test or the runner, on one branch look at the branch first.
 # kosmos#10311, the recount: a run's latest attempt hides a job that failed and was then rerun green, and the tests are
