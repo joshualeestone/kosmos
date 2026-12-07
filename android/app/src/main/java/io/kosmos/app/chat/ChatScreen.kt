@@ -1150,7 +1150,8 @@ private fun MessageRow(
                 // actions and each link's stop stay; the time line under it is then not read again. Every message with a
                 // time says it, also inside a run where only the last one draws it (as the iPhone).
                 val whoSays = if (mine) "You" else name
-                val spoken = remember(whoSays, r.at, r.text, time) { Chat.bubbleSpoken(whoSays, r.at?.let(time), r.text) }
+                val saidAt = r.at?.let(time)
+                val spoken = remember(whoSays, saidAt, r.text) { Chat.bubbleSpoken(whoSays, saidAt, r.text) }
                 CopyMenu(r.id, Chat.copyText(r), p, reply, react, r.reactions) { actions -> Bubble(r.text, mine, p, maxWidth, lastOfRun = item.lastOfRun,
                     actions = actions.semantics { contentDescription = spoken }) }
                 if (r.reactions.isNotEmpty()) ReactionPills(r.reactions, p, react, trailing = mine)
