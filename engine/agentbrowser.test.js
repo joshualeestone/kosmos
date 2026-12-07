@@ -520,7 +520,7 @@ test('#10376 a Linux computer missing libraries is told before the download; CON
   assert.deepEqual(calls, ['python3'], 'with no unzip seam, the Linux key picks python3');
 });
 
-test('#10376 on Linux the output folder carries the account, so a shared /tmp cannot block it; CONTROL: a Mac keeps its name', () => {
+test('#10376 on Linux the output folder carries the account, so a shared /tmp cannot block it; CONTROL: a Mac keeps its name', { skip: typeof process.getuid !== 'function' && 'no process.getuid here (Windows): the Linux name needs a real uid' }, () => {
   const real = process.platform;
   try {
     Object.defineProperty(process, 'platform', { value: 'linux' });
@@ -542,7 +542,7 @@ test('#10376 no python3 to unpack: said once, not downloaded again; CONTROL: ano
   assert.equal(ab.shellInstalled('linux-x64'), false);
 });
 
-test('#10376 the Linux unpack keeps the shell executable and refuses a member outside the folder', { skip: require('node:child_process').spawnSync('python3', ['-c', '0']).status !== 0 && 'no python3' }, (t) => {
+test('#10376 the Linux unpack keeps the shell executable and refuses a member outside the folder', { skip: (process.platform === 'win32' && 'Windows keeps no Unix file modes to check') || (require('node:child_process').spawnSync('python3', ['-c', '0']).status !== 0 && 'no python3') }, (t) => {
   const { spawnSync } = require('node:child_process');
   const dir = fs.mkdtempSync(path.join(SANDBOX, 'unzip-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
