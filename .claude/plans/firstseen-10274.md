@@ -64,6 +64,11 @@ code reads only the walk's names into it and only its times out of it.
   edited-file test raced a coarse file clock (fixed: its time is set). Mutants, each on a copy: the route never
   passing firstSeen, or always, reds the route test; no folderGone reds the gone-folder test; a broken record left
   as it is reds the broken-record test. 14 + 1 pass.
+- Review round 4 (Sonnet): the repointed-folder test compared a JS realpath with listFiles' native one (fixed, for
+  Windows short names); the listFiles docblock (fixed). Deferred: stamp copies the record each poll (O(names), a
+  few thousand at most in practice); a save that keeps failing retries each poll (returns null, falls back; a
+  read-only or full store has bigger problems); both cost only, never order or rows.
+- pre-pr at 65f74566 (turn 18:59:10, after the commit): PASSED, 119 test files and the gates.
 - pre-pr at cd5c8ac8 (turn 18:53:35, after the commit): PASSED, 118 test files and the gates.
 - At 02ce793e (before round 1): pre-pr PASSED (117 test files and the gates).
 - engine/projects.test.js 167, web.files-sort-8627 6, windows-tests-1777 31, find-9488 11, and all 8 test files
