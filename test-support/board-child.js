@@ -53,9 +53,11 @@ function stopBoard(child, { signal = 'SIGTERM', graceMs = GRACE_MS, giveUpMs = G
 /**
  * Collect a spawned board's output until it prints its banner (then wait
  * `settleMs` more), exits, or `timeoutMs` passes, then stop it with
- * `stopBoard`. Resolves `{ out, err, dead, ended, waitedMs }`: `ended` is how the
- * wait ended, 'banner', 'exit' (the board closed first) or 'timeout' (kosmos#10365),
- * so a test can say WHY there was no banner. See `whyNoBanner`.
+ * `stopBoard`. Resolves `{ out, err, dead, ended, waitedMs, timeoutMs, code, signal }`
+ * (kosmos#10365): `ended` is how the wait ended, 'banner', 'exit' (the board ended
+ * first, even if something it started still held its output open) or 'timeout';
+ * `code` and `signal` are the board's own exit, read before it is stopped, so a
+ * board the wait timed out on reads null for both. See `whyNoBanner`.
  */
 function runUntilBanner(child, { settleMs = 0, timeoutMs = BANNER_TIMEOUT_MS } = {}) {
   return new Promise((resolve) => {
@@ -70,7 +72,8 @@ function runUntilBanner(child, { settleMs = 0, timeoutMs = BANNER_TIMEOUT_MS } =
       clearTimeout(timer);
       const waitedMs = Date.now() - t0;
       const code = child.exitCode;
-      stopBoard(child).then((dead) => resolve({ out, err, dead, ended, waitedMs, code }));
+      const signal = child.signalCode;
+      stopBoard(child).then((dead) => resolve({ out, err, dead, ended, waitedMs, timeoutMs, code, signal }));
     };
     child.stdout.on('data', (b) => {
       out += b;
@@ -80,7 +83,9 @@ function runUntilBanner(child, { settleMs = 0, timeoutMs = BANNER_TIMEOUT_MS } =
     /* 'close', not 'exit', here: a board that dies before its banner has output
        that explains why, and 'close' is the event after it is all read. */
     child.once('close', () => done(settling ? 'banner' : 'exit'));
-    const timer = setTimeout(() => done(settling ? 'banner' : 'timeout'), timeoutMs);
+    /* A board that ended while something it started still holds its output open never sends 'close': that is an
+       exit, not a slow start, so the timer checks the board's own exit before calling it a timeout. */
+    const timer = setTimeout(() => done(settling ? 'banner' : (child.exitCode !== null || child.signalCode !== null) ? 'exit' : 'timeout'), timeoutMs);
   });
 }
 
@@ -90,8 +95,8 @@ function runUntilBanner(child, { settleMs = 0, timeoutMs = BANNER_TIMEOUT_MS } =
  * Use it as the assertion's message: `assert.match(r.out, /Kosmos on http/, whyNoBanner(r, 'the board must start'))`.
  */
 function whyNoBanner(r, what) {
-  const how = r.ended === 'timeout' ? `no start line after ${r.waitedMs} ms (the limit, ${BANNER_TIMEOUT_MS} ms here)`
-    : r.ended === 'exit' ? `the board exited before its start line (code ${r.code}) after ${r.waitedMs} ms`
+  const how = r.ended === 'timeout' ? `no start line after ${r.waitedMs} ms (the limit, ${r.timeoutMs} ms)`
+    : r.ended === 'exit' ? `the board exited before its start line (${r.signal ? 'signal ' + r.signal : 'code ' + r.code}) after ${r.waitedMs} ms`
       : `ended: ${r.ended}`;
   const tail = (s) => String(s || '').trim().slice(-600) || '(nothing)';
   return `${what ? what + ': ' : ''}${how}; stderr: ${tail(r.err)}; stdout: ${tail(r.out)}`;
