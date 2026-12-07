@@ -50,7 +50,7 @@ test('#10274: a file copied in with an old modified time is on the tile at the n
   assert.ok(!names(projects.listFiles(p.dir, 10)).includes('finished-report.pdf'));
 });
 
-test('#10274: a project\'s first listing is exactly the modified-time order it always had', () => {
+test('#10274: a project\'s first listing is the modified-time order it always had', () => {
   const p = folder();
   eleven(p.dir);
   write(p.dir, 'old.pdf', OLD);
@@ -88,7 +88,7 @@ test('#10274: a broken record falls back to the modified-time order for one look
   const r = tile(p);
   assert.equal(r.ok, true);
   assert.deepEqual(names(r), names(projects.listFiles(p.dir, 10)), 'the old order, not an error');
-  assert.equal(JSON.parse(fs.readFileSync(firstseen.fileFor(p.id), 'utf8')).v, 2, 'replaced by a fresh record');
+  assert.equal(JSON.parse(fs.readFileSync(firstseen.fileFor(p.id), 'utf8')).v, 3, 'replaced by a fresh record');
   pause();
   write(p.dir, 'second-report.pdf', OLD);
   assert.equal(names(tile(p))[0], 'second-report.pdf', 'and the next newcomer is on the tile again');
@@ -107,6 +107,40 @@ test('#10274: a file edited in place still rises to the top, as it did before th
   fs.writeFileSync(path.join(p.dir, 'plan.md'), 'rewritten');
   fs.utimesSync(path.join(p.dir, 'plan.md'), later, later);   // edited after the newcomers came in
   assert.equal(names(tile(p))[0], 'plan.md', JSON.stringify(names(tile(p))));
+});
+
+test('#10274: a file edited after newcomers came in, with no look between, stays above them', () => {
+  const p = folder();
+  eleven(p.dir);
+  write(p.dir, 'plan.md', OLD);
+  tile(p);   // the last look before the newcomers
+  pause();
+  for (let i = 0; i < 10; i++) write(p.dir, 'new-' + i + '.txt', OLD);   // ten copied in
+  pause();
+  const edited = new Date();   // after they came in, before anyone looks
+  fs.writeFileSync(path.join(p.dir, 'plan.md'), 'rewritten');
+  fs.utimesSync(path.join(p.dir, 'plan.md'), edited, edited);
+  pause();
+  const r = tile(p);   // the page is opened later
+  assert.equal(names(r)[0], 'plan.md', JSON.stringify(names(r)));
+  assert.ok(names(r).includes('new-0.txt'), 'CONTROL: the newcomers are on the tile too');
+});
+
+test('#10274: each saved look moves the lower bound, so a later newcomer is above a file edited before it came', () => {
+  const p = folder();
+  eleven(p.dir);
+  tile(p);   // first look
+  pause();
+  const edited = new Date();
+  fs.utimesSync(path.join(p.dir, 'recent-01.txt'), edited, edited);   // edited after the first look
+  pause();
+  write(p.dir, 'first-copy.pdf', OLD);
+  tile(p);   // a saved look, after the edit
+  pause();
+  write(p.dir, 'second-copy.pdf', OLD);
+  const r = names(tile(p));
+  assert.ok(r.indexOf('second-copy.pdf') < r.indexOf('recent-01.txt'), JSON.stringify(r));
+  assert.ok(r.indexOf('recent-01.txt') >= 0, 'CONTROL: the edited file is on the tile');
 });
 
 test('#10274: a folder reached for the first time does not crowd the tile as new', () => {
@@ -132,7 +166,7 @@ test('#10274: removing a project removes its record, so a project made again und
   assert.equal(fs.existsSync(firstseen.fileFor(made.id)), false);
 });
 
-test('#10274: a walk cut short by its budget keeps the names it did not reach', () => {
+test('#10274: a folder the budget cuts short is never read in full, and its absent names do not pile up', () => {
   const p = folder();
   fs.mkdirSync(path.join(p.dir, 'bulk'));
   for (let i = 0; i < 2005; i++) fs.writeFileSync(path.join(p.dir, 'bulk', String(i).padStart(4, '0') + '.txt'), 'x');   // past LIST_MAX_SCAN
@@ -144,23 +178,26 @@ test('#10274: a walk cut short by its budget keeps the names it did not reach', 
   assert.ok(before.length > 0);
   fs.rmSync(path.join(p.dir, 'bulk', before[0].slice(5)));
   projects.listFiles(p.dir, 10, { firstSeen: p.id });
-  assert.ok(rec().seen[before[0]] !== undefined, 'a folder not read in full does not lose names');
   assert.ok(!rec().dirs.includes('bulk'), 'bulk/ is not recorded as read in full');
+  assert.equal(rec().seen[before[0]], undefined, 'an absent name stamped 0 is dropped: it would be 0 again');
 });
 
-test('#10274: a flat look keeps the subfolder names it did not read; a full look drops what is gone', () => {
+test('#10274: a flat look keeps a newcomer in a subfolder it did not read; a full look drops what is gone', () => {
   const p = folder();
   write(p.dir, 'top.txt', new Date(RECENT));
   write(p.dir, 'sub/deep.txt', new Date(RECENT));
   projects.listFiles(p.dir, 10, { firstSeen: p.id });
-  const rec = () => Object.keys(JSON.parse(fs.readFileSync(firstseen.fileFor(p.id), 'utf8')).seen).sort();
-  assert.deepEqual(rec(), ['sub/deep.txt', 'top.txt']);
-  // A flat listing does not walk sub/, so it is not complete and must not forget sub/deep.txt.
+  pause();
+  write(p.dir, 'sub/came-in.txt', OLD);
+  projects.listFiles(p.dir, 10, { firstSeen: p.id });   // stamped: sub/ was read in full on the look before
+  const rec = () => JSON.parse(fs.readFileSync(firstseen.fileFor(p.id), 'utf8')).seen;
+  assert.ok(rec()['sub/came-in.txt'] > 0, 'CONTROL: the newcomer has a real stamp');
+  // A flat listing does not walk sub/, so it must not forget the newcomer's stamp.
   projects.listFiles(p.dir, 10, { firstSeen: p.id, maxDepth: 0 });
-  assert.deepEqual(rec(), ['sub/deep.txt', 'top.txt']);
+  assert.ok(rec()['sub/came-in.txt'] > 0);
   fs.rmSync(path.join(p.dir, 'top.txt'));
   projects.listFiles(p.dir, 10, { firstSeen: p.id });
-  assert.deepEqual(rec(), ['sub/deep.txt'], 'a complete walk drops a file that is gone');
+  assert.equal(rec()['top.txt'], undefined, 'a complete walk drops a file that is gone');
 });
 
 test('#10274: names under a folder that is gone are dropped; a folder not walked keeps its names', () => {
@@ -169,11 +206,16 @@ test('#10274: names under a folder that is gone are dropped; a folder not walked
   write(p.dir, 'out/run1/a.txt', new Date(RECENT));
   write(p.dir, 'keep/b.txt', new Date(RECENT));
   tile(p);
-  const rec = () => Object.keys(JSON.parse(fs.readFileSync(firstseen.fileFor(p.id), 'utf8')).seen).sort();
-  assert.deepEqual(rec(), ['keep/b.txt', 'out/run1/a.txt', 'top.txt']);
+  pause();
+  write(p.dir, 'out/run1/c.txt', OLD);
+  write(p.dir, 'keep/came-in.txt', OLD);
+  tile(p);   // both newcomers stamped: their folders were read in full on the look before
+  const rec = () => JSON.parse(fs.readFileSync(firstseen.fileFor(p.id), 'utf8')).seen;
+  assert.ok(rec()['out/run1/c.txt'] > 0 && rec()['keep/came-in.txt'] > 0, 'CONTROL: real stamps');
   fs.rmSync(path.join(p.dir, 'out'), { recursive: true });
   projects.listFiles(p.dir, 10, { firstSeen: p.id, maxDepth: 0 });   // only the top is read; keep/ is met, not walked
-  assert.deepEqual(rec(), ['keep/b.txt', 'top.txt']);
+  assert.equal(rec()['out/run1/c.txt'], undefined, 'out/ is gone, so its names go');
+  assert.ok(rec()['keep/came-in.txt'] > 0, 'keep/ is there, not walked: its newcomer keeps its stamp');
 });
 
 test('#10274: a project pointed at another folder starts again as a first look', () => {
