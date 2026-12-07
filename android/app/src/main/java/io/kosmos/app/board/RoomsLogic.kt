@@ -195,10 +195,10 @@ object Rooms {
     const val needsDismissed = "Dismissed. It comes back if something changes."
     const val needsDismissFailed = "Kosmos could not dismiss that. Try again in a moment."
 
-    /** Which sentence an answer to a dismiss earns: taken (2xx), or not. */
     /** A dismiss that did not go: its row, the sentence, and which failure it was (each one a new value). */
     data class NeedsFailed(val session: String, val said: String, val attempt: Int)
 
+    /** Which sentence an answer to a dismiss earns: taken (2xx), or not. */
     fun needsDismissSaid(status: Int): String = if (status in 200..299) needsDismissed else needsDismissFailed
 
     enum class Word(val text: String) {

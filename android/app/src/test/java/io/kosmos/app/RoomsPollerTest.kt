@@ -1054,4 +1054,25 @@ class RoomsPollerTest {
         assertEquals(Rooms.needsDismissFailed, p.dismissNeeds(mac, "spring", cleoRow))
         assertNotEquals("each failure a new value, so the room says it again", first, p.needsFailed.value["spring"])
     }
+
+    @Test fun anOldComputersLateAnswerLeavesTheNewComputersDismissWaiting() = runBlocking {
+        val oldAnswer = CompletableDeferred<BoardReply>()
+        val newAnswer = CompletableDeferred<BoardReply>()
+        var posts = 0
+        val p = RoomsPoller({ r -> if (r.method == "POST") { posts++; if (posts == 1) oldAnswer.await() else newAnswer.await() } else springNeeds() },
+            { "tok" }, sleep = { yield() })
+        p.macIs(mac)
+        val old = async { p.dismissNeeds(mac, "spring", cleoRow) }
+        withTimeout(5_000) { while (posts < 1) yield() }
+        val other = "https://other.kosmosplus.com/"
+        p.macIs(other)
+        val fresh = async { p.dismissNeeds(other, "spring", cleoRow) }
+        withTimeout(5_000) { while (posts < 2) yield() }
+        oldAnswer.complete(reply(null, 204))
+        assertNull(old.await())
+        assertEquals("the new computer's dismiss still waits", setOf("spring" to "cleo"), p.dismissing.value)
+        newAnswer.complete(reply(null, 204))
+        fresh.await()
+        assertTrue(p.dismissing.value.isEmpty())
+    }
 }

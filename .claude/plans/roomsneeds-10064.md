@@ -57,7 +57,8 @@ needsRow, dismiss.
   another row fails. Each failure is numbered (Rooms.NeedsFailed), so a retry that fails again without waiting (no
   session) is still a new value, said again. The rows changing clears the failure line only when the failed row
   itself changed or went (the iPhone clears it on any change, but says the failure on its own; here the line is what
-  says it, so another row's dismiss landing must not wipe it unheard). Dismiss is dimmed while its dismiss is out, as
+  says it, so an unrelated list read must not wipe it unheard). Another row's dismiss that went still clears the
+  project's line, as on the iPhone; it answers a round trip later, after the failure was said. Dismiss is dimmed while its dismiss is out, as
   Post is while it cannot send. A computer change also forgets the old computer's dismisses. The host numbers each room visit,
   and a dismiss answered in another visit says nothing and leaves no failure line (the iPhone's visible guard).
 - RoomsHost and MainActivity: `onOpenAgent(session): Boolean`. MainActivity (agreed with Sub-Zero, m8476) returns

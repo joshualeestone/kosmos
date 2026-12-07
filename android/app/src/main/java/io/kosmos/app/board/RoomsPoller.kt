@@ -169,7 +169,9 @@ class RoomsPoller(
         val out = project to row.session
         if (out in _dismissing.value) return null   // one dismiss per row at a time, whatever the screen remembers
         _dismissing.value = _dismissing.value + out
-        try { return dismissOnce(mac, project, row) } finally { _dismissing.value = _dismissing.value - out }
+        val gen = macGen
+        // A computer change has already forgotten it, and the same pair may since be another computer's dismiss.
+        try { return dismissOnce(mac, project, row) } finally { if (gen == macGen) _dismissing.value = _dismissing.value - out }
     }
 
     /**

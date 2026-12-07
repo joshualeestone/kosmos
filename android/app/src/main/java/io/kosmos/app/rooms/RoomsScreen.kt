@@ -555,8 +555,9 @@ private fun NeedsBand(
     // The rows changed: an old failure line no longer says anything about them.
     val keys = notice.rows.map { it.session to it.key }
     var lastKeys by remember(projectId) { mutableStateOf(keys) }
-    // Only when the failed row itself changed or went: another row's change (its own dismiss landing) leaves the line,
-    // so a failure is never wiped before it is heard.
+    // Only when the failed row itself changed or went: another row's change (a list read moving its key) leaves the
+    // line, so a failure is not wiped by an unrelated read before it is heard. Another row's dismiss that went still
+    // clears it in the poller, as the iPhone's does.
     LaunchedEffect(keys) {
         if (keys == lastKeys) return@LaunchedEffect
         val was = failed?.let { f -> lastKeys.firstOrNull { it.first == f.session } }
