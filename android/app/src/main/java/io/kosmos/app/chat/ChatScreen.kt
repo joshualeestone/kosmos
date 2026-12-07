@@ -288,9 +288,6 @@ private sealed class Line {
     data class EarlierFailed(val why: String) : Line() { override val key get() = "earlier|failed" }
 }
 
-/** What the conversation remembers between compositions without drawing from it (kosmos#8046 slice B): the first
- *  line's key (an earlier page landing changes it), whether a failed page's line shows, and the line count at the last
- *  follow-down, kept in step as lines come above. */
 /** A list item as the anchor step reads it from the layout. */
 internal data class AnchorItem(val key: Any, val index: Int, val offset: Int, val size: Int)
 
@@ -319,6 +316,9 @@ internal fun anchorMove(visible: List<AnchorItem>, top: Int, keys: List<Any>): A
     }
 }
 
+/** What the conversation remembers between compositions without drawing from it (kosmos#8046 slice B): the lines last
+ *  laid out (any change runs the anchor step), whether a failed page's line shows, and the line count and last line's key
+ *  at the last follow-down, kept in step as lines come above. */
 private class Seen { var lines: List<Any>? = null; var failed = false; var shownCount = 0; var endKey: Any? = null }
 
 /** Over the top of the chat while an earlier page loads (ChatView's earlierLoadingLine): the dots and the words, on a

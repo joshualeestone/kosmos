@@ -131,7 +131,6 @@ class ChatEarlierTest {
 
     // MARK: the poller
 
-    private class Stop : kotlinx.coroutines.CancellationException("script ran out")
     /** A Mac whose conversation is [total] messages (msg(i), each with its own time, so ids follow the message). */
     private inner class Mac(var latest: Int, val total: () -> Int) {
         val asked = mutableListOf<String>()
