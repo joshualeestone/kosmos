@@ -105,8 +105,11 @@ class ChatFileOpener(
         val job = kotlin.coroutines.coroutineContext[kotlinx.coroutines.Job]
         val request = ChatFiles.attachmentRequest(mac, a.url, cookie()) ?: return null
         val dir = ChatFileStore.folder(context)
+        // Written into its own staging folder and moved into place only once whole (round 4), so a fetch that fails
+        // never touches a file already kept, the same file's earlier copy included.
+        val name = ChatFiles.savedName(a.name, a.type, PhoneMime)
+        val staging = File(dir, ".incoming-" + a.id)
         val folder = File(dir, a.id)
-        val target = File(folder, ChatFiles.savedName(a.name, a.type, PhoneMime))
         return try {
             val c = (URL(request.url).openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
@@ -127,10 +130,11 @@ class ChatFileOpener(
                 if (c.contentLengthLong > ChatFiles.maxFileBytes) return null
                 // The gate's sign-in page can stand in for the file (Board.fileAnswerAccepted).
                 if (!ChatFiles.fileAnswerAccepted(false, c.contentType.orEmpty(), c.getHeaderField("Content-Disposition").orEmpty(), PhoneMime)) return null
-                folder.mkdirs()
+                staging.deleteRecursively()
+                staging.mkdirs()
                 var total = 0L
                 c.inputStream.use { input ->
-                    target.outputStream().use { out ->
+                    File(staging, name).outputStream().use { out ->
                         val buf = ByteArray(64 * 1024)
                         while (true) {
                             val n = input.read(buf)
@@ -143,17 +147,19 @@ class ChatFileOpener(
                         }
                     }
                 }
-                // Only the file opened last is kept, and only once this one is whole (round 3): a fetch that fails
-                // leaves the last one for the app that may still be reading it.
+                // Only the file opened last is kept, and only once this one is whole (round 3). The cost, accepted: an app
+                // still reading the earlier file loses it now, when the person has opened another (round 4).
+                folder.deleteRecursively()
+                if (!staging.renameTo(folder)) throw IOException("could not move the file into place")
                 ChatFileStore.forgetAll(context, keep = a.id)
-                target
+                File(folder, name)
             } finally {
                 stop?.cancel()
                 c.disconnect()
             }
         } catch (e: Exception) {
             Log.w(TAG, "a chat file could not be fetched", e)
-            folder.deleteRecursively()
+            staging.deleteRecursively()
             null
         }
     }

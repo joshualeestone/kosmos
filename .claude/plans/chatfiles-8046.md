@@ -59,6 +59,11 @@ ACTION_VIEW through a FileProvider (read grant only).
 - Thumbnails (the picture on an image or PDF card): a symbol stands in. Follow-up.
 - Sending a file: E2.
 
+## Accepted costs
+
+- Only the file opened last is kept on the phone. When the next one has fully arrived, the earlier one is removed, so
+  an app still showing it may lose it; a fetch that fails removes nothing (it writes into a staging folder first).
+
 ## Weakest part
 
 Whether every phone has an app for the common types (PDF, Word, Excel). When none answers ACTION_VIEW the card says
