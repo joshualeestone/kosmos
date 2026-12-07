@@ -743,6 +743,8 @@ object Chat {
      *  and not while a page or a gap fill is in flight (they write the same rows). Otherwise unchanged, and the gap fill
      *  fetches them. */
     fun carryDropped(e: Earlier, previous: Thread?, fresh: Thread): Earlier {
+        // The shift counts the Mac's rows and indexes the parsed ones, as on the iPhone: a row the phone cannot draw in the
+        // window misaligns them, and the id check below then keeps nothing, leaving the rows to the gap fill.
         if (previous == null || e.loading || e.filling) return e
         val shift = fresh.olderCount - previous.olderCount
         val first = fresh.rows.firstOrNull() ?: return e

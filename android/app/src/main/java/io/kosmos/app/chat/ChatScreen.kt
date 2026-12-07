@@ -362,16 +362,20 @@ private fun Conversation(
             val top = info.viewportStartOffset
             val anchor = info.visibleItemsInfo.firstOrNull { v -> (v.key as? String)?.let { it.startsWith("day|") || it.startsWith("earlier|") } == false && v.offset + v.size > top }
             val at = anchor?.let { a -> lines.indexOfFirst { it.key == a.key } } ?: -1
-            // Only when the rows came above it (its index moved down): a send or a new message below changes nothing here.
+            // Only when lines came or went above it (its index moved): a send or a new message below changes nothing here.
+            // Went: earlier pages dropped (the conversation moved under them), and the reader is kept where they were too.
             // The offset is negative when the message sat below the top (a day line above it, as at the top of a chat):
             // the list then draws what is above it in that space, so the message stays exactly where it was.
             // An item's offset counts from the start of the list's content (after its top padding), as the scroll offset
             // does: so -offset puts it back exactly (viewportStartOffset is the padding, which is not part of either).
-            if (anchor != null && at > anchor.index) {
+            if (anchor != null && at >= 0 && at != anchor.index) {
                 list.requestScrollToItem(at, -anchor.offset)
-                // The lines counted at the last follow-down moved down by as many: its "at the end" test counts them.
+                // The lines counted at the last follow-down moved by as many: its "at the end" test counts them.
                 seen.shownCount += at - anchor.index
             }
+            // The reader's message itself went (they were reading earlier pages that were dropped): they are not at the
+            // end, and the count is kept no higher than the lines there are.
+            else if (anchor != null && at < 0) seen.shownCount = minOf(seen.shownCount, lines.size)
         }
     }
     // A failed page's line comes in at the very top, above what was the first line: the list would keep that line where
