@@ -208,32 +208,30 @@ final class TextSizeUITests: XCTestCase {
     }
     // kosmos#10404: a swipeDown is a fling, and on a busy runner one flung about ten messages past the one looked for
     // (#9983's run, 12-07: 253-260 to 236-243 in one swipe), after which swiping on only went further back. So: short
-    // drags held at their end (no fling), each one toward the message from the ones on screen, so an overshoot comes back.
+    // drags held at their end (no fling), each one steered by where the message is.
     private func height(_ app: XCUIApplication, _ n: Int) -> CGFloat? {
         let m = message(app, n)
-        for _ in 0..<24 where !m.isHittable {
-            // Older while every message on screen is newer than n; otherwise newer (n is on screen but covered, or passed).
-            let lowest = shownMessages(app).min()
-            drag(app, older: lowest.map { $0 > n } ?? true)
-        }
+        for _ in 0..<24 where !m.isHittable { drag(app, older: towardOlder(app, n)) }
         return m.isHittable ? m.frame.height : nil
     }
-    // The numbers of the sample chat's messages drawn inside the window now ("Message 252 of 260." reads 252), from one
-    // snapshot of the screen rather than a query per element, which a lazy list can recycle between two reads.
-    private func shownMessages(_ app: XCUIApplication) -> [Int] {
-        guard let root = try? app.snapshot() else { return [] }
-        let win = app.windows.firstMatch.frame
-        var out: [Int] = []
+    // When the list has drawn message n: older if it sits above the middle of the window (covered at the top edge, or
+    // above it), newer if below. When it has not: older while every drawn message is newer than n, else newer.
+    // From one snapshot, not a query per element, which a lazy list can recycle between two reads.
+    private func towardOlder(_ app: XCUIApplication, _ n: Int) -> Bool {
+        guard let root = try? app.snapshot() else { return true }
+        let midY = app.windows.firstMatch.frame.midY
+        var lowest: Int?
         var stack: [XCUIElementSnapshot] = [root]
         while let s = stack.popLast() {
             stack.append(contentsOf: s.children)
             guard s.elementType == .staticText, s.label.hasPrefix("Message "), s.label.contains(" of 260"),
-                  win.contains(CGPoint(x: s.frame.midX, y: s.frame.midY)) else { continue }
-            if let k = s.label.split(separator: " ").dropFirst().first.flatMap({ Int($0) }) { out.append(k) }
+                  let k = s.label.split(separator: " ").dropFirst().first.flatMap({ Int($0) }) else { continue }
+            if k == n { return s.frame.midY < midY }
+            lowest = min(lowest ?? k, k)
         }
-        return out
+        return lowest.map { $0 > n } ?? true
     }
-    // About a third of the screen, held at the end so the list does not coast on.
+    // About a third of the screen, held at the end so the list does not coast on (the same drag as EarlierDeleteShiftUITests).
     private func drag(_ app: XCUIApplication, older: Bool) {
         let a = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35))
         let b = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))

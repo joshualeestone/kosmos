@@ -18,9 +18,10 @@ is unchanged.
 ## The change (ios/KosmosUITests/TextSizeUITests.swift only)
 - `height(_:_:)` drags about a third of the screen (0.35 to 0.7 of its height), at slow velocity, held 0.4 s at the
   end, so the list does not coast. This is the same drag EarlierDeleteShiftUITests uses.
-- Each drag goes toward older messages only while every message on screen is newer than the one looked for (the
-  lowest hittable "Message k of 260" has k > n). Otherwise it goes toward newer. That covers both a pass and a message
-  on screen but covered (under the working line at the bottom).
+- Each drag is steered from one snapshot of the screen. If the list has drawn the message, the drag goes toward
+  older when it sits above the middle of the window and toward newer when below, so a message covered by the bar at
+  the top or the working line at the bottom is brought toward the middle. If it has not, the drag goes toward older
+  while every drawn message is newer than it, else toward newer (it was passed).
 - The loop gets up to 24 drags, against 20 swipes before: a third of a screen is shorter than a fling.
 
 ## Tests
