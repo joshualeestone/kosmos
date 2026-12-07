@@ -48,6 +48,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.key
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
@@ -350,41 +351,44 @@ private fun Conversation(
     val list = rememberLazyListState()
     // Rows landing above the reader (an earlier page) keep the reader where they were: the first message on screen stays
     // where it was (the iPhone's anchorItem: never a day line, which a page ending on the same day moves above its new
-    // rows). Asked in this composition, so the next layout already places it; read from the layout before the rows came.
-    // Bookkeeping only, so plain holders: a state written in the composition that read it would compose it again.
+    // rows). Asked once this composition is applied (a SideEffect runs before the frame's layout), so that layout already
+    // places it; read from the layout before the rows came. A composition that is dropped asks nothing and moves no
+    // bookkeeping, so the next one asks again. Bookkeeping only, so plain holders (a state would compose again).
     val seen = remember { Seen() }
     val firstKey = lines.firstOrNull { it is Line.Item }?.key
-    if (firstKey != seen.firstKey) {
-        val wasFirst = seen.firstKey
-        seen.firstKey = firstKey
-        if (wasFirst != null && firstKey != wasFirst) androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation {
-            val info = list.layoutInfo
-            val top = info.viewportStartOffset
-            val anchor = info.visibleItemsInfo.firstOrNull { v -> (v.key as? String)?.let { it.startsWith("day|") || it.startsWith("earlier|") } == false && v.offset + v.size > top }
-            val at = anchor?.let { a -> lines.indexOfFirst { it.key == a.key } } ?: -1
-            // Only when lines came or went above it (its index moved): a send or a new message below changes nothing here.
-            // Went: earlier pages dropped (the conversation moved under them), and the reader is kept where they were too.
-            // The offset is negative when the message sat below the top (a day line above it, as at the top of a chat):
-            // the list then draws what is above it in that space, so the message stays exactly where it was.
-            // An item's offset counts from the start of the list's content (after its top padding), as the scroll offset
-            // does: so -offset puts it back exactly (viewportStartOffset is the padding, which is not part of either).
-            if (anchor != null && at >= 0 && at != anchor.index) {
-                list.requestScrollToItem(at, -anchor.offset)
-                // The lines counted at the last follow-down moved by as many: its "at the end" test counts them.
-                seen.shownCount += at - anchor.index
+    SideEffect {
+        if (firstKey != seen.firstKey) {
+            val wasFirst = seen.firstKey
+            seen.firstKey = firstKey
+            if (wasFirst != null && firstKey != wasFirst) androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation {
+                val info = list.layoutInfo
+                val top = info.viewportStartOffset
+                val anchor = info.visibleItemsInfo.firstOrNull { v -> (v.key as? String)?.let { it.startsWith("day|") || it.startsWith("earlier|") } == false && v.offset + v.size > top }
+                val at = anchor?.let { a -> lines.indexOfFirst { it.key == a.key } } ?: -1
+                // Only when lines came or went above it (its index moved): a send or a new message below changes nothing here.
+                // Went: earlier pages dropped (the conversation moved under them), and the reader is kept where they were too.
+                // The offset is negative when the message sat below the top (a day line above it, as at the top of a chat):
+                // the list then draws what is above it in that space, so the message stays exactly where it was.
+                // An item's offset counts from the start of the list's content (after its top padding), as the scroll offset
+                // does: so -offset puts it back exactly (viewportStartOffset is the padding, which is not part of either).
+                if (anchor != null && at >= 0 && at != anchor.index) {
+                    list.requestScrollToItem(at, -anchor.offset)
+                    // The lines counted at the last follow-down moved by as many: its "at the end" test counts them.
+                    seen.shownCount += at - anchor.index
+                }
+                // The reader's message itself went (they were reading earlier pages that were dropped): they are not at the
+                // end, and the count is kept no higher than the lines there are.
+                else if (anchor != null && at < 0) seen.shownCount = minOf(seen.shownCount, lines.size)
             }
-            // The reader's message itself went (they were reading earlier pages that were dropped): they are not at the
-            // end, and the count is kept no higher than the lines there are.
-            else if (anchor != null && at < 0) seen.shownCount = minOf(seen.shownCount, lines.size)
         }
-    }
-    // A failed page's line comes in at the very top, above what was the first line: the list would keep that line where
-    // it was and leave the failure just above the screen. A reader at the top is shown it.
-    if ((earlierFailed != null) != seen.failed) {
-        seen.failed = earlierFailed != null
-        seen.shownCount += if (earlierFailed != null) 1 else -1
-        if (earlierFailed != null && androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation { list.firstVisibleItemIndex == 0 })
-            list.requestScrollToItem(0)
+        // A failed page's line comes in at the very top, above what was the first line: the list would keep that line where
+        // it was and leave the failure just above the screen. A reader at the top is shown it.
+        if ((earlierFailed != null) != seen.failed) {
+            seen.failed = earlierFailed != null
+            seen.shownCount += if (earlierFailed != null) 1 else -1
+            if (earlierFailed != null && androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation { list.firstVisibleItemIndex == 0 })
+                list.requestScrollToItem(0)
+        }
     }
     // The top of the chat on screen: the page before it is owed, once the open has settled at the newest message.
     val topShown by remember { derivedStateOf { list.layoutInfo.visibleItemsInfo.firstOrNull()?.index == 0 } }
