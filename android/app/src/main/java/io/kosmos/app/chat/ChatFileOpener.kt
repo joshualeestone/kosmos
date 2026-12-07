@@ -185,68 +185,12 @@ class ChatFileOpener(
      *  [placed] hears the file the moment it is in the store, before this returns, so a chat closed in between still
      *  knows it is there and removes it. */
     private suspend fun fetch(a: ChatFiles.Attachment, placed: (File) -> Unit): File? {
-        val job = kotlin.coroutines.coroutineContext[kotlinx.coroutines.Job]
         val request = ChatFiles.attachmentRequest(mac, a.url, cookie()) ?: return null
-        val dir = ChatFileStore.folder(context)
-        // Written into its own staging folder and moved into place only once whole, so a fetch that fails
-        // never touches a file already kept, the same file's earlier copy included.
-        val name = ChatFiles.savedName(a.name, a.type, PhoneMime)
-        val staging = ChatFileStore.staging(dir, a.id)
-        return try {
-            val c = (URL(request.url).openConnection() as HttpURLConnection).apply {
-                requestMethod = "GET"
-                instanceFollowRedirects = false
-                connectTimeout = 15_000
-                readTimeout = 60_000
-                useCaches = false
-                // The file as it is, not compressed, so the declared length is the file's own and the cap is checked
-                // before a byte is read (a compressed answer would only meet the cap mid-download).
-                setRequestProperty("Accept-Encoding", "identity")
-                request.headers.forEach { (k, v) -> setRequestProperty(k, v) }
-            }
-            // A chat closed mid-read ends the connection at once, rather than when a stalled read times out: a
-            // child of this fetch is cancelled the moment the chat's scope is, and its finally disconnects. (A completion
-            // handler would wait for this blocking read to end first.)
-            val stop = job?.let { parent ->
-                // UNDISPATCHED: it is waiting before this returns, so a chat closed even now still disconnects.
-                CoroutineScope(parent + Dispatchers.IO).launch(start = CoroutineStart.UNDISPATCHED) {
-                    try { awaitCancellation() } finally { c.disconnect() }
-                }
-            }
-            try {
-                // A chat closed before this point: no connection is made at all.
-                if (job?.isActive == false) return null
-                // The gate's sign-in page can stand in for the file (Board.fileAnswerAccepted).
-                val type = c.contentType.orEmpty()
-                if (!ChatFiles.answerIsTheFile(c.responseCode, c.contentLengthLong, type, c.getHeaderField("Content-Disposition").orEmpty(), PhoneMime)) return null
-                staging.mkdirs()
-                c.inputStream.use { input ->
-                    File(staging, name).outputStream().use { out ->
-                        // The chat closed: the read stops rather than finishing a file nobody will see. Writing inside a
-                        // folder does not touch its own time, which a sweep reads to tell a live download from an
-                        // abandoned one, so it is kept fresh.
-                        ChatFileStore.copyCapped(input, out, ChatFiles.maxFileBytes, stillWanted = { job?.isActive != false }) {
-                            staging.setLastModified(System.currentTimeMillis())
-                        }
-                    }
-                }
-                // The account is checked before the file is put in place, as the iPhone checks its epoch
-                // before it writes: placing clears every other kept file, which after a sign-in is the new account's.
-                if (!withContext(Dispatchers.Main) { stillCurrent() }) throw IOException("the account changed")
-                ChatFileStore.place(dir, a.id, name, staging).also(placed)
-            } finally {
-                stop?.cancel()
-                c.disconnect()
-            }
-        } catch (e: CancellationException) {
-            // The account check above suspends, so cancellation can arrive here: rethrown, its staging still cleared.
-            staging.deleteRecursively()
-            throw e
-        } catch (e: Exception) {
-            Log.w(TAG, "a chat file could not be fetched", e)
-            staging.deleteRecursively()
-            null
-        }
+        return ChatFileFetch.into(
+            request.url, request.headers, ChatFileStore.folder(context), a.id, ChatFiles.savedName(a.name, a.type, PhoneMime),
+            PhoneMime, stillCurrent = { withContext(Dispatchers.Main) { stillCurrent() } }, placed = placed,
+            failed = { Log.w(TAG, "a chat file could not be fetched", it) },
+        )
     }
 
     /** Hands [file] to an app that opens its type (by its saved name, ChatFiles.intentType); false when no app on the
@@ -263,5 +207,82 @@ class ChatFileOpener(
     } catch (e: Exception) {
         Log.w(TAG, "a chat file could not be handed over", e)
         false
+    }
+}
+
+/**
+ * kosmos#8046 slice E1: one file fetched from the Mac into the store: the network half of [ChatFileOpener.open], with
+ * nothing of Android in it, so ChatFileFetchTest runs it against a real local server.
+ */
+object ChatFileFetch {
+    /**
+     * GETs [url] with [headers] and, when the answer is the file, writes it into its own staging folder under [dir] and
+     * moves it into [id]'s place as [name]. Null when the answer is not the file, it could not be fetched, or the
+     * account changed ([stillCurrent] false before it is placed); [failed] hears why, unless it was only not the file.
+     */
+    suspend fun into(
+        url: String, headers: Map<String, String>, dir: File, id: String, name: String, lookup: ChatFiles.MimeLookup,
+        stillCurrent: suspend () -> Boolean, placed: (File) -> Unit = {}, failed: (Exception) -> Unit = {},
+        cap: Long = ChatFiles.maxFileBytes,
+    ): File? {
+        val job = kotlin.coroutines.coroutineContext[kotlinx.coroutines.Job]
+        // Written into its own staging folder and moved into place only once whole, so a fetch that fails
+        // never touches a file already kept, the same file's earlier copy included.
+        val staging = ChatFileStore.staging(dir, id)
+        return try {
+            val c = (URL(url).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                instanceFollowRedirects = false
+                connectTimeout = 15_000
+                readTimeout = 60_000
+                useCaches = false
+                // The file as it is, not compressed, so the declared length is the file's own and the cap is checked
+                // before a byte is read (a compressed answer would only meet the cap mid-download).
+                setRequestProperty("Accept-Encoding", "identity")
+                headers.forEach { (k, v) -> setRequestProperty(k, v) }
+            }
+            // A chat closed mid-read ends the connection at once, rather than when a stalled read times out: a
+            // child of this fetch is cancelled the moment the chat's scope is, and its finally disconnects. (A completion
+            // handler would wait for this blocking read to end first.)
+            val stop = job?.let { parent ->
+                // UNDISPATCHED: it is waiting before this returns, so a chat closed even now still disconnects.
+                CoroutineScope(parent + Dispatchers.IO).launch(start = CoroutineStart.UNDISPATCHED) {
+                    try { awaitCancellation() } finally { c.disconnect() }
+                }
+            }
+            try {
+                // A chat closed before this point: no connection is made at all.
+                if (job?.isActive == false) return null
+                // The gate's sign-in page can stand in for the file (Board.fileAnswerAccepted).
+                val type = c.contentType.orEmpty()
+                if (!ChatFiles.answerIsTheFile(c.responseCode, c.contentLengthLong, type, c.getHeaderField("Content-Disposition").orEmpty(), lookup, cap)) return null
+                staging.mkdirs()
+                c.inputStream.use { input ->
+                    File(staging, name).outputStream().use { out ->
+                        // The chat closed: the read stops rather than finishing a file nobody will see. Writing inside a
+                        // folder does not touch its own time, which a sweep reads to tell a live download from an
+                        // abandoned one, so it is kept fresh.
+                        ChatFileStore.copyCapped(input, out, cap, stillWanted = { job?.isActive != false }) {
+                            staging.setLastModified(System.currentTimeMillis())
+                        }
+                    }
+                }
+                // The account is checked before the file is put in place, as the iPhone checks its epoch
+                // before it writes: placing clears every other kept file, which after a sign-in is the new account's.
+                if (!stillCurrent()) throw IOException("the account changed")
+                ChatFileStore.place(dir, id, name, staging).also(placed)
+            } finally {
+                stop?.cancel()
+                c.disconnect()
+            }
+        } catch (e: CancellationException) {
+            // The account check above suspends, so cancellation can arrive here: rethrown, its staging still cleared.
+            staging.deleteRecursively()
+            throw e
+        } catch (e: Exception) {
+            failed(e)
+            staging.deleteRecursively()
+            null
+        }
     }
 }
