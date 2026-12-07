@@ -9,8 +9,8 @@
 #   line 2: the merge pool's pid
 #   line 3: the number of heads waiting (listed, and not red on the listed head)
 # It counts only while all three hold: the pid is alive, the write is at most KOSMOS_POOL_WAIT_FRESH_S seconds old
-# (default 300, five of the writer's 60 s rewrites), and the count is above 0. Anything else (no file, junk, a dead pid, an old write) reads as no pool,
-# so a pool that stopped or crashed never holds anyone back. A write stamped more than 60 s in the future reads as no
+# (default 300, five of the writer's 60 s rewrites), and the count is above 0. Anything else (no file, junk, a dead
+# pid, an old write) reads as no pool, so a pool that stopped or crashed never holds anyone back. A write stamped more than 60 s in the future reads as no
 # pool too, so a skewed clock or a corrupt line cannot keep it live. Limits: "alive" is kill -0, so a recycled pid
 # reads as alive (bounded by the freshness window), and a pool running as another user reads as dead (fail-open).
 # Until the writer runs there is no file and nothing is refused.
@@ -59,28 +59,44 @@ kosmos_pool_wait_applies() {
   return 0
 }
 
-# _kosmos_pool_wait_cut_holds: succeeds when this run belongs to a release cut: it holds a claim labelled release, or
-# tools/release.sh is one of its ancestors (a cut whose claim did not land, or whose rerun found another cookie on
-# it, is still a cut; refusing its suite would abort the cut after the version bump). An ordinary queued turn
-# (queued-heavy.sh) holds a claim too, labelled "queued run (not a cut): ...", and is asked.
-# _kosmos_pool_wait_is_release_cmd <command line>: succeeds when the command RUNS tools/release.sh: its first word is
-# that script, or the first word after a shell (and that shell's options) is. A command that only names the path
-# among its arguments (an agent prompt, a tmux string) is not a cut.
+# _kosmos_pool_wait_is_release_cmd <command line>: succeeds when the command RUNS tools/release.sh: the command starts
+# with that script, or a shell does with the script as its first word after the shell's options (the word after -o,
+# -O, --rcfile or --init-file is that option's value). ps joins argv with spaces, so a path holding a space is read
+# by joining words until they name the script; the first words that name a file on disk are the script being run,
+# so a later argument that names tools/release.sh is never mistaken for it. A command that only names the path among
+# its arguments (an agent prompt, a tmux string) is not a cut.
 _kosmos_pool_wait_is_release_cmd() {
   local -a w
-  local i=0
+  local i=0 cand
   read -r -a w <<<"$1"
+  [ "${#w[@]}" -gt 0 ] || return 1
   case "${w[0]##*/}" in
     bash|sh|zsh|dash)
       i=1
       while [ "$i" -lt "${#w[@]}" ]; do
-        case "${w[$i]}" in -*) i=$((i + 1)) ;; *) break ;; esac
+        case "${w[$i]}" in
+          -o|-O|+o|+O|--rcfile|--init-file) i=$((i + 2)) ;;
+          -*|+*) i=$((i + 1)) ;;
+          *) break ;;
+        esac
       done ;;
   esac
-  case "${w[$i]:-}" in tools/release.sh|*/tools/release.sh) return 0 ;; esac
+  cand=""
+  while [ "$i" -lt "${#w[@]}" ]; do
+    cand="${cand:+$cand }${w[$i]}"
+    case "$cand" in
+      tools/release.sh|./tools/release.sh|/*/tools/release.sh) return 0 ;;
+    esac
+    [ -f "$cand" ] && return 1
+    i=$((i + 1))
+  done
   return 1
 }
 
+# _kosmos_pool_wait_cut_holds: succeeds when this run belongs to a release cut: it holds a claim labelled release, or
+# tools/release.sh is one of its ancestors (a cut whose claim did not land, or whose rerun found another cookie on
+# it, is still a cut; refusing its suite would abort the cut after the version bump). An ordinary queued turn
+# (queued-heavy.sh) holds a claim too, labelled "queued run (not a cut): ...", and is asked.
 _kosmos_pool_wait_cut_holds() {
   local active label p cmd hops=0
   if command -v kosmos_holds_machine_claim >/dev/null 2>&1 && kosmos_holds_machine_claim \
