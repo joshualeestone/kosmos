@@ -1,0 +1,53 @@
+# pageprobe-8909: see the page's policy refusals inside the Mac app's own window
+
+Card: kosmos#8909 (Homer's), for its redo. Asked by Splinter 2026-12-07 00:30 CST after the 0.8.51 cut failed on
+#10048's board policy: the page checks and Mona's sweep run in a plain browser and cannot see the Mac app's board
+window, whose web view and #10049 content rules differ from a browser's.
+
+## Finished looks like
+
+One command loads a board in the board window's real web view, offscreen, and prints every refusal the page's own
+security policy reports there; a control shows it prints refusals when a page makes a refused connect and none when
+the page has no policy.
+
+## Change
+
+- `native-app/main.swift`:
+  - `runPageProbe`: `AppDelegate.makeWebView` (the board window's own web view, delegate and scripts), a listener for
+    `securitypolicyviolation` injected at document start in every frame, the board named on the delegate and its
+    page loaded at once (as loadBoard does, so the #10049 rules hold for the page's loads), one refusal line each, a
+    count per page, and whether the #10049 rules were on the window.
+  - `--kosmos-app-page-probe <seconds> <address> [<address> ...]`: the probe, for a throwaway board. Nothing after
+    a `?` is printed (a token may ride there).
+  - `--kosmos-app-page-probe-selftest`: the control. One page (a fetch and a WebSocket to another site) served once
+    under `connect-src 'self'`, once with no policy.
+- `native-app.pageprobe-8909.test.js`: pins what makes the probe the app's window and not a lookalike.
+
+## Measured (2026-12-07, this Mac, swiftc -Onone, offscreen)
+
+- Selftest: all good. Under the policy, 2 refusals (connect-src, the fetch and the WebSocket, each naming
+  probe-elsewhere.invalid); with no policy, 0; the #10049 rules were on the window.
+- Perturbed (the listener's event name changed, a scratch copy): 2 rows FAIL. The node pin: making the listener main
+  frame only turns 1 of 3 red.
+- First attempt waited for the #10049 rules before loading: the window stayed on about:blank (the rules refuse the
+  board its own first page while the top address is about:blank). The probe now names the board and loads at once,
+  as loadBoard does.
+
+## Not done, and why
+
+- Not run against a real throwaway board tonight: Baron's runs have the Mac. That run is the redo's first use.
+- Not wired into the bundle build: that changes what a cut runs, so it is the redo's call.
+- A service worker's own refusals are not heard (the listener is in documents only).
+- Content-rule refusals (#10049) are not policy refusals and raise no event; the probe reports only the page's policy.
+
+## Weakest premise
+
+That `securitypolicyviolation` fires for every refusal WebKit makes under this policy (it did for fetch and
+WebSocket; images, frames and EventSource are not in the control).
+
+## Rejected
+
+- A plain WKWebView: it would not carry the app's delegate, scripts or content rules, which are the reason to look
+  in the app at all.
+- Reading Safari's Web Inspector console from a script: it needs a person at the screen; that stays the by-hand
+  route on the card.
