@@ -78,6 +78,22 @@ object Rooms {
         val quiet: Boolean = false,
         /** Session name to shown name, for the room's senders. */
         val members: Map<String, String> = emptyMap(),
+        /** kosmos#10064: every member in the route's order, with why it needs the person on THIS project (if it does). */
+        val needs: List<NeedsMember> = emptyList(),
+    )
+
+    /**
+     * A member as the projects route sends it for the needs-you notice (the iPhone's ProjectMember): why the route counts
+     * it as needing the person on this project ([needsYouHere], null: it does not), the key Dismiss sends back, the
+     * agent's own reason, and whether it holds its question until the person is back (kosmos#7918).
+     */
+    data class NeedsMember(
+        val session: String,
+        val name: String,
+        val needsYouHere: String? = null,
+        val needsYouKey: String? = null,
+        val because: String? = null,
+        val stateHeld: Boolean = false,
     )
 
     data class ProjectList(val projects: List<Project>, val agentsUnreadable: Boolean)
@@ -96,11 +112,13 @@ object Rooms {
             val id = (p["id"] as? String)?.takeIf { isProjectId(it) } ?: return@mapNotNull null
             val name = text(p["name"]) ?: return@mapNotNull null
             val s = p["summary"] as? Map<*, *> ?: emptyMap<String, Any?>()
-            val members = (p["agents"] as? List<*>).orEmpty().mapNotNull { a ->
+            val needs = (p["agents"] as? List<*>).orEmpty().mapNotNull { a ->
                 val m = a as? Map<*, *> ?: return@mapNotNull null
                 val session = text(m["sessionName"]) ?: return@mapNotNull null
-                session to (text(m["name"]) ?: session)
-            }.toMap()
+                NeedsMember(session, text(m["name"]) ?: session, needsYouHere = text(m["needsYouHere"]),
+                    needsYouKey = text(m["needsYouKey"]), because = m["because"] as? String, stateHeld = m["stateHeld"] == true)
+            }
+            val members = needs.associate { it.session to it.name }
             val notify = p["notify"] as? String
             Project(
                 id = id, name = name, description = p["description"] as? String ?: "",
@@ -111,12 +129,89 @@ object Rooms {
                 heldForYou = int(s["heldForYou"]) ?: 0, needsYouHeld = int(s["needsYouHeld"]) ?: 0,
                 builtWaiting = int(s["builtWaiting"]) ?: 0, working = int(s["working"]) ?: 0,
                 restarting = int(s["restarting"]) ?: 0,
-                quiet = notify == "mentions" || notify == "muted", members = members,
+                quiet = notify == "mentions" || notify == "muted", members = members, needs = needs,
             )
         }
         // An id given twice is one row: its last reading, at the first one's place.
         return ProjectList(rows.associateBy { it.id }.values.toList(), body["agentsUnreadable"] == true)
     }
+
+    // MARK: kosmos#10064 the room's needs-you notice (the iPhone's needsNotice, the board's pjNeedsNotice)
+
+    /** The board's reason and action words by the route's reason (PJ_NEEDS_WHY); "held" is a question held (#7916). */
+    val needsWhy: Map<String, Pair<String, String>> = mapOf(
+        "question" to ("Waiting for your answer." to "Answer"),
+        "held" to ("Held until you are back." to "Answer"),
+        "trust" to ("Waiting for you to approve it before it can start." to "Open"),
+        "gave_up" to ("Lost its connection, and Kosmos stopped trying to reconnect it." to "Open"),
+        "crash_loop" to ("Kosmos keeps restarting it, and it keeps stopping within a couple of minutes." to "Open"),
+        "stuck_auth" to ("Kosmos has seen it unable to sign in for a while. It cannot work until its account is reconnected." to "Open"),
+        "stuck_rate" to ("Kosmos has seen it paused by a rate limit for a while. It carries on when the limit lifts, or you can switch its model." to "Open"),
+        "own_bound" to ("Kosmos could not get it going, and stopped trying. Open it to see what it shows." to "Open"),
+        "other" to ("Kosmos needs you to look at it." to "Open"),
+    )
+
+    /** One member's row: its reason, its action word, and the key Dismiss sends. */
+    data class NeedsRow(val session: String, val name: String, val why: String, val act: String, val key: String)
+
+    data class NeedsNotice(val head: String, val rows: List<NeedsRow>) {
+        /** The one member the head already names: its row does not name it again (the board's #6483). */
+        val namedInHead: String? get() = rows.singleOrNull()?.session
+    }
+
+    /** JavaScript's slice(0, n) on UTF-16 units, never splitting a surrogate pair (the engine's key is cut this way). */
+    fun utf16Prefix(s: String, n: Int): String {
+        if (s.length <= n) return s
+        val cut = if (n > 0 && Character.isHighSurrogate(s[n - 1])) n - 1 else n
+        return s.substring(0, cut)
+    }
+
+    /**
+     * The notice for [members], or null when none needs the person here. [names]: names by session to use over the
+     * route's (the iPhone passes the status card's; the room has no Agents list yet, so it passes none). The key is
+     * the engine's needsYouKey, built as the engine builds it when absent (a question carries its first 300 UTF-16
+     * units of words).
+     */
+    fun needsNotice(members: List<NeedsMember>, names: Map<String, String> = emptyMap()): NeedsNotice? {
+        val rows = members.mapNotNull { m ->
+            val reason = m.needsYouHere ?: return@mapNotNull null
+            val words = (if (reason == "question" && m.stateHeld) needsWhy["held"] else needsWhy[reason]) ?: needsWhy.getValue("other")
+            val key = m.needsYouKey ?: if (reason == "question") "question:" + utf16Prefix(m.because.orEmpty(), 300) else reason
+            NeedsRow(m.session, names[m.session] ?: m.name, words.first, words.second, key)
+        }
+        val first = rows.firstOrNull() ?: return null
+        return NeedsNotice((if (rows.size == 1) first.name + " needs you" else "${rows.size} agents need you") + " on this project.", rows)
+    }
+
+    /**
+     * Dismiss: the board's POST /api/project/<id>/needs-dismiss with {agent, reason}. null for a bad project id or
+     * session, an empty reason, or no sign-in cookie.
+     */
+    fun needsDismissRequest(mac: String, project: String, agent: String, reason: String, cookie: String?): BoardRequest? {
+        if (!isProjectId(project) || !Agents.isAgentSession(agent) || reason.isEmpty()) return null
+        return Board.macRequest(mac, "POST", "api/project/$project/needs-dismiss", cookie, mapOf("agent" to agent, "reason" to reason))
+    }
+
+    const val needsDismissed = "Dismissed. It comes back if something changes."
+    const val needsDismissFailed = "Kosmos could not dismiss that. Try again in a moment."
+
+    /** A dismiss that did not go: its row, the sentence, and which failure it was (each one a new value). */
+    data class NeedsFailed(val session: String, val said: String, val attempt: Int)
+
+    /**
+     * The failure lines still about someone: a line goes once its agent no longer needs the person in that project (its
+     * notice row gone), so the row coming back with a new question never shows an old "could not dismiss". The
+     * iPhone clears it when the notice appears; here the list read decides, so no frame draws the old line first.
+     */
+    fun failuresStillShown(failed: Map<String, NeedsFailed>, list: ProjectList?): Map<String, NeedsFailed> {
+        if (list == null || failed.isEmpty()) return failed
+        return failed.filter { (project, f) ->
+            list.projects.firstOrNull { it.id == project }?.needs?.any { it.session == f.session && it.needsYouHere != null } == true
+        }
+    }
+
+    /** Which sentence an answer to a dismiss earns: taken (2xx), or not. */
+    fun needsDismissSaid(status: Int): String = if (status in 200..299) needsDismissed else needsDismissFailed
 
     enum class Word(val text: String) {
         QUESTION("Question"), QUESTION_HELD("Question held"), ISSUE("Issue"), PAUSED("Paused"),

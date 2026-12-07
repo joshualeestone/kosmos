@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
@@ -31,6 +32,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -41,10 +43,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -59,6 +63,7 @@ import io.kosmos.app.board.Agents
 import io.kosmos.app.board.Rooms
 import io.kosmos.app.board.RoomsPoller
 import io.kosmos.app.sweep.SweepDots
+import kotlinx.coroutines.delay
 
 /**
  * kosmos#8046 rooms: the native Projects list (ios/Kosmos/ProjectsView.swift's list) and one project's room
@@ -266,10 +271,38 @@ fun RoomScreen(
     onPost: (String) -> Unit,
     /** The board's own page for this room (Reopen, reactions and the rest are there). */
     onOpenBoard: () -> Unit,
+    /** kosmos#10064: who needs the person on this project, from the projects list (null: nobody). */
+    needs: Rooms.NeedsNotice? = null,
+    /** A dismiss that did not go: the row's session and the sentence. */
+    needsFailed: Rooms.NeedsFailed? = null,
+    /** The sessions in this room whose dismiss is out (their Dismiss waits). */
+    needsDismissing: Set<String> = emptySet(),
+    /** Answer or Open on a row: that agent's chat; false when it cannot open now (the board page opens instead). */
+    onOpenAgent: (String) -> Boolean = { false },
+    /**
+     * Dismiss on a row; the host runs it and calls back with the sentence to say, or null (nothing to say, or the room
+     * was left or opened again meanwhile).
+     */
+    onDismissNeeds: (Rooms.NeedsRow, (String?) -> Unit) -> Unit = { _, done -> done(null) },
+    onClearNeedsFailed: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val p = agentsPalette()
     val context = LocalContext.current
+    // Numbered, so a second dismiss within the moment is said and timed again although its sentence is the same.
+    var heard by remember(project.id) { mutableStateOf<Pair<Int, String>?>(null) }
+    var heardCount by remember(project.id) { mutableIntStateOf(0) }
+    // What the spoken line says now. The line stays in place and its words change, the change a live region is announced
+    // on (a node that appears from nothing is not reliably said). The same sentence again goes blank for a frame first.
+    var spoken by remember(project.id) { mutableStateOf("") }
+    LaunchedEffect(heard?.first) {
+        val said = heard?.second ?: return@LaunchedEffect
+        if (spoken.isNotEmpty()) { spoken = ""; withFrameNanos { } }
+        spoken = said
+        delay(HEARD_FOR_MS)
+        spoken = ""
+        heard = null
+    }
     val rows = remember(state.rows) { Rooms.drawn(state) }   // not folded again on every key press
     val sending = box.sending
     val line = box.line
@@ -350,6 +383,13 @@ fun RoomScreen(
             }
         }
         HorizontalDivider(color = p.separator)
+        needs?.let { notice ->
+            NeedsBand(p, project.id, notice, needsFailed, needsDismissing, onAct = { s -> if (!onOpenAgent(s)) onOpenBoard() },
+                onDismiss = onDismissNeeds, onSaid = { heard = ++heardCount to it }, onClearFailed = onClearNeedsFailed)
+        }
+        // A dismiss that went, said (a polite live region, as the app's other spoken lines) and shown for a moment. Kept
+        // here, not in the notice, so it is still said when its row was the last and the notice went with it.
+        SpokenLine(spoken, p.secondary, Modifier.padding(horizontal = 16.dp, vertical = if (spoken.isEmpty()) 0.dp else 4.dp))
 
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when {
@@ -473,6 +513,98 @@ private fun PendingBubble(p: AgentsPalette, item: Rooms.Pending, onDiscard: () -
 }
 
 /**
+ * A polite live region that stays composed: empty, it takes no room; its words changing is what is announced
+ * (a node that appears from nothing is not reliably said).
+ */
+@Composable
+private fun SpokenLine(text: String, color: Color, modifier: Modifier = Modifier) {
+    Text(text, color = color, fontSize = 13.sp,
+        modifier = modifier.then(if (text.isEmpty()) Modifier.height(0.dp) else Modifier)
+            .semantics { liveRegion = LiveRegionMode.Polite })
+}
+
+/**
+ * "Cleo needs you on this project." under the room's header (the iPhone's needsLine, the board's pjNeedsNotice): one
+ * member's row under its head, which already names it; several behind Show / Hide, so the band never takes the room
+ * over. Each row has its reason, its action (Answer or Open: that agent's chat) and Dismiss, which waits while its
+ * dismiss is on its way. A dismiss that went is said aloud while the room is still open; one that did not stays
+ * under the notice, its button reading Try again, until the rows change or the room opens again.
+ */
+@Composable
+private fun NeedsBand(
+    p: AgentsPalette,
+    projectId: String,
+    notice: Rooms.NeedsNotice,
+    failed: Rooms.NeedsFailed?,
+    dismissing: Set<String>,
+    onAct: (String) -> Unit,
+    onDismiss: (Rooms.NeedsRow, (String?) -> Unit) -> Unit,
+    onSaid: (String) -> Unit,
+    onClearFailed: () -> Unit,
+) {
+    var open by remember(projectId) { mutableStateOf(false) }
+    // The failure line's words. Another row failing says the same sentence, so the line goes blank for a frame first:
+    // its words changing is what is announced.
+    var failText by remember(projectId) { mutableStateOf("") }
+    LaunchedEffect(failed) {
+        val said = failed?.said
+        if (said == null) { failText = ""; return@LaunchedEffect }
+        if (failText.isNotEmpty()) { failText = ""; withFrameNanos { } }
+        failText = said
+    }
+    // The rows changed: an old failure line no longer says anything about them.
+    val keys = notice.rows.map { it.session to it.key }
+    var lastKeys by remember(projectId) { mutableStateOf(keys) }
+    // Only when the failed row itself changed or went: another row's change (a list read moving its key) leaves the
+    // line, so a failure is not wiped by an unrelated read before it is heard. Another row's dismiss that went still
+    // clears it in the poller, as the iPhone's does.
+    LaunchedEffect(keys) {
+        if (keys == lastKeys) return@LaunchedEffect
+        val was = failed?.let { f -> lastKeys.firstOrNull { it.first == f.session } }
+        lastKeys = keys
+        if (failed != null && was !in keys) onClearFailed()
+    }
+    val folded = notice.rows.size > 1
+    Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp).background(p.banner, RoundedCornerShape(10.dp))
+        .padding(horizontal = 12.dp, vertical = 6.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(notice.head, color = p.primary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            if (folded) TextButton(onClick = { open = !open }, modifier = Modifier.heightIn(min = 48.dp)) {
+                Text(if (open) "Hide" else "Show", color = p.primary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.semantics { contentDescription = if (open) "Hide who needs you" else "Show who needs you" })
+            }
+        }
+        if (!folded || open) for (row in notice.rows) {
+            val named = notice.namedInHead == row.session
+            Text(if (named) row.why else "${row.name}: ${row.why}", color = p.secondary, fontSize = 13.sp)
+            Row {
+                TextButton(onClick = { onAct(row.session) }, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Text(row.act, color = p.primary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.semantics { contentDescription = "${row.act} ${row.name}" })
+                }
+                TextButton(
+                    onClick = {
+                        if (row.session in dismissing) return@TextButton
+                        onDismiss(row) { said ->
+                            // A dismiss that did not go is drawn and said once, by the failure line below.
+                            if (said == Rooms.needsDismissed) onSaid(said)
+                        }
+                    },
+                    enabled = row.session !in dismissing,
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) {
+                    val label = if (failed?.session == row.session) "Try again" else "Dismiss"
+                    // Dimmed while its dismiss is out, as Post is while it cannot send.
+                    Text(label, color = if (row.session in dismissing) p.secondary else p.primary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.semantics { contentDescription = if (label == "Dismiss") "Dismiss ${row.name}" else "Try again, dismiss ${row.name}" })
+                }
+            }
+        }
+        SpokenLine(failText, p.secondary, Modifier.padding(top = if (failText.isEmpty()) 0.dp else 4.dp))
+    }
+}
+
+/**
  * The start of the live part with messages archived (the iPhone's archiveBoundary). The archive view is the board
  * page's, not built here, so its button opens this room there.
  */
@@ -491,6 +623,8 @@ private const val SENDING_WORD = "Sending…"
 private const val DELETE_WORD = "Delete"
 /** How much of a post Delete's spoken name reads out (a post can run to Rooms.postMax). */
 private const val DELETE_NAMES_UP_TO = 80
+/** How long a dismiss's sentence stays under the header once said. */
+private const val HEARD_FOR_MS = 4_000L
 
 /** The board's unread bubble (.pj-unread), and its grey for a quiet project (iOS systemGray, as the iPhone's). */
 private val UNREAD_RED = Color(0xFFD93A2F)

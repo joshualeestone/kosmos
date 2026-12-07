@@ -9,6 +9,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -111,6 +112,8 @@ fun RoomsHost(
     coordinatorHost: String,
     /** Loads an address in the board WebView, which then shows over the tab until [RoomsPoller.closeBoard]. */
     onLoadBoard: (String) -> Boolean,
+    /** kosmos#10064: opens an agent's chat on the Agents tab; false when it cannot now (the room opens the board). */
+    onOpenAgent: (String) -> Boolean = { false },
     modifier: Modifier = Modifier,
 ) {
     // Outlives the screens (this host stays composed on every tab), so a post or an earlier page on its way when the
@@ -138,6 +141,11 @@ fun RoomsHost(
     val returned by poller.returned.collectAsState()
     val kept by poller.kept.collectAsState()
     val pending by poller.pending.collectAsState()
+    val needsFailed by poller.needsFailed.collectAsState()
+    val needsDismissing by poller.dismissing.collectAsState()
+    // kosmos#10064: moves on whenever the room stops or starts being shown, so a dismiss answered after the person
+    // left knows it (the iPhone's visible guard).
+    var visit by remember { mutableIntStateOf(0) }
     val reading = projectsTab && foreground && mac != null && !boardOver
     val open = room?.project
 
@@ -168,6 +176,11 @@ fun RoomsHost(
     }
 
     val shown = roomsListShown(projectsTab, mac, list, boardOver)
+    // kosmos#10064: a room shown again (another room, or back from another tab or a board page) is a new visit. The
+    // failure lines go here, when the room stops or starts being shown, so a room rebuilt on the way back never draws
+    // (or says) one from an earlier visit for a frame. `shown` turns false only when the room really goes: another
+    // tab, a board page over it, or the Mac's session ending (Rooms.listShown); a read that misses keeps the list.
+    LaunchedEffect(open, shown) { visit++; poller.clearAllNeedsFailed() }
     // Back closes the board page over the tab first, then the room; never a Back press swallowed with nothing to close.
     BackHandler(enabled = projectsTab && boardOver) { poller.closeBoard() }
     BackHandler(enabled = shown && open != null) { poller.back() }
@@ -203,6 +216,22 @@ fun RoomsHost(
             onDiscard = { poller.discard(project.id, it) },
             onPost = { words -> scope.launch { poller.submit(mac!!, project.id, words) } },
             onOpenBoard = { openBoard(project.id) },
+            needs = remember(project.needs) { Rooms.needsNotice(project.needs) },
+            needsFailed = needsFailed[project.id],
+            needsDismissing = remember(needsDismissing, project.id) {
+                needsDismissing.filter { it.first == project.id }.map { it.second }.toSet()
+            },
+            onOpenAgent = onOpenAgent,
+            onDismissNeeds = { row, done ->
+                val asked = visit
+                scope.launch {
+                    val said = poller.dismissNeeds(mac!!, project.id, row)
+                    // Left the room, or opened it again, meanwhile: nothing is said over another screen, and a failure
+                    // line is not left for the next visit (the iPhone's visible guard).
+                    if (asked == visit) done(said) else { poller.clearNeedsFailed(project.id); done(null) }
+                }
+            },
+            onClearNeedsFailed = { poller.clearNeedsFailed(project.id) },
             modifier = modifier,
         )
     } else {

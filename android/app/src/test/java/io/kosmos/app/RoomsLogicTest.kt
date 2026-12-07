@@ -390,4 +390,76 @@ class RoomsLogicTest {
         assertEquals(Rooms.emptyRoom, Rooms.emptyRoomLine(mapOf("eli" to "Eli")))
         assertTrue("CONTROL: the two differ", Rooms.emptyRoom != Rooms.emptyRoomNoMembers)
     }
+
+    // MARK: kosmos#10064 the room's needs-you notice
+
+    private val needsMac = "https://studio.kosmosplus.com/"
+
+    private val needsList = """{"projects":[{"id":"spring","name":"Spring","agents":[
+        {"sessionName":"cleo","name":"Cleo","needsYouHere":"question","needsYouKey":"question:Which cover?","because":"Which cover?"},
+        {"sessionName":"dana","name":"Dana"},
+        {"sessionName":"eli","name":"Eli","needsYouHere":"trust","needsYouKey":"trust"},
+        {"sessionName":"gus","name":"Gus","needsYouHere":"question","because":"Ship it?","stateHeld":true}]}]}"""
+
+    @Test fun theRouteSaysWhoNeedsThePersonHere() {
+        val p = Rooms.parseProjects(BoardJson.parse(needsList))!!.projects.single()
+        assertEquals("every member, in the route's order", listOf("cleo", "dana", "eli", "gus"), p.needs.map { it.session })
+        assertEquals(Rooms.NeedsMember("cleo", "Cleo", "question", "question:Which cover?", "Which cover?"), p.needs[0])
+        assertEquals("a member that does not need the person", Rooms.NeedsMember("dana", "Dana"), p.needs[1])
+        assertTrue("a held question", p.needs[3].stateHeld)
+        assertEquals("the names map is as before", mapOf("cleo" to "Cleo", "dana" to "Dana", "eli" to "Eli", "gus" to "Gus"), p.members)
+    }
+
+    @Test fun oneRowPerMemberThatNeedsThePerson() {
+        val needs = Rooms.parseProjects(BoardJson.parse(needsList))!!.projects.single().needs
+        val n = Rooms.needsNotice(needs, names = mapOf("eli" to "Eli B."))!!
+        assertEquals("3 agents need you on this project.", n.head)
+        assertEquals(listOf(
+            Rooms.NeedsRow("cleo", "Cleo", "Waiting for your answer.", "Answer", "question:Which cover?"),
+            Rooms.NeedsRow("eli", "Eli B.", "Waiting for you to approve it before it can start.", "Open", "trust"),
+            Rooms.NeedsRow("gus", "Gus", "Held until you are back.", "Answer", "question:Ship it?"),
+        ), n.rows)
+        assertNull("several: the head names nobody", n.namedInHead)
+        val one = Rooms.needsNotice(needs.take(2))!!
+        assertEquals("Cleo needs you on this project.", one.head)
+        assertEquals("cleo", one.namedInHead)
+        assertNull("nobody needs the person: no notice", Rooms.needsNotice(listOf(needs[1])))
+    }
+
+    @Test fun anUnknownReasonStillAsksToLookAndTheKeyIsBuiltAsTheEngineBuildsIt() {
+        val odd = Rooms.needsNotice(listOf(Rooms.NeedsMember("kano", "Kano", needsYouHere = "something_new")))!!.rows.single()
+        assertEquals("Kosmos needs you to look at it." to "Open", odd.why to odd.act)
+        assertEquals("no key sent: the reason is the key", "something_new", odd.key)
+        val long = "a".repeat(299) + "\uD83D\uDE00" + "b"   // an emoji across the 300th unit
+        val q = Rooms.needsNotice(listOf(Rooms.NeedsMember("kano", "Kano", needsYouHere = "question", because = long)))!!.rows.single()
+        assertEquals("cut at 300 UTF-16 units, never inside a pair", "question:" + "a".repeat(299), q.key)
+        assertEquals("a short one is whole", "abc", Rooms.utf16Prefix("abc", 300))
+    }
+
+    @Test fun dismissTellsTheMacWhoAndWhy() {
+        val r = Rooms.needsDismissRequest(needsMac, "spring", "cleo", "question:Which cover?", "abc123")!!
+        assertEquals("POST", r.method)
+        assertEquals(needsMac + "api/project/spring/needs-dismiss", r.url)
+        assertEquals(mapOf("agent" to "cleo", "reason" to "question:Which cover?"), r.body)
+        assertEquals(io.kosmos.app.board.Board.macHeaders("abc123"), r.headers)
+        assertNull("a bad project id", Rooms.needsDismissRequest(needsMac, "Spring!", "cleo", "trust", "abc123"))
+        assertNull("a bad session", Rooms.needsDismissRequest(needsMac, "spring", "../x", "trust", "abc123"))
+        assertNull("no reason", Rooms.needsDismissRequest(needsMac, "spring", "cleo", "", "abc123"))
+        assertNull("no session cookie", Rooms.needsDismissRequest(needsMac, "spring", "cleo", "trust", null))
+        assertEquals(Rooms.needsDismissed, Rooms.needsDismissSaid(204))
+        assertEquals(Rooms.needsDismissFailed, Rooms.needsDismissSaid(403))
+        assertEquals("no answer", Rooms.needsDismissFailed, Rooms.needsDismissSaid(0))
+    }
+
+    @Test fun aFailureLineStaysWhileItsAgentStillNeedsThePersonThere() {
+        val list = Rooms.parseProjects(BoardJson.parse(needsList))!!
+        val asked = list.projects.single { it.id == "spring" }.needs.first { it.needsYouHere != null }.session
+        val failed = mapOf("spring" to Rooms.NeedsFailed(asked, Rooms.needsDismissFailed, 1),
+            "gone" to Rooms.NeedsFailed(asked, Rooms.needsDismissFailed, 2))
+        assertEquals("kept for the agent still asking; dropped for a project the list no longer has",
+            setOf("spring"), Rooms.failuresStillShown(failed, list).keys)
+        assertEquals(emptyMap<String, Rooms.NeedsFailed>(),
+            Rooms.failuresStillShown(mapOf("spring" to Rooms.NeedsFailed("nobody", Rooms.needsDismissFailed, 3)), list))
+        assertEquals("no list: nothing to judge by", failed, Rooms.failuresStillShown(failed, null))
+    }
 }

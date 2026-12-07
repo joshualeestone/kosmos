@@ -140,11 +140,89 @@ class RoomsPoller(
         _list.value = Rooms.listRunStarts(_list.value)
         listWakeUp.tryReceive()   // a Back while no list loop ran: this loop reads at once anyway
         while (coroutineContext.isActive) {
+            val read = ++listReads
             val reply = guarded { Rooms.projectsRequest(mac, cookie(mac))?.let { send(it) } }
             coroutineContext.ensureActive()
-            _list.value = Rooms.listAfterRead(_list.value, mac, reply, now())
+            applyList(read, mac, reply)
             waitOrWake(listWakeUp)
         }
+    }
+
+    /**
+     * kosmos#10064: a dismiss that did not go, by project: the row's session, the sentence and which failure it was, kept under the notice
+     * until its rows change or the room opens again (the iPhone's RoomStore.needsFailed).
+     */
+    private val _needsFailed = MutableStateFlow<Map<String, Rooms.NeedsFailed>>(emptyMap())
+    val needsFailed: StateFlow<Map<String, Rooms.NeedsFailed>> = _needsFailed
+    private var failures = 0
+    fun clearNeedsFailed(project: String) { _needsFailed.value = _needsFailed.value - project }
+    /** Every room's failure line: the room was left or shown again, and a line from an earlier visit says nothing now. */
+    fun clearAllNeedsFailed() { _needsFailed.value = emptyMap() }
+
+    /**
+     * Dismiss on a needs-you row (the board's pjNeedsDismissClick): the Mac is told, then the list is read again (twice
+     * at most, as the board) so the row goes. The sentence to say comes back only once a read has landed; a dismiss that
+     * did not go is kept under the notice and said. null: nothing to say (another computer meanwhile, no read landed, or
+     * this row's dismiss is already out).
+     */
+    suspend fun dismissNeeds(mac: String, project: String, row: Rooms.NeedsRow): String? {
+        val out = project to row.session
+        if (out in _dismissing.value) return null   // one dismiss per row at a time, whatever the screen remembers
+        _dismissing.value = _dismissing.value + out
+        val gen = macGen
+        // A computer change has already forgotten it, and the same pair may since be another computer's dismiss.
+        try { return dismissOnce(mac, project, row) } finally { if (gen == macGen) _dismissing.value = _dismissing.value - out }
+    }
+
+    /**
+     * The rows whose dismiss is out, as (project, session). Kept here, not by the screen, so leaving the tab and coming
+     * back while one is out still shows its button waiting (the screen is rebuilt on the way back).
+     */
+    private val _dismissing = MutableStateFlow<Set<Pair<String, String>>>(emptySet())
+    val dismissing: StateFlow<Set<Pair<String, String>>> = _dismissing
+
+    private suspend fun dismissOnce(mac: String, project: String, row: Rooms.NeedsRow): String? {
+        val gen = macGen
+        // A retry that fails again is a fresh failure, said again: the line goes while the dismiss is out, so its
+        // return is a change the room draws and speaks (an equal value would be dropped and heard by nobody).
+        if (_needsFailed.value[project]?.session == row.session) clearNeedsFailed(project)   // only this row's own line
+        val reply = guarded { Rooms.needsDismissRequest(mac, project, row.session, row.key, cookie(mac))?.let { send(it) } }
+        if (gen != macGen) return null
+        val said = Rooms.needsDismissSaid(reply?.status ?: 0)
+        if (said == Rooms.needsDismissFailed) {
+            // Numbered: a retry that fails again without ever waiting (no session to send with) is still a new value.
+            _needsFailed.value = _needsFailed.value + (project to Rooms.NeedsFailed(row.session, said, ++failures))
+            return said
+        }
+        clearNeedsFailed(project)   // a dismiss that went clears the project's line, whichever row it was (the iPhone's)
+        val landed = readListOnce(mac, gen) || (gen == macGen && readListOnce(mac, gen))
+        return if (landed && gen == macGen) said else null
+    }
+
+    /**
+     * Numbers every list read, the loop's and a dismiss's alike, and the newest one applied: an older read landing after
+     * a newer one never replaces it (the iPhone's listApplied), so a dismissed row never comes back from a read that
+     * left before the dismiss.
+     */
+    private var listReads = 0
+    private var listApplied = 0
+
+    /** Whether read number [read] was applied (it is not older than one already applied). */
+    private fun applyList(read: Int, mac: String, reply: BoardReply?): Boolean {
+        if (read < listApplied) return false
+        listApplied = read
+        _list.value = Rooms.listAfterRead(_list.value, mac, reply, now())
+        _needsFailed.value = Rooms.failuresStillShown(_needsFailed.value, _list.value.list)
+        return true
+    }
+
+    /** One read of the list outside its loop; whether it landed with a list and was applied (the iPhone's loadList). */
+    private suspend fun readListOnce(mac: String, gen: Int): Boolean {
+        val read = ++listReads
+        val reply = guarded { Rooms.projectsRequest(mac, cookie(mac))?.let { send(it) } }
+        if (gen != macGen) return false
+        val applied = applyList(read, mac, reply)
+        return applied && reply != null && reply.status in 200..299 && Rooms.parseProjects(reply.body) != null
     }
 
     private var forMac: String? = null
@@ -165,6 +243,8 @@ class RoomsPoller(
             _returned.value = emptyMap()
             _kept.value = emptyMap()
             _pending.value = emptyMap()
+            _needsFailed.value = emptyMap()
+            _dismissing.value = emptySet()   // the old computer's dismisses say nothing about this one's rows
             // A board page over the tab stays: the WebView is the page that moved (a tapped notification for another
             // computer, or the page's own switch), as Agents.pageSettled keeps boardOver. Close then reloads the new
             // computer's Projects page under the list.
