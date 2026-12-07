@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: roots-forms-10128
-diff_hash: eead3364ccb62f0c428218568cf7ad9bd79525a0d4f533fc0e07789ba29d4233
+diff_hash: 027cd1d187210e7eaefd9f15994c295d81220148224c53deda3dc6532a3530ef
 subdir_audit: not run (no CLAUDE.md in the diff)
-timestamp: 2026-12-05T21:56:47Z
-iterations: 4
+timestamp: 2026-12-07T15:50:52Z
+iterations: 5
 converged: true
 ---
 
@@ -69,3 +69,21 @@ converged: true
 - [NIT] The test comment over the refusal list was inexact. Fixed.
 
 Restamped 2026-12-05 22:42 CST after rebasing onto #10127's new head b33b2fcd4c (main with #10171): this branch's own change is the same (git patch-id --stable 8846136587 before and after), so no review round reruns. Release-tree reading (Baron, m10452), working directory inside a copy at <account temp>/kosmos-release.<x>: 64 tests, 57 pass, 0 fail, 7 skipped.
+
+#### Iteration 5 (after the rebase onto main e39086a6cb, 2026-12-07)
+
+Main had gained kosmos#10210 in both files. Conflicts resolved by hand: the module.exports line (main's list, with
+readKeychainItem, plus this branch's winLocalForm and winUnmapped) and the test file (both sides' new tests kept).
+Compared line by line with the reviewed change: only the exports line differs. One blind round, Opus, over this
+branch and the one built on it (roots-rest-10018), as they would merge.
+- The rebase: clean. Measured by the reviewer: main's 18 exported names all present plus the two new ones, none
+  twice; main's 66 tests all present once, 67 here; the test diff is a pure append, so no #10210 test is edited.
+  No code here assumes the old Mac exit or the old wording of the Keychain row.
+- [WARNING] deferred to kosmos#10018, not a regression: an admin share reached by this computer's OWN name
+  (\\MYPC\C$\Temp) is still read as written, so a shared folder spelled that way flags nothing. Before this branch
+  every such spelling passed; this branch's test pins "\\server\C$" as left as written. Weakest premise of
+  deferring: that nobody sets a data folder by the computer's name before the follow-up lands.
+- [NIT] deferred, two: a doubled separator after \\?\UNC defeats the mapping (Windows likely refuses that spelling;
+  reasoned); a comment says winLocalForm runs after the separators are backslashes, and landing() calls it as given
+  (no wrong verdict found).
+- tools.print-roots-9942.test.js on this head: 67 tests, 60 pass, 0 fail, 7 Windows-only skipped.
