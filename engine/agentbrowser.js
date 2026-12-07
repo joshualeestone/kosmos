@@ -518,7 +518,7 @@ function launchConfig(opts) {
     }), null, 2) + '\n';
     /* kosmos#8928 slice 2: an agent's first launch (its output folder did not exist yet) has had no session that could
        have left a server, so it sweeps nothing. Every later launch sweeps (on a Mac, within its 2 s budget). On Linux the
-       sweep is a dry run (agent-browser-config.js passes live only on a Mac) until it is measured there (kosmos#10376). */
+       sweep does nothing (agent-browser-config.js passes live only on a Mac) until it is measured there (kosmos#10376). */
     let hadSession = false;
     if (o.agent) { try { hadSession = fs.existsSync(outputDir(o.agent)); fs.mkdirSync(outputDir(o.agent), { recursive: true }); } catch { /* the server can still make it; never costs the browser */ } }   // kosmos#8928
     if (o.agent && hadSession) {
@@ -749,8 +749,10 @@ async function linuxMissingLibs(read) {
 }
 const missingLibBecause = (libs) => 'the agents\' browser needs ' + libs + ', which this computer does not have. On Ubuntu 24.04 (a Kosmos Cloud computer), add what it needs with: sudo apt-get install -y ' + LINUX_SHELL_PACKAGES.join(' ') + '; on another system, install the packages that provide them. Then restart Kosmos';
 /* The Ubuntu 24.04 packages for the shared libraries the pinned Linux shell names (read from its ELF NEEDED list on
-   2026-12-07; libc, libm, libgcc, glib, dbus, udev and expat are in every Ubuntu server image). */
-const LINUX_SHELL_PACKAGES = Object.freeze(['libnss3', 'libnspr4', 'libatk1.0-0t64', 'libatk-bridge2.0-0t64', 'libatspi2.0-0t64',
+   2026-12-07). libc, libm and libgcc come with every system; glib, dbus, expat and udev are on Ubuntu's server image but
+   listed anyway, since a container or a minimal install may lack them and the apt line must cover every library the
+   check above can name. */
+const LINUX_SHELL_PACKAGES = Object.freeze(['libglib2.0-0t64', 'libdbus-1-3', 'libexpat1', 'libudev1', 'libnss3', 'libnspr4', 'libatk1.0-0t64', 'libatk-bridge2.0-0t64', 'libatspi2.0-0t64',
   'libx11-6', 'libxcb1', 'libxcomposite1', 'libxdamage1', 'libxext6', 'libxfixes3', 'libxrandr2', 'libxkbcommon0',
   'libgbm1', 'libasound2t64']);
 
@@ -771,14 +773,15 @@ async function ensureShell(opts) {
   const arch = o.arch || shellKey();
   const build = shellBuild(arch);
   if (!build) return { ok: false, terminal: true, because: noBuildBecause(arch) };
+  if (shellInstalled(arch)) return { ok: true, already: true };
   /* kosmos#10376: on Linux, the system libraries the shell needs are checked BEFORE the 120 MB download, so a computer
-     without them is told what to add and does not fetch (and throw away) the browser at every board start. A computer
-     whose library list cannot be read goes ahead, and the proof below still names a missing one. */
-  if (arch.startsWith('linux-')) {
+     without them is told what to add and does not fetch (and throw away) the browser at every board start. Only when no
+     shell is installed yet, and only from the system's library cache: with LD_LIBRARY_PATH set (libraries the cache does
+     not list), or a list that cannot be read, it goes ahead and the proof below decides. */
+  if (arch.startsWith('linux-') && !(o.env || process.env).LD_LIBRARY_PATH) {
     const missing = await linuxMissingLibs(o.ldconfig);
     if (missing && missing.length) return { ok: false, terminal: true, because: missingLibBecause(missing.join(', ')) };
   }
-  if (shellInstalled(arch)) return { ok: true, already: true };
   if (!takeLock()) return { ok: false, because: lockError };
   /* Another installer may have finished between the check above and the lock. */
   if (shellInstalled(arch)) { dropLock(); return { ok: true, already: true }; }

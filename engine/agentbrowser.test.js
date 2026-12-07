@@ -479,6 +479,12 @@ test('#10376 a Linux computer missing libraries is told before the download; CON
   assert.equal(r.terminal, true);
   assert.match(r.because, /needs libnss3\.so, libgbm\.so\.1, which this computer does not have\. On Ubuntu 24\.04/);
   assert.ok(r.because.includes('sudo apt-get install -y ' + ab.LINUX_SHELL_PACKAGES.join(' ')));
+  const lacking = { ldconfig: async () => some.map((l) => '\t' + l + ' (libc6,x86-64) => /lib/' + l).join('\n') };
+  const viaPath = await ab.ensureShell(shellSeams('linux-x64', Object.assign({ env: { LD_LIBRARY_PATH: '/opt/libs' } }, lacking)));
+  assert.deepEqual(viaPath, { ok: true }, 'CONTROL: with LD_LIBRARY_PATH the cache is not the whole story, so the proof decides');
+  assert.deepEqual(await ab.ensureShell(shellSeams('linux-x64', lacking)), { ok: true, already: true },
+    'CONTROL: an installed shell is never re-judged by the cache');
+  fs.rmSync(ab.shellDir('linux-x64'), { recursive: true, force: true });
   const unread = await ab.ensureShell(shellSeams('linux-x64', { ldconfig: async () => { throw new Error('no ldconfig'); } }));
   assert.deepEqual(unread, { ok: true }, 'CONTROL: no list read, so the install goes ahead and the proof decides');
   fs.rmSync(ab.shellDir('linux-x64'), { recursive: true, force: true });
