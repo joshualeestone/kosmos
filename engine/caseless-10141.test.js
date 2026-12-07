@@ -107,18 +107,21 @@ test('kosmos#10141 review 6: a removed Leo that kept its folder answers leo with
   assert.match(out.because, /^Leo is on your removed list, and names that differ only by capitals .* delete what was left of it there/, out.because);
 });
 
-/* kosmos#9689: the job here is a plist and a systemd unit written by hand. On Windows the job is a Scheduled Task,
-   whose file Task Scheduler keeps where a test cannot write, so no job exists there and create rightly gives the
-   removed-list words (red on the nightly Windows run, both tries). The job half is skipped on Windows, said in the
-   run's output; a real leftover task holding its name there is engine/create.win32-namehold-8466.test.js's. The
-   stray-file half reads only the workers folder and runs everywhere, as a test of its own. */
-test('kosmos#10141 review 7: leo with its own leftover job beside a removed Leo gets the job words', { skip: process.platform === 'win32' && 'the job is a hand-written plist and unit, which Windows does not read (kosmos#9689)' }, () => {
+/* kosmos#9689: the job was a plist and a systemd unit written by hand, so on Windows (where the job is a Scheduled
+   Task) there was no job at all, create rightly gave the removed-list words, and this was red on the nightly Windows
+   run. The job is now the one this platform reads, through test-support/jobfixture.js: a plist, a unit, or a task
+   definition in the sandbox behind the stand-in Task Scheduler (win32job.taskFilePath under AGENT_WORKFORCE_LAUNCH). */
+test('kosmos#10141 review 7: leo with its own leftover job beside a removed Leo gets the job words', () => {
   removed(['Leo']);
-  const plist = create.plistPath('leo');
-  const unit = require('./linuxjob').unitPath('leo');
-  for (const f of [plist, unit]) { fs.mkdirSync(nodePath.dirname(f), { recursive: true }); fs.writeFileSync(f, 'x'); }
-  const out = create.createAgent({ claudeBin: '/bin/echo', tmuxBin: '/bin/echo', name: 'leo', role: 'personal' });
-  for (const f of [plist, unit]) fs.rmSync(f, { force: true });
+  const jobfix = require('../test-support/jobfixture');
+  const job = jobfix.jobPath('leo');
+  fs.mkdirSync(nodePath.dirname(job), { recursive: true });
+  fs.writeFileSync(job, jobfix.jobFor('leo', '/bin/echo', '/bin/echo'));
+  let out;
+  try {
+    assert.equal(create.nameHeld('leo').job, true, 'the fixture wrote a job this platform reads, or the words below prove nothing');
+    out = create.createAgent({ claudeBin: '/bin/echo', tmuxBin: '/bin/echo', name: 'leo', role: 'personal' });
+  } finally { fs.rmSync(job, { force: true }); }
   assert.equal(out.outcome, create.OUTCOME.REFUSED, JSON.stringify(out));
   assert.match(out.because, /^something called leo is still set to start/, out.because);
 });
@@ -127,6 +130,5 @@ test('kosmos#10141 review 7: a stray FILE called Leo holds nothing', () => {
   const root = process.env.AGENT_WORKFORCE_WORKERS;
   fs.mkdirSync(root, { recursive: true });
   fs.writeFileSync(nodePath.join(root, 'Leo'), 'not a folder');
-  assert.equal(create.folderOtherCase('leo'), null, 'a stray file held the name');
-  fs.rmSync(nodePath.join(root, 'Leo'), { force: true });
+  try { assert.equal(create.folderOtherCase('leo'), null, 'a stray file held the name'); } finally { fs.rmSync(nodePath.join(root, 'Leo'), { force: true }); }
 });
