@@ -59,11 +59,30 @@ test('#10381: a cursor read keeps no buffer the size of the transcript it read',
   assert.ok(kept < 4, 'the cursor still holds ' + kept.toFixed(1) + ' MiB of Buffers after reading a ' + sizeMiB.toFixed(1) + ' MiB transcript');
 });
 
-test('#10381: appending and reading again still keeps nothing large (usage-cursor-5759 holds the seam\'s rewrite check)', async () => {
+test('#10381: a large append read in place keeps no buffer its size either (runs after the first test)', async () => {
+  // In place, the seam came from a buffer of the seam plus the appended bytes, so an append bigger than the limit
+  // is what the old line would pin here (an ordinary small append would pass either way).
   const before = buffersMiB();
-  fs.appendFileSync(nodePath.join(ROOT, 'projects', 'p/a.jsonl'), row(2000));
+  const fd = fs.openSync(nodePath.join(ROOT, 'projects', 'p/a.jsonl'), 'a');
+  for (let i = 2000; i < 2600; i++) fs.writeSync(fd, row(i));
+  fs.closeSync(fd);
   const got = await usage.scanDayCursor(DAY);
-  assert.equal(got.days[DAY].m.output_tokens, 2001);
-  assert.equal(usage.lastDayCursorRun.rebuilt, false, 'an append is read in place');
-  assert.ok(buffersMiB() - before < 4, 'an append kept a large buffer');
+  assert.equal(got.days[DAY].m.output_tokens, 2600);
+  assert.equal(usage.lastDayCursorRun.rebuilt, false, 'precondition: an append is read in place');
+  assert.ok(usage.lastDayCursorRun.bytesConsumed > 6 * MIB, 'precondition: the append is large');
+  const kept = buffersMiB() - before;
+  assert.ok(kept < 4, 'a large append kept ' + kept.toFixed(1) + ' MiB of Buffers');
+});
+
+test('#10381: every stored seam in the engine is a copy (the codexsession and messages seams have the same shape)', () => {
+  const dir = __dirname;
+  let seen = 0;
+  for (const f of fs.readdirSync(dir).filter((n) => n.endsWith('.js') && !n.endsWith('.test.js'))) {
+    for (const line of fs.readFileSync(nodePath.join(dir, f), 'utf8').split('\n')) {
+      if (!/\.seam = Buffer\.concat\(/.test(line) && !/\.seam = Buffer\.from\(Buffer\.concat\(/.test(line)) continue;
+      seen += 1;
+      assert.match(line, /\.seam = Buffer\.from\(Buffer\.concat\(/, f + ': a seam kept as a view pins its whole parent: ' + line.trim());
+    }
+  }
+  assert.equal(seen, 3, 'precondition: the three seams (usage, codexsession, messages) were found');
 });

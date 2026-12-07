@@ -312,7 +312,7 @@ function readRolloutFields(file) {
       foldLines(cache.acc, tailBuf.slice(0, settledBytes).toString('utf8'));
       cache.offset += settledBytes;
       cache.fragment = settledBytes < tailBuf.length ? tailBuf.slice(settledBytes).toString('utf8') : '';
-      cache.seam = Buffer.from(Buffer.concat([cache.seam, tailBuf.slice(0, settledBytes)]).slice(-SEAM_BYTES));   // kosmos#10381: a copy, never a view: a view pins its whole parent (a day's transcript)
+      cache.seam = Buffer.from(Buffer.concat([cache.seam, tailBuf.slice(0, settledBytes)]).slice(-SEAM_BYTES));   // kosmos#10381: copied, never a view of the read: a view pins its whole parent (a day's transcript)
       cache.size = st.size;
       cache.mtimeMs = st.mtimeMs;
     }

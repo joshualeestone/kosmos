@@ -1,7 +1,7 @@
 # kosmos#10381: the day usage cursor pinned whole transcripts
 
 ## Finished looks like
-A cursor read keeps no buffer the size of the transcript it read: the 64-byte seam is a copy, not a view.
+A cursor read keeps no buffer the size of the transcript it read: the seam (64 bytes in usage.js, 256 in codexsession.js) is copied, not a view.
 
 ## Cause (measured on #10381)
 `engine/usage.js` kept `Buffer.concat([seam, taken]).subarray(-64)`. A subarray is a view and keeps its whole parent alive; on a fresh cursor the parent is the whole day's transcript. On the fleet Mac (8 config roots sharing the projects) one `scanDayCursor(today)` kept 6,844 MiB of Buffers after GC; the live board held 6,724. With the copy: 1 MiB.
@@ -10,7 +10,7 @@ A cursor read keeps no buffer the size of the transcript it read: the 64-byte se
 `Buffer.from(...)` around the seam in `engine/usage.js`, and the same shape in `engine/codexsession.js` and `engine/messages.js` (`Buffer.slice` is a view too). Behaviour is unchanged: the seam holds the same 64 bytes.
 
 ## Tests
-- `engine/usage-seampin-10381.test.js`: a 23.7 MiB transcript read by a fresh cursor, then an append; Buffers kept after GC under 4 MiB. Mutant (the old line): red, "still holds 24.7 MiB".
+- `engine/usage-seampin-10381.test.js`: a 23.7 MiB transcript read by a fresh cursor, then a 7 MiB append read in place; Buffers kept after GC under 4 MiB each time. A source pin requires all three stored seams to be wrapped in Buffer.from (the codexsession and messages seams have no behavioural test). Mutants: the old usage line is red in both behavioural tests; reverting either sibling line is red in the pin.
 - usage-cursor-5759 (the seam's rewrite detection), every usage, codexsession and messages test file, and the tree guards: pass.
 
 ## Not in this change
@@ -19,3 +19,6 @@ A cursor read keeps no buffer the size of the transcript it read: the 64-byte se
 
 ## Weakest premise
 That the test's GC-based measure is stable on every runner: it gives the fix 4 MiB of slack against a 24 MiB signal.
+
+## Review
+- Round 1 (Opus): no blocker. Should-fix: the append test could not fail (small append), the sibling sites had no test. Fixed: a 7 MiB append, and a source pin over the three seams. Minor taken: comment wording, plan seam sizes. Minor not taken: Buffer.from under 4 KiB takes its copy from Node's 8 KiB pool (bounded, small); test 2 depends on test 1's cursor (sequential in node:test, said in its title).
