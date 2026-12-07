@@ -24,7 +24,12 @@ reveal(): a row that exists but is not hittable is dragged toward the middle of 
 capped at a third of the window, slowly and held (the repo's EndPull/DotsRefresh drag pattern) so the List does not
 fling. Only a row not built yet gets the old full swipe. The drag starts at the left edge (x 0.12), away from the
 switches on the right. A row within 40 points of the middle that is still not hittable gets one more look (a frame can be
-stale) and then reveal() stops moving it: a drag that short would be a tap. Review 1 asked for that second look.
+stale) and then reveal() stops moving it. Review 1 asked for that second look.
+
+Swipes and nudges are counted apart (review 2): a caller's swipe budget (2 or 3 at several call sites) is spent only on
+full swipes, and reveal() allows at most 6 nudges. After the sixth, a built row that is still not hittable falls back
+to the full swipe, so the old overshoot can still happen then; one nudge normally lands the row (it moves the row by its
+own distance from the middle, up to a third of the window).
 
 Rejected: more swipes (the swipe is the fault, more of them overshoot more); a longer wait (the row exists, waiting
 changes nothing); swipeUp(velocity: .slow) (still a fling of unknown length).
