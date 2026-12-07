@@ -68,7 +68,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
-import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -774,7 +773,7 @@ private fun MessageRow(
             val mine = r.who == Chat.Who.PERSON
             Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = top),
                 horizontalAlignment = if (mine) Alignment.End else Alignment.Start) {
-                CopyMenu(Chat.copyText(r), p) { Bubble(r.text, mine, p, maxWidth, lastOfRun = item.lastOfRun) }
+                CopyMenu(Chat.copyText(r), p) { actions -> Bubble(r.text, mine, p, maxWidth, lastOfRun = item.lastOfRun, actions = actions) }
                 if (item.lastOfRun) r.at?.let { Text(time(it), color = p.secondary, fontSize = 11.sp, modifier = Modifier.padding(top = 3.dp, start = 6.dp, end = 6.dp)) }
                 val failed = Chat.failedLine(r, newestMine, flying = r.atRaw in flying)
                 if (failed != null) FailedLineView(failed, p) { onRetry(r) }
@@ -789,21 +788,22 @@ private fun MessageRow(
 
 /** kosmos#8046 slice C: a kept message's long press offers Copy text ([Chat.copyText]: the text as the Mac holds it), as
  *  the iPhone's sheet does for any message (its reactions, Reply and Delete are later slices). Only a long press: a tap
- *  does nothing, so the bubble is not announced as a button. For TalkBack the bubble is one element, its words with
- *  Copy text as an action of its own, as the phone-sent bubble. */
+ *  does nothing, so the bubble is not announced as a button. For TalkBack, Copy text is an action on the bubble's own
+ *  text element ([content] puts it there), which keeps its words and each link's own entry; nothing is merged. */
 @Composable
-private fun CopyMenu(text: String?, p: ChatPalette, content: @Composable () -> Unit) {
-    if (text == null) return content()
+private fun CopyMenu(text: String?, p: ChatPalette, content: @Composable (actions: Modifier) -> Unit) {
+    if (text == null) return content(Modifier)
     var menu by remember { mutableStateOf(false) }
     val clipboard = LocalClipboardManager.current
+    val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
     val copy = { clipboard.setText(AnnotatedString(text)) }
-    Box(Modifier
-        .pointerInput(Unit) { awaitEachGesture { if (longPressFirst()) menu = true } }
-        .semantics(mergeDescendants = true) {
-            onLongClick(Chat.moreAction) { menu = true; true }
-            customActions = listOf(CustomAccessibilityAction(Chat.copyTextAction) { copy(); true })
-        }) {
-        content()
+    Box(Modifier.pointerInput(Unit) {
+        awaitEachGesture {
+            // Opens while the finger is still down, as the iPhone's long press ends, with the system's long-press tick.
+            longPressFirst { menu = true; haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress) }
+        }
+    }) {
+        content(Modifier.semantics { customActions = listOf(CustomAccessibilityAction(Chat.copyTextAction) { copy(); true }) })
         // The menu is a window of its own, so the app's text size reaches it only through AppTextSizeScope.
         MessageMenu(menu, { menu = false }, p) {
             DropdownMenuItem(text = { Text(Chat.copyTextAction, color = p.primary) }, onClick = { copy(); menu = false })
@@ -821,10 +821,11 @@ private fun MessageMenu(expanded: Boolean, close: () -> Unit, p: ChatPalette, it
     }
 }
 
-/** A long press, seen before the bubble's own links (the Initial pass, as the iPhone's highPriorityGesture): true once the
- *  finger has stayed down, within the touch slop, for the long-press time. Then the rest of the press is taken, so the
- *  link under it does not open as well. A tap or a drag (a scroll) is left alone. */
-private suspend fun androidx.compose.ui.input.pointer.AwaitPointerEventScope.longPressFirst(): Boolean {
+/** A long press, seen before the bubble's own links (the Initial pass, as the iPhone's highPriorityGesture): [onLong] runs
+ *  once the first finger has stayed down, within the touch slop, for the long-press time, while it is still down. Then
+ *  the rest of the press is taken, up included, so the link under it does not open as well. A tap or a drag (a scroll) is
+ *  left alone. Only the first finger counts: a second one is ignored, and the first one lifting ends the press. */
+private suspend fun androidx.compose.ui.input.pointer.AwaitPointerEventScope.longPressFirst(onLong: () -> Unit) {
     val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
     var ended = false
     withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
@@ -835,14 +836,14 @@ private suspend fun androidx.compose.ui.input.pointer.AwaitPointerEventScope.lon
             }
         }
     }
-    if (ended) return false
+    if (ended) return
+    onLong()
     // Held: take the rest of the press, up included, before the link or the list see it.
     while (true) {
         val e = awaitPointerEvent(PointerEventPass.Initial)
         e.changes.forEach { it.consume() }
         if (e.changes.none { it.pressed }) break
     }
-    return true
 }
 
 @Composable
@@ -912,7 +913,8 @@ private fun SentRow(
 }
 
 @Composable
-private fun Bubble(text: String, mine: Boolean, p: ChatPalette, maxWidth: androidx.compose.ui.unit.Dp, lastOfRun: Boolean) {
+private fun Bubble(text: String, mine: Boolean, p: ChatPalette, maxWidth: androidx.compose.ui.unit.Dp, lastOfRun: Boolean,
+                   actions: Modifier = Modifier) {
     val shape = RoundedCornerShape(
         topStart = 18.dp, topEnd = 18.dp,
         bottomStart = if (!mine && lastOfRun) 4.dp else 18.dp,
@@ -924,7 +926,7 @@ private fun Bubble(text: String, mine: Boolean, p: ChatPalette, maxWidth: androi
     Text(
         messageText(text, p, open), color = p.primary, fontSize = 16.sp, lineHeight = 21.sp,
         modifier = Modifier.widthIn(max = maxWidth).clip(shape).background(if (mine) p.personBubble else p.agentBubble)
-            .padding(horizontal = 14.dp, vertical = 10.dp),
+            .padding(horizontal = 14.dp, vertical = 10.dp).then(actions),
     )
 }
 

@@ -35,7 +35,7 @@ object Chat {
     const val copyAction = "Copy"
     /** kosmos#8046 slice C: a kept message's long press, in the iPhone sheet's words (MessageActionsSheet's Copy text). */
     const val copyTextAction = "Copy text"
-    /** The long press's name for TalkBack on a kept message, as on a phone-sent one. */
+    /** The long press's name for TalkBack on a phone-sent message (a kept one offers Copy text as its own action). */
     const val moreAction = "More"
     /** What a kept row's Copy text copies, or null where it has no menu: a message from the person or the agent (not a
      *  Kosmos line or a way-through line), with words. The text as the Mac holds it, Markdown marks included, as the
