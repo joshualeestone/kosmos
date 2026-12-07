@@ -130,7 +130,7 @@ jobs:
   # staging cut landing mid-run would show as two shas, and nothing is recorded).
   record:
     needs: [verify-and-data, update]
-    if: success() && github.ref == 'refs/heads/main' && (inputs.site || 'https://installkosmos.com') == 'https://installkosmos.com'
+    if: success() && (github.ref == 'refs/heads/main' || (startsWith(github.ref, 'refs/tags/archive/') && contains(github.ref, '-app-commit'))) && (inputs.site || 'https://installkosmos.com') == 'https://installkosmos.com'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

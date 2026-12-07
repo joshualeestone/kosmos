@@ -1,0 +1,43 @@
+# linuxpin-10232: the Linux check runs count for a release cut from a pin behind main
+
+Card: kosmos#10232, slice "the Linux check runs are dispatched at, and counted for, the shipped commit's own workflow
+file when the release is a pinned cut". Slice 1 (PR #10254) keeps the pinned cut's version commit on the remote as
+refs/tags/archive/<V>-app-commit (or <V>-app-commit-<12 hex> when that name is taken).
+
+## Problem
+0.8.50 was cut from a pin behind main. Its version commit is the pin plus one package.json line and is not on main.
+tools/linux-check-runs.sh counts only a workflow_dispatch on main whose commit is on main, and both Linux workflows
+record (upload the artifact) only when github.ref is refs/heads/main. Main's copy of linux-family-install-7281.yml
+had changed after the pin, so a run on main tested other workflow code than the release's. For 0.8.50 a stand-in
+script was used by hand.
+
+## Change
+1. `.github/workflows/linux-family-install-7281.yml` and `linux-promote-check-7933.yml`: the record step/job also
+   runs when github.ref is a pinned cut's archive tag: `refs/tags/archive/<x>-app-commit` or
+   `refs/tags/archive/<x>-app-commit-<suffix>`. Everything else in the record conditions is unchanged.
+2. `tools/linux-check-runs.sh`: a run also counts when, besides success / workflow_dispatch / this repository /
+   the workflow file:
+   - its head_branch is `archive/<V>-app-commit` or `archive/<V>-app-commit-<12 lowercase hex>` for THIS version,
+     and its path suffix, if any, names that same tag;
+   - its commit is a version commit of V on a main commit: exactly one parent, the parent on main (compare
+     identical or ahead), and the only change against the parent is package.json with one line removed and one
+     added, the added line `"version": "V"` (read from GitHub's commit API).
+   The main arm is unchanged and checked first. The ok line names which arm counted the run.
+3. `tools/test-linux-check-runs-7942.sh`: the fake gh answers `commits/<sha>`; cases for the tag arm and each of its
+   refusals (another version's tag, a tag name that is not the archive shape, two parents, parent not on main, a
+   second file, a second line, another version in the line, a path suffix naming another ref), plus the main arm as
+   before.
+4. docs/staging-channel.md: one sentence on the pinned-cut arm and how to dispatch at the tag.
+
+## Not in this slice
+The promote reading its tools from the shipped commit (needs #10363 first). Dispatching the runs is still by hand:
+`gh workflow run <file> --ref archive/<V>-app-commit`, and the missing-run message says so for a pinned release.
+
+## Weakest premise
+That GitHub reports head_branch as the bare tag name (archive/<V>-app-commit) for a workflow_dispatch on a tag. The
+0.8.50 run 47676916122 is the evidence to read before relying on it.
+
+## Status
+- [x] read run 47676916122: workflow_dispatch, head_branch archive/0.8.50-app-commit, path with no @ suffix, head_sha the shipped commit cb0ea13b4d; GitHub commit record: one parent, one file package.json, +1 -1
+- [x] workflows, checker, tests (70 pass; a mutant for each refusal reds a test), doc
+- [ ] challenge loop

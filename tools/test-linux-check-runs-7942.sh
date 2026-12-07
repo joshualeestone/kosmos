@@ -16,6 +16,7 @@ FX="$T/fx"; mkdir -p "$FX"
 #   artifacts?name=<n>    -> $FX/art-<n>.json  (absent: {"artifacts":[]})     $FX/art-down: the call fails
 #   runs/<id>             -> $FX/run-<id>.json (absent: the call fails, as a 404 does)  $FX/run-down: every one fails
 #   compare/<sha>...main  -> $FX/cmp-<sha>.json (absent: diverged)             $FX/cmp-down: the call fails
+#   commits/<sha>         -> $FX/com-<sha>.json (absent: the call fails)        $FX/com-down: the call fails
 cat > "$T/gh" <<FAKE
 #!/usr/bin/env bash
 [ "\$1" = api ] || exit 9
@@ -27,6 +28,7 @@ case "\$p" in
   *"/actions/runs/"*) [ ! -e "$FX/run-down" ] || exit 1; f="$FX/run-\${p##*/}.json"; [ -e "\$f" ] || exit 1; answer "\$f" ;;
   *"/compare/"*) [ ! -e "$FX/cmp-down" ] || exit 1; c="\${p#*/compare/}"; c="\${c%%...*}"; f="$FX/cmp-\$c.json"
     [ -e "\$f" ] || { printf '{"status":"diverged"}' > "$FX/div.json"; f="$FX/div.json"; }; answer "\$f" ;;
+  *"/commits/"*) [ ! -e "$FX/com-down" ] || exit 1; f="$FX/com-\${p##*/}.json"; [ -e "\$f" ] || exit 1; answer "\$f" ;;
   *) exit 9 ;;
 esac
 FAKE
@@ -107,6 +109,67 @@ chk "one run GitHub cannot answer for (404) does not hide a green one beside it 
 reset; both; art "linux-promote-check-$V-$SHA" "21:false"
 chk "but with no other run, it is cannot tell, not a verdict -> 2" [ "$(run "$V" "$SHA")" = 2 ]
 
+# ---- kosmos#10232: a release cut from a pin behind main, checked by a dispatch at its archive tag ----
+PIN=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb; PAR=cccccccccccccccccccccccccccccccccccccccc; FI=linux-family-install-7281.yml
+# com <sha> <parents json> <files json>: a commit record, as GitHub's commit API answers it
+com() { printf '{"sha":"%s","parents":%s,"files":%s}' "$1" "$2" "$3" > "$FX/com-$1.json"; }
+# pfile <old version> <new version> [extra patch line]: package.json changed on its version line only
+pfile() { local x="${3:-}" a=1 d=1; [ -z "$x" ] || a=2
+  printf '{"filename":"package.json","status":"modified","additions":%s,"deletions":%s,"patch":"@@ -1,6 +1,6 @@\\n {\\n   \\"name\\": \\"agent-workforce\\",\\n-  \\"version\\": \\"%s\\",\\n+  \\"version\\": \\"%s\\",%s\\n   \\"engines\\": {"}' "$a" "$d" "$1" "$2" "$x"; }
+pinned() {  # both runs dispatched at <tag> on a version commit of 9.9.9 whose parent is on main
+  local tag="${1:-archive/$V-app-commit}"
+  art "linux-family-install-$V-$SHA" "11:false"; runj 11 success workflow_dispatch o/r "$PIN" "$tag" ".github/workflows/$FI"
+  art "linux-promote-check-$V-$SHA" "22:false"; runj 22 success workflow_dispatch o/r "$PIN" "$tag" ".github/workflows/$PC"
+  com "$PIN" "[{\"sha\":\"$PAR\"}]" "[$(pfile 9.9.8 "$V")]"; cmp "$PAR" ahead; }
+
+reset; pinned
+chk "PINNED CONTROL: both runs at archive/$V-app-commit, a version commit on main's commit -> 0" [ "$(run "$V" "$SHA")" = 0 ]
+chk "and the line says which arm counted it" grep -qF "pinned cut: dispatched at refs/tags/archive/$V-app-commit, a version commit on main's $PAR" "$T/out"
+reset; pinned "archive/$V-app-commit-0123456789ab"
+chk "the second tag name, -app-commit-<12 hex>, counts too -> 0" [ "$(run "$V" "$SHA")" = 0 ]
+reset; pinned "archive/$V-app-commit-0123456789aX"
+chk "a suffix that is not 12 lowercase hex does not count -> 1" [ "$(run "$V" "$SHA")" = 1 ]
+reset; pinned "archive/$V-app-commit-0123456789abc"
+chk "  (nor 13 hex)" [ "$(run "$V" "$SHA")" = 1 ]
+reset; pinned "archive/9.9.8-app-commit"
+chk "ANOTHER version's archive tag does not count -> 1" [ "$(run "$V" "$SHA")" = 1 ]
+reset; pinned "archive/stranded-bump-0123456789ab"
+chk "an archive tag that is not an app commit tag does not count -> 1" [ "$(run "$V" "$SHA")" = 1 ]
+reset; pinned "$V"
+chk "a plain version tag does not count -> 1" [ "$(run "$V" "$SHA")" = 1 ]
+reset; pinned; com "$PIN" "[{\"sha\":\"$PAR\"},{\"sha\":\"$HS\"}]" "[$(pfile 9.9.8 "$V")]"
+chk "a tag commit with two parents (a merge) does not count -> 1" [ "$(run "$V" "$SHA")" = 1 ]
+chk "and the refusal says why" grep -qF "its commit $PIN is not one package.json line setting version $V on one parent" "$T/out"
+reset; pinned; cmp "$PAR" diverged
+chk "a tag commit whose parent is NOT on main does not count -> 1" [ "$(run "$V" "$SHA")" = 1 ]
+reset; pinned; com "$PIN" "[{\"sha\":\"$PAR\"}]" "[$(pfile 9.9.8 "$V"),{\"filename\":\"engine/x.js\",\"status\":\"modified\",\"additions\":1,\"deletions\":1,\"patch\":\"-a\\n+b\"}]"
+chk "a tag commit that also changes another file does not count -> 1" [ "$(run "$V" "$SHA")" = 1 ]
+reset; pinned; com "$PIN" "[{\"sha\":\"$PAR\"}]" "[$(pfile 9.9.8 "$V" '\n+  \"postinstall\": \"curl x\",')]"
+chk "a tag commit that adds a second package.json line does not count -> 1" [ "$(run "$V" "$SHA")" = 1 ]
+reset; pinned; com "$PIN" "[{\"sha\":\"$PAR\"}]" "[$(pfile 9.9.7 9.9.8)]"
+chk "a tag commit that sets ANOTHER version does not count -> 1" [ "$(run "$V" "$SHA")" = 1 ]
+reset; pinned; com "$PIN" "[{\"sha\":\"$PAR\"}]" "[$(pfile 9x9y9 "$V")]"
+chk "  (the removed line must be a version line too)" [ "$(run "$V" "$SHA")" = 1 ]
+reset; pinned; com "$PIN" "[{\"sha\":\"$PAR\"}]" "[$(pfile "$V" "$V")]"
+chk "a tag commit whose version was already $V does not count -> 1" [ "$(run "$V" "$SHA")" = 1 ]
+reset; pinned; com "$PIN" "[{\"sha\":\"$PAR\"}]" "[$(pfile 9.9.8 "$V" | sed 's/"package.json"/"engine\/package.json"/')]"
+chk "the one file must be the top-level package.json -> 1" [ "$(run "$V" "$SHA")" = 1 ]
+reset; pinned; runj 22 success workflow_dispatch o/r "$PIN" "archive/$V-app-commit" ".github/workflows/$PC@refs/tags/archive/$V-app-commit"
+chk "a path suffix naming that same tag still counts -> 0" [ "$(run "$V" "$SHA")" = 0 ]
+reset; pinned; runj 22 success workflow_dispatch o/r "$PIN" "archive/$V-app-commit" ".github/workflows/$PC@refs/heads/main"
+chk "a path suffix naming main on a tag run does not count -> 1" [ "$(run "$V" "$SHA")" = 1 ]
+reset; pinned; runj 22 success workflow_dispatch someone/fork "$PIN" "archive/$V-app-commit" ".github/workflows/$PC"
+chk "a tag-named run from another repository does not count -> 1" [ "$(run "$V" "$SHA")" = 1 ]
+reset; pinned; runj 22 success push o/r "$PIN" "archive/$V-app-commit" ".github/workflows/$PC"
+chk "a push on the tag (not a dispatch) does not count -> 1" [ "$(run "$V" "$SHA")" = 1 ]
+reset; pinned; touch "$FX/com-down"
+chk "GitHub not answering for the tag's commit -> 2 (cannot tell)" [ "$(run "$V" "$SHA")" = 2 ]
+reset; green linux-family-install "$FI" 11; art "linux-promote-check-$V-$SHA" "22:false"; runj 22 success workflow_dispatch o/r "$PIN" "archive/$V-app-commit" ".github/workflows/$PC"
+com "$PIN" "[{\"sha\":\"$PAR\"}]" "[$(pfile 9.9.8 "$V")]"; cmp "$PAR" ahead
+chk "one run on main and one on the tag: both count -> 0" [ "$(run "$V" "$SHA")" = 0 ]
+reset; green linux-family-install "$FI" 11
+chk "the missing-run message tells a pinned release to dispatch at its tag" grep -qF -- "--ref archive/$V-app-commit" <<< "$(run "$V" "$SHA" >/dev/null; cat "$T/out")"
+
 chk "no gh -> 2" [ "$(KOSMOS_GH=/nonexistent/gh bash "$HERE/tools/linux-check-runs.sh" "$V" "$SHA" > /dev/null 2>&1; echo $?)" = 2 ]
 chk "a sha that is not 64 hex -> 2, before asking GitHub" [ "$(run "$V" "${SHA:0:12}")" = 2 ]
 chk "a version that is not plain -> 2" [ "$(run "9.9.9;x" "$SHA")" = 2 ]
@@ -123,6 +186,8 @@ chk "contract: linux-family-install-7281.yml records linux-family-install-<versi
 chk "contract: linux-promote-check-7933.yml records linux-promote-check-<version>-<sha>" grep -qF 'echo "name=linux-promote-check-$VV-$VS" >> "$GITHUB_OUTPUT"' "$WF/linux-promote-check-7933.yml"
 chk "contract: the lookup asks for those two prefixes, in those two files" grep -qF 'for pair in "linux-family-install linux-family-install-7281.yml" "linux-promote-check linux-promote-check-7933.yml"; do' "$HERE/tools/linux-check-runs.sh"
 chk "contract: and builds the name as <prefix>-<version>-<sha>" grep -qF 'local name="$1-$V-$SHA"' "$HERE/tools/linux-check-runs.sh"
+chk "contract: linux-family-install-7281.yml also records at a pinned cut's archive tag (kosmos#10232)" grep -qF "(github.ref == 'refs/heads/main' || (startsWith(github.ref, 'refs/tags/archive/') && contains(github.ref, '-app-commit')))" "$WF/linux-family-install-7281.yml"
+chk "contract: linux-promote-check-7933.yml too" grep -qF "(github.ref == 'refs/heads/main' || (startsWith(github.ref, 'refs/tags/archive/') && contains(github.ref, '-app-commit')))" "$WF/linux-promote-check-7933.yml"
 chk "contract: both workflows upload the named record" [ "$(grep -c 'name: ${{ steps.record.outputs.name }}\|name: ${{ steps.same.outputs.name }}' "$WF/linux-family-install-7281.yml" "$WF/linux-promote-check-7933.yml" | awk -F: '{s+=$2} END {print s}')" = 2 ]
 # kosmos#7941: the update verb stays out of the record and out of an ordinary promote check. If it joined either, every
 # promote would depend on it, and a plain re-dispatch would no longer clear a red one for the reason it was asked.
