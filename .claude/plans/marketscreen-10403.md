@@ -36,7 +36,6 @@ Stacked on marketfields-10403 (slice A: `teamseed.list()` carries `look` and a `
 6. **Checks**: engine tests for the switch and route; a browser check for the rendered screen (switch on and off,
    featured row, filter, tag, from-scratch tile, unknown icon fallback); the Browser-check trailer on every web/
    commit; design shots (light, dark, desktop, phone) through the design-shots skill before the PR.
-
 7. **Workflow teams behind the switch** (Splinter's catalogue hold, 12-07 15:55): the catalogue publishes a team with
    a workflow under `workflowTeams`, never in `teams` (kosmos-catalogue branch wfteams-10403), because older boards
    list `teams` to every user. `engine/catalogue.js` `readTeams()` adds them only while the switch is on, so with it
@@ -44,6 +43,10 @@ Stacked on marketfields-10403 (slice A: `teamseed.list()` carries `look` and a `
    entry (incomplete, a marker or comment, a reused key) is dropped alone. Tests: engine/catalogue.workflowteams-10403
    (off and never set list exactly "teams"; on lists them; a CONTROL that the old format lists a workflow team even
    off). Measured on the real build of wfteams-10403: never set 77, off 77, on 80.
+8. **The page's team list follows the switch** (review rounds 4 and 5): a switch answer that differs from the last,
+   or cannot be read, marks the cached list stale, and the next screen that opens reads it again. Marked, not
+   dropped, so a Team step already showing the list keeps working. Off is the default, so a first answer of off
+   marks nothing.
 
 ## Rejected
 
@@ -53,8 +56,19 @@ Stacked on marketfields-10403 (slice A: `teamseed.list()` carries `look` and a `
 - Making the switch an Automation setting on the page: Josh asked for a command, and the page setting can follow
   once he says to turn it on for others (which is also when the Kosmos+ unlock card is due).
 
+- Dropping the cached team list when the switch moves (round 4): the first answer on every page dropped a list a
+  Team step could be showing, even with the switch off (round 5).
+- Keeping made workflow teams readable by key after the switch goes off (round 6): nothing reads a made team by
+  its catalogue key. The only later reader would be the portrait route, and the page copies each portrait into
+  the agent's own avatar while the team is made (tcPortrait). A team being made when the switch goes off stops
+  there, which is what off means.
+
 ## Weakest premise
 
 That 16 icon drawings in the page's existing line style read well enough at tile size without a design pass.
 The card says the brand design pass is not in this card, so the fallback is: ship the line icons, put the shots on
 the card, and let Josh say if they need a designer.
+
+Second: the switch is read when New Agent opens, and until its answer arrives it reads as off. A person who taps
+the Team card in that moment gets the Team step even with the switch on. That is the safe side (off is the old
+behaviour), and the next open shows the marketplace.
