@@ -79,13 +79,70 @@ test('#10274: a broken record falls back to the modified-time order and is left 
   const p = folder();
   eleven(p.dir);
   tile(p);
+  pause();
   write(p.dir, 'finished-report.pdf', OLD);
+  // CONTROL: with the record intact the newcomer is first, so the fallback below is a real change of order.
+  const good = fs.readFileSync(firstseen.fileFor(p.id), 'utf8');
+  assert.equal(names(tile(p))[0], 'finished-report.pdf');
+  fs.writeFileSync(firstseen.fileFor(p.id), good);   // as before the newcomer was stamped
   fs.writeFileSync(firstseen.fileFor(p.id), '{not json');
   firstseen._resetForTest();
   const r = tile(p);
   assert.equal(r.ok, true);
   assert.deepEqual(names(r), names(projects.listFiles(p.dir, 10)), 'the old order, not an error');
   assert.equal(fs.readFileSync(firstseen.fileFor(p.id), 'utf8'), '{not json', 'a record it cannot read is not overwritten');
+});
+
+test('#10274: a file edited in place still rises to the top, as it did before the record', () => {
+  const p = folder();
+  eleven(p.dir);
+  write(p.dir, 'plan.md', OLD);
+  tile(p);
+  pause();
+  for (let i = 0; i < 3; i++) write(p.dir, 'new-' + i + '.txt', new Date(RECENT - 3600e3));   // three newcomers
+  tile(p);
+  pause();
+  fs.writeFileSync(path.join(p.dir, 'plan.md'), 'rewritten');   // its modified time is now; it was seen at the first look
+  assert.equal(names(tile(p))[0], 'plan.md', JSON.stringify(names(tile(p))));
+});
+
+test('#10274: a folder reached for the first time does not crowd the tile as new', () => {
+  const p = folder();
+  eleven(p.dir);
+  write(p.dir, 'archive/very-old.txt', OLD);
+  projects.listFiles(p.dir, 10, { firstSeen: p.id, maxDepth: 0 });   // archive/ is not read on this look
+  pause();
+  write(p.dir, 'finished-report.pdf', OLD);   // CONTROL: a real newcomer in a folder read before
+  const r = tile(p);   // archive/ is read for the first time
+  assert.equal(names(r)[0], 'finished-report.pdf', JSON.stringify(names(r)));
+  assert.ok(!names(r).includes('archive/very-old.txt'), 'an old file first reached now is not new: ' + JSON.stringify(names(r)));
+});
+
+test('#10274: removing a project removes its record, so a project made again under its name starts afresh', () => {
+  const dir = path.join(SANDBOX, 'made');
+  fs.mkdirSync(dir, { recursive: true });
+  const made = projects.create({ name: 'Report', folder: dir });
+  write(dir, 'a.txt', new Date(RECENT));
+  projects.listFiles(dir, 10, { firstSeen: made.id });
+  assert.equal(fs.existsSync(firstseen.fileFor(made.id)), true, 'CONTROL: the record was made');
+  projects.remove(made.id);
+  assert.equal(fs.existsSync(firstseen.fileFor(made.id)), false);
+});
+
+test('#10274: a walk cut short by its budget keeps the names it did not reach', () => {
+  const p = folder();
+  fs.mkdirSync(path.join(p.dir, 'bulk'));
+  for (let i = 0; i < 2005; i++) fs.writeFileSync(path.join(p.dir, 'bulk', String(i).padStart(4, '0') + '.txt'), 'x');   // past LIST_MAX_SCAN
+  write(p.dir, 'top.txt', new Date(RECENT));
+  const first = projects.listFiles(p.dir, 10, { firstSeen: p.id });
+  assert.equal(first.truncated, true, 'CONTROL: the walk ran out of budget in bulk/');
+  const rec = () => JSON.parse(fs.readFileSync(firstseen.fileFor(p.id), 'utf8'));
+  const before = Object.keys(rec().seen).filter((k) => k.startsWith('bulk/'));
+  assert.ok(before.length > 0);
+  fs.rmSync(path.join(p.dir, 'bulk', before[0].slice(5)));
+  projects.listFiles(p.dir, 10, { firstSeen: p.id });
+  assert.ok(rec().seen[before[0]] !== undefined, 'a folder not read in full does not lose names');
+  assert.ok(!rec().dirs.includes('bulk'), 'bulk/ is not recorded as read in full');
 });
 
 test('#10274: a walk cut short keeps the names it did not reach; a complete walk drops what is gone', () => {
