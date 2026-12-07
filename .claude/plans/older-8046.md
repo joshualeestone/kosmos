@@ -31,8 +31,9 @@ on the code that lands first. Retargeted onto android-shell-8046 once A merges.
 - Earlier pages reset when the chat is opened again (as a new ChatView on the iPhone). On Android a rotation recreates
   the chat and is such an opening (as slice A1 already treats it): the pages go and the chat opens at the newest
   message. Keeping them across a rotation would mean keeping the reader's scroll and follow state too, a change to the
-  whole chat's rotation behaviour; deferred. Android has no delete of a Mac message, so the iPhone's delete reset (after a
-  delete from this phone) does not apply. A conversation that gets shorter under open pages (a delete on the board or
+  whole chat's rotation behaviour; deferred. Android has no delete of a Mac message (`ChatPoller.delete` removes only a
+  phone-sent message the Mac does not hold), so the iPhone's delete reset (after a delete from this phone) does not
+  apply. A conversation that gets shorter under open pages (a delete on the board or
   another phone) starts them again from the read, as a moved page does; the iPhone has no such guard.
 - Carried rows take ids by their position (`carried|<pos>|`), as a page's rows do (`older|<start>|`): a read's own ids
   can repeat on another row in a later read, and a key twice in the list crashes on Android.

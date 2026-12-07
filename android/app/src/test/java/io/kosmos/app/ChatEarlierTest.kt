@@ -311,6 +311,29 @@ class ChatEarlierTest {
         assertEquals((262 until 512).map { "m$it" }, shown(p))
     }
 
+    @Test fun aPageAndAGapFillInTheAirTogetherLeaveNoHoleAndNoRowTwice() = runBlocking {
+        val m = Mac(50) { total }
+        val p = poller(m)
+        p.readOnce(); p.readOnce()
+        p.loadEarlier(true, true)   // 200..400 open
+        total = 512
+        p.readOnce()                // no overlap: 400..462 is a gap
+        m.gate = CompletableDeferred()
+        val fill = launch { p.fillGap() }
+        yield()
+        assertTrue(p.state.value.earlier.filling)
+        val page = launch { p.loadEarlier(true, true) }   // the page before, while the fill waits
+        yield()
+        assertTrue(p.state.value.earlier.loading)
+        m.gate!!.complete(Unit)
+        fill.join(); page.join()
+        val shown = p.state.value.let { s -> Chat.shownRows(s.earlier, s.thread!!) }
+        assertEquals((0 until 512).map { "m$it" }, texts(shown))
+        assertEquals(shown.size, shown.map { it.id }.toSet().size)
+        assertFalse(p.state.value.earlier.loading); assertFalse(p.state.value.earlier.filling)
+        assertEquals(462, p.state.value.earlier.end)
+    }
+
     @Test fun aConversationThatGotShorterUnderOpenPagesStartsThemAgain() = runBlocking {
         val m = Mac(50) { total }
         val p = poller(m)

@@ -104,7 +104,7 @@ class ChatPoller(
                 // loop (ChatView's fillGap is its own Task): the next read is not held for it, and only the loop's reads
                 // start one, so a Try again's or a press's read never waits on it. A failed or moved fill is tried again
                 // after the next read; one already running makes this a no-op.
-                launch {
+                if (_state.value.earlier.open) launch {
                     // A fill's failure says nothing (the next read tries again), and never ends the read loop beside it.
                     try { fillGap() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { }
                 }
