@@ -456,9 +456,14 @@ private fun Conversation(
             // again at each new lines until lines change after a layout exists (a page landing before it moves the key's
             // index).
             if (had == null && opened && place[2] != true) seen.restoreKey = place[0] as? String
-            seen.restoreKey?.let { key ->
-                if (had != null && info.totalItemsCount > 0) seen.restoreKey = null
-                else lines.indexOfFirst { it.key == key }.takeIf { it >= 0 }?.let { list.requestScrollToItem(it, place[1] as? Int ?: 0) }
+            val key = seen.restoreKey
+            if (key != null) {
+                if (had != null && info.totalItemsCount > 0) {
+                    seen.restoreKey = null
+                } else {
+                    val at = lines.indexOfFirst { it.key == key }
+                    if (at >= 0) list.requestScrollToItem(at, place[1] as? Int ?: 0)
+                }
             }
             // requestScrollToItem moves the list at the next layout, not at once. So two compositions before one layout
             // both read the layout from before the first: the second replaces the first one's ask (and undoes its count)
