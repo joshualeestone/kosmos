@@ -157,6 +157,30 @@ class ChatChoicesTest {
         assertNull(Chat.answeredNow(Chat.Answered("k", 0, true, 1), "k2", 0))
     }
 
+    @Test fun theScreenReadsTheButtonsAgainstThePollersClock() {
+        val c = Chat.parseChoices(asking(options = listOf(opt(1, "Yes"), opt(2, "Always", true))))!!
+        val sure = Chat.Answered(c.key, 1_000, sure = true, n = 1)
+        // A typed send in the air turns the buttons off with no line; a press in the air says Sending.
+        assertEquals(Chat.ChoicesState(off = true), Chat.shownChoicesState(c, false, true, null, null, null, 1_000))
+        assertEquals(Chat.ChoicesState(off = true, note = Chat.choiceSending), Chat.shownChoicesState(c, true, false, null, null, null, 1_000))
+        // The answered lock holds until it runs out, then the buttons come back on.
+        assertEquals(Chat.ChoicesState(off = true, note = "Sent."), Chat.shownChoicesState(c, false, false, sure, null, null, 1_000 + Chat.answeredLockMs - 1))
+        assertEquals(Chat.ChoicesState(), Chat.shownChoicesState(c, false, false, sure, null, null, 1_000 + Chat.answeredLockMs))
+        assertEquals("another question's lock does not hold this one", Chat.ChoicesState(),
+            Chat.shownChoicesState(c, false, false, sure.copy(key = "other"), null, null, 1_000))
+        // The armed choice is this question's own option, until its window runs out.
+        val armed = Chat.Armed(c.key, 2, 1_000)
+        assertEquals(Chat.ChoicesState(armedN = 2, note = Chat.choiceArmNote), Chat.shownChoicesState(c, false, false, null, armed, null, 1_000 + Chat.armWindowMs - 1))
+        assertEquals(Chat.ChoicesState(), Chat.shownChoicesState(c, false, false, null, armed, null, 1_000 + Chat.armWindowMs))
+        assertEquals(Chat.ChoicesState(note = Chat.choiceUnsure, danger = true), Chat.shownChoicesState(c, false, false, null, null, c.key, 1_000))
+        assertEquals(Chat.ChoicesState(), Chat.shownChoicesState(c, false, false, null, null, "other", 1_000))
+        // When the screen must draw them again: the soonest end still ahead, and nothing once both have passed.
+        assertEquals(1_000 + Chat.answeredLockMs, Chat.choicesChangeAt(armed, sure, 1_000))
+        assertEquals(1_000 + Chat.armWindowMs, Chat.choicesChangeAt(armed, sure, 1_000 + Chat.answeredLockMs))
+        assertNull(Chat.choicesChangeAt(armed, sure, 1_000 + Chat.armWindowMs))
+        assertNull(Chat.choicesChangeAt(null, null, 0))
+    }
+
     // MARK: the composer's Send (Chat.submit, which ChatScreen calls)
 
     /** A box, a hold that reports a press in the air, and a send; [sendOk] false stands for a send the poller refused. */
@@ -291,14 +315,21 @@ class ChatChoicesTest {
         assertEquals(Chat.Answered(c.key, clock, sure = false, n = 1), s.answered)
     }
 
-    @Test fun noGateSessionSaysTheComputerIsNotAnsweringAndSendsNothing() {
-        val m = Mac(got(asking()))
-        var cookie: String? = "tok"
-        val p = ChatPoller(mac, "dana", m.net, { cookie }, now = { clock }, sleep = {})
+    @Test fun noGateSessionHandsBackAndAnUnreadableCookieJarSaysTheComputerIsNotAnswering() {
+        val m = Mac(got(asking()), got(asking()))
+        var cookie: () -> String? = { "tok" }
+        val p = ChatPoller(mac, "dana", m.net, { cookie() }, now = { clock }, sleep = {})
         runBlocking { p.readOnce() }
-        cookie = null
         val c = p.state.value.thread!!.choices!!
+        // A jar that throws is a hiccup, not an ended session: nothing sent, the buttons back, the computer named.
+        cookie = { throw IllegalStateException("no WebView provider") }
         assertEquals(Chat.PressResult.Refused("Studio isn't answering. Try again in a moment."), runBlocking { p.press(c.options[0], c, macName = "Studio") })
+        assertFalse(p.state.value.signedOut)
+        assertNull(p.state.value.answered)
+        // No session at all: signed out, as a read with none is, so the host hands back to sign in.
+        cookie = { null }
+        assertNull(runBlocking { p.press(c.options[0], c, macName = "Studio") })
+        assertTrue(p.state.value.signedOut)
         assertEquals(0, m.posts().size)
     }
 

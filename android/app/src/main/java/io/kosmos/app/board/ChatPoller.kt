@@ -312,9 +312,12 @@ class ChatPoller(
         var ended = false
         try {
             val c = readCookie()
-            val request = if (c === CookieFailed) null else Chat.pressRequest(mac, session, c as String?, option, choices)
-            // Not connected: nothing was sent, so the buttons come back (the iPhone names the computer, kosmos#7197).
-            result = if (request == null) Chat.PressResult.Refused(Chat.unreachableTitle(macName) + ". Try again in a moment.") else {
+            // No gate session: signed out, as a read with none is, so the host hands back to sign in; nothing was sent.
+            ended = c == null
+            val request = if (c === CookieFailed || c == null) null else Chat.pressRequest(mac, session, c as String, option, choices)
+            // A cookie jar that could not be read: nothing was sent, so the buttons come back, and the line names the
+            // computer as the iPhone's does when it is not connected (kosmos#7197).
+            result = if (ended) null else if (request == null) Chat.PressResult.Refused(Chat.unreachableTitle(macName) + ". Try again in a moment.") else {
                 val reply = ask(request)
                 // An ended session hands back to sign in, as a send's does; nothing was typed.
                 ended = Agents.sessionEnded(reply.status, reply.contentType)
@@ -330,7 +333,7 @@ class ChatPoller(
                 signedOut = s.signedOut || ended,
                 answered = if (r != null && r.mayHaveSent) Chat.Answered(choices.key, now(), sure = r == Chat.PressResult.Sent, n = option.n) else s.answered,
                 pressLine = when (r) { is Chat.PressResult.NotSure -> r.line; is Chat.PressResult.Refused -> r.line; else -> s.pressLine },
-                pressLineKey = if (r is Chat.PressResult.NotSure || r is Chat.PressResult.Refused) choices.key else s.pressLineKey,
+                pressLineKey = if (r != null) choices.key else s.pressLineKey,
                 unsureKey = if (r is Chat.PressResult.NotSure) choices.key else s.unsureKey,
                 note = if (s.note == Chat.choiceWaitLine) null else s.note,
             )

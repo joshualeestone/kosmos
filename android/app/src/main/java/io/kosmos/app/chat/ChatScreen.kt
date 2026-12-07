@@ -282,10 +282,9 @@ private fun Conversation(
     var choiceClock by remember { mutableLongStateOf(clock()) }
     LaunchedEffect(state.armed, state.answered) {
         choiceClock = clock()
-        val ends = listOfNotNull(state.armed?.let { it.at + Chat.armWindowMs }, state.answered?.let { it.at + Chat.answeredLockMs }).sorted()
-        for (end in ends) {
-            val wait = end - clock()
-            if (wait > 0) kotlinx.coroutines.delay(wait + 50)
+        while (true) {
+            val at = Chat.choicesChangeAt(state.armed, state.answered, choiceClock) ?: break
+            kotlinx.coroutines.delay(at - clock() + 50)
             choiceClock = clock()
         }
     }
@@ -400,13 +399,9 @@ private fun Conversation(
     }
 }
 
-/** What a question's buttons show now, decided by Chat.choicesState (tested). */
-private fun choicesState(c: Chat.Choices, state: ChatPoller.State, now: Long): Chat.ChoicesState = Chat.choicesState(
-    Chat.ChoicesPart.Plain, pressing = state.pressing, typing = state.sending,
-    answered = Chat.answeredNow(state.answered, c.key, now),
-    armedN = c.options.firstOrNull { Chat.isArmed(state.armed, it.n, c.key, now) }?.n,
-    unsure = state.unsureKey == c.key,
-)
+/** What a question's buttons show now, decided by Chat.shownChoicesState (tested). */
+private fun choicesState(c: Chat.Choices, state: ChatPoller.State, now: Long): Chat.ChoicesState =
+    Chat.shownChoicesState(c, state.pressing, state.sending, state.answered, state.armed, state.unsureKey, now)
 
 /**
  * A question: its words, then its options as buttons, all in one agent bubble, and the line under them (Sending…,

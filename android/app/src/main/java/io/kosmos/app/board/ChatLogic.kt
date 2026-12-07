@@ -434,6 +434,20 @@ object Chat {
         return ChoicesState(off, armedN)
     }
 
+    /** What a question's buttons show now on the screen (ChatView.choicesState): [pressing] a press in the air, [typing]
+     *  a typed send or Try again in the air, the answered lock and the armed choice read against [now]. */
+    fun shownChoicesState(
+        c: Choices, pressing: Boolean, typing: Boolean, answered: Answered?, armed: Armed?, unsureKey: String?, now: Long,
+    ): ChoicesState = choicesState(
+        ChoicesPart.Plain, pressing = pressing, typing = typing, answered = answeredNow(answered, c.key, now),
+        armedN = c.options.firstOrNull { isArmed(armed, it.n, c.key, now) }?.n, unsure = unsureKey == c.key,
+    )
+
+    /** When the buttons must be drawn again because an armed choice or the answered lock runs out (ChatView's
+     *  redraw(after:)): the soonest such moment after [now], or null when nothing will change on its own. */
+    fun choicesChangeAt(armed: Armed?, answered: Answered?, now: Long): Long? =
+        listOfNotNull(armed?.let { it.at + armWindowMs }, answered?.let { it.at + answeredLockMs }).filter { it > now }.minOrNull()
+
     /** #6172 arm and confirm: a lasting choice's first press arms it; a second press on the same option of the same
      *  question within [armWindowMs] sends it; one sooner than [armFloorMs] is the same gesture and does nothing. */
     data class Armed(val key: String, val n: Int, val at: Long)
