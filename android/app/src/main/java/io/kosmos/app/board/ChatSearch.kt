@@ -84,12 +84,14 @@ object ChatSearch {
 
     private fun isAsk(r: Chat.Row) = r.wayThrough == Chat.WayThrough.QUESTION || r.wayThrough == Chat.WayThrough.PERMISSION
 
-    /** Whether the search turns up nothing: rows are loaded ([s], the state before [view]) and none match ([shown], what
-     *  [view] made of it). */
+    /** Whether the search turns up nothing: something is there to search ([s], the state before [view]: loaded rows, or
+     *  sends on their way, which searching hides) and no row matches ([shown], what [view] made of it). With neither, the
+     *  conversation is empty and says so itself. */
     fun nothingMatches(s: ChatPoller.State, shown: Shown, query: String): Boolean {
         val t = s.thread ?: return false
         if (!searching(query)) return false
-        return Chat.shownRows(s.earlier, t).isNotEmpty() && shown.state.thread?.rows?.isEmpty() == true
+        val something = Chat.shownRows(s.earlier, t).isNotEmpty() || s.pending.isNotEmpty()
+        return something && shown.state.thread?.rows?.isEmpty() == true
     }
 
     /**

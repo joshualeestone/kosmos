@@ -184,7 +184,10 @@ class ChatSearchTest {
         assertTrue(nothing(state(Chat.Thread(rows, 0)), "Mona Lisa", "zebra"))
         assertFalse(nothing(state(Chat.Thread(rows, 0)), "Mona Lisa", "fix"))
         assertFalse("no words", nothing(state(Chat.Thread(rows, 0)), "Mona Lisa", " "))
-        assertFalse("an empty conversation says it is empty instead", nothing(state(Chat.Thread(emptyList(), 0)), "x", "zebra"))
+        assertFalse("an empty conversation says it is empty instead", nothing(state(Chat.Thread(emptyList(), 0), pending = emptyList()), "x", "zebra"))
+        // No rows yet, only sends on their way, which searching hides: without the line the screen would be blank (the
+        // empty line is not drawn while sends are shown in the normal view).
+        assertTrue("sends hidden by the search: say nothing matches", nothing(state(Chat.Thread(emptyList(), 0)), "x", "zebra"))
         assertFalse("no thread read", nothing(state(null), "x", "zebra"))
         val e = Chat.Earlier(open = true, rows = listOf(row("e1", "zebra crossing", Chat.Who.AGENT)))
         assertFalse("an earlier page counts", nothing(state(Chat.Thread(rows, 1), e), "Mona Lisa", "zebra"))
