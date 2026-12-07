@@ -192,3 +192,24 @@ compared byte for byte with it. All 12 went red:
 | Mac: a direct message's id reused for an hour, not a day | cli.task-send-id-10276 | 13 tests, 1 fail |
 
 Not run: the full suite, and any browser check (no `web/` file changed).
+
+## Review 2 (blind, the whole branch)
+
+0 blocker, 0 major, 1 minor, 5 nit. Converged. No code changed in answer; these are added to what is known and left:
+
+- **A sender named by its pane can be recorded twice (the minor).** An agent with no agent token is named by its
+  tmux pane. If that one lookup fails or is slow, the board records the words as from a sender it cannot name, and
+  does not refuse. So a first try recorded unnamed and a second try recorded under the agent's name (or the other
+  way round) are two rows with one id, after the command said Kosmos keeps one copy. An agent Kosmos started has a
+  token and is not affected, and Windows has no pane. This is what main does today; the new part is the promise.
+  A fix, if it is seen happening: refuse (503) when a pane was given and could not be read, as the unreadable
+  roster already is two lines above; a refusal keeps the id.
+- The unanswered arm on the Mac covers curl 18, 28, 52 and 56. Only 52 has a test. The reviewer produced 18, 28
+  (a real 15 second timeout) and 52 by hand and each printed the new sentence, ended 3 and kept the id; 56 was not
+  produced.
+- The hour runs from the FIRST try. A sender that runs the command again at 50 minutes, gets no answer, and runs
+  it a third time at 65 minutes sends a new id on the third run.
+- The direct message's day is tested only against "more than an hour" (the control file is aged 2 hours). The
+  reviewer compared the helper from main and from this branch at eight ages and they agree.
+- The header comment in `tools/windows/kosmos-cli.js` that says the Mac ends 1 on a timeout is older than this
+  change and was already out of date for `kosmos msg`; left.
