@@ -148,7 +148,8 @@ class ChatPoller(
      *  open, a read that brings a new message from the agent marks it seen again, so a reply read here is not left
      *  unread on the board (the iPhone marks seen on each read while open, kosmos#7354).
      *  [markSeen]: the read loop's own reads only. A Try again's read never waits on a /seen, so a slow one cannot hold
-     *  its message on "sending" for the request's whole timeout. */
+     *  its message on "sending" for the request's whole timeout. [answered] is told whether this read got the thread or
+     *  "unchanged" (before an older-than-applied read is dropped): the read loop's gap fill follows its own read by it. */
     suspend fun readOnce(markSeen: Boolean = false, answered: (Boolean) -> Unit = {}): Boolean {
         val n = ++readsStarted
         val s = _state.value
@@ -213,7 +214,8 @@ class ChatPoller(
      *  window a carry may compare with. Kept from a closed chat, it is not, and rows it slid out would open earlier rows
      *  in a chat that opens with none. */
     private var windowThisOpening = false
-    /** Counts the chat's openings ([reopen]); the earlier pages' own opening number also moves on a page or a reset. */
+    /** Counts the chat's openings ([reopen]); the earlier pages' own opening number also moves when
+     *  pages open from closed, and on a reset, a moved answer and a Try again after one. */
     private var chatOpenings = 0
 
     /**

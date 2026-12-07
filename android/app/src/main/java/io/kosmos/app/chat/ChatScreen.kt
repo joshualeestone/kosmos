@@ -409,6 +409,8 @@ private fun Conversation(
             // both read the layout from before the first: the second replaces the first one's ask (and undoes its count)
             // rather than adding to it.
             val stale = info === seen.askedFrom
+            val wasShift = seen.askedShift
+            val keepAsk = { s: Seen, i: Any -> s.shownCount += wasShift; s.askedFrom = i; s.askedShift = wasShift }
             if (stale) seen.shownCount -= seen.askedShift
             // A failed page's line comes in at the very top, above what was the first line: the list would keep that line
             // where it was and leave the failure just above the screen. A reader at the top (in the layout they see) is
@@ -433,8 +435,10 @@ private fun Conversation(
                 }
                 // The reader's message itself went (they were reading earlier pages that were dropped): they are not at the
                 // end, and the count is kept no higher than the lines there are.
-                AnchorMove.Gone -> seen.shownCount = minOf(seen.shownCount, lines.size)
-                AnchorMove.Stay -> {}
+                // A replaced ask (stale) is not replaced here: it still moves the list at the next layout, so its count is
+                // kept (put back), and so is the layout it waits for.
+                AnchorMove.Gone -> { if (stale) keepAsk(seen, info); seen.shownCount = minOf(seen.shownCount, lines.size) }
+                AnchorMove.Stay -> if (stale) keepAsk(seen, info)
             }
             // Its coming or going moves the lines below by one: counted by the anchor step above, as any line above.
             if (failedShows) { list.requestScrollToItem(0); seen.askedFrom = info; seen.askedTop = true }

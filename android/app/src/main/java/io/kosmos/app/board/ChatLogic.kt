@@ -741,8 +741,8 @@ object Chat {
     /** kosmos#7265: a read that slid the latest window (a new message pushes the oldest out) would take those rows off the
      *  top of an open chat. The rows that left are kept in the loaded earlier rows from the previous read itself: only
      *  when the two reads overlap by id (the fresh window's first row is the previous one's row at the same position),
-     *  and not while a page or a gap fill is in flight (they write the same rows). Otherwise unchanged, and the gap fill
-     *  fetches them. */
+     *  and not while a page or a gap fill is in flight (they write the same rows). Otherwise unchanged: with pages open the
+     *  gap fill fetches them; with none open they are not kept (they leave the top, as on the iPhone). */
     fun carryDropped(e: Earlier, previous: Thread?, fresh: Thread): Earlier {
         // The shift counts the Mac's rows and indexes the parsed ones, as on the iPhone: a row the phone cannot draw in the
         // window misaligns them, and the id check below then keeps nothing, leaving the rows to the gap fill.

@@ -295,6 +295,20 @@ class ChatEarlierTest {
         job.cancelAndJoin()
     }
 
+    @Test fun aGapOverSeveralPagesIsFilledNewestFirstInOrder() = runBlocking {
+        val m = Mac(50) { total }
+        val p = poller(m)
+        p.readOnce(); p.readOnce()
+        p.loadEarlier(true, true)
+        val asked = m.olderAsks()
+        // 500 messages arrive: too many to carry, a gap of 500 over three pages (the last one partly loaded already).
+        total += 500
+        p.readOnce(); p.fillGap()
+        assertEquals((200 until 950).map { "m$it" }, shown(p))
+        assertEquals(3, m.olderAsks() - asked)
+        assertEquals(900, p.state.value.earlier.end)
+    }
+
     @Test fun messagesThatLeaveTheWindowWhileOpenAreKeptOrFetched() = runBlocking {
         val m = Mac(50) { total }
         val p = poller(m)
