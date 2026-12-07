@@ -80,6 +80,9 @@ const PIN = Object.freeze({
  * The Mac browser pin: the `chrome-headless-shell` build the pinned playwright-core
  * asks for (its `install --dry-run` names 154.0.8037.0), one zip per Mac CPU. The
  * sha256 values and byte sizes were measured on 2026-09-24 by downloading each zip.
+ * kosmos#10376: the Linux build of the same version, keyed `linux-x64` (Kosmos ships
+ * Linux for x64 only, and Chrome for Testing has no Linux arm64 shell), measured the
+ * same way on 2026-12-07.
  * PINNED for the same reason as the server: the bytes must not change because a
  * release happened.
  */
@@ -97,6 +100,12 @@ const SHELL = Object.freeze({
       sha256: 'b59c4af2ee92b5cea39b0cad62e40d52ce03465a5f55922b55a8a5737f3f5387',
       bytes: 104347883,
       folder: 'chrome-headless-shell-mac-x64',
+    }),
+    'linux-x64': Object.freeze({
+      url: 'https://cdn.playwright.dev/builds/cft/154.0.8037.0/linux64/chrome-headless-shell-linux64.zip',
+      sha256: 'd98816b9928479516101a699137ef551f6d21c9aad54f3a6aa541bb1bd61e7a2',
+      bytes: 120531469,
+      folder: 'chrome-headless-shell-linux64',
     }),
   }),
 });
@@ -146,6 +155,14 @@ function outputDir(agent) {
    default CPU comes from: the board that installs and the shim that asks both call
    it, so they agree when both run the same node (the bundled one, installed). */
 function hostArch() { return process.arch; }
+/* kosmos#10376: the key of SHELL.builds for a platform and CPU: the CPU alone on a Mac (as before), `linux-<cpu>` on
+   Linux, so a Linux shell can never be read as a Mac one. Every shell helper below takes this key. */
+function shellKey(platform, arch) {
+  const cpu = arch || hostArch();
+  return (platform || process.platform) === 'linux' ? 'linux-' + cpu : cpu;
+}
+/* The platforms whose agents drive Playwright's own shell by path (Windows uses the installed Edge). */
+const SHELL_PLATFORMS = new Set(['darwin', 'linux']);
 function shellBuild(arch) { return SHELL.builds[arch || hostArch()] || null; }
 /* One folder per version AND per CPU, so installing one CPU's shell can never
    replace or delete another's. */
@@ -195,11 +212,11 @@ function disabled(env) {
  */
 function configFor(o) {
   const x = o || {};
-  /* The Mac drives Playwright's own shell by path (`--browser chromium` alone would
-     ask for the full "Chrome for Testing", which is not installed). Asked for a Mac
-     config (platform 'darwin') with no path, it throws. */
-  const mac = x.platform === 'darwin';
-  if (mac && !x.executablePath) throw new Error('a Mac browser config needs the shell\'s path');
+  /* The Mac and Linux drive Playwright's own shell by path (`--browser chromium` alone
+     would ask for the full "Chrome for Testing", which is not installed). Asked for
+     such a config with no path, it throws. */
+  const mac = SHELL_PLATFORMS.has(x.platform);
+  if (mac && !x.executablePath) throw new Error('a Mac or Linux browser config needs the shell\'s path');
   const browser = mac
     ? ['--browser', 'chromium', '--executable-path', String(x.executablePath)]
     : ['--browser', 'msedge'];
@@ -477,11 +494,12 @@ function launchConfig(opts) {
   const o = opts || {};
   try {
     const platform = o.platform || process.platform;
-    if (platform !== 'win32' && platform !== 'darwin') return null;
+    if (platform !== 'win32' && !SHELL_PLATFORMS.has(platform)) return null;
     if (disabled(o.env)) return null;
     if (inTestRunUnsandboxed()) return null;   // kosmos#8929
-    const mac = platform === 'darwin';
-    if (!isInstalled() || (mac && !shellInstalled(o.arch))) {
+    const mac = SHELL_PLATFORMS.has(platform);   // a shell by path: the Mac, and Linux since kosmos#10376
+    const key = shellKey(platform, o.arch);
+    if (!isInstalled() || (mac && !shellInstalled(key))) {
       if (o.install !== false) kickInstall({ platform, arch: o.arch });
       return null;
     }
@@ -492,7 +510,7 @@ function launchConfig(opts) {
     }
     const text = JSON.stringify(configFor({
       node: o.node || process.execPath, cli: cliPath(), outputDir: outputDir(o.agent),
-      platform, executablePath: mac ? shellExe(o.arch) : undefined,
+      platform, executablePath: mac ? shellExe(key) : undefined,
     }), null, 2) + '\n';
     /* kosmos#8928 slice 2: an agent's first launch (its output folder did not exist yet) has had no session that could
        have left a server, so it sweeps nothing. Every later launch sweeps (on a Mac, within its 2 s budget). */
@@ -515,9 +533,10 @@ function kickInstall(opts) {
   if (process.env.NODE_TEST_CONTEXT && !(opts && opts.force)) return null;
   if (!inflight) {
     const o = opts || {};
-    const mac = (o.platform || process.platform) === 'darwin';
+    const platform = o.platform || process.platform;
+    const mac = SHELL_PLATFORMS.has(platform);
     inflight = ensureInstalled(o)
-      .then((r) => (mac && r.ok ? ensureShell(o) : r))
+      .then((r) => (mac && r.ok ? ensureShell(Object.assign({}, o, { platform, arch: shellKey(platform, o.arch) })) : r))
       .catch((e) => ({ ok: false, because: String((e && e.message) || e) }))
       .finally(() => { inflight = null; });
   }
@@ -677,6 +696,26 @@ function sweepLeftovers() {
   } catch { /* no shells folder yet, or one vanished mid-listing: prune nothing */ }
 }
 
+/* kosmos#10376: the Linux shell's zip, unpacked with python3 (Ubuntu's cloud image has it, not always unzip): every
+   member stays inside dest, and each keeps its Unix mode bits, so the shell stays executable. The zip holds no
+   symlinks (measured 2026-12-07: 287 plain files). */
+const LINUX_UNZIP = [
+  'import os, sys, zipfile',
+  'zp, dest = sys.argv[1], os.path.realpath(sys.argv[2])',
+  'with zipfile.ZipFile(zp) as z:',
+  '    for m in z.infolist():',
+  '        out = os.path.realpath(os.path.join(dest, m.filename))',
+  '        if out != dest and not out.startswith(dest + os.sep): sys.exit("refused: " + m.filename + " is outside the folder")',
+  '        z.extract(m, dest)',
+  '        mode = (m.external_attr >> 16) & 0o777',
+  '        if mode and not m.is_dir(): os.chmod(out, mode)',
+].join('\n');
+/* The Ubuntu 24.04 packages for the shared libraries the pinned Linux shell names (read from its ELF NEEDED list on
+   2026-12-07; libc, libm, libgcc, glib, dbus, udev and expat are in every Ubuntu server image). */
+const LINUX_SHELL_PACKAGES = Object.freeze(['libnss3', 'libnspr4', 'libatk1.0-0t64', 'libatk-bridge2.0-0t64', 'libatspi2.0-0t64',
+  'libx11-6', 'libxcb1', 'libxcomposite1', 'libxdamage1', 'libxext6', 'libxfixes3', 'libxrandr2', 'libxkbcommon0',
+  'libgbm1', 'libasound2t64']);
+
 const sha256Of = (file) => new Promise((resolve, reject) => {
   const h = require('node:crypto').createHash('sha256');
   fs.createReadStream(file).on('data', (c) => h.update(c)).on('end', () => resolve(h.digest('hex'))).on('error', reject);
@@ -693,14 +732,17 @@ async function ensureShell(opts) {
   const o = opts || {};
   const arch = o.arch || hostArch();
   const build = shellBuild(arch);
-  if (!build) return { ok: false, terminal: true, because: 'no pinned browser for this Mac CPU (' + arch + ')' };
+  if (!build) return { ok: false, terminal: true, because: 'no pinned browser for this computer (' + arch + ')' };
+  const linux = arch.startsWith('linux-');
   if (shellInstalled(arch)) return { ok: true, already: true };
   if (!takeLock()) return { ok: false, because: lockError };
   /* Another installer may have finished between the check above and the lock. */
   if (shellInstalled(arch)) { dropLock(); return { ok: true, already: true }; }
   const doDownload = o.download || ((url, file) => runners.download(url, file, { receivedBytes: 0 }));
   const hashOf = o.sha256Of || sha256Of;
-  const unzip = o.unzip || ((zip, dest) => execP('/usr/bin/ditto', ['-x', '-k', zip, dest], { timeout: 300000 }));
+  const unzip = o.unzip || (linux
+    ? ((zip, dest) => execP('python3', ['-I', '-c', LINUX_UNZIP, zip, dest], { timeout: 300000 }))
+    : ((zip, dest) => execP('/usr/bin/ditto', ['-x', '-k', zip, dest], { timeout: 300000 })));
   const prove = o.proveShell || ((exe) => execP(exe, ['--version'], { timeout: 60000 }));
 
   const staging = path.join(homeDir(), '.shell-staging-' + process.pid + '-' + Date.now());
@@ -725,7 +767,14 @@ async function ensureShell(opts) {
     await unzip(zip, tree);
     fs.rmSync(zip, { force: true });
     stage = 'prove';
-    const said = await prove(path.join(tree, build.folder, 'chrome-headless-shell'));
+    let said;
+    try { said = await prove(path.join(tree, build.folder, 'chrome-headless-shell')); } catch (e) {
+      /* kosmos#10376: on Linux the shell needs system libraries a minimal install may lack. That will not fix itself,
+         so it is said once, with the packages to add, and not retried. */
+      const lib = (String((e && e.message) || e).match(/error while loading shared libraries: (\S+?):/) || [])[1];
+      if (lib) return { ok: false, terminal: true, afterDownload: true, because: 'the agents\' browser needs ' + lib + ', which this computer does not have. On Ubuntu or Debian, add it with: sudo apt-get install -y ' + LINUX_SHELL_PACKAGES.join(' ') };
+      throw e;
+    }
     if (!said.includes(SHELL.version)) throw new Error('the browser did not answer with its version');
     fs.writeFileSync(path.join(tree, '.verified'), shellStamp(arch) + '\n');
     fs.mkdirSync(path.dirname(shellDir(arch)), { recursive: true });
@@ -819,7 +868,7 @@ function installWithRetry(opts) {
 
 module.exports = {
   inKtRunRoot,   // kosmos#8929
-  PIN, SHELL, SERVER_NAME, configFor, launchConfig, ensureInstalled, ensureShell, kickInstall, isInstalled,
+  PIN, SHELL, SERVER_NAME, shellKey, LINUX_UNZIP, LINUX_SHELL_PACKAGES, configFor, launchConfig, ensureInstalled, ensureShell, kickInstall, isInstalled,
   installWithRetry, hostArch, shellInstalled, shellExe, shellDir, homeDir, treeDir, cliPath, configPath, outputDir, agentKey, orphanedServers, endingOrder, endOrphanedServers, defaultEnd, endablePid, parseTable, WIN_END, WIN_TABLE, psArgs,
   optOutPath, lockPath, disabled,
 };
