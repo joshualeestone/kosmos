@@ -103,22 +103,6 @@ fun roomsPressStillOwes(result: String?): Boolean =
     AppTabs.answer(result?.removeSurrounding("\""), null) != AppTabs.DoorAnswer.OPENED
 
 /**
- * kosmos#10064 piece 4: a tab press that moves the board off a page opened from Projects ([owed]) while a main-frame
- * load is still on its way ([pageLoading]: a tapped notification's page through the coordinator's front door, or the
- * list's Board button) waits for that load to finish. Run now, the board's door would answer on the page being
- * replaced, and the arriving page would sit under the list with no reload owed. Held, it runs on the page that
- * arrived, and its answer decides whether the reload is still owed ([roomsPressStillOwes]).
- */
-fun roomsPressWaitsForLoad(owed: Boolean, pageLoading: Boolean): Boolean = owed && pageLoading
-
-/**
- * The held press, once the load finished: run on the page that arrived if its tab is still the one selected; if
- * another tab was chosen meanwhile (one with no door, such as Agents), the reload under the list is owed instead, paid
- * when a list covers the WebView ([roomsReloadUnderList]).
- */
-fun roomsHeldPressRuns(held: AppTabs.Tab, selected: AppTabs.Tab): Boolean = held == selected
-
-/**
  * A native list has just come up over the WebView ([wasShown] false, [shown] true) while the board is on a room ([page],
  * the WebView's current address, carries project=, as the board's own address does for a room): opened there by the
  * person (after a hand-back's sign-in, or before the Mac first answered). It would stay loaded under the list, so its

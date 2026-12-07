@@ -58,10 +58,9 @@ import io.kosmos.app.rooms.roomsPressReachesBoard
 import io.kosmos.app.rooms.roomsPressStillOwes
 import io.kosmos.app.rooms.roomsPushOpensBoard
 import io.kosmos.app.rooms.roomsReloadUnderList
+import io.kosmos.app.rooms.PressHold
 import io.kosmos.app.rooms.roomsShownOwesReload
 import io.kosmos.app.rooms.roomsTabBarShown
-import io.kosmos.app.rooms.roomsPressWaitsForLoad
-import io.kosmos.app.rooms.roomsHeldPressRuns
 import io.kosmos.app.shell.AppTabs
 import io.kosmos.app.shell.AppTextSize
 import io.kosmos.app.shell.BoardTextSizeScript
@@ -249,18 +248,16 @@ private fun BoardHost(session: String?, pushTap: PushTap?, restoreChat: Boolean)
         if (roomsShownOwesReload(nativeWasShown, nativeShown, webView?.url)) roomsReloadOwed = true
         nativeWasShown = nativeShown
     }
-    // kosmos#10064 piece 4: a main-frame load on its way, from our own loadUrl (set at once, as onPageStarted comes
-    // later) or the page's own start, until it finishes or fails. A tab press that owes the move off a Projects page
-    // waits for it (roomsPressWaitsForLoad) in pressAfterLoad, and runs on the page that arrived.
-    var pageLoading by remember { mutableStateOf(false) }
-    var pressAfterLoad by remember { mutableStateOf<AppTabs.Tab?>(null) }
+    // kosmos#10064 piece 4: a tab press that owes the move off a Projects page waits while the page it would act on is
+    // on its way, and runs on the page that arrives (PressHold, every order of the WebView's events tested there).
+    var pressHold by remember { mutableStateOf(PressHold.State()) }
     // Keyed on roomsReloadOwed too: a tab press the board refused owes it again from its answer (roomsPressStillOwes).
     LaunchedEffect(roomsBoardOver, nativeShown, roomsReloadOwed) {
         if (roomsWasOver && !roomsBoardOver) roomsReloadOwed = true
         roomsWasOver = roomsBoardOver
         if (roomsReloadUnderList(roomsReloadOwed, roomsBoardOver, covered = nativeShown)) {
             val url = Agents.target(tabState)?.let { Rooms.boardPage(it, coordinatorHost) }
-            webView?.let { w -> url?.let { poller.loadStarted(); pageLoading = true; w.loadUrl(it); roomsReloadOwed = false } }
+            webView?.let { w -> url?.let { poller.loadStarted(); pressHold = PressHold.requested(pressHold); w.loadUrl(it); roomsReloadOwed = false } }
         }
     }
 
@@ -270,16 +267,18 @@ private fun BoardHost(session: String?, pushTap: PushTap?, restoreChat: Boolean)
         val w = webView ?: return
         w.evaluateJavascript(js) { r -> if (owed && roomsPressStillOwes(r)) roomsReloadOwed = true }
     }
-    LaunchedEffect(pageLoading, pressAfterLoad) {
-        if (pageLoading) return@LaunchedEffect
-        val held = pressAfterLoad ?: return@LaunchedEffect
-        pressAfterLoad = null
-        if (roomsHeldPressRuns(held, selected)) runPress(held, owed = true) else roomsReloadOwed = true
+    LaunchedEffect(pressHold) {
+        val (next, release) = PressHold.release(pressHold, selected) ?: return@LaunchedEffect
+        pressHold = next
+        when (release) {
+            is PressHold.Release.Run -> runPress(release.tab, owed = true)
+            PressHold.Release.OweReload -> roomsReloadOwed = true
+        }
     }
 
     fun applyEffect(effect: Agents.Effect) {
         when (effect) {
-            is Agents.Effect.LoadBoard -> webView?.let { pageLoading = true; it.loadUrl(effect.url) }
+            is Agents.Effect.LoadBoard -> webView?.let { pressHold = PressHold.requested(pressHold); it.loadUrl(effect.url) }
         }
     }
 
@@ -320,13 +319,13 @@ private fun BoardHost(session: String?, pushTap: PushTap?, restoreChat: Boolean)
                 // is a no-op here. The full native-screen + PressTracker lifecycle is a following increment.
                 // Not into the gate's sign-in page the Projects hand-back put there (roomsPressReachesBoard).
                 if (reachesBoard && roomsPressReachesBoard(tab, roomsList) && AppTabs.pressScript(tab) != null && webView != null) {
-                    // A press already held for a load is owed too: a second press while the page is on its way waits
-                    // as well, in its place.
-                    val owed = roomsReloadOwed || roomsWasOver || pressAfterLoad != null
+                    // A press already held is owed too: a second press while the page is on its way waits in its place.
+                    val owed = roomsReloadOwed || roomsWasOver || pressHold.held != null
                     // The press moves the board off the page it closed, if the door opens; otherwise the reload is owed.
-                    // With a load on its way it waits for the page that arrives (kosmos#10064 piece 4).
-                    if (roomsPressWaitsForLoad(owed, pageLoading)) pressAfterLoad = tab
-                    else { pressAfterLoad = null; runPress(tab, owed) }
+                    // With the page still on its way it waits for the page that arrives (kosmos#10064 piece 4).
+                    val (next, now) = PressHold.pressed(pressHold, tab, owed)
+                    pressHold = next
+                    now?.let { runPress(it, owed) }
                     roomsWasOver = false; roomsReloadOwed = false
                 }
             }
@@ -357,10 +356,14 @@ private fun BoardHost(session: String?, pushTap: PushTap?, restoreChat: Boolean)
                                 context = ctx,
                                 coordinatorOrigin = coordinatorOrigin,
                                 isOnline = { isOnline(ctx) },
-                                onLoadFailure = { f, _ -> poller.loadFailed(f); pageLoading = false },
-                                onMainFrameFinished = { poller.loadFinished(); pageLoading = false; textSizeScript?.afterLoad(currentTextSize) },
-                                onPageUrl = { url, failed -> poller.pageSettled(url, failed) },
-                                onMainFrameStarted = { url -> pageLoading = true; textSizeScript?.started(url, currentTextSize) },
+                                onLoadFailure = { f, _ -> poller.loadFailed(f); pressHold = PressHold.failed(pressHold) },
+                                onMainFrameFinished = { poller.loadFinished(); textSizeScript?.afterLoad(currentTextSize) },
+                                // Before onMainFrameFinished, in the same onPageFinished: the address the page settled on.
+                                onPageUrl = { url, failed ->
+                                    poller.pageSettled(url, failed)
+                                    pressHold = PressHold.finished(pressHold, onFrontDoor = PressHold.isFrontDoor(url, coordinatorHost))
+                                },
+                                onMainFrameStarted = { url -> pressHold = PressHold.started(pressHold); textSizeScript?.started(url, currentTextSize) },
                                 onMainFrameNotOk = { url -> textSizeScript?.mainFrameNotOk(url) },
                             )
                             webChromeClient = chromeClient
@@ -400,7 +403,7 @@ private fun BoardHost(session: String?, pushTap: PushTap?, restoreChat: Boolean)
                     restoreChat = restoreChat)
                 RoomsHost(
                     poller = rooms, projectsTab = projectsTab, mac = Agents.target(tabState), coordinatorHost = coordinatorHost,
-                    onLoadBoard = { url -> webView?.let { poller.loadStarted(); pageLoading = true; it.loadUrl(url); true } ?: false },
+                    onLoadBoard = { url -> webView?.let { poller.loadStarted(); pressHold = PressHold.requested(pressHold); it.loadUrl(url); true } ?: false },
                     // kosmos#10064: a needs-you row's Answer or Open, as a tapped Agents row (agreed with Sub-Zero). Not
                     // while the Agents list has no Mac or a board page is over it (the chat would not show), nor for an
                     // agent that list does not have (the iPhone's store.agent(session) == nil): the room opens its

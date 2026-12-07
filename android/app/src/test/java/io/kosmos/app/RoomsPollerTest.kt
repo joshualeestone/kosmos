@@ -89,15 +89,6 @@ class RoomsPollerTest {
         assertTrue("an archived project's room is never drawn", bar(room = Rooms.RoomState("autumn")))
     }
 
-    @Test fun aPressThatOwesTheMoveWaitsForAPageOnItsWay() {
-        assertTrue("owed, with a load on its way: held for the page that arrives", io.kosmos.app.rooms.roomsPressWaitsForLoad(true, true))
-        assertFalse("owed, no load: runs now, as before", io.kosmos.app.rooms.roomsPressWaitsForLoad(true, false))
-        assertFalse("not owed: a load of the tab's own never holds a press", io.kosmos.app.rooms.roomsPressWaitsForLoad(false, true))
-        assertTrue("its tab still selected: it runs", io.kosmos.app.rooms.roomsHeldPressRuns(AppTabs.Tab.PROJECTS, AppTabs.Tab.PROJECTS))
-        assertFalse("another tab chosen since: the reload is owed instead",
-            io.kosmos.app.rooms.roomsHeldPressRuns(AppTabs.Tab.PROJECTS, AppTabs.Tab.AGENTS))
-    }
-
     @Test fun aHeldRoomSaysUntilWhenWhenItKnows() {
         val until = Rooms.heldNotice(1_792_684_800_000L) { "4:00 PM" }
         assertTrue("names the time it lifts: $until", until.contains("4:00 PM"))

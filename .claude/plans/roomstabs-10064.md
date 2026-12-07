@@ -22,11 +22,16 @@ RoomsPollerTest pins both rules; Gradle green through the queue.
   never disagree for the frame before an archived room closes). `roomsTabBarShown` is its negation.
 - MainActivity `bottomBar`: one early return on `roomsTabBarShown`, after the chat's (agreed with Sub-Zero, m8512:
   nothing of his in flight on those lines). `roomsRoom` collected beside `roomsShown`.
-- RoomsHost: `roomsPressWaitsForLoad(owed, pageLoading)` and `roomsHeldPressRuns(held, selected)`.
-- MainActivity: `pageLoading`, set at our own loadUrl calls (onPageStarted comes later) and on a main frame's start,
-  cleared on its finish or failure; `pressAfterLoad`, the held tab. A press that owes the move (a Projects page was
-  over, a reload is owed, or a press is already held) waits while a load is on its way; when the load ends, the held
-  press runs if its tab is still selected, otherwise the reload under the list is owed and paid when a list covers.
+- rooms/PressHold.kt, pure: the press's state machine over the WebView's events. `requested` (our own loadUrl: a
+  board page, a tapped notification, the reload under the list) drops a held press, since the page it waited for
+  will not arrive; `started`; `finished` (ignored before our own newer load has started: the replaced load's finish
+  arriving late, which Android delivers, as BoardTextSizeScript guards); `failed`; `pressed` (an owed press waits while
+  a load is on its way or the coordinator's front door has yet to send the WebView on to the computer; a second press
+  on a front door that never moves on runs at once); `release` (once nothing is on its way: run the held press if
+  its tab is still selected, otherwise owe the reload under the list).
+- MainActivity: `pressHold` fed by the WebView client's start, finish (with whether the page is the front door) and
+  failure, and by our own loadUrl calls; one effect runs the release; the press handler goes through `pressed`. A
+  press is owed when a Projects page was over, the reload is owed, or a press is already held.
 
 Rejected: owing the reload on every press during a load and skipping the door (it would reload the Projects page on
 a press to Settings, whose section the door would have opened). Rejected: a timeout instead of the finish signal
@@ -34,14 +39,18 @@ a press to Settings, whose section the door would have opened). Rejected: a time
 WebView, which would hold a press until the next load; the failure hook clears it too, so only a load that reports
 neither stays held.
 
-Weakest part: the WebView side (the order of onPageStarted, a JS redirect's gap between the front door's finish and
-the computer page's start) is not unit-testable here. A press in that gap runs on the front door's page, where the
-board's door is absent, so its answer owes the reload: the arriving page is still moved off once a list covers.
+Weakest part: the WebView side is not unit-testable here, so the state machine is pure and every order of its events
+is tested; the wiring (which callback feeds which event) is read, not tested. A front door that hands off to the
+computer by a script holds one press until the computer's page finishes; if the hand-off never comes, that press waits
+until the next press (which runs at once) or the next load.
 
 ## Tests
 
 - RoomsPollerTest: anOpenRoomHidesTheTabBarAsTheIPhone (drawn room, no room, board page over, another tab, another
-  computer, never read, a project gone, an archived project); aPressThatOwesTheMoveWaitsForAPageOnItsWay.
+  computer, never read, a project gone, an archived project).
+- PressHoldTest: every order of events: nothing owed, nothing on its way, a load, before the start, a late finish, a
+  page asked for after the press, the front door, a front door that never moves on, a later press, another tab, a
+  failure, a failure before the start, and the front door's host.
 
 ## Not checked
 
