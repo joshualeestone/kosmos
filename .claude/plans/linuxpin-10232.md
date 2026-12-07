@@ -47,4 +47,5 @@ That GitHub reports head_branch as the bare tag name (archive/<V>-app-commit) fo
 - [x] round 5 (opus): dropped round 3's on-main shortcut (release.sh pushes an archive tag only with a version commit, so it was unreachable and its comment described a path that does not exist); tests for a renamed package.json, additions disagreeing with the patch and a dotless version, each with a mutant; header reflowed; a note that a branch named like the tag cannot count
 - [x] round 6 (sonnet): both version lines must end alike (a dropped or added comma refused); tests for that and for a BRANCH named like the archive tag; header lines reflowed. Deferred: binding the tag's parent to the pin in the release's signed manifest (same trust as the main arm, documented; needs the manifest work in "Not in this slice")
 - [x] round 7 (opus): a test for a suffix with more before its last 12 hex (the 12-hex regex had no test that failed alone; a mutant now reds it); the header's first sentence names the tag arm; workflow comments say "on a main commit"; two comment lines reflowed
-- [ ] challenge loop
+- [x] round 8 (sonnet): header and doc lines reflowed. Its WARNING (the tag's parent is not bound to the release's pin) is the round 6 deferral; a card holds it
+- [x] challenge loop: 8 rounds, stopped at the cap with no BLOCKER
