@@ -17,27 +17,43 @@
 # is no weaker than the gate on the author's computer, which checks the same file.
 set -u
 dir=${1:-}; base=${2:-}; head=${3:-}; branch=${4:-}
-no() { echo "proof check: $*"; exit 1; }
+# One line, always: a value from the pull request (a branch field, a hash) must never start a line of its own, or it
+# could be read as a workflow command (::error, ::add-mask, ::stop-commands) by the job that prints this.
+no() { printf 'proof check: %s\n' "$*" | tr '\r\n' '  ' | sed 's/ *$//'; echo; exit 1; }
 
 [ -n "$dir" ] && [ -n "$base" ] && [ -n "$head" ] && [ -n "$branch" ] || no "usage: proof-check-10355.sh <repo dir> <base ref> <head sha> <branch>"
 git -C "$dir" cat-file -e "${head}^{commit}" 2>/dev/null || no "cannot find the pull request's head commit $head (is the history fetched?)"
 mb=$(git -C "$dir" merge-base "$base" "$head" 2>/dev/null) || no "cannot find where $head forked from $base (a shallow clone cannot: fetch full history)"
 
 proof=".claude/plans/${branch}-pre-challenge.md"
-case "$branch" in
-  */../*|../*|*/..|..) no "no review proof: the branch name '$branch' is not a name a proof file can have" ;;
-esac
 body=$(git -C "$dir" show "${head}:${proof}" 2>/dev/null) || no "no review proof: $proof is not in the pull request. Run the review loop on this branch; it writes the proof."
 
-# The front matter is read exactly as the gate reads it (extract_field in pre-challenge-gate.sh): it starts at the
-# first line that is exactly ---, ends at the next, and EVERY line of the field is returned. Two diff_hash lines are
-# refused here by name (the gate would refuse them as a mismatch), so this check is never looser than the gate.
+# The proof is judged by the gate's own rules (pre-challenge-gate.sh in claude-setup): its front matter starts at the
+# first line that is exactly --- and ends at the next, and every line of a field is returned (extract_field). Then,
+# as the gate: a branch field naming this branch, a method of challenge-loop (or pre-challenge with an explicit
+# override), a body of at least 15 lines carrying review markers, and the diff hash. A field on more than one line
+# is refused here by name (the gate would refuse it as a mismatch). What it does NOT prove: that a review happened.
 field() { printf '%s\n' "$body" | awk -v key="$1" '/^---$/{if(f){exit}; f=1; next} f && $0 ~ "^"key":"{sub("^"key":[[:space:]]*",""); sub(/[[:space:]]*$/,""); print}'; }
 want=$(field diff_hash)
 [ -n "$want" ] || no "the proof $proof has no diff_hash in its front matter"
-[ "$(printf '%s\n' "$want" | wc -l | tr -d ' ')" = 1 ] || no "the proof $proof has more than one diff_hash line; it must have exactly one"
+one() { [ "$(printf '%s\n' "$2" | wc -l | tr -d ' ')" = 1 ] || no "the proof $proof has more than one $1 line; it must have exactly one"; }
+one diff_hash "$want"
 named=$(field branch)
-[ -z "$named" ] || [ "$named" = "$branch" ] || no "the proof $proof names branch '$named', not this pull request's branch '$branch'"
+[ -n "$named" ] || no "the proof $proof has no branch field"
+one branch "$named"
+[ "$named" = "$branch" ] || no "the proof $proof names branch '$named', not this pull request's branch '$branch'"
+method=$(field method)
+override=$(field explicit_override | tr '[:upper:]' '[:lower:]')
+case "$method" in
+  challenge-loop) ;;
+  pre-challenge) case "$override" in true|yes) ;; *) no "the proof $proof has method pre-challenge with no explicit_override: true" ;; esac ;;
+  *) no "the proof $proof has method '$method'; the gate accepts challenge-loop (or pre-challenge with an explicit override)" ;;
+esac
+lines=$(printf '%s\n' "$body" | awk 'BEGIN{f=0; body=0} /^---$/{if(f){body=1; next} f=1; next} body{count++} END{print count+0}')
+[ "$lines" -ge 15 ] || no "the proof $proof has $lines lines of review after its front matter; the gate asks for at least 15"
+printf '%s\n' "$body" | awk 'BEGIN{f=0; body=0} /^---$/{if(f){body=1; next} f=1; next} body{print}' \
+  | grep -qE '\[(BLOCKER|WARNING|CONVENTION|NIT|STRENGTH)\]|No issues found|#### Iteration|### Final Ledger' \
+  || no "the proof $proof has no review markers in its body (a rated finding, No issues found, an iteration or a final ledger)"
 
 if command -v sha256sum >/dev/null 2>&1; then sum() { sha256sum | awk '{print $1}'; }
 else sum() { shasum -a 256 | awk '{print $1}'; }; fi
@@ -48,7 +64,7 @@ trap 'rm -f "$tmp"' EXIT
 hash_with() {  # $1: "" (git's own spelling), a length 7..16, or full
   local -a o=() d=()
   case "$1" in "") ;; full) d=(--full-index) ;; *) o=(-c "core.abbrev=$1") ;; esac
-  git -C "$dir" ${o[@]+"${o[@]}"} diff ${d[@]+"${d[@]}"} "${mb}...${head}" -- ":!${proof}" > "$tmp" 2>/dev/null || return 1
+  git -C "$dir" --attr-source="$head" ${o[@]+"${o[@]}"} diff ${d[@]+"${d[@]}"} "${mb}...${head}" -- ":!${proof}" > "$tmp" 2>/dev/null || return 1
   sum < "$tmp"
 }
 

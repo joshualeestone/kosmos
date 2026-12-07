@@ -17,8 +17,13 @@
 # are only FETCHED and read as git objects (git diff, git show); nothing from the pull request is ever run, built,
 # installed or sourced, and the job names no secret. Keep it that way: running anything from the pull request's
 # tree under pull_request_target would hand it this job's token.
-# Consequence: a change to this file or to the script takes effect only once it is on main; a pull request that
-# changes them is judged by main's copy.
+# Consequence: a change to the script takes effect only once it is on main; a pull request that changes it is judged
+# by main's copy. (This file itself is read from the pull request's BASE branch, which is main except for a pull
+# request into another branch; the script is always checked out from the default branch.)
+#
+# KNOWN FALSE RED: the proof file is named after the branch on the author's computer and the check looks for it under
+# the pull request's branch name, so a branch pushed under another name (git push origin foo:bar) or renamed on
+# GitHub is red. The fix is to push it under its own name.
 #
 # THE SWITCH. The repository variable KOSMOS_CI_PROOF_CHECK:
 #   enforce   a missing or stale proof makes this job RED.
@@ -37,8 +42,10 @@ on:
 permissions:
   contents: read
 
+# Keyed on this workflow's own ref as well as the pull request: a workflow added BY a pull request cannot take the
+# same group and cancel this run (review 2).
 concurrency:
-  group: proof-check-${{ github.event.pull_request.number }}
+  group: ${{ github.workflow_ref }}-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 
 # #6742: every workflow points the install ping at loopback:9 (this job starts no board; the guard asks of all).
@@ -47,7 +54,8 @@ env:
   AGENT_WORKFORCE_CREATED_URL: http://127.0.0.1:9/api/created
 
 jobs:
-  proof:
+  # A distinct name, for when #10308 makes it a required check by name.
+  review-proof-10355:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -67,16 +75,14 @@ jobs:
           MODE: ${{ vars.KOSMOS_CI_PROOF_CHECK }}
         run: |
           set +e
-          # The pull request's commits, as objects only (refs/pull/N/head exists for forks too). Never checked out.
-          git -c protocol.version=2 fetch -q --filter=blob:none origin "+refs/pull/${PR_NUMBER}/head:refs/remotes/pr/head"
-          got=$(git rev-parse refs/remotes/pr/head 2>/dev/null)
-          if [ "$got" != "$HEAD_SHA" ]; then
-            out="proof check: the pull request's head moved while this ran (fetched ${got:-nothing}, event says $HEAD_SHA); the newer push has its own run."
-          else
-            out=$(bash tools/proof-check-10355.sh . "origin/$DEFAULT_BRANCH" "$HEAD_SHA" "$HEAD_REF" 2>&1); rc=$?
-            printf '%s\n' "$out"
-            [ "$rc" -eq 0 ] && exit 0
-          fi
+          # The pull request's head commit itself, as objects only (it is reachable from refs/pull/N/head, forks
+          # included). Fetched by its id, so a late update of that ref cannot race this run. Never checked out.
+          git fetch -q --filter=blob:none origin "$HEAD_SHA" "+refs/pull/${PR_NUMBER}/head:refs/remotes/pr/head"
+          out=$(bash tools/proof-check-10355.sh . "origin/$DEFAULT_BRANCH" "$HEAD_SHA" "$HEAD_REF" 2>&1); rc=$?
+          # One line, whatever the script printed: nothing from the pull request may start a workflow command.
+          out=$(printf '%s' "$out" | tr '\r\n' '  ')
+          printf '%s\n' "$out"
+          [ "$rc" -eq 0 ] && exit 0
           if [ "$MODE" = enforce ]; then
             printf '::error title=No matching review proof::%s\n' "$out"
             exit 1
