@@ -62,7 +62,7 @@ DEPLOY_CMD="${KOSMOS_PROMOTE_RUN_DEPLOY_CMD:-sh $HERE/deploy-site.sh --promote}"
 
 stop()  { echo "PROMOTE-STOPPED $V: $*"; exit 22; }
 sha_of() { shasum -a 256 | awk '{print $1}'; }
-ptr_field() { sed -n "s/.*\"$1\": *\"\\([^\"]*\\)\".*/\\1/p" | head -1; }
+ptr_field() { local x; x="$(sed -n "s/.*\"$1\": *\"\\([^\"]*\\)\".*/\\1/p")"; printf "%s" "${x%%$'\n'*}"; }   # first match; no early reader under pipefail (#8195)
 starts() { case "$1" in "$2"*) return 0 ;; *) return 1 ;; esac; }
 
 echo "promote-run $V start $(date '+%Y-%m-%d %H:%M:%S %Z'); approval: $APPROVAL"
@@ -72,11 +72,11 @@ echo "tools: $HERE ($(git -C "$HERE" rev-parse --short HEAD 2>/dev/null || echo 
 git -C "$SITE" fetch -q origin || stop "could not fetch the site"
 if ! git -C "$SITE" diff --quiet -- versions.html 2>/dev/null; then
   # A cut leaves versions.html edited. Throw that edit away only when origin already carries V's entry.
-  git -C "$SITE" show origin/main:versions.html 2>/dev/null | grep -q "id=\"v${V//./-}\"" \
+  git -C "$SITE" show origin/main:versions.html 2>/dev/null | grep -c "id=\"v${V//./-}\"" >/dev/null \
     || stop "the site's versions.html is edited and origin's has no v${V//./-} entry; not throwing away what may be a real edit"
   git -C "$SITE" checkout -q -- versions.html
 fi
-[ -z "$(git -C "$SITE" status --porcelain)" ] || { git -C "$SITE" status --short | head; stop "the site checkout is not clean (listed above)"; }
+[ -z "$(git -C "$SITE" status --porcelain)" ] || { git -C "$SITE" status --short; stop "the site checkout is not clean (listed above)"; }
 git -C "$SITE" merge -q --ff-only origin/main || stop "the site checkout cannot fast-forward to origin's main"
 
 # ---- the approved bytes, read from the commit that published V on staging (kosmos#7005) ----
