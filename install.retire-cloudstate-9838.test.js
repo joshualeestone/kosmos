@@ -77,6 +77,8 @@ test('#9838 anything else keeps the folder the uninstall always used', { skip: S
   assert.equal(failed.state, path.join(failed.support, 'remote'));
   assert.equal(failed.said, true, 'the engine could not be asked and the usual folder has no key: said (review 3)');
   assert.equal(run('throws', '', 'Darwin').said, false, 'a Mac has nothing outside to miss: not said (review 4)');
+  const mac = run('/var/lib/kosmos-tunnel', '', 'Darwin');
+  assert.equal(mac.state, path.join(mac.support, 'remote'), 'a Mac does not ask the engine at all (review 6)');
   const old = run('oldengine');
   assert.equal(old.r.status, 0, old.r.stderr);
   assert.equal(old.state, path.join(old.support, 'remote'));

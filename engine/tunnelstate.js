@@ -72,9 +72,11 @@ function pick({ envState, dataOverride, platform, homeDir, cloudDir, uid }) {
   if (claimed.has(cloudDir)) return cloudDir;
   // Every Linux computer but a new Cloud box has no such folder: one lstat, and the home (server.js asks per request).
   let st;
-  try { st = fs.lstatSync(cloudDir); } catch { return homeDir; }
+  try { fs.lstatSync(cloudDir); st = fs.statSync(cloudDir); } catch { return homeDir; }
   // The folder is its owner's alone (review 5): another user's Kosmos on the box, or root running the CLI, keeps its
-  // own home and never reads, or writes root-owned files into, the kosmos user's tunnel folder.
+  // own home and never reads, or writes root-owned files into, the kosmos user's tunnel folder. The owner is the
+  // folder's, through a link (review 6: a root-made link to a kosmos folder is the kosmos user's); a dangling link
+  // is no folder.
   if (uid !== undefined && st.uid !== uid) return homeDir;
   // The identity decides first (review 4: a stray latch or floor outside must not outrank an identity in the home),
   // then the other state files, the same way.
@@ -105,7 +107,8 @@ function realInputs(base) {
 function stateDir(base) { return pick(realInputs(base)); }
 
 /* For the installer's join on a Cloud box: a sentence when the folder outside exists but this process would not use
-   it (so the identity would go into the home that a later slice encrypts), or cannot write it, or '' when all is well.
+   it (so the identity would go into the home that a later slice encrypts), or cannot read it, or '' when all is well.
+   It does not test that the folder can be written (a read-only mount): that fails at the tunnel, which says so.
    The coordinator's cloud-init runs the installer as the kosmos user (sudo -u kosmos), the folder's owner, so a
    normal fresh box passes the owner check. */
 function cloudProblem(base, inp = realInputs(base)) {

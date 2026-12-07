@@ -100,6 +100,17 @@ test('a link to a folder that holds state counts as that folder; an empty link i
   assert.equal(linux(b), b.homeDir, 'empty: refused');
   fs.writeFileSync(path.join(real, 'mac_key'), '');
   assert.equal(linux(b), b.cloudDir, 'holding state: kept, so it is never left for a second identity');
+  tunnelstate.forgetForTests();
+  const d = box(); fs.rmdirSync(d.cloudDir); fs.symlinkSync(path.join(d.root, 'gone'), d.cloudDir);
+  assert.equal(linux(d), d.homeDir, 'a dangling link is no folder (review 6)');
+  // The owner is read through the link (review 6). Two real owners need root, so the target's owner is stood in for:
+  // a link of this user to another user's folder holding state is the other user's, so this process keeps its home.
+  tunnelstate.forgetForTests();
+  const realStat = fs.statSync; const linkPath = b.cloudDir;
+  fs.statSync = function (p, ...rest) { const s = realStat.call(fs, p, ...rest); if (String(p) === linkPath) { const o = Object.create(Object.getPrototypeOf(s)); Object.assign(o, s, { uid: uid + 1 }); return o; } return s; };
+  try { assert.equal(linux(b), b.homeDir, 'the target is another user\'s: the home'); } finally { fs.statSync = realStat; }
+  tunnelstate.forgetForTests();
+  assert.equal(linux(b), b.cloudDir, 'CONTROL: the target is this user\'s: the folder');
 });
 
 test('another user, root included, keeps its own home; the owner gets the folder (review 5)', { skip: SKIP_POSIX }, () => {
