@@ -41,6 +41,21 @@ test('#10424: a close and a close as replaced by the agent both count, each said
   assert.equal(taskchat.read(id, a).find((r) => r.kind === 'closed').by, 'dana', 'the closed row names its closer');
 });
 
+test('#10424: a task closed as never run in one step is said so', () => {
+  const { id, make } = project();
+  const t = make('Not needed');
+  tasks.close(id, t, { notRun: true, closedBy: 'jo' });
+  assert.match(summary('jo'), new RegExp(' #' + t + ': closed as not run$', 'm'));
+});
+
+test('#10424: a day whose only work was a close is a day (hadDay, which the feedback nudge reads)', () => {
+  const { id, make } = project();
+  const none = { readThread: () => [], readLog: () => ({ ok: true, rows: [] }), readNotesFile: () => '', replyChannel: () => null };
+  assert.equal(day.hadDay({ names: ['kai'], ...none }), false, 'CONTROL: no work is no day');
+  tasks.close(id, make('Closed by kai'), { closedBy: 'kai' });
+  assert.equal(day.hadDay({ names: ['kai'], ...none }), true);
+});
+
 test('#10424: a closed task marked never run later by the agent counts as not-run', () => {
   const { id, make } = project();
   const t = make('Closed, then marked never run');
@@ -91,12 +106,14 @@ test('#10424: a subtask closed with its parent names the same closer', () => {
 test('#10424: closing a task\'s last part counts as the agent\'s close of the task; putting a part back names nobody', () => {
   const { id, make } = project();
   const t = make('Two parts');
-  projects.mutate(id, (x) => ({ ...x, tasks: x.tasks.map((r) => (r.number === t ? { ...r, parts: [1, 2].map((i) => ({ id: i, n: i, sentence: 'part ' + i, createdAt: new Date().toISOString() })) } : r)) }));
-  assert.equal(tasks.setPartClosed(id, t, 1, new Date().toISOString(), { by: 'hal' }).ok, true);
-  assert.equal(tasks.setPartClosed(id, t, 2, new Date().toISOString(), { by: 'hal' }).ok, true);
+  assert.equal(tasks.addPart(id, t, { sentence: 'the second half' }).ok, true);
+  const ids = tasks.partsOf(tasks.byNumber(projects.readAll().find((x) => x.id === id), t)).map((p) => p.id);
+  assert.equal(ids.length, 2, 'the fixture has two parts');
+  assert.equal(tasks.setPartClosed(id, t, ids[0], new Date().toISOString(), { by: 'hal' }).ok, true);
+  assert.equal(tasks.setPartClosed(id, t, ids[1], new Date().toISOString(), { by: 'hal' }).ok, true);
   const rows = taskchat.read(id, t);
   assert.equal(rows.find((r) => r.kind === 'closed').by, 'hal', 'the closed row from the last part names its closer');
   assert.match(summary('hal'), new RegExp(' #' + t + ': part-closed, closed$', 'm'));
-  tasks.setPartClosed(id, t, 2, null, { by: 'hal' });
+  tasks.setPartClosed(id, t, ids[1], null, { by: 'hal' });
   assert.ok(!taskchat.read(id, t).filter((r) => r.kind === 'reopened' || r.kind === 'part-reopened').some((r) => 'by' in r), 'a reopen named its agent');
 });
