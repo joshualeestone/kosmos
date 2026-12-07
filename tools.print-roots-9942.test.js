@@ -1464,12 +1464,17 @@ test('kosmos#10128: on Windows a long-path or admin-share spelling of a folder i
   // goes the same way. The second list (review 1) is the same share as Windows reads it: a doubled or mixed
   // separator, a dot or a space ending the share's name, a doubled separator after the long UNC prefix, a bare root.
   for (const s of ['\\\\MYPC\\C$\\Temp\\mine', '\\\\mypc\\c$\\Temp\\mine', '\\\\MYPC\\C$', '\\\\localhost2\\C$\\Temp\\mine', '\\\\127host\\C$\\Temp\\mine', '\\\\?\\UNC\\MYPC\\C$\\Temp\\mine', '//MYPC/C$/Temp/mine', '\\\\2130706433\\D$\\zz10128\\data',
-    '\\\\MYPC\\\\C$\\Temp\\mine', '\\\\MYPC//C$/Temp/mine', '\\\\MYPC\\C$.\\Temp\\mine', '\\\\MYPC\\C$ \\Temp\\mine', '\\\\?\\UNC\\\\MYPC\\C$\\Temp\\mine', '\\\\MYPC\\ADMIN$\\Temp\\mine', '\\\\MYPC\\D$. .\\zz10128\\data', '\\\\MYPC\\C$\\']) {
-    assert.equal(roots.trustedOwn(s, real, 'win32'), false, JSON.stringify(s) + ' (a $ share) passed as the sandbox\'s own');
+    '\\\\MYPC\\\\C$\\Temp\\mine', '\\\\MYPC//C$/Temp/mine', '\\\\MYPC\\C$.\\Temp\\mine', '\\\\MYPC\\C$ \\Temp\\mine', '\\\\?\\UNC\\\\MYPC\\C$\\Temp\\mine', '\\\\MYPC\\ADMIN$\\Temp\\mine', '\\\\MYPC\\D$. .\\zz10128\\data', '\\\\MYPC\\C$\\',
+    // review 2: three or more separators at the start (before a long-path prefix, a device prefix, a host, or nothing);
+    // a `.` or `..` name; a stream suffix after the $; a loopback host that ends in a dot or a space
+    '\\\\\\?\\UNC\\MYPC\\C$\\x', '\\\\\\\\?\\UNC\\MYPC\\C$\\x', '\\\\\\.\\UNC\\MYPC\\C$\\x', '\\\\\\?\\D:\\zz10128\\data', '\\\\\\.\\D:\\zz10128\\data', '\\\\\\C$\\x', '\\\\\\MYPC\\C$\\x',
+    '\\\\MYPC\\.\\C$\\x', '\\\\MYPC\\share\\..\\C$\\x', '\\\\MYPC\\C$::$DATA\\x', '\\\\MYPC\\C$:\\x', '\\\\localhost \\share\\zz', '\\\\localhost..\\share\\zz', '\\\\127.0.0.1.\\share\\zz']) {
+    assert.equal(roots.trustedOwn(s, real, 'win32'), false, JSON.stringify(s) + ' (a $ share, or a spelling that is not judged) passed as the sandbox\'s own');
   }
-  // CONTROL: a share whose name does not end in $, on another computer, however its separators are written; a $ only
-  // deeper in the path or inside a name; and a plain sandbox. All still pass.
-  for (const s of ['\\\\server\\share\\mine', '\\\\server\\C$x\\mine', '\\\\server\\share\\C$\\mine', '\\\\server\\\\share\\C$\\mine', '\\\\server\\share.\\mine', 'D:\\zz10128\\data', 'D:\\C$\\data', '\\\\?\\D:\\zz10128\\data']) assert.equal(roots.trustedOwn(s, real, 'win32'), true, 'CONTROL: ' + JSON.stringify(s));
+  // CONTROL: a share whose name does not end in $, on another computer, however its separators are written and with
+  // a separator ending the path; a $ only deeper in the path or inside a name; a host that only STARTS like a loopback
+  // name (review 2: the one check that `localhost2` is not read as `localhost`); and a plain sandbox. All still pass.
+  for (const s of ['\\\\server\\share\\mine', '\\\\server\\C$x\\mine', '\\\\server\\share\\C$\\mine', '\\\\server\\\\share\\C$\\mine', '\\\\server\\share.\\mine', '\\\\server\\share\\mine\\', '\\\\server\\sh$are\\mine', '\\\\localhost2\\share\\mine', '\\\\127host\\share\\mine', 'D:\\zz10128\\data', 'D:\\C$\\data', '\\\\?\\D:\\zz10128\\data']) assert.equal(roots.trustedOwn(s, real, 'win32'), true, 'CONTROL: ' + JSON.stringify(s));
   // Left as written: a share on another computer, a share that is not a drive's admin share, a volume path.
   for (const s of ['\\\\server\\C$\\Temp', '\\\\localhost\\share\\Temp', '\\\\?\\Volume{0}\\Temp']) assert.equal(roots.winLocalForm(s), s);
 });

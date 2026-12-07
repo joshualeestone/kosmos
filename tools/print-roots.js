@@ -90,8 +90,10 @@ const SETTING_FOLDERS = [
   [['AWS_SHARED_CREDENTIALS_FILE', 'AWS_CONFIG_FILE'], 'the AWS sign-in files (Claude Code on Bedrock reads them)', 'the programs the board starts'],
   [['KUBECONFIG', 'DOCKER_CONFIG', 'NETRC', 'NPM_CONFIG_USERCONFIG', 'GNUPGHOME', 'CLOUDSDK_CONFIG'], 'a sign-in file or folder a tool an agent runs reads', 'the programs the board starts'],
   // kosmos#10018 review 2: the variables that move the sign-in places this file walks (SIGNIN_PLACES) somewhere else
-  // kosmos#10018: TUNNEL_ORIGIN_CERT (cloudflared's sign-in certificate) and TF_CLI_CONFIG_FILE (Terraform's settings,
-  // which hold its credentials blocks) move the two places added with .cloudflared and .terraform.d. Not every such
+  // kosmos#10018: TUNNEL_ORIGIN_CERT moves cloudflared's sign-in certificate (by default in ~/.cloudflared, a place this
+  // file walks). TF_CLI_CONFIG_FILE moves Terraform's settings file, which can hold credentials blocks; its default,
+  // ~/.terraformrc, is a file and is NOT one of the places walked (~/.terraform.d, where `terraform login` writes,
+  // is, and this variable does not move that). So for Terraform only the variable is judged here. Not every such
   // variable of every tool: the file header's limit ("a file a tool reads by a name not listed") still stands.
   [['HF_HOME', 'HF_TOKEN_PATH', 'CARGO_HOME', 'GEM_HOME', 'AZURE_CONFIG_DIR', 'PASSWORD_STORE_DIR', 'PGPASSFILE', 'TUNNEL_ORIGIN_CERT', 'TF_CLI_CONFIG_FILE'], 'a folder or file that moves a sign-in place', 'the programs the board starts'],
   [['XDG_CACHE_HOME', 'XDG_STATE_HOME', 'XDG_RUNTIME_DIR'], 'a per-user folder the programs it starts write to', 'engine/childenv.js passes it on'],
@@ -297,13 +299,23 @@ function winLocalForm(s) {
    cannot be told from another computer's here, so such a folder is never taken as the sandbox's own either. The
    share's name is read the way Windows reads the path (review 1): a run of separators is one, and the dots and
    spaces that end a name are dropped. The cost is on the safe side: a sandbox kept on another computer's C$, or
-   on any hidden share, reads as not its own. */
+   on any hidden share, reads as not its own.
+   Review 2, all on the safe side too: three or more separators at the start are not judged at all (the prefix tests
+   here and in winLocalForm need exactly two, so \\\?\C:\Users\me read as a share named C: on a host named ?); the
+   host is read the same way before it is asked whether it is a loopback name (\\localhost.\share); a `.` or `..`
+   name anywhere is not followed; and a share name with a stream suffix after the $ (C$::$DATA) counts as ending in $. */
 function winUnmapped(s) {
-  const v = winLocalForm(String(s).replace(/\//g, '\\'));
-  if (/^\\\\[?.]\\/.test(v) || new RegExp('^\\\\\\\\' + WIN_LOOPBACK + '(\\\\|$)', 'i').test(v)) return true;
+  const raw = String(s).replace(/\//g, '\\');
+  if (/^\\{3,}/.test(raw)) return true;
+  const v = winLocalForm(raw);
+  const loopback = new RegExp('^\\\\\\\\' + WIN_LOOPBACK + '(\\\\|$)', 'i');
+  if (/^\\\\[?.]\\/.test(v) || loopback.test(v)) return true;
   if (!/^\\\\/.test(v)) return false;   // not a share at all: a drive path, or a relative one
   const names = v.replace(/^\\+/, '').split(/\\+/).map((c) => c.replace(/[. ]+$/, ''));   // [host, share, ...]
-  return names.length > 1 && /\$$/.test(names[1]);
+  if (names.length && names[names.length - 1] === '' && !/[. ]$/.test(v)) names.pop();   // a separator that ends the path
+  if (names.some((c) => c === '')) return true;   // a name that was only dots and spaces: `.`, `..`
+  if (loopback.test('\\\\' + names.join('\\'))) return true;
+  return names.length > 1 && /\$(:.*)?$/.test(names[1]);
 }
 
 /* one folder however it is spelled: separators, a trailing separator, "." and "..", and on Windows the case. */
@@ -492,6 +504,8 @@ function landing(p, hops = 40) {
    made through, so relation() alone, which stops at such a link, would judge the link's own spelling). */
 function trustedOwn(d, anchors, platform) {
   if (platform !== process.platform) return trustedOwnAt(d, anchors, platform);
+  // kosmos#10018 review 2: refused before landing() looks at it, so a share name is never looked up on the network
+  if (platform === 'win32' && winUnmapped(d)) return false;
   const lands = landing(d);
   if (lands === TOO_MANY_LINKS) return false;
   return trustedOwnAt(d, anchors, platform) && (lands === path.resolve(String(d)) || trustedOwnAt(lands, anchors, platform));
