@@ -772,7 +772,7 @@ private fun MessageRow(
             val mine = r.who == Chat.Who.PERSON
             Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = top),
                 horizontalAlignment = if (mine) Alignment.End else Alignment.Start) {
-                CopyMenu(r.text) { Bubble(r.text, mine, p, maxWidth, lastOfRun = item.lastOfRun) }
+                CopyMenu(r.text, p) { Bubble(r.text, mine, p, maxWidth, lastOfRun = item.lastOfRun) }
                 if (item.lastOfRun) r.at?.let { Text(time(it), color = p.secondary, fontSize = 11.sp, modifier = Modifier.padding(top = 3.dp, start = 6.dp, end = 6.dp)) }
                 val failed = Chat.failedLine(r, newestMine, flying = r.atRaw in flying)
                 if (failed != null) FailedLineView(failed, p) { onRetry(r) }
@@ -789,7 +789,7 @@ private fun MessageRow(
  *  any message (its reactions, Reply and Delete are later slices). Only a long press: a tap does nothing, so the bubble is
  *  not announced as a button, and TalkBack reaches Copy text as an action of its own. */
 @Composable
-private fun CopyMenu(text: String, content: @Composable () -> Unit) {
+private fun CopyMenu(text: String, p: ChatPalette, content: @Composable () -> Unit) {
     if (text.isEmpty()) return content()
     var menu by remember { mutableStateOf(false) }
     val clipboard = LocalClipboardManager.current
@@ -801,10 +801,11 @@ private fun CopyMenu(text: String, content: @Composable () -> Unit) {
             customActions = listOf(CustomAccessibilityAction(Chat.copyTextAction) { copy(); true })
         }) {
         content()
-        // The menu is a window of its own, so the app's text size reaches it only through AppTextSizeScope.
-        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+        // The menu is a window of its own, so the app's text size reaches it only through AppTextSizeScope; in the chat's
+        // own colours, as the phone-sent bubble's.
+        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, containerColor = p.field) {
             AppTextSizeScope {
-                DropdownMenuItem(text = { Text(Chat.copyTextAction) }, onClick = { copy(); menu = false })
+                DropdownMenuItem(text = { Text(Chat.copyTextAction, color = p.primary) }, onClick = { copy(); menu = false })
             }
         }
     }
@@ -849,10 +850,11 @@ private fun SentRow(
         )) {
             Bubble(pending.text, mine = true, p = p, maxWidth = maxWidth, lastOfRun = true)
             // The menu is a window of its own, so the app's text size reaches it only through AppTextSizeScope.
-            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            // In the chat's own colours: the chat sets no Material theme, so a menu left to it is light in dark mode too.
+            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, containerColor = p.field) {
                 AppTextSizeScope {
-                    DropdownMenuItem(text = { Text(Chat.copyAction) }, onClick = { clipboard.setText(AnnotatedString(pending.text)); menu = false })
-                    if (pending.deletable) DropdownMenuItem(text = { Text(Chat.deleteAction) }, onClick = { onDelete(pending.id); menu = false })
+                    DropdownMenuItem(text = { Text(Chat.copyAction, color = p.primary) }, onClick = { clipboard.setText(AnnotatedString(pending.text)); menu = false })
+                    if (pending.deletable) DropdownMenuItem(text = { Text(Chat.deleteAction, color = p.primary) }, onClick = { onDelete(pending.id); menu = false })
                 }
             }
         }
