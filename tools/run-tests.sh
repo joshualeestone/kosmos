@@ -1355,6 +1355,7 @@ fi
 # is invisible in the exit code. Each red is named here, and written beside the cut's failures report once both guards
 # have run (<report>.gates), so the cut's rerun guard never dismisses a leak as contention.
 _rt_red_gates=""
+_rt_gates_blind=0
 # --- #3011: refuse if the suite created or modified a real com.kosmos.agent.* plist -
 # The whole-suite guard for the leak class (a test missing its AGENT_WORKFORCE_LAUNCH
 # sandbox). Runs regardless of the test verdict, so a leak is reported even beside a red.
@@ -1375,6 +1376,9 @@ if [ -n "$_la_guard_before" ]; then
     [ "$NODE_STATUS" -eq 0 ] && NODE_STATUS=1
     _rt_red_gates="${_rt_red_gates}red #3011 a LaunchAgent plist leaked
 "
+  else
+    # kosmos#10331 review 3: a check that returned 0 without looking says so (see the lib); remembered for the record.
+    case "$_la_leaked" in *"$LAUNCHAGENT_LEAK_UNCHECKED"*) _rt_gates_blind=1; printf '%s\n' "$_la_leaked" >&2 ;; esac
   fi
   launchagent_live_notes_report "$_la_live_notes"
   rm -f "$_la_guard_before" "$_la_live_notes"
@@ -1404,11 +1408,13 @@ fi
 # report: the guard reads the two together.
 # kosmos#10331: a shell-only run writes it too (node never ran there, so there is no report to pair it with): the
 # cut reads it before it gives a red shell part a second run. There, and only there, it is written only when BOTH
-# guards were armed (review round 2): the cut reads "checked" with no red line as "no leak, a second run is safe",
-# and a run that could not arm a guard cannot say that. With no record the cut reads it as unchecked and stops.
+# guards were armed AND looked (reviews 2 and 3): the cut reads "checked" with no red line as "no leak, a second run
+# is safe", and a run that could not arm a guard, or whose guard returned without looking, cannot say that. Armed:
+# the #3011 snapshot was made, this run has its own temp root, and the #4273 launchd labels were snapshotted. Looked:
+# the #3011 check did not report UNCHECKED. With no record the cut reads it as unchecked and stops.
 # The node path keeps its #9708 meaning (the guards that were armed ran).
 _rt_shell_gates_armed=0
-if [ "$KOSMOS_TEST_PART" = shell ] && [ -n "$_la_guard_before" ] && [ "${TMPDIR:-}" = "$KOSMOS_RUN_TMPDIR" ]; then _rt_shell_gates_armed=1; fi
+if [ "$KOSMOS_TEST_PART" = shell ] && [ -n "$_la_guard_before" ] && [ "${TMPDIR:-}" = "$KOSMOS_RUN_TMPDIR" ] && [ -n "$_tl_labels_before" ] && [ "$_rt_gates_blind" = 0 ]; then _rt_shell_gates_armed=1; fi
 if [ -n "$_RT_FAILURES_REPORT" ] && { [ -f "$_RT_FAILURES_REPORT" ] || [ "$_rt_shell_gates_armed" = 1 ]; }; then
   printf 'checked\n%s' "$_rt_red_gates" > "$_RT_FAILURES_REPORT.gates" || true
 fi

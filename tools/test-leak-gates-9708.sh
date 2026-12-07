@@ -28,10 +28,17 @@ run() {
     [ "$4" = 1 ] && echo '{}' > "$_RT_FAILURES_REPORT"
     _la_guard_dir="$T"; _la_guard_before="$T/la-before"; : > "$_la_guard_before"
     KOSMOS_RUN_TMPDIR="$T/run"; mkdir -p "$KOSMOS_RUN_TMPDIR"; TMPDIR="$KOSMOS_RUN_TMPDIR"
-    _tl_labels_before=""
-    # A sixth argument takes one guard's arming away, as a run that could not make its snapshot or its temp root.
-    case "${6:-}" in la) _la_guard_before="" ;; tl) TMPDIR="$T/elsewhere" ;; esac
-    launchagent_leak_check() { [ "$LA_RED" = 1 ] && { echo "$T/com.kosmos.agent.x.plist"; return 1; }; return 0; }
+    _tl_labels_before="$T/tl-before"; : > "$_tl_labels_before"
+    LAUNCHAGENT_LEAK_UNCHECKED='launchagent-leak-guard: UNCHECKED:'   # the lib's own line start, pinned below
+    # A sixth argument takes one guard's arming away, as a run that could not make its snapshot, its temp root or
+    # its launchd label snapshot (tlb); "blind" is a #3011 check that returned 0 without looking and said so.
+    case "${6:-}" in la) _la_guard_before="" ;; tl) TMPDIR="$T/elsewhere" ;; tlb) _tl_labels_before="" ;; esac
+    BLIND="${6:-}"
+    launchagent_leak_check() {
+      [ "$LA_RED" = 1 ] && { echo "$T/com.kosmos.agent.x.plist"; return 1; }
+      [ "$BLIND" = blind ] && echo "$LAUNCHAGENT_LEAK_UNCHECKED no temp file for the second snapshot" >&2
+      return 0
+    }
     launchagent_leak_origin() { echo "$T"; }
     launchagent_live_notes_report() { :; }
     leak_guard_after_suite() { [ "$TL_RED" = 1 ] && { echo "a process"; return 1; }; return 0; }
@@ -81,6 +88,24 @@ NONE" ] && pass "#10331 shell-only run that could not arm #3011: no record, so n
 out="$(run 0 0 0 0 shell tl)"
 [ "$out" = "NODE_STATUS=0
 NONE" ] && pass "#10331 shell-only run that could not arm #4273: no record, so no second run" || bad "#10331 shell-only, #4273 unarmed: [$out]"
+# Review round 3: armed is not enough. A launchd label snapshot that could not be made, or a #3011 check that
+# returned without looking, must not read as clean either.
+out="$(run 0 0 0 0 shell tlb)"
+[ "$out" = "NODE_STATUS=0
+NONE" ] && pass "#10331 shell-only run with no launchd label snapshot: no record, so no second run" || bad "#10331 shell-only, no label snapshot: [$out]"
+out="$(run 0 0 0 0 shell blind)"
+[ "$out" = "NODE_STATUS=0
+NONE" ] && pass "#10331 shell-only run whose #3011 check did not look: no record, so no second run" || bad "#10331 shell-only, #3011 unchecked: [$out]"
+# The line the stub prints is the lib's own, and the lib prints it on both of its no-look paths, returning 0.
+. "$REPO/tools/lib/launchagent-leak-guard.sh"
+[ "$LAUNCHAGENT_LEAK_UNCHECKED" = 'launchagent-leak-guard: UNCHECKED:' ] && pass "the lib's unchecked line starts as the block expects" || bad "the lib's unchecked line start changed: [$LAUNCHAGENT_LEAK_UNCHECKED]"
+mkdir -p "$T/la-dir"; : > "$T/la-base"
+e="$(launchagent_leak_check "$T/la-dir" "$T/no-such-snapshot" 2>&1 >/dev/null)"; rc=$?
+{ [ "$rc" = 0 ] && case "$e" in "$LAUNCHAGENT_LEAK_UNCHECKED"*) true ;; *) false ;; esac; } && pass "the real #3011 check with its baseline gone returns 0 and says UNCHECKED" || bad "baseline gone: rc=$rc [$e]"
+e="$(TMPDIR="$T/no-such-dir" launchagent_leak_check "$T/la-dir" "$T/la-base" 2>&1 >/dev/null)"; rc=$?
+{ [ "$rc" = 0 ] && case "$e" in "$LAUNCHAGENT_LEAK_UNCHECKED"*) true ;; *) false ;; esac; } && pass "the real #3011 check with no room for its second snapshot returns 0 and says UNCHECKED" || bad "no temp file: rc=$rc [$e]"
+e="$(launchagent_leak_check "$T/la-dir" "$T/la-base" 2>&1 >/dev/null)"; rc=$?
+{ [ "$rc" = 0 ] && [ -z "$e" ]; } && pass "CONTROL: the real #3011 check that does look says nothing" || bad "a real clean check spoke: rc=$rc [$e]"
 out="$(run 0 0 0 1 all tl)"
 [ "$out" = "NODE_STATUS=0
 checked" ] && pass "CONTROL: with a node report the record is still written when a guard was not armed (#9708 unchanged)" || bad "#9708 with a guard unarmed: [$out]"
