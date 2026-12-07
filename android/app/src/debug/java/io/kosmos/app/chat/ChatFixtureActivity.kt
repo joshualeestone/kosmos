@@ -135,7 +135,7 @@ class ChatFixtureActivity : ComponentActivity() {
                 // The app's own opening rule: reopened at the fixture's launch, kept on a rotation (it never reopens a closed chat).
                 if (paging != null) rememberChatOpening("earlier", poller = paging)
                 if (paging != null) androidx.compose.runtime.LaunchedEffect(paging) { paging.run() }
-                val shown = (paging?.state?.collectAsState()?.value ?: state).let { if (lost) it.copy(failures = 3) else it }
+                val shown = (paging?.state?.collectAsState()?.value ?: state).let { if (lost) it.copy(failures = Chat.failuresBeforeNotAnswering) else it }
                 // The back arrow closes the chat and leaves the activity up, as AgentsHost does, so the window's keyboard
                 // mode can be read after the chat has gone.
                 var open by remember { mutableStateOf(!intent.getBooleanExtra("closed", false)) }

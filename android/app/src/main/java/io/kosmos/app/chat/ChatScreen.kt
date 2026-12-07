@@ -551,7 +551,7 @@ private fun Conversation(
     // scroll took over, where the loose test above would miss a single new line.
     val lastShown by remember { derivedStateOf {
         val info = list.layoutInfo
-        info.visibleItemsInfo.lastOrNull()?.let { it.index == info.totalItemsCount - 1 && it.offset + it.size <= info.viewportEndOffset + 1 } ?: true
+        info.visibleItemsInfo.lastOrNull()?.let { it.index == info.totalItemsCount - 1 && it.offset + it.size <= info.viewportEndOffset - info.afterContentPadding + 1 } ?: true
     } }
     // Saved per opening of the chat (kosmos#10334): a rotation keeps them, with the list's own saved place; a new
     // opening, or the process started again, has another id, so nothing saved from before applies.
@@ -1263,7 +1263,7 @@ private suspend fun androidx.compose.foundation.lazy.LazyListState.toTheEnd(last
     try {
         scrollToItem(last)
         val info = layoutInfo
-        val over = info.visibleItemsInfo.lastOrNull()?.let { it.offset + it.size - info.viewportEndOffset } ?: 0
+        val over = info.visibleItemsInfo.lastOrNull()?.let { it.offset + it.size - (info.viewportEndOffset - info.afterContentPadding) } ?: 0
         if (over > 0) scrollBy(over.toFloat())
     } catch (e: kotlinx.coroutines.CancellationException) {
         if (!kotlin.coroutines.coroutineContext.isActive) throw e
