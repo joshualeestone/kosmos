@@ -68594,13 +68594,16 @@ function gsCollect() {
   const answers = {};
   let missing = null;
   for (const el of document.querySelectorAll('#gs-list [data-key]')) {
-    const v = String(el.value || '').replace(/\s+/g, ' ').trim();   // one line, as the board requires
+    // One line, as the board requires: line breaks become spaces, other invisible control characters go.
+    const v = String(el.value || '').replace(/[\s\u0085]+/g, ' ').replace(/[\u0000-\u001f\u007f]/g, '').trim();
     if (v) answers[el.dataset.key] = v;
     else if (el.required && !missing) missing = el;
   }
   return { answers, missing };
 }
 async function guidedSetupOpen(key, onBack, answers) {
+  // The same team already being made has sent its answers: open it where it is, never ask questions that would do nothing.
+  if (TC && TC.key === key && TC.started && tcLive()) { openTeamCreate(key); return; }
   openCreate();
   cstep('guided');
   const gen = ++GS_GEN;
@@ -68612,6 +68615,7 @@ async function guidedSetupOpen(key, onBack, answers) {
   document.getElementById('gs-list').replaceChildren();
   document.getElementById('gs-later').hidden = true;
   document.getElementById('gs-go').disabled = true;
+  document.getElementById('gs-go').textContent = 'Continue';
   document.getElementById('gs-title').focus();
   let body = null;
   try {

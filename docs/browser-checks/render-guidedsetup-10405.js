@@ -169,6 +169,11 @@ function chk(ok, label, extra) {
           await page.waitForTimeout(300);
           const backed = await page.evaluate(() => ({ backs: window.__backs, guided: !document.getElementById('cstep-guided').hidden }));
           chk(backed.backs === 1 && !backed.guided, `${E} once the team is being made, Back goes to the marketplace, not to the questions`, JSON.stringify(backed));
+          // Adding the same team again while it is being made opens it where it is, not its questions again.
+          await page.evaluate(() => guidedSetupOpen('payables', () => {}));
+          await page.waitForTimeout(300);
+          const readd = await page.evaluate(() => ({ guided: !document.getElementById('cstep-guided').hidden, team: !document.getElementById('cstep-teammake').hidden }));
+          chk(!readd.guided && readd.team, `${E} adding the same team again while it is being made opens it, not its questions`, JSON.stringify(readd));
           chk(errs.length === 0, `${E} no page errors (the step)`, errs.join(' | '));
           await page.close();
         }
