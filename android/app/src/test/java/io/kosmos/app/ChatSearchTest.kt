@@ -3,13 +3,16 @@ package io.kosmos.app
 import io.kosmos.app.board.Chat
 import io.kosmos.app.board.ChatPoller
 import io.kosmos.app.board.ChatSearch
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import kotlinx.coroutines.launch
 
 /** kosmos#8046 audit item 7: search in the conversation (ChatSearch), with the iPhone's vectors (ios/LogicTests/main.swift,
  *  "chat search", kosmos#7089) and the view the screen draws while searching. */
@@ -144,7 +147,7 @@ class ChatSearchTest {
     private fun submitWhileSearching(draft: String, held: Boolean, sends: Boolean): Boolean {
         var box = draft
         var marked = false
-        kotlinx.coroutines.runBlocking {
+        runBlocking {
             Chat.submit({ box }, { box = it }, { held }) { ChatSearch.sending(true, { marked = it }) { sends } }
         }
         return marked
@@ -156,15 +159,15 @@ class ChatSearchTest {
         assertFalse("too long: refused", submitWhileSearching("x".repeat(Chat.maxMessage + 1), held = false, sends = true))
         assertFalse("the send did not go", submitWhileSearching("hello", held = false, sends = false))
         var marked = false
-        kotlinx.coroutines.runBlocking { ChatSearch.sending(false, { marked = it }) { true } }
+        runBlocking { ChatSearch.sending(false, { marked = it }) { true } }
         assertFalse("not searching: no line", marked)
         marked = false
-        runCatching { kotlinx.coroutines.runBlocking { ChatSearch.sending(true, { marked = it }) { error("boom") } } }
+        runCatching { runBlocking { ChatSearch.sending(true, { marked = it }) { error("boom") } } }
         assertFalse("a send that throws takes the line away", marked)
         marked = false
-        kotlinx.coroutines.runBlocking {
-            val job = launch { ChatSearch.sending(true, { marked = it }) { kotlinx.coroutines.awaitCancellation() } }
-            kotlinx.coroutines.yield(); assertTrue("set while the send is out", marked)
+        runBlocking {
+            val job = launch { ChatSearch.sending(true, { marked = it }) { awaitCancellation() } }
+            yield(); assertTrue("set while the send is out", marked)
             job.cancel(); job.join()
         }
         assertFalse("a cancelled wait takes the line away", marked)
@@ -254,7 +257,6 @@ class ChatSearchTest {
         assertEquals(40, ChatSearch.view(state(Chat.Thread(talk, 40)), "Dana", "ship", open = true).loaded!!.olderLeft)
     }
 
-
     @Test fun tryAgainStaysWhereTheNormalViewPutsIt() {
         val failed = Chat.Row("f", "2026-12-05T10:00:00Z", null, "fix the invoice", Chat.Who.PERSON, notSent = Chat.failedWords,
             resendable = true, retryable = true)
@@ -267,5 +269,4 @@ class ChatSearchTest {
         // Control: the filtered rows alone make it the newest, and it would offer "try again" that sends nothing.
         assertEquals("try again", Chat.failedLine(failed, Chat.newestMineAt(v.state.thread!!.rows), flying = false)!!.button)
     }
-
 }
