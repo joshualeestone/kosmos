@@ -1,10 +1,10 @@
 package io.kosmos.app.board
 
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import kotlin.coroutines.coroutineContext
 
 /**
@@ -131,6 +131,7 @@ class ChatPoller(
             armed = null, unsureKey = null, pressLine = null, pressLineKey = null,
             earlier = Chat.Earlier(opening = s.earlier.opening + 1))
         earlierWaitsFor = readsStarted
+        windowThisOpening = false
     }
 
     /** One read of the conversation, applied. true when it was the newest page only, and it landed. While the chat is
@@ -164,6 +165,8 @@ class ChatPoller(
         // first page, and the rows it adds above are older ones, not new.
         val wasWhole = _state.value.fullRead
         apply(read, wholeWindow = tail == null)
+        // After apply: a read carries from the one before only when that one was this opening's too.
+        if ((read is Chat.ThreadRead.Got && tail == null) || read == Chat.ThreadRead.Unchanged) windowThisOpening = true
         // Seen only while the chat shows: once, after this opening's first answered read; then again for an agent row newer
         // by date than the newest shown before (wherever it falls in the read: a Kosmos line or the person's own send can
         // land after it, and the shown newest may be gone from a later read). Older rows a whole window brings under a
@@ -192,6 +195,10 @@ class ChatPoller(
      *  after it has landed ([windowReadShown]), so a page is never asked from a count read before the move. */
     private var earlierWaitsFor: Int? = null
     private var windowReadShown = 0
+    /** A whole window has been read in this opening (ChatView's wasFull is per view): only then is the thread shown the
+     *  window a carry may compare with. Kept from a closed chat, it is not, and rows it slid out would open earlier rows
+     *  in a chat that opens with none. */
+    private var windowThisOpening = false
 
     /**
      * One page before what is loaded, when the person is at the top of it ([topVisible]) and the open has settled at the
@@ -283,7 +290,7 @@ class ChatPoller(
                 thread = read.thread, etag = read.etag, fullRead = s.fullRead || wholeWindow || read.thread.olderCount == 0,
                 // kosmos#7265: rows this read slid out of the latest window stay, so nothing above the reader vanishes; only
                 // from a whole window read after another (a first page's positions are not the window's).
-                earlier = if (s.fullRead && wholeWindow) Chat.carryDropped(s.earlier, s.thread, read.thread) else s.earlier,
+                earlier = if (s.fullRead && wholeWindow && windowThisOpening) Chat.carryDropped(s.earlier, s.thread, read.thread) else s.earlier,
                 failures = 0, refused = null,
                 lastChecked = t, pending = Chat.settled(s.pending, read.thread),
             ).let { n ->

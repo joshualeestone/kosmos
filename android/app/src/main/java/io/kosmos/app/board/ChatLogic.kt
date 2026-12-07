@@ -651,7 +651,7 @@ object Chat {
         val obj = reply.body
         val rows = obj?.get("messages") as? List<*>
         if (reply.status !in 200..299 || rows == null) {
-            val said = str(obj?.get("error"))?.let(::sentence)
+            val said = str(obj?.get("error"))?.let(::sentence)?.takeIf { it.isNotBlank() }
             return OlderRead.Failed(if (reply.status == 0) olderFailed else said ?: olderFailed)
         }
         val olderCount = integer(obj["olderCount"]) ?: 0
@@ -735,7 +735,13 @@ object Chat {
         rows.zip(positions).filter { it.second >= end }.map { it.first }
 
     /** What the chat draws: the earlier rows, then the latest read's. */
-    fun shownRows(e: Earlier, t: Thread): List<Row> = if (e.open) e.rows + t.rows else t.rows
+    fun shownRows(e: Earlier, t: Thread): List<Row> {
+        if (!e.open) return t.rows
+        // Never a row twice by id: a carried row's id (at, from, kind and its number in one read) can come back in a later
+        // read, and the list keys its lines by id (a key twice is a crash on Android, where the iPhone only misdraws).
+        val latest = t.rows.mapTo(HashSet()) { it.id }
+        return e.rows.filter { it.id !in latest } + t.rows
+    }
 
     /** kosmos#7265: a read that slid the latest window (a new message pushes the oldest out) would take those rows off the
      *  top of an open chat. The rows that left are kept in the loaded earlier rows from the previous read itself: only

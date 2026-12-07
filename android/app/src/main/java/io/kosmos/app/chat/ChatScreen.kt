@@ -290,7 +290,7 @@ private sealed class Line {
 /** What the conversation remembers between compositions without drawing from it (kosmos#8046 slice B): the first
  *  line's key (an earlier page landing changes it), whether a failed page's line shows, and the line count at the last
  *  follow-down, kept in step as lines come above. */
-private class Seen { var firstKey: String? = null; var failed = false; var shownCount = 0 }
+private class Seen { var firstKey: String? = null; var failed = false; var shownCount = 0; var endKey: Any? = null }
 
 /** Over the top of the chat while an earlier page loads (ChatView's earlierLoadingLine): the dots and the words, on a
  *  capsule of the ground colour, said as it shows. */
@@ -408,14 +408,15 @@ private fun Conversation(
     val follow = Chat.followKey(thread) + "|" + state.pending.size + "|" + state.pending.count { it.failed } + "|" +
         (Chat.liveChoices(thread)?.key ?: "") + "|" + waiting + "|" + approval + "|" + state.pressing + "|" + state.armed?.n + "|" + state.answered?.at + "|" + state.unsureKey
     var opened by remember { mutableStateOf(false) }
-
     var pendingCount by remember { mutableStateOf(state.pending.size) }
     var newestShown by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(follow) {
         if (lines.isEmpty()) return@LaunchedEffect
         val lastSeen = list.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
-        // Counted against the lines at the last follow, moved down by any earlier page that landed above since.
-        val wasAtEnd = lastSeen >= seen.shownCount - 2
+        // Where the last line at the last follow is now: rows that came or went above it since (a page, a gap fill, a
+        // reset) move it. If that line itself is gone (a re-read renumbered it), the count kept at the follow, as moved.
+        val endAt = lines.indexOfFirst { it.key == seen.endKey }
+        val wasAtEnd = lastSeen >= (if (endAt >= 0) endAt + 1 else seen.shownCount) - 2
         // The person's own send always follows down, wherever they had scrolled; only others' messages wait for them.
         val ownSend = state.pending.size > pendingCount
         // Only older rows added (the whole window landing under a first page): nothing new to offer.
@@ -427,6 +428,7 @@ private fun Conversation(
         val agentAfter = shownAt >= 0 && thread.rows.drop(shownAt + 1).any { it.who == Chat.Who.AGENT }
         val onlyOlder = opened && !ownSend && (newest == newestShown || (newestRow?.who == Chat.Who.PERSON && !agentAfter))
         seen.shownCount = lines.size
+        seen.endKey = lines.last().key
         pendingCount = state.pending.size
         newestShown = newest
         if (!opened || wasAtEnd || ownSend) {

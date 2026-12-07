@@ -272,6 +272,51 @@ class ChatEarlierTest {
         assertEquals(462, p.state.value.earlier.end)
     }
 
+    @Test fun aReopenedChatOpensWithNoEarlierRowsAndCarriesOnlyAfterAWholeReadOfThisOpening() = runBlocking {
+        val m = Mac(50) { total }
+        val p = poller(m)
+        p.readOnce(); p.readOnce()
+        p.reopen()
+        // Two messages came while it was closed: the first read slides the kept window, and nothing is carried from it.
+        total = 452
+        p.readOnce()
+        assertFalse(p.state.value.earlier.open)
+        assertEquals((402 until 452).map { "m$it" }, shown(p))
+        // A read after a whole read of this opening carries, as before.
+        total = 454
+        p.readOnce()
+        assertEquals((402 until 454).map { "m$it" }, shown(p))
+        assertTrue(p.state.value.earlier.open)
+    }
+
+    @Test fun aGapFillThatMovedStartsAgainFromTheNextRead() = runBlocking {
+        val m = Mac(50) { total }
+        val p = poller(m)
+        p.readOnce(); p.readOnce()
+        p.loadEarlier(true, true)
+        total = 512
+        p.readOnce()
+        m.answer = { b -> page(maxOf(0, b - 200), b, olderCount = maxOf(0, b - 200) + 1) }
+        p.fillGap()
+        assertEquals("the pages go", Chat.Earlier(opening = p.state.value.earlier.opening), p.state.value.earlier)
+        assertEquals((462 until 512).map { "m$it" }, shown(p))
+        m.answer = null
+        val asks = m.olderAsks()
+        p.loadEarlier(true, true)
+        assertEquals("no page from the count read before the move", asks, m.olderAsks())
+        p.readOnce()
+        p.loadEarlier(true, true)
+        assertEquals(asks + 1, m.olderAsks())
+        assertEquals((262 until 512).map { "m$it" }, shown(p))
+    }
+
+    @Test fun aCarriedRowIsNeverShownTwice() {
+        fun read(from: Int) = (Chat.readThread(page(from, from + 5)) as Chat.ThreadRead.Got).thread
+        val t = read(12)
+        val e = Chat.Earlier(open = true, rows = read(10).rows.take(3), before = 10, end = 13)
+        assertEquals((10 until 17).map { "m$it" }, texts(Chat.shownRows(e, t)))
+    }
+
     @Test fun aGapFillThatFailsIsTriedAfterTheNextRead() = runBlocking {
         val m = Mac(50) { total }
         val p = poller(m)
