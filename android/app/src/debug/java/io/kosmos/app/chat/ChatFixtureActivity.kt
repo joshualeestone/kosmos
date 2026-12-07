@@ -51,6 +51,10 @@ import kotlinx.coroutines.launch
  * with the Mac's refusal; `--ei moved <k>` answers it as a page that is not the range asked for (the conversation
  * moved); given the same k, fail wins. `--el grow <ms>` adds a message from Dana every so often (the window slides).
  * Scrolling to the top loads the page before it, as against a real Mac.
+ * `--es show files` (kosmos#8046 E1, for the device check of the hand-over) ends the rows with Dana's message carrying a
+ * PDF, a web page and an app package. A tap on the PDF goes through the real opener, store, FileProvider and viewer
+ * intent; only the fetch is stood in for (a small PDF drawn here, after `--el delay` ms, 800), since a test account has
+ * no Mac to send one. The web page and the app package keep "Open it on your computer's board".
  */
 class ChatFixtureActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -113,6 +117,7 @@ class ChatFixtureActivity : ComponentActivity() {
             "question" -> choiceState(ChatPoller.State(thread = Chat.Thread(Chat.parseRows(rows.dropLast(1) + mapOf("at" to "2026-12-05T15:19:00Z",
                 "text" to "Two drafts are ready.\nWhich version should go to the printer?", "kind" to "question")), 0, choices)),
                 choices, armedN = 3, answeredN = 1)
+            "files" -> ChatPoller.State(thread = Chat.Thread(Chat.parseRows(rows + filesRow), 0))
             "empty" -> ChatPoller.State(thread = Chat.Thread(emptyList(), 0))
             "loading" -> ChatPoller.State()
             "failed" -> ChatPoller.State(failures = Chat.failuresBeforeNotAnswering)
@@ -168,6 +173,7 @@ class ChatFixtureActivity : ComponentActivity() {
                         now = now, clock = { now }, waiting = show == "asking", approval = show == "asking", agent = agent,
                         onEarlier = { paging?.let { (keptScope ?: pagingScope).launch { it.loadEarlier(settled = true, topVisible = true) } } },
                         onRetryEarlier = { paging?.retryEarlier() },
+                        files = if (show == "files") fileOpener else null,
                     )
                 }
                 // A scroll container that shows when the chat closes, as the board WebView does between the list and a
@@ -200,6 +206,52 @@ class ChatFixtureActivity : ComponentActivity() {
         mapOf("at" to "2026-12-05T10:30:00Z", "text" to "Send it to the printer too.",
             "delivery" to mapOf("state" to "could_not", "retryable" to true, "because" to "dana was restarting")),
     )
+
+    private val filesRow = mapOf("at" to "2026-12-05T10:31:00Z", "from" to "dana", "text" to "Here are the files.",
+        "attachments" to listOf(
+            mapOf("name" to "Newsletter December.pdf", "type" to "application/pdf", "size" to 2_400_000, "kind" to "pdf",
+                "url" to "/api/attachment/0123456789abcdef01234567"),
+            mapOf("name" to "preview.html", "type" to "text/html", "size" to 12_000, "kind" to "other",
+                "url" to "/api/attachment/89abcdef0123456789abcdef"),
+            mapOf("name" to "installer.apk", "type" to "application/vnd.android.package-archive", "size" to 5_000_000,
+                "kind" to "other", "url" to "/api/attachment/fedcba9876543210fedcba98"),
+        ))
+
+    /** `--es show files`: the real opener over this chat, its fetch stood in for by [fixturePdf] placed through the store. */
+    private val fileOpener by lazy {
+        val delayMs = intent.getLongExtra("delay", 800)
+        ChatFileOpener(applicationContext, "https://fixture.invalid", cookie = { null },
+            scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main.immediate),
+            stillCurrent = { true },
+            foreground = { lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED) },
+            fetchInstead = { a, placed ->
+                kotlinx.coroutines.delay(delayMs)
+                val dir = ChatFileStore.folder(applicationContext)
+                val name = io.kosmos.app.board.ChatFiles.savedName(a.name, a.type, PhoneMime)
+                val staging = ChatFileStore.staging(dir, a.id).apply { mkdirs() }
+                java.io.File(staging, name).writeBytes(fixturePdf())
+                ChatFileStore.place(dir, a.id, name, staging).also(placed)
+            })
+    }
+
+    /** A one-page PDF reading "Kosmos test file", its cross-reference offsets counted, so a real viewer opens it. */
+    private fun fixturePdf(): ByteArray {
+        val text = "BT /F1 24 Tf 72 720 Td (Kosmos test file) Tj ET"
+        val objects = listOf(
+            "<< /Type /Catalog /Pages 2 0 R >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
+            "<< /Length ${text.length} >>\nstream\n$text\nendstream",
+            "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+        )
+        val out = StringBuilder("%PDF-1.4\n")
+        val offsets = objects.mapIndexed { i, body -> out.length.also { out.append("${i + 1} 0 obj\n$body\nendobj\n") } }
+        val xref = out.length
+        out.append("xref\n0 ${objects.size + 1}\n0000000000 65535 f \n")
+        offsets.forEach { out.append(String.format(java.util.Locale.ROOT, "%010d 00000 n \n", it)) }
+        out.append("trailer\n<< /Size ${objects.size + 1} /Root 1 0 R >>\nstartxref\n$xref\n%%EOF\n")
+        return out.toString().toByteArray(Charsets.US_ASCII)
+    }
 
     private companion object {
         /** The `--es show earlier` poller, for a rotation (a recreated activity) to find again. */

@@ -143,6 +143,9 @@ class ChatFileOpener(
     /** Whether the app is on screen now: Android 10 and later silently refuse to start another app's screen from
      *  the background, so a file that arrives after the person left is not handed over (ChatFileOpen.run). */
     private val foreground: () -> Boolean = { true },
+    /** Debug fixtures only (ChatFixtureActivity `--es show files`, for the device check of the hand-over): fetches in
+     *  place of the Mac, which a test account has none of. Always null in the app. */
+    private val fetchInstead: (suspend (ChatFiles.Attachment, (File) -> Unit) -> File?)? = null,
 ) {
     private val _states = MutableStateFlow<Map<String, CardState>>(emptyMap())
     /** Each card's state, by file id (FileCardState). */
@@ -160,7 +163,9 @@ class ChatFileOpener(
         set(a.id, CardState.LOADING, null)
         scope.launch {
             ChatFileOpen.run(
-                fetch = { placed -> withContext(Dispatchers.IO) { fetch(a, placed) } },
+                fetch = { placed ->
+                    withContext(Dispatchers.IO) { fetchInstead.let { if (it != null) it(a, placed) else fetch(a, placed) } }
+                },
                 hand = ::hand,
                 stillCurrent = stillCurrent,
                 foreground = foreground,
