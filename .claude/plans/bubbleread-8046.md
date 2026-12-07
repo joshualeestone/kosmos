@@ -17,10 +17,14 @@ Side branch into android-shell-8046. Rebases last after the 0.8.52 cut (Liu m888
   on the row; a 1 dp speaking leaf before the bubble (two stops per message).
 - Reactions, link previews and failed state are not folded into the label: pills and the failed line are their own stops
   today. Folding Reactions in can follow part 3.
-- Pending bubbles keep their own labels (outside this change).
+- Pending bubbles keep their own labels (outside this change), so a message in flight is read without "You" until the
+  Mac keeps it. Follow-up: give PendingBubble the same label once this lands.
 
 ## Weakest part
 That TalkBack still offers each link once the Text node has a contentDescription. Narrowed from Compose 1.7.3's
 bytecode: TextLinkScope draws each link as a child Box with combinedClickable, and a parent contentDescription removes
 no children (only clearAndSetSemantics or a merge would). Not heard. Needs a TalkBack-on read on the AVD (the same read #10364 and D still owe).
 Would change my mind: TalkBack skipping the links, in which case the label moves to a leaf before the bubble.
+The device read checks, on a bubble with a link: the links are offered, Copy text is offered, the label is spoken once.
+Known cost of a label: TalkBack's word-by-word reading walks the label ("Dana, 8:05 AM: ...") rather than the bare text,
+as on the iPhone, whose bubble is one labelled element.

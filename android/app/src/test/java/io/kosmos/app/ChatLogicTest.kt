@@ -354,6 +354,9 @@ class ChatLogicTest {
         // A bare address is read as itself; a link to something that is not a web page is read by its words.
         assertEquals("Dana: see https://example.com/a", Chat.bubbleSpoken(false, "Dana", null, "see https://example.com/a"))
         assertEquals("Dana: open the file", Chat.bubbleSpoken(false, "Dana", null, "open [the file](file:///tmp/x)"))
+        // Strike marks are not read; line breaks are kept, as drawn.
+        assertEquals("Dana: old new", Chat.bubbleSpoken(false, "Dana", null, "~~old~~ new"))
+        assertEquals("Dana: one\ntwo", Chat.bubbleSpoken(false, "Dana", null, "one\ntwo"))
         // A blank message says only who and when, with no dangling colon.
         assertEquals("Dana, 8:05 AM", Chat.bubbleSpoken(false, "Dana", "8:05 AM", "  "))
     }
