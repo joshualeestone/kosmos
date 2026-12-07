@@ -134,9 +134,9 @@ test('#8928 each agent gets its own config and output folder; a hostile name sta
   assert.equal(b, path.join(ab.homeDir(), 'agents', 't8928-beta.json'));
   const args = (f) => JSON.parse(fs.readFileSync(f, 'utf8')).mcpServers['kosmos-browser'].args;
   const out = (f) => args(f)[args(f).indexOf('--output-dir') + 1];
-  assert.equal(out(a), path.join(os.tmpdir(), 'kosmos-agent-browser', 't8928-alpha'), 'the output folder names the agent');
+  assert.equal(out(a), path.join(os.tmpdir(), ab.outputName(), 't8928-alpha'), 'the output folder names the agent');
   assert.ok(fs.statSync(out(a)).isDirectory(), 'the agent\'s output folder exists before its server starts');
-  assert.equal(out(b), path.join(os.tmpdir(), 'kosmos-agent-browser', 't8928-beta'));
+  assert.equal(out(b), path.join(os.tmpdir(), ab.outputName(), 't8928-beta'));
   /* Every name, hostile or not, lands directly in the agents folder with a key of only safe characters. */
   const names = ['../../escape', 'a/b', 'a\\b', '..', '.', '_', 'a b', 'a_b', 'Foo', 'foo', 'con', 'NUL.txt', 'com1', 'a.', 'a', 'x'.repeat(300), '\u65e5\u672c'];
   for (const n of names) {
@@ -145,7 +145,7 @@ test('#8928 each agent gets its own config and output folder; a hostile name sta
     assert.ok(!/\.$/.test(k), 'a key ends in a dot: ' + k);
     assert.ok(!/^(con|prn|aux|nul|com[0-9]|lpt[0-9])(\.|$)/.test(k), 'a Windows device name: ' + k);
     assert.equal(path.dirname(ab.configPath(n)), path.join(ab.homeDir(), 'agents'), 'left the agents folder: ' + JSON.stringify(n));
-    assert.equal(path.dirname(ab.outputDir(n)), path.join(os.tmpdir(), 'kosmos-agent-browser'), 'output left its parent: ' + JSON.stringify(n));
+    assert.equal(path.dirname(ab.outputDir(n)), path.join(os.tmpdir(), ab.outputName()), 'output left its parent: ' + JSON.stringify(n));
   }
   /* Distinct names never share a file, even when they clean to the same text or differ only by case. */
   const keys = names.map((n) => ab.agentKey(n).toLowerCase());
@@ -154,7 +154,7 @@ test('#8928 each agent gets its own config and output folder; a hostile name sta
   assert.equal(ab.agentKey(''), '', 'CONTROL: no name keeps the shared file');
   const shared = ab.launchConfig({ platform: 'win32', node: 'C:\\T\\node.exe', env: {} });
   assert.equal(shared, path.join(ab.homeDir(), 'mcp-config.json'), 'CONTROL: no name keeps the shared file');
-  assert.equal(out(shared), path.join(os.tmpdir(), 'kosmos-agent-browser'));
+  assert.equal(out(shared), path.join(os.tmpdir(), ab.outputName()));
 });
 
 /* kosmos#8928 slice 2: which leftover servers are ended. Every "never touch" case over a plain table. */
@@ -500,6 +500,16 @@ test('#10376 a Linux computer missing libraries is told before the download; CON
   } }));
   assert.deepEqual(def, { ok: true });
   assert.deepEqual(calls, ['python3'], 'with no unzip seam, the Linux key picks python3');
+});
+
+test('#10376 on Linux the output folder carries the account, so a shared /tmp cannot block it; CONTROL: a Mac keeps its name', () => {
+  const real = process.platform;
+  try {
+    Object.defineProperty(process, 'platform', { value: 'linux' });
+    assert.equal(ab.outputName(), 'kosmos-agent-browser-' + os.userInfo().uid);
+    Object.defineProperty(process, 'platform', { value: 'darwin' });
+    assert.equal(ab.outputName(), 'kosmos-agent-browser');
+  } finally { Object.defineProperty(process, 'platform', { value: real }); }
 });
 
 test('#10376 no python3 to unpack: said once, not downloaded again; CONTROL: another unpack failure is retried', async () => {
@@ -1052,7 +1062,7 @@ test('a launch gets no browser config while its temporary output folder is not a
   assert.deepEqual(await ab.ensureInstalled(fakeSeams()), { ok: true, already: true });
   const sb = fs.mkdtempSync(path.join(os.tmpdir(), 'abpriv-'));
   const elsewhere = fs.mkdtempSync(path.join(os.tmpdir(), 'abpriv-else-'));
-  fs.symlinkSync(elsewhere, path.join(sb, 'kosmos-agent-browser'));
+  fs.symlinkSync(elsewhere, path.join(sb, ab.outputName()));
   const was = process.env.TMPDIR;
   const realWarn = console.warn; const said = []; console.warn = (m) => said.push(String(m));
   try {

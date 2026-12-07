@@ -148,7 +148,10 @@ function configPath(agent) {
    default is `.playwright-mcp` inside the agent's working folder, which on this
    platform can be a person's own project folder -- so they go to temp instead. */
 let outputRefusedSaid = false;   // the one console line when the output folder is refused
-function outputRoot() { return path.join(os.tmpdir(), 'kosmos-agent-browser'); }
+/* kosmos#10376: on Linux the temp folder is usually the one /tmp every account shares, so the folder carries the
+   account's uid there: another account's folder of the same name would otherwise refuse this one's browser for good. */
+function outputName() { return process.platform === 'linux' ? 'kosmos-agent-browser-' + os.userInfo().uid : 'kosmos-agent-browser'; }
+function outputRoot() { return path.join(os.tmpdir(), outputName()); }
 function outputDir(agent) {
   const k = agentKey(agent);
   return k ? path.join(outputRoot(), k) : outputRoot();
@@ -751,8 +754,9 @@ const missingLibBecause = (libs) => 'the agents\' browser needs ' + libs + ', wh
 /* The Ubuntu 24.04 packages for the shared libraries the pinned Linux shell names (read from its ELF NEEDED list on
    2026-12-07). libc, libm and libgcc come with every system; glib, dbus, expat and udev are on Ubuntu's server image but
    listed anyway, since a container or a minimal install may lack them and the apt line must cover every library the
-   check above can name. */
-const LINUX_SHELL_PACKAGES = Object.freeze(['libglib2.0-0t64', 'libdbus-1-3', 'libexpat1', 'libudev1', 'libnss3', 'libnspr4', 'libatk1.0-0t64', 'libatk-bridge2.0-0t64', 'libatspi2.0-0t64',
+   check above can name. fontconfig and one font family come first: the shell starts without them, but a page then
+   draws no readable text. */
+const LINUX_SHELL_PACKAGES = Object.freeze(['libfontconfig1', 'fonts-liberation', 'libglib2.0-0t64', 'libdbus-1-3', 'libexpat1', 'libudev1', 'libnss3', 'libnspr4', 'libatk1.0-0t64', 'libatk-bridge2.0-0t64', 'libatspi2.0-0t64',
   'libx11-6', 'libxcb1', 'libxcomposite1', 'libxdamage1', 'libxext6', 'libxfixes3', 'libxrandr2', 'libxkbcommon0',
   'libgbm1', 'libasound2t64']);
 
@@ -811,7 +815,7 @@ async function ensureShell(opts) {
     fs.mkdirSync(tree, { recursive: true });
     try { await unzip(zip, tree); } catch (e) {
       /* kosmos#10376: no python3 on this Linux computer will not fix itself; say it once rather than download again. */
-      if (e && e.code === 'ENOENT') return { ok: false, terminal: true, afterDownload: true, because: 'the agents\' browser needs ' + unzipperFor.tool(arch) + ' to unpack, which this computer does not have. Install it, then restart Kosmos' };
+      if (e && e.code === 'ENOENT' && arch.startsWith('linux-')) return { ok: false, terminal: true, afterDownload: true, because: 'the agents\' browser needs ' + unzipperFor.tool(arch) + ' to unpack, which this computer does not have. Install it, then restart Kosmos' };
       throw e;
     }
     fs.rmSync(zip, { force: true });
@@ -921,7 +925,7 @@ function installWithRetry(opts) {
 
 module.exports = {
   inKtRunRoot,   // kosmos#8929
-  PIN, SHELL, SERVER_NAME, shellKey, LINUX_UNZIP, LINUX_SHELL_PACKAGES, LINUX_SHELL_LIBS, unzipperFor, configFor, launchConfig, ensureInstalled, ensureShell, kickInstall, isInstalled,
+  PIN, SHELL, SERVER_NAME, shellKey, outputName, LINUX_UNZIP, LINUX_SHELL_PACKAGES, LINUX_SHELL_LIBS, unzipperFor, configFor, launchConfig, ensureInstalled, ensureShell, kickInstall, isInstalled,
   installWithRetry, hostArch, shellInstalled, shellExe, shellDir, homeDir, treeDir, cliPath, configPath, outputDir, agentKey, orphanedServers, endingOrder, endOrphanedServers, defaultEnd, endablePid, parseTable, WIN_END, WIN_TABLE, psArgs,
   optOutPath, lockPath, disabled,
 };
