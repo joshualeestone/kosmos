@@ -53,9 +53,9 @@ function main(argv, stdin, { verify = verifyServiceKeySet, RECOVERY_KEYS = BUILT
       issued = argv[i + 1];
       // The verifier's own date rule (engine/servicekeys.js realDate), so a date it would refuse is refused here first.
       if (typeof issued !== 'string' || !realDate(issued)) { console.error('--issued needs a real date as YYYY-MM-DD'); return 1; }
-      // Angel's second read of #10370: a date after tomorrow (UTC) is a typo, not a set being reproduced.
+      // A date after tomorrow (UTC) is a typo, not a set being reproduced.
       const tomorrow = new Date(today().getTime() + 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
-      if (issued > tomorrow) { console.error('--issued is after tomorrow (' + tomorrow + ' UTC); a set carries the day it was signed'); return 1; }
+      if (issued > tomorrow) { console.error('--issued is after tomorrow (' + tomorrow + ' UTC); a set carries the day it was signed, or tomorrow\'s in UTC'); return 1; }
       i++;
     } else args.push(argv[i]);
   }
@@ -109,12 +109,12 @@ function main(argv, stdin, { verify = verifyServiceKeySet, RECOVERY_KEYS = BUILT
   const recoveryPub = crypto.createPublicKey(priv).export({ format: 'der', type: 'spki' }).toString('base64');
   // The recovery key is never also a service key: whoever held that service key would hold the root.
   if (entries.some((e) => RECOVERY_KEYS.includes(e.pub))) { console.error('a key in the set is a built-in recovery key; recovery keys are never service keys'); return 1; }
-  // Review of the follow-up: a shipped release key named as a service key would put the release private key on the
-  // coordinator, the reuse the signing-key check below stops from the other side.
+  // A shipped release key named as a service key would put the release private key on the coordinator, the reuse the
+  // signing-key check below stops from the other side.
   if (entries.some((e) => KEYS.includes(e.pub))) { console.error('a key in the set is a shipped release key; release keys are never service keys'); return 1; }
   if (entries.some((e) => e.pub === recoveryPub)) { console.error('that private key is one of the service keys named; the recovery key must be a different key'); return 2; }
-  // Angel's second read of #10370, as tools/lib/release-keys-sign.js does: a release signing key is never the recovery
-  // key. Before a recovery key is built in, nothing else here would stop one pasted by mistake.
+  // As tools/lib/release-keys-sign.js does: a release signing key is never the recovery key. Before a recovery key is
+  // built in, nothing else here would stop one pasted by mistake.
   if (KEYS.includes(recoveryPub)) { console.error('that private key is a release key; the recovery key must be a different key'); return 2; }
   // Once a recovery key is built in, a set signed by any other key would be refused by every copy: say so now.
   if (RECOVERY_KEYS.length && !RECOVERY_KEYS.includes(recoveryPub)) { console.error('that private key is not the Kosmos recovery key (its public half is ' + recoveryPub + ')'); return 2; }
