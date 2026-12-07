@@ -2,11 +2,11 @@
 pre_challenge: true
 method: challenge-loop
 branch: shellrerun-10331
-diff_hash: d33024c7643553ab63ef443845c6f21005fe5ad28684edd0ce90877f3558429c
-validation: local only (tools/test-cut-rerun-guard.sh and tools/test-leak-gates-9708.sh, both exit 0 on f774678093, with tools/test-launchagent-leak-guard-3011.sh and tools/test-mktemp-template-4298.sh, rebased on main bb80bfb0f2); no cut and no suite was run; the full suite runs on the PR's CI
+diff_hash: 5899eb5984898815d16fe3b9a49a1f29a5ba5c5d98422bfc41481746c24f2d0b
+validation: local only (tools/test-cut-rerun-guard.sh and tools/test-leak-gates-9708.sh, both exit 0 on 22afc05391, with tools/test-launchagent-leak-guard-3011.sh and tools/test-mktemp-template-4298.sh, rebased on main bb80bfb0f2); no cut and no suite was run; the full suite runs on the PR's CI
 subdir_audit: not run (no CLAUDE.md in the diff)
-timestamp: 2026-12-07T10:49:58Z
-iterations: 5
+timestamp: 2026-12-07T10:56:30Z
+iterations: 6
 converged: false
 ---
 
@@ -50,6 +50,10 @@ Sonnet, blind. Ship: yes. [WARNING] a #3011 folder that cannot be listed gives t
 #### Iteration 5
 
 Opus, blind. Ship: yes, no blocker. [WARNING] the one 2 h set of claim renewals holds the node file reruns and both shell attempts; under load they can outlast it. NOT FIXED: the verdict runs in a subshell (release.sh line 1371), so a renewer restarted there could not be stopped; said in the lib header, the plan and on the card. [NIT] fork failure under a full process table: added to the not-seen comment. Not converged: round 5 produced comment changes and one open warning.
+
+#### Iteration 6
+
+Opus, blind, whole branch, asked "is it safe to merge". Ship: yes. [WARNING] a red first run, then a second run that does not start, printed "no shell test ran in this cut" and pointed at KOSMOS_SUITE_RERUN_MAX=2; exit status and route were right, the words were wrong. FIXED locally after the 05:15 push cutoff: that branch is for a first run only. One arm, red on a copy without the fix on that arm alone. Strengths: no second run after a leak, never more than 2 attempts, no stale record, route names, the 18 baseline lines match. Not converged: this round changed code (one condition and wording).
 
 ### Final Ledger
 
