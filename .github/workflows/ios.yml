@@ -795,7 +795,8 @@ jobs:
 
   # kosmos#9889 (lever 4, C): the record main's run looks for (route's tested step). Written at the end of every
   # pull_request run of this repo's own code, whatever its result: success with the key when build, uibuild, ui and
-  # uikit all passed, failure otherwise. GitHub keeps the latest status per context, so a later red on the same head
+  # uikit all passed, failure otherwise (kosmos#9889 fix 5: or PENDING, or an existing green kept, when route skipped
+  # the UI jobs on purpose; see the step). GitHub keeps the latest status per context, so a later red on the same head
   # (a "Re-run all jobs" that fails) replaces an earlier green, and main then tests. A green reached by
   # "Re-run failed jobs" IS recorded: the merge is decided on that same green, and main's run is not a second sample
   # of a flaky test. A fork's run is not this repo's own code and Dependabot's token cannot write a status, so neither
@@ -830,7 +831,7 @@ jobs:
           if [ "$UI" = false ] && [ "$RESULTS" = "success skipped skipped skipped" ]; then
             # kosmos#9889 (fix 5): the UI jobs were skipped on purpose and the rest passed. Pending, never success:
             # the head is not tested until a run with the UI jobs says so. One case keeps what is there: a second
-            # run on the SAME head (a pull request closed and opened again) that already holds a green record of
+            # run on the SAME head (a pull request closed and opened again, a rerun) that already holds a green record of
             # this very key. That record is of this head's own UI run; main still asks whether its run is green now.
             had=$(gh api "repos/$GITHUB_REPOSITORY/commits/$HEAD_SHA/status" \
                     --jq '[.statuses[] | select(.context == "ios-tested-tree" and .state == "success") | .description][0] // ""' 2>/dev/null) || had=''
