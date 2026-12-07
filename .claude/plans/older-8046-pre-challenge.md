@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: older-8046
-diff_hash: 928163c4920be467549e54361b28df7b37ae7eaa11726e1c8c8ba10182bd9a07
+diff_hash: d9d9ea5065577788d537a591a310525fe3efa4faebae87e9c2f5058458b7aa2c
 validation: passed
 subdir_audit: passed
 timestamp: 2026-12-07T12:48:05Z
@@ -22,6 +22,10 @@ tools/queued-heavy.sh: 698 tests, 0 failures, 0 errors, 0 skipped, 698 = the `@T
 checks in the same turn on a read-only Android 15 AVD (port 5590): 0 px landings, failed line in view, one page per
 fling, opened at the newest, no crash. Since then: the evidence folder (28fc7d7ac6) and the plan's Verified section
 (cde4d0bdf9) only.
+**Rebased 2026-12-07 07:3x CST** onto perms-8046 at 6fe5f5d654 (A2 retargeted to android-shell-8046 after #10325
+merged; #10324 is on the shell too): B's own patch is byte-identical before and after, so the review stands; diff_hash
+above is recomputed for the new base. The recorded Gradle run (fe0da66a3a) was on the old base; CI on the push
+re-checks the rebased tree.
 **Reviewer models:** opus (odd rounds 1 to 17), sonnet (even rounds 2 to 16).
 
 ### Per-Iteration Breakdown
