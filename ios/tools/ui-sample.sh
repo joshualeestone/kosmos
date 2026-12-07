@@ -144,12 +144,10 @@ classes="$classes ModelsUITests:1"
 #   saved state in the phone's words and the footer that sends changes to the computer (1 check; lazy arm only). Its own
 #   line, mid-list after its #8959 siblings, so end-of-list additions do not collide with it.
 classes="$classes ConnUITests:1"
-# kosmos#9089: ChatTallOpenUITests, a short chat of tall replies (20 messages) opens on its newest, first time and on
-#   coming back, with the one-liner chat as its control (2 checks; #9212's third is below). This lazy-arm run only: the lazy list is the one that
-#   opened above the newest (3 of 3 before the fix), the UIKit list already passed. 20 messages, so not the 260-message
-#   chat's query limit that keeps ChatOpensAtNewestUITests by hand. Its own line, as above.
-# kosmos#9212: plus one check that re-opens that chat 20 times in one launch (the app froze on a re-open about one run in two).
-classes="$classes ChatTallOpenUITests:3"
+# kosmos#9089: ChatTallOpenUITests ran here (the lazy list opened a chat of tall replies above its newest). kosmos#9919:
+#   it now runs on the UIKit arm only, below. Since #9930 no person reaches the lazy list in an agent's chat, and on the
+#   hosted Macs the lazy list still missed by 23 pt on a slow simulator: it failed its first try in 13 of 112 jobs and
+#   both tries in 6 (pull request runs, 11-30 to 12-06), a red about a list nobody sees.
 # kosmos#9002: DuoFoldUITests, two panes, a fold with a project's room open, its page opened folded, then an unfold and a chat three pages deep, and an
 #   upright phone keeping its tabs out of a project's room, page and task (2 checks).
 classes="$classes DuoFoldUITests:2"
@@ -230,6 +228,11 @@ if [ "$uikit" = 1 ]; then
   done
   # kosmos#8958: UnsentDraftUITests (3), the unsent draft's row on the UIKit list too. On its own line, as above.
   classes="$classes UnsentDraftUITests:3"
+  # kosmos#9089, moved here by kosmos#9919: ChatTallOpenUITests (3), a short chat of tall replies (20 messages) opens on
+  #   its newest, first time and on coming back, with the one-liner chat as its control; and kosmos#9212's check that
+  #   re-opens that chat 20 times in one launch. Each launch asserts the UIKit list drew it (UIKitListArm.assertDrawn).
+  #   About 6 minutes at the lazy arm's measured times. On its own line, as above.
+  classes="$classes ChatTallOpenUITests:3"
   # kosmos#9639: TableBubbleUITests on the UIKit list too (2 checks).
   classes="$classes TableBubbleUITests:2"
   # kosmos#9644 step 2: GoToRowUITests (6), the list goes to one row and puts it in the middle of what shows (above the
@@ -246,7 +249,9 @@ fi
 # unless it is named here, so together the halves are always the whole list (ios.ui-sample-shard-8453.test.js checks it).
 # Measured per class on main's run 42940677400, BEFORE #8443 doubled the earlier-pages classes' page delay: 1/2 about 27
 # min, 2/2 about 26. 1/2 is the longer half now; move a class across if a run shows it near the job's limit.
-earlier=" EarlierDroppedUITests EarlierDeleteShiftUITests EarlierPagesUITests EarlierDoubleAskUITests ChatSearchUITests ChatDragUITests StopAddingUITests "
+# kosmos#9919: ChatTallOpenUITests joins 1/2: over 12-04 to 12-06 1/2 was the shorter half on the hosted Macs (median 37
+# min, longest 43, against 41 and 51 for 2/2; the limit is 75).
+earlier=" EarlierDroppedUITests EarlierDeleteShiftUITests EarlierPagesUITests EarlierDoubleAskUITests ChatSearchUITests ChatDragUITests StopAddingUITests ChatTallOpenUITests "
 # kosmos#9582: the lazy arm (the "ui tests (sample board)" jobs) in two halves the same way, as the one job ran 46 to 76
 # minutes against its 75-minute limit (eight runs, 2026-11-29 to 12-01; one of main's was cancelled at the limit). Split
 # by each class's measured time, not by count: about 30 and 30 minutes of checks at the median (per class on #9582).
