@@ -43,6 +43,28 @@ function build(work, version, o = {}) {
   return dir;
 }
 const lines = () => { const l = []; l.log = (s) => l.push(s); return l; };
+/* kosmos#5960 CI flake (3 of 72 Windows runs on main): Windows, and a scanner reading a file just written, can hold a
+   freshly copied node.exe or a just-written file for a moment after the program ends or the write closes. A fixed
+   pause was sometimes too short. So the test's own setup and its "once nothing holds it" check wait for the hold to
+   clear, up to a deadline, the way the product leaves a held build for a later sweep rather than failing. */
+const HELD_CODES = ['EPERM', 'EACCES', 'EBUSY'];
+async function renameWhenFree(from, to, ms = 15000) {
+  const end = Date.now() + ms;
+  for (;;) {
+    try { fs.renameSync(from, to); return; } catch (e) {
+      if (!HELD_CODES.includes(e.code) || Date.now() > end) throw e;
+      await new Promise((res) => setTimeout(res, 200));
+    }
+  }
+}
+async function sweepUntilRemoved(work, opts, name, ms = 15000) {
+  const end = Date.now() + ms;
+  for (;;) {
+    const r = ob.sweep(work, opts);
+    if (r.removed.includes(name) || Date.now() > end) return r;
+    await new Promise((res) => setTimeout(res, 250));
+  }
+}
 
 test('the proof: a real old build of ours is proved; each thing that is not, is not', () => {
   const { work } = root('0.8.40');
@@ -242,9 +264,8 @@ test('a Windows host: a node.exe running from inside an old build keeps it whole
     assert.match(String(r.held[0].file), /node\.exe$/i, 'the held file was not named: ' + JSON.stringify(r.held[0]));
   } finally { try { child.kill(); } catch { /* gone */ } }
   await new Promise((res) => child.on('exit', res));
-  await new Promise((res) => setTimeout(res, 500));
-  const again = ob.sweep(work, { installed: '0.8.40', allowed: ALLOWED });
-  assert.deepEqual(again.removed, ['previous-0.8.30'], 'once nothing held it, the build was not removed');
+  const again = await sweepUntilRemoved(work, { installed: '0.8.40', allowed: ALLOWED }, 'previous-0.8.30');
+  assert.deepEqual(again.removed, ['previous-0.8.30'], 'once nothing held it, the build was not removed (within 15 s)');
 });
 
 test('a Windows host: a junction named previous-* is never followed, and what it points at survives', { skip: process.platform !== 'win32' && 'a Windows host', timeout: 30000 }, () => {
@@ -345,7 +366,7 @@ test('a Windows host: a build whose folder was moved while its node.exe runs is 
   const child = require('node:child_process').spawn(exe, ['-e', 'setTimeout(() => {}, 60000)'], { stdio: 'ignore', windowsHide: true });
   try {
     await new Promise((res) => setTimeout(res, 1500));
-    fs.renameSync(live, path.join(work, 'previous-0.8.30'));   // what an update does to the build in ROOT
+    await renameWhenFree(live, path.join(work, 'previous-0.8.30'));   // what an update does to the build in ROOT
     const l = lines();
     const out = ob.sweep(work, { installed: '0.8.40', allowed: ALLOWED, log: l.log });
     assert.deepEqual(out.removed, [], 'the moved build of a running program was removed\n' + l.join('\n'));
