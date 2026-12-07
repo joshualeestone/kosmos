@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -59,6 +60,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalClipboardManager
@@ -225,7 +227,7 @@ fun ChatScreen(
             val thread = state.thread
             when {
                 thread != null -> Conversation(name, thread, state, p, now, time, agentRunning, onRetryPending, onRetryRow, onDelete, onPress, clock,
-                    waiting, approval, onEarlier, onRetryEarlier, working = header?.working == true)
+                    waiting, approval, onEarlier, onRetryEarlier, working = header?.working == true, session = agent?.session.orEmpty())
                 // A message sent before any conversation was read is still shown, with its not-sent line if it fails
                 // (ChatView's pendingBubbles under the loading and failure states).
                 else -> Column(Modifier.fillMaxSize()) {
@@ -430,6 +432,7 @@ private fun Conversation(
     agentRunning: Boolean, onRetryPending: suspend (String) -> Unit, onRetryRow: suspend (Chat.Row) -> Unit,
     onDelete: (String) -> Unit, onPress: (Chat.ChoiceOption, Chat.Choices) -> Unit, clock: () -> Long,
     waiting: Boolean, approval: Boolean, onEarlier: () -> Unit, onRetryEarlier: () -> Unit, working: Boolean = false,
+    session: String = "",
 ) {
     val scope = rememberCoroutineScope()
     // The buttons' own clock: read again when an armed choice or the answered lock runs out, so they come back on then
@@ -453,6 +456,11 @@ private fun Conversation(
             Chat.items(Chat.shownRows(state.earlier, thread), now).map { Line.Item(it) } + state.pending.map { Line.Sent(it) }
     }
     val newestMine = remember(thread) { Chat.newestMineAt(thread.rows) }
+    // kosmos#8046 slice C2: what a reply answers, read against the rows shown (earlier pages included), and which replies
+    // sit right under their original so their line is left out on screen (ChatView's headFor and hiddenHeads).
+    val shownRows = remember(thread, state.earlier.open, state.earlier.rows) { Chat.shownRows(state.earlier, thread) }
+    val headsHidden = remember(shownRows) { Chat.repliesUnderOriginal(shownRows) }
+    val olderLeft = if (state.earlier.open) state.earlier.before else thread.olderCount
     val list = rememberLazyListState()
     // Rows landing above the reader (an earlier page) keep the reader where they were: the first message on screen stays
     // where it was (the iPhone's anchorItem: never a day line, which a page ending on the same day moves above its new
@@ -695,6 +703,8 @@ private fun Conversation(
                             if (choices != null) ChoicesView(it.row, choices, state, choiceClock, p, maxWidth, onPress)
                             else MessageRow(it, name, p, time, maxWidth, newestMine, state.flying,
                                 asking = Chat.askingNow(it.row, thread.rows, waiting, approval), approval = approval,
+                                head = Chat.replyHead(it.row.replyTo, shownRows, name, session, olderLeft),
+                                headHidden = it.row.id in headsHidden,
                                 onRetry = { r -> scope.launch { onRetryRow(r) } })
                         }
                     }
@@ -936,7 +946,8 @@ private fun ChoiceButton(
 @Composable
 private fun MessageRow(
     item: Chat.Item.Message, name: String, p: ChatPalette, time: (Long) -> String, maxWidth: androidx.compose.ui.unit.Dp,
-    newestMine: String?, flying: Set<String>, asking: Boolean = false, approval: Boolean = false, onRetry: (Chat.Row) -> Unit,
+    newestMine: String?, flying: Set<String>, asking: Boolean = false, approval: Boolean = false,
+    head: Chat.ReplyHead? = null, headHidden: Boolean = false, onRetry: (Chat.Row) -> Unit,
 ) {
     val r = item.row
     val top = if (item.firstOfRun) 8.dp else 2.dp
@@ -951,6 +962,7 @@ private fun MessageRow(
             val mine = r.who == Chat.Who.PERSON
             Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = top),
                 horizontalAlignment = if (mine) Alignment.End else Alignment.Start) {
+                head?.let { ReplyHeadLine(it, hidden = headHidden, p, maxWidth) }
                 CopyMenu(r.id, Chat.copyText(r), p) { actions -> Bubble(r.text, mine, p, maxWidth, lastOfRun = item.lastOfRun, actions = actions) }
                 if (item.lastOfRun) r.at?.let { Text(time(it), color = p.secondary, fontSize = 11.sp, modifier = Modifier.padding(top = 3.dp, start = 6.dp, end = 6.dp)) }
                 val failed = Chat.failedLine(r, newestMine, flying = r.atRaw in flying)
@@ -962,6 +974,28 @@ private fun MessageRow(
             }
         }
     }
+}
+
+/**
+ * kosmos#8046 slice C2: the line over a message that answers another (the iPhone's ReplyHeadLine): who and the first line
+ * of what it answers, two lines at most, after a bar. TalkBack reads "Answers Dana: ..." as its own stop just before the
+ * bubble (the iPhone puts the words in the bubble's own label; here the bubble's text keeps its links' entries and its
+ * Copy text action, which a replaced label would lose). A reply right under its original has no line on screen
+ * ([hidden]); TalkBack still hears it, from a 1 dp line that only speaks.
+ */
+@Composable
+private fun ReplyHeadLine(head: Chat.ReplyHead, hidden: Boolean, p: ChatPalette, maxWidth: androidx.compose.ui.unit.Dp) {
+    val words = Chat.replyHeadWords(head)
+    if (hidden) {
+        Box(Modifier.width(maxWidth).height(1.dp).clearAndSetSemantics { contentDescription = words })
+        return
+    }
+    val bar = p.separator
+    Text(Chat.replyHeadShown(head), color = p.secondary, fontSize = 13.sp, lineHeight = 17.sp, maxLines = 2,
+        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+        modifier = Modifier.widthIn(max = maxWidth).padding(start = 6.dp, end = 6.dp, bottom = 3.dp)
+            .drawBehind { drawRect(bar, size = androidx.compose.ui.geometry.Size(2.dp.toPx(), size.height)) }
+            .padding(start = 8.dp).clearAndSetSemantics { contentDescription = words })
 }
 
 /** kosmos#8046 slice C: a kept message's long press offers Copy text ([Chat.copyText]: the text as the Mac holds it), as

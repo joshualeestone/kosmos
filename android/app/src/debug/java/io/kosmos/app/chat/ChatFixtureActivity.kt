@@ -120,6 +120,23 @@ class ChatFixtureActivity : ComponentActivity() {
             // follow to the newest message over the working line's room.
             "tall" -> ChatPoller.State(thread = Chat.Thread(Chat.parseRows(rows.dropLast(1) + mapOf("at" to "2026-12-05T15:19:00Z",
                 "from" to "dana", "text" to (1..60).joinToString("\n") { "Line $it of the long answer." } + "\nThe last line.")), 0))
+            // kosmos#8046 slice C2: each kind of line over a reply. 12 older messages are left out, so an original older
+            // than the first row here reads "further back".
+            "replies" -> ChatPoller.State(thread = Chat.Thread(Chat.parseRows(listOf(
+                mapOf("at" to "2026-12-05T14:00:00Z", "from" to "dana", "text" to "Dana: Here are the two drafts for the December newsletter."),
+                mapOf("at" to "2026-12-05T14:01:00Z", "text" to "Thanks, I prefer the short one.", "replyTo" to "2026-12-05T14:00:00Z"),
+                mapOf("at" to "2026-12-05T14:02:00Z", "text" to "And keep the photo.", "replyTo" to "2026-12-05T14:00:00Z"),
+                mapOf("at" to "2026-12-05T14:05:00Z", "from" to "dana", "text" to "Noted, the short one with the photo.",
+                    "replyTo" to "2026-12-05T14:01:00Z"),
+                mapOf("at" to "2026-12-05T14:10:00Z", "from" to "dana", "text" to "The printer quote from last week still holds.",
+                    "replyTo" to "2026-11-28T09:00:00Z"),
+                mapOf("at" to "2026-12-05T14:12:00Z", "text" to "Good.", "replyTo" to "2026-12-05T14:00:00Z"),
+                mapOf("at" to "2026-12-05T14:13:00Z", "text" to "Which one was that?", "replyTo" to "2026-12-05T14:03:00Z"),
+                mapOf("at" to "2026-12-05T14:20:00Z", "from" to "dana", "text" to "I went through every page of the draft and fixed the dates, the captions under each photo, and the two broken links in the footer."),
+                mapOf("at" to "2026-12-05T14:25:00Z", "text" to "Perfect, send it.", "replyTo" to "2026-12-05T14:20:00Z"),
+                mapOf("at" to "2026-12-05T14:26:00Z", "from" to "dana", "text" to "Sent to the printer."),
+                mapOf("at" to "2026-12-05T14:27:00Z", "text" to "Thank you!", "replyTo" to "2026-12-05T14:20:00Z"),
+            )), 12))
             else -> ChatPoller.State(thread = Chat.Thread(Chat.parseRows(rows), 0), pending = listOf(
                 Chat.Pending("f1", "Can you also check the invoice dates?", now - 60_000, Chat.PendingState.Failed("Dana is busy")),
             ))

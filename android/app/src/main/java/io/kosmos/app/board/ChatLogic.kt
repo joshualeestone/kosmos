@@ -1046,4 +1046,117 @@ object Chat {
 
     /** The links a message shows, in order (the iPhone's messageLinks; TalkBack actions for them are not wired yet). */
     fun links(text: String): List<String> = spans(text).filterIsInstance<Span.Link>().map { it.url }
+
+    // MARK: kosmos#8046 slice C2 part 1: the line over a message that answers another (the board's dmReplyHead, the
+    // iPhone's Board.replyHead and ReplyHeadLine, BoardLogic.swift and ChatView.swift).
+
+    /** What a message that answers another says about it. */
+    sealed class ReplyHead {
+        data class Answers(val who: String, val gist: String) : ReplyHead()
+        object FurtherBack : ReplyHead()
+        object Unavailable : ReplyHead()
+    }
+
+    /**
+     * dmReplyHead for [target] (a row's replyTo, the original's `at`) among [rows], the rows shown. [olderLeft] is how many
+     * older messages are not shown: "further back" only when some are and the original is older than the oldest here.
+     */
+    fun replyHead(target: String?, rows: List<Row>, agentName: String, session: String = "", olderLeft: Int): ReplyHead? {
+        target ?: return null
+        rows.firstOrNull { it.atRaw == target }?.let { orig ->
+            return ReplyHead.Answers(if (orig.who == Who.PERSON) "You" else agentName, replyGist(orig, agentName, session))
+        }
+        // The Mac's `at` is an ISO time, so it orders as text, as the iPhone's String comparison does.
+        val oldest = rows.mapNotNull { it.atRaw }.minOrNull()
+        if (olderLeft > 0 && oldest != null && target < oldest) return ReplyHead.FurtherBack
+        return ReplyHead.Unavailable
+    }
+
+    /** The line as drawn (the iPhone's ReplyHeadLine body). */
+    fun replyHeadShown(h: ReplyHead): String = when (h) {
+        is ReplyHead.Answers -> h.who + ": " + h.gist
+        ReplyHead.FurtherBack -> "Original message is further back"
+        ReplyHead.Unavailable -> "Original message unavailable"
+    }
+
+    /** The line as TalkBack reads it (ReplyHeadLine.words): "Answers <who>: <gist>." with a stop unless it ends in one. */
+    fun replyHeadWords(h: ReplyHead): String = when (h) {
+        is ReplyHead.Answers -> "Answers " + h.who + ": " + h.gist + (if (h.gist.lastOrNull()?.let { it in ".!?\u2026" } == true) "" else ".")
+        ReplyHead.FurtherBack -> "Original message is further back."
+        ReplyHead.Unavailable -> "Original message unavailable."
+    }
+
+    /**
+     * pjReplyGist: what the line says of the original: its first line (an agent's own leading name dropped), else "a file"
+     * for a message with files, else "a message". The iPhone names the first file; Android's rows keep no file names until
+     * the files slice (E) parses them, so it says "a file" until then.
+     */
+    fun replyGist(row: Row, agentName: String = "", session: String = ""): String {
+        val raw = if (row.who == Who.AGENT) dropSelfName(row.text, listOf(agentName, session)) else row.text
+        val words = replyWords(raw)
+        if (words.isNotEmpty()) return words
+        return if (row.hasFiles) "a file" else "a message"
+    }
+
+    /** pjReplyWords: the first non-empty line, at most two marks on a letter, cut to 80 code points with an ellipsis. */
+    fun replyWords(text: String): String {
+        // JavaScript's trim: whitespace, line ends (a \r of CRLF) and the byte-order mark.
+        val line = text.split("\n").map { l -> l.trim { it.isWhitespace() || it == '\uFEFF' } }.firstOrNull { it.isNotEmpty() } ?: ""
+        val kept = ArrayList<Int>()
+        var marks = 0
+        var i = 0
+        while (i < line.length) {
+            val cp = line.codePointAt(i)
+            i += Character.charCount(cp)
+            val t = Character.getType(cp)
+            val isMark = t == Character.NON_SPACING_MARK.toInt() || t == Character.COMBINING_SPACING_MARK.toInt() ||
+                t == Character.ENCLOSING_MARK.toInt()
+            marks = if (isMark) marks + 1 else 0
+            if (isMark && marks > 2) continue
+            kept.add(cp)
+        }
+        fun str(cps: List<Int>) = buildString { cps.forEach { appendCodePoint(it) } }
+        if (kept.size <= 80) return str(kept)
+        return str(kept.take(80)).replace(Regex("\\s+$"), "") + "\u2026"
+    }
+
+    /**
+     * pjDropSelfName: an agent's own name at the start of its message ("Dana: ...", "**Dana**: ...", "Dana - ..."), which the
+     * line already says beside the gist. Exact case, longest name first; kept when nothing follows.
+     */
+    fun dropSelfName(words: String, names: List<String>): String {
+        val sorted = names.map { it.trim(' ', '\t') }.filter { it.isNotEmpty() }.sortedByDescending { it.length }
+        // [0-9], not \\d: the board's JavaScript \\d is ASCII only.
+        val sep = "(?:[ \\t]*:(?![/0-9])|[ \\t]+[\u2013\u2014-](?=[ \\t]))"
+        for (name in sorted) {
+            val q = Regex.escape(name)
+            val patterns = listOf("^[ \\t]*" + q + sep + "[ \\t]*", "^[ \\t]*(\\*\\*|__)" + q + "(?:" + sep + "[ \\t]*\\1|\\1" + sep + ")[ \\t]*")
+            for (pattern in patterns) {
+                val m = Regex(pattern).find(words) ?: continue
+                val rest = words.substring(m.range.last + 1).replace(Regex("^(?:[ \\t]*\\r?\\n)+"), "")
+                if (rest.isNotBlank()) return rest
+            }
+        }
+        return words
+    }
+
+    /**
+     * dmReplyAdjacency (#3745): a reply right under the message it answers, or right under another reply to it whose line
+     * was left out, already reads that way, so its line is left out on screen (TalkBack still hears it). The ids of the rows
+     * whose line is left out.
+     */
+    fun repliesUnderOriginal(rows: List<Row>): Set<String> {
+        val hidden = HashSet<String>()
+        var prevHid = false
+        val ats = rows.mapNotNull { it.atRaw }.toHashSet()
+        for ((i, row) in rows.withIndex()) {
+            val target = row.replyTo
+            if (target == null || i == 0) { prevHid = false; continue }
+            val prev = rows[i - 1]
+            val adjacent = prev.atRaw == target || (prev.replyTo == target && prevHid)
+            if (adjacent) hidden.add(row.id)
+            prevHid = adjacent && target in ats
+        }
+        return hidden
+    }
 }
