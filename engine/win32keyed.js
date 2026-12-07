@@ -322,8 +322,8 @@ function namePluginsOff(workdir, o = {}) {
   try {
     const r = require('./grokplugins').namePluginsOff(workdir, o.claudeHomes, o.managed);
     return { lines: r.lines, read: r.read };
-  } catch {
-    return { lines: [NOT_NAMED + 'the list could not be made'], read: false };
+  } catch (e) {   // grokplugins.js would not load: its cause in the line, as grokplugins.js says its own (review 4)
+    return { lines: [NOT_NAMED + 'the list could not be made (' + String((e && (e.code || e.message)) || e) + ')'], read: false };
   }
 }
 
