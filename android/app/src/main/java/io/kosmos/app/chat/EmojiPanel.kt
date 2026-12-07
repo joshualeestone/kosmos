@@ -15,6 +15,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -88,9 +89,10 @@ internal fun EmojiPanel(p: ChatPalette, pick: (String) -> Unit, modifier: Modifi
 internal fun EmojiGrid(p: ChatPalette, pick: (String) -> Unit, modifier: Modifier = Modifier, marked: Set<String> = emptySet(),
                        spoken: (String) -> String = { it }) {
     val glyph = with(LocalDensity.current) { 28.dp.toSp() }
-    LazyVerticalGrid(GridCells.Fixed(ChatEmoji.perRow), modifier.fillMaxWidth(), contentPadding = PaddingValues(8.dp)) {
+    // 4 dp at the sides, so on a 360 dp phone each of the eight is 44 dp wide.
+    LazyVerticalGrid(GridCells.Fixed(ChatEmoji.perRow), modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp)) {
         items(ChatEmoji.all, key = { it }) { e ->
-            Box(Modifier.heightIn(min = 44.dp).fillMaxWidth().clip(CircleShape)
+            Box(Modifier.heightIn(min = 44.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp))
                 .background(if (e in marked) p.personBubble else Color.Transparent)
                 .clickable(role = Role.Button) { pick(e) }
                 .clearAndSetSemantics { contentDescription = spoken(e); role = Role.Button },

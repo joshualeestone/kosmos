@@ -1,17 +1,7 @@
 package io.kosmos.app.chat
 
-import androidx.compose.ui.text.input.TextFieldValue
-import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.platform.LocalFocusManager
-import androidx.activity.compose.BackHandler
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.withFrameNanos
-import io.kosmos.app.board.ChatEmoji
 import android.view.WindowManager
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -124,8 +114,18 @@ import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.TextRange
+import io.kosmos.app.board.ChatEmoji
 
 /** The chat's colours: the board's tokens, as ChatView.swift and AgentsView.swift's Palette list them. */
 class ChatPalette(val dark: Boolean) {
@@ -1192,7 +1192,8 @@ private fun Composer(
 ) {
     // The box's words with their cursor, so an emoji goes in at the cursor (ChatEmoji.insert, the board's pjEmojiInsert).
     // The words themselves are the caller's [draft]: when it changes from outside (a send empties it, a restore), the
-    // cursor goes to its end.
+    // cursor goes to its end. That needs the draft to come back exactly as given (ChatHost keeps the string as it is): a
+    // store that trimmed or lagged would put the cursor at the end on every key.
     var field by remember { mutableStateOf(TextFieldValue(draft, TextRange(draft.length))) }
     val value = if (field.text == draft) field else TextFieldValue(draft, TextRange(draft.length))
     val focus = remember { FocusRequester() }
@@ -1215,7 +1216,8 @@ private fun Composer(
         Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.Bottom) {
             Row(Modifier.weight(1f).clip(RoundedCornerShape(20.dp)).background(p.field).padding(start = 14.dp, end = 2.dp),
                 verticalAlignment = Alignment.Bottom) {
-                Box(Modifier.weight(1f).padding(vertical = 10.dp)) {
+                // At least the face's 44 dp, the one line centred in it (taller text grows the box as before).
+                Box(Modifier.weight(1f).heightIn(min = 44.dp).padding(vertical = 10.dp), contentAlignment = Alignment.CenterStart) {
                     if (draft.isEmpty()) Text(Chat.placeholder(name), color = p.secondary, fontSize = 16.sp)
                     BasicTextField(
                         value = value, onValueChange = { v -> field = v; if (v.text != currentDraft()) onDraft(v.text) }, minLines = 1, maxLines = 6,
