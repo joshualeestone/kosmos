@@ -64,3 +64,11 @@ test('kosmos#8735: the claim guide requires nothing, carries what moved, and the
   }
   assert.doesNotMatch(g, /\u2014|&mdash;|&#8212;|&#x2014;/i, 'an em dash in the guide');
 });
+
+// kosmos#10421: the exit statuses a script reads are in the guide, and match what both CLIs do.
+test('kosmos#10421: the guide gives a claim\'s exit statuses, 4 for someone else\'s', () => {
+  const text = guide.guideText().replace(/\n/g, ' ');
+  assert.match(text, /0 the post is yours, 4 it is someone else's/);
+  assert.match(text, /`--release` and `--status` never exit 4/);
+  assert.match(text, /`--status` exits 1 when Kosmos was too slow/);
+});
