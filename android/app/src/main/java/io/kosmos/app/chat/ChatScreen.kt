@@ -284,14 +284,14 @@ private sealed class Line {
     data class Item(val item: Chat.Item) : Line() { override val key get() = item.id }
     data class Sent(val pending: Chat.Pending) : Line() { override val key get() = "pending|" + pending.id }
     /** A failed earlier page's line, at the very top (kosmos#8046 slice B). Its coming and going moves the lines below
-     *  by one: the follow-down's count is kept in step ([Seen]). */
+     *  by one, which the anchor step counts ([Seen]). */
     data class EarlierFailed(val why: String) : Line() { override val key get() = "earlier|failed" }
 }
 
 /** What the conversation remembers between compositions without drawing from it (kosmos#8046 slice B): the first
  *  line's key (an earlier page landing changes it), whether a failed page's line shows, and the line count at the last
  *  follow-down, kept in step as lines come above. */
-private class Seen { var firstKey: String? = null; var failed = false; var shownCount = 0; var endKey: Any? = null }
+private class Seen { var lines: List<Any>? = null; var failed = false; var shownCount = 0; var endKey: Any? = null }
 
 /** Over the top of the chat while an earlier page loads (ChatView's earlierLoadingLine): the dots and the words, on a
  *  capsule of the ground colour, said as it shows. */
@@ -355,12 +355,19 @@ private fun Conversation(
     // places it; read from the layout before the rows came. A composition that is dropped asks nothing and moves no
     // bookkeeping, so the next one asks again. Bookkeeping only, so plain holders (a state would compose again).
     val seen = remember { Seen() }
-    val firstKey = lines.firstOrNull { it is Line.Item }?.key
+    // Any change of the lines, not only of the first: a gap fill inserts rows in the middle, which can change the key of
+    // the day line the reader is on (the list would then fall back to its index). A new line below moves nothing above.
     SideEffect {
-        if (firstKey != seen.firstKey) {
-            val wasFirst = seen.firstKey
-            seen.firstKey = firstKey
-            if (wasFirst != null && firstKey != wasFirst) androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation {
+        // A failed page's line comes in at the very top, above what was the first line: the list would keep that line where
+        // it was and leave the failure just above the screen. A reader at the top is shown it, in place of the anchor step
+        // (read first: a scroll request remeasures at once, so the first visible index after one is no longer the reader's).
+        val failedShows = earlierFailed != null && !seen.failed &&
+            androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation { list.firstVisibleItemIndex == 0 }
+        seen.failed = earlierFailed != null
+        if (lines !== seen.lines) {
+            val had = seen.lines
+            seen.lines = lines
+            if (had != null) androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation {
                 val info = list.layoutInfo
                 val top = info.viewportStartOffset
                 val anchor = info.visibleItemsInfo.firstOrNull { v -> (v.key as? String)?.let { it.startsWith("day|") || it.startsWith("earlier|") } == false && v.offset + v.size > top }
@@ -372,7 +379,7 @@ private fun Conversation(
                 // An item's offset counts from the start of the list's content (after its top padding), as the scroll offset
                 // does: so -offset puts it back exactly (viewportStartOffset is the padding, which is not part of either).
                 if (anchor != null && at >= 0 && at != anchor.index) {
-                    list.requestScrollToItem(at, -anchor.offset)
+                    if (!failedShows) list.requestScrollToItem(at, -anchor.offset)
                     // The lines counted at the last follow-down moved by as many: its "at the end" test counts them.
                     seen.shownCount += at - anchor.index
                 }
@@ -381,14 +388,8 @@ private fun Conversation(
                 else if (anchor != null && at < 0) seen.shownCount = minOf(seen.shownCount, lines.size)
             }
         }
-        // A failed page's line comes in at the very top, above what was the first line: the list would keep that line where
-        // it was and leave the failure just above the screen. A reader at the top is shown it.
-        if ((earlierFailed != null) != seen.failed) {
-            seen.failed = earlierFailed != null
-            seen.shownCount += if (earlierFailed != null) 1 else -1
-            if (earlierFailed != null && androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation { list.firstVisibleItemIndex == 0 })
-                list.requestScrollToItem(0)
-        }
+        // Its coming or going moves the lines below by one: counted by the anchor step above, as any line above.
+        if (failedShows) list.requestScrollToItem(0)
     }
     // The top of the chat on screen: the page before it is owed, once the open has settled at the newest message.
     val topShown by remember { derivedStateOf { list.layoutInfo.visibleItemsInfo.firstOrNull()?.index == 0 } }

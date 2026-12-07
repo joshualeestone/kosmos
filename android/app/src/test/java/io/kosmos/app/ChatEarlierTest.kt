@@ -296,7 +296,7 @@ class ChatEarlierTest {
         p.loadEarlier(true, true)
         total = 512
         p.readOnce()
-        m.answer = { b -> page(maxOf(0, b - 200), b - 1) }   // short of before, as after a shrink (read as moved)
+        m.answer = { b -> page(maxOf(0, b - 200), b - 1) }   // not ending at before, so read as moved
         val openingBefore = p.state.value.earlier.opening
         p.fillGap()
         assertEquals("the pages go, as a new opening of them", Chat.Earlier(opening = openingBefore + 1), p.state.value.earlier)
