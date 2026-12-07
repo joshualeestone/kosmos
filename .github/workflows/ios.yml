@@ -207,7 +207,8 @@ jobs:
       # uikit) until one run of this workflow on it has FINISHED (green or red), and on any push while it carries the
       # label "ui-ready"; a push in between runs the logic tests and the simulator build only. A run cancelled by the
       # next push, or still going, is not a finished one: open then push two minutes later, and the second push tests
-      # the UI, since the first never gave a verdict. The label is read from the event, so it takes
+      # the UI, since the first never gave a verdict. After a RED first verdict the fixing push is an in-between
+      # one too: its UI runs only with the label. The label is read from the event, so it takes
       # effect on the NEXT push (an empty commit will do): this workflow does not start on a label, which would
       # start a run for every label on every pull request, switch on or off. Unset or anything but "on": every run
       # tests the UI, as before. Anything unsure tests the UI: a fork, a lookup that fails or answers oddly, this

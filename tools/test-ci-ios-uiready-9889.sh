@@ -90,6 +90,7 @@ quiet "the label alone decides: nothing is asked of GitHub"
 expect "switch on, no label, an earlier run of this workflow on the pull request finished green: the UI is SKIPPED" "run=false" on pull_request owner/kosmos false
 grep -q '^::notice::UI JOBS SKIPPED, NOT TESTED ON THIS PUSH' "$T/log" && pass "a skip says NOT TESTED ON THIS PUSH and how to get the UI run" || fail "the skip did not say so: $(cat "$T/log")"
 grep -q -- '-f event=pull_request -f branch=mybranch -f created=>=2026-12-01T00:00:00Z' "$S/calls" && pass "earlier runs are counted for this branch, since the pull request opened, pull_request runs only" || fail "the count asked something else: $(cat "$S/calls")"
+grep -q -- '-F per_page=30 ' "$S/calls" && pass "the count reads 30 runs, so a few cancelled ones do not hide a finished one" || fail "the count asked for another page size: $(cat "$S/calls")"
 grep -q -- '-X GET repos/owner/kosmos/actions/workflows/ios.yml/runs ' "$S/calls" && pass "the count asks for THIS workflow's runs, not every workflow's" || fail "the count asked another address: $(cat "$S/calls")"
 runs 70:completed:failure 77
 expect "an earlier run finished red: a verdict was given, the UI is SKIPPED" "run=false" on pull_request owner/kosmos false
