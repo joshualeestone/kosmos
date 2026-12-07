@@ -35,3 +35,11 @@ strip, then reactions, one PR each.
 
 Weakest part: two TalkBack stops where the iPhone has one; not heard with TalkBack on. Would change my mind: a TalkBack
 user finding the separate stop confusing, which would argue for folding it into the bubble once links are actions.
+
+## Verified
+
+- Gradle `:app:testDebugUnitTest :app:assembleDebug` through tools/queued-heavy.sh at cb53334438 (the last code change,
+  2026-12-07 10:48 CST): TALLY 746 tests, 0 failures, 0 errors, 0 skipped; ChatReplyHeadTest 8, all passing.
+- Emulator, same queued turn: each case in the replies fixture, light, dark and 1.5x; the hidden lines as 2 px speaking
+  nodes before their replies; no line in a chat without replies; FATAL 0. android/evidence/answers-8046.
+- Not run: TalkBack switched on, a right-to-left language.
