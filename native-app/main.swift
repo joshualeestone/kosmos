@@ -3064,6 +3064,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     /// Only the local-load selftest calls this: the main-frame link policy applies on a computer that runs agents.
     fileprivate func runModeForSelftest() { computerMode = .run }
 
+    /// kosmos#8909 (redo): the page probe's window counts as having asked about reopening a computer already, so a
+    /// finished load never asks the page to reopen a kept computer (which would move the window mid-measurement) or
+    /// forgets one on its answer.
+    fileprivate func reopenSettledForPageProbe() { reopenAskedThisLaunch = true }
+
     /// kosmos#10049: puts localLoadRules for the board as it is NOW on the window, in place of the last ones. Rules
     /// added to a page already showing apply to what it loads next (measured), so nothing waits for the compile; for
     /// that moment (about a quarter of a second) the window has no rules. If the
@@ -8728,6 +8733,7 @@ func runPageProbe(urls: [URL], seconds: Double, board: (host: String, port: Int)
     web.configuration.userContentController.addUserScript(WKUserScript(source: pageProbeScript, injectionTime: .atDocumentStart, forMainFrameOnly: false))
     AppDelegate.browserOpenForSelftest = { print("page-probe: would open in the browser (not opened): \(pageProbeShown($0))") }
     d.runModeForSelftest()   // a computer that runs agents: the board window's main-frame policy applies
+    d.reopenSettledForPageProbe()
     /* The window is offscreen, so WebKit could treat the page as hidden and slow its timers, and a connect the page
        makes later (the board polls) would be missed. The selftest's late connect measures that this holds. */
     if #available(macOS 14.0, *) { web.configuration.preferences.inactiveSchedulingPolicy = .none }
@@ -8751,7 +8757,7 @@ func runPageProbe(urls: [URL], seconds: Double, board: (host: String, port: Int)
            percent-encoding or dot segments in the address asked for still match where the page landed. */
         let asked = (try? JSONSerialization.data(withJSONObject: [urls[i].absoluteString])).flatMap { String(data: $0, encoding: .utf8) } ?? "[\"\"]"
         let landed = "(function(w){if(document.readyState!=='complete'||window.__kosmosPageProbe!==1)return false;var a;try{a=new URL(w[0])}catch(_){return false}"
-            + "return a.origin+a.pathname===location.origin+location.pathname?true:'another address: '+location.origin+location.pathname})(\(asked))"
+            + "return a.origin+a.pathname===location.origin+location.pathname?true:'another address: '+(/^(https?|wss?):$/.test(location.protocol)?location.origin+location.pathname:location.protocol)})(\(asked))"
         web.evaluateJavaScript("window.__kosmosPageProbe = 0") { _, _ in
         web.load(URLRequest(url: urls[i]))
         func poll(_ tries: Int) {
@@ -8770,7 +8776,7 @@ func runPageProbe(urls: [URL], seconds: Double, board: (host: String, port: Int)
                 }
                 if tries == 0 {
                     web.evaluateJavaScript("location.protocol + '//' + location.host + location.pathname + ' ' + document.readyState + ' ' + (window.__kosmosPageProbe === 1)") { r, e in
-                        print("page-probe: the page never finished loading: \(pageProbeShown(urls[i])) (the window shows: \(r.map { "\($0)" } ?? e.map { "\($0)" } ?? "nothing"))")
+                        print("page-probe: the page never finished loading: \(pageProbeShown(urls[i])) (the window shows: \(r.map { "\($0)" } ?? e.map { $0.localizedDescription } ?? "nothing"))")
                         exit(1)
                     }
                     return
@@ -8815,6 +8821,11 @@ if CommandLine.arguments.contains("--kosmos-app-page-probe-board-selftest") {
     /* The window is the app's own, so a signed-out page can make it read this computer's board token and kept
        computer. Only with AGENT_WORKFORCE_DATA set to a scratch folder (the throwaway board's) does it read that
        instead. It shares the app's web data and log file either way. */
+    /* Inside an app bundle this process shares that app's saved settings (UserDefaults), where the computer it
+       reopens at launch is kept; run as the plain file (app/bin/kosmos-app), it has its own. */
+    guard Bundle.main.bundleIdentifier == nil else {
+        print("page-probe: run this from the plain app/bin/kosmos-app, not from inside an app bundle, whose saved settings it would share"); exit(2)
+    }
     guard let data = ProcessInfo.processInfo.environment["AGENT_WORKFORCE_DATA"], !data.isEmpty else {
         print("page-probe: set AGENT_WORKFORCE_DATA to the throwaway board's data folder, so this never reads this computer's own board token"); exit(2)
     }

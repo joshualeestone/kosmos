@@ -103,3 +103,20 @@ WebSocket; images, frames and EventSource are not in the control).
   returned (a sign-in load the delegate starts could be counted); AGENT_WORKFORCE_DATA is checked only for being set,
   not for being a throwaway folder; the scheduling setting is changed after the web view is made, and its need is
   still unmeasured (round 1). Each is said here so the staging check reads the probe's output with them in mind.
+
+## Review round 3 (Sonnet, the round-2 commit), with Angel's blind round of 09:39 on the same tree
+
+- Round 3: no BLOCKER or WARNING. Its minors: the "another address" line printed location raw (a data: page would
+  print its payload): FIXED, non-web schemes print as the scheme only. Not taken: two addresses differing only by
+  host case or an explicit default port after # are not refused up front (they time out and exit 1, loudly); the
+  "another address" branch and the same-document refusal are not run end to end by any test (the refusal was run
+  once by hand, exit 2).
+- [WARNING, Angel] In run mode each finished load runs the reopen logic, which reads and writes the computer the
+  app reopens at launch, in the app's saved settings. It could ask the page to reopen a kept computer (moving the
+  probe window mid-measurement) or forget it, and run from inside the app bundle it would share the person's
+  installed app's settings. FIXED: the probe marks the reopen as already asked before its first load, and refuses
+  to run from inside an app bundle (exit 2). Pinned.
+- [NIT, Angel] the "never finished loading" line printed the JS error's description, not the whole error (which can
+  carry the page's full address). FIXED. Workers' own refusals are not heard either (the listener is on documents);
+  the "Not done" line covers service workers, and the same holds for dedicated and shared workers. The selftest's
+  scratch data folder is never created (checked), so nothing is left behind.
