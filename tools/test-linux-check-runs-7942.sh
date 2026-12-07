@@ -125,8 +125,11 @@ pinned() {  # both runs dispatched at <tag> on a version commit of 9.9.9 whose p
 reset; pinned
 chk "PINNED CONTROL: both runs at archive/$V-app-commit, a version commit on main's commit -> 0" [ "$(run "$V" "$SHA")" = 0 ]
 chk "and the line says which arm counted it" grep -qF "pinned cut: dispatched at refs/tags/archive/$V-app-commit, a version commit on main's $PAR" "$T/out"
+reset; pinned "archive/$V-app-commit-${PIN:0:12}"
+chk "the second tag name, -app-commit-<the commit's 12 hex>, counts too -> 0" [ "$(run "$V" "$SHA")" = 0 ]
 reset; pinned "archive/$V-app-commit-0123456789ab"
-chk "the second tag name, -app-commit-<12 hex>, counts too -> 0" [ "$(run "$V" "$SHA")" = 0 ]
+chk "a -app-commit-<12 hex> tag whose hex are NOT its commit's does not count -> 1" [ "$(run "$V" "$SHA")" = 1 ]
+chk "  saying so" grep -qF "12 hex are not the start of its commit $PIN" "$T/out"
 reset; pinned "archive/$V-app-commit-0123456789aX"
 chk "a suffix that is not 12 lowercase hex does not count -> 1" [ "$(run "$V" "$SHA")" = 1 ]
 reset; pinned "archive/$V-app-commit-0123456789abc"
@@ -162,13 +165,16 @@ reset; pinned; runj 22 success workflow_dispatch someone/fork "$PIN" "archive/$V
 chk "a tag-named run from another repository does not count -> 1" [ "$(run "$V" "$SHA")" = 1 ]
 reset; pinned; runj 22 success push o/r "$PIN" "archive/$V-app-commit" ".github/workflows/$PC"
 chk "a push on the tag (not a dispatch) does not count -> 1" [ "$(run "$V" "$SHA")" = 1 ]
+reset; pinned; com "$PIN" "[{\"sha\":\"$PAR\"}]" '[{"filename":"package.json","status":"modified","additions":1,"deletions":1}]'
+chk "a commit record with no patch (GitHub leaves it out of large diffs) does not count -> 1" [ "$(run "$V" "$SHA")" = 1 ]
 reset; pinned; touch "$FX/com-down"
 chk "GitHub not answering for the tag's commit -> 2 (cannot tell)" [ "$(run "$V" "$SHA")" = 2 ]
 reset; green linux-family-install "$FI" 11; art "linux-promote-check-$V-$SHA" "22:false"; runj 22 success workflow_dispatch o/r "$PIN" "archive/$V-app-commit" ".github/workflows/$PC"
 com "$PIN" "[{\"sha\":\"$PAR\"}]" "[$(pfile 9.9.8 "$V")]"; cmp "$PAR" ahead
 chk "one run on main and one on the tag: both count -> 0" [ "$(run "$V" "$SHA")" = 0 ]
 reset; green linux-family-install "$FI" 11
-chk "the missing-run message tells a pinned release to dispatch at its tag" grep -qF -- "--ref archive/$V-app-commit" <<< "$(run "$V" "$SHA" >/dev/null; cat "$T/out")"
+chk "the missing-run message tells a pinned release to dispatch at its tag" grep -qF -- "add --ref with the archive tag the cut printed, archive/$V-app-commit" <<< "$(run "$V" "$SHA" >/dev/null; cat "$T/out")"
+chk "  and that an older pin needs --skip-linux-check" grep -qF -- "an older pin" "$T/out"
 
 chk "no gh -> 2" [ "$(KOSMOS_GH=/nonexistent/gh bash "$HERE/tools/linux-check-runs.sh" "$V" "$SHA" > /dev/null 2>&1; echo $?)" = 2 ]
 chk "a sha that is not 64 hex -> 2, before asking GitHub" [ "$(run "$V" "${SHA:0:12}")" = 2 ]

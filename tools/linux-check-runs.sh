@@ -13,15 +13,19 @@
 # So a run proves the exact bytes it tested, not "the latest staging build" at some moment. This looks the two names
 # up and requires, for each, an unexpired artifact whose run is a workflow_dispatch of that workflow's file on this
 # repository's own main that concluded success, and whose commit is on main (identical to it or behind it: a tag can
-# also be called main). The workflows record only from main, so a test branch's code, a fork's pull request or a tag
-# does not vouch for a promote.
+# also be called main). The workflows record only from main (or a pinned cut's archive tag, below), so a test branch's
+# code, a fork's pull request or any other tag does not vouch for a promote.
 #
 # kosmos#10232, a release cut from a pin behind main: its version commit cannot reach main and is kept on the remote
 # as refs/tags/archive/<version>-app-commit (or ...-app-commit-<12 hex> when that name was taken; tools/release.sh).
-# The workflows also record a dispatch at such a tag, so the release is checked by its OWN workflow files. Such a run
-# counts here only for this version's tag, and only when its commit is a version commit of this version on a main
-# commit: one parent, the parent on main, and the whole change against it one line of package.json, setting
-# "version" to this version (read from GitHub's commit record). So the code the run used is main's, plus that line.
+# The workflows (from the #10232 change on) also record a dispatch at such a tag. Such a run counts here only for this
+# version's tag, only when a suffixed tag's 12 hex are the start of the commit it ran, and only when that commit is a
+# version commit of this version on a main commit: one parent, the parent on main, and the whole change against it
+# one line of package.json setting "version" to this version (GitHub's commit record). So the code the run used is
+# main's at that parent, plus the version line: the same trust as the main arm. It does NOT prove the parent is the
+# pin the served build was cut from (after a re-cut of one version, the bare tag name can still name the earlier
+# cut's commit), only that no code outside main ran. A pin cut before #10232 has the old workflows, whose record
+# needs refs/heads/main: such a run goes green and records nothing, so that release still needs --skip-linux-check.
 # Records are kept 90 days: a named promote or rollback of an
 # older build finds none and needs --skip-linux-check (an old build can no longer be staged to check it).
 #
@@ -76,6 +80,9 @@ one() {
           && [[ "${rec[8]}" =~ ^\+[\ $'\t']*\"version\":[\ $'\t']*\"${V//./\\.}\",?$ ]] \
           && [ "${rec[7]}" != "-${rec[8]#+}" ] \
           || { why=" (run $id, at refs/tags/$branch: its commit $hsha is not one package.json line setting version $V on one parent)"; continue; }
+        # The -<12 hex> name is the cut's own (tools/release.sh: ${_BUMP_SHA:0:12}): it must name this commit.
+        case "$branch" in "archive/$V-app-commit-"*) [ "${branch##*-}" = "${hsha:0:12}" ] \
+          || { why=" (run $id, at refs/tags/$branch: the tag's 12 hex are not the start of its commit $hsha)"; continue; } ;; esac
         hsha="${rec[1]}"   # from here on, the question is whether the PARENT is on main
       fi
       # A TAG can be named main, and a dispatch on it reports head_branch main too. So the commit the run ran (for a
@@ -108,7 +115,9 @@ if [ "$told" = 1 ]; then
       *) echo "  gh workflow run $f --repo $REPO" >&2 ;;
     esac
   done
-  echo "  (a release cut from a pin behind main: add --ref archive/$V-app-commit, or the -app-commit-<12 hex> name the cut printed, so the run uses the release's own workflow files)" >&2
+  echo "  (a release cut from a pin behind main: add --ref with the archive tag the cut printed, archive/$V-app-commit or" >&2
+  echo "   archive/$V-app-commit-<12 hex>; this records only if the pin carries kosmos#10232's workflows, and an older pin" >&2
+  echo "   needs --skip-linux-check with the reason in the promote report)" >&2
   exit 1
 fi
 exit 0
