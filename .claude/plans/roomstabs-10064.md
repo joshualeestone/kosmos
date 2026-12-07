@@ -70,8 +70,10 @@ that arrives. A released press asks the board's door four times, 250 ms apart (a
 one that refuses (not ready), leaves the reload owed, and on a tab with no list over the WebView (Settings) the arrived page shows under it
 until a list covers or the tab is pressed again.
 
-A door call unanswered for a second (the WebView drops its callback when the page navigates) counts as no door yet: the
-press is held again if a page is on its way, and otherwise asked again. A door that opened pays the reload owed even if
+A door call unanswered for a second (the WebView drops its callback when the page navigates, or the board is busy): the
+press is held again if a page is on its way; otherwise it is not sent again (the unanswered call stays queued in the
+page and may still run, and sending more would press the section several times when the board wakes), so the reload
+stays owed. A door that opened pays the reload owed even if
 something newer owed it meanwhile (the answer carries no generation, as below). The error pane's Retry counts as a page asked for only when a page is
 committed (a reload() with none starts nothing). A press's door answer carries no generation, so an older
 press's late answer can owe one needless reload after a newer press paid it (as before this change).

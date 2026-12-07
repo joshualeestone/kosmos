@@ -61,6 +61,13 @@ object PressHold {
     fun waits(s: State, tab: AppTabs.Tab, owed: Boolean): Boolean =
         owed && (s.loading || s.onFrontDoor) && s.held != tab
 
+    /**
+     * Whether a press owes the move off a page opened from Projects: the reload under the list is owed, a Projects
+     * board page was over the tab ([wasOver]), a press is already held, or our own reload is on its way (the press
+     * would otherwise run on the page that reload replaces).
+     */
+    fun owed(s: State, reloadOwed: Boolean, wasOver: Boolean): Boolean = reloadOwed || wasOver || s.held != null || s.reloading
+
     /** What a press does: the state to keep, the tab to run now (null: held), and whether the reload is owed now. */
     data class Press(val state: State, val runNow: AppTabs.Tab?, val oweReload: Boolean)
 
@@ -97,8 +104,8 @@ object PressHold {
     /**
      * A press that does not reach the board's door (a tab with none, such as Agents, or one stopped before it): a held
      * press is dropped, since its tab is no longer the one the person is on, and the reload under the list is owed in
-     * its place ([Press.oweReload]), paid when a list covers; not during our own reload, which is that reload already. Pressing the held tab again later is then a fresh press,
-     * never the "second press" that runs at once.
+     * its place ([Press.oweReload]), paid when a list covers. Not during our own reload, which is that reload already.
+     * Pressing the held tab again later is then a fresh press, never the "second press" that runs at once.
      */
     fun passedBy(s: State): Press = Press(s.copy(held = null), null, s.held != null && !s.reloading)
 
@@ -126,10 +133,10 @@ object PressHold {
     /**
      * A released press's door answer. The board sets its door up in its top-level script, so "no door" at the finish
      * is most often a page that never has one (the sign-in step, an error page); it is asked again, up to [doorTries]
-     * times, for a board that is late or a door call left unanswered. "opened" moved the board off the page that
+     * times, for a board that is late. "opened" moved the board off the page that
      * arrived, so the reload owed at the press is paid; a refusal (the board not ready: its tabs inert or a room's
-     * back showing), an unreadable answer, or still no door leaves it owed. Each unanswered call stays queued in the
-     * page and may still run later; for a section door that is one more press of the same section.
+     * back showing), an unreadable or unanswered call, or still no door leaves it owed. An unanswered call is never
+     * sent again (it stays queued in the page and may still run), so a slow board gets one press, not several.
      */
     fun afterHeldRun(answer: AppTabs.DoorAnswer, attempt: Int): HeldRun = when {
         answer == AppTabs.DoorAnswer.OPENED -> HeldRun.PAID

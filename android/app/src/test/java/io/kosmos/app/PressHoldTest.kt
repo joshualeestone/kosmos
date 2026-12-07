@@ -65,6 +65,7 @@ class PressHoldTest {
         // A press held for page A; the person opens another board page B (or taps a notification) meanwhile. The press
         // was for A and must never run on B.
         var s = PressHold.pressed(PressHold.started(PressHold.requested()), Tab.PROJECTS, owed = true).state
+        assertEquals("held for page A", Tab.PROJECTS, s.held)
         s = PressHold.requested()
         assertNull(s.held)
         s = PressHold.finished(PressHold.started(s), onFrontDoor = false)
@@ -172,8 +173,6 @@ class PressHoldTest {
         assertNull("held for a hand-off that may come", press.runNow)
         assertTrue("and the reload replaces the front door if it does not", press.oweReload)
         assertEquals(Tab.PROJECTS, press.state.held)
-        assertNull("the reload starts a new state: the press held for the front door is gone",
-            PressHold.requested(reload = true).held)
     }
 
     @Test fun aPressDuringOurReloadOwesNoSecondReload() {
@@ -242,6 +241,15 @@ class PressHoldTest {
         assertEquals("a front door that came and finished between two tries", Tab.SETTINGS,
             PressHold.reheld(idle.copy(onFrontDoor = true), Tab.SETTINGS, Tab.SETTINGS)?.held)
         assertNull("a newer press already held", PressHold.reheld(loading.copy(held = Tab.PROJECTS), Tab.SETTINGS, Tab.SETTINGS))
+    }
+
+    @Test fun aPressIsOwedForEachReasonAndOnlyThose() {
+        assertFalse(PressHold.owed(idle, reloadOwed = false, wasOver = false))
+        assertTrue("the reload under the list owed", PressHold.owed(idle, reloadOwed = true, wasOver = false))
+        assertTrue("a Projects board page was over", PressHold.owed(idle, reloadOwed = false, wasOver = true))
+        assertTrue("a press already held", PressHold.owed(idle.copy(held = Tab.SETTINGS), reloadOwed = false, wasOver = false))
+        assertTrue("our own reload on its way", PressHold.owed(PressHold.requested(reload = true), reloadOwed = false, wasOver = false))
+        assertFalse("another load on its way is not itself a debt", PressHold.owed(PressHold.requested(), reloadOwed = false, wasOver = false))
     }
 
     @Test fun theFrontDoorIsTheCoordinatorsOwnHost() {

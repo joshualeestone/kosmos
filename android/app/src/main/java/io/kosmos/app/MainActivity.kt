@@ -301,8 +301,9 @@ private fun BoardHost(session: String?, pushTap: PushTap?, restoreChat: Boolean)
                 }
                 // The person moved on while the board answered: a newer page or press decides now, not this answer.
                 if (!PressHold.stillMine(pressHold, selected, tab)) { rehold(tab); return@launch }
-                // Unanswered in time with no page on its way: the board has yet to answer, asked again like no door.
-                val answer = if (r == null) AppTabs.DoorAnswer.NO_DOOR else AppTabs.answer(r.removeSurrounding("\""), null)
+                // Unanswered in time with no page on its way: never sent again (the call stays queued in the page), so
+                // the reload stays owed (ABSENT) rather than the door pressed twice when the board wakes.
+                val answer = if (r == null) AppTabs.DoorAnswer.ABSENT else AppTabs.answer(r.removeSurrounding("\""), null)
                 when (PressHold.afterHeldRun(answer, attempt)) {
                     PressHold.HeldRun.PAID -> { roomsReloadOwed = false; return@launch }
                     PressHold.HeldRun.RETRY -> Unit
@@ -318,9 +319,7 @@ private fun BoardHost(session: String?, pushTap: PushTap?, restoreChat: Boolean)
      */
     fun pressTheBoard(tab: AppTabs.Tab, reachesBoard: Boolean) {
         if (reachesBoard && roomsPressReachesBoard(tab, roomsList) && AppTabs.pressScript(tab) != null && webView != null) {
-            // A press already held is owed too, and so is one made while our own reload under the list is on its way
-            // (it would otherwise run on the page that reload replaces).
-            val owed = roomsReloadOwed || roomsWasOver || pressHold.held != null || pressHold.reloading
+            val owed = PressHold.owed(pressHold, roomsReloadOwed, roomsWasOver)
             // The press moves the board off the page it closed, if the door opens; otherwise the reload is owed. With
             // the page still on its way it waits for the page that arrives.
             val press = PressHold.pressed(pressHold, tab, owed)
