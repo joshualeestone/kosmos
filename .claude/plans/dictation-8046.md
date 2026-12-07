@@ -62,7 +62,8 @@ item 8 is Sub-Zero's (emoji-8046); both live in the composer, so the functions e
 
 `RECORD_AUDIO` is a runtime permission. The first tap asks, through `rememberLauncherForActivityResult(RequestPermission)`:
 
-1. **Granted:** dictation starts at once from the same tap (no second tap).
+1. **Granted:** dictation starts at once from the same tap (no second tap), unless TalkBack is on: it reads the
+   button again as the dialog closes, which the open microphone would type, so the next tap starts (review 4).
 2. **Refused once:** the line "Kosmos is not allowed to use the microphone. Tap the microphone to be asked again."
    The next tap asks again.
 3. **Refused for good** (the system no longer shows the dialog: refused twice, or "Don't allow" on Android 11 and
@@ -86,8 +87,9 @@ item 8 is Sub-Zero's (emoji-8046); both live in the composer, so the functions e
   microphone; review 3); "Finishing dictation" (disabled) while the last words land.
 - No spoken "Listening": TalkBack through the speaker would be heard by the open microphone and typed into the box
   (the iPhone's review 2). The button's own changed label is what TalkBack reads.
-- "Stopped dictating" is said when it ends by itself, or when the box changed under it; not on Send or on leaving,
-  which say their own things.
+- "Stopped dictating" is said when it ends by itself, when the box changed under it, and after a stop by hand once the
+  microphone is let go (never while it still drains; review 4); not on leaving, which says its own things.
+- A TalkBack user gets no spoken confirmation that it is listening: anything said then would be typed. The PR says so.
 - Every refusal line is drawn under the box and announced once each time it is given (the iPhone says a refusal every
   time, not only when the state changes); not also a live region, so it is not read twice.
 - The words typed into the box are not announced as they arrive (TalkBack reads the box when the person moves to it).

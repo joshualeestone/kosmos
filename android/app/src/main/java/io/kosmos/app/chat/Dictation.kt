@@ -14,6 +14,7 @@ import android.provider.Settings
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
+import android.view.accessibility.AccessibilityManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
@@ -109,6 +110,8 @@ class Dictation(
     private var heard = false
     /** Results are written while this is set: through listening, and after a stop by hand until the last words land. */
     private var live = false
+    /** A stop by hand owes "Stopped dictating", said only once the microphone is let go (review 4). */
+    private var sayWhenDone = false
     private var current: (() -> String)? = null
     private var onText: ((String) -> Unit)? = null
 
@@ -176,8 +179,10 @@ class Dictation(
         val mine = generation
         finishing = true
         state = Mic.READY
-        recognizer?.stop()   // the microphone shut before TalkBack speaks
-        announce(ChatDictation.stoppedLine)
+        sayWhenDone = true
+        // stopListening is not instant: the microphone still drains while the last words arrive, so "Stopped
+        // dictating" waits for stop(), after cancel() and destroy(); said now, it could be typed into the box.
+        recognizer?.stop()
         scope.launch {
             delay(finishWaitMs)
             if (generation == mine) stop()
@@ -189,6 +194,8 @@ class Dictation(
     fun stop(say: Boolean = false) {
         generation++
         if (finishing || listening) endedAt = clock()
+        val owed = sayWhenDone
+        sayWhenDone = false
         finishing = false
         live = false
         recognizer?.cancel()
@@ -198,7 +205,7 @@ class Dictation(
         if (state == Mic.LISTENING) {
             state = Mic.READY
             if (say) announce(ChatDictation.stoppedLine)
-        }
+        } else if (owed) announce(ChatDictation.stoppedLine)
     }
 
     /** The microphone cannot listen: said every time, not only when the state changes. */
@@ -216,6 +223,7 @@ class Dictation(
 
     /** Leaving the chat: stop, and drop a refusal line so it is asked afresh next time. */
     fun reset() {
+        sayWhenDone = false   // leaving says its own things
         stop()
         if (state != Mic.READY) state = Mic.READY
     }
@@ -289,7 +297,9 @@ fun rememberDictation(chat: Any?, scope: CoroutineScope, currentDraft: () -> Str
         val activity = context.findActivity()
         val again = activity != null && ActivityCompat.shouldShowRequestPermissionRationale(activity, Manifest.permission.RECORD_AUDIO)
         when {
-            ok -> start()
+            // Granted: it starts from the same tap, unless TalkBack is on. TalkBack reads the button again as the
+            // dialog closes, and that would be typed into the box; the button is ready, and the next tap starts.
+            ok -> if (!touchExploring(context)) start()
             // Asked while already refused for good, and still no dialog: only Settings can allow it now.
             ChatDictation.opensSettingsAfter(d.state, ok, again) -> openSettings(context)
             else -> d.refused(ChatDictation.afterAsking(granted = false, showRationale = again))
@@ -321,6 +331,9 @@ fun rememberDictation(chat: Any?, scope: CoroutineScope, currentDraft: () -> Str
         }
     }
 }
+
+private fun touchExploring(context: Context): Boolean =
+    (context.getSystemService(Context.ACCESSIBILITY_SERVICE) as? AccessibilityManager)?.isTouchExplorationEnabled == true
 
 private fun openSettings(context: Context) {
     try {

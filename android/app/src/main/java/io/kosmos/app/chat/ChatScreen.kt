@@ -102,11 +102,11 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import io.kosmos.app.board.Agents
 import io.kosmos.app.board.Chat
+import io.kosmos.app.board.ChatDictation
 import io.kosmos.app.board.ChatFiles
 import io.kosmos.app.board.ChatPoller
 import io.kosmos.app.board.ChatSearch
 import io.kosmos.app.shell.AppTextSizeScope
-import io.kosmos.app.board.ChatDictation
 import io.kosmos.app.sweep.SweepDots
 import io.kosmos.app.sweep.SweepRing
 import kotlinx.coroutines.flow.first

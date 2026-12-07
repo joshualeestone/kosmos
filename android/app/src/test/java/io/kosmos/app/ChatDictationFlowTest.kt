@@ -59,6 +59,7 @@ class ChatDictationFlowTest {
         services[0].listener!!.partial("hello")
         d.tap()                                   // stop by hand
         assertTrue(d.finishing)
+        assertEquals(emptyList<String>(), said)   // not while the microphone still drains
         assertEquals(listOf("start", "stop"), services[0].calls)
         d.tap()                                   // a tap while finishing does nothing
         assertEquals(1, services.size)
@@ -66,7 +67,7 @@ class ChatDictationFlowTest {
         assertEquals("hello there", box)
         assertFalse(d.busy)
         assertEquals(listOf("start", "stop", "cancel"), services[0].calls)
-        assertEquals(listOf(ChatDictation.stoppedLine), said)   // said once, at the tap
+        assertEquals(listOf(ChatDictation.stoppedLine), said)   // said once, after the microphone was let go
         assertEquals(clockMs, d.endedAt)
     }
 
@@ -179,16 +180,15 @@ class ChatDictationFlowTest {
         assertEquals(2, services.size)
     }
 
-    @Test fun anErrorWhileTheLastWordsLandIsQuietAndStillLetsGo() {
+    @Test fun anErrorWhileTheLastWordsLandRefusesNothingAndStillLetsGo() {
         val d = dictation()
         d.tap()
         services[0].listener!!.partial("hello")
         d.tap()
-        said.clear()
         services[0].listener!!.error(2)
         assertEquals(Mic.READY, d.state)
         assertFalse(d.busy)
-        assertEquals(emptyList<String>(), said)
+        assertEquals(listOf(ChatDictation.stoppedLine), said)   // the stop by hand, no refusal
         assertEquals("cancel", services[0].calls.last())
     }
 
@@ -226,6 +226,11 @@ class ChatDictationFlowTest {
         assertEquals("hello", box)
         assertEquals("cancel", services[0].calls.last())
         assertNull(services[0].calls.firstOrNull { it == "stop" })   // not a stop by hand: nothing more is waited for
+        d.tap()
+        d.tap()                                   // a stop by hand, then leaving while it finishes: nothing said
+        said.clear()
+        d.reset()
+        assertEquals(emptyList<String>(), said)
         d.refused(Mic.UNSUPPORTED)
         d.reset()
         assertEquals(Mic.READY, d.state)

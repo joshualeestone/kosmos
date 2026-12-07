@@ -34,15 +34,15 @@ object ChatDictation {
         Mic.UNSUPPORTED -> "Dictation is not available in this phone's language."
     }
 
-    /** ComposerExtras.micLabel and micHint: TalkBack's words for the button. The composer keeps the resting label
+    /** ComposerExtras.micLabel: TalkBack's words for the button. The composer keeps the resting label
      *  while listening (see MicButton), so TalkBack never speaks a changed label into the open microphone. */
     fun micLabel(listening: Boolean, finishing: Boolean = false): String = when {
         finishing -> "Finishing dictation"
         listening -> "Stop dictating"
         else -> "Dictate a message"
     }
-    const val micHint = "Types what you say into the box"
-    /** The hint as TalkBack's action words ("double tap to type what you say into the box"). */
+    /** ComposerExtras.micHint ("Types what you say into the box") as TalkBack's action words: "double tap to type
+     *  what you say into the box". */
     const val micAction = "type what you say into the box"
     const val stoppedLine = "Stopped dictating"
     /** Board.sendStopDictating: Send while dictating or while its last words land. */
