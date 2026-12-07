@@ -50,8 +50,10 @@ needsRow, dismiss.
   sentence is a polite live region under the header (as the app's other spoken lines), kept by the room, not the
   notice, so it is still said when the last row went; it shows for four seconds, numbered, so a second dismiss in
   that time is said again. A dismiss that did not go is drawn and said once, by the failure line in the notice (a
-  live region too). The line goes when a dismiss starts, so a retry that fails again is a fresh change, drawn and
-  said again. The host numbers each room visit,
+  live region too). A retry of the failed row clears its line when it starts, so failing again is a fresh change,
+  drawn and said again; dismissing another row leaves that line until its answer. Both spoken lines stay composed
+  (empty, they take no room) and change their words, the change Compose announces for a live region; a node that
+  appears from nothing is not reliably said (review 5). The same sentence twice goes blank for a frame first. The host numbers each room visit,
   and a dismiss answered in another visit says nothing and leaves no failure line (the iPhone's visible guard).
 - RoomsHost and MainActivity: `onOpenAgent(session): Boolean`. MainActivity (agreed with Sub-Zero, m8476) returns
   false for an agent the Agents list does not have (the iPhone's store.agent(session) == nil), while that list has no Mac (tabState.listMac null: its chatOpened would change nothing) or a board page
@@ -75,6 +77,14 @@ Agents tab's state, in AgentsLogic (Sub-Zero's), and moving it there is his call
 A dismiss the Mac accepted whose two list reads did not land says nothing and leaves the row until the next list
 read (which drops it, as the Mac already has): the iPhone's dismissNeeds does the same, and a third sentence for
 "sent, not confirmed" is a wording call for both apps, not this port's.
+
+Also untested, as Compose wiring: the host's visit guard and the notice's clearing rules. Spoken label while the
+button reads Try again: "Try again, dismiss Cleo" (the iPhone keeps "Dismiss Cleo"), so the spoken and the shown
+agree. The Agents list behind Answer is the Agents tab's last read, which can be minutes old while Projects is up: an
+agent removed since then still opens its chat, one added since falls back to the board page (3b's own status read
+does not change this; the lambda keeps the tab's list, agreed with Sub-Zero). A dismiss answered in an older visit
+clears the project's failure line, the iPhone's visible guard. TalkBack's reading of the lines is not device-checked:
+no emulator TalkBack run here.
 
 The status card's names in the rows (the iPhone prefers them over the route's): the rooms host has no Agents list,
 so the route's names are used, as the room's senders already are.

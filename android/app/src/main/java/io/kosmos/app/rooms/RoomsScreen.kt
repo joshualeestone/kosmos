@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
@@ -31,7 +32,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -290,7 +290,17 @@ fun RoomScreen(
     // Numbered, so a second dismiss within the moment is said and timed again although its sentence is the same.
     var heard by remember(project.id) { mutableStateOf<Pair<Int, String>?>(null) }
     var heardCount by remember(project.id) { mutableIntStateOf(0) }
-    LaunchedEffect(heard?.first) { if (heard != null) { delay(HEARD_FOR_MS); heard = null } }
+    // What the spoken line says now. The line stays in place and its words change, the change a live region is announced
+    // on (a node that appears from nothing is not reliably said). The same sentence again goes blank for a frame first.
+    var spoken by remember(project.id) { mutableStateOf("") }
+    LaunchedEffect(heard?.first) {
+        val said = heard?.second ?: return@LaunchedEffect
+        if (spoken.isNotEmpty()) { spoken = ""; withFrameNanos { } }
+        spoken = said
+        delay(HEARD_FOR_MS)
+        spoken = ""
+        heard = null
+    }
     val rows = remember(state.rows) { Rooms.drawn(state) }   // not folded again on every key press
     val sending = box.sending
     val line = box.line
@@ -377,12 +387,7 @@ fun RoomScreen(
         }
         // A dismiss that went, said (a polite live region, as the app's other spoken lines) and shown for a moment. Kept
         // here, not in the notice, so it is still said when its row was the last and the notice went with it.
-        heard?.let { (n, said) ->
-            key(n) {   // a new node each time, so the same sentence is announced again
-                Text(said, color = p.secondary, fontSize = 13.sp,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp).semantics { liveRegion = LiveRegionMode.Polite })
-            }
-        }
+        SpokenLine(spoken, p.secondary, Modifier.padding(horizontal = 16.dp, vertical = if (spoken.isEmpty()) 0.dp else 4.dp))
 
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when {
@@ -568,8 +573,7 @@ private fun NeedsBand(
                 }
             }
         }
-        failed?.let { Text(it.second, color = p.secondary, fontSize = 13.sp,
-            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
+        SpokenLine(failed?.second ?: "", p.secondary)
     }
 }
 
@@ -590,6 +594,17 @@ private const val BOARD_WORD = "Board"
 /** Under a post on its way (the iPhone's pendingView), and the button on one that did not go. */
 private const val SENDING_WORD = "Sending…"
 private const val DELETE_WORD = "Delete"
+/**
+ * A polite live region that stays composed: empty, it takes no room; its words changing is what is announced
+ * (kosmos#10064 review 5).
+ */
+@Composable
+private fun SpokenLine(text: String, color: Color, modifier: Modifier = Modifier) {
+    Text(text, color = color, fontSize = 13.sp,
+        modifier = modifier.then(if (text.isEmpty()) Modifier.height(0.dp) else Modifier)
+            .semantics { liveRegion = LiveRegionMode.Polite })
+}
+
 /** How long a dismiss's sentence stays under the header once said. */
 private const val HEARD_FOR_MS = 4_000L
 /** How much of a post Delete's spoken name reads out (a post can run to Rooms.postMax). */

@@ -1002,4 +1002,19 @@ class RoomsPollerTest {
         assertEquals(Rooms.needsDismissFailed, retry.await())
         assertEquals("and comes back, a change the room draws and says", "cleo" to Rooms.needsDismissFailed, p.needsFailed.value["spring"])
     }
+
+    @Test fun dismissingAnotherRowLeavesTheFailedRowsLineUntilItsAnswer() = runBlocking {
+        val answer = CompletableDeferred<BoardReply>()
+        var posts = 0
+        val p = RoomsPoller({ r -> if (r.method == "POST") { posts++; if (posts == 1) reply(null, 500) else answer.await() } else springNeeds("cleo") },
+            { "tok" }, sleep = { yield() })
+        assertEquals(Rooms.needsDismissFailed, p.dismissNeeds(mac, "spring", cleoRow))
+        val dana = Rooms.NeedsRow("dana", "dana", "Asking for trust.", "Open", "trust")
+        val other = async { p.dismissNeeds(mac, "spring", dana) }
+        withTimeout(5_000) { while (posts < 2) yield() }
+        assertEquals("Cleo's line stays while Dana's dismiss is out", "cleo" to Rooms.needsDismissFailed, p.needsFailed.value["spring"])
+        answer.complete(reply(null, 204))
+        assertEquals(Rooms.needsDismissed, other.await())
+        assertNull("a dismiss that went clears the project's line, as on the iPhone", p.needsFailed.value["spring"])
+    }
 }

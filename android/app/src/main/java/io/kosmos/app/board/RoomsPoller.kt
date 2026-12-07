@@ -165,7 +165,7 @@ class RoomsPoller(
         val gen = macGen
         // A retry that fails again is a fresh failure, said again: the line goes while the dismiss is out, so its
         // return is a change the room draws and speaks (an equal value would be dropped and heard by nobody).
-        clearNeedsFailed(project)
+        if (_needsFailed.value[project]?.first == row.session) clearNeedsFailed(project)   // only this row's own line
         val reply = guarded { Rooms.needsDismissRequest(mac, project, row.session, row.key, cookie(mac))?.let { send(it) } }
         if (gen != macGen) return null
         val said = Rooms.needsDismissSaid(reply?.status ?: 0)
