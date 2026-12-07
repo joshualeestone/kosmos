@@ -915,4 +915,47 @@ class RoomsPollerTest {
         assertNull(job.await())
         assertTrue("and no failure line is left for the new computer's room", p.needsFailed.value.isEmpty())
     }
+
+    private fun springNeeds(vararg who: String) = reply(mapOf("projects" to listOf(mapOf("id" to "spring", "name" to "Spring",
+        "agents" to listOf("cleo", "dana").map { s -> mapOf("sessionName" to s, "name" to s) + (if (s in who) mapOf("needsYouHere" to "trust") else emptyMap()) })))))
+
+    @Test fun aListReadThatLeftBeforeTheDismissNeverBringsTheRowBack() = runBlocking {
+        val first = CompletableDeferred<BoardReply>()
+        var gets = 0
+        val p = RoomsPoller({ r ->
+            when {
+                r.method == "POST" -> reply(null, 204)
+                ++gets == 1 -> first.await()   // the loop's read, on its way since before the dismiss
+                else -> springNeeds()          // the dismiss's own read: the Mac has dropped cleo
+            }
+        }, { "tok" }, sleep = { awaitCancellation() })
+        val loop = launch { p.runList(mac) }
+        withTimeout(5_000) { while (gets < 1) yield() }
+        assertEquals(Rooms.needsDismissed, p.dismissNeeds(mac, "spring", cleoRow))
+        first.complete(springNeeds("cleo"))   // the older read lands last
+        yield(); yield()
+        loop.cancel()
+        assertEquals("the newer read stands: nobody needs the person", emptyList<String>(),
+            p.list.value.list!!.projects.single().needs.filter { it.needsYouHere != null }.map { it.session })
+    }
+
+    @Test fun aComputerChangeBetweenTheDismissAndItsReadSaysNothing() = runBlocking {
+        val read = CompletableDeferred<BoardReply>()
+        val p = RoomsPoller({ r -> if (r.method == "POST") reply(null, 204) else read.await() }, { "tok" }, sleep = { yield() })
+        p.macIs(mac)
+        val job = async { p.dismissNeeds(mac, "spring", cleoRow) }
+        yield(); yield()
+        p.macIs("https://other.kosmosplus.com/")
+        read.complete(springNeeds())
+        assertNull(job.await())
+        assertNull("and the old computer's list is not the new one's", p.list.value.list)
+    }
+
+    @Test fun noSessionMeansTheDismissDidNotGo() = runBlocking {
+        val (send, asked) = scripted()
+        val p = RoomsPoller(send, { null }, sleep = { yield() })
+        assertEquals(Rooms.needsDismissFailed, p.dismissNeeds(mac, "spring", cleoRow))
+        assertTrue("nothing sent without a session", asked.isEmpty())
+        assertEquals("cleo" to Rooms.needsDismissFailed, p.needsFailed.value["spring"])
+    }
 }

@@ -167,8 +167,8 @@ object Rooms {
     }
 
     /**
-     * The notice for [members], or null when none needs the person here. [names]: the status card's names by session,
-     * preferred over the route's, as the rest of the app shows them. The key is the engine's needsYouKey, built as the
+     * The notice for [members], or null when none needs the person here. [names]: names by session to use over the
+     * route's (the iPhone passes the status card's; the room has no Agents list yet, so it passes none). The key is the engine's needsYouKey, built as the
      * engine builds it when absent (a question carries its first 300 UTF-16 units of words).
      */
     fun needsNotice(members: List<NeedsMember>, names: Map<String, String> = emptyMap()): NeedsNotice? {

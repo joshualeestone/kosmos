@@ -35,18 +35,22 @@ needsRow, dismiss.
 
 - RoomsLogic: Project.members stays the name map; a new `needs: List<NeedsMember>` on Project carries each member's
   needsYouHere, needsYouKey, because and stateHeld from the same parse. `needsWhy`, `NeedsRow`, `NeedsNotice`,
-  `needsNotice(project, names)`, `needsDismissRequest(mac, project, agent, reason, cookie)` (POST
+  `needsNotice(members, names)`, `needsDismissRequest(mac, project, agent, reason, cookie)` (POST
   api/project/<id>/needs-dismiss with {agent, reason}, through Board.macRequest), `needsDismissSaid(status)`, and the
   two sentences. A JavaScript-style UTF-16 prefix of 300 for the built key.
 - RoomsPoller: `needsFailed: StateFlow<Map<String, Pair<String, String>>>` (project to session and sentence);
   `dismissNeeds(mac, project, row): String?` sends, then reads the list again (twice at most) and returns the
-  sentence only once a read landed; null on another computer meanwhile. `clearNeedsFailed(project)`.
+  sentence only once a read landed; null on another computer meanwhile. `clearNeedsFailed(project)`. Every list
+  read, the loop's and a dismiss's, is numbered, and an older one landing after a newer one is dropped (the iPhone's
+  listApplied), so a read that left before the dismiss never brings the row back.
 - RoomsScreen: the notice under the header (one row under its head; several behind Show / Hide); the row's action
   opens that agent's chat (a new `onOpenAgent(session)`), or the project's board page when the Agents list does not
-  have the agent; Dismiss waits while its dismiss is in the air; the failure line under the notice. Spoken: the
-  dismissed sentence through an accessibility announcement.
+  have the agent; Dismiss waits while its dismiss is in the air; the failure line under the notice. The dismissed
+  sentence is a polite live region under the header (as the app's other spoken lines), kept by the room, not the
+  notice, so it is still said when the last row went; it shows for four seconds. The host numbers each room visit,
+  and a dismiss answered in another visit says nothing and leaves no failure line (the iPhone's visible guard).
 - RoomsHost and MainActivity: `onOpenAgent(session): Boolean`. MainActivity (agreed with Sub-Zero, m8476) returns
-  false while the Agents list has no Mac (tabState.listMac null: its chatOpened would change nothing) or a board page
+  false for an agent the Agents list does not have (the iPhone's store.agent(session) == nil), while that list has no Mac (tabState.listMac null: its chatOpened would change nothing) or a board page
   is over the Agents tab (tabState.boardOver: the chat is set but not drawn until it closes; Sub-Zero, m8478), and
   otherwise
   does `selected = AppTabs.Tab.AGENTS; poller.rowTapped(session)?.let { applyEffect(it) }; true`, as AgentsHost's own
@@ -56,6 +60,10 @@ needsRow, dismiss.
   signature, the AgentsHost call).
 
 ## Not ported (each named in the PR)
+
+The chat opens on the Agents tab, not over the room as on the iPhone: Back from it goes to the Agents list, with the
+room still open under the Projects tab. The dismissed sentence is drawn for a moment as well as said (the iPhone
+only says it).
 
 The status card's names in the rows (the iPhone prefers them over the route's): the rooms host has no Agents list,
 so the route's names are used, as the room's senders already are.

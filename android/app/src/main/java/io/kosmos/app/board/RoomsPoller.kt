@@ -140,9 +140,10 @@ class RoomsPoller(
         _list.value = Rooms.listRunStarts(_list.value)
         listWakeUp.tryReceive()   // a Back while no list loop ran: this loop reads at once anyway
         while (coroutineContext.isActive) {
+            val read = ++listReads
             val reply = guarded { Rooms.projectsRequest(mac, cookie(mac))?.let { send(it) } }
             coroutineContext.ensureActive()
-            _list.value = Rooms.listAfterRead(_list.value, mac, reply, now())
+            applyList(read, mac, reply)
             waitOrWake(listWakeUp)
         }
     }
@@ -174,13 +175,27 @@ class RoomsPoller(
         return if (landed && gen == macGen) said else null
     }
 
+    /**
+     * Numbers every list read, the loop's and a dismiss's alike, and the newest one applied: an older read landing after
+     * a newer one never replaces it (the iPhone's listApplied), so a dismissed row never comes back from a read that
+     * left before the dismiss.
+     */
+    private var listReads = 0
+    private var listApplied = 0
+
+    private fun applyList(read: Int, mac: String, reply: BoardReply?) {
+        if (read < listApplied) return
+        listApplied = read
+        _list.value = Rooms.listAfterRead(_list.value, mac, reply, now())
+    }
+
     /** One read of the list outside its loop; whether it landed with a list. */
     private suspend fun readListOnce(mac: String, gen: Int): Boolean {
+        val read = ++listReads
         val reply = guarded { Rooms.projectsRequest(mac, cookie(mac))?.let { send(it) } }
         if (gen != macGen) return false
-        val next = Rooms.listAfterRead(_list.value, mac, reply, now())
-        _list.value = next
-        return reply != null && reply.status in 200..299 && next.failures == 0 && next.list != null && !next.ended
+        applyList(read, mac, reply)
+        return reply != null && reply.status in 200..299 && Rooms.parseProjects(reply.body) != null
     }
 
     private var forMac: String? = null

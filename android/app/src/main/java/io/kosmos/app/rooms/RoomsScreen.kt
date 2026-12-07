@@ -27,7 +27,6 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.derivedStateOf
@@ -42,11 +41,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -61,6 +61,7 @@ import io.kosmos.app.board.Agents
 import io.kosmos.app.board.Rooms
 import io.kosmos.app.board.RoomsPoller
 import io.kosmos.app.sweep.SweepDots
+import kotlinx.coroutines.delay
 
 /**
  * kosmos#8046 rooms: the native Projects list (ios/Kosmos/ProjectsView.swift's list) and one project's room
@@ -274,13 +275,18 @@ fun RoomScreen(
     needsFailed: Pair<String, String>? = null,
     /** Answer or Open on a row: that agent's chat; false when it cannot open now (the board page opens instead). */
     onOpenAgent: (String) -> Boolean = { false },
-    /** Dismiss on a row; the host runs it and calls back with the sentence to say, or null. */
+    /**
+     * Dismiss on a row; the host runs it and calls back with the sentence to say, or null (nothing to say, or the room
+     * was left or opened again meanwhile).
+     */
     onDismissNeeds: (Rooms.NeedsRow, (String?) -> Unit) -> Unit = { _, done -> done(null) },
     onClearNeedsFailed: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val p = agentsPalette()
     val context = LocalContext.current
+    var heard by remember(project.id) { mutableStateOf<String?>(null) }
+    LaunchedEffect(heard) { if (heard != null) { delay(HEARD_FOR_MS); heard = null } }
     val rows = remember(state.rows) { Rooms.drawn(state) }   // not folded again on every key press
     val sending = box.sending
     val line = box.line
@@ -363,8 +369,12 @@ fun RoomScreen(
         HorizontalDivider(color = p.separator)
         needs?.let { notice ->
             NeedsBand(p, project.id, notice, needsFailed, onAct = { s -> if (!onOpenAgent(s)) onOpenBoard() },
-                onDismiss = onDismissNeeds, onClearFailed = onClearNeedsFailed)
+                onDismiss = onDismissNeeds, onSaid = { heard = it }, onClearFailed = onClearNeedsFailed)
         }
+        // A dismiss that went, said (a polite live region, as the app's other spoken lines) and shown for a moment. Kept
+        // here, not in the notice, so it is still said when its row was the last and the notice went with it.
+        heard?.let { Text(it, color = p.secondary, fontSize = 13.sp,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp).semantics { liveRegion = LiveRegionMode.Polite }) }
 
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when {
@@ -502,14 +512,13 @@ private fun NeedsBand(
     failed: Pair<String, String>?,
     onAct: (String) -> Unit,
     onDismiss: (Rooms.NeedsRow, (String?) -> Unit) -> Unit,
+    onSaid: (String) -> Unit,
     onClearFailed: () -> Unit,
 ) {
-    val view = LocalView.current
     var open by remember(projectId) { mutableStateOf(false) }
     var dismissing by remember(projectId) { mutableStateOf(setOf<String>()) }
-    // Left the room meanwhile: nothing is said over another screen, and no failure line is left for the next visit.
-    var shown by remember { mutableStateOf(true) }
-    DisposableEffect(projectId) { shown = true; onClearFailed(); onDispose { shown = false } }
+    // A failure line from an earlier visit says nothing about this one.
+    LaunchedEffect(projectId) { onClearFailed() }
     // The rows changed: an old failure line no longer says anything about them.
     val keys = notice.rows.map { it.key }
     var lastKeys by remember(projectId) { mutableStateOf(keys) }
@@ -538,14 +547,15 @@ private fun NeedsBand(
                         dismissing = dismissing + row.session
                         onDismiss(row) { said ->
                             dismissing = dismissing - row.session
-                            if (!shown) onClearFailed() else if (said != null) view.announceForAccessibility(said)
+                            if (said != null) onSaid(said)
                         }
                     },
                     enabled = row.session !in dismissing,
                     modifier = Modifier.heightIn(min = 48.dp),
                 ) {
-                    Text(if (failed?.first == row.session) "Try again" else "Dismiss", color = p.primary, fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold, modifier = Modifier.semantics { contentDescription = "Dismiss ${row.name}" })
+                    val label = if (failed?.first == row.session) "Try again" else "Dismiss"
+                    Text(label, color = p.primary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.semantics { contentDescription = if (label == "Dismiss") "Dismiss ${row.name}" else "Try again, dismiss ${row.name}" })
                 }
             }
         }
@@ -570,6 +580,8 @@ private const val BOARD_WORD = "Board"
 /** Under a post on its way (the iPhone's pendingView), and the button on one that did not go. */
 private const val SENDING_WORD = "Sending…"
 private const val DELETE_WORD = "Delete"
+/** How long a dismiss's sentence stays under the header once said. */
+private const val HEARD_FOR_MS = 4_000L
 /** How much of a post Delete's spoken name reads out (a post can run to Rooms.postMax). */
 private const val DELETE_NAMES_UP_TO = 80
 

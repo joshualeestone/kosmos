@@ -9,6 +9,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -141,8 +142,11 @@ fun RoomsHost(
     val kept by poller.kept.collectAsState()
     val pending by poller.pending.collectAsState()
     val needsFailed by poller.needsFailed.collectAsState()
+    // kosmos#10064: moves on whenever a room opens or closes, so a dismiss answered after the person left knows it.
+    var visit by remember { mutableIntStateOf(0) }
     val reading = projectsTab && foreground && mac != null && !boardOver
     val open = room?.project
+    LaunchedEffect(open) { visit++ }
 
     // The list is read all the while (so an open room's name, members and its project's removal stay current), and the
     // open room's newest page beside it.
@@ -209,7 +213,15 @@ fun RoomsHost(
             needs = remember(project.needs) { Rooms.needsNotice(project.needs) },
             needsFailed = needsFailed[project.id],
             onOpenAgent = onOpenAgent,
-            onDismissNeeds = { row, done -> scope.launch { done(poller.dismissNeeds(mac!!, project.id, row)) } },
+            onDismissNeeds = { row, done ->
+                val asked = visit
+                scope.launch {
+                    val said = poller.dismissNeeds(mac!!, project.id, row)
+                    // Left the room, or opened it again, meanwhile: nothing is said over another screen, and a failure
+                    // line is not left for the next visit (the iPhone's visible guard).
+                    if (asked == visit) done(said) else { poller.clearNeedsFailed(project.id); done(null) }
+                }
+            },
             onClearNeedsFailed = { poller.clearNeedsFailed(project.id) },
             modifier = modifier,
         )
