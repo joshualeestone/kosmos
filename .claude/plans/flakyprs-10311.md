@@ -1,7 +1,7 @@
 # flakyprs-10311: the iPhone flake counter reads pull request runs (kosmos#10311)
 
 ## Finished looks like
-- `ios/tools/ui-flaky-count.sh [N] [job]` reads the last N finished runs of ios.yml, main's and pull requests' together;
+- `ios/tools/ui-flaky-count.sh [N] [job] [all|prs|main]` reads the last N finished runs of ios.yml, main's and pull requests' together;
   a third word narrows it (`prs`, `main`).
 - Each FLAKY, STILLRED and NOTE line is shown with its count and the number of different branches it was seen on.
 - A test shows the control Splinter asked for: reading main alone does not see a FLAKY line that exists only in a pull

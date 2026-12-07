@@ -6,7 +6,7 @@
 # kosmos#10311: main skips a tree its pull request already tested (kosmos#9889), so most of main's runs have no UI job
 # (7 of 10 on 2026-12-06) while the pull request runs, where the halves now run, were never read. A third word says
 # which runs: "all" (the default: the last N runs of ios.yml, main's and pull requests' together), "prs" (pull request
-# runs only) or "main" (as before #10311). A run's job list is its latest attempt, each job once. On a pull request a
+# runs only) or "main" (main's runs only, as before #10311, but finished ones). A run's job list is its latest attempt, each job once. On a pull request a
 # red can be that pull request's own fault, so every test is shown with the number of different branches it was seen
 # on: a test FLAKY or still red on several branches is the test or the runner, on one branch look at the branch first.
 set -u
@@ -41,7 +41,7 @@ while IFS="$(printf '\t')" read -r id br; do
     printf '%s\n' "$out" | sed -n -E 's/^[^ ]+ STILLRED ([A-Za-z0-9_.]+)$/STILLRED \1/p'
     printf '%s\n' "$out" | sed -n -E 's/^.*UI-NOTE (kosmos#[0-9]+).*/NOTE \1/p'; } | BR="$br" awk '{ print $0 "\t" ENVIRON["BR"] }' >> "$T"
 done < "$T.runs"
-echo "$W: asked $N, read $asked: $ran with a verdict, $red red; $none with no verdict (cancelled or timed out); the rest had no log to read"
+echo "$W: asked $N, read $asked: $ran with a verdict, $red red; $none with no verdict (cancelled or timed out); the rest are counted below or had a log that could not be read"
 [ "$skipped" -gt 0 ] && echo "$skipped of $asked runs skipped \"$J\" (not tested in that run: uibuild did not succeed, kosmos#8993)"
 [ "$nojob" -gt 0 ] && echo "$nojob of $asked runs had no job named \"$J\" (a run from before a split, or one whose halves never started and so may not be listed by name: uibuild did not succeed or did not run, or main skipped a tree its pull request run had tested, kosmos#9889)"
 [ "$apierr" -gt 0 ] && echo "$apierr of $asked runs: their job list could not be read"
