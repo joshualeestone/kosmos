@@ -48,3 +48,13 @@ full run is the backstop for the rest, and it is not green today (kosmos#10226).
 ## Not run here
 
 No browser and no CI run: the first real run is this branch's own pull request, which waits until #10326 is on main.
+
+## Review state (12-07 01:49 CST)
+
+Blind rounds (round 1's first spawn died on an API overload and was re-run): 1 Sonnet (1 warning: the workflow
+header and caveat 3 still said server.js does not trigger; fixed, with 4 nits), 2 Opus (3 warnings: the README, the
+selector's NOT DIFFED paragraph and caveat 3's opening and closing still said so; fixed, plus a missing-list test that
+really reads a missing file), 3 Sonnet (nits only): converged at 3caa4f9369. Open nits: a comment above
+readServerList that describes serverReads; the replay's `~6` range is fixed to #10048's six commits; the header's
+"63 assertions" count is pre-existing. Still to run: the final validation pass and the proof file, then the pull
+request, after #10326 is on main.
