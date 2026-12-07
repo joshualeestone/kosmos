@@ -157,8 +157,10 @@ function fetchBoard(route) {
      alone. Without it, every --remote screen was a page the board believed was open on the computer itself, and got
      the on-this-computer policy (connect to itself only). With it, the board treats a --remote run as a remote
      session in EVERY respect, as it does a real phone: the same header also arms the extra check on guarded writes,
-     the waiting-browsers refusal, and the remote limits on search and attaching files. No screen writes to a guarded
-     route today (40 --remote screens measured 12-07); one that starts to will be refused here as on a phone. */
+     the waiting-browsers refusal, the remote limits on search and attaching files, and what some READS answer (the
+     restore status hides names from a remote session). So a --remote shot of such a screen differs from one taken
+     before this change, and is the truer one. 40 --remote screens loaded with it (measured 12-07); a screen that
+     starts writing to a guarded route will be refused here as on a phone. */
   headers['x-forwarded-host'] = new URL(REMOTE_BASE).host;
   return route.fetch({ url: boardUrl(route.request().url()), headers });
 }
@@ -4858,14 +4860,19 @@ const { hitsIn } = require('./lib-leak-guard.js');
    own refusal line): count one `via`, not lines. `directive` says which rule refused it; a file preview's page has a
    stricter policy of its own by design, so its refusals are not the board page's.
    Reading a zero: it counts only when the file has the {run} line, the engine's {control} line and the screen's
-   {visited} line. The control (cspControl) is a page of this tool's own with a policy that refuses one planted
-   request; the run stops unless the event listener reports it, so "no refusals" is never a blind listener.
+   {visited} line. {visited} is written when the screen's context opens, before its page loads: it says the screen
+   was started, and the report says whether it then loaded. The control (cspControl) is a page of this tool's own
+   with a policy that refuses one planted request, run on every engine launch (a relaunch too); the run stops unless
+   the event listener reports it, so "no refusals" is never a blind listener.
+   NOT WITH --remote: the board lifts its on-this-computer policy for a forwarded request, and --remote forwards
+   every one, so a --remote sweep reads zero on a tree that refuses requests at the computer. The run says so (FLAG)
+   and the {run} line records `remote`; settings-accounts-other is such a page on every run.
    What it sees: every frame of every page in the screen's context (the init script runs in each frame; the console
    listener is on the context, so a popup is covered too). What it does NOT see: a refusal raised inside a worker
    unless the engine prints it on the page's console (not measured); anything after the screen's context closes; a
    screen that is skipped or times out before the request is made; the Mac app's own window.
-   Nothing but the kind of address is kept: an address is cut to its origin on both paths, and a console line the leak
-   guard objects to is withheld. With the variable unset none of this runs. */
+   Nothing but the kind of address is kept: an http or websocket address is cut to its origin on both paths, and any
+   line the leak guard objects to (a home path in a file: address, this computer's host name) is withheld whole. With the variable unset none of this runs. */
 const CSP_SWEEP = process.env.MSHOTS_CSP_SWEEP || '';
 function cspPut(o) { fs.appendFileSync(CSP_SWEEP, JSON.stringify(o) + '\n'); }
 function cspInitScript() {
@@ -4876,12 +4883,13 @@ function cspInitScript() {
   });
 }
 function cspConsoleText(t) {
-  const cut = t.replace(/(data:[^;,'" ]*)[^'" ]{24,}/g, '$1,(cut)').replace(/\b((?:https?|wss?):\/\/[^\/\s'"]+)[^\s'"]*/g, '$1').slice(0, 400);
+  const cut = t.replace(/(data:[^;,'" ]*)[^'" ]{24,}/g, '$1,(cut)').replace(/\b((?:https?|wss?):\/\/)(?:[^\/\s'"@]*@)?([^\/\s'"]+)[^\s'"]*/g, '$1$2').slice(0, 400);
   return hitsIn(cut).length ? '(withheld by the leak guard)' : cut;
 }
 /* Both listeners on one context. `tag` is written on every line; `seen` (optional) collects them for the control. */
 async function cspListen(ctx, tag, seen) {
-  const put = (o) => { const line = { ...tag, ...o }; if (seen) seen.push(line); cspPut(line); };
+  // Every line passes the leak guard, whichever listener wrote it: a hit keeps the screen and the `via`, nothing else.
+  const put = (o) => { let line = { ...tag, ...o }; if (hitsIn(JSON.stringify(o)).length) line = { ...tag, via: o.via, withheld: 'by the leak guard' }; if (seen) seen.push(line); cspPut(line); };
   await ctx.addInitScript(cspInitScript);
   ctx.on('console', (m) => {
     const t = m.text();
@@ -5141,6 +5149,7 @@ async function run() {
     let tree = 'unknown';
     try { tree = String(execFileSync('git', ['-C', REPO, 'rev-parse', 'HEAD'], { stdio: ['ignore', 'pipe', 'ignore'] })).trim(); } catch { /* not a checkout */ }
     fs.writeFileSync(CSP_SWEEP, JSON.stringify({ run: true, tree, started: new Date().toISOString(), remote: !!args.remote, data: args.data }) + '\n');
+    if (args.remote) console.log('FLAG  mobile-shots: MSHOTS_CSP_SWEEP with --remote: the board lifts its on-this-computer policy for these requests, so a zero here says nothing about the board opened at the computer');
   }
   const { chromium, webkit } = require('playwright');
   const engines = { chromium, webkit };
@@ -5194,11 +5203,12 @@ async function run() {
       };
       let { b: browser, pids: enginePids } = await launchEngine();
       let contextsOnEngine = 0;   // kosmos#6543: see CONTEXTS_PER_ENGINE
-      if (CSP_SWEEP) { await cspControl(browser, en); contextsOnEngine++; }
       // #6205 (review): once a close times out, this browser is wedged; stop using it and let the finally force-kill
       // the engine, rather than opening another context on it (an unbounded newContext would reintroduce the hang).
       let wedged = false;
       try {
+        // kosmos#8909: inside the try, so a control that stops the run still closes the engine below.
+        if (CSP_SWEEP) { await cspControl(browser, en); contextsOnEngine++; }
         for (const sz of args.sizes) {
           if (wedged) break;
           const s = SIZES[sz];
@@ -5222,6 +5232,8 @@ async function run() {
                 browser = null;   // closed: the finally below must not close it again if the relaunch throws
                 ({ b: browser, pids: enginePids } = await launchEngine());
                 contextsOnEngine = 0;
+                // kosmos#8909: a relaunched engine is a new browser, so its listener is proven again.
+                if (CSP_SWEEP) { await cspControl(browser, en); contextsOnEngine++; }
               }
               contextsOnEngine++;
               let ctx;
@@ -5282,7 +5294,7 @@ async function run() {
               // wants the tip clears the key after load and then drives a one-computer read followed by a two-computer
               // read (the tip shows on the first change to two computers in a page, which the boot read has already made).
               await ctx.addInitScript(() => { try { localStorage.setItem('kosmos.switcherTipSeen', '1'); } catch { /* no storage */ } });
-              // kosmos#8909 sweep (see CSP_SWEEP above): listeners first, then the line that says this screen was reached.
+              // kosmos#8909 sweep (see CSP_SWEEP above): listeners first, then the line that says this screen was started.
               if (CSP_SWEEP) { const put = await cspListen(ctx, { screen: sc.name, size: sz, theme, engine: en }); put({ visited: true }); }
               const page = await ctx.newPage();
               const pageErrors = [];
