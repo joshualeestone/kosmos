@@ -144,9 +144,12 @@ async function refresh(cat) {
 /* kosmos#10403: the marketplace's two additions to a team, each kept only when well formed and dropped otherwise,
    like group (#5021): the catalogue's builder is what refuses a bad one, and the board never refuses the catalogue
    over either. */
-const LOOK_NAME = /^[a-z]+(-[a-z]+)*$/;
+const LOOK_NAME = /^[a-z]+(-[a-z]+)*$/;   // shaped like a name only: the page falls back for a name it has no art for
 const SETUP_KEY = /^[a-z0-9]+(-[a-z0-9]+)*$/;
-const line = (v) => typeof v === 'string' && v.trim().length > 0 && v.length <= 200;   // the catalogue builder's MAX_LINE
+// The catalogue builder's line rule, repeated: 1 to 200 characters, no space at either end, no newline, no two
+// whitespace characters in a row. The board is otherwise more lenient than the builder (an unknown field is dropped,
+// not refused; a non-true featured reads as false); this rule is repeated because the page renders these strings.
+const line = (v) => typeof v === 'string' && v.length >= 1 && v.length <= 200 && v.trim() === v && !/\s{2}|\n/.test(v);
 
 /** The look for a heading: { icon, colour }, two names the page maps to its own art, or null. Looked up by the
  *  trimmed heading; the catalogue's builder refuses a heading with spaces around it, so the keys match. */
