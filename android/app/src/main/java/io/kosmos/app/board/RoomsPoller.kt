@@ -293,30 +293,41 @@ class RoomsPoller(
     fun openBoard() { _boardOver.value = true }
     fun closeBoard() { _boardOver.value = false }
 
-    /**
-     * kosmos#10064 piece 3b: the open room's own status read, for its working line (the Agents list is read only on its
-     * own tab, so its agents can be minutes old here). Reads now, then every [Agents.pollEveryMs], until cancelled.
-     * Each run starts not current, so the line waits for this visit's first read.
-     */
+    /** kosmos#10064 piece 3b: the open room's own status, for its working line (see [runStatus]). */
     private val _status = MutableStateFlow(Rooms.RoomStatus())
     val status: StateFlow<Rooms.RoomStatus> = _status
 
-    /** Per project, when this phone learned each agent's newest post in the room (the board's ROOM_SPOKE_AT). */
+    /**
+     * Per project, when this phone learned each agent's newest post in the room (the board's ROOM_SPOKE_AT). Grows by
+     * one entry per room opened on this computer, as the board's; a computer change forgets it.
+     */
     private val _spokeAt = MutableStateFlow<Map<String, Map<String, Long>>>(emptyMap())
     val spokeAt: StateFlow<Map<String, Map<String, Long>>> = _spokeAt
     /** The rooms that have had one whole newest-page read: only then are their rows a baseline (ROOM_SPOKE_SEEDED). */
     private val spokeBaseline = mutableSetOf<String>()
 
+    /**
+     * The open room's own status read, for its working line: the Agents list is read only on its own tab, so its agents
+     * can be minutes old here. Reads now, then every [Agents.pollEveryMs], until cancelled. A run starts and ends not
+     * current, so the line waits for this visit's first read and never shows an old one on the way back.
+     */
     suspend fun runStatus(mac: String) = coroutineScope {
         macIs(mac)
         val gen = macGen
         _status.value = _status.value.copy(readThisRun = false, failures = 0)
-        while (isActive) {
-            val reply = guarded { Agents.statusRequest(mac, cookie(mac))?.let { send(it) } }
-            ensureActive()
-            if (gen != macGen) break
-            _status.value = Rooms.statusAfterRead(_status.value, reply, now())
-            sleep(Agents.pollEveryMs)
+        try {
+            while (isActive) {
+                // The time it was asked: a post that lands while the answer is on its way is then after it, so the line
+                // leaves that agent out until the next read (it can only under-claim, the board's direction).
+                val askedAt = now()
+                val reply = guarded { Agents.statusRequest(mac, cookie(mac))?.let { send(it) } }
+                ensureActive()
+                if (gen != macGen) break
+                _status.value = Rooms.statusAfterRead(_status.value, reply, askedAt)
+                sleep(Agents.pollEveryMs)
+            }
+        } finally {
+            if (gen == macGen) _status.value = _status.value.copy(readThisRun = false)
         }
     }
 

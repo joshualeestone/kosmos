@@ -276,7 +276,7 @@ object Rooms {
 
     /**
      * The room's own status read (kosmos#10064: the Agents list is read only on its own tab). [agents]: the newest
-     * list; [readAt]: when it landed (this phone's clock); [readThisRun]: a list read while this room is open; and
+     * list; [readAt]: when it was asked for (this phone's clock); [readThisRun]: a list read while this room is open; and
      * [failures] in a row since. The line is drawn only while [statusCurrent].
      */
     data class RoomStatus(

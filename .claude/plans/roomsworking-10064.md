@@ -35,7 +35,7 @@ open.
   workingVerb, workingLineParts, workingLine; RoomStatus (agents, readAt, readThisRun, failures), statusAfterRead,
   statusCurrent (read in this visit and fewer than Agents.failuresBeforeNotAnswering misses, the iPhone's live and
   fresh).
-- RoomsPoller: status and spokeAt flows; runStatus (each run starts not current); the room loop stamps who spoke on
+- RoomsPoller: status and spokeAt flows; runStatus (each run starts and ends not current; its read time is when it was asked); the room loop stamps who spoke on
   every read that showed the room, before against what the room held until it; spokeBaseline only grows; a computer
   change forgets all three.
 - RoomsHost: runStatus beside runRoom on the same keys; the line computed from the status, the stamps and the
@@ -48,6 +48,11 @@ open.
 The board's wave dots (LayerWaveDots): Android has only the sweep loader, the app's one dots view, so the line uses it
 small. The iPhone's line sits in the room's own list on the UIKit path (WorkingStrip); here it is one line above the
 held notice, as its SwiftUI path.
+
+Who spoke while the person was away from the room: the iPhone stamps against rows kept per project after Back, so the
+first read on return stamps posts made meanwhile. Android's room state is new on each open (`before` is null on the
+first read), so those posts are not stamped and the agent is not hidden for one status read. Kept: it can only show a
+working agent that the iPhone would hide for up to one poll, and the status read on return is fresh anyway.
 
 ## Tests
 

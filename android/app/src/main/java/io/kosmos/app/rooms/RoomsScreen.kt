@@ -434,9 +434,10 @@ fun RoomScreen(
         // kosmos#10064 piece 3b: the grouped working line (the board's paintRoomBusy), above the held notice as the
         // board's #pj-busy sits above it. Dots then words; TalkBack hears the words only, as one line.
         working?.let { parts ->
+            // The dots by the first line, as the board's .act, when a long list of names wraps.
             Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 4.dp).semantics(mergeDescendants = true) {},
-                verticalAlignment = Alignment.CenterVertically) {
-                AndroidView(factory = { SweepDots(it).apply { sizeDp = 12f } })
+                verticalAlignment = Alignment.Top) {
+                AndroidView(factory = { SweepDots(it).apply { sizeDp = 12f } }, modifier = Modifier.padding(top = 3.dp))
                 Spacer(Modifier.width(6.dp))
                 Text(buildAnnotatedString {
                     parts.forEach { (text, name) -> if (name) withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(text) } else append(text) }

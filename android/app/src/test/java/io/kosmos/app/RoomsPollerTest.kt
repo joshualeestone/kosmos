@@ -1120,30 +1120,62 @@ class RoomsPollerTest {
         again.cancel()
     }
 
-    @Test fun anAgentsNewPostIsStampedOnceTheRoomHasABaseline() = runBlocking {
-        val pages = ArrayDeque(listOf(room(postRow("m1", 1)), room(postRow("m1", 1), postRow("m2", 2))))
-        val done = CompletableDeferred<Unit>()
-        val p = RoomsPoller({ r ->
+    private fun stampingPoller(clock: LongArray, pages: ArrayDeque<BoardReply>, after: MutableList<Map<String, Long>>, done: CompletableDeferred<Unit>): RoomsPoller {
+        lateinit var p: RoomsPoller
+        p = RoomsPoller({ r ->
             when {
                 r.url.endsWith("/seen") -> reply(mapOf("ok" to true))
                 else -> pages.removeFirstOrNull() ?: run { done.complete(Unit); awaitCancellation() }
             }
-        }, { "tok" }, sleep = { yield() }, now = { 100L })
+        }, { "tok" }, sleep = { after += p.spokeAt.value["spring"].orEmpty(); clock[0] += 100; yield() }, now = { clock[0] })
+        return p
+    }
+
+    @Test fun anAgentsNewPostIsStampedOnceTheRoomHasABaseline() = runBlocking {
+        val clock = longArrayOf(100)
+        val after = mutableListOf<Map<String, Long>>()
+        val done = CompletableDeferred<Unit>()
+        val p = stampingPoller(clock, ArrayDeque(listOf(room(postRow("m1", 1)), room(postRow("m1", 1), postRow("m2", 2)))), after, done)
         p.open("spring", mapOf("eli" to "Eli"))
         val job = launch { p.runRoom(mac) }
         withTimeout(5_000) { done.await() }
         job.cancel()
-        assertEquals("the first read stamps nobody; the second stamps eli's new post", mapOf("eli" to 100L), p.spokeAt.value["spring"])
+        assertEquals("the first read stamps nobody", emptyMap<String, Long>(), after[0])
+        assertEquals("the second stamps eli's new post, at the second read's time", mapOf("eli" to 200L), p.spokeAt.value["spring"])
     }
 
     @Test fun aComputerChangeForgetsTheStatusAndWhoSpoke() = runBlocking {
+        val clock = longArrayOf(100)
+        val after = mutableListOf<Map<String, Long>>()
+        val pages = ArrayDeque(listOf(room(postRow("m1", 1)), room(postRow("m1", 1), postRow("m2", 2))))
+        var done = CompletableDeferred<Unit>()
+        val p = stampingPoller(clock, pages, after, done)
+        p.open("spring", mapOf("eli" to "Eli"))
+        var job = launch { p.runRoom(mac) }
+        withTimeout(5_000) { done.await() }
+        job.cancel()
+        assertEquals("a stamp and a baseline to forget", mapOf("eli" to 200L), p.spokeAt.value["spring"])
+        val other = "https://other.kosmosplus.com/"
+        p.macIs(other)
+        assertEquals(Rooms.RoomStatus(), p.status.value)
+        assertTrue(p.spokeAt.value.isEmpty())
+        // The same room id on the other computer: its first read has a new post, and stamps nobody, so the old
+        // computer's baseline went too.
+        pages += room(postRow("n1", 3))
+        p.open("spring", mapOf("eli" to "Eli"))
+        job = launch { p.runRoom(other) }
+        withTimeout(5_000) { while (p.room.value?.rows?.map { it.id } != listOf("n1")) yield() }
+        job.cancel()
+        assertEquals(emptyMap<String, Long>(), p.spokeAt.value["spring"].orEmpty())
+    }
+
+    @Test fun aStatusRunEndsNotCurrent() = runBlocking {
         val (send, asked) = scripted(status("dana"))
         val p = RoomsPoller(send, { "tok" }, sleep = { yield() })
         val job = launch { p.runStatus(mac) }
         withTimeout(5_000) { while (asked.size < 2) yield() }
-        job.cancel()
-        p.macIs("https://other.kosmosplus.com/")
-        assertEquals(Rooms.RoomStatus(), p.status.value)
-        assertTrue(p.spokeAt.value.isEmpty())
+        assertTrue(Rooms.statusCurrent(p.status.value))
+        job.cancelAndJoin()
+        assertFalse("so coming back never draws the old line for a frame", Rooms.statusCurrent(p.status.value))
     }
 }
