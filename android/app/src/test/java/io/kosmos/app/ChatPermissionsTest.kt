@@ -256,4 +256,9 @@ class ChatPermissionsTest {
         runBlocking { p.readOnce() }
         assertNull("the prompt gone: the line goes", p.state.value.pressLine)
     }
+
+    /** kosmos#10329 review: the other options' TalkBack name is the iPhone's (ChatChoices.swift, groupLabel). */
+    @Test fun theOtherOptionsAreCalledOtherChoices() {
+        assertEquals("Other choices", Chat.otherChoices)
+    }
 }

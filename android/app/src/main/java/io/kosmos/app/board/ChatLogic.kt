@@ -54,6 +54,8 @@ object Chat {
     fun emptyHint(name: String) = "Say hello, or give $name something to do."
     fun placeholder(name: String) = "Message $name"
     fun notAnswering(name: String) = "$name isn't answering"
+    /** What TalkBack calls a permission's other options under Show details (ChatChoices.swift's groupLabel). */
+    const val otherChoices = "Other choices"
 
     /** Shell.macUnreachableTitle as main says it: "Your computer" with no name (kosmos#9064, Kosmos runs on Windows
      *  too). The shell's ShellLoad.macUnreachableTitle on this base still says "Your Mac"; that file is the shell's. */
