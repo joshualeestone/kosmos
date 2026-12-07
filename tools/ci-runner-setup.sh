@@ -1410,8 +1410,14 @@ ios_label_check() {
     if [ -n "$extra" ]; then ok "KOSMOS_CI_IOS_LABEL is unset, so nothing asks for $extra: routed iPhone builds go to kosmos-ci"; else ok "KOSMOS_CI_IOS_LABEL unset"; fi
     return 0
   fi
-  # The same rule as ios.yml's decide step, letters spelled out there and LC_ALL=C here.
-  if ! printf '%s' "$v" | LC_ALL=C grep -q -x -E 'kosmos-ci-[a-z0-9-]+' || [ "$(printf '%s' "$v" | wc -l | tr -d ' ')" != 0 ]; then
+  # The same rule as ios.yml's decide step, written the same way: the letters spelled out (a range also takes capitals
+  # in most locales) and no pipe (a pipe into grep -q under pipefail can fail on a match, kosmos#8195). A newline
+  # inside the value is not in the list, so it is refused, as there.
+  local shape=bad
+  case "$v" in
+    kosmos-ci-*) case "${v#kosmos-ci-}" in ''|*[!abcdefghijklmnopqrstuvwxyz0123456789-]*) ;; *) shape=ok ;; esac ;;
+  esac
+  if [ "$shape" = bad ]; then
     problem "KOSMOS_CI_IOS_LABEL is set but is not kosmos-ci-<lower-case letters, digits, dashes>: ios.yml ignores it and asks for kosmos-ci"; return 0
   fi
   n="$(gh api --paginate "repos/$REPO/actions/runners" --jq "$(jq_ios_carriers "$v")" 2>/dev/null | awk '{s += $1} END {print s + 0}')" \
