@@ -5,7 +5,8 @@ Card: kosmos#10274 (claimed:icecreamkitty, Splinter 18:11 CST 2026-12-06).
 ## What was measured (main 79ad71d82b)
 `projects.listFiles`, behind the project Files list and an agent's Files, lists a 600 file and a 000 file beside a 644
 control; the list is built from the dirent and `stat`, which needs no read permission on the file. Neither route
-(`/api/project/<id>/documents`, the agent Files route) filters by mode. The report's cause does not reproduce. The
+(`/api/project/<id>/documents`, the agent Files route) filters by mode (read from server.js on main; the tests here
+exercise `listFiles` only). The report's cause does not reproduce. The
 measurement and the call are on the card.
 
 ## The change
@@ -28,4 +29,5 @@ ALL_SKIP_OK (unlike projects.test.js, where only some tests skip and the file is
   hiding owner-only files reds all three. Review round 1 (Sonnet) found test 2 never ran the hash (5 s settle); it
   now does, and a row dropped when its hash fails reds it. Round 2 (Opus): the Windows job would judge the file red
   (all skipped, not in ALL_SKIP_OK), now listed; the test records that the locked file's hash was tried; the second
-  list's re-queued hash is drained before the mode is restored.
+  list's re-queued hash is drained before the mode is restored. Round 3 (Sonnet): test 2 skips under root (root reads
+  a 000 file, so nothing there could go red); the second drain is asserted.
