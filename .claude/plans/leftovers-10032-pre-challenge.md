@@ -17,3 +17,24 @@ converged: true
 **Stacked on:** #10039 (unsure-10029, head c3619211e1). diff_hash is over origin/main...HEAD, so it is recomputed after #10039 merges and this branch is rebased.
 
 Rehashed 2026-12-07 04:14 CST after the rebase onto main bb80bfb0f2: the change is byte-identical to the reviewed one except the module.exports line, which now carries main's newer entries beside this branch's own (checked: the same hash over the diff with that line set aside).
+
+## Review ledger (from .claude/plans/leftovers-10032.md, copied here so the proof holds it)
+
+#### Iteration 1
+- [WARNING] The sandbox kept its own "Nothing has changed." spelling beside the fixed sentence. Fixed.
+- [WARNING] Reasons started lowercase mid-sentence. Fixed: an ordinary first word is raised.
+- [NIT] The inner generator was not closed with `.return()`. Fixed.
+#### Iteration 2
+- [WARNING] decline-imports' answer and the "has" tail were not pinned by a test. Pinned.
+- [NIT] taskkill was matched by full path; now by its base name.
+#### Iteration 3
+- [NIT] A name like its-bot must never be re-cased; pinned that both routes answer through the helpers.
+#### Iteration 4
+- [BLOCKER] The codex arm read an entry already there as a new save. Fixed: trustCodexFolder answers true or false and the arm passes `already`.
+- [NIT] The before-taskkill control goes through the setLive seam. Kept, with a comment saying why (byNameAsync never rejects).
+#### Iteration 5
+- [WARNING] The claude arm said "already" when only the `also` key was new. Fixed: `already && !also`.
+- [WARNING] "what is left of this agent..." stayed lowercase. Fixed.
+- [WARNING] No behaviour test for the codex arm. Added, with a mutant that fails it.
+#### Iteration 6
+- No issues found at BLOCKER or MAJOR. Three [NIT]s kept with reasons in the plan.
