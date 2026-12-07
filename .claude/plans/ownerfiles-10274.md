@@ -11,7 +11,8 @@ measurement and the call are on the card.
 ## The change
 One test file, engine/projects.listfiles-modes-10274.test.js, three tests:
 1. a project lists an owner-only file, top level and in a subfolder, beside a 644 control; its mode is left at 600;
-2. a mode 000 file is listed with its size, with fingerprints asked (as the routes ask); its mode is left at 000;
+2. a mode 000 file is listed with its size after its hash has really been tried and failed (settle 0, wait for the
+   queue; a 644 control in the same folder gets its sha256, so the hash ran); its mode is left at 000;
 3. an agent Files folder (flat, fingerprints) lists an owner-only file.
 Skipped on Windows (POSIX modes not enforced there), as projects.test.js's chmod tests are.
 
@@ -23,4 +24,5 @@ Skipped on Windows (POSIX modes not enforced there), as projects.test.js's chmod
 ## Validation
 - The file: 3 pass, 0 fail.
 - Perturbation in a copy (never the worktree): hiding unreadable files (`accessSync R_OK`) reds test 2 only; also
-  hiding owner-only files reds all three.
+  hiding owner-only files reds all three. Review round 1 (Sonnet) found test 2 never ran the hash (5 s settle); it
+  now does, and a row dropped when its hash fails reds it.
