@@ -294,7 +294,9 @@ class ChatPoller(
     }
 
     /**
-     * A press on one of [choices]' buttons (ChatView.press with BoardClient.press). A lasting choice's first press only
+     * A press on one of [choices]' buttons (ChatView.press with BoardClient.press). One difference: an ended session (a
+     * 401, or the gate's sign-in page) hands back to sign in, as a send's does here, where the iPhone reads it as a
+     * refusal. A lasting choice's first press only
      * arms it. Nothing is sent while a press or a typed send is in the air, or while the same question was just answered
      * (the iPhone's BoardClient.press does not check that lock, its buttons being off then; this checks it too, so a tap
      * that lands as they turn off cannot answer twice). The result: nothing sent (null), sent, may have gone, or refused with the Mac's reason,
@@ -317,8 +319,9 @@ class ChatPoller(
             // No gate session: signed out, as a read with none is, so the host hands back to sign in; nothing was sent.
             ended = c == null
             val request = if (c === CookieFailed || c == null) null else Chat.pressRequest(mac, session, c as String, option, choices)
-            // A cookie jar that could not be read: nothing was sent, so the buttons come back, and the line names the
-            // computer as the iPhone's does when it is not connected (kosmos#7197).
+            // A cookie jar that could not be read: nothing was sent and the line names the computer, as the iPhone's does
+            // when it is not connected (kosmos#7197). The read after it then decides the buttons: one that also fails
+            // takes them away (no thread read, no buttons), as on the iPhone.
             result = if (ended) null else if (request == null) Chat.PressResult.Refused(Chat.unreachableTitle(macName) + ". Try again in a moment.") else {
                 val reply = ask(request)
                 // An ended session hands back to sign in, as a send's does; nothing was typed.
@@ -384,7 +387,11 @@ class ChatPoller(
         val latest = s.thread?.rows?.firstOrNull { it.atRaw == at } ?: row
         val line = Chat.failedLine(latest, s.thread?.let { Chat.newestMineAt(it.rows) }, flying = at in s.flying) ?: return
         if (!line.canRetry) return
-        _state.value = s.copy(flying = s.flying + at, note = null)
+        // Again after the session read, which suspends: a press may have gone into the air meanwhile (its guard saw no
+        // row flying yet), and a key and a paste must never be in the air together. Nothing suspends from here until the
+        // row is marked flying, which turns the buttons off (BoardClient.sendAgain checks and marks with no gap).
+        if (holdForPress()) return
+        _state.value = _state.value.copy(flying = _state.value.flying + at, note = null)
         // The row stays flying through the read after, so no moment shows its old "try again" between the answer and the
         // read that brings the row as it now is (ChatView.tryAgain's retrySettling); a second tap there does nothing.
         try {

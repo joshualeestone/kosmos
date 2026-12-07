@@ -279,6 +279,8 @@ private fun Conversation(
     val scope = rememberCoroutineScope()
     // The buttons' own clock: read again when an armed choice or the answered lock runs out, so they come back on then
     // (ChatView's redraw(after:)), on the poller's own clock (the one that stamped them).
+    // On the frame where armed or answered changes, choiceClock is still the old time until the effect runs: harmless,
+    // since an earlier time reads as still armed or locked, and the effect moves it at once.
     var choiceClock by remember { mutableLongStateOf(clock()) }
     LaunchedEffect(state.armed, state.answered) {
         choiceClock = clock()

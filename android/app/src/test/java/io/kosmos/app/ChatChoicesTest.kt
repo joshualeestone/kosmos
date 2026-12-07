@@ -418,6 +418,44 @@ class ChatChoicesTest {
         assertEquals(postsBefore + 1, asked.count { it.method == "POST" })
     }
 
+    @Test fun aPressThatLandsWhileATryAgainReadsItsSessionStopsTheTryAgain() = runBlocking {
+        // The app's session read suspends (Dispatchers.IO): gate it, so a press can land inside it.
+        val cookieGate = CompletableDeferred<Unit>()
+        var gateNext = false
+        val pressGate = CompletableDeferred<BoardReply>()
+        val asked = mutableListOf<BoardRequest>()
+        val p = ChatPoller(mac, "dana", { r ->
+            asked.add(r)
+            when {
+                r.body?.get("chose") != null -> pressGate.await()
+                r.method == "POST" -> placed
+                else -> got(asking())
+            }
+        }, { if (gateNext) { gateNext = false; cookieGate.await() }; "tok" }, now = { clock }, sleep = {})
+        p.readOnce()
+        val c = p.state.value.thread!!.choices!!
+        val row = Chat.Row("r", "2026-12-05T10:00:01Z", null, "x", Chat.Who.PERSON, notSent = Chat.failedWords,
+            resendable = true, retryable = true)
+        gateNext = true
+        val retry = launch { p.retryRow(row) }
+        yield()   // the Try again waits on its session read
+        assertTrue(p.state.value.flying.isEmpty())
+        val press = launch { p.press(c.options[0], c) }
+        yield()   // the press passed its guard (nothing flying yet) and is in the air
+        assertTrue(p.state.value.pressing)
+        cookieGate.complete(Unit)
+        retry.join()
+        assertEquals("only the key went, never the paste with it", 1, asked.count { it.method == "POST" })
+        assertEquals(Chat.choiceWaitLine, p.state.value.note)
+        assertTrue(p.state.value.flying.isEmpty())
+        pressGate.complete(placed)
+        press.join()
+        // Control: with no press in the air, the same Try again goes out.
+        clock += Chat.answeredLockMs
+        p.retryRow(row)
+        assertEquals(1, asked.count { it.method == "POST" && it.body?.get("chose") == null })
+    }
+
     @Test fun reopeningTakesAwayTheLastOpeningsPressLineAndArmButKeepsTheLock() {
         val q = asking(options = listOf(opt(1, "Yes"), opt(2, "Always", true)))
         // The read after the press shows the same question, so its line stays until the chat is opened again.
