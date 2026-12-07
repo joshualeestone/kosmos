@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: copy-8046
-diff_hash: be00dd99e97e859dc7c39194655c463fe636c1f534ddb58b0978f25273f21d94
+diff_hash: f1a2c73e985850b05c9c07cfda29e7125a8b8686eccdba2401cf4bb64dd4339f
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-07T12:48:36Z
+timestamp: 2026-12-07T14:04:09Z
 iterations: 7
 converged: true
 ---
@@ -17,12 +17,13 @@ converged: true
 **Converged:** Yes. Round 7 (opus) found no BLOCKER, WARNING or CONVENTION; its NITs were fixed in c3fafd4c14.
 **Diff reviewed:** `git diff older-8046...HEAD` (C's own change). The hash above is the hook's `origin/main...HEAD`
 form, which also carries the branches below it.
-**Final validation:** c3fafd4c14 (clean tree, the last code change), Gradle testDebugUnitTest + assembleDebug through
-tools/queued-heavy.sh: 684 tests, 0 failures, 0 errors, 0 skipped, 684 = the `@Test` count in app/src/test.
-Emulator checks in the same turn on a read-only Android 15 AVD (port 5590): every menu, copy, tap, link and
-large-text check passed, no crash. Since then: the evidence folder (1a0b2d4ba4) and the plan's Verified section only.
-(This branch's test count is below older-8046's 698 because its base is older-8046 at an earlier commit; it rebases
-onto older-8046's head with the stack.)
+**Final validation:** 927d3e7900 (C's converged code c3fafd4c14 rebased onto older-8046's converged code fe0da66a3a,
+C's own patch byte-identical), Gradle testDebugUnitTest + assembleDebug through tools/queued-heavy.sh: 700 tests,
+0 failures, 0 errors, 0 skipped; emulator checks in the same turn on a read-only Android 15 AVD (port 5590): every menu,
+copy, tap, link and large-text check passed, no crash. The same checks passed at c3fafd4c14 on the earlier base (684).
+**Rebased** since, with the stack (A2 retargeted onto android-shell-8046 after #10325 merged, #10324 also there; B
+rebased onto it): C's own patch is byte-identical again, and CI on the push checks the new tree. Since the code: the
+evidence folder, the plan's Verified section and this proof only.
 **Reviewer models:** opus (rounds 1, 3, 5, 7), sonnet (rounds 2, 4, 6).
 
 ### Per-Iteration Breakdown
