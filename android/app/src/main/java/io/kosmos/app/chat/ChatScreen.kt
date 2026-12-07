@@ -66,6 +66,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -767,7 +772,7 @@ private fun MessageRow(
             val mine = r.who == Chat.Who.PERSON
             Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = top),
                 horizontalAlignment = if (mine) Alignment.End else Alignment.Start) {
-                Bubble(r.text, mine, p, maxWidth, lastOfRun = item.lastOfRun)
+                CopyMenu(r.text) { Bubble(r.text, mine, p, maxWidth, lastOfRun = item.lastOfRun) }
                 if (item.lastOfRun) r.at?.let { Text(time(it), color = p.secondary, fontSize = 11.sp, modifier = Modifier.padding(top = 3.dp, start = 6.dp, end = 6.dp)) }
                 val failed = Chat.failedLine(r, newestMine, flying = r.atRaw in flying)
                 if (failed != null) FailedLineView(failed, p) { onRetry(r) }
@@ -775,6 +780,31 @@ private fun MessageRow(
                     Text(words + (r.because?.let { ": $it" } ?: ""), color = p.secondary, fontSize = 12.sp,
                         modifier = Modifier.padding(top = 2.dp, start = 6.dp, end = 6.dp))
                 }
+            }
+        }
+    }
+}
+
+/** kosmos#8046 slice C: a kept message's long press offers Copy text, the words shown, as the iPhone's sheet does for
+ *  any message (its reactions, Reply and Delete are later slices). Only a long press: a tap does nothing, so the bubble is
+ *  not announced as a button, and TalkBack reaches Copy text as an action of its own. */
+@Composable
+private fun CopyMenu(text: String, content: @Composable () -> Unit) {
+    if (text.isEmpty()) return content()
+    var menu by remember { mutableStateOf(false) }
+    val clipboard = LocalClipboardManager.current
+    val copy = { clipboard.setText(AnnotatedString(text)) }
+    Box(Modifier
+        .pointerInput(Unit) { detectTapGestures(onLongPress = { menu = true }) }
+        .semantics {
+            onLongClick(Chat.moreAction) { menu = true; true }
+            customActions = listOf(CustomAccessibilityAction(Chat.copyTextAction) { copy(); true })
+        }) {
+        content()
+        // The menu is a window of its own, so the app's text size reaches it only through AppTextSizeScope.
+        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            AppTextSizeScope {
+                DropdownMenuItem(text = { Text(Chat.copyTextAction) }, onClick = { copy(); menu = false })
             }
         }
     }

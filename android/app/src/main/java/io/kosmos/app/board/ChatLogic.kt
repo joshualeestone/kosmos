@@ -33,6 +33,10 @@ object Chat {
     const val notUpdating = "Not updating."
     const val computerNotAnswering = "Your computer isn't answering"
     const val copyAction = "Copy"
+    /** kosmos#8046 slice C: a kept message's long press, in the iPhone sheet's words (MessageActionsSheet's Copy text). */
+    const val copyTextAction = "Copy text"
+    /** The long press's name for TalkBack on a kept message, as on a phone-sent one. */
+    const val moreAction = "More"
     const val deleteAction = "Delete"
     const val tryAgainAction = "Try again"
     const val retryNoAnswer =
