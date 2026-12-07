@@ -20,13 +20,13 @@ old list draws a room only when Settings > Diagnostics chooses it. This is step 
 - The new list is made again on every archive change, before the search guard: a search started in the archive closes
   it, and the live rows must not replace the archive's in the same list.
 - roomDiagCheckUIKit stays off in the archive, as before (the archive is excused from the count).
-- The list's identity is `uikitListKey` (the rebuild count and whether the archive shows), so the update that opens or
-  closes the archive already makes a new list; the other part's rows are never applied to the list going away.
-- A new list starts afresh (`freshUIKitList`, at the list's or its first cell's appearing): drawn rows, the top's
-  reading, the loading flag and the hold. A page still loading from the list going away has its landing dropped
-  (loadOlderUIKit compares uikitListCount, which counts lists that have appeared; the key itself repeats after a
-  round trip, so it is not what the landing is compared with). Archive posts drawn do not count as the live room drawing
-  (roomEverDrew).
+- The list's identity is `uikitListKey`: the store's count of archives shown and closed (`RoomStore.archiveCloses`,
+  ios/Kosmos/ProjectsView.swift, counted in closeArchive) and whether the archive shows. Both change in the same update
+  as the rows, so opening or closing the archive already makes a new list, and no key repeats.
+- At each archive change the handler bumps `uikitListCount` and clears the top's reading, the loading flag and the hold,
+  before the new list can tell anything (ChatList's tellings are asynchronous). A page still loading for the list going
+  away lands for a count that is gone and is dropped. Drawn rows are cleared when the new list or its first cell appears
+  (`freshUIKitList`). Archive posts drawn do not count as the live room drawing (roomEverDrew).
 - The "own post shows" rule reads the live room's send count, which the archive toggle does not change, so it never
   asks for the newest post over the way back to the boundary.
 - `loadOlderUIKit` loads the archive's earlier pages (`RoomStore.loadArchiveOlder`) in the archive; `olderFailedUIKit`

@@ -355,7 +355,12 @@ final class RoomStore: ObservableObject {
         archive[project] = ArchiveView(rows: Board.withoutDeleted(page.rows, hiddenIn(project)), older: (page.olderCount, page.olderCursor), opening: false, count: page.archivedCount)
     }
     // Back to the room: the archive's rows go, and a read still on its way for it is dropped.
+    // kosmos#9644 slice 3: how many times the room's archive was shown and then closed. RoomView's UIKit list takes it into
+    // its identity, so the live list after each Back is a new list that no earlier list's key can name. Counted in the
+    // same change that removes the rows; not for an archive closed while still opening (nothing was shown).
+    private(set) var archiveCloses: [String: Int] = [:]
     func closeArchive(_ project: String) {
+        if archive[project]?.opening == false { archiveCloses[project, default: 0] += 1 }
         archiveOpens[project, default: 0] += 1
         archive[project] = nil
         archiveRefreshFailed[project] = nil

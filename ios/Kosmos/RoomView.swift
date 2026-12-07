@@ -1082,14 +1082,15 @@ struct RoomView: View {
     // since slice 3, the archive. Opening or closing the archive makes a new list (uikitListKey), as
     // the swap to the old list did. Opening the magnifier alone keeps the reader's place (review 2).
     private var uikitShowing: Bool { roomUIKit }
-    // Slice 3: the UIKit list's identity. The archive's part is in it, so the update that opens or closes the archive already
-    // makes a new list: never the other part's rows applied to the list going away, not even for one update (a handler's
-    // epoch bump runs an update late). The epoch half is the old list's rebuild count; nothing on this list bumps it.
-    private var uikitListKey: Int { roomListEpoch &* 2 &+ (archiveShown != nil ? 1 : 0) }
+    // Slice 3: the UIKit list's identity, made from the store's own count of archives closed (RoomStore.archiveCloses) and
+    // whether the archive shows, both changed in the same update as the rows: so opening or closing the archive already
+    // makes a new list (never the other part's rows applied to the list going away, not even for one update; a handler
+    // runs an update late), and no key repeats: the live list after each Back has a key no earlier list had.
+    private var uikitListKey: Int { (store.archiveCloses[project.id] ?? 0) &* 2 &+ (archiveShown != nil ? 1 : 0) }
     // The key the last UIKit list to appear was made for; a different one is a new list, and its state starts afresh.
     @State private var uikitListSeen = -1
-    // Counts the UIKit lists that have appeared (freshUIKitList). A key repeats after a round trip (archive and back); this
-    // never does, so a page that lands for a list that is gone is dropped (loadOlderUIKit).
+    // Counts the archive's openings and closings, bumped by the archive handler before the new list can tell anything (its
+    // tellings are asynchronous): a page asked by the list going away lands for a count that is gone and is dropped.
     @State private var uikitListCount = 0
 
     // With the Diagnostics row on (rooms on the earlier list) roomUIKit is false: the old list draws the room and the archive,
@@ -1097,8 +1098,11 @@ struct RoomView: View {
     private var roomList: some View {
         Group { if uikitShowing { threadUIKit } else { thread } }
             .onChange(of: archiveShown != nil) { shown in
-                // Slice 3: each way is a new list (uikitListKey), also when a search started in the archive closes it; its state
-                // starts afresh when the list or its first cell appears (freshUIKitList).
+                // Slice 3: each way is a new list (uikitListKey), also when a search started in the archive closes it. Before
+                // that list tells anything (asynchronously): its top's reading, the loading flag and the hold start afresh,
+                // and a page still loading for the list going away is dropped (uikitListCount). Its drawn rows are reset
+                // when it or its first cell appears (freshUIKitList).
+                if roomUIKit { uikitListCount &+= 1; olderShowing = false; roomOlderLoading = false; roomLandingHold = false }
                 // Only when this list was (or will be) the one showing. Not while searching: a search closes the archive and hides
                 // the boundary row, so the archive cannot open or close under one (review 9; the search is on this list since slice 2).
                 guard roomUIKit, !searching else { return }
@@ -1128,7 +1132,7 @@ struct RoomView: View {
                     // Slice 3: the list for the way back is made in the same update, so its onAppear may already have run
                     // (SwiftUI names no order): then the jump is asked here, once; else that onAppear takes the flag.
                     DispatchQueue.main.async {
-                        guard archiveBackPending, uikitListSeen == uikitListKey, archiveShown == nil else { return }
+                        guard archiveBackPending, uikitShowing, uikitListSeen == uikitListKey, archiveShown == nil else { return }
                         archiveBackPending = false; roomGoTo = "archiveBoundary"; roomGoToCount &+= 1
                     }
                 }
@@ -1349,14 +1353,13 @@ struct RoomView: View {
     // land above; one page at a time.
     // A page that changed nothing (the store was already loading, or it merged to the same rows) tells the list nothing, so a
     // reader still at the top is asked once more a second later, as the chat's one-second backstop; never more than once.
-    // Slice 3: a list made for another key (the archive opened or closed, or a rebuild) starts afresh: a drawn row, the top's
-    // reading or a page still loading from the list going away never counts for this one (that page's landing is dropped,
-    // loadOlderUIKit). Called by the list and by its cells, whichever appears first; a list that only appears again is not new.
+    // Slice 3: a list made for another key (the archive opened or closed) starts with no drawn rows: a row drawn by the list
+    // going away never counts for this one. Called by the list and by its cells, whichever appears first; a list that only
+    // appears again is not new. The rest of its fresh state is set by the archive handler (roomList).
     private func freshUIKitList(_ key: Int) {
         guard uikitListSeen != key else { return }
         uikitListSeen = key
-        uikitListCount &+= 1
-        roomDrawn = []; olderShowing = false; roomOlderLoading = false; roomLandingHold = false
+        roomDrawn = []
     }
 
     // Slice 3: in the archive, the archive's earlier pages (RoomStore.loadArchiveOlder), the same way.
