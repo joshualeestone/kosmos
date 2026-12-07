@@ -19,7 +19,8 @@ import org.junit.Test
 class ChatSearchTest {
 
     private fun row(id: String, text: String, who: Chat.Who, way: Chat.WayThrough? = null, reported: Boolean = false) =
-        Chat.Row(id, "2026-12-05T10:00:0${id.length}Z", null, text, who, wayThrough = way, reported = reported)
+        // A valid time for any id (seconds from its length, held under 60).
+        Chat.Row(id, "2026-12-05T10:00:%02dZ".format(id.length % 60), null, text, who, wayThrough = way, reported = reported)
 
     // The iPhone's rows: a, k, q the agent's; p the person's; b a Kosmos line.
     private val rows = listOf(
