@@ -156,13 +156,16 @@ class AgentsTabTest {
         assertEquals(Agents.OpenChat(mac, "dana"), Agents.rowTapped(s, "dana", host).state.chat)
         assertNull("an agent's row loads nothing", Agents.rowTapped(s, "dana", host).effect)
         val open = Agents.chatOpened(s, "dana")
-        // A read already in the air when the chat opened, even one saying the session ended, changes nothing and ends
-        // that loop; the chat's own reads find an ended session and hand back.
+        // A read under the chat (the loop reads on there): a list keeps the chat open and the list current; one saying
+        // the session ended changes nothing on screen, as the chat's own reads find it and hand back.
         for (reply in listOf(list("dana", "milo"), gatePage)) {
-            val inAir = Agents.afterRead(open, mac, reply, 2)
-            assertTrue(inAir.stop)
-            assertSame(open, inAir.state)
+            val under = Agents.afterRead(open, mac, reply, 2)
+            assertFalse(under.stop)
+            assertNull(under.effect)
+            assertEquals(Agents.OpenChat(mac, "dana"), Agents.chatShown(under.state))
+            assertFalse(under.state.boardOver || under.state.handBack)
         }
+        assertEquals(listOf("dana", "milo"), Agents.afterRead(open, mac, list("dana", "milo"), 2).state.feed.agents.map { it.session }.sorted())
         // A session that ends while a chat is kept but not drawn takes the chat with it, so the list coming back for
         // that Mac never brings back a chat the person had lost.
         // Synthetic: no step builds a kept chat for another Mac than the list's (chatRestored refuses one); this pins
