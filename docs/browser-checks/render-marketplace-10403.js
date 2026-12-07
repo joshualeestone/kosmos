@@ -1,4 +1,4 @@
-// Browser-check-surface: cstep-market cstep-marketteam mk-list mk-wf-only mk-add mk-back marketRead openMarketplace openMarketTeam paintMarketplace marketIcon MARKET_ON chooseCreatePath create-path-back
+// Browser-check-surface: teamStepScratchLayout teamPickLabel cstep-team-title team-orgchart-opt mk-team-blurb mk-label cstep-market cstep-marketteam mk-list mk-wf-only mk-add mk-back marketRead openMarketplace openMarketTeam paintMarketplace marketIcon MARKET_ON chooseCreatePath create-path-back
 'use strict';
 /**
  * kosmos#10403 slice B: New Agent > Create a Team of Agents opens the team marketplace while `kosmos marketplace on`.
@@ -198,6 +198,16 @@ const screen = (page) => page.evaluate(() => {
     chk(await shown(page, 'cstep-marketteam'), `${name}: a tile opens its detail`);
     const det = await page.evaluate(() => ({ title: document.getElementById('mk-team-title').textContent, members: document.querySelectorAll('#mk-team-members li').length, wf: document.getElementById('mk-team-wf').hidden ? '' : document.getElementById('mk-team-wf').textContent }));
     chk(det.title === 'Bookkeeping Team' && det.members === 3 && /Keeps your books/.test(det.wf) && /3 questions set the team up/.test(det.wf), `${name}: detail shows members and the workflow`, JSON.stringify(det));
+    const look = await page.evaluate(() => {
+      const h = [...document.querySelectorAll('#mk-team-members *')].find((e) => e.textContent.trim() === 'Who is on it');
+      const add = document.getElementById('mk-add'), go = document.getElementById('team-seeded-go');
+      return { blurbHidden: document.getElementById('mk-team-blurb').hidden, purpose: document.getElementById('mk-team-purpose').textContent,
+        label: h ? h.tagName + '.' + h.className : '', addBig: add.classList.contains('big'),
+        sameSize: getComputedStyle(add).fontSize === getComputedStyle(go).fontSize && getComputedStyle(add).paddingTop === getComputedStyle(go).paddingTop };
+    });
+    chk(look.blurbHidden && look.purpose === 'Your bookkeeping, done.', `${name}: the team's description replaces its tile line, said once`, JSON.stringify(look));
+    chk(look.label === 'H3.mk-label', `${name}: "Who is on it" is a section label`, JSON.stringify(look));
+    chk(!look.addBig && look.sameSize, `${name}: Add this team is the same size as Create this team`, JSON.stringify(look));
     await page.evaluate(() => { window.guidedSetupOpen = (key, onBack) => { window.__calls.push(['guidedSetupOpen', key, typeof onBack]); window.__mkGsBack = onBack; }; });
     await page.click('#mk-add');
     chk(JSON.stringify(await page.evaluate(() => window.__calls)) === JSON.stringify([['guidedSetupOpen', 'books', 'function']]), `${name}: Add on a workflow team opens guided setup with a Back`, JSON.stringify(await page.evaluate(() => window.__calls)));
@@ -232,6 +242,9 @@ const screen = (page) => page.evaluate(() => {
     await page.waitForTimeout(150);
     await page.click('#mk-list .mk-section:not(:first-child) .mk-tile[data-key="mkt"]');
     await page.waitForTimeout(250);
+    const one = await page.textContent('#mk-team-wf');
+    chk(/1 question sets the team up/.test(one) && !/questions/.test(one), `${name}: one setup question is said in the singular`, one);
+    chk(await page.evaluate(() => document.getElementById("mk-team-blurb").hidden), `${name}: a team whose description arrives hides its tile line (second team)`);
     await page.click('#mk-add');
     chk(JSON.stringify(await page.evaluate(() => window.__calls)) === JSON.stringify([['openTeamCreate', 'mkt']]), `${name}: a workflow team without guided setup goes to the team step`, JSON.stringify(await page.evaluate(() => window.__calls)));
 
@@ -271,9 +284,21 @@ const screen = (page) => page.evaluate(() => {
     const lay = await page.evaluate(() => ({
       title: document.getElementById('cstep-team-title').textContent,
       label: document.querySelector('label[for="team-seeded"]').textContent,
+      chartShown: !document.getElementById('team-orgchart-opt').hidden,
       chartFirst: Boolean(document.getElementById('team-orgchart-opt').compareDocumentPosition(document.getElementById('team-seeded-pick')) & Node.DOCUMENT_POSITION_FOLLOWING),
     }));
-    chk(lay.title === 'Start from scratch' && lay.label === 'Or pick a team from a list' && lay.chartFirst, `${name}: from scratch, the step leads with the org chart and lists the teams second`, JSON.stringify(lay));
+    chk(lay.title === 'Start from scratch' && lay.label === (lay.chartShown ? 'Or pick a team from a list' : 'Pick a team from a list') && lay.chartFirst, `${name}: from scratch, the step leads with the org chart and lists the teams second`, JSON.stringify(lay));
+    // While roles load or fail the org chart is hidden: the picker then has no divider above it and no "Or".
+    const noChart = await page.evaluate(() => {
+      const opt = document.getElementById('team-orgchart-opt'); const was = opt.hidden;
+      const read = () => ({ label: document.querySelector('label[for="team-seeded"]').textContent,
+        border: getComputedStyle(document.getElementById('team-seeded-pick').parentElement).borderTopWidth });
+      opt.hidden = true; teamPickLabel(); const hid = read();
+      opt.hidden = false; teamPickLabel(); const shownR = read();
+      opt.hidden = was; teamPickLabel(); return { hid, shown: shownR };
+    });
+    chk(noChart.hid.label === 'Pick a team from a list' && noChart.hid.border === '0px', `${name}: from scratch with the org chart hidden, the list has no "Or" and no divider above it`, JSON.stringify(noChart));
+    chk(noChart.shown.label === 'Or pick a team from a list' && noChart.shown.border === '1px', `${name}: CONTROL: with the org chart shown above it, the list says "Or" under a divider`, JSON.stringify(noChart));
     await page.click('#create-path-back');
     await page.waitForTimeout(150);
     // A workflow team picked on that Team step goes through guided setup too, and its Back returns to the Team step.
@@ -289,6 +314,19 @@ const screen = (page) => page.evaluate(() => {
     await page.evaluate(() => { window.__gsBack(); window.guidedSetupOpen = undefined; });
     await page.waitForTimeout(200);
     chk(await shown(page, 'cstep-team'), `${name}: guided setup's Back returns to the Team step`);
+    // The from-scratch layout moves the org chart up; reaching the Team step the plain way puts it back.
+    await page.evaluate(() => { window.__mkSetting = 'off'; });
+    await reopen();
+    const back = await page.evaluate(() => ({
+      title: document.getElementById('cstep-team-title').textContent,
+      label: document.querySelector('label[for="team-seeded"]').textContent,
+      pickFirst: Boolean(document.getElementById('team-seeded-pick').compareDocumentPosition(document.getElementById('team-orgchart-opt')) & Node.DOCUMENT_POSITION_FOLLOWING),
+    }));
+    chk(back.title === 'Create a Team of Agents' && back.label === 'Pick a ready-made team' && back.pickFirst, `${name}: after from scratch, the plain Team step is laid out as before`, JSON.stringify(back));
+    await page.evaluate(() => { window.__mkSetting = 'on'; });
+    await reopen();
+    await page.click('#mk-list .mk-scratch');
+    await page.waitForTimeout(200);
     await page.click('#create-path-back');
     await page.waitForTimeout(150);
     chk(await shown(page, 'cstep-market'), `${name}: and that Team step's Back returns to the marketplace`);
