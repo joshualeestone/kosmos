@@ -278,3 +278,17 @@ test('pictures drawn from the route before the bundle landed are pointed at it, 
   assert.equal(newer.a.src, '/api/agent/alpha/avatar?v=222', 'a newer version is left on the route');
   assert.equal(other.a.src, '/api/agent/beta/avatar?v=111', 'a picture the bundle does not hold is left on the route');
 });
+
+test('kosmos#8909: the page decodes the bundle itself; its only fetch is /api/avatars, never a data: address', () => {
+  const html = fs.readFileSync(path.join(__dirname, 'web', 'index.html'), 'utf8');
+  const start = html.indexOf('const AVATAR_BUNDLE_READY = (() => {');
+  assert.ok(start > 0, 'the bundle block is in web/index.html');
+  const end = html.indexOf('\n})();', start);
+  assert.ok(end > start, 'the bundle block ends');
+  // Code only: the block's own comments say "a fetch of a data: address", which is not a call.
+  const code = html.slice(start, end).replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
+  assert.match(code, /atob\(/, 'control: the decode loop is in the block read here');
+  const calls = code.match(/\bfetch\s*\(([^)]*)\)/g) || [];
+  assert.deepStrictEqual(calls, ["fetch('/api/avatars')"], 'one fetch, of the bundle route');
+  assert.doesNotMatch(code, /fetch\s*\(\s*[`'"]?\s*data:/, 'no fetch of a data: address (the connect policy refuses it)');
+});
