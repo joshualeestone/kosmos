@@ -292,7 +292,7 @@ test('behind the wall another process\'s environment cannot be read by the raw c
       const c = spawn(words[0], words.slice(1), { detached, stdio: ['ignore', 'pipe', 'pipe'] });
       let out = '';
       // A hung or missing reader fails an assertion with a word, never hangs the file or throws past it.
-      // c.kill() stops sandbox-exec; the walled perl may outlive it, but it exits after its one call.
+      // sandbox-exec becomes perl (same process id), so c.kill() stops the reader itself.
       const timer = setTimeout(() => { c.kill(); resolve('TIMED OUT ' + out.trim()); }, 15000);
       c.on('error', (e) => { clearTimeout(timer); resolve('NOT STARTED ' + e.code); });
       c.stdout.on('data', (d) => { out += d; });

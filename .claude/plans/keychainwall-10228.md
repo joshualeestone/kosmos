@@ -164,7 +164,8 @@ round. One blind round (Opus) read `c051b20382..ef9d7bf013`: no blocker, no majo
 - The env section above was measured on the TWO-rule profile and is no longer true of the shipped one. Repeated
   here, each rule removed, a reader in its target's group and in its own: the procargs2 sysctl rule refuses the read
   (without it, FOUND in both groups); the untargeted `(deny process-info*)` holds the refusal in the same group
-  (without it, FOUND for a same-group reader); `(target others)` changes nothing measured and is kept as defence. So
+  (without it, FOUND for a same-group reader); `(target others)` changes nothing measured while the untargeted rule is
+  there, and is kept as defence (it would hold the cross-group refusal again if that rule were dropped). So
   "only across groups" and "only together" are struck: the module and the test say what is measured now, and the
   test gains a same-group arm and the two controls that pin those two rules. The "three mutations, all red" line
   above was true of the two-rule profile; removing `(target others)` now stays green, by design.
@@ -172,7 +173,8 @@ round. One blind round (Opus) read `c051b20382..ef9d7bf013`: no blocker, no majo
   stub that opens an install dialog on the person's screen).
 - The env reader has a timeout and an error handler, so a hung or missing perl fails an assertion.
 - The module no longer says "measured cost: none found": a whole Codex or Grok turn and a Playwright browser behind
-  the four rules are not measured, and "reads its own child's environment" is not confirmed.
+  the four rules are not measured. "Reads its own child's environment" was confirmed in round 3 (a walled perl read
+  its node child's marker, as with no wall).
 - The Mac-only listing stays, by the list's own rule (the file skips Mac work off a Mac). Its cost, said in the list:
   the supervisor-level off-Mac arm now runs only in linux.yml (by hand or a `linux-ci-*` branch). The engine's
   off-Mac decision stays pinned on every runner by the seam test ("a listed agent whose wall cannot be built").

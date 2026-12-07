@@ -72,7 +72,7 @@ tools.cleanup-fixture-tokens-5418.test.js
 # lints the plist with plutil.
 tools.gap-alarm.test.js
 # listed by reading (kosmos#10228): the wall is built only on a Mac, so off one its tests compare the two arms as equal and
-# return, and the one that starts a real walled process skips. The cost: its supervisor-level off-Mac arm runs only in
+# return, and the three that start a real walled process skip. The cost: its supervisor-level off-Mac arm runs only in
 # linux.yml now; the engine's off-Mac decision is still pinned on every runner by the file's seam test.
 supervisor.keychainwall-10228.test.js
 
