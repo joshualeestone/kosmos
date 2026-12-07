@@ -23,5 +23,6 @@ seams (KOSMOS_PROMOTE_RUN_CHANNEL_CMD, KOSMOS_PROMOTE_RUN_DEPLOY_CMD). Mutant: h
 - [x] wrapper, test, runbook paragraph (docs/releasing.md)
 - [x] yarn test:pre-pr PASSED; #8195 ratchet fixed
 - [x] challenge loop round 1 (opus): deploy now gets KOSMOS_SITE=--site; --commit passed through; a pointer written then a failure is UNFINISHED not REFUSED; REFUSED names the last line; stray local commits stop it (one unpushed promote commit is the recovery path); deploy "already equals LIVE" on a rerun is DONE; SITE_DEPLOY_HOLD must be set (stop otherwise); per-run log; undocumented ~/kosmos-V-keep restore dropped
+- [x] round 2 (sonnet): the pushed pointer and /setup are checked against the approved shas on every path (a skipped-gate rerun and a recovered commit included); a recovered commit may carry only the pointer and installer files; commands run as arrays (a path with a space); HOLDING line tested; rc 2 after a write is UNFINISHED
 - [ ] challenge loop to convergence, PR, CI, merge
 - [ ] next promote runs through it (the card closes on that, served)

@@ -20,24 +20,27 @@ has()  { case "$1" in *"$2"*) return 0;; *) return 1;; esac; }
 sha()  { shasum -a 256 | awk '{print $1}'; }
 
 # ---- stand-ins ----
-CH="$T/channel.sh"
+SD="$T/stand ins"; mkdir -p "$SD"   # a space in the path: the wrapper must quote the commands it runs
+CH="$SD/channel.sh"
 cat > "$CH" <<'EOF'
 #!/usr/bin/env bash
 # stand-in promote-channel.sh: STUB_MODE hold|partial|refuse|pass; records its arguments
 printf '%s\n' "$*" >> "$STUB_ARGS"
 site="$1"
 case "$STUB_MODE" in
-  hold)    echo "gate PASSED experience"; echo "promote-channel: agent-spawn gate could not run here (exit 2, cannot-tell) - no enforcing board"; exit 2 ;;
+  hold)    echo "gate PASSED experience"; echo "promote-channel: agent-spawn gate could not run here (exit 2, cannot-tell) - no enforcing board. HOLDING. Run this on a fresh staging board"
+           echo "promote-channel: cleaning up the temp folder"; exit 2 ;;
   partial) echo "promote-channel: agent-spawn gate PARTIAL (exit 3) - the CLAUDE arm is ONLINE"; exit 3 ;;
   refuse)  echo "promote-channel: gate FAILED (exit 1) - the board is broken. REFUSING to promote"; exit 1 ;;
   forcedrefuse) echo "promote-channel: gate could not run here (exit 2, cannot-tell) and --force was given - promoting on a HAND verification"
                 echo "promote-channel: agent-spawn gate FAILED (exit 1) - REFUSING to promote"; exit 1 ;;
-  halfwrite) cp "$site/dist/latest-staging.json" "$site/dist/latest.json"; echo "promote-channel: could not write setup (latest.json is promoted; /setup is NOT yet)"; exit 1 ;;
-  pass)    cp "$site/dist/latest-staging.json" "$site/dist/latest.json"; cp "$site/dist/latest-linux-staging.json" "$site/dist/latest-linux.json"; echo "promoted"; exit 0 ;;
+  halfwrite) cp "$site/dist/latest-staging.json" "$site/dist/latest.json"; echo "promote-channel: could not write setup (latest.json is promoted; /setup is NOT yet)"; exit "${STUB_HALF_RC:-1}" ;;
+  pass)    cp "$site/dist/latest-staging.json" "$site/dist/latest.json"; cp "$site/dist/latest-linux-staging.json" "$site/dist/latest-linux.json"
+           cp "$site/setup-staging" "$site/setup"; ( cd "$site" && shasum -a 256 setup > setup.sha256 ); echo "promoted"; exit 0 ;;
 esac
 exit 9
 EOF
-DP="$T/deploy.sh"
+DP="$SD/deploy.sh"
 cat > "$DP" <<'EOF'
 #!/usr/bin/env bash
 # stand-in deploy-site.sh --promote: records the site it was pointed at; STUB_DEPLOY ok|fail|live
@@ -48,17 +51,17 @@ case "${STUB_DEPLOY:-ok}" in
 esac
 exit 0
 EOF
-HD="$T/hold.sh"
+HD="$SD/hold.sh"
 cat > "$HD" <<'EOF'
 #!/usr/bin/env bash
 # stand-in for gh variable list: STUB_HOLD set|unset|unreadable
 case "${STUB_HOLD:-set}" in
   set) printf 'OTHER_VAR\tx\t2026-12-07\nSITE_DEPLOY_HOLD\tpromoting 9.9.9\t2026-12-07\n' ;;
-  unset) printf 'OTHER_VAR\tx\t2026-12-07\n' ;;
+  unset) printf 'OTHER_VAR\tx\t2026-12-07\nSITE_DEPLOY_HOLD_OLD\tx\t2026-12-07\n' ;;
   unreadable) echo "HTTP 403"; exit 1 ;;
 esac
 EOF
-export KOSMOS_PROMOTE_RUN_CHANNEL_CMD="bash $CH" KOSMOS_PROMOTE_RUN_DEPLOY_CMD="bash $DP" KOSMOS_PROMOTE_RUN_HOLD_CMD="bash $HD"
+export KOSMOS_PROMOTE_RUN_CHANNEL="$CH" KOSMOS_PROMOTE_RUN_DEPLOY="$DP" KOSMOS_PROMOTE_RUN_HOLD="$HD"
 export STUB_ARGS="$T/args" STUB_DEPLOYS="$T/deploys" KOSMOS_PROMOTE_RUN_LOG="$T/promote.log"
 
 V=9.9.9
@@ -90,7 +93,7 @@ prod_untouched() { [ "$(git -C "$O" show main:dist/latest.json)" = '{"version":"
 newsite hold; export STUB_MODE=hold
 t0=$(date +%s); go; t1=$(date +%s)
 [ "$rc" = 20 ] && pass "hold: exit 20" || bad "hold: exit $rc (want 20): $out"
-has "$last" "PROMOTE-HELD $V:" && has "$last" "agent-spawn gate could not run here" && pass "hold: last line names the gate: $last" || bad "hold: last line is '$last'"
+has "$last" "PROMOTE-HELD $V:" && has "$last" "agent-spawn gate could not run here" && has "$last" "HOLDING" && pass "hold: last line names the gate's HOLDING line, not the log's last line: $last" || bad "hold: last line is '$last'"
 [ $((t1 - t0)) -lt 60 ] && pass "hold: ended in $((t1 - t0)) s" || bad "hold: took $((t1 - t0)) s"
 [ ! -s "$STUB_DEPLOYS" ] && prod_untouched && pass "hold: nothing deployed or pushed" || bad "hold: something was deployed or pushed"
 has "$(cat "$STUB_ARGS")" "--version $V --sha $MS --commit $NC" && ! has "$(cat "$STUB_ARGS")" "--force" && pass "hold: promote-channel got --version, --sha and --commit, no --force" || bad "hold: channel args were '$(cat "$STUB_ARGS")'"
@@ -124,6 +127,8 @@ newsite deployfail; export STUB_MODE=pass STUB_DEPLOY=fail; go; unset STUB_DEPLO
 # ---- 6b. promote-channel failing after it wrote the pointer is UNFINISHED, not REFUSED; a forced run names the refusal ----
 newsite halfwrite; export STUB_MODE=halfwrite; go
 [ "$rc" = 23 ] && has "$last" "PROMOTE-UNFINISHED $V" && has "$last" "/setup is NOT yet" && pass "write then fail: exit 23, UNFINISHED" || bad "halfwrite: rc $rc, last '$last'"
+newsite halfwrite2; export STUB_HALF_RC=2; go; unset STUB_HALF_RC
+[ "$rc" = 23 ] && has "$last" "PROMOTE-UNFINISHED $V" && pass "write then exit 2: UNFINISHED, not HELD" || bad "halfwrite rc 2: rc $rc, last '$last'"
 newsite forcedrefuse; export STUB_MODE=forcedrefuse; go --force --hand-check "spawned a Claude agent on a board running $V by hand"
 [ "$rc" = 21 ] && has "$last" "agent-spawn gate FAILED" && pass "forced run then a refusal: REFUSED names the refusing gate" || bad "forcedrefuse: rc $rc, last '$last'"
 
@@ -141,8 +146,19 @@ echo x > "$S/stray.txt"; git -C "$S" add stray.txt; git -C "$S" commit -qm "a ha
 [ "$rc" = 22 ] && has "$last" "not on origin" && [ ! -s "$STUB_ARGS" ] && pass "a stray local commit: stopped before the gates" || bad "stray commit: rc $rc, last '$last'"
 newsite recover; export STUB_MODE=pass
 cp "$S/dist/latest-staging.json" "$S/dist/latest.json"; cp "$S/dist/latest-linux-staging.json" "$S/dist/latest-linux.json"
-git -C "$S" commit -qam "$V: promote to prod (dist/latest.json dist/latest-linux.json)"; go
+cp "$S/setup-staging" "$S/setup"; ( cd "$S" && shasum -a 256 setup > setup.sha256 )
+git -C "$S" commit -qam "$V: promote to prod (dist/latest.json dist/latest-linux.json setup setup.sha256)"; go
 [ "$rc" = 0 ] && [ ! -s "$STUB_ARGS" ] && has "$(git -C "$O" show main:dist/latest.json)" "\"version\":\"$V\"" && pass "an unpushed promote commit: pushed, gates not rerun" || bad "recover: rc $rc, last '$last'"
+# the same shape, carrying another file: refused
+newsite recoverextra; export STUB_MODE=pass
+cp "$S/dist/latest-staging.json" "$S/dist/latest.json"; cp "$S/dist/latest-linux-staging.json" "$S/dist/latest-linux.json"; echo x > "$S/extra.txt"; git -C "$S" add extra.txt
+git -C "$S" commit -qam "$V: promote to prod (dist/latest.json dist/latest-linux.json)"; go
+[ "$rc" = 22 ] && has "$last" "not on origin" && prod_untouched && pass "an unpushed promote commit carrying another file: stopped" || bad "recover extra: rc $rc, last '$last'"
+# the same shape, naming V with other bytes: not pushed
+newsite recoverbytes; export STUB_MODE=pass
+sed 's/"sha256":"[0-9a-f]*"/"sha256":"00000000000000000000"/' "$S/dist/latest-staging.json" > "$S/dist/latest.json"; cp "$S/dist/latest-linux-staging.json" "$S/dist/latest-linux.json"
+cp "$S/setup-staging" "$S/setup"; git -C "$S" commit -qam "$V: promote to prod (dist/latest.json dist/latest-linux.json)"; go
+[ "$rc" = 23 ] && has "$last" "sha256 does not start $MS" && prod_untouched && [ ! -s "$STUB_DEPLOYS" ] && pass "an unpushed promote commit naming V with other bytes: not pushed" || bad "recover bytes: rc $rc, last '$last'"
 
 # ---- 7. the approved bytes are checked before any gate runs (each with the passing run above as its control) ----
 newsite wrongsha; export STUB_MODE=pass

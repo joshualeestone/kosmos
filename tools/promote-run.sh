@@ -20,7 +20,8 @@
 #       22 PROMOTE-STOPPED     a check before the promote stopped it
 #       23 PROMOTE-UNFINISHED  dist/latest.json names V in the site checkout, but a later step failed
 #       2  a usage error
-# The last line of every run starts with one of those five words, so a watcher reads one line.
+# Once its arguments are accepted, the last line of a run that is not killed starts with one of those five words,
+# so a watcher reads one line.
 #
 # Before running it: set the site-deploy hold (docs/releasing.md, kosmos#6305). It stops if the hold is not set.
 # It does not bring its own checkout up to date: it runs the promote-channel.sh beside it, so run it from a current
@@ -53,10 +54,11 @@ for h in "$MSHA" "$LSHA" "$SSHA"; do [[ "$h" =~ ^[0-9a-f]{8,64}$ ]] || usage "a 
 [ "$FORCE" = 1 ] || [ -z "$HAND" ] || usage "--hand-check goes with --force"
 SITE="$(cd "$SITE" 2>/dev/null && pwd)" || usage "--site is not a folder"
 
-# Test seams (tools/test-promote-run-10350.sh). Unset, they are the real commands.
-CHANNEL_CMD="${KOSMOS_PROMOTE_RUN_CHANNEL_CMD:-bash $HERE/promote-channel.sh}"
-DEPLOY_CMD="${KOSMOS_PROMOTE_RUN_DEPLOY_CMD:-sh $HERE/deploy-site.sh --promote}"
-HOLD_CMD="${KOSMOS_PROMOTE_RUN_HOLD_CMD:-gh variable list --repo joshualeestone/chaoskosmos-site}"
+# Test seams (tools/test-promote-run-10350.sh): each names a stand-in script. Unset, the real commands run.
+# Arrays, so a checkout path with a space in it still works.
+CHANNEL=(bash "${KOSMOS_PROMOTE_RUN_CHANNEL:-$HERE/promote-channel.sh}")
+DEPLOY=(sh "${KOSMOS_PROMOTE_RUN_DEPLOY:-$HERE/deploy-site.sh}" --promote)
+if [ -n "${KOSMOS_PROMOTE_RUN_HOLD:-}" ]; then HOLD=(bash "$KOSMOS_PROMOTE_RUN_HOLD"); else HOLD=(gh variable list --repo joshualeestone/chaoskosmos-site); fi
 STAMP="$(date '+%Y%m%d-%H%M%S')"
 LOG="${KOSMOS_PROMOTE_RUN_LOG:-$HOME/promote-$V-$STAMP.log}"
 DLOG="$LOG.deploy"
@@ -69,11 +71,11 @@ tree_names_v() { [ "$(ptr_field version < "$SITE/dist/$1" 2>/dev/null)" = "$V" ]
 promote_subject="$V: promote to prod"
 
 echo "promote-run $V start $(date '+%Y-%m-%d %H:%M:%S %Z'); approval: $APPROVAL"
-echo "tools: $HERE ($(git -C "$HERE" rev-parse --short HEAD 2>/dev/null || echo 'not a git checkout')); site: $SITE"
+echo "tools: $HERE ($(git -C "$HERE" rev-parse --short HEAD 2>/dev/null || echo 'not a git checkout')); site: $SITE; log: $LOG"
 
 # ---- the site-deploy hold (kosmos#6305): the backstop must not deploy site main while this pushes and deploys ----
-holds="$($HOLD_CMD 2>&1)" || stop "could not read the site's repository variables to see SITE_DEPLOY_HOLD: $holds"
-printf '%s\n' "$holds" | grep -c '^SITE_DEPLOY_HOLD' >/dev/null \
+holds="$("${HOLD[@]}" 2>&1)" || stop "could not read the site's repository variables to see SITE_DEPLOY_HOLD: $holds"
+printf '%s\n' "$holds" | grep -c '^SITE_DEPLOY_HOLD[[:space:]]' >/dev/null \
   || stop "SITE_DEPLOY_HOLD is not set. Set it first: gh variable set SITE_DEPLOY_HOLD --repo joshualeestone/chaoskosmos-site --body \"promoting $V\" (docs/releasing.md)"
 
 # ---- the site checkout: back to what origin serves (docs/releasing.md "Before any promote") ----
@@ -90,7 +92,8 @@ git -C "$SITE" merge -q --ff-only origin/main || stop "the site checkout cannot 
 # pointer commit an earlier run of this script made and could not push.
 ahead="$(git -C "$SITE" rev-list --count origin/main..HEAD)" || stop "could not count site commits ahead of origin"
 if [ "$ahead" != 0 ]; then
-  [ "$ahead" = 1 ] && starts "$(git -C "$SITE" log -1 --format=%s)" "$promote_subject" && tree_names_v latest.json \
+  extra="$(git -C "$SITE" diff --name-only origin/main..HEAD | grep -cvE '^(dist/latest\.json|dist/latest-linux\.json|setup|setup\.sha256)$')"
+  [ "$ahead" = 1 ] && [ "$extra" = 0 ] && starts "$(git -C "$SITE" log -1 --format=%s)" "$promote_subject" && tree_names_v latest.json \
     || { git -C "$SITE" log --oneline origin/main..HEAD; stop "the site checkout has $ahead commit(s) not on origin (listed above); the promote would push them to production"; }
   echo "one unpushed '$promote_subject' commit from an earlier run: it is pushed below"
 fi
@@ -121,7 +124,7 @@ else
   args=("$SITE" "$PORT" --version "$V" --sha "$MSHA" --commit "$NC")
   [ "$FORCE" = 0 ] || args+=(--force --hand-check "$HAND")
   echo "== promote-channel.sh ${args[*]}: the gates can take 30 minutes or more and print nothing here until they end (full output: $LOG) =="
-  $CHANNEL_CMD "${args[@]}" > "$LOG" 2>&1; rc=$?
+  "${CHANNEL[@]}" "${args[@]}" > "$LOG" 2>&1; rc=$?
   grep -E "gate (PASSED|FAILED|could not run|could not tell)|HOLD|REFUSING|forced|--force was given|Linux check" "$LOG"
   tail -n 6 "$LOG"
 fi
@@ -144,6 +147,11 @@ if [ -f "$HERE/lib/setup-floor.sh" ]; then
     || unfinished "the setup floor refuses the promoted site"
   echo "FLOOR-OK"
 fi
+# The bytes about to be pushed are the approved ones, whether the gates ran now or an earlier run promoted them.
+PJ="$(cat "$SITE/dist/latest.json")"
+starts "$(printf '%s' "$PJ" | ptr_field sha256)" "$MSHA" || unfinished "dist/latest.json sha256 does not start $MSHA"
+starts "$(printf '%s' "$PJ" | ptr_field setup_sha256)" "$SSHA" || unfinished "dist/latest.json setup_sha256 does not start $SSHA"
+starts "$(sha_of < "$SITE/setup")" "$SSHA" || unfinished "setup does not hash to $SSHA"
 LJ="$(cat "$SITE/dist/latest-linux.json" 2>/dev/null)"
 [ "$(printf '%s' "$LJ" | ptr_field version)" = "$V" ] || unfinished "dist/latest-linux.json does not name $V"
 starts "$(printf '%s' "$LJ" | ptr_field sha256)" "$LSHA" || unfinished "dist/latest-linux.json sha256 does not start $LSHA"
@@ -157,7 +165,7 @@ else
 fi
 git -C "$SITE" push -q origin HEAD:main || unfinished "could not push the pointer commit"
 echo "pointer commit on origin: $(git -C "$SITE" rev-parse --short HEAD)"
-( cd "$HERE/.." && KOSMOS_SITE="$SITE" $DEPLOY_CMD ) > "$DLOG" 2>&1; drc=$?
+( cd "$HERE/.." && KOSMOS_SITE="$SITE" "${DEPLOY[@]}" ) > "$DLOG" 2>&1; drc=$?
 tail -n 8 "$DLOG"
 echo "DEPLOY rc=$drc (full output: $DLOG)"
 if [ "$drc" != 0 ]; then
