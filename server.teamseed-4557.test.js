@@ -250,6 +250,8 @@ test('#10405: setup answers through the specs route: the check writes nothing, t
     assert.deepEqual(Object.keys(make.json).sort(), ['specs', 'team']);
     assert.match(make.json.specs[0].spec.teamInstructions, /## Your setup[\s\S]*ledger \(Which system do you use\?\): Xero/);
     assert.match(make.json.specs[0].spec.teamInstructions, /A copy is kept in setup-answers-marketing\.md/, 'CONTROL: no file yet, so it is a copy');
+    const retry = await call('POST', '/api/teams/seeded/marketing/specs', { names, project: projectId, setup: { ledger: 'Xero' } });
+    assert.deepEqual(retry.json, make.json, 'a plain retry finds its own file and is answered exactly as before');
     assert.match(fs.readFileSync(file, 'utf8'), /^- ledger: Xero$/m);
 
     fs.writeFileSync(file, '- ledger: Other\n');

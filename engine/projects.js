@@ -3046,18 +3046,6 @@ function seedBriefStub(folder, { name, description, done } = {}) {
    name and text). The SAME no-clobber rule as the brief stub: written only when the file is not there, in one atomic
    step, because the page asks for the specs again on every retry, and by then the lead or the person may have edited
    it. Never logged (answers can hold business facts). Returns true only when it wrote the file. */
-/** kosmos#10405: is this file already in the project's folder? False when it is not, or when that cannot be told. */
-function projectFileThere(projectId, file) {
-  try {
-    if (typeof projectId !== 'string' || !projectId || typeof file !== 'string' || !/^[a-z0-9-]+\.md$/.test(file)) return false;
-    const record = (readAll() || []).find((x) => x && x.id === projectId);
-    if (!record) return false;
-    const st = folderState(record.folder);
-    if (st.state !== FOLDER.READABLE || !st.real) return false;
-    return fs.lstatSync(path.join(st.real, file), { throwIfNoEntry: false }) !== undefined;
-  } catch { return false; }
-}
-
 function seedSetupAnswers(projectId, file, text) {
   try {
     if (typeof projectId !== 'string' || !projectId || typeof file !== 'string' || !/^[a-z0-9-]+\.md$/.test(file) || typeof text !== 'string') return false;
@@ -3068,6 +3056,22 @@ function seedSetupAnswers(projectId, file, text) {
     fs.writeFileSync(path.join(st.real, file), text, { encoding: 'utf8', flag: 'wx' });
     return true;
   } catch { return false; }
+}
+
+/** kosmos#10405: the text of a file already in the project's folder, or null when it is not there or cannot be read
+ *  (a link is never followed). Only a regular file is read, and only up to 64 KiB, which an answers file never nears. */
+function projectFileText(projectId, file) {
+  try {
+    if (typeof projectId !== 'string' || !projectId || typeof file !== 'string' || !/^[a-z0-9-]+\.md$/.test(file)) return null;
+    const record = (readAll() || []).find((x) => x && x.id === projectId);
+    if (!record) return null;
+    const st = folderState(record.folder);
+    if (st.state !== FOLDER.READABLE || !st.real) return null;
+    const p = path.join(st.real, file);
+    const ls = fs.lstatSync(p, { throwIfNoEntry: false });
+    if (!ls || !ls.isFile() || ls.size > 65536) return null;
+    return fs.readFileSync(p, 'utf8');
+  } catch { return null; }
 }
 
 /* #2707: is this project still waiting on its brief? A project is "brief pending" when
@@ -4847,7 +4851,7 @@ module.exports = { heldOwnQuestion /* #7916 */, exactPathStat, windowsProjectFol
   file, readAll, writeAll, idFor, folderState, describe, needsYouReason, needsYouReasonPastUsage, dismissNeeds, NEEDS_REASONS, andList, setRoleHere, ROLE_HERE_MAX, roleHereOf, reviewOnlyHere, mentionsReview,
   list, get, projectsFor, namesFor, create, edit, moveFolder, renameFolderToName, folderRenameTarget, rename, addAgent, removeAgent, remove, mutate,
   WELCOME_NAME, WELCOME_DESCRIPTION, WELCOME_ROOM_NOTE, welcomeSeeded, markWelcomeSeeded, seedWelcomeHome, homeForFirstAgent,
-  BRIEF_STUB_FILENAME, BRIEF_GOAL_PLACEHOLDER, briefStubContent, seedBriefStub, seedSetupAnswers, projectFileThere /* kosmos#10405 */, briefIsPending, BRIEF_PENDING_NOTE, BRIEF_PENDING_NOTES_BEFORE_AUDIENCE,
+  BRIEF_STUB_FILENAME, BRIEF_GOAL_PLACEHOLDER, briefStubContent, seedBriefStub, seedSetupAnswers, projectFileText /* kosmos#10405 */, briefIsPending, BRIEF_PENDING_NOTE, BRIEF_PENDING_NOTES_BEFORE_AUDIENCE,
   BRIEF_DONE_PLACEHOLDER, BRIEF_DONE_PLACEHOLDERS, doneIsPending, doneWrittenIn, doneHeadingIsOwn, doneNotWrittenNote, doneMarkdown, DONE_PENDING_NOTE, BRIEF_AND_DONE_PENDING_NOTE, cleanDone, fillDone, WELCOME_DONE,
   findBlock, spliceBlock, removeBlock, blockBody, ourCard, heldExactly, tellAgent, syncAgent, groupBecause, healColleagues, spellingOnly, respellEveryone, membershipLine, speakOfMembership, speakOfMembershipAsync,
   projectsRoot, folderNameProblem, folderNameFor, folderPathFor,
