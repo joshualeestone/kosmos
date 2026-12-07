@@ -12,7 +12,10 @@
  *   - an icon or colour name the page has no art for draws the plain square, with no colour class;
  *   - a tile opens the team's detail (members, the workflow's promise); Add hands a workflow team to
  *     guidedSetupOpen(key, onBack) and any other team to openTeamCreate(key); All teams goes back;
- *   - from scratch opens the Team step, whose Back returns to the marketplace;
+ *   - from scratch opens the Team step, whose Back returns to the marketplace; the team step's Back returns to where
+ *     Add or Create was pressed; the marketplace's Back returns to the choice on the Team card;
+ *   - markup in a team's label, blurb or heading shows as text (catalogue text is untrusted);
+ *   - a workflow team on a page without guided setup still adds through the team step;
  *   - at phone width nothing is wider than the screen.
  * Controls: the stub's teams all reach the screen (count), and the OFF arm proves the card still reaches the Team step.
  *
@@ -35,11 +38,14 @@ const TEAMS = [
   { key: 'mkt', label: 'Marketing Team', kind: 'business', group: 'Marketing and sales', blurb: 'Markets.', count: 5, look: { icon: 'megaphone', colour: 'orange' }, workflow: WF(false) },
   { key: 'odd', label: 'Odd Team', kind: 'business', group: 'Strange', blurb: 'Unknown art.', count: 2, look: { icon: 'zzzz', colour: 'nope' } },
   { key: 'home', label: 'Household Team', kind: 'personal', group: 'Home and family', blurb: 'Runs the house.', count: 3 },
+  // Catalogue text is untrusted: markup in a label, a blurb or a heading must show as text.
+  { key: 'html', label: '<img src=x onerror="window.__xss=1">Tag Team', kind: 'personal', group: '<b>Bold</b> heading', blurb: '<script>window.__xss=2</script>', count: 1, workflow: WF(false) },
 ];
 const DETAIL = {
   books: { team: { key: 'books', label: 'Bookkeeping Team', purpose: 'Your bookkeeping, done.', workflow: { promise: 'Keeps your books up to date every week.', setup: [{ key: 'a' }, { key: 'b' }, { key: 'c' }] } },
     members: [{ title: 'Bookkeeping Lead' }, { title: 'Accounts Clerk' }, { title: 'Payroll Clerk' }] },
   sales: { team: { key: 'sales', label: 'Sales Team', purpose: 'Sells for you.', workflow: null }, members: [{ title: 'Sales Lead' }] },
+  mkt: { team: { key: 'mkt', label: 'Marketing Team', purpose: 'Markets.', workflow: { promise: 'Posts every week.', setup: [{ key: 'a' }] } }, members: [{ title: 'Marketing Lead' }] },
 };
 
 async function run(engine, setting, viewport) {
@@ -106,9 +112,11 @@ const screen = (page) => page.evaluate(() => {
     const rest = s.sections.slice(feat ? 2 : 1);
     const all = rest.flatMap((x) => x.tiles.map((t) => t.name)).sort();
     chk(all.join() === TEAMS.map((t) => t.label).sort().join(), `${name}: control: every team once in its section`, all.join());
-    chk(rest.map((x) => x.head).join('|') === 'Marketing and sales|Money|Strange|Home and family', `${name}: sections by heading, business first, A to Z`, rest.map((x) => x.head).join('|'));
+    chk(rest.map((x) => x.head).join('|') === 'Marketing and sales|Money|Strange|<b>Bold</b> heading|Home and family', `${name}: sections by heading, business first, A to Z`, rest.map((x) => x.head).join('|'));
     const tagged = rest.flatMap((x) => x.tiles.filter((t) => t.tag).map((t) => t.name)).sort().join();
-    chk(tagged === 'Bookkeeping Team,Marketing Team', `${name}: the tag on exactly the workflow teams`, tagged);
+    chk(tagged === '<img src=x onerror="window.__xss=1">Tag Team,Bookkeeping Team,Marketing Team', `${name}: the tag on exactly the workflow teams`, tagged);
+    const xss = await page.evaluate(() => ({ ran: window.__xss || 0, tags: document.querySelectorAll('#mk-list img, #mk-list script, #mk-list b').length }));
+    chk(xss.ran === 0 && xss.tags === 0, `${name}: markup in catalogue text shows as text, never as elements`, JSON.stringify(xss));
     const odd = await page.evaluate(() => { const i = document.querySelector('#mk-list .mk-tile[data-key="odd"] .mk-icon'); return { cls: i.className, d: i.querySelector('path').getAttribute('d') }; });
     chk(odd.cls === 'mk-icon' && odd.d === 'M5 5h14v14H5z', `${name}: unknown icon and colour names draw the plain square`, JSON.stringify(odd));
     const sales = await page.evaluate(() => document.querySelector('#mk-list .mk-tile[data-key="sales"] .mk-icon').className);
@@ -117,7 +125,7 @@ const screen = (page) => page.evaluate(() => {
     await page.check('#mk-wf-only');
     const f = await screen(page);
     const fNames = f.sections.slice(1).flatMap((x) => x.tiles.map((t) => t.name)).sort().join();
-    chk(fNames === 'Bookkeeping Team,Marketing Team' && !f.sections.some((x) => x.head === 'Featured'), `${name}: the filter shows only workflow teams, no Featured row`, fNames);
+    chk(fNames === '<img src=x onerror="window.__xss=1">Tag Team,Bookkeeping Team,Marketing Team' && !f.sections.some((x) => x.head === 'Featured'), `${name}: the filter shows only workflow teams, no Featured row`, fNames);
     await page.uncheck('#mk-wf-only');
 
     await page.click('#mk-list .mk-section:not(:first-child) .mk-tile[data-key="books"]');
@@ -140,8 +148,30 @@ const screen = (page) => page.evaluate(() => {
     await page.click('#mk-add');
     chk(JSON.stringify(await page.evaluate(() => window.__calls)) === JSON.stringify([['openTeamCreate', 'sales']]), `${name}: Add on any other team goes to the team step`, JSON.stringify(await page.evaluate(() => window.__calls)));
 
+    // The team step's Back (#tc-back) returns to the team's detail when Add came from it.
+    await page.evaluate(() => document.getElementById('tc-back').click());
+    await page.waitForTimeout(250);
+    chk((await shown(page, 'cstep-marketteam')) && (await page.evaluate(() => document.getElementById('mk-team-title').textContent)) === 'Sales Team', `${name}: the team step's Back returns to the team's detail`);
+
+    // A workflow team on a page without guided setup (main until #10405) still adds, through the team step.
+    await page.evaluate(() => { delete window.guidedSetupOpen; window.__calls = []; });
+    await page.click('#mk-back');
+    await page.waitForTimeout(150);
+    await page.click('#mk-list .mk-section:not(:first-child) .mk-tile[data-key="mkt"]');
+    await page.waitForTimeout(250);
+    await page.click('#mk-add');
+    chk(JSON.stringify(await page.evaluate(() => window.__calls)) === JSON.stringify([['openTeamCreate', 'mkt']]), `${name}: a workflow team without guided setup goes to the team step`, JSON.stringify(await page.evaluate(() => window.__calls)));
+
+    // Back on the marketplace itself: the three-way choice, on the Team card.
     await page.evaluate(() => { openCreate(); });
     await page.waitForTimeout(150);
+    await page.click('#cstep-kind [data-path="team"]');
+    await page.waitForTimeout(200);
+    await page.click('#create-path-back');
+    await page.waitForTimeout(100);
+    const kindFocus = await page.evaluate(() => !document.getElementById('cstep-kind').hidden && document.activeElement && document.activeElement.dataset.path);
+    chk(kindFocus === 'team', `${name}: the marketplace's Back returns to the choice, on the Team card`, String(kindFocus));
+
     await page.click('#cstep-kind [data-path="team"]');
     await page.waitForTimeout(200);
     await page.click('#mk-list .mk-scratch');
@@ -149,6 +179,17 @@ const screen = (page) => page.evaluate(() => {
     await page.click('#create-path-back');
     await page.waitForTimeout(150);
     chk(await shown(page, 'cstep-market'), `${name}: the Team step's Back returns to the marketplace`);
+    // From scratch, a team picked on the Team step: the team step's Back returns to that Team step.
+    await page.click('#mk-list .mk-scratch');
+    await page.waitForTimeout(200);
+    await page.evaluate(() => { window.__calls = []; const sel = document.getElementById('team-seeded'); sel.value = 'sales'; sel.dispatchEvent(new Event('change')); document.getElementById('team-seeded-go').click(); });
+    chk(JSON.stringify(await page.evaluate(() => window.__calls)) === JSON.stringify([['openTeamCreate', 'sales']]), `${name}: from scratch, Create still opens the team step`, JSON.stringify(await page.evaluate(() => window.__calls)));
+    await page.evaluate(() => document.getElementById('tc-back').click());
+    await page.waitForTimeout(200);
+    chk(await shown(page, 'cstep-team'), `${name}: the team step's Back returns to the Team step it came from`);
+    await page.click('#create-path-back');
+    await page.waitForTimeout(150);
+    chk(await shown(page, 'cstep-market'), `${name}: and that Team step's Back still returns to the marketplace`);
     chk(errs.length === 0, `${name}: no page errors`, errs.join(' | '));
     await browser.close();
 

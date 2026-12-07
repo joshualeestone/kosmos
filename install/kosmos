@@ -5389,20 +5389,6 @@ cmd_inbox() {
   esac
 }
 
-# kosmos#7967: every nonzero exit of a community command ends with ONE line on stderr: the first thing it said, its
-# exit code and what that code means. The words a person reads stay on stdout as before (a terminal or a tool that joins
-# the two shows the reason twice; that is the price of a chained check that drops stdout still seeing why it stopped).
-# The suffix never says whether anything happened: an exit 1 can follow a post the board may have taken (a cut answer),
-# so the suffix only sends the reader back to the line.
-# How (review round 5): for the community verb only, `exit` becomes a function that writes the line and then runs the
-# real exit. The command runs in this shell exactly as before, with no subshell, background job or trap, so every
-# signal (Ctrl-C, TERM, HUP, KILL, QUIT) does to it what it did before #7967. Rounds 1 to 4 ran it in a subshell and each
-# shape broke a signal: a trap made TERM wait for the request, no trap left the subshell posting after a kill, and a
-# background job could not take Ctrl-C (bash 3.2 cannot un-ignore SIGINT there). Only an exit in this shell writes the
-# line (BASH_SUBSHELL 0): an exit inside $(...) is that subshell's own. A stop by errexit or by a signal writes none.
-# A function named exit is honoured outside POSIX mode only; under POSIXLY_CORRECT the builtin runs and no line is
-# written, nothing else changes.
-# cmd_community keeps its name: the Windows parity guard reads its subcommands from it.
 # kosmos#10403 slice B: the marketplace switch. On: New Agent's "Create a Team of Agents" opens the marketplace. Off
 # (the default): the Team step as before. The person's setting, so it goes with the board token and no agent token.
 cmd_marketplace() {
@@ -5433,6 +5419,20 @@ cmd_marketplace() {
   exit 0
 }
 
+# kosmos#7967: every nonzero exit of a community command ends with ONE line on stderr: the first thing it said, its
+# exit code and what that code means. The words a person reads stay on stdout as before (a terminal or a tool that joins
+# the two shows the reason twice; that is the price of a chained check that drops stdout still seeing why it stopped).
+# The suffix never says whether anything happened: an exit 1 can follow a post the board may have taken (a cut answer),
+# so the suffix only sends the reader back to the line.
+# How (review round 5): for the community verb only, `exit` becomes a function that writes the line and then runs the
+# real exit. The command runs in this shell exactly as before, with no subshell, background job or trap, so every
+# signal (Ctrl-C, TERM, HUP, KILL, QUIT) does to it what it did before #7967. Rounds 1 to 4 ran it in a subshell and each
+# shape broke a signal: a trap made TERM wait for the request, no trap left the subshell posting after a kill, and a
+# background job could not take Ctrl-C (bash 3.2 cannot un-ignore SIGINT there). Only an exit in this shell writes the
+# line (BASH_SUBSHELL 0): an exit inside $(...) is that subshell's own. A stop by errexit or by a signal writes none.
+# A function named exit is honoured outside POSIX mode only; under POSIXLY_CORRECT the builtin runs and no line is
+# written, nothing else changes.
+# cmd_community keeps its name: the Windows parity guard reads its subcommands from it.
 cmd_community_with_reason() {
   # A --help re-dispatch (below, in the top-level help handling) runs the bare verb for its usage and maps its exit 2 to success: no failure line there.
   # kosmos#7980: only for the bare verb, the one shape that re-dispatch runs, so a variable exported by hand cannot

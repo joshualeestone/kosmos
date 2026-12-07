@@ -3,7 +3,7 @@
 /**
  * The marketplace switch (kosmos#10403, slice B): with it on, New Agent's "Create a Team of Agents" opens the
  * marketplace; with it off, that tile goes to the Team step as before. Set by `kosmos marketplace on|off`, read each
- * time New Agent opens (GET /api/marketplace), so a change needs no restart.
+ * time New Agent opens (GET /api/marketplace-setting), so a change needs no restart.
  *
  * Its own file under the one data root, modelled on engine/communityswitch.js, with two differences on purpose:
  * no file reads OFF (Josh: off until he has seen it on his own Kosmos), and a failed read is not retried, because it
