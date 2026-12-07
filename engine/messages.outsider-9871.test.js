@@ -185,44 +185,44 @@ test('kosmos#9874: the hold step names this room by its id, and only a plain id'
   }
 });
 
-test('kosmos#9874 item 1: a list the same sentence calls annotations, or one holding a CamelCase identifier, is code', () => {
+test('kosmos#9874 item 1: a list introduced as annotations (a kind word, then a colon straight before the list) is code', () => {
   const told = (text) => assert.match(send({ text }).ambiguousNote || '', /^@Marla and @Quist are not names/, text);
   const quiet = (text) => assert.equal(send({ text }).ambiguousNote, undefined, text);
-  // The sentence itself says what the @-words are: a signal that is not placement.
+  // The clause that introduces the list says what the @-words are: a signal that is not placement.
   quiet('Annotations used: @Transactional, @Cacheable and @Async.');
   quiet('I added two annotations: @Transactional, @Cacheable');
   quiet('The decorators are: @Cached, @Retry');
-  quiet('Annotations in Foo.java as of v2.1: @Transactional, @Cacheable');
   quiet('Two property wrappers: @Published, @Binding');
-  // A word with a capital inside it (MainActor, RestController) is an identifier: the whole list is code.
-  quiet('Fixed. @MainActor and @Sendable were missing');
-  quiet('@URLSession, @Codable: both need a path');
-  quiet('@objcMembers, @Codable: both need a path');
-  quiet('Fixed. @RestController and @Service were missing');
-  quiet('@GetMapping, @PostMapping: both need a path');
-  // CONTROLS: the same shapes with people are still told, so neither signal silences an address by its place.
+  quiet('Annotations in Foo.java as of v2.1: @Transactional, @Cacheable');
+  quiet('Done. Annotations used: @Transactional, @Cacheable');
+  // CONTROLS: the same shapes with no kind word are still told.
   told('Reviewers used: @Marla, @Quist and nobody else.');
   told('I added two reviewers: @Marla, @Quist');
-  told('Fixed. @Marla and @Quist were missing');
   told('@Marla, @Quist: both need to sign');
-  // The word must be in the SAME sentence: an earlier sentence about annotations does not silence a later address.
+  // Reviews 1 and 2: the kind word must be in the clause that ends in the colon. In an earlier sentence or clause, or
+  // with no colon before the list, it says nothing about the run; each of these was told before this change.
   told('The annotations are in. @Marla and @Quist please sign.');
   told('Annotations done; @Marla and @Quist please sign.');
-  // Review 1: the kind word must introduce the list with a colon straight before it. Elsewhere in the sentence it
-  // says nothing about the run, and each of these was told before this change.
   told('The annotations are in, @Marla and @Quist: please sign');
   told('Annotations done - @Marla and @Quist: please sign');
   told('Per the directive, @Marla and @Quist: please sign');
   told('QA attributes the bug to @Marla and @Quist: can you check?');
+  told('Annotations done. Reviewers: @Marla, @Quist');
+  told('The annotations are done, reviewers: @Marla and @Quist');
+  told('Review the macro changes please, approvers: @Marla and @Quist');
+  told('Annotations done - reviewers: @Marla and @Quist');
   // A kind word inside another word, or cut out of one by the 64-character look-back, is no kind word.
   told('He misattributes it: @Marla, @Quist');
   told('He misattributes it to the two of them as we agreed on the call earl: @Marla, @Quist');
   told('A macroscopic view: @Marla, @Quist');
-  // The kind word must be in the list's own sentence: one in the sentence before does not count.
-  told('Annotations done. Reviewers: @Marla, @Quist');
-  // Not built, by design (placement only, and the people shape stands in the same place): written here so a later
-  // change that silences these also has to silence, or keep, the people line beside each (told above).
-  assert.match(send({ text: 'Fixed. @Transactional and @Cacheable were missing' }).ambiguousNote || '', /^@Transactional and @Cacheable are not names/, 'the known residual: plain capitalised words after a clause start');
+  // ...but past the look-back, a clause that starts on its own line still starts at a word boundary.
+  quiet('z'.repeat(70) + '\nannotations: @Transactional, @Cacheable: both needed');
+  // Review 2: spelling is no signal. Agents here are named like identifiers, so these stay told.
+  for (const text of ['@PigeonPete and @BaronDraxum: sign', 'Fixed. @MainActor and @Sendable were missing']) {
+    assert.match(send({ text }).ambiguousNote || '', / are not names of any member/, text);
+  }
+  // Not built, by design: a list with no introduction stands where the people line stands (told above).
+  assert.match(send({ text: 'Fixed. @Transactional and @Cacheable were missing' }).ambiguousNote || '', /^@Transactional and @Cacheable are not names/, 'the known residual');
 });
 
 test('kosmos#9872 review 10/12: after a weak opener only a request counts; a run ending a post is silent, since placement cannot tell code', () => {
