@@ -195,6 +195,7 @@ test('kosmos#9874 item 1: a list introduced as annotations (a kind word, then a 
   quiet('Two property wrappers: @Published, @Binding');
   quiet('Annotations in Foo.java as of v2.1: @Transactional, @Cacheable');
   quiet('Done. Annotations used: @Transactional, @Cacheable');
+  quiet('Done - annotations: @Transactional, @Cacheable');
   // CONTROLS: the same shapes with no kind word are still told.
   told('Reviewers used: @Marla, @Quist and nobody else.');
   told('I added two reviewers: @Marla, @Quist');
@@ -211,12 +212,24 @@ test('kosmos#9874 item 1: a list introduced as annotations (a kind word, then a 
   told('The annotations are done, reviewers: @Marla and @Quist');
   told('Review the macro changes please, approvers: @Marla and @Quist');
   told('Annotations done - reviewers: @Marla and @Quist');
+  // Review 3: only plain words may stand between the kind word and the colon.
+  for (const text of ['Annotations: reviewers: @Marla, @Quist', '(Annotations done.) Reviewers: @Marla, @Quist',
+    'He said "fix the annotations." Reviewers: @Marla, @Quist', '**Annotations done.** Reviewers: @Marla, @Quist',
+    'Annotations done \u2013 reviewers: @Marla and @Quist', 'Annotations done -- reviewers: @Marla and @Quist',
+    'Annotations done (reviewers: @Marla, @Quist, please sign)', 'Annotations done\nReviewers: @Marla, @Quist: please sign',
+    'The annotations that we added in the last three sprints all went in: @Marla, @Quist',
+    'New directive: @Marla, @Quist please own the rollout', 'Macros for lunch: @Marla, @Quist?']) told(text);
   // A kind word inside another word, or cut out of one by the 64-character look-back, is no kind word.
   told('He misattributes it: @Marla, @Quist');
   told('He misattributes it to the two of them as we agreed on the call earl: @Marla, @Quist');
   told('A macroscopic view: @Marla, @Quist');
-  // ...but past the look-back, a clause that starts on its own line still starts at a word boundary.
+  // ...but past the look-back, a kind word that starts its own line has a non-letter (the line break) before it.
   quiet('z'.repeat(70) + '\nannotations: @Transactional, @Cacheable: both needed');
+  // The 64 characters read before the list, further into a post: a kind word that begins them may be a longer word's
+  // tail, so it does not count; one with a space before it inside them does. And more than six words is no introduction.
+  told('He mis' + 'attributes ' + 'w'.repeat(51) + ': @Marla, @Quist');
+  quiet('z'.repeat(10) + ' annotations ' + 'w'.repeat(49) + ': @Transactional, @Cacheable');
+  told('Annotations we put in on that day last week: @Marla, @Quist');
   // Review 2: spelling is no signal. Agents here are named like identifiers, so these stay told.
   for (const text of ['@PigeonPete and @BaronDraxum: sign', 'Fixed. @MainActor and @Sendable were missing']) {
     assert.match(send({ text }).ambiguousNote || '', / are not names of any member/, text);

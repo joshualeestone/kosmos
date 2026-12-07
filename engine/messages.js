@@ -2805,21 +2805,20 @@ const PLAIN_START_MID = /(?:\n|[.!?;:])[ \t>*-]*(?:(?:hi|hey|hello|thanks|thank 
 const AT_ASK_STRICT = /^[ \t]*(?:please|pls|kindly|can|could|would|will|should|you|both|let(?:'s|[ \t]+(?:me|us))|thanks|thank)\b/i;
 /* kosmos#9874 item 1: one signal that is NOT placement, since placement cannot tell 'Annotations used: @Transactional,
    @Cacheable' from 'Reviewers used: @Marla, @Quist'. A run is code, never an address, when it is INTRODUCED as a list
-   of code words: a colon stands straight before it, and the clause that ends in that colon names what the @-words are
-   (AT_KIND_WORD). The clause is the text on the same line after the last comma, the last ' - ', or the last . ! ? ;
-   that a space follows (so Foo.java and v2.1 end nothing). Reviews 1 and 2: a kind word anywhere else says nothing
-   about the run ('The annotations are in, @Marla and @Quist: please sign' and 'The annotations are done, reviewers:
-   @Marla and @Quist' are addresses). It fails toward silence, the side this note has kept since #9872: people
-   introduced as 'The attributes owners: @A, @B' get no note.
+   of code words (AT_INTRO): a kind word, then at most six plain words, then a colon straight before the run. Plain
+   words are letters and digits, with a full stop only inside one (Foo.java, v2.1); so no comma, dash, bracket, quote,
+   asterisk, line break, sentence end or earlier colon can stand between the kind word and the list. Reviews 1 to 3:
+   listing what ends a clause leaked each round ('The annotations are done, reviewers: @Marla and @Quist', then
+   '(Annotations done.) Reviewers: ...'); naming what may stand there does not. It fails toward silence, the side
+   this note has kept since #9872: people introduced as 'The attributes owners: @A, @B' get no note. The kind words
+   are the four that are rarely ordinary English before a colon; directive, macro, modifier and pragma were left out
+   ('New directive: @Marla, @Quist please own it').
    Review 2: the spelling of a word (MainActor, URLSession) is NOT a signal. This product's own agents are named like
    identifiers (PigeonPete), so it silenced real addresses. Not covered, by design: any list with no such
-   introduction ('Fixed. @Transactional and @Cacheable were missing'), where the people line stands in the same place. */
-const AT_KIND = '(?:annotations?|decorators?|attributes?|property wrappers?|macros?|directives?|pragmas?|modifiers?)(?:$|[^\\p{L}])';
-const AT_KIND_WORD = new RegExp('(?:^|[^\\p{L}])' + AT_KIND, 'iu');
-// When the 64 characters before the run do not reach the post's start, the slice may begin inside a word: its first
-// character is then no word boundary ('misattributes' cut to 'attributes').
-const AT_KIND_WORD_MID = new RegExp('[^\\p{L}]' + AT_KIND, 'iu');
-const AT_CLAUSE_END = /[.!?;](?=[ \t])|,|[ \t]-(?=[ \t])|\n/g;
+   introduction ('Fixed. @Transactional and @Cacheable were missing'), where the people line stands in the same place.
+   The kind word must have a non-letter before it, or open the post: one that begins the 64 characters read, further
+   into a post, may be the tail of a longer word ('misattributes'), so it does not count and the list is told as before. */
+const AT_INTRO = /(^|[^\p{L}])(?:annotations?|decorators?|attributes|property wrappers?)(?:[ \t]+[\p{L}\p{N}]+(?:\.[\p{L}\p{N}]+)*){0,6}[ \t]*:[ \t]*$/iu;
 function atRuns(text, oneLine) {
   const words = [];
   for (const m of text.matchAll(AT_ADDR)) {
@@ -2841,14 +2840,9 @@ function atRuns(text, oneLine) {
     const startsClause = (at <= 64 ? CLAUSE_START.test(before) : CLAUSE_START_MID.test(before)) && !NOT_CLAUSE_END.test(before);
     const plainStart = startsClause && (at <= 64 ? PLAIN_START.test(before) : PLAIN_START_MID.test(before));
     const rest = text.slice(words[r].end, words[r].end + 64);
-    // kosmos#9874 item 1: the sentence so far on this line (the 64 characters already sliced), and the run's own words.
+    // kosmos#9874 item 1: a run introduced as a list of code words. before is 64 characters at most, so this is bounded.
     let isCode = false;
-    if (r > l && /:[ \t]*$/.test(before)) {
-      let cut = 0;   // before is 64 characters at most, so this scan is bounded
-      for (const e of before.matchAll(AT_CLAUSE_END)) cut = e.index + 1;
-      // Cut at a clause end: the slice starts at a boundary. Not cut: it starts at the post's start, or mid-text.
-      isCode = (cut > 0 || at <= 64 ? AT_KIND_WORD : AT_KIND_WORD_MID).test(before.slice(cut));
-    }
+    if (r > l) { const intro = AT_INTRO.exec(before); isCode = Boolean(intro) && (intro.index > 0 || intro[1] !== '' || at <= 64); }
     const left = r > l && oneLine && startsClause ? text.slice(words[r].end).trim() : null;   // trim is linear; a regex here was not
     // Review 10: after a weak opener, only a word that asks something of people (AT_ASK_STRICT), after an optional comma.
     // Review 12: ends of posts, dashes and thanks were tried in rounds 10 and 11 and reverted: 'lgtm @Marla @Quist' and
