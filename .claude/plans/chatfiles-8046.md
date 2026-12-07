@@ -62,6 +62,9 @@ ACTION_VIEW through a FileProvider (read grant only).
   "Open it on your computer's board" until a locked viewer is ported.
 - Thumbnails (the picture on an image or PDF card): a symbol stands in. Follow-up.
 - Sending a file: E2.
+- The reply line's gist for a message with files (Sub-Zero's Chat.replyGist in answers-8046, m8738) says "a file";
+  the iPhone says the first file's name (Board.replyGist). Once both are on the shell branch, one line there can use
+  `row.files.firstOrNull()?.name`, with ChatReplyHeadTest.theGist updated. Follow-up after both merge.
 
 ## Stricter than the iPhone, on purpose
 
