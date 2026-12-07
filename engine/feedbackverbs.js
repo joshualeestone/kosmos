@@ -59,6 +59,7 @@ function argvOf(input) {
   return Array.isArray(input && input.argv) ? input.argv.filter((x) => typeof x === 'string') : [];
 }
 const text = (v) => (typeof v === 'string' ? v : null);
+const NOBODY = 'Kosmos cannot tell which agent is asking';
 
 /* Each verb gets `x`: `lazy` (the loader), `say` (stdout, in order) and `own` (true on the board: the caller's own report
    only, and never an unnamed writer). `say` matters for the two saves: the save line
@@ -70,7 +71,11 @@ const VERBS = {
     const note = input.note == null ? '' : text(input.note);
     if (note === null) return { code: 1, err: 'the line after --unchanged must be text' };
     let u;
-    try { const fb = x.lazy('feedback'); u = fb.unchanged(fb.writer(env), note); } catch { return { code: 1 }; }
+    try {
+      const fb = x.lazy('feedback'); const from = fb.writer(env);
+      if (x.own && !from) return { code: 1, err: NOBODY };
+      u = fb.unchanged(from, note);
+    } catch { return { code: 1 }; }
     if (u && u.why === 'today') return { code: 5 };
     if (!u || !u.ok) { x.say(u && u.newest ? String(u.newest) : ''); return { code: 4 }; }
     x.say(u.day + '\n' + u.body);
@@ -84,9 +89,14 @@ const VERBS = {
     let d; let gone = '';
     const fb = x.lazy('feedback');
     if (input.day && !(typeof input.day === 'string' && fb.isDateKey(input.day))) return { code: 3, err: 'the day must be a real day, as YYYY-MM-DD' };
+    /* The CLI sends a day only after --unchanged, and it is the day that check ran on: today, or yesterday when
+       midnight fell between the two. On the board no other day is written (a caller cannot fill any day's file). */
+    if (x.own && input.day && input.day !== fb.today() && input.day !== fb.dateKey(new Date(Date.now() - 86400000))) {
+      return { code: 3, err: 'a report is saved for today' };
+    }
     try {
       const from = fb.writer(env);
-      if (x.own && !from) return { code: 3, err: 'Kosmos cannot tell which agent is asking' };
+      if (x.own && !from) return { code: 3, err: NOBODY };
       const w = fb.write(body, { from, ...(input.day ? { date: input.day } : {}) });
       d = w.date;
       try { gone = typeof fb.replacedNotesLine === 'function' ? fb.replacedNotesLine(w.notesReplaced) : ''; } catch { gone = ''; }
@@ -110,7 +120,7 @@ const VERBS = {
     let r; const fb = x.lazy('feedback');
     try {
       const from = fb.writer(env);
-      if (x.own && !from) return { code: 3, err: 'Kosmos cannot tell which agent is asking' };
+      if (x.own && !from) return { code: 3, err: NOBODY };
       r = fb.note(from, body, input.day ? input.day : undefined);
     } catch (e) { return { code: 3, err: whySave(e) }; }
     if (!r || !r.ok) return { code: r && r.why === 'empty' ? 5 : r && r.why === 'date' ? 6 : 4 };

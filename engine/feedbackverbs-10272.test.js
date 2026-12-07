@@ -105,6 +105,30 @@ test('#10272 input of the wrong kind is refused, never coerced into a report', a
   assert.equal((await verbs.run('unchanged', { note: { a: 1 } }, {})).code, 1);
 });
 
+test('#10272 on the board, a caller the feedback code cannot name gets nothing and writes nothing', async () => {
+  // writer() answers null: what a token the board accepted but feedback cannot name looks like.
+  const calls = path.join(SANDBOX, 'calls.txt');
+  const log = (n) => 'require("node:fs").appendFileSync(' + JSON.stringify(calls) + ', "' + n + '\\n")';
+  const dir = stubEngine({
+    feedback: 'module.exports = { isDateKey: () => true, today: () => "2026-01-02", dateKey: () => "2026-01-01", writer: () => null, showArgs: () => ({}),'
+      + ' write: () => { ' + log('write') + '; return { date: "2026-01-02" }; }, note: () => { ' + log('note') + '; return { ok: true, date: "2026-01-02" }; },'
+      + ' unchanged: () => { ' + log('unchanged') + '; return { ok: true, day: "2026-01-01", body: "b" }; }, showText: () => { ' + log('show') + '; return "EVERY REPORT"; } };',
+    feedbacksend: 'module.exports = { sendNow: async () => ({}), writeMessage: () => "m", noteMessage: () => "m" };',
+  });
+  for (const [verb, input, code] of [['write', { body: 'x' }, 3], ['note', { body: 'x' }, 3], ['show', { argv: [] }, 1], ['unchanged', { note: '' }, 1]]) {
+    const r = await verbs.run(verb, input, {}, { dir, own: true });
+    assert.equal(r.code, code, verb);
+    assert.equal(r.out, '', verb + ': not a line');
+    assert.match(r.err, /cannot tell which agent is asking/, verb);
+  }
+  assert.equal(fs.existsSync(calls), false, 'nothing was read or written for nobody');
+  // CONTROL: the same engine without `own` (a session on this computer, as before) runs each of them.
+  for (const [verb, input] of [['write', { body: 'x' }], ['note', { body: 'x' }], ['show', { argv: [] }], ['unchanged', { note: '' }]]) {
+    assert.equal((await verbs.run(verb, input, {}, { dir })).code, 0, verb);
+  }
+  assert.deepEqual(fs.readFileSync(calls, 'utf8').trim().split('\n').sort(), ['note', 'show', 'unchanged', 'write']);
+});
+
 test('#10272 every word of a day note is passed on, however many', async () => {
   const dir = stubEngine({
     feedbackday: 'module.exports = { NOTE_USAGE: "u", recordWho: () => ({ name: "mara" }), addNote: (who, argv) => ({ count: argv.length }) };',

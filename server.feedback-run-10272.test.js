@@ -90,6 +90,13 @@ test('#10272 an agent saves its report with its own token alone, and it is filed
   assert.equal(all.j.code, 2, all.text);
   assert.equal(all.j.out, '', 'not one line of any report');
   assert.match(all.j.err, /prints your own report/);
+  // A write names no day but today (or yesterday, for a midnight between --unchanged and the save).
+  for (const day of ['9999-12-31', '0100-01-01', new Date(Date.now() - 3 * 86400000).toISOString().slice(0, 10)]) {
+    const far = await run('write', { body: 'another day 10272', day }, asAgent(w.mara));
+    assert.equal(far.j.code, 3, day + ' ' + far.text);
+    assert.equal(fs.existsSync(path.join(feedback.dir(), day + '.md')), false, day + ': no file made');
+  }
+  assert.equal((await run('write', { body: 'mara made-up report body 10272', day: feedback.today() }, asAgent(w.mara))).j.code, 0, 'today, named, is today');
   const shownToOtto = await run('show', { argv: [] }, asAgent(w.otto));
   assert.match(shownToOtto.j.out, /otto made-up report body 10272/);
   assert.doesNotMatch(shownToOtto.j.out, /mara made-up report body/);
@@ -123,7 +130,7 @@ test('#10272 a note, and write --unchanged, go through the same way', async (t) 
   assert.equal(u.j.code, 5, u.text);
   // --unchanged through to success: nina has a report on an earlier day and none today.
   const earlier = new Date(Date.now() - 3 * 86400000).toISOString().slice(0, 10);
-  assert.equal((await run('write', { body: 'nina earlier report 10272', day: earlier }, asAgent(w.nina))).j.code, 0);
+  feedback.write('nina earlier report 10272', { from: 'nina', date: earlier });   // seeded on disk: the route writes no earlier day
   const un = await run('unchanged', { note: 'one new thing' }, asAgent(w.nina));
   assert.equal(un.j.code, 0, un.text);
   assert.match(un.j.out, /^\d{4}-\d{2}-\d{2}\n[\s\S]*one new thing/, 'the day pointed back to, then the body to save');
@@ -243,11 +250,24 @@ test('#10272 the CLI in a session that cannot see the token folder: refused on i
   const dn = await cli(['feedback', 'day', 'note', 'a', 'sandbox', 'day', 'note', '10272'], only);
   assert.equal(dn.code, 0, dn.err + dn.out);
   assert.match((await cli(['feedback', 'day'], only)).out, /a sandbox day note 10272/);
-  // A token the board does not know: the board's own refusal, a failing code, and nothing saved.
+  // A verb's own refusal keeps its code and its words through the board (a bad argument is 2, not 0 and not 1).
+  const badArg = await cli(['feedback', 'day', '--nonsense'], only);
+  assert.equal(badArg.code, 2, badArg.err + badArg.out);
+  assert.ok(badArg.err.trim().length > 0);
+  // A token no board file holds is stopped before the route, at the CLI's proof step: nothing sent, nothing saved.
   const stranger = await cli(['feedback', 'write', 'stranger report 10272'], { ...only, KOSMOS_AGENT_TOKEN: 'cd'.repeat(32) });
-  assert.notEqual(stranger.code, 0);
+  assert.equal(stranger.code, 1, stranger.err + stranger.out);
   assert.doesNotMatch(stranger.out + stranger.err, /Saved/);
-  assert.doesNotMatch(feedback.showText(feedback.today(), 'mara', true), /stranger report 10272/);
+  // A token the board holds for an agent that is not running reaches the ROUTE and is refused there, in the board's
+  // words, once, for every verb: never exit 0, never "Saved", never a second sentence.
+  const ghost = { ...only, KOSMOS_AGENT_TOKEN: sendertoken.mint('ghostcli10272').token };
+  for (const args of [['feedback', 'write', 'ghost report 10272'], ['feedback', 'note', 'ghost note'], ['feedback', 'show'], ['feedback', 'day'], ['feedback', 'day', 'note', 'ghost'], ['feedback', 'write', '--unchanged']]) {
+    const g = await cli(args, ghost);
+    assert.equal(g.code, 1, args.join(' ') + ': ' + g.err + g.out);
+    assert.match(g.out + g.err, /Kosmos said: /, args.join(' '));
+    assert.doesNotMatch(g.out + g.err, /Saved|Added the note|We could not (save|add|read)/, args.join(' '));
+  }
+  assert.doesNotMatch(feedback.showText(feedback.today(), 'mara', true), /stranger report 10272|ghost report 10272/);
 });
 
 test('#10272 the CLI with no board listening: the save is refused in words, and the token is not sent', { skip: SKIP_POSIX_SHELL }, async (t) => {
