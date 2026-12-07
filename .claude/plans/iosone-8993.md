@@ -24,3 +24,12 @@ To undo: delete the variable (both runners again), then the label.
 ## Measured
 - tools/test-ci-ios-route-8993.sh: all passed, 35 ok. A first form of the label check used the range a-z and let `kosmos-ci-IOS` through (the test caught it); the letters are now spelled out.
 - tools/test-ci-runner-setup-4601.sh: all passed, 279 ok. A first form failed 50 cases: grep finding nothing is rc 1 under pipefail and -e; fixed.
+
+## Review 1 (Opus, blind): one warning, four NITs, all taken
+- [WARNING, reasoned] `verify` never read KOSMOS_CI_IOS_LABEL, so it could not see the dangerous state (the variable naming a label no online runner carries) and it said "asked for by" of any extra label. Fixed: `ios_label_check` reads the variable, refuses a value ios.yml would ignore, and counts the online runners carrying the label (0 is a problem, 1 is one at a time, more is said). Eight test cases. Mutant (0 carriers read as fine): the test turns red on `ioslabel-none` only.
+- [NIT] "red to nobody" for a label no runner has: reworded to pending, pointing at verify.
+- [NIT] a refused value was a plain echo: now a `::warning::` on the run.
+- [NIT] the case named labels-caps tested an underscore: renamed.
+- [NIT, measured] the route test's capitals case could only fail outside the C locale: `route()` now pins a UTF-8 locale.
+- Found by me while fixing: `repo_variable` answers `<unset>` for a missing variable, not nothing; handled, and `ioslabel-unset` covers it.
+Measured after: test-ci-ios-route-8993.sh all passed; test-ci-runner-setup-4601.sh all passed, 287 ok.

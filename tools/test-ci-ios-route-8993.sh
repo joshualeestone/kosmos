@@ -47,7 +47,9 @@ SELF='["self-hosted","macOS","arm64","kosmos-ci"]'
 HOSTED='"macos-latest"'
 route() { # <CI_RUNNER> <CI_IOS_JOBS> <EVENT_NAME> <HEAD_REPO> [CI_IOS_LABEL] -> build_runner, as the REAL body wrote it
   : > "$T/out"; mkdir -p "$T/cwd"
-  (cd "$T/cwd" && CI_RUNNER="$1" CI_IOS_JOBS="$2" CI_IOS_LABEL="${5-}" EVENT_NAME="$3" HEAD_REPO="$4" THIS_REPO=owner/kosmos \
+  # LC_ALL is pinned to a UTF-8 locale (review round 1): there the range a-z also takes capitals, so the kosmos-ci-IOS
+  # case below can fail on any machine; under C it could not. Where the locale is not installed bash falls back to C.
+  (cd "$T/cwd" && LC_ALL=en_US.UTF-8 CI_RUNNER="$1" CI_IOS_JOBS="$2" CI_IOS_LABEL="${5-}" EVENT_NAME="$3" HEAD_REPO="$4" THIS_REPO=owner/kosmos \
     GITHUB_OUTPUT="$T/out" PATH="/usr/bin:/bin" bash --noprofile --norc -eo pipefail "$T/decide.sh" >/dev/null 2>&1) || echo "EXIT $?" >> "$T/out"
   sed -n 's/^build_runner=//p' "$T/out"; grep '^EXIT' "$T/out" || true
 }

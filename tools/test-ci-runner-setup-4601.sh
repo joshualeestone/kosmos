@@ -187,8 +187,10 @@ case "$me" in
     case "$*" in
       *"actions/variables?per_page=1"*) [ "${FX_VARLIST_FAIL:-0}" = 1 ] && { echo "gh: Not Found (HTTP 404)" >&2; exit 1; }; echo '{}' ;;
       *actions/variables/KOSMOS_CI_SHELL_SHARDS*) [ -n "${FX_SHARDS+set}" ] || { echo "gh: Not Found (HTTP 404)" >&2; exit 1; }; [ -z "${FX_GH_STDERR:-}" ] || echo "$FX_GH_STDERR" >&2; printf '=%s' "$FX_SHARDS" ;;
+      *actions/variables/KOSMOS_CI_IOS_LABEL*) [ -n "${FX_IOS_LABEL+set}" ] || { echo "gh: Not Found (HTTP 404)" >&2; exit 1; }; printf '=%s' "$FX_IOS_LABEL" ;;
       *actions/variables/KOSMOS_CI_RUNNER*) printf '=%s' "${FX_RUNNER_VAR-on}" ;;
       *"| .busy"*) [ "${FX_BUSY2_FAIL:-0}" = 1 ] && exit 1; row="${FX_RUNNER_ROW-online false x}"; set -- $row; printf '%s\n' "${FX_BUSY2:-$2}" ;;
+      *"| length"*) [ "${FX_CARRIERS_FAIL:-0}" = 1 ] && exit 1; printf '%s\n' "${FX_IOS_CARRIERS-1}" ;;
       *actions/runners*) printf '%s\n' "${FX_RUNNER_ROW-online false arm64,kosmos-ci,macos,self-hosted}" ;;
     esac ;;
   curl)
@@ -1120,10 +1122,20 @@ vcase badbyte-node 1 "still runs: " LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8 'FX_PS_E
 vcase labels 1 "labels are 'arm64,macos,self-hosted'" "FX_RUNNER_ROW=online false arm64,macos,self-hosted"
 # kosmos#8993: an extra kosmos-ci-<name> label (one iPhone build at a time) is named and is no problem; any other extra
 # label still is, and so is the extra one WITHOUT kosmos-ci itself.
-vcase labels-ios 0 "plus kosmos-ci-ios (asked for by KOSMOS_CI_IOS_LABEL" "FX_RUNNER_ROW=online false arm64,kosmos-ci,kosmos-ci-ios,macos,self-hosted"
+vcase labels-ios 0 "macos,self-hosted, plus kosmos-ci-ios" "FX_RUNNER_ROW=online false arm64,kosmos-ci,kosmos-ci-ios,macos,self-hosted"
 vcase labels-other 1 "labels are 'arm64,gpu,kosmos-ci,macos,self-hosted'" "FX_RUNNER_ROW=online false arm64,gpu,kosmos-ci,macos,self-hosted"
 vcase labels-ios-only 1 "labels are 'arm64,kosmos-ci-ios,macos,self-hosted'" "FX_RUNNER_ROW=online false arm64,kosmos-ci-ios,macos,self-hosted"
-vcase labels-caps 1 "labels are 'arm64,kosmos-ci,kosmos-ci-x_y,macos,self-hosted'" "FX_RUNNER_ROW=online false arm64,kosmos-ci,kosmos-ci-x_y,macos,self-hosted"
+vcase labels-underscore 1 "labels are 'arm64,kosmos-ci,kosmos-ci-x_y,macos,self-hosted'" "FX_RUNNER_ROW=online false arm64,kosmos-ci,kosmos-ci-x_y,macos,self-hosted"
+# The variable itself (review round 1): verify reads KOSMOS_CI_IOS_LABEL and asks which online runners carry the label.
+IOSROW="FX_RUNNER_ROW=online false arm64,kosmos-ci,kosmos-ci-ios,macos,self-hosted"
+vcase ioslabel-unset 0 "KOSMOS_CI_IOS_LABEL unset"
+vcase ioslabel-unset-extra 0 "KOSMOS_CI_IOS_LABEL is unset, so nothing asks for kosmos-ci-ios" "$IOSROW"
+vcase ioslabel-one 0 "names kosmos-ci-ios and one online runner carries it" "$IOSROW" FX_IOS_LABEL=kosmos-ci-ios
+vcase ioslabel-none 1 "names kosmos-ci-ios and no online runner carries it" FX_IOS_LABEL=kosmos-ci-ios FX_IOS_CARRIERS=0
+vcase ioslabel-two 0 "2 routed iPhone logic builds can run at once" "$IOSROW" FX_IOS_LABEL=kosmos-ci-ios FX_IOS_CARRIERS=2
+vcase ioslabel-bad 1 "KOSMOS_CI_IOS_LABEL is set but is not kosmos-ci-" FX_IOS_LABEL=kosmos-ci-IOS
+vcase ioslabel-plain 1 "KOSMOS_CI_IOS_LABEL is set but is not kosmos-ci-" FX_IOS_LABEL=macos-latest
+vcase ioslabel-apifail 1 "could not read the runners API for KOSMOS_CI_IOS_LABEL" FX_IOS_LABEL=kosmos-ci-ios FX_CARRIERS_FAIL=1
 vcase offline 1 "kosmos-ci-agent1s is offline" "FX_RUNNER_ROW=offline false arm64,kosmos-ci,macos,self-hosted"
 vcase missing 1 "no runner named kosmos-ci-agent1s" FX_RUNNER_ROW=
 vcase switchoff 1 "KOSMOS_CI_RUNNER is 'off'" FX_RUNNER_VAR=off
