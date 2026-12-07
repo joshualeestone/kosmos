@@ -406,7 +406,9 @@ kosmos_shell_part_rerun_verdict() {
       esac
     fi
     rm -f "${rep:?}" "${rep:?}.gates"
-    if [ "$started" = 0 ] && [ "$asked" -lt 2 ]; then
+    # Only for a FIRST run that did not start: after a second run that did not start, a shell test has run in this cut
+    # (the first, red) and asking for 2 would change nothing, so the closing lines below say it (review round 6).
+    if [ "$started" = 0 ] && [ "$asked" -lt 2 ] && [ "$attempt" -lt "$max" ]; then
       echo "  shell part: it did not start, so no shell test ran in this cut. It is unverified, and the cut aborts. Its output: $out_log"
       echo "  (A run that does not start is tried again only with KOSMOS_SUITE_RERUN_MAX=2 set before the cut.)"
       return 1

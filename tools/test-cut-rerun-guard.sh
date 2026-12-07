@@ -465,6 +465,12 @@ printf '%s\n' 'echo x >> "$(dirname "$0")/../tries"; if [ "$(wc -l < "$(dirname 
 if out="$(env -u KOSMOS_SHELL_RERUN_CMD KOSMOS_SUITE_RERUN_SLEEP=0 KOSMOS_SUITE_RERUN_MAX=2 bash -c '. "$1/tools/lib/cut-rerun-guard.sh"; kosmos_isolation_rerun_verdict "$2" "$3" 1' _ "$REPO" "$log_stub" "$stub")"; then rc=0; else rc=$?; fi
 [ "$rc" -eq 0 ] && [ "$(route_of "$out" "$rc")" = files_then_shell ] && case "$out" in *"did not start on attempt 1/2"*"green on attempt 2/2"*) true ;; *) false ;; esac \
   && ok "#10331 with 2 asked, a run that did not start is tried again; green then is route files_then_shell, not the second-run route" || bad "#10331 not-started retry (rc=$rc, route $(route_of "$out" "$rc")): $out"
+# Review round 6: a red first run with clean leak guards, then a second run that does not start. The abort must not say
+# "no shell test ran in this cut" (one did, and was red) nor point at KOSMOS_SUITE_RERUN_MAX=2 (2 is already the limit).
+: > "$stub/tries"
+printf '%s\n' 'echo x >> "$(dirname "$0")/../tries"; if [ "$(wc -l < "$(dirname "$0")/../tries" | tr -d " ")" -ge 2 ]; then echo "run-tests: refusing: the machine is held by someone else"; exit 1; fi; printf "checked\n" > "$KOSMOS_TEST_FAILURES_REPORT.gates"; echo "shell-shard 1/1: 3 of 3 test:shell commands"; exit 1' > "$stub/tools/run-tests.sh"
+if out="$(env -u KOSMOS_SHELL_RERUN_CMD -u KOSMOS_SUITE_RERUN_MAX KOSMOS_SUITE_RERUN_SLEEP=0 bash -c '. "$1/tools/lib/cut-rerun-guard.sh"; kosmos_isolation_rerun_verdict "$2" "$3" 1' _ "$REPO" "$log_stub" "$stub")"; then rc=0; else rc=$?; fi
+if [ "$rc" -eq 1 ] && has "$out" "red on attempt 1/2" && has "$out" "did not start on attempt 2/2" && has "$out" "no green in 2 attempt" && ! has "$out" "no shell test ran in this cut" && ! has "$out" "tried again only with"; then ok "#10331 red, then a second run that does not start: the abort does not claim nothing ran, nor point at the budget"; else bad "#10331 red then not started (rc=$rc): $out"; fi
 # A budget that cannot be read says what it is read as, and no longer says "once".
 if out="$(KOSMOS_SUITE_RERUN_SLEEP=0 KOSMOS_SUITE_RERUN_MAX=abc KOSMOS_SHELL_RERUN_CMD=true kosmos_isolation_rerun_verdict "$log_pass" "$WORK" 1)"; then rc=0; else rc=$?; fi
 if has "$out" "it is read as 1" && ! has "$out" "running the shell part once"; then ok "#10331 an unreadable budget is said truthfully"; else bad "#10331 unreadable budget wording: $out"; fi
