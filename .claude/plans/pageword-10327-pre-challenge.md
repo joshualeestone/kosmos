@@ -2,12 +2,12 @@
 pre_challenge: true
 method: challenge-loop
 branch: pageword-10327
-diff_hash: a666485a161412c83b4b8d58782d1a0858569bccc279ccd8daea9acff36509b3
+diff_hash: 2b6a1b60fd654a4c1667543bdd91ca8a13d3516a4cedbe3d0adcb859ba58c53a
 validation: local only (tools/test-page-red-watch-10327.sh 24 arms and tools/test-cut-parallel-region.sh, both exit 0 on 7c69a41ba2, rebased on main bb80bfb0f2); no browser was started and no cut was run; the full suite and the page job run on the PR's CI
 subdir_audit: not run (no CLAUDE.md in the diff)
-timestamp: 2026-12-07T10:42:00Z
+timestamp: 2026-12-07T10:48:48Z
 iterations: 5
-converged: true
+converged: false
 ---
 
 ## [CHALLENGE-LOOP] Summary
@@ -82,3 +82,11 @@ None for a person. One thing unexplained and written down: the copy of the libra
 ### Not measured
 
 A real page run printing the machine line, and a real cut with the watch beside it. The pull request's own page job is the first real run of the runner's side.
+
+#### After iteration 5: a change made from CI, not yet reviewed
+
+CI on c3a8ab8fa8 was red in suite (shell 1/2): tools/test-mktemp-template-4298.sh read the mktemp stand-in in
+tools/test-cut-parallel-region.sh as a template-less call. Fixed in the commit after round 5: the stand-in is removed and
+tools/release.sh makes the parallel region's page log by name under TMPDIR. Local: test-cut-parallel-region,
+test-mktemp-template-4298 and test-page-red-watch-10327 exit 0. I had not run the mktemp guard before opening the pull
+request; a local run would have shown this. converged is false until a round has read this commit.
