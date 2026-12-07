@@ -6,7 +6,8 @@ Stacked on older-8046 (#8046 slice B). Addresses #10334.
 
 - After a rotation, the earlier pages loaded before it are still shown and the reader is at the same message.
 - Closing and opening the chat still starts with no earlier pages, at the newest message.
-- Checked on the emulator at a rotation, with a page loaded (the debug fixture's `--es show earlier`).
+- Checked on the emulator (the debug fixture's `--es show earlier`) at a rotation with a page loaded, with a page in the
+  air (it lands once and the reader stays on their message), and at the newest message (still there after it).
 
 ## Decisions
 
@@ -21,8 +22,8 @@ Stacked on older-8046 (#8046 slice B). Addresses #10334.
   right because the lines are the same after a rotation. The screen's `opened` and `unseen` are saved too, keyed on the
   poller's opening id (`State.chatOpening`, a new UUID on each `reopen()` and on a new poller), so a process started
   again (a new poller, nothing kept) opens at the newest message rather than at a saved index into other lines.
-- The follow-down's first run after a rotation only counts what is shown (its bookkeeping is not saved) and scrolls
-  nothing.
+- The follow-down's first run after a rotation counts what is shown (its bookkeeping is not saved) and scrolls nothing,
+  except for a reader who was at the newest message (below).
 - The place is also saved by the key of the first message on screen (read from the layout when the state is saved) and
   put back on the first composition after a restore: an earlier page goes on across a rotation (the poller's scope) and
   can land meanwhile, which would move the list's saved index under the reader.
@@ -39,6 +40,7 @@ Stacked on older-8046 (#8046 slice B). Addresses #10334.
 
 The Compose side (the marker, the saved keys, the first follow-down run) has no automated test: the build has no
 Compose UI test support. The poller side is tested (`eachOpeningHasItsOwnIdAndPagesStayUntilOne`); the rest is checked
-on the emulator, a page in the air across a rotation included. A restored value left unused (a restored chat that was
-not drawn) stays in the saved state; the opening id keeps it from passing for another chat's, but the same chat opened
-again later, its poller not reopened since, would take it for a recreation and keep its last place.
+on the emulator, a page in the air across a rotation included; the decision itself (`isRecreation`) is tested. A
+restored value left unused stays in the saved state (and, across process deaths, a few such entries pile up, a few bytes
+each); the opening id keeps it from matching another chat, and a restored chat the Agents host refuses has its poller
+opened anew. A restored chat accepted but not drawn (another Mac's list showing) keeps its opening until it is drawn.

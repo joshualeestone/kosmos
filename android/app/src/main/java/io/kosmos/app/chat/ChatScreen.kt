@@ -513,8 +513,12 @@ private fun Conversation(
         if (opened && seen.endKey == null) {
             seen.shownCount = lines.size; seen.endKey = lines.last().key
             pendingCount = state.pending.size
-            val newest = thread.rows.lastOrNull { it.atRaw != null }?.id
-            val came = place[3] != null && newest != place[3]
+            val newestRow = thread.rows.lastOrNull { it.atRaw != null }
+            val newest = newestRow?.id
+            // By the follow-down's own rule: not the person's own message settling, unless an agent row came after.
+            val shownAt = thread.rows.indexOfFirst { it.id == place[3] }
+            val agentAfter = shownAt >= 0 && thread.rows.drop(shownAt + 1).any { it.who == Chat.Who.AGENT }
+            val came = place[3] != null && newest != place[3] && !(newestRow?.who == Chat.Who.PERSON && !agentAfter)
             newestShown = newest; place[3] = newest
             if (place[2] == true) { if (!list.toTheEnd(lines.size - 1)) unseen = !lastShown }
             else if (came) unseen = true

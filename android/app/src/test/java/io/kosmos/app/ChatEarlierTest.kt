@@ -312,6 +312,12 @@ class ChatEarlierTest {
 
     // kosmos#10334: the screen keys its saved place on the opening, so a rotation (no reopen) keeps it and an opening,
     // or a new poller (the process started again), does not.
+    @Test fun onlyThePollersOwnCurrentOpeningRestoredIsARecreation() {
+        assertTrue(io.kosmos.app.chat.isRecreation("a", "a"))
+        assertFalse("another opening's, or another chat's", io.kosmos.app.chat.isRecreation("a", "b"))
+        assertFalse("nothing saved: an opening", io.kosmos.app.chat.isRecreation("", ""))
+    }
+
     @Test fun eachOpeningHasItsOwnIdAndPagesStayUntilOne() = runBlocking {
         val m = Mac(50) { total }
         val p = poller(m)
