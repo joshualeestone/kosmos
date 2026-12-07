@@ -31,6 +31,16 @@ final class RoomQuickSendsUITests: XCTestCase {
     private func words(_ app: XCUIApplication, _ part: String) -> XCUIElement {
         app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", part)).firstMatch
     }
+    /* kosmos#10294: where a post's WORDS start, read now. A room row is one combined element (the avatar slot and the
+       bubble, RoomView's `.accessibilityElement(children: .combine)`), which is a static text carrying the same words and
+       starts at the list's 12 pt edge, so `words(...).firstMatch` was the words (x62) on one look and the whole row (x12,
+       340 wide) on the next: an x62 to x12 "move" with nothing on screen moving (PR #10299's probe, runs of 12-07). Of
+       everything that matches, the words are the narrowest. nil when nothing matching is drawn. */
+    private func wordsX(_ app: XCUIApplication, _ part: String) -> CGFloat? {
+        let drawn = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", part)).allElementsBoundByIndex
+            .filter { $0.exists && !$0.frame.isEmpty && $0.frame.minX.isFinite }
+        return drawn.min(by: { $0.frame.width < $1.frame.width })?.frame.minX
+    }
     private func shot(_ app: XCUIApplication, _ name: String) {
         let a = XCTAttachment(screenshot: app.screenshot()); a.name = name; a.lifetime = .keepAlways; add(a)
     }
@@ -75,7 +85,7 @@ final class RoomQuickSendsUITests: XCTestCase {
         let agentPost = words(app, anchorWords)
         guard agentPost.waitForExistence(timeout: 15) else { XCTFail("no sample posts"); return }
         Thread.sleep(forTimeInterval: 3)   // the opening's own moves are over
-        let x0 = agentPost.frame.minX
+        let x0 = wordsX(app, anchorWords) ?? agentPost.frame.minX
         box.tap()
         guard app.keyboards.firstMatch.waitForExistence(timeout: 10) else { XCTFail("no on-screen keyboard"); return }
         Thread.sleep(forTimeInterval: 1.5)
@@ -111,8 +121,8 @@ final class RoomQuickSendsUITests: XCTestCase {
             let drawn = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Quick ' OR label CONTAINS 'Answer to'")).allElementsBoundByIndex.filter { $0.exists }
             let newest = drawn.max(by: { $0.frame.maxY < $1.frame.maxY })
             let answer = words(app, "Answer to")
-            if answer.exists { minX = min(minX, answer.frame.minX) }
-            if agentPost.exists { minX = min(minX, agentPost.frame.minX) }
+            if let x = wordsX(app, "Answer to") { minX = min(minX, x) }
+            if let x = wordsX(app, anchorWords) { minX = min(minX, x) }
             if rebuilt.exists { sawRebuilt = true }
             if loading.exists { sawLoading = true }
             if failed.exists { sawFailed = true }
