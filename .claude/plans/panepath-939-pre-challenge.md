@@ -2,11 +2,11 @@
 pre_challenge: true
 method: challenge-loop
 branch: panepath-939
-diff_hash: d1c11d8aa81d562d1e494a8f10deac267c05f2d85a131d26e3bba2c6aa3cedb4
+diff_hash: 8c234ea50c13853f6b59fcfff9d8f633b6fa836893ea2097f7e0279ab492a639
 validation: passed
 subdir_audit: passed
 timestamp: 2026-12-06T19:34:02Z
-iterations: 5
+iterations: 6
 converged: true
 ---
 
@@ -66,3 +66,11 @@ converged: true
 ### Validation
 - `tools/queued-heavy.sh` pre-pr at ba895be8fb: 81 test files and the gates, 1052 tests, 1038 pass, 0 fail, 14 skipped; validation-log PASSED, hash d1c11d8aa81d.
 - The first validation (at cf52675b23's successor) went red on 3 tests; fixed in 215f1b7e2e and reviewed in iteration 5.
+
+#### Iteration 6
+
+After the rebase over kosmos#10231 (the same file, three conflicts resolved by hand), on the merged result, Sonnet.
+- No blocker and no warning in the code: both helpers kept, the tool folder reaches guarded and unguarded claude
+  panes once, nothing else writes PATH.
+- [WARNING] No test read a guarded claude pane's real PATH with the tool folder. Fixed: one added, with two controls.
+- [NIT] The plan predated #10231. Fixed: a section added.
