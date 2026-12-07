@@ -14,7 +14,8 @@ Windows figure, the saving is estimated at 9% of a head. The pull request's own 
 
 ## Why they were heavy (read before changing a line)
 - Windows (bafafac5c8, #4280): full history so the script can diff file NAMES against the pull request's base. Names
-  need commits and trees, not contents. No test the Windows job selects reads a past file's contents (the four node
+  need commits and trees, not contents, ONCE rename detection is off: review 1 measured that a plain --name-only diff
+  fetched a base copy of a renamed file. The tool's diff now passes --no-renames. No test the Windows job selects reads a past file's contents (the four node
   tests below are not in its selection).
 - node and Linux shell (lever 5 of this card, 906e534888): left full because browser-checks-pr-select-4119 was
   expected to fetch "a dozen or more" past copies of the 7.2 MB web/index.html, and so that the surface gate (#2518)
@@ -59,3 +60,11 @@ All 6 node test files and 10 of the 11 shell tests that read either workflow pas
 ## Weakest premise
 The Windows checkout time on a partial clone is not measured anywhere yet; and a test that runs git with the network
 closed off would fail on a fetch (none found by reading; the run shows it as a red, not a silent pass).
+
+## Review
+- Round 1 (Opus, whole branch): no blocker, two warnings, both fixed.
+  1. Arm 5 passed with the read in another job, with continue-on-error, with an emptied loop, and went vacuous when the
+     scope job's filter was removed. It now judges only the suite job's own lines and is shown red seven ways.
+     Found while fixing it: my first rewrite piped into grep -q and read "not a partial clone" for a file that is one
+     (a vacuous pass). The reads now take their text from a variable.
+  2. "The diff reads names only" was false with rename detection on. Fixed in the tool (--no-renames), not the comment.
