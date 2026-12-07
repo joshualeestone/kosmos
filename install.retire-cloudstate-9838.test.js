@@ -30,7 +30,7 @@ function run(answer, before = '', osName = 'Linux') {
   fs.mkdirSync(path.join(home, 'runtime', 'bin'), { recursive: true });
   fs.mkdirSync(path.join(home, 'app', 'engine'), { recursive: true });
   fs.symlinkSync(process.execPath, path.join(home, 'runtime', 'bin', 'node'));
-  fs.writeFileSync(path.join(home, 'app', 'engine', 'tunnelstate.js'), 'exports.CLOUD_DIR = "/var/lib/kosmos-tunnel";\n');
+  if (answer !== 'oldengine') fs.writeFileSync(path.join(home, 'app', 'engine', 'tunnelstate.js'), 'exports.CLOUD_DIR = "/var/lib/kosmos-tunnel";\n');
   fs.writeFileSync(path.join(home, 'app', 'engine', 'remote.js'),
     answer === 'noisy' ? 'console.log("/elsewhere/remote"); exports.stateDir = () => "/var/lib/kosmos-tunnel";\n'
       : answer === 'throws' ? 'throw new Error("no engine");\n'
@@ -77,6 +77,10 @@ test('#9838 anything else keeps the folder the uninstall always used', { skip: S
   assert.equal(failed.state, path.join(failed.support, 'remote'));
   assert.equal(failed.said, true, 'the engine could not be asked and the usual folder has no key: said (review 3)');
   assert.equal(run('throws', '', 'Darwin').said, false, 'a Mac has nothing outside to miss: not said (review 4)');
+  const old = run('oldengine');
+  assert.equal(old.r.status, 0, old.r.stderr);
+  assert.equal(old.state, path.join(old.support, 'remote'));
+  assert.equal(old.said, false, 'an engine with no tunnelstate.js never wrote outside the home: not said (review 5)');
 });
 
 test('#9838 a node that never answers is stopped at the limit, and the usual folder kept', { skip: SKIP_POSIX_SETUP }, () => {

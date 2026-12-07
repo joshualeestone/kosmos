@@ -3042,7 +3042,7 @@ UNWIREEOF
         _remote_tmp="$(mktemp "${TMPDIR:-/tmp}/kosmos-state-dir.XXXXXX" 2>/dev/null)" || _remote_tmp=""
         if [ -n "$_remote_tmp" ]; then
           # Tagged, and the folder named by tunnelstate.js's own constant, so the path is written in one place.
-          "$KOSMOS_HOME/runtime/bin/node" -e 'const d = String(require(process.argv[1]).stateDir()); process.stdout.write(d === require(process.argv[2]).CLOUD_DIR ? "@kosmos-cloud-state " + d + "\n" : "@kosmos-cloud-state-none\n")' "$KOSMOS_HOME/app/engine/remote.js" "$KOSMOS_HOME/app/engine/tunnelstate.js" >"$_remote_tmp" 2>/dev/null &
+          "$KOSMOS_HOME/runtime/bin/node" -e 'if (!require("fs").existsSync(process.argv[2])) { process.stdout.write("@kosmos-cloud-state-none\n"); process.exit(0); } const d = String(require(process.argv[1]).stateDir()); process.stdout.write(d === require(process.argv[2]).CLOUD_DIR ? "@kosmos-cloud-state " + d + "\n" : "@kosmos-cloud-state-none\n")' "$KOSMOS_HOME/app/engine/remote.js" "$KOSMOS_HOME/app/engine/tunnelstate.js" >"$_remote_tmp" 2>/dev/null &
           { _kosmos_wait_bounded "$!"; } 2>/dev/null || true
           _remote_cloud="$(sed -n 's/^@kosmos-cloud-state \(\/.*\)$/\1/p' "$_remote_tmp" 2>/dev/null | tail -n 1)" || _remote_cloud=""
           _remote_none="$(sed -n '/^@kosmos-cloud-state-none$/p' "$_remote_tmp" 2>/dev/null | tail -n 1)" || _remote_none=""
