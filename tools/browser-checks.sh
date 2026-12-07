@@ -871,7 +871,9 @@ REASONS=()
 # outside could tell a final red from a first attempt before the summary. A cut that runs the suite beside this
 # reads these lines and says the red hours before the suite ends (tools/lib/page-failed-list.sh,
 # kosmos_page_red_watch). Called where every check starts and once before the summary, so each entry is printed
-# exactly once and at most one check late. It changes no verdict: the summary and the exit are as they were.
+# exactly once. A check's own failure is said when the next check starts; one added between checks (a board that
+# did not boot) waits for the next check too, which can follow another board's boot. It changes no verdict: the
+# summary and the exit are as they were.
 SAID_FAILED=0
 bc_say_new_failures() {
   while [ "$SAID_FAILED" -lt "${#FAILED[@]}" ]; do

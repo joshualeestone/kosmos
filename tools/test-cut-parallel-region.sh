@@ -106,7 +106,11 @@ run() {
   # the page gate stub: print a PASS line the region greps for, then (kosmos#9785) the runner's FAILED-LIST line when
   # PAGE_LIST is set, then exit PAGE_EXIT.
   # PAGE_REFUSE prints a 🛑 refusal and stops before any check or summary, as the runner does with no Playwright.
-  printf '%s\n' '[ -z "${PAGE_REFUSE:-}" ] || { echo "🛑 stub refusal: no Playwright"; exit 2; }; echo "PASS stub-page-check"; [ -z "${PAGE_FIRST:-}" ] || echo "FAIL  $PAGE_FIRST (first attempt)"; [ -z "${PAGE_NOW:-}" ] || printf "%s\n" "$PAGE_NOW" | tr "|" "\n" | sed "s/^/FAILED-NOW:  /"; [ -z "${PAGE_LIST:-}" ] || echo "FAILED-LIST:  $PAGE_LIST"; exit "${PAGE_EXIT:-0}"' > "$repo/tools/browser-checks.sh"
+  printf '%s\n' '[ -z "${PAGE_REFUSE:-}" ] || { echo "🛑 stub refusal: no Playwright"; exit 2; }; echo "PASS stub-page-check"; [ -z "${PAGE_BLOCK_STOP:-}" ] || for f in "$TMPDIR"/tmp.*; do case "${f##*/}" in *.*.*) continue ;; esac; [ -f "$f" ] && mkdir "$f.watch-stop" && echo "$f.watch-stop" >> "$HOME/blocked"; done; [ -z "${PAGE_FIRST:-}" ] || echo "FAIL  $PAGE_FIRST (first attempt)"; [ -z "${PAGE_NOW:-}" ] || printf "%s\n" "$PAGE_NOW" | tr "|" "\n" | sed "s/^/FAILED-NOW:  /"; [ -z "${PAGE_SLOW:-}" ] || { sleep "$PAGE_SLOW"; echo "$(date -u +%FT%TZ) page_stub_end" >> "$HOME/.claude/logs/cut-suite-runs.log"; }; [ -z "${PAGE_LIST:-}" ] || echo "FAILED-LIST:  $PAGE_LIST"; exit "${PAGE_EXIT:-0}"' > "$repo/tools/browser-checks.sh"
+  # PAGE_SLOW=<s> keeps the page layer running after its FAILED-NOW lines, then marks its own end in the record, so an
+  # arm can show the watch spoke DURING the run. PAGE_BLOCK_STOP puts a folder where the stop file would go, for
+  # every log under TMPDIR (in that arm the region's bare mktemp is pointed there, see below: on macOS it ignores
+  # TMPDIR), and names each folder in $HOME/blocked so run() can count and remove them.
   # kosmos#10327: PAGE_NOW (a|b) prints the runner's "FAILED-NOW:  <entry>" line per final failure; PAGE_FIRST prints a
   # first-attempt FAIL line only, which is not final and must not be said.
   # the suite stub: print the tally lines the region greps for, then exit YARN_EXIT.
@@ -130,6 +134,8 @@ run() {
     kosmos_failures_report_read(){ if [ -n "${REPORT_BAD:-}" ]; then echo "bad stub report unreadable"; elif [ -n "${REPORT_ZERO:-}" ]; then echo "ok 0"; else printf "ok 1\nstub-red.test.js\n"; fi; }
     kosmos_red_gates_read(){ echo "red stub-leak-guard"; }
     step(){ echo "STEP: $1" >&2; }
+    # kosmos#10327, the PAGE_BLOCK_STOP arms only: the region logs go under TMPDIR by name, so the stand-in finds them.
+    [ -z "${PAGE_BLOCK_STOP:-}" ] || mktemp(){ if [ "$#" -eq 0 ]; then command mktemp "$TMPDIR/tmp.XXXXXXXXXX"; else command mktemp "$@"; fi; }
     # kosmos#9878: SHELL_RERUN writes what the rerun guard writes when the shell part first runs there (#9713): two
     # attempts that each printed a pass line (the first went red after its shard), so only the last one adds up to 3.
     kosmos_isolation_rerun_verdict(){ [ -z "${SHELL_RERUN:-}" ] || printf "=== shell part, attempt 1/2 ===\nshell-shard 1/1: all 3 passed\nrun-tests: the leak guard was red after a green shard\n=== shell part, attempt 2/2 ===\nshell-shard 1/1: all 3 passed\n" > "$1.shell-part.log"; [ -z "${WHOLE_GATE:-}" ] || echo "  whole suite: PASSED alone on attempt 1/1 -> contention, not a defect. Dismissed."; return "${RERUN_RC:-0}"; }
@@ -144,7 +150,9 @@ run() {
     bad "$desc (rc=$rc, expected-abort=$expect)"; printf '%s\n' "$out" | sed 's/^/         | /'
   fi
   if [ -n "$wantstep" ]; then
-    if printf '%s\n' "$out" | grep -qF "$wantstep"; then ok "  ^ took the expected branch ($wantstep)"; else bad "  ^ wrong branch: STEP output did not contain [$wantstep]"; fi
+    # A case match, not a pipe into grep -q (kosmos#10327): under pipefail the early reader made this arm red by
+    # itself on a loaded machine (8 to 10 arms a run at load 48, main's own copy included), with "Broken pipe".
+    case "$out" in *"$wantstep"*) ok "  ^ took the expected branch ($wantstep)" ;; *) bad "  ^ wrong branch: STEP output did not contain [$wantstep]" ;; esac
   fi
   # kosmos#9878: optional $5, a line the run must NOT print (the control for a line that only some shapes earn).
   if [ -n "$notwant" ]; then
@@ -155,10 +163,19 @@ run() {
   if [ -n "${WANT_REC:-}" ]; then
     if grep -qF -- "$WANT_REC" "$fhome/.claude/logs/cut-suite-runs.log" 2>/dev/null; then ok "  ^ the record of cuts holds [$WANT_REC]"; else bad "  ^ the record of cuts does not hold [$WANT_REC]"; fi
   fi
+  if [ -n "${WANT_REC_ORDER:-}" ]; then
+    local ra="${WANT_REC_ORDER%%<<*}" rb="${WANT_REC_ORDER#*<<}" rla rlb rec="$fhome/.claude/logs/cut-suite-runs.log"
+    rla="$(awk -v s="$ra" 'index($0, s) && !n { n = NR } END { print n }' "$rec" 2>/dev/null)"; rlb="$(awk -v s="$rb" 'index($0, s) && !n { n = NR } END { print n }' "$rec" 2>/dev/null)"
+    if [ -n "$rla" ] && [ -n "$rlb" ] && [ "$rla" -lt "$rlb" ]; then ok "  ^ the record holds [$ra] before [$rb]"; else bad "  ^ record order: [$ra] at line ${rla:-none}, [$rb] at line ${rlb:-none}"; fi
+  fi
   if [ -n "${WANT_ORDER:-}" ]; then
     local a="${WANT_ORDER%%<<*}" b="${WANT_ORDER#*<<}" la lb
-    la="$(printf '%s\n' "$out" | grep -nF -- "$a" | head -1 | cut -d: -f1)"; lb="$(printf '%s\n' "$out" | grep -nF -- "$b" | head -1 | cut -d: -f1)"
+    la="$(awk -v s="$a" 'index($0, s) && !n { n = NR } END { print n }' <<< "$out")"; lb="$(awk -v s="$b" 'index($0, s) && !n { n = NR } END { print n }' <<< "$out")"
     if [ -n "$la" ] && [ -n "$lb" ] && [ "$la" -lt "$lb" ]; then ok "  ^ [$a] is printed before [$b]"; else bad "  ^ order: [$a] at line ${la:-none}, [$b] at line ${lb:-none}"; fi
+  fi
+  BLOCKED=0
+  if [ -s "$fhome/blocked" ]; then
+    while IFS= read -r _b; do case "$_b" in */tmp.*.watch-stop) rmdir "$_b" 2>/dev/null && BLOCKED=$((BLOCKED + 1)) ;; esac; done < "$fhome/blocked"
   fi
   rm -rf "$repo" "$bin" "$fhome"
 }
@@ -219,6 +236,14 @@ run "parallel: a final red said, then the full list as before"        "$P YARN_E
 run "parallel: the early word does not make a green exit red"         "$P YARN_EXIT=0 PAGE_EXIT=0 RERUN_RC=0 PAGE_NOW=chk-a" 0 "the page layer is ALREADY RED"
 run "parallel: a green page layer says nothing early (control)"       "$P"                                  0 "" "ALREADY RED"
 run "parallel: a first-attempt FAIL is not final and is not said"     "$P PAGE_FIRST=chk-a"                 0 "" "ALREADY RED"
+# Said DURING the run, not at its end: the page layer goes on for 4 s after its final red and then marks its own end.
+WANT_REC_ORDER="page_red_now=chk-a<<page_stub_end" \
+run "parallel: the red is recorded while the page layer still runs"   "$P KOSMOS_CUT_PAGE_WATCH_SECS=1 YARN_EXIT=0 PAGE_EXIT=1 RERUN_RC=0 PAGE_NOW=chk-a PAGE_SLOW=4 PAGE_LIST=chk-a" 1 "the page layer is ALREADY RED"
+# A stop file that cannot be written neither ends the cut nor hangs it.
+run "parallel: an unwritable stop file does not end a green cut"      "$P PAGE_BLOCK_STOP=1"                0 "STEP: == 3+3b."
+# The arm above is empty if the stand-in blocked nothing: a folder must be where a stop file would have gone.
+[ "$BLOCKED" -ge 1 ] && ok "  ^ and a folder did stand where the stop file goes (the arm is not empty)" || bad "  ^ PAGE_BLOCK_STOP blocked $BLOCKED stop files, expected at least 1: the arm above proves nothing"
+run "parallel: an unwritable stop file, red page -> ABORTS as before"  "$P PAGE_BLOCK_STOP=1 YARN_EXIT=0 PAGE_EXIT=1 RERUN_RC=0 PAGE_LIST=chk-a" 1 "1 failed, from the runner's FAILED-LIST"
 run "serial: no watch, so no early word (the page layer runs last)"   "YARN_EXIT=0 PAGE_EXIT=1 PAGE_NOW=chk-a PAGE_LIST=chk-a" 1 "" "ALREADY RED"
 
 echo
