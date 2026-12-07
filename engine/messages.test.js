@@ -295,6 +295,10 @@ test('#10423: a display name spelled as another agent\'s handle never reaches th
   withFleet([fleet.agent('lion', { state: 'idle', displayName: 'Leo' })], (board) => {
     assert.equal(messages.displayNameTarget('Leo', board.agents, { agents: [{ handle: 'leo' }, { handle: 'lion' }] }).to, null, 'leo\'s handle reached lion');
     assert.equal(messages.displayNameTarget('Leo', board.agents, { agents: [{ handle: 'l.e.o' }, { handle: 'lion' }] }).to, null, 'a punctuated spelling of the handle reached lion');
+    assert.equal(messages.displayNameTarget('Leo', board.agents, { agents: [{ handle: 'leo' }, { handle: 'lion' }] }).hint, '; leo is not running right now',
+      'typed as the stopped agent\'s own handle, the refusal told the person to use the handle they used');
+    assert.equal(messages.displayNameTarget('Leo', board.agents, { agents: [{ handle: 'l.e.o' }, { handle: 'lion' }] }).hint,
+      '; another agent has a name spelled like that, so use the one you mean by its handle', 'CONTROL: a look-alike handle, not the one typed');
     assert.equal(messages.displayNameTarget('Leo', board.agents, { agents: [{ handle: 'lion' }] }).to, 'lion', 'CONTROL: with no agent called leo, the display name reaches lion');
   });
   withFleet([fleet.agent('leo', { state: 'idle', displayName: 'Leo' })], (board) => {
@@ -320,7 +324,7 @@ test('#10423: through send, the wired agent list keeps a restarting agent\'s han
     try {
       const sent = messages.send({ fromPane: '%7', to: 'Leo', text: 'for leo' }, board.agents);   // leo is restarting: no card
       assert.equal(sent.state, chat.DELIVERY.COULD_NOT, sent.because);
-      assert.match(sent.because, /another agent has a name spelled like that/);
+      assert.match(sent.because, /; leo is not running right now$/, 'typed as leo\'s own handle, the refusal says leo is not running');
       assert.equal(tmux.sends().length, 0, 'leo\'s message was typed into lion\'s pane');
       agentnames.setFleetSource(() => [{ handle: 'lion', shown: 'Leo' }, { handle: 'mara', shown: 'mara' }]);
       const control = messages.send({ fromPane: '%7', to: 'Leo', text: 'for lion' }, board.agents);

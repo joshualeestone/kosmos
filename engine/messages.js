@@ -2129,7 +2129,6 @@ function displayNameTarget(name, roster, { from = null, agents = null } = {}) {
   const byName = [...new Set(ours.filter((c) => typeof c.name === 'string' && c.name.trim().toLowerCase() === want).map((c) => c.sessionName))];
   const { nameKey, takenKey, fleet } = require('./agentnames');
   if (byName.length === 1) {
-    let handles;
     // One read of every agent's handle and shown name per send by display name (status.paneRoster under fleet()); the
     // sessionName path never gets here.
     let others;
@@ -2137,8 +2136,11 @@ function displayNameTarget(name, roster, { from = null, agents = null } = {}) {
     const key = takenKey(name);
     const taken = (a) => takenKey(a.handle) === key || (typeof a.shown === 'string' && takenKey(a.shown) === key);
     if (others !== null && !others.some(taken)) { out.to = byName[0]; return out; }
-    // Another agent's handle or shown name, or the list could not be read: refused, naming nobody.
-    out.hint = others === null ? '' : '; another agent has a name spelled like that, so use the one you mean by its handle';
+    // Another agent's handle or shown name, or the list could not be read: refused, naming nobody. Typed as that
+    // agent's own handle, the person already used it: that agent has no pane now, so say that instead (round 7).
+    const own = others === null ? null : others.find((a) => a.handle.toLowerCase() === want);
+    out.hint = others === null ? '' : own ? '; ' + own.handle + ' is not running right now'
+      : '; another agent has a name spelled like that, so use the one you mean by its handle';
     return out;
   }
   const key = nameKey(name);
