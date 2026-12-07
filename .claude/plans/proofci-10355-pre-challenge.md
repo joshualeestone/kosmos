@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: proofci-10355
-diff_hash: 4c0af0bd2c9689f6881bf933f9a16f3cc441c14f83ac5e165ea334cd42ec4f14
+diff_hash: 0efa0a307ed1c02e4a2e3b6cdb26ce8929f22e32a3181357093f00de53180bb0
 validation: passed (tools/test-proof-check-10355.sh 34 of 34; tools.every-test-runs, tools.shell-shard-4317, no-brand-refs-1881, no-name-refs-3071 37 of 37; test-ci-created-url-6742, test-ci-gate-armed-2518, test-browser-checks-workflow pass; the script on three real merged pull requests and over 40 merged pull requests)
 subdir_audit: passed
-timestamp: 2026-12-07T16:10:22Z
+timestamp: 2026-12-07T22:45:42Z
 iterations: 3
 converged: true
 ---
@@ -43,3 +43,6 @@ No issues found that remain open; enforce stays off by Splinter's ruling until t
 
 #### Iteration (post-review change, 2026-12-07 10:1x CST)
 Rebased onto main; the one conflict was the test:shell line of package.json, resolved by hand as main's whole line plus this branch's two commands. One blind round (Sonnet): the line keeps all of main's and adds exactly the two commands; the checker, its test and the workflow are byte-identical to the reviewed versions apart from the rebase base. Tests 34 of 34, wiring checks 37 of 37. Ship: yes.
+
+#### Iteration (post-review change, 2026-12-07 16:45 CST)
+Rebased again onto main (main had gained `bash -n tools/lib/pool-wait.sh` on the same test:shell line). Resolved by hand the same way: main's whole line plus this branch's two commands, at the end. One blind round (Sonnet): exactly that one line differs from main, main's 347 entries kept in order, the two added, JSON parses, no other file touched. tools/test-proof-check-10355.sh 34 of 34 (rc 0). Ship: yes.
