@@ -66,6 +66,7 @@ case "$mode" in
   set) printf 'OTHER_VAR\tx\t2026-12-07\nSITE_DEPLOY_HOLD\tpromoting 9.9.9\t2026-12-07\n' ;;
   unset) printf 'OTHER_VAR\tx\t2026-12-07\nSITE_DEPLOY_HOLD_OLD\tx\t2026-12-07\n' ;;
   stale) printf 'SITE_DEPLOY_HOLD\tpromoting 9.9.8\t2026-12-06\n' ;;
+  longer) printf 'SITE_DEPLOY_HOLD\tpromoting 9.9.91\t2026-12-06\n' ;;
   unreadable) echo "HTTP 403: Resource not accessible"; echo "To get started with GitHub CLI, run: gh auth login"; exit 1 ;;
 esac
 EOF
@@ -75,7 +76,7 @@ export STUB_HOLD_SEEN="$T/hold-seen" STUB_ARGS="$T/args" STUB_DEPLOYS="$T/deploy
 V=9.9.9
 newsite() {   # a bare origin and a clean clone; prod serves 1.0.0; the commit that published 9.9.9 on staging is NC
   local o="$T/origin-$1.git" s="$T/site-$1"
-  git init -q --bare "$o"; git clone -q "$o" "$s" 2>/dev/null
+  git init -q --bare "$o"; git -C "$o" symbolic-ref HEAD refs/heads/main; git clone -q "$o" "$s" 2>/dev/null
   git -C "$s" config user.email t@t; git -C "$s" config user.name t
   git -C "$s" symbolic-ref HEAD refs/heads/main   # the site works on main (promote-run and deploy-site refuse anything else)
   mkdir -p "$s/dist"; printf '*.tar.gz\n' > "$s/.gitignore"
@@ -150,6 +151,12 @@ export STUB_HOLD=unset; go
 [ "$rc" = 22 ] && has "$last" "SITE_DEPLOY_HOLD is not set" && [ ! -s "$STUB_ARGS" ] && pass "no site-deploy hold: stopped before the gates" || bad "hold unset: rc $rc, last '$last'"
 export STUB_HOLD=stale; go
 [ "$rc" = 22 ] && has "$last" "not set for $V" && [ ! -s "$STUB_ARGS" ] && pass "a hold left from another version: stopped before the gates" || bad "hold stale: rc $rc, last '$last'"
+export STUB_HOLD=set STUB_MODE=hold; go
+grep -c 16180 "$STUB_ARGS" >/dev/null && bad "no --port: a port was still passed to promote-channel: $(cat "$STUB_ARGS")" || pass "no --port: no port passed (promote-channel falls back to KOSMOS_PORT)"
+go --port 4321
+grep -c 4321 "$STUB_ARGS" >/dev/null && pass "--port 4321: passed to promote-channel" || bad "--port 4321 not passed: $(cat "$STUB_ARGS")"
+export STUB_HOLD=longer; go
+[ "$rc" = 22 ] && has "$last" "not set for $V" && [ ! -s "$STUB_ARGS" ] && pass "a hold naming a longer version (9.9.91): not a hold for $V" || bad "hold longer: rc $rc, last '$last'"
 export STUB_HOLD=unreadable; go
 [ "$rc" = 22 ] && starts_with "$last" "PROMOTE-STOPPED $V:" && has "$last" "could not read" && has "$last" "gh auth login" && pass "hold unreadable (two lines of gh error): stopped, verdict still one last line" || bad "hold unreadable: rc $rc, last '$last'"
 # a seam without KOSMOS_PROMOTE_RUN_TEST=1 is refused before anything runs
@@ -201,7 +208,8 @@ git -C "$S" commit -qam "$V: promote to prod (by hand)"; git -C "$S" push -q ori
 # ---- 6g. a checkout behind origin is fast-forwarded first; an unknown promote-channel code is a refusal ----
 newsite behind; export STUB_MODE=hold
 git clone -q "$O" "$T/other-behind" 2>/dev/null; git -C "$T/other-behind" config user.email t@t; git -C "$T/other-behind" config user.name t
-echo "<p>news</p>" > "$T/other-behind/news.html"; git -C "$T/other-behind" add news.html; git -C "$T/other-behind" commit -qm news; git -C "$T/other-behind" push -q origin HEAD:main 2>/dev/null
+echo "<p>news</p>" > "$T/other-behind/news.html"; git -C "$T/other-behind" add news.html; git -C "$T/other-behind" commit -qm news; git -C "$T/other-behind" push -q origin HEAD:main 2>/dev/null || bad "behind: the fixture push to origin failed"
+[ "$(git -C "$S" rev-parse HEAD)" != "$(git -C "$O" rev-parse main)" ] || bad "behind: the site was not behind origin before the run"
 go
 [ "$rc" = 20 ] && [ "$(git -C "$S" rev-parse HEAD)" = "$(git -C "$O" rev-parse main)" ] && pass "a checkout behind origin: fast-forwarded, then the gates ran (to the hold)" || bad "behind: rc $rc, last '$last'"
 export STUB_MODE=rc75; go
@@ -221,10 +229,11 @@ GOOD="$LS"; LS="0000000000ab"; go; LS="$GOOD"
 [ "$rc" = 22 ] && has "$last" "Linux" && [ ! -s "$STUB_ARGS" ] && pass "wrong Linux sha: stopped before the gates" || bad "wrong Linux sha: rc $rc, last '$last'"
 GOOD="$IS"; IS="0000000000ab"; go; IS="$GOOD"
 [ "$rc" = 22 ] && has "$last" "setup_sha256" && [ ! -s "$STUB_ARGS" ] && pass "wrong installer sha: stopped before the gates" || bad "wrong installer sha: rc $rc, last '$last'"
-printf 'tampered\n' > "$S/dist/kosmos-$V-linux-x64.tar.gz"; go
+cp "$S/dist/kosmos-$V-linux-x64.tar.gz" "$T/good-linux.tar.gz"; printf 'tampered\n' > "$S/dist/kosmos-$V-linux-x64.tar.gz"; go
 [ "$rc" = 22 ] && has "$last" "linux-x64.tar.gz does not hash to" && [ ! -s "$STUB_ARGS" ] && pass "Linux tarball on disk not the approved bytes: stopped" || bad "tampered linux tarball: rc $rc, last '$last'"
+cp "$T/good-linux.tar.gz" "$S/dist/kosmos-$V-linux-x64.tar.gz"
 printf 'tampered\n' > "$S/dist/kosmos-$V-arm64.tar.gz"; go
-[ "$rc" = 22 ] && has "$last" "does not hash to" && [ ! -s "$STUB_ARGS" ] && pass "tarball on disk not the approved bytes: stopped" || bad "tampered tarball: rc $rc, last '$last'"
+[ "$rc" = 22 ] && has "$last" "arm64.tar.gz does not hash to" && [ ! -s "$STUB_ARGS" ] && pass "tarball on disk not the approved bytes: stopped" || bad "tampered tarball: rc $rc, last '$last'"
 
 # ---- 8. a dirty site checkout stops it; an edited versions.html is reset only when origin has the entry ----
 newsite dirty; export STUB_MODE=hold
