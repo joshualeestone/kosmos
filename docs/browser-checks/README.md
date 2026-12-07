@@ -99,8 +99,9 @@ goes red after its allowlist runs.
 A check that is red on
 the CI runner for a reason that is not the PR's (the nightly card, #3973) is listed in the
 tool's `KNOWN_RED` and left out of this selection, with a line saying so. Run the selector
-yourself to see what a branch will run, and why. A change to `test-support/`, the driver,
-or a `web/` file other than `web/index.html` and `web/sw.js` still runs the allowlist only:
+yourself to see what a branch will run, and why. A change to `test-support/` or the driver
+still runs the allowlist only (a `web/` file other than `web/index.html` and `web/sw.js` does
+not start the job at all):
 
     node tools/bc-pr-select.js origin/main HEAD
 
