@@ -87,8 +87,9 @@
 #   3) THE PATHS TRIGGER IS NARROWER THAN THE DATA A CHECK RENDERS. web/index.html is
 #      a static shell; the checks boot a board and assert markup driven by SERVER/ENGINE
 #      data (render-model-change, render-account-name, render-accounts-openai, ... read
-#      /api/accounts et al). So a server.js / engine change that alters that rendered
-#      data can break a check while touching NONE of the filtered paths -- and it then
+#      /api/accounts et al). So an engine change that alters that rendered data can break
+#      a check while touching NONE of the filtered paths (and a server.js change can break a
+#      check the job then does not run, one not on server-reads.txt) -- and it then
 #      surfaces only at cut, the same failure mode this job exists to kill, from a
 #      different trigger surface. This is the card's own "leaky filter" open question,
 #      resolved DELIBERATELY for engine/**: adding it would fire this browser
@@ -108,8 +109,9 @@
 #      the filter, but each has its OWN test:shell guard (test-cut-guard.sh,
 #      test-browser-run-log.sh) that reds on EVERY PR via test.yml, so a break there is
 #      caught regardless -- and release-freeze.sh is not reached on the CI detached-HEAD
-#      path. So the ONE genuinely uncovered leak is the engine/server DATA the checks
-#      render, left open deliberately on the cost trade (broad = fires on most PRs).
+#      path. So the ONE genuinely uncovered leak is the engine DATA the checks render, and the
+#      server's for checks not on server-reads.txt, left open deliberately on the cost trade
+#      (broad = fires on most PRs).
 
 # 🔑 kosmos#9889: THE PAGE CHECKS RUN ON LINUX, AND ONLY THE MAC-ONLY ONES ON A MAC. On 12-04 the five hosted
 # Macs held every merge for 80 minutes, and this job held one for 39 min at the median (84 at p90). The same
@@ -137,7 +139,8 @@
 
 name: browser-checks
 
-# Only PRs that touch the rendered surface or the check tooling. web/index.html is
+# Only PRs that touch the rendered surface, the check tooling, or what the server sends the page (server.js,
+# web/sw.js, kosmos#10327). web/index.html is
 # the page the checks drive; docs/browser-checks/ holds the 63 assertions;
 # browser-checks.sh is the driver and provision-pw.sh pins the runtime. The workflow
 # file itself is included so a change to THIS job re-runs it (and so this PR, which
@@ -159,7 +162,7 @@ on:
       # the checks assert against; fake-tmux.sh is the tmux the driver + ~30 checks
       # use), so a change there can break a check the same way a page change can. It
       # is CHEAP to cover (test-support is rarely touched, so it does not fire on most
-      # PRs the way engine/** would -- see caveat 3), so unlike engine/server this leak
+      # PRs the way engine/** would -- see caveat 3), so unlike engine/** this leak
       # is closed rather than documented.
       - 'test-support/**'
       - '.github/workflows/browser-checks.yml'

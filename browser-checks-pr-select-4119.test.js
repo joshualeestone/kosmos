@@ -468,6 +468,10 @@ test('through select(): server.js or web/sw.js selects the list, no server chang
     const got = sel.select('', [], '', [f]);
     for (const n of listed) assert.match((got.get(n) || []).join(';'), new RegExp(`server ${f.replace('.', '\\.')}`), `${f} did not select ${n}`);
   }
+  // A missing list is an error too: falling back to no names would drop every check and stay green.
+  assert.throws(() => sel.readServerList(path.join(fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'srvlist-')), 'gone.txt')),
+    /server-reads\.txt could not be read .*ENOENT/);
+  assert.match(sel.readServerList(), /render-allagents-4812/, 'CONTROL: the real list reads');
   const edited = sel.select('', ['server-reads.txt'], '', []);
   for (const n of listed) assert.ok(edited.has(n), `editing server-reads.txt did not run ${n}`);
 });

@@ -15,7 +15,8 @@
  * no page (the PR deleted or moved it) reads as an empty page.
  *
  * NOT DIFFED: test-support/, tools/browser-checks.sh, and web/ files other than index.html. The job
- * fires on them, but a change there runs the fixed allowlist only, as it did before #4119.
+ * fires on them, but a change there runs the fixed allowlist only, as it did before #4119, except
+ * web/sw.js (and server.js), which run the list below.
  *
  * kosmos#10327: a change to server.js or web/sw.js (or to the list itself) selects every check named in
  * docs/browser-checks/server-reads.txt, reason `server <file>`. Those files are not diffed by line: no rule connects
@@ -315,7 +316,12 @@ const SERVER_LIST = path.join(CHECKS, 'server-reads.txt');
 /* kosmos#10327: the names in server-reads.txt, comments and blank lines out. A name the driver cannot run throws
    (main() exits 2), because add() below drops a name it cannot run without a word, which here would read as
    "this check ran" when it never could. */
-function serverReads(text = fs.readFileSync(SERVER_LIST, 'utf8'), can = runnable()) {
+/* A missing or unreadable list is an error, never an empty list: an empty one would drop every check and stay green. */
+function readServerList(file = SERVER_LIST) {
+  try { return fs.readFileSync(file, 'utf8'); } catch (e) { throw new Error(`server-reads.txt could not be read (${file}): ${e.code || e.message}`); }
+}
+
+function serverReads(text = readServerList(), can = runnable()) {
   const names = text.split('\n').map((l) => l.replace(/#.*/, '').trim()).filter(Boolean);
   const bad = names.filter((n) => !/^[\w-]+$/.test(n) || !can.has(n));
   if (bad.length) throw new Error(`server-reads.txt names ${bad.join(', ')}, which the driver cannot run`);
@@ -423,5 +429,5 @@ function main(argv) {
   return 0;
 }
 
-module.exports = { SERVER_FILES, serverReads, KNOWN_RED, isPageScoped, declaredFunctions, functionRange, touchedLines, pageAt, requirersOf, referrersOf, namersOf, usedAsSelector, selectorsOf, namesOf, pageIndex, stripComments, hits, changedLines, runnable, select, PAGE_SCOPE };
+module.exports = { SERVER_FILES, serverReads, readServerList, KNOWN_RED, isPageScoped, declaredFunctions, functionRange, touchedLines, pageAt, requirersOf, referrersOf, namersOf, usedAsSelector, selectorsOf, namesOf, pageIndex, stripComments, hits, changedLines, runnable, select, PAGE_SCOPE };
 if (require.main === module) process.exitCode = main(process.argv.slice(2));
