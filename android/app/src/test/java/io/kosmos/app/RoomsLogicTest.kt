@@ -338,7 +338,22 @@ class RoomsLogicTest {
         assertTrue("not confirmed", Rooms.settles(p.copy(line = Rooms.postLine(Rooms.PostResult.Unsure))))
         assertFalse("refused: it did not go, so a row with its words is another post",
             Rooms.settles(p.copy(line = Rooms.postLine(Rooms.PostResult.Refused("No.")))))
-        assertFalse("kept: it goes on the next read whatever that read shows", Rooms.settles(p.copy(keptAt = 3)))
+        assertTrue("kept: it holds on to its own row (it goes by keptAt, not by a match)", Rooms.settles(p.copy(keptAt = 3)))
+    }
+
+    @Test fun aKeptPostKeepsItsRowFromALaterPostWithTheSameWords() {
+        val kept = Rooms.Pending("p1", "ok", after = 1_000L, keptAt = 2)
+        val later = Rooms.Pending("p2", "ok", after = 1_000L)
+        val m9 = Row("m9", 2_000L, Kind.POST, null, true, "ok")
+        assertEquals("the one row is the kept post's: the later one is still on its way", setOf("p1"),
+            Rooms.settledPosts(listOf(kept, later).filter(Rooms::settles), listOf(m9)))
+    }
+
+    @Test fun postWaitsForTheRoomsFirstRead() {
+        assertTrue(Rooms.canPost(sending = false, words = "hi", read = true))
+        assertFalse("before the first read an older post with the same words could settle it", Rooms.canPost(false, "hi", read = false))
+        assertFalse("one at a time", Rooms.canPost(sending = true, words = "hi", read = true))
+        assertFalse("nothing to post", Rooms.canPost(false, "  ", read = true))
     }
 
     @Test fun wordsGivenBackAreTakenOnceAndNeverOverTypedWords() {

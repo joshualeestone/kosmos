@@ -94,14 +94,15 @@ class RoomsPoller(
     /**
      * After read number [read] landed with [rows]: a post on its way or not confirmed that the room now shows is
      * dropped (its row replaces it), and a kept post goes once a read started after it was kept has landed, matched or
-     * not (the board's #6168: kept is kept). A not-confirmed one that went: its words are not given back, and a box
-     * holding exactly them is cleared. A refused post never settles.
+     * not (the board's #6168: kept is kept); until then it holds on to the row that shows it, so a later post with the
+     * same words is not dropped by it. A not-confirmed one that went: its words are not given back, and a box holding
+     * exactly them is cleared. A refused post never settles.
      */
     private fun settle(project: String, rows: List<Rooms.Row>?, read: Int) {
         rows ?: return
         val list = _pending.value[project]?.takeIf { it.isNotEmpty() } ?: return
         val matched = Rooms.settledPosts(list.filter(Rooms::settles), rows)
-        val gone = matched + list.filter { it.keptAt != null && read > it.keptAt }.map { it.id }
+        val gone = list.filter { if (it.keptAt != null) read > it.keptAt else it.id in matched }.map { it.id }.toSet()
         if (gone.isEmpty()) return
         for (p in list) {
             if (p.id !in matched || p.line == null) continue

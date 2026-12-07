@@ -5,7 +5,9 @@ import io.kosmos.app.board.BoardRequest
 import io.kosmos.app.board.Rooms
 import io.kosmos.app.board.RoomsPoller
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -590,7 +592,6 @@ class RoomsPollerTest {
         val kept = p.pending.value["spring"]!!.single()
         assertEquals("kept: it stays until a read shows the room", "third" to null, kept.words to kept.line)
         assertTrue("marked kept", kept.keptAt != null)
-        assertFalse("and nothing kept is a refused or unsure bubble a read must match", Rooms.settles(kept))
     }
 
     @Test fun aKeptPostGoesOnlyOnAReadStartedAfterItWasKept() = runBlocking {
@@ -646,5 +647,95 @@ class RoomsPollerTest {
         assertEquals(1, p.pending.value["spring"]?.size)
         p.macIs("https://other.kosmosplus.com/")
         assertTrue("posts for one computer are never shown under another", p.pending.value.isEmpty())
+    }
+
+    @Test fun aSecondPostWithTheSameWordsIsNotTakenAsShownByTheKeptOne() = runBlocking {
+        val reads = mutableListOf<CompletableDeferred<BoardReply>>()
+        val second = CompletableDeferred<BoardReply>()
+        var posts = 0
+        val p = RoomsPoller({ r ->
+            when {
+                r.url.endsWith("/seen") -> reply(mapOf("ok" to true))
+                r.method == "POST" -> if (++posts == 1) reply(mapOf("delivery" to mapOf("state" to "placed"))) else second.await()
+                else -> CompletableDeferred<BoardReply>().also { reads.add(it) }.await()
+            }
+        }, { "tok" }, sleep = { awaitCancellation() })
+        p.open("spring", emptyMap())
+        val job = launch { p.runRoom(mac) }
+        withTimeout(5_000) { while (reads.size < 1) yield() }
+        p.submit(mac, "spring", "ok")   // kept while read 1 is on its way
+        reads[0].complete(room(postRow("m1", 1)))
+        withTimeout(5_000) { while (reads.size < 2) yield() }
+        val again = launch { p.submit(mac, "spring", "ok") }   // the same words again, on its way
+        withTimeout(5_000) { while (p.pending.value["spring"]?.size != 2) yield() }
+        reads[1].complete(room(postRow("m1", 1), mineRow("m9", "ok", 9)))   // shows only the first
+        withTimeout(5_000) { while (p.pending.value["spring"]?.size != 1) yield() }
+        assertEquals("the kept one went with its row; the second is still on its way", listOf("ok" to null),
+            p.pending.value["spring"]?.map { it.words to it.line })
+        second.complete(BoardReply(0, null))   // and it cannot be told
+        again.join()
+        job.cancel()
+        assertEquals("so the person is told, and gets the words back", listOf(Rooms.postLine(Rooms.PostResult.Unsure)),
+            p.pending.value["spring"]?.map { it.line })
+        assertEquals("ok", p.drafts.value["spring"])
+        assertEquals(Rooms.unsureLine, p.boxes.value["spring"]?.line)
+    }
+
+    /** A post on its way that a read shows before its answer comes; [answer] is its answer, or null for the run ending. */
+    private suspend fun CoroutineScope.shownBeforeItsAnswer(answer: BoardReply?): RoomsPoller {
+        val gate = CompletableDeferred<BoardReply>()
+        var posted = false
+        val p = RoomsPoller({ r ->
+            when {
+                r.url.endsWith("/seen") -> reply(mapOf("ok" to true))
+                r.method == "POST" -> { posted = true; gate.await() }
+                posted -> room(postRow("m1", 1), mineRow("m5", "hello", 5))
+                else -> room(postRow("m1", 1))
+            }
+        }, { "tok" }, sleep = { awaitCancellation() })
+        p.open("spring", emptyMap())
+        val loop = launch { p.runRoom(mac) }
+        withTimeout(5_000) { while (p.room.value?.rows == null) yield() }
+        val post = launch { p.submit(mac, "spring", "hello") }
+        withTimeout(5_000) { while (!posted) yield() }
+        p.wake()
+        withTimeout(5_000) { while (!p.pending.value["spring"].isNullOrEmpty()) yield() }   // the read showed it
+        if (answer != null) { gate.complete(answer); post.join() } else post.cancelAndJoin()
+        loop.cancel()
+        return p
+    }
+
+    @Test fun notConfirmedAfterTheRoomShowedItSaysNothing() = runBlocking {
+        val p = shownBeforeItsAnswer(BoardReply(0, null))
+        assertTrue("no bubble: it went", p.pending.value["spring"].isNullOrEmpty())
+        assertNull("no words handed back", p.returned.value["spring"])
+        assertEquals("", p.drafts.value["spring"].orEmpty())
+        assertNull("and no could-not-tell line", p.boxes.value["spring"]?.line)
+        assertFalse(p.boxes.value["spring"]?.sending == true)
+    }
+
+    @Test fun refusedAfterARowWithItsWordsBringsTheBubbleBack() = runBlocking {
+        val p = shownBeforeItsAnswer(reply(mapOf("error" to "the room is held"), 403))
+        assertEquals("the row was another post: the refused one comes back, marked",
+            listOf("hello" to "Not posted. The room is held."), p.pending.value["spring"]?.map { it.words to it.line })
+        assertEquals("hello", p.returned.value["spring"])
+    }
+
+    @Test fun theRunEndingAfterTheRoomShowedItLeavesTheBoxFree() = runBlocking {
+        val p = shownBeforeItsAnswer(null)
+        assertTrue(p.pending.value["spring"].isNullOrEmpty())
+        assertNull(p.returned.value["spring"])
+        assertEquals("a plain box: not sending, no line", RoomsPoller.Box(), p.boxes.value["spring"])
+    }
+
+    @Test fun theRunEndingWithThePostOnItsWayMarksItNotConfirmed() = runBlocking {
+        val gate = CompletableDeferred<BoardReply>()
+        val p = RoomsPoller({ gate.await() }, { "tok" }, sleep = { yield() })
+        val post = launch { p.submit(mac, "spring", "hello") }
+        withTimeout(5_000) { while (p.boxes.value["spring"]?.sending != true) yield() }
+        post.cancelAndJoin()
+        assertEquals(listOf("hello" to Rooms.postLine(Rooms.PostResult.Unsure)), p.pending.value["spring"]?.map { it.words to it.line })
+        assertEquals("hello", p.returned.value["spring"])
+        assertEquals(Rooms.unsureLine, p.boxes.value["spring"]?.line)
     }
 }

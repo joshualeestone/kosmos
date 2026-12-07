@@ -395,10 +395,10 @@ fun RoomScreen(
                     focusedBorderColor = p.secondary, unfocusedBorderColor = p.separator, cursorColor = p.primary),
                 modifier = Modifier.weight(1f),
             )
-            val canPost = !sending && text.isNotBlank()
+            val canPost = Rooms.canPost(sending, text, read = state.rows != null)
             TextButton(
                 onClick = {
-                    if (sending || text.isBlank()) return@TextButton   // a second tap before the frame redraws
+                    if (!Rooms.canPost(sending, text, read = state.rows != null)) return@TextButton   // a tap before the frame redraws
                     if (text.trim().length > Rooms.postMax) { tooLong = true; return@TextButton }
                     val words = text
                     text = ""
@@ -459,9 +459,10 @@ private fun PendingBubble(p: AgentsPalette, item: Rooms.Pending, onDiscard: () -
             Text(item.words, color = p.card, fontSize = 15.sp,
                 modifier = Modifier.alpha(0.55f).background(p.primary, RoundedCornerShape(16.dp)).padding(horizontal = 12.dp, vertical = 8.dp))
         }
-        Text(item.line ?: SENDING_WORD, color = p.secondary, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
+        // A post that did not go, or cannot be told, is marked apart from one on its way (the iPhone's dangerWord).
+        Text(item.line ?: SENDING_WORD, color = if (item.line != null) p.pillWord(Agents.Pill.PROBLEM) else p.secondary, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
         if (item.line != null) TextButton(onClick = onDiscard, modifier = Modifier.heightIn(min = 48.dp)) {
-            Text(DELETE_WORD, color = p.primary, fontSize = 13.sp, modifier = Modifier.semantics { contentDescription = "Delete this post that was not posted" })
+            Text(DELETE_WORD, color = p.primary, fontSize = 13.sp, modifier = Modifier.semantics { contentDescription = "Delete this post" })
         }
     }
 }

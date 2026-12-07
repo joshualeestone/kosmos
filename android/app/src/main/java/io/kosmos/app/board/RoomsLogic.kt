@@ -624,8 +624,18 @@ object Rooms {
         val keptAt: Int? = null,
     )
 
-    /** Whether a read can settle [p]: on its way, or not confirmed. A refused post never settles (it did not go). */
-    fun settles(p: Pending): Boolean = p.keptAt == null && (p.line == null || p.line == postLine(PostResult.Unsure))
+    /**
+     * Whether [p] takes part when a read is matched to the posts: on its way, kept, or not confirmed. A refused post
+     * never does (it did not go, so a row with its words is another post). A kept one holds on to its own row, so a
+     * later post with the same words is not taken as shown by it (the iPhone's settle), though it goes by [keptAt].
+     */
+    fun settles(p: Pending): Boolean = p.line == null || p.line == postLine(PostResult.Unsure)
+
+    /**
+     * Whether the Post button sends: not while a post is on its way, not with nothing in the box, and not before the
+     * room's first read (the iPhone's RoomView): with nothing read, an older post with the same words could settle it.
+     */
+    fun canPost(sending: Boolean, words: String, read: Boolean): Boolean = !sending && words.isNotBlank() && read
 
     /**
      * The ids of [open] that [rows] show, each matched to a row of its own, in order (the iPhone's settledPosts): two

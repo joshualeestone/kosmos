@@ -36,12 +36,23 @@ has a line). Files on a post are not ported: Android rooms have no attachments y
   - Still one post in the air per room (the board refuses a second while one is sending, PJ_POSTING), by the box's
     sending flag as today.
   - Kept: `keptAt` is the number of the newest read started when the answer came, and only a read started after it
-    drops the bubble, so a read already on its way (which cannot show the post) never makes it flash away.
+    drops the bubble, so a read already on its way (which cannot show the post) never makes it flash away. Until it
+    goes it still holds on to the row that shows it (the iPhone's settle), so a second post with the same words, sent
+    after the first was kept, is not dropped as shown by the first one's row.
   - A read that shows a post before its answer comes: not confirmed then says nothing (it went); refused means the
     row was another post with the same words, so the bubble comes back, marked (the iPhone's settledByRead).
   - A switch of computer or account clears the lists, as drafts are cleared today.
+- Post waits for the room's first read (`Rooms.canPost`, the iPhone's RoomView): with nothing read, an older post
+  with the same words could settle the new one.
 - RoomsScreen: after the rows, the room's pending list as faded own bubbles with the line under each, and Delete on
-  those with a line; scroll to the end when one is added. The Post button still reads "Sending…" from the box.
+  those with a line; scroll to the end when one is added. The Post button still reads "Sending…" from the box. The
+  line under a post that did not go is in the warning red (the iPhone's dangerWord); "Sending…" stays grey.
+
+Left as they are, on purpose (review NITs): while the room is still loading (its first read after opening, or a
+first read that failed) the bubbles are not drawn, as no row is; they are kept and come back with the room. Delete
+takes back the words waiting for the box when they match the bubble's words, not by the bubble's id as the iPhone
+does: with two bubbles of the same words the box would be refilled with the same text either way. What would change
+my mind: a person losing words they meant to keep through either.
 
 ## Rejected
 
@@ -56,9 +67,13 @@ double showing confusing on a small screen.
 
 - RoomsLogicTest: settledPosts matches each post to its own row; same words twice need two rows; a row from before
   the press never settles a post.
+- RoomsLogicTest also: a kept post keeps its row from a later post with the same words; Post waits for the first read.
 - RoomsPollerTest: a post shows as pending at once; posted then a read drops it; refused keeps it with the sentence
   and never settles; unsure settles when a read shows it, and clears the box; two failures stand together; discard
-  removes one; a second post while one is sending is given back; another computer clears the lists.
+  removes one; a second post while one is sending is given back; another computer clears the lists; a second post
+  with the same words is not dropped by the kept one's row; a read that shows a post before its answer (then not
+  confirmed: nothing said; refused: the bubble comes back; the run ending: a free box); the run ending with the post
+  on its way marks it not confirmed.
 
 ## Not in this piece
 
