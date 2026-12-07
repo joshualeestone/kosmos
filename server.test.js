@@ -713,6 +713,9 @@ test('#1938: /api/scan-agents caches the disk walk, and a mutating route invalid
  * why it is cheap enough to run every time.
  */
 const UNREAD_ON_PURPOSE = {
+  boardMemory: 'kosmos#10380: the board\'s own memory (heap, external, array buffers, resident), for whoever measures '
+    + 'it with `kosmos status` or a status read; the same figures go to the board log hourly. Nothing for a person to see',
+  heapUsed: 'as boardMemory', heapTotal: 'as boardMemory', arrayBuffers: 'as boardMemory',
   clientUpdates: 'kosmos#9977 slice 3: agents still running an older Claude Code than the one installed, until they restart; '
     + '`kosmos agent list` reads it through /api/agents/list. The page and the phone are later slices of the card',
   heavyLine: 'kosmos#9543: the line of turns for a heavy job; agents read it through `kosmos heavy` (/api/heavy and the '
