@@ -1204,7 +1204,7 @@ test('kosmos#10018 item 4: a link from each added sign-in place, and from ~/.loc
   const host = roots.report(sb, process.platform, { uid: 1000, accountHasInstall: false }).flagged.map((x) => x.key);
   assert.ok(host.includes('link:' + path.join(sb.HOME, '.cache')), 'a sandbox whose ~/.cache links to the real one passed: ' + JSON.stringify(host));
   // Review 2: a variable that moves a sign-in place, pointed at the real one, is judged as a setting.
-  for (const name of ['HF_HOME', 'HF_TOKEN_PATH', 'CARGO_HOME', 'GEM_HOME', 'AZURE_CONFIG_DIR', 'PASSWORD_STORE_DIR', 'PGPASSFILE']) {
+  for (const name of ['HF_HOME', 'HF_TOKEN_PATH', 'CARGO_HOME', 'GEM_HOME', 'AZURE_CONFIG_DIR', 'PASSWORD_STORE_DIR', 'PGPASSFILE', 'TUNNEL_ORIGIN_CERT', 'TF_CLI_CONFIG_FILE']) {   // the last two: kosmos#10018, cloudflared's certificate and Terraform's settings
     const out = roots.report({ ...sb, [name]: realCache }, 'linux', { uid: 1000, accountHasInstall: false }).flagged.map((x) => x.key);
     assert.ok(out.includes('set:' + name), `${name} at a real folder passed: ` + JSON.stringify(out));
     const inside = roots.report({ ...sb, [name]: path.join(sb.HOME, 'own') }, 'linux', { uid: 1000, accountHasInstall: false }).flagged.map((x) => x.key);
@@ -1459,7 +1459,13 @@ test('kosmos#10128: on Windows a long-path or admin-share spelling of a folder i
   assert.equal(roots.winLocalForm('\\??\\C:\\Temp'), 'C:\\Temp', 'review 4: the NT spelling');
   // review 4: a SystemRoot in the long-path form still names its Temp folder
   assert.ok(roots.realAnchors({ USERPROFILE: 'D:\\zz10128\\home', SystemRoot: '\\\\?\\E:\\Win' }, 'win32').temps.some((x) => roots.samePath(x, 'E:\\Win\\Temp', 'win32')), 'SystemRoot \\\\?\\E:\\Win: no E:\\Win\\Temp');
-  for (const s of ['\\\\localhost2\\C$\\Temp\\mine', '\\\\127host\\C$\\Temp\\mine', '\\\\server\\share\\mine', 'D:\\zz10128\\data', '\\\\?\\D:\\zz10128\\data']) assert.equal(roots.trustedOwn(s, real, 'win32'), true, 'CONTROL: ' + JSON.stringify(s));
+  // kosmos#10018: a drive's admin share on ANY host is never the sandbox's own, because this computer's own name
+  // (\\MYPC\C$) cannot be told from another computer's. The long UNC spelling of it goes the same way.
+  for (const s of ['\\\\MYPC\\C$\\Temp\\mine', '\\\\mypc\\c$\\Temp\\mine', '\\\\MYPC\\C$', '\\\\localhost2\\C$\\Temp\\mine', '\\\\127host\\C$\\Temp\\mine', '\\\\?\\UNC\\MYPC\\C$\\Temp\\mine', '//MYPC/C$/Temp/mine', '\\\\2130706433\\D$\\zz10128\\data']) {
+    assert.equal(roots.trustedOwn(s, real, 'win32'), false, JSON.stringify(s) + ' (a drive admin share) passed as the sandbox\'s own');
+  }
+  // CONTROL: a share that is not a drive's admin share, on another computer, and a plain sandbox, still pass
+  for (const s of ['\\\\server\\share\\mine', '\\\\server\\C$x\\mine', '\\\\server\\share\\C$\\mine', 'D:\\zz10128\\data', '\\\\?\\D:\\zz10128\\data']) assert.equal(roots.trustedOwn(s, real, 'win32'), true, 'CONTROL: ' + JSON.stringify(s));
   // Left as written: a share on another computer, a share that is not a drive's admin share, a volume path.
   for (const s of ['\\\\server\\C$\\Temp', '\\\\localhost\\share\\Temp', '\\\\?\\Volume{0}\\Temp']) assert.equal(roots.winLocalForm(s), s);
 });
