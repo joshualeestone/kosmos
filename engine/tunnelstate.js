@@ -17,13 +17,15 @@
  *      (review 2: a folder that later reads 750 must not send the board to an empty home and a second identity; the
  *      tunnel and remote.js's secureStateDir set the mode back, and a folder this user cannot read fails loudly there).
  *   2. The home's folder holds an identity: the home (a box where an older release joined first keeps its identity).
- *   3. Neither does: the folder outside, if it is a plain folder of this user with mode 700; otherwise the home.
+ *   3. Neither holds an identity: rules 1 and 2 again with the other state files (the latch, the trust floor, the pin).
+ *   4. Nothing anywhere: the folder outside, if it is a plain folder of this user with mode 700; otherwise the home.
+ * A link counts as the folder it names when it holds state (rule 1 or 3), and is refused only when empty (rule 4).
  * Only state files count (review 2): a stray file, in either folder, decides nothing. State is the identity, the
  * hosted latch, and the files that must never be lost by a switch of folder (review 3): trustkeys.KEEP (the service
  * key floor, whose loss lets a forgotten key set be taken again) and orgpolicy's coordinator pin.
  * A folder outside that cannot be read (anything but "not there", review 3) counts as holding state: the answer stays
  * outside, so the read that cannot happen fails where it is made, and nothing quietly starts again in the home.
- * A "holds an identity" answer for the folder outside is kept for the life of the process: it is the one that cannot
+ * A "holds state" answer for the folder outside is kept for the life of the process: it is the one that cannot
  * change back by the rule, and it is the answer on every call of a Cloud box's board (server.js asks per request).
  */
 const fs = require('node:fs');
@@ -40,9 +42,9 @@ function stateFiles() {
 
 /* 'yes' when `dir` holds a state file, 'no' when each is positively absent (ENOENT, ENOTDIR), 'unknown' otherwise
    (EACCES, say: this process cannot tell). */
-function holdsState(dir) {
+function holdsState(dir, files = stateFiles()) {
   let unknown = false;
-  for (const f of stateFiles()) {
+  for (const f of files) {
     try { fs.lstatSync(path.join(dir, f)); return 'yes'; } catch (e) {
       if (!e || (e.code !== 'ENOENT' && e.code !== 'ENOTDIR')) unknown = true;
     }
@@ -67,10 +69,16 @@ function pick({ envState, dataOverride, platform, homeDir, cloudDir, uid }) {
   if (claimed.has(cloudDir)) return cloudDir;
   // Every Linux computer but a new Cloud box has no such folder: one lstat, and the home (server.js asks per request).
   try { fs.lstatSync(cloudDir); } catch { return homeDir; }
-  const outside = holdsState(cloudDir);
-  if (outside === 'yes') { claimed.add(cloudDir); return cloudDir; }
-  if (outside === 'unknown') return cloudDir;   // not kept: a later call may read it
-  if (holdsState(homeDir) === 'yes') return homeDir;
+  // The identity decides first (review 4: a stray latch or floor outside must not outrank an identity in the home),
+  // then the other state files, the same way.
+  for (const files of [IDENTITY, stateFiles()]) {
+    const outside = holdsState(cloudDir, files);
+    if (outside === 'yes') { claimed.add(cloudDir); return cloudDir; }
+    if (outside === 'unknown') return cloudDir;   // not kept: a later call may read it
+    if (holdsState(homeDir, files) === 'yes') return homeDir;
+  }
+  // Nothing anywhere yet. Not kept for the process (review 4 named the window): a folder whose mode drifts between
+  // boot and the join sends the join to the home, and cloudProblem stops the join there, which is what closes it.
   return usable(cloudDir, uid) ? cloudDir : homeDir;
 }
 
@@ -89,13 +97,21 @@ function realInputs(base) {
 function stateDir(base) { return pick(realInputs(base)); }
 
 /* For the installer's join on a Cloud box: a sentence when the folder outside exists but this process would not use
-   it (so the identity would go into the home that a later slice encrypts), or '' when all is well. */
+   it (so the identity would go into the home that a later slice encrypts), or cannot write it, or '' when all is well.
+   The coordinator's cloud-init runs the installer as the kosmos user (sudo -u kosmos), the folder's owner, so a
+   normal fresh box passes the owner check. */
 function cloudProblem(base, inp = realInputs(base)) {
   if (inp.envState || inp.platform !== 'linux' || inp.dataOverride) return '';
   try { fs.lstatSync(inp.cloudDir); } catch { return ''; }
-  if (pick(inp) === inp.cloudDir) return '';
+  const said = inp.cloudDir + ' is there but is not a folder of this user with mode 700';
+  if (pick(inp) === inp.cloudDir) {
+    // Holding this box's state already (a rerun after a join), or empty and usable: fine. Anything else (it cannot be
+    // read, review 4) would make the join fail later, at the tunnel, with a less useful sentence.
+    if (holdsState(inp.cloudDir) === 'yes' || usable(inp.cloudDir, inp.uid)) return '';
+    return said + ', and its files cannot be read';
+  }
   if (holdsState(inp.homeDir) === 'yes') return '';   // joined in the home before: kept there on purpose
-  return inp.cloudDir + ' is there but is not a folder of this user with mode 700, so its remote-access files would go into the home';
+  return said + ', so its remote-access files would go into the home';
 }
 
 function forgetForTests() { claimed.clear(); }
