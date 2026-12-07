@@ -204,6 +204,28 @@ async function offProject6895(page, data) {
 }
 /* kosmos#8140: a parent marked built whose pieces are mostly on hold: one subtask closed, three held, so its count reads
    "1/4, 3 on hold" (the shape #8140 says misled a quick reader as "1/4"). Each screen has its own project (#7185). */
+/* #10403: sample teams for the marketplace screens, answered in place of a board with a catalogue and the switch on. */
+async function marketStub10403(page) {
+  const wf = (promise, featured, questions) => ({ promise, featured, questions });
+  const teams = [
+    { key: 'bookkeeping', label: 'Bookkeeping Team', kind: 'business', group: 'Money', rank: 1, blurb: 'Keeps the books', count: 3, look: { icon: 'coins', colour: 'green' }, workflow: wf('Your books reconciled every week, ready for your accountant.', true, 4) },
+    { key: 'sales', label: 'Sales Team', kind: 'business', group: 'Marketing and sales', rank: 2, blurb: 'Finds and follows up with customers', count: 4, look: { icon: 'megaphone', colour: 'orange' }, workflow: wf('New leads found and contacted every weekday.', true, 5) },
+    { key: 'marketing', label: 'Marketing Team', kind: 'business', group: 'Marketing and sales', rank: 3, blurb: 'Plans and writes your campaigns', count: 5, look: { icon: 'megaphone', colour: 'orange' } },
+    { key: 'support', label: 'Customer Support Team', kind: 'business', group: 'Customers', rank: 4, blurb: 'Answers your customers', count: 3, look: { icon: 'people', colour: 'blue' } },
+    { key: 'household', label: 'Household Team', kind: 'personal', group: 'Home and family', rank: 5, blurb: 'Runs the house', count: 3, look: { icon: 'house', colour: 'purple' } },
+  ];
+  const detail = { bookkeeping: { ok: true, team: { key: 'bookkeeping', label: 'Bookkeeping Team', purpose: 'Your bookkeeping, done every week.',
+    workflow: { promise: 'Your books reconciled every week, ready for your accountant.', setup: [{ key: 'a' }, { key: 'b' }, { key: 'c' }, { key: 'd' }] } },
+    members: [{ title: 'Bookkeeping Lead' }, { title: 'Accounts Clerk' }, { title: 'Payroll Clerk' }] } };
+  const json = (r, body, status) => r.fulfill({ status: status || 200, contentType: 'application/json', body: JSON.stringify(body) }).catch(() => {});
+  await page.route((u) => new URL(u).pathname === '/api/marketplace-setting', (r) => json(r, { ok: true, on: true }));
+  await page.route((u) => new URL(u).pathname === '/api/teams/seeded', (r) => json(r, { teams }));
+  await page.route((u) => new URL(u).pathname.startsWith('/api/teams/seeded/'), (r) => {
+    const d = detail[decodeURIComponent(new URL(r.request().url()).pathname.split('/').pop())];
+    return d ? json(r, d) : json(r, { error: 'no such team' }, 404);
+  });
+}
+
 const HELDCOUNT_8140 = { card: 'Winter catalogue', row: 'Winter catalogue tasks', page: 'Winter catalogue page' };
 async function heldCount8140(page, data, which) {
   const id = await page.evaluate(async ([name, chat]) => {
@@ -3229,6 +3251,29 @@ const SCREENS = [
     await page.waitForFunction(() => typeof guidedSetupOpen === 'function', null, { timeout: 15000 });
     await page.evaluate(() => guidedSetupOpen('payables', () => {}));
     await page.waitForSelector('#gs-list [data-key="inbox"]', { state: 'visible', timeout: 15000 });
+  } },
+  /* #10403: the team marketplace (the switch on), one team's page, and the Team step it reaches from scratch. The
+     board this tool boots holds no catalogue, so the switch and the teams are answered here, with sample teams. */
+  { name: 'market', owner: 'April', go: async (page) => {
+    await marketStub10403(page);
+    await page.click('#new-agent', { timeout: 5000 });
+    await page.click('#cstep-kind [data-path="team"]', { timeout: 5000 });
+    await page.waitForSelector('#cstep-market .mk-tile', { state: 'visible', timeout: 5000 });
+  } },
+  { name: 'market-team', owner: 'April', go: async (page) => {
+    await marketStub10403(page);
+    await page.click('#new-agent', { timeout: 5000 });
+    await page.click('#cstep-kind [data-path="team"]', { timeout: 5000 });
+    await page.click('#mk-list .mk-tile[data-key="bookkeeping"]', { timeout: 5000 });
+    await page.waitForSelector('#cstep-marketteam', { state: 'visible', timeout: 5000 });
+    await page.waitForTimeout(300);
+  } },
+  { name: 'market-scratch', owner: 'April', go: async (page) => {
+    await marketStub10403(page);
+    await page.click('#new-agent', { timeout: 5000 });
+    await page.click('#cstep-kind [data-path="team"]', { timeout: 5000 });
+    await page.click('#mk-list .mk-scratch', { timeout: 5000 });
+    await page.waitForSelector('#cstep-team', { state: 'visible', timeout: 5000 });
   } },
   /* #4470: Create a Team in the new look, for the side by side with 'create-team'. */
   { name: 'nl-create-team', owner: 'Mona Lisa', go: async (page) => {
