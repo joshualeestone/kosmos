@@ -2,11 +2,11 @@
 pre_challenge: true
 method: challenge-loop
 branch: tunnelstate-9838
-diff_hash: 0faaf7776c81145cab1a7ce34a64f830baeade8953e2fc6d45689262ac42eaa3
+diff_hash: 9f05edccf5816907ecb3f817a4271601bc2219a36de7e84a6001a8353e9046b6
 validation: local (tools/pre-pr.sh through the queue on the fleet Mac, ended 2026-12-07 11:58:11 CST with rc 0 at fe2dcec3d6, the head before a clean rebase onto main (every changed line identical, compared); 143 test files and the gates, 2702 tests, 2685 pass, 0 fail, 17 skipped; CI runs the whole suite)
 subdir_audit: not run (no CLAUDE.md in the diff)
 timestamp: 2026-12-07T18:12:32Z
-iterations: 10
+iterations: 11
 converged: true
 ---
 
@@ -74,3 +74,8 @@ Each reviewer was a blind subagent given the branch and its diff against origin/
 **New findings:** 0 BLOCKERs, 0 MAJORs, 2 MINORs
 - [MINOR] the rule's cache was cleared only when an assertion passed --> FIXED (finally)
 - [MINOR] the temp folder is not removed --> NOT A DEFECT (the file requires test-support/tmpscope, which removes it)
+
+#### Iteration 11 (a line after the proof: the Windows run at 713238859e, shard 4, job 146930523785)
+- [WARNING] CI: NEW RED, install.cloud-join-state-9838.test.js (added here) skips all 3 tests on Windows and was not in ALL_SKIP_OK --> FIXED (one entry in tools/windows-tests.js, carrying its skipOnWin32 reason; the runner's tests 74 of 74)
+- [NIT] the entry's last clause (the Windows installer has no cloud-join block) was unverified --> checked: none of the repo's 6 .ps1 files names a cloud join; the same search finds install/setup.sh (control). Kept.
+- Blind re-review (Sonnet) of that commit alone: no other finding; the list (ALL_SKIP_OK, not an exclusion or KNOWN_RED), the key's spelling and the wording match the siblings; install.retire-cloudstate-9838.test.js has tests that run on Windows, so it is not all-skip.
