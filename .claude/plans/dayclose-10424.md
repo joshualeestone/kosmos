@@ -17,7 +17,10 @@ it, so a close named nobody.
   Never for the person, the page or a caller that names nobody (the bulk route, the Assigner), as a reopen's `by`.
   A subtask closed with its parent carries the same closer.
 - engine/tasks.js setPartClosed: closing a part through the part route names its agent on the part-closed row, and
-  on the task's closed row when that was the last part. A part put back names nobody, as before.
+  on the task's closed row when that was the last part. A part put back names nobody, as before. That route names
+  its caller from the agent's token or its pane (processCaller), as the built route already does for `by`, so a
+  part close can be credited from a pane where a task close is not.
+- The `not-run` row (a closed task marked never run later) carries the closer too.
 - engine/feedbackday.js taskChanges: a `closed` row with replacedBy is listed as "closed as replaced".
 
 ## Checked, unchanged
@@ -29,5 +32,5 @@ it, so a close named nobody.
 
 ## Steps
 1. [x] Record the closer; label the replaced close.
-2. [x] engine/feedbackday-close-10424.test.js (4 tests, all fail on main's two files).
+2. [x] engine/feedbackday-close-10424.test.js (7 tests; the first four failed on main's two files when written, the later ones cover what review added).
 3. [ ] Review, PR.

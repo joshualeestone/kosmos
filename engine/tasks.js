@@ -1800,13 +1800,13 @@ function setClosed(projectId, n, closedAt, said = {}, { replacedBy = null, onlyI
   }); } catch (err) { if (err !== NO_WRITE) throw err; }   // kosmos#7514: NO_WRITE is the onlyIfBuilt skip
   if (skipped) return null;
   // kosmos#7514: a subtask closed with its parent says so (via, and which parent), as hold-cleared says via.
-  const closedBy = said.via === 'parent' && Number.isInteger(said.parent) ? { via: 'parent', parent: said.parent } : {};
+  const viaParent = said.via === 'parent' && Number.isInteger(said.parent) ? { via: 'parent', parent: said.parent } : {};
   /* kosmos#10424: the agent whose token closed it (the close route's actor), so its day summary counts the close. Never
      set for the person, the page or an unnamed caller, as a reopen's `by` (#6157). */
   const closer = typeof said.closedBy === 'string' && said.closedBy ? { by: said.closedBy } : {};
-  if (transition) taskchat.record(projectId, changed.number, transition > 0 ? { kind: 'closed', ...(replacedBy !== null ? { replacedBy } : {}), ...(notRun ? { notRun: true } : {}), ...closedBy, ...closer } : { kind: 'reopened', ...said });   // #6157, #6923
+  if (transition) taskchat.record(projectId, changed.number, transition > 0 ? { kind: 'closed', ...(replacedBy !== null ? { replacedBy } : {}), ...(notRun ? { notRun: true } : {}), ...viaParent, ...closer } : { kind: 'reopened', ...said });   // #6157, #6923
   else if (replacedNew) taskchat.record(projectId, changed.number, { kind: 'replaced', replacedBy, ...closer });   // #6923: closed earlier, replaced now
-  else if (notRunNew) taskchat.record(projectId, changed.number, { kind: 'not-run' });   // kosmos#8301: closed earlier, marked as never run now
+  else if (notRunNew) taskchat.record(projectId, changed.number, { kind: 'not-run', ...closer });   // kosmos#8301: closed earlier, marked as never run now
   if (heldDropped) taskchat.record(projectId, changed.number, { kind: 'hold-cleared', via: 'close' });
   if (repeatDropped) taskchat.record(projectId, changed.number, { kind: 'repeat-cleared', via: 'close' });
   return changed;
