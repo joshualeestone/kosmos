@@ -1,16 +1,19 @@
 package io.kosmos.app.chat
 
+import android.annotation.SuppressLint
 import android.os.Build
 import android.view.HapticFeedbackConstants
 import android.view.View
 import io.kosmos.app.board.Chat
+import io.kosmos.app.board.ChatPoller
 import kotlinx.coroutines.flow.Flow
 
 /**
  * kosmos#8046 audit item 10, ported from the iPhone's Haptics.swift (kosmos#8246, Josh 11-08 07:53, picks 1, 3, 4): the
  * chat's taps for what the person does, in one place, so each action's feel is decided once. Not a tap per incoming
  * message, per streamed line, or while scrolling or typing; pick 2 (task done) is not built on the iPhone either, and
- * pick 5 (the swipe that stars an agent) belongs to the Agents list, not the chat.
+ * pick 5 (the swipe that stars an agent) belongs to the Agents list, not the chat. The iPhone's room post (RoomView) and
+ * sign-in (SignInView) taps are not ported here either: this card is the chat's.
  *
  * Each tap goes through View.performHapticFeedback WITHOUT FLAG_IGNORE_GLOBAL_SETTING, so the phone's own touch feedback
  * setting (Settings > Sound and vibration > Vibration and haptics > Touch feedback, the system setting
@@ -28,6 +31,9 @@ object ChatHaptics {
 
     /** The phone's constant for each feel at [sdk]. CONFIRM and REJECT came in Android 11 (API 30); before that the
      *  nearest older ones. Tested. */
+    // CONFIRM and REJECT are compile-time ints inlined into the app, used only behind the sdk check below, which lint's
+    // version flow cannot see through a parameter.
+    @SuppressLint("InlinedApi")
     fun constant(feel: Feel, sdk: Int = Build.VERSION.SDK_INT): Int = when (feel) {
         // Pick 4, a very light tap as a message goes (the iPhone's light impact at 0.6).
         Feel.SENT -> HapticFeedbackConstants.CONTEXT_CLICK
@@ -62,6 +68,17 @@ object ChatHaptics {
         result is Chat.PressResult.Refused -> failed(view)
         else -> {}
     }
+
+    /** ChatHost's onPress, run in the poller's scope (Dispatchers.Main.immediate, started from the tap on the main
+     *  thread): [decides] is read from the conversation before the first suspension, so at the tap; the tap or buzz
+     *  comes with the press's result, before the read after it (ChatPoller.press's onResult). */
+    suspend fun press(view: View, poller: ChatPoller, option: Chat.ChoiceOption, choices: Chat.Choices, macName: String?) {
+        val d = decides(option, choices, poller.state.value.thread)
+        poller.press(option, choices, macName) { pressed(view, it, d) }
+    }
+
+    /** ChatHost's onRetryRow: the error buzz when a row's Try again was refused (ChatView.tryAgain's out.refused). */
+    suspend fun retryRow(view: View, poller: ChatPoller, row: Chat.Row) { if (poller.retryRow(row)) failed(view) }
 
     /** Whether a press of [option] is an Allow or Deny on a request's card, or the deny-only card's No (ChatView's
      *  `decided`): read from the live ask of [thread] at the press, as Chat.shape draws it. A question's plain buttons

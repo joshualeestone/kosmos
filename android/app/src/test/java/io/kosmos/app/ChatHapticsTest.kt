@@ -183,6 +183,52 @@ class ChatHapticsTest {
         assertTrue(p.state.value.signedOut)
     }
 
+    // MARK: the host's wiring, ChatHaptics.press and retryRow, against a real ChatPoller
+
+    private val jsonT = "application/json"
+    private val placedR = BoardReply(200, mapOf("delivery" to mapOf("state" to "placed")), contentType = jsonT)
+    private fun askingBody(permission: Boolean) = BoardReply(200, mapOf(
+        "messages" to listOf(buildMap<String, Any> {
+            put("kind", "question"); put("text", "May I?"); put("at", "2026-12-05T10:00:00Z")
+            if (permission) put("permission", mapOf("kind" to "edit", "target" to "notes.md", "says" to "Edit file", "allow" to 1, "deny" to 3,
+                "request" to "0123456789abcdef".repeat(4)))
+        }),
+        "olderCount" to 0, "options" to listOf(mapOf("n" to 1, "label" to "Yes"), mapOf("n" to 2, "label" to "Yes, and don't ask again"),
+            mapOf("n" to 3, "label" to "No")),
+        "asking" to true, "asked" to "May I?", "question" to mapOf("text" to "May I?")), contentType = jsonT)
+
+    /** A poller showing the question, then answering the press with [pressReply] and the read after it with the question. */
+    private fun pressed(permission: Boolean, n: Int, pressReply: BoardReply): List<Int> = runBlocking {
+        val replies = ArrayDeque(listOf(askingBody(permission), pressReply, askingBody(permission)))
+        val p = ChatPoller(mac, "dana", { replies.removeFirst() }, { "tok" })
+        p.readOnce()
+        val c = p.state.value.thread!!.choices!!
+        val v = Taps()
+        ChatHaptics.press(v, p, c.options.first { it.n == n }, c, null)
+        v.asked
+    }
+
+    @Test fun theHostsPressTapsFirmOnACardsAllowAndDenyOnly() {
+        assertEquals("Allow", listOf(decidedC), pressed(true, 1, placedR))
+        assertEquals("Deny", listOf(decidedC), pressed(true, 3, placedR))
+        assertEquals("a card's more option goes, without the firm tap", emptyList<Int>(), pressed(true, 2, placedR))
+        assertEquals("a plain question's answer", emptyList<Int>(), pressed(false, 1, placedR))
+        assertEquals("refused", listOf(failedC), pressed(true, 1, BoardReply(400, mapOf("error" to "not now"), contentType = jsonT)))
+        assertEquals("not sure", emptyList<Int>(), pressed(true, 1, BoardReply(0, null)))
+    }
+
+    @Test fun theHostsRowTryAgainBuzzesOnlyWhenRefused() = runBlocking {
+        val replies = ArrayDeque(listOf(failedRow, BoardReply(400, mapOf("error" to "not now"), contentType = jsonT), failedRow,
+            BoardReply(200, mapOf("delivery" to mapOf("state" to "placed")), contentType = jsonT), failedRow))
+        val p = ChatPoller(mac, "dana", { replies.removeFirst() }, { "tok" })
+        p.readOnce()
+        val v = Taps()
+        ChatHaptics.retryRow(v, p, p.state.value.thread!!.rows.single())
+        assertEquals(listOf(failedC), v.asked)
+        ChatHaptics.retryRow(v, p, p.state.value.thread!!.rows.single())
+        assertEquals("sent: silent", listOf(failedC), v.asked)
+    }
+
     // MARK: ChatPoller.press hands its result over before the read after it
 
     @Test fun aPressResultComesBeforeTheReadAfterIt() = runBlocking {

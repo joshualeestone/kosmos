@@ -176,14 +176,14 @@ fun ChatHost(
             }
         },
         onRetryPending = { id -> ChatPollers.scope(poller).launch { poller.retryPending(id) } },
-        onRetryRow = { row -> ChatPollers.scope(poller).launch { if (poller.retryRow(row)) ChatHaptics.failed(view) } },
+        onRetryRow = { row -> ChatPollers.scope(poller).launch { ChatHaptics.retryRow(view, poller, row) } },
         // In the poller's own scope, as a send: closing the chat does not cut a page off mid-read (its answer is then
         // dropped by the reopen). The screen calls it only once settled and with the top on screen.
         onEarlier = { ChatPollers.scope(poller).launch { poller.loadEarlier(settled = true, topVisible = true) } },
         onRetryEarlier = { poller.retryEarlier() },
         onDelete = { poller.delete(it) },
         // In the poller's own scope, as a send: a press goes on if the chat closes meanwhile.
-        onPress = { option, choices -> val d = ChatHaptics.decides(option, choices, poller.state.value.thread); ChatPollers.scope(poller).launch { poller.press(option, choices, macName) { ChatHaptics.pressed(view, it, d) } } },
+        onPress = { option, choices -> ChatPollers.scope(poller).launch { ChatHaptics.press(view, poller, option, choices, macName) } },
         onHoldForPress = { poller.holdForPress() }, clock = poller::clock,
         onOpenBoard = onOpenBoard, onBack = onClose, currentDraft = { draft }, now = now,
         macName = macName, agentRunning = agentRunning, agent = agent, waiting = waiting, approval = approval, modifier = modifier,

@@ -18,7 +18,8 @@ iPhone's ios/Kosmos/Haptics.swift and its ChatView call sites on main (kosmos#82
 - android/.../chat/ChatHaptics.kt (new): one function per piece, as the iPhone's Haptics enum: sent(), decided(),
   failed(); the pure rules beside them (constant per Android version, decides, failedIds, newFailure) and the two small
   drivers (sending, pressed, watchFailures).
-- ChatHost: a LocalView, one watch line, one line in each of onSend, onPress and onRetryRow. ChatScreen.kt: no change
+- ChatHost: a LocalView, the watch, and one call each in onSend, onPress and onRetryRow (ChatHaptics.sending, press,
+  retryRow, so the wiring is tested against a real ChatPoller in ChatHapticsTest). ChatScreen.kt: no change
   (Sub-Zero's #10356/#10357/#10362 and Johnny's chatfiles-8046 stack through it).
 - ChatPoller.retryRow returns true when the Try again was refused (no session, or the Mac's no, or no answer, as the
   iPhone's `out.refused`).
@@ -39,7 +40,12 @@ iPhone's ios/Kosmos/Haptics.swift and its ChatView call sites on main (kosmos#82
   whose answer lands after a rotation or a close goes to the old view, which plays nothing (bounded: one request and
   one read). Rejected: a process-wide "current view" holder, more moving parts for a tap the person has left behind.
 - Not built: anything for incoming messages, streaming, scrolling or typing; pick 2 (task done); pick 5 (the Agents
-  swipe star) is the Agents list's, not this card's. No Kosmos setting.
+  swipe star) is the Agents list's, not this card's. The iPhone's room post taps (RoomView sent/failed) and the sign-in
+  failure buzz (SignInView) are outside the chat and not ported here; they belong with the rooms and sign-in slices of
+  #8046. No Kosmos setting.
+- A send that fails at once (no answer in a few milliseconds) is felt as the error pattern only: the phone replaces the
+  light tap with the buzz (the emulator shows the tap cancelled_superseded after about 4 ms). Kept: the failure is the
+  thing to feel.
 
 ## Weakest part
 How each constant FEELS on a real phone: an emulator shows that a vibration was asked for and with which effect, not

@@ -1,7 +1,8 @@
 # kosmos#8046 item 10 (haptics-8046): dumpsys vibrator_manager "Recent vibrations" from a private read-only
 # moto-g-play-2024-api35 emulator (API 35), AgentsHostFixtureActivity (the real ChatHost, Mac under .invalid, no sign-in).
 # constant=6 is CONTEXT_CLICK (ChatHaptics.sent), constant=17 is REJECT (ChatHaptics.failed).
-# 09:09:13  touch feedback ON  (haptic_feedback_enabled 1): Send "hello" -> sent tap, then the send fails at once -> failed buzz.
+# 09:09:13  touch feedback ON  (haptic_feedback_enabled 1): Send "hello" -> sent tap, then the send fails at once -> failed buzz
+#           (the phone cancels the tap after 4 ms as the buzz supersedes it: an instant failure is felt as the buzz).
 # 09:09:57  touch feedback OFF (haptic_feedback_enabled 0): Send "again" -> both asked, both ignored_for_settings, 0 ms played.
 # 09:10:33  touch feedback ON: Try again on "again", fails again -> one failed buzz, no send tap (the retry press taps nothing).
       12-07 09:09:13.881 |   effect | cancelled_superseded | duration:     6ms | start: 09:09:13.883 | end: 09:09:13.887  flags:    0 | usage: TOUCH | io.kosmos.app (uid=10208, deviceId=0) | reason: performHapticFeedback(constant=6): View#performHapticFeedback | Prebaked=TICK(MEDIUM, with fallback) 
