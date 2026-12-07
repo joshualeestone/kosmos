@@ -7,7 +7,8 @@
 
    read() is process.memoryUsage(): no snapshot, nothing that pauses the board, cheap enough for every status answer.
    The five numbers are whole MiB, so a reader compares them at a glance:
-   - rss: what the process holds in memory now (compressed pages are not counted in it);
+   - rss: resident memory now. On macOS it leaves out compressed pages, so a board whose memory was compressed (12-07:
+     5.4 GiB footprint, 0.4 GiB resident) reads small here; the next three numbers do not depend on that;
    - heapUsed of heapTotal: the JavaScript heap;
    - external: memory outside the heap that JavaScript objects hold (Buffers among it);
    - arrayBuffers: the part of external that is ArrayBuffer and Buffer backing stores.
@@ -39,11 +40,11 @@ function read() {
 
 const shown = (n) => (n === null || n === undefined ? '?' : String(n));
 
-/* One log line, e.g. "board memory: 412 MiB in memory; JavaScript heap 230 of 260 MiB; outside the heap 35 MiB, of it
+/* One log line, e.g. "board memory: 412 MiB resident; JavaScript heap 230 of 260 MiB; outside the heap 35 MiB, of it
    buffers 12 MiB". */
 function line(m = read()) {
   if (!m) return 'board memory: could not be read';
-  return 'board memory: ' + shown(m.rss) + ' MiB in memory; JavaScript heap ' + shown(m.heapUsed) + ' of '
+  return 'board memory: ' + shown(m.rss) + ' MiB resident; JavaScript heap ' + shown(m.heapUsed) + ' of '
     + shown(m.heapTotal) + ' MiB; outside the heap ' + shown(m.external) + ' MiB, of it buffers '
     + shown(m.arrayBuffers) + ' MiB';
 }

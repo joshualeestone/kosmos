@@ -20,3 +20,8 @@ That `rss` is the right headline. On macOS it leaves out compressed pages, so a 
 - `engine/selfmemory-10380.test.js`: MiB rounding, real values on this process, never throws, the log sentence, the hourly series and its stop, a failing write, and source pins for the two wirings (and not the sibling answer).
 - `server.status-boardmemory-10380.test.js`: a real sandboxed board's `/api/status` carries the five numbers. Mutant (the field renamed): red.
 - `engine.reachable`: `setUsageForTests` listed in SEAMS_5548.
+
+## Review round 1 (Sonnet): no blockers; fixed
+- The timer tests waited a fixed 50 to 75 ms: on a loaded runner that can flake. They now wait for the ticks with a 10 s bound.
+- The wiring test pinned source text only, which passes on dead code. New `server.boardmemory-boot-10380.test.js` boots `server.js` as the program (PORT=0, sandboxed, fake tmux) and finds the memory line on stdout after the start line. Mutant (the startHourly call emptied): red. Stdout is the board's log on both platforms (launchd's board.log; win32boardlog's file on a task-started Windows board, as /api/diagnostics already reads it).
+- "MiB in memory" overstated rss on macOS: the line now says "resident", and the module comment names the 12-07 case.
