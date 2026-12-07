@@ -2,22 +2,22 @@
 pre_challenge: true
 method: challenge-loop
 branch: promoterun-10350
-diff_hash: f8abacf8d9c25fd39659c83259607f941118d32cf7fb3baefa2c836504334b76
+diff_hash: fe1bb31ab4af3fda69e8761375a66e10f21fdcce1c65144a4cafc72bff509f6e
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-07T14:54:15Z
-iterations: 8
-converged: false
+timestamp: 2026-12-07T17:48:51Z
+iterations: 10
+converged: true
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
-**Iterations:** 8
-**Converged:** No (stopped at the 8-round cap of Splinter's standing review-loop rule, 2026-10-22, restated 2026-10-26 16:07: "a review loop stops at 8 rounds unless a BLOCKER is still open"; no BLOCKER was ever raised, and round 8's one WARNING was fixed in 2901395e8a)
-**Total findings:** 51 (0 BLOCKERs, 27 WARNINGs, 0 CONVENTIONs, 24 NITs)
-**Fixed:** 46 | **Deferred:** 5 | **Asked (awaiting user):** 0
+**Iterations:** 10 (8 before the rebase onto main of 2026-12-07 11:3x, 2 after it)
+**Converged:** Yes, after the rebase (round 10 raised no new BLOCKER, WARNING or CONVENTION: its two WARNINGs repeat deferred items 49 and the trailer-as-marker risk of round 3; its NITs are deferred). Before the rebase the loop stopped at the 8-round cap with no BLOCKER ever raised.
+**Total findings:** 64 (0 BLOCKERs, 31 WARNINGs, 0 CONVENTIONs, 33 NITs)
+**Fixed:** 48 | **Deferred:** 16 | **Asked (awaiting user):** 0
 
-Final validation (6j) on 2901395e8a with a clean tree: PASSED, 568 tests, 567 pass, 0 fail (typescript stack,
+Final validation (6j) after the rebase, on d12c03f7eb with a clean tree: PASSED, 568 tests, 0 fail (typescript stack, hash fe1bb31ab4af); the branch test all passed. Before the rebase: validation on 2901395e8a with a clean tree: PASSED, 568 tests, 567 pass, 0 fail (typescript stack,
 hash f8abacf8d9c2). The branch's own test, tools/test-promote-run-10350.sh: all passed. Every fix
 from round 4 on was checked with a mutant that turns at least one check red.
 
@@ -114,6 +114,27 @@ from round 4 on was checked with a mutant that turns at least one check red.
 - [NIT] tools/promote-run.sh:63: main hard-coded where deploy-site reads origin/HEAD --> DEFERRED: same today, and the wrapper fails closed if it changes
 - [NIT] .claude/plans/promoterun-10350.md:31: "next promote runs through it" unchecked --> DEFERRED: that is the card's served condition, not code
 
+#### Iteration 9 (after the rebase; package.json resolved by hand: main's test:shell line plus this branch's two entries, nothing of main's removed)
+**Reviewer model:** opus
+**New findings:** 0 BLOCKERs, 2 WARNINGs, 0 CONVENTIONs, 5 NITs
+- [WARNING] tools/promote-run.sh: the setup floor's test knobs (KOSMOS_SETUP_FLOOR_TEST/LOWER) were honoured in a real promote --> FIXED, refused unless KOSMOS_PROMOTE_RUN_TEST=1, test + mutant red (d12c03f7eb)
+- [WARNING] tools/promote-run.sh: a rerun's gate skip rested on a typed trailer --> FIXED in part: the pointer's commit must also carry this run's Approval line, test + mutant red (d12c03f7eb); the trailer stays a marker, as the runbook says
+- [NIT] header's exit-23 line vs the EXIT trap --> DEFERRED: the trap's own wording says no verdict was printed
+- [NIT] "a gate could not tell" also covers PARTIAL --> DEFERRED: wording
+- [NIT] --allow-older / --skip-linux-check not passed through --> DEFERRED: deliberate; a rollback is run by hand
+- [NIT] port check could match inside NC --> DEFERRED: 1 in 16,000
+- [NIT] one_line can cut a UTF-8 character --> DEFERRED: cosmetic
+
+#### Iteration 10
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 2 WARNINGs (both duplicates), 0 CONVENTIONs, 4 NITs (converged)
+- [WARNING] rerun skip rests on a marker --> DEFERRED: duplicate of iteration 9's second WARNING (bytes are still cmp-checked on every path)
+- [WARNING] hold_line not anchored --> DEFERRED: duplicate of ledger #49
+- [NIT] empty git show hashes as e3b0... --> DEFERRED: unreachable after the pointer's setup_sha256 check
+- [NIT] EXIT trap untested --> DEFERRED: duplicate of #47
+- [NIT] stub omits the real tool's side files --> DEFERRED: gitignored
+- [NIT] proof file in the diff --> DEFERRED: the repo's pattern
+
 ### Final Ledger
 
 | # | Iter | Category | File:Line | Origin | Description | Status | Resolution |
@@ -129,6 +150,9 @@ from round 4 on was checked with a mutant that turns at least one check red.
 | 47 | 7 | NIT | test | BRANCH | EXIT trap untested | DEFERRED | needs a mid-run death seam |
 | 48 | 8 | WARNING | tools/promote-run.sh:98 | SELF | hold regex lost its escapes | FIXED | 2901395e8a |
 | 49-51 | 8 | 3 NIT | promote-run, plan | BRANCH | hold_line anchor, origin/HEAD, served box | DEFERRED | see iteration 8 |
+
+| 52-58 | 9 | 2 WARNING, 5 NIT | promote-run, test | BRANCH | floor knobs, approval on rerun, wording | 2 FIXED, 5 DEFERRED | d12c03f7eb |
+| 59-64 | 10 | 2 WARNING, 4 NIT | promote-run, test | BRANCH | duplicates and small items | DEFERRED | converged |
 
 ### Outstanding questions (ASKED, still unresolved when the run ended)
 None.
