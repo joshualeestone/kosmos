@@ -146,6 +146,8 @@ fun ChatScreen(
     /** true when a press is in the air, having said so above the box ("Still sending your choice"): a send then waits
      *  with its words left in the box (ChatView.send's dmChoiceBlocksSend). */
     onHoldForPress: () -> Boolean = { false },
+    /** The poller's clock, which stamps an armed choice and the answered lock, so the buttons read them against it. */
+    clock: () -> Long = { System.currentTimeMillis() },
     /** The box's words now (not as they were when Send was pressed). */
     currentDraft: () -> String,
     /** The clock the day lines are read against; the host ticks it each minute so "Today" rolls over at midnight. */
@@ -180,7 +182,7 @@ fun ChatScreen(
         Box(Modifier.weight(1f).fillMaxWidth()) {
             val thread = state.thread
             when {
-                thread != null -> Conversation(name, thread, state, p, now, time, agentRunning, onRetryPending, onRetryRow, onDelete, onPress)
+                thread != null -> Conversation(name, thread, state, p, now, time, agentRunning, onRetryPending, onRetryRow, onDelete, onPress, clock)
                 // A message sent before any conversation was read is still shown, with its not-sent line if it fails
                 // (ChatView's pendingBubbles under the loading and failure states).
                 else -> Column(Modifier.fillMaxSize()) {
@@ -208,18 +210,11 @@ fun ChatScreen(
             name = name, draft = draft, p = p, note = note ?: state.pressLine, noteDanger = note == null && state.pressLine != null,
             onDraft = { onDraft(it); blocked = null },
             onSend = {
-                // The box as it is now, not as this composition drew it: a second tap in the same frame finds it
-                // already emptied, so one message goes once.
-                val text = currentDraft()
-                val why = Chat.sendBlocked(text)
-                if (why != null) blocked = why
-                // A press in the air: the box is left as it is, so the line about it is not taken away by refilling it.
-                else if (Chat.sameWords(text).isNotEmpty() && !onHoldForPress()) {
-                    onDraft("")
-                    // false for words the board would never take (sendBlocked already said so), or for a press that went
-                    // into the air meanwhile: put them back only if nothing was typed since, and say again why they wait
-                    // (refilling the box takes the line away, as typing does).
-                    scope.launch { if (!onSend(text) && currentDraft().isEmpty()) { onDraft(text); onHoldForPress() } }
+                // Chat.submit (tested): the box as it is now, not as this composition drew it, so a second tap in the
+                // same frame finds it already emptied and one message goes once. Started undispatched, so everything up
+                // to the send itself happens inside this tap.
+                scope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+                    Chat.submit(currentDraft, { onDraft(it) }, onHoldForPress, onSend)?.let { blocked = it }
                 }
             },
         )
@@ -279,19 +274,19 @@ private sealed class Line {
 private fun Conversation(
     name: String, thread: Chat.Thread, state: ChatPoller.State, p: ChatPalette, now: Long, time: (Long) -> String,
     agentRunning: Boolean, onRetryPending: suspend (String) -> Unit, onRetryRow: suspend (Chat.Row) -> Unit,
-    onDelete: (String) -> Unit, onPress: (Chat.ChoiceOption, Chat.Choices) -> Unit,
+    onDelete: (String) -> Unit, onPress: (Chat.ChoiceOption, Chat.Choices) -> Unit, clock: () -> Long,
 ) {
     val scope = rememberCoroutineScope()
     // The buttons' own clock: read again when an armed choice or the answered lock runs out, so they come back on then
-    // (ChatView's redraw(after:)). The poller stamps both with the same wall clock.
-    var choiceClock by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    // (ChatView's redraw(after:)), on the poller's own clock (the one that stamped them).
+    var choiceClock by remember { mutableLongStateOf(clock()) }
     LaunchedEffect(state.armed, state.answered) {
-        choiceClock = System.currentTimeMillis()
+        choiceClock = clock()
         val ends = listOfNotNull(state.armed?.let { it.at + Chat.armWindowMs }, state.answered?.let { it.at + Chat.answeredLockMs }).sorted()
         for (end in ends) {
-            val wait = end - System.currentTimeMillis()
+            val wait = end - clock()
             if (wait > 0) kotlinx.coroutines.delay(wait + 50)
-            choiceClock = System.currentTimeMillis()
+            choiceClock = clock()
         }
     }
     val lines = remember(thread, state.pending, now) {

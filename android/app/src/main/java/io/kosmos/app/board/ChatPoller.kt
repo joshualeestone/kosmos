@@ -61,6 +61,9 @@ class ChatPoller(
         val notAnswering: Boolean get() = failures >= Chat.failuresBeforeNotAnswering
     }
 
+    /** The clock this poller stamps an armed choice and the answered lock with, for the screen to read them against. */
+    fun clock(): Long = now()
+
     private val _state = MutableStateFlow(State())
     val state: StateFlow<State> = _state
     private var nextId = 0

@@ -139,6 +139,24 @@ object Chat {
         return said.isNotEmpty() && said.length <= maxMessage   // Kotlin String.length counts UTF-16 units, as Swift's utf16
     }
 
+    /**
+     * The composer's Send, in order (ChatView.send): the box's words as they are now; why they cannot go ([sendBlocked]),
+     * returned for the box line; a press in the air ([holdForPress] says so above the box) leaves them where they are;
+     * otherwise the box empties and they go. If they did not go ([send] false: words the board would never take, or a
+     * press that went into the air meanwhile) they come back, only into a box still empty, and the wait line is said
+     * again, since refilling the box takes it away as typing does. Returns the line for the screen's own note, or null.
+     */
+    suspend fun submit(
+        currentDraft: () -> String, setDraft: (String) -> Unit, holdForPress: () -> Boolean, send: suspend (String) -> Boolean,
+    ): String? {
+        val text = currentDraft()
+        sendBlocked(text)?.let { return it }
+        if (sameWords(text).isEmpty() || holdForPress()) return null
+        setDraft("")
+        if (!send(text) && currentDraft().isEmpty()) { setDraft(text); holdForPress() }
+        return null
+    }
+
     /** Why a send cannot go, said above the box; null when nothing stops it or the box says nothing (an empty box). */
     fun sendBlocked(text: String): String? {
         if (sameWords(text).isEmpty()) return null

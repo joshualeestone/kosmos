@@ -157,6 +157,55 @@ class ChatChoicesTest {
         assertNull(Chat.answeredNow(Chat.Answered("k", 0, true, 1), "k2", 0))
     }
 
+    // MARK: the composer's Send (Chat.submit, which ChatScreen calls)
+
+    /** A box, a hold that reports a press in the air, and a send; [sendOk] false stands for a send the poller refused. */
+    private class Composer(var draft: String, var pressing: Boolean = false, val sendOk: () -> Boolean = { true }) {
+        val sent = mutableListOf<String>()
+        var holds = 0
+        var onSend: () -> Unit = {}
+        suspend fun submit() = Chat.submit({ draft }, { draft = it }, { if (pressing) { holds++; true } else false },
+            { t -> onSend(); sent.add(t); sendOk() })
+    }
+
+    @Test fun aSendWaitsInTheBoxWhileAPressIsInTheAir() = runBlocking {
+        val c = Composer("hello", pressing = true)
+        assertNull(c.submit())
+        assertEquals("the box is not touched, so nothing takes the wait line away", "hello", c.draft)
+        assertEquals(emptyList<String>(), c.sent)
+        assertEquals(1, c.holds)
+        // Control: no press, the words go and the box empties.
+        val d = Composer("hello")
+        assertNull(d.submit())
+        assertEquals("", d.draft)
+        assertEquals(listOf("hello"), d.sent)
+        assertEquals(0, d.holds)
+    }
+
+    @Test fun aPressThatStartsWhileTheWordsGoPutsThemBackAndSaysWhyAgain() = runBlocking {
+        val c = Composer("hello", sendOk = { false })
+        c.onSend = { c.pressing = true }   // the press went into the air between the tap and the send
+        c.submit()
+        assertEquals("hello", c.draft)
+        assertEquals("said again after the refill", 1, c.holds)
+        // Typed meanwhile: the new words stay, nothing is put back over them.
+        val d = Composer("hello", sendOk = { false })
+        d.onSend = { d.draft = "new"; d.pressing = true }
+        d.submit()
+        assertEquals("new", d.draft)
+        assertEquals(0, d.holds)
+    }
+
+    @Test fun wordsTooLongSayWhyAndAnEmptyBoxDoesNothing() = runBlocking {
+        val c = Composer("x".repeat(Chat.maxMessage + 1))
+        assertEquals(Chat.tooLongLine, c.submit())
+        assertEquals(Chat.maxMessage + 1, c.draft.length)
+        assertEquals(emptyList<String>(), c.sent)
+        val e = Composer("   ", pressing = true)
+        assertNull(e.submit())
+        assertEquals("nothing to send says nothing, press or not", 0, e.holds)
+    }
+
     // MARK: the press, sequenced by the poller
 
     private class Stop : CancellationException("script ran out")
