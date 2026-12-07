@@ -921,6 +921,7 @@ class RoomsPollerTest {
 
     @Test fun aListReadThatLeftBeforeTheDismissNeverBringsTheRowBack() = runBlocking {
         val first = CompletableDeferred<BoardReply>()
+        val landed = CompletableDeferred<Unit>()   // the loop waits only once its read has landed and been looked at
         var gets = 0
         val p = RoomsPoller({ r ->
             when {
@@ -928,12 +929,12 @@ class RoomsPollerTest {
                 ++gets == 1 -> first.await()   // the loop's read, on its way since before the dismiss
                 else -> springNeeds()          // the dismiss's own read: the Mac has dropped cleo
             }
-        }, { "tok" }, sleep = { awaitCancellation() })
+        }, { "tok" }, sleep = { landed.complete(Unit); awaitCancellation() })
         val loop = launch { p.runList(mac) }
         withTimeout(5_000) { while (gets < 1) yield() }
         assertEquals(Rooms.needsDismissed, p.dismissNeeds(mac, "spring", cleoRow))
         first.complete(springNeeds("cleo"))   // the older read lands last
-        yield(); yield()
+        withTimeout(5_000) { landed.await() }
         loop.cancel()
         assertEquals("the newer read stands: nobody needs the person", emptyList<String>(),
             p.list.value.list!!.projects.single().needs.filter { it.needsYouHere != null }.map { it.session })
@@ -957,5 +958,31 @@ class RoomsPollerTest {
         assertEquals(Rooms.needsDismissFailed, p.dismissNeeds(mac, "spring", cleoRow))
         assertTrue("nothing sent without a session", asked.isEmpty())
         assertEquals("cleo" to Rooms.needsDismissFailed, p.needsFailed.value["spring"])
+    }
+
+    @Test fun aDismissReadThatANewerReadOvertookIsNotTakenAsLanded() = runBlocking {
+        val mine = CompletableDeferred<BoardReply>()
+        var gets = 0
+        val p = RoomsPoller({ r ->
+            when {
+                r.method == "POST" -> reply(null, 204)
+                else -> when (++gets) {
+                    1 -> mine.await()          // the dismiss's first read, held back
+                    2 -> reply(null, 502)      // the loop's read, numbered after it, fails and lands first
+                    else -> springNeeds()      // the dismiss's second read
+                }
+            }
+        }, { "tok" }, sleep = { awaitCancellation() })
+        p.macIs(mac)
+        val dismiss = async { p.dismissNeeds(mac, "spring", cleoRow) }
+        withTimeout(5_000) { while (gets < 1) yield() }
+        val loop = launch { p.runList(mac) }
+        withTimeout(5_000) { while (gets < 2) yield() }
+        mine.complete(springNeeds())   // lands after the newer read: dropped, so not yet a read that landed
+        assertEquals("said only after a read that was applied", Rooms.needsDismissed, dismiss.await())
+        loop.cancel()
+        assertEquals("so it read a second time", 3, gets)
+        assertTrue("and the list on screen is the one without the row",
+            p.list.value.list!!.projects.single().needs.none { it.needsYouHere != null })
     }
 }

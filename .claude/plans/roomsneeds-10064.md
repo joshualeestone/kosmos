@@ -42,12 +42,15 @@ needsRow, dismiss.
   `dismissNeeds(mac, project, row): String?` sends, then reads the list again (twice at most) and returns the
   sentence only once a read landed; null on another computer meanwhile. `clearNeedsFailed(project)`. Every list
   read, the loop's and a dismiss's, is numbered, and an older one landing after a newer one is dropped (the iPhone's
-  listApplied), so a read that left before the dismiss never brings the row back.
+  listApplied), so a read that left before the dismiss never brings the row back. A dismiss's read counts as landed
+  only when it was applied, so "Dismissed" is never said while a newer, failed read still shows the row.
 - RoomsScreen: the notice under the header (one row under its head; several behind Show / Hide); the row's action
   opens that agent's chat (a new `onOpenAgent(session)`), or the project's board page when the Agents list does not
   have the agent; Dismiss waits while its dismiss is in the air; the failure line under the notice. The dismissed
   sentence is a polite live region under the header (as the app's other spoken lines), kept by the room, not the
-  notice, so it is still said when the last row went; it shows for four seconds. The host numbers each room visit,
+  notice, so it is still said when the last row went; it shows for four seconds, numbered, so a second dismiss in
+  that time is said again. A dismiss that did not go is drawn and said once, by the failure line in the notice (a
+  live region too). The host numbers each room visit,
   and a dismiss answered in another visit says nothing and leaves no failure line (the iPhone's visible guard).
 - RoomsHost and MainActivity: `onOpenAgent(session): Boolean`. MainActivity (agreed with Sub-Zero, m8476) returns
   false for an agent the Agents list does not have (the iPhone's store.agent(session) == nil), while that list has no Mac (tabState.listMac null: its chatOpened would change nothing) or a board page
@@ -64,6 +67,9 @@ needsRow, dismiss.
 The chat opens on the Agents tab, not over the room as on the iPhone: Back from it goes to the Agents list, with the
 room still open under the Projects tab. The dismissed sentence is drawn for a moment as well as said (the iPhone
 only says it).
+
+The rule for when Answer opens the chat lives in MainActivity's lambda, read but not unit-tested: its inputs are the
+Agents tab's state, in AgentsLogic (Sub-Zero's), and moving it there is his call; offered for 3b.
 
 The status card's names in the rows (the iPhone prefers them over the route's): the rooms host has no Agents list,
 so the route's names are used, as the room's senders already are.

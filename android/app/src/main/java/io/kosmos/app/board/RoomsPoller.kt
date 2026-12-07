@@ -183,19 +183,21 @@ class RoomsPoller(
     private var listReads = 0
     private var listApplied = 0
 
-    private fun applyList(read: Int, mac: String, reply: BoardReply?) {
-        if (read < listApplied) return
+    /** Whether read number [read] was applied (it is not older than one already applied). */
+    private fun applyList(read: Int, mac: String, reply: BoardReply?): Boolean {
+        if (read < listApplied) return false
         listApplied = read
         _list.value = Rooms.listAfterRead(_list.value, mac, reply, now())
+        return true
     }
 
-    /** One read of the list outside its loop; whether it landed with a list. */
+    /** One read of the list outside its loop; whether it landed with a list and was applied (the iPhone's loadList). */
     private suspend fun readListOnce(mac: String, gen: Int): Boolean {
         val read = ++listReads
         val reply = guarded { Rooms.projectsRequest(mac, cookie(mac))?.let { send(it) } }
         if (gen != macGen) return false
-        applyList(read, mac, reply)
-        return reply != null && reply.status in 200..299 && Rooms.parseProjects(reply.body) != null
+        val applied = applyList(read, mac, reply)
+        return applied && reply != null && reply.status in 200..299 && Rooms.parseProjects(reply.body) != null
     }
 
     private var forMac: String? = null

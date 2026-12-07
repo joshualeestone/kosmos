@@ -31,6 +31,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -285,8 +286,10 @@ fun RoomScreen(
 ) {
     val p = agentsPalette()
     val context = LocalContext.current
-    var heard by remember(project.id) { mutableStateOf<String?>(null) }
-    LaunchedEffect(heard) { if (heard != null) { delay(HEARD_FOR_MS); heard = null } }
+    // Numbered, so a second dismiss within the moment is said and timed again although its sentence is the same.
+    var heard by remember(project.id) { mutableStateOf<Pair<Int, String>?>(null) }
+    var heardCount by remember(project.id) { mutableStateOf(0) }
+    LaunchedEffect(heard?.first) { if (heard != null) { delay(HEARD_FOR_MS); heard = null } }
     val rows = remember(state.rows) { Rooms.drawn(state) }   // not folded again on every key press
     val sending = box.sending
     val line = box.line
@@ -369,12 +372,16 @@ fun RoomScreen(
         HorizontalDivider(color = p.separator)
         needs?.let { notice ->
             NeedsBand(p, project.id, notice, needsFailed, onAct = { s -> if (!onOpenAgent(s)) onOpenBoard() },
-                onDismiss = onDismissNeeds, onSaid = { heard = it }, onClearFailed = onClearNeedsFailed)
+                onDismiss = onDismissNeeds, onSaid = { heard = ++heardCount to it }, onClearFailed = onClearNeedsFailed)
         }
         // A dismiss that went, said (a polite live region, as the app's other spoken lines) and shown for a moment. Kept
         // here, not in the notice, so it is still said when its row was the last and the notice went with it.
-        heard?.let { Text(it, color = p.secondary, fontSize = 13.sp,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp).semantics { liveRegion = LiveRegionMode.Polite }) }
+        heard?.let { (n, said) ->
+            key(n) {   // a new node each time, so the same sentence is announced again
+                Text(said, color = p.secondary, fontSize = 13.sp,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp).semantics { liveRegion = LiveRegionMode.Polite })
+            }
+        }
 
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when {
@@ -547,7 +554,8 @@ private fun NeedsBand(
                         dismissing = dismissing + row.session
                         onDismiss(row) { said ->
                             dismissing = dismissing - row.session
-                            if (said != null) onSaid(said)
+                            // A dismiss that did not go is drawn and said once, by the failure line below.
+                            if (said == Rooms.needsDismissed) onSaid(said)
                         }
                     },
                     enabled = row.session !in dismissing,
@@ -559,7 +567,8 @@ private fun NeedsBand(
                 }
             }
         }
-        failed?.let { Text(it.second, color = p.secondary, fontSize = 13.sp) }
+        failed?.let { Text(it.second, color = p.secondary, fontSize = 13.sp,
+            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
     }
 }
 
