@@ -95,7 +95,7 @@ echo "tools: $HERE ($(git -C "$HERE" rev-parse --short HEAD 2>/dev/null || echo 
 hold_is_set() {   # prints why not, returns 1, when the hold cannot be read or is not set
   local holds; holds="$("${HOLD[@]}" 2>&1)" || { echo "could not read the variables of the site's GitHub repo (${SITE_REPO:-its origin is not a github.com URL}) to see SITE_DEPLOY_HOLD: $holds"; return 1; }
   # Set, and naming this version: a hold left over from an earlier promote does not count.
-  [ "$(printf '%s\n' "$holds" | awk -F'\t' -v vre="${V//./\\.}" '$1 == "SITE_DEPLOY_HOLD" && (" " $2 " ") ~ ("[^0-9.]" vre "[^0-9.]") { n++ } END { print n + 0 }')" != 0 ] \
+  [ "$(printf '%s\n' "$holds" | awk -F'\t' -v v="$V" '$1 == "SITE_DEPLOY_HOLD" { k = split($2, w, /[^0-9.]+/); for (i = 1; i <= k; i++) if (w[i] == v) n++ } END { print n + 0 }')" != 0 ] \
     || { echo "SITE_DEPLOY_HOLD is not set for $V. Set it first: gh variable set SITE_DEPLOY_HOLD --repo $SITE_REPO --body \"promoting $V\" (docs/releasing.md)"; return 1; }
 }
 why="$(hold_is_set)" || stop "$why"

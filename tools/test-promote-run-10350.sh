@@ -66,6 +66,7 @@ case "$mode" in
   set) printf 'OTHER_VAR\tx\t2026-12-07\nSITE_DEPLOY_HOLD\tpromoting 9.9.9\t2026-12-07\n' ;;
   unset) printf 'OTHER_VAR\tx\t2026-12-07\nSITE_DEPLOY_HOLD_OLD\tx\t2026-12-07\n' ;;
   stale) printf 'SITE_DEPLOY_HOLD\tpromoting 9.9.8\t2026-12-06\n' ;;
+  spelled) printf 'SITE_DEPLOY_HOLD\tpromoting 9x9y9\t2026-12-06\n' ;;
   longer) printf 'SITE_DEPLOY_HOLD\tpromoting 9.9.91\t2026-12-06\n' ;;
   unreadable) echo "HTTP 403: Resource not accessible"; echo "To get started with GitHub CLI, run: gh auth login"; exit 1 ;;
 esac
@@ -155,6 +156,8 @@ export STUB_HOLD=set STUB_MODE=hold; go
 grep -c 16180 "$STUB_ARGS" >/dev/null && bad "no --port: a port was still passed to promote-channel: $(cat "$STUB_ARGS")" || pass "no --port: no port passed (promote-channel falls back to KOSMOS_PORT)"
 go --port 4321
 grep -c 4321 "$STUB_ARGS" >/dev/null && pass "--port 4321: passed to promote-channel" || bad "--port 4321 not passed: $(cat "$STUB_ARGS")"
+export STUB_HOLD=spelled; go
+[ "$rc" = 22 ] && has "$last" "not set for $V" && pass "a hold reading 9x9y9: not a hold for $V" || bad "hold spelled: rc $rc, last '$last'"
 export STUB_HOLD=longer; go
 [ "$rc" = 22 ] && has "$last" "not set for $V" && [ ! -s "$STUB_ARGS" ] && pass "a hold naming a longer version (9.9.91): not a hold for $V" || bad "hold longer: rc $rc, last '$last'"
 export STUB_HOLD=unreadable; go
