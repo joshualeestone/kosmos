@@ -1698,36 +1698,28 @@ driverTest('#727 item 4: a flickering blank capture does not restart the abandon
   assert.match(st.because, /expired/, `expected an honest expiry sentence, got: ${st.because}`);
 });
 
-driverTest('#727 item 4: submitting a code re-arms the expiry, so an engaged retry is not punished', async (t) => {
-  /**
-   * ⚠️ PROVES THE RESET IS REAL, NOT A NO-OP. submitCode() clears
-   * browserWaitSince the instant a code is accepted for typing; the very
-   * next tick re-arms the clock from THAT moment. The check is read at a
-   * moment where the ORIGINAL (un-reset) window has already expired but the
-   * RESET window has not, so a passing assertion is only possible if the
-   * reset actually happened, not just "nothing got stuck yet".
-   *
-   * kosmos#10410: the clock is real time, and a stalled Windows runner (a run
-   * of 7157 ms against about 3300 planned) slept past the reset window too,
-   * so the old fixed checkpoint read STUCK for the right reason. Each attempt
-   * now records when the code went in and when the state was read, and only
-   * an attempt whose timing can tell the two outcomes apart is judged:
-   *   - the code went in inside the original window (else that window may
-   *     have expired first, and STUCK would be correct), and
-   *   - the state was read inside the reset window (measured from the
-   *     submission, which is no later than the re-arm), and
-   *   - the state was read after the original window had ended (else even
-   *     no reset would read not-stuck).
-   * An attempt that misses any of these says nothing either way and is run
-   * again; three in a row skip the test with the timings, never a red.
-   */
+/* kosmos#10410: the re-arm test below races real time, and a stalled Windows runner (a run of 7157 ms against about
+   3300 planned) slept past the reset window too, so a fixed checkpoint read STUCK for the right reason. Each attempt
+   records when it reached the paste prompt, when the code went in and when the state was read, and is judged only
+   when its timing can tell a reset from none:
+     - the code went in inside the original window (else that window may have expired first: STUCK is correct, and
+       submitCode is refused because the flow is no longer waiting for a code),
+     - the state was read inside the reset window (measured from the submission, which is no later than the re-arm),
+     - the state was read after the original window ended (else even no reset would read not-stuck).
+   A stall that keeps start() from reaching the paste prompt in time is not judged either. An attempt that is not
+   judged runs again; after three the test skips with the timings. `firstSleep` sets the first attempt's wait before
+   submitting, so the next test can push it past the window and prove the retry path. */
+async function rearmAttempts(t, firstSleep) {
   const WINDOW = 2500;
   const MARGIN = 150;
   const tries = [];
   for (let attempt = 1; attempt <= 3; attempt++) {
     if (attempt > 1) {
+      // The same setup driverTest gives each test.
       await connect.cancel().catch(() => {});
       connect.resetForTests();
+      clearClaudeConfig();
+      subscription.resetCache();
       connect.setTickInterval(15);
       connect.setUnknownGrace(300);
     }
@@ -1739,31 +1731,60 @@ driverTest('#727 item 4: submitting a code re-arms the expiry, so an engaged ret
 
     const tStart = Date.now();
     await connect.start();
-    await until(() => connect.state().phase === connect.PHASE.SIGNIN_AWAITING_CODE);
+    try {
+      await until(() => connect.state().phase === connect.PHASE.SIGNIN_AWAITING_CODE);
+    } catch (e) {
+      if (Date.now() - tStart < 3000) throw e;
+      tries.push({ attempt, reachedPrompt: false, after: Date.now() - tStart });
+      continue;
+    }
     const tAwait = Date.now();
 
     // Submitted at about 1500 ms, well inside the original 2500 ms window.
-    await new Promise((r) => setTimeout(r, 1500));
+    await new Promise((r) => setTimeout(r, attempt === 1 && firstSleep ? firstSleep : 1500));
     const tSubmit = Date.now();
-    assert.equal(connect.submitCode('retryCode#111111').ok, true);
-    // Read at about 3250 ms since start: past the ORIGINAL window, about
-    // 1750 ms into the reset one.
+    const submitted = connect.submitCode('retryCode#111111');
+    const inOriginal = (tSubmit - tStart) < WINDOW - MARGIN;
+    if (!inOriginal) {
+      tries.push({ attempt, submitAfter: tSubmit - tStart, submitted: submitted.ok });
+      continue;
+    }
+    assert.equal(submitted.ok, true, `a code submitted inside the original window was refused (${JSON.stringify(submitted)})`);
+    // Read at about 3250 ms since start: past the ORIGINAL window, about 1750 ms into the reset one.
     await new Promise((r) => setTimeout(r, 1750));
-    const phase = connect.state().phase;
     const tRead = Date.now();
+    const phase = connect.state().phase;
 
-    const sinceSubmit = tRead - tSubmit;
-    const timing = { attempt, submitAfter: tSubmit - tStart, readAfterSubmit: sinceSubmit, readAfterAwait: tRead - tAwait, phase };
+    const timing = { attempt, submitAfter: tSubmit - tStart, readAfterSubmit: tRead - tSubmit, readAfterAwait: tRead - tAwait, phase };
     tries.push(timing);
-    const judged = (tSubmit - tStart) < WINDOW - MARGIN
-      && sinceSubmit < WINDOW - MARGIN
-      && (tRead - tAwait) > WINDOW + MARGIN;
-    if (!judged) continue;
+    if ((tRead - tSubmit) >= WINDOW - MARGIN || (tRead - tAwait) <= WINDOW + MARGIN) continue;
     assert.notEqual(phase, connect.PHASE.STUCK,
       `a code submitted before the bound did not re-arm the expiry clock (${JSON.stringify(timing)})`);
-    return;
+    return { judgedOn: attempt, tries };
   }
   t.skip(`kosmos#10410: no attempt's timing could tell a reset from none (the runner stalled): ${JSON.stringify(tries)}`);
+  return { judgedOn: 0, tries };
+}
+
+driverTest('#727 item 4: submitting a code re-arms the expiry, so an engaged retry is not punished', async (t) => {
+  /**
+   * ⚠️ PROVES THE RESET IS REAL, NOT A NO-OP. submitCode() clears
+   * browserWaitSince the instant a code is accepted for typing; the very
+   * next tick re-arms the clock from THAT moment. The state is read at a
+   * moment where the ORIGINAL (un-reset) window has already expired but the
+   * RESET window has not, so a passing assertion is only possible if the
+   * reset actually happened, not just "nothing got stuck yet".
+   */
+  await rearmAttempts(t);
+});
+
+driverTest('kosmos#10410: a re-arm attempt that lands too late is run again, not judged', async (t) => {
+  // The first attempt waits 2700 ms before submitting, past the 2500 ms window: the flow is STUCK and the code is
+  // refused, which says nothing about the reset. The helper must run again and judge the second attempt.
+  const r = await rearmAttempts(t, 2700);
+  if (!r.judgedOn) return; // skipped: this runner stalled on every attempt
+  assert.ok(r.judgedOn >= 2, `the late first attempt was judged (${JSON.stringify(r.tries)})`);
+  assert.equal(r.tries[0].submitted, false, `CONTROL: the late first attempt's code was not refused, so it did not land late (${JSON.stringify(r.tries)})`);
 });
 
 driverTest('#727 item 4: the expiry message is honest about a code that WAS tried and rejected', async () => {
