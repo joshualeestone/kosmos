@@ -75,7 +75,7 @@ test('#10274: the record only orders: the rows and the total are the walk\'s', (
   assert.ok(!names(r).includes('ghost.txt'));
 });
 
-test('#10274: a broken record falls back to the modified-time order and is left as it is', () => {
+test('#10274: a broken record falls back to the modified-time order for one look, then starts again', () => {
   const p = folder();
   eleven(p.dir);
   tile(p);
@@ -88,7 +88,10 @@ test('#10274: a broken record falls back to the modified-time order and is left 
   const r = tile(p);
   assert.equal(r.ok, true);
   assert.deepEqual(names(r), names(projects.listFiles(p.dir, 10)), 'the old order, not an error');
-  assert.equal(fs.readFileSync(firstseen.fileFor(p.id), 'utf8'), '{not json', 'a record it cannot read is not overwritten');
+  assert.equal(JSON.parse(fs.readFileSync(firstseen.fileFor(p.id), 'utf8')).v, 2, 'replaced by a fresh record');
+  pause();
+  write(p.dir, 'second-report.pdf', OLD);
+  assert.equal(names(tile(p))[0], 'second-report.pdf', 'and the next newcomer is on the tile again');
 });
 
 test('#10274: a file edited in place still rises to the top, as it did before the record', () => {
@@ -100,7 +103,9 @@ test('#10274: a file edited in place still rises to the top, as it did before th
   for (let i = 0; i < 3; i++) write(p.dir, 'new-' + i + '.txt', new Date(RECENT - 3600e3));   // three newcomers
   tile(p);
   pause();
-  fs.writeFileSync(path.join(p.dir, 'plan.md'), 'rewritten');   // its modified time is now; it was seen at the first look
+  const later = new Date(Date.now() + 60e3);   // set, not left to the write: a coarse file clock can lag Date.now()
+  fs.writeFileSync(path.join(p.dir, 'plan.md'), 'rewritten');
+  fs.utimesSync(path.join(p.dir, 'plan.md'), later, later);   // edited after the newcomers came in
   assert.equal(names(tile(p))[0], 'plan.md', JSON.stringify(names(tile(p))));
 });
 
@@ -156,6 +161,19 @@ test('#10274: a flat look keeps the subfolder names it did not read; a full look
   fs.rmSync(path.join(p.dir, 'top.txt'));
   projects.listFiles(p.dir, 10, { firstSeen: p.id });
   assert.deepEqual(rec(), ['sub/deep.txt'], 'a complete walk drops a file that is gone');
+});
+
+test('#10274: names under a folder that is gone are dropped; a folder not walked keeps its names', () => {
+  const p = folder();
+  write(p.dir, 'top.txt', new Date(RECENT));
+  write(p.dir, 'out/run1/a.txt', new Date(RECENT));
+  write(p.dir, 'keep/b.txt', new Date(RECENT));
+  tile(p);
+  const rec = () => Object.keys(JSON.parse(fs.readFileSync(firstseen.fileFor(p.id), 'utf8')).seen).sort();
+  assert.deepEqual(rec(), ['keep/b.txt', 'out/run1/a.txt', 'top.txt']);
+  fs.rmSync(path.join(p.dir, 'out'), { recursive: true });
+  projects.listFiles(p.dir, 10, { firstSeen: p.id, maxDepth: 0 });   // only the top is read; keep/ is met, not walked
+  assert.deepEqual(rec(), ['keep/b.txt', 'top.txt']);
 });
 
 test('#10274: a project pointed at another folder starts again as a first look', () => {

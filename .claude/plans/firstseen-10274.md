@@ -19,15 +19,18 @@ ditto, unzip, clone, touch -t). So Kosmos keeps its own record.
   look, a folder first reached because the walk now gets there, a folder that was unreadable). A recorded name is
   dropped only when its folder was read in full this time without it. Cached in memory by inode, size and time.
   Any trouble returns null. `removeProject(id)` deletes the record; projects.remove calls it (ids are reused).
-- engine/projects.js `listFiles`: records which folders it read in full; with `opts.firstSeen` (a project id) the
+- engine/projects.js `listFiles`: records which folders it read in full and every subfolder entry it met (so a
+  name under a folder that is gone is dropped once a folder above it is read in full); with `opts.firstSeen` (a project id) the
   cut sorts on the later of first seen and modified time, ties by modified time, so a file edited in place still
   rises; with no record, or no option, the modified-time order as before.
-- server.js documents route: passes `firstSeen: record.id` only when no `?limit=` was given (the tile). View All
+- server.js documents route: passes `firstSeen: record.id` only when no `?limit=` was given at all (the tile); any
+  `?limit=`, valid or not, is View All or another client's list. View All
   (`?limit=500`) keeps modified-time order, matching its page's sort and its "showing the newest N" line.
 
 ## It only orders
 Rows and total come from the walk. A record naming a ghost, or missing a file, cannot add or hide a row (tested).
-A broken record is left untouched and the listing falls back (tested).
+A record that reads but cannot be used (not JSON, another version, wrong shape, too big) falls back for that one
+listing and is started again as a first look (tested); only an unreadable file or a failed save keeps falling back.
 
 ## Limits (on the card)
 - Everything present at the first listing shares one stamp: a file copied in before the tile was ever shown sorts by
@@ -56,6 +59,12 @@ code reads only the walk's names into it and only its times out of it.
   above as a limit); the repaint stamp missing an order-only change (checked: the stamp hashes the rows after the
   sort, and a mutant without any change keeps the pinning test green, so no change; the test stays as a pin).
   Mutant: no root check reds the repointed-folder test. 13 pass.
+- Review round 3 (Opus): names under a deleted folder never pruned (fixed: dirsSeen and folderGone); an unusable
+  record fell back for good (fixed: started again); no route test (added server.firstseen-10274.test.js); the
+  edited-file test raced a coarse file clock (fixed: its time is set). Mutants, each on a copy: the route never
+  passing firstSeen, or always, reds the route test; no folderGone reds the gone-folder test; a broken record left
+  as it is reds the broken-record test. 14 + 1 pass.
+- pre-pr at cd5c8ac8 (turn 18:53:35, after the commit): PASSED, 118 test files and the gates.
 - At 02ce793e (before round 1): pre-pr PASSED (117 test files and the gates).
 - engine/projects.test.js 167, web.files-sort-8627 6, windows-tests-1777 31, find-9488 11, and all 8 test files
   naming /documents (server.test.js 370 among them) green.
