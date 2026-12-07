@@ -917,7 +917,7 @@ class RoomsPollerTest {
     }
 
     private fun springNeeds(vararg who: String) = reply(mapOf("projects" to listOf(mapOf("id" to "spring", "name" to "Spring",
-        "agents" to listOf("cleo", "dana").map { s -> mapOf("sessionName" to s, "name" to s) + (if (s in who) mapOf("needsYouHere" to "trust") else emptyMap()) })))))
+        "agents" to listOf("cleo", "dana").map { s -> mapOf("sessionName" to s, "name" to s) + (if (s in who) mapOf("needsYouHere" to "trust") else emptyMap()) }))))
 
     @Test fun aListReadThatLeftBeforeTheDismissNeverBringsTheRowBack() = runBlocking {
         val first = CompletableDeferred<BoardReply>()
