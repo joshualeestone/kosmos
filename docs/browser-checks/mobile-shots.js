@@ -3254,13 +3254,13 @@ const SCREENS = [
   } },
   /* #10403: the team marketplace (the switch on), one team's page, and the Team step it reaches from scratch. The
      board this tool boots holds no catalogue, so the switch and the teams are answered here, with sample teams. */
-  { name: 'market', owner: 'April', go: async (page) => {
+  { name: 'market', owner: 'April', noServiceWorker: true, go: async (page) => {
     await marketStub10403(page);
     await page.click('#new-agent', { timeout: 5000 });
     await page.click('#cstep-kind [data-path="team"]', { timeout: 5000 });
     await page.waitForSelector('#cstep-market .mk-tile', { state: 'visible', timeout: 5000 });
   } },
-  { name: 'market-team', owner: 'April', go: async (page) => {
+  { name: 'market-team', owner: 'April', noServiceWorker: true, go: async (page) => {
     await marketStub10403(page);
     await page.click('#new-agent', { timeout: 5000 });
     await page.click('#cstep-kind [data-path="team"]', { timeout: 5000 });
@@ -3268,7 +3268,7 @@ const SCREENS = [
     await page.waitForSelector('#cstep-marketteam', { state: 'visible', timeout: 5000 });
     await page.waitForTimeout(300);
   } },
-  { name: 'market-scratch', owner: 'April', go: async (page) => {
+  { name: 'market-scratch', owner: 'April', noServiceWorker: true, go: async (page) => {
     await marketStub10403(page);
     await page.click('#new-agent', { timeout: 5000 });
     await page.click('#cstep-kind [data-path="team"]', { timeout: 5000 });
