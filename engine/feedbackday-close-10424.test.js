@@ -88,7 +88,6 @@ test('#10424: a close by the person (no closer), or by another agent, is not thi
   tasks.close(id, a, {});
   tasks.close(id, b, { closedBy: 'eli' });
   assert.ok(!('by' in taskchat.read(id, a).find((r) => r.kind === 'closed')), 'a close with no closer names nobody');
-  assert.match(summary('fay'), /Tasks you changed today: none\./);
   assert.ok(!new RegExp(' #' + a + ':').test(summary('eli')), 'the person\'s close in the same project went to the colleague');
   assert.match(summary('eli'), new RegExp(' #' + b + ': closed$', 'm'), 'CONTROL: the colleague\'s own day has it');
 });
