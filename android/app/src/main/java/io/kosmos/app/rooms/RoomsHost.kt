@@ -51,7 +51,8 @@ fun roomsListShown(projectsTab: Boolean, mac: String?, list: Rooms.ListState, bo
  */
 fun roomDrawn(projectsTab: Boolean, mac: String?, list: Rooms.ListState, boardOver: Boolean, room: Rooms.RoomState?): Boolean {
     if (room == null || !roomsListShown(projectsTab, mac, list, boardOver)) return false
-    return list.list?.projects?.any { it.id == room.project && !it.archived } == true
+    val project = list.list?.projects?.firstOrNull { it.id == room.project } ?: return false
+    return !project.archived
 }
 
 /**

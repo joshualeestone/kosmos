@@ -34,8 +34,7 @@ object PressHold {
      * that will not arrive. Dropped silently on purpose: the press's debt was cleared when it was made, and the new
      * page is the one the person or the app wants shown. [reload]: this load is the reload under the list.
      */
-    @Suppress("UNUSED_PARAMETER")
-    fun requested(s: State, reload: Boolean = false): State = State(loading = true, awaitingStart = true, reloading = reload)
+    fun requested(reload: Boolean = false): State = State(loading = true, awaitingStart = true, reloading = reload)
 
     /** The WebView's onPageStarted for a main frame (ours, or the page's own navigation such as the front door's). */
     fun started(s: State): State = s.copy(loading = true, awaitingStart = false, onFrontDoor = false)
@@ -60,9 +59,22 @@ object PressHold {
     fun waits(s: State, tab: AppTabs.Tab, owed: Boolean): Boolean =
         owed && (s.loading || s.onFrontDoor) && s.held != tab
 
-    /** A tab press that reaches the board's door: held (the state to keep) or run now (the tab to run). */
-    fun pressed(s: State, tab: AppTabs.Tab, owed: Boolean): Pair<State, AppTabs.Tab?> =
-        if (waits(s, tab, owed)) s.copy(held = tab) to null else s.copy(held = null) to tab
+    /** What a press does: the state to keep, the tab to run now (null: held), and whether the reload is owed now. */
+    data class Press(val state: State, val runNow: AppTabs.Tab?, val oweReload: Boolean)
+
+    /**
+     * A tab press that reaches the board's door. An owed press made while the page is still on its way always owes the
+     * reload under the list, whether it waits or runs: run now (the held tab pressed again), the door answers on the
+     * page being replaced, and its answer says nothing about the page arriving; held, the page may never arrive (a
+     * front door that opens nothing, a load that hangs). On Projects the list covers the WebView at once, so the reload
+     * runs at once and replaces whatever was on its way (dropping the held press, [requested]); on a tab with no list
+     * over the WebView the held press still runs on the page that arrives, and the reload waits for a list to cover.
+     */
+    fun pressed(s: State, tab: AppTabs.Tab, owed: Boolean): Press {
+        val onItsWay = owed && (s.loading || s.onFrontDoor)
+        return if (waits(s, tab, owed)) Press(s.copy(held = tab), null, onItsWay)
+        else Press(s.copy(held = null), tab, onItsWay)
+    }
 
     /**
      * Whether [url] is the coordinator's front door (a tapped notification's first hop, PushLogic.frontDoorUrl): the

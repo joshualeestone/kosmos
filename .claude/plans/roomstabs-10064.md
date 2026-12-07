@@ -33,7 +33,10 @@ RoomsPollerTest pins both rules; Gradle green through the queue.
   its tab is still selected, otherwise owe the reload under the list).
 - MainActivity: `pressHold` fed by the WebView client's start, finish (with whether the page is the front door) and
   failure, and by our own loadUrl calls; one effect runs the release; the press handler goes through `pressed`. A
-  press is owed when a Projects page was over, the reload is owed, or a press is already held.
+  press is owed when a Projects page was over, the reload is owed, a press is already held, or our own reload is on
+  its way. An owed press made while the page is on its way also owes the reload under the list, held or run: on
+  Projects the list covers at once, so the reload replaces whatever was coming (a front door that opens nothing, a
+  hung load); on another tab the held press runs on the page that arrives.
 
 Rejected: owing the reload on every press during a load and skipping the door (it would reload the Projects page on
 a press to Settings, whose section the door would have opened). Rejected: a timeout instead of the finish signal
@@ -41,7 +44,12 @@ a press to Settings, whose section the door would have opened). Rejected: a time
 WebView, which would hold a press until the next load; the failure hook clears it too, so only a load that reports
 neither stays held.
 
-Weakest part: the WebView side is not unit-testable here, so the state machine is pure and every order of its events
+Weakest part, first: late events are told apart only for our own loads (awaitingStart). A late finish or error from a
+page's own navigation (the front door's hand-off, the board navigating itself) can release a held press onto the page
+being replaced. On Projects the reload owed at the press covers it; on another tab the arriving page can show under that
+tab until the next press. Telling those apart would need the WebView to say which navigation an event belongs to.
+
+Weakest part, second: the WebView side is not unit-testable here, so the state machine is pure and every order of its events
 is tested; the wiring (which callback feeds which event) is read, not tested. A front door that hands off to the
 computer by a script holds one press until the computer's page finishes; if the hand-off never comes, or a load hangs,
 the tab opens on its second press, not by itself (no timer, by choice: see Rejected).

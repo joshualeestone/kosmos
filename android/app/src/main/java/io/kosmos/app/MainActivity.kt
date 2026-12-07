@@ -249,7 +249,7 @@ private fun BoardHost(session: String?, pushTap: PushTap?, restoreChat: Boolean)
         nativeWasShown = nativeShown
     }
     // kosmos#10064 piece 4: a tab press that owes the move off a Projects page waits while the page it would act on is
-    // on its way, and runs on the page that arrives (PressHold, every order of the WebView's events tested there).
+    // on its way, and runs on the page that arrives (PressHold, whose orders of events are tested there; a late event from a page's own navigation is not told apart).
     var pressHold by remember { mutableStateOf(PressHold.State()) }
     // Keyed on roomsReloadOwed too: a tab press the board refused owes it again from its answer (roomsPressStillOwes).
     LaunchedEffect(roomsBoardOver, nativeShown, roomsReloadOwed) {
@@ -257,7 +257,7 @@ private fun BoardHost(session: String?, pushTap: PushTap?, restoreChat: Boolean)
         roomsWasOver = roomsBoardOver
         if (roomsReloadUnderList(roomsReloadOwed, roomsBoardOver, covered = nativeShown)) {
             val url = Agents.target(tabState)?.let { Rooms.boardPage(it, coordinatorHost) }
-            webView?.let { w -> url?.let { poller.loadStarted(); pressHold = PressHold.requested(pressHold, reload = true); w.loadUrl(it); roomsReloadOwed = false } }
+            webView?.let { w -> url?.let { poller.loadStarted(); pressHold = PressHold.requested(reload = true); w.loadUrl(it); roomsReloadOwed = false } }
         }
     }
 
@@ -278,7 +278,7 @@ private fun BoardHost(session: String?, pushTap: PushTap?, restoreChat: Boolean)
 
     fun applyEffect(effect: Agents.Effect) {
         when (effect) {
-            is Agents.Effect.LoadBoard -> webView?.let { pressHold = PressHold.requested(pressHold); it.loadUrl(effect.url) }
+            is Agents.Effect.LoadBoard -> webView?.let { pressHold = PressHold.requested(); it.loadUrl(effect.url) }
         }
     }
 
@@ -324,10 +324,10 @@ private fun BoardHost(session: String?, pushTap: PushTap?, restoreChat: Boolean)
                     val owed = roomsReloadOwed || roomsWasOver || pressHold.held != null || pressHold.reloading
                     // The press moves the board off the page it closed, if the door opens; otherwise the reload is owed.
                     // With the page still on its way it waits for the page that arrives (kosmos#10064 piece 4).
-                    val (next, now) = PressHold.pressed(pressHold, tab, owed)
-                    pressHold = next
-                    now?.let { runPress(it, owed) }
-                    roomsWasOver = false; roomsReloadOwed = false
+                    val press = PressHold.pressed(pressHold, tab, owed)
+                    pressHold = press.state
+                    press.runNow?.let { runPress(it, owed) }
+                    roomsWasOver = false; roomsReloadOwed = press.oweReload
                 }
             }
         },
@@ -374,6 +374,7 @@ private fun BoardHost(session: String?, pushTap: PushTap?, restoreChat: Boolean)
                                 this, coordinatorOrigin,
                                 rememberedPx = loadPxPages(ctx), savePx = { pages -> savePxPages(ctx, pages) },
                             ).also { it.apply(textSize) }
+                            // Not through PressHold.requested: the first load has no earlier load whose finish could come late.
                             loadUrl(boardUrl)
                         }
                     },
@@ -404,7 +405,7 @@ private fun BoardHost(session: String?, pushTap: PushTap?, restoreChat: Boolean)
                     restoreChat = restoreChat)
                 RoomsHost(
                     poller = rooms, projectsTab = projectsTab, mac = Agents.target(tabState), coordinatorHost = coordinatorHost,
-                    onLoadBoard = { url -> webView?.let { poller.loadStarted(); pressHold = PressHold.requested(pressHold); it.loadUrl(url); true } ?: false },
+                    onLoadBoard = { url -> webView?.let { poller.loadStarted(); pressHold = PressHold.requested(); it.loadUrl(url); true } ?: false },
                     // kosmos#10064: a needs-you row's Answer or Open, as a tapped Agents row (agreed with Sub-Zero). Not
                     // while the Agents list has no Mac or a board page is over it (the chat would not show), nor for an
                     // agent that list does not have (the iPhone's store.agent(session) == nil): the room opens its
