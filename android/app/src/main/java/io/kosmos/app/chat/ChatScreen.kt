@@ -216,9 +216,10 @@ fun ChatScreen(
     var blocked by rememberSaveable { mutableStateOf<String?>(null) }   // kept across a rotation, as the draft is
     // kosmos#8046 audit item 7 (ChatView's search, kosmos#7089): the words, whether the row is open, and whether a message
     // went while searching. Kept across a rotation; gone when the chat closes (ChatView clears them on leaving).
-    var query by rememberSaveable { mutableStateOf("") }
-    var searchOpen by rememberSaveable { mutableStateOf(false) }
-    var sentWhileSearching by rememberSaveable { mutableStateOf(false) }
+    // Keyed on the session, as the draft is, so words can never carry into another agent's conversation.
+    var query by rememberSaveable(session) { mutableStateOf("") }
+    var searchOpen by rememberSaveable(session) { mutableStateOf(false) }
+    var sentWhileSearching by rememberSaveable(session) { mutableStateOf(false) }
     var searchFocus by remember { mutableIntStateOf(0) }
     val searching = ChatSearch.searching(query)
     val searchMode = searchOpen || searching
@@ -227,8 +228,8 @@ fun ChatScreen(
     // (BackHandler(onClose)), so it wins while enabled; ChatHost's is the fallback once the search is away.
     BackHandler(enabled = searchMode, onBack = putSearchAway)
     // A conversation gone (a reset, the session handed back) takes the search with it, as on the iPhone. A rotation keeps
-    // the thread (the poller outlives the screen), so the search stays; after the process is restarted there is no thread
-    // read yet, so a restored search is put away.
+    // the thread (the poller outlives the screen), so the search stays. Put away also when no thread is read yet: after
+    // the process is restarted, and when a read is refused before the first full read (the poller then holds none).
     val noThread = state.thread == null
     LaunchedEffect(noThread) { if (noThread) putSearchAway() }
 
@@ -613,6 +614,8 @@ private fun Conversation(
     // The top of the chat on screen: the page before it is owed, once the open has settled at the newest message.
     val topShown by remember { derivedStateOf { list.layoutInfo.visibleItemsInfo.firstOrNull()?.index == 0 } }
     val lineCount by rememberUpdatedState(lines.size)   // the newest count, for the effects below
+    // The newest load: an effect started before the search row opened must not call the load it captured then.
+    val currentOnEarlier by rememberUpdatedState(onEarlier)
     // Follow a new message down only when the reader was at the end before it came; otherwise offer the capsule. "At
     // the end" is measured against the count BEFORE the change: the layout may not be measured yet for the new count.
     val atEnd by remember { derivedStateOf { list.layoutInfo.visibleItemsInfo.lastOrNull()?.index?.let { it >= list.layoutInfo.totalItemsCount - 2 } ?: true } }
@@ -738,7 +741,7 @@ private fun Conversation(
     LaunchedEffect(topShown, opened, state.earlier, state.lastChecked, state.fullRead) {
         if (!opened) return@LaunchedEffect
         androidx.compose.runtime.withFrameNanos { }
-        if (list.layoutInfo.visibleItemsInfo.firstOrNull()?.index == 0) onEarlier()
+        if (list.layoutInfo.visibleItemsInfo.firstOrNull()?.index == 0) currentOnEarlier()
     }
     // Wider bubbles for large text, by the text size drawn: the app's own (LocalDensity under AppTextSize), not the
     // phone's alone.
