@@ -118,12 +118,11 @@ permission** and would change my mind if the person prefers no new permission ov
 
 ## Accepted costs
 
-- The caret after dictated words (review 3): the box is today's `BasicTextField(value: String)`, which keeps the old
-  caret when the text changes from outside, so a key typed straight after dictating can land before the dictated
-  words (it stops dictation, but goes in the wrong place). Fixing it means owning the field's selection, which is the
-  field Sub-Zero is converting to a `TextFieldValue` on more-8046 (his `typed`). Not done here, to keep off his lines;
-  agreed fix: whichever of us lands second moves the caret to the end on a write from outside the field. Told to
-  Sub-Zero.
+- The caret after dictated words (review 3): today's `BasicTextField(value: String)` keeps the old caret when the
+  text changes from outside, so until more-8046 lands a key typed straight after dictating can land before the
+  dictated words. Sub-Zero's `typed` TextFieldValue on more-8046 already sets the caret to the end on any outside
+  write (m8895), so this closes when his branch lands; no change here. A test of the caret on a dictation write is
+  mine to add after that, against his field.
 
 - Android's speech service ends a session on a pause in speech (the iPhone keeps listening until stopped). The words
   stay in the box and "Stopped dictating" is said; a tap starts again after them.
