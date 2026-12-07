@@ -37,6 +37,14 @@ Stacked on marketfields-10403 (slice A: `teamseed.list()` carries `look` and a `
    featured row, filter, tag, from-scratch tile, unknown icon fallback); the Browser-check trailer on every web/
    commit; design shots (light, dark, desktop, phone) through the design-shots skill before the PR.
 
+7. **Workflow teams behind the switch** (Splinter's catalogue hold, 12-07 15:55): the catalogue publishes a team with
+   a workflow under `workflowTeams`, never in `teams` (kosmos-catalogue branch wfteams-10403), because older boards
+   list `teams` to every user. `engine/catalogue.js` `readTeams()` adds them only while the switch is on, so with it
+   off this board holds exactly what an older board holds, in every reader (list, detail, create, portraits). A bad
+   entry (incomplete, a marker or comment, a reused key) is dropped alone. Tests: engine/catalogue.workflowteams-10403
+   (off and never set list exactly "teams"; on lists them; a CONTROL that the old format lists a workflow team even
+   off). Measured on the real build of wfteams-10403: never set 77, off 77, on 80.
+
 ## Rejected
 
 - A fourth tile: Josh's 14:23 change.
