@@ -215,6 +215,7 @@ class ChatDictationFlowTest {
         services[0].listener!!.final("hello there")
         assertEquals("hello?", box)
         assertFalse(d.busy)
+        assertEquals(listOf(ChatDictation.stoppedLine), said)   // said, even when the result found it first
     }
 
     @Test fun leavingLetsGoAtOnceKeepsTheWordsAndForgetsARefusal() {

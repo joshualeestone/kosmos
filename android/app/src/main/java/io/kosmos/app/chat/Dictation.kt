@@ -158,7 +158,8 @@ class Dictation(
         if (!live || words.isBlank()) return
         // The box as it is NOW: something typed since means stop, never write over it.
         val now = current?.invoke()
-        if (now != null && ChatDictation.overridden(now, lastWritten)) { stop(); return }
+        // Said, as boxChanged says it: a result can reach here before the composer reports the change.
+        if (now != null && ChatDictation.overridden(now, lastWritten)) { stop(say = state == Mic.LISTENING); return }
         val text = ChatDictation.dictated(base, words)
         heard = true
         lastWritten = text
@@ -298,7 +299,8 @@ fun rememberDictation(chat: Any?, scope: CoroutineScope, currentDraft: () -> Str
     DisposableEffect(owner, d) {
         val watch = LifecycleEventObserver { _, e ->
             when (e) {
-                Lifecycle.Event.ON_STOP -> if (d.listening) d.stop(say = true)
+                // Finishing too: the microphone is let go at once, not up to 2 s into the background.
+                Lifecycle.Event.ON_STOP -> if (d.busy) d.stop(say = d.listening)
                 Lifecycle.Event.ON_START -> d.returned()
                 else -> {}
             }

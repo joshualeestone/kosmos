@@ -63,7 +63,7 @@ object ChatDictation {
     /** What a recognizer error means. Codes are android.speech.SpeechRecognizer's ERROR_* values, written out here so
      *  this stays off Android: 1 network timeout, 2 network, 3 audio, 4 server, 5 client, 6 speech timeout, 7 no
      *  match, 8 busy, 9 insufficient permissions, 10 too many requests, 11 server disconnected, 12 language not
-     *  supported, 13 language unavailable. */
+     *  supported, 13 language unavailable, 14 cannot check support, 15 cannot listen to download events. */
     enum class Ending { QUIET, DENIED, RESTRICTED, UNSUPPORTED, UNAVAILABLE }
 
     /**
