@@ -294,16 +294,19 @@ class ChatPoller(
     }
 
     /**
-     * A press on one of [choices]' buttons (ChatView.press with BoardClient.press). One difference: an ended session (a
-     * 401, or the gate's sign-in page) hands back to sign in, as a send's does here, where the iPhone reads it as a
-     * refusal. And the guards run before the arm step, so a lasting choice is not armed while a typed send is in the
-     * air either (the iPhone arms in its view regardless); its buttons are off then, so a tap cannot reach it. A lasting
-     * choice's first press only
-     * arms it. Nothing is sent while a press or a typed send is in the air, or while the same question was just answered
-     * (the iPhone's BoardClient.press does not check that lock, its buttons being off then; this checks it too, so a tap
-     * that lands as they turn off cannot answer twice). The result: nothing sent (null), sent, may have gone, or refused with the Mac's reason,
-     * which goes on the line above the box; then the conversation is read again. [macName] names the computer in the line
-     * said when there is no gate session to press with.
+     * A press on one of [choices]' buttons (ChatView.press with BoardClient.press). A lasting choice's first press only
+     * arms it. Nothing is sent while a press or a typed send is in the air, or while the same question was just
+     * answered. The result: nothing sent (null), sent, may have gone, or refused with the Mac's reason, which goes on
+     * the line above the box; then the conversation is read again. [macName] names the computer in the refusal said
+     * when the session cannot be read (the cookie jar failing).
+     *
+     * Where this differs from the iPhone, each unreachable from the screen or deliberate:
+     * - No gate session at all, or an ended one (a 401, the gate's sign-in page): hands back to sign in, as a read and a
+     *   send do here; the iPhone reads both as a refusal.
+     * - The answered lock is checked here too (the iPhone leaves it to its buttons being off), so a tap that lands as
+     *   they turn off cannot answer twice.
+     * - The guards run before the arm step, and the arm, unsure mark and press line are cleared only once they pass:
+     *   the iPhone's view does both regardless. The buttons are off whenever a guard would refuse, so no tap reaches it.
      */
     suspend fun press(option: Chat.ChoiceOption, choices: Chat.Choices, macName: String? = null): Chat.PressResult? {
         val s0 = _state.value

@@ -80,15 +80,30 @@ class ChatChoicesTest {
     @Test fun onlyAnUnreportedQuestionRowTakesTheButtons() {
         val read = Chat.readThread(BoardReply(200, asking(messages = listOf(
             mapOf("kind" to "question", "text" to "Which one?", "reported" to true),
-            mapOf("kind" to "question", "text" to "Which one?"),
             mapOf("kind" to "question", "text" to "May I?", "permission" to mapOf("allow" to 1, "deny" to 2)),
+            mapOf("kind" to "question", "text" to "Which one?"),
             mapOf("from" to "dana", "text" to "hello"),
         )), contentType = json)) as Chat.ThreadRead.Got
         val t = read.thread
         assertNotNull(t.choices)
-        assertEquals(listOf(false, true, false, false), t.rows.map { Chat.choicesFor(it, t) != null })
-        assertEquals("A1: a permission keeps its line", Chat.WayThrough.PERMISSION, t.rows[2].wayThrough)
-        assertNull(Chat.choicesFor(t.rows[1], Chat.withoutChoices(t)))
+        assertEquals(listOf(false, false, true, false), t.rows.map { Chat.choicesFor(it, t) != null })
+        assertEquals("A1: a permission keeps its line", Chat.WayThrough.PERMISSION, t.rows[1].wayThrough)
+        assertNull(Chat.choicesFor(t.rows[2], Chat.withoutChoices(t)))
+    }
+
+    @Test fun aLivePermissionsOptionsAreNeverDrawnUnderAnOlderQuestion() {
+        fun rows(vararg r: Map<String, Any>) = (Chat.readThread(BoardReply(200, asking(messages = r.toList()), contentType = json)) as Chat.ThreadRead.Got).thread
+        val q = mapOf("kind" to "question", "text" to "Which one?")
+        // The live ask is a permission (its card is A2's): no row draws its options, the older question included.
+        val perm = rows(q, mapOf("kind" to "question", "text" to "May I?", "permission" to mapOf("allow" to 1, "deny" to 2, "request" to hex)))
+        assertNotNull(perm.choices!!.request)
+        assertEquals(listOf(false, false), perm.rows.map { Chat.choicesFor(it, perm) != null })
+        // A deny-only permission row live: the same.
+        val deny = rows(q, mapOf("kind" to "question", "text" to "May I?", "denyOnly" to mapOf("n" to 2, "label" to "No", "asked" to "May I?")))
+        assertEquals(listOf(false, false), deny.rows.map { Chat.choicesFor(it, deny) != null })
+        // Control: the live ask is the question, after a reported permission.
+        val asks = rows(mapOf("kind" to "question", "text" to "May I?", "permission" to mapOf("allow" to 1, "deny" to 2), "reported" to true), q)
+        assertEquals(listOf(false, true), asks.rows.map { Chat.choicesFor(it, asks) != null })
     }
 
     @Test fun aPressTypesTheDigitAndNamesTheQuestion() {
@@ -454,6 +469,21 @@ class ChatChoicesTest {
         clock += Chat.answeredLockMs
         p.retryRow(row)
         assertEquals(1, asked.count { it.method == "POST" && it.body?.get("chose") == null })
+    }
+
+    @Test fun aPressCancelledPartWayTurnsTheButtonsBackOnAndRecordsNoAnswer() = runBlocking {
+        val gate = CompletableDeferred<BoardReply>()
+        val p = ChatPoller(mac, "dana", { r -> if (r.method == "POST") gate.await() else got(asking()) }, { "tok" }, now = { clock }, sleep = {})
+        p.readOnce()
+        val c = p.state.value.thread!!.choices!!
+        val press = launch { p.press(c.options[0], c) }
+        yield()
+        assertTrue(p.state.value.pressing)
+        press.cancel()
+        press.join()
+        assertFalse(p.state.value.pressing)
+        assertNull(p.state.value.answered)
+        assertNull(p.state.value.pressLine)
     }
 
     @Test fun reopeningTakesAwayTheLastOpeningsPressLineAndArmButKeepsTheLock() {
