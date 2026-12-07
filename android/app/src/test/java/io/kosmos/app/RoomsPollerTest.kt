@@ -9,6 +9,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -1177,5 +1179,30 @@ class RoomsPollerTest {
         assertTrue(Rooms.statusCurrent(p.status.value))
         job.cancelAndJoin()
         assertFalse("so coming back never draws the old line for a frame", Rooms.statusCurrent(p.status.value))
+    }
+
+    @Test fun aCancelledStatusRunThatEndsLateLeavesTheNewerRunCurrent() = runBlocking {
+        val late = CompletableDeferred<BoardReply>()
+        var calls = 0
+        val p = RoomsPoller({
+            calls++
+            when (calls) {
+                // The first run's send, as the app's: cancelling the run does not cut it short.
+                1 -> withContext(NonCancellable) { late.await() }
+                2 -> status("dana")
+                else -> awaitCancellation()
+            }
+        }, { "tok" }, sleep = { yield() })
+        val first = launch { p.runStatus(mac) }
+        withTimeout(5_000) { while (calls < 1) yield() }
+        first.cancel()                                   // the room changed: not joined, as a LaunchedEffect restart
+        val second = launch { p.runStatus(mac) }
+        withTimeout(5_000) { while (calls < 3) yield() }
+        assertTrue(Rooms.statusCurrent(p.status.value))
+        late.complete(status("eli"))
+        first.join()
+        assertTrue("the old run's late end leaves the new run's status current", Rooms.statusCurrent(p.status.value))
+        assertEquals("and never applies its own answer", listOf("dana"), p.status.value.agents.map { it.session })
+        second.cancelAndJoin()
     }
 }

@@ -303,8 +303,13 @@ class RoomsPoller(
      */
     private val _spokeAt = MutableStateFlow<Map<String, Map<String, Long>>>(emptyMap())
     val spokeAt: StateFlow<Map<String, Map<String, Long>>> = _spokeAt
-    /** The rooms that have had one whole newest-page read: only then are their rows a baseline (ROOM_SPOKE_SEEDED). */
+    /**
+     * The rooms that have had one whole newest-page read: only then are their rows a baseline (ROOM_SPOKE_SEEDED). A
+     * plain set: only the room loop and [macIs] touch it, both on the main thread.
+     */
     private val spokeBaseline = mutableSetOf<String>()
+    /** The newest status run's number: a cancelled run whose send returns late never touches a newer run's status. */
+    private var statusRuns = 0
 
     /**
      * The open room's own status read, for its working line: the Agents list is read only on its own tab, so its agents
@@ -314,9 +319,12 @@ class RoomsPoller(
     suspend fun runStatus(mac: String) = coroutineScope {
         macIs(mac)
         val gen = macGen
+        val run = ++statusRuns
         _status.value = _status.value.copy(readThisRun = false, failures = 0)
         try {
             while (isActive) {
+                // Another computer since the last read: not one more request to the old one.
+                if (gen != macGen) break
                 // The time it was asked: a post that lands while the answer is on its way is then after it, so the line
                 // leaves that agent out until the next read (it can only under-claim, the board's direction).
                 val askedAt = now()
@@ -327,7 +335,9 @@ class RoomsPoller(
                 sleep(Agents.pollEveryMs)
             }
         } finally {
-            if (gen == macGen) _status.value = _status.value.copy(readThisRun = false)
+            // A run cancelled with its send still out ends after the next run began (the app's send is a blocking
+            // connection): only the newest run may mark the status not current.
+            if (gen == macGen && run == statusRuns) _status.value = _status.value.copy(readThisRun = false)
         }
     }
 
