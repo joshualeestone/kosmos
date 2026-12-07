@@ -43,7 +43,7 @@ test('the lists themselves: the 18 cells grok names (three families of six) plus
   assert.equal(EXPECTED.GROK_SUBAGENTS, '0');
 });
 
-test('a Windows Grok turn (key account and subscription) sets EXACTLY the Mac launch\'s settings, from the same objects', () => {
+test('a Windows Grok turn (key, subscription and default account) sets settings deep-equal to the Mac launch\'s lists, overriding inherited ones', () => {
   const root = path.join(SANDBOX, 'accounts');
   const keyAcct = path.join(root, 'key'); const subAcct = path.join(root, 'sub');
   for (const d of [keyAcct, subAcct]) fs.mkdirSync(d, { recursive: true });
@@ -59,6 +59,7 @@ test('the control: a Gemini turn gets none of the Grok settings', () => {
   const root = path.join(SANDBOX, 'gem');
   fs.mkdirSync(root, { recursive: true });
   const mod = fakeAccounts(root, {});
-  const env = keyed.turnEnv('gemini', {}, path.join(root, 'acct'), { geminiAccounts: mod, doorDir: null, bridge: null });
+  const env = keyed.turnEnv('gemini', { KOSMOS_CONTROL_10222: 'kept' }, path.join(root, 'acct'), { geminiAccounts: mod, doorDir: null, bridge: null });
+  assert.equal(env.KOSMOS_CONTROL_10222, 'kept', 'the control: the env the filter reads is the turn env');
   assert.deepEqual(grokSettings(env), {});
 });

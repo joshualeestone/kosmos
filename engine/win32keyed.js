@@ -54,6 +54,7 @@ const path = require('node:path');
 
 const runners = require('./runners');
 const { envDelete, envSet, envCanon } = require('./win32env');   // #5358: one key per name, whatever its case
+const { GROK_COMPAT_OFF_REST, GROK_AGENT_OFF } = require('./grokcompat');   // kosmos#10222: the Mac launch's lists
 const CANON_READS = Object.freeze(['GEMINI_API_KEY', 'GEMINI_CLI_HOME', 'XAI_API_KEY', 'GROK_HOME']);
 
 const KEYED_RUNNERS = Object.freeze(['gemini', 'grok']);
@@ -705,8 +706,8 @@ function turnEnv(runner, base, configDir, deps) {
     /* Run only its own hooks and AGENTS.md, not the person's Claude Code or Cursor setup (#4426,
        #4446, agent-supervisor.sh). kosmos#10222: and every other cell grok's binary names, plus no subagents (a file in
        the person's ~/.claude/agents is otherwise sent with every request), exactly as the Mac launch: the same objects
-       from engine/grokcompat.js, so the two platforms cannot drift. */
-    const { GROK_COMPAT_OFF_REST, GROK_AGENT_OFF } = require('./grokcompat');
+       from engine/grokcompat.js, so these SETTINGS cannot drift between the platforms. (Claude plugins are not a
+       setting: the Windows step for them is kosmos#9933, pull request #10359.) */
     for (const [k, v] of Object.entries({ ...GROK_COMPAT_OFF, ...GROK_COMPAT_OFF_REST, ...GROK_AGENT_OFF })) envSet(env, k, v);
     let kind = null;
     try { const who = mod.identityOf(dir); kind = who ? who.authMode : null; } catch { kind = null; }
