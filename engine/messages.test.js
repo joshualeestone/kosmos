@@ -223,6 +223,62 @@ test('a case-distinct DIFFERENT agent is NOT over-refused: subzero -> SubZero st
   });
 });
 
+/* kosmos#10423: an agent's display name reaches that agent; a name that is no agent's says the closest one. */
+test('#10423: a display name with a space or a hyphen is sent to the agent it names, ignoring case', () => {
+  for (const [to, sessionName, displayName] of [['Ice Cream Kitty', 'icecreamkitty', 'Ice Cream Kitty'], ['jean-luc picard', 'picard', 'Jean-Luc Picard']]) {
+    withFleet([fleet.agent('leo', { state: 'idle' }), fleet.agent(sessionName, { state: 'idle', displayName })], (board) => {
+      wipeLog();
+      armSender('leo-discord');
+      const tmux = arm([ok(), ok()]);
+      const sent = messages.send({ fromPane: '%7', to, text: 'have a look' }, board.agents);
+      assert.equal(sent.state, chat.DELIVERY.PLACED, to + ': ' + sent.because);
+      assert.ok(tmux.sends()[0][2].startsWith('=' + sessionName + '-discord:'), to + ' left for somewhere other than ' + sessionName);
+      assert.equal(messages.list()[0].to, sessionName, 'the record names the agent by its sessionName');
+    });
+  }
+});
+
+test('#10423: a display name two agents share sends nothing and names both', () => {
+  withFleet([fleet.agent('leo', { state: 'idle' }), fleet.agent('kitty1', { state: 'idle', displayName: 'Kitty' }),
+    fleet.agent('kitty2', { state: 'idle', displayName: 'Kitty' })], (board) => {
+    armSender('leo-discord');
+    const tmux = arm([ok(), ok()]);
+    const sent = messages.send({ fromPane: '%7', to: 'Kitty', text: 'which one?' }, board.agents);
+    assert.equal(sent.state, chat.DELIVERY.COULD_NOT);
+    assert.match(sent.because, /^we cannot see an agent by exactly this name.*; did you mean one of kitty1, kitty2\?$/);
+    assert.equal(tmux.sends().length, 0, 'an ambiguous name reached a pane');
+  });
+});
+
+test('#10423: a name that is no agent\'s names the closest agent name, and a name close to nobody adds nothing', () => {
+  withFleet([fleet.agent('leo', { state: 'idle' }), fleet.agent('icecreamkitty', { state: 'idle', displayName: 'Ice Cream Kitty' })], (board) => {
+    armSender('leo-discord');
+    const tmux = arm([ok(), ok()]);
+    for (const to of ['ice-cream-kitty', 'Ice Cream-Kitty', 'kitty']) {
+      const sent = messages.send({ fromPane: '%7', to, text: 'hello' }, board.agents);
+      assert.equal(sent.state, chat.DELIVERY.COULD_NOT, to);
+      assert.match(sent.because, /; did you mean icecreamkitty\? \(kosmos msg icecreamkitty \.\.\.\)$/, to);
+    }
+    const far = messages.send({ fromPane: '%7', to: 'Zelda Q', text: 'hello' }, board.agents);
+    assert.equal(far.because, messages.NO_SUCH_AGENT + ' on this computer right now', 'CONTROL: a name close to nobody is refused as before');
+    assert.equal(tmux.sends().length, 0, 'a refused name reached a pane');
+  });
+});
+
+test('#10423: the hint is added to the sentence chat.addressable says for a name that matches no agent', () => {
+  assert.ok(chat.addressable('nobody-at-all', []).because.startsWith(messages.NO_SUCH_AGENT));
+});
+
+test('#10423: your own display name is a note to yourself, refused as one', () => {
+  withFleet([fleet.agent('icecreamkitty', { state: 'idle', displayName: 'Ice Cream Kitty' })], (board) => {
+    armSender('icecreamkitty-discord');
+    const tmux = arm([ok(), ok()]);
+    const sent = messages.send({ fromPane: '%7', to: 'ice cream kitty', text: 'note' }, board.agents);
+    assert.match(sent.because, /your own name/);
+    assert.equal(tmux.sends().length, 0);
+  });
+});
+
 /* ── what it answers ─────────────────────────────────────────────────────── */
 
 test('in_reply_to must be one of our ids: a real one rides the envelope and the log, an invented shape is refused', () => {
