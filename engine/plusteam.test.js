@@ -1,4 +1,5 @@
 'use strict';
+require('../test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
 /* kosmos#10414: which prebuilt teams come with Kosmos+, and the three ways a computer without it is told no.
    Pure: every read of Kosmos+ goes through a stand-in for engine/remote.js, so nothing here reads this computer. */
 const test = require('node:test');

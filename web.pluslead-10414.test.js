@@ -1,4 +1,5 @@
 'use strict';
+require('./test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
 /**
  * kosmos#10414: plusLead(), where Add leads someone without Kosmos+ for a team that comes with it. It is lifted from
  * the shipped page and run with stand-ins for the two page calls it makes, so the test runs the real function: it
