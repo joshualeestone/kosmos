@@ -26,7 +26,7 @@ his, wired by whichever of us rebases second.
   words change from outside (a send, a restore); the composer takes the new words over then, so an old place
   never returns with old words. A pick reads the box's words now (currentDraft), not the composition's.
 - The glyphs keep one size whatever the text size (28 dp, the iPhone's fixed 28 pt), so eight fit a row; each cell is a
-  44 dp target named by the emoji itself, the panel announced as "Pick an emoji" (paneTitle).
+  44 dp target (44 dp wide at 360 dp and wider) named by the emoji itself, the panel announced as "Pick an emoji" (paneTitle).
 - The face and the keyboard symbol are drawn (the app has no icon set), in the secondary grey (the palette has no
   tertiary; secondary reads better on the box).
 - The panel's open state is kept through a rotation and keyed on the chat's opening, so a new opening starts closed.
@@ -44,6 +44,9 @@ as on the iPhone; seen in the rotated shot.
 
 While the keyboard is still animating down after the panel opens, the screen's keyboard padding and the 216 dp panel
 both take room, so the conversation is squeezed for a moment before it settles (the same jump as below).
+
+The box is a little taller (44 dp with one line, from 41) and narrower (the face sits in it) in every chat. Its
+note line and "blocked" clear when its words change, no longer when only the cursor moves.
 
 Weakest part: the keyboard coming back after the panel closes is asked a frame later; on a slow phone it may lag, and
 the panel's 216 dp is the iPhone's height, not the keyboard's, so the chat shifts as one replaces the other. Would change
