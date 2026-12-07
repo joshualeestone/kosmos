@@ -10,7 +10,9 @@ Run 47636826940 on main ae15c60fc8 (scheduled, 12-06): 8 of 10 shards green, two
 Neither is a product fault: the file is written the same way and the zip holds the same names.
 
 ## Finished looks like
-A windows-rest run on this branch with both files green, and no new red.
+server.export-10088.test.js green in a windows-rest run on this branch (47752166870), and no new red there.
+engine/agystatus.test.js now names win32, so tools/windows-tests.js selects it for the Windows job of every pull
+request (review 1): its proof is this pull request's own Windows job, not the nightly.
 
 ## Rejected
 Adding the files to a Windows skip list: both tests check real behaviour that Windows also has (the status note, the zip's contents).

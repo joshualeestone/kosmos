@@ -11,6 +11,7 @@ const path = require('node:path');
    folder, never the person's own Kosmos folder. */
 process.env.AGENT_WORKFORCE_DATA = fs.mkdtempSync(path.join(os.tmpdir(), 'agystatus-data-'));
 const agystatus = require('./agystatus');
+const NO_POSIX_MODES = require('../test-support/skip-on-win32').skipOnWin32('it checks POSIX file modes, which Windows does not keep');
 test.after(() => agystatus.resetForTests());   // no stub outlives this file
 
 function withFakeAgy(fn) {
@@ -217,9 +218,9 @@ test('kosmos#9796 review 2: a check that cannot confirm after a yes takes the gr
     assert.equal(c.checkedLive, false);
     assert.equal(c.lastCheckUnconfirmedAt, doubted.unconfirmedAt, 'the row cannot say its last check failed');
     // Review 3: written whole (a rename), private, with no temp file left beside it.
-    // kosmos#9689: Windows has no owner-only mode bits (a file reads 0o666 there whatever it was written with), so
-    // the private-mode line is checked where the mode exists; the whole-write and no-temp-file line below runs everywhere.
-    if (process.platform !== 'win32') assert.equal(fs.statSync(path.join(dir, 'last.json')).mode & 0o777, 0o600);
+    // kosmos#9689: Windows keeps no owner-only mode bits (a writable file reads 0o666 there, never 0o600), so the
+    // private-mode line is checked where the mode exists; the whole-write and no-temp-file line below runs everywhere.
+    if (!NO_POSIX_MODES) assert.equal(fs.statSync(path.join(dir, 'last.json')).mode & 0o777, 0o600);
     assert.deepEqual(fs.readdirSync(dir), ['last.json']);
     // "Not offered here" is no evidence either way, and leaves the note and the green alone.
     agystatus.remember({ installed: true, signedIn: true });
