@@ -353,8 +353,9 @@ object Chat {
 
     /** The buttons a row takes: the live ask's (the last unreported question or permission row), when it is a question
      *  and the choices carry no permission request. The iPhone's Board.choices(for:) gives them to every unreported
-     *  question row; here only the live one draws them, so a press under an older question's words can never answer
-     *  the current one. A permission keeps its line until slice A2 draws its card, and its options are never drawn. */
+     *  question row; here only the live one draws them, so a press is drawn only under the words of the live ask. (The
+     *  Mac sends one synthetic live question row at a time, engine/chat.js withQuestionRow, so that row is the one the
+     *  choices belong to.) A permission keeps its line until slice A2 draws its card, and its options are never drawn. */
     fun choicesFor(row: Row, thread: Thread): Choices? {
         val c = thread.choices ?: return null
         if (row.wayThrough != WayThrough.QUESTION || row.reported || c.request != null) return null

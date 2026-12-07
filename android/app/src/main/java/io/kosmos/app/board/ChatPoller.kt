@@ -371,7 +371,10 @@ class ChatPoller(
         _state.value = s.copy(pending = s.pending.filter { it.id != id })
     }
 
-    /** Try again on a row the Mac could not deliver (retry_of): the same row, so it stays one message. */
+    /** Try again on a row the Mac could not deliver (retry_of): the same row, so it stays one message. The row is marked
+     *  flying only after the session read, so a press tapped during that read goes and this Try again is the one held
+     *  back, with the wait line (BoardClient.sendAgain marks first, so there the press is the one refused). Either way
+     *  only one of them is in the air, and the person sees why the other did not go. */
     suspend fun retryRow(row: Chat.Row) {
         val at = row.atRaw ?: return
         // Offered at all? Checked first, as the iPhone's sendAgain does, so a tap on a row not offered says nothing.

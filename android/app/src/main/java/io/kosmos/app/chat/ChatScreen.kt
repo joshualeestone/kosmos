@@ -307,7 +307,10 @@ private fun Conversation(
     } }
     var unseen by remember { mutableStateOf(false) }
     // The failed count too: a send turning failed adds its not-sent line, which follows down like any new line.
-    val follow = Chat.followKey(thread) + "|" + state.pending.size + "|" + state.pending.count { it.failed }
+    // And the live question's key: buttons arriving on a row already shown (a reopen, or a read after one that took them
+    // away) grow that row, which follows down like a new line when the reader was at the end.
+    val follow = Chat.followKey(thread) + "|" + state.pending.size + "|" + state.pending.count { it.failed } + "|" +
+        (thread.choices?.key ?: "")
     var opened by remember { mutableStateOf(false) }
     var shownCount by remember { mutableStateOf(0) }
     var pendingCount by remember { mutableStateOf(state.pending.size) }
@@ -381,7 +384,7 @@ private fun Conversation(
                             textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 6.dp))
                         is Chat.Item.Message -> {
                             val choices = Chat.choicesFor(it.row, thread)
-                            if (choices != null) QuestionBubble(it.row.text, choices, choicesState(choices, state, choiceClock), p, onPress)
+                            if (choices != null) QuestionBubble(it.row.text, choices, choicesState(choices, state, choiceClock), p, maxWidth, onPress)
                             else MessageRow(it, name, p, time, maxWidth, newestMine, state.flying,
                                 onRetry = { r -> scope.launch { onRetryRow(r) } })
                         }
@@ -412,11 +415,13 @@ private fun choicesState(c: Chat.Choices, state: ChatPoller.State, now: Long): C
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun QuestionBubble(text: String, choices: Chat.Choices, s: Chat.ChoicesState, p: ChatPalette, onPress: (Chat.ChoiceOption, Chat.Choices) -> Unit) {
+private fun QuestionBubble(
+    text: String, choices: Chat.Choices, s: Chat.ChoicesState, p: ChatPalette, width: androidx.compose.ui.unit.Dp,
+    onPress: (Chat.ChoiceOption, Chat.Choices) -> Unit,
+) {
     val uris = LocalUriHandler.current
     val open = remember(uris) { { url: String -> try { uris.openUri(url) } catch (e: Exception) { } } }
     val large = LocalDensity.current.fontScale > 1.3f
-    val width = (LocalConfiguration.current.screenWidthDp * 0.85f).dp
     Box(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 10.dp)) {
         Column(Modifier.widthIn(max = width).clip(RoundedCornerShape(18.dp)).background(p.agentBubble)
             .padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
