@@ -298,8 +298,8 @@ final class RoomListUITests: XCTestCase {
         let shot = XCTAttachment(screenshot: app.screenshot()); shot.name = "room-list-reply-jump"; shot.lifetime = .keepAlways; add(shot)
     }
 
-    // kosmos#9644 slice 2: the room with an archive (KOSMOS_SAMPLE_ARCHIVE). Swiped up to the boundary row, View archive, then
-    // Back to the room: the reader is at the boundary row they left from (on screen, and still 2 s later), not at the newest
+    // kosmos#9644 slice 2: the room with an archive (KOSMOS_SAMPLE_ARCHIVE). Swiped up to the boundary row, View archive (on
+    // the new list since slice 3, checked here), then Back to the room: the reader is at the boundary row they left from (on screen, and still 2 s later), not at the newest
     // post. Control: KOSMOS_SAMPLE_NOARCHIVEBACK=1 (back at the newest, as before) must fail it.
     func testRoomOnTheNewListComesBackFromTheArchiveToTheBoundary() throws {
         guard UIKitListArm.on else { throw XCTSkip("the UIKit arm only (ui-sample.sh --uikit)") }
@@ -316,8 +316,13 @@ final class RoomListUITests: XCTestCase {
         let backs = app.buttons.matching(NSPredicate(format: "label == 'Back to the room'"))
         XCTAssertTrue(backs.firstMatch.waitForExistence(timeout: 10), "the archive did not open")
         guard let back = backs.allElementsBoundByIndex.first(where: { $0.isHittable }) else { return XCTFail("no Back to the room on screen") }
-        // The archive is the old list: the UIKit list is gone while it shows, so coming back is a new list (the case under test).
-        XCTAssertTrue(app.collectionViews["room-list-uikit"].waitForNonExistence(timeout: 5), "the UIKit list stayed up under the archive")
+        // kosmos#9644 slice 3: the archive draws on the UIKit list too, its own rows (the sample archive's first post), and
+        // not the live room's boundary row. The list is made again for the archive and again for the way back.
+        let archList = app.collectionViews["room-list-uikit"]
+        XCTAssertTrue(archList.waitForExistence(timeout: 10), "the archive is not on the UIKit list")
+        let archived = archList.staticTexts.matching(NSPredicate(format: "label CONTAINS 'spring catalogue goes to print'")).firstMatch
+        XCTAssertTrue(archived.waitForExistence(timeout: 10), "the archive's posts are not drawn on the UIKit list")
+        XCTAssertFalse(archList.staticTexts["Older messages are archived."].exists, "the live room's boundary row is on the archive's list")
         back.tap()
         let list2 = app.collectionViews["room-list-uikit"]
         XCTAssertTrue(list2.waitForExistence(timeout: 10), "back from the archive, the room is not on the UIKit list")
