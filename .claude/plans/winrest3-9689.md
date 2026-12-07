@@ -19,3 +19,9 @@ Adding the files to a Windows skip list: both tests check real behaviour that Wi
 
 ## Weakest premise
 That 0o666 on Windows is only the missing mode bits and not a file that really is readable by other users of the machine. Node reports 0o666 for any writable file on Windows whatever its access list, so this test cannot tell either way there; privacy on Windows comes from the folder (kosmos#9623), which this test does not read.
+
+## Rebase onto main, 12-07 11:45 CST (pool parked the head on a conflict)
+
+- `engine.boardauth.win32-928.test.js`: main already retries the sandbox removal there (Angel's #10269, `removeTree` from test-support), which is this branch's change for that file by another route. Resolved by taking main's file whole; this branch no longer touches it.
+- `server.musewriter-7535.test.js`: main already carries the same fix (from winmuse-7535), so the rebase dropped it with no conflict.
+- Left on the branch: `engine/agystatus.test.js`, `server.export-10088.test.js`, `test-support.file-summary-reporter-10135.test.js`. Their tests pass on the rebased head (11, 10, 5), and so does the dropped file's (6).
