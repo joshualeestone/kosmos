@@ -1170,8 +1170,8 @@ private fun MessageRow(
 /**
  * kosmos#8046 slice C2: the line over a message that answers another (the iPhone's ReplyHeadLine): who and the first line
  * of what it answers, two lines at most, after a bar. TalkBack reads "Answers Dana: ..." as its own stop just before the
- * bubble (the iPhone puts the words in the bubble's own label; here the bubble's text keeps its links' entries and its
- * Copy text action, which a replaced label would lose). A reply right under its original has no line on screen
+ * bubble (the iPhone puts the words in the bubble's own label; here the line is its own stop by design, and the bubble's
+ * label says only who, when and the words). A reply right under its original has no line on screen
  * ([hidden]); TalkBack still hears it, from a 1 dp line that only speaks.
  */
 @Composable
@@ -1199,7 +1199,8 @@ private fun ReplyHeadLine(head: Chat.ReplyHead, hidden: Boolean, p: ChatPalette,
  *  3) with More after them (the chat's sheet of the 80, audit item 8) and Reply ([reply], part 2); Delete is a later
  *  slice. Only a long press: a tap does nothing, so the bubble is not
  *  announced as a button. For TalkBack, all are actions on the bubble's own text element ([content] puts them there),
- *  which keeps its words and each link's own entry; nothing is merged. */
+ *  which keeps each link's own entry; nothing is merged (MessageRow gives that element a label: who, when and the
+ *  words). */
 @Composable
 private fun CopyMenu(
     key: String, text: String?, p: ChatPalette, reply: (() -> Unit)? = null,

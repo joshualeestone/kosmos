@@ -357,6 +357,8 @@ class ChatLogicTest {
         // Strike marks are not read; line breaks are kept, as drawn.
         assertEquals("Dana: old new", Chat.bubbleSpoken(false, "Dana", null, "~~old~~ new"))
         assertEquals("Dana: one\ntwo", Chat.bubbleSpoken(false, "Dana", null, "one\ntwo"))
+        // A table is read as drawn (Android draws no tables yet), pipes and all.
+        assertEquals("Dana: | a | b |\n|---|---|", Chat.bubbleSpoken(false, "Dana", null, "| a | b |\n|---|---|"))
         // A blank message says only who and when, with no dangling colon.
         assertEquals("Dana, 8:05 AM", Chat.bubbleSpoken(false, "Dana", "8:05 AM", "  "))
     }
