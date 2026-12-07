@@ -7170,12 +7170,13 @@ fi
 # the token leaves this shell, the token is never on a command line, and the route the CLI chose to reach the board
 # is used. The verb's inputs are read from the same variables the local node reads (KOSMOS_FEEDBACK_BODY, _DAY, _NOTE).
 # stdout is the verb's own text and nothing else (callers capture it); every sentence of ours goes to stderr.
-# Returns the verb's exit code; when the board could not be asked, the code the caller reads as "it could not be done"
-# (3 for write and note, 1 for the rest). A timeout on a save says it may have landed: check before doing it again.
+# Returns the verb's exit code, or 9 when the board did not run the verb (it could not be reached, or it refused): the
+# whole sentence has then been said here, so the caller says nothing more and exits 1 (a second "we could not save
+# that" after "it may still have happened" would contradict it). No verb returns 9. A timeout on a save says it may
+# have landed: check before doing it again.
 _fb_ask() {
   local _v="$1" _what="$2"; shift 2
-  local _fail=1 _req="" _resp="" _rc=0
-  case "$_v" in write|note) _fail=3 ;; esac
+  local _fail=9 _req="" _resp="" _rc=0
   _req="$(KOSMOS_FB_VERB="$_v" "$NODE" -e '
     const e = process.env; const v = e.KOSMOS_FB_VERB;
     const input = v === "unchanged" ? { note: e.KOSMOS_FEEDBACK_NOTE || "" }
@@ -7203,7 +7204,8 @@ _fb_ask() {
         process.stdout.write(j.out); if (j.err) process.stderr.write(j.err); process.exitCode = j.code; return;
       }
       const said = j && typeof j.error === "string" ? j.error.replace(/[\r\n]+/g, " ").slice(0, 300) : "";
-      process.stderr.write(status === 404 ? "This Kosmos is older than this command and cannot do that for a session like this one. Update Kosmos, then try again.\n"
+      process.stderr.write(j && j.wrongWorld === true ? "Your Kosmos is not the one open right now, so that could not be done. Try again once it is open.\n"
+        : status === 404 ? "This Kosmos is older than this command and cannot do that for a session like this one. Update Kosmos, then try again.\n"
         : said ? "Kosmos said: " + said + "\n" : "Kosmos refused that (" + status + ").\n");
       process.exitCode = Number(process.env.KOSMOS_FB_FAIL);
     });
@@ -7227,7 +7229,7 @@ cmd_feedback() {
   # folder, so its own verbs (write, write --unchanged, note, show, day, day note) are run by the BOARD, for the agent
   # its token names (POST /api/feedback/run, which runs engine/feedbackverbs.js there). Which sessions: exactly the
   # rule agent_board_token uses to present the agent's token alone. Every other session runs the verbs here, as before.
-  local _fb_board=0
+  local _fb_board=0 _fb_rc=0
   if [ "${KOSMOS_AGENT_TOKEN_ONLY:-}" = "1" ]; then
     case "${KOSMOS_AGENT_TOKEN:-}" in ''|*[!0123456789abcdef]*) ;; *) _fb_board=1 ;; esac
   fi
@@ -7302,6 +7304,7 @@ cmd_feedback() {
         ' "$KOSMOS_HOME/app")" || _u_rc=$?
         if [ "$_fb_board" = 1 ] && [ "$_u_rc" -eq 0 ]; then
           body="$(KOSMOS_FEEDBACK_NOTE="$body" _fb_ask unchanged "read your earlier reports")" || _u_rc=$?
+          [ "$_u_rc" -ne 9 ] || exit 1   # _fb_ask has said why
         fi
         if [ "$_u_rc" -eq 6 ]; then say "Nothing was saved: the line piped in after --unchanged stopped arriving for $_u_quiet seconds without ending, so it may be cut short. Give it as words instead: kosmos feedback write --unchanged 'the one new thing'"; exit 2; fi
         if [ "$_u_rc" -eq 7 ]; then say "Nothing was saved: the line piped in after --unchanged could not be read. Give it as words instead: kosmos feedback write --unchanged 'the one new thing'"; exit 2; fi
@@ -7340,6 +7343,7 @@ cmd_feedback() {
           () => process.stdout.write(fbs.writeMessage("failed")));
         }
       ' "$KOSMOS_HOME/app"; fi)" && fb_rc=0 || fb_rc=$?   # under set -e, a plain `; fb_rc=$?` would never run (see :392)
+      if [ "$_fb_board" = 1 ] && [ "$fb_rc" -eq 9 ]; then exit 1; fi   # kosmos#10272: _fb_ask has said why
       # review 3: SAVED on the first line is the only proof of the save (a node that cannot run, or a throw before the
       # write, prints nothing). Without it: not saved, the safe direction. With it, a later failure is said as such.
       case "$fb_msg" in
@@ -7396,6 +7400,7 @@ cmd_feedback() {
         fbs.sendNow(r.date).then((x) => process.stdout.write(fbs.noteMessage(x && x.state)), () => process.stdout.write(fbs.noteMessage("failed")));
         }
       ' "$KOSMOS_HOME/app"; fi)" && fb_rc=0 || fb_rc=$?
+      if [ "$_fb_board" = 1 ] && [ "$fb_rc" -eq 9 ]; then exit 1; fi   # kosmos#10272: _fb_ask has said why
       # Review 5: node's own fatal exits can reuse 4 to 6 (5 is out of memory), so they mean "refused" only when the save
       # line never printed. With SAVED, the note is on disk whatever the exit code.
       case "$fb_msg" in "SAVED "*) fb_rc=0 ;; esac
@@ -7416,7 +7421,7 @@ cmd_feedback() {
       ;;
     show)
       # kosmos#9495: the asking agent's own report, and its first line says whose it is; --all prints every agent's.
-      if [ "$_fb_board" = 1 ]; then _fb_ask show "read your report" "$@" && exit 0 || exit $?; fi
+      if [ "$_fb_board" = 1 ]; then _fb_ask show "read your report" "$@" && exit 0 || { _fb_rc=$?; [ "$_fb_rc" -ne 9 ] || _fb_rc=1; exit "$_fb_rc"; }; fi
       "$NODE" -e '
         let v = null; try { v = require(process.argv[1] + "/engine/feedbackverbs"); } catch { v = null; }   /* kosmos#10272; an older engine has none: as before, below */
         if (v) { v.main("show", { argv: process.argv.slice(2) }, process.env, { engineDir: process.argv[1] + "/engine" }).then((c) => { process.exitCode = c; }, () => { process.exitCode = 1; }); } else {
@@ -7435,7 +7440,7 @@ cmd_feedback() {
       # reviews) for its day; on this computer only. The checks and the limits are in feedbackday.addNote.
       if [ "${1:-}" = note ]; then
         shift
-        if [ "$_fb_board" = 1 ]; then _fb_ask daynote "keep that note" "$@" && exit 0 || exit $?; fi
+        if [ "$_fb_board" = 1 ]; then _fb_ask daynote "keep that note" "$@" && exit 0 || { _fb_rc=$?; [ "$_fb_rc" -ne 9 ] || _fb_rc=1; exit "$_fb_rc"; }; fi
         "$NODE" -e '
           let v = null; try { v = require(process.argv[1] + "/engine/feedbackverbs"); } catch { v = null; }   /* kosmos#10272; an older engine has none: as before, below */
           if (v) { v.main("daynote", { argv: process.argv.slice(2) }, process.env, { engineDir: process.argv[1] + "/engine" }).then((c) => { process.exitCode = c; }, () => { process.exitCode = 1; }); } else {
@@ -7453,7 +7458,7 @@ cmd_feedback() {
       # written from a fresh session is not thin. Printed here only; nothing is sent.
       # The agent is the one asking (its token's key, or its window); none identified prints nobody's day.
       # kosmos#8948: --date YYYY-MM-DD reads an earlier day (a session resumed across days), checked in feedbackday.dayArg.
-      if [ "$_fb_board" = 1 ]; then _fb_ask day "read your day" "$@" && exit 0 || exit $?; fi
+      if [ "$_fb_board" = 1 ]; then _fb_ask day "read your day" "$@" && exit 0 || { _fb_rc=$?; [ "$_fb_rc" -ne 9 ] || _fb_rc=1; exit "$_fb_rc"; }; fi
       "$NODE" -e '
         let v = null; try { v = require(process.argv[1] + "/engine/feedbackverbs"); } catch { v = null; }   /* kosmos#10272; an older engine has none: as before, below */
         if (v) { v.main("day", { argv: process.argv.slice(2) }, process.env, { engineDir: process.argv[1] + "/engine" }).then((c) => { process.exitCode = c; }, () => { process.exitCode = 1; }); } else {

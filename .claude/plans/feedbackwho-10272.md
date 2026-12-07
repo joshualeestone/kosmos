@@ -30,8 +30,10 @@ could not tell who was asking, while `kosmos whoami` named the agent.
 
 ## What the new route lets a token-only caller do, and not do
 
-- DO: what `kosmos feedback` already gives any agent on this computer: write and add to ITS OWN report, read its own
-  report and its own day, and `show --all` (every agent's report for a day, as the CLI prints it).
+- DO: write and add to ITS OWN report, and read its own report and its own day.
+- NOT: `show --all` (every agent's report). A session outside the sandbox can read the reports folder and so has it;
+  the sandbox hides that folder, and the route does not hand it back. Refused in words, with not a line of any report.
+- NOT: act with no name. A token the board accepts but the feedback code cannot name is refused, never filed unnamed.
 - NOT: name another agent. The caller is taken from the header token alone (no body field, no pane); a missing, junk,
   unknown or ended token is refused. Not `pull`, `triage` or `list` (not verbs here). Not from another site or a
   remote session. Nothing is read from or written to any path the request names: a verb takes text, a day and flags.
@@ -50,6 +52,9 @@ could not tell who was asking, while `kosmos whoami` named the agent.
 - The Windows CLI is not changed: the sandbox is not used there (a Windows launch does not read the token-only list).
 - Rejected (built first, removed after review round 1): asking the board from node with fetch. It sent the token to
   whatever listened on the port, with no proof, and went around the CLI's route to the board.
+- When the board did not run the verb (unreached, refused, another Kosmos open, an older board) `_fb_ask` says the whole
+  sentence and the caller adds nothing: one account, not two that can disagree.
+- Known, left: a board older than this route refuses at its gate (403) with the gate's own words, not "update Kosmos".
 - Known, left: the verbs run on the board's event loop, as its other file writes do; a request over 1 MB is cut off,
   not answered, and reads as "did not answer".
 - Weakest premise: I did not run the commands inside the real sandbox. The refusal is read from the agent's settings

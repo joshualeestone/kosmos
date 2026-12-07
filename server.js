@@ -14472,7 +14472,7 @@ const server = http.createServer(async (req, res) => {
         }
         const sender = resolveAgentSender(req, null, roster);
         if (!sender.ok) { sendJson(res, 403, { error: sender.because }); return; }
-        const r = await feedbackverbs.run(body.verb, body.input, { KOSMOS_AGENT_TOKEN: token });
+        const r = await feedbackverbs.run(body.verb, body.input, { KOSMOS_AGENT_TOKEN: token }, { own: true });
         sendJson(res, 200, { code: r.code, out: r.out, err: r.err });
       })
       .catch(() => sendJson(res, 400, { error: 'we could not read that request' }));
