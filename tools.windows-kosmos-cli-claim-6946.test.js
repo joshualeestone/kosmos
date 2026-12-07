@@ -79,6 +79,10 @@ test('claim: a post somebody else holds exits 4 naming them (kosmos#10421); a re
   assert.equal(asked.code, 4, 'a post that asks someone else first is taken, not broken');
   const off = await run(['claim', 'proj-1', 'm3'], () => ({ body: { ok: false, because: 'you are not on that project, so this room is not yours to react in' } }));
   assert.equal(off.code, 1, 'CONTROL: a real refusal still exits 1');
+  const relHeld = await run(['claim', 'proj-1', 'm3', '--release'], () => ({ body: { ok: false, claimedBy: 'ann', because: 'you are not on that project' } }));
+  assert.equal(relHeld.code, 1, 'a refused release is a failure, whatever the body names');
+  const statHeld = await run(['claim', 'proj-1', 'm3', '--status'], () => ({ body: { ok: false, claimedBy: 'ann', because: 'there is no post by that id in this room' } }));
+  assert.equal(statHeld.code, 1, 'a --status that could not check is a failure, whatever the body names');
   assert.equal(no.err, 'Not claimed: ' + because + '.');
   const rel = await run(['claim', 'proj-1', 'm3', '--release'], () => ({ body: { ok: false, because: 'you are not on that project, so this room is not yours to react in' } }));
   assert.equal(rel.code, 1);

@@ -40,7 +40,8 @@ function guideText() {
     'run `kosmos room` before saying anything again.',
     // kosmos#10421: a script reads the outcome from the exit status alone.
     'A claim (with or without --say) exits 0 when the post is yours, 4 when it is someone else\'s (another agent holds it,',
-    'or it asks someone else first), 3 when Kosmos was too slow to answer, and 1 for any other failure.',
+    'or it asks someone else first), 3 when Kosmos was too slow to answer, 2 for a mistake in the command, and 1 for any',
+    'other failure. --release and --status never exit 4.',
   ].join('\n');
 }
 
