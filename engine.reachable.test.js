@@ -525,10 +525,11 @@ const TRIAGED_5548 = {
   allowSelfQuietlyForTests: ['engine/remote.js', TEST_SEAM + ' (runs the own-sign-in grant once; production runs it after a sign-in and on its retry)'],
   deviceAckSelfForTests: ['engine/remote.js', TEST_SEAM + ' (the ack-only call allowSelfQuietly makes under the board-v2 marker)'],
   startVouchForTests: ['engine/remote.js', TEST_SEAM + ' (starts the automatic-Allow secret as a sign-in does; production calls startVouch from signinRegister)'],
-  writeBoardV2IfReadyForTests: ['engine/remote.js', TEST_SEAM + ' (the board-v2 marker write, with the connector capabilities passed in; production runs it from ensure() every tick)'],
+  writeBoardV2IfReadyForTests: ['engine/remote.js', TEST_SEAM + ' (the board-v2 marker write, with the connector capabilities passed in; production runs it from ensure() while the tunnel this board started runs and the marker is absent)'],
   // kosmos#10378: engine/remote-boardv2-6590.test.js holds a register in flight to show the marker waits for it.
   registerInFlightForTests: ['engine/remote.js', TEST_SEAM + ' (marks a sign-in register as in flight; production sets it in signinRegister and runSetupComplete)'],
   selfAllowingForTests: ['engine/remote.js', TEST_SEAM + ' (marks the own-browser grant call as in flight; production sets it in allowSelfQuietly)'],
+  setVouchAllowingIdForTests: ['engine/remote.js', TEST_SEAM + ' (marks an old-rule automatic Allow as still out; production sets it in the vouch tick)'],
 };
 
 const engineDir = path.join(__dirname, 'engine');

@@ -76,7 +76,9 @@ test('c6: the marker turns on what is built for it, and nothing in the board rem
   }
   // The tick writes it: ensure() calls the writer (review 1: deleting the call kept every test green).
   const ensureAt = src.indexOf('function ensure(port)');
-  const ensure = src.slice(ensureAt, src.indexOf('\n      return;', ensureAt));   // up to the child branch's return
+  const childAt = src.indexOf('if (child) {', ensureAt);
+  // Inside the child branch only (#10378): above it the capability question would run with no tunnel.
+  const ensure = src.slice(childAt, src.indexOf('\n      return;', childAt));
   assert.ok(/\n\s*if \(!boardV2\(\)\) writeBoardV2IfReady\(\);/.test(ensure), 'ensure() no longer writes the marker');
 });
 
@@ -149,6 +151,16 @@ test('#10378 review 2: not while the own-browser grant call is out', () => {
     assert.equal(remote.writeBoardV2IfReadyForTests(WITH), false, 'written while the grant call is out');
     assert.ok(!fs.existsSync(MARKER));
   } finally { remote.selfAllowingForTests(false); }
+  assert.equal(remote.writeBoardV2IfReadyForTests(WITH), true, 'control: once it is back');
+});
+
+test('#10378 review 3: not while an old-rule automatic Allow is still out after its window', () => {
+  setup();
+  remote.setVouchAllowingIdForTests('computer:fake-id');
+  try {
+    assert.equal(remote.writeBoardV2IfReadyForTests(WITH), false, 'written while an old-rule Allow is out');
+    assert.ok(!fs.existsSync(MARKER));
+  } finally { remote.setVouchAllowingIdForTests(''); }
   assert.equal(remote.writeBoardV2IfReadyForTests(WITH), true, 'control: once it is back');
 });
 

@@ -3088,7 +3088,7 @@ const computerName = (v) => (typeof v === 'string' && NAME_RULE.test(v.trim().to
    here spawns, no route answers more than "not yet", and every existing screen behaves as before. */
 const BOARD_V2_FILE = 'board-v2';
 /* kosmos#6590 (S-7d branch c, c6): the marker that turns the v2 gate on for this computer. Written by this board, never
-   removed by it on its own (only a Forget or a register, which empty the whole folder, clear it), only when (a) Kosmos+
+   removed by it on its own (only a Forget, or the clearing of a half-made identity, empty the folder), only when (a) Kosmos+
    is on and this computer is enrolled and not still waiting for an older computer's Allow, (b) no register or Forget is
    rewriting the folder, and (c) the connector it runs says it carries the v2 gate and every verb the typed-code Allow needs
    (`device-proof-v2`); a connector from before that refuses nothing and the marker is never written; (d) no sign-in is
@@ -3129,9 +3129,11 @@ function writeBoardV2IfReady(caps = connectorCapabilities) {
     if (boardV2Held()) return false;
     if (boardV2() || busy() || !read().on || !enrolled() || inState(HELD_FILE)) return false;
     // Not signinSession (a sign-in's code and phone steps): an abandoned sign-in keeps it until the next one, which would
-    // hold the marker back without a word, and a sign-in that finishes registers, which empties this folder; the
-    // marker is then written again after its automatic Allow (kosmos#10378 review 2).
-    if (vouchState || selfAllowing) return false;
+    // hold the marker back without a word. A first sign-in is refused anyway (not enrolled until it registers, and busy()
+    // while it does); a computer already set up that signs in again keeps its folder and its marker, and that sign-in's
+    // automatic Allow runs under the new rule, which c3 is built for (kosmos#10378 reviews 2 and 3).
+    // vouchAllowingId: an old-rule Allow still out after its window ended (review 3).
+    if (vouchState || selfAllowing || vouchAllowingId) return false;
     if (onCloudMachine()) return false;
     if (!caps().has(BOARD_V2_CAPABILITY)) return false;
     const target = path.join(STATE_DIR(), BOARD_V2_FILE);
@@ -4721,6 +4723,7 @@ module.exports = {
   writeBoardV2IfReadyForTests: writeBoardV2IfReady,   // kosmos#6590 c6
   registerInFlightForTests: (p) => { registerInFlight = p || null; },   // kosmos#10378: a sign-in's register in flight
   selfAllowingForTests: (v) => { selfAllowing = !!v; },   // kosmos#10378: the own-browser grant's call in flight
+  setVouchAllowingIdForTests: (id) => { vouchAllowingId = id || ''; },   // kosmos#10378: an old-rule automatic Allow still out
   setManagedReaderForTests: (fn) => { managedReader = fn; managedCache = null; },
   setCompanyOpenCommandForTests: (argv) => { companyOpenCommandForTests = argv || null; },
   setCompanyOpenSourceForTests: (src) => { companyOpenSourceForTests = src || null; },
