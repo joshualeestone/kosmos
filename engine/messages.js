@@ -1767,7 +1767,9 @@ function sendWithDelivery({ fromPane, sender: resolvedSender, to, text, inReplyT
      retries are chrome. The ONE unattributed exit above logs nothing --
      an unresolved sender has no conversation to appear in, and logging
      anonymous knocks would let any local process grow the record. */
+  let nameHint = '';   // kosmos#10423: the closest agent name, added to "cannot see an agent by exactly this name"
   const refuse = (toWho, because) => {
+    if (nameHint && typeof because === 'string' && because.startsWith(NO_SUCH_AGENT)) because += nameHint;
     logRefusedSend(from, toWho, because, at);
     return { state: chat.DELIVERY.COULD_NOT, because, id: null, at };
   };
@@ -1779,8 +1781,15 @@ function sendWithDelivery({ fromPane, sender: resolvedSender, to, text, inReplyT
   if (!/^[A-Za-z0-9._ -]+$/.test(from) || from.includes(']')) {
     return refuse(String(to == null ? '' : to).trim() || '(nobody named)', 'this agent\u2019s own name contains characters that would break the message envelope, so we will not send under it');
   }
-  const toName = String(to == null ? '' : to).trim();
+  let toName = String(to == null ? '' : to).trim();
   if (!toName) return refuse('(nobody named)', 'say which agent this is for');
+  /* kosmos#10423: an agent's display name ("Ice Cream Kitty") is sent to that agent when it names exactly one of ours;
+     a name that is neither gets the closest agent name in its refusal. */
+  if (!chat.resolveCard(roster, toName)) {
+    const meant = displayNameTarget(toName, roster);
+    if (meant.to) toName = meant.to;
+    else nameHint = meant.hint;
+  }
   /* ⚠️ THE SELF-SEND GUARD MUST ASK THE ROUTER'S QUESTION, NOT A STRICTER ONE
      (#2703). Delivery resolves the recipient through chat.resolveCard -- exact
      sessionName first, then a case-folded fallback -- so `SubZero` from an agent
@@ -2097,6 +2106,33 @@ function sendWithDelivery({ fromPane, sender: resolvedSender, to, text, inReplyT
   };
   const sent = deliverToPane(toName, envelope, roster);
   return sent && typeof sent.then === 'function' ? trackInFlight(msgKey, sent.then(finish)) : finish(sent);
+}
+
+/* kosmos#10423: the start of chat.addressable's refusal for a name that matches no agent (a test pins the two together). */
+const NO_SUCH_AGENT = 'we cannot see an agent by exactly this name';
+/* kosmos#10423: for a name that is no agent's sessionName (exactly or by case), `to` is the sessionName of the one agent
+   of ours whose display name it is, ignoring case and surrounding spaces. Otherwise `hint` names the agents it most
+   likely meant: the same letters and digits as a sessionName or display name ("ice-cream kitty"), else one that holds
+   the other ("kitty"), at most three. '' when nothing is close. Only agents of ours (isNamedOurs) count, as the router's. */
+function displayNameTarget(name, roster) {
+  const out = { to: null, hint: '' };
+  if (!Array.isArray(roster)) return out;
+  const ours = roster.filter((c) => c && c.isNamedOurs === true && typeof c.sessionName === 'string' && c.sessionName);
+  const want = String(name).trim().toLowerCase();
+  const byName = [...new Set(ours.filter((c) => typeof c.name === 'string' && c.name.trim().toLowerCase() === want).map((c) => c.sessionName))];
+  if (byName.length === 1) { out.to = byName[0]; return out; }
+  const nameKey = require('./agentnames').nameKey;
+  const key = nameKey(name);
+  const keys = (c) => [nameKey(c.sessionName), nameKey(c.name)].filter((k) => k.length > 0);
+  let close = byName.length > 1 ? byName : [...new Set(ours.filter((c) => keys(c).includes(key)).map((c) => c.sessionName))];
+  if (!close.length && key.length >= 3) {
+    close = [...new Set(ours.filter((c) => keys(c).some((k) => k.includes(key) || (k.length >= 3 && key.includes(k)))).map((c) => c.sessionName))];
+  }
+  if (close.length && close.length <= 3) {
+    out.hint = close.length === 1 ? '; did you mean ' + close[0] + '? (kosmos msg ' + close[0] + ' ...)'
+      : '; did you mean one of ' + close.join(', ') + '?';
+  }
+  return out;
 }
 
 /* #5805 slice 2a: the name a kept message's queue is filed under: the card the router resolves `toName` to, else the
@@ -5603,6 +5639,7 @@ async function deletePostAsync({ projectId, id, roster } = {}) {
 }
 
 module.exports = { MAX_BODY /* kosmos#10148 */,
+  displayNameTarget, NO_SUCH_AGENT,   // kosmos#10423
   tellHeldStill,   // kosmos#7936
   namedIn,   // #4926: server.js asks it who a room post asked by name
   claimAskedMembers,   // kosmos#8734: the room read's --unanswered reads who a person's named post asked the same way
