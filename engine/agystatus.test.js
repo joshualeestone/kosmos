@@ -15,7 +15,8 @@ test.after(() => agystatus.resetForTests());   // no stub outlives this file
 
 function withFakeAgy(fn) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'agystatus-test-'));
-  const bin = path.join(dir, 'agy');   // the basename must be agy (runners.resolveBin)
+  // The basename must be agy, and on Windows agy.exe (runners.resolveBin refuses any other name there).
+  const bin = path.join(dir, process.platform === 'win32' ? 'agy.exe' : 'agy');
   fs.writeFileSync(bin, '#!/bin/sh\nexit 0\n', { mode: 0o755 });
   const was = process.env.AGENT_WORKFORCE_ANTIGRAVITY_BIN;
   process.env.AGENT_WORKFORCE_ANTIGRAVITY_BIN = bin;
@@ -249,6 +250,8 @@ test('#9809 review 4: a check already running when the sign-in is forgotten does
     agystatus.setLastFileForTests(() => file);
     let answer = null;
     agystatus.setRunnerForTests((bin, done) => { answer = done; });
+    // Offered on a Mac and on Windows only; elsewhere the check is answered before any run, so the test runs as a Mac.
+    if (process.platform !== 'win32') agystatus.setPlatformForTests('darwin');
     try {
       const before = agystatus.check();            // started while the earlier account is signed in
       await new Promise((r) => setImmediate(r));
