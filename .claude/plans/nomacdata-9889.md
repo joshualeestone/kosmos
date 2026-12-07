@@ -29,7 +29,7 @@ Measured 2026-12-06, 14:00 to 20:35 CST, from the Actions API:
 
 ## How the names were chosen
 
-The macOS shell job runs the 30 commands of `tools/shell-macos-only.txt` and 148 syntax-only checks.
+The macOS shell job runs the 30 commands of `tools/shell-macos-only.txt` and the syntax-only checks (148 on main; 149 here, with the new script's).
 
 - The syntax checks read shell files. No named file is one.
 - Each of the 30 tests was searched for the named files and for lines that walk or copy the tree:
@@ -48,7 +48,7 @@ The macOS shell job runs the 30 commands of `tools/shell-macos-only.txt` and 148
 ## Weakest premise
 
 The named list is a reading of the tests as they are today. A new macOS-only test that reads one of the named files
-makes it wrong. The new test file fails when a macOS shell test names a named file, which catches the direct case; a
+makes it wrong. The new test file fails when a macOS shell test names a named file or `.claude/plans`, which catches the direct case; a
 test that reaches one through another script is caught only by main's run after the merge.
 
 ## Reverse

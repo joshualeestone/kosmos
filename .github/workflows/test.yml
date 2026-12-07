@@ -116,7 +116,7 @@ jobs:
           fetch-depth: 0
           filter: blob:none
       - id: decide
-        name: reuse an earlier green verdict? (plans-only change, or main's tree already tested)
+        name: reuse an earlier green verdict, and which suite jobs this run has
         # Values arrive through env, never pasted into the script: a branch name can hold shell syntax.
         env:
           GH_TOKEN: ${{ github.token }}
@@ -206,7 +206,7 @@ jobs:
           # node test files need a Mac, and the two self-hosted Macs had 105 jobs queued. A push to main is never
           # split: every node file runs on a Mac there, so a file sorted into the wrong list is caught on main, and
           # the release cut runs the whole suite on a Mac itself. The variable is the kill switch: anything but `on`,
-          # unset included, is the full Mac shape. That shape is never read from the generator: nothing is written, and
+          # unset included, is the full Mac shape. That shape is never read from the generator (kosmos#9889: except, on a pull request, to leave the macOS shell job out): nothing is written, and
           # the suite job uses its own copy of it, so a wrong generator cannot make main's run a part of the suite. A
           # matrix that is not one line, or has not exactly the rows its shape has, is not written either.
           split=off
