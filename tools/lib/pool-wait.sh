@@ -1,4 +1,4 @@
-# tools/lib/pool-wait.sh: is the merge pool waiting for this Mac? (kosmos#10368)
+# tools/lib/pool-wait.sh: does the merge pool have heads waiting? (kosmos#10368)
 #
 # Sourced by tools/run-tests.sh (fail-open: a lib that does not load leaves the run as it was). The pool's probe
 # (yarn test:pre-pr on a head rebased onto main, 3 to 7 minutes) takes an ordinary queue turn, so a whole suite that
@@ -19,12 +19,15 @@
 kosmos_pool_waiting() {
   local f now ts pid n fresh="${KOSMOS_POOL_WAIT_FRESH_S:-900}"
   case "$fresh" in ''|*[!0-9]*) fresh=900 ;; esac
+  # The same dir as _kosmos_marker_dir in cut-guard.sh (keep the two identical); written here so this lib stands alone.
   f="${KOSMOS_RUN_MARKER_DIR:-${HOME:-/tmp}/.cache/kosmos-run-markers}/merge-pool-waiting"
   [ -f "$f" ] || return 1
   ts="$(sed -n 1p "$f" 2>/dev/null)"; pid="$(sed -n 2p "$f" 2>/dev/null)"; n="$(sed -n 3p "$f" 2>/dev/null)"
   case "$ts" in ''|*[!0-9]*) return 1 ;; esac
   case "$pid" in ''|*[!0-9]*) return 1 ;; esac
   case "$n" in ''|*[!0-9]*) return 1 ;; esac
+  # Bounded lengths, so no field can overflow bash's arithmetic into a wrong answer.
+  [ "${#ts}" -le 12 ] && [ "${#pid}" -le 10 ] && [ "${#n}" -le 6 ] || return 1
   [ "$((10#$n))" -gt 0 ] || return 1
   now="$(date +%s)"
   [ $((now - 10#$ts)) -le "$((10#$fresh))" ] || return 1
@@ -35,8 +38,9 @@ kosmos_pool_waiting() {
 
 # kosmos_pool_wait_applies <only> <part> <class> <repo> <argv0> <pid>: succeeds when a run of tools/run-tests.sh is one
 # the pool check is for: a whole suite (not --only, not a CI part or shard), not started by a test, and not the main
-# canary. The canary counts only when it is genuine, as the queue reads it (_kosmos_canary_genuine in cut-guard.sh):
-# started by absolute path on a commit already on origin/main. A run that only names itself canary is asked.
+# canary. The canary counts only when it was started by absolute path on a commit already on origin/main (the queue's
+# _kosmos_canary_genuine in cut-guard.sh also requires "bash" in front; a run cannot see that, so this is a little
+# wider). A run that only names itself canary is asked.
 kosmos_pool_wait_applies() {
   [ "$1" = 0 ] && [ "$2" = all ] || return 1
   if command -v _kosmos_pid_is_test_fixture >/dev/null 2>&1 && _kosmos_pid_is_test_fixture "$6" "$5" 2>/dev/null; then
@@ -56,14 +60,18 @@ _kosmos_pool_wait_cut_holds() {
   command -v _kosmos_machine_claim_active >/dev/null 2>&1 || return 1
   active="$(_kosmos_machine_claim_active)"
   label="$(printf '%s' "$active" | awk '{$1=$2=$3=$4=""; sub(/^ +/,""); print}')"
-  case "$label" in release*) return 0 ;; esac
+  case "$label" in
+    "release (not a cut)"*) return 1 ;;   # the pre-#4911 label of an ordinary queued turn
+    release*) return 0 ;;
+  esac
   return 1
 }
 
 # kosmos_refuse_whole_suite_if_pool_waiting <when>: returns 1 with the refusal on stderr when the pool is waiting,
 # 0 otherwise. A suite refuses rather than waits: a waiting suite stays in the queue ahead of a probe queued after it,
 # so the probe would wait behind it. KOSMOS_FULL_SUITE_DESPITE_POOL=1 runs anyway and says so. A release cut's own
-# suite is never refused.
+# suite is not refused while its claim is on disk. That claim is best-effort (kosmos_claim_machine); a cut whose claim
+# did not land is already treated as an ordinary suite by the queue above, and is asked here too.
 kosmos_refuse_whole_suite_if_pool_waiting() {
   local n
   _kosmos_pool_wait_cut_holds && return 0

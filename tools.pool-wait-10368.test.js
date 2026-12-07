@@ -58,6 +58,7 @@ test('kosmos#10368 CONTROLS: no marker, a dead pid, an old write, a count of 0 o
   assert.equal(ask({ age: -30 }).rc, '1', 'CONTROL: a write 30 s ahead (within the clock allowance) refuses');
   assert.equal(ask({ count: '0' }).rc, '0', 'a pool with 0 heads waiting refused');
   assert.equal(ask({ count: 'many' }).rc, '0', 'a junk count refused');
+  assert.equal(ask({ count: '99999999999999999999' }).rc, '0', 'a count too long for bash arithmetic refused');
   assert.equal(ask({ age: 60, env: { KOSMOS_POOL_WAIT_FRESH_S: '30' } }).rc, '0', 'KOSMOS_POOL_WAIT_FRESH_S=30 did not shorten the freshness');
 });
 
@@ -87,6 +88,7 @@ test('kosmos#10368: KOSMOS_FULL_SUITE_DESPITE_POOL=1 runs anyway and says so', (
 
 test('kosmos#10368: a release cut holding the claim is not refused; an ordinary queued turn holding one is', () => {
   assert.equal(askHolding('release 0.9.99').rc, '0', 'a release cut holding the machine claim was refused');
+  assert.equal(askHolding('release (not a cut) queued one-off').rc, '1', 'the pre-#4911 queued-turn label was exempted as a cut');
   const q = askHolding('queued run (not a cut): yarn test');
   assert.equal(q.rc, '1', 'a queued-heavy turn holding the claim was let through: ' + q.err);
   assert.equal(askHolding(null).rc, '1', 'CONTROL: with no claim at all the live pool refuses');
@@ -132,4 +134,38 @@ test('kosmos#10368: run-tests.sh asks at its start and again after either wait, 
     const after = src.slice(at + wait.length).split('\n').map((l) => l.trim()).filter((l) => l && !l.startsWith('#'));
     assert.match(after[0] || '', /^_rt_refuse_if_pool_waiting "as it took its turn" \|\| exit 2/, 'no check right after: ' + wait);
   }
+});
+
+// run-tests.sh's #10368 block, run as its own text (extracted, so nothing can start a real suite), as
+// tools/test-light-side-4911.sh does for the side-turn block: the real lib is sourced from $REPO.
+function runBlock(env, marker) {
+  const src = fs.readFileSync(RUNNER, 'utf8');
+  const a = src.indexOf('# kosmos#10368: a whole suite on this Mac');
+  const endLine = '_rt_refuse_if_pool_waiting "at its start" || exit 2';
+  const b = src.indexOf(endLine, a);
+  assert.ok(a > 0 && b > a, 'could not find run-tests.sh\'s #10368 block (did its first line change?)');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'poolwait-'));
+  const block = path.join(dir, 'block.sh');
+  fs.writeFileSync(block, src.slice(a, b + endLine.length) + '\n');
+  const script = (marker ? `printf '%s\\n%s\\n4\\n' "$(date +%s)" "$$" > "$KOSMOS_RUN_MARKER_DIR/merge-pool-waiting"; ` : '')
+    + `. ${JSON.stringify(block)}; echo BLOCK-PASSED`;
+  const r = spawnSync('bash', ['-c', script], {
+    encoding: 'utf8',
+    env: { ...process.env, REPO: __dirname, KOSMOS_ONLY: '0', KOSMOS_TEST_PART: 'all', KOSMOS_QUEUE_CLASS: 'heavy',
+      KOSMOS_RUN_MARKER_DIR: dir, KOSMOS_FULL_SUITE_DESPITE_POOL: '', KOSMOS_MACHINE_CLAIM_COOKIE: '', ...env },
+  });
+  return { code: r.status, out: r.stdout + r.stderr };
+}
+
+test('kosmos#10368: run-tests.sh\'s own block exits 2 under a live pool, and passes without one or for --only', () => {
+  const live = runBlock({}, true);
+  assert.equal(live.code, 2, 'the block did not exit 2 under a live pool: ' + live.out);
+  assert.match(live.out, /refusing the whole suite at its start: the merge pool has 4 head\(s\) waiting/);
+  assert.doesNotMatch(live.out, /BLOCK-PASSED/);
+  const none = runBlock({}, false);
+  assert.equal(none.code, 0, 'CONTROL: with no marker the block refused: ' + none.out);
+  assert.match(none.out, /BLOCK-PASSED/);
+  const only = runBlock({ KOSMOS_ONLY: '1' }, true);
+  assert.equal(only.code, 0, 'an --only run was refused: ' + only.out);
+  assert.match(only.out, /BLOCK-PASSED/);
 });
