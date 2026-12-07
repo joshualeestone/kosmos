@@ -252,6 +252,22 @@ const screen = (page) => page.evaluate(() => {
     await page.click('#create-path-back');
     await page.waitForTimeout(150);
     chk(await shown(page, 'cstep-market'), `${name}: and that Team step's Back still returns to the marketplace`);
+    // A workflow team picked on that Team step goes through guided setup too, and its Back returns to the Team step.
+    await page.click('#mk-list .mk-scratch');
+    await page.waitForTimeout(200);
+    await page.evaluate(() => {
+      window.__calls = [];
+      window.guidedSetupOpen = (key, onBack) => { window.__calls.push(['guidedSetupOpen', key]); window.__gsBack = onBack; };
+      const sel = document.getElementById('team-seeded'); sel.value = 'books'; sel.dispatchEvent(new Event('change'));
+      document.getElementById('team-seeded-go').click();
+    });
+    chk(JSON.stringify(await page.evaluate(() => window.__calls)) === JSON.stringify([['guidedSetupOpen', 'books']]), `${name}: from scratch, a workflow team goes through guided setup`, JSON.stringify(await page.evaluate(() => window.__calls)));
+    await page.evaluate(() => { window.__gsBack(); delete window.guidedSetupOpen; });
+    await page.waitForTimeout(200);
+    chk(await shown(page, 'cstep-team'), `${name}: guided setup's Back returns to the Team step`);
+    await page.click('#create-path-back');
+    await page.waitForTimeout(150);
+    chk(await shown(page, 'cstep-market'), `${name}: and that Team step's Back returns to the marketplace`);
     chk(errs.length === 0, `${name}: no page errors`, errs.join(' | '));
     await browser.close();
 

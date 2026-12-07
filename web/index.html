@@ -70517,6 +70517,13 @@ document.getElementById('team-seeded').addEventListener('change', paintSeededTea
 document.getElementById('team-seeded-go').addEventListener('click', () => {
   const key = document.getElementById('team-seeded').value;
   if (!key) return;
+  // kosmos#10403: a team with a workflow goes through guided setup here too, as from the marketplace's Add.
+  const picked = (SEEDED_TEAMS || []).find((x) => x.key === key);
+  if (picked && picked.workflow && typeof window.guidedSetupOpen === 'function') {
+    const viaMarket = TEAM_VIA_MARKET;
+    window.guidedSetupOpen(key, () => chooseCreatePath('team', viaMarket ? 'scratch' : undefined));
+    return;
+  }
   if (typeof window.openTeamCreate === 'function') {
     const viaMarket = TEAM_VIA_MARKET;
     window.openTeamCreate(key);   // opens the sheet afresh (openCreate), which clears the way back, so it is set after
