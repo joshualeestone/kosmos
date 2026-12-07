@@ -301,8 +301,8 @@ class ChatPoller(
      * when the session cannot be read (the cookie jar failing).
      *
      * Where this differs from the iPhone, each unreachable from the screen or deliberate:
-     * - No gate session at all, or an ended one (a 401, the gate's sign-in page): hands back to sign in, as a read and a
-     *   send do here; the iPhone reads both as a refusal.
+     * - No gate session at all, or an ended one (a 401, the gate's sign-in page): hands back to sign in, as a read does
+     *   here (a send hands back only on an ended one); the iPhone reads both as a refusal.
      * - The answered lock is checked here too (the iPhone leaves it to its buttons being off), so a tap that lands as
      *   they turn off cannot answer twice.
      * - The guards run before the arm step, and the arm, unsure mark and press line are cleared only once they pass:
@@ -324,7 +324,8 @@ class ChatPoller(
             // No gate session: signed out, as a read with none is, so the host hands back to sign in; nothing was sent.
             ended = c == null
             val request = if (c === CookieFailed || c == null) null else Chat.pressRequest(mac, session, c as String, option, choices)
-            // A cookie jar that could not be read: nothing was sent and the line names the computer, as the iPhone's does
+            // A cookie jar that could not be read (or, unreachably, a request that cannot be built): nothing was sent and
+            // the line names the computer, as the iPhone's does
             // when it is not connected (kosmos#7197). The read after it then decides the buttons: one that also fails
             // takes them away (no thread read, no buttons), as on the iPhone.
             result = if (ended) null else if (request == null) Chat.PressResult.Refused(Chat.unreachableTitle(macName) + ". Try again in a moment.") else {

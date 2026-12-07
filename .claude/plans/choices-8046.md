@@ -34,6 +34,11 @@ Why first (Liu Kang): #10303's needs-you Answer opens the native chat, where tod
 - **The ETag is dropped only when buttons were dropped.** The iPhone's dropChoices clears its tag on every refused or
   unanswered read; here only when there were buttons to drop, which keeps the read loop's existing tested behaviour
   and still stops a 304 from leaving the buttons away while the Mac asks.
+- **Buttons on the live question only** (challenge rounds 7 and 8). The iPhone gives the buttons to every
+  unreported question row; here only the live ask's row draws them, and only when it is a question with no permission
+  request. So a press is always under the words it answers, and in A1 a permission's options are never drawn at all.
+  A2 revisits this when it draws the card.
+- **A question bubble has no time, tail or long-press**, as the iPhone's QuestionBubble (its own layout).
 - **Deferred (NITs):** a "Choices" group label for TalkBack, and announcing the line under the buttons the first time
   it appears (a live region announces changes reliably, a newly added node not always).
 - **No haptics:** the Android chat has none anywhere yet (audit row 44); not added for one control.

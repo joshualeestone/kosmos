@@ -351,15 +351,15 @@ object Chat {
         return lines.subList(0, at + 1).joinToString("\n") { it.trim(::isLineSpace) }
     }
 
-    /** The buttons a row takes: a question row's, when it is not the agent's own reported words (Board.choices(for:)).
-     *  A1 only: also only while the live ask (the last unreported question or permission row) is a question and the
-     *  choices carry no permission request. A permission keeps its line until slice A2 draws its card, and its options
-     *  must never be drawn under an older question's words, where a press would answer the permission unseen. */
+    /** The buttons a row takes: the live ask's (the last unreported question or permission row), when it is a question
+     *  and the choices carry no permission request. The iPhone's Board.choices(for:) gives them to every unreported
+     *  question row; here only the live one draws them, so a press under an older question's words can never answer
+     *  the current one. A permission keeps its line until slice A2 draws its card, and its options are never drawn. */
     fun choicesFor(row: Row, thread: Thread): Choices? {
         val c = thread.choices ?: return null
         if (row.wayThrough != WayThrough.QUESTION || row.reported || c.request != null) return null
         val live = thread.rows.lastOrNull { (it.wayThrough == WayThrough.QUESTION || it.wayThrough == WayThrough.PERMISSION) && !it.reported }
-        return if (live?.wayThrough == WayThrough.QUESTION) c else null
+        return if (live?.id == row.id) c else null
     }
 
     /** No thread read, no buttons (dropChoices): a question kept from an earlier read may have moved on to another with

@@ -101,6 +101,9 @@ class ChatChoicesTest {
         // A deny-only permission row live: the same.
         val deny = rows(q, mapOf("kind" to "question", "text" to "May I?", "denyOnly" to mapOf("n" to 2, "label" to "No", "asked" to "May I?")))
         assertEquals(listOf(false, false), deny.rows.map { Chat.choicesFor(it, deny) != null })
+        // Two unreported questions: only the live (last) one draws the buttons, never the older one's words.
+        val two = rows(mapOf("kind" to "question", "text" to "Old?"), q)
+        assertEquals(listOf(false, true), two.rows.map { Chat.choicesFor(it, two) != null })
         // Control: the live ask is the question, after a reported permission.
         val asks = rows(mapOf("kind" to "question", "text" to "May I?", "permission" to mapOf("allow" to 1, "deny" to 2), "reported" to true), q)
         assertEquals(listOf(false, true), asks.rows.map { Chat.choicesFor(it, asks) != null })
