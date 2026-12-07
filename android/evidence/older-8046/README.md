@@ -1,9 +1,9 @@
 # kosmos#8046 slice B: earlier messages in the native chat
 
-Taken 2026-12-07 at 5aee9d5bff on a read-only boot of the `moto-g-play-2024-api35` AVD (Android 15; port 5590, never
+Taken 2026-12-07 at ea44ce79d5 on a read-only boot of the `moto-g-play-2024-api35` AVD (Android 15; port 5590, never
 kosmos718), through tools/queued-heavy.sh, from the debug-only `ChatFixtureActivity --es show earlier`: a real
 ChatPoller against a fake Mac (no sign-in, no real Mac) whose conversation is 430 messages numbered from the oldest,
-the latest 30 read as the window and earlier pages served 200 at a time after a delay. Scrolled by swipes, stopped as
+the latest 30 read as the window (a real Mac reads 200; 30 puts the top a few swipes away) and earlier pages served 200 at a time after a delay. Scrolled by swipes, stopped as
 soon as the top showed. No crash in the log across the run.
 
 | Shot | What it shows |
@@ -15,6 +15,7 @@ soon as the top showed. No crash in the log across the run.
 | light-failed | the first page refused by the Mac (`--ei fail 1`): its words and Try again at the top, in view |
 | light-retrying, light-retried | Try again pressed: loading, then the page landed with Message 401 kept in place |
 | light-moved-after | the first page answered as not the range asked for (`--ei moved 1`): the pages started again after the next read and loaded on |
+| light-grow-end, light-grow-after | `--el grow 8000`, a message from Dana every 8 s, with an earlier page loaded and the reader back at the end: Message 432 newest, then 435 followed down |
 | large-loading, large-failed | font scale 1.5 |
 
 Two defects were found from these shots and fixed before the last run: the reader's message moved up 74 px as a page
