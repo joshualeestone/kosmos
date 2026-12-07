@@ -41,7 +41,8 @@ test('a fresh Cloud box (folder made, no identity anywhere yet) takes the folder
 });
 
 test('once the folder outside holds an identity it is the answer, even if its mode or owner later reads wrong', { skip: SKIP_POSIX }, () => {
-  for (const f of tunnelstate.IDENTITY) {
+  assert.ok(tunnelstate.stateFiles().includes('hosted') && tunnelstate.stateFiles().includes('service-keys.floor'), 'the latch and the trust floor count');
+  for (const f of tunnelstate.stateFiles()) {
     tunnelstate.forgetForTests();
     const b = box();
     fs.writeFileSync(path.join(b.cloudDir, f), '');
@@ -65,6 +66,27 @@ test('the answer is kept for the process once the folder outside held an identit
   assert.equal(linux(b), b.cloudDir, 'kept');
   tunnelstate.forgetForTests();
   assert.equal(linux(b), b.homeDir, 'CONTROL: a new process reads the disk again');
+});
+
+test('a folder outside that cannot be read keeps the answer outside, and is not kept for the process (review 3)', { skip: SKIP_POSIX || (uid === 0 ? 'root reads a mode 000 folder' : false) }, () => {
+  tunnelstate.forgetForTests();
+  const b = box();
+  fs.writeFileSync(path.join(b.cloudDir, 'mac_key'), '');
+  fs.chmodSync(b.cloudDir, 0o000);
+  try {
+    assert.equal(linux(b), b.cloudDir, 'unreadable is not empty: no fall back to the home and a second identity');
+    fs.mkdirSync(b.homeDir, { recursive: true }); fs.writeFileSync(path.join(b.homeDir, 'mac_id'), '');
+    assert.equal(linux(b), b.cloudDir, 'even with an identity in the home');
+  } finally { fs.chmodSync(b.cloudDir, 0o700); }
+  fs.rmSync(path.join(b.cloudDir, 'mac_key'));
+  assert.equal(linux(b), b.homeDir, 'CONTROL: readable again and empty, the home identity decides (nothing was kept)');
+});
+
+test('the trust floor pins its folder like the identity does (review 3)', { skip: SKIP_POSIX }, () => {
+  tunnelstate.forgetForTests();
+  const b = box();
+  fs.mkdirSync(b.homeDir, { recursive: true }); fs.writeFileSync(path.join(b.homeDir, 'service-keys.floor'), '3\n');
+  assert.equal(linux(b), b.homeDir, 'a home holding only the floor (a Remove cleared the rest) stays the answer');
 });
 
 test('a box that joined in the home (an older release first) keeps it there: no second identity', { skip: SKIP_POSIX }, () => {

@@ -18,7 +18,11 @@
  *      tunnel and remote.js's secureStateDir set the mode back, and a folder this user cannot read fails loudly there).
  *   2. The home's folder holds an identity: the home (a box where an older release joined first keeps its identity).
  *   3. Neither does: the folder outside, if it is a plain folder of this user with mode 700; otherwise the home.
- * Only identity files count (review 2): a stray file, in either folder, decides nothing.
+ * Only state files count (review 2): a stray file, in either folder, decides nothing. State is the identity, the
+ * hosted latch, and the files that must never be lost by a switch of folder (review 3): trustkeys.KEEP (the service
+ * key floor, whose loss lets a forgotten key set be taken again) and orgpolicy's coordinator pin.
+ * A folder outside that cannot be read (anything but "not there", review 3) counts as holding state: the answer stays
+ * outside, so the read that cannot happen fails where it is made, and nothing quietly starts again in the home.
  * A "holds an identity" answer for the folder outside is kept for the life of the process: it is the one that cannot
  * change back by the rule, and it is the answer on every call of a Cloud box's board (server.js asks per request).
  */
@@ -26,14 +30,24 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const CLOUD_DIR = '/var/lib/kosmos-tunnel';
-// What a joined or joining computer has (kosmos-relay crates/tunnel setup.rs, engine/cloudmachine.js LATCH).
-const IDENTITY = ['mac_key', 'mac_id', 'mac_identity', 'cloud_pending_key', 'hosted'];
+// What a joined or joining computer has (kosmos-relay crates/tunnel setup.rs), and the latch.
+const IDENTITY = ['mac_key', 'mac_id', 'mac_identity', 'cloud_pending_key'];
+/* Every file whose presence pins the folder: the identity, the latch, the trust floor and the coordinator pin. Read
+   when asked (the modules named load nothing of this one, so no cycle). */
+function stateFiles() {
+  return [...IDENTITY, require('./cloudmachine').LATCH, ...require('./trustkeys').KEEP, 'coordinator_pubkey'];
+}
 
-function holdsIdentity(dir) {
-  for (const f of IDENTITY) {
-    try { fs.lstatSync(path.join(dir, f)); return true; } catch { /* not this one */ }
+/* 'yes' when `dir` holds a state file, 'no' when each is positively absent (ENOENT, ENOTDIR), 'unknown' otherwise
+   (EACCES, say: this process cannot tell). */
+function holdsState(dir) {
+  let unknown = false;
+  for (const f of stateFiles()) {
+    try { fs.lstatSync(path.join(dir, f)); return 'yes'; } catch (e) {
+      if (!e || (e.code !== 'ENOENT' && e.code !== 'ENOTDIR')) unknown = true;
+    }
   }
-  return false;
+  return unknown ? 'unknown' : 'no';
 }
 
 /* Whether `dir` is a plain folder of `uid` with mode 700. */
@@ -53,8 +67,10 @@ function pick({ envState, dataOverride, platform, homeDir, cloudDir, uid }) {
   if (claimed.has(cloudDir)) return cloudDir;
   // Every Linux computer but a new Cloud box has no such folder: one lstat, and the home (server.js asks per request).
   try { fs.lstatSync(cloudDir); } catch { return homeDir; }
-  if (holdsIdentity(cloudDir)) { claimed.add(cloudDir); return cloudDir; }
-  if (holdsIdentity(homeDir)) return homeDir;
+  const outside = holdsState(cloudDir);
+  if (outside === 'yes') { claimed.add(cloudDir); return cloudDir; }
+  if (outside === 'unknown') return cloudDir;   // not kept: a later call may read it
+  if (holdsState(homeDir) === 'yes') return homeDir;
   return usable(cloudDir, uid) ? cloudDir : homeDir;
 }
 
@@ -78,10 +94,10 @@ function cloudProblem(base, inp = realInputs(base)) {
   if (inp.envState || inp.platform !== 'linux' || inp.dataOverride) return '';
   try { fs.lstatSync(inp.cloudDir); } catch { return ''; }
   if (pick(inp) === inp.cloudDir) return '';
-  if (holdsIdentity(inp.homeDir)) return '';   // joined in the home before: kept there on purpose
+  if (holdsState(inp.homeDir) === 'yes') return '';   // joined in the home before: kept there on purpose
   return inp.cloudDir + ' is there but is not a folder of this user with mode 700, so its remote-access files would go into the home';
 }
 
 function forgetForTests() { claimed.clear(); }
 
-module.exports = { CLOUD_DIR, IDENTITY, stateDir, pick, usable, holdsIdentity, cloudProblem, realInputs, forgetForTests };
+module.exports = { CLOUD_DIR, IDENTITY, stateFiles, stateDir, pick, cloudProblem, forgetForTests };
