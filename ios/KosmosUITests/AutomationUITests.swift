@@ -158,7 +158,7 @@ final class AutomationUITests: XCTestCase {
     /* kosmos#8959 review: a swipe's scroll is still settling (and a lazy List still building the row) when the next look
        happens, so each look waits up to a second for the row before the next swipe. That, not only the swipe count, is
        what the held posts' flake on #9356 and #9359 needed. */
-    /* kosmos#10309: a row that EXISTS but is not hittable is under a bar, not unbuilt. A full swipe moves the List about
+    /* kosmos#10309: the stopped post EXISTED but was not hittable because it was under a bar. A full swipe moves the List about
        700 points, so the stopped post went from under the tab bar (y 778) to under the navigation bar (y 55 to 80) in one
        swipe and off the top in the next: both kept bundles (runs 47595380261 and 47572151659) show it built, with the right
        label, the whole time. So a built row is dragged toward the middle by its own distance from it, slowly and held so
@@ -174,8 +174,7 @@ final class AutomationUITests: XCTestCase {
                 let frame = element.frame
                 if nudged < 6 && !window.isEmpty && !frame.isEmpty && !frame.isInfinite {
                     // Within 40 points of the middle and not hittable: look once more after a moment (a frame can be
-                    // stale), then stop moving it, since a drag that short would be a tap. The caller's assertion
-                    // then reports it.
+                    // stale), then stop. The caller's assertion then reports it.
                     if abs(window.midY - frame.midY) < 40 {
                         if centred { return }
                         centred = true
@@ -192,8 +191,7 @@ final class AutomationUITests: XCTestCase {
         }
     }
 
-    // Drags the List by dy points (negative scrolls the content up), at most a third of the window, from the left edge
-    // of the rows (x 0.12), where this screen has no switches.
+    // Drags the List by dy points (negative scrolls the content up), at most a third of the window, from x 0.12.
     private func nudge(_ app: XCUIApplication, by dy: CGFloat, window: CGRect) {
         let cap = window.height / 3
         let move = max(-cap, min(cap, dy))
