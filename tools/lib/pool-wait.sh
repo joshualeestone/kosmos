@@ -11,8 +11,9 @@
 # It counts only while all three hold: the pid is alive, the write is at most KOSMOS_POOL_WAIT_FRESH_S seconds old
 # (default 300, five of the writer's 60 s rewrites), and the count is above 0. Anything else (no file, junk, a dead
 # pid, an old write) reads as no pool, so a pool that stopped or crashed never holds anyone back. A write stamped
-# more than 60 s in the future reads as no pool too, so a skewed clock or a corrupt line cannot keep it live. Limits: "alive" is kill -0, so a recycled pid
-# reads as alive (bounded by the freshness window), and a pool running as another user reads as dead (fail-open).
+# more than 60 s in the future reads as no pool too, so a skewed clock or a corrupt line cannot keep it live.
+# Limits: "alive" is kill -0, so a recycled pid reads as alive (bounded by the freshness window), and a pool running as
+# another user reads as dead (fail-open).
 # Until the writer runs there is no file and nothing is refused.
 # A release cut's own suite is never refused: tools/release.sh exports KOSMOS_RELEASE_CUT_PID, and that pid counts
 # while its process still runs tools/release.sh (so a recycled pid, or a child that outlived its cut, does not).
@@ -109,6 +110,8 @@ _kosmos_pool_wait_is_release_cmd() {
   esac
   cand=""
   while [ "$i" -lt "${#w[@]}" ]; do
+    # A later word that starts with / or - begins a new argument, not the rest of a spaced path.
+    case "$cand" in ?*) case "${w[$i]}" in /*|-*) return 1 ;; esac ;; esac
     cand="${cand:+$cand }${w[$i]}"
     case "$cand" in
       /*/tools/release.sh) return 0 ;;
@@ -121,8 +124,8 @@ _kosmos_pool_wait_is_release_cmd() {
   return 1
 }
 
-# _kosmos_pool_wait_cut_holds: succeeds when this run belongs to a release cut: it holds a claim labelled release, or
-# tools/release.sh is one of its ancestors (a cut whose claim did not land, or whose rerun found another cookie on
+# _kosmos_pool_wait_cut_holds: succeeds when this run belongs to a release cut: it holds a claim labelled release,
+# KOSMOS_RELEASE_CUT_PID names a live process running tools/release.sh, or tools/release.sh is one of its ancestors (a cut whose claim did not land, or whose rerun found another cookie on
 # it, is still a cut; refusing its suite would abort the cut after the version bump). An ordinary queued turn
 # (queued-heavy.sh) holds a claim too, labelled "queued run (not a cut): ...", and is asked.
 _kosmos_pool_wait_cut_holds() {
@@ -137,10 +140,12 @@ _kosmos_pool_wait_cut_holds() {
     esac
   fi
   # tools/release.sh exports its own pid to everything it starts: a run is inside a cut while that pid still runs it.
-  if [ -n "${KOSMOS_RELEASE_CUT_PID:-}" ] && kill -0 "$KOSMOS_RELEASE_CUT_PID" 2>/dev/null \
+  case "${KOSMOS_RELEASE_CUT_PID:-}" in ''|*[!0-9]*|??????????*) ;; *)
+  if [ "$KOSMOS_RELEASE_CUT_PID" -gt 1 ] && kill -0 "$KOSMOS_RELEASE_CUT_PID" 2>/dev/null \
     && _kosmos_pool_wait_is_release_cmd "$(ps -o command= -p "$KOSMOS_RELEASE_CUT_PID" 2>/dev/null)"; then
     return 0
-  fi
+  fi ;;
+  esac
   p=$$
   # KOSMOS_POOL_WAIT_WALK_STOP (a pid, not inspected) is a test seam: this file's tests run inside a cut's own suite,
   # so their walk must end at the test before it reaches the real release.sh above it.
