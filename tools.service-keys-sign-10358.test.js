@@ -83,7 +83,7 @@ test('refusals write nothing, and each says its own reason', () => {
     [['1', out, spki(CUR)], undefined, 1, /the role one of/],
     [['1', out, 'current=' + spki(CUR), 'next=' + spki(CUR)], undefined, 1, /named twice/],
     [['1', out, 'current=' + spki(CUR), 'next=' + spki(NEXT), 'retiring=' + spki(OTHER), 'next=' + spki(keyFromSeed(0x0b))], undefined, 1, /at most 3 keys/],
-    [['1', out, 'current=' + spki(CUR).replace(/=$/, '')], undefined, 1, /not an Ed25519 public key/],
+    [['1', out, 'current=' + spki(CUR).replace(/=$/, '')], undefined, 1, /key 1 is not an Ed25519 public key/],
     [['1', out, 'current=' + spki(CUR), '--issued', '2025-02-30'], undefined, 1, /real date/],
     [['1', out, 'current=' + spki(CUR), '--issued', '0000-01-01'], undefined, 1, /real date/],
     [['1', out, 'current=' + spki(CUR), '--issued'], undefined, 1, /real date/],
@@ -163,6 +163,28 @@ test('a check that fails before the move removes this run\'s files; one that nam
   r = inproc(['1', out, 'current=' + spki(CUR)], { verify: (o) => ({ ...sk.verifyServiceKeySet(o), keys: [{ kid: 'x', pub: spki(OTHER), role: 'current' }] }) });
   assert.equal(r.code, 1); assert.match(r.said, /does not name the keys given/);
   assert.deepEqual(fs.readdirSync(out), []);
+});
+
+test('a set that appears while the run is signing (a shared folder) is not replaced: nothing is moved', () => {
+  for (const [label, plant] of [['a higher set', (out) => fs.writeFileSync(path.join(out, 'service-keys.json'), '{"seq": 50}')], ['a folder of that name', (out) => fs.mkdirSync(path.join(out, 'service-keys.json'))]]) {
+    const out = dir();
+    let planted = false;
+    const r = inproc(['2', out, 'current=' + spki(CUR)], { verify: (o) => { plant(out); planted = true; return sk.verifyServiceKeySet(o); } });
+    assert.ok(planted, label + ': CONTROL, planted between signing and the move');
+    assert.equal(r.code, 1, label);
+    assert.match(r.said, /appeared while this run was signing/, label);
+    assert.deepEqual(fs.readdirSync(out), ['service-keys.json'], label + ': only what was planted, no pair, no temporary file');
+  }
+});
+
+test('argument text is never echoed in a refusal', () => {
+  const out = dir();
+  const pasted = pem(ROOT).split('\n')[1];
+  for (const a of ['current=' + pasted, pasted]) {
+    const r = run(['1', out, a]);
+    assert.equal(r.status, 1);
+    assert.ok(!r.stderr.includes(pasted.slice(0, 12)), 'none of the argument is printed: ' + r.stderr);
+  }
 });
 
 test('a check that fails AFTER the move leaves the pair and says not to publish it', () => {
