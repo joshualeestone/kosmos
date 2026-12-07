@@ -38,7 +38,9 @@ needsRow, dismiss.
   `needsNotice(members, names)`, `needsDismissRequest(mac, project, agent, reason, cookie)` (POST
   api/project/<id>/needs-dismiss with {agent, reason}, through Board.macRequest), `needsDismissSaid(status)`, and the
   two sentences. A JavaScript-style UTF-16 prefix of 300 for the built key.
-- RoomsPoller: `needsFailed: StateFlow<Map<String, Pair<String, String>>>` (project to session and sentence);
+- RoomsPoller: `needsFailed: StateFlow<Map<String, Rooms.NeedsFailed>>` (project to session, sentence and attempt);
+  a line goes once a list read no longer has its agent needing the person there (Rooms.failuresStillShown), as the
+  iPhone's notice clears it when it appears;
   `dismissNeeds(mac, project, row): String?` sends, then reads the list again (twice at most) and returns the
   sentence only once a read landed; null on another computer meanwhile. `clearNeedsFailed(project)`. Every list
   read, the loop's and a dismiss's, is numbered, and an older one landing after a newer one is dropped (the iPhone's

@@ -149,7 +149,7 @@ class RoomsPoller(
     }
 
     /**
-     * kosmos#10064: a dismiss that did not go, by project: the row's session and the sentence, kept under the notice
+     * kosmos#10064: a dismiss that did not go, by project: the row's session, the sentence and which failure it was, kept under the notice
      * until its rows change or the room opens again (the iPhone's RoomStore.needsFailed).
      */
     private val _needsFailed = MutableStateFlow<Map<String, Rooms.NeedsFailed>>(emptyMap())
@@ -212,6 +212,7 @@ class RoomsPoller(
         if (read < listApplied) return false
         listApplied = read
         _list.value = Rooms.listAfterRead(_list.value, mac, reply, now())
+        _needsFailed.value = Rooms.failuresStillShown(_needsFailed.value, _list.value.list)
         return true
     }
 

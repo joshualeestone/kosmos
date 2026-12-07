@@ -1075,4 +1075,17 @@ class RoomsPollerTest {
         fresh.await()
         assertTrue(p.dismissing.value.isEmpty())
     }
+
+    @Test fun aFailureLineGoesOnceItsAgentNoLongerNeedsThePerson() = runBlocking {
+        var gets = 0
+        val read = CompletableDeferred<Unit>()
+        val p = RoomsPoller({ r -> if (r.method == "POST") reply(null, 500) else { gets++; springNeeds() } }, { "tok" },
+            sleep = { read.complete(Unit); awaitCancellation() })
+        assertEquals(Rooms.needsDismissFailed, p.dismissNeeds(mac, "spring", cleoRow))
+        assertEquals("cleo" to Rooms.needsDismissFailed, p.failedIn("spring"))
+        val loop = launch { p.runList(mac) }
+        withTimeout(5_000) { read.await() }   // a read that no longer has Cleo needing the person
+        loop.cancel()
+        assertNull("so her old line is not shown if she comes back with a new question", p.failedIn("spring"))
+    }
 }

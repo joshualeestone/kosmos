@@ -565,7 +565,7 @@ private fun NeedsBand(
         if (failed != null && was !in keys) onClearFailed()
     }
     val folded = notice.rows.size > 1
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).background(p.banner, RoundedCornerShape(10.dp))
+    Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp).background(p.banner, RoundedCornerShape(10.dp))
         .padding(horizontal = 12.dp, vertical = 6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(notice.head, color = p.primary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))

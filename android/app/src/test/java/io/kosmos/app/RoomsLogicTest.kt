@@ -450,4 +450,16 @@ class RoomsLogicTest {
         assertEquals(Rooms.needsDismissFailed, Rooms.needsDismissSaid(403))
         assertEquals("no answer", Rooms.needsDismissFailed, Rooms.needsDismissSaid(0))
     }
+
+    @Test fun aFailureLineStaysWhileItsAgentStillNeedsThePersonThere() {
+        val list = Rooms.parseProjects(BoardJson.parse(needsList))!!
+        val asked = list.projects.single { it.id == "spring" }.needs.first { it.needsYouHere != null }.session
+        val failed = mapOf("spring" to Rooms.NeedsFailed(asked, Rooms.needsDismissFailed, 1),
+            "gone" to Rooms.NeedsFailed(asked, Rooms.needsDismissFailed, 2))
+        assertEquals("kept for the agent still asking; dropped for a project the list no longer has",
+            setOf("spring"), Rooms.failuresStillShown(failed, list).keys)
+        assertEquals(emptyMap<String, Rooms.NeedsFailed>(),
+            Rooms.failuresStillShown(mapOf("spring" to Rooms.NeedsFailed("nobody", Rooms.needsDismissFailed, 3)), list))
+        assertEquals("no list: nothing to judge by", failed, Rooms.failuresStillShown(failed, null))
+    }
 }

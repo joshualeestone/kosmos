@@ -198,6 +198,18 @@ object Rooms {
     /** A dismiss that did not go: its row, the sentence, and which failure it was (each one a new value). */
     data class NeedsFailed(val session: String, val said: String, val attempt: Int)
 
+    /**
+     * The failure lines still about someone: a line goes once its agent no longer needs the person in that project (its
+     * notice row gone), so the row coming back with a new question never shows an old "could not dismiss". The
+     * iPhone clears it when the notice appears; here the list read decides, so no frame draws the old line first.
+     */
+    fun failuresStillShown(failed: Map<String, NeedsFailed>, list: ProjectList?): Map<String, NeedsFailed> {
+        if (list == null || failed.isEmpty()) return failed
+        return failed.filter { (project, f) ->
+            list.projects.firstOrNull { it.id == project }?.needs?.any { it.session == f.session && it.needsYouHere != null } == true
+        }
+    }
+
     /** Which sentence an answer to a dismiss earns: taken (2xx), or not. */
     fun needsDismissSaid(status: Int): String = if (status in 200..299) needsDismissed else needsDismissFailed
 
