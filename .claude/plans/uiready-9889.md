@@ -39,3 +39,44 @@ That builders add the label and push. A forgotten label leaves a head red with w
 ## Not measured
 The step against real GitHub (the variable is off; the first live read is when it is switched on). The saving: the
 card's count gives about 4,100 Mac-minutes a week as the realistic figure for the stricter form; this form saves less.
+
+## The label half (PigeonPete, 2026-12-07; ruled by Splinter 05:39, handed over by Mona Lisa 05:51)
+
+**Ruling:** putting the label on must itself start the UI jobs on the head as it stands, so a builder who forgot it
+adds a label and pushes nothing. Before the variable goes on: one pull request through the whole path (push without
+the label; label on, no push; push after the label; merge only on green), and the control with the variable off.
+
+**Why not `types: [labeled]` on ios.yml (rejected).** Three costs, the third found while designing it:
+1. a run would start for every label on every iPhone pull request;
+2. it would sit in ios.yml's concurrency group and cancel the run in flight;
+3. a run whose jobs all stand down still writes a check per job, "skipped", and the pull request's list of checks
+   shows the newest result per name. A label would write "skipped" over a red "logic tests + simulator build".
+
+**What was built instead.**
+- `.github/workflows/ios-ui-label.yml`: starts on `labeled` only, same paths as ios.yml, one job with a name of its
+  own, a concurrency group of its own that is never cancelled. For the label `ui-ready`, the variable "on" and this
+  repo's own code it finds ios.yml's run for the head, and: UI build not skipped or cancelled, nothing to do; else
+  stop the run if still going, wait for it to end, and start it again. Anything it cannot do is a red job whose words
+  say what to do by hand.
+- `ios.yml`, route's ui step: the label is also read from GitHub as it is now (`pulls/<number>`), because a run
+  started again carries its first event. True tests the UI; false goes on to the count as before; anything else is
+  unsure and tests the UI. The two messages now say the label needs no push.
+
+**Run here.** `tools/test-ci-ios-uilabel-9889.sh` (new, in `test:shell`) 27 arms; `tools/test-ci-ios-uiready-9889.sh`
+43 (was 31); treeskip 72; route 19; pre-pr passed (64 test files and the gates). Fifteen mutants, each red: always
+restart; cancelled counts as tested; no wait after the stop; a refused start is green; any head's run is taken;
+unreadable jobs restart blindly; any label starts it; switch not needed; ios.yml's group shared; no wait for route;
+the stop not sent; the live label ignored; unreadable labels skip the UI; the label matched loosely; ios.yml starts
+on a label.
+
+**NOT measured, and only the whole-path test can:** that GitHub lets the workflow's own token stop and start another
+workflow's run (`actions: write`); that a run started again reads the repository variable and the label as they are
+then; that its record step writes the head's status over the red one; and what the pull request's list of checks
+shows while the run is going again.
+
+**Given up, said plainly:** a run started again tests the merge it first checked out, not a fresh merge with main;
+an in-between push's logic build that was still going is stopped and run again, so its minutes so far are spent twice.
+
+**Weakest premise:** `pulls/<number>` is readable with the `pull-requests: read` that route already holds. If it is
+not, every in-between push reads "labels could not be read" and tests the UI: safe, and the lever then saves nothing.
+The whole-path test's first step shows which.
