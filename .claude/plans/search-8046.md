@@ -14,13 +14,16 @@ Branch off android-shell-8046; one PR into it (Liu merges side branches).
 - board/ChatSearch.kt (new): searching, filter, view, nothingMatches and the words.
 - chat/ChatSearchBar.kt (new): SearchButton (drawn magnifier) and ChatSearchBar.
 - chat/ChatScreen.kt: ChatScreen's body (search state, bar under TopBar, Conversation fed ChatSearch.view, NoMatch,
-  the sent-while-searching line) and TopBar (onSearch + SearchButton). Conversation, MessageRow and ChatHost untouched
-  (Sub-Zero's answers-8046 and Johnny's chatfiles-8046 own those).
+  the sent-while-searching line) and TopBar (onSearch + SearchButton). MessageRow and ChatHost untouched. Conversation
+  gains one parameter after C2 part 1 (#10388) landed: `loaded` (ChatSearch.Loaded), for reply lines while searching.
 
 ## Decisions
 - The filter is applied to the state handed to Conversation, not inside it: Conversation's scrolling logic stays as is,
-  and the two open PRs in Conversation do not conflict. Rejected: a `searching` param through Conversation (touches
-  its signature, which both colleagues edit).
+  and the two open PRs in Conversation did not conflict. Rejected then: a `searching` param through Conversation.
+  After #10388 landed, one parameter was needed after all: its reply lines read the rows Conversation is handed, so
+  `loaded` (every loaded row, olderLeft as the normal view counts it, and whether words are typed) lets a reply's line
+  find its original in the whole conversation and hides none while searching (ChatView's headFor and hiddenHeads).
+  Agreed with Sub-Zero (m8790).
 - The live ask guard: filtering can drop the live question and make an older one the last ask, which would draw the
   Mac's buttons and "answer here" under the wrong words. When the words drop it, every ask left is drawn as answered and
   `waiting` is passed false. The iPhone does not guard this; Android's choicesFor gives buttons to the last ask only,
@@ -41,8 +44,8 @@ Branch off android-shell-8046; one PR into it (Liu merges side branches).
 ## Weakest part
 - Keying the list remounts Conversation: its rememberSaveable place keys on chatOpening, so a restored place could
   reapply. Measured on device that ending a search lands at the newest message.
-- Reply lines (Sub-Zero's headsHidden): once answers-8046 lands, hidden reply heads must be empty while searching, as
-  ChatView does. Left to the rebase after his merge.
+- Reply lines while searching are tested (ChatSearchTest, with controls), not checked on a device: the evidence predates
+  them.
 
 ## Tests
 - ChatSearchTest: the iPhone's vectors, the view (pages and latest read as one, no earlier page, no sends), the live ask

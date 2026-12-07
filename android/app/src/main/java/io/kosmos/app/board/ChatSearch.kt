@@ -65,6 +65,7 @@ object ChatSearch {
         val lastKept = last < 0 || loaded[last].id in kept
         val repliesKept = last < 0 || loaded.drop(last + 1).all { it.who != Chat.Who.PERSON || it.id in kept }
         val keepsLast = lastIsLatestReads && lastKept && repliesKept
+        // `reported` here only takes buttons away (Chat.choicesFor, Chat.liveAsk); it changes nothing else a row draws.
         val shownRows = if (keepsLive) rows else rows.map { if (isAsk(it)) it.copy(reported = true) else it }
         return Shown(s.copy(
             thread = t.copy(rows = shownRows, choices = if (keepsLive) t.choices else null),
@@ -88,7 +89,15 @@ object ChatSearch {
      *  they left the box, never when too long or held for a press), false again if the send did not go. */
     suspend fun sending(searching: Boolean, mark: (Boolean) -> Unit, send: suspend () -> Boolean): Boolean {
         if (searching) mark(true)
-        return send().also { if (!it && searching) mark(false) }
+        var went = false
+        try {
+            went = send()
+            return went
+        } finally {
+            // Kept only after a confirmed send: a send that did not go, threw, or whose wait was cancelled (the screen
+            // closed or rotated) takes the line away; losing it is the better failure than claiming a message went.
+            if (searching && !went) mark(false)
+        }
     }
 
     /** The line under the box after a message is sent while searching: it shows once it arrives, and only if it

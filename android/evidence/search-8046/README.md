@@ -24,5 +24,5 @@ debug `ChatFixtureActivity` (fixed rows or a fake Mac, no Mac and no network). C
 the fake Mac for no earlier page (logcat tag KosmosFixture: 0 lines). Control: the same swipes after the search ended
 asked for one at once (`older before=400`), so the zero is a real reading.
 
-**Not covered here:** an older unanswered question losing the live one's buttons needs a thread with two asks, which no
+**Not covered here:** reply lines while searching (a match whose original is filtered out still names it; no reply line hidden while words are typed) came with C2 part 1 after this check and are covered by ChatSearchTest only. Also, an older unanswered question losing the live one's buttons needs a thread with two asks, which no
 fixture draws; ChatSearchTest covers it with naive controls.
