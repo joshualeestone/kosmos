@@ -3,7 +3,7 @@ pre_challenge: true
 method: challenge-loop
 branch: macshellrule-9889
 diff_hash: 4f93928fcd16d53bdd9a6c70f244d0336d2316c9d1fc943937269f6ecb0ff6de
-validation: pending (tools/pre-pr.sh queued on this head)
+validation: tools/pre-pr.sh passed (709 tests, 0 failed, the gates) on the head before this line changed
 subdir_audit: n/a
 timestamp: 2026-12-07T04:28:17Z
 iterations: 4
