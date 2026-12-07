@@ -58,3 +58,17 @@ out of it so it could merge as reviewed.
   the $ counts, and trustedOwn refuses before landing() so no share name is looked up.
 - Test file: 69 tests, 62 pass, 0 fail, 7 skipped on a Mac. Mutants for these lines NOT run yet. Next: mutants, then
   round 3 (Sonnet), whole branch.
+
+## Mutants for the review 2 lines (run 2026-12-07 11:00 CST, local, not pushed: push pause)
+
+Each applied alone to `tools/print-roots.js`, file restored after, `tools.print-roots-9942.test.js` run whole (62 pass with no mutant):
+
+| mutant | result |
+|---|---|
+| three leading separators no longer refused | killed (61 pass, 1 fail) |
+| a dot-only or empty name no longer refused | killed (61 pass, 1 fail) |
+| host not trimmed before the loopback test | killed (61 pass, 1 fail) |
+| stream suffix after the share's `$` not read | killed (61 pass, 1 fail) |
+| loopback host not anchored at its end | killed (61 pass, 1 fail) |
+
+Still owed: review 3 (whole branch, Sonnet), the proof file, pre-pr, then the pull request stacked on #10181.
