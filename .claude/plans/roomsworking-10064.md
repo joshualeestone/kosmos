@@ -37,10 +37,11 @@ old post look new again and hide its agent; a cap to the newest N ids per room w
   workingVerb, workingLineParts, workingLine; RoomStatus (agents, readAt, readThisRun, failures), statusAfterRead,
   statusCurrent (read in this visit and fewer than Agents.failuresBeforeNotAnswering misses, the iPhone's live and
   fresh; an ended session or no session is not current at once).
-- RoomsPoller: status and spokeAt flows; runStatus (each run starts and ends not current; its read time is when it was asked); the room loop stamps who spoke on
-  every read that showed the room, before against what the room held until it; the known row ids and baselined rooms only grow; open and close make the status not
-  current at once; a computer
-  change forgets all three.
+- RoomsPoller: status and spokeAt flows; runStatus (each run starts and ends not current, only the newest run may end
+  it, and its read time is when it was asked); the room loop stamps who spoke on every read that showed the room,
+  against the room's known row ids, before the rows are shown; the known row ids (earlier pages included) and the
+  baselined rooms only grow; open and close make the status not current at once; a computer change forgets the status,
+  the stamps, the known ids and the baselines.
 - RoomsHost: runStatus beside runRoom on the same keys; the line computed from the status, the stamps and the
   project's member order (Project.members).
 - RoomsScreen: `working` parts drawn above the held notice: SweepDots at 12 dp (no label, so hidden from TalkBack),
@@ -65,7 +66,10 @@ a reply landing between a visit's status ask and its first room read is still st
   post, partial reads and the baseline); spokeSince strictness; statusAfterRead and statusCurrent (two misses kept, a
   third not, nothing read this visit).
 - RoomsPollerTest: runStatus reads api/status and is current once a read lands; a new visit waits for its own read;
-  the room loop stamps a new agent post after a baseline; a computer change forgets status and stamps.
+  a run ends not current, and a cancelled run that ends late leaves the newer run current; opening a room draws no
+  line before its own status read; the room loop stamps a new agent post after a baseline; known ids survive a visit;
+  a short partial page and an earlier page are never news; a computer change forgets the status, the baseline and the
+  known ids.
 
 ## Not in this piece
 

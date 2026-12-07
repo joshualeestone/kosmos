@@ -1141,6 +1141,7 @@ class RoomsPollerTest {
         p = RoomsPoller({ r ->
             when {
                 r.url.endsWith("/seen") -> reply(mapOf("ok" to true))
+                r.url.endsWith("api/status") -> status("dana")
                 else -> pages.removeFirstOrNull() ?: run { done.complete(Unit); awaitCancellation() }
             }
         }, { "tok" }, sleep = { after += p.spokeAt.value["spring"].orEmpty(); clock[0] += 100; yield() }, now = { clock[0] })
@@ -1170,21 +1171,28 @@ class RoomsPollerTest {
         var job = launch { p.runRoom(mac) }
         withTimeout(5_000) { done.await() }
         job.cancel()
-        assertEquals("a stamp and a baseline to forget", mapOf("eli" to 200L), p.spokeAt.value["spring"])
+        assertEquals("a stamp, a baseline and known ids to forget", mapOf("eli" to 200L), p.spokeAt.value["spring"])
+        val statusJob = launch { p.runStatus(mac) }
+        withTimeout(5_000) { while (!Rooms.statusCurrent(p.status.value)) yield() }
+        statusJob.cancelAndJoin()
+        assertEquals("a status to forget", listOf("dana"), p.status.value.agents.map { it.session })
         val other = "https://other.kosmosplus.com/"
         p.macIs(other)
         assertEquals(Rooms.RoomStatus(), p.status.value)
         assertTrue(p.spokeAt.value.isEmpty())
-        // The same room id on the other computer: a first read that could not read the whole room, then a whole one
-        // with a new post. Neither may stamp: the partial read makes no baseline, so only the old computer's last
-        // whole rows (which are its baseline) surviving the change could make the second read stamp eli.
+        // The same room id on the other computer, three reads. 1: could not read the whole room, a post this computer
+        // never showed: stamps nobody unless the old baseline survived. 2: whole, makes this computer's baseline. 3: a
+        // new post whose id the OLD computer had shown (m2): stamps eli unless the old known ids survived.
+        val start = after.size
         pages += reply(mapOf("rows" to listOf(postRow("n1", 3)), "olderCount" to 0, "olderCursor" to null, "ok" to false))
-        pages += room(postRow("n1", 3), postRow("n2", 4))
+        pages += room(postRow("n1", 3))
+        pages += room(postRow("n1", 3), postRow("m2", 5))
         p.open("spring", mapOf("eli" to "Eli"))
         job = launch { p.runRoom(other) }
-        withTimeout(5_000) { while (p.room.value?.rows?.map { it.id } != listOf("n1", "n2")) yield() }
+        withTimeout(5_000) { while (pages.isNotEmpty() || p.room.value?.rows?.any { it.id == "m2" } != true) yield() }
         job.cancel()
-        assertEquals(emptyMap<String, Long>(), p.spokeAt.value["spring"].orEmpty())
+        assertEquals("read 1 stamped nobody: the old baseline went", emptyMap<String, Long>(), after[start])
+        assertEquals("read 3 stamped eli: the old known ids went", setOf("eli"), p.spokeAt.value["spring"]?.keys)
     }
 
     @Test fun theKnownIdsSurviveAVisitSoAReplyWhileAwayIsStamped() = runBlocking {

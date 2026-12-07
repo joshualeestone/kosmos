@@ -371,18 +371,20 @@ class RoomsPoller(
             // Another room opened meanwhile: its own loop (the host starts one per room) reads it; never two at once.
             if (current == null || current.project != project) break
             val next = Rooms.roomAfterRead(current, read, reply, names, now())
-            _room.value = next
             // Only a read that showed the room settles anything: a failed, ended or signed-out one keeps the old rows,
             // which say nothing of what the room holds now (a kept post never vanishes while the room cannot be read).
-            if (next.landed == read && !next.failed && !next.ended && next.unauthorizedSince == null) {
-                settle(project, next.rows, read)
-                // Who spoke in this read: agent posts the room has never shown (kosmos#10064 piece 3b, the iPhone's loadRoom).
+            val showed = next.landed == read && !next.failed && !next.ended && next.unauthorizedSince == null
+            if (showed) {
+                // Who spoke in this read: agent posts the room has never shown (kosmos#10064 piece 3b, the iPhone's
+                // loadRoom). Stamped before the rows are shown, so a reply never shows a frame under its own working line.
                 val (stamps, baselined) = Rooms.stampSpeakers(_spokeAt.value[project].orEmpty(), project in spokeBaseline,
                     knownIds[project], next.rows.orEmpty(), next.partial, now())
                 _spokeAt.value = _spokeAt.value + (project to stamps)
                 if (baselined) spokeBaseline += project
                 knowRows(project, next.rows)
             }
+            _room.value = next
+            if (showed) settle(project, next.rows, read)
             if (next.landed == read && seenJob?.isActive != true && Rooms.shouldMarkSeen(next, lastSeen, seenOnce)) {
                 seenOnce = true
                 lastSeen = next.rows?.lastOrNull()?.id
