@@ -2,15 +2,20 @@
 pre_challenge: true
 method: challenge-loop
 branch: missedpush-10152
-diff_hash: 23a6e159af7c9c12c72d2bebf5713e1093988347b26669f512d541bebd7e6ae9
+diff_hash: cd63204024b177765f5b4719fd5badb1f76a895fec981438217358c4814df164
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-06T02:20:01Z
+timestamp: 2026-12-07T18:31:40Z
 iterations: 11
 converged: false
 ---
 
 ## [CHALLENGE-LOOP] Summary
+
+**Rehashed 12-07 (Angel):** the base, Ice Cream Kitty's pjmissed-10153 (#10165), was rebased onto newer main (head
+d4ccd1bde8). This branch's 15 commits were moved onto it with `git rebase --onto`, range-diff all "=" (no line of this
+branch changed), so the review below stands. Re-measured on the new base: the 18 related test files 263 of 263, and the
+full pre-PR validation in a queued-heavy turn ending 12:31 CST, 7640 pass, 0 fail, build passed (hash cd63204024b1).
 
 **Iterations:** 11
 **Converged:** No (stopped at the operator's review cap after iteration 11: the PM's standing rule, 17:47 CST, is a cap of 8 rounds unless a BLOCKER is open, writing what is left on the PR; rounds 8 to 10 each found a behaviour defect and were given a round, round 11 found wording only)
