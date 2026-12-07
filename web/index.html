@@ -69743,7 +69743,7 @@ document.getElementById('tc-back').addEventListener('click', () => {
   // kosmos#10405: a team reached through its setup questions goes back to them, answers kept.
   // A team whose questions are all asked later never showed them, and a team already being made has sent its answers
   // (a change now could not reach it): both go back to the marketplace, never to questions that would do nothing.
-  const guided = TC && TC.setup && TC.guidedBack ? { key: TC.key, back: TC.guidedBack, setup: TC.setup, toMarket: Boolean(TC.guidedSkipped || TC.started) } : null;
+  const guided = TC && TC.setup && TC.guidedBack ? { key: TC.key, back: TC.guidedBack, setup: TC.setup, toMarket: Boolean(TC.guidedSkipped || TC.started || TC.busy) } : null;
   const backTo = () => { if (!guided) chooseCreatePath('team'); else if (guided.toMarket) guided.back(); else guidedSetupOpen(guided.key, guided.back, guided.setup); };
   if (tcLive()) { backTo(); return; }
   TC_GEN += 1; TC = null;
