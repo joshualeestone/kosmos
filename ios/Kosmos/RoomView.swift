@@ -1298,6 +1298,15 @@ struct RoomView: View {
         .overlay(alignment: .top) {
             if roomOlderLoading { HStack { Spacer(); SweepDots(label: "Loading", framesPerSecond: 15, stillWhenReduced: true); Spacer() }.padding(.top, 8) }
         }
+        // kosmos#9644 slice 2: a list that never draws has no post leave, so it is looked at once the never-drew clock has passed,
+        // and again later, as the chat's (ChatView, build 79). Only for this list: a new list is a new key,
+        // and this sits inside .id(uikitListKey) so each new list (the way back from the archive too) schedules its own.
+        .onAppear {
+            let at = uikitListKey
+            for wait in [Board.endNeverShownCheck, Board.endNeverShownCheck + 4] {
+                DispatchQueue.main.asyncAfter(deadline: .now() + wait) { if at == uikitListKey, visible { roomDiagTick &+= 1 } }
+            }
+        }
         .id(uikitListKey)
         // The person's own post always shows: pressing Post is asking to see it.
         // The live room's sends, not the list's (none in the archive): opening or closing the archive changes no count here,
@@ -1333,14 +1342,6 @@ struct RoomView: View {
             }
         }
         .onAppear { if atBottom && !rows.isEmpty { settledAtBottom = true } }   // opened again with its posts already read
-        // kosmos#9644 slice 2: a list that never draws has no post leave, so it is looked at once the never-drew clock has passed,
-        // and again later, as the chat's (ChatView, build 79). Only for this list: a new list is a new key.
-        .onAppear {
-            let at = uikitListKey
-            for wait in [Board.endNeverShownCheck, Board.endNeverShownCheck + 4] {
-                DispatchQueue.main.asyncAfter(deadline: .now() + wait) { if at == uikitListKey, visible { roomDiagTick &+= 1 } }
-            }
-        }
         .onChange(of: roomDiagTick) { _ in
             for wait in Board.diagCheckWaits { DispatchQueue.main.asyncAfter(deadline: .now() + wait) { roomDiagCheckUIKit() } }
         }

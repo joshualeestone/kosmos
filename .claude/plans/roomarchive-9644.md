@@ -22,7 +22,8 @@ old list draws a room only when Settings > Diagnostics chooses it. This is step 
 - roomDiagCheckUIKit stays off in the archive, as before (the archive is excused from the count).
 - The list's identity is `uikitListKey`: the store's count of archives shown and closed (`RoomStore.archiveCloses`,
   ios/Kosmos/ProjectsView.swift, counted in closeArchive) and whether the archive shows. Both change in the same update
-  as the rows, so opening or closing the archive already makes a new list, and no key repeats.
+  as the rows, so opening or closing the archive already makes a new list, and no key repeats (RoomStore.reset counts a
+  shown archive it drops as a close). The never-drew looks sit inside .id(uikitListKey), so every new list schedules them.
 - At each archive change the handler bumps `uikitListCount` and clears the top's reading, the loading flag and the hold,
   before the new list can tell anything (ChatList's tellings are asynchronous). A page still loading for the list going
   away lands for a count that is gone and is dropped. Drawn rows are cleared when the new list or its first cell appears
@@ -44,9 +45,9 @@ SDK; room logic tests 1295 of 1295. The UI check runs on the pull request's own 
 
 **Not covered by the UI check:** the archive's earlier pages (the sample archive has none).
 
-**Known cases, by reading:** (a) On the new list ChatList tells "at the end" when it is made, which can set
-settledAtBottom before the archive handler unsets it; the archive's top then asks for a page as soon as it shows, on a
-list that opens at its end. (b) A send queued while the archive shows (the archive has no box; a retry or a share)
+**Known cases, by reading:** (a) On the new list ChatList tells "at the end" when it is made, asynchronously, so
+after the archive handler has unset settledAtBottom: the archive settles at once and its top asks for a page as soon
+as it shows, on a list that opens at its end. (b) A send queued while the archive shows (the archive has no box; a retry or a share)
 does not ask for the newest post; after Back the reader is at the boundary and the post is below.
 
 **Weakest premise (2):** that a cell's or the list's onAppear runs before anything on the new list reads roomDrawn; both call freshUIKitList, so either order works, but it is not seen on a screen.

@@ -319,7 +319,7 @@ final class RoomListUITests: XCTestCase {
         XCTAssertTrue(backs.firstMatch.waitForExistence(timeout: 10), "the archive did not open")
         guard let back = backs.allElementsBoundByIndex.first(where: { $0.isHittable }) else { return XCTFail("no Back to the room on screen") }
         // kosmos#9644 slice 3: the archive draws on the UIKit list too, its own rows (the sample archive's first post), and
-        // not the live room's boundary row. The list is made again for the archive and again for the way back.
+        // not the live room's boundary row. (The code makes the list again for the archive and again for the way back; not asserted here.)
         let archList = app.collectionViews["room-list-uikit"]
         XCTAssertTrue(archList.waitForExistence(timeout: 10), "no UIKit list while the archive shows")
         let archived = archList.staticTexts.matching(NSPredicate(format: "label CONTAINS 'spring catalogue goes to print'")).firstMatch
