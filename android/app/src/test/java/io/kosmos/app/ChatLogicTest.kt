@@ -343,12 +343,18 @@ class ChatLogicTest {
 
     // kosmos#8046 TalkBack bubble read: the iPhone's spoken(who:at:text:) shape; the words as drawn (the iPhone reads marks).
     @Test fun bubbleSpokenNamesTheSpeakerAndTime() {
-        assertEquals("Dana, 8:05 AM: Noted.", Chat.bubbleSpoken("Dana", "8:05 AM", "Noted."))
-        assertEquals("You: Thanks", Chat.bubbleSpoken("You", null, "Thanks"))
+        assertEquals("Dana, 8:05 AM: Noted.", Chat.bubbleSpoken(false, "Dana", "8:05 AM", "Noted."))
+        assertEquals("You: Thanks", Chat.bubbleSpoken(true, "Dana", null, "Thanks"))
+        assertEquals("You, 8:01 AM: Thanks", Chat.bubbleSpoken(true, "Dana", "8:01 AM", "Thanks"))
         assertEquals("Dana, 9:00 AM: bold and code, see the docs",
-            Chat.bubbleSpoken("Dana", "9:00 AM", "**bold** and `code`, see [the docs](https://example.com/d)"))
+            Chat.bubbleSpoken(false, "Dana", "9:00 AM", "**bold** and `code`, see [the docs](https://example.com/d)"))
         // Control: a text with no marks is read unchanged, so the stripping above is the marks' doing.
-        assertEquals("Dana, 9:00 AM: bold and code, see the docs", Chat.bubbleSpoken("Dana", "9:00 AM", "bold and code, see the docs"))
-        assertEquals("Dana, 9:00 AM: bold", Chat.bubbleSpoken("Dana", "9:00 AM", "**bold**"))
+        assertEquals("Dana, 9:00 AM: bold and code, see the docs", Chat.bubbleSpoken(false, "Dana", "9:00 AM", "bold and code, see the docs"))
+        assertEquals("Dana, 9:00 AM: bold", Chat.bubbleSpoken(false, "Dana", "9:00 AM", "**bold**"))
+        // A bare address is read as itself; a link to something that is not a web page is read by its words.
+        assertEquals("Dana: see https://example.com/a", Chat.bubbleSpoken(false, "Dana", null, "see https://example.com/a"))
+        assertEquals("Dana: open the file", Chat.bubbleSpoken(false, "Dana", null, "open [the file](file:///tmp/x)"))
+        // A blank message says only who and when, with no dangling colon.
+        assertEquals("Dana, 8:05 AM", Chat.bubbleSpoken(false, "Dana", "8:05 AM", "  "))
     }
 }

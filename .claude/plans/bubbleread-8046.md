@@ -5,6 +5,8 @@ Side branch into android-shell-8046. Rebases last after the 0.8.52 cut (Liu m888
 ## Done when
 1. TalkBack on a kept message says who wrote it ("You" or the agent's name), the time when the row has one, then the words (Markdown marks not read), in the shape of the iPhone's ChatView `spoken(who:at:text:)`. Deliberate difference: the iPhone reads Markdown marks
    aloud (Board.messageSpoken passes text with no table through), Android reads the text as drawn.
+   A table is also read as drawn (pipes), since Android draws no tables yet (audit item 10); reading by rows goes with
+   that slice.
 2. The bubble's TalkBack actions (Copy text now; Reply and reactions from parts 2 and 3) and each link's own stop are still there.
 3. The time line under the bubble is not read a second time.
 

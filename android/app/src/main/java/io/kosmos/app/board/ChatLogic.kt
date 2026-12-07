@@ -1075,10 +1075,18 @@ object Chat {
     /** kosmos#8046 (TalkBack bubble read): what TalkBack says for a bubble, shaped as the iPhone's ChatView
      *  `spoken(who:at:text:)`: who wrote it, the time when the row has one, then the words. Unlike the iPhone (whose
      *  Board.messageSpoken passes text with no table through unchanged, marks and all), the words are read as the bubble
-     *  draws them: no Markdown marks, a link by its words. [who] is "You" for the person's own. Only the label: the bubble
-     *  keeps its own node, so its actions and each link's stop stay where they are. */
-    fun bubbleSpoken(who: String, at: String?, text: String): String =
-        who + (at?.let { ", $it" } ?: "") + ": " + spans(text).joinToString("") { when (it) { is Span.Text -> it.text; is Span.Link -> it.text } }
+     *  draws them: no Markdown marks, a link by its words. A table is read as drawn too, pipes and all, because Android
+     *  does not draw tables yet (audit item 10); reading it by rows, as the iPhone does, belongs with that slice.
+     *  "You" for the person's own ([mine]), else [name]. A blank message says only who and when. Only the label: the
+     *  bubble keeps its own node, so its actions and each link's stop stay where they are. */
+    fun bubbleSpoken(mine: Boolean, name: String, at: String?, text: String): String {
+        val words = spans(text).joinToString("") { when (it) { is Span.Text -> it.text; is Span.Link -> it.text } }
+        val said = (if (mine) selfName else name) + (at?.let { ", $it" } ?: "")
+        return if (words.isBlank()) said else "$said: $words"
+    }
+
+    /** The person, as TalkBack names them on their own messages. */
+    const val selfName = "You"
 
     // MARK: kosmos#8046 slice C2 part 1: the line over a message that answers another (the board's dmReplyHead, the
     // iPhone's Board.replyHead and ReplyHeadLine, BoardLogic.swift and ChatView.swift).
