@@ -26,8 +26,8 @@
  * WHAT NOTHING HERE STOPS: a plugin enabled for Claude. No environment variable does; engine/grokplugins.js names
  * them in the agent's work folder before every launch (measured the same day on 1.0.41, 1.0.77 and 1.0.100: with a
  * plugin named there its server does not start and its text is not sent). That step runs on the Mac
- * (bin/agent-supervisor.sh); the Windows step is kosmos#9933 (pull request #10359), NOT on main as this is written,
- * so until it lands a Windows Grok agent still gets the person's Claude plugins. The parity above is the settings only.
+ * (bin/agent-supervisor.sh). On Windows it is kosmos#9933's own change (pull request #10359; that card says whether it
+ * is on main): until it is, a Windows Grok agent still gets the person's Claude plugins. The parity here is the settings.
  */
 const GROK_COMPAT_OFF_REST = Object.freeze({
   GROK_CLAUDE_SESSIONS_ENABLED: 'false',
