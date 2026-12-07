@@ -167,3 +167,15 @@ that read no key, on a head holding a red ios-tested-tree, now makes one more re
 still tests. Everything else is as before when the variable is unset.
 Nits left: one failed jobs read before the wait is a red job (safe, sometimes a false alarm); a later run that skips
 the UI on a head holding the no-key green writes the red "UI NOT TESTED" back (true of that run).
+
+### Label half, review 7 (Sonnet, blind, whole change): CONVERGED, no blocker, no warning
+Nits left, all said by the reviewer and kept here:
+- route ended, GitHub slow past 30 seconds to mark the UI build skipped AND the notice unreadable: "nothing to start
+  (queued)" on a head whose UI did not run. The red status stays on the head, so it is not silent.
+- a pull request opened with ui-ready already on: if ios.yml's run is not listed within 30 seconds the label job is
+  red "no ios run yet", though that run's own event carries the label and tests the UI. A false alarm with words.
+- more than 100 jobs in a run would hide the UI build from the read (not reachable today).
+**The one thing that decides the whole feature, still NOT measured:** that the job's token may start another
+workflow's run again. The whole-path test is its first measurement.
+Seven rounds, one reviewer at a time, Sonnet and Opus alternating, every round on the whole change; rounds 1 to 6
+each found one to three real defects, all fixed with an arm and a mutant.
