@@ -122,3 +122,17 @@ request's token is read-only, so there the start would be red with the by-hand w
 Mutants this round: no settle loop (red), settle sharing the wait's count (red), route wait off (red). A settle loop
 with NO bound does not go red: it never ends, and the test hangs with it (found the hard way; stopped by hand). On
 GitHub the job's 10-minute limit is what ends such a loop. No arm guards the bound itself.
+
+### Label half, review 4 (Opus, blind, whole change): NOT CONVERGED, one warning, fixed
+A run the label started again hours later can go all green and yet read no key (GitHub no longer serves its merge
+commit); the record step then wrote nothing, so the head's red "UI NOT TESTED" stayed and only a push could clear it,
+the very thing this change says is not needed. Fixed in ios.yml's record step: all green, no key, and the head's
+ios-tested-tree is the red "UI NOT TESTED" one: a green is written over it whose words are no key, so main matches
+nothing and tests the merge again. Any other state on the head is left as it was. Seven arms in
+`tools/test-ci-ios-uiready-9889.sh` (50 in all).
+Nits taken: a closed or merged pull request is left alone; a finished run that lists its UI build as still going is
+unreadable, not "already there"; the job's limit is 15 minutes (its waits add up to 7); three comments corrected.
+Nits left, said here: two pull requests on one head share the newest run of either; an unrelated later label writes
+"skipped" over this job's own earlier red line (the red status on the head stays).
+The reviewer, from memory and unmeasured: `paths` does filter a labeled event; the job's token with actions write
+can run another workflow's run again.
