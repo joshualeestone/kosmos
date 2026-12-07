@@ -25,3 +25,8 @@ That `rss` is the right headline. On macOS it leaves out compressed pages, so a 
 - The timer tests waited a fixed 50 to 75 ms: on a loaded runner that can flake. They now wait for the ticks with a 10 s bound.
 - The wiring test pinned source text only, which passes on dead code. New `server.boardmemory-boot-10380.test.js` boots `server.js` as the program (PORT=0, sandboxed, fake tmux) and finds the memory line on stdout after the start line. Mutant (the startHourly call emptied): red. Stdout is the board's log on both platforms (launchd's board.log; win32boardlog's file on a task-started Windows board, as /api/diagnostics already reads it).
 - "MiB in memory" overstated rss on macOS: the line now says "resident", and the module comment names the 12-07 case.
+
+## Review round 2 (Opus, whole branch): no blockers, no should-fix
+- Taken: the log line now says "resident (compressed pages not counted)", so a reader after an incident like 12-07's does not read 0.4 GiB as a small board.
+- Deferred: a behavioural test that statusForSibling drops boardMemory. statusForSibling is not exported, and it copies named fields only, so a new field cannot pass through by accident; the source pin stays.
+- Noted, no change: memoryUsage() per status build is cheap; the boot test's sandbox is swept by tmpscope after the board is confirmed dead.

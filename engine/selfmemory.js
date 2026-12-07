@@ -40,11 +40,11 @@ function read() {
 
 const shown = (n) => (n === null || n === undefined ? '?' : String(n));
 
-/* One log line, e.g. "board memory: 412 MiB resident; JavaScript heap 230 of 260 MiB; outside the heap 35 MiB, of it
+/* One log line, e.g. "board memory: 412 MiB resident (compressed pages not counted); JavaScript heap 230 of 260 MiB; outside the heap 35 MiB, of it
    buffers 12 MiB". */
 function line(m = read()) {
   if (!m) return 'board memory: could not be read';
-  return 'board memory: ' + shown(m.rss) + ' MiB resident; JavaScript heap ' + shown(m.heapUsed) + ' of '
+  return 'board memory: ' + shown(m.rss) + ' MiB resident (compressed pages not counted); JavaScript heap ' + shown(m.heapUsed) + ' of '
     + shown(m.heapTotal) + ' MiB; outside the heap ' + shown(m.external) + ' MiB, of it buffers '
     + shown(m.arrayBuffers) + ' MiB';
 }
