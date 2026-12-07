@@ -2,7 +2,8 @@
 require('../test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
 
 /**
- * kosmos#10405: a workflow team's setup answers are written into its project's folder as setup-answers.md, once.
+ * kosmos#10405: a workflow team's setup answers are written into its project's folder (setup-answers-<team>.md), once,
+ * and read back by projectFileText, which never follows a link and never reads a big file.
  * NO-CLOBBER, like the brief stub (#2706): the page asks for a team's specs again on every retry, and by then the
  * lead or the person may have edited the file. Best effort: an unknown project, a missing folder or a bad file name
  * writes nothing and never throws.
@@ -63,4 +64,24 @@ test('#10405: an unknown project, a missing folder, or a name that is not a plai
   assert.equal(fs.existsSync(path.join(SANDBOX, 'escape.md')), false);
   for (const bad of [null, 5, {}]) assert.equal(projects.seedSetupAnswers(id, 'setup-answers.md', bad), false);
   assert.equal(projects.seedSetupAnswers(id, 'setup-answers.md', TEXT), true, 'CONTROL: the good call still writes');
+});
+
+test('#10405: projectFileText reads a plain file back, and returns null for a link, a big file, a folder, or no project', () => {
+  const { id, dir } = made();
+  const name = 'setup-answers-marketing.md';
+  assert.equal(projects.projectFileText(id, name), null, 'nothing there yet');
+  fs.writeFileSync(path.join(dir, name), TEXT);
+  assert.equal(projects.projectFileText(id, name), TEXT, 'CONTROL: a plain file is read');
+  const outside = path.join(SANDBOX, 'outside.md');
+  fs.writeFileSync(outside, 'outside the folder\n');
+  fs.symlinkSync(outside, path.join(dir, 'linked.md'));
+  assert.equal(projects.projectFileText(id, 'linked.md'), null, 'a link is never followed');
+  fs.writeFileSync(path.join(dir, 'big.md'), 'x'.repeat(65537));
+  assert.equal(projects.projectFileText(id, 'big.md'), null, 'a file over 64 KiB is not read');
+  fs.writeFileSync(path.join(dir, 'edge.md'), 'x'.repeat(65536));
+  assert.equal(projects.projectFileText(id, 'edge.md').length, 65536, 'CONTROL: 64 KiB exactly is read');
+  fs.mkdirSync(path.join(dir, 'adir.md'));
+  assert.equal(projects.projectFileText(id, 'adir.md'), null, 'a folder is not a file');
+  for (const bad of ['../outside.md', 'X.md', null]) assert.equal(projects.projectFileText(id, bad), null, String(bad));
+  assert.equal(projects.projectFileText('no-such-project', name), null);
 });

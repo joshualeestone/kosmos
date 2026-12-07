@@ -180,7 +180,8 @@ function setupAnswers(wf, given) {
     if (/[\u0000-\u001f\u007f\u0085\u2028\u2029]/.test(a)) return { ok: false, because: 'the answer to "' + q.ask + '" must be one line' };
     if (a.length > MAX_ANSWER) return { ok: false, because: 'the answer to "' + q.ask + '" is longer than ' + MAX_ANSWER + ' characters' };
     if (a && q.choices && !q.choices.includes(a)) return { ok: false, because: 'the answer to "' + q.ask + '" must be one of its choices' };
-    if (q.asked === 'later') {
+    // A later question, or an optional one the person left blank, is still the lead's to ask, with its notes.
+    if (q.asked === 'later' || (!a && q.optional)) {
       if (a) answers.push({ key: q.key, ask: q.ask, answer: a });
       else later.push({ key: q.key, ask: q.ask, ...(q.help ? { help: q.help } : {}), ...(q.choices ? { choices: q.choices } : {}),
         ...(q.default !== undefined ? { default: q.default } : {}) });

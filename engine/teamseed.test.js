@@ -525,6 +525,11 @@ test('#10405 specs: each bad answer set is refused with words, and nothing is ma
   const nb = teamseed.specs({ team: 'marketing', names: NAMES, project: 'bills', setup: { ledger: 'Xero' } }, noted).specs[0].spec.teamInstructions;
   assert.match(nb, /\n- approvers: Who approves bills over the limit\? \(With no answer, the team holds them for you\.\)\n/);
   assert.match(nb, /\n- terms: Which payment terms do you use\? \(one of: Net 30, Net 60; with no answer: Net 30\)\n/);
+  // An optional now-question left blank is still the lead's to ask, as a later one is.
+  const skipped = teamseed.specs({ team: 'marketing', names: NAMES, project: 'bills', setup: { ledger: 'Xero' } }, guided(fixture()));
+  assert.match(skipped.specs[0].spec.teamInstructions, /Still to ask[\s\S]*\n- size: How many staff\?\n/);
+  assert.match(skipped.setup.text, /## Still to answer[\s\S]*\n- size: \n/);
+  assert.doesNotMatch(teamseed.specs({ team: 'marketing', names: NAMES, project: 'bills', setup: { ledger: 'Xero', size: '3' } }, guided(fixture())).specs[0].spec.teamInstructions, /- size: How many/, 'CONTROL: answered, it is not asked again');
   // An earlier answers file already in the project is kept, and the brief says so rather than calling it a copy.
   const there = teamseed.specs({ team: 'marketing', names: NAMES, project: 'bills', setup: { ledger: 'Xero' }, setupFileText: '- ledger: Other\n' }, guided(fixture())).specs[0].spec.teamInstructions;
   assert.match(there, /setup-answers-marketing\.md was already in your project folder[\s\S]*these lines are the newer answers\. Tell the person, and ask which to keep\./);
