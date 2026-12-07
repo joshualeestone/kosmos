@@ -371,8 +371,11 @@ rt_wd_loop() {
       # loop has seen it for the limit, counted in ticks (wt): each tick is at least one $tick sleep, so the count is a
       # lower bound on its real age and no clock can push it up. The cost: a file that truly hangs is stopped later
       # than the limit by up to a tick before its first sighting, plus each tick's own ps and awk work, plus any TERM
-      # grace spent on another file, plus however much load stretched the sleeps. seen holds " pid@start=<first wt>"
-      # for node's children at the last look (an entry has no space or "=" of its own, so the lookup stays exact). All
+      # grace spent on another file, plus however much load stretched the sleeps. seen holds " pid=<first wt>" for
+      # node's children at the last look. It is keyed on the pid alone, not pid@start: ps builds a start time from
+      # boot time, which a clock step can move between two looks, and a moved key would restart the count, so a hang
+      # would never be stopped (Renet, on #10382). A reused pid would have to be a new child of node within one tick,
+      # since seen holds only the children of the last look. pid@start still keys the once-per-file stop below. All
       # of it is done in awk, with no temp file; a ps that prints nothing at all keeps seen as it was, so one failed
       # look does not restart every count.
       wt=$((wt + 1))
@@ -382,8 +385,8 @@ rt_wd_loop() {
         $2 == n { e = $3; d = 0; if (index(e, "-")) { split(e, a, "-"); d = a[1]; e = a[2] }
                   k = split(e, t, ":"); s = 0; for (i = 1; i <= k; i++) s = s * 60 + t[i]
                   ent = $1 "@" $4 "-" $5 "-" $6 "-" $7 "-" $8
-                  f = (ent in first) ? first[ent] : wt
-                  keep = keep " " ent "=" f
+                  f = ($1 in first) ? first[$1] : wt
+                  keep = keep " " $1 "=" f
                   if (d * 86400 + s >= lim && (wt - f) * tick >= lim) old = old " " ent }
         END { if (NR == 0) keep = seen
               print keep; print old }')"

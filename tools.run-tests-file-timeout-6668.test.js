@@ -218,6 +218,23 @@ test('#10382 a ps that says a file is a day old does not stop a file under the l
   assert.equal(r.code, 0, r.out.slice(-1500));
 });
 
+/* kosmos#10382 (Renet): a ps whose start time for the same process changes on every look (what a clock step does to
+   the start time ps derives from boot time) must not restart the watchdog's count: a hanging file is still stopped. */
+const DRIFT_DIR = fs.mkdtempSync(path.join(DIR, 'driftps-'));
+const DRIFT_N = path.join(DIR, 'driftps.n');
+fs.writeFileSync(path.join(DRIFT_DIR, 'ps'), `#!/bin/sh
+case " $* " in
+  *etime=*) n=$(cat ${JSON.stringify(DRIFT_N)} 2>/dev/null || echo 0); n=$((n + 1)); echo "$n" > ${JSON.stringify(DRIFT_N)}
+    ${JSON.stringify(REAL_PS)} "$@" | awk -v n="$n" '{ $8 = 2000 + n; print }' ;;
+  *) exec ${JSON.stringify(REAL_PS)} "$@" ;;
+esac
+`, { mode: 0o755 });
+test('#10382 a start time that moves on every look does not restart the count: a hanging file is still stopped', { skip: SKIP_POSIX_GROUP }, () => {
+  fs.rmSync(DRIFT_N, { force: true });
+  timesOut(HANG, { extra: { PATH: DRIFT_DIR + ':' + process.env.PATH } });
+  assert.ok(Number(fs.readFileSync(DRIFT_N, 'utf8')) >= 2, 'CONTROL: the stand-in ps was asked fewer than twice, so the start time never moved');
+});
+
 test('#6668 a limit that is not a whole number above 0 (or has a leading 0, or is over a day) is refused before anything runs', () => {
   for (const [k, v] of [['KOSMOS_TEST_FILE_TIMEOUT_MIN', '0'], ['KOSMOS_TEST_FILE_TIMEOUT_MIN', '1.5'], ['KOSMOS_TEST_FILE_TIMEOUT_MIN', '010'],
     ['KOSMOS_TEST_FILE_TIMEOUT_S', 'x'], ['KOSMOS_TEST_FILE_TIMEOUT_S', '0'], ['KOSMOS_TEST_FILE_TIMEOUT_S', '010']]) {

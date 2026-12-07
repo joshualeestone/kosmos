@@ -33,6 +33,7 @@ That ps's etime is still required, so the change cannot stop a file sooner, is r
 
 ## Built
 
-- tools/run-tests.sh rt_wd_loop: `wt` ticks, all bookkeeping in one awk (no here-doc temp file; a ps that prints nothing keeps the counts), a `seen` map of " pid@start=<first wt>" covering the current children only, and over the limit = etime >= limit AND (wt - first) * tick >= limit.
+- tools/run-tests.sh rt_wd_loop: `wt` ticks, all bookkeeping in one awk (no here-doc temp file; a ps that prints nothing keeps the counts), a `seen` map of " pid=<first wt>" covering the current children only (keyed on the pid, not pid@start: a clock step can move the start time ps reports, which would restart the count and leave a hang unstopped; Renet, 13:09), and over the limit = etime >= limit AND (wt - first) * tick >= limit.
 - tools.run-tests-file-timeout-6668.test.js: a stand-in ps on PATH rewrites etime to a day in the watchdog's query and logs that it was used. A file under the limit stays green. Mutation (the tick check removed) turns it red.
+- A second arm (Renet's): a stand-in ps whose start time moves on every look still sees a hanging file stopped. Keyed on pid@start again, it goes red.
 - The Windows watchdog (PowerShell snapshot) is unchanged. It has no ps etime.
