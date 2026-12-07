@@ -235,6 +235,9 @@ fun ChatScreen(
     // the process is restarted, and when a read is refused before the first full read (the poller then holds none).
     val noThread = state.thread == null
     LaunchedEffect(noThread) { if (noThread) putSearchAway() }
+    // kosmos#8046 item 8: speaking into the box (Dictation); anyone else changing the box stops it.
+    val mic = rememberDictation(scope, currentDraft) { onDraft(it); blocked = null }
+    LaunchedEffect(draft) { mic.dictation.boxChanged(draft) }
 
     KeyboardLeftToTheChat()
     Column(modifier.fillMaxSize().background(p.ground).statusBarsPadding().imePadding()) {
@@ -290,12 +293,18 @@ fun ChatScreen(
         }
         // A press line (why a press did not go, or that it may have) is in the danger colour, under any other line.
         val note = blocked ?: state.note
+        val micLine = io.kosmos.app.board.ChatDictation.micLine(mic.dictation.state)
         Composer(
-            // The search's own line comes last, so a refusal or a press line is never hidden behind it (ChatView).
-            name = name, draft = draft, p = p, note = note ?: state.pressLine ?: ChatSearch.sentWhileSearching.takeIf { sentWhileSearching },
-            noteDanger = note == null && state.pressLine != null,
-            onDraft = { onDraft(it); blocked = null },
+            // The search's own line comes last, so a refusal, a microphone line or a press line is never hidden behind it
+            // (ChatView).
+            name = name, draft = draft, p = p,
+            note = note ?: micLine ?: state.pressLine ?: ChatSearch.sentWhileSearching.takeIf { sentWhileSearching },
+            noteDanger = note == null && micLine == null && state.pressLine != null,
+            onDraft = { onDraft(it); blocked = null }, mic = mic,
             onSend = {
+                // Never while dictating or its last words land, nor in the moment after (the arrow appears where Stop was).
+                if (mic.dictation.busy) { blocked = io.kosmos.app.board.ChatDictation.sendStopDictating; return@Composer }
+                if (!io.kosmos.app.board.ChatDictation.sendTakes(System.currentTimeMillis(), mic.dictation.endedAt)) return@Composer
                 // Chat.submit (tested): the box as it is now, not as this composition drew it, so a second tap in the
                 // same frame finds it already emptied and one message goes once. Started undispatched, so everything up
                 // to the send itself happens inside this tap.
@@ -1291,6 +1300,7 @@ private fun messageText(text: String, p: ChatPalette, open: (String) -> Unit): A
 @Composable
 private fun Composer(
     name: String, draft: String, p: ChatPalette, note: String?, onDraft: (String) -> Unit, onSend: () -> Unit, noteDanger: Boolean = false,
+    mic: DictationTap? = null,
 ) {
     Column(Modifier.fillMaxWidth().background(p.ground).navigationBarsPadding()) {
         note?.let { Text(it, color = if (noteDanger) p.danger else p.secondary, fontSize = 13.sp,
@@ -1309,13 +1319,17 @@ private fun Composer(
                         .then(if (draft.isEmpty()) Modifier.semantics { contentDescription = Chat.placeholder(name) } else Modifier),
                 )
             }
-            // The arrow shows only when there is something to send (ComposerLogic); Return makes a new line.
-            if (Chat.sameWords(draft).isNotEmpty()) {
+            // The arrow shows only when there is something to send (ComposerLogic); Return makes a new line. Otherwise,
+            // and always while dictating, the microphone is in its place (ComposerExtras.showsSend).
+            if (io.kosmos.app.board.ChatDictation.showsSend(Chat.sameWords(draft), 0, dictating = mic?.dictation?.busy == true)) {
                 Spacer(Modifier.size(8.dp))
                 Box(Modifier.size(40.dp).clip(CircleShape).background(p.send).clickable(role = Role.Button, onClickLabel = "Send", onClick = onSend)
                     .semantics { contentDescription = "Send" }, contentAlignment = Alignment.Center) {
                     Text("↑", color = p.ground, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                 }
+            } else if (mic != null) {
+                Spacer(Modifier.size(8.dp))
+                MicButton(mic, rest = p.secondary, stop = p.danger)
             }
         }
     }

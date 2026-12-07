@@ -1,0 +1,177 @@
+package io.kosmos.app
+
+import io.kosmos.app.board.ChatDictation
+import io.kosmos.app.board.ChatDictation.Mic
+import io.kosmos.app.chat.Dictation
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * kosmos#8046 item 8, dictation half: the Dictation class end to end over a stand-in speech service, so what reaches
+ * the box, what TalkBack hears and when the microphone is let go are measured on the JVM.
+ */
+class ChatDictationFlowTest {
+
+    /** A speech service the test drives: it records what Dictation asked of it and hands results back. */
+    private class FakeService : Dictation.Recognizer {
+        var listener: Dictation.Listener? = null
+        val calls = mutableListOf<String>()
+        override fun start(listener: Dictation.Listener) { this.listener = listener; calls += "start" }
+        override fun stop() { calls += "stop" }
+        override fun cancel() { calls += "cancel" }
+    }
+
+    private var box = ""
+    private val said = mutableListOf<String>()
+    private var services = mutableListOf<FakeService>()
+    private var permission = true
+    private var clockMs = 10_000L
+
+    private fun dictation(available: Boolean = true, finishWaitMs: Long = 60_000) = Dictation(
+        recognizerFor = { if (available) FakeService().also { services += it } else null },
+        granted = { permission }, announce = { said += it },
+        scope = CoroutineScope(Dispatchers.Unconfined), clock = { clockMs }, finishWaitMs = finishWaitMs,
+    )
+
+    private fun Dictation.tap() = toggle(box, current = { box }, onText = { box = it })
+
+    @Test fun wordsGoAfterTheBoxAsTheyAreHeardAndNothingIsSpokenWhileListening() {
+        box = "Dear Dana,"
+        val d = dictation()
+        d.tap()
+        assertEquals(Mic.LISTENING, d.state)
+        services[0].listener!!.partial("the draft")
+        services[0].listener!!.partial("the draft is ready")
+        assertEquals("Dear Dana, the draft is ready", box)
+        assertEquals(emptyList<String>(), said)   // no "Listening" through the speaker into the microphone
+    }
+
+    @Test fun aTapWhileListeningStopsTheMicrophoneButTheLastWordsStillLand() {
+        val d = dictation()
+        d.tap()
+        services[0].listener!!.partial("hello")
+        d.tap()                                   // stop by hand
+        assertTrue(d.finishing)
+        assertEquals(listOf("start", "stop"), services[0].calls)
+        d.tap()                                   // a tap while finishing does nothing
+        assertEquals(1, services.size)
+        services[0].listener!!.final("hello there")
+        assertEquals("hello there", box)
+        assertFalse(d.busy)
+        assertEquals(listOf("start", "stop", "cancel"), services[0].calls)
+        assertEquals(listOf(ChatDictation.stoppedLine), said)   // said once, at the tap
+        assertEquals(clockMs, d.endedAt)
+    }
+
+    @Test fun ifTheLastWordsNeverComeTheWaitLetsGo() = runBlocking {
+        val d = dictation(finishWaitMs = 50)
+        d.tap()
+        d.tap()
+        delay(500)
+        assertFalse(d.finishing)
+        assertEquals("cancel", services[0].calls.last())
+    }
+
+    @Test fun somethingTypedMeanwhileIsNeverWrittenOver() {
+        val d = dictation()
+        d.tap()
+        services[0].listener!!.partial("hello")
+        box = "hello!"                            // the person typed before the next result arrived
+        services[0].listener!!.partial("hello there")
+        assertEquals("hello!", box)
+        assertFalse(d.busy)
+    }
+
+    @Test fun theBoxChangedUnderItStopsAndSaysSo() {
+        val d = dictation()
+        d.tap()
+        services[0].listener!!.partial("hello")
+        box = ""                                  // Send cleared it, or an emoji went in
+        d.boxChanged(box)
+        assertFalse(d.busy)
+        assertEquals(listOf(ChatDictation.stoppedLine), said)
+        services[0].listener!!.partial("hello again")   // a late result from the old session
+        assertEquals("", box)
+    }
+
+    @Test fun itsOwnWritesDoNotCountAsTheBoxChanging() {
+        val d = dictation()
+        d.tap()
+        services[0].listener!!.partial("hello")
+        d.boxChanged(box)                         // the composer reports the box it was just given
+        assertTrue(d.listening)
+    }
+
+    @Test fun silenceEndsQuietlyAndARealFailureSaysWhy() {
+        val d = dictation()
+        d.tap()
+        services[0].listener!!.error(7)           // no match: nothing was said
+        assertEquals(Mic.READY, d.state)
+        assertEquals(listOf(ChatDictation.stoppedLine), said)   // it ended by itself while listening
+        said.clear()
+        d.tap()
+        services[1].listener!!.error(2)           // network, nothing heard
+        assertEquals(Mic.UNAVAILABLE, d.state)
+        assertEquals(listOf(ChatDictation.micLine(Mic.UNAVAILABLE)), said)
+    }
+
+    @Test fun aFailureAfterWordsArrivedKeepsThemAndRefusesNothing() {
+        val d = dictation()
+        d.tap()
+        services[0].listener!!.partial("hello")
+        services[0].listener!!.error(2)
+        assertEquals("hello", box)
+        assertEquals(Mic.READY, d.state)
+    }
+
+    @Test fun thePhonesOwnBlockIsToldApartFromTheAppsRefusal() {
+        val d = dictation()
+        d.tap()
+        services[0].listener!!.error(9)           // permission held, yet refused
+        assertEquals(Mic.RESTRICTED, d.state)
+        permission = false
+        d.tap()
+        services[1].listener!!.error(9)
+        assertEquals(Mic.DENIED, d.state)
+    }
+
+    @Test fun noSpeechServiceSaysSo() {
+        val d = dictation(available = false)
+        d.tap()
+        assertEquals(Mic.UNAVAILABLE, d.state)
+        assertEquals(listOf(ChatDictation.micLine(Mic.UNAVAILABLE)), said)
+    }
+
+    @Test fun aRefusalIsSaidEveryTimeAndGoesOnReturnOnlyOnceAllowed() {
+        val d = dictation()
+        permission = false
+        d.refused(Mic.DENIED_FOR_GOOD)
+        d.refused(Mic.DENIED_FOR_GOOD)
+        assertEquals(2, said.size)
+        d.returned()
+        assertEquals(Mic.DENIED_FOR_GOOD, d.state)
+        permission = true
+        d.returned()
+        assertEquals(Mic.READY, d.state)
+    }
+
+    @Test fun leavingLetsGoAtOnceKeepsTheWordsAndForgetsARefusal() {
+        val d = dictation()
+        d.tap()
+        services[0].listener!!.partial("hello")
+        d.reset()
+        assertEquals("hello", box)
+        assertEquals("cancel", services[0].calls.last())
+        assertNull(services[0].calls.firstOrNull { it == "stop" })   // not a stop by hand: nothing more is waited for
+        d.refused(Mic.UNSUPPORTED)
+        d.reset()
+        assertEquals(Mic.READY, d.state)
+    }
+}

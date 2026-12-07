@@ -65,8 +65,8 @@ item 8 is Sub-Zero's (emoji-8046); both live in the composer, so the functions e
 3. **Refused for good** (the system no longer shows the dialog: refused twice, or "Don't allow" on Android 11 and
    later): the request returns false at once with `shouldShowRequestPermissionRationale` false. The line then says
    "Kosmos is not allowed to use the microphone. You can allow it in Settings, Apps, Kosmos, Permissions." and the tap
-   opens the app's settings page (`ACTION_APPLICATION_DETAILS_SETTINGS`). A rationale of false before ANY request is
-   the first-ask case, so whether we asked before is kept per phone (a saved flag), as Android itself does not say.
+   opens the app's settings page (`ACTION_APPLICATION_DETAILS_SETTINGS`). The rationale is read only after a request
+   has answered (ChatDictation.afterAsking), so no saved "asked before" flag is needed.
 4. **Back from Settings with it allowed:** the refusal line goes on ON_START when the permission now reads granted
    (the iPhone's `.active` case); never otherwise, so the refusal just given is not wiped.
 5. **"Only this time"** (Android 11+): granted for this visit; the next visit asks again, handled as case 1 or 2.
@@ -82,8 +82,8 @@ item 8 is Sub-Zero's (emoji-8046); both live in the composer, so the functions e
   (the iPhone's review 2). The button's own changed label is what TalkBack reads.
 - "Stopped dictating" is said when it ends by itself, or when the box changed under it; not on Send or on leaving,
   which say their own things.
-- Every refusal line is a polite live region under the box, said each time it is shown (the iPhone says a refusal
-  every time, not only when the state changes).
+- Every refusal line is drawn under the box and announced once each time it is given (the iPhone says a refusal every
+  time, not only when the state changes); not also a live region, so it is not read twice.
 - The words typed into the box are not announced as they arrive (TalkBack reads the box when the person moves to it).
 
 ## Functions I touch (told to Sub-Zero and Kano)
@@ -108,6 +108,12 @@ by the phone's own speech service; Kosmos never stores or sends it). The alterna
 to the system's `RecognizerIntent.ACTION_RECOGNIZE_SPEECH` screen, puts a separate full-screen dialog over the chat and
 gives no live words in the box, which is not the iPhone's behaviour. **I plan the in-box recognizer with the
 permission** and would change my mind if the person prefers no new permission over parity.
+
+## Accepted costs
+
+- Android's speech service ends a session on a pause in speech (the iPhone keeps listening until stopped). The words
+  stay in the box and "Stopped dictating" is said; a tap starts again after them.
+- Back from the background, dictation does not start again by itself (as the iPhone).
 
 ## Weakest part
 
