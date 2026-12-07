@@ -866,7 +866,21 @@ board_log_tail() {
 # attempt's output is captured as well as streamed, and on the final failure
 # the check's own FAIL and error lines are kept and printed under its label.
 REASONS=()
+# kosmos#10327: every final failure, as one machine line, the moment the runner is next between two checks. The
+# list is added to in two dozen places, and only three of them print a line of their own (kosmos#9785), so nothing
+# outside could tell a final red from a first attempt before the summary. A cut that runs the suite beside this
+# reads these lines and says the red hours before the suite ends (tools/lib/page-failed-list.sh,
+# kosmos_page_red_watch). Called where every check starts and once before the summary, so each entry is printed
+# exactly once and at most one check late. It changes no verdict: the summary and the exit are as they were.
+SAID_FAILED=0
+bc_say_new_failures() {
+  while [ "$SAID_FAILED" -lt "${#FAILED[@]}" ]; do
+    log "FAILED-NOW:  ${FAILED[$SAID_FAILED]}"
+    SAID_FAILED=$((SAID_FAILED + 1))
+  done
+}
 run_one() {
+  bc_say_new_failures
   local label="$1"; shift
   # #2445: CI ALLOWLIST. When KOSMOS_BC_CI_ALLOWLIST is set (a space- or comma-
   # separated list of check names), run ONLY the named checks and skip the rest.
@@ -2137,6 +2151,7 @@ browser_run_log_append \
 # A FAILED result below is a COMPLETE run that found failures, not a cut-short
 # one, so the cleanup banner must not fire for it.
 RUN_COMPLETED=1
+bc_say_new_failures   # kosmos#10327: the last check's own, and any the quarantine verdict added
 log "ran:     ${RAN[*]:-none}"
 [ "${#RETRIED[@]}" -gt 0 ] && log "retried: ${RETRIED[*]}  (repeated retries are a flake to fix, not to accept)"
 

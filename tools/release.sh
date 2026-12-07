@@ -1374,7 +1374,13 @@ if [ "$_cut_parallel" = 1 ]; then
   _suite_bg_pid=$!
   # The render checks, foreground at NORMAL priority: the SAME command, env
   # exclusion (#2724) and strict version pin (#1708) as the serial step 3b below.
+  # kosmos#10327: while both run, say a page check that has failed for good as soon as the runner writes it. The
+  # suite beside it takes about two hours, and until this the cut said nothing of a red page layer before then.
+  _page_watch_stop="$_page_log.watch-stop"
+  kosmos_page_red_watch "$_page_log" "$V" "$_page_watch_stop" "${KOSMOS_CUT_PAGE_WATCH_SECS:-20}" &
+  _page_watch_pid=$!
   ( cd "$REPO" && env -u AGENT_WORKFORCE_HOME -u KOSMOS_BC_SEED_HOME KOSMOS_IGNORE_MACHINE_CLAIM=1 KOSMOS_PW_STRICT_VERSION=1 bash tools/browser-checks.sh >"$_page_log" 2>&1 ) || _page_exit=$?   # #1398: the cut owns the box; its page layer is never refused by the claim
+  : > "$_page_watch_stop"; wait "$_page_watch_pid" 2>/dev/null || true; rm -f "$_page_watch_stop"   # kosmos#10327: its last read, then gone
   # Reap the backgrounded suite; `|| _suite_exit=$?` captures its exit without
   # tripping errexit, exactly as the serial `( ... ) || _suite_exit=$?` does.
   wait "$_suite_bg_pid" || _suite_exit=$?
