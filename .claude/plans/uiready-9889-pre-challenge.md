@@ -2,11 +2,11 @@
 pre_challenge: true
 method: challenge-loop
 branch: uiready-9889
-diff_hash: 4b1ce0f42398bd2f0765c7edad8d4c63c07d4db4ab5dd0f7b397ff3a23420a7a
-validation: passed (the three workflow tests: uiready 30, treeskip 72, route 19, all ok; test-ios-logic-onone-9213 and ios.hopgame-9091 green; the tree guards 28 of 28; the shell suite's list checks green. The full suite was not run locally: the change is one workflow file, two shell tests and one package.json line, and CI runs the rest)
+diff_hash: 5826cf0880759b662051c2551a90e8e22a19df10c995b6fd2f42842c314f34f5
+validation: passed (the three workflow tests: uiready 31, treeskip 72, route 19, all ok; test-ios-logic-onone-9213 and ios.hopgame-9091 green; the tree guards 28 of 28; the shell suite's list checks green. The full suite was not run locally: the change is one workflow file, two shell tests and one package.json line, and CI runs the rest)
 subdir_audit: passed
 timestamp: 2026-12-07T04:08:54Z
-iterations: 3
+iterations: 4
 converged: true
 ---
 
@@ -31,3 +31,7 @@ kosmos#9889 fix 5, the middle form, shipped off. Three blind rounds (opus, sonne
 - No blocker, no major. Ship: yes.
 - [MINOR] A comment above the record job still said success or failure only. Fixed (comment only).
 - [NIT] The keep case's comment was narrower than the code. Fixed (comment only).
+
+#### Iteration 4
+- After round 3 the skipped head's status changed from pending to a red with its own words (Splinter's reader question: 156 watcher scripts wait on a pending status; all read a red as not mergeable). Whole branch read again (sonnet).
+- No blocker, major, minor or nit. Three mutations of the new status tried on a scratch copy, three caught. Ship: yes.
