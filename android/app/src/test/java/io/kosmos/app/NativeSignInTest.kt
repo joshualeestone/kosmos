@@ -11,6 +11,22 @@ import org.junit.Test
 /** kosmos#8046 native sign-in (slice 2a): the step reducer, proven on the JVM against the same answers iOS reads. */
 class NativeSignInTest {
 
+    // kosmos#8046 (Raiden, #10290): which screen the app shows, and whether a chat may come back after a recreation.
+    @Test fun aChatComesBackOnlyForAnActivityThatStartedWithASavedSession() {
+        val board = NativeSignIn.AppScreen.Board(restoreChat = true)
+        val boardNoRestore = NativeSignIn.AppScreen.Board(restoreChat = false)
+        // A first launch with no session: the native sign-in.
+        assertEquals(NativeSignIn.AppScreen.SignIn, NativeSignIn.appScreen(null, webRoute = false, savedAtStart = false))
+        // The web route: the board, with no chat brought back, and still so after a rotation (the choice is kept, and
+        // the web route never saves a session, so the new activity finds none either).
+        assertEquals(boardNoRestore, NativeSignIn.appScreen(null, webRoute = true, savedAtStart = false))
+        // A native sign-in in this activity: the board, no chat brought back (it may be another account).
+        assertEquals(boardNoRestore, NativeSignIn.appScreen("t", webRoute = false, savedAtStart = false))
+        // CONTROL: signed in, then rotated (the new activity finds the saved session): the chat comes back.
+        assertEquals(board, NativeSignIn.appScreen("t", webRoute = false, savedAtStart = true))
+        assertEquals(board, NativeSignIn.appScreen("t", webRoute = true, savedAtStart = true))
+    }
+
     private val email = "pm@example.com"
 
     private fun session(status: String = "acked", match: String? = null, computer: Boolean = false) =

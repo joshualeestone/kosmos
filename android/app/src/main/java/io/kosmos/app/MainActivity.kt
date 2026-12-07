@@ -71,6 +71,7 @@ import io.kosmos.app.shell.BoardWebViewClient
 import io.kosmos.app.shell.ShellLoad
 import io.kosmos.app.shell.rememberBoardChromeClient
 import io.kosmos.app.signin.KeystoreSessionStore
+import io.kosmos.app.signin.NativeSignIn
 import io.kosmos.app.signin.NativeSignInScreen
 import io.kosmos.app.sweep.SweepDots
 
@@ -158,7 +159,8 @@ fun BoardApp(pushTap: PushTap? = null) {
     val coordinatorOrigin = remember { "https://" + context.getString(R.string.hostName) }
     val savedToken = remember { runCatching { KeystoreSessionStore(context).load() }.getOrNull() }
     var token by remember { mutableStateOf(savedToken) }
-    var skipNative by remember { mutableStateOf(false) }
+    // Saved, so a rotation on the web sign-in page keeps it rather than putting the native screen back (Raiden, #10290).
+    var skipNative by rememberSaveable { mutableStateOf(false) }
     // Saved so it stays in the same numbering as the taps, which are also kept across recreation (KEY_TAPS). The tap
     // itself is not restored (see onCreate: a recreation restores only the count), so after one there is no tap, this
     // records nothing until a new one comes, and every new tap is numbered above anything this holds. Keeping it
@@ -166,7 +168,8 @@ fun BoardApp(pushTap: PushTap? = null) {
     var signedOutThrough by rememberSaveable { mutableStateOf(0) }
     if (token == null) SideEffect { pushTap?.let { if (it.seq > signedOutThrough) signedOutThrough = it.seq } }
 
-    if (token == null && !skipNative) {
+    val screen = NativeSignIn.appScreen(token, webRoute = skipNative, savedAtStart = savedToken != null)
+    if (screen !is NativeSignIn.AppScreen.Board) {
         NativeSignInScreen(
             origin = coordinatorOrigin,
             onSignedIn = { t ->
@@ -183,10 +186,10 @@ fun BoardApp(pushTap: PushTap? = null) {
         // recreation in the same process with the same session sends nothing, FirebasePush.start). The notification
         // ask is not here: it belongs on the Agents screen (PushLogic.offersAsk).
         LaunchedEffect(token) { token?.let { FirebasePush.start(context, it) } }
-        // A chat open before a recreation comes back only when this activity started with a saved session: one that
-        // started at a sign-in (native, or the web route) comes after whatever session the saved chat was open under.
+        // A chat open before a recreation comes back only when this activity started with a saved session
+        // (NativeSignIn.appScreen).
         BoardHost(session = token, pushTap = PushTap.forBoard(pushTap, token != null, signedOutThrough),
-            restoreChat = savedToken != null)
+            restoreChat = screen.restoreChat)
     }
 }
 

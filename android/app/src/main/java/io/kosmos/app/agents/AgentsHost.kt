@@ -137,9 +137,9 @@ fun AgentsHost(
     val chat = Agents.chatShown(state)
     // Both: listShown says the Agents tab and its list are up; chatShown, that the chat is for that list's Mac.
     if (Agents.listShown(agentsTab, state) && chat != null) {
-        // kosmos#8046: a tapped agent's native chat, over the list (which does not read under it, Agents.polls). Its
-        // row gives the name and whether the agent runs, so the chat says what the row says; a session gone from the
-        // list keeps its name as the session's.
+        // kosmos#8046: a tapped agent's native chat, over the list (which goes on reading under it, Agents.polls, as the
+        // iPhone's list does). Its row gives the name and whether the agent runs, kept current by those reads, so the
+        // chat says what the row says; a session gone from the list keeps its name as the session's.
         val agent = state.feed.agents.firstOrNull { it.session == chat.session }
         val chatPoller = rememberChatPoller(chat.mac, chat.session)
         ChatHost(

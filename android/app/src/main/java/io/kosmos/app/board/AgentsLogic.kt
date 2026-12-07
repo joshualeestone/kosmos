@@ -689,10 +689,12 @@ object Agents {
     /**
      * The loop reads while the Agents tab is up with no board page over it, or only the hand-back's, and the app is in
      * front: for the list's Mac, or, before one has answered, for the Mac the board page is on (the board page stays
-     * visible meanwhile). Under a chat the person opened it does not read.
+     * visible meanwhile). It goes on reading under the native chat (kosmos#8046), as the iPhone's BoardClient reads under
+     * every screen, so the chat's agent stays current (BoardClient.isRunning reads the list); under the web chat, a board
+     * page, it does not.
      */
     fun polls(agentsTab: Boolean, state: TabState, foreground: Boolean): Boolean =
-        agentsTab && (!state.boardOver || state.handBack) && chatShown(state) == null && foreground && target(state) != null
+        agentsTab && (!state.boardOver || state.handBack) && foreground && target(state) != null
 
     /**
      * A row tapped: an agent's session opens the native chat ([chatOpened]); any other session the list carries opens
@@ -726,8 +728,8 @@ object Agents {
     /**
      * kosmos#8046: a chat that was open when the activity was recreated (a rotation, dark mode, the process ended in
      * the background), put back into the new poller's state. Unlike [chatOpened] it needs no list yet: [chatShown]
-     * draws it once that Mac's list is up, and until then the loop reads as usual ([polls] and [afterRead] go by
-     * chatShown). Nothing is put back over a board page, over a chat already open, for a session that is not an
+     * draws it once that Mac's list is up, and until then the loop reads as usual ([afterRead] treats a chat not yet
+     * drawn as no chat). Nothing is put back over a board page, over a chat already open, for a session that is not an
      * agent's, or for another Mac than the one the board or the list is already on (the app restores before either is
      * known; a later [pageSettled] on another Mac drops it the same way).
      */
@@ -843,14 +845,15 @@ object Agents {
      * was signing in on it) and its session has just ended. The loop goes on reading under the hand-back (an ended
      * session then changes nothing, so nothing reloads), and the first list read takes the hand-back down and shows the
      * list, as BoardClient.refresh does when the Mac answers again. A chat the person opened is never taken down by a
-     * read. An answer for a Mac no longer the target stops the run.
+     * read: under the native chat a list read keeps the list (and the chat's agent) current, and an ended session there
+     * is left to the chat's own reads, which hand back to the agent's web chat (ChatHost). An answer for a Mac no longer
+     * the target stops the run.
      */
     fun afterRead(state: TabState, mac: String, reply: BoardReply?, now: Long): Step {
         if (target(state) != mac) return Step(state, stop = true)
-        // A read in the air when the person opened a chat (the web one, review 7, or the native one): it changes nothing
-        // and ends the run.
+        // A read in the air when the person opened the web chat (review 7) or a board page: it changes nothing and ends
+        // the run.
         if (state.boardOver && !state.handBack) return Step(state, stop = true)
-        if (chatShown(state) != null) return Step(state, stop = true)
         val read = if (reply == null) read(state.feed, 401, null, null, now)
         else read(state.feed, reply.status, reply.body, reply.contentType, now)
         if (!read.ended) {
@@ -865,13 +868,16 @@ object Agents {
                 handBack = if (listed) false else state.handBack,
             ))
         }
+        // The session ended under the native chat: only the read's own record is kept. The chat's reads find the same
+        // ended session and hand back to the agent's web chat, the one hand-back the person sees (a second one here, to
+        // the Mac's home, would race it).
+        if (chatShown(state) != null) return Step(state.copy(feed = read.feed))
         // The session ended: any chat kept goes too (the iPhone closes it on sign-out, chatEpoch). With no list up, the
         // only kept chat is one put back after a recreation ([chatRestored]) and not yet drawn: it goes, so a sign-in on
         // the board page then opens the list, not the old chat.
         if (state.listMac == null) return Step(state.copy(feed = read.feed, chat = null))
-        // With a list up, a chat kept but not drawn while the loop reads would need a chat for another Mac than the
-        // list's, which no step builds ([chatRestored] refuses one); the real path for an ended session under a shown
-        // chat is the chat's own reads (ChatHost's hand-back).
+        // With a list up, a chat kept but not drawn would need a chat for another Mac than the list's, which no step
+        // builds ([chatRestored] refuses one).
         return Step(loadStarted(state.copy(listMac = null, feed = read.feed, boardOver = true, handBack = true, chat = null)), Effect.LoadBoard(mac))
     }
 

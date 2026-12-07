@@ -126,7 +126,7 @@ class AgentsTabTest {
         assertFalse("not in the background", Agents.polls(true, s, foreground = false))
     }
 
-    // kosmos#8046: a tapped row opens the native chat over the list; the list does not read under it.
+    // kosmos#8046: a tapped row opens the native chat over the list; the list goes on reading under it.
     @Test fun aTappedRowOpensTheNativeChatAndClosingItReadsAgain() {
         var s = Agents.startRun(Agents.pageSettled(TabState(), mac, false, host), 100_000)
         s = Agents.afterRead(s, mac, list("dana"), 1).state
@@ -134,7 +134,7 @@ class AgentsTabTest {
         assertEquals(Agents.OpenChat(mac, "dana"), Agents.chatShown(open))
         assertFalse("no board page: the WebView is not loaded", open.boardOver)
         assertTrue("the list still covers the board page", Agents.listShown(true, open))
-        assertFalse("no reading under the chat", Agents.polls(true, open, true))
+        assertTrue("the list reads on under the chat, as the iPhone's does", Agents.polls(true, open, true))
         val closed = Agents.chatClosed(open)
         assertNull(Agents.chatShown(closed))
         assertTrue(Agents.polls(true, closed, true))
@@ -197,7 +197,7 @@ class AgentsTabTest {
             assertTrue(Agents.tabBarShown(true, s))
             s = Agents.afterRead(s, mac, list("dana"), 1).state
             assertEquals(chat, Agents.chatShown(s))
-            assertFalse("no reading under it once drawn", Agents.polls(true, s, true))
+            assertTrue("the list reads on under it once drawn", Agents.polls(true, s, true))
             assertFalse(Agents.tabBarShown(true, s))
         }
         // Put back for one Mac, the board settling on another drops it.
@@ -414,6 +414,37 @@ class AgentsTabTest {
         assertFalse(back.stop)
         assertFalse(back.state.boardOver || back.state.handBack)
         assertTrue(Agents.listShown(true, back.state))
+    }
+
+    // kosmos#8046: the list reads on under the native chat, so the chat's agent stays current (the iPhone's chat reads
+    // BoardClient.isRunning, from a list that reads under every screen). A session that ends there is left to the
+    // chat's own reads, whose hand-back is the one the person sees.
+    @Test fun theListReadsOnUnderTheNativeChatAndKeepsItsAgentCurrent() {
+        var s = Agents.startRun(Agents.pageSettled(TabState(), mac, false, host), 100_000)
+        s = Agents.afterRead(s, mac, list("dana"), 1).state
+        val open = Agents.chatOpened(s, "dana")
+        assertTrue(Agents.runningForChat(open.feed.agents.first { it.session == "dana" }))
+        val stopped = BoardReply(200, mapOf("agents" to listOf(mapOf("sessionName" to "dana", "state" to "stopped",
+            "running" to false, "hasAvatar" to false, "avatarVer" to "1"))), contentType = json)
+        val read = Agents.afterRead(open, mac, stopped, 2)
+        assertNull(read.effect)
+        assertFalse(read.stop)
+        assertEquals("the chat stays", Agents.OpenChat(mac, "dana"), Agents.chatShown(read.state))
+        assertFalse("its agent is now not running", Agents.runningForChat(read.state.feed.agents.first { it.session == "dana" }))
+        assertFalse(Agents.tabBarShown(true, read.state))
+        // The session ends under the chat: nothing on screen changes here, no board page and no load.
+        for (ended in listOf(gatePage, unauthorized, null)) {
+            val step = Agents.afterRead(read.state, mac, ended, 3 + Agents.unauthorizedGraceMs)
+            assertNull(step.effect)
+            assertFalse(step.stop)
+            assertEquals(Agents.OpenChat(mac, "dana"), Agents.chatShown(step.state))
+            assertFalse(step.state.boardOver || step.state.handBack)
+            assertEquals(mac, step.state.listMac)
+        }
+        // CONTROL: the same ended read with no chat open hands back to the board page.
+        val listOnly = Agents.afterRead(Agents.chatClosed(read.state), mac, gatePage, 4 + Agents.unauthorizedGraceMs)
+        assertEquals(Effect.LoadBoard(mac), listOnly.effect)
+        assertTrue(listOnly.state.handBack)
     }
 
     @Test fun aGoodReadNeverClosesAChatThePersonOpened() {
