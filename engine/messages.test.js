@@ -293,6 +293,14 @@ test('#10423: a display name spelled as another agent\'s handle never reaches th
   assert.equal(messages.displayNameTarget('L.E.O', [{ sessionName: 'lion', name: 'L.E.O', isNamedOurs: true }], { agents: [{ handle: 'leo' }, { handle: 'lion' }] }).to, null, 'a punctuated spelling of the handle reached lion');
   assert.equal(messages.displayNameTarget('Leo', roster, { agents: [{ handle: 'lion' }] }).to, 'lion', 'CONTROL: with no agent called leo, the display name reaches lion');
   assert.equal(messages.displayNameTarget('Leo', [{ sessionName: 'leo', name: 'Leo', isNamedOurs: true }], { agents: [{ handle: 'leo' }] }).to, 'leo', 'its own handle does not block an agent');
+  const kitty = [{ sessionName: 'aa', name: 'Kitty', isNamedOurs: true }];
+  assert.equal(messages.displayNameTarget('Kitty', kitty, { agents: [{ handle: 'aa', shown: 'Kitty' }, { handle: 'bb', shown: 'Kitty' }] }).to, null,
+    'a display name a stopped agent is shown under reached the running one');
+  assert.equal(messages.displayNameTarget('Kitty', kitty, { agents: [{ handle: 'aa', shown: 'Kitty' }, { handle: 'bb', shown: 'Bee' }] }).to, 'aa', 'CONTROL');
+  const agentnames = require('./agentnames');
+  agentnames.setFleetSource(() => null);   // fleet() throws: the list could not be read
+  try { assert.deepEqual(messages.displayNameTarget('Kitty', kitty), { to: null, hint: '' }, 'an unreadable agent list still routed by display name'); }
+  finally { agentnames.setFleetSource(null); }
 });
 
 test('#10423: the hint never names the sender, and the record keeps the board\'s own refusal', () => {

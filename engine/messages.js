@@ -2118,8 +2118,8 @@ const NO_SUCH_AGENT = 'we cannot see an agent by exactly this name';
    likely meant: the same letters and digits as a sessionName or display name ("ice-cream kitty"), else one that holds
    the other ("kitty"), at most three, never the sender (`from`). '' when nothing is close. Only agents of ours
    (isNamedOurs) count, as the router's.
-   Never `to` for a name that is spelled as an agent's handle (agentnames.fleet: every agent of this board, running or
-   not), or when that list cannot be read: an agent restarting has no card, and its handle must not reach another agent
+   Never `to` for a name that is spelled as another agent's handle or shown name (agentnames.fleet: every agent of this
+   board, running or not), or when that list cannot be read: an agent restarting has no card, and its handle must not reach another agent
    whose display name looks like it ("Leo" while leo restarts). `agents` overrides the list (tests). */
 function displayNameTarget(name, roster, { from = null, agents = null } = {}) {
   const out = { to: null, hint: '' };
@@ -2130,10 +2130,14 @@ function displayNameTarget(name, roster, { from = null, agents = null } = {}) {
   if (byName.length === 1) {
     const { takenKey, fleet } = require('./agentnames');
     let handles;
-    try { handles = (Array.isArray(agents) ? agents : fleet()).map((a) => a && a.handle).filter((h) => typeof h === 'string'); } catch { handles = null; }
+    // One read of every agent's handle and shown name per send by display name (status.paneRoster under fleet()); the
+    // sessionName path never gets here.
+    let others;
+    try { others = (Array.isArray(agents) ? agents : fleet()).filter((a) => a && typeof a.handle === 'string' && a.handle !== byName[0]); } catch { others = null; }
     const key = takenKey(name);
-    if (handles !== null && !handles.some((h) => h !== byName[0] && takenKey(h) === key)) { out.to = byName[0]; return out; }
-    return out;   // a handle's spelling, or the list could not be read: refused as before, naming nobody
+    const taken = (a) => takenKey(a.handle) === key || (typeof a.shown === 'string' && takenKey(a.shown) === key);
+    if (others !== null && !others.some(taken)) { out.to = byName[0]; return out; }
+    return out;   // another agent's handle or shown name, or the list could not be read: refused as before, naming nobody
   }
   const nameKey = require('./agentnames').nameKey;
   const key = nameKey(name);
