@@ -735,13 +735,7 @@ object Chat {
         rows.zip(positions).filter { it.second >= end }.map { it.first }
 
     /** What the chat draws: the earlier rows, then the latest read's. */
-    fun shownRows(e: Earlier, t: Thread): List<Row> {
-        if (!e.open) return t.rows
-        // Never a row twice by id: a carried row's id (at, from, kind and its number in one read) can come back in a later
-        // read, and the list keys its lines by id (a key twice is a crash on Android, where the iPhone only misdraws).
-        val latest = t.rows.mapTo(HashSet()) { it.id }
-        return e.rows.filter { it.id !in latest } + t.rows
-    }
+    fun shownRows(e: Earlier, t: Thread): List<Row> = if (e.open) e.rows + t.rows else t.rows
 
     /** kosmos#7265: a read that slid the latest window (a new message pushes the oldest out) would take those rows off the
      *  top of an open chat. The rows that left are kept in the loaded earlier rows from the previous read itself: only
@@ -755,7 +749,11 @@ object Chat {
         val shift = fresh.olderCount - previous.olderCount
         val first = fresh.rows.firstOrNull() ?: return e
         if (shift <= 0 || shift >= previous.rows.size || previous.rows[shift].id != first.id) return e
-        val dropped = previous.rows.subList(0, shift)   // positions previous.olderCount until fresh.olderCount
+        // Positions previous.olderCount until fresh.olderCount. Their ids are by position, as a page's are: a read's id (at,
+        // from, kind and its number in that read) can come back on another row in a later read, and the list keys its
+        // lines by id (a key twice is a crash on Android, where the iPhone only misdraws). Never shared with a page's
+        // either: a page's id is its start and the Mac's id.
+        val dropped = previous.rows.subList(0, shift).mapIndexed { i, r -> r.copy(id = "carried|${previous.olderCount + i}|${r.id}") }
         if (!e.open) return e.copy(open = true, rows = dropped.toList(), before = previous.olderCount, end = fresh.olderCount)
         // Open: only what lies at or after the loaded rows' end, and only when they reach the previous window.
         if (e.end < previous.olderCount || e.end >= fresh.olderCount) return e

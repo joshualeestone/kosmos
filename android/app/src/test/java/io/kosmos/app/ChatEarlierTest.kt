@@ -297,8 +297,9 @@ class ChatEarlierTest {
         total = 512
         p.readOnce()
         m.answer = { b -> page(maxOf(0, b - 200), b, olderCount = maxOf(0, b - 200) + 1) }
+        val openingBefore = p.state.value.earlier.opening
         p.fillGap()
-        assertEquals("the pages go", Chat.Earlier(opening = p.state.value.earlier.opening), p.state.value.earlier)
+        assertEquals("the pages go, as a new opening of them", Chat.Earlier(opening = openingBefore + 1), p.state.value.earlier)
         assertEquals((462 until 512).map { "m$it" }, shown(p))
         m.answer = null
         val asks = m.olderAsks()
@@ -310,11 +311,23 @@ class ChatEarlierTest {
         assertEquals((262 until 512).map { "m$it" }, shown(p))
     }
 
-    @Test fun aCarriedRowIsNeverShownTwice() {
-        fun read(from: Int) = (Chat.readThread(page(from, from + 5)) as Chat.ThreadRead.Got).thread
-        val t = read(12)
-        val e = Chat.Earlier(open = true, rows = read(10).rows.take(3), before = 10, end = 13)
-        assertEquals((10 until 17).map { "m$it" }, texts(Chat.shownRows(e, t)))
+    @Test fun aCarriedRowNeverSharesAnIdWithTheLatestRead() {
+        // Three rows at one time, from one sender: ids by their number in the read, so the slide renumbers them.
+        fun same(i: Int) = mapOf("at" to "2026-12-05T10:00:00Z", "from" to "dana", "text" to "s$i")
+        fun read(from: Int) = (Chat.readThread(BoardReply(200, mapOf("messages" to (from until from + 3).map(::same), "olderCount" to from), contentType = json)) as Chat.ThreadRead.Got).thread
+        val a = read(0); val b = read(1)
+        assertEquals("the reads share ids though the messages differ", a.rows[0].id, b.rows[0].id)
+        // They do not overlap by id at the same position here, so nothing is carried, and nothing is hidden.
+        val e = Chat.carryDropped(Chat.Earlier(), a, b)
+        assertFalse(e.open)
+        // When rows are carried, each keeps its message and no id is in the list twice.
+        val x = read(10); val y = (Chat.readThread(page(11, 14)) as Chat.ThreadRead.Got).thread
+        val c = Chat.carryDropped(Chat.Earlier(), (Chat.readThread(page(10, 13)) as Chat.ThreadRead.Got).thread, y)
+        val shown = Chat.shownRows(c, y)
+        assertEquals((10 until 14).map { "m$it" }, texts(shown))
+        assertEquals(shown.size, shown.map { it.id }.toSet().size)
+        assertTrue(c.rows.all { it.id.startsWith("carried|10|") })
+        assertEquals(3, x.rows.size)
     }
 
     @Test fun aGapFillThatFailsIsTriedAfterTheNextRead() = runBlocking {
