@@ -358,7 +358,9 @@ private fun Conversation(
             // Only when the rows came above it (its index moved down): a send or a new message below changes nothing here.
             // The offset is negative when the message sat below the top (a day line above it, as at the top of a chat):
             // the list then draws what is above it in that space, so the message stays exactly where it was.
-            if (anchor != null && at > anchor.index) list.requestScrollToItem(at, top - anchor.offset)
+            // An item's offset counts from the start of the list's content (after its top padding), as the scroll offset
+            // does: so -offset puts it back exactly (viewportStartOffset is the padding, which is not part of either).
+            if (anchor != null && at > anchor.index) list.requestScrollToItem(at, -anchor.offset)
         }
     }
     // A failed page's line comes in at the very top, above what was the first line: the list would keep that line where
