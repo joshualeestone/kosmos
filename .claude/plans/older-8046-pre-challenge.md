@@ -26,6 +26,8 @@ fling, opened at the newest, no crash. Since then: the evidence folder (28fc7d7a
 merged; #10324 is on the shell too): B's own patch is byte-identical before and after, so the review stands; diff_hash
 above is recomputed for the new base. The recorded Gradle run (fe0da66a3a) was on the old base; CI on the push
 re-checks the rebased tree.
+**Rebased again 2026-12-07** onto android-shell-8046 at 97b5afa739 (#10329 merged as a merge commit of 6fe5f5d654): the
+same commits replayed, the tree byte-identical to 9f00cecd5f's (the head Raiden reviewed), so the hash is unchanged.
 **Reviewer models:** opus (odd rounds 1 to 17), sonnet (even rounds 2 to 16).
 
 ### Per-Iteration Breakdown
