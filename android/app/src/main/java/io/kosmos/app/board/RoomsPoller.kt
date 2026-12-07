@@ -152,8 +152,9 @@ class RoomsPoller(
      * kosmos#10064: a dismiss that did not go, by project: the row's session and the sentence, kept under the notice
      * until its rows change or the room opens again (the iPhone's RoomStore.needsFailed).
      */
-    private val _needsFailed = MutableStateFlow<Map<String, Pair<String, String>>>(emptyMap())
-    val needsFailed: StateFlow<Map<String, Pair<String, String>>> = _needsFailed
+    private val _needsFailed = MutableStateFlow<Map<String, Rooms.NeedsFailed>>(emptyMap())
+    val needsFailed: StateFlow<Map<String, Rooms.NeedsFailed>> = _needsFailed
+    private var failures = 0
     fun clearNeedsFailed(project: String) { _needsFailed.value = _needsFailed.value - project }
     /** Every room's failure line: the room was left or shown again, and a line from an earlier visit says nothing now. */
     fun clearAllNeedsFailed() { _needsFailed.value = emptyMap() }
@@ -182,12 +183,13 @@ class RoomsPoller(
         val gen = macGen
         // A retry that fails again is a fresh failure, said again: the line goes while the dismiss is out, so its
         // return is a change the room draws and speaks (an equal value would be dropped and heard by nobody).
-        if (_needsFailed.value[project]?.first == row.session) clearNeedsFailed(project)   // only this row's own line
+        if (_needsFailed.value[project]?.session == row.session) clearNeedsFailed(project)   // only this row's own line
         val reply = guarded { Rooms.needsDismissRequest(mac, project, row.session, row.key, cookie(mac))?.let { send(it) } }
         if (gen != macGen) return null
         val said = Rooms.needsDismissSaid(reply?.status ?: 0)
         if (said == Rooms.needsDismissFailed) {
-            _needsFailed.value = _needsFailed.value + (project to (row.session to said))
+            // Numbered: a retry that fails again without ever waiting (no session to send with) is still a new value.
+            _needsFailed.value = _needsFailed.value + (project to Rooms.NeedsFailed(row.session, said, ++failures))
             return said
         }
         clearNeedsFailed(project)   // a dismiss that went clears the project's line, whichever row it was (the iPhone's)
@@ -239,6 +241,7 @@ class RoomsPoller(
             _kept.value = emptyMap()
             _pending.value = emptyMap()
             _needsFailed.value = emptyMap()
+            _dismissing.value = emptySet()   // the old computer's dismisses say nothing about this one's rows
             // A board page over the tab stays: the WebView is the page that moved (a tapped notification for another
             // computer, or the page's own switch), as Agents.pageSettled keeps boardOver. Close then reloads the new
             // computer's Projects page under the list.

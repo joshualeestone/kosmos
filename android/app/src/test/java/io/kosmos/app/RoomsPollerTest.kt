@@ -15,6 +15,7 @@ import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -898,10 +899,10 @@ class RoomsPollerTest {
         val (send, asked) = scripted(reply(mapOf("error" to "no"), 500))
         val p = RoomsPoller(send, { "tok" }, sleep = { yield() })
         assertEquals(Rooms.needsDismissFailed, p.dismissNeeds(mac, "spring", cleoRow))
-        assertEquals("cleo" to Rooms.needsDismissFailed, p.needsFailed.value["spring"])
+        assertEquals("cleo" to Rooms.needsDismissFailed, p.failedIn("spring"))
         assertEquals("no list read after a dismiss that did not go", 1, asked.size)
         p.clearNeedsFailed("spring")
-        assertNull(p.needsFailed.value["spring"])
+        assertNull(p.failedIn("spring"))
     }
 
     @Test fun aDismissAnsweredAfterTheComputerChangedSaysNothingThere() = runBlocking {
@@ -959,7 +960,7 @@ class RoomsPollerTest {
         val p = RoomsPoller(send, { null }, sleep = { yield() })
         assertEquals(Rooms.needsDismissFailed, p.dismissNeeds(mac, "spring", cleoRow))
         assertTrue("nothing sent without a session", asked.isEmpty())
-        assertEquals("cleo" to Rooms.needsDismissFailed, p.needsFailed.value["spring"])
+        assertEquals("cleo" to Rooms.needsDismissFailed, p.failedIn("spring"))
     }
 
     @Test fun aDismissReadThatANewerReadOvertookIsNotTakenAsLanded() = runBlocking {
@@ -994,13 +995,13 @@ class RoomsPollerTest {
         val p = RoomsPoller({ r -> if (r.method == "POST") { posts++; if (posts == 1) reply(null, 500) else answer.await() } else springNeeds("cleo") },
             { "tok" }, sleep = { yield() })
         assertEquals(Rooms.needsDismissFailed, p.dismissNeeds(mac, "spring", cleoRow))
-        assertEquals("cleo" to Rooms.needsDismissFailed, p.needsFailed.value["spring"])
+        assertEquals("cleo" to Rooms.needsDismissFailed, p.failedIn("spring"))
         val retry = async { p.dismissNeeds(mac, "spring", cleoRow) }
         withTimeout(5_000) { while (posts < 2) yield() }
-        assertNull("the line goes while the retry is out", p.needsFailed.value["spring"])
+        assertNull("the line goes while the retry is out", p.failedIn("spring"))
         answer.complete(reply(null, 500))
         assertEquals(Rooms.needsDismissFailed, retry.await())
-        assertEquals("and comes back, a change the room draws and says", "cleo" to Rooms.needsDismissFailed, p.needsFailed.value["spring"])
+        assertEquals("and comes back, a change the room draws and says", "cleo" to Rooms.needsDismissFailed, p.failedIn("spring"))
     }
 
     @Test fun dismissingAnotherRowLeavesTheFailedRowsLineUntilItsAnswer() = runBlocking {
@@ -1012,10 +1013,10 @@ class RoomsPollerTest {
         val dana = Rooms.NeedsRow("dana", "dana", "Asking for trust.", "Open", "trust")
         val other = async { p.dismissNeeds(mac, "spring", dana) }
         withTimeout(5_000) { while (posts < 2) yield() }
-        assertEquals("Cleo's line stays while Dana's dismiss is out", "cleo" to Rooms.needsDismissFailed, p.needsFailed.value["spring"])
+        assertEquals("Cleo's line stays while Dana's dismiss is out", "cleo" to Rooms.needsDismissFailed, p.failedIn("spring"))
         answer.complete(reply(null, 204))
         assertEquals(Rooms.needsDismissed, other.await())
-        assertNull("a dismiss that went clears the project's line, as on the iPhone", p.needsFailed.value["spring"])
+        assertNull("a dismiss that went clears the project's line, as on the iPhone", p.failedIn("spring"))
     }
 
     @Test fun aRowsDismissGoesOnceAtATimeWhateverTheScreenRemembers() = runBlocking {
@@ -1040,5 +1041,17 @@ class RoomsPollerTest {
         assertEquals(setOf("spring" to "cleo"), p.dismissing.value)
         job.cancelAndJoin()
         assertTrue("a dismiss whose scope went leaves no row waiting", p.dismissing.value.isEmpty())
+    }
+
+    private fun RoomsPoller.failedIn(project: String) = needsFailed.value[project]?.let { it.session to it.said }
+
+    @Test fun aRetryThatFailsAgainWithoutWaitingIsStillANewFailure() = runBlocking {
+        var tok: String? = "tok"
+        val p = RoomsPoller({ r -> if (r.method == "POST") reply(null, 500) else springNeeds("cleo") }, { tok }, sleep = { yield() })
+        assertEquals(Rooms.needsDismissFailed, p.dismissNeeds(mac, "spring", cleoRow))
+        val first = p.needsFailed.value["spring"]
+        tok = null   // no session: the retry fails without sending, so nothing waits between the clear and the line
+        assertEquals(Rooms.needsDismissFailed, p.dismissNeeds(mac, "spring", cleoRow))
+        assertNotEquals("each failure a new value, so the room says it again", first, p.needsFailed.value["spring"])
     }
 }

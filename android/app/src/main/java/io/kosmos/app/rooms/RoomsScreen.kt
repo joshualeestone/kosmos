@@ -274,7 +274,7 @@ fun RoomScreen(
     /** kosmos#10064: who needs the person on this project, from the projects list (null: nobody). */
     needs: Rooms.NeedsNotice? = null,
     /** A dismiss that did not go: the row's session and the sentence. */
-    needsFailed: Pair<String, String>? = null,
+    needsFailed: Rooms.NeedsFailed? = null,
     /** The sessions in this room whose dismiss is out (their Dismiss waits). */
     needsDismissing: Set<String> = emptySet(),
     /** Answer or Open on a row: that agent's chat; false when it cannot open now (the board page opens instead). */
@@ -535,7 +535,7 @@ private fun NeedsBand(
     p: AgentsPalette,
     projectId: String,
     notice: Rooms.NeedsNotice,
-    failed: Pair<String, String>?,
+    failed: Rooms.NeedsFailed?,
     dismissing: Set<String>,
     onAct: (String) -> Unit,
     onDismiss: (Rooms.NeedsRow, (String?) -> Unit) -> Unit,
@@ -547,15 +547,22 @@ private fun NeedsBand(
     // its words changing is what is announced.
     var failText by remember(projectId) { mutableStateOf("") }
     LaunchedEffect(failed) {
-        val said = failed?.second
+        val said = failed?.said
         if (said == null) { failText = ""; return@LaunchedEffect }
         if (failText.isNotEmpty()) { failText = ""; withFrameNanos { } }
         failText = said
     }
     // The rows changed: an old failure line no longer says anything about them.
-    val keys = notice.rows.map { it.key }
+    val keys = notice.rows.map { it.session to it.key }
     var lastKeys by remember(projectId) { mutableStateOf(keys) }
-    LaunchedEffect(keys) { if (keys != lastKeys) { lastKeys = keys; onClearFailed() } }
+    // Only when the failed row itself changed or went: another row's change (its own dismiss landing) leaves the line,
+    // so a failure is never wiped before it is heard.
+    LaunchedEffect(keys) {
+        if (keys == lastKeys) return@LaunchedEffect
+        val was = failed?.let { f -> lastKeys.firstOrNull { it.first == f.session } }
+        lastKeys = keys
+        if (failed != null && was !in keys) onClearFailed()
+    }
     val folded = notice.rows.size > 1
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).background(p.banner, RoundedCornerShape(10.dp))
         .padding(horizontal = 12.dp, vertical = 6.dp)) {
@@ -585,7 +592,7 @@ private fun NeedsBand(
                     enabled = row.session !in dismissing,
                     modifier = Modifier.heightIn(min = 48.dp),
                 ) {
-                    val label = if (failed?.first == row.session) "Try again" else "Dismiss"
+                    val label = if (failed?.session == row.session) "Try again" else "Dismiss"
                     // Dimmed while its dismiss is out, as Post is while it cannot send.
                     Text(label, color = if (row.session in dismissing) p.secondary else p.primary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.semantics { contentDescription = if (label == "Dismiss") "Dismiss ${row.name}" else "Try again, dismiss ${row.name}" })
