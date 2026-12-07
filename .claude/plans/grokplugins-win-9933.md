@@ -68,8 +68,8 @@ agent's `cwd` to every turn.
   read; an existing config keeps its lines and `\r\n` and is not rewritten when unchanged; controls (Gemini, the seam
   off) write nothing and no work folder is said; an unwritable list is said once, and again after a recovery; a work
   folder whose stat never answers lets the turn go ahead with timers still ticking and nothing written; a missing work
-  folder and an unreadable settings file are said in the Mac's words. Against main's code 7 of 8 fail; against the
-  round-1 commit (synchronous, silent without a cwd) the 3 round-2 tests fail.
+  folder and an unreadable settings file are said in the Mac's words. Against main's code all 8 fail (measured); against
+  the round-1 commit (synchronous, silent without a cwd) exactly the 3 round-2 tests fail (measured).
 - Existing: win32keyed (27), win32keyed.signedout-5948 (26), grokplugins (40), win32codexsup and its 7 sibling files,
   all green; policy tests green (fixture-discipline, no-name-refs, engine.reachable, windows-tests-1777, separator
   guard, coupling audit, tmpscope-first); once with an 8.3 TEMP.
