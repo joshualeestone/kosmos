@@ -365,3 +365,62 @@ test('#5021 list: a team carries its catalogue group when it has one, and no gro
     assert.equal('group' in got, false, 'a group of ' + JSON.stringify(bad) + ' was passed on');
   }
 });
+
+/* #10403: the marketplace. list() adds a tile's look (from the heading) and a workflow summary; detail() adds the setup
+   questions. Each is kept only when well formed, and dropped otherwise, never a reason to refuse. */
+const WF = () => ({ promise: 'Your books closed every month.', featured: true,
+  setup: [{ key: 'ledger', ask: 'Which system do you use?', help: 'Pick the closest.', choices: ['Xero', 'Other'] }, { key: 'size', ask: 'How many staff?' }] });
+const withMarket = (f, edit) => {
+  const ts = f.teams().map((t) => (t.key === 'marketing' ? { ...t, group: 'Marketing and sales', workflow: WF() } : t));
+  const c = { ...f, teams: () => ts, team: (k) => ts.find((t) => t.key === k) || null, groupLooks: () => ({ 'Marketing and sales': { icon: 'megaphone', colour: 'orange' } }) };
+  if (edit) edit(ts, c);
+  return c;
+};
+
+test('#10403 list: a team with a well formed workflow and a heading with a look carries both; others carry neither', () => {
+  const r = teamseed.list(withMarket(fixture()));
+  const by = Object.fromEntries(r.teams.map((t) => [t.key, t]));
+  assert.deepEqual(by.marketing.look, { icon: 'megaphone', colour: 'orange' });
+  assert.deepEqual(by.marketing.workflow, { promise: 'Your books closed every month.', featured: true, questions: 2 });
+  assert.equal('look' in by.home, false);
+  assert.equal('workflow' in by.home, false);
+  // A catalogue object with no groupLooks (every board's catalogue before 10403) lists as before.
+  const plain = teamseed.list(fixture());
+  assert.equal(plain.ok, true);
+  assert.ok(plain.teams.every((t) => !('look' in t) && !('workflow' in t)));
+});
+
+test('#10403 detail: the setup questions come through with only their known fields; a team without one gets null', () => {
+  const c = withMarket(fixture(), (ts) => { ts[0].workflow.setup[1].run = 'x'; });
+  const d = teamseed.detail('marketing', c);
+  assert.equal(d.ok, true);
+  assert.deepEqual(d.team.workflow, { promise: 'Your books closed every month.', featured: true,
+    setup: [{ key: 'ledger', ask: 'Which system do you use?', help: 'Pick the closest.', choices: ['Xero', 'Other'] }, { key: 'size', ask: 'How many staff?' }] });
+  assert.equal(teamseed.detail('home', c).team.workflow, null);
+});
+
+test('#10403: each malformed workflow or look is dropped alone, never refused (CONTROL: the well formed pair passes)', () => {
+  const f = fixture();
+  const ok = teamseed.list(withMarket(f)).teams.find((t) => t.key === 'marketing');
+  assert.ok(ok.look && ok.workflow, 'CONTROL');
+  const wfCases = [
+    (w) => { w.promise = '  '; }, (w) => { delete w.promise; }, (w) => { w.setup = []; },
+    (w) => { w.setup = Array.from({ length: 41 }, (_, i) => ({ key: 'k' + i, ask: 'A?' })); },
+    (w) => { w.setup[0].key = 'Bad Key'; }, (w) => { w.setup[1].key = 'ledger'; }, (w) => { w.setup[0].ask = 5; },
+    (w) => { w.setup[0].help = ''; }, (w) => { w.setup[0].choices = ['only']; }, (w) => { w.setup[0].choices = ['a', 7]; },
+    (w) => { w.setup[0] = null; },
+  ];
+  for (const edit of wfCases) {
+    const c = withMarket(f, (ts) => edit(ts[0].workflow));
+    const t = teamseed.list(c).teams.find((x) => x.key === 'marketing');
+    assert.equal('workflow' in t, false, String(edit));
+    assert.equal(teamseed.detail('marketing', c).team.workflow, null, String(edit));
+  }
+  for (const looks of [{ 'Marketing and sales': { icon: 'https://x', colour: 'orange' } }, { 'Marketing and sales': { icon: 'megaphone' } },
+    { 'Marketing and sales': 'megaphone' }, null, [], { __proto__: { 'Marketing and sales': { icon: 'megaphone', colour: 'orange' } } }]) {
+    const c = withMarket(f, (ts, cat) => { cat.groupLooks = () => looks; });
+    const r = teamseed.list(c);
+    assert.equal(r.ok, true);
+    assert.equal('look' in r.teams.find((x) => x.key === 'marketing'), false, JSON.stringify(looks));
+  }
+});

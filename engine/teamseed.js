@@ -141,17 +141,58 @@ async function refresh(cat) {
   }
 }
 
+/* kosmos#10403: the marketplace's two additions to a team, each kept only when well formed and dropped otherwise,
+   like group (#5021): the catalogue's builder is what refuses a bad one, and the board never refuses the catalogue
+   over either. */
+const LOOK_NAME = /^[a-z]+(-[a-z]+)*$/;
+const SETUP_KEY = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+const line = (v) => typeof v === 'string' && v.trim().length > 0;
+
+/** The look for a heading: { icon, colour }, two names the page maps to its own art, or null. */
+function lookFor(looks, group) {
+  if (!looks || typeof looks !== 'object' || typeof group !== 'string') return null;
+  const l = Object.prototype.hasOwnProperty.call(looks, group) ? looks[group] : null;
+  const name = (v) => typeof v === 'string' && LOOK_NAME.test(v);   // test() would read undefined as the word "undefined"
+  return l && typeof l === 'object' && name(l.icon) && name(l.colour) ? { icon: l.icon, colour: l.colour } : null;
+}
+
+/** A team's workflow as { promise, featured, setup: [{ key, ask, help?, choices? }] }, or null when it has none or
+ *  any part of it is malformed. Only the known fields are copied. */
+function workflowOf(team) {
+  const w = team && team.workflow;
+  if (!w || typeof w !== 'object' || Array.isArray(w) || !line(w.promise) || !Array.isArray(w.setup) || w.setup.length < 1 || w.setup.length > 40) return null;
+  const keys = new Set();
+  const setup = [];
+  for (const q of w.setup) {
+    if (!q || typeof q !== 'object' || typeof q.key !== 'string' || !SETUP_KEY.test(q.key) || keys.has(q.key) || !line(q.ask)) return null;
+    if (q.help !== undefined && !line(q.help)) return null;
+    if (q.choices !== undefined && (!Array.isArray(q.choices) || q.choices.length < 2 || q.choices.length > 12 || !q.choices.every(line))) return null;
+    keys.add(q.key);
+    setup.push({ key: q.key, ask: q.ask, ...(q.help !== undefined ? { help: q.help } : {}), ...(q.choices !== undefined ? { choices: q.choices.slice() } : {}) });
+  }
+  return { promise: w.promise, featured: w.featured === true, setup };
+}
+
 /** For the Team dropdown: every seeded team, business then personal, each by rank. */
 function list(cat) {
   const c = cat === undefined ? catalogue() : cat;
   const gone = notHeld(c);
   if (gone) return { ok: false, because: gone, unavailable: true };
-  const teams = (c.teams() || []).map((t) => ({
-    key: t.key, label: t.label, blurb: t.blurb, kind: t.kind, rank: t.rank, count: membersOf(t).length,
-    // #5021: the catalogue's heading for the team when it is a name; anything else is dropped (the page then heads
-    // the team by its kind), never a reason to refuse the catalogue (engine/catalogue.js says why).
-    ...(typeof t.group === 'string' && t.group.trim() ? { group: t.group.trim() } : {}),
-  }));
+  const looks = typeof c.groupLooks === 'function' ? c.groupLooks() : null;
+  const teams = (c.teams() || []).map((t) => {
+    const group = typeof t.group === 'string' && t.group.trim() ? t.group.trim() : null;
+    const look = group && lookFor(looks, group);
+    const wf = workflowOf(t);
+    return {
+      key: t.key, label: t.label, blurb: t.blurb, kind: t.kind, rank: t.rank, count: membersOf(t).length,
+      // #5021: the catalogue's heading for the team when it is a name; anything else is dropped (the page then heads
+      // the team by its kind), never a reason to refuse the catalogue (engine/catalogue.js says why).
+      ...(group ? { group } : {}),
+      ...(look ? { look } : {}),
+      // The tile's "Workflow included" tag and the featured row; the questions themselves are in detail().
+      ...(wf ? { workflow: { promise: wf.promise, featured: wf.featured, questions: wf.setup.length } } : {}),
+    };
+  });
   // The catalogue's own order (business, then personal, each by rank): ranks restart per kind, so rank
   // alone would interleave the two. Sorted here too, since a catalogue handed in may not be in order.
   const kindOrder = (k) => { const i = ['business', 'personal'].indexOf(k); return i === -1 ? 2 : i; };
@@ -177,7 +218,8 @@ function detail(key, cat) {
   }));
   return {
     ok: true,
-    team: { key: team.key, label: team.label, purpose: team.purpose, caution: typeof team.caution === 'string' ? team.caution : null, project: team.project || null, lead },
+    team: { key: team.key, label: team.label, purpose: team.purpose, caution: typeof team.caution === 'string' ? team.caution : null, project: team.project || null, lead,
+      workflow: workflowOf(team) },
     members,
   };
 }
