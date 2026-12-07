@@ -140,6 +140,8 @@ fun ChatHost(
         onRetryPending = { id -> ChatPollers.scope(poller).launch { poller.retryPending(id) } },
         onRetryRow = { row -> ChatPollers.scope(poller).launch { poller.retryRow(row) } },
         onDelete = { poller.delete(it) },
+        // In the poller's own scope, as a send: a press goes on if the chat closes meanwhile.
+        onPress = { option, choices -> ChatPollers.scope(poller).launch { poller.press(option, choices, macName) } },
         onOpenBoard = onOpenBoard, onBack = onClose, currentDraft = { draft }, now = now,
         macName = macName, agentRunning = agentRunning, modifier = modifier,
     )

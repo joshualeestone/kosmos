@@ -1,0 +1,33 @@
+# choices-8046: answering an agent's question in the native Android chat (slice A1 of the ChatView audit)
+
+Card: kosmos#8046. Base: android-shell-8046 at 381bba2ccd. Asked by Liu Kang (m8525): slice A of the audit
+(comment 7470672658), the reducer first, matching the iPhone's flow on the shell tip; split into questions then
+permissions if it runs big. It does, so this PR is A1, questions; A2 (the permission card and the deny-only card)
+follows as its own PR.
+
+Why first (Liu Kang): #10303's needs-you Answer opens the native chat, where today a question cannot be answered.
+
+## Finished looks like
+
+- A question the Mac says can be pressed now shows its options as buttons in the agent's bubble, as the iPhone's
+  QuestionBubble (ios/Kosmos/ChatChoices.swift), and a press answers it through the same request.
+- The rules are the iPhone's, ported as pure steps in ChatLogic and unit-tested: parseChoices (asking, asked, not
+  presence off, the question's key), pressRequest, pressResult, choicesState, armStep (a lasting choice needs a
+  second press within 15 s, none sooner than 0.6 s), and the 6 s answered lock.
+- The poller sequences a press as BoardClient.press does: one at a time, never while a typed send is in the air; a
+  typed send waits while a press is in the air ("Still sending your choice. Try again in a moment.", words kept).
+- No thread read, no buttons: a refused or unanswered read drops them, and so does opening the chat again.
+- Gradle passes through the heavy queue with the expected count. No device reading: no live Mac on the test
+  account can raise a question (named as not done in the PR, Liu Kang m8525).
+
+## Decisions
+
+- **Split A** (allowed by Liu Kang): questions here, permissions in A2. A permission row keeps today's stand-in line
+  in A1. The pure choicesState is ported whole (its card part included), since it is one function and A2 needs it.
+- **Where the state lives:** pressing, the answered lock, the armed choice, the press line and the unsure key are
+  in ChatPoller.State, not the screen. The iPhone keeps `armed` and the press line in the view; here the poller is
+  kept per Mac and agent for the process, so a rotation keeps them, and the JVM tests drive them with a clock.
+- **No haptics:** the Android chat has none anywhere yet (audit row 44); not added for one control.
+- **Out of scope** (Liu Kang m8525): iPhone chat work on main newer than the shell (#9923, #9644, #9857); the
+  "Reply here or on your computer" line for a question with no buttons (askingNow) goes with A2, which owns where
+  to answer.

@@ -40,9 +40,23 @@ class ChatPoller(
         val flying: Set<String> = emptySet(),
         /** Pending sends (by id) this phone is reading for or sending again now. */
         val retrying: Set<String> = emptySet(),
-        /** A line said above the box (a refused Try again). */
+        /** A line said above the box (a refused Try again, or a typed send waiting on a press). */
         val note: String? = null,
+        /** A press on a question's buttons is in the air: its buttons are off, and a typed send waits (kosmos#7016). */
+        val pressing: Boolean = false,
+        /** The last press that may have gone: the same question's buttons stay off for [Chat.answeredLockMs]. */
+        val answered: Chat.Answered? = null,
+        /** A lasting choice pressed once, waiting for its second press ([Chat.armStep]). */
+        val armed: Chat.Armed? = null,
+        /** Why the last press did not go, or that it may have gone, said above the box (in the danger colour) until a send
+         *  or press, or until the next read shows another question or none ([pressLineKey] is the one it was about). */
+        val pressLine: String? = null,
+        val pressLineKey: String? = null,
+        /** The question a press may have answered without a sure answer: its buttons say so ([Chat.choicesState]). */
+        val unsureKey: String? = null,
     ) {
+        /** A typed send in the air (BoardClient.isSending): a send, a Try again of one, or a Try again of a kept row. */
+        val sending: Boolean get() = pending.any { it.state == Chat.PendingState.Sending } || retrying.isNotEmpty() || flying.isNotEmpty()
         val loading: Boolean get() = thread == null && refused == null && !signedOut && failures < Chat.failuresBeforeNotAnswering
         val notAnswering: Boolean get() = failures >= Chat.failuresBeforeNotAnswering
     }
@@ -90,7 +104,14 @@ class ChatPoller(
 
     /** A chat opened again (the poller is kept per Mac and agent): an ended session from before is not this opening's, so
      *  the host does not hand back on a flag left from last time. */
-    fun reopen() { if (_state.value.signedOut) _state.value = _state.value.copy(signedOut = false) }
+    fun reopen() {
+        val s = _state.value
+        // No thread read, no buttons: what is kept from last time is shown without them until a read brings them back,
+        // and asked for whole, since the shown window no longer matches the Mac's body (ChatView.dropChoices).
+        val t = s.thread
+        _state.value = s.copy(signedOut = false,
+            thread = t?.let(Chat::withoutChoices), etag = if (t?.choices != null) null else s.etag)
+    }
 
     /** One read of the conversation, applied. true when it was the newest page only, and it landed. While the chat is
      *  open, a read that brings a new message from the agent marks it seen again, so a reply read here is not left
@@ -152,16 +173,23 @@ class ChatPoller(
                 thread = read.thread, etag = read.etag, fullRead = s.fullRead || wholeWindow || read.thread.olderCount == 0,
                 failures = 0, refused = null,
                 lastChecked = t, pending = Chat.settled(s.pending, read.thread),
-            )
+            ).let { n ->
+                // A line about a question that is no longer the one up would read as a warning about the next one.
+                if (n.pressLine != null && read.thread.choices?.key != n.pressLineKey) n.copy(pressLine = null, pressLineKey = null) else n
+            }
             // A 304 says what is shown is current, so a refusal shown over it is over too.
             Chat.ThreadRead.Unchanged -> s.copy(failures = 0, refused = null, lastChecked = t)
             // As the iPhone's ChatView.read: with no whole window yet, the reason is shown on its own, not over a first page.
+            // No thread read, no buttons (ChatView.dropChoices): a refused or unanswered read takes them away, and the next
+            // read asks for the window whole (no ETag), so a 304 cannot leave them away while the Mac still asks.
             is Chat.ThreadRead.Refused -> s.copy(
                 refused = read.why, failures = 0, lastChecked = t,
-                thread = if (s.fullRead) s.thread else null, etag = if (s.fullRead) s.etag else null,
+                thread = if (s.fullRead) s.thread?.let(Chat::withoutChoices) else null,
+                etag = if (s.fullRead && s.thread?.choices == null) s.etag else null,
             )
             Chat.ThreadRead.SignedOut -> s.copy(signedOut = true)
-            Chat.ThreadRead.NoAnswer -> s.copy(failures = s.failures + 1)
+            Chat.ThreadRead.NoAnswer -> s.copy(failures = s.failures + 1,
+                thread = s.thread?.let(Chat::withoutChoices), etag = if (s.thread?.choices != null) null else s.etag)
         }
     }
 
@@ -191,8 +219,11 @@ class ChatPoller(
      */
     suspend fun send(text: String): Boolean {
         if (!Agents.isAgentSession(session) || !Chat.fitsBoard(text)) return false
+        // A press in the air: the words wait in the box, and the line says why (dmChoiceBlocksSend).
+        if (_state.value.pressing) { _state.value = _state.value.copy(note = Chat.choiceWaitLine); return false }
         val p = Chat.Pending("p${nextId++}", text.trim(), now(), after = _state.value.thread?.let { Chat.newestAt(it.rows) })
-        _state.value = _state.value.copy(pending = _state.value.pending + p, note = null)
+        // The press line goes on the next send (Mona Lisa's spec, section 1).
+        _state.value = _state.value.copy(pending = _state.value.pending + p, note = null, pressLine = null, pressLineKey = null)
         deliver(p.id, p.text)
         return true
     }
@@ -249,6 +280,53 @@ class ChatPoller(
         } finally {
             _state.value = _state.value.copy(retrying = _state.value.retrying - id)
         }
+    }
+
+    /**
+     * A press on one of [choices]' buttons (ChatView.press with BoardClient.press). A lasting choice's first press only
+     * arms it. Nothing is sent while a press or a typed send is in the air, or while the same question was just answered
+     * (its buttons are off then). The result: nothing sent (null), sent, may have gone, or refused with the Mac's reason,
+     * which goes on the line above the box; then the conversation is read again. [macName] names the computer in the line
+     * said when there is no gate session to press with.
+     */
+    suspend fun press(option: Chat.ChoiceOption, choices: Chat.Choices, macName: String? = null): Chat.PressResult? {
+        val s0 = _state.value
+        if (s0.pressing || s0.sending || Chat.answeredNow(s0.answered, choices.key, now()) != null) return null
+        when (val step = Chat.armStep(s0.armed, option, choices.key, now())) {
+            Chat.ArmStep.Ignore -> return null
+            is Chat.ArmStep.Arm -> { _state.value = s0.copy(armed = step.armed); return null }
+            Chat.ArmStep.Send -> {}
+        }
+        _state.value = s0.copy(pressing = true, answered = null, armed = null, unsureKey = null, pressLine = null, pressLineKey = null)
+        var result: Chat.PressResult? = null
+        var ended = false
+        try {
+            val c = readCookie()
+            val request = if (c === CookieFailed) null else Chat.pressRequest(mac, session, c as String?, option, choices)
+            // Not connected: nothing was sent, so the buttons come back (the iPhone names the computer, kosmos#7197).
+            result = if (request == null) Chat.PressResult.Refused(Chat.unreachableTitle(macName) + ". Try again in a moment.") else {
+                val reply = ask(request)
+                // An ended session hands back to sign in, as a send's does; nothing was typed.
+                ended = Agents.sessionEnded(reply.status, reply.contentType)
+                if (ended) null else Chat.pressResult(reply)
+            }
+        } finally {
+            // Cancelled part way (the chats were forgotten, an account change): only the buttons come back on; the answer,
+            // if any, belongs to the chat before (BoardClient.press's epoch check).
+            val s = _state.value
+            val r = result
+            _state.value = s.copy(
+                pressing = false,
+                signedOut = s.signedOut || ended,
+                answered = if (r != null && r.mayHaveSent) Chat.Answered(choices.key, now(), sure = r == Chat.PressResult.Sent, n = option.n) else s.answered,
+                pressLine = when (r) { is Chat.PressResult.NotSure -> r.line; is Chat.PressResult.Refused -> r.line; else -> s.pressLine },
+                pressLineKey = if (r is Chat.PressResult.NotSure || r is Chat.PressResult.Refused) choices.key else s.pressLineKey,
+                unsureKey = if (r is Chat.PressResult.NotSure) choices.key else s.unsureKey,
+                note = if (s.note == Chat.choiceWaitLine) null else s.note,
+            )
+        }
+        if (result != null) readOnce()
+        return result
     }
 
     /** The line above the box goes once the person types again. */

@@ -3,7 +3,10 @@ package io.kosmos.app.chat
 import android.view.WindowManager
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.rememberScrollState
@@ -40,6 +43,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
@@ -63,7 +67,10 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.LinkAnnotation
@@ -105,6 +112,9 @@ class ChatPalette(val dark: Boolean) {
     val danger = pair(0xc62828, 0xff6961)
     val field = pair(0xf2f2f7, 0x1c1c1e)
     val send = pair(0x2457c5, 0x9db8ff)
+    /** A choice button's fill (AgentsView.swift's Palette.card) and edge (ChatChoices.swift's optionStroke, 3:1). */
+    val card = pair(0xffffff, 0x17191c)
+    val optionStroke = pair(0x82878f, 0x6e7278)
 }
 
 @Composable
@@ -131,6 +141,8 @@ fun ChatScreen(
     onDelete: (String) -> Unit,
     onOpenBoard: () -> Unit,
     onBack: () -> Unit,
+    /** A press on a question's button (kosmos#7016). */
+    onPress: (Chat.ChoiceOption, Chat.Choices) -> Unit = { _, _ -> },
     /** The box's words now (not as they were when Send was pressed). */
     currentDraft: () -> String,
     /** The clock the day lines are read against; the host ticks it each minute so "Today" rolls over at midnight. */
@@ -165,7 +177,7 @@ fun ChatScreen(
         Box(Modifier.weight(1f).fillMaxWidth()) {
             val thread = state.thread
             when {
-                thread != null -> Conversation(name, thread, state, p, now, time, agentRunning, onRetryPending, onRetryRow, onDelete)
+                thread != null -> Conversation(name, thread, state, p, now, time, agentRunning, onRetryPending, onRetryRow, onDelete, onPress)
                 // A message sent before any conversation was read is still shown, with its not-sent line if it fails
                 // (ChatView's pendingBubbles under the loading and failure states).
                 else -> Column(Modifier.fillMaxSize()) {
@@ -187,8 +199,10 @@ fun ChatScreen(
             }
             if (thread != null && thread.rows.isEmpty() && state.pending.isEmpty()) Empty(name, p)
         }
+        // A press line (why a press did not go, or that it may have) is in the danger colour, under any other line.
+        val note = blocked ?: state.note
         Composer(
-            name = name, draft = draft, p = p, note = blocked ?: state.note,
+            name = name, draft = draft, p = p, note = note ?: state.pressLine, noteDanger = note == null && state.pressLine != null,
             onDraft = { onDraft(it); blocked = null },
             onSend = {
                 // The box as it is now, not as this composition drew it: a second tap in the same frame finds it
@@ -260,9 +274,21 @@ private sealed class Line {
 private fun Conversation(
     name: String, thread: Chat.Thread, state: ChatPoller.State, p: ChatPalette, now: Long, time: (Long) -> String,
     agentRunning: Boolean, onRetryPending: suspend (String) -> Unit, onRetryRow: suspend (Chat.Row) -> Unit,
-    onDelete: (String) -> Unit,
+    onDelete: (String) -> Unit, onPress: (Chat.ChoiceOption, Chat.Choices) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
+    // The buttons' own clock: read again when an armed choice or the answered lock runs out, so they come back on then
+    // (ChatView's redraw(after:)). The poller stamps both with the same wall clock.
+    var choiceClock by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(state.armed, state.answered) {
+        choiceClock = System.currentTimeMillis()
+        val ends = listOfNotNull(state.armed?.let { it.at + Chat.armWindowMs }, state.answered?.let { it.at + Chat.answeredLockMs }).sorted()
+        for (end in ends) {
+            val wait = end - System.currentTimeMillis()
+            if (wait > 0) kotlinx.coroutines.delay(wait + 50)
+            choiceClock = System.currentTimeMillis()
+        }
+    }
     val lines = remember(thread, state.pending, now) {
         Chat.items(thread.rows, now).map { Line.Item(it) } + state.pending.map { Line.Sent(it) }
     }
@@ -352,8 +378,12 @@ private fun Conversation(
                     is Line.Item -> when (val it = line.item) {
                         is Chat.Item.Day -> Text(it.label, color = p.secondary, fontSize = 12.sp, fontWeight = FontWeight.Medium,
                             textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 6.dp))
-                        is Chat.Item.Message -> MessageRow(it, name, p, time, maxWidth, newestMine, state.flying,
-                            onRetry = { r -> scope.launch { onRetryRow(r) } })
+                        is Chat.Item.Message -> {
+                            val choices = Chat.choicesFor(it.row, thread)
+                            if (choices != null) QuestionBubble(it.row.text, choices, choicesState(choices, state, choiceClock), p, onPress)
+                            else MessageRow(it, name, p, time, maxWidth, newestMine, state.flying,
+                                onRetry = { r -> scope.launch { onRetryRow(r) } })
+                        }
                     }
                     is Line.Sent -> SentRow(line.pending, name, p, time, maxWidth, agentRunning, line.pending.id in state.retrying,
                         onRetry = { id -> scope.launch { onRetryPending(id) } }, onDelete = onDelete)
@@ -368,6 +398,64 @@ private fun Conversation(
                     .padding(horizontal = 14.dp, vertical = 7.dp))
         }
     }
+}
+
+/** What a question's buttons show now, decided by Chat.choicesState (tested). */
+private fun choicesState(c: Chat.Choices, state: ChatPoller.State, now: Long): Chat.ChoicesState = Chat.choicesState(
+    Chat.ChoicesPart.Plain, pressing = state.pressing, typing = state.sending,
+    answered = Chat.answeredNow(state.answered, c.key, now),
+    armedN = c.options.firstOrNull { Chat.isArmed(state.armed, it.n, c.key, now) }?.n,
+    unsure = state.unsureKey == c.key,
+)
+
+/**
+ * A question: its words, then its options as buttons, all in one agent bubble, and the line under them (Sending…,
+ * Sent., the arm note, or not sure in the danger colour), as ChatChoices.swift's QuestionBubble. No tail: a question
+ * stands alone. At large text sizes the buttons go one per line, full width.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun QuestionBubble(text: String, choices: Chat.Choices, s: Chat.ChoicesState, p: ChatPalette, onPress: (Chat.ChoiceOption, Chat.Choices) -> Unit) {
+    val uris = LocalUriHandler.current
+    val open = remember(uris) { { url: String -> try { uris.openUri(url) } catch (e: Exception) { } } }
+    val large = LocalDensity.current.fontScale > 1.3f
+    val width = (LocalConfiguration.current.screenWidthDp * 0.85f).dp
+    Box(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 10.dp)) {
+        Column(Modifier.widthIn(max = width).clip(RoundedCornerShape(18.dp)).background(p.agentBubble)
+            .padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(messageText(text, p, open), color = p.primary, fontSize = 16.sp, lineHeight = 21.sp)
+            val press = { o: Chat.ChoiceOption -> onPress(o, choices) }
+            if (large) Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                for (o in choices.options) ChoiceButton(o, s, p, fill = true, press)
+            } else FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                for (o in choices.options) ChoiceButton(o, s, p, fill = false, press)
+            }
+            // Said aloud as it changes (the board's role="status"): TalkBack hears the arm note, Sending… and Sent.
+            s.note?.let { Text(it, color = if (s.danger) p.danger else p.secondary, fontSize = 13.sp,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
+        }
+    }
+}
+
+/** One option: its number in the secondary colour, then its words; a 2 dp edge while armed; off (half seen) while the
+ *  buttons are off. */
+@Composable
+private fun ChoiceButton(o: Chat.ChoiceOption, s: Chat.ChoicesState, p: ChatPalette, fill: Boolean, onPress: (Chat.ChoiceOption) -> Unit) {
+    val armed = s.armedN == o.n
+    val shape = RoundedCornerShape(10.dp)
+    val words = buildAnnotatedString { withStyle(SpanStyle(color = p.secondary)) { append("${o.n} ") }; append(o.label) }
+    Box(
+        (if (fill) Modifier.fillMaxWidth() else Modifier).heightIn(min = 44.dp).alpha(if (s.off) 0.5f else 1f).clip(shape)
+            .background(p.card).border(if (armed) 2.dp else 1.dp, if (armed) p.primary else p.optionStroke, shape)
+            .clickable(enabled = !s.off, role = Role.Button) { onPress(o) }
+            .semantics {
+                contentDescription = o.label +
+                    if (o.lasting) ". Changes what the agent may do from now on. Double-tap twice to choose." else ""
+                if (armed) stateDescription = "Armed"
+            }
+            .padding(horizontal = 14.dp, vertical = 7.dp),
+        contentAlignment = Alignment.CenterStart,
+    ) { Text(words, color = p.primary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
 }
 
 @Composable
@@ -497,9 +585,12 @@ private fun messageText(text: String, p: ChatPalette, open: (String) -> Unit): A
 }
 
 @Composable
-private fun Composer(name: String, draft: String, p: ChatPalette, note: String?, onDraft: (String) -> Unit, onSend: () -> Unit) {
+private fun Composer(
+    name: String, draft: String, p: ChatPalette, note: String?, onDraft: (String) -> Unit, onSend: () -> Unit, noteDanger: Boolean = false,
+) {
     Column(Modifier.fillMaxWidth().background(p.ground).navigationBarsPadding()) {
-        note?.let { Text(it, color = p.secondary, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) }
+        note?.let { Text(it, color = if (noteDanger) p.danger else p.secondary, fontSize = 13.sp,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) }
         Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.Bottom) {
             Box(Modifier.weight(1f).clip(RoundedCornerShape(20.dp)).background(p.field).padding(horizontal = 14.dp, vertical = 10.dp)) {
                 if (draft.isEmpty()) Text(Chat.placeholder(name), color = p.secondary, fontSize = 16.sp)

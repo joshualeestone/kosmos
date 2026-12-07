@@ -149,7 +149,8 @@ object Chat {
 
     enum class Who { PERSON, AGENT, KOSMOS }
 
-    /** What this piece does not draw, so a plain line stands in for it (the iPhone's way-through rows). */
+    /** A row a plain line stands in for (the iPhone's way-through rows), except a question the Mac says can be answered
+     *  now, which draws its buttons ([choicesFor]). */
     enum class WayThrough { QUESTION, PERMISSION, ATTACHMENT, DRAFT }
 
     data class Row(
@@ -170,6 +171,8 @@ object Chat {
         val replyTo: String? = null,
         val from: String? = null,
         val hasFiles: Boolean = false,
+        /** The agent's own reported words of a question (`reported`), which never take buttons. */
+        val reported: Boolean = false,
     ) {
         /** Sent again only as the board does: plain words through retry_of, never a reply or a file row. The newest-only
          *  half needs the whole conversation ([failedLine]). */
@@ -178,7 +181,8 @@ object Chat {
                 wayThrough != WayThrough.ATTACHMENT && !hasFiles && !atRaw.isNullOrEmpty()   // a draft with files too (iPhone)
     }
 
-    data class Thread(val rows: List<Row>, val olderCount: Int)
+    /** [choices]: the question's buttons, when the Mac says they can be pressed now (kosmos#7016). */
+    data class Thread(val rows: List<Row>, val olderCount: Int, val choices: Choices? = null)
 
     private fun str(v: Any?): String? = (v as? String)?.takeIf { it.isNotEmpty() }
 
@@ -231,7 +235,7 @@ object Chat {
             }
             Row(id = idPrefix + base + "#" + n, atRaw = at, at = Agents.isoDate(at), text = text, who = who,
                 notSent = notSent, wayThrough = way, because = because, resendable = resendable, retryable = retryable,
-                retrying = retrying, replyTo = str(row["replyTo"]), from = from, hasFiles = files)
+                retrying = retrying, replyTo = str(row["replyTo"]), from = from, hasFiles = files, reported = row["reported"] == true)
         }
     }
 
@@ -242,6 +246,196 @@ object Chat {
         WayThrough.ATTACHMENT -> "A file. Open it on your computer's board"
         WayThrough.DRAFT -> "Words sat unsent in $name's input box. See them on your computer's board"
     }
+
+    // MARK: answering a question (kosmos#7016; the iPhone's "Answering a question" in BoardLogic.swift, the board's
+    // dmChoicesFrom, dmChoicesHtml and dmChoicePress). Permission cards and the deny-only card are slice A2.
+
+    const val choiceUnsure = "We could not confirm that it went (pressing again may answer twice)."
+    const val choiceArmNote = "This one changes what the agent may do from now on. Press it again to choose it."
+    const val choiceWaitLine = "Still sending your choice. Try again in a moment."
+    const val choiceSending = "Sending\u2026"
+    /** A lasting choice's second press must come within this of the first (#6172), and not sooner than [armFloorMs],
+     *  which is the same gesture (a double-tap). */
+    const val armWindowMs = 15_000L
+    const val armFloorMs = 600L
+    /** For this long after a press that may have gone, the same question's buttons stay off (DM_CHOICE_ANSWERED_MS), so a
+     *  quick second press cannot answer twice while the next read still shows the old screen. */
+    const val answeredLockMs = 6_000L
+
+    data class ChoiceOption(val n: Int, val label: String, val lasting: Boolean)
+
+    /**
+     * [asked]: the question's identity, sent back with a press; the Mac answers only the question it names. [key]: the
+     * question, its header lines and its options as one value, so a question repeated word for word with other choices
+     * or another header is a new question, and an armed or answered state for the old one never carries over.
+     * [request] (#7020) and [denyOnly] (#8952) are a permission's; A1 carries them so a press says what the iPhone's says.
+     */
+    data class Choices(
+        val options: List<ChoiceOption>,
+        val asked: String,
+        val key: String,
+        val request: String? = null,
+        val denyOnly: Boolean = false,
+    )
+
+    /** A whole number as the board takes one (Number.isInteger), never a boolean, as the iPhone's Board.integer. */
+    fun integer(v: Any?): Int? {
+        if (v !is Number) return null
+        val d = v.toDouble()
+        return if (d == Math.floor(d) && Math.abs(d) < 1e9) d.toInt() else null
+    }
+
+    /** Only a real JSON true (the board's `=== true`). */
+    fun isTrue(v: Any?): Boolean = v == true
+
+    /** A JSON array of objects, or empty: as Swift's `as? [[String: Any]] ?? []`, one element that is not an object
+     *  makes the whole array unreadable. */
+    private fun objects(v: Any?): List<Map<*, *>> {
+        val list = v as? List<*> ?: return emptyList()
+        return if (list.all { it is Map<*, *> }) list.map { it as Map<*, *> } else emptyList()
+    }
+
+    /** dmChoicesFrom: buttons only where the agent asks now (`asking`), the Mac named the question (`asked`), and its
+     *  composer is not closed (presence off: it cannot be typed into). */
+    fun parseChoices(obj: Map<*, *>): Choices? {
+        val opts = objects(obj["options"]).mapNotNull { o ->
+            val n = integer(o["n"]) ?: return@mapNotNull null
+            val label = o["label"] as? String ?: return@mapNotNull null
+            ChoiceOption(n, label, isTrue(o["lasting"]))
+        }
+        val asked = obj["asked"] as? String
+        if (opts.isEmpty() || !isTrue(obj["asking"]) || asked.isNullOrEmpty() || obj["presence"] == "off") return null
+        val question = ((obj["question"] as? Map<*, *>)?.get("text") as? String).orEmpty()
+        val sig = opts.joinToString("\u0002") { "${it.n}\u0001${it.label}" }
+        val request = permissionRequest(obj["messages"])
+        return Choices(opts, asked, key = asked + "\u0003" + choiceHead(question, asked) + "\u0003" + sig + "\u0003" + (request ?: ""),
+            request = request)
+    }
+
+    /** dmChoicesFrom: the last unreported question row's permission.request, only a value the Mac makes (64 lowercase hex). */
+    fun permissionRequest(messages: Any?): String? {
+        val row = objects(messages).lastOrNull { it["kind"] == "question" && !isTrue(it["reported"]) && it["permission"] is Map<*, *> }
+            ?: return null
+        val request = (row["permission"] as Map<*, *>)["request"] as? String ?: return null
+        return request.takeIf { r -> r.length == 64 && r.all { it in '0'..'9' || it in 'a'..'f' } }
+    }
+
+    /** Swift's CharacterSet.whitespaces: a tab or a space separator (no line breaks). */
+    private fun isLineSpace(c: Char) = c == '\t' || Character.getType(c) == Character.SPACE_SEPARATOR.toInt()
+
+    /** dmChoiceHead: the question's lines up to the line that holds `asked` (the option lines below it carry a highlight
+     *  that moves without the question changing). */
+    fun choiceHead(question: String, asked: String): String {
+        val lines = question.split("\n")
+        val exact = lines.indexOfFirst { it.trim(::isLineSpace) == asked }
+        val at = if (exact >= 0) exact else lines.indexOfLast { it.contains(asked) }
+        if (at < 0) return ""
+        return lines.subList(0, at + 1).joinToString("\n") { it.trim(::isLineSpace) }
+    }
+
+    /** The buttons a row takes: a question row's, when it is not the agent's own reported words (Board.choices(for:)).
+     *  A permission row keeps its line until slice A2 draws the card. */
+    fun choicesFor(row: Row, thread: Thread): Choices? =
+        if (row.wayThrough == WayThrough.QUESTION && !row.reported) thread.choices else null
+
+    /** No thread read, no buttons (dropChoices): a question kept from an earlier read may have moved on to another with
+     *  the same words, so it cannot be pressed. */
+    fun withoutChoices(t: Thread): Thread = if (t.choices == null) t else t.copy(choices = null)
+
+    /** The option's digit is the key typed; its words are checked against the screen; `lasting` confirms a lasting
+     *  choice; `request` names the permission request the card was drawn for (Board.pressRequest). */
+    fun pressRequest(mac: String, session: String, cookie: String?, option: ChoiceOption, choices: Choices): BoardRequest? {
+        if (!Agents.isAgentSession(session)) return null
+        val headers = macHeaders(cookie, json = true) ?: return null
+        val body = linkedMapOf<String, Any>("text" to option.n.toString(), "chose" to option.label, "asked" to choices.asked)
+        choices.request?.let { body["request"] = it }
+        if (option.lasting) body["lasting"] = true
+        if (choices.denyOnly) body["denyOnly"] = true
+        return BoardRequest("POST", macBase(mac) + "/api/agent/$session/thread", body = body, headers = headers, timeoutMs = sendTimeoutMs)
+    }
+
+    sealed class PressResult {
+        object Sent : PressResult()
+        /** It may have gone: the buttons stay off for the answered lock, and the line says pressing again may answer twice. */
+        data class NotSure(val line: String) : PressResult()
+        /** Nothing was typed: the buttons come back, with the Mac's reason. */
+        data class Refused(val line: String) : PressResult()
+        val mayHaveSent: Boolean get() = this !is Refused
+    }
+
+    /** dmChoicePress's reading: only `placed` is sent; `could_not` typed nothing; a 5xx, no answer, or a 2xx with any other
+     *  verdict may have sent the key. */
+    fun pressResult(reply: BoardReply): PressResult {
+        val status = reply.status
+        if (status == 0 || status >= 500) return PressResult.NotSure(choiceUnsure)
+        val obj = reply.body
+        if (status !in 200..299) return PressResult.Refused(sentence(obj?.get("error") as? String ?: "that did not go; try again"))
+        val d = obj?.get("delivery") as? Map<*, *>
+        val state = d?.get("state") as? String
+        val because = str(d?.get("because"))
+        if (state == "placed") return PressResult.Sent
+        if (state == "could_not") return PressResult.Refused(sentence(because ?: "that did not go; try again"))
+        return PressResult.NotSure(choiceUnsure + (because?.let { " " + sentence(it) } ?: ""))
+    }
+
+    /** What the buttons show now (dmChoicesHtml): off while a press or a typed send is in the air or the question was
+     *  just answered, and the line under them. [danger]: it may have gone. [settled]: a sure Allow or Deny on a card. */
+    data class ChoicesState(
+        val off: Boolean = false,
+        val armedN: Int? = null,
+        val note: String? = null,
+        val danger: Boolean = false,
+        val settled: Boolean = false,
+    )
+
+    /** A question's buttons ([Plain]); a card's Allow and Deny ([Main]) and its Show details ([More]) are A2's. */
+    sealed class ChoicesPart {
+        object Plain : ChoicesPart()
+        data class Main(val allow: Int, val deny: Int) : ChoicesPart()
+        object More : ChoicesPart()
+    }
+
+    /** The last press that may have gone, per agent ([sure]: placed). */
+    data class Answered(val key: String, val at: Long, val sure: Boolean, val n: Int)
+
+    fun answeredNow(a: Answered?, key: String, now: Long): Answered? =
+        a?.takeIf { it.key == key && now - it.at < answeredLockMs }
+
+    /** Board.choicesState, word for word. armedN is only ever one of this part's own options, so the arm note sits with
+     *  the armed button. */
+    fun choicesState(part: ChoicesPart, pressing: Boolean, typing: Boolean, answered: Answered?, armedN: Int?, unsure: Boolean): ChoicesState {
+        val off = pressing || typing || answered != null
+        if (pressing) return ChoicesState(off, armedN, note = if (part != ChoicesPart.More) choiceSending else null)
+        if (answered != null && answered.sure) {
+            if (part !is ChoicesPart.Main) return ChoicesState(off, armedN, note = if (part == ChoicesPart.Plain) "Sent." else null)
+            val note = when (answered.n) { part.allow -> "Allowed."; part.deny -> "Denied."; else -> "Sent." }
+            return ChoicesState(off, armedN, note = note, settled = answered.n == part.allow || answered.n == part.deny)
+        }
+        if (armedN != null && answered == null) return ChoicesState(off, armedN, note = choiceArmNote)
+        if (unsure && part != ChoicesPart.More) return ChoicesState(off, armedN, note = choiceUnsure, danger = true)
+        return ChoicesState(off, armedN)
+    }
+
+    /** #6172 arm and confirm: a lasting choice's first press arms it; a second press on the same option of the same
+     *  question within [armWindowMs] sends it; one sooner than [armFloorMs] is the same gesture and does nothing. */
+    data class Armed(val key: String, val n: Int, val at: Long)
+
+    sealed class ArmStep {
+        object Send : ArmStep()
+        data class Arm(val armed: Armed) : ArmStep()
+        object Ignore : ArmStep()
+    }
+
+    fun armStep(armed: Armed?, option: ChoiceOption, key: String, now: Long): ArmStep {
+        if (!option.lasting) return ArmStep.Send
+        if (armed != null && armed.key == key && armed.n == option.n && now - armed.at < armWindowMs) {
+            return if (now - armed.at < armFloorMs) ArmStep.Ignore else ArmStep.Send
+        }
+        return ArmStep.Arm(Armed(key, option.n, now))
+    }
+
+    fun isArmed(armed: Armed?, n: Int, key: String, now: Long): Boolean =
+        armed != null && armed.key == key && armed.n == n && now - armed.at < armWindowMs
 
     // MARK: reading an answer
 
@@ -266,7 +460,7 @@ object Chat {
             val messages = obj?.get("messages") as? List<*>
             if (messages != null) {
                 val older = maxOf(0, (obj["olderCount"] as? Number)?.toInt() ?: 0)
-                return ThreadRead.Got(Thread(parseRows(messages), older), reply.etag)
+                return ThreadRead.Got(Thread(parseRows(messages), older, parseChoices(obj)), reply.etag)
             }
             if (why != null) return ThreadRead.Refused(why)
             return ThreadRead.NoAnswer
