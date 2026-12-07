@@ -119,3 +119,6 @@ again. Nits taken: the summary file is cleared per arm; the header says a run st
 **NOT measured, added:** whether `paths` filters a `labeled` event as it does a push (if not, a ui-ready label on a
 pull request with no iPhone change ends red "no ios run for this head" after about 30 seconds); a Dependabot pull
 request's token is read-only, so there the start would be red with the by-hand words.
+Mutants this round: no settle loop (red), settle sharing the wait's count (red), route wait off (red). A settle loop
+with NO bound does not go red: it never ends, and the test hangs with it (found the hard way; stopped by hand). On
+GitHub the job's 10-minute limit is what ends such a loop. No arm guards the bound itself.
