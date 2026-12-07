@@ -188,6 +188,8 @@ fun ChatScreen(
     /** kosmos#8046 slice D: the agent's row in the Agents list, kept current by its reads, for the header's status line
      *  and the working line (Agents.chatHeader); null (a session gone from the list) shows the name only. */
     agent: Agents.Agent? = null,
+    /** kosmos#8046 slice C2: the chat's session, for a reply line's gist (an agent signing as its session name). */
+    session: String = agent?.session.orEmpty(),
     /** The agent waits on an answer from the person (Chat.waitsOnAnswer), and waits on a permission prompt
      *  (awaitingApproval): a question or permission row with no buttons then says where to answer (Chat.askingNow). */
     waiting: Boolean = false,
@@ -227,7 +229,7 @@ fun ChatScreen(
             val thread = state.thread
             when {
                 thread != null -> Conversation(name, thread, state, p, now, time, agentRunning, onRetryPending, onRetryRow, onDelete, onPress, clock,
-                    waiting, approval, onEarlier, onRetryEarlier, working = header?.working == true, session = agent?.session.orEmpty())
+                    waiting, approval, onEarlier, onRetryEarlier, working = header?.working == true, session = session)
                 // A message sent before any conversation was read is still shown, with its not-sent line if it fails
                 // (ChatView's pendingBubbles under the loading and failure states).
                 else -> Column(Modifier.fillMaxSize()) {
@@ -703,7 +705,9 @@ private fun Conversation(
                             if (choices != null) ChoicesView(it.row, choices, state, choiceClock, p, maxWidth, onPress)
                             else MessageRow(it, name, p, time, maxWidth, newestMine, state.flying,
                                 asking = Chat.askingNow(it.row, thread.rows, waiting, approval), approval = approval,
-                                head = Chat.replyHead(it.row.replyTo, shownRows, name, session, olderLeft),
+                                head = it.row.replyTo?.let { to ->
+                                    remember(to, shownRows, olderLeft, name, session) { Chat.replyHead(to, shownRows, name, session, olderLeft) }
+                                },
                                 headHidden = it.row.id in headsHidden,
                                 onRetry = { r -> scope.launch { onRetryRow(r) } })
                         }

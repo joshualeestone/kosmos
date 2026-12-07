@@ -18,6 +18,20 @@ class ChatReplyHeadTest {
         row("d", "2026-10-24T10:03:00.000Z", "ok", Chat.Who.PERSON, replyTo = "2026-10-24T10:00:30.000Z"),
     )
 
+    /** The wire's replyTo reaches the row (the iPhone's premise check), from the same JSON shape. */
+    @Test fun aRowCarriesWhatItAnswers() {
+        val parsed = Chat.parseRows(listOf(
+            mapOf("at" to "2026-10-24T10:00:00.000Z", "text" to "Here are pages 1 to 8.", "from" to "dana"),
+            mapOf("at" to "2026-10-24T10:01:00.000Z", "text" to "Thanks, the captions next?", "from" to null,
+                "replyTo" to "2026-10-24T10:00:00.000Z", "delivery" to mapOf("state" to "placed")),
+        ))
+        assertEquals(2, parsed.size)
+        assertNull(parsed[0].replyTo)
+        assertEquals("2026-10-24T10:00:00.000Z", parsed[1].replyTo)
+        assertEquals(ReplyHead.Answers("Dana", "Here are pages 1 to 8."), Chat.replyHead(parsed[1].replyTo, parsed, "Dana", olderLeft = 0))
+        assertEquals(setOf(parsed[1].id), Chat.repliesUnderOriginal(parsed))
+    }
+
     @Test fun aReplyNamesWhoAndWhatItAnswers() {
         assertEquals(ReplyHead.Answers("Dana", "Here are pages 1 to 8."), Chat.replyHead(rows[1].replyTo, rows, "Dana", olderLeft = 4))
         val toMine = Chat.replyHead("2026-10-24T10:01:00.000Z", rows, "Dana", olderLeft = 0)
@@ -71,6 +85,7 @@ class ChatReplyHeadTest {
         assertEquals("cut by code point", "a".repeat(79) + "🇺" + "…", Chat.replyWords(flags))
         assertEquals("CRLF and BOM lines are blank", "hello", Chat.replyWords("\r\n﻿  \r\nhello\r\nworld"))
         assertEquals("trailing space before the cut goes", "a".repeat(79) + "…", Chat.replyWords("a".repeat(79) + " " + "b".repeat(10)))
+        assertEquals("a no-break space too, as JavaScript's \\s", "a".repeat(78) + "\u2026", Chat.replyWords("a".repeat(78) + "\u00A0\u3000" + "b".repeat(10)))
     }
 
     @Test fun dropSelfName() {
@@ -88,5 +103,6 @@ class ChatReplyHeadTest {
         assertEquals("Dana:3 pages", Chat.dropSelfName("Dana:3 pages", listOf("Dana")))
         assertEquals("a name with regex marks", "ok", Chat.dropSelfName("A.I. (bot): ok", listOf("A.I. (bot)")))
         assertEquals("blank lines after the name go", "next", Chat.dropSelfName("Dana:\n\nnext", listOf("Dana")))
+        assertEquals("a name given with a no-break space around it", "hi", Chat.dropSelfName("Dana: hi", listOf("\u00A0Dana\u00A0")))
     }
 }

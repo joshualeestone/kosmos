@@ -26,7 +26,11 @@ strip, then reactions, one PR each.
   with files and no words reads "a file". Rejected: "a message" for it (less true).
 - Not here: the line on a pending (phone-sent) reply and pendingRepliesUnderOriginal (Android cannot send a reply until
   part 2), heads on file and way-through rows (Android draws those as one line), search (Android has none).
-- Kept to MessageRow and Conversation (one new param, session, from D's agent); ChatScreen's own signature unchanged.
+- ChatScreen gains `session` (default: the list row's, so other callers are unchanged), passed from ChatHost's poller,
+  so an agent that has left the list still has its session name dropped from a gist (the iPhone always has it).
+- The line is worked out only for a reply, and kept per row (remember) across the minute clock's recompositions.
+- The trailing-space trim before the ellipsis is trimEnd(isWhitespace), not a \\s regex: \\s is ASCII on the JVM the
+  tests run on and Unicode on the phone (ICU), so a regex would pass the tests and differ on the device.
 
 Weakest part: two TalkBack stops where the iPhone has one; not heard with TalkBack on. Would change my mind: a TalkBack
 user finding the separate stop confusing, which would argue for folding it into the bubble once links are actions.

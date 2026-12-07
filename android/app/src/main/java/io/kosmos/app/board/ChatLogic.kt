@@ -1117,7 +1117,9 @@ object Chat {
         }
         fun str(cps: List<Int>) = buildString { cps.forEach { appendCodePoint(it) } }
         if (kept.size <= 80) return str(kept)
-        return str(kept.take(80)).replace(Regex("\\s+$"), "") + "\u2026"
+        // Trailing space as JavaScript's \\s reads it, Unicode spaces included: not a regex, whose \\s is ASCII on the
+        // JVM the tests run on and Unicode on the phone (ICU).
+        return str(kept.take(80)).trimEnd { it.isWhitespace() } + "\u2026"
     }
 
     /**
@@ -1125,7 +1127,9 @@ object Chat {
      * line already says beside the gist. Exact case, longest name first; kept when nothing follows.
      */
     fun dropSelfName(words: String, names: List<String>): String {
-        val sorted = names.map { it.trim(' ', '\t') }.filter { it.isNotEmpty() }.sortedByDescending { it.length }
+        // Swift's .whitespaces: tab and the Unicode space separators.
+        val sorted = names.map { n -> n.trim { it == '\t' || Character.getType(it) == Character.SPACE_SEPARATOR.toInt() } }
+            .filter { it.isNotEmpty() }.sortedByDescending { it.length }
         // [0-9], not \\d: the board's JavaScript \\d is ASCII only.
         val sep = "(?:[ \\t]*:(?![/0-9])|[ \\t]+[\u2013\u2014-](?=[ \\t]))"
         for (name in sorted) {
