@@ -23,9 +23,14 @@
  *     back), so names do not pile up. A record still past MAX_NAMES (a top level of that many files) is not kept.
  *
  * 🛑 IT ONLY ORDERS. The rows and the total come from the walk alone; this never adds or hides a file. Any trouble with
- * the record returns null, and the list keeps its modified-time order for that listing: a file that cannot be read,
- * a failed save, a record too big. A record that reads but cannot be used (not JSON, another version, wrong shape,
- * too big) is started again as a first look, so the fallback lasts one listing, not for good. Never throws.
+ * the record returns null, and the list keeps its modified-time order for that listing: a record file that cannot be
+ * stat'd, a failed save, a record still too big after pruning. A record whose contents cannot be used (unreadable, not
+ * JSON, another version, wrong shape, too big) is started again as a first look, so the fallback lasts one listing,
+ * not for good. Never throws.
+ *
+ * `last` moves on a look that saves; a look that changes nothing read every folder in `dirs` in full and found no
+ * newcomer, so it moves `last` in memory only (no write per poll). The older value on disk is still a lower bound, so
+ * a restart only weakens it. A `last` or stamp ahead of the clock (a clock stepped back) is pulled back to now.
  */
 const fs = require('node:fs');
 const path = require('node:path');
@@ -101,6 +106,7 @@ function stamp(projectId, names, { readInFull = [], dirsSeen = [], root = '', no
     const fresh = read.missing || read.root !== String(root);
     const rec = fresh ? { root: String(root), last: now, dirs: new Set(), seen: new Map() }
       : { root: read.root, last: read.last, dirs: new Set(read.dirs), seen: new Map(read.seen) };
+    if (rec.last > now) rec.last = now;   // never above the clock
     let changed = fresh;
     const here = new Set(names);
     for (const name of here) {
@@ -123,6 +129,7 @@ function stamp(projectId, names, { readInFull = [], dirsSeen = [], root = '', no
       try { save(projectId, rec); } catch { return null; }
       return out;
     }
+    read.last = now;   // nothing changed: this look read all of `dirs` in full, so it is a lower bound too (memory only)
     const out = new Map();
     for (const name of here) out.set(name, rec.seen.get(name));
     return out;

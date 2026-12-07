@@ -1985,6 +1985,7 @@ function fingerprintStampPart(rows) {
  * #7850: a refusal a read moments later may not repeat carries `passing: true`, as listDir's do.
  */
 function listFiles(folder, limit, opts) {
+  const lookedAt = Date.now();   // kosmos#10274: before the walk, so it is a lower bound for what the walk finds
   /* #2245 round 7: a caller that promises a flat list (the agent page's Files, #3614: its
      instructions tell agents to save at the top) passes { maxDepth: 0 }. */
   const maxDepth = opts && Number.isInteger(opts.maxDepth) && opts.maxDepth >= 0 ? opts.maxDepth : LIST_MAX_DEPTH;
@@ -2078,9 +2079,10 @@ function listFiles(folder, limit, opts) {
   /* kosmos#10274: the project tile (opts.firstSeen, its project id) cuts on the later of when Kosmos first saw each
      file and its modified time, so a file copied in with an old modified time is on the tile at the next look, and a
      file edited in place still rises as it always did. It only orders: a record it cannot use is null, and the list
-     keeps the modified-time order. Only folders read in full this time can lose names from the record. */
+     keeps the modified-time order. Names leave the record only by firstseen's rules (a folder read in full without
+     them, a folder above them gone, or a 0 stamp), never because a walk was cut short. */
   const seen = opts && opts.firstSeen != null
-    ? require('./firstseen').stamp(opts.firstSeen, files.map((f) => f.name), { readInFull, dirsSeen, root: state.real })
+    ? require('./firstseen').stamp(opts.firstSeen, files.map((f) => f.name), { readInFull, dirsSeen, root: state.real, now: lookedAt })
     : null;
   if (seen) {
     const key = (f) => Math.max(seen.get(f.name) || 0, f.st ? f.st.mtimeMs : 0);

@@ -115,7 +115,7 @@ test('#10274: a file edited after newcomers came in, with no look between, stays
   write(p.dir, 'plan.md', OLD);
   tile(p);   // the last look before the newcomers
   pause();
-  for (let i = 0; i < 10; i++) write(p.dir, 'new-' + i + '.txt', OLD);   // ten copied in
+  for (let i = 0; i < 9; i++) write(p.dir, 'new-' + i + '.txt', OLD);   // nine copied in, so all fit with plan.md
   pause();
   const edited = new Date();   // after they came in, before anyone looks
   fs.writeFileSync(path.join(p.dir, 'plan.md'), 'rewritten');
@@ -141,6 +141,21 @@ test('#10274: each saved look moves the lower bound, so a later newcomer is abov
   const r = names(tile(p));
   assert.ok(r.indexOf('second-copy.pdf') < r.indexOf('recent-01.txt'), JSON.stringify(r));
   assert.ok(r.indexOf('recent-01.txt') >= 0, 'CONTROL: the edited file is on the tile');
+});
+
+test('#10274: a look that changes nothing still moves the lower bound, so a quiet project that is only edited works', () => {
+  const p = folder();
+  eleven(p.dir);
+  tile(p);   // the last saved look
+  pause();
+  const edited = new Date();
+  fs.utimesSync(path.join(p.dir, 'recent-01.txt'), edited, edited);   // an edit: no name changes, no save
+  pause();
+  tile(p);   // a look that changes nothing
+  pause();
+  write(p.dir, 'copied.pdf', OLD);
+  const r = names(tile(p));
+  assert.ok(r.indexOf('copied.pdf') >= 0 && r.indexOf('copied.pdf') < r.indexOf('recent-01.txt'), JSON.stringify(r));
 });
 
 test('#10274: a folder reached for the first time does not crowd the tile as new', () => {
