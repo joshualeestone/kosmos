@@ -75,8 +75,9 @@ bash tools/test-ci-cleanup-relay-6245.sh
 bash tools/test-setup-pause-sandbox-4651.sh
 # Skips the whole file without swiftc or off arm64.
 bash tools/test-floor-gate-tree.sh
-# Skips the whole file off a Mac with a pinned browser build.
-bash tools/test-supervisor-agentbrowser-3633.sh
+# Skips the whole file off a computer with a pinned browser build. kosmos#10376 added Linux x64, so it runs on both:
+# the Mac arm proves the Mac key, the Linux arm the linux-x64 key, and neither platform can prove the other's.
+both: bash tools/test-supervisor-agentbrowser-3633.sh
 # Skips the whole file without /usr/bin/plutil (the guard runs only on the Mac).
 bash tools/test-ci-runner-job-guard-5488.sh
 # Skips its real-launchctl arm without launchctl.

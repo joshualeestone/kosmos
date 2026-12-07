@@ -301,6 +301,7 @@ const shellSeams = (arch, over) => Object.assign({
     fs.writeFileSync(path.join(d, 'chrome-headless-shell'), '');
   },
   proveShell: async () => 'Google Chrome for Testing ' + ab.SHELL.version + '\n',
+  ldconfig: async () => ab.LINUX_SHELL_LIBS.map((l) => '\t' + l + ' (libc6,x86-64) => /lib/x86_64-linux-gnu/' + l).join('\n'),   // kosmos#10376: every library present
 }, over || {});
 
 /* Fixtures, so each Mac test makes the state it needs rather than leaning on an
@@ -417,13 +418,15 @@ test('#10376 a Linux shell missing a system library: said once with the packages
   assert.equal(r.ok, false);
   assert.equal(r.terminal, true, 'a missing library will not fix itself');
   assert.match(r.because, /needs libnss3\.so, which this computer does not have\. On Ubuntu 24\.04/);
-  assert.match(r.because, /install the package that provides libnss3\.so\. Then restart Kosmos$/);
+  assert.match(r.because, /on another system, install the packages that provide them\. Then restart Kosmos$/);
   assert.ok(r.because.includes('sudo apt-get install -y ' + ab.LINUX_SHELL_PACKAGES.join(' ')), r.because);
   assert.equal(ab.shellInstalled('linux-x64'), false);
   const other = await ab.ensureShell(shellSeams('linux-x64', { proveShell: async () => { throw new Error('Command failed: timed out'); } }));
   assert.equal(other.ok, false);
   assert.notEqual(other.terminal, true, 'CONTROL: a timeout may pass, so it is retried');
   const noLoader = Object.assign(new Error('spawn ENOENT'), { code: 'ENOENT' });
+  const gone = await ab.ensureShell(shellSeams('linux-x64', { unzip: async () => {}, proveShell: async () => { throw noLoader; } }));
+  assert.notEqual(gone.terminal, true, 'CONTROL: a shell file missing from the unpack is not called a wrong Linux');
   const musl = await ab.ensureShell(shellSeams('linux-x64', { proveShell: async () => { throw noLoader; } }));
   assert.equal(musl.terminal, true, 'a shell this Linux cannot start is said once');
   assert.match(musl.because, /needs a 64-bit Intel or AMD Linux with glibc/);
@@ -462,6 +465,35 @@ test('#10376 Linux on arm64 is told why at once and fetches nothing; CONTROL: an
   assert.match(r.because, /on Linux needs an x64 \(Intel or AMD\) processor, and this one is arm64/);
   assert.match((await ab.ensureShell({ arch: 'ppc' })).because, /no pinned browser for this Mac CPU \(ppc\)/);
   await ensureTree();   // put back the fake tree later tests lean on
+});
+
+test('#10376 a Linux computer missing libraries is told before the download; CONTROL: an unreadable list goes ahead', async () => {
+  fs.rmSync(ab.shellDir('linux-x64'), { recursive: true, force: true });
+  const some = ab.LINUX_SHELL_LIBS.filter((l) => l !== 'libnss3.so' && l !== 'libgbm.so.1');
+  let fetched = false;
+  const r = await ab.ensureShell(shellSeams('linux-x64', {
+    ldconfig: async () => some.map((l) => '\t' + l + ' (libc6,x86-64) => /lib/' + l).join('\n'),
+    download: async () => { fetched = true; },
+  }));
+  assert.equal(fetched, false, 'nothing downloaded');
+  assert.equal(r.terminal, true);
+  assert.match(r.because, /needs libnss3\.so, libgbm\.so\.1, which this computer does not have\. On Ubuntu 24\.04/);
+  assert.ok(r.because.includes('sudo apt-get install -y ' + ab.LINUX_SHELL_PACKAGES.join(' ')));
+  const unread = await ab.ensureShell(shellSeams('linux-x64', { ldconfig: async () => { throw new Error('no ldconfig'); } }));
+  assert.deepEqual(unread, { ok: true }, 'CONTROL: no list read, so the install goes ahead and the proof decides');
+  fs.rmSync(ab.shellDir('linux-x64'), { recursive: true, force: true });
+  const garbage = await ab.ensureShell(shellSeams('linux-x64', { ldconfig: async () => 'nothing useful' }));
+  assert.deepEqual(garbage, { ok: true }, 'CONTROL: output that is not a library list decides nothing');
+  fs.rmSync(ab.shellDir('linux-x64'), { recursive: true, force: true });
+  const calls = [];
+  const def = await ab.ensureShell(shellSeams('linux-x64', { unzip: undefined, run: async (file, args, opts) => {
+    calls.push(file);
+    const d = path.join(args[args.length - 1], ab.SHELL.builds['linux-x64'].folder);
+    fs.mkdirSync(d, { recursive: true }); fs.writeFileSync(path.join(d, 'chrome-headless-shell'), '');
+    return '';
+  } }));
+  assert.deepEqual(def, { ok: true });
+  assert.deepEqual(calls, ['python3'], 'with no unzip seam, the Linux key picks python3');
 });
 
 test('#10376 no python3 to unpack: said once, not downloaded again; CONTROL: another unpack failure is retried', async () => {
