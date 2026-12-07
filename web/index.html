@@ -10694,6 +10694,7 @@ html:has(> body > #fr-choice:not([hidden])) { overflow: hidden; scrollbar-gutter
         --mk-red: #b3261e; --mk-gold: #876812; --mk-pink: #a3376a; --mk-slate: #4a5563; --mk-indigo: #3b4aa8; }
 #panel-create:has(#cstep-market:not([hidden])) { max-width: 60rem; }
 .mk-bar { display: flex; align-items: center; gap: 12px; margin: -4px 0 6px; }
+.mk-bar[hidden] { display: none; }
 .mk-filter { display: inline-flex; align-items: center; gap: 8px; font-size: .9375rem; color: var(--label-2); cursor: pointer; }
 .mk-section { margin-top: 22px; }
 .mk-section h3 { font: 600 .8125rem/1.2 var(--font-ui); text-transform: uppercase; letter-spacing: .04em; color: var(--label-2); margin: 0 0 10px; }
@@ -69906,11 +69907,19 @@ document.getElementById('tc-back').addEventListener('click', () => {
   // A team whose questions are all asked later never showed them, and a team already being made has sent its answers
   // (a change now could not reach it): both go back to the marketplace, never to questions that would do nothing.
   const guided = TC && TC.setup && TC.guidedBack ? { key: TC.key, back: TC.guidedBack, setup: TC.setup, toMarket: Boolean(TC.guidedSkipped || TC.started || TC.busy) } : null;
-  const backTo = () => { if (!guided) chooseCreatePath('team'); else if (guided.toMarket) guided.back(); else guidedSetupOpen(guided.key, guided.back, guided.setup); };
+  const backTo = () => { if (!guided) teamStepBack(); else if (guided.toMarket) guided.back(); else guidedSetupOpen(guided.key, guided.back, guided.setup); };
   if (tcLive()) { backTo(); return; }
   TC_GEN += 1; TC = null;
   backTo();
 });
+/* kosmos#10403: the team step's Back returns where the person came from: a marketplace team's detail, the Team step
+   reached from the marketplace, or (as before) the Team card's own screen. */
+function teamStepBack() {
+  const b = TEAM_BACK;
+  TEAM_BACK = null;
+  if (b && b.to === 'detail') { CREATE_PATH = 'team'; openMarketTeam(b.key); return; }
+  chooseCreatePath('team', b && b.to === 'scratch' ? 'scratch' : undefined);
+}
 
 document.getElementById('tc-tell').addEventListener('change', (e) => {
   const tellBox = document.getElementById('create-tell');
@@ -70203,6 +70212,7 @@ function chooseCreatePath(path, how) {
   if (kind) kind.checked = true;
   swarmCreatePaint();
   if (path === 'team' && MARKET_ON && how !== 'scratch') { openMarketplace(); return; }   // kosmos#10403
+  if (path === 'team') TEAM_VIA_MARKET = how === 'scratch';
   if (path === 'team') {
     cstep('team'); loadSeededTeams(); document.getElementById('cstep-team-title').focus();
     // The org chart needs the roles' own entry: load them if there are none (a failed load is retried here),
@@ -70225,6 +70235,11 @@ function chooseCreatePath(path, how) {
 let MARKET_ON = false;
 let MARKET_GEN = 0;
 let MARKET_KEY = null;   // the team whose detail is open, so Back returns to its tile
+/* Where each Back goes is decided when the step is entered, never from MARKET_ON when Back is pressed: the switch is
+   read again on every open, so it can change between the two. TEAM_VIA_MARKET: the Team step was reached from the
+   marketplace's from-scratch tile. TEAM_BACK: where the team step (#tc-back) returns, set by whoever opened it here. */
+let TEAM_VIA_MARKET = false;
+let TEAM_BACK = null;
 function marketRead() {
   const gen = ++MARKET_GEN;
   MARKET_ON = false;
@@ -70277,7 +70292,9 @@ function paintMarketplace() {
   const teams = SEEDED_TEAMS || [];
   const wfOnly = document.getElementById('mk-wf-only').checked;
   const shown = wfOnly ? teams.filter((t) => t.workflow) : teams;
-  const featured = teams.filter((t) => t.workflow && t.workflow.featured === true);
+  const featured = teams.filter((t) => t.workflow && t.workflow.featured === true)
+    .sort((a, b) => String(a.label).localeCompare(String(b.label), undefined, { sensitivity: 'base' }));
+  document.querySelector('#cstep-market .mk-bar').hidden = !teams.length;   // no filter beside "coming soon"
   let html = '<section class="mk-section"><div class="mk-grid">'
     + '<button type="button" class="mk-tile mk-scratch" data-scratch="1">' + marketIcon({ icon: 'people' })
     + '<span class="mk-name">Start from scratch</span><span class="mk-desc">Pick the team yourself, or upload an org chart.</span></button>'
@@ -70325,7 +70342,8 @@ async function openMarketTeam(key) {
   document.getElementById('mk-team-members').innerHTML = '';
   const wf = document.getElementById('mk-team-wf'); wf.hidden = true; wf.textContent = '';
   const msg = document.getElementById('mk-team-msg'); msg.hidden = true; msg.textContent = '';
-  document.getElementById('mk-add').disabled = typeof window.openTeamCreate !== 'function';
+  const add = document.getElementById('mk-add');
+  add.disabled = true;   // until the team's detail is shown: nobody adds a team they were not shown
   document.getElementById('mk-team-title').focus();
   try {
     const res = await fetch('/api/teams/seeded/' + encodeURIComponent(key), { cache: 'no-store' });
@@ -70333,6 +70351,7 @@ async function openMarketTeam(key) {
     if (gen !== SEEDED_GEN) return;
     if (!res.ok || !d || !d.team) { msg.textContent = (d && d.error) || 'Kosmos could not read this team just now.'; msg.hidden = false; return; }
     document.getElementById('mk-team-purpose').textContent = d.team.purpose || '';
+    add.disabled = typeof window.openTeamCreate !== 'function';
     const ms = Array.isArray(d.members) ? d.members : [];
     if (ms.length) {
       document.getElementById('mk-team-members').innerHTML = '<p class="flabel">Who is on it</p><ul class="mk-members">'
@@ -70366,7 +70385,7 @@ document.getElementById('mk-add').addEventListener('click', () => {
   const t = (SEEDED_TEAMS || []).find((x) => x.key === key);
   if (!t) return;
   if (t.workflow && typeof window.guidedSetupOpen === 'function') { window.guidedSetupOpen(key, () => openMarketTeam(key)); return; }
-  if (typeof window.openTeamCreate === 'function') window.openTeamCreate(key);
+  if (typeof window.openTeamCreate === 'function') { window.openTeamCreate(key); TEAM_BACK = { to: 'detail', key }; }
 });
 
 /* #4556: the Team screen. The ready-made teams come from the seeded catalogue (GET /api/teams/seeded, #4555),
@@ -70477,7 +70496,12 @@ document.getElementById('team-seeded').addEventListener('change', paintSeededTea
 document.getElementById('team-seeded-go').addEventListener('click', () => {
   const key = document.getElementById('team-seeded').value;
   if (!key) return;
-  if (typeof window.openTeamCreate === 'function') { window.openTeamCreate(key); return; }
+  if (typeof window.openTeamCreate === 'function') {
+    const viaMarket = TEAM_VIA_MARKET;
+    window.openTeamCreate(key);   // opens the sheet afresh (openCreate), which clears the way back, so it is set after
+    if (viaMarket) TEAM_BACK = { to: 'scratch' };
+    return;
+  }
   teamSaySeeded('Creating a ready-made team is coming soon. You can upload an org chart now.');
 });
 document.getElementById('team-orgchart-open').addEventListener('click', () => {
@@ -70498,7 +70522,7 @@ document.querySelectorAll('#cstep-kind .nak-btn').forEach((b) => {
 });
 document.getElementById('create-path-back').addEventListener('click', () => {
   /* kosmos#10403: the Team step reached from the marketplace's from-scratch tile goes back to the marketplace. */
-  if (MARKET_ON && CREATE_PATH === 'team' && !document.getElementById('cstep-team').hidden) {
+  if (TEAM_VIA_MARKET && CREATE_PATH === 'team' && !document.getElementById('cstep-team').hidden) {
     resetTeamStep(); openMarketplace('scratch'); return;
   }
   resetTeamStep();
@@ -72398,6 +72422,7 @@ function openCreate(initialMode) {
   /* #4556: every visit starts on the three-way choice; the first-run import link goes straight to Single. */
   CREATE_PATH = initialMode === 'import' ? 'single' : null;
   marketRead();   // kosmos#10403: read each time New Agent opens, so `kosmos marketplace on|off` needs no restart
+  TEAM_VIA_MARKET = false; TEAM_BACK = null;
   document.getElementById('nak-swarm').hidden = !SWARMS_ON;
   resetTeamStep();
   /* #3564: each visit starts as a plain Agent. */
