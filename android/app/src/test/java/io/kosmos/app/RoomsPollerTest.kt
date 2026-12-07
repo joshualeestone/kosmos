@@ -1203,6 +1203,22 @@ class RoomsPollerTest {
         assertEquals("the visit's first read compares against the room's last rows", setOf("eli"), p.spokeAt.value["spring"]?.keys)
     }
 
+    @Test fun aPartialReadNeverMakesTheRestOfTheRoomLookNew() = runBlocking {
+        val clock = longArrayOf(100)
+        val after = mutableListOf<Map<String, Long>>()
+        val done = CompletableDeferred<Unit>()
+        val p = stampingPoller(clock, ArrayDeque(listOf(
+            room(postRow("m1", 1), postRow("m2", 2)),
+            reply(mapOf("rows" to listOf(postRow("m2", 2)), "olderCount" to 0, "olderCursor" to null, "ok" to false)),
+            room(postRow("m1", 1), postRow("m2", 2)),
+        )), after, done)
+        p.open("spring", mapOf("eli" to "Eli"))
+        val job = launch { p.runRoom(mac) }
+        withTimeout(5_000) { done.await() }
+        job.cancel()
+        assertEquals("no post is new after a partial read", emptyMap<String, Long>(), p.spokeAt.value["spring"].orEmpty())
+    }
+
     @Test fun aStatusRunEndsNotCurrent() = runBlocking {
         val (send, asked) = scripted(status("dana"))
         val p = RoomsPoller(send, { "tok" }, sleep = { yield() })

@@ -50,9 +50,10 @@ small. The iPhone's line sits in the room's own list on the UIKit path (WorkingS
 held notice, as its SwiftUI path.
 
 Who spoke: the poller keeps each room's last rows across visits (the iPhone's rows[project]), so a visit's first read
-stamps posts made since, including a reply that lands between the visit's status ask and its first room read. Like the
-iPhone (not the board's per-speaker time check), a partial read that replaced the rows makes the next whole read stamp
-every agent post on the page, which hides the line for one status read: the safe direction.
+stamps posts made since, including a reply that lands between the visit's status ask and its first room read. Unlike the
+iPhone, every read compares against the room's last WHOLE read: a partial read never replaces those rows, so the next
+whole read does not take every post outside the partial page for new (the board reaches the same end with its
+per-speaker time check).
 
 ## Tests
 

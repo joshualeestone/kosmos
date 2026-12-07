@@ -310,9 +310,10 @@ class RoomsPoller(
      */
     private val spokeBaseline = mutableSetOf<String>()
     /**
-     * Per project, the rows its last read that showed the room held, kept across visits (the iPhone's rows[project]):
-     * a visit's first read compares against them, so a reply that lands between this visit's status ask and its first
-     * room read is stamped and the line never sits under it.
+     * Per project, the rows of its last WHOLE read, kept across visits (the iPhone's rows[project]): every read compares
+     * against them, so a reply that lands between a visit's status ask and its first room read is stamped and the line
+     * never sits under it. A read that could not read the whole room never replaces them: against its shorter page,
+     * every post outside it would look new and hide its agent (the board's per-speaker time check has the same aim).
      */
     private val lastRows = mutableMapOf<String, List<Rooms.Row>>()
     /** The newest status run's number: a cancelled run whose send returns late never touches a newer run's status. */
@@ -371,11 +372,10 @@ class RoomsPoller(
             // which say nothing of what the room holds now (a kept post never vanishes while the room cannot be read).
             if (next.landed == read && !next.failed && !next.ended && next.unauthorizedSince == null) {
                 settle(project, next.rows, read)
-                // Who spoke in this read, stamped before the rows are replaced in the room's own sense: `current` is what
-                // the room held until it (kosmos#10064 piece 3b, the iPhone's loadRoom).
+                // Who spoke in this read, against the room's last whole read (kosmos#10064 piece 3b, the iPhone's loadRoom).
                 val (stamps, baselined) = Rooms.stampSpeakers(_spokeAt.value[project].orEmpty(), project in spokeBaseline,
-                    current.rows ?: lastRows[project], next.rows.orEmpty(), next.partial, now())
-                next.rows?.let { lastRows[project] = it }
+                    lastRows[project], next.rows.orEmpty(), next.partial, now())
+                if (!next.partial) next.rows?.let { lastRows[project] = it }
                 _spokeAt.value = _spokeAt.value + (project to stamps)
                 if (baselined) spokeBaseline += project
             }
