@@ -2,24 +2,31 @@
 pre_challenge: true
 method: challenge-loop
 branch: publiclog-9901
-diff_hash: 4eaf498caffdd140086d536a472320e1e1c7aa35d5fac42219fc84ee4b818e9c
+diff_hash: 17d6f48e2c14d304e5ffce6257995d0f0b1c95dad4f2d250a889a349ff2857eb
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-06T19:27:40Z
-iterations: 6
+timestamp: 2026-12-07T15:35:40Z
+iterations: 8
 converged: true
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
-**Iterations:** 6
+**Iterations:** 8
 **Converged:** Yes (iteration 6: no new BLOCKER, WARNING or CONVENTION after deduplication)
-**Total findings:** 11 actionable (0 BLOCKERs, 11 WARNINGs, 0 CONVENTIONs), plus NITs
-**Fixed:** 9 | **Deferred:** 2 (one deferral, raised again in later rounds) | **Asked (awaiting user):** 0
+**Total findings:** 12 actionable (0 BLOCKERs, 12 WARNINGs, 0 CONVENTIONs), plus NITs
+**Fixed:** 10 | **Deferred:** 2 (one deferral, raised again in later rounds) | **Asked (awaiting user):** 0
 
 Validation (validation_log_run_or_skip, 65 test files and the gates) passed on the final head 758d91f1a9, and the subdir
 audit passed. The app compiled with the release command line after every round. Every new assertion was perturbed both
 ways (the runs are named in the commit messages).
+
+12-07: rebased onto main 78b034c5fa+ for Baron's pool. One line was resolved by hand: main's #10116 idle-restart line
+and this branch's #5311 line are both new logToSystem callers, so the test's exact count is 11 (main and this branch
+each had raised it 9 to 10). The test passes 3 of 3 (the count is asserted exactly, so 11 is the real number of
+callers); the app typechecks at the macOS floor with the same 4 warnings as main. Iterations 7 and 8 reviewed the
+rebased branch. Validation (pre-pr through the validation helper) passed again in a queued turn ending 09:35 CST:
+489 pass, 0 fail, subdir audit clean.
 
 ### Per-Iteration Breakdown
 
@@ -68,6 +75,19 @@ ways (the runs are named in the commit messages).
 **Self-generated:** 0 of the above
 **Converged** - no new actionable findings.
 
+#### Iteration 7 (12-07, after the rebase onto main)
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 1 WARNING, 0 CONVENTIONs, 2 NITs
+**Self-generated:** 1 of the above
+- [WARNING] .claude/plans/publiclog-9901.md:17,21 - the plan still said 10 callers; after the rebase there are 11 --> FIXED (16aa16f844)
+- [NIT] the test's title did not name the #5311 line --> FIXED (16aa16f844); os_log on the default handle --> left (noted before)
+
+#### Iteration 8
+**Reviewer model:** opus
+**New findings:** 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 4 NITs (the comment-stripped source computed twice; the // strip can cut a line after a URL in a string; a comment naming logToSystem( would count as a caller and fail loud; a comment says fixed words where error domains and codes also appear)
+**Self-generated:** 0 of the above
+**Converged** - no new BLOCKER, WARNING or CONVENTION.
+
 ### Final Ledger
 
 | # | Iter | Category | File:Line | Origin | Description | Status | Resolution |
@@ -82,6 +102,7 @@ ways (the runs are named in the commit messages).
 | 8 | 4 | WARNING | native-app.applog-5481.test.js:92 | SELF | NSLog scan saw comment lines | FIXED | e6020acf8f |
 | 9 | 4 | WARNING | native-app/main.swift:2762 | SELF | dictation line on every end | DEFERRED | intended, stated in the plan |
 | 10 | 5 | WARNING | native-app.applog-5481.test.js:92 | BRANCH | os_log/Logger elsewhere unguarded | FIXED | 758d91f1a9 |
+| 11 | 7 | WARNING | .claude/plans/publiclog-9901.md:17 | SELF | caller count 10 after the rebase | FIXED | 16aa16f844 |
 
 ### NITs (non-blocking, across all iterations)
 - The said pin fails on a harmless rename of its variables (iterations 4, 6); kept, because the failure message names it.
