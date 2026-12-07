@@ -24,3 +24,9 @@ isScreenReaderFocusable is true for an unmerged leaf with words, false for a lab
 from the bytecode in review). Not done: the iPhone also names a question's buttons "Choices"; Android leaves them
 unnamed, as before, since a question's words already say they are choices and a stop there would be one more swipe on
 every question.
+
+Costs, kept knowingly: TalkBack's focus box on the label is a full-width hairline (the line has no other shape to
+draw), and nothing in the unit suite checks the stop. The repo has no Compose UI test harness (no ui-test dependency),
+and adding one for one label is beyond this follow-up; the emulator run checks the label node is a leaf, sits before
+the options, and is absent when Show details is closed and on a question (android/evidence/choicesname-8046). A
+Compose upgrade that changed how a leaf with words is focused would show there, not in Gradle.

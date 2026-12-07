@@ -695,21 +695,25 @@ private fun DenyOnlyCard(deny: Chat.ChoiceOption, s: Chat.ChoicesState, p: ChatP
 
 /**
  * The options, wrapping like words; one per line, full width, at large text sizes. With a [groupLabel] (ChatChoices.swift's
- * groupLabel) TalkBack reads that name once, as its own stop, before the options in it: a one-pixel line that only speaks
- * (Compose makes an unmerged leaf with words a TalkBack stop; a labelled container with buttons in it is not one). The
- * permission card's other options take that stop (kosmos#10329 review); a question's buttons and Allow/Deny do not.
+ * groupLabel) TalkBack reads that name once, as its own stop, before the options: a 1 dp line that only speaks (why a
+ * line and not a label on the group: .claude/plans/choicesname-8046.md). The permission card's other options take that
+ * stop (kosmos#10329 review); a question's buttons and Allow/Deny do not.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ChoiceButtons(options: List<Chat.ChoiceOption>, s: Chat.ChoicesState, p: ChatPalette, groupLabel: String? = null,
                           onPress: (Chat.ChoiceOption) -> Unit) {
-    if (groupLabel != null) {
-        Column(Modifier.semantics { isTraversalGroup = true }) {
-            Box(Modifier.fillMaxWidth().height(1.dp).semantics { contentDescription = groupLabel })
-            ChoiceButtons(options, s, p, onPress = onPress)
-        }
-        return
+    if (groupLabel == null) ChoiceButtonsLaidOut(options, s, p, onPress)
+    else Column(Modifier.semantics { isTraversalGroup = true }) {
+        Box(Modifier.fillMaxWidth().height(1.dp).semantics { contentDescription = groupLabel })
+        ChoiceButtonsLaidOut(options, s, p, onPress)
     }
+}
+
+/** The options themselves: wrapping like words, or one per line, full width, at large text sizes. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ChoiceButtonsLaidOut(options: List<Chat.ChoiceOption>, s: Chat.ChoicesState, p: ChatPalette,
+                                 onPress: (Chat.ChoiceOption) -> Unit) {
     if (LocalDensity.current.fontScale > 1.3f) Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         for (o in options) ChoiceButton(o, s, p, fill = true, onPress)
     } else FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
