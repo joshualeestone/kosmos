@@ -24,3 +24,10 @@ That a sentence holding "attributes" or "modifiers" before a list of @-words is 
 - The new test was red on unchanged code (first line: the Annotations used example), green after: engine/messages.outsider-9871.test.js 9 pass, 0 fail.
 - Mutants, each alone, file restored after: kind word off (red on the Annotations used line); CamelCase off (red on the RestController line); sentence not cut at a full stop (red on "The annotations are in. @Marla and @Quist please sign.").
 - Every engine/messages.*.test.js file run together: see the commit.
+
+## Review 1 (Opus, blind): two warnings, both taken
+1. A kind word anywhere in the sentence silenced real addresses that were told before ("The annotations are in, @Marla and @Quist: please sign"). Now the kind word must INTRODUCE the list: a colon straight before the run, and the kind word in that sentence. Four of the reviewer's lines are tests.
+2. Two quiet lines could not fail (code words; a weak opener). Replaced with lines that are red without each signal.
+NITs taken: a full stop ends a sentence only before a space (Foo.java, v2.1); a kind word cut out of a longer word by the 64-character look-back is none; the identifier spelling also covers URLSession and objcMembers; the duplicate line is gone.
+Consequence, said plainly: the card's "Annotations used: ..." and "I added two annotations: ..." are silent; a kind word with no colon before the list is not a signal.
+Mutants after the rework, each alone and restored: colon not required, kind word off, CamelCase off, sentence not cut, mid-slice boundary off, no two-capitals shape, no lower-then-capital shape: all seven red, each on a named line.

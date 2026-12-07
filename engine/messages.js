@@ -2746,14 +2746,23 @@ const PLAIN_START_MID = /(?:\n|[.!?;:])[ \t>*-]*(?:(?:hi|hey|hello|thanks|thank 
 const AT_ASK_STRICT = /^[ \t]*(?:please|pls|kindly|can|could|would|will|should|you|both|let(?:'s|[ \t]+(?:me|us))|thanks|thank)\b/i;
 /* kosmos#9874 item 1: two signals that are NOT placement, since placement cannot tell 'Annotations used: @Transactional,
    @Cacheable' from 'Reviewers used: @Marla, @Quist'. Either makes the whole run code, so it is never an address:
-   - the sentence the run stands in (same line, after the last . ! ? or ;) names what the @-words are (AT_KIND_WORD);
-   - one of the run's words has a capital after a lower-case letter (MainActor, RestController): an identifier.
+   - the run is INTRODUCED as a list of them: a colon stands straight before it, and the sentence up to that colon (same
+     line, after the last . ! ? or ; that a space follows, so Foo.java and v2.1 end nothing) names what the @-words are
+     (AT_KIND_WORD). Review 1: the colon is required, because a kind word elsewhere in the sentence says nothing about
+     the run ('The annotations are in, @Marla and @Quist: please sign' is an address);
+   - one of the run's words is spelled as an identifier (AT_CAMEL): a capital after a lower-case letter (MainActor,
+     objcMembers) or two capitals before a lower-case one (URLSession).
    Both fail toward silence, the side this note has kept since #9872: people introduced as 'the attributes owners: @A,
    @B', or a list holding a name spelled like McDonald or DeShawn, get no note. Not covered, by design: plain
    capitalised words after a clause start ('Fixed. @Transactional and @Cacheable were missing'), where the people
    line stands in the same place word for word. */
-const AT_KIND_WORD = /(?:^|[^\p{L}])(?:annotations?|decorators?|attributes?|property wrappers?|macros?|directives?|pragmas?|modifiers?)(?:$|[^\p{L}])/iu;
-const AT_CAMEL = /^\p{Lu}[\p{Ll}\p{N}]+\p{Lu}/u;
+const AT_KIND = '(?:annotations?|decorators?|attributes?|property wrappers?|macros?|directives?|pragmas?|modifiers?)(?:$|[^\\p{L}])';
+const AT_KIND_WORD = new RegExp('(?:^|[^\\p{L}])' + AT_KIND, 'iu');
+// When the 64 characters before the run do not reach the post's start, the slice may begin inside a word: its first
+// character is then no word boundary ('misattributes' cut to 'attributes').
+const AT_KIND_WORD_MID = new RegExp('[^\\p{L}]' + AT_KIND, 'iu');
+const AT_SENTENCE_END = /[.!?;](?=[ \t])|\n/g;
+const AT_CAMEL = /^(?:\p{Lu}[\p{Ll}\p{N}]+\p{Lu}|\p{Lu}{2,}\p{Ll}|\p{Ll}+\p{Lu})/u;
 function atRuns(text, oneLine) {
   const words = [];
   for (const m of text.matchAll(AT_ADDR)) {
@@ -2776,8 +2785,13 @@ function atRuns(text, oneLine) {
     const plainStart = startsClause && (at <= 64 ? PLAIN_START.test(before) : PLAIN_START_MID.test(before));
     const rest = text.slice(words[r].end, words[r].end + 64);
     // kosmos#9874 item 1: the sentence so far on this line (the 64 characters already sliced), and the run's own words.
-    const sentence = before.slice(Math.max(before.lastIndexOf('\n'), before.lastIndexOf('.'), before.lastIndexOf('!'), before.lastIndexOf('?'), before.lastIndexOf(';')) + 1);
-    let isCode = r > l && AT_KIND_WORD.test(sentence);
+    let isCode = false;
+    if (r > l && /:[ \t]*$/.test(before)) {
+      let cut = 0;   // before is 64 characters at most, so this scan is bounded
+      for (const e of before.matchAll(AT_SENTENCE_END)) cut = e.index + 1;
+      // Cut at a sentence end: the slice starts at a boundary. Not cut: it starts at the post's start, or mid-text.
+      isCode = (cut > 0 || at <= 64 ? AT_KIND_WORD : AT_KIND_WORD_MID).test(before.slice(cut));
+    }
     for (let k = l; !isCode && r > l && k <= r; k += 1) isCode = AT_CAMEL.test(text.slice(words[k].start + 1, words[k].end));
     const left = r > l && oneLine && startsClause ? text.slice(words[r].end).trim() : null;   // trim is linear; a regex here was not
     // Review 10: after a weak opener, only a word that asks something of people (AT_ASK_STRICT), after an optional comma.
