@@ -33,6 +33,9 @@ const projects = require('./projects');
 const taskchat = require('./taskchat');
 
 const SENTENCE_MAX = 200;
+/* kosmos#10148: an over-length refusal says how long the text was, after the limit it already names, so an agent can
+   cut once instead of guessing (two agents lost a report shortening and retrying). Counted as each check counts. */
+const wasLong = (n) => '; this one was ' + n;
 const DETAIL_MAX = 2000;
 const PIECES_MAX = 50;   // kosmos#9521: the most pieces one create makes under its parent
 // #768: the cap on a task-conversation message. 2000 matches the TASK composer
@@ -98,7 +101,7 @@ function doneWhenProblem(doneWhen) {
        Except U+200C (zero-width non-joiner), which Persian and several Indic scripts need to spell a word (review 6):
        it joins nothing and carries no words. */
     if (NOT_ONE_LINE_RE.test(c)) return 'each done-when check has to be one line of plain text';
-    if (c.trim().length > DONE_CHECK_MAX) return `each done-when check has to be ${DONE_CHECK_MAX} characters or fewer`;
+    if (c.trim().length > DONE_CHECK_MAX) return `each done-when check has to be ${DONE_CHECK_MAX} characters or fewer` + wasLong(c.trim().length);
   }
   return null;
 }
@@ -204,7 +207,7 @@ function taskProblem({ sentence, detail, who } = {}) {
   }
   // Defensive since #6921: create() shortens an over-long title before calling this, so only a direct call reaches it.
   if (sentence.trim().length > SENTENCE_MAX) {
-    return `say what needs doing in ${SENTENCE_MAX} characters or fewer; the detail box below has the room`;
+    return `say what needs doing in ${SENTENCE_MAX} characters or fewer; the detail box below has the room` + wasLong(sentence.trim().length);
   }
   return detailProblem(detail) || whoProblem(who);
 }
@@ -212,7 +215,7 @@ function taskProblem({ sentence, detail, who } = {}) {
 function detailProblem(detail) {
   if (detail !== undefined && detail !== null
       && (typeof detail !== 'string' || detail.length > DETAIL_MAX)) {
-    return `anything they should know has to be words (${DETAIL_MAX} characters or fewer)`;
+    return `anything they should know has to be words (${DETAIL_MAX} characters or fewer)` + (typeof detail === 'string' ? wasLong(detail.length) : '');
   }
   return null;
 }
@@ -470,8 +473,8 @@ function create(projectId, { sentence: asked, detail: askedDetail, who, parent, 
   // The order is the one taskProblem keeps: title, then detail (the overflow is a detail problem), then who, then done-when.
   const problem = ((fit.moved && typeof detail === 'string' && detail.length > DETAIL_MAX)
     ? ((typeof askedDetail === 'string' && askedDetail.trim())
-      ? `that title is over ${SENTENCE_MAX} characters, and with it moved into the detail the detail would pass ${DETAIL_MAX}; shorten one of them`
-      : `that title is over ${SENTENCE_MAX} characters, and moved into the detail it would still pass ${DETAIL_MAX}; shorten it`)
+      ? `that title is over ${SENTENCE_MAX} characters, and with it moved into the detail the detail would pass ${DETAIL_MAX} (it would be ${detail.length}); shorten one of them`
+      : `that title is over ${SENTENCE_MAX} characters, and moved into the detail it would still pass ${DETAIL_MAX} (it would be ${detail.length}); shorten it`)
     : (taskProblem({ sentence, detail, who }) || doneWhenProblem(doneWhen)));
   if (problem) throw new Error(problem);
   const parts = piecesOf(askedPieces);
@@ -767,7 +770,7 @@ function agePartWritesForTests(projectId, secs) {
 function addPart(projectId, n, { sentence, who, made } = {}) {
   const said = typeof sentence === 'string' ? sentence.trim() : '';
   if (!said) return { ok: false, because: 'say what this part is' };
-  if (said.length > SENTENCE_MAX) return { ok: false, because: `keep it under ${SENTENCE_MAX} characters` };
+  if (said.length > SENTENCE_MAX) return { ok: false, because: `keep it under ${SENTENCE_MAX} characters` + wasLong(said.length) };
   const whoKey = typeof who === 'string' && who.trim() ? who.trim() : null;
   if (whoKey && whoKey.length > WHO_MAX) return { ok: false, because: 'who is on it has to be an agent\'s name' };
   // Same refusal as create() (engine/tasks.js create(), above): the screen only
@@ -1176,7 +1179,11 @@ function withoutBuilt(t) {
  *                          A mark that drops the fingerprint keeps the dropped file here (withdrawn, review 1); a clear
  *                          drops it
  * The same mark again (same marker, same note, same fingerprint and file path, and since #8307 the same checkers and the
- * same replaced file) records nothing (`changed: false`). `refusePersonMark` refuses a
+ * same replaced file) records nothing (`changed: false`), unless new input has arrived on the task since the mark
+ * (kosmos#9945, builtInputSinceOf): then it is recorded as a mark is, `builtAt` restamped and a built row written, and
+ * the answer carries `sameAgain: true` so the route tells nobody of work that did not change. (Any mark that restamps
+ * `builtAt` clears the row's "New input", whoever makes it: another agent's mark does too. A wait-only correction
+ * does not restamp and does not clear.) `refusePersonMark` refuses a
  * change to a mark the person made, checked inside the write (review round 9: it was read before it). A closed
  * task is refused: closing already cleared the mark.
  */
@@ -1206,7 +1213,7 @@ function setBuilt(projectId, n, { by = null, person = false, note = '', refusePe
   /* #5705 review 3: format characters (zero-width and the like) are not a note, so a note of only those is none. Checked
      on a copy (review 4): the stored note keeps them, as an emoji or a right-to-left name needs them. */
   let saidSomething = said.replace(/\p{Cf}/gu, '').trim() !== '';
-  if (Array.from(said).length > BUILT_NOTE_MAX) return { ok: false, because: `keep the note to ${BUILT_NOTE_MAX} characters or fewer` };
+  if (Array.from(said).length > BUILT_NOTE_MAX) return { ok: false, because: `keep the note to ${BUILT_NOTE_MAX} characters or fewer` + wasLong(Array.from(said).length) };
   const isPerson = person === true;
   /* kosmos#8067: a command copied from a nudge with its placeholder unfilled. Quoted, the shell passes it, and it would replace a
      real note, be typed into colleagues' panes, and pass for an account of a task's checks. */
@@ -1228,6 +1235,7 @@ function setBuilt(projectId, n, { by = null, person = false, note = '', refusePe
   let replacedAll = [];   // kosmos#9105: every file this mark replaced or withdrew, each with its name
   let waits = '';   // kosmos#8934: what the mark leaves it waiting on, worked out inside the write
   let waitsOnly = false;   // review 4: only what it waits on changed
+  let sameAgain = false;   // kosmos#9945 review 3: the same mark again, recorded only because new input arrived since the mark
   let correction = false;   // review 5/6: the marker's own mark with only a value or none
   try {
     projects.mutate(projectId, (p) => {
@@ -1267,7 +1275,9 @@ function setBuilt(projectId, n, { by = null, person = false, note = '', refusePe
         throw NO_WRITE;
       }
       /* The same mark again (same marker, same note, same fingerprint) changes no field and records nothing (review round 3: a looping
-         agent re-marking wrote a history line each time), and writes nothing (review round 15). */
+         agent re-marking wrote a history line each time), and writes nothing (review round 15). One exception, decided
+         where the same mark is found below (kosmos#9945): with new input on the task since the mark it is recorded once,
+         and the next same mark, with no input since that one, is a no-op again. */
       /* #6330 slice 2: the fingerprint describes the deliverable, so another agent's mark without one (the checker's,
          review 3) keeps it; its sender's own mark without one drops it (review 5), as above. */
       /* The person's mark keeps it (they did not change the file); an unnamed agent's drops it, as it cannot be told
@@ -1454,7 +1464,24 @@ function setBuilt(projectId, n, { by = null, person = false, note = '', refusePe
       // kosmos#8934: a change of only what it waits on is a change (sameButWaits holds every other field, the replaced file
       // included: #8307 review 4, so a change to it alone is never skipped as the same mark).
       if (restSame && (t.builtWaitingOn || '') === waits) {
-        same = true; changed = t; throw NO_WRITE;
+        /* kosmos#9945 review 2: the same mark again records nothing, UNLESS new input has arrived since the mark
+           (builtInputSinceOf, a declaration further down). Then it is recorded as any changed mark is: builtAt restamps
+           (which clears the row's "New input", as every mark that restamps it does, whoever makes it) and the usual
+           built row is written. Otherwise the latest marker, alone among the agents, could not clear it by marking again. The transcript is read only here, in the identical case. */
+        /* Review 5: never for a wait-only correction (`correction`, kosmos#8934: the builder's own mark with only a wait
+           value) of a mark that has a note or a file, which the correction borrows. Repeating the wait already set is
+           then not marking the work built again, so it stays the no-op it was, as a correction that CHANGES the wait
+           keeps builtAt below: neither clears "New input", whatever value was typed. The transcript is not read for it.
+           Review 6: when the mark has neither note nor file, the wait-only command IS the builder's whole mark, so
+           repeating it is the same mark again like any other, and falls through to the new-input check. */
+        if (correction && (t.builtNote || filesOf(t).length)) { same = true; changed = t; throw NO_WRITE; }
+        let inputSince = null;
+        try { inputSince = builtInputSinceOf(t, taskchat.read(projectId, t.number) || []); } catch { inputSince = null; }
+        if (!inputSince) { same = true; changed = t; throw NO_WRITE; }
+        /* Review 3: recorded, but not new work. The answer says so (`sameAgain`), and the built route tells nobody of
+           it, as it tells nobody of a wait-only correction: two agents writing on a task would otherwise be told of the
+           same unchanged mark every round. */
+        sameAgain = true;
       }
       const stamp = new Date().toISOString();
       const earlier = t.builtAt ? (Array.isArray(t.builtWho) ? t.builtWho : []) : [];
@@ -1472,7 +1499,7 @@ function setBuilt(projectId, n, { by = null, person = false, note = '', refusePe
         // And the builtAt it was written with, so a list an older board left behind is known as stale (filesOf).
         ...(files.length ? { builtFilesAt: waitsOnly && t.builtAt ? t.builtAt : stamp } : {}),
         // #7508: a mark without --commit keeps a commit already recorded (a checker's mark is not new work).
-        ...(landed ? { landedCommit: landed.sha, landedRepo: landed.repo, landedOnRemote: landedOnRemoteNow, landedBy: who, landedAt: new Date().toISOString() } : {}),
+        ...(landed ? { landedCommit: landed.sha, landedRepo: landed.repo, landedOnRemote: landedOnRemoteNow, landedBy: sameAgain && t.landedAt ? t.landedBy : who, landedAt: sameAgain && t.landedAt ? t.landedAt : new Date().toISOString() } : {}),   // kosmos#9945 review 6: the same mark again records no new commit
       };
       /* kosmos#9803: a replaced file marks every check report made before it (the first replacement each report saw is
          kept), so a check does not read as met against a file nobody checked. A withdrawal does not: most are a re-mark
@@ -1555,7 +1582,7 @@ function setBuilt(projectId, n, { by = null, person = false, note = '', refusePe
   // kosmos#8934 review 5: a correction of only the wait writes no second "marked it built" line; the row shows the wait.
   if (!waitsOnly) taskchat.record(projectId, changed.number, { kind: 'built', by: who, ...(isPerson ? { person: true } : {}), ...(said ? { note: said } : {}) });
   /* kosmos#8307: `replaced` only when this mark replaced a file, so the notice can say so and reach its checkers. */
-  return { ok: true, task: changed, changed: true, ...(stampedNow && stampedNow.count ? { stampedReports: stampedNow } : {}), ...(replacedNow ? { replaced: replacedNow } : {}), ...(replacedAll.length ? { replacedFiles: replacedAll } : {}), ...(sentNow ? { sentFiles: sentNow.map((x) => x.name), sentPrints: sentNow } : {}), ...(waitsOnly ? { waitsOnly: true } : {}) };
+  return { ok: true, task: changed, changed: true, ...(stampedNow && stampedNow.count ? { stampedReports: stampedNow } : {}), ...(replacedNow ? { replaced: replacedNow } : {}), ...(replacedAll.length ? { replacedFiles: replacedAll } : {}), ...(sentNow ? { sentFiles: sentNow.map((x) => x.name), sentPrints: sentNow } : {}), ...(waitsOnly ? { waitsOnly: true } : {}), ...(sameAgain ? { sameAgain: true } : {}) };
 }
 
 /** Take the built mark off (the work turned out not to be done). A task with no mark records nothing. */
@@ -1665,7 +1692,7 @@ function close(projectId, n, { replacedBy = null, withBuilt = false, wantLeft = 
 const REOPEN_WHY_MAX = 300;
 function reopen(projectId, n, { by = null, person = false, why = '' } = {}) {
   const said = typeof why === 'string' ? why.replace(/\s+/g, ' ').trim() : '';
-  if (said.length > REOPEN_WHY_MAX) throw new Error(`keep the reason to ${REOPEN_WHY_MAX} characters or fewer`);
+  if (said.length > REOPEN_WHY_MAX) throw new Error(`keep the reason to ${REOPEN_WHY_MAX} characters or fewer` + wasLong(said.length));
   const isPerson = person === true;
   const who = !isPerson && typeof by === 'string' && by.trim() ? by.trim().slice(0, WHO_MAX) : null;
   return setClosed(projectId, n, null, { ...(who ? { by: who } : {}), ...(isPerson ? { person: true } : {}), ...(said ? { why: said } : {}) });
@@ -1732,9 +1759,12 @@ function setClosed(projectId, n, closedAt, said = {}, { replacedBy = null, onlyI
     if (notRun) {
       const { met, ran, built } = ranOnRecord(t);   // kosmos#8736: the one "it ran" test, shared with the replaced path
       if (met || ran || built) {
+        /* kosmos#10147: a task refused only for a built mark may have been marked built because it was not needed, and
+           a plain close reads as done. --replaced-by is not refused over a built mark, so that is the way named. */
+        const replacedWay = !before && !met && !ran ? ' if the work was done, or with --replaced-by <task-number> if another task covers it (a task once marked built still counts as done)' : '';
         throw new Error('task ' + t.number + (met ? ' has ' + (met === 1 ? 'a check' : met + ' checks') + ' reported met'
           : ran ? ' has a run recorded on it' : ' was marked built')
-          + ', so it ran: it cannot be ' + (before ? 'marked never run. It stays closed as it is' : 'closed as never run. Close it without --not-run'));   // review 4: a closed one has nothing left to close; review 5: closed as progressOf reads it (all its parts closed counts)
+          + ', so it ran: it cannot be ' + (before ? 'marked never run. It stays closed as it is' : 'closed as never run. Close it without --not-run') + replacedWay);   // review 4: a closed one has nothing left to close; review 5: closed as progressOf reads it (all its parts closed counts)
       }
     }
     if (notRun && t.closedAt) changed.closedAt = t.closedAt;   // kosmos#8301: as for replaced, marking a closed task keeps when it finished
@@ -1869,7 +1899,7 @@ function holdBecauseOf(because, onHold) {
   if (because !== null && typeof because !== 'string') throw bad('a reason for a hold must be words');
   if (!onHold && because) throw bad('a reason goes with a hold, not with taking one off');
   const s = String(because || '').replace(/\s+/g, ' ').trim();
-  if (s.length > HOLD_BECAUSE_MAX) throw bad(`a reason for a hold can be at most ${HOLD_BECAUSE_MAX} characters`);
+  if (s.length > HOLD_BECAUSE_MAX) throw bad(`a reason for a hold can be at most ${HOLD_BECAUSE_MAX} characters` + wasLong(s.length));
   return s || null;
 }
 
@@ -1881,7 +1911,7 @@ function holdSuggestOf(suggest, onHold) {
   if (suggest !== null && typeof suggest !== 'string') throw bad('a suggested answer must be words');
   if (!onHold && suggest) throw bad('a suggested answer goes with a hold, not with taking one off');
   const s = String(suggest || '').replace(/\s+/g, ' ').trim();
-  if (s.length > HOLD_BECAUSE_MAX) throw bad(`a suggested answer can be at most ${HOLD_BECAUSE_MAX} characters`);
+  if (s.length > HOLD_BECAUSE_MAX) throw bad(`a suggested answer can be at most ${HOLD_BECAUSE_MAX} characters` + wasLong(s.length));
   return s || null;
 }
 
@@ -2076,7 +2106,7 @@ function setText(projectId, n, { sentence, detail } = {}, { by = null, person = 
   const nextSentence = sentence === undefined ? undefined : (typeof sentence === 'string' ? sentence.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim() : null);
   if (sentence !== undefined) {
     if (!nextSentence) throw new Error('a task needs a title: say what needs doing');
-    if (nextSentence.length > SENTENCE_MAX) throw new Error(`say what needs doing in ${SENTENCE_MAX} characters or fewer; the detail has the room`);
+    if (nextSentence.length > SENTENCE_MAX) throw new Error(`say what needs doing in ${SENTENCE_MAX} characters or fewer; the detail has the room` + wasLong(nextSentence.length));
   }
   if (detail !== undefined) {
     const problem = detailProblem(detail);
@@ -2242,7 +2272,7 @@ function setCheckResult(projectId, n, check, met, how, { by = null, movedTo = nu
   if (typeof met !== 'boolean') throw fail('say whether the check is met or unmet');
   if (typeof how !== 'string' || !how.trim()) throw fail('say in one line how you checked it');
   if (NOT_ONE_LINE_RE.test(how.trim())) throw fail('how you checked it has to be one line of plain text');
-  if (Array.from(how.trim()).length > CHECK_HOW_MAX) throw fail(`keep how you checked it to ${CHECK_HOW_MAX} characters or fewer`);
+  if (Array.from(how.trim()).length > CHECK_HOW_MAX) throw fail(`keep how you checked it to ${CHECK_HOW_MAX} characters or fewer` + wasLong(Array.from(how.trim()).length));
   if (movedTo !== null && movedTo !== undefined && (typeof movedTo !== 'number' || !Number.isSafeInteger(movedTo) || movedTo < 1)) throw fail('moved to needs the number of the task the unmet part went to, as kosmos task list shows it');
   const moved = movedTo === null || movedTo === undefined ? null : movedTo;
   if (moved !== null && met) throw fail('only an unmet check can be moved to another task; a met one is done here');
@@ -2671,11 +2701,13 @@ function setParent(projectId, n, parent) {
    404, never a stray transcript file. taskchat.record bounds and single-lines the
    text itself, and returns false (never throws) on a write failure, which for a
    user-initiated message is surfaced rather than swallowed (the message IS the
-   operation, unlike a lifecycle side-record). */
-function say(projectId, n, text) {
+   operation, unlike a lifecycle side-record).
+   kosmos#9945: the row records who wrote it, as an `edited` row does (setText): `by`, an agent's session name, or
+   `person` for the screen. A caller nobody could identify records neither, and reads as unknown. */
+function say(projectId, n, text, { by = null, person = false } = {}) {
   const t = (typeof text === 'string' ? text : '').trim();
   if (!t) throw new Error('a message cannot be empty');
-  if (t.length > MESSAGE_MAX) throw new Error(`keep the message to ${MESSAGE_MAX} characters or fewer`);
+  if (t.length > MESSAGE_MAX) throw new Error(`keep the message to ${MESSAGE_MAX} characters or fewer` + wasLong(t.length));
   // Resolve READ-ONLY (projects.get), not via projects.mutate as setDue does: a
   // message records to the transcript (taskchat) and changes nothing on the
   // project, so writing the project file back would be a needless write. Existence
@@ -2684,7 +2716,8 @@ function say(projectId, n, text) {
   if (!p) throw new Error('there is no project by that name');
   const task = byNumber(p, n);
   if (!task) throw new Error('there is no task by that number on this project');
-  const ok = taskchat.record(projectId, task.number, { kind: 'said', text: t });
+  const who = person === true ? { person: true } : doneWhenSetter(by) ? { by: doneWhenSetter(by) } : {};
+  const ok = taskchat.record(projectId, task.number, { kind: 'said', text: t, ...who });
   if (!ok) throw new Error('we could not record that message');
   return task;
 }
@@ -3064,8 +3097,8 @@ function leftUnder(p, task, tree = treeOf(p)) {
 }
 
 /* kosmos#7151 review 2: a task's history (its transcript) shows ONLY things an agent did, naming itself. An allow-list:
-   most rows a person's screen writes carry no mark of who wrote them (a message, a due date set and cleared, a part
-   moved), so a row that cannot be shown to be an agent's rules the task out. It must begin with its own creation by a
+   many rows a person's screen writes carry no mark of who wrote them (a due date set and cleared, a part moved; a
+   message records its writer only since kosmos#9945, and is not on the list below either way), so a row that cannot be shown to be an agent's rules the task out. It must begin with its own creation by a
    named agent through the CLI, which also means an empty or unreadable history (taskchat.read answers [] for both)
    is never taken for "the person never touched it". */
 const AGENT_ROW = {
@@ -3326,7 +3359,7 @@ function waitingSinceOf(task, roster, members) {
  * event with `at`), else when it was made; for a closed one, when it closed. A task with neither has no answer (null), never
  * "now", which would float an unknown to the top of Quietest first as if fresh.
  */
-function lastActivityOf(projectId, task) {
+function lastActivityOf(projectId, task, readAlready) {
   let newest = null;
   let newestMs = -Infinity;
   const consider = (iso) => {
@@ -3343,8 +3376,11 @@ function lastActivityOf(projectId, task) {
        the transcript is read only for open tasks, so the view's cost follows open work, not the
        whole history of finished tasks and their transcripts. */
     if (!progressOf(task).closed) {
+      /* kosmos#9945: a caller that has already read this task's transcript hands it over (`readAlready`, an array), so
+         one row of the Tasks view reads the file once for this and for builtInputSinceOf. */
       let events = [];
-      try { events = taskchat.read(projectId, task.number) || []; } catch { events = []; }
+      if (Array.isArray(readAlready)) events = readAlready;
+      else { try { events = taskchat.read(projectId, task.number) || []; } catch { events = []; } }
       /* kosmos#4787 slice 3 (review 5): Kosmos's own note that a run was MISSED is not activity: a dead job must not sort
          as freshly active under "Quietest first". #5842: nor is its note that a kept message was dropped (nothing
          happened for a day); one sent is, since work went out to an agent (confirmed or not). #6209: nor is its note that
@@ -3352,6 +3388,71 @@ function lastActivityOf(projectId, task) {
          a run is due (a stopped repeat must keep reading as stopped). */
       for (const e of events) if (!(e && (e.kind === 'missed' || e.kind === 'kept-dropped' || e.kind === 'hold-stale' || e.kind === 'due-told' || e.kind === 'wake-met' || e.kind === 'wake-told' || e.kind === 'due-passed-told'))) consider(e && e.at);   // kosmos#9436 too (a due date told as passed); kosmos#8669: the board's own wake rows
     }
+  }
+  return newest;
+}
+
+/**
+ * kosmos#9945: when new input last arrived on a task SINCE it was marked built, or null. It is handed the task and its
+ * transcript rows (engine/taskchat.js read(): `{ kind, at, ... }`) and reads no store itself.
+ *
+ * New input is a message on the task (`said`), a change to its title or detail (`edited`), or a change to what done
+ * means (`done-when-set`, `done-when-cleared`), strictly later than the latest mark (`builtAt`). What is stated is a
+ * fact: new input since the task was LAST marked built. So any mark that restamps the built time clears it, whoever
+ * makes it (review 7, decided): the builder's, another agent's (a checker's included), the person's. Such a mark is a
+ * later statement that the task is built, made with the input already on the task, so the input is no longer "since
+ * built"; carrying it across marks would need a judgement about whether the marker answered it, which the board
+ * cannot prove. A mark that changes anything but what it waits on restamps `builtAt`, and the same mark
+ * again, which otherwise writes nothing, is recorded when there is new input (setBuilt, review 2). The one exception:
+ * the builder's mark with ONLY a wait value, on a mark that has a note or a file (a wait-only correction,
+ * kosmos#8934), keeps `builtAt` and so does not clear this, whether it changes the wait or repeats the one already
+ * set; the builder's next plain mark does. When the mark has no note and no file, that wait-only command is the whole
+ * mark: repeated with the same wait it is the same mark again and clears this (with no new input it writes nothing);
+ * with a changed wait it is still a wait-only change and does not. Nothing else
+ * counts: not an assignment, a hold, a due date, a reported check, nor the board's own rows.
+ *
+ * Only input the board can prove did not come from the builder counts, and the builder is the LATEST marker only: the
+ * agent named by `builtBy` (a row's `by`), or the person (a row's `person`) while `builtByPerson` says the latest mark
+ * is theirs. The builder's own word after its mark ("the file is in the folder") is not new input. An EARLIER marker
+ * is not the builder (review 2 took back review 1's "everyone in builtWho"; `builtWho` and `builtFreesAll` are not
+ * read here): the row states a fact, "New input", and not an inference, so a note from an earlier builder, or from a
+ * checker after someone else's mark, is new input worth showing, and a miss costs more than a false light. The person
+ * writing on a task an agent has marked built is the very case this exists for. A row that records no writer (every
+ * message from before this card, and one from a caller nobody could identify) proves nothing about who wrote it, so
+ * it does not count either. Names are compared exactly: a row does not record whether its writer was a paneless
+ * caller, which is what the board's looser comparison (server.js sameAgentName, by key) needs to know.
+ *
+ * A message that only acknowledges (review 1: the person's bare "thanks") is not new input either, by the check the
+ * rooms already use. So a one-word agreement from the person ("yes", "ok", "thanks") is treated as an acknowledgement
+ * and does not count, even when it answers a question the builder asked after its mark: that is the board's existing
+ * check, taken as it is (engine/chat.js acknowledgementOnly: a few agreement words and nothing else; a digit, a question
+ * or any other word makes it content, so "Thanks, looks good" is new input). A task that is not marked built, or is
+ * closed, has none.
+ */
+const BUILT_INPUT_KINDS = new Set(['said', 'edited', 'done-when-set', 'done-when-cleared']);
+function builtInputSinceOf(task, events) {
+  if (!task || typeof task.builtAt !== 'string' || !task.builtAt || progressOf(task).closed) return null;
+  const markMs = Date.parse(task.builtAt);
+  if (!Number.isFinite(markMs)) return null;
+  const builderIsPerson = task.builtByPerson === true;   // the latest marker only: never builtFreesAll, never builtWho
+  const builder = !builderIsPerson && typeof task.builtBy === 'string' && task.builtBy ? task.builtBy : null;
+  let ackOnly = null;   // engine/chat.js, required on first use: projects.js (required above) already loads it
+  const onlyAck = (text) => {
+    if (ackOnly === null) { try { ackOnly = require('./chat').acknowledgementOnly; } catch { ackOnly = () => false; } }
+    try { return ackOnly(text) === true; } catch { return false; }
+  };
+  let newest = null;
+  let newestMs = markMs;
+  for (const e of Array.isArray(events) ? events : []) {
+    if (!e || !BUILT_INPUT_KINDS.has(e.kind)) continue;
+    const byPerson = e.person === true;
+    const byAgent = !byPerson && typeof e.by === 'string' && e.by ? e.by : null;
+    if (!byPerson && !byAgent) continue;                                   // unknown writer
+    if (byPerson ? builderIsPerson : byAgent === builder) continue;        // the builder's own
+    const ms = typeof e.at === 'string' ? Date.parse(e.at) : NaN;
+    if (!Number.isFinite(ms) || ms <= newestMs) continue;
+    if (e.kind === 'said' && onlyAck(e.text)) continue;                    // "thanks" is not new input
+    newestMs = ms; newest = e.at;
   }
   return newest;
 }
@@ -3630,8 +3731,8 @@ function nearOpen(p, made, { windowMs = NEAR_TASK_WINDOW_MS } = {}) {
   return out.slice(0, 3);
 }
 
-module.exports = { droppedBuiltForWork /* kosmos#9178 */, WAITING_ON /* kosmos#8934 */, WAITING_NONE, ranOnRecord /* kosmos#8736 */, HOLD_TOLD_FIELDS, whoIsLeft, runBefore, create, setText /* kosmos#8664 */, close, reopen, REOPEN_WHY_MAX, byNumber, columnTasks, allTasks, claimFor, claimPatterns, taskProblem,
-  taskState, heldForPersonCount, waitingOnPerson, waitingOnOf, askingWithoutTask, waitingSinceOf, lastActivityOf, TASKS_TAB_MIN, parentProblem, parentOf, childrenOf, subtaskProgress, treeOf, ownerIn, rootIn, treeHolders, setParent, tasksEverCreated, tasksTabShown, claimWho,
+module.exports = { HOLD_BECAUSE_MAX /* kosmos#10148: the usage lines are held to it */, droppedBuiltForWork /* kosmos#9178 */, WAITING_ON /* kosmos#8934 */, WAITING_NONE, ranOnRecord /* kosmos#8736 */, HOLD_TOLD_FIELDS, whoIsLeft, runBefore, create, setText /* kosmos#8664 */, close, reopen, REOPEN_WHY_MAX, byNumber, columnTasks, allTasks, claimFor, claimPatterns, taskProblem,
+  taskState, heldForPersonCount, waitingOnPerson, waitingOnOf, askingWithoutTask, waitingSinceOf, lastActivityOf, builtInputSinceOf, TASKS_TAB_MIN, parentProblem, parentOf, childrenOf, subtaskProgress, treeOf, ownerIn, rootIn, treeHolders, setParent, tasksEverCreated, tasksTabShown, claimWho,
   setDoneWhenCheck, setCheckResult, checkResultsOf, checkCounts, CHECK_HOW_MAX, partsOf, progressOf, whoOf, LIST_GROUPS, listGroup, builtFor, builtForReader, inListOrder, closedAtOf, closedUnrunOf, leftUnder, retireOffers, agentOnlyHistory, addPart, assignPart, markMoveTold, setPartClosed, setDue, dueProblem, setDoneWhen, doneWhenProblem, DONE_WHEN_MAX, DONE_CHECK_MAX, say, isOnHold, setOnHold, holdUntilOf, holdUntilState, HOLD_UNTIL_MAX_MS,
   partValve, processPartWrites, agePartWritesForTests, PARTS_PER_HOUR, setPartsLimitForTests,
   SENTENCE_MAX, DETAIL_MAX, PIECES_MAX /* kosmos#9521 */, MESSAGE_MAX, WHO_MAX, fitTitle, setBuilt, clearBuilt, filesOf /* kosmos#9105 */, BUILT_FILES_MAX, withoutFilePaths, withoutLocalPaths, CLOSED_HOW, closedHowAt, closedHowOf, saveOnRemote, FINGERPRINT_RE, BUILT_NOTE_MAX, LANDED_FIELDS, landedValue, forAgent, sameTextOpen, nearOpen, isNearTitle, NEAR_TASK_WINDOW_MS, setRepeat, setWake, saveWakeMet, setReviewer, reviewerProblem, recordRun, versusTold, setTold };

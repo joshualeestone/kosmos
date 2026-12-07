@@ -12,6 +12,7 @@ const path = require('node:path');
 
 const SANDBOX = fs.mkdtempSync(path.join(os.tmpdir(), 'kosmos-movedtell-'));
 process.env.AGENT_WORKFORCE_DATA = SANDBOX;
+process.env.AGENT_WORKFORCE_LAUNCH = path.join(SANDBOX, 'launch');   // kosmos#10166: never this computer's real launch jobs (a fixture name can be a real agent's)
 process.env.AGENT_WORKFORCE_WORKERS = path.join(SANDBOX, 'workers');
 process.env.AGENT_WORKFORCE_PROJECTS = path.join(SANDBOX, 'kosmos-projects');
 process.env.AGENT_WORKFORCE_DRY_RUN = '1';

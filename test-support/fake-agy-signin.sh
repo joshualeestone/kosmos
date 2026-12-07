@@ -4,7 +4,9 @@
 # menu does, and writes what it was sent to $FAKE_AGY_LOG so a test can check it. It never contacts
 # anything.
 #
-# FAKE_AGY_FLOW picks a variant: "normal" (default), "strange" (an unknown screen after the menu).
+# FAKE_AGY_FLOW picks a variant: "normal" (default), "strange" (an unknown screen after the menu), "switch" (#9809:
+# starts signed in, at agy's prompt; /logout signs out at once with no confirmation, as agy 1.5.23 was measured to
+# on 12-03, and the menu follows), "switch-no-suggestion" (the same, but the suggestion line is never drawn).
 LOG="${FAKE_AGY_LOG:-/dev/null}"
 say() { printf '%s\n' "$*" >> "$LOG"; }
 clear_screen() { printf '\033[2J\033[H'; }
@@ -22,6 +24,27 @@ key() {
     *) printf '%s' "$k" ;;
   esac
 }
+
+case "${FAKE_AGY_FLOW:-normal}" in switch|switch-no-suggestion)
+  buf=""
+  draw_prompt() {
+    clear_screen
+    printf 'Antigravity CLI 1.5.23\nearlier@example.com (Antigravity Starter Quota) - Gemini 3.8 Flash (High)\n'
+    printf -- '----------------------------------------\n> %s\n----------------------------------------\n' "$buf"
+    if [ "$buf" = "/logout" ] && [ "$FAKE_AGY_FLOW" = "switch" ]; then printf '> /logout  Log out                    \n  up/down Navigate - enter Select - tab Complete\nesc to cancel\n'; else printf '? for shortcuts\n'; fi
+  }
+  draw_prompt
+  while :; do
+    IFS= read -rsn1 c
+    case "$c" in
+      '') say "entered:$buf"; if [ "$buf" = "/logout" ]; then say "logout"; break; fi; say "prompt-sent:$buf"; exit 4 ;;
+      $'\025') buf="" ;;
+      *) buf="$buf$c" ;;
+    esac
+    draw_prompt
+  done
+  ;;
+esac
 
 clear_screen
 printf 'Welcome to the Antigravity CLI. You are currently not signed in.\n\nSelect login method:\n> 1. Google OAuth\n  2. Use a Google Cloud project\n\n  up/down Navigate - enter Select\n'

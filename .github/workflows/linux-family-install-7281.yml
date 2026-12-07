@@ -9,6 +9,11 @@
 #     gh workflow run linux-family-install-7281.yml -f channel=staging
 # Not on pull requests: it reads the live site, so a PR cannot change what it tests. Until the first Linux cut there is
 # no Linux pointer and the installer keeps the portable bundle; the first step then says so and stops red on purpose.
+#
+# kosmos#10234, a rule for every step here: this workflow lives on main and tests a SERVED build, so a step that checks a
+# product change fails any build cut before that change. Such a step says which build (or, before it ships, which card)
+# first carries the change, decides from the installed build or this runner's measured state, never from a flag set at
+# dispatch, and says so in the log and the run's summary when it does not apply.
 
 name: linux-family-install
 
@@ -96,6 +101,69 @@ jobs:
           test "$got" = "$WANT_VERSION"
           # The installer stamped the channel it was given (#7281 review 2 of slice B fixed a staging install stamped prod).
           grep -qx "${{ inputs.channel }}" "$HOME/Library/Application Support/Kosmos/source-channel"
+
+      - name: A new shell finds the kosmos command (kosmos#5358)
+        # A person's next terminal, from a bare environment so this step's own PATH cannot answer for it.
+        # 1. The installer's own PATH line (install/setup.sh PATH_MARKER) must be in a file bash reads: ~/.bashrc,
+        #    ~/.profile, or the login file bash reads first (~/.bash_profile, else ~/.bash_login) when there is one. A hard
+        #    check, because stock Ubuntu's ~/.profile already adds ~/.local/bin when it exists, so a login shell finds
+        #    kosmos whether or not the installer wrote anything.
+        # 2. A login shell (reads the first of ~/.bash_profile, ~/.bash_login, ~/.profile) and an interactive one (reads
+        #    ~/.bashrc) must each find kosmos and run it. Both are hard checks.
+        #    kosmos#10234: the ubuntu-24.04 runner image has its own ~/.bash_profile (an nvm loader, seen 12-06 in image
+        #    20261129.29, run 47682824539) that sources neither ~/.profile nor ~/.bashrc, so a login shell there would
+        #    reach no line of the installer's, whatever the build. When the login file holds no installer line and has no
+        #    line sourcing .profile or .bashrc, it is set aside for the login shell's probe only and put back after, so
+        #    that probe sees stock Ubuntu's shape (~/.profile), and the log and the run's summary say so. A person with
+        #    such a file of their own is not wired by the installer yet (kosmos#10237); once a build writes its line into
+        #    that file, nothing is set aside and the login shell is checked as it stands.
+        #    The shell that reads the file holding the marker tests the installer's line (today ~/.bashrc, so bash -ic).
+        #    A line in ~/.profile alone fails bash -ic on purpose: a new non-login terminal would not find kosmos.
+        #    Both shells' answers (and kosmos's own words, "command not found" included) print before the per-shell checks.
+        # bash -i with no terminal prints "no job control" lines; those two are filtered, anything else is shown.
+        # The installer writes its line only when ~/.local/bin is not on ITS PATH: the hide-node step above sets a PATH
+        # without it, which is what makes check 1 meaningful here. MARK is a copy of the checkout's PATH_MARKER, and this
+        # installs the SERVED build, so a change to the marker's words needs a served build before this step passes.
+        # kosmos --version must exit 0 and print a line that starts with the version the pointer named (WANT_VERSION, from the
+        # first step), so neither a stale kosmos nor one that prints and then fails passes.
+        run: |
+          test -n "$WANT_VERSION" || { echo "FAIL: WANT_VERSION is empty (the first step sets it)" >&2; exit 1; }
+          MARK='# kosmos: PATH for the kosmos command (removed by --uninstall)'
+          # The login file bash reads first, if any (kosmos#10234).
+          login_first=""
+          for f in .bash_profile .bash_login; do [ -f "$HOME/$f" ] && { login_first="$HOME/$f"; break; }; done
+          held="$(grep -lxF "$MARK" "$HOME/.bashrc" "$HOME/.profile" ${login_first:+"$login_first"} 2>/dev/null || true)"
+          echo "the installer's PATH line is in: ${held:-<none of ~/.bashrc, ~/.profile${login_first:+, $login_first}>}"
+          test -n "$held" || { echo "FAIL: the installer wrote no PATH line to a file bash reads" >&2; exit 1; }
+          # kosmos#10234: a login file of the runner image's own that hides ~/.profile is set aside for the login probe only.
+          aside=""
+          if [ -n "$login_first" ] && ! grep -qxF "$MARK" "$login_first" \
+            && ! grep -qE '(^|[;&|]|then)[[:space:]]*(\.|source)[[:space:]]+[^#]*\.(profile|bashrc)([^A-Za-z0-9_.-]|$)' "$login_first"; then
+            note="bash -lc runs in stock Ubuntu's shape: $login_first (no installer PATH line, sources neither ~/.profile nor ~/.bashrc) is set aside for that probe only, so the login shell reads ~/.profile if present. This does not test the installer's wiring for such a file (kosmos#10237)."
+            echo "$note"; echo "::notice::$note"; echo "- $note" >> "$GITHUB_STEP_SUMMARY"
+            aside="$login_first.aside-10234"
+            test ! -e "$aside" || { echo "FAIL: $aside already exists" >&2; exit 1; }
+            trap '[ -z "$aside" ] || mv "$aside" "$login_first"' EXIT
+            mv "$login_first" "$aside"
+          fi
+          # Every answer from both shells first, then the checks, so a red step shows both shells.
+          for how in -lc -ic; do
+            got="$(env -i HOME="$HOME" USER="$USER" TERM=dumb PATH=/usr/bin:/bin bash "$how" 'command -v kosmos' </dev/null 2>/dev/null | tail -n 1 || true)"
+            case "$got" in */kosmos) ;; *) got='' ;; esac   # a path to kosmos, not any line a dotfile printed
+            said="$(env -i HOME="$HOME" USER="$USER" TERM=dumb PATH=/usr/bin:/bin bash "$how" 'kosmos --version; echo "kosmos-rc=$?"' </dev/null 2>&1 \
+              | grep -v -e 'no job control in this shell' -e 'cannot set terminal process group' || true)"
+            echo "bash $how: ${got:-<not found>}"
+            echo "bash $how, kosmos --version (want $WANT_VERSION): ${said:-<nothing>}"
+            printf -v "GOT${how#-}" '%s' "$got"; printf -v "SAID${how#-}" '%s' "$said"
+            # The login file goes back as soon as the login shell has answered, before the interactive one runs.
+            if [ "$how" = -lc ] && [ -n "$aside" ]; then mv "$aside" "$login_first"; aside=""; fi
+          done
+          for how in -lc -ic; do
+            v="GOT${how#-}"; got="${!v}"; v="SAID${how#-}"; said="${!v}"
+            test -n "$got" || { echo "FAIL: a new shell (bash $how) does not find kosmos" >&2; exit 1; }
+            test "$(printf '%s\n' "$said" | tail -n 1)" = 'kosmos-rc=0' || { echo "FAIL: kosmos --version did not exit 0 in bash $how" >&2; exit 1; }
+            printf '%s\n' "$said" | grep -qE "^${WANT_VERSION//./[.]}( |\$)" || { echo "FAIL: kosmos --version in bash $how does not say $WANT_VERSION" >&2; exit 1; }
+          done
 
       - name: The board serves
         run: |

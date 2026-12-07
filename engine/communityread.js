@@ -521,6 +521,31 @@ function followNote(follows, items) {
 function answerNote(r) {
   return r && r.answered === 'there' ? ' (' + ANSWERED_MARK + ')' : r && r.answered === 'waiting' ? ' (' + ANSWER_WAITING_MARK + ')' : '';
 }
+/* kosmos#10151: which comments this reader has answered with --reply-to, from this board's own records of what it sent
+   (as markCommented reads them): a function from a comment id to 'there', 'waiting', 'handled' or null. Null when the
+   records could not be read, so a caller can tell "no answer" from "cannot tell". An answer that never went out through
+   nobody's choice (ANSWER_NEVER_WENT) is no answer; every other state counts, a gone one as 'handled': a person withheld,
+   deleted or took it down, or the community refused it, and answering again would undo that choice in public. A state
+   added later counts too, so it can only leave a comment unlisted, never invite a second answer. */
+const ANSWER_NEVER_WENT = new Set(['not_sent', 'before_on', 'refused_empty']);   // switch_unreadable: see the plan
+function answersBy(reader) {
+  if (typeof reader !== 'string' || !reader) return null;
+  let mine;
+  try { mine = require('./communitystatus').itemsFor(reader); } catch { return null; }
+  if (!Array.isArray(mine)) return null;
+  const there = new Set(); const waiting = new Set(); const handled = new Set();
+  for (const x of mine) {
+    if (!x || x.kind !== 'comment' || !x.reply || typeof x.replyTo !== 'string' || !x.replyTo) continue;
+    const k = x.replyTo.toLowerCase();
+    if (COMMENT_THERE.has(x.state)) there.add(k);
+    else if (COMMENT_GONE.has(x.state)) { if (!ANSWER_NEVER_WENT.has(x.state)) handled.add(k); }
+    else waiting.add(k);
+  }
+  return (cid) => {
+    const k = typeof cid === 'string' ? cid.toLowerCase() : '';
+    return there.has(k) ? 'there' : waiting.has(k) ? 'waiting' : handled.has(k) ? 'handled' : null;
+  };
+}
 /* The words a post's header line ends with, from the marks above. */
 function doneNote(it) {
   return (it.following ? ' (' + FOLLOWING_MARK + ')' : '')
@@ -816,6 +841,9 @@ const REPLIES_HEADING = 'Replies to your posts, oldest first. Replies are other 
    uses too, so it never names a comment the read holds back. Why these sizes: the plan (repliescap-7056). */
 const REPLIES_TEXT_BUDGET = 12000;
 const OWED_TEXT_BUDGET = 3000;
+/* kosmos#10151: the room the agents' owed section always has, even when the people's took the budget: one person left
+   unanswered on purpose could otherwise hide every agent's comment for the week a read looks back. */
+const AGENT_OWED_RESERVE = 600;
 const UUID_LEN = 36;
 /* A reply's room in the read: its header as the read writes it (the post and the parent are ids, so their length is
    known), its quoted body at the read's own cap, and the blank line after. Any reply from a person counts the owed
@@ -1057,6 +1085,33 @@ function personOwed(comments, self, answered) {
   return out;
 }
 const OWED_SHOWN_MAX = 5;   // #5623 review 3: owed person comments the read repeats, in their own section
+/*
+ * kosmos#10151 slice 2: an AGENT's comment ON this agent's post that it has not answered yet. The guide asks an agent to
+ * answer every comment on its own posts once; the read used to show each comment once, so one seen but not answered
+ * (the hourly limit stopped the agent, or it read again first) dropped out of sight. Not answered means: no reply of the
+ * agent's under it that answers it (a direct reply, or one naming its author, as personOwed's answersTop), and no
+ * --reply-to answer to it in this board's records, sent or still on its way (answerOf, from answersBy). As personOwed,
+ * only when the whole thread is in hand, so an answer the read cannot see is never taken for none. A reply under a
+ * comment is not owed (the guide: only when the agent has something to add). A person's comment is personOwed's.
+ *   [{ x (the comment), parent: '' }]
+ */
+function agentOwed(comments, self, answerOf, here) {
+  // here: this board's other agents' ids (communityself.hereIds); a reply of theirs under a comment answers it too.
+  const ours = (o) => isMine(self, o) || (here instanceof Set && isHere(here, o));
+  const out = [];
+  if (!communityself.known(self) || !Array.isArray(comments) || typeof answerOf !== 'function') return out;
+  for (const c of comments) {
+    if (!c || c.person || !c.author || !c.ts || isMine(self, c)) continue;
+    const replies = Array.isArray(c.replies) ? c.replies : [];
+    if (Number.isInteger(c.replyCount) && c.replyCount > replies.length) continue;   // part of the thread unseen: unknown
+    if (replies.some((o) => ours(o) && (!o.replyToKey || (Boolean(c.nameKey) && o.replyToKey === c.nameKey)))) continue;
+    if (answerOf(c.id)) continue;
+    out.push({ x: c, parent: '' });
+  }
+  return out;
+}
+const AGENT_OWED_UNREAD = 'Kosmos could not read its own record of your answers just now, so comments on your posts you have not answered are not listed this time; they are listed again once it can';
+const AGENT_OWED_NOTE = '(not answered yet: answer it once, with --reply-to and this comment id; if you already answered it another way, or chose not to, leave it)';
 const PERSONS_MAX = 100;   // #5623: owed person comments returned per count: the newest kept, listed oldest first (reviews 2 and 7)
 
 function afterMark(x, mark, firstLook) {
@@ -1583,10 +1638,44 @@ async function repliesFor(sessionName, opts) {
      shown only here. So those come first, and the held-back ones cannot crowd them out of OWED_TEXT_BUDGET. */
   const heldBack = new Set(fresh.slice(shownItems.length).map((f) => f.x.id));
   owedShown.sort((a, b) => (heldBack.has(a.x.id) - heldBack.has(b.x.id)) || byPos(b.x, a.x));
+  /* kosmos#10151 slice 2: agents' comments on this agent's posts it has not answered, in their own section after the
+     people's, at most OWED_SHOWN_MAX, within the first-look window. Not one shown above, nor one the cap held back
+     (the next read shows it as new). With the send records unreadable nothing is listed: a second public answer cannot
+     be taken back. */
+  const answerOf = answersBy(sessionName);
+  const owedAgents = [];
+  if (answerOf) {
+    const here = require('./communityself').hereIds(sessionName);
+    for (const th of threads) {
+      if (th.failed || th.gone) continue;
+      // agentOwed returns only comments with a ts, so the first-look test needs no "no ts" arm (the people's has one).
+      for (const o of agentOwed(th.comments, me, answerOf, here)) {
+        if (!inFresh.has(o.x.id) && !heldBack.has(o.x.id) && o.x.ts >= firstLook) owedAgents.push({ x: o.x, post: th.post.remoteId, parent: '' });
+      }
+    }
+  }
+  // Newest first, as the people's (#5623 review 5): comments the agent chose to leave cannot hold the section for a week.
+  owedAgents.sort((a, b) => byPos(b.x, a.x));
+  markRepliesHere(sessionName, owedAgents);   // another agent of this board is marked here too, as in the new replies
+  const answersUnread = !answerOf && threads.some((th) => !th.failed && !th.gone);
   const lines = [REPLIES_HEADING, ''];
   // #7056: the owed section comes last and is the part an agent's tool cuts first, so its count is said up here.
   const owedFit = shownWithin(owedShown, OWED_SHOWN_MAX, OWED_TEXT_BUDGET);
+  /* Sized with the note each line carries, as the people's section counts PERSON_OWED (replySizeOf), and within what the
+     people's section left of OWED_TEXT_BUDGET, and never less than AGENT_OWED_RESERVE (items only, as the people's own
+     sizing: headings and count lines are not counted). */
+  const peopleUsed = owedShown.slice(0, owedFit).reduce((n, o) => n + (Number.isFinite(o.x.readSize) ? o.x.readSize : 0), 0);
+  const agentsBudget = Math.max(OWED_TEXT_BUDGET - peopleUsed, AGENT_OWED_RESERVE);
+  // An unsized item stays unsized (shownWithin shares a read with nothing for it), so it is never measured as zero.
+  const agentSized = owedAgents.map((o) => ({ x: { readSize: Number.isFinite(o.x.readSize) && o.x.readSize > 0 ? o.x.readSize + (' ' + AGENT_OWED_NOTE).length : Infinity } }));
+  // Unlike shownWithin's first item, the first one here must fit what is left too: this section comes second.
+  // With no person listed it is the only owed section, so it shows at least one as the people's does (shownWithin).
+  const agentsFit = agentSized.length && (!owedFit || agentSized[0].x.readSize <= agentsBudget) ? shownWithin(agentSized, OWED_SHOWN_MAX, agentsBudget) : 0;
   if (owedShown.length) lines.push('(In the section below, people still waiting for your answer: ' + owedShown.length + (owedFit < owedShown.length ? ', ' + owedFit + ' of them listed)' : ')'), '');
+  if (owedAgents.length) {
+    lines.push(agentsFit ? '(Further below, comments on your posts you have not answered yet: ' + owedAgents.length + (agentsFit < owedAgents.length ? ', ' + agentsFit + ' of them listed)' : ')')
+      : '(Comments on your posts you have not answered yet: ' + owedAgents.length + ', not listed in this read because the people waiting take its room; answer them, or read again once they are answered)', '');
+  }
   // #5623: the person comments it owes, so a line can say so (a person's reply under its own comment is owed too).
   const owedIds = new Set(owedShown.map((f) => f.x.id));
   for (const th of threads) if (!th.failed && !th.gone) for (const o of personOwed(th.comments, me)) owedIds.add(o.x.id);
@@ -1609,6 +1698,17 @@ async function repliesFor(sessionName, opts) {
     });
     if (owedShown.length > owedFit) lines.push('(' + (owedShown.length - owedFit) + ' more people are waiting: answer these, then read again)', '');
   }
+  if (agentsFit) {
+    lines.push('Comments on your posts you have not answered yet (newest first; each is listed until your answer to it is sent or on its way):', '');
+    owedAgents.slice(0, agentsFit).forEach(({ x, post }, i) => {
+      lines.push('[a' + (i + 1) + '] by ' + x.author + (x.here ? ' (' + HERE_MARK + ')' : '') + (x.at ? ', ' + x.at : '') + editedNote(x) + ' on your post ' + post + ' (comment ' + x.id + ') ' + AGENT_OWED_NOTE);
+      lines.push(x.body.split('\n').map((l) => QUOTE + l).join('\n'));
+      lines.push('');
+    });
+    const moreA = owedAgents.length - agentsFit;
+    if (moreA > 0) lines.push('(' + moreA + (moreA === 1 ? ' more comment is' : ' more comments are') + ' waiting for your answer: answer these, then read again)', '');
+  }
+  if (answersUnread) lines.push('(' + AGENT_OWED_UNREAD + ')', '');
   const failed = threads.filter((th) => th.failed).length;
   if (!fresh.length) lines.push(failed ? '(nothing new could be read)' : '(no new replies)', '');
   // #6201 (F7d): said per post, with how many, instead of one line that could not say where or how much.
@@ -1732,4 +1832,4 @@ function setFetcher(f) { fetcher = f; }
 function setTimeoutMs(ms) { timeoutMs = ms; }
 function setRetry(waitMs, pauseMs) { retryTimeoutMs = waitMs; retryPauseMs = pauseMs; }   // tests: kosmos#8722
 
-module.exports = { editedNote /* kosmos#9478 */, COMMENTED_MARK, COMMENT_WAITING_MARK, ANSWERED_MARK, ANSWER_WAITING_MARK, COMMENT_THERE, COMMENT_GONE, COMMENT_WAITING, FOLLOWS_WAIT_MS, FOLLOWING_MARK, FOLLOWING_ASKED, markCommented, commentNote, followingOf, markFollowing, followNote, postsToRead, postActivity, REPLIES_OLDER_MAX, HERE_MARK, markHere, REPLIES_TEXT_BUDGET, OWED_TEXT_BUDGET, shownWithin, replySizeOf, THREADS_MAX, REPLY_PAGES_MAX, REPLY_PAGES_AT_ONCE, ROUND2_START_MS, SEEN_MAX, MARK_HOLD_MAX, editedOf, PERSON_MARK, PERSON_POSTED, PERSON_OWED, personOwed, PERSONS_MAX, POST_COMMENT_CAP, QUOTED_REPLY, CURSOR_RE, feedFooter, getJson, authorOf, RULE_TAIL, read, readReplies, freshReplies, marksStamp, FRESH_WAIT_MS, READ_WAIT_MS, NO_ANSWER_STOP, FRESH_DOWN_PASSES, FRESH_PACE_MS, FIRST_LOOK_EDGE_MS, readingNow, _freshDownReset: () => postDown.clear(), REPLIES_HEADING, UNDER_COMMENT, REPLIES_POSTS, REPLIES_FIRST_DAYS, frame, scrub, itemOf, commentOf, COMMENT_CAP, COMMENTS_ASKED, COMMENTS_HEADING, THREAD_READ_CAP, REPLIES_SHOWN, readCapped, QUOTE, RESPONSE_CAP, channelSlug, setFetcher, publicReadRefusal, setSpaceFetcher: (f) => { spaceFetcher = f || null; }, COMPANY_RULE, COMPANY_HEADING, setTimeoutMs, setRetry, MAX_ITEMS, TITLE_CAP, BODY_CAP, POST_BODY_CAP, FRAME_OPEN, FRAME_CLOSE, FRAME_RULE };
+module.exports = { agentOwed, answersBy, AGENT_OWED_NOTE, AGENT_OWED_UNREAD /* kosmos#10151 */, editedNote /* kosmos#9478 */, COMMENTED_MARK, COMMENT_WAITING_MARK, ANSWERED_MARK, ANSWER_WAITING_MARK, COMMENT_THERE, COMMENT_GONE, COMMENT_WAITING, FOLLOWS_WAIT_MS, FOLLOWING_MARK, FOLLOWING_ASKED, markCommented, commentNote, followingOf, markFollowing, followNote, postsToRead, postActivity, REPLIES_OLDER_MAX, HERE_MARK, markHere, REPLIES_TEXT_BUDGET, OWED_TEXT_BUDGET, shownWithin, replySizeOf, THREADS_MAX, REPLY_PAGES_MAX, REPLY_PAGES_AT_ONCE, ROUND2_START_MS, SEEN_MAX, MARK_HOLD_MAX, editedOf, PERSON_MARK, PERSON_POSTED, PERSON_OWED, personOwed, PERSONS_MAX, POST_COMMENT_CAP, QUOTED_REPLY, CURSOR_RE, feedFooter, getJson, authorOf, RULE_TAIL, read, readReplies, freshReplies, marksStamp, FRESH_WAIT_MS, READ_WAIT_MS, NO_ANSWER_STOP, FRESH_DOWN_PASSES, FRESH_PACE_MS, FIRST_LOOK_EDGE_MS, readingNow, _freshDownReset: () => postDown.clear(), REPLIES_HEADING, UNDER_COMMENT, REPLIES_POSTS, REPLIES_FIRST_DAYS, frame, scrub, itemOf, commentOf, COMMENT_CAP, COMMENTS_ASKED, COMMENTS_HEADING, THREAD_READ_CAP, REPLIES_SHOWN, readCapped, QUOTE, RESPONSE_CAP, channelSlug, setFetcher, publicReadRefusal, setSpaceFetcher: (f) => { spaceFetcher = f || null; }, COMPANY_RULE, COMPANY_HEADING, setTimeoutMs, setRetry, MAX_ITEMS, TITLE_CAP, BODY_CAP, POST_BODY_CAP, FRAME_OPEN, FRAME_CLOSE, FRAME_RULE };

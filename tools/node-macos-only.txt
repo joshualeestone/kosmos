@@ -1,0 +1,195 @@
+# kosmos#10135: the node test files that need a Mac. On a pull request, while the repo variable KOSMOS_CI_NODE_SPLIT is
+# `on`, every node test file NOT listed here runs on hosted ubuntu and only these run on a Mac (tools/node-shard.js,
+# tools/ci-suite-matrix.js). A push to main and the release cut run every node file on a Mac whatever this says.
+#
+# One path a line, relative to the repo, forward slashes. `#` lines and blank lines are not entries. A path that is not
+# a test file in the tree fails every split job and tools.node-platform-10135.test.js, so a rename or a deletion is made
+# here in the same change.
+# A pull request's run reads this file from the pull request itself. Taking a line out sends that file to ubuntu at
+# once, so the same change shows what it does there: read the file's row in the ubuntu job, not only its green.
+#
+# A file belongs here when it FAILS on ubuntu, or when it passes there only by SKIPPING work it does on a Mac (a
+# skipped test is green and tests nothing). A file that fails on ubuntu because Kosmos or the test is wrong on Linux
+# does not belong here for good: it is listed with its card, and comes off with the fix. A test that RETURNS early off
+# a Mac is counted as passed, and so is one that makes some of its checks only on a Mac, so the measurement cannot see
+# either: such a file is listed by reading. tools.node-platform-10135.test.js fails on an unlisted test file that asks
+# whether it is on a Mac (process.platform against 'darwin') until it is listed here or named there as read. A file
+# that learns its platform another way is seen by nobody but main's full Mac run.
+#
+# HOW IT WAS MEASURED: the whole node suite on hosted ubuntu with the per-file summary (linux.yml, runs 47579636789 and 47582252202,
+# KOSMOS_TEST_FILE_SUMMARY, with the home unset; and run 47584938902 in a cut's home, as the split's jobs run: the same
+# 18 files failed, no unlisted file failed, and no file's counts differed but for one test that skips near midnight), and every file that failed or skipped anything there run again on a Mac the same way.
+# To check a file: start linux.yml by hand (or push a linux-ci-* branch), read its node-file-summary artifact, and
+# compare the file's row with a Mac run of it. One run each, so a file that skips or fails only sometimes can be missed;
+# main's full Mac run is what catches a file wrongly left off.
+
+# --- Needs a Mac by nature: fails on ubuntu because what it tests exists only on a Mac.
+# drives the Mac arm of the code on purpose (platform darwin, as its Windows skips say) and plants a launchd job.
+engine/create.compat-7206.test.js
+# one test drives the Mac arm and reads the job back as a plist.
+engine/create.test.js
+# runs /usr/bin/plutil.
+engine/hookscripts-5774.test.js
+# reads the Keychain through `security`.
+engine/loginexpiry-sandbox-8050.test.js
+# drives the Mac arm of the code on purpose, as above.
+engine/qwen-review2-5977.test.js
+# the record it re-applies is launchd's.
+engine/remove.redisable-7409.test.js
+# the DeepSeek, GLM, MiniMax and Kimi switch is Mac only (engine/anthropiccompat.js).
+server.compat-accounts-7206.test.js
+# the same switch: its ON control cannot be on off a Mac. One test; a skip there would free the file.
+server.compat-hidden-7206.test.js
+# four tests need a disk that ignores letter case. A skip on those four would free the file.
+server.reply-file-6726.test.js
+# installing Claude Code from the board, and Antigravity, are Mac only. Two tests; a skip there would free the file.
+server.runners.test.js
+# the same switch, at the supervisor: every vendor launch is refused off a Mac.
+supervisor.anthropiccompat-7206.test.js
+
+# --- Returns early off a Mac: a test that ends at its first line anywhere else, so it is green on ubuntu and tests nothing.
+# four tests (the Antigravity sign-in offer is Mac only).
+engine/agystatus.test.js
+# one test (the heavy-job wait reads a Mac's memory pressure). A skip there would say so in the counts.
+engine/heavyjobs-9217.test.js
+
+# --- Part of it runs only on a Mac: checks inside `if (process.platform === 'darwin')`, or a return some lines into
+# the other arm. Green on ubuntu with those parts unrun. Read, not measured.
+# the no-key half of one test is reached only on a Mac.
+engine/anthropiccompat-7206.test.js
+# the refusal of a name differing only by capitals is expected only on a Mac.
+engine/create.launch-refuse-3605.test.js
+# one block of checks is for a Mac.
+engine/create.win32-launch-570.test.js
+# one arm of the checks is for a Mac.
+engine/update.win32-570.test.js
+# two more escapes are tried only on a disk that ignores letter case.
+server.filebrowser-6724.test.js
+# two checks that a launchd job keeps its token.
+tools.cleanup-fixture-tokens-5418.test.js
+# lints the plist with plutil.
+tools.gap-alarm.test.js
+
+# --- Listed by reading, not measured on ubuntu (arrived on main with #10112 after the measurement). Its last test
+# skips off macOS and Linux, written in the shape the guard reads as a Mac-only skip, and its other tests drive the
+# Mac arm through seams. Comes off once a linux.yml run shows its row equal to a Mac's.
+engine/status.clientupdate-9977.test.js
+
+# --- Listed until fixed. kosmos#10141: an agent name typed with other capitals is not matched against removed agents on Linux.
+server.agent-restart-name-9818.test.js
+server.agent-restart-removed-8071.test.js
+
+# --- Listed until fixed. kosmos#10142: the test itself is wrong on Linux; Kosmos is right there. (startplugins and
+# update-pause were partly fixed with the list: 4 names and 1 name still fail on ubuntu.)
+engine/manipcheck-5683.test.js
+engine/startplugins-5774.test.js
+engine/updating-988.test.js
+server.update-pause-6620.test.js
+tools.site-deploy-kick-6266.test.js
+
+# --- Green on ubuntu only by skipping: each skips more tests there than on a Mac (ubuntu skips, Mac skips; a skipped
+# describe counts once however many tests it holds, so these are floors).
+# 1, 0
+cli.agent-delete-leftovers-8547.test.js
+# 2, 1
+cli.community-words-and-piped-9238.test.js
+# 1, 0
+cli.project-remove-member-7405.test.js
+# 23, 1
+cli.sandbox-4636.test.js
+# 5, 0
+engine/agentbrowser.test.js
+# 3, 0
+engine/agentevents-5683.test.js
+# 1, 0
+engine/backupsessions.test.js
+# 2, 0
+engine/backupsnapshot.test.js
+# 2, 0
+engine/codexsession.test.js
+# 2, 1
+engine/computerprint-5532.test.js
+# 6, 0
+engine/delete-leftover.test.js
+# 1, 0
+engine/discover.adopt.test.js
+# 2, 0
+engine/feedbackpull-tokenwhy-8992.test.js
+# 1, 0
+engine/feedbacksend.test.js
+# 1, 0
+engine/find-9488.test.js
+# 1, 0
+engine/installroot-6713.test.js
+# 2, 0
+engine/machinecost-7978.test.js
+# 1, 0
+engine/muserun.sealed-9817.test.js
+# 13, 0
+engine/muserun.test.js
+# 26, 0
+engine/musesignin.test.js
+# 4, 0
+engine/musestatus.test.js
+# 5, 0
+engine/pdfpages-8637.test.js
+# 4, 0
+engine/pdfpreview-9218.test.js
+# 1, 0
+engine/projects.open-why-1199.test.js
+# 4, 1
+engine/projects.test.js
+# 4, 0
+engine/register.test.js
+# 2, 0
+engine/remove.test.js
+# 7, 1
+engine/restoresink.test.js
+# 1, 0
+engine/restoreworld-5536.test.js
+# 1, 0
+engine/runners.stale-codex-8593.test.js
+# 4, 0
+engine/seadmin-7116.test.js
+# 1, 0
+engine/status.context-ring-canon-2406.test.js
+# 1, 0
+engine/status.test.js
+# 5, 0
+engine/trust.canonical-spelling-2129c.test.js
+# 1, 0
+engine/usage-world-5532.test.js
+# 3, 0
+install.fallbacksign-5992.test.js
+# 16, 0
+install.launchguard-6650.test.js
+# 8, 0
+install.pkg-verify-6576.test.js
+# 10, 0
+install.pkg-verify-keylist-6609.test.js
+# 17, 0
+install.sealed-app-5896.test.js
+# 15, 0
+install.sharedicon-5913.test.js
+# 15, 0
+install.update-signer-6468.test.js
+# 22, 0
+ios.board-parity-7084.test.js
+# 1, 0
+ios.logictests-pipefail-8193.test.js
+# 1, 0
+server.keepawake-7416.test.js
+# 1, 0
+server.project-find-9761.test.js
+# 2, 0
+supervisor.macrestart-8988.test.js
+# 1, 0
+tools.pkg-checksum-home-6507.test.js
+# 9, 7
+tools.print-roots-9942.test.js
+# 1, 0
+tools.sbom-kosmosse-7116.test.js
+# 2, 0
+tools.sbom-o05.test.js
+# #10229 (PR #10238): the Muse sign-in test runs only on a Mac (musestatus.enabled); the other twelve run anywhere.
+engine/signinend-10229.test.js

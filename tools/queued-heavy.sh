@@ -23,6 +23,18 @@
 # TO CHANGE THE INSTALLED COPY: write the new version beside it and mv it over. Never edit it in place: waiters are
 # running it, and bash reads a script by byte offset, so an in-place edit kills them.
 set -u
+# #9118: a process's start, as one stable string, for the label file and --withdraw (the writer and the reader must use
+# this same function). Review 2: on Linux from /proc/<pid>/stat field 22 (clock ticks since boot, fixed at fork); some
+# procps compute lstart from "now minus uptime", which can read 1 s apart. Elsewhere (macOS) ps lstart, fixed at fork.
+_qh_pid_start() {
+  if [ -r "/proc/$1/stat" ]; then sed 's/.*) //' "/proc/$1/stat" 2>/dev/null | awk '{print "t" $20}'; return; fi
+  TZ=UTC LC_ALL=C ps -o lstart= -p "$1" 2>/dev/null | tr -s ' ' | sed 's/^ //; s/ $//'
+}
+# kosmos#10196: who started this run, noted FIRST (review 3: the lock wait and the checkout below can take minutes, and
+# a caller that died in them was never noted, so the watch was silently off). "<this pid>|<its parent>|<the parent's
+# start time>"; exported so the copy this script execs itself into (same pid) reads the same note, and tied to this
+# pid so a note inherited from anywhere else is not believed. Read where the watch is set up, far below.
+case "${QH_CALLER_NOTE:-}" in "$$|"*) ;; *) QH_CALLER_NOTE="$$|${PPID:-1}|$(_qh_pid_start "${PPID:-1}")"; export QH_CALLER_NOTE ;; esac
 # #5467: while it waits, this process must not carry the wrapped command in its own command line. A hand-written
 # "is X running?" check (pgrep -f X) read a waiter for X as a running X, and on 2026-10-07 a release that waited for
 # running browser checks waited on a waiter that was waiting for the release (0.7.27, a deadlock a person had to break).
@@ -95,13 +107,6 @@ _qh_mkdir_excl() {
 # The marker dir as the lib names it (_kosmos_marker_dir in cut-guard.sh; keep the two the same), needed before the lib
 # is loaded (and, #9118, by --withdraw below).
 _qh_marker_dir_raw() { printf '%s' "${KOSMOS_RUN_MARKER_DIR:-${HOME:-/tmp}/.cache/kosmos-run-markers}"; }
-# #9118: a process's start, as one stable string, for the label file and --withdraw (the writer and the reader must use
-# this same function). Review 2: on Linux from /proc/<pid>/stat field 22 (clock ticks since boot, fixed at fork); some
-# procps compute lstart from "now minus uptime", which can read 1 s apart. Elsewhere (macOS) ps lstart, fixed at fork.
-_qh_pid_start() {
-  if [ -r "/proc/$1/stat" ]; then sed 's/.*) //' "/proc/$1/stat" 2>/dev/null | awk '{print "t" $20}'; return; fi
-  TZ=UTC LC_ALL=C ps -o lstart= -p "$1" 2>/dev/null | tr -s ' ' | sed 's/^ //; s/ $//'
-}
 # kosmos#9118 item 1: `queued-heavy.sh --withdraw "<what>"` takes a run out by its label, waiting or holding the turn,
 # instead of its owner finding and killing pids by hand (nine runs were moved that way on 11-25). Every run records its
 # label in <marker dir>/qh-label.<pid> while it waits or runs (below). This sends a TERM to each LIVE queued-heavy.sh
@@ -122,7 +127,7 @@ if [ "${1:-}" = --withdraw ]; then
   # owner's "store shots" can be another's too). The matches are listed (pid, state, age) so the owner can pick.
   _qw="${2:-}"; _qall=""; [ "${3:-}" = --all ] && _qall=1
   { [ -n "$_qw" ] && [ "$_qw" != --all ] && { [ "$#" = 2 ] || { [ "$#" = 3 ] && [ -n "$_qall" ]; }; }; } || { echo "usage: queued-heavy.sh --withdraw \"<what>\" [--all]" >&2; exit 2; }
-  _qd="$(_qh_marker_dir_raw)"; _qn=0; _qp=""; _qfg=0; _qbad=0; _qc=""; _qcn=0; _qgmax=60; _qall_n=0; _qall_p=""
+  _qoth=""; _qd="$(_qh_marker_dir_raw)"; _qn=0; _qp=""; _qfg=0; _qbad=0; _qc=""; _qcn=0; _qgmax=60; _qall_n=0; _qall_p=""
   _qgone() { local e; e="$(LC_ALL=C kill -0 "$1" 2>&1)" && { case "$(ps -o stat= -p "$1" 2>/dev/null)" in Z*) return 0 ;; esac; return 1; }; case "$e" in *"No such process"*) return 0 ;; *) return 1 ;; esac; }
   _qnot() { echo "QUEUED-HEAVY $(date '+%H:%M:%S') NOT withdrawn: $*"; }
   for _qf in "$_qd"/qh-label.*; do
@@ -140,7 +145,20 @@ if [ "${1:-}" = --withdraw ]; then
       { [ ! -e "$_qf" ] || _qgone "$_q"; } && continue
       _qnot "the label file of pid $_q could not be read"; _qbad=$((_qbad + 1)); continue
     fi
-    [ "$_ql1" = "$_qw" ] || continue
+    # kosmos#10196: a live run under ANOTHER label is kept for the "no live run" answer below. The match is exact, and a
+    # label read off a claim line or typed from memory misses by a word; the answer then shows the labels that are here.
+    # Review 1: only a run PROVEN to be this label's (a queued-heavy.sh, with the start time the label recorded), as the
+    # match below requires; a killed run's label under a reused pid would otherwise be offered and then refused, in a
+    # loop. It is printed whole, less control characters. Review 3: not the C1 bytes, which are the middle of every
+    # non-ASCII character in UTF-8, and not shortened; the text shown has to be the text to type. In quotes, so a
+    # space at either end shows (review 7).
+    if [ "$_ql1" != "$_qw" ]; then
+      case "$(ps -ww -o command= -p "$_q" 2>/dev/null)" in *queued-heavy.sh*)
+        [ -n "$_ql3" ] && [ "$(_qh_pid_start "$_q")" = "$_ql3" ] && _qoth="${_qoth:-}  pid $_q ($(printf '%s' "${_ql2:-?}" | LC_ALL=C tr -d '\000-\037\177')): \"$(printf '%s' "$_ql1" | LC_ALL=C tr -d '\000-\037\177')\"
+" ;;
+      esac
+      continue
+    fi
     _qcmd="$(ps -ww -o command= -p "$_q" 2>/dev/null)"; _qnow="$(_qh_pid_start "$_q")"
     # Review 3: an EMPTY live read (ps refused, a hidden /proc) is "cannot verify", never "not a run".
     # Review 4: every live match counts for --all (below), signalable, foreground or unverifiable; a PROVEN reused pid
@@ -176,7 +194,11 @@ if [ "${1:-}" = --withdraw ]; then
   # Exit codes: 1 only when nothing live matched at all; 5 a match could not be verified or signalled; 4 a fg holder.
   if [ "$_qn" = 0 ]; then
     [ "$_qbad" -gt 0 ] && exit 5; [ "$_qfg" -gt 0 ] && exit 4
-    echo "QUEUED-HEAVY $(date '+%H:%M:%S') no live run labelled \"$_qw\" to withdraw (a run started by an older installed queued-heavy.sh records no label)"; exit 1
+    echo "QUEUED-HEAVY $(date '+%H:%M:%S') no live run labelled \"$_qw\" to withdraw (a run started by an older installed queued-heavy.sh records no label)"
+    # kosmos#10196: the label must match exactly. Say which labels ARE live here, so a near miss is seen at once.
+    if [ -n "${_qoth:-}" ]; then echo "  Live labelled runs here (the label must match exactly):"; printf '%s' "$_qoth"
+    else echo "  No other labelled run could be confirmed live here."; fi
+    exit 1
   fi
   # Review 3: the wait covers the longest grace a withdrawn holder recorded (its label's line 4), plus 30 s.
   _qe="${QUEUED_HEAVY_WITHDRAW_WAIT_S:-90}"; case "$_qe" in ''|*[!0-9]*|?????*) _qe=90 ;; esac; _qe=$((10#$_qe))
@@ -509,7 +531,7 @@ if [ -n "$QH_INHERITED_MAIN" ]; then
   if command -v kosmos_holds_machine_claim >/dev/null && kosmos_holds_machine_claim; then
     echo "QUEUED-HEAVY $(date '+%H:%M:%S') $WHAT runs now, inside the turn that already holds the box (it claims and releases nothing)"
     # Review 13: the same clean command environment an ordinary turn gives (no queue controls, no side labels).
-    unset ${KOSMOS_WAIT_CONTROL_VARS:-KOSMOS_NO_WAIT} KOSMOS_SIDE_CAPABLE KOSMOS_SIDE_AWARE QH_TEST_LOSE_TAKES QH_TEST_LOST_PAUSE_S QH_TEST_PS QH_TEST_PS_NAME QH_TEST_CWD QH_TEST_MOVE_FAIL QH_TEST_RESTORE_FAIL 2>/dev/null
+    unset ${KOSMOS_WAIT_CONTROL_VARS:-KOSMOS_NO_WAIT} KOSMOS_SIDE_CAPABLE KOSMOS_SIDE_AWARE QH_TEST_LOSE_TAKES QH_TEST_LOST_PAUSE_S QH_TEST_PS QH_TEST_PS_NAME QH_TEST_CWD QH_TEST_MOVE_FAIL QH_TEST_RESTORE_FAIL QH_CALLER_NOTE QUEUED_HEAVY_NEEDS_CALLER QH_TEST_CALLER_BLIND QH_TEST_CALLER_START QH_TEST_GONE_BLIND KOSMOS_WAIT_SLEEP 2>/dev/null
     exec "$@"
   fi
   unset KOSMOS_MACHINE_CLAIM_COOKIE   # a cookie whose claim is gone names nothing; this run takes its own
@@ -552,6 +574,85 @@ _qh_clear() {
   fi
   return 0
 }
+# kosmos#10196: a waiter whose CALLER has gone must not take the turn. A relay CI job on Mortals was cancelled at its
+# 60 minute limit while its waiter queued behind a cut; the runner stopped the step's shell, not this process, which
+# lived on under pid 1 and took the machine claim an hour later for a job that no longer existed (the next cut could
+# not claim the machine). So, when asked, this run notes the process that started it (pid and start time) and leaves
+# the queue, running nothing, once that process is gone.
+# ON under GitHub Actions (GITHUB_ACTIONS=true: a step's shell never outlives its job on purpose), or with
+# QUEUED_HEAVY_NEEDS_CALLER=1. OFF otherwise, and with QUEUED_HEAVY_NEEDS_CALLER=0: agents start waiters whose caller
+# is meant to go away (a detached run, a tool call that returns), and those must keep their place.
+# Only the WAIT is covered: once the command runs, stopping it is its caller's or --withdraw's business, as before.
+# "Gone" is proven, never assumed: the pid answers "No such process", or it is alive with ANOTHER start time (reused).
+# A read that fails says nothing, and the run waits on. A run started by pid 1 has no caller to watch.
+QH_CALLER=""; QH_CALLER_START=""
+case "${QUEUED_HEAVY_NEEDS_CALLER:-}" in
+  1) _qh_nc=1 ;; 0) _qh_nc=0 ;;
+  *) _qh_nc=0; [ "${GITHUB_ACTIONS:-}" = true ] && _qh_nc=1 ;;
+esac
+_qh_cn="${QH_CALLER_NOTE#*|}"   # "<parent>|<its start time>", as noted at the very top
+if [ "$_qh_nc" = 1 ] && [ "${_qh_cn%%|*}" -gt 1 ] 2>/dev/null; then
+  QH_CALLER="${_qh_cn%%|*}"; QH_CALLER_START="${_qh_cn#*|}"   # an empty start time: it could not be read then
+  # Test seam, never set in production: the start time to hold the caller to, so a REUSED pid (alive, another start)
+  # can be shown without racing for one.
+  [ -n "$QH_CALLER" ] && [ -n "${QH_TEST_CALLER_START:-}" ] && QH_CALLER_START="$QH_TEST_CALLER_START"
+fi
+unset _qh_nc _qh_cn
+# Four proofs, any one is enough. Test seam QH_TEST_GONE_BLIND, a list of proofs to skip (nsp, zombie, start, parent),
+# so each can be shown alone; any other value skips nothing.
+_qh_caller_gone() {
+  [ -n "$QH_CALLER" ] || return 1
+  local e now b=",${QH_TEST_GONE_BLIND:-},"
+  # 1. The pid answers "No such process".
+  e="$(LC_ALL=C kill -0 "$QH_CALLER" 2>&1)" || { case "$b$e" in *,nsp,*) ;; *"No such process"*) return 0 ;; esac; }
+  # Alive, or a pid this user may not signal (reused by another user's process).
+  # 2. It is a zombie (review 1, as _qgone reads one).
+  case "$b" in *,zombie,*) ;; *) case "$(ps -o stat= -p "$QH_CALLER" 2>/dev/null)" in Z*) return 0 ;; esac ;; esac
+  # 3. Its start time is no longer the one noted (a reused pid).
+  now="$(_qh_pid_start "$QH_CALLER")"
+  case "$b" in *,start,*) ;; *) [ -n "$now" ] && [ -n "$QH_CALLER_START" ] && [ "$now" != "$QH_CALLER_START" ] && return 0 ;; esac
+  # 4. Review 3: this process now has ANOTHER parent, so the one noted has died (a process is handed on only then).
+  #    This also catches a caller whose pid was reused before its start time could be read, or within the same second.
+  now="$(ps -o ppid= -p $$ 2>/dev/null)"; now="${now//[!0-9]/}"
+  case "$b" in *,parent,*) ;; *) [ -n "$now" ] && [ "$now" != "$QH_CALLER" ] && return 0 ;; esac
+  return 1
+}
+# Leaves by a plain exit, always from the script's own shell (never a subshell), so the EXIT trap below runs: the
+# label, the queue place, a claim just taken. 129: its caller hung up. Six looks:
+#   - poll: on every poll of the library's wait. That wait runs its CHECK inside a command substitution, where an
+#     exit would end only that subshell, but it runs its SLEEP in this shell; so the look rides the sleep (review 2:
+#     the first version signalled itself from the check, which a TERM ignored by the starter would have defeated).
+#   - cap, cut, side: before each sleep this script takes on its own, outside the library's wait. A capped run whose
+#     wait gave up early; every pass past the cap behind a cut (review 3: the card's run, capped at 900 s behind a
+#     cut, spent its last 45 minutes there); a side-lane run that lost its take.
+#   - take: before the take's lock. after: once more after the wait loop (a run going BESIDE a holder never takes).
+# It watches the DIRECT parent only (review 2). A CI step that starts this run through a wrapper that ends at once
+# (a subshell with &, nohup sh -c) must say QUEUED_HEAVY_NEEDS_CALLER=0, or the run reads as orphaned on its first
+# poll; a wrapper that outlives the step's shell (timeout) hides a dead step. The relay's deploy/ci-queued.sh execs
+# this script from the step's own shell, which is the case this is built for.
+# The line's write cannot end the run before the exit does (review 2: stderr may be a pipe whose reader went with the
+# cancelled job; a SIGPIPE there would skip the EXIT trap).
+# Test seam QH_TEST_CALLER_BLIND, a list of looks to skip (poll, cap, cut, side, take, after: the wait's sleep, the
+# capped wait's own sleep, a pass behind a cut, the side lane's sleep, the take, the last look), so each can be shown
+# alone; any other value skips nothing.
+_qh_leave_if_orphan() {
+  case ",${QH_TEST_CALLER_BLIND:-}," in *",$1,"*) return 0 ;; esac
+  _qh_caller_gone || return 0
+  trap '' PIPE
+  echo "QUEUED-HEAVY $(date '+%H:%M:%S') the process that started this run (pid $QH_CALLER) has gone while it waited; leaving the queue, nothing was run (kosmos#10196): $WHAT" >&2 2>/dev/null || true
+  _qh_slot_release 2>/dev/null   # a beside slot this run took (review 4); the EXIT trap does not know of it
+  exit 129
+}
+# The wait's sleep, with the look before it. The sleep it wraps is the one the wait would have used.
+# The command never inherits it: KOSMOS_WAIT_SLEEP is one of the wait's settings unset before the command starts.
+QH_WAIT_SLEEP_WAS="${KOSMOS_WAIT_SLEEP-}"
+case "$QH_WAIT_SLEEP_WAS" in _qh_poll_sleep) QH_WAIT_SLEEP_WAS="" ;; esac   # never itself (review 5: an inherited name would recurse)
+_qh_poll_sleep() { _qh_leave_if_orphan poll; "${QH_WAIT_SLEEP_WAS:-sleep}" "$@"; }
+# Not exported (review 6): a child started during the wait has no such function. A library older than
+# KOSMOS_WAIT_SLEEP never calls it; the orphan then keeps its place until one of the other looks runs (the take's,
+# when the box frees; the cap's and the cut's for a capped run).
+# A run already handed to a subreaper before it started (Linux) notes the subreaper, which lives: never judged gone.
+if [ -n "$QH_CALLER" ]; then KOSMOS_WAIT_SLEEP=_qh_poll_sleep; export -n KOSMOS_WAIT_SLEEP; fi
 echo "QUEUED-HEAVY $(date '+%H:%M:%S') waiting for a turn: $WHAT (class ${KOSMOS_QUEUE_CLASS:-heavy})"
 # kosmos#9118 item 1: this run's label, for --withdraw. Removed on every exit: here while it waits (a TERM ends the wait
 # through this trap, which also takes this run's place out of the queue), and in _qh_end once it holds the turn.
@@ -644,6 +745,7 @@ _qh_take_lock() {   # <lock dir>
   echo "$$" > "$lock/pid"
 }
 _qh_take() {
+  _qh_leave_if_orphan take   # kosmos#10196: before the lock, so an orphan never holds it
   local lock ; lock="$(_kosmos_marker_dir)/queued-heavy-take.lock"
   _qh_take_lock "$lock"
   local rc=1
@@ -809,6 +911,7 @@ _qh_after_bound() {
   if [ $(( QH_CAP_END - $(date +%s) )) -gt 0 ]; then
     _qh_ev="${KOSMOS_WAIT_EVERY_S:-30}"; case "$_qh_ev" in ''|*[!0-9]*|0) _qh_ev=30 ;; esac
     [ "$_qh_ev" -gt $(( QH_CAP_END - $(date +%s) )) ] && _qh_ev=$(( QH_CAP_END - $(date +%s) ))
+    _qh_leave_if_orphan cap
     [ "$_qh_ev" -gt 0 ] && sleep "$_qh_ev"
     return 1
   fi
@@ -823,6 +926,7 @@ _qh_cut_or_beside() {
   local every="${KOSMOS_WAIT_EVERY_S:-30}" waited=0 why
   case "$every" in ''|*[!0-9]*|0) every=30 ;; esac
   while why="$(_qh_beside_blocker)"; do
+    _qh_leave_if_orphan cut   # kosmos#10196
     waited=1; QH_HOLD_PASSES=$((QH_HOLD_PASSES + 1))
     # Review 3: said on the first pass and every tenth, not on every pass of a two-hour cut. Review 5: the count is kept
     # across calls (a local restarted at 1 on every return here, so every pass printed "pass 1").
@@ -843,6 +947,7 @@ _qh_cut_or_beside() {
   _qh_go_beside && return 0
   # Review 6: a slot that cannot be made (an unwritable marker dir, a full disk) and is not held sends this back with
   # no sleep anywhere in the cycle; one poll here, as a lost slot race costs the same.
+  _qh_leave_if_orphan cut   # kosmos#10196, review 7: this cycle sleeps here and nowhere in the library
   sleep "$every"; return 1
 }
 QH_JOINED="$(date +%s)"
@@ -875,8 +980,9 @@ until { { kosmos_wait_until_clear "$WHAT" --suite-queue ${SIDE_ARGS[@]+"${SIDE_A
   # A side wait returns before any sleep, so a take that keeps losing (say, a marker dir it cannot write) would spin.
   # Side lane only: a main-lane loser keeps its place (its marker, or the re-mark above), and a pause there only lets
   # a later joiner past it.
-  [ "${KOSMOS_WAIT_LANE:-main}" = side ] && sleep "${KOSMOS_WAIT_EVERY_S:-30}"
+  if [ "${KOSMOS_WAIT_LANE:-main}" = side ]; then _qh_leave_if_orphan side; sleep "${KOSMOS_WAIT_EVERY_S:-30}"; fi
 done
+_qh_leave_if_orphan after   # kosmos#10196: the last look before the command starts (a run going BESIDE a holder never took)
 if [ -n "$QH_BESIDE" ]; then   # kosmos#9139: no claim was taken; leave the queue, say so, note the start
   kosmos_unmark_suite_waiting
   unset QUEUED_HEAVY_CAP_S   # a queued-heavy inside a beside run has no claim to inherit, and would wait the cap again
@@ -1142,7 +1248,7 @@ fi
 # Review 4: the queue's own wait settings were for THIS script's wait; the command (a page layer, say) must wait on a
 # side turn on its own terms, not inherit KOSMOS_NO_WAIT and refuse beside one. The lib names them.
 unset ${KOSMOS_WAIT_CONTROL_VARS:-KOSMOS_NO_WAIT} 2>/dev/null
-unset KOSMOS_WAIT_KEEP_MARK KOSMOS_SIDE_CAPABLE KOSMOS_SIDE_AWARE QH_TEST_LOSE_TAKES QH_TEST_LOST_PAUSE_S QH_TEST_PS QH_TEST_PS_NAME QH_TEST_CWD QH_TEST_MOVE_FAIL QH_TEST_RESTORE_FAIL   # review 5: a command that queues on its own must not claim to be one of these
+unset KOSMOS_WAIT_KEEP_MARK KOSMOS_SIDE_CAPABLE KOSMOS_SIDE_AWARE QH_TEST_LOSE_TAKES QH_TEST_LOST_PAUSE_S QH_TEST_PS QH_TEST_PS_NAME QH_TEST_CWD QH_TEST_MOVE_FAIL QH_TEST_RESTORE_FAIL QH_CALLER_NOTE QUEUED_HEAVY_NEEDS_CALLER QH_TEST_CALLER_BLIND QH_TEST_CALLER_START QH_TEST_GONE_BLIND KOSMOS_WAIT_SLEEP   # review 5: a command that queues on its own must not claim to be one of these
 if [ "$LANE" = side ]; then
   # Round 20 (Opus): the stop file and the descendants list exist BEFORE the command starts, so a full disk refuses the
   # turn before anything ran, and a stop is recorded by WRITING to a file that exists (an empty file: not stopped).

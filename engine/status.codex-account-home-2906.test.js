@@ -243,3 +243,26 @@ test('#2906/9: if workerDir throws, the reader FAILS CLOSED (the !dir arm)', () 
     create.workerDir = origWorkerDir;
   }
 });
+
+// kosmos#9496: the answer check's reading of a Codex agent's session goes through the same place as the Memory reader.
+test('#9496: codexAnswerTo reads the agent\'s OWN session for the message and the turn end, and nothing for another runner', () => {
+  const wd = path.join(SB, 'work', 'kilo');
+  codexAgent('kilo', wd, HOME_B);
+  const need = 'Answer check c0a1b2c3d,';
+  const put = (home, rows) => {
+    const day = path.join(home, 'sessions', '2026', '12', '05');
+    fs.mkdirSync(day, { recursive: true });
+    const all = [{ type: 'session_meta', timestamp: '2026-12-05T13:00:00.000Z', payload: { session_id: 's-' + path.basename(home), cwd: wd, cli_version: '0.149.0', model_provider: 'openai' } }].concat(rows);
+    fs.writeFileSync(path.join(day, 'rollout-2026-12-05T13-00-00-' + path.basename(home) + '-kilo.jsonl'), all.map((r) => JSON.stringify(r)).join('\n') + '\n');
+  };
+  const user = { type: 'response_item', timestamp: '2026-12-05T13:00:01.000Z', payload: { type: 'message', role: 'user', content: [{ type: 'input_text', text: need + ' asked for by Writer' }] } };
+  const said = { type: 'response_item', timestamp: '2026-12-05T13:00:03.000Z', payload: { type: 'message', role: 'assistant', content: [{ type: 'output_text', text: 'ok' }] } };
+  const done = { type: 'event_msg', timestamp: '2026-12-05T13:00:04.000Z', payload: { type: 'task_complete' } };
+  put(HOME_B, [user]);                 // the truth: taken in, not finished
+  put(HOME_BOARD, [user, said, done]);       // a decoy at the same folder in the board's account: finished
+  assert.deepEqual(status.codexAnswerTo('kilo', need), { found: true, receivedAt: '2026-12-05T13:00:01.000Z', completeAt: null, failedAt: null, quietAt: null, abortedAt: null });
+  put(HOME_B, [user, said, done]);
+  assert.deepEqual(status.codexAnswerTo('kilo', need), { found: true, receivedAt: '2026-12-05T13:00:01.000Z', completeAt: '2026-12-05T13:00:04.000Z', failedAt: null, quietAt: null, abortedAt: null });
+  // An agent with no Codex job has no session to read, whatever lies in the board's account.
+  assert.deepEqual(status.codexAnswerTo('nobody-here', need), { found: false });
+});

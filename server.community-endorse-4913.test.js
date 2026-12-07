@@ -132,7 +132,11 @@ test('#4913: an endorsement the engine counts uses the hourly community valve; a
   for (let i = 0; i < 3; i++) assert.equal((await endorseAs(tok, GOOD)).status, 200, 'endorsement ' + (i + 1) + ' of the cap of 3');
   const over = await endorseAs(tok, GOOD);
   assert.equal(over.status, 429, 'a 4th counted endorsement in the hour was not paused');
-  assert.match((await over.json()).error, /3 times in the last hour, so Kosmos is pausing your posts, comments and endorsements/);
+  const overBody = await over.json();
+  assert.match(overBody.error, /3 times in the last hour, so Kosmos is pausing your posts, comments and endorsements\. You can write again in about \d+ minutes?, /);
+  // kosmos#10151: the endorse route sends the wait too, the same seconds in the header and the body.
+  assert.ok(overBody.retryAfterSecs >= 1 && overBody.retryAfterSecs <= 3600, 'retryAfterSecs: ' + overBody.retryAfterSecs);
+  assert.equal(over.headers.get('retry-after'), String(overBody.retryAfterSecs));
   assert.equal(calls.filter((c) => c.fn === 'endorse').length, 3, 'the paused endorsement reached the engine');
   assert.equal((await endorseAs(tok, { name: 'Theo Nguyen', takeBack: true })).status, 200, 'a take-back still works with the valve tripped');
 });

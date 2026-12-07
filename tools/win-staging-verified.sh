@@ -11,7 +11,8 @@
 #   0  a record on this box names the pointer's sha256 AND version, and says "pass";
 #   1  the record says "fail", or it is ambiguous (unparseable, a sha or version that disagrees
 #      with the pointer, a missing or unknown check, a check marked by the wrong performer, no
-#      source_sha/at, a pass whose source_sha is not a commit, a result other than pass/fail, or a
+#      source_sha/at, a pass whose source_sha is not a commit, a pass whose setup_sha256 is not a
+#      sha256 or "none" (kosmos#7890), a result other than pass/fail, or a
 #      result its checks do not support) -> refuse;
 #   2  no record for this sha on this box, or the pointer cannot be read -> HOLD.
 #
@@ -25,7 +26,7 @@
 #     %LOCALAPPDATA%\Kosmos\release-verify            on Windows (beside the Kosmos anchor);
 #     $HOME/.local/state/kosmos/release-verify        elsewhere.
 #   One file per sha, so a record for an older build can never be read as the record for this one.
-#   Shape: {version, sha256, source_sha, checks: [{id, label, by, result, detail?}], at, result},
+#   Shape: {version, sha256, source_sha, setup_sha256, checks: [{id, label, by, result, detail?}], at, result},
 #     where every required check is listed once, `by` is automated or operator (fixed per check),
 #     and `result` is "pass" only when every check passed.
 #

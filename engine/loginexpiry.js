@@ -167,6 +167,30 @@ function readCredDefault(service, ccd, { platform = process.platform, home, user
   }
 }
 
+/* kosmos#9977: whether the credential for `service` EXISTS, without reading its secret: true,
+ * false (proven absent), or null (cannot tell). The date read returns null alike for a missing item, a timed-out dialog
+ * and a denied read; this tells the first apart. Through the same seams as readCredDefault, so a sandboxed board never
+ * asks the real keychain (sandboxCred). On macOS it asks for the item's attributes only (no -w: no secret, so no ACL
+ * prompt; a LOCKED keychain can still raise an unlock dialog, which the same 5 s cap turns into null), output
+ * discarded, exit 44 = not found. Measured on the fleet Mac 12-05: present 25 ms exit 0, absent 29 ms exit 44, no
+ * dialog (keychain unlocked). On macOS `ccd` is not needed: the service name already carries its hash. Off macOS: the
+ * credentials file readCredDefault would read. */
+function credExists(service, ccd, { platform = process.platform, home, userHome, exec = execFileSync } = {}) {
+  const sandbox = sandboxCred(service);
+  if (sandbox !== undefined) return sandbox ? true : null;
+  if (platform !== 'darwin') {
+    const f = credPathOf(ccd, home, userHome, service);
+    if (!f) return null;
+    try { fs.lstatSync(f); return true; } catch (e) { return e && e.code === 'ENOENT' ? false : null; }
+  }
+  try {
+    exec('security', KEYCHAIN_READ(service).slice(0, 3), { timeout: 5000, stdio: 'ignore' });
+    return true;
+  } catch (e) {
+    return e && e.status === 44 ? false : null;
+  }
+}
+
 /* The same read, asynchronous, for a caller that must not block the board (#3997, claudeloginlive): one
  * definition of the command and its timeout. Resolves the raw body or null; never rejects. */
 function readCredAsync(service, ccd, { platform = process.platform, home, userHome } = {}) {
@@ -331,7 +355,7 @@ function loginChanged() { loginGen += 1; }
 function loginGeneration() { return loginGen; }
 
 module.exports = {
-  serviceNameFor, refreshExpiryFor, loginTimesFor, readCredAsync, readCredDefault, advisoriesFor, severityFor, ccdFromPsEnv, agentAdvisories,
+  serviceNameFor, refreshExpiryFor, loginTimesFor, readCredAsync, readCredDefault, credExists, advisoriesFor, severityFor, ccdFromPsEnv, agentAdvisories,
   cachedAdvisories, loginChanged, loginGeneration, DEFAULT_SERVICE, DAY_MS, URGENT_DAYS, WARN_DAYS, WARN_WITHIN_DAYS,
   daysLeftOf, daysLeftInWindow, REFUSAL_WORDS,
   _setRefusalLogForTests: (fn) => { refusalLog = fn; },

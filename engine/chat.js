@@ -65,7 +65,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { execFileSync } = require('node:child_process');
+const { execFileSync, execFile } = require('node:child_process');
 
 const store = require('./store');
 const status = require('./status');
@@ -498,6 +498,38 @@ function tmux(args) {
   }
 }
 
+/* kosmos#9486 slice 15: tmux() off the board's thread, the same outcome shape. execFile reports an exit status as a
+   numeric e.code (execFileSync's e.status); a timeout or a signal leaves it non-numeric with e.killed or e.signal set,
+   which spawnFailure reads as "ran, did not answer" exactly as it does for the synchronous call; ENOENT is a string
+   code with neither, so spawnFailed. Never rejects. */
+function tmuxAsync(args) {
+  if (runner || DRY_RUN) return Promise.resolve(tmux(args));
+  return tmuxExecAsync(args);
+}
+/* The real call alone (exported for a test that runs it against a fake tmux binary: the dry-run guard above keeps every
+   test away from it otherwise). */
+function tmuxExecAsync(args) {
+  return new Promise((resolve) => {
+    /* Review 1: execFile throws synchronously on some arguments (a NUL byte, a non-string); tmux() catches the same
+       throw as "never started", so this does too, rather than rejecting. */
+    try {
+    execFile(tmuxBin(), args, { encoding: 'utf8', timeout: 5000 }, (e, stdout, stderr) => {
+      if (!e) { resolve({ ran: true, spawnFailed: false, status: 0, out: stdout || '', err: '' }); return; }
+      const code = typeof e.code === 'number' ? e.code : null;
+      resolve({
+        ran: code !== null,
+        spawnFailed: code === null && spawnFailure(e),
+        status: code,
+        out: (stdout && String(stdout)) || '',
+        err: (stderr && String(stderr)) || '',
+      });
+    });
+    } catch (e) {
+      resolve({ ran: false, spawnFailed: spawnFailure(e), status: null, out: '', err: String((e && e.message) || '') });
+    }
+  });
+}
+
 /**
  * Did this `execFileSync` failure mean the process NEVER STARTED?
  *
@@ -772,7 +804,7 @@ function messageProblem(raw) {
   // #3679: measured on the one-line form, as the room does, so kept indentation
   // (and a tab's four spaces) cannot push a message over the limit. Checked first, so
   // the stored form is not built for a message that is refused anyway.
-  if (cleanMessage(raw).length > MAX_TEXT) return `keep it to ${MAX_TEXT} characters or fewer`;
+  if (cleanMessage(raw).length > MAX_TEXT) return `keep it to ${MAX_TEXT} characters or fewer; this one was ${cleanMessage(raw).length}`;   // kosmos#10148
   // #3679: the raw text is bounded before storeText walks it line by line, so a few words and
   // millions of blank lines (a tiny one-line form) cannot cost every caller that walk. Same
   // bound as storedWithin's raw check.
@@ -953,7 +985,21 @@ function chunkUtf8(str, maxBytes) {
  * raw `wire` is pasted with no escaping (the old send-keys path's trailing-`;`
  * escape, and its measured tmux table, were removed in #5582: git history).
  */
+/* kosmos#9486 slice 15: the paste as steps, each a tmux call yielded and answered, so pasteWire (synchronous) and
+   pasteWireAsync (deliverAsync's, off the board's thread) send the same calls in the same order and decide the same. */
 function pasteWire(target, wire) {
+  const steps = pasteWireSteps(target, wire);
+  let step = steps.next();
+  while (!step.done) step = steps.next(tmux(step.value));
+  return step.value;
+}
+async function pasteWireAsync(target, wire) {
+  const steps = pasteWireSteps(target, wire);
+  let step = steps.next();
+  while (!step.done) step = steps.next(await tmuxAsync(step.value));
+  return step.value;
+}
+function* pasteWireSteps(target, wire) {
   const chunks = chunkUtf8(wire, PASTE_CHUNK_BYTES);
   // ⚠️ DEFENSIVE: an empty wire pastes nothing, and if this returned "success"
   // deliver would press a BARE Enter — a submit into whatever is on screen, which
@@ -981,17 +1027,17 @@ function pasteWire(target, wire) {
     // `--` is load-bearing: without it a chunk that begins with `-` is parsed as
     // set-buffer flags (measured on tmux 3.6a: `set-buffer -b b '-n x'` errors
     // "unknown buffer"). After `--`, the chunk is literal data of any bytes.
-    const set = tmux(['set-buffer', '-b', buf, '--', chunks[idx]]);
+    const set = yield ['set-buffer', '-b', buf, '--', chunks[idx]];
     if (!set.ran || set.status !== 0) {
-      tmux(['delete-buffer', '-b', buf]); // best-effort; the buffer may not exist
+      yield ['delete-buffer', '-b', buf]; // best-effort; the buffer may not exist
       return { ...set, pastedAny };
     }
     // `-d` deletes the buffer after a successful paste, so no buffer leaks per
     // chunk. On a paste FAILURE the buffer set above still exists (‑d did not
     // run), so clean it up explicitly.
-    const pasted = tmux(['paste-buffer', '-b', buf, '-d', '-t', target]);
+    const pasted = yield ['paste-buffer', '-b', buf, '-d', '-t', target];
     if (!pasted.ran || pasted.status !== 0) {
-      tmux(['delete-buffer', '-b', buf]);
+      yield ['delete-buffer', '-b', buf];
       return { ...pasted, pastedAny };
     }
     pastedAny = true;
@@ -2645,6 +2691,10 @@ function pageDrawsButtons(card, sessionName) {
 const CLAUDE_IMPORTS_SENTENCE = 'it is asking whether its instructions may import files from outside its folder, and a message typed now would answer No, so we did not type anything; ';
 const importsSentence = (card, sessionName) => CLAUDE_IMPORTS_SENTENCE
   + (pageDrawsButtons(card, sessionName) && boardCanAnswerImports(sessionName) ? 'answer it with Continue without them on its page in Kosmos, or in its terminal' : 'answer it in its terminal on the computer it runs on');
+/* kosmos#9948: any other dialog of the startup family (a provider's first-run notice, such as the auto-compact question)
+   standing where the input box should be. Its Enter takes the highlighted option, so a typed line would answer it. */
+const startupDialogSentence = (dialog) => `${dialog.because}; a message typed now would answer it, so we did not type `
+  + 'anything; answer it in its terminal on the computer it runs on';
 function boardCanAnswerImports(sessionName) {
   try { return require('./create').importsBoardCanAnswer(sessionName); } catch { return false; }
 }
@@ -2654,7 +2704,12 @@ function claudeMenuRefusal(card, sessionName, roster) {
      card can still read idle with it up. An idle card that has never taken a turn pays one read, for this question only. */
   if (card.state === status.STATE.IDLE && card.neverTurned === true) {
     const fresh = viewport(sessionName, roster);
-    return fresh && typeof fresh.text === 'string' && status.importsDialogIn(fresh.text) ? importsSentence(card, sessionName) : null;
+    if (!(fresh && typeof fresh.text === 'string')) return null;
+    if (status.importsDialogIn(fresh.text)) return importsSentence(card, sessionName);
+    /* kosmos#9948: and any other startup dialog, read in the same capture: a switched or restarted agent stopped at a
+       provider's first-run notice reads idle and never-turned exactly like this. */
+    const dialog = status.startupMenuIn(fresh.text);   // a numbered startup menu too, read as the switch's watch reads it
+    return dialog ? startupDialogSentence(dialog) : null;
   }
   /* needs_you, and working too (review 11): an agent usually reaches a permission prompt mid-turn, while its card still
      reads working. An idle agent cannot be showing one, so it pays no read. */
@@ -2682,7 +2737,11 @@ function claudeMenuRefusal(card, sessionName, roster) {
   if (status.claudeSelfExpiringPrompt(view.text)) return CLAUDE_SELF_EXPIRING_SENTENCE;
   const kind = status.claudePermissionPromptKind(view.text);   // #5754
   if (kind === 'wording') return permissionAnswerable(view.text) && labelsPressable(status.claudePermissionPrompt(view.text)) && pageDrawsButtons(card, sessionName) ? onItsPage(CLAUDE_PERMISSION_SENTENCE) : CLAUDE_PERMISSION_SENTENCE;   // #6054
-  return kind === 'shape' ? CLAUDE_WAITING_SENTENCE : null;   // other wording, or one of Claude Code's own pickers
+  if (kind === 'shape') return CLAUDE_WAITING_SENTENCE;   // other wording, or one of Claude Code's own pickers
+  /* kosmos#9948: a startup dialog the card reads as needs_you. The consent family only, not startupMenuIn's numbered
+     fallback: a numbered menu on a card that has worked is one of Claude Code's own menus, read above in this branch. */
+  const dialog = status.startupDialogIn(view.text);
+  return dialog ? startupDialogSentence(dialog) : null;
 }
 
 /* kosmos#6436: the gates a line passes before anything is typed into an agent's pane, in their order: who it is, a
@@ -2998,7 +3057,10 @@ function deliverWithGap(sessionName, raw, roster, envelope, trailer, asynchronou
   // is silently shredded into a busy pane (kosmos#3419); `pasteWire` delivers it
   // atomically in UTF-8-safe chunks. The raw `wire` is pasted unescaped: a paste
   // delivers a trailing `;` literally, so no escaping is needed.
-  const typed = pasteWire(target, wire);
+  /* kosmos#9486 slice 15: everything from the paste on is `afterPaste`, so deliverAsync's line can paste off the
+     board's thread (pasteWireAsync) and go on from there (the end of this function). Not re-indented, to keep the
+     diff to the split. */
+  const afterPaste = (typed) => {
   // kosmos#9947: tmux took every chunk (only that, never a fold or a dialog: a box that is not the whole line does not
   // match). A record that cannot be saved is swallowed in saveTyped.
   if (typed.ran && typed.status === 0) rememberTyped(target, wire);
@@ -3276,6 +3338,12 @@ function deliverWithGap(sessionName, raw, roster, envelope, trailer, asynchronou
   }
   submitGap(gapMs);
   return confirmSync(finishSubmitSync());
+  };
+  /* kosmos#9486 slice 15: deliverAsync's line (its pane already marked busy in deliveryQueues, so deliver() refuses it
+     and every other typer that honours the mark waits) pastes off the board's thread, chunk by chunk, on the same
+     condition the gap after it is awaited. Every other caller pastes synchronously, as before. */
+  if (asynchronousGap && deliveryQueues.has(target) && (pauser || !runner)) return pasteWireAsync(target, wire).then(afterPaste);
+  return afterPaste(pasteWire(target, wire));
 }
 
 /* #5400: the failover's "your part was moved" notice rides on WHATEVER Kosmos next types into an owed agent. A person
@@ -6052,7 +6120,7 @@ module.exports = {
   threadFile, readThread, appendMessage, supersede, withThreadLock, asideChain, chainRows,
   defaultAgentFor, looksLikeManager,
   dmSeenRead, markDmSeen, dmSummaryAll, dmUnreadAll, dmUnread, DM_SEEN,
-  setRunner, setDryRun, setPauser, tmuxCall: tmux, paneKeysBusy /* kosmos#8952 slice (d): engine/permgrow.js, through the same runner and dry-run guard */, setChannel, resetForTests, CODEX_ENTER_GAP_MS,
+  setRunner, setDryRun, setPauser, tmuxCall: tmux, _pasteForTest: { pasteWire, pasteWireAsync, pasteWireSteps, tmuxExecAsync } /* kosmos#9486 slice 15 */, paneKeysBusy /* kosmos#8952 slice (d): engine/permgrow.js, through the same runner and dry-run guard */, setChannel, resetForTests, CODEX_ENTER_GAP_MS,
   chatsDir: DIR,
 };
 

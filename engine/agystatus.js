@@ -26,9 +26,11 @@ const PROMPT = 'Reply with the single word ok';
 const CAP_SECONDS = 30;   // agy's own --print-timeout
 const KILL_MS = 40000;    // our backstop if agy ignores its own timeout
 
-/** { installed, bin }: cheap, safe to call on every render. */
+/** { installed, bin }: cheap, safe to call on every render; at most once a minute it also records a change of the agy file (kosmos#10227). */
 function installed() {
   const r = runners.resolveBin('antigravity');
+  // kosmos#10227: agy replaces itself on any networked start; a change of the file is recorded (once a minute at most).
+  if (r && r.present && r.bin) require('./agyversion').notice(r.bin);
   return { installed: !!(r && r.present), bin: r ? r.bin : null, because: r && r.because ? r.because : null };
 }
 /* Offered at all? Only where agy can run and while the runner is switched on
@@ -95,6 +97,8 @@ function checkOnce() {
       because: 'Antigravity did not answer, so it may need signing in (or this computer is offline)' };
     const cap = setTimeout(() => { if (!done) { done = true; resolve(unknown); } }, KILL_MS + 5000);
     runAgy(inst.bin, (err, out, win) => {
+      // kosmos#10227: this check is itself a start of agy, which can update it: look at the file again now.
+      require('./agyversion').afterRun(inst.bin);
       if (done) return;
       done = true; clearTimeout(cap);
       if (win) {   // Windows: agy models' own answer; false (signed out) stays "could not confirm" to the screen
@@ -111,7 +115,29 @@ const shared = inflight.collapse(checkOnce);
 
 /** { installed, signedIn, because? }: signedIn is true; false only when agy is not installed; null when
     it could not be confirmed, never a guessed "signed out". */
-function check() { return shared().then((r) => { remember(r); return r; }); }
+/* #9809 review 4: a check that was already running when the sign-in was forgotten (Use a different account signs
+   agy out) must not put it back: its yes is the account that was left. Such an answer is "could not confirm" to every
+   caller, including one that joined the same run after the forget, and it is not remembered. */
+let forgetGen = 0;
+let flying = null;
+let flyingGen = 0;
+function check() {
+  /* Review 5: a caller that arrives AFTER a forget does not share the run from before it (that answer is about the
+     sign-in that was left, and would read "could not confirm" for a good new one): it waits for that run to end,
+     then asks afresh. */
+  if (flying && flyingGen !== forgetGen) { const old = flying; return old.then(() => check(), () => check()); }
+  if (!flying) {
+    const gen = forgetGen;
+    const run = shared().then((r) => ({ r, gen }));
+    flying = run; flyingGen = gen;
+    const clear = () => { if (flying === run) flying = null; };
+    run.then(clear, clear);
+  }
+  return flying.then(({ r, gen }) => {
+    if (gen !== forgetGen) return r && r.signedIn === true ? { installed: true, signedIn: null, because: 'The sign-in changed while Antigravity was being asked' } : r;
+    remember(r); return r;
+  });
+}
 
 /* #3998: the LAST answer, so Settings can show the subscription as an account row without spending
    a prompt on every repaint. Saved beside the sign-in folder, so a board restart keeps it. Only a
@@ -156,14 +182,39 @@ function openForSignIn() {
 }
 function remember(r) {
   if (!r || r.offered === false) return;   // "not offered here" says nothing about a sign-in
-  if (r.signedIn !== true && !(r.signedIn === false && r.installed === false)) return;
   const file = lastFile();
   if (!file) return;
+  if (r.signedIn !== true && !(r.signedIn === false && r.installed === false)) {
+    /* #9796 review 2: a check that could NOT confirm does not erase a known sign-in (#3998), but it is newer
+       evidence than the yes before it. A signed-out Antigravity answers exactly this way (never a plain no), so
+       without a note of it the row stayed green beside "Could not confirm". The note is kept beside the yes;
+       connectionFor stops calling the row green while the note is the newer of the two. The next yes clears it. */
+    if (r.installed !== false && r.signedIn == null) {
+      const was = lastKnown();
+      if (was && was.signedIn === true) {
+        /* Never dated before the yes it doubts (review 4): a clock stepped back in between would let the yes win. */
+        const t = Date.parse(was.at);
+        writeLast(file, { signedIn: true, at: was.at, unconfirmedAt: new Date(Math.max(Date.now(), Number.isFinite(t) ? t : 0)).toISOString() });
+      }
+    }
+    return;
+  }
   const rec = { signedIn: r.signedIn === true, at: new Date().toISOString() };
   /* #6176 slice 4: any confident answer starts the usage reading afresh, deliberately, same account or not: it may be a
      new Google account, and it is what lets a stopped reading resume. Only explicit checks and sign-ins get here. */
   try { require('./agyusage').clear(); } catch { /* none */ }
-  try { fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 }); fs.writeFileSync(file, JSON.stringify(rec), { mode: 0o600 }); } catch { /* best effort */ }
+  writeLast(file, rec);
+}
+/* The record is written whole or not at all (#9796 review 3): a list read between a truncate and a write found no
+   record and dropped the Gemini row for that answer, and there are two writers now. The temp file is made 0600, the
+   mode the rename then carries (a rename keeps the temp's mode, not the old file's). Best effort, as before. */
+function writeLast(file, rec) {
+  const tmp = file + '.' + process.pid + '.tmp';
+  try {
+    fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
+    fs.writeFileSync(tmp, JSON.stringify(rec), { mode: 0o600 });
+    fs.renameSync(tmp, file);
+  } catch { try { fs.rmSync(tmp, { force: true }); } catch { /* none */ } }
 }
 /** { signedIn, at } from the last confident answer, or null if there has been none. */
 function lastKnown() {
@@ -171,8 +222,32 @@ function lastKnown() {
   if (!file) return null;
   try { const r = JSON.parse(fs.readFileSync(file, 'utf8')); return r && typeof r.signedIn === 'boolean' ? r : null; } catch { return null; }
 }
+/* #9796 (Josh, 12-03: he signed in, it worked, and the row read a grey "Signed in"): every record lastKnown() holds
+   was written by check(), and check() asked Antigravity itself (one short prompt, or on Windows its model list). So a
+   recent record is a sign-in Kosmos has seen work, and its row is green, as Meta Muse's is (#4569), for the same
+   window. Past it the row goes back to the muted "Signed in" it always had, with the date in its tooltip. It does NOT
+   say "not confirmed since", as Muse's does (review 1): nothing but a check renews this record (an agent's finished
+   turn does not), so that would nag a person whose Gemini agents work every day, every three days. */
+const SEEN_FRESH_MS = 3 * 24 * 60 * 60 * 1000;
+const CLOCK_SLACK_MS = 5 * 60 * 1000;
+/** PURE: the connection the Gemini subscription row carries, from lastKnown() ({ signedIn: true, at }). */
+function connectionFor(last, now = Date.now()) {
+  const at = last && last.signedIn === true ? Date.parse(last.at) : NaN;
+  if (!Number.isFinite(at)) return { state: 'connected', checkedLive: false, badge: 'signed_in_unverified' };
+  const age = now - at;
+  /* Review 2: a later check that could not confirm it outranks the yes (remember() keeps the note). Review 4: read
+     first and carried on every grey answer, so a days-old row whose check just failed still says so. */
+  const doubt = Date.parse(last.unconfirmedAt);
+  const doubted = Number.isFinite(doubt) && doubt >= at;
+  const grey = { state: 'connected', checkedLive: false, checkedAt: last.at, badge: 'signed_in_unverified', ...(doubted ? { lastCheckUnconfirmedAt: last.unconfirmedAt } : {}) };
+  /* A record dated well after now (a clock set back) is not trusted as fresh; a few minutes' step back, as a
+     clock sync makes, still is (review 2), and reads as "just now". */
+  if (doubted || age < -CLOCK_SLACK_MS || age > SEEN_FRESH_MS) return grey;
+  return { state: 'connected', checkedLive: true, checkedAt: last.at, badge: 'working', observedFrom: 'check', observedAgeMs: Math.max(0, age) };
+}
 /** Forget it (Remove on the account row): Kosmos stops listing it; agy's own sign-in is untouched. */
 function forget() {
+  forgetGen += 1;
   try { require('./agyusage').clear(); } catch { /* none */ }   // #6176 slice 4: no reading outlives the row
   const file = lastFile(); if (!file) return; try { fs.rmSync(file, { force: true }); } catch { /* none */ }
 }
@@ -256,4 +331,4 @@ function setRunnerForTests(fn) { runAgy = fn; }
 
 REAL.runAgy = runAgy; REAL.openTerminal = openTerminal; REAL.runInstall = runInstall;
 module.exports = { platform, resetForTests, allowSandboxInstallForTests, installed, installedForScreen, offered, supported, check, openForSignIn, install, setRunnerForTests, setOpenerForTests, setInstallerForTests, setPlatformForTests, setWin32InstallerForTests, PROMPT, INSTALL_URL,
-  remember, lastKnown, forget, setLastFileForTests };
+  remember, lastKnown, forget, setLastFileForTests, connectionFor, SEEN_FRESH_MS, CLOCK_SLACK_MS };

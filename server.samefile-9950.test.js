@@ -177,7 +177,7 @@ test('kosmos#9950: the real `kosmos keep-copy ... --hook` prints the notice for 
       resolve({ code: err ? err.code : 0, stdout });
     }));
   const a = await cli(amy);
-  assert.deepEqual(a, { code: 0, stdout: '' }, 'the first writer was told something');
+  assert.deepEqual(a, { code: 0, stdout: '' }, 'the first writer must be told nothing');
   await new Promise((done) => setTimeout(done, 50));
   fs.writeFileSync(file, 'amy');
   const b = await cli(bob);
@@ -189,4 +189,35 @@ test('kosmos#9950: the real `kosmos keep-copy ... --hook` prints the notice for 
     { env: { ...process.env, KOSMOS_PORT: port, KOSMOS_HOME: HOME, TMUX_PANE: '', KOSMOS_AGENT_TOKEN: bob }, timeout: 20000 },
     (err, stdout) => resolve(stdout)));
   assert.equal(quiet, '');
+});
+
+test('kosmos#9976: the real Windows report hook (engine/kosmos-report-hook.js) prints the board\'s notice for the second agent only', async () => {
+  const folder = project();
+  const file = path.join(folder, 'plan.md');
+  const { spawn } = require('node:child_process');
+  const port = String(server.address().port);
+  const hookRun = (tok) => new Promise((resolve, reject) => {
+    const tmp = fs.mkdtempSync(path.join(SANDBOX, 'hook-'));
+    const child = spawn(process.execPath, [path.join(__dirname, 'engine', 'kosmos-report-hook.js')], { stdio: ['pipe', 'pipe', 'pipe'],
+      timeout: 20000,   // as the Mac arm's execFile: a regressed backstop fails here as a killed hook, not a hung test
+      env: { ...process.env, KOSMOS_PORT: port, KOSMOS_AGENT_TOKEN: tok, KOSMOS_AGENT_TOKEN_ONLY: '1', TEMP: tmp, TMP: tmp, TMPDIR: tmp } });
+    let out = ''; let err = '';
+    child.stdout.on('data', (d) => { out += d; }); child.stderr.on('data', (d) => { err += d; });
+    child.on('error', reject);
+    // kosmos#3628: a killed hook has no numeric exit code, and fails the test rather than reading as one.
+    child.on('close', (code, signal) => (typeof code === 'number' ? resolve({ code, out }) : reject(new Error('the hook was killed (' + signal + '): ' + err))));
+    child.stdin.end(JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'Write', tool_input: { file_path: file, content: 'x' }, cwd: folder, session_id: 's-win' }));
+  });
+  const a = await hookRun(amy);
+  assert.deepEqual(a, { code: 0, out: '' }, 'the first writer must be told nothing');
+  // The board records the first writer just after answering it (noteWrite); a spawned hook takes far longer than this.
+  await new Promise((done) => setTimeout(done, 50));
+  fs.writeFileSync(file, 'amy');
+  const b = await hookRun(bob);
+  assert.equal(b.code, 0);
+  const lines = b.out.split('\n');
+  assert.equal(lines.length, 2, 'one line: ' + JSON.stringify(b.out));
+  const got = JSON.parse(lines[0]);
+  assert.equal(got.hookSpecificOutput.hookEventName, 'PreToolUse');
+  assert.match(got.hookSpecificOutput.additionalContext, /^Kosmos: another agent, amy, wrote "plan\.md" in this project/);
 });

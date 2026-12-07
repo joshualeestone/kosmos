@@ -86,10 +86,62 @@ function accountOf(accountProblemOf, card) {
   } catch { return { unreadable: true }; }
 }
 
+/* kosmos#10083: the agent's last stall trace, as the reader wrote it, or null; { unreadable: true } when reading threw.
+   Review 2 W5: one older than STALL_TRACE_DAYS is said in a line (when, which report, how many entries), not carried
+   whole, so a fleet's file does not grow with every report ever made. */
+const STALL_TRACE_DAYS = 7;
+/* Review 7: room for several full traces (about 0.85 MB each, indented). Review 8: counted with each trace at the top
+   level; inside the downloaded file each sits a few levels deeper, so the file's share can be up to about a third more. */
+const STALL_TRACES_BYTES = 4 * 1024 * 1024;
+const STALL_TRACE_MIN_BYTES = 64 * 1024;
+function stallTraceOf(read, sessionName, now, budget) {
+  if (typeof read !== 'function') return null;
+  try {
+    const t = read(sessionName) || null;
+    if (!t) return null;
+    if (t.tooLarge === true) return { tooLarge: true };   // review 6: a trace that existed, not an old one
+    const made = Date.parse(t.made);
+    const nowMs = now instanceof Date ? now.getTime() : Date.now();
+    // Review 3 NIT 1: an age that cannot be read is taken as old (the publisher always writes `made`).
+    const line = (why) => ({ made: t.made || null, since: t.since || null, count: t.count || null,
+      entries: Array.isArray(t.entries) ? t.entries.length : 0, [why]: true });
+    if (!Number.isFinite(made) || nowMs - made > STALL_TRACE_DAYS * 24 * 3600 * 1000) return line('old');
+    /* Review 5 W1: the traces in one file share STALL_TRACES_BYTES; past it a trace is its line, so a fleet that all
+       reported this week still gives a small file. */
+    const bytes = (v) => Buffer.byteLength(JSON.stringify(v, null, 2));   // review 6: as written (indented); review 7: bytes
+    if (STALL_TRACES_BYTES - budget.used < STALL_TRACE_MIN_BYTES) return line('overBudget');   // review 8 NIT: spent
+    const size = bytes(t);
+    if (budget.used + size <= STALL_TRACES_BYTES) { budget.used += size; return t; }
+    /* Review 7: over the budget, the newest entries that fit are carried, marked cut: they are the window around the
+       report, the part a builder reads. Too little left for a useful tail, and it is its line. */
+    const left = STALL_TRACES_BYTES - budget.used;
+    if (!Array.isArray(t.entries) || left < STALL_TRACE_MIN_BYTES) return line('overBudget');
+    // An entry as it sits in the array (four spaces deeper than on its own), so the estimate is not short (review 8).
+    const inArray = (e) => Buffer.byteLength(JSON.stringify(e, null, 2).replace(/\n/g, '\n    ')) + 6;
+    let kept = [];
+    let used = bytes({ ...t, entries: [], cut: true, trimmed: 9999 });
+    for (let n = t.entries.length - 1; n >= 0; n -= 1) {
+      const b = inArray(t.entries[n]);
+      if (used + b > left) break;
+      used += b; kept.unshift(t.entries[n]);
+    }
+    // Review 8: measured whole, as the budget measures a whole trace; the oldest go until it fits.
+    let out = { ...t, entries: kept, cut: true, trimmed: t.entries.length - kept.length };
+    while (kept.length && bytes(out) > left) {
+      kept = kept.slice(Math.max(1, Math.ceil(kept.length / 50)));
+      out = { ...t, entries: kept, cut: true, trimmed: t.entries.length - kept.length };
+    }
+    if (!kept.length) return line('overBudget');
+    budget.used += bytes(out);
+    return out;
+  } catch { return { unreadable: true }; }
+}
+
 /* inputs:
      version, platform, now (Date)                the board
      cards                                         the roster's cards
      readReport(sessionName)                       engine/selfreport read
+     readStallTrace(sessionName)                   engine/win32streamstate traceFor (kosmos#10083), or absent
      accountProblemOf(card)                        engine/accountproblem
      ringLines   [{at, stream, line}]              engine/logring, since this board started
      fileLines   [string] | null                   the tail of board.log (as many lines as the ring holds), when it is this board's
@@ -130,6 +182,7 @@ function build(inputs) {
     return { at: e.at, stream: e.stream, line: text };
   };
   const agentLines = [];
+  const traceBudget = { used: 0 };   // kosmos#10083 review 5 W1
   const agents = cards.filter((c) => c && c.sessionName).map((c) => {
     // At least 3 characters, as the redactor's names: a two-letter name would claim unrelated lines.
     const names = [...new Set([c.sessionName, c.name].filter((n) => typeof n === 'string' && n.length >= 3))].map(namePattern);
@@ -149,6 +202,9 @@ function build(inputs) {
       crashLoop: c.crashLoop || null,
       stuckError: c.stuckError || null,   // a terminal error that keeps coming back (#5154), as the roster carries it
       account: accountOf(i.accountProblemOf || (() => null), c),
+      /* kosmos#10083: what the stream reader saw and decided before its last "Messages stuck" report: event shapes, write
+         times and its own flags, never text (win32streamstate traceShapeOf). Null when it never made one. */
+      stallTrace: stallTraceOf(i.readStallTrace, c.sessionName, i.now, traceBudget),
     };
   });
   // Everything but the lines is redacted here; the lines were redacted above.

@@ -53,7 +53,9 @@ function initStub() {
     // The real model-switch and provider-switch flows (arms 11, 11b) POST here first.
     if (/\/api\/agent\/[^/]+\/model$/.test(u) && method === 'POST') {
       window.__statusSinceRestart = 0;
-      return enc({ outcome: window.__modelOutcome || 'changed', because: 'Changed and restarting on the new model.' });
+      // kosmos#9948: arm 11d sets __modelReached (and its sentence) for a switch whose new session stopped at a question.
+      return enc({ outcome: window.__modelOutcome || 'changed', because: window.__modelBecause || 'Changed and restarting on the new model.',
+        ...(window.__modelReached ? { reached: window.__modelReached } : {}) });
     }
     if (/\/api\/agent\/[^/]+\/provider$/.test(u) && method === 'POST') {
       window.__statusSinceRestart = 0;
@@ -491,6 +493,42 @@ function initStub() {
   });
   check('real model switch that does not restart: no hello is sent and no confirmation is shown',
     s11c.threads === 0 && !/Reactivated/.test(s11c.msg), 'threads=' + s11c.threads + ' msg=' + JSON.stringify(s11c.msg));
+
+  // ---- Arm 11d (kosmos#9948): a real model switch whose new session stopped at a startup question ----
+  // The route answers reached:'dialog' with its own sentence. The page must send no hello (it would answer the
+  // question), show the engine's sentence with Close at once, and have asked for the watch (watch:true).
+  const s11d = await page.evaluate(async () => {
+    const sleep = (ms) => new Promise((res) => setTimeout(res, ms));
+    const back = document.getElementById('chg-modal');
+    const msg = document.getElementById('chg-msg');
+    back.hidden = true; msg.textContent = '';
+    window.__posted = [];
+    window.__statusSinceRestart = 0;
+    window.__readyAfterCalls = 2;
+    window.__modelReached = 'dialog';
+    window.__modelBecause = 'Claude Opus 5 it is. It started again, but it stopped before its prompt: it is asking a question.';
+    window.__kosmosRestartHoldMs = 300;
+    CURRENT = { sessionName: 'april', name: 'April', displayName: 'April', runner: 'claude', isNamedOurs: true };
+    const sel = document.getElementById('d-model');
+    sel.innerHTML = '<option value="opus5">Claude Opus 5</option>';
+    sel.value = 'opus5';
+    const dgo = document.getElementById('d-model-go');
+    dgo.disabled = false;
+    dgo.click();
+    document.getElementById('chg-go').click();
+    await sleep(1500);
+    const keep = document.getElementById('chg-keep');
+    const sent = window.__posted.find((x) => /\/model$/.test(x.url) && x.method === 'POST');
+    const out = { threads: window.__posted.filter((x) => /\/thread$/.test(x.url)).length, msg: msg.textContent,
+      keepText: keep.textContent, keepHidden: keep.hidden, watch: sent ? JSON.parse(sent.body || '{}').watch : null };
+    window.__modelReached = undefined; window.__modelBecause = undefined;
+    window.__kosmosRestartHoldMs = undefined;
+    keep.click();
+    return out;
+  });
+  check('kosmos#9948 real model switch stopped at a question: no hello, the engine\'s sentence, Close at once, and the watch was asked for',
+    s11d.threads === 0 && /stopped before its prompt/.test(s11d.msg) && s11d.keepText === 'Close' && s11d.keepHidden === false && s11d.watch === true,
+    JSON.stringify(s11d));
 
   // ---- Arm 12 (#5150): a key account is named in the bracket when the agent is opened through openDetail ----
   // /api/status now hands a Gemini or Grok agent its own provider's row (server.test.js #5150), keyTail included.

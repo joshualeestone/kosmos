@@ -1907,6 +1907,11 @@ class KosmosLauncher
     {
         try { OutputDebugStringW("Kosmos #7403: " + text + "\n"); } catch { /* a note that cannot be written changes nothing */ }
     }
+    // kosmos#8909: the window fell back to the document-only request filters (the same debugger stream).
+    internal static void NoteWorkerFilters(string text)
+    {
+        try { OutputDebugStringW("Kosmos #8909: " + text + "\n"); } catch { /* a note that cannot be written changes nothing */ }
+    }
 
     // The board task this port is served by, or null: a launch that sets PORT serves a port the logon
     // task does not (#4543's rule, and engine/win32handoff.js overriddenBy's), so its task is never
@@ -2683,11 +2688,11 @@ class KosmosLauncher
         return null;
     }
 
-    // Every launch of a real build: point the Start menu shortcut and the Settings > Apps entry
-    // at the folder Kosmos runs from now. Refreshing each time is what repairs both after
-    // Kosmos is extracted to, or moved to, another folder.
+    // Every launch of a real build: point the Start menu shortcut, the Settings > Apps entry and
+    // the user's Path entry (#5358) at the folder Kosmos runs from now. Refreshing each time is
+    // what repairs them after Kosmos is extracted to, or moved to, another folder.
     // No box on a problem: a person who opened Kosmos to use it is not interrupted about its
-    // shortcut on every launch, and neither one affects Kosmos running. --console says it.
+    // shortcut on every launch, and none of them affects Kosmos running. --console says it.
     static void RefreshWindowsRegistration(string root)
     {
         string exe = Assembly.GetExecutingAssembly().Location;
@@ -2696,10 +2701,222 @@ class KosmosLauncher
         try { version = AppVersionFromManifest(File.ReadAllText(Path.Combine(root, ManifestFileName), Encoding.UTF8)); }
         catch { /* no version is written rather than a wrong one */ }
         string entryProblem = RegisterUninstallEntry(exe, root, version, BuildSizeInKilobytes(root, exe));
+        // After the Apps entry, which is where the Path entry Kosmos added is remembered.
+        string pathProblem = AddBinToUserPath(root);
         if (showMessageBoxes) return;
         if (shortcutProblem != null) Console.Error.WriteLine("Kosmos could not update its Start menu shortcut: " + shortcutProblem);
         if (entryProblem != null) Console.Error.WriteLine("Kosmos could not update its entry in Settings > Apps: " + entryProblem);
+        if (pathProblem != null) Console.Error.WriteLine("Kosmos could not add its kosmos command to your Path: " + pathProblem);
     }
+
+    // ---- #5358: the person's own terminals find `kosmos` ----------------------
+    // An agent's shell already finds it (engine/win32launch.childEnv puts bin\ first on the agent's Path). A
+    // terminal the PERSON opens did not: nothing put bin\ on their Path. So every launch of a real build makes
+    // sure <this folder>\bin is on the user's Path (HKCU\Environment, so no admin prompt), and takes off the one
+    // it added for an earlier folder when Kosmos moved. Uninstall takes off the entries it recorded adding.
+    // 🛑 NEVER setx: it cuts the value at 1024 characters. The value is read UNEXPANDED and written back as the
+    // kind it was (REG_EXPAND_SZ stays expandable, so %USERPROFILE%\... entries keep working), and every other
+    // entry is kept exactly as it was, empty ones included. Nothing is written when nothing changes.
+    // What bin\ holds decides what finds it: cmd.exe runs kosmos.exe; Git Bash the extensionless shim; PowerShell
+    // picks kosmos.ps1, which runs only where the person's execution policy allows scripts (a stock Windows
+    // PowerShell's Restricted policy refuses it, and Kosmos does not change that policy).
+
+    // HKCU\<this>: where Windows keeps a person's own environment. Not const only so the probe a test compiles
+    // beside this file can point it at HKCU\Software\KosmosTest\<guid>\Env.
+    internal static string userEnvironmentKey = "Environment";
+    // In the Apps entry: the Path entry Kosmos added, so a move or an uninstall takes off that one and no other.
+    internal const string PathEntryValueName = "KosmosPathEntry";
+    // The most a variable may hold. Windows joins the machine's Path and the user's into one for each new
+    // process, so the two together must fit; past it the entry is not added, and --console says so.
+    const int MaxPathLength = 32766;
+    // A seam: the probe counts broadcasts rather than sending them.
+    internal static Action broadcastEnvironmentChange = BroadcastEnvironmentChange;
+    // A seam: the machine's Path, read only (Kosmos never writes it).
+    internal static Func<string> machinePath = () => Environment.GetEnvironmentVariable("Path", EnvironmentVariableTarget.Machine) ?? "";
+
+    // The same folder, however it is spelled: case, surrounding quotes, a trailing backslash, and %VARIABLES%.
+    internal static bool SamePathEntry(string a, string b)
+    {
+        if (a == null || b == null) return false;
+        return string.Equals(SpelledOut(a), SpelledOut(b), StringComparison.OrdinalIgnoreCase);
+    }
+
+    static string SpelledOut(string entry)
+    {
+        return Environment.ExpandEnvironmentVariables(entry.Trim().Trim('"')).TrimEnd('\\');
+    }
+
+    // The user's Path with `add` on it once (appended, never ahead of the person's own entries) and every entry
+    // equal to one of `remove` taken off. Null when nothing would change.
+    internal static string EditedPath(string current, string add, string[] remove)
+    {
+        string before = current ?? "";
+        List<string> kept = new List<string>();
+        bool hasAdd = false;
+        foreach (string part in before.Split(';'))
+        {
+            bool gone = false;
+            foreach (string r in remove) { if (SamePathEntry(part, r) && !SamePathEntry(part, add)) { gone = true; break; } }
+            if (gone) continue;
+            if (SamePathEntry(part, add)) hasAdd = true;
+            kept.Add(part);
+        }
+        string after = before.Length == 0 && kept.Count == 1 && kept[0].Length == 0 ? "" : string.Join(";", kept.ToArray());
+        // A Path ending in ";" gets the entry before that ";", so taking the entry off gives back the same text.
+        if (add != null && !hasAdd) after = after.Length == 0 ? add : (after.EndsWith(";", StringComparison.Ordinal) ? after + add + ";" : after + ";" + add);
+        return after == before ? null : after;
+    }
+
+    // The Path entries the Apps entry records as Kosmos's: one, or two while a move is being written, as a ";" list
+    // (AddBinToUserPath never adds a folder whose name holds ";").
+    static string[] RecordedEntries(string recorded)
+    {
+        List<string> entries = new List<string>();
+        foreach (string part in (recorded ?? "").Split(';')) { if (part.Trim().Length > 0) entries.Add(part); }
+        return entries.ToArray();
+    }
+
+    // Null when the Path holds `add` (now or already) and nothing else of Kosmos's, or what went wrong.
+    internal static string AddBinToUserPath(string root)
+    {
+        string add = Path.Combine(root, "bin");
+        // Unquoted, ";" would split it into two entries, one of which may be a folder of the person's.
+        if (add.IndexOf(';') >= 0)
+        {
+            // As for a move with no room: the old entries still come off.
+            if (RemoveBinFromUserPath() == null) ForgetPathEntries();
+            return "the path to the folder Kosmos is in has a \";\" in it, so Kosmos did not add it to your Path";
+        }
+        try
+        {
+            // The Apps entry is opened FIRST: with nowhere to record the entry, the Path is not touched.
+            using (RegistryKey entry = Registry.CurrentUser.OpenSubKey(uninstallKeyParent + "\\" + UninstallKeyName, true))
+            {
+                if (entry == null) return "the Apps entry, where Kosmos remembers its Path entry, is missing, so the Path was left alone";
+                string recorded = entry.GetValue(PathEntryValueName) as string;
+                string[] ours = RecordedEntries(recorded);
+                bool alreadyOurs = false;
+                List<string> stale = new List<string>();
+                foreach (string e in ours) { if (SamePathEntry(e, add)) alreadyOurs = true; else stale.Add(e); }
+                bool settled = alreadyOurs && stale.Count == 0;
+                // Already on the Path and not recorded: the person typed it, and it is never recorded as Kosmos's.
+                bool typed = !alreadyOurs && UserPathHas(add);
+                // Before the Path is written: the old entries AND the new one (unless the person's), so the record
+                // covers the Path whatever point a crash stops at.
+                List<string> covering = new List<string>(stale);
+                if (!typed) covering.Add(add);
+                if (!settled) { if (covering.Count > 0) entry.SetValue(PathEntryValueName, string.Join(";", covering.ToArray()), RegistryValueKind.String); else entry.DeleteValue(PathEntryValueName, false); }
+                bool added;
+                string problem = WriteUserPath(add, stale.ToArray(), true, out added);
+                if (problem != null)
+                {
+                    // No room for the new entry: the old ones still come off (that only shortens the Path), so a new
+                    // terminal never runs a Kosmos left in the old folder.
+                    bool oldOff = stale.Count > 0 && WriteUserPath(null, stale.ToArray(), false, out added) == null;
+                    if (oldOff) entry.DeleteValue(PathEntryValueName, false);
+                    else if (!settled) { if (recorded != null) entry.SetValue(PathEntryValueName, recorded, RegistryValueKind.String); else entry.DeleteValue(PathEntryValueName, false); }
+                    return problem;
+                }
+                // Kosmos's when this call added it or the record already named it; one the person typed stays theirs.
+                if (added || alreadyOurs) { if (!settled) entry.SetValue(PathEntryValueName, add, RegistryValueKind.String); }
+                else entry.DeleteValue(PathEntryValueName, false);
+                return null;
+            }
+        }
+        catch (Exception e) { return e.Message; }
+    }
+
+    // Whether the user's Path already holds `entry`; false when it cannot be read (then the write that follows says why).
+    static bool UserPathHas(string entry)
+    {
+        try
+        {
+            using (RegistryKey env = Registry.CurrentUser.OpenSubKey(userEnvironmentKey))
+            {
+                string current = env == null ? null : env.GetValue("Path", null, RegistryValueOptions.DoNotExpandEnvironmentNames) as string;
+                foreach (string part in (current ?? "").Split(';')) { if (SamePathEntry(part, entry)) return true; }
+            }
+        }
+        catch { /* the write reports it */ }
+        return false;
+    }
+
+    static void ForgetPathEntries()
+    {
+        try
+        {
+            using (RegistryKey entry = Registry.CurrentUser.OpenSubKey(uninstallKeyParent + "\\" + UninstallKeyName, true))
+            {
+                if (entry != null) entry.DeleteValue(PathEntryValueName, false);
+            }
+        }
+        catch { /* the next launch or the uninstall finds nothing of it on the Path */ }
+    }
+
+    // Uninstall: takes off the entries Kosmos records adding. Null when done, or what was left behind.
+    internal static string RemoveBinFromUserPath()
+    {
+        string recorded;
+        try
+        {
+            using (RegistryKey entry = Registry.CurrentUser.OpenSubKey(uninstallKeyParent + "\\" + UninstallKeyName))
+            {
+                recorded = entry == null ? null : entry.GetValue(PathEntryValueName) as string;
+            }
+        }
+        catch (Exception e) { return "the kosmos command's folder in your Path, because Kosmos could not read which one it added (" + e.Message + ")"; }
+        string[] ours = RecordedEntries(recorded);
+        if (ours.Length == 0) return null;
+        bool added;
+        string problem = WriteUserPath(null, ours, false, out added);
+        return problem == null ? null : "the kosmos command's folder in your Path, which could not be taken off (" + problem + ")";
+    }
+
+    static string WriteUserPath(string add, string[] remove, bool checkLength, out bool added)
+    {
+        added = false;
+        try
+        {
+            using (RegistryKey env = Registry.CurrentUser.CreateSubKey(userEnvironmentKey))
+            {
+                if (env == null) return "Windows would not open HKCU\\" + userEnvironmentKey;
+                object raw = env.GetValue("Path", null, RegistryValueOptions.DoNotExpandEnvironmentNames);
+                string current = raw as string;
+                // Not text: Kosmos never added to it, so there is nothing of Kosmos's to take off either.
+                if (raw != null && current == null) return add == null ? null : "your Path is not text, so Kosmos leaves it alone";
+                RegistryValueKind kind = raw == null ? RegistryValueKind.ExpandString : env.GetValueKind("Path");
+                string after = EditedPath(current, add, remove);
+                if (after == null) return null;
+                bool hadAdd = false;
+                if (add != null) foreach (string part in (current ?? "").Split(';')) { if (SamePathEntry(part, add)) { hadAdd = true; break; } }
+                if (checkLength && after.Length > (current ?? "").Length && machinePath().Length + 1 + Environment.ExpandEnvironmentVariables(after).Length > MaxPathLength)
+                    return "your Path is nearly full, so Kosmos did not add " + add + " to it";
+                // Empty is the same Path as none, and none is what a person who had no Path of their own started with.
+                if (after.Length == 0) env.DeleteValue("Path", false);
+                else env.SetValue("Path", after, kind);
+                added = add != null && !hadAdd;
+            }
+        }
+        catch (Exception e) { return e.Message; }
+        broadcastEnvironmentChange();
+        return null;
+    }
+
+    // Tells Explorer the environment changed, so a terminal opened from now on reads the new Path. Best effort: each
+    // window gets up to 5 seconds, one Windows already counts as hung is skipped (SMTO_ABORTIFHUNG), and a sign-out
+    // does it anyway.
+    static void BroadcastEnvironmentChange()
+    {
+        try
+        {
+            UIntPtr result;
+            SendMessageTimeout(new IntPtr(0xffff), 0x001A, UIntPtr.Zero, "Environment", 0x0002, 5000, out result);
+        }
+        catch { /* a terminal opened after the next sign-in still finds it */ }
+    }
+
+    [DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint msg, UIntPtr wParam, string lParam, uint flags, uint timeoutMs, out UIntPtr result);
 
     internal static string StartMenuShortcutPath()
     {
@@ -2858,7 +3075,7 @@ class KosmosLauncher
     // 🛑 THE CONFIRM COMES BEFORE ANY ACTION, and without a person there is no confirm, so
     // nothing happens at all -- QuietUninstallString asks too, because a destructive act never
     // runs unconfirmed. The removing is the engine's (engine/win32uninstall.js); this asks,
-    // takes away the two things this file made (the shortcut and the Apps entry), and says
+    // takes away what this file made (its Path entry, the shortcut and the Apps entry), and says
     // what happened. It never schedules deleting its own folder.
     internal static int Uninstall(string here, string node)
     {
@@ -2897,6 +3114,12 @@ class KosmosLauncher
         // Kosmos and removes it again, so they go only once nothing else was left behind (round 1,
         // finding 9). The Apps entry goes last, so a shortcut that would not go still leaves the
         // way to try again.
+        if (leftBehind.Count == 0)
+        {
+            // #5358: before the shortcut and the Apps entry, which remembers which Path entry is Kosmos's.
+            string pathProblem = RemoveBinFromUserPath();
+            if (pathProblem != null) leftBehind.Add(pathProblem);
+        }
         if (leftBehind.Count == 0)
         {
             string shortcutProblem = RemoveStartMenuShortcut();
@@ -3666,6 +3889,43 @@ class KosmosLauncher
         + "</style></head><body>Kosmos could not sign you in to your own Kosmos, so this window is not showing it.<br>"
         + "If Kosmos is starting or restarting, open Kosmos from the Start menu again in a minute.</body></html>";
 
+    // #9979: what the window shows when its own check got NO ANSWER in time from a listener on the board's port: a
+    // board busy starting (measured on the Windows box after an update's swap: its first status snapshot held its loop
+    // 46 s, and the window said it could not sign you in, then signed in by itself a minute later). Nothing about the
+    // sign-in was wrong, so the window says what is true, keeps looking on the badge timer (RecoverBoard), and signs in
+    // once the board proves. Nothing signed-in loads until then, so a squatter that stalls the check gains nothing but
+    // this page; after StillStartingPatienceMs of no answers the window says it could not sign you in after all.
+    internal const string StillStartingPage =
+        "<!doctype html><html><head><meta charset=\"utf-8\"><title>Kosmos</title><style>"
+        + "html,body{height:100%;margin:0}body{display:flex;align-items:center;justify-content:center;text-align:center;"
+        + "font:15px 'Segoe UI',sans-serif;color:#555;background:#fafafa;padding:0 2em}"
+        + "@media (prefers-color-scheme:dark){body{color:#bbb;background:#1e1e1e}}"
+        + "</style></head><body>Kosmos is busy and has not answered this window yet.<br>"
+        + "It shows here by itself as soon as it answers.</body></html>";
+    // #9979: how long the window says "still starting" before it says it could not sign you in. The measured stall was
+    // 46 s; three minutes is several times that, and well short of leaving a person waiting on a board that is gone.
+    internal const int StillStartingPatienceMs = 180000;
+
+    // #9979: the page for a check of the window's own that failed. Only no answer in time, for less than the patience,
+    // is "still starting"; every other way (a listener that answered without proving, a token that cannot be read,
+    // nothing listening past the full check's wait) is a refusal, as before. The window asks at the moment it shows the
+    // page (0 ms); the time argument states the patience in one rule, which the probe checks at its edges.
+    internal static bool ShowsStillStarting(ReuseCheck why, long noAnswerForMs)
+    {
+        return why == ReuseCheck.NoAnswer && noAnswerForMs >= 0 && noAnswerForMs < StillStartingPatienceMs;
+    }
+
+    // #9979 review 1: once the busy page is up, what a later RecoverBoard look (one check, not the patient one) does to
+    // the words. A listener that answered without proving ends them at once. Nothing on the port, no answer, or a token
+    // that cannot be read are what a board restarting or busy looks like (the updater stops one board and starts the
+    // next), so they keep the busy words until the patience runs out; a proof signs in (RecoverBoard, below).
+    internal static bool StopsSayingBusy(ReuseCheck look, long busyForMs)
+    {
+        if (MayNavigateSignedIn(look)) return false;
+        if (look == ReuseCheck.NotProven) return true;
+        return busyForMs < 0 || busyForMs >= StillStartingPatienceMs;
+    }
+
     const string BrowserUnknownMessage =
         "Kosmos took too long to confirm it was reaching your own Kosmos. If no Kosmos page opened in your browser, open Kosmos from the Start menu again in a minute.";
 
@@ -3693,7 +3953,7 @@ class KosmosLauncher
     //     10 s timer. Not before each request, after: the most a squatter gets is a few ticks of polls (the session
     //     cookie in them is already dead: a board restart ends every session, #6449, and a squatter can only take
     //     the port once the board has let go of it).
-    // Whenever the answer is no, the window shows NotConfirmedPage and loads nothing more until Kosmos is opened
+    // Whenever the answer is no, the window shows NotConfirmedPage (or, for no answer in time, StillStartingPage, #9979) and loads nothing more until Kosmos is opened
     // again (from the Start menu), or, after a check of its own, until RecoverBoard signs it back in once the board proves again.
     internal enum ReuseCheck { Proved, NotEnforcing, NoListener, NoAnswer, NotProven, TokenUnreadable }
 
@@ -4342,11 +4602,11 @@ class KosmosLauncher
     // localhost or [::1] anywhere; ControllerReady). "The board" here is plain http on the board's port at any loopback
     // host, wider than IsBoardAddress (127.0.0.1, localhost, [::1] only); not a leak, for the same reason. A request
     // anywhere else is not this rule's business (links leave by the link rules).
-    // NOT COVERED, measured: a WebSocket the page itself opens (WebView2 never shows it to WebResourceRequested), and a
-    // shared worker's own requests (the filters see document requests only). Both need script already running in the
-    // board's page, but both are real leaks: the cookie is HttpOnly, so such script can use the session while the page
-    // is open yet never read it, and either path hands the token itself to another process, which can keep it.
-    // kosmos#8909: worker requests through ICoreWebView2_22's SOURCE_KINDS_ALL filters, ws/wss blocked in the browser.
+    // Measured before kosmos#8909: a WebSocket the page itself opens (WebView2 never shows it to WebResourceRequested),
+    // and a shared worker's own requests (the plain filters see document requests only), each carried the cookie.
+    // kosmos#8909: worker requests reach this rule through ICoreWebView2_22's SOURCE_KINDS_ALL filters (a Runtime without
+    // _22 keeps the document filters and says so); WebSockets are not this window's: the board sends connect-src 'self'
+    // on every response made on this computer (its setBoardConnectPolicy), so the page cannot open one elsewhere.
     internal static bool RefusedLoopbackRequest(string address, int port)
     {
         Uri uri;
@@ -4606,8 +4866,13 @@ class BoardWindowForm : System.Windows.Forms.Form
     // opener refused: it looks again on the badge timer and signs itself in again once the board proves
     // (RecoverBoard), at most AutoRecoveriesLimit times until a board read works.
     bool recheckRefused;
+    // kosmos#8909: COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS_ALL (0xffffffff): documents, shared and service workers.
+    const int AllRequestSources = -1;
     bool recoveryInFlight;
     int autoRecoveries;
+    // #9979: since when the window has shown StillStartingPage (set by ShowNotConfirmed, cleared when it stops saying
+    // busy; read only while recheckRefused, which only ShowNotConfirmed sets).
+    Stopwatch stillStartingFor;
 
     // Set when this PC could not host the window after all: RunBoardWindow then opens the browser.
     internal string RuntimeProblem;
@@ -4786,9 +5051,27 @@ class BoardWindowForm : System.Windows.Forms.Form
             webView.add_WebResourceRequested(new WebResourceRequested(this), out token);
             // COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL (0) for each. Separate calls: an array literal would break the
             // reproducible build (verify-launcher).
-            webView.AddWebResourceRequestedFilter("*127.0.0.1*", 0);
-            webView.AddWebResourceRequestedFilter("*localhost*", 0);
-            webView.AddWebResourceRequestedFilter("*[::1]*", 0);
+            // kosmos#8909: a shared or service worker's own requests are a separate request source, which the plain filter
+            // (documents only) never sees, so a worker the page starts could carry the session to another port. With a
+            // Runtime that has ICoreWebView2_22 (an RCW cast is a QueryInterface), the same three filters are added for
+            // every source (COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS_ALL); an older Runtime, or a refused first
+            // call, keeps the document filters it always had. Never both: one request is then refused once.
+            ICoreWebView2_22 wv22 = webView as ICoreWebView2_22;
+            int firstFilter = 0;
+            if (wv22 != null && (firstFilter = wv22.AddWebResourceRequestedFilterWithRequestSourceKinds("*127.0.0.1*", 0, AllRequestSources)) == 0)
+            {
+                Marshal.ThrowExceptionForHR(wv22.AddWebResourceRequestedFilterWithRequestSourceKinds("*localhost*", 0, AllRequestSources));
+                Marshal.ThrowExceptionForHR(wv22.AddWebResourceRequestedFilterWithRequestSourceKinds("*[::1]*", 0, AllRequestSources));
+            }
+            else
+            {
+                // Review 2: said, so a window left with the document filters can be told from a covered one.
+                KosmosLauncher.NoteWorkerFilters(wv22 == null ? "this WebView2 Runtime has no ICoreWebView2_22; worker requests are not filtered"
+                    : "ICoreWebView2_22 refused the worker filter (0x" + firstFilter.ToString("X8") + "); worker requests are not filtered");
+                webView.AddWebResourceRequestedFilter("*127.0.0.1*", 0);
+                webView.AddWebResourceRequestedFilter("*localhost*", 0);
+                webView.AddWebResourceRequestedFilter("*[::1]*", 0);
+            }
             // Review 5: the refusal itself is made once here too. If WebView2 cannot make it, a refused request would
             // later go out unanswered, so that is found now, before anything loads, and the window closes instead.
             ICoreWebView2WebResourceResponse probe;
@@ -4934,7 +5217,7 @@ class BoardWindowForm : System.Windows.Forms.Form
                     // #6882: the opener proved the board for this sign-in a moment ago (signInLoadApproved).
                     if (fresh != null && fresh.Contains("?boot=")) signInLoadApproved = true;
                     if (fresh != null && fresh.Contains("?boot=") && webView != null) webView.Navigate(KosmosLauncher.WithModeQuery(KosmosLauncher.SignInAgainAddress(fresh, keepPage, port), mode));
-                    else if (!KosmosLauncher.MayKeepPageOpen(check, keepPage != null)) ShowNotConfirmed();
+                    else if (!KosmosLauncher.MayKeepPageOpen(check, keepPage != null)) ShowNotConfirmed(check);
                 }));
             }
             catch { /* the window closed meanwhile */ }
@@ -4983,10 +5266,12 @@ class BoardWindowForm : System.Windows.Forms.Form
         webView.Navigate(boardAddress);
     }
 
-    // #6882: a check before reusing the sign-in failed. The window shows why (NotConfirmedPage, as when the opener
+    // #6882: a check before reusing the sign-in failed. The window shows why (NotConfirmedPage, or StillStartingPage for no answer, #9979; as when the opener
     // refuses) and forgets the board's address, so nothing reloads it; opening Kosmos again from the Start menu starts over from the
     // opener (SignInAgain's not-confirmed branch), which proves the board before it signs in.
-    void ShowNotConfirmed()
+    // #9979: `why` is the check that failed: no answer in time shows StillStartingPage (RecoverBoard keeps looking and
+    // changes the words after StillStartingPatienceMs); anything else shows NotConfirmedPage, as before.
+    void ShowNotConfirmed(KosmosLauncher.ReuseCheck why)
     {
         if (mode == KosmosLauncher.ComputerMode.Connect || boardNotConfirmed || webView == null) return;
         boardNotConfirmed = true;
@@ -4997,6 +5282,28 @@ class BoardWindowForm : System.Windows.Forms.Form
         navigationApproved = null;
         signInLoadApproved = false;
         recheckRefused = true;
+        boardVisit++;
+        // Only while RecoverBoard will still look: past its cap nothing signs the window in by itself, so the page would
+        // promise what does not happen.
+        if (KosmosLauncher.ShowsStillStarting(why, 0) && autoRecoveries < KosmosLauncher.AutoRecoveriesLimit)
+        {
+            stillStartingFor = Stopwatch.StartNew();
+            webView.NavigateToString(KosmosLauncher.StillStartingPage);
+        }
+        else
+        {
+            stillStartingFor = null;
+            webView.NavigateToString(KosmosLauncher.NotConfirmedPage);
+        }
+    }
+
+    // #9979: the window was saying "still starting" and a later look says otherwise (an answer that did not prove, or
+    // no answer for longer than the patience): it says it could not sign you in after all. Still not on the board, so
+    // RecoverBoard keeps looking as it does under NotConfirmedPage.
+    void StopSayingStillStarting()
+    {
+        stillStartingFor = null;
+        if (webView == null || !boardNotConfirmed) return;
         boardVisit++;
         webView.NavigateToString(KosmosLauncher.NotConfirmedPage);
     }
@@ -5020,6 +5327,12 @@ class BoardWindowForm : System.Windows.Forms.Form
                 BeginInvoke(new Action(() =>
                 {
                     recoveryInFlight = false;
+                    // #9979: while the window says Kosmos is busy, change the words only when a look says it is not
+                    // (StopsSayingBusy: an answer that did not prove, or no proof past the patience). A board letting
+                    // go of its port to restart, or a token held for a moment, is still busy.
+                    if (visit == boardVisit && boardNotConfirmed && recheckRefused && !signingInAgain && stillStartingFor != null
+                        && KosmosLauncher.StopsSayingBusy(check, stillStartingFor.ElapsedMilliseconds))
+                    { StopSayingStillStarting(); return; }
                     if (visit != boardVisit || !boardNotConfirmed || !recheckRefused || signingInAgain || !KosmosLauncher.MayNavigateSignedIn(check)) return;
                     autoRecoveries++;
                     SignInAgain();
@@ -5039,7 +5352,7 @@ class BoardWindowForm : System.Windows.Forms.Form
         ThreadPool.QueueUserWorkItem(unused =>
         {
             KosmosLauncher.ReuseCheck check = KosmosLauncher.CheckBoardPatiently(boardPort, KosmosLauncher.ReuseProofTimeoutMs, KosmosLauncher.ReuseWaitForBoardMs);
-            try { BeginInvoke(new Action(() => { if (visit == boardVisit && navigatedToBoard && !mayStay(check)) ShowNotConfirmed(); })); }
+            try { BeginInvoke(new Action(() => { if (visit == boardVisit && navigatedToBoard && !mayStay(check)) ShowNotConfirmed(check); })); }
             catch { /* the window closed meanwhile */ }
         });
     }
@@ -5075,7 +5388,7 @@ class BoardWindowForm : System.Windows.Forms.Form
                     // The navigation waiting now came on a later visit than this check was made for: check for it.
                     if (visit != boardVisit) { CheckNavigationAgain(waiting); return; }
                     navigationWaiting = null;
-                    if (!KosmosLauncher.MayNavigateSignedIn(check)) { ShowNotConfirmed(); return; }
+                    if (!KosmosLauncher.MayNavigateSignedIn(check)) { ShowNotConfirmed(check); return; }
                     // The page on screen (a reload, whatever its fragment says now): Reload, since a Navigate to the
                     // document on screen is taken as a move within the page and loads nothing (the page's sign-out sets
                     // /#signed-out and reloads). What loads is the address on screen, so that is the approved one: its
@@ -5114,7 +5427,7 @@ class BoardWindowForm : System.Windows.Forms.Form
                     bool show = KosmosLauncher.WatchShowsNotConfirmed(check, watchNoAnswers);
                     watchNoAnswers = check == KosmosLauncher.ReuseCheck.NoAnswer ? watchNoAnswers + 1 : 0;
                     // Only a board page polls the board: a Kosmos Plus page opened in this window (#5492) is left alone.
-                    if (show && BoardPageOnScreen() != null) ShowNotConfirmed();
+                    if (show && BoardPageOnScreen() != null) ShowNotConfirmed(check);
                 }));
             }
             catch { /* the window closed meanwhile */ }
@@ -5196,7 +5509,7 @@ class BoardWindowForm : System.Windows.Forms.Form
             signInLoadApproved = false;
             KosmosLauncher.NavigationStep step = checkedAlready ? KosmosLauncher.NavigationStep.Go
                 : KosmosLauncher.NavigationDecision(KosmosLauncher.CheckBoardBeforeReuse(port, KosmosLauncher.ReuseQuickCheckMs));
-            if (step == KosmosLauncher.NavigationStep.Refuse) { BeginInvoke(new Action(ShowNotConfirmed)); return; }
+            if (step == KosmosLauncher.NavigationStep.Refuse) { BeginInvoke(new Action(() => ShowNotConfirmed(KosmosLauncher.ReuseCheck.NotProven))); return; }   // #9979: Refuse is only an answer that did not prove
             if (step == KosmosLauncher.NavigationStep.CheckAgain) { string waiting = uri; BeginInvoke(new Action(() => CheckNavigationAgain(waiting))); return; }
             args.put_Cancel(0);
             navigationWaiting = null;   // a newer board navigation went: the one waiting is replaced by it
@@ -6953,6 +7266,137 @@ public interface ICoreWebView2WebMessageReceivedEventArgs
 {
     void get_Source([MarshalAs(UnmanagedType.LPWStr)] out string source);
     void get_WebMessageAsJson([MarshalAs(UnmanagedType.LPWStr)] out string webMessageAsJson);
+}
+
+// kosmos#8909: ICoreWebView2_22, declared whole as one interface (the CLR needs every vtable slot in order), generated
+// from WebView2.h's ICoreWebView2_22Vtbl (122 methods after IUnknown). Only the request-source-kinds filter is called;
+// the rest are placeholders that keep the slots in place. A Runtime older than _22 answers QueryInterface with
+// E_NOINTERFACE, and the window keeps the document-only filters it always had.
+[ComImport, Guid("db75dfc7-a857-4632-a398-6969dde26c0a"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+public interface ICoreWebView2_22
+{
+    void _unused_get_Settings();
+    void _unused_get_Source();
+    void _unused_Navigate();
+    void _unused_NavigateToString();
+    void _unused_add_NavigationStarting();
+    void _unused_remove_NavigationStarting();
+    void _unused_add_ContentLoading();
+    void _unused_remove_ContentLoading();
+    void _unused_add_SourceChanged();
+    void _unused_remove_SourceChanged();
+    void _unused_add_HistoryChanged();
+    void _unused_remove_HistoryChanged();
+    void _unused_add_NavigationCompleted();
+    void _unused_remove_NavigationCompleted();
+    void _unused_add_FrameNavigationStarting();
+    void _unused_remove_FrameNavigationStarting();
+    void _unused_add_FrameNavigationCompleted();
+    void _unused_remove_FrameNavigationCompleted();
+    void _unused_add_ScriptDialogOpening();
+    void _unused_remove_ScriptDialogOpening();
+    void _unused_add_PermissionRequested();
+    void _unused_remove_PermissionRequested();
+    void _unused_add_ProcessFailed();
+    void _unused_remove_ProcessFailed();
+    void _unused_AddScriptToExecuteOnDocumentCreated();
+    void _unused_RemoveScriptToExecuteOnDocumentCreated();
+    void _unused_ExecuteScript();
+    void _unused_CapturePreview();
+    void _unused_Reload();
+    void _unused_PostWebMessageAsJson();
+    void _unused_PostWebMessageAsString();
+    void _unused_add_WebMessageReceived();
+    void _unused_remove_WebMessageReceived();
+    void _unused_CallDevToolsProtocolMethod();
+    void _unused_get_BrowserProcessId();
+    void _unused_get_CanGoBack();
+    void _unused_get_CanGoForward();
+    void _unused_GoBack();
+    void _unused_GoForward();
+    void _unused_GetDevToolsProtocolEventReceiver();
+    void _unused_Stop();
+    void _unused_add_NewWindowRequested();
+    void _unused_remove_NewWindowRequested();
+    void _unused_add_DocumentTitleChanged();
+    void _unused_remove_DocumentTitleChanged();
+    void _unused_get_DocumentTitle();
+    void _unused_AddHostObjectToScript();
+    void _unused_RemoveHostObjectFromScript();
+    void _unused_OpenDevToolsWindow();
+    void _unused_add_ContainsFullScreenElementChanged();
+    void _unused_remove_ContainsFullScreenElementChanged();
+    void _unused_get_ContainsFullScreenElement();
+    void _unused_add_WebResourceRequested();
+    void _unused_remove_WebResourceRequested();
+    void _unused_AddWebResourceRequestedFilter();
+    void _unused_RemoveWebResourceRequestedFilter();
+    void _unused_add_WindowCloseRequested();
+    void _unused_remove_WindowCloseRequested();
+    void _unused_add_WebResourceResponseReceived();
+    void _unused_remove_WebResourceResponseReceived();
+    void _unused_NavigateWithWebResourceRequest();
+    void _unused_add_DOMContentLoaded();
+    void _unused_remove_DOMContentLoaded();
+    void _unused_get_CookieManager();
+    void _unused_get_Environment();
+    void _unused_TrySuspend();
+    void _unused_Resume();
+    void _unused_get_IsSuspended();
+    void _unused_SetVirtualHostNameToFolderMapping();
+    void _unused_ClearVirtualHostNameToFolderMapping();
+    void _unused_add_FrameCreated();
+    void _unused_remove_FrameCreated();
+    void _unused_add_DownloadStarting();
+    void _unused_remove_DownloadStarting();
+    void _unused_add_ClientCertificateRequested();
+    void _unused_remove_ClientCertificateRequested();
+    void _unused_OpenTaskManagerWindow();
+    void _unused_PrintToPdf();
+    void _unused_add_IsMutedChanged();
+    void _unused_remove_IsMutedChanged();
+    void _unused_get_IsMuted();
+    void _unused_put_IsMuted();
+    void _unused_add_IsDocumentPlayingAudioChanged();
+    void _unused_remove_IsDocumentPlayingAudioChanged();
+    void _unused_get_IsDocumentPlayingAudio();
+    void _unused_add_IsDefaultDownloadDialogOpenChanged();
+    void _unused_remove_IsDefaultDownloadDialogOpenChanged();
+    void _unused_get_IsDefaultDownloadDialogOpen();
+    void _unused_OpenDefaultDownloadDialog();
+    void _unused_CloseDefaultDownloadDialog();
+    void _unused_get_DefaultDownloadDialogCornerAlignment();
+    void _unused_put_DefaultDownloadDialogCornerAlignment();
+    void _unused_get_DefaultDownloadDialogMargin();
+    void _unused_put_DefaultDownloadDialogMargin();
+    void _unused_add_BasicAuthenticationRequested();
+    void _unused_remove_BasicAuthenticationRequested();
+    void _unused_CallDevToolsProtocolMethodForSession();
+    void _unused_add_ContextMenuRequested();
+    void _unused_remove_ContextMenuRequested();
+    void _unused_add_StatusBarTextChanged();
+    void _unused_remove_StatusBarTextChanged();
+    void _unused_get_StatusBarText();
+    void _unused_get_Profile();
+    void _unused_add_ServerCertificateErrorDetected();
+    void _unused_remove_ServerCertificateErrorDetected();
+    void _unused_ClearServerCertificateErrorActions();
+    void _unused_add_FaviconChanged();
+    void _unused_remove_FaviconChanged();
+    void _unused_get_FaviconUri();
+    void _unused_GetFavicon();
+    void _unused_Print();
+    void _unused_ShowPrintUI();
+    void _unused_PrintToPdfStream();
+    void _unused_PostSharedBufferToScript();
+    void _unused_add_LaunchingExternalUriScheme();
+    void _unused_remove_LaunchingExternalUriScheme();
+    void _unused_get_MemoryUsageTargetLevel();
+    void _unused_put_MemoryUsageTargetLevel();
+    void _unused_get_FrameId();
+    void _unused_ExecuteScriptWithResult();
+    [PreserveSig] int AddWebResourceRequestedFilterWithRequestSourceKinds([MarshalAs(UnmanagedType.LPWStr)] string uri, int resourceContext, int requestSourceKinds);
+    void _unused_RemoveWebResourceRequestedFilterWithRequestSourceKinds();
 }
 
 // ---- #7403: downloads, and a navigation's HTTP status. WebView2.h 1.0.4191.47, line ranges given per interface. ----

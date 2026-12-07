@@ -126,6 +126,23 @@ test('#6214: a refusal offers one Stop the move button, and pressing it says the
   assert.equal(say.textContent, 'The move will stop once bo has finished restarting. Kosmos puts the agents it had not reached back on their old account where it can, and Settings, AI Models shows which account each agent is on. Try again once the move has ended.');
 });
 
+test('kosmos#10189: a Stop during a handoff wait does not say the agent is restarting (it is put back, not restarted)', async () => {
+  const TAIL = '. Kosmos puts the agents it had not reached back on their old account where it can, and Settings, AI Models shows which account each agent is on. Try again once the move has ended.';
+  const f = load([{ status: 200, body: { stopped: true, waitingFor: 'bo', waitingForHandoff: true } }]);
+  assert.deepEqual(await f.stopAccountMove(), { ok: true, said: '', waitingFor: 'bo', waitingForHandoff: true });
+  const g = load([{ status: 200, body: { stopped: true, waitingFor: 'bo', waitingForHandoff: true } }]);
+  const box = parent(); const say = box.append(el('p'));
+  g.offerStopMove(say, say);
+  await box.kids[1].click();
+  assert.equal(say.textContent, 'The move will stop' + TAIL);
+  // CONTROL: the same answer without the handoff wait still names the agent whose restart it waits for.
+  const h = load([{ status: 200, body: { stopped: true, waitingFor: 'bo', waitingForHandoff: false } }]);
+  const box2 = parent(); const say2 = box2.append(el('p'));
+  h.offerStopMove(say2, say2);
+  await box2.kids[1].click();
+  assert.equal(say2.textContent, 'The move will stop once bo has finished restarting' + TAIL);
+});
+
 test('#6214: with no restart under way the sentence names nobody; a refused press keeps the button to try again', async () => {
   let f = load([{ status: 200, body: { stopped: true } }]);
   let box = parent(); let say = box.append(el('p'));
@@ -258,6 +275,9 @@ test('#6214: the row\'s stop marks the move as stopping; a refusal puts the butt
   assert.equal(r.panel.textContent, 'before', 'the row\'s own sentence reports the end, nothing is said here');
   assert.equal(cleared, 1, '#6231: a stop that worked leaves an offer beside a refused restart, which would send a second stop');
   assert.equal(r.offer.said.waitingFor, 'al', '#6231: the offer is not answered with the stop that worked');
+  // kosmos#10189: the row's Stop hands the offer the WHOLE answer, the handoff wait included, so the offer words it right.
+  r = await run({ ok: true, said: '', waitingFor: 'al', waitingForHandoff: true });
+  assert.deepEqual(r.offer.said, { ok: true, said: '', waitingFor: 'al', waitingForHandoff: true }, 'the row\'s Stop rebuilt the answer it hands to an offer');
   r = await run({ ok: false, said: 'No account move is running.' });
   assert.equal(r.ACCT_MOVE.get('/acct/old').stopping, false);
   assert.equal(r.drawn.disabled, false); assert.equal(r.drawn.textContent, 'Stop the move', 'the button drawn now is put back');

@@ -340,6 +340,25 @@ hasHTTPResponse=true errorCode=-1004 -> alive'
 _wake_table_stderr="$(mktemp "${TMPDIR:-/tmp}/wake-table-stderr.XXXXXXXXXX")"
 _wake_table_actual="$(perl -e 'alarm 15; exec @ARGV; exit 127' "$STAGE/app/bin/kosmos-app" --kosmos-app-wake-reclaim-selftest 2>"$_wake_table_stderr")" || { echo "the native app's --kosmos-app-wake-reclaim-selftest failed to run or hung (a drifted hatch flag falls through to app.run()); its stderr:" >&2; cat "$_wake_table_stderr" >&2; exit 1; }
 [ "$_wake_table_actual" = "$_wake_table_expected" ] || { printf '%s\n' "the native app's #4342 wake-recovery decision table drifted (alive on any HTTP answer, wedged only on a timeout, down on a refusal)." "EXPECTED:" "$_wake_table_expected" "ACTUAL:" "$_wake_table_actual" >&2; exit 1; }
+# kosmos#10144: when the app says a self-test ran from the board's own app/Kosmos.app (a run like that from a shell
+# has left macOS's mark on the bundle, and an update was then refused, kosmos#10082), and that it stays quiet everywhere else. Every arm, diffed.
+_ownbundle_table_expected='own copy, a self-test -> warns, naming its bin/kosmos-app
+own copy, another self-test -> warns, naming its bin/kosmos-app
+own copy, a check the app starts itself -> quiet
+own copy, spelled in other capitals -> warns, naming its bin/kosmos-app
+own copy, opened with no flag -> quiet
+own copy, a flag that is not Kosmos'"'"'s -> quiet
+the plain file -> quiet
+the Applications copy -> warns, naming the plain file by where Kosmos keeps it
+a scratch copy outside an app folder -> warns, naming the plain file by where Kosmos keeps it
+a bundle of another name -> quiet
+a copy inside any app folder (a build stage) -> warns, naming its bin/kosmos-app
+the flag only as the program name -> quiet'
+_ownbundle_table_stderr="$(mktemp "${TMPDIR:-/tmp}/ownbundle-table-stderr.XXXXXXXXXX")"
+_ownbundle_table_actual="$(perl -e 'alarm 15; exec @ARGV; exit 127' "$STAGE/app/bin/kosmos-app" --kosmos-app-ownbundle-selftest 2>"$_ownbundle_table_stderr")" || { echo "the native app's --kosmos-app-ownbundle-selftest failed to run or hung; its stderr:" >&2; cat "$_ownbundle_table_stderr" >&2; rm -f "$_ownbundle_table_stderr"; exit 1; }
+grep -q "^kosmos-app: this ran from a copy of the Kosmos app" "$_ownbundle_table_stderr" && { echo "the native app warned about its own bundle when run as the plain file app/bin/kosmos-app (kosmos#10144):" >&2; cat "$_ownbundle_table_stderr" >&2; rm -f "$_ownbundle_table_stderr"; exit 1; }
+rm -f "$_ownbundle_table_stderr"
+[ "$_ownbundle_table_actual" = "$_ownbundle_table_expected" ] || { printf '%s\n' "the native app's kosmos#10144 own-bundle self-test warning drifted." "EXPECTED:" "$_ownbundle_table_expected" "ACTUAL:" "$_ownbundle_table_actual" >&2; exit 1; }
 # The #2124 single-instance DEFER decision, diffed against its expected table, so BOTH
 # arms are machine-checked at build time (no window server): the duplicate-launch arm
 # (dedup FIRES) and the #2094 relaunch-handoff arm (dedup EXCLUDED, so the deliberate
@@ -719,6 +738,41 @@ else
   echo "==> SKIPPED (no console session): the #5167 download gate needs a window server. Downloads in the app were NOT checked by this build." >&2
 fi
 
+# ---- the board window refuses loads to other ports on this computer (kosmos#10049) ----
+# Measured in a real WKWebView with the app's own delegate: with the app's rules on the window, a board
+# page's loads to another port on this computer do not arrive and the board's own still do. Its first
+# rows are a control run with such loads allowed, where every one must arrive.
+# Needs a window server, like the download gate above: skipped LOUDLY on a box with no console.
+# The verdict is the output, not the exit status; a timeout or a short run is the gate's fault, tested first.
+if [ "$(stat -f%Su /dev/console 2>/dev/null)" = "$(id -un)" ]; then
+  _ll_rc=0
+  _ll_out="$(perl -e 'alarm 150; exec @ARGV; exit 127' "$STAGE/app/bin/kosmos-app" --kosmos-app-localload-selftest 2>&1)" || _ll_rc=$?
+  printf '%s\n' "$_ll_out" | sed 's/^/    /'
+  case "$_ll_out" in
+    *"localload selftest TIMED OUT"*|*"localload selftest NEVER HAPPENED"*|*"localload selftest: no listener"*)
+      echo "the #10049 local-load gate did not finish (exit $_ll_rc). It could not judge the loads either way. One exception: if the line above names \"the rules being put on the window\", the app's own rules did not compile, and that IS the product. Look at the output above." >&2
+      exit 1 ;;
+    *"rows ran, so this proved nothing"*)
+      echo "the #10049 local-load gate ran short, so it could not judge either way. This is the gate, not a verdict on the product." >&2
+      exit 1 ;;
+    *"localload-check: the board did not load its own page"*)
+      echo "the native app refused the board its own page under the local-load rules (#10049). Its own rows are above." >&2
+      exit 1 ;;
+    *"localload-check: all good"*)
+      [ "$_ll_rc" -eq 0 ] || { echo "the #10049 local-load gate reported all good but exited $_ll_rc. Treat that as the gate being broken." >&2; exit 1; } ;;
+    *"localload-check:"*)
+      echo "the native app lets a board page load from another port on this computer, or refuses the board its own, or a control row failed (#10049). Its own rows are above." >&2
+      exit 1 ;;
+    *)
+      [ "$_ll_rc" -eq 142 ] && { echo "the #10049 local-load gate was stopped by the build's own alarm (150s): it timed out, so it could not judge either way." >&2; exit 1; }
+      echo "the #10049 local-load gate did not finish (exit $_ll_rc): a crash, a missing binary or a drifted hatch flag. It printed no verdict." >&2
+      exit 1 ;;
+  esac
+  echo "==> native app: the board window refuses loads to other ports on this computer (#10049)"
+else
+  echo "==> SKIPPED (no console session): the #10049 local-load gate needs a window server. Loads to other local ports were NOT checked by this build." >&2
+fi
+
 # ---- a stray Delete key never leaves the page (kosmos#9673) -------------------
 # WebKit's Backspace (the Mac's Delete key) outside a text field goes Back in a WKWebView, and
 # showing another computer through Kosmos+ is a navigation, so Back left that computer (Josh 12-01).
@@ -873,8 +927,17 @@ case "$(codesign -d --entitlements - --xml "$_sealed" 2>/dev/null)" in
   *"com.apple.security.device.audio-input"*) ;;
   *) echo "the sealed Kosmos.app's signature does not carry the microphone entitlement (#4409)" >&2; exit 1 ;;
 esac
-perl -e 'alarm 15; exec @ARGV; exit 127' "$_sealed/Contents/MacOS/Kosmos" --kosmos-app-selftest >/dev/null 2>&1 \
-  || { echo "the sealed Kosmos.app's executable does not run (--kosmos-app-selftest failed or hung)" >&2; exit 1; }
+# kosmos#10144: this is a run of a bundle's own binary, the thing the app warns about, and it is meant: nothing else
+# proves the sealed executable starts. It is the stage's copy; the mark macOS puts on it is an extended attribute, which
+# the tarball does not carry (#6678). It is also the one real run of the warning (real arguments, real bundle path),
+# so the line it prints is required, and must name the plain file beside it (matched by its ending: macOS may
+# spell the stage's folder through /private).
+_sealed_stderr="$(mktemp "${TMPDIR:-/tmp}/sealed-selftest-stderr.XXXXXXXXXX")"
+perl -e 'alarm 15; exec @ARGV; exit 127' "$_sealed/Contents/MacOS/Kosmos" --kosmos-app-selftest >/dev/null 2>"$_sealed_stderr" \
+  || { echo "the sealed Kosmos.app's executable does not run (--kosmos-app-selftest failed or hung); its stderr:" >&2; cat "$_sealed_stderr" >&2; rm -f "$_sealed_stderr"; exit 1; }
+grep -q "^kosmos-app: this ran from a copy of the Kosmos app (.*/app/Kosmos\.app)\. " "$_sealed_stderr" && grep -q " through .*/app/bin/kosmos-app: " "$_sealed_stderr" \
+  || { echo "the sealed Kosmos.app, run with a self-test flag from the stage's app/Kosmos.app, did not print the kosmos#10144 warning naming app/bin/kosmos-app; its stderr:" >&2; cat "$_sealed_stderr" >&2; rm -f "$_sealed_stderr"; exit 1; }
+rm -f "$_sealed_stderr"
 echo "==> sealed Kosmos.app: signed com.chaoskosmos.kosmos, verified --deep --strict"
 
 # ---- the runtime ------------------------------------------------------------

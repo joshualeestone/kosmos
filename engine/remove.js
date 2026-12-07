@@ -592,6 +592,19 @@ function isRemoved(name) {
   return readRemoved().some((r) => r.name === clean);
 }
 
+/* kosmos#10141: the removed name that this one matches in other capitals, or null. Only for refusing a NEW name (create):
+   isRemoved stays exact, because Kosmos wrote removed records in capitals for agents still running under the lowercase
+   name before #8112 and #8177, and a caseless isRemoved would read those live agents as removed (win32inbox would then
+   advance past their messages). The restart lookup and guard in server.js fold case themselves, on purpose:
+   Restart is refused for such an agent on Linux now as it already was on a Mac and Windows (the card's call). */
+function removedOtherCase(name) {
+  const want = create.cleanName(name).toLowerCase();
+  if (!want) return null;
+  const exact = create.cleanName(name);
+  const hit = readRemoved().find((r) => r.name !== exact && String(r.name).toLowerCase() === want);   // review 4: other capitals only
+  return hit ? hit.name : null;
+}
+
 /**
  * The account directory this agent ran on, IF restoring it would point at a
  * directory that is gone. `null` when a restore is not blocked for this reason.
@@ -930,16 +943,54 @@ const MAC_STEPS = {
 function defaultTmux(platform) {
   return require('./connect').tmuxBinPath(platform || process.platform);
 }
+/* kosmos#7451: the reason a platform gave for a close that failed, as its own sentence (capitalised, with its full stop
+   and a trailing space), to follow "we could not shut it down" or "we could not close its window". Empty when there is
+   none: the Mac's tmux close gives none, so its sentences read exactly as before. sessionOps('win32') has already
+   chosen what to say (a plain line for taskkill's own failure, nothing for a reason that repeats "still going"). */
+function closeWhy(sops) {
+  const why = String((sops && sops.because) || '').trim();
+  if (!why) return '';
+  return why.charAt(0).toUpperCase() + why.slice(1) + (/[.!?]\)?$/.test(why) ? '' : '.') + ' ';
+}
 function sessionOps(platform, tmuxBin) {
   if ((platform || process.platform) === 'win32') {
-    return {
-      win32: true,
-      end: (session) => Boolean(win32stop.end(session).ok),
-      /* #6183: the session close as a step, for the restart body's async driver. win32stop.endSteps resolves the
-         pid (a read) then yields the taskkill, which remove.js's runAsync runs off the board's thread; wrap its
-         { ok } to the Boolean the sync `end` returns (restartSteps records a step ok as `r !== false`). */
-      endSteps: function* (session) { const r = yield* win32stop.endSteps(session); return Boolean(r && r.ok); },
+    /* kosmos#7451: `because` keeps why the last close here failed, as one plain sentence chosen by win32stop's flags,
+       so the removal and the restart can say it instead of a bare "could not". Only a flagged failure says anything:
+       a reason win32stop adds later reaches nobody until it is flagged and worded here. `unsure`: we do not know
+       whether the agent is still running (the list could not be read, the pid it gave was ours, or taskkill gave no
+       clear answer), so the answer says it MAY still be. `begin` resets both before every close, failing toward
+       "may" until `keep` reads a result: a close that throws (caught by the caller's step) never reads as "is still".
+       A caller that reuses one sessionOps (worldstarts.js) therefore never reads an earlier agent's reason. */
+    /* kosmos#10029: `unread`: the list of running agents could not be read, so no close was even tried. */
+    /* `mayHaveClosed`: taskkill may have landed (no clear answer, or only part of its tree refused), so a restart
+       cannot say "Nothing was changed". */
+    const ops = { win32: true, because: null, unsure: false, unread: false, mayHaveClosed: false };
+    /* `mayHaveClosed` starts false: a close that throws before its taskkill tried nothing, so "Nothing was changed" stays
+       true. A throw AFTER the taskkill (in the look-again) would also read false, and that claim could be wrong; neither
+       throw is known to happen today (win32stop's end/endSteps return rather than throw). */
+    const begin = () => { ops.because = null; ops.unsure = true; ops.unread = false; ops.mayHaveClosed = false; };
+    const keep = (r) => {
+      const failed = Boolean(r && r.ok !== true);
+      ops.unsure = failed && (r.unknown === true || r.taskkillUnclear === true || r.childRefused === true || r.ownPid === true || r.stillRunning === true || r.partEnded === true);
+      ops.unread = failed && r.unknown === true;
+      /* stillRunning too: taskkill said it ended the tree and one look straight after still saw the pid (a codex
+         agent's pid is its supervisor, which nothing restarts), so the close may well have landed. */
+      ops.mayHaveClosed = failed && (r.taskkillUnclear === true || r.childRefused === true || r.stillRunning === true || r.partEnded === true);
+      ops.because = !failed || r.stillRunning ? null   // a reason that only repeats "still going" is not said twice
+        : r.ownPid || r.unknown || r.noPid ? r.because   // win32stop's own sentences, written for a person
+        : r.windowsRefused ? 'Windows would not let us close it'   // taskkill's own words stay in the board log
+        : r.childRefused ? 'Windows would not let us close part of it'
+        : r.taskkillUnclear ? 'we asked Windows to close it and did not get a clear answer'
+        : null;
+      return Boolean(r && r.ok);
     };
+    ops.end = (session) => { begin(); return keep(win32stop.end(session)); };
+    /* #6183: the session close as a step, for the restart body's async driver. win32stop.endSteps resolves the
+       pid (a read) then yields the taskkill, which remove.js's runAsync runs off the board's thread; wrap its
+       { ok } to the Boolean the sync `end` returns (restartSteps records a step ok as `r !== false`); `keep` also
+       records the reason (kosmos#7451). */
+    ops.endSteps = function* (session) { begin(); return keep(yield* win32stop.endSteps(session)); };
+    return ops;
   }
   const tmux = tmuxBin || defaultTmux(platform);
   /* #6173: one body as steps (each tmux call yielded), driven synchronously for `end`. */
@@ -1972,11 +2023,15 @@ function removeInner(name, { tmuxBin, platform, force } = {}) {
   }
   const session = found.session;
   if (found.kind === FOUND.OURS) {
-    const ended = step('closed its window', () => sessionOps(platform, tmux).end(session));
+    const sops = sessionOps(platform, tmux);
+    const ended = step('closed its window', () => sops.end(session));
     if (!ended) {
       return {
         outcome: OUTCOME.PARTIAL,
-        because: `${didToJob} we could not shut it down, so it is still going. `
+        // kosmos#7451: why, when the platform said (Windows); the Mac's tmux close gives no reason and reads as before.
+        // kosmos#10029: when the list could not be read, no close was tried, so it does not say "could not shut it down".
+        because: (sops.unread ? `${didToJob} we could not check what is running on this computer, so it may still be going. `
+          : `${didToJob} we could not shut it down, so it ${sops.unsure ? 'may still be' : 'is still'} going. ${closeWhy(sops)}`)
           + recordAndSay(false),
         steps,
       };
@@ -2465,6 +2520,24 @@ function restore(name, opts) {
 /* #7470: the restart's own "nothing changed" sentence, one spelling, so a caller that saved something before
    restarting (a provider or model switch) can leave it out: there, something WAS changed. */
 const RESTART_CHANGED_NOTHING = 'Nothing was changed.';
+/* kosmos#10029: said in place of RESTART_CHANGED_NOTHING when the close may have landed. It promises nothing about what
+   happens next, on purpose: a claude agent's supervisor resumes the same session with the command line it started with,
+   and a codex agent's recorded pid IS its supervisor, which nothing restarts until the next logon or board start
+   (win32live.js, win32supervisor.js). Restart starts a stopped agent too, so pressing it again is right in every case. */
+const RESTART_MAY_HAVE_CLOSED = 'It may have closed anyway, so restart it again in a moment to be sure it is running.';
+/* #7470 + kosmos#10029: a restart's reason, said after something WAS saved (a switch, an account move, an answer). The
+   restart's own "Nothing was changed." is false there, so it is left out; so is RESTART_MAY_HAVE_CLOSED, since those
+   answers give their own next step, unless `opts.keepNextStep` (a caller with none of its own). A reason with no full
+   stop (a thrown error's message) still ends its sentence; "(code 5)" too. Under dry-run the restart adds its own
+   "(Nothing actually happened ...)" after the constant, which is left whole: true there. Used by server.js
+   (switchRestartWhy) and engine/accountmove.js, so the two cannot drift. */
+function restartWhyAfterSave(back, opts) {
+  const why = String((back && back.because) || '').trim();
+  const tails = opts && opts.keepNextStep ? [RESTART_CHANGED_NOTHING] : [RESTART_CHANGED_NOTHING, RESTART_MAY_HAVE_CLOSED];
+  const tail = tails.find((t) => why.endsWith(t));
+  const kept = tail ? why.slice(0, -tail.length).trim() : why;
+  return kept && !/[.!?]\)?$/.test(kept) ? kept + '.' : kept;
+}
 /**
  * Start an agent's session over, so it reads its instructions again.
  *
@@ -2633,12 +2706,19 @@ function* restartSteps(name, cause, platform, startIfDead) {
        instructions -- nothing was disrupted. Clear the record we set above so
        this still-live agent does not read as RESTARTING if it later stops for a
        real reason. */
+    /* kosmos#10029 (review 8): cleared even when the close may have landed. Keeping it was tried and reverted: once its
+       window lapses, status.js carries it on as "not back yet" until a live reading, so a codex agent whose supervisor
+       the close took (nothing restarts it) would read as restarting indefinitely. */
     disruption.clear(clean);
     return {
       outcome: OUTCOME.PARTIAL,
       steps,
-      because: `we could not close ${shown}'s window, so it is still running the older instructions. `
-        + RESTART_CHANGED_NOTHING,
+      because: (sops.unread ? `we could not check what is running on this computer, so ${shown} may still be running the older instructions. `
+        : `we could not close ${shown}'s window, so it ${sops.unsure ? 'may still be' : 'is still'} running the older instructions. ${closeWhy(sops)}`)   // kosmos#7451
+        /* kosmos#10029: when the close may have landed, "Nothing was changed" could be false: the agent may be stopped
+           (and not restarted, for a codex agent) or resumed on its old command line. switchRestartWhy drops it for a
+           switch, which gives its own next step, and keeps it for the plain restart route. */
+        + (sops.mayHaveClosed ? RESTART_MAY_HAVE_CLOSED : RESTART_CHANGED_NOTHING),
     };
   }
 
@@ -3020,6 +3100,9 @@ module.exports = {
   reapplyRemovedDisables,
   reapplyAtBoardStart,
   RESTART_CHANGED_NOTHING,   // #7470
+  RESTART_MAY_HAVE_CLOSED,   // kosmos#10029
+  restartWhyAfterSave,   // kosmos#10029: server.js, accountmove.js
+  closeWhy,   // kosmos#7451, tests
   plan,
   resolve,   // #8109: the same, saying when two or more agents answer to the name
   ambiguousRefusal,
@@ -3041,6 +3124,7 @@ module.exports = {
   jobOps,   // #570: exported so the win32 job-act dispatch is assertable from a Mac
   sessionOps, // #570: same, for the session-ending dispatch both remove and restart share
   setRunner,
+  removedOtherCase /* kosmos#10141 */,
   setAsyncRunner,   // #6173: the async driver's command seam
   holdForMove,      // #6173: engine/accountmove.js holds the agents it has yet to restart
   releaseFromMove,

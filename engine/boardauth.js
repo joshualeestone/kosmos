@@ -29,12 +29,13 @@
  * is not yet in place. `ownerOnlyModeIsEnforced()` is the honest per-platform
  * answer; do not reason about this boundary without it.
  *
- * 🔑 ENFORCED ONLY WHEN THE BOARD IS NOT FULLY SANDBOXED. `engine/sandbox.js`'s
+ * 🔑 OFF OF WINDOWS, ENFORCED ONLY WHEN THE BOARD IS NOT FULLY SANDBOXED (on Windows always, unless the test
+ * runners' sentence is set: relay#928, tokenEnforced() below). `engine/sandbox.js`'s
  * boot audit means a running board is EITHER fully-live (prod) OR fully-sandboxed
  * (a test / browser-check fixture), never partial. A fully-sandboxed board holds
  * no real user data and no attacker cares about it, so leaving it unauthenticated
- * is safe -- and it means the whole test + browser-check suite needs no token and
- * no change. This is NOT a naive fail-open: the disable is gated on the board
+ * is safe -- and it means the test + browser-check suite needs no token (on Windows, the runners set
+ * the sentence). This is NOT a naive fail-open: the disable is gated on the board
  * having ALL of its real data / launch / workers / projects redirected and tmux
  * stubbed, which the real installer provably never does. The guard is decided at
  * the victim board's OWN boot, from the victim's OWN (non-sandboxed) env, so an
@@ -56,6 +57,8 @@ const TOKEN_FILE = 'board.token';
 const REAUTH_SEEDED_FILE = '.reauth-seeded';
 const COOKIE_NAME = 'kosmos_board';
 const HEADER_NAME = 'x-kosmos-board-token';
+/* relay#928: the Windows test runners' way to run sandboxed boards without the token (tokenEnforced). */
+const TEST_TOKEN_OFF = 'AGENT_WORKFORCE_BOARD_TOKEN_OFF_FOR_TESTS';
 
 /**
  * A board is fully sandboxed exactly when `sandbox.audit` finds nothing live --
@@ -83,9 +86,21 @@ function fullySandboxed(env) {
   return sandbox.audit(env || {}).live.length === 0;
 }
 
-/** Enforce the token unless the board is a fully-sandboxed fixture. */
+/** Whether this is a real board (not a fully-sandboxed fixture). The token check itself is tokenEnforced() below,
+ * which on Windows also checks a fixture's token (relay#928). */
 function enforced(env) {
   return !fullySandboxed(env);
+}
+
+/** relay#928: whether this board checks the token. On Windows always, whatever the sandbox variables say; a Windows
+ * throwaway reads its own board.token from its data folder. Elsewhere it is `enforced(env)`. `enforced` itself is
+ * unchanged: it still means "a real board", which server.js uses for the start-up steps that belong to a real board only. */
+function tokenEnforced(env, platform) {
+  if (platform !== 'win32') return enforced(env);
+  /* The one way off on Windows is a sentence in the environment, like HALF_SANDBOX_OK: the Windows test runners set it
+     (tools/windows-tests.js, tools/windows-rest.js, the Windows workflows, tools/run-tests.sh) and nothing a person sets up
+     by hand does. It counts only on a fully sandboxed board, so a real board never reads it. */
+  return !(fullySandboxed(env) && (env || {})[TEST_TOKEN_OFF] === '1');
 }
 
 /**
@@ -760,7 +775,7 @@ function tokenOkAny({ tokens, req, routingBase }) {
 }
 
 module.exports = {
-  fullySandboxed, enforced, TOKEN_FILE, tokenPath, enforcedTokenPath, generateToken, readToken, ensureToken,
+  fullySandboxed, enforced, tokenEnforced, TEST_TOKEN_OFF, TOKEN_FILE, tokenPath, enforcedTokenPath, generateToken, readToken, ensureToken,
   cookieToken, presentedToken, queryToken, matches, cookieHeader, pathWithoutToken,
   pathWithoutParam, bootstrap, tokenOk, COOKIE_NAME, HEADER_NAME,
   // #3055: the multi-world board-token gate -- read a specific world's token, and

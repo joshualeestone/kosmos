@@ -94,6 +94,9 @@ test('rootFromPsEnv: the folder, the default only with an environment shown, els
 });
 
 /* paneSessionReadAsync, against real processes. */
+/* kosmos#9689: these four read a tmux pane's process (`ps eww`, `pgrep -P`, a shell-script stand-in for tmux, /bin/sh).
+   Windows has no tmux pane to read: the account move never calls this read there (server.js, freshAndEmpty). */
+const POSIX_PROC = require('../test-support/skip-on-win32').skipOnWin32('it reads a tmux pane\'s process with ps eww and pgrep -P, behind a shell-script stand-in for tmux; Windows has no tmux pane, and the account move never makes this read there');
 const children = [];
 test.after(() => { for (const c of children) try { c.kill('SIGKILL'); } catch { /* gone */ } });
 function proc(cmd, args) {
@@ -128,7 +131,7 @@ async function childOf(pid) {
   return '';
 }
 
-test('the pane\'s own process: its record, for this pane', async () => {
+test('the pane\'s own process: its record, for this pane', { skip: POSIX_PROC }, async () => {
   const c = proc(process.execPath, IDLE);
   await settle();
   record(c.pid);
@@ -138,7 +141,7 @@ test('the pane\'s own process: its record, for this pane', async () => {
   assert.equal(await status.paneSessionReadAsync('mara-discord:0.0'), null, 'a record for another pane does not count');
 });
 
-test('a child of the pane\'s process (a shell that ran claude --resume): its record', async () => {
+test('a child of the pane\'s process (a shell that ran claude --resume): its record', { skip: POSIX_PROC }, async () => {
   const sh = proc('/bin/sh', ['-c', JSON.stringify(process.execPath) + ' -e "setTimeout(() => {}, 30000)"; true']);
   await settle();
   const kid = await childOf(sh.pid);
@@ -148,7 +151,7 @@ test('a child of the pane\'s process (a shell that ran claude --resume): its rec
   assertMatch(await status.paneSessionReadAsync('mara-discord:0.0'));
 });
 
-test('cannot be read: null (no record, a record naming another pid, a bad id, tmux failing)', async () => {
+test('cannot be read: null (no record, a record naming another pid, a bad id, tmux failing)', { skip: POSIX_PROC }, async () => {
   const c = proc(process.execPath, IDLE);
   await settle();
   tmuxAnswers(c.pid + ' %7');
@@ -173,7 +176,7 @@ test('cannot be read: null (no record, a record naming another pid, a bad id, tm
   assert.equal(await status.paneSessionReadAsync('x'), null, 'tmux failed');
 });
 
-test('review 6: when the pane\'s own process has a record, a child\'s (a nested claude -p) never stands in for it', async () => {
+test('review 6: when the pane\'s own process has a record, a child\'s (a nested claude -p) never stands in for it', { skip: POSIX_PROC }, async () => {
   const parent = proc(process.execPath, ['-e', 'require("child_process").spawn(process.execPath, ["-e", "setTimeout(() => {}, 30000)"], { stdio: "ignore" }); setTimeout(() => {}, 30000)']);
   await settle();
   const kid = await childOf(parent.pid);

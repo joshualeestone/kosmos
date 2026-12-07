@@ -1,4 +1,4 @@
-// Browser-check-surface: acct-gemini-flow acct-gemini-pick acct-gemini-sub-step acct-keyed-install acct-gemini-sub-paste-row acct-gemini-sub-paste acct-gemini-sub-paste-go acct-gemini-sub-page acct-gemini-sub-terms-row acct-gemini-sub-terms-share acct-gemini-sub-terms-go
+// Browser-check-surface: acct-gemini-flow acct-gemini-pick acct-gemini-sub-step acct-keyed-install acct-gemini-sub-paste-row acct-gemini-sub-paste acct-gemini-sub-paste-go acct-gemini-sub-page acct-gemini-sub-terms-row acct-gemini-sub-terms-share acct-gemini-sub-terms-go acct-success-make acct-gemini-sub-spin
 'use strict';
 /**
  * kosmos#3874: Settings, AI Models, Add a provider offers Gemini on a Google subscription, as the
@@ -19,6 +19,9 @@
  *   - a keyboard press on the step's button keeps focus in the dialog (on Stop) while it hides;
  *   - at a 320px viewport the "Google Gemini (Google subscription)" row keeps its mark and name on one line;
  *   - control: where it is NOT offered, the choice never shows and Gemini goes to its download.
+ *   - kosmos#9796: the connected card offers Make a Gemini agent (focused, the way out reads Done), and pressing it
+ *     closes the dialog on the New agent form; the check after a sign-in says what it is and shows progress; the
+ *     Gemini row draws a confirmed sign-in green, with Check now.
  * SHOT_DIR=<dir> saves screenshots of the choice, the terms (#4960) and of Ready.
  *
  *   NODE_PATH="$HOME/work/pw-runtime/node_modules" HEADED=0 node docs/browser-checks/render-settings-agy-3874.js
@@ -49,14 +52,14 @@ async function openPage(browser, offered) {
       const u = String(url);
       const post = opts && opts.method === 'POST';
       // #3998: the hidden sign-in's addresses (engine/agysignin.js stood in for).
-      if (/\/api\/antigravity\/signin(\/(code|show|stop|agree))?$/.test(u)) {
+      if (/\/api\/antigravity\/signin(\/(code|show|stop|agree|switch))?$/.test(u)) {   // #9809 added switch
         const which = u.endsWith('/signin') ? 'signin' : u.split('/').pop();
         const ID = 'a1b2c3d4e5f60718';   // the sign-in start() names; every state read carries it
         if (!post) return enc({ id: ID, ...(window.__signin.length > 1 ? window.__signin.shift() : window.__signin[0]) });
         window.__posts.push(which);
         if (which === 'code') { const b = JSON.parse(opts.body || '{}'); window.__codeSent = b.code; window.__codeId = b.id; }
         if (which === 'agree') { window.__agree = JSON.parse(opts.body || '{}'); window.__signin = [{ state: 'setup', step: 'terms' }, { state: 'done' }]; }
-        return enc({ ok: true, id: ID, state: which === 'signin' ? 'starting' : 'checking' });
+        return enc({ ok: true, id: ID, state: which === 'signin' || which === 'switch' ? 'starting' : 'checking' });
       }
       if (/\/api\/antigravity\/(check|install)$/.test(u) && post) {
         const which = u.split('/').pop();
@@ -66,10 +69,12 @@ async function openPage(browser, offered) {
       }
       if (/\/api\/antigravity(\?|$)/.test(u)) {
         if (window.__agyHold) await window.__agyHold;   // a slow availability read, released by the check
-        return enc({ enabled: true, supported: isOffered, installed: false });
+        return enc({ enabled: true, supported: isOffered, installed: window.__agyInstalled === true });   // #9809: an installed computer settles the read
       }
+      if (/\/api\/runners(\?|$)/.test(u) && window.__runnersHold) await window.__runnersHold;   // #9809: a runner read that answers late
       if (/\/api\/runners(\?|$)/.test(u)) return enc({ runners: { gemini: { present: false, downloadBytes: 20772697, job: null }, grok: { present: true } } });
-      if (/\/api\/accounts(\?|$)/.test(u)) return enc({ accounts: [] });
+      if (/\/api\/accounts(\?|$)/.test(u)) return enc({ accounts: window.__accounts || [] });
+      if (/\/api\/history(\?|$)/.test(u)) return enc({ readable: false });   // Settings reads it when shown (#9796 row arm)
       return enc({});
     };
   }, offered);
@@ -177,6 +182,15 @@ const view = () => ({
   chk(d4.focusIn, '#3998 focus stays inside the dialog after the paste box hides (not dropped behind it)', JSON.stringify({ focusIn: d4.focusIn }));
   chk(d4.code === '4/0AXlqoi78ZmW2ZEDHmXTxfTTbEqk1iq3YSD1LPLn9DJBTH8v' && d4.codeId === 'a1b2c3d4e5f60718' && d4.box && /Gemini is connected/.test(d4.boxText) && !d4.flow,
     '#3998 the pasted code goes to the board, and the dialog ends on the gold connected box, like GPT and Grok', JSON.stringify(d4));
+  /* kosmos#9796: the connected card is not a dead end. */
+  const m1 = await q(() => {
+    const make = document.getElementById('acct-success-make'); const close = document.getElementById('acct-success-close');
+    const r = make.getBoundingClientRect();
+    return { shown: !make.hidden && r.width > 0 && r.height > 0, label: make.textContent, focus: document.activeElement && document.activeElement.id,
+      close: close.textContent, box: document.getElementById('acct-success-box').textContent.replace(/\s+/g, ' ').trim() };
+  });
+  chk(m1.shown && m1.label === 'Make a Gemini agent' && m1.focus === 'acct-success-make' && m1.close === 'Done' && /answered Kosmos just now, so it is working/.test(m1.box),
+    '#9796 the connected card offers Make a Gemini agent (focused), the way out reads Done, and the box says Antigravity answered', JSON.stringify(m1));
   if (shots) await page.locator('#acct-add-dialog').screenshot({ path: path.join(shots, 'settings-gemini-connected-3998.png') });
   await q(() => { closeAcctAdd(); });
   await open('open');
@@ -233,6 +247,174 @@ const view = () => ({
     });
     chk(!g.fatal && g.sameLine, 'at 320px the Gemini (Google subscription) row keeps its mark and name on one line', JSON.stringify(g));
     await s.page.close();
+  }
+
+  /* kosmos#9796: pressing Make a Gemini agent leaves the dialog for the New agent form; another provider's success
+     after it has no such button (control); the confirming step says what it is, with its progress mark. */
+  {
+    const g = await openPage(browser, true);
+    await g.q(() => { frClose(); openAcctAdd(); }); await g.q(settle);
+    const c0 = await g.q(() => {
+      acctShowSuccess('your Claude account');
+      const make = document.getElementById('acct-success-make');
+      return { hidden: make.hidden, close: document.getElementById('acct-success-close').textContent, focus: document.activeElement && document.activeElement.id };
+    });
+    chk(c0.hidden && c0.close === 'Close' && c0.focus === 'acct-success-close', '#9796 control: a success with no next step keeps the one Close button', JSON.stringify(c0));
+    await g.q(() => { closeAcctAdd(); openAcctAdd(); acctPick('google'); }); await g.q(settle);
+    await g.q(() => document.getElementById('acct-gemini-pick-sub').click()); await g.q(settle);
+    const w = await g.q(() => {
+      ACCT_AGY_SUB.say(AGY_CONFIRMING_WORDS, '', false, false, true);
+      const spin = document.getElementById('acct-gemini-sub-spin'); const r = spin.getBoundingClientRect();
+      const out = { text: document.getElementById('acct-gemini-sub-code').textContent, spin: !spin.hidden && r.width > 0 && r.height > 0,
+        stop: !document.getElementById('acct-gemini-sub-cancel-row').hidden };
+      ACCT_AGY_SUB.say('Paste the code', '', false);
+      out.after = spin.hidden;
+      return out;
+    });
+    chk(/^Confirming the sign-in: Kosmos is asking Antigravity one short question\. This can take up to a minute/.test(w.text) && w.spin && w.stop && w.after,
+      '#9796 the check after a sign-in says what it is and how long, shows its progress mark with Stop, and the mark goes when the step waits on the person', JSON.stringify(w));
+    await g.q(() => { closeAcctAdd(); openAcctAdd(); acctPick('google'); }); await g.q(settle);
+    await g.q(() => { window.__check = [{ installed: true, signedIn: true }]; document.getElementById('acct-gemini-pick-sub').click(); }); await g.q(settle);
+    const m2 = await g.q(async () => {
+      const before = { make: !document.getElementById('acct-success-make').hidden, modal: !document.getElementById('acct-add-modal').hidden };
+      document.getElementById('acct-success-make').click();
+      await new Promise((r) => setTimeout(r, 400));
+      let pref = null; try { pref = localStorage.getItem(CREATE_PREF_KEYS.provider); } catch { pref = 'blocked'; }
+      const panel = document.getElementById('panel-create'); const r = panel.getBoundingClientRect();
+      const a = document.activeElement;
+      return { before, modalOpen: !document.getElementById('acct-add-modal').hidden, create: !panel.hidden && r.width > 0 && r.height > 0, pref,
+        focusIn: !!(a && a !== document.body && panel.contains(a)), focusOn: a && (a.id || a.className) };
+    });
+    chk(m2.before.make && m2.before.modal && !m2.modalOpen && m2.create && m2.pref === 'antigravity' && m2.focusIn,
+      '#9796 Make a Gemini agent closes the dialog and opens the New agent form, with Gemini on the subscription recorded as the provider to open on and focus inside the form', JSON.stringify(m2));
+    chk(g.errs.length === 0, 'no page errors (#9796 success card)', g.errs.join(' | '));
+    await g.page.close();
+  }
+  /* kosmos#9796: the row in AI Models. A sign-in a real request confirmed is green; the control row is the muted one. */
+  const dots = [];
+  for (const [name, conn, cls, words] of [
+    ['confirmed', { state: 'connected', badge: 'working', observedFrom: 'check', observedAgeMs: 120000 }, 'acct-connected', /^Signed in · confirmed 2 minutes ago/],
+    ['control: no date', { state: 'connected', badge: 'signed_in_unverified' }, 'acct-unknown', /^Signed in/]]) {
+    const g = await openPage(browser, true);
+    const r = await g.q(async (c) => {
+      window.__accounts = [{ provider: 'antigravity', providerName: 'Gemini', dir: null, authMode: 'antigravity', email: null, connection: c }];
+      frClose(); showTab('settings'); settingsOpen('accounts');
+      await paintAccounts();
+      await new Promise((ok) => setTimeout(ok, 300));
+      const row = document.querySelector('[data-agy-row]');
+      if (!row) return { row: false };
+      const pill = row.querySelector('.acct-box-top > span:last-child');
+      const check = row.querySelector('[data-agy-check]'); const cr = check ? check.getBoundingClientRect() : { width: 0, height: 0 };
+      return { row: true, cls: pill.className, words: pill.textContent, check: !!check && cr.width > 0 && cr.height > 0, checkText: check && check.textContent,
+        color: getComputedStyle(pill.querySelector('.dot')).backgroundColor };
+    }, conn);
+    chk(r.row && r.cls === cls && words.test(r.words) && r.check && r.checkText === 'Check now', '#9796 the Gemini row, ' + name + ': ' + cls + ' with Check now', JSON.stringify(r));
+    chk(g.errs.length === 0, 'no page errors (#9796 row, ' + name + ')', g.errs.join(' | '));
+    dots.push(r.color);
+    await g.page.close();
+  }
+  chk(dots.length === 2 && dots[0] && dots[1] && dots[0] !== dots[1], '#9796 the confirmed row\'s dot is drawn a different colour from the unconfirmed control\'s', JSON.stringify(dots));
+
+  /* kosmos#9809: Use a different account on the row. Antigravity signs out at once and asks nothing, so the row asks:
+     one press arms and shows the warning (naming the account) and starts nothing; the second starts the sign-in at
+     the switch address, once, and the step says it is signing out. */
+  {
+    const g = await openPage(browser, true);
+    const r = await g.q(async () => {
+      window.__accounts = [{ provider: 'antigravity', providerName: 'Gemini', dir: null, authMode: 'antigravity', email: 'someone@example.com', connection: { state: 'connected', badge: 'signed_in_unverified' } }];
+      window.__signin = [{ state: 'signing-out', switching: true }];
+      frClose(); showTab('settings'); settingsOpen('accounts');
+      await paintAccounts();
+      await new Promise((ok) => setTimeout(ok, 300));
+      const row = document.querySelector('[data-agy-row]');
+      const btn = row && row.querySelector('[data-agy-switch]');
+      const say = row && row.querySelector('[data-agy-switch-say]');
+      if (!btn || !say) return { found: false };
+      const shown = (el) => { const b = el.getBoundingClientRect(); return !el.hidden && b.width > 0 && b.height > 0; };
+      const out = { found: true, name: row.querySelector('.acct-who b').textContent, rest: { text: btn.textContent, button: shown(btn), warning: shown(say) } };
+      btn.focus(); btn.click();
+      await new Promise((ok) => setTimeout(ok, 200));
+      out.armed = { text: btn.textContent, label: btn.getAttribute('aria-label'), warning: shown(say), words: say.textContent, posts: window.__posts.slice(),
+        modal: !document.getElementById('acct-add-modal').hidden, colour: getComputedStyle(btn).color };
+      /* Review 1: a second press that follows the first at once (a double-click) is the same gesture and starts nothing. */
+      btn.click();
+      await new Promise((ok) => setTimeout(ok, 100));
+      out.quick = { text: btn.textContent, warning: shown(say), posts: window.__posts.slice(), modal: !document.getElementById('acct-add-modal').hidden };
+      await new Promise((ok) => setTimeout(ok, 800));   // past the page's AGY_SWITCH_ARM_MS
+      btn.click();
+      await new Promise((ok) => setTimeout(ok, 1800));   // the step waits for the availability read before it starts
+      out.second = { posts: window.__posts.slice(), modal: !document.getElementById('acct-add-modal').hidden, step: !document.getElementById('acct-gemini-sub-step').hidden,
+        text: document.getElementById('acct-gemini-sub-code').textContent, spin: !document.getElementById('acct-gemini-sub-spin').hidden,
+        paste: !document.getElementById('acct-gemini-sub-paste-row').hidden, stop: !document.getElementById('acct-gemini-sub-cancel-row').hidden };
+      return out;
+    });
+    chk(r.found && r.name === 'someone@example.com' && r.rest.text === 'Use a different account' && r.rest.button && !r.rest.warning,
+      '#9809 the Gemini row names its Google account and offers Use a different account, its warning not yet shown', JSON.stringify(r.found ? { name: r.name, rest: r.rest } : r));
+    chk(r.found && r.armed.text === 'Sign out and switch?' && /^Sign out and switch\? /.test(r.armed.label) && r.armed.warning
+      && /^This signs Antigravity out of someone@example\.com on this computer straight away\./.test(r.armed.words) && r.armed.posts.length === 0 && !r.armed.modal,
+      '#9809 the first press only arms: the button asks, the warning names the account, and nothing has started', JSON.stringify(r.armed));
+    chk(r.found && r.quick.text === 'Sign out and switch?' && r.quick.warning && r.quick.posts.length === 0 && !r.quick.modal,
+      '#9809 a second press straight after the first (a double-click) starts nothing: still asking, the warning still up', JSON.stringify(r.quick));
+    chk(r.found && r.second.posts.join() === 'switch' && r.second.modal && r.second.step && /^Signing Antigravity out of its Google account/.test(r.second.text)
+      && r.second.spin && !r.second.paste && r.second.stop,
+      '#9809 the second press starts the sign-in at the switch address, once, and the step says it is signing out, with its progress mark and Stop', JSON.stringify(r.second));
+    chk(g.errs.length === 0, 'no page errors (#9809 Use a different account)', g.errs.join(' | '));
+    await g.page.close();
+  }
+  /* kosmos#9809 (found by the design shots, 12-03): on a computer where Antigravity is INSTALLED the availability read
+     is already settled, so the second press starts the switch at once, and the dialog's own runner read answers
+     after it. That late answer must not put the choice back over the step and stop the sign-in it just started.
+     The arm above cannot see this: its availability read says not installed, so the two reads finish together. */
+  {
+    const g = await openPage(browser, true);
+    const r = await g.q(async () => {
+      window.__agyInstalled = true;
+      window.__accounts = [{ provider: 'antigravity', providerName: 'Gemini', dir: null, authMode: 'antigravity', email: 'someone@example.com', connection: { state: 'connected', badge: 'signed_in_unverified' } }];
+      window.__signin = [{ state: 'signing-out', switching: true }];
+      frClose(); showTab('settings'); settingsOpen('accounts');
+      await paintAccounts();
+      await new Promise((ok) => setTimeout(ok, 300));
+      const btn = document.querySelector('[data-agy-row] [data-agy-switch]');
+      if (!btn) return { found: false };
+      let release; window.__runnersHold = new Promise((ok) => { release = ok; });
+      btn.focus(); btn.click();
+      await new Promise((ok) => setTimeout(ok, 900));
+      btn.click();
+      await new Promise((ok) => setTimeout(ok, 600));
+      const drawn = (id) => { const el = document.getElementById(id); const b = el.getBoundingClientRect(); return !el.hidden && b.width > 0 && b.height > 0; };
+      // While the runner read is still out: the step must already be on screen (it was written into a box put away).
+      const before = { posts: window.__posts.slice(), text: document.getElementById('acct-gemini-sub-code').textContent, words: drawn('acct-gemini-sub-code') };
+      release();
+      await new Promise((ok) => setTimeout(ok, 800));
+      // Seen, not merely un-hidden: the step sits in Gemini's box, and a box still put away draws none of it.
+      const seen = (id) => { const el = document.getElementById(id); const b = el.getBoundingClientRect(); return !el.hidden && b.width > 0 && b.height > 0; };
+      return { found: true, before, posts: window.__posts.slice(), step: seen('acct-gemini-sub-step'), words: seen('acct-gemini-sub-code'),
+        pick: seen('acct-gemini-pick'), text: document.getElementById('acct-gemini-sub-code').textContent };
+    });
+    chk(r.found && r.before.posts.join() === 'switch' && /^Signing Antigravity out/.test(r.before.text),
+      'CONTROL: with Antigravity installed the second press starts the switch before the runner read answers', JSON.stringify(r.found ? r.before : r));
+    chk(r.found && r.before.words,
+      '#9809 with the runner read still out, the signing-out words are already on screen (Gemini\'s box is shown by the step, not only by that read)', JSON.stringify(r.found ? r.before : r));
+    chk(r.found && r.posts.join() === 'switch' && r.step && r.words && !r.pick && /^Signing Antigravity out/.test(r.text),
+      '#9809 a runner read that answers after the switch started leaves the step on screen, its words drawn, and stops nothing', JSON.stringify(r));
+    chk(g.errs.length === 0, 'no page errors (#9809 installed, late runner read)', g.errs.join(' | '));
+    await g.page.close();
+  }
+  /* CONTROL for the arm above: Sign in again on the same row never asks the switch address. */
+  {
+    const g = await openPage(browser, true);
+    const r = await g.q(async () => {
+      window.__accounts = [{ provider: 'antigravity', providerName: 'Gemini', dir: null, authMode: 'antigravity', email: 'someone@example.com', connection: { state: 'connected', badge: 'signed_in_unverified' } }];
+      frClose(); showTab('settings'); settingsOpen('accounts');
+      await paintAccounts();
+      await new Promise((ok) => setTimeout(ok, 300));
+      document.querySelector('[data-agy-row] [data-agy-reauth]').click();
+      await new Promise((ok) => setTimeout(ok, 1800));
+      return { posts: window.__posts.slice(), text: document.getElementById('acct-gemini-sub-code').textContent };
+    });
+    chk(r.posts.join() === 'signin' && !/Signing Antigravity out/.test(r.text), '#9809 control: Sign in again starts the plain sign-in and signs nothing out', JSON.stringify(r));
+    chk(g.errs.length === 0, 'no page errors (#9809 control)', g.errs.join(' | '));
+    await g.page.close();
   }
 
   // CONTROL: not offered (not a Mac, or switched off): no choice, today's path.

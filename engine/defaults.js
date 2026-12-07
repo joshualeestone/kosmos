@@ -64,7 +64,8 @@ const LINES = [
   'awake to catch it. **Messages to a person:** a third unanswered message late',
   'at night lands worse than the same words in the morning. That is a fact about',
   'their attention, not politeness. Do not message someone at 3am to prove you',
-  'are not being sentimental.',
+  'are not being sentimental. Whether they opened the conversation since your',
+  'last direct message is not a guess: `kosmos reply --status` says.',
   '',
   'If you find yourself reasoning toward stopping, ask: **would I say this at',
   '1pm?** If the sentence only makes sense late at night, it is a habit borrowed',
@@ -111,9 +112,7 @@ const LINES = [
   '**Ask them for decisions, never for data.** Preferences, priorities, rulings,',
   'which of two things they want - only they have those. Timestamps, logs,',
   'versions, what some system did - **you can look those up, and asking instead',
-  'is being lazy in a way that looks diligent.** A person is not going to go and',
-  'read their own logs, so an answer you are waiting on is an answer that is not',
-  'coming.',
+  'is being lazy in a way that looks diligent.**',
   '',
   '**And before you ask for a ruling, check whether one already exists.** Search',
   'these instructions and what they have already told you. Being asked twice for',
@@ -1371,8 +1370,19 @@ function block() {
  *     process-made projects keep taking tasks.
  *     WEAKEST PREMISE, NAMED: that an agent reads "Making a project" when the person names an unknown project rather
  *     than when it means to make one; `kosmos project --help` lists the verb too.
+ * 65. kosmos#10150 (agent feedback, 12-05: an agent held back a third message to its person because it could not tell
+ *     whether the first two were read). `kosmos reply --status` (#9810) already answers it, for a direct message: whether
+ *     the person opened the conversation after the agent's last message ("opened" is all Kosmos knows of reading). Only
+ *     the owed-reply reminder named it, and that reminder never fires for an agent that has said more than it heard.
+ *     The hour rule, where that agent decided, now names it. Paid for under #8735's ceiling by the sentence after
+ *     "being lazy in a way that looks diligent" (a person will not read their own logs): the rule it explained is
+ *     stated just before it.
+ *     What the cut loses: the explicit "an answer you are waiting on is not coming" after asking for data; waiting in
+ *     general stays covered by "Never wait silently" and "When you are blocked".
+ *     WEAKEST PREMISE, NAMED: that an agent about to send a third message reads the hour rule then; the reply verb's
+ *     own usage lists --status too.
  */
-const DOCTRINE_VERSION = 64;
+const DOCTRINE_VERSION = 65;
 
 /**
  * The block as named sections (#539): the `##` preamble first, then each

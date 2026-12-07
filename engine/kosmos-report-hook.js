@@ -250,10 +250,54 @@ function keepRequestFor(evt, platform) {
   return { path: file, cwd, session: field(evt, 'session_id') };
 }
 
+/* kosmos#9976: the most an answer's body is waited for once its headers are in. The board writes the notice with its
+   headers in one go, so a healthy answer is whole at once; this only bounds a stalled one. 500 ms, not more: #8014's
+   spawn test allows 1950 ms after the keep call, and a loaded Windows runner needs the rest of it. A notice later than
+   this is dropped without a note: it is only advice (Claude Code shows it once the edit has gone through anyway), not
+   worth holding the edit for, and noting each drop would add a file write per edit for a board already misbehaving. */
+const KEEP_BODY_MS = 500;
+const KEEP_BODY_BYTES = 4096;   // and the most read of it: the notice is one line, well under this
+const KEEP_HOOK_PREFIX = '{"hookSpecificOutput":{"hookEventName":"PreToolUse"';
+/** kosmos#9976: the answer's body as text, read for at most `ms` and `max` bytes, then the rest cancelled, so a body
+ *  that never finishes holds the edit for `ms` at most and the run never waits on it (#8014). '' on anything wrong. */
+async function readBounded(res, ms, max) {
+  const body = res && res.body;
+  if (!body || typeof body.getReader !== 'function') return '';
+  const reader = body.getReader();
+  let timer = null;
+  const late = new Promise((resolve) => { timer = setTimeout(() => resolve(null), ms); });
+  const chunks = []; let n = 0; let whole = false;
+  try {
+    for (;;) {
+      const r = await Promise.race([reader.read(), late]);
+      if (!r) break;                       // out of time
+      if (r.done) { whole = true; break; }
+      const c = Buffer.from(r.value || []);
+      n += c.length;
+      if (n > max) break;                  // too long to be the notice
+      chunks.push(c);
+    }
+  } catch { whole = false; } finally {
+    clearTimeout(timer);
+    if (!whole) { try { await reader.cancel(); } catch { /* already done */ } }
+    try { reader.releaseLock(); } catch { /* a read still pending */ }
+  }
+  return whole ? Buffer.concat(chunks).toString('utf8') : '';
+}
+/** kosmos#9976: the answer's text is passed on only when it is one PreToolUse hook JSON line, as the Mac CLI checks. */
+function keepHookLine(t) {
+  const s = String(t || '').replace(/\n$/, '');
+  if (!s.startsWith(KEEP_HOOK_PREFIX) || /[\r\n]/.test(s)) return '';
+  try { JSON.parse(s); } catch { return ''; }   // Claude Code reads it as JSON: a malformed line is never passed on
+  return s;
+}
 /**
  * POST one keep-copy request to /api/undo/keep, the call `kosmos keep-copy` makes on the Mac. The board keeps a copy
  * only while the person's undo switch is on (#5153), and records which agent is about to write a project file (#5812).
  * Same headers as `deliver`. Waits at most KEEP_TIMEOUT_MS and never throws: the edit goes ahead whatever happens.
+ * kosmos#9976 (the Windows twin of #9950): asked with as=hook, as `kosmos keep-copy ... --hook` is on the Mac, so the
+ * answer is the PreToolUse JSON telling this agent another agent wrote the file minutes ago, or an empty body. That
+ * line comes back as `hook`, or '' for anything else (an older board answers JSON, which is not passed on).
  */
 async function keepCopy(req, io) {
   const o = io || {};
@@ -267,11 +311,16 @@ async function keepCopy(req, io) {
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), o.timeoutMs || KEEP_TIMEOUT_MS);
   try {
-    const res = await doFetch(o.url + '/api/undo/keep', { method: 'POST', headers, body: JSON.stringify(req), signal: ctl.signal, redirect: 'manual' });   // kosmos#6464: never follow, as deliver
-    // kosmos#8014: the answer is not needed, so it is cancelled rather than read (a stalled body would wait for the
-    // abort): left unread, it held the run open until the 2 s exit backstop, the path that crashed (review 2).
-    if (res && res.body && typeof res.body.cancel === 'function') { try { await res.body.cancel(); } catch { /* already done */ } }
-    return { ok: !!(res && res.ok), status: res && res.status };
+    const res = await doFetch(o.url + '/api/undo/keep?as=hook', { method: 'POST', headers, body: JSON.stringify(req), signal: ctl.signal, redirect: 'manual' });   // kosmos#6464: never follow, as deliver
+    /* kosmos#8014: an answer left unread held the run open until the 2 s exit backstop, the path that crashed, and a
+       stalled body must not hold the edit. kosmos#9976: so the body is read only on a 200, for at most
+       KEEP_BODY_MS and KEEP_BODY_BYTES, and whatever is left is cancelled; any other answer is cancelled unread. */
+    let hook = '';
+    // The body's wait is KEEP_BODY_MS or what is left of the keep bound, whichever ends first: the abort above still
+    // covers the read, and a read it cuts short is '' (the notice dropped, the edit never held past the bound).
+    if (res && res.status === 200) hook = keepHookLine(await readBounded(res, KEEP_BODY_MS, KEEP_BODY_BYTES));
+    else if (res && res.body && typeof res.body.cancel === 'function') { try { await res.body.cancel(); } catch { /* already done */ } }
+    return { ok: !!(res && res.ok), status: res && res.status, hook };
   } catch (err) {
     return { ok: false, error: (err && err.message) ? err.message : String(err) };
   } finally {
@@ -747,8 +796,10 @@ async function main(io) {
     const c = connection();
     const p = await proven(c, o.keepTimeoutMs || KEEP_TIMEOUT_MS);
     if (p.ok && p.leftMs > 0) {
-      await keepCopy(keep, { url: c.url, boardToken: c.boardToken, agentToken: c.agentToken, world: c.world,
+      const kept = await keepCopy(keep, { url: c.url, boardToken: c.boardToken, agentToken: c.agentToken, world: c.world,
         fetchImpl: o.fetchImpl, timeoutMs: p.leftMs });
+      // kosmos#9976: another agent wrote this project file minutes ago; tell this one, as the Mac hook does (#9950).
+      if (kept && kept.hook) { try { stdout(kept.hook + '\n'); } catch { /* a notice is never worth breaking an edit */ } }
     }
   }
 
@@ -1022,7 +1073,7 @@ module.exports = {
   lostSentence,   // kosmos#9422 slice 2
   parseInput, field, reportFor, buildBody, resolvePort, resolveUrl,
   readBoardToken, agentToken, deliver, timeoutFor, throttleKey, heartbeatDue,
-  attachStdin, main, takeAway, AWAY_TIMEOUT_MS, kosmosAllows, proverFor, proofRefusalReason, keepRequestFor, keepCopy, KEEP_TIMEOUT_MS, failureRequestFor, toolFailed,
+  attachStdin, main, takeAway, AWAY_TIMEOUT_MS, kosmosAllows, proverFor, proofRefusalReason, keepRequestFor, keepCopy, KEEP_TIMEOUT_MS, keepHookLine, readBounded, KEEP_BODY_MS, failureRequestFor, toolFailed,
   HEARTBEAT_SECONDS, DEFAULT_PORT, DEFAULT_TIMEOUT_MS, SHORT_TIMEOUT_MS,
   turnEndOutcome, turnEndReason, noteTurnEnd, TURN_END_LOG, TURN_END_KEEP, TURN_END_RETRY_MIN_MS, TURN_END_RETRY_PAUSE_MS,   // kosmos#8230
 };

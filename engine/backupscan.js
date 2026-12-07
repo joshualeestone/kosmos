@@ -108,6 +108,10 @@ const KOSMOS_STORES = [
   [STORE_FOLDER('undo-saved'), 'Kosmos undo copies (the files are backed up at their own paths)'],
 ];
 
+/* The one name rule about what a file IS rather than what it holds. kosmos#10157: "Download my Kosmos" waives it (and
+   only it, by identity) for files the board's Files pages already hand out unscanned; see pathDecision's opts. */
+const COMPRESSED_NAME = [/\.(zip|gz|tgz|bz2|xz|7z|rar|zst|lz4|dmg|jar|war|whl|apk|ipa|docx|xlsx|pptx|odt|ods|odp|epub|pages|numbers)$/i, 'compressed container (contents cannot be scanned)'];
+
 const DENY = [
   [/(^|\/)\.env(\.[^/]*)?$/i, 'environment file'],
   [/(^|\/)\.envrc$/i, 'environment file'],
@@ -135,11 +139,14 @@ const DENY = [
   [/(^|\/)client_secret[^/]*\.json$/i, 'OAuth client secret'],
   [/(^|\/)secrets\//i, 'secrets folder'],
   [/(^|\/)(cookies|login data|web data|local state)(-journal)?$/i, 'browser profile store'],
-  [/\.(zip|gz|tgz|bz2|xz|7z|rar|zst|lz4|dmg|jar|war|whl|apk|ipa|docx|xlsx|pptx|odt|ods|odp|epub|pages|numbers)$/i, 'compressed container (contents cannot be scanned)'],
+  COMPRESSED_NAME,
 ];
 
-/** Decide by path alone. Returns { include: true } or { include: false, why }. rel uses '/' or the OS separator. */
-function pathDecision(rel) {
+/** Decide by path alone. Returns { include: true } or { include: false, why }. rel uses '/' or the OS separator.
+ *  opts.compressedOk (kosmos#10157): the compressed-container NAME rule is not applied, here or to a temp copy's
+ *  origins; every other rule is. The caller then owes its own check that the bytes are compressed (see compressed). */
+function pathDecision(rel, opts) {
+  const deny = opts && opts.compressedOk ? DENY.filter((r) => r !== COMPRESSED_NAME) : DENY;
   if (typeof rel !== 'string' || !rel || rel.includes('\0')) return { include: false, why: 'unusable path' };
   const p = rel.split(path.sep).join('/');
   if (p.startsWith('/') || p.split('/').includes('..')) return { include: false, why: 'path outside the work Kosmos' };
@@ -153,11 +160,11 @@ function pathDecision(rel) {
   // of a key the content scan cannot see, never a template.
   for (const [re, why] of KOSMOS_STORES) if (re.test(p)) return { include: false, why };
   if (TEMPLATE.test(p)) return { include: true };
-  for (const [re, why] of DENY) if (re.test(p)) return { include: false, why };
+  for (const [re, why] of deny) if (re.test(p)) return { include: false, why };
   const origins = tempOrigins(p);
   if (origins === null) return { include: false, why: 'a temp or backup copy with a name too long to check' };
   for (const origin of origins) {
-    for (const [re, why] of DENY) if (re.test(origin)) return { include: false, why: `${why} (a temp copy being written)` };
+    for (const [re, why] of deny) if (re.test(origin)) return { include: false, why: `${why} (a temp copy being written)` };
   }
   return { include: true };
 }
@@ -425,4 +432,5 @@ module.exports = {
   pathDecision,
   insideWorkKosmos,
   scanFile,
+  compressed,   // kosmos#10157: the export keeps compressed BYTES from Files and project folders, never a compressed name
 };

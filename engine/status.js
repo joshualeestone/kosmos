@@ -1912,6 +1912,29 @@ function captureAnsi(target) {
   if (ansiCapture) return ansiCapture(target);
   return sh(tmuxBin(), ['capture-pane', '-e', '-p', '-t', target, '-S', '-200']);
 }
+/* kosmos#9948: the pid of the process a pane runs, '' when it cannot be read. A restart puts a new one there, so a screen
+   read under a different pid is the new session's, never the old one's last frame. Same seam as the capture. */
+let panePidRead = null;
+function setPanePidRead(fn) { panePidRead = typeof fn === 'function' ? fn : null; }
+function panePid(target) {
+  const got = panePidRead ? panePidRead(target) : sh(tmuxBin(), ['display-message', '-p', '-t', target, '#{pane_pid}']);
+  const pid = String(got == null ? '' : got).trim();
+  return /^\d+$/.test(pid) ? pid : '';
+}
+/* kosmos#9984: the same two reads without holding the board's thread (execFile, as the move's other pane reads are),
+   for the several-agents account move, which watches one new session after another. Same seams as the reads above. */
+async function captureAnsiAsync(target) {
+  if (ansiCapture) return ansiCapture(target);
+  const got = await shDetailAsync(tmuxBin(), ['capture-pane', '-e', '-p', '-t', target, '-S', '-200']);
+  return got && got.ran && got.status === 0 ? got.out : null;
+}
+async function panePidAsync(target) {
+  let got;
+  if (panePidRead) got = panePidRead(target);
+  else { const r = await shDetailAsync(tmuxBin(), ['display-message', '-p', '-t', target, '#{pane_pid}']); got = r && r.ran && r.status === 0 ? r.out : ''; }
+  const pid = String(got == null ? '' : got).trim();
+  return /^\d+$/.test(pid) ? pid : '';
+}
 /* What the plain capture shows after the live ❯ (the box), or '' for nothing, the placeholder or the queued hint:
    those are dim, and dim cannot be seen without colours, so only something else is read again with them. */
 const BOX_DIM_ALONE = /^(Try ".*"|Press up to edit queued messages)$/;
@@ -2812,6 +2835,18 @@ const TRUST_PROMPT_MARKER = /^[\s>│├└─*❯›]*Quick safety check:/;
 const CONSENT_PROMPT_CONFIRM = /^Enter to confirm/;
 const CONSENT_PROMPT_EXIT = /^No, exit$/;          // the destructive default, shared with trust
 const CONSENT_PROMPT_ACCEPT = /^Yes\b/;            // "Yes, I accept" / "Yes, continue" / ...
+/* kosmos#9948: the highlighted row of a selection dialog: the selector glyph, a PLAIN space, then the option. Matched on
+   the trimmed RAW row (the chrome is still on). The live composer's glyph is followed by a NO-BREAK SPACE (composerText),
+   so an idle composer, empty or holding text, is never an option row; a slash menu's glyph is indented and never sits
+   over a confirm footer. Shape measured on Claude Code 2.1.337 (2026-12-04): its trust dialog draws "❯ No, exit" this
+   way over "Enter to confirm · Esc to cancel". A NUMBERED row (❯ 1. ...) is not one: Claude Code's own pickers draw
+   those over a confirm footer too, and drawsOptionMenu below already reads a numbered menu as asking. */
+const CONSENT_PROMPT_SELECTED = /^\u276f (?!\d+\.\s)\S/;
+/* kosmos#9948: how far above the footer the highlighted row may sit (the auto-compact notice: 2 rows; a few options more). */
+const CONSENT_PROMPT_SELECTED_REACH = 8;
+/* kosmos#9948: the label for Claude Code's one-time question about its new auto-compact default. Its title row, read
+   from the CLI's own strings (2.1.337), not a capture: the rollout that shows it did not reach this Mac's accounts. */
+const AUTOCOMPACT_BECAUSE = 'it is asking whether to keep its old setting for when a long conversation is compacted';
 /* kosmos#8039: the label for Claude Code's external imports question (in the list below). */
 const IMPORTS_BECAUSE = 'it is asking whether its instructions may import files from outside its folder';
 /* Headings that LABEL a recognised dialog for evidence + `because`. NOT the detection
@@ -2832,7 +2867,14 @@ const CONSENT_PROMPT_HEADINGS = Object.freeze([
      narrow pane; twelve or more imported files (the heading leaves the 25-row tail); and an answered copy above
      a live dialog that has no "Yes" row of its own, which would keep this label. */
   { re: /^Allow external CLAUDE\.md file imports\?$/, accept: /^Yes, allow external imports$/, because: IMPORTS_BECAUSE },
-  { re: /Bypass Permissions/i, because: 'it is asking you to accept Bypass Permissions mode before it can start, and the default answer exits' },
+  /* kosmos#9948: `selected`: the label is this dialog's only while the LIVE highlighted row (the last `❯ ` row above
+     the footer) is one of its own answers, so a leftover copy of the heading above any other live dialog labels
+     nothing. Before the Bypass entry, whose words can be anywhere on screen. */
+  { re: /^Autocompact now defaults to .{1,24} tokens$/, selected: /^(?:Use|Keep) \S/, because: AUTOCOMPACT_BECAUSE },
+  /* `family`: only for a dialog let in by its own answer rows (`No, exit` / `Yes, ...`), never by kosmos#9948's generic
+     rule alone: its words match anywhere, and a `bypass permissions on` footer or an agent's own sentence above an
+     unknown notice would otherwise label it with a default that exits. */
+  { family: true, re: /Bypass Permissions/i, because: 'it is asking you to accept Bypass Permissions mode before it can start, and the default answer exits' },
 ]);
 /* No "and the default answer exits" here: that is verified only for the LABELLED
    dialogs (bypass, trust), which default to `No, exit`. An unlabelled confirm dialog the
@@ -5169,6 +5211,7 @@ function authFailed(tail) {
  * Evidence is the question row alone, trimmed and capped, on its way to a
  * screen: the same one-line rule the rate-limit and auth cases follow.
  */
+const TRUST_PROMPT_BECAUSE = 'it is asking whether to trust its folder, and the default answer exits';
 function trustPrompt(tail) {
   const raw = String(tail == null ? '' : tail).split('\n').map((line) => line.trim());
   const rows = raw.map((line) => line.replace(/^[\s>│├└─*❯›]+/, '').replace(/[\s│]+$/, ''));
@@ -5225,6 +5268,8 @@ function trustPrompt(tail) {
  * TOWARD needs_you rather than tightening back into unknown. Requiring the confirm footer,
  * or a reach constraint, would trade that glance-cost false-positive for an hour-cost
  * false-NEGATIVE on a clipped-footer real dialog -- the wrong trade for this card.
+ * kosmos#9948 adds a third way in (`generic`, below) that DOES require the confirm footer as the last row and an
+ * un-numbered highlighted row within reach above it. It is an extra way in, not a tightening of the other two.
  */
 function consentPrompt(tail) {
   const raw = String(tail == null ? '' : tail).split('\n').map((line) => line.trim());
@@ -5246,7 +5291,21 @@ function consentPrompt(tail) {
   const hasConfirm = rows.some((row) => CONSENT_PROMPT_CONFIRM.test(row));
   const hasExit = rows.some((row) => CONSENT_PROMPT_EXIT.test(row));
   const hasAccept = rows.some((row) => CONSENT_PROMPT_ACCEPT.test(row));
-  if (!((hasExit && hasAccept) || (hasConfirm && (hasExit || hasAccept)))) return null;
+  /* kosmos#9948: or a confirm footer as the LAST row with a highlighted option row above it, whatever the options say.
+     A provider's first-run notice (the auto-compact question) offers neither "Yes" nor "No, exit", so it read as
+     nothing at all while the agent sat behind it. Both rows are chrome every observed dialog of this family draws, and
+     the footer must be the bottom row, so a confirm footer quoted in the agent's own output higher up does not count.
+     Like the rest of consentPrompt it runs for every non-Codex pane `classify` reads, not only Claude Code's: another
+     runner drawing this shape reads needs_you (the safe side), though only Claude panes get the typing refusal. */
+  const generic = CONSENT_PROMPT_CONFIRM.test(rows[last])
+    && raw.slice(Math.max(0, last - CONSENT_PROMPT_SELECTED_REACH), last).some((row) => CONSENT_PROMPT_SELECTED.test(row));
+  const family = (hasExit && hasAccept) || (hasConfirm && (hasExit || hasAccept));
+  if (!(family || generic)) return null;
+  /* The live highlighted row, chrome off: the last `❯ ` option row within reach above the bottom row. */
+  let liveSelected = null;
+  for (let i = last - 1; i >= Math.max(0, last - CONSENT_PROMPT_SELECTED_REACH); i -= 1) {
+    if (CONSENT_PROMPT_SELECTED.test(raw[i])) { liveSelected = rows[i]; break; }
+  }
   const cap = (s) => (s.length > 240 ? cutUnits(s, 240) + '…' : s);
   let because = CONSENT_PROMPT_GENERIC_BECAUSE;
   let headingRow = null;
@@ -5255,7 +5314,9 @@ function consentPrompt(tail) {
   for (const h of CONSENT_PROMPT_HEADINGS) {
     /* #6063: a heading that names its own answer row labels only the live dialog (see the list above). */
     let idx;
-    if (!h.accept) idx = rows.findIndex((row) => h.re.test(row));
+    if (h.family && !family) idx = -1;
+    else if (h.selected && !(liveSelected !== null && h.selected.test(liveSelected))) idx = -1;
+    else if (!h.accept) idx = rows.findIndex((row) => h.re.test(row));
     else if (lastAccept !== -1 && h.accept.test(rows[lastAccept])) idx = rows.slice(0, lastAccept).map((row) => h.re.test(row)).lastIndexOf(true);
     else idx = -1;
     if (idx !== -1) { because = h.because; headingRow = rows[idx]; break; }
@@ -5268,6 +5329,42 @@ function consentPrompt(tail) {
     || rows.find((row) => CONSENT_PROMPT_CONFIRM.test(row))
     || rows[last];
   return { because, evidence: cap(evidence) };
+}
+
+/* A colour capture's escapes off: OSC (such as hyperlinks) and the CSI forms `tmux capture-pane -e` writes (SGR, with
+   digit, `;`, `:` or `?` parameters). Other escapes are left in place. kosmos#9948's dialog reads take plain rows. */
+function stripEscapes(text) { return String(text == null ? '' : text).replace(/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g, '').replace(/\x1b\[[0-9;:?]*[A-Za-z]/g, ''); }
+
+/* kosmos#9948: the consent-family dialog (trust, bypass, imports, the auto-compact notice, or one we have no words for)
+   standing at the bottom of a screen, read the way `classify` reads it: trailing padding off, the last 25 rows. For a
+   caller holding a raw capture (plain or ANSI) rather than a card. { because, evidence } or null. */
+function startupDialogIn(text) {
+  const tail = stripEscapes(text).replace(/\s+$/, '').split('\n').slice(-25).join('\n');
+  /* The trust dialog first, as `classify` reads it, so its sentence keeps "the default answer exits". */
+  const trust = trustPrompt(tail);
+  if (trust !== null) return { because: TRUST_PROMPT_BECAUSE, evidence: trust };
+  return consentPrompt(tail);
+}
+
+/* kosmos#9948: the raw rows (escapes kept, as composerText reads them) of the last 25 rows that show anything, so an
+   input box counts only where it is on screen now, never one left in the capture's scrollback above a dialog. */
+function screenTail(text) {
+  const raw = String(text == null ? '' : text).split('\n');
+  let last = raw.length - 1;
+  while (last >= 0 && stripEscapes(raw[last]).trim() === '') last -= 1;
+  return raw.slice(Math.max(0, last - 24), last + 1).join('\n');
+}
+
+/* kosmos#9948: startupDialogIn, or a numbered menu (`❯ 1. ...`) on a screen with no input box (the
+   consent rule leaves numbered rows to drawsOptionMenu). ONE reading shared by the switch's watch and the typing
+   refusal on a just-started card, so the two never disagree about a screen. { because, evidence } or null. */
+function startupMenuIn(text) {
+  const dialog = startupDialogIn(text);
+  if (dialog) return dialog;
+  if (composerText(screenTail(text)).ok) return null;
+  const tail = stripEscapes(text).replace(/\s+$/, '').split('\n').slice(-25);
+  if (!drawsOptionMenu(tail.join('\n'))) return null;
+  return { because: CONSENT_PROMPT_GENERIC_BECAUSE, evidence: String(tail[tail.length - 1] || '').trim() };
 }
 
 /* kosmos#8039: whether the live dialog on this screen is Claude Code's external imports question. A live consent dialog
@@ -5880,7 +5977,7 @@ function classify(pane, paneText) {
     return {
       state: STATE.NEEDS_YOU,
       confidence: CONFIDENCE.SCRAPED,
-      because: 'it is asking whether to trust its folder, and the default answer exits',
+      because: TRUST_PROMPT_BECAUSE,
       reason: 'trust_prompt',   // #9701: a stable code beside the sentence, so a reader routes on it, not on the words
       evidence: trustLine,
     };
@@ -7135,14 +7232,9 @@ function readContext(agentName, model, exactSession) {
  * case-divergent launch folder matches its rollout. That door -- the #2406 class --
  * was closed by the #2417 canonicalOnDisk sweep.
  */
-/* #2413: resolve a codex agent's launch folder to its rollout session, ONCE. Both the
-   OpenAI liveness overlay (codexCompletionAt) and the context ring (readCodexContext)
-   need it, and codexsession.read WALKS THE SESSIONS TREE (rollouts() + a metaOf on each
-   file) to match by workdir -- so deriving it twice per codex pane per sweep is real
-   avoidable work. snapshot() reads it once and threads it into both. Mirrors the read
-   readCodexContext used to do inline, including the {found:false} fallbacks for an
-   unresolvable folder or a read that throws. */
-function readCodexSession(agentName) {
+/* Where a Codex agent's session files are: its launch folder and its own Codex home, or null when it has none to
+   read (not a Codex agent, or its job cannot be read). Shared by readCodexSession and codexAnswerTo (kosmos#9496). */
+function codexSessionPlace(agentName) {
   const create = require('./create');
   let dir;
   try { dir = create.workerDir(agentName); } catch { dir = null; }
@@ -7156,7 +7248,7 @@ function readCodexSession(agentName) {
      codex agent, which resolves through defaultAgentCodexHome() (never the board's). */
   let job;
   try { job = create.readJob(agentName); } catch { job = null; }
-  if (!dir || !job || job.runner !== 'codex') return { found: false };
+  if (!dir || !job || job.runner !== 'codex') return null;
   /* #4592: launched agents now write rollouts into a private runtime home, not
      the selected account home. Fall back to the account home only until an
      existing agent has been relaunched and its runtime directory exists. Once
@@ -7165,10 +7257,33 @@ function readCodexSession(agentName) {
   const home = fs.existsSync(runtimeHome)
     ? runtimeHome
     : (job.configDir || create.defaultAgentCodexHome());
+  return { dir, home };
+}
+
+/* #2413: resolve a codex agent's launch folder to its rollout session, ONCE. Both the
+   OpenAI liveness overlay (codexCompletionAt) and the context ring (readCodexContext)
+   need it, and codexsession.read WALKS THE SESSIONS TREE (rollouts() + a metaOf on each
+   file) to match by workdir -- so deriving it twice per codex pane per sweep is real
+   avoidable work. snapshot() reads it once and threads it into both. Mirrors the read
+   readCodexContext used to do inline, including the {found:false} fallbacks for an
+   unresolvable folder or a read that throws. */
+function readCodexSession(agentName) {
+  const at = codexSessionPlace(agentName);
+  if (!at) return { found: false };
   let sess;
-  try { sess = require('./codexsession').read(dir, home); }
+  try { sess = require('./codexsession').read(at.dir, at.home); }
   catch { return { found: false }; }
   return withoutModelFromBeforeJob(sess, agentName);
+}
+
+/* kosmos#9496: whether a Codex agent took in the message holding `needle` and finished a turn after it, read from
+   the same folder and Codex home as readCodexSession (codexsession.answerTo, which may read a few of its sessions). { found: false } for an agent that is not a
+   Codex one, or whose file cannot be read. */
+function codexAnswerTo(agentName, needle, since) {
+  const at = codexSessionPlace(agentName);
+  if (!at) return { found: false };
+  try { return require('./codexsession').answerTo(at.dir, at.home, needle, undefined, since); }
+  catch { return { found: false }; }
 }
 
 /* #4416 (iteration 5): codex creates its rollout LAZILY, on the first turn, not at launch (measured 2026-09-28,
@@ -9594,7 +9709,16 @@ function reconcileReport(reported, scraped, nowMs, liveAuth, disruptionRec, code
     /* kosmos#9817: the Muse front's report that Meta will not continue this agent's conversation, as a field, so the
        agent's page can offer "Start a new conversation" without reading the sentence. */
     const refusedConv = conversationRefusedReport(reported) ? { conversationRefused: true } : {};
-    return { state: STATE.BLOCKED, confidence: CONFIDENCE.STRUCTURED, because: said(what), reported: true, conflict: null, ...screen, ...refusedConv };
+    /* kosmos#8669 follow-up: the agent's OWN blocked report (`kosmos report blocked`, by 'agent') over a screen at its
+       prompt: the agent is waiting on something and no turn is running, so a task wake it set can be told to it
+       (taskwake.sweep). Not the hook's automatic reports (by 'auto': the usage limit, a sign-in), whose agent cannot
+       answer, nor an old line with no recorded author (by null), which stays held as before. Its own field, not
+       screenState: chat.limitReleased reads blocked plus screenState as a usage limit's release. The limit and
+       refusal tests below repeat what by 'agent' already rules out (both reports are automatic): kept so the field
+       stays off those cards if either report is ever sent another way. */
+    const atPrompt = reported.by === 'agent' && !screen.limitReported && !refusedConv.conversationRefused
+      && scraped.state === STATE.IDLE ? { blockedAtPrompt: true } : {};
+    return { state: STATE.BLOCKED, confidence: CONFIDENCE.STRUCTURED, because: said(what), reported: true, conflict: null, ...screen, ...refusedConv, ...atPrompt };
   }
   /* #1995: a reported idle/started must not read "at rest and nothing is needed"
      when the screen shows a working spinner. classify reads WORKING from a spinner
@@ -10088,6 +10212,21 @@ function paneCcdReadWarm(target, now = Date.now()) {
   return e.have ? e.got : { ccd: undefined, pid: null };
 }
 
+/* kosmos#9977 slice 3: a reading the held snapshot path made (paneCcdRead, the same answers as the warm read) is kept
+   in the warm map too, so the agent list's update notice has a pid on a board nobody has open in a browser, where only
+   that path runs. Only a whole reading (its pid AND its Claude folder) is kept, so a held read that failed never replaces a warm one the
+   login notice is using; and never while a warm read is in flight (replacing that entry would let its answer reset
+   the login notice's cache and start a second read of the same pane). Pruned the way paneCcdReadWarm prunes. */
+function notePaneRead(target, got, now) {
+  for (const [t, old] of paneCcdWarm) if (!old.asking && now - old.seen > 2 * LOGIN_ADV_TTL_MS) paneCcdWarm.delete(t);
+  const e = paneCcdWarm.get(target);
+  if (e) e.seen = now;   // the pane is still there, whatever this read found: its kept reading is not pruned as gone
+  if (!got || !/^\d+$/.test(String(got.pid || '')) || got.ccd === undefined) return got;   // only a whole reading
+  if (e && e.asking) return got;
+  paneCcdWarm.set(target, { at: now, asking: false, have: true, got, gen: require('./loginexpiry').loginGeneration(), seen: now });
+  return got;
+}
+
 /* kosmos#7194 review 3: the program a pid runs, by a second `ps` of that pid, for the board log only (null when it
    cannot be read). Never its arguments or environment. A pid that exits and is reused between the two reads names the
    new program; accepted for a log line, which also records the pid. */
@@ -10164,13 +10303,115 @@ function win32JobCcd(name, readJob) {
   return { ccd: typeof job.configDir === 'string' && job.configDir ? job.configDir : null, pid: null, cmd: 'launch job' };
 }
 
+/* kosmos#9977 slice 3: agents whose Claude Code was updated on disk and still run the old version until they restart
+   (engine/clientupdate.js, macOS only). A pane's leader is its Claude process, and the login notice's read already has
+   its pid, on either snapshot path (paneCcdReadWarm, or paneCcdRead through notePaneRead), so this asks tmux nothing of
+   its own. Each reading is tied to the pid it was
+   read from: when the pane's pid changes (a restart, which is how an update is taken) or cannot be read, the line goes
+   at once and a fresh read starts, and a read that lands for a pid no longer the pane's is dropped. The warm pid can
+   be one login TTL (5 min) plus a snapshot old (that read runs at most once a TTL, on whichever snapshot comes first), so a pid that no longer exists (signal 0, which sends nothing) counts as
+   unread too, which clears the line the moment the restarted agent's old process is gone. An agent just started or
+   restarted says nothing until the login notice next reads its pane, up to one login TTL (5 min), and then until this
+   read lands: silence, never a false line. Also silent, by design: an agent started through a versioned path itself,
+   and one whose running binary the installer already deleted (lsof names no version). At most
+   CLIENT_UPDATE_MAX_READS run at once, so a large board's reads are spread over snapshots instead of all starting
+   together; a read that could not run (ps or lsof failed) is asked again after CLIENT_UPDATE_RETRY_MS, doubling up to the TTL. A pid given to another process
+   is caught by its start time before any line is shown (below). The installed version is read again (the launcher's link) each time a line is shown.
+   Read off the thread and kept warm the same way: a snapshot never waits on ps or lsof. Read again after
+   CLIENT_UPDATE_TTL_MS. Only our own Claude agents, the same filter as the login notice. */
+const CLIENT_UPDATE_TTL_MS = 10 * 60 * 1000;
+const CLIENT_UPDATE_RETRY_MS = 60 * 1000;
+const CLIENT_UPDATE_MAX_READS = 4;
+let clientUpdateReads = new Set();    // reads actually running (an entry can have an old pid's read still out beside a new one)
+const clientUpdateWarm = new Map();   // target -> { at, asking, got, pid, seen }
+let clientUpdateSeams = null;         // tests: { platform, pidOf(target) -> pid | null, alive(pid) -> bool, read(pid) -> Promise<update | null> }; any left out is the real one
+function warmPaneLeaderPid(target) {
+  const w = paneCcdWarm.get(target);
+  return w && w.got && /^\d+$/.test(String(w.got.pid || '')) ? String(w.got.pid) : null;
+}
+/* A reading carries its process's start time, read before and after the version reads: a pid given to another process
+   between them gives two different times, and so no reading (undefined: asked again). */
+async function readWithStart(pid, deps = {}) {
+  const cu = require('./clientupdate');
+  const startOf = deps.startOf || (async (p) => { const d = await shDetailAsync('/bin/ps', ['-o', 'pid=,lstart=', '-p', String(p)]); return d && d.ran && d.status === 0 ? cu.parseStarts(d.out).get(String(p)) : undefined; });
+  const readProcess = deps.readProcess || ((p) => cu.readProcess(p, (c, a) => shDetailAsync(c, a)));
+  const before = await startOf(pid);
+  if (!before) return undefined;
+  const got = await readProcess(pid);
+  if (!got) return got;
+  return before === await startOf(pid) ? { ...got, start: before } : undefined;
+}
+/* The start time of each pid now: Map, or null when ps could not run. One ps for all of them, run only while some agent
+   has a line, and kept for CLIENT_UPDATE_STARTS_MS so a board polled many times a second does not run it each time (a
+   pid would have to die and be given to another process inside that window, and pass the signal-0 check, to slip by).
+   A pid ps does not list (gone) is simply absent. */
+const CLIENT_UPDATE_STARTS_MS = 2000;
+let clientUpdateStarts = { key: '', at: -Infinity, map: null };
+function startsOfPids(pids, nowMs = Date.now(), run = shDetail) {
+  const key = [...pids].sort().join(',');
+  if (clientUpdateStarts.key === key && clientUpdateStarts.map && nowMs - clientUpdateStarts.at < CLIENT_UPDATE_STARTS_MS) return clientUpdateStarts.map;
+  const d = run('/bin/ps', ['-o', 'pid=,lstart=', '-p', pids.join(',')], 2000);
+  const map = d && d.ran ? require('./clientupdate').parseStarts(d.out) : null;
+  clientUpdateStarts = { key, at: nowMs, map };
+  return map;
+}
+
+function computeClientUpdates(panes, nowMs, opts = {}) {
+  const seams = clientUpdateSeams;
+  if (!seams && paneSource) return [];
+  if ((opts.platform || (seams && seams.platform) || process.platform) !== 'darwin') return [];   // the reader is macOS only
+  const pidOf = seams && seams.pidOf ? seams.pidOf : warmPaneLeaderPid;
+  const alive = seams && seams.alive ? seams.alive : (pid) => { try { process.kill(Number(pid), 0); return true; } catch (e) { return Boolean(e && e.code === 'EPERM'); } };
+  const cu = require('./clientupdate');
+  const read = seams && seams.read ? seams.read : (pid) => readWithStart(pid);
+  const startsNow = seams && seams.startsNow ? seams.startsNow : (pids) => startsOfPids(pids, nowMs);
+  const nonClaude = require('./create').isNonClaudeRunner;
+  const ours = (Array.isArray(panes) ? panes : []).filter((p) => isNamedOurs(p) && !nonClaude(p.runner)
+    && !isAntigravityCommand(p.command) && !isCodexCommand(p.command) && !isGrokCommand(p.command) && p.target);
+  for (const [t, old] of clientUpdateWarm) if (!old.asking && nowMs - old.seen > 2 * CLIENT_UPDATE_TTL_MS) clientUpdateWarm.delete(t);
+  const readings = [];
+  for (const p of ours) {
+    const raw = pidOf(p.target);
+    const pid = /^[1-9]\d*$/.test(String(raw || '')) && alive(String(raw)) ? String(raw) : null;   // 0 would signal a group
+    let e = clientUpdateWarm.get(p.target);
+    if (!e) { e = { at: -Infinity, asking: false, got: null, pid, seen: nowMs }; clientUpdateWarm.set(p.target, e); }
+    e.seen = nowMs;
+    if (e.pid !== pid) { e.pid = pid; e.got = null; e.at = -Infinity; e.misses = 0; }   // restarted, or unread: nothing is known now
+    // A read still out for an OLD pid does not hold up the new pid's (its answer is dropped anyway).
+    if (pid && e.asking !== pid && nowMs - e.at >= CLIENT_UPDATE_TTL_MS && clientUpdateReads.size < CLIENT_UPDATE_MAX_READS) {
+      const token = {}; clientUpdateReads.add(token);
+      e.asking = pid; e.at = nowMs;
+      const forPid = pid, started = nowMs;
+      // Asked again after a minute, then 2, 4, 8, up to the TTL: a process that can never be read stops taking slots.
+      const unread = () => { if (e.pid === forPid) { e.got = null; e.misses = (e.misses || 0) + 1; e.at = started - CLIENT_UPDATE_TTL_MS + Math.min(CLIENT_UPDATE_TTL_MS, CLIENT_UPDATE_RETRY_MS * 2 ** (e.misses - 1)); } };
+      Promise.resolve().then(() => read(forPid))
+        .then((got) => { if (got === undefined) unread(); else if (e.pid === forPid) { e.got = got || null; e.misses = 0; } }, unread)
+        .then(() => { clientUpdateReads.delete(token); if (e.asking === forPid) e.asking = false; });
+    }
+    readings.push([p.name, e]);
+  }
+  /* A pid can die and be given to another process between two snapshots (they run only when something asks for one),
+     and the signal-0 check then says alive. So before a line is shown, the pid must still be
+     the process that was read: the same start time. A different one drops the reading and reads again; when ps cannot
+     run, nothing is shown this time. See startsOfPids. A process read as current is read again only after the TTL, so a version installed meanwhile
+     shows up to ten minutes late (silence, not a false line). */
+  const shown = readings.filter(([, e]) => e.got && e.got.start);
+  const starts = shown.length ? startsNow(shown.map(([, e]) => e.pid)) : null;
+  return cu.groupUpdates(readings.map(([name, e]) => {
+    if (!e.got || !e.got.start) return [name, e.got];
+    if (!starts) return [name, null];
+    if (starts.get(String(e.pid)) !== e.got.start) { e.got = null; e.at = -Infinity; return [name, null]; }
+    return [name, cu.currentUpdate(e.got)];
+  }));
+}
+
 function computeLoginAdvisories(panes, nowMs, opts = {}) {
   const le = require('./loginexpiry');
   /* kosmos#7194: every read is kept with its process, for the board log when the notices change (logLoginAdvReads). */
   const reads = new Map();
   const readDetail = opts.readCcd ? ((a) => ({ ccd: opts.readCcd(a), pid: null }))
     : (opts.readDetail || ((opts.platform || process.platform) === 'win32' ? ((a) => win32JobCcd(a.name, opts.readJob))
-      : gathered ? ((a) => paneCcdReadWarm(a.target)) : ((a) => paneCcdRead(a.target))));   // kosmos#9486: the status page's snapshot never waits on it
+      : gathered ? ((a) => paneCcdReadWarm(a.target)) : ((a) => notePaneRead(a.target, paneCcdRead(a.target), nowMs))));   // kosmos#9486: the status page's snapshot never waits on it
   const readCcd = (a) => { const r = readDetail(a) || {}; reads.set(a.name, { ccd: r.ccd, pid: r.pid || null, cmd: r.cmd, target: a.target }); return r.ccd; };
   // The TTL + last-good-on-failure logic lives in loginexpiry.cachedAdvisories (unit-tested);
   // here we supply the impure compute: filter to our named panes, resolve each one's live CCD.
@@ -10825,6 +11066,8 @@ function snapshot() {
       screenState: typeof status.screenState === 'string' ? status.screenState : null,
       /* kosmos#8877: true when the card is blocked by Claude Code's own usage-limit report (StopFailure, rate_limit). */
       limitReported: status.limitReported === true,
+      /* kosmos#8669 follow-up: blocked by the agent's own report while its screen is at the prompt (reconcileReport). */
+      blockedAtPrompt: status.blockedAtPrompt === true,
       /* kosmos#9817: blocked because Meta will not continue this Muse agent's conversation; its page offers a new one. */
       conversationRefused: status.conversationRefused === true,
       /* #5805 slice 3: the reset a capped Claude agent is out of usage until (an ISO time, dated or dateless, see
@@ -11019,6 +11262,8 @@ function snapshot() {
     agents,
     // #3532: per-account login-expiry advisories (advisory overlay, not a per-agent state).
     loginAdvisories: computeLoginAdvisories(panes, nowMs),
+    // kosmos#9977 slice 3: agents still running an older Claude Code than the one installed, until they restart.
+    clientUpdates: computeClientUpdates(panes, nowMs),
   };
 }
 
@@ -11321,7 +11566,7 @@ function channelCardFor(name, runner) {
   };
 }
 
-module.exports = { _loginAdvCacheForTests: () => loginAdvCache /* kosmos#9486 */, setPaneLoginReaderForTests, importsLeftOutOf /* kosmos#8142 */, channelCardFor /* kosmos#9087 */, readPaneLogin /* kosmos#9038 */, panesWithCommands /* kosmos#8719 */, boardTmux /* kosmos#8719 */, isClaudeCommand /* kosmos#8719 */, paneLook /* kosmos#8640 */, paneFolders /* kosmos#8640 */, paneFoldersAsync /* kosmos#8644 */, setPaneFolderSource /* kosmos#8640, tests */, setWin32FolderSource /* kosmos#8640 Windows */, readWin32ProcessFolders, win32PathsIn, win32ReadText, win32LongForm, win32Powershell, twinSessions /* #8321 */, tailBytes /* #8293 */, oneStepOf /* kosmos#8286 */, neverTurnedOf /* #7786 */, reportsMissingOf /* kosmos#9422 */, lostReportsCard /* kosmos#9539 */, cmdFromPsComm, logLoginAdvReads, modelInEarlierSession, splitModelReading,
+module.exports = { identityOverride: (name) => (Object.hasOwn(IDENTITY_OVERRIDES, name) ? IDENTITY_OVERRIDES[name] : null) /* kosmos#9874 */, _loginAdvCacheForTests: () => loginAdvCache /* kosmos#9486 */, setPaneLoginReaderForTests, importsLeftOutOf /* kosmos#8142 */, channelCardFor /* kosmos#9087 */, readPaneLogin /* kosmos#9038 */, panesWithCommands /* kosmos#8719 */, boardTmux /* kosmos#8719 */, isClaudeCommand /* kosmos#8719 */, paneLook /* kosmos#8640 */, paneFolders /* kosmos#8640 */, paneFoldersAsync /* kosmos#8644 */, setPaneFolderSource /* kosmos#8640, tests */, setWin32FolderSource /* kosmos#8640 Windows */, readWin32ProcessFolders, win32PathsIn, win32ReadText, win32LongForm, win32Powershell, twinSessions /* #8321 */, tailBytes /* #8293 */, oneStepOf /* kosmos#8286 */, neverTurnedOf /* #7786 */, reportsMissingOf /* kosmos#9422 */, lostReportsCard /* kosmos#9539 */, cmdFromPsComm, logLoginAdvReads, modelInEarlierSession, splitModelReading,
   backgroundShellsIn, backgroundShellsOf /* kosmos#8846 */, composerText, unsentInputOf, deliveryStallOf, restartedOf /* kosmos#8979 */, unsentSweep, setAnsiCapture, resetUnsentForTests, UNSENT_SHOW_MS,   // #6249
   limitFor,   // kosmos#6051: the product shots read a Claude model's memory limit from here, not a typed copy
   waitingSinceFrom,   // kosmos#5942: the card's waitingSince, from the self-report's askedAt (#5943)
@@ -11337,7 +11582,13 @@ module.exports = { _loginAdvCacheForTests: () => loginAdvCache /* kosmos#9486 */
   paneAccountRead, countAgents, needsPerson, projectsUnreadTotal, snapshot, snapshotUnheld, setCaptureAsync, paneRoster, paneRosterAsync, sessionStartedAtFromTmuxAsync, sessionStartsAsync, readPanes, isParseable, classify, isNamedOurs,
   /* #3532: exported so the pane-filter + advisory wiring is testable with injected deps. */
   computeLoginAdvisories,
-  rank, paneOrder, modelDisplayName, readGeminiSession, readIdentity, transcriptFor, readCodexContext, readCodexSession, claudeAccountDirOf, ownsFor,
+  computeClientUpdates,
+  warmPaneLeaderPid,
+  paneCcdWarmForTests: () => paneCcdWarm,
+  setClientUpdateSeamsForTests: (seams) => { clientUpdateSeams = seams || null; clientUpdateWarm.clear(); clientUpdateReads = new Set(); clientUpdateStarts = { key: '', at: -Infinity, map: null }; },
+  readWithStart,
+  startsOfPids,
+  rank, paneOrder, modelDisplayName, readGeminiSession, readIdentity, transcriptFor, readCodexContext, readCodexSession, codexAnswerTo, claudeAccountDirOf, ownsFor,
   codexLastCompletionAt,
   // #3296 observability follow-on: the Gemini completion-time helper (wired into
   // snapshot's GOOGLE observation arm; exported for the direct-caller/test path).
@@ -11388,6 +11639,7 @@ module.exports = { _loginAdvCacheForTests: () => loginAdvCache /* kosmos#9486 */
   CLAUDE_SCROLL_HINT /* kosmos#8952 slice (d): chat.permissionAnswerable */, ASKING_GENERIC, APPROVAL_WAITING, SELF_EXPIRING_DECLINE /* kosmos#9001 */, claudeSelfExpiringPrompt /* kosmos#9001 */, selfExpiringCommand /* kosmos#9001 */, selfExpiringCutTail /* kosmos#9001 1b */, awaitingApprovalOf, safeguardsMenuAt, claudeQuestionMenu, claudeQuestionMenuUp, claudePermissionPromptKind, claudePermissionPrompt, claudeAnswerableMenu, claudeSafeguardsMenuUp,
   trustPrompt,
   consentPrompt,
+  startupDialogIn, startupMenuIn, screenTail, stripEscapes, AUTOCOMPACT_BECAUSE, captureAnsi, panePid, setPanePidRead, captureAnsiAsync, panePidAsync /* kosmos#9984 */, drawsOptionMenu, CONSENT_PROMPT_GENERIC_BECAUSE,   // kosmos#9948
   isTrustDialogEvidence,
   importsDialogIn, IMPORTS_BECAUSE,
   TRUST_DIALOG_SENTENCE,

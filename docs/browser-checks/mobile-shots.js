@@ -445,6 +445,41 @@ const roomReachSeen9837 = async (page, some) => {
    screen without depending on phone navigation; the frame shots use the ☰. */
 /* 'load', not 'networkidle': some screens hold a connection open (live
    updates), so the network never goes idle there. */
+/* #9809: the Gemini row's three shots share one walk; `stage` says how far it goes (rest, armed, signing-out). */
+async function gemSwitch9809(page, stage) {
+    const accounts = [{ provider: 'antigravity', providerName: 'Gemini', dir: null, authMode: 'antigravity', email: 'someone@example.com',
+      connection: { state: 'connected', badge: 'working', observedFrom: 'check', observedAgeMs: 180000 } }];
+    const json = (route, body) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
+    await page.route((u) => new URL(u).pathname === '/api/accounts', (route) => json(route, { accounts }));
+    await page.route((u) => new URL(u).pathname === '/api/antigravity', (route) => json(route, { enabled: true, supported: true, installed: true }));
+    const asked = [];   // every Antigravity address the page asked, for a failed shot's message
+    page.on('request', (r) => { const u = new URL(r.url()); if (/antigravity/.test(u.pathname)) asked.push(r.method() + u.pathname.replace('/api/antigravity', '') ); });
+    const ID = 'a1b2c3d4e5f60718';
+    await page.route((u) => /^\/api\/antigravity\/signin(\/(switch|stop))?$/.test(new URL(u).pathname), (route) => json(route,
+      route.request().method() === 'POST' ? { ok: true, id: ID, state: 'starting', switching: true } : { id: ID, state: 'signing-out', switching: true }));
+    await at(page, '?tab=settings&sec=accounts');
+    const btn = page.locator('#set-accounts [data-agy-row] [data-agy-switch]');
+    await btn.waitFor({ state: 'visible', timeout: 12000 });
+    await btn.scrollIntoViewIfNeeded();
+    if (stage === 'rest') return;
+    await btn.click();
+    await page.waitForSelector('#set-accounts [data-agy-row] [data-agy-switch-say]:not([hidden])', { timeout: 5000 });
+    if (stage === 'armed') return;
+    await page.waitForTimeout(900);   // the second press counts only a moment after the first (the page's own gap)
+    await btn.click();
+    try {
+      // On screen, not merely written: the words once sat in a box that was still put away.
+      await page.waitForFunction(() => { const el = document.getElementById('acct-gemini-sub-code'); if (!el) return false; const b = el.getBoundingClientRect();
+        return /^Signing Antigravity out/.test(el.textContent || '') && b.width > 0 && b.height > 0; }, null, { timeout: 12000 });
+    } catch (e) {
+      // Say what the page showed instead, so a failed shot names its cause.
+      const saw = await page.evaluate(() => { const t = (id) => { const el = document.getElementById(id); return el ? (el.hidden ? '(hidden) ' : '') + (el.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 140) : '(none)'; };
+        const b = document.querySelector('#set-accounts [data-agy-row] [data-agy-switch]');
+        return 'step ' + t('acct-gemini-sub-step') + ' / says ' + t('acct-gemini-sub-code') + ' / pick ' + t('acct-gemini-pick').slice(0, 60) + ' / button ' + (b ? b.textContent : '(gone)')
+          + ' / offered ' + (typeof AGY_OFFERED === 'undefined' ? '?' : AGY_OFFERED) + ' installed ' + (typeof AGY_INSTALLED === 'undefined' ? '?' : AGY_INSTALLED); });
+      throw new Error('the signing-out step did not show: ' + saw + ' / asked ' + asked.join(' '));
+    }
+}
 const at = async (page, qs) => {
   await page.goto(page.url().split('?')[0] + qs, { waitUntil: 'load' });
   await page.waitForTimeout(900);
@@ -458,6 +493,34 @@ const newLook = async (page) => {
   if (await page.$('#firstrun:not([hidden])')) await page.keyboard.press('Escape');   // as the render check does after a reload
   await page.waitForTimeout(900);
 };
+/* kosmos#10115: the My Agents rows screen, in either look. The rows are flat since Josh's 12-05 12:55 ruling. */
+async function myAgentsRow10115(page, data, look) {
+    { const st = await page.evaluate(async (name) => (await fetch('/api/agent-stars', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name, on: true }) })).status, data.chatAgent); if (st !== 200) throw new Error('#10115: the board refused to star ' + data.chatAgent + ' (' + st + ')'); }
+    await page.route('**/api/status*', async (r) => {
+      try {
+        if (r.request().method() !== 'GET') return await r.fallback();
+        let resp;
+        try { resp = await fetchBoard(r); } catch { return await r.fallback(); }
+        const j = await resp.json().catch(() => null);
+        if (!j || !Array.isArray(j.agents)) return await r.fulfill({ response: resp });
+        const others = j.agents.filter((a) => a && a.sessionName && a.sessionName !== data.chatAgent);
+        for (const a of j.agents) if (a && a.sessionName === data.chatAgent) a.state = 'working';
+        if (others[0]) { others[0].state = 'working'; others[0].name = 'Alexandria Montgomery-Whitfield'; }
+        if (others[1]) { others[1].state = 'working'; others[1].dmUnread = 3; }
+        if (others[2]) { others[2].state = 'idle'; others[2].dmUnread = 0; }
+        return await r.fulfill({ response: resp, json: j });
+      } catch { await r.abort().catch(() => {}); }
+    });
+    await page.addInitScript(() => { try { localStorage.setItem('kosmos.fold.myagents', '0'); } catch { /* storage refused */ } });
+    if (look === 'new') await newLook(page);
+    await at(page, '?agent=' + data.chatAgent);
+    await page.waitForSelector('#my-agents:not([hidden]) .lrow.working .lwork', { state: 'visible', timeout: 8000 });
+    await page.waitForSelector('#my-agents .lrow .astar.on', { state: 'visible', timeout: 8000 });
+    await page.waitForTimeout(600);
+}
+async function myAgentsRow10115After(page, data) {
+    { const st = await page.evaluate(async (name) => (await fetch('/api/agent-stars', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name, on: false }) })).status, data.chatAgent); if (st !== 200) throw new Error('#10115: the board refused to unstar ' + data.chatAgent + ' (' + st + ')'); }
+}
 /* kosmos#8628: the My Agents rings screens (see their entries in SCREENS). */
 async function myAgentsRings(page, data, folded) {
   // My Agents is drawn only from 1160px (web/index.html MY_AGENTS_MIN_WIDTH); a narrower size says so here.
@@ -2841,6 +2904,12 @@ const SCREENS = [
     await at(page, '?tab=settings&sec=accounts');
     await page.waitForSelector('#set-accounts .acct-box.acct-expiring', { state: 'visible', timeout: 12000 });
   } },
+  /* #9809: the Gemini (Google subscription) row naming its Google account, with Use a different account: at rest, armed
+     (its written warning showing), and the sign-in step while Antigravity is being signed out. Only the account list
+     and Antigravity's own addresses are stubbed, with an example.com account; nothing is signed out anywhere. */
+  { name: 'settings-accounts-gemini-switch-rest-9809', owner: 'Renet Tilley', noServiceWorker: true, go: async (page) => { await gemSwitch9809(page, 'rest'); } },
+  { name: 'settings-accounts-gemini-switch-armed-9809', owner: 'Renet Tilley', noServiceWorker: true, go: async (page) => { await gemSwitch9809(page, 'armed'); } },
+  { name: 'settings-accounts-gemini-switch-signing-out-9809', owner: 'Renet Tilley', noServiceWorker: true, go: async (page) => { await gemSwitch9809(page, 'signing-out'); } },
   /* #6176: AI Models with each Claude account's weekly AND five-hour readings: one with both (the second line under the
      first), one close to its five-hour limit, and one with only a weekly reading (the control). Only the account list
      is stubbed, with example.com accounts. */
@@ -3375,6 +3444,90 @@ const SCREENS = [
     }
     if (failed.length) throw new Error('tasks-built-8158: could not take the mark off task ' + failed.join(', '));
   } },
+  /* kosmos#9945: two built rows side by side in Built but waiting, both marked by the chat agent (with its own token, so
+     the row names it): the first has a message the person wrote on the task after the mark, from the page (the screen
+     path, so it is recorded as the person's), the second has none. The board decides which row carries builtInputAt;
+     the route below only moves the times it sent further back (the mark 2 hours, the input 10 minutes), so the row
+     reads as it would on a working day and not "just now" twice. It never adds the field. Both tasks are closed and
+     the token retired after the shot. */
+  { name: 'tasks-builtinput-9945', owner: 'Mona Lisa', noServiceWorker: true, go: async (page, data) => {
+    const sendertoken = require(path.join(REPO, 'engine', 'sendertoken'));
+    const minted = sendertoken.mint(data.chatAgent);
+    if (!minted.ok) throw new Error('tasks-builtinput-9945: no token for the agent (' + minted.because + ')');
+    data.builtInput9945 = { instance: minted.instance, pair: [] };
+    const origin = new URL(page.url()).origin;
+    const pbase = '/api/project/' + encodeURIComponent(data.projectId);
+    const post = async (p, body, headers) => {
+      const r = await fetch(origin + p, { method: 'POST', headers: { 'content-type': 'application/json', ...(headers || {}) }, body: JSON.stringify(body) });
+      return { status: r.status, json: await r.json().catch(() => ({})) };
+    };
+    const add = async (sentence) => {
+      const made = await post(pbase + '/tasks', { sentence, who: data.chatAgent });
+      const n = made.status === 200 ? ((made.json.task && made.json.task.number) || made.json.number) : null;
+      if (typeof n !== 'number') throw new Error('tasks-builtinput-9945: could not add the task (' + made.status + ')');
+      data.builtInput9945.pair.push(n);
+      return n;
+    };
+    const first = await add('Price list for the spring catalogue');
+    const second = await add('Order form for the back page');
+    for (const [n, note] of [[first, 'the list is in the project folder'], [second, 'the form is in the project folder']]) {
+      const b = await post(pbase + '/task/' + n + '/built', { note }, { 'x-kosmos-agent-token': minted.token });
+      if (b.status !== 200) throw new Error('tasks-builtinput-9945: marking task ' + n + ' built answered ' + b.status);
+    }
+    await page.waitForTimeout(50);   // so the mark and the message never share a millisecond
+    const said = await page.evaluate(([p, text]) => fetch(p, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }) }).then((r) => r.status),
+      [pbase + '/task/' + first + '/message', 'Two prices changed this morning. The new sheet is in the folder.']);
+    if (said !== 200) throw new Error('tasks-builtinput-9945: the person’s message answered ' + said);
+    const pair = data.builtInput9945.pair.slice();
+    const pid = data.projectId;
+    data.builtInput9945.route = /\/api\/tasks(\?[^#]*)?$/;   // kept, so `after` takes this very route off again
+    await page.route(data.builtInput9945.route, async (r) => {
+      try {
+        if (r.request().method() !== 'GET') { await r.continue(); return; }
+        const res = await r.fetch();
+        let body = null;
+        try { body = await res.json(); } catch { body = null; }
+        if (!body || typeof body !== 'object' || !Array.isArray(body.tasks)) { await r.fulfill({ response: res }); return; }
+        const back = (iso, ms) => (typeof iso === 'string' && Number.isFinite(Date.parse(iso)) ? new Date(Date.parse(iso) - ms).toISOString() : iso);
+        for (const t of body.tasks) {
+          if (!t || t.projectId !== pid || !pair.includes(t.number) || !t.builtAt) continue;
+          const input = typeof t.builtInputAt === 'string' && t.builtInputAt;
+          t.createdAt = back(t.createdAt, 3 * 3600e3);
+          t.builtAt = back(t.builtAt, 2 * 3600e3);
+          if (input) t.builtInputAt = back(t.builtInputAt, 600e3);
+          if (t.lastActivityAt) t.lastActivityAt = back(t.lastActivityAt, input ? 600e3 : 2 * 3600e3);
+        }
+        await r.fulfill({ response: res, body: JSON.stringify(body) });
+      } catch { /* the page closed at teardown (#6022) */ }
+    });
+    await at(page, '?tab=tasks');
+    await page.waitForSelector('#panel-tasks', { state: 'visible', timeout: 5000 });
+    await page.waitForSelector('#tsk-groups .tsk-revised', { state: 'attached', timeout: 8000 });
+    await page.evaluate(() => document.querySelector('#tsk-groups .tsk-revised').closest('.tsk-grp').scrollIntoView({ block: 'start' }));
+    await page.waitForTimeout(300);
+  }, verify: async (page) => {
+    const rows = await page.evaluate(() => [...document.querySelectorAll('#tsk-groups .tsk-row')].filter((r) => r.querySelector('.tsk-unbuild'))
+      .map((r) => ({ all: r.textContent, why: (r.querySelector('.tsk-unbuild').closest('.why') || {}).textContent || '', meta: (r.querySelector('.meta') || {}).textContent || '' })));
+    const withInput = rows.filter((r) => /Price list for the spring catalogue/.test(r.all));
+    const idle = rows.filter((r) => /Order form for the back page/.test(r.all));
+    // Only this screen's own two tasks, by the titles it added: another built row on the board is not this screen's to count.
+    if (withInput.length !== 1 || idle.length !== 1) throw new Error('tasks-builtinput-9945: not the two rows meant: ' + JSON.stringify(rows.map((r) => r.why)));
+    const a = withInput[0], b = idle[0];
+    if (!/ New input 10 minutes ago\. Undo$/.test(a.why) || !/new input since built/.test(a.meta)) throw new Error('tasks-builtinput-9945: the row with new input says ' + JSON.stringify([a.why, a.meta]));
+    if (/New input/i.test(b.why) || /new input/i.test(b.meta) || !b.why.endsWith(' Undo')) throw new Error('tasks-builtinput-9945: the idle row says ' + JSON.stringify([b.why, b.meta]));
+  }, after: async (page, data) => {
+    const made = data.builtInput9945;
+    if (!made) return;
+    data.builtInput9945 = null;
+    if (made.route) { try { await page.unroute(made.route); } catch { /* the page closed at teardown (#6022) */ } }
+    const failed = [];
+    for (const n of made.pair) {
+      const st = await page.evaluate(([id, num]) => fetch('/api/project/' + encodeURIComponent(id) + '/task/' + num + '/close', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }).then((r) => r.status), [data.projectId, n]);
+      if (st !== 200) failed.push(n + ' (' + st + ')');
+    }
+    try { require(path.join(REPO, 'engine', 'sendertoken')).retire(data.chatAgent, made.instance); } catch { /* the board is thrown away with the run */ }
+    if (failed.length) throw new Error('tasks-builtinput-9945: could not close task ' + failed.join(', '));
+  } },
   /* #6480: a sub-project's page, where the trail above the heading ("Parent / Launch") still shows; the control for
      project-head, where a top-level project's lone crumb is hidden in today's look. */
   { name: 'subproject-head', owner: 'PigeonPete', go: async (page, data) => {
@@ -3682,6 +3835,13 @@ const SCREENS = [
   } },
   /* kosmos#8628 (Josh, 11-17): the memory rings in My Agents (#8303), open and folded, with the readings stubbed by
      myAgentsRings so a ring in each band is on screen. */
+  /* kosmos#10115 (Josh 12-05): My Agents rows are picture, star, name, the working dots, then the unread bubble at the far
+     right; an unfilled star is dimmed. The status read is stubbed for this screen only: three agents working (a short
+     name, a name long enough to shorten, and one with 3 unread), the rest left as they are (a row that is not working,
+     the control with no dots). data.chatAgent is starred through the board's own route, so a filled and an unfilled
+     star sit side by side, and unstarred in `after`. My Agents is drawn only from 1160px, so this is desktop only. */
+  { name: 'myagents-row-10115', owner: 'PigeonPete', desktopOnly: true, noServiceWorker: true, go: (page, data) => myAgentsRow10115(page, data, 'new'), after: myAgentsRow10115After },
+  { name: 'myagents-row-10115-classic', owner: 'PigeonPete', desktopOnly: true, noServiceWorker: true, go: (page, data) => myAgentsRow10115(page, data, 'classic'), after: myAgentsRow10115After },
   { name: 'myagents-rings-8628', owner: 'Ice Cream Kitty', desktopOnly: true, noServiceWorker: true, go: async (page, data) => {
     await myAgentsRings(page, data, false);
   } },
@@ -4575,6 +4735,7 @@ async function startBoard() {
       AGENT_WORKFORCE_DATA: roots.DATA, AGENT_WORKFORCE_WORKERS: roots.WORKERS,
       AGENT_WORKFORCE_LAUNCH: roots.LAUNCH, AGENT_WORKFORCE_PROJECTS: roots.PROJECTS,
       AGENT_WORKFORCE_TMUX_BIN: path.join(REPO, 'test-support', 'fake-tmux.sh'),
+      AGENT_WORKFORCE_BOARD_TOKEN_OFF_FOR_TESTS: '1',   // relay#928: this tool's throwaway board, on Windows, is called by its own page with no token
       AGENT_WORKFORCE_FAKE_PANES: path.join(roots.DATA, 'fake-panes'),
       AGENT_WORKFORCE_FAKE_SESSIONS: path.join(roots.DATA, 'fake-sessions'),
       AGENT_WORKFORCE_FAKE_SCREEN: path.join(roots.DATA, 'fake-screen') },

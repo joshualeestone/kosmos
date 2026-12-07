@@ -54,6 +54,23 @@ function paused(projectId, now = Date.now()) {
   } catch { return false; }
 }
 
+/* kosmos#10149: whether a post sent at `now` would find the room paused, WITHOUT starting, ending or clearing a pause
+   (paused() does all three: the post that finds the cap used starts the hour). For a check, which sends nothing and so
+   must leave the room exactly as it found it. Reads only. */
+function pausedNow(projectId, now = Date.now()) {
+  try {
+    const p = String(projectId);
+    if (pausedAt.has(p)) return now - pausedAt.get(p) < LOOP_WINDOW_MS;
+    return (wakes.get(p) || []).filter((t) => now - t < LOOP_WINDOW_MS).length >= cap;
+  } catch { return false; }
+}
+
+/* kosmos#10149: pairCan for a check. A pause that has not started yet (the cap is used, and the next post would start
+   it) has spent nothing, so its first one-member post goes through. Reads only. */
+function pairCanNow(projectId, from, to) {
+  try { return pausedAt.has(String(projectId)) ? pairCan(projectId, from, to) : Boolean(from && to); } catch { return false; }
+}
+
 function forgetPairs(p) {
   for (const k of [...pairWakes.keys()]) if (k.startsWith(p + '\u0000')) pairWakes.delete(k);
   throughWakes.delete(p);
@@ -210,6 +227,18 @@ function readerNote(projectId, now = Date.now(), clock = null, opts = {}) {
   } catch { return ''; }
 }
 
+/* kosmos#9951: the pause the board page draws on the room (a strip above the composer, with Reopen): when it began, when
+   it frees and the cap in force, or null when agents' posts wake each other as usual. Reads only, like readerNote: it never starts,
+   ends or moves a pause, so a page polling the room cannot change when one began. A pause past its hour reads as none
+   even before the next post clears it. */
+function pauseState(projectId, now = Date.now()) {
+  try {
+    const p = String(projectId);
+    if (!pausedAt.has(p) || now - pausedAt.get(p) >= LOOP_WINDOW_MS) return null;
+    return { since: new Date(pausedAt.get(p)).toISOString(), until: new Date(pausedAt.get(p) + LOOP_WINDOW_MS).toISOString(), cap };
+  } catch { return null; }
+}
+
 /* Round 3: a person posted in `projectId`, so its count starts over and the next pause is said at once. */
 function clear(projectId) {
   try { const p = String(projectId); wakes.delete(p); said.delete(p); pausedAt.delete(p); forgetPairs(p); } catch { /* the pause runs out instead */ }
@@ -222,4 +251,4 @@ function liveCap() { return cap; }
 function setCapForTests(n) { cap = n; }
 function resetForTests() { wakes.clear(); said.clear(); pausedAt.clear(); pairWakes.clear(); throughWakes.clear(); cap = LOOP_CAP; }
 
-module.exports = { LOOP_CAP, LOOP_WINDOW_MS, paused, noteWake, clear, liveCap, freesAt, pauseNote, senderNote, readerNote, quietWhy, setCapForTests, resetForTests, pairCan, pairTake, pairRefund, PAIR_CAP, THROUGH_CAP };
+module.exports = { LOOP_CAP, LOOP_WINDOW_MS, paused, pausedNow, pairCanNow, noteWake, clear, liveCap, freesAt, pauseNote, senderNote, readerNote, pauseState, quietWhy, setCapForTests, resetForTests, pairCan, pairTake, pairRefund, PAIR_CAP, THROUGH_CAP };

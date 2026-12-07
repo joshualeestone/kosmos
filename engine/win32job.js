@@ -154,7 +154,7 @@ function setRunner(fn) {
   SPEC_CLEARS += 1;
   PRESENCE_MEMO.clear();
   READS_GENERATION += 1;   // kosmos#9403: a read in flight across a seam reset is not stored after it
-  FOLDER_MEMO.at = null;
+  FOLDER_MEMO.at = null; LIST_FAIL.at = null;   // kosmos#9998
   SWITCH_SEEN.clear();   // kosmos#8417: a stubbed task's switch must not outlive the stub either
   livenessFn = null; nowFn = null;
 }
@@ -655,6 +655,22 @@ function sandboxBootPath(env) {
    changes what a test sees, never what reaches Task Scheduler. */
 let sandboxGuardForced = false;
 function setSandboxGuard(on) { sandboxGuardForced = on === true; forgetReads(); }   // a roster read under the old setting does not outlive it
+/* kosmos#9998: is this board sandboxed (guardBoot), so that its task listing shows only the tasks it made? */
+function sandboxed() { return guardBoot() !== null; }
+/* kosmos#9998: the task folder's listing for create.jobPresence's YES, or null to ask by name. Only while the reads'
+   memo is on (the board's 2 s; off under an injected runner, where each call would list the folder AND ask by name),
+   never on a sandboxed board, and (review 2) a listing that failed is not tried again for the same memo window, so a
+   slow or refused listing costs one try per snapshot, not one per agent. */
+const LIST_FAIL = { at: null, world: null };
+function listForPresence() {
+  const ttl = presenceTtl();
+  if (!(ttl > 0) || sandboxed()) return null;
+  const world = launchidentity.currentWorldId();
+  if (LIST_FAIL.at !== null && LIST_FAIL.world === world && Date.now() - LIST_FAIL.at < ttl) return null;
+  const l = list();
+  if (!l.known) { LIST_FAIL.at = Date.now(); LIST_FAIL.world = world; return null; }
+  return l;
+}
 function guardBoot() {
   if (sandboxGuardForced) return sandboxBootPath();
   /* Skipped ONLY where nothing could reach Task Scheduler: a stand-in runner, or a test run, the very predicate run()
@@ -1002,7 +1018,7 @@ const PRESENCE_MEMO = new Map();
 /* kosmos#9403 review 1: READS_GENERATION moves on every forget, so a read that was in flight across a forget (an async
    /Query, then a mutating run()) does not store its older answer after it. */
 let READS_GENERATION = 0;
-function forgetReads() { PRESENCE_MEMO.clear(); FOLDER_MEMO.at = null; READS_GENERATION += 1; }
+function forgetReads() { PRESENCE_MEMO.clear(); FOLDER_MEMO.at = null; LIST_FAIL.at = null; READS_GENERATION += 1; }
 let presenceTtlOverride = null;
 function presenceTtl() {
   if (presenceTtlOverride !== null) return presenceTtlOverride;
@@ -1013,7 +1029,7 @@ function setPresenceTtl(ms) {
   presenceTtlOverride = Number.isFinite(ms) ? ms : null;
   PRESENCE_MEMO.clear();
   READS_GENERATION += 1;
-  FOLDER_MEMO.at = null;
+  FOLDER_MEMO.at = null; LIST_FAIL.at = null;   // kosmos#9998
 }
 
 function presenceNow(tn) {
@@ -1525,6 +1541,7 @@ function configDirFor(name) {
 }
 
 module.exports = {
+  sandboxed /* kosmos#9998 */, listForPresence /* kosmos#9998 */,
   TASK_PREFIX, taskName, taskExec, taskXml, taskUser, xmlEscape, xmlUnescape, headlessExec,
   install, installSteps, disable, enable, end, start, endSteps, startSteps, runningSteps, win32StepResult, remove, status, presence, list, machineTaskPaths, kosmosFolderTasks, configDirFor, taskSpec, taskFilePath,
   cachedTaskSpec, cachedTaskSpecAsync /* kosmos#9403 */, switchedOffNames, taskEnabled, taskEnabledFromQuery, taskEnabledSteps, csvFields, commandsAreReal, REFUSED_IN_TEST,

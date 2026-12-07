@@ -70,7 +70,7 @@ for (const [who, own] of [['the board itself', (b) => [b, 77]], ['its host', (b)
     const ended = win32stop.end('pigeonpete');
     assert.equal(ended.ok, false);
     assert.equal(ended.ownPid, true);
-    assert.match(ended.because, /this program or the one that started it, so it was not ended; if this keeps happening, restart the board$/);
+    assert.match(ended.because, /^Kosmos found the wrong program listed for it and did not close anything; if this keeps happening, restart Kosmos by opening it from the Start menu, or by signing out of Windows and signing back in$/);
     const session = win32stop.endSession(SID, { waitMs: 0 });
     assert.equal(session.ownPid, true);
     const steps = win32stop.endSteps('pigeonpete');
@@ -215,7 +215,9 @@ test('#570 a live session with NO USABLE PID is an unknown, not a miss', () => {
 
   const r = win32stop.end('pigeonpete');
   assert.equal(r.ok, false);
-  assert.match(r.because, /could not check/);
+  // kosmos#10029: the list WAS read and it is running, so it is not "could not check" (that is an unread list).
+  assert.equal(r.noPid, true);
+  assert.match(r.because, /^we could not find which program on this computer it is$/);
   assert.deepEqual(kills, [], 'and we do not shell a kill at "undefined"');
 });
 

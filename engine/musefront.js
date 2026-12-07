@@ -474,7 +474,7 @@ const DIGEST_MAX_CHARS = 32 * 1024;
  * Returns { feed(bytes), stop(), drained() }. feed takes raw input; stop ends the running turn and drops
  * the waiting ones; drained resolves once no turn is queued or running (tests only).
  */
-function createFront({ workspace, sessionId, runTurn, report, write, keep = keepRefused, forget = forgetRefused, refusedAtStart = null, workingEveryMs = WORKING_EVERY_MS, busyRetryMs = BUSY_RETRY_MS, noteEveryMs = NOTE_EVERY_MS, log = logTurn }) {
+function createFront({ workspace, sessionId, runTurn, report, write, edited = () => {}, keep = keepRefused, forget = forgetRefused, refusedAtStart = null, workingEveryMs = WORKING_EVERY_MS, busyRetryMs = BUSY_RETRY_MS, noteEveryMs = NOTE_EVERY_MS, log = logTurn }) {
   let line = '';
   const queue = [];
   /* #4612 review: when each queued copy of the person's DM reached this front, oldest first per text (the same words
@@ -593,7 +593,8 @@ function createFront({ workspace, sessionId, runTurn, report, write, keep = keep
         try {
           for (let tries = 0; ; tries++) {
             // #4603 (10-05 R7): kept when the stream names it, so whoami can name it during this turn too.
-            r = await runTurn({ workspace, sessionId, prompt, approvalMode: 'never', onStop: (f) => { stopTurn = f; }, onModel: (m) => keepModel(workspace, m) });
+            r = await runTurn({ workspace, sessionId, prompt, approvalMode: 'never', onStop: (f) => { stopTurn = f; }, onModel: (m) => keepModel(workspace, m),
+              onEdit: (file) => { try { edited(workspace, sessionId, file); } catch { /* kosmos#7535: never stops a turn */ } } });
             stopTurn = null;   // that turn is over: nothing is running during the wait (review round 6)
             if (!(isNote && stopNoteRunning && r && !r.ok && r.because === MUSE_BUSY && tries < BUSY_RETRIES)) break;
             await new Promise((ok) => setTimeout(ok, busyRetryMs));
@@ -819,6 +820,43 @@ function makeReporter(o = {}) {
   };
 }
 
+/** kosmos#7535: tell the board that Muse changed `file` (as Muse named it: relative to the workspace, or absolute), through
+ *  the same bridge as the state reports. After the write, so the board records the writer and keeps no copy. Never throws
+ *  or waits. A path that leaves the workspace is still sent: the board records only files inside a project folder. */
+const EDIT_BRIDGE_MAX_MS = 15 * 1000;
+const EDIT_LIVE_MAX = 8;
+function makeEditReporter(o = {}) {
+  const spawn = o.spawn || require('node:child_process').spawn;
+  const env = o.env || process.env;
+  const bridge = o.bridge || env.KOSMOS_MUSE_BRIDGE || path.join(__dirname, '..', 'bin', 'agy-report-bridge.js');
+  const setTimer = o.setTimeout || setTimeout;
+  /* Review 1 (W5): one process per report, so it is bounded here: past EDIT_LIVE_MAX bridges still running a report
+     is dropped, not queued (a late record names nobody anyway). A repeat of the same file is NOT held back (review 2,
+     W3): another agent may have written it in between, and only the board can tell. A bridge that has not ended
+     after EDIT_BRIDGE_MAX_MS is stopped and gives its place back (review 2: eight hung ones would silence every
+     later edit for the life of the front). */
+  let live = 0;
+  return (workspace, sessionId, file) => {
+    try {
+      if (typeof file !== 'string' || !file || typeof workspace !== 'string' || !path.isAbsolute(workspace)) return;
+      const abs = path.isAbsolute(file) ? file : path.resolve(workspace, file);
+      if (live >= EDIT_LIVE_MAX) return;
+      const child = spawn(o.node || process.execPath, [bridge, 'KosmosFileChanged'], { stdio: ['pipe', 'ignore', 'ignore'], env, windowsHide: true });
+      live += 1;
+      let ended = false;
+      let watch = null;
+      const over = () => { if (!ended) { ended = true; live -= 1; if (watch) clearTimeout(watch); } };
+      watch = setTimer(() => { if (ended) return; over(); try { child.kill('SIGKILL'); } catch { /* gone */ } }, EDIT_BRIDGE_MAX_MS);
+      if (watch && watch.unref) watch.unref();
+      child.on('close', over);
+      child.on('error', over);   // and a missed record must never stop a turn
+      const payload = { kosmosChanged: { path: abs, cwd: workspace, session: typeof sessionId === 'string' ? sessionId : '' } };
+      if (child.stdin) { child.stdin.on('error', () => {}); child.stdin.end(JSON.stringify(payload)); }
+      if (child.unref) child.unref();
+    } catch { /* same */ }
+  };
+}
+
 function main(argv = process.argv) {
   const workspace = argv[2];
   const write = (t) => { try { process.stdout.write(t); } catch { /* the pane went away */ } };
@@ -838,7 +876,7 @@ function main(argv = process.argv) {
   /* kosmos#9817: a conversation Meta refused before this restart is still refused; one kept for another session is old. */
   const refused = readRefused(workspace, id);
   if (!refused) forgetRefused(workspace);
-  const front = createFront({ workspace, sessionId: id, runTurn: require('./muserun').runTurn, report, write, refusedAtStart: refused });
+  const front = createFront({ workspace, sessionId: id, runTurn: require('./muserun').runTurn, report, write, refusedAtStart: refused, edited: makeEditReporter() });
   /* The pane closing (a Stop agent, a restart) must not leave a turn running behind it: Muse runs in
      its own process group, which the pane's hangup never reaches, and a turn left running would hold
      this agent's session and refuse the next front's first turn. */
@@ -858,4 +896,4 @@ function main(argv = process.argv) {
 
 if (require.main === module) main();
 
-module.exports = { refusedFile, keepRefused, readRefused, forgetRefused, setSessionAside, refusedNow, turnRecord, logTurn, turnLogFile, TURN_LOG_MAX, createFront, loadSession, startup, sessionFile, modelFile, keepModel, forgetModel, makeReporter, printable, answersTheDm, finalCopy, FINAL_MAX, FINAL_CUT_MARK, UUID_RE, PROMPT, HELLO, WORKING_EVERY_MS };
+module.exports = { makeEditReporter, EDIT_BRIDGE_MAX_MS, EDIT_LIVE_MAX, refusedFile, keepRefused, readRefused, forgetRefused, setSessionAside, refusedNow, turnRecord, logTurn, turnLogFile, TURN_LOG_MAX, createFront, loadSession, startup, sessionFile, modelFile, keepModel, forgetModel, makeReporter, printable, answersTheDm, finalCopy, FINAL_MAX, FINAL_CUT_MARK, UUID_RE, PROMPT, HELLO, WORKING_EVERY_MS };

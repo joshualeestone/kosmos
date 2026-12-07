@@ -21,12 +21,17 @@ const path = require('node:path');
 /* Test seams and re-exports, excused BY NAME WITH A REASON. An entry here is
    a claim someone can check; do not add names to quiet the test without one. */
 const EXCUSED = {
+  _pasteForTest: 'test seam (kosmos#9486 slice 15): engine/chat.js pastes a line into a pane through pasteWire, pasteWireAsync and their steps; engine/chat.asyncpaste-9486.test.js drives them with a recording tmux to show the async paste keeps the same steps and order as the sync one. Production calls them inside the send path, never through this object.',
+  sessionClaudeDirs: 'test driver (kosmos#9486 slice 13): engine/sessionccd.js answers through one step generator (dirsSteps) run two ways; the board now asks sessionClaudeDirsAsync (server.js), and engine/sessionccd-6095.test.js drives the same steps synchronously through this to pin the quoting, batching and inherit rules. server.sessiondirs-cache-9486.test.js asserts server.js never calls it.',
   setReadForTests: 'test seam (kosmos#9450): engine/commitments.js reads a record through an lstat and a read retried on win32; engine/commitments-winread-9450.test.js stands in a platform, a refusing lstat or read, and a recording pause, to show a sharing refusal at a rename is ridden out on every platform. Production leaves the real calls in place.',
   typedForTests: 'test seam (kosmos#9947): engine/chat.js records a hash of each long line it pastes (rememberTyped) and matches a box against it (typedWhole); engine/chat.stuckinput-6717.test.js calls both to pin the length floor, the caps and expiry without a tmux pane',
+  setClientUpdateSeamsForTests: 'test seam (kosmos#9977 slice 3): engine/status.js reads each pane\'s Claude Code versions with ps and lsof, for the pid the login read holds; engine/status.clientupdate-9977.test.js and server.agentlist-clientupdate-9977.test.js stand in the pid and the reading, to show a restart clears the line and only our own agents carry it. Production leaves the real ones in place.',
+  paneCcdWarmForTests: 'test seam (kosmos#9977 slice 3): the login read\'s warm pid map, seeded by engine/status.clientupdate-9977.test.js to drive warmPaneLeaderPid, the pid the update reader uses in production.',
   setRunningModelReaderForTests: 'test seam (kosmos#9916): engine/create.js setAccount reads the model a moving agent last ran from its transcripts; engine/create.test.js and create.switch-claude-5091.test.js stand a fixed reading in for it (or one that throws), to show which readings are carried. Production leaves the real reader in place.',
   overWordsForTests: 'test seam (kosmos#9836): engine/replyfile.js builds an over-the-day refusal from a day it is handed; server.attachallow-9836.test.js gives it sizes that round alike, which a real send would need tens of MB on disk to reach. Production calls overWords inside attach.',
   spendRetriesForTests: 'test seam (kosmos#9773): engine/phonenotify.js counts a number again at most BADGE_RETRIES times in a row; engine.phonenotify-badge-9773.test.js spends that run so an arm can show a seen number is counted again without it. Production never calls it.',
   resetBadgeForTests: 'test seam (kosmos#9773): engine/phonenotify.js keeps the icon number the phones were last sent, its timers and its retries in memory; engine.phonenotify-badge-9773.test.js clears them so each case starts clean. Production never clears them; a board restart does.',
+  setGitBashRegistryReaderForTests: 'test seam (kosmos#10020): engine/startcommands.js reads CLAUDE_CODE_GIT_BASH_PATH and the Program Files folders from the registry (through PowerShell) at each scan; engine/startcommands.gitbashpath-10020.test.js stands a chosen answer in for it (a value, none, a failed read) so its arms never depend on this machine\'s own environment. Production leaves the real read in place.',
   setPersonEnvRegistryReadForTests: 'test seam (kosmos#9444): engine/childenv.bgread-9444.test.js stands a fake with a chosen delay in for the PowerShell registry read, to show a read slower than the wait still fills the cache, on every platform',
   setPersonEnvReadTimeoutForTests: 'test seam (kosmos#9440): engine/childenv.win32-8369.test.js gives the real Windows registry read 30 s instead of the 8 s a person open waits, because a cold PowerShell on a loaded CI runner once took past 8 s',
   lastPersonEnvReadForTests: 'test seam (kosmos#9440): engine/childenv.win32-8369.test.js names how the last registry read went (ok, how long, why it failed) in its failure message',
@@ -64,6 +69,7 @@ const EXCUSED = {
   winSpellingRefusalForTests:'test seam (#7221): engine/replyfile.js\'s Windows spelling rule, so engine/replyfile.win32-7221.test.js can check every spelling without a disk or a Windows box. Production reaches it through attach.',
   setRecordMaxBytesForTests: 'test seam (#5536 slice 3): engine/restoresink.js\'s cap on the resume record, which engine/restoreresume-5536.test.js lowers to reach the dropped-record path without writing 256 MB. Production keeps the cap.',
   setTokenFileForTests: 'test seam (#6176 slice 4): engine/agyusage.js\'s path for agy\'s sign-in file, so engine/agyusage-6176.test.js and server.agyusage-6176.test.js can stand a file in for it; production checks the real path in the person\'s home folder.',
+  setHomeForTests: 'test seam (#9809): engine/agyaccount.js\'s folder for agy\'s own files, so engine/agyaccount-9809.test.js and engine/agyusage-6176.test.js can stand a sandbox in for it; production reads the real folder in the person\'s home, and a test process with no sandbox reads nothing.',
   setStoppedFileForTests: 'test seam (#6176 slice 4): engine/agyusage.js\'s record that asking stopped after a failed run, so engine/agyusage-6176.test.js can show it outlives a restart without touching the person\'s Kosmos folder (production refuses it in a test process).',
   setKillMsForTests: 'test seam (#6176 slice 4): engine/agyusage.js\'s kill time for a hung agy run, which engine/agyusage-6176.test.js shortens to reach the cap path in milliseconds instead of fifty seconds.',
   latestForTests: 'test seam (#6309): engine/usagecap.js\'s last count from its worker thread, so engine/usagecap-6309.test.js can wait for the real worker to post before asking the gate. Production reads the same `latest` inside capInForce.',
@@ -329,6 +335,11 @@ const EXCUSED = {
    read the module). Keyed by FILE, like TRIAGED_5548, because several names are generic (setClock, setBin, _lock):
    a by-name excuse would also hide a real orphan of the same name in another module (#5548 review 2). */
 const SEAMS_5548 = {
+  // kosmos#10227: engine/agyversion-10227.test.js stands in a temp folder for the record, a clock it steps past the minute,
+  // and a timer it fires by hand for the look after an agy run. Production leaves all three alone.
+  setDirForTests: 'engine/agyversion.js',
+  setNowForTests: 'engine/agyversion.js',
+  setLaterForTests: 'engine/agyversion.js',
   // kosmos#8640: the pane-folder source, so engine/delete-leftover.running-8640.test.js can say which folder a pane works in
   // without the real tmux, as setPaneSource does for the listing. Production reads tmux; only tests call it.
   setPaneFolderSource: 'engine/status.js',
@@ -388,6 +399,9 @@ const SEAMS_5548 = {
   // the reset of each agent's first-seen unsent text. Production captures with tmux and never clears the record.
   setAnsiCapture: 'engine/status.js',
   resetUnsentForTests: 'engine/status.js',
+  // kosmos#9948: the pane-pid read a switch's watch takes before and after its restart (server.switch-model-5429.test.js
+  // answers it, with the colour capture above, to drive the route end to end). Production reads the pid with tmux.
+  setPanePidRead: 'engine/status.js',
   // #5805 slice 2a: whether a kept message is being typed this moment, or was typed and its removal failed, so
   // engine/limitmsg-5805.test.js can see the claim and the done record; the sweep and Send now anyway read the sets
   // themselves (claimedNow / done), never these.
@@ -464,6 +478,8 @@ const INTERNAL = 'used inside its own module; exported only so its test can pin 
 const ACCESSOR = 'a thin accessor of a sibling export that production does call (the capability is reached through that sibling)';
 const TRIAGED_5548 = {
   LAUNCH_VARS: ['engine/anthropiccompat.js', TEST_SEAM + ' (#7206: the lockstep test keeps bin/agent-supervisor.sh\'s unset list equal to it; the supervisor names the variables itself)'],
+  GROK_COMPAT_OFF_REST: ['engine/grokcompat.js', TEST_SEAM + ' (kosmos#9897: the lockstep test in create.test.js keeps bin/agent-supervisor.sh\'s grok launch equal to win32keyed GROK_COMPAT_OFF plus this list; the supervisor is shell and names the variables itself)'],
+  GROK_AGENT_OFF: ['engine/grokcompat.js', TEST_SEAM + ' (kosmos#9897: the same lockstep, for GROK_SUBAGENTS=0 in the supervisor\'s grok launch)'],
   promptOnTaskDone: ['engine/communitytaskdone.js', TEST_SEAM + ' (kosmos#7649: the board calls promptOnTaskDoneAsync; the synchronous sender is kept as the reference the parity test compares the async path against, both through decide and settle)'],
   _pauseEnded: ['engine/communityturn.js', INTERNAL + ' (#7230 review 2: tickOnce calls pauseEnded inside the module; the test pins its no-idle-report answer directly)'],
   newPoolMemo: ['engine/agyquota.js', TEST_SEAM + ' (an isolated memo for a test; production uses the module default)'],
@@ -706,6 +722,7 @@ const NO_LITERAL_EXPORTS = {
   'engine/vercel.js': 'module.exports = Object.assign(makeDoor({...}), ...) (a connection door built by a factory)',
   'engine/usagecap-worker.js': 'no module.exports (#6309: a worker thread engine/usagecap.js starts by path; it talks by messages)',
   'engine/backupseal-worker.js': 'no module.exports (#7746: a worker thread engine/backupsnapshot.js sealOffThread starts by path; it talks by messages)',
+  'engine/dataexport-scan-worker.js': 'no module.exports (#10088: a worker thread engine/dataexport.js starts by path to scan off the board\u2019s thread; it talks by messages)',
 };
 
 test('#5548: the guard reads every engine exports block', () => {

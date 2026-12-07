@@ -280,6 +280,23 @@ test('#3568/#3998: POST /api/antigravity/signin and /install answer through the 
       assert.equal(x.status, 200);
       assert.equal(json(await req('/api/antigravity/signin')).state, 'stopped');
       assert.equal((await req('/api/antigravity/signin/nowhere', { method: 'POST' })).status, 404);
+      // #9809: /switch is the same start, marked as one that signs the earlier account out first; a plain start is not.
+      assert.equal(json(o2).switching, undefined, 'CONTROL: a plain sign-in is not a switch');
+      const w1 = await req('/api/antigravity/signin/switch', { method: 'POST' });
+      assert.equal(w1.status, 200, w1.body);
+      assert.equal(json(w1).switching, true, 'Use a different account did not start as a switch');
+      assert.equal(json(w1).state, 'starting');
+      assert.notEqual(json(w1).id, id, 'the switch did not start a sign-in of its own');
+      assert.equal((await req('/api/antigravity/signin/switch')).status, 405, 'a GET on switch did something');
+      assert.equal((await stopAs(json(w1).id)).status, 200);
+      // Review 6: refused on Windows, which has no sign-out step; nothing is started.
+      agystatus.setPlatformForTests('win32');
+      try {
+        const w2 = await req('/api/antigravity/signin/switch', { method: 'POST' });
+        assert.equal(w2.status, 400, w2.body);
+        assert.match(json(w2).error, /not available on Windows/);
+        assert.equal(json(await req('/api/antigravity/signin')).state, 'stopped', 'a switch started on Windows');
+      } finally { agystatus.setPlatformForTests(null); }
     } finally { signin.resetForTests(); }
     // CONTROL: a failed install is a 400 with its reason, not a 200.
     fs.rmSync(bin, { force: true });
@@ -308,8 +325,24 @@ test('#3998: /api/accounts lists the Gemini subscription from the last confident
     assert.equal(r[0].provider, 'antigravity', 'a \'google\' row is an API key to every key path on the page');
     assert.equal(r[0].providerName, 'Gemini');
     assert.equal(r[0].dir, null, 'the row must not point at a key folder');
+    /* kosmos#9809: the row names the Google account agy itself reports, and none when agy leaves nothing readable. */
+    assert.equal(r[0].email, null, 'an address appeared with nothing of agy\'s to read it from');
+    const agyaccount = require('./engine/agyaccount');
+    const agyHome = path.join(dir, 'antigravity-cli'); fs.mkdirSync(path.join(agyHome, 'log'), { recursive: true });
+    fs.writeFileSync(path.join(agyHome, 'log', 'cli-20261203_094549.log'), 'I1203 09:45:49.180163       1 server_oauth.go:226] OAuth: authenticated successfully as someone@example.com\n');
+    agyaccount.setHomeForTests(agyHome);
+    try { assert.equal((await rows())[0].email, 'someone@example.com', 'the row does not say which Google account'); }
+    finally { agyaccount.setHomeForTests(null); }
     assert.equal(r[0].connection.state, 'connected');
-    assert.equal(r[0].connection.badge, 'signed_in_unverified', 'a remembered answer was shown as a live green Signed in');
+    /* kosmos#9796: the record is only ever written by a check that asked Antigravity itself, so a fresh one IS a
+       confirmation and reads green, with when; one a later check could not confirm reads grey again. */
+    assert.equal(r[0].connection.badge, 'working', 'a sign-in Antigravity just confirmed read as unconfirmed (#9796)');
+    assert.equal(r[0].connection.checkedLive, true);
+    assert.ok(Number.isFinite(Date.parse(r[0].connection.checkedAt)), 'the row does not say when it was confirmed');
+    agystatus.remember({ installed: true, signedIn: null });
+    const doubted = await rows();
+    assert.equal(doubted[0].connection.badge, 'signed_in_unverified', 'a check that could not confirm it left the row green');
+    assert.ok(doubted[0].connection.lastCheckUnconfirmedAt, 'the row cannot say its last check failed');
     const f = await req('/api/antigravity/forget', { method: 'POST' });
     assert.equal(f.status, 200);
     assert.deepEqual(await rows(), [], 'forget left the row');

@@ -147,7 +147,8 @@ function end(state, because) {
   S.because = because || null;
   dropCode(S);
   logLine('ended ' + state + (because ? ' (' + because + ')' : ''));
-  try { tmux(['kill-session', '-t', SESSION]); } catch { /* already gone */ }
+  /* #10229: the session AND what runs in it (the shell, muse login, its sleep), as agysignin does. */
+  tmuxsignin.endSession('musesignin', tmux, SESSION, S.folder);
 }
 /* True when the mark is written. On a Mac it is the ONLY record Kosmos reads (the sign-in is in the
    Keychain), so a sign-in it could not record is not reported done (round 8). */
@@ -267,7 +268,8 @@ function start() {
   if (tmux === REAL.tmux && !live(tmuxBin(), ['-L', socket(), 'new-session', '-s', SESSION])) return { ok: false, because: COULD_NOT_START };
   const folder = musestatus.signinFolder();
   try { fs.mkdirSync(folder, { recursive: true, mode: 0o700 }); } catch { return { ok: false, because: NO_FOLDER }; }
-  try { tmux(['kill-session', '-t', SESSION]); } catch { /* none running */ }
+  /* #10229: anything left on the socket, or recorded by an earlier board, ends with what runs in it. */
+  tmuxsignin.endSession('musesignin', tmux, SESSION, folder, { replacing: true });   // a new Sign in replaces any other
   try {
     // -f /dev/null: this private server never reads the person's ~/.tmux.conf.
     /* Not exec (round 1): when muse exits, the shell prints the exit line and waits, so its last screen
@@ -276,6 +278,7 @@ function start() {
     const inner = 'env ' + LOGIN_ENV.join(' ') + ' ' + shq(inst.bin) + ' login; printf "\\n%s %s\\n" ' + shq(EXITED) + ' "$?"; exec sleep 3600';
     tmux(['-f', '/dev/null', 'new-session', '-d', '-s', SESSION, '-x', String(PANE_COLS), '-y', String(PANE_ROWS), '-c', folder,
       'exec /bin/sh -c ' + shq(inner)]);
+    tmuxsignin.recordPane('musesignin', tmux, SESSION, folder);   // #10229: so a later board can end it
   } catch (e) {
     logLine('could not start (' + ((e && (e.code || e.message)) || 'unknown') + ')');
     return { ok: false, because: COULD_NOT_START };
@@ -305,6 +308,12 @@ function retry(id) {
   S.state = 'starting'; S.because = null; S.seenAt = now(); S.screen = null; S.startedAt = now(); S.retrying = true;
   return { ok: true };
 }
+/** #10229: at the board's start, a muse login an earlier board's sign-in left running is ended (by its record only). */
+function endLeftover() {
+  if (process.platform === 'win32') return;
+  tmuxsignin.endLeftover('musesignin', musestatus.signinFolder());
+}
+
 function stop(id) {
   if (!isMine(id)) return { ok: false, because: NOT_MINE };
   if (S.timer) end('stopped');
@@ -327,5 +336,5 @@ function resetForTests() {
   tickMs = TICK_MS;
 }
 
-module.exports = { start, status, retry, stop, socket, SESSION, SCREENS, tryOf, LOGIN_ENV, NOT_MINE, NOT_ON, COULD_NOT_START, MAX_KEY_FAILURES, STUCK_MS, GIVE_UP_MS, RESEND_MS, EXITED, screenOf, promptOf,
+module.exports = { start, status, retry, stop, endLeftover, socket, SESSION, SCREENS, tryOf, LOGIN_ENV, NOT_MINE, NOT_ON, COULD_NOT_START, MAX_KEY_FAILURES, STUCK_MS, GIVE_UP_MS, RESEND_MS, EXITED, screenOf, promptOf,
   setForTests, tickForTests, resetForTests };

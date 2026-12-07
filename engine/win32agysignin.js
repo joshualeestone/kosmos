@@ -206,7 +206,9 @@ function start(opts) {
   catch { return { ok: false, because: 'Kosmos could not make sure Antigravity would not open a second browser window, so it did not start' }; }
   const s = { id: crypto.randomUUID(), state: 'starting', link: null, deadline: 0, child: null, alive: false, ended: false, codeSent: false, out: '', err: '' };
   cur = s;
-  const check = o.check || agy.modelsCheck;
+  const ask = o.check || agy.modelsCheck;
+  // kosmos#10227: each `agy models` check is a start of agy too, which can update it.
+  const check = (...a) => { const p = Promise.resolve().then(() => ask(...a)); p.then(() => require('./agyversion').afterRun(bin), () => require('./agyversion').afterRun(bin)); return p; };
   /* The sign-in is one per Windows user (MEASURED after a real sign-in, 2026-09-26: Credential
      Manager holds it once, and a brand-new --gemini_dir lists models without signing in). So ask
      first: already signed in is done at once, without spending a prompt or showing Google's page. */
@@ -253,6 +255,8 @@ function run(s, bin, home, env, o, check) {
   child.on('error', () => { s.alive = false; end(s, 'failed', 'Kosmos could not start Antigravity'); });
   child.on('close', (code) => {
     s.alive = false;
+    // kosmos#10227: this run is itself a start of agy, which can update it: look at the file now and once more later.
+    require('./agyversion').afterRun(bin);
     if (s.ended) return;
     const text = s.err + '\n' + s.out;
     if (code !== 0) { end(s, 'failed', failureFrom(text, s)); return; }

@@ -106,6 +106,7 @@ jobs:
       mac_runner: ${{ steps.decide.outputs.mac_runner }}
       shell1_runner: ${{ steps.decide.outputs.shell1_runner }}
       shell2_runner: ${{ steps.decide.outputs.shell2_runner }}
+      suite_matrix: ${{ steps.decide.outputs.suite_matrix }}
     steps:
       # Full history without PAST file contents (only the checked-out tree's files download): the
       # decider diffs trees (--raw needs no blobs), and the one blob `git show` reads is fetched on
@@ -128,6 +129,8 @@ jobs:
           RUN_ATTEMPT: ${{ github.run_attempt }}
           MAIN_REUSE: ${{ vars.KOSMOS_CI_MAIN_REUSE }}
           CI_RUNNER: ${{ vars.KOSMOS_CI_RUNNER }}
+          # kosmos#10135: `on` runs a pull request's Mac-free node files on hosted ubuntu (see the end of this step).
+          NODE_SPLIT: ${{ vars.KOSMOS_CI_NODE_SPLIT }}
           # #4601: leave KOSMOS_CI_SHELL_SHARDS UNSET until (1) a second kosmos-ci runner exists on ANOTHER Mac, or at
           # least another user (one Mac cannot carry a shard at peak, numbers on #4601; two runners under one user
           # would run tests side by side, sharing tmux, ports and launchd), and (2) someone has read what each shell
@@ -195,6 +198,28 @@ jobs:
           if [ -n "${CI_SHELL_SHARDS//[[:space:],]/}" ] && [ -z "$shards" ]; then
             echo "KOSMOS_CI_SHELL_SHARDS is set but names no shard (only 1/2 and 2/2 count), so both shell shards stay on ubuntu-latest"
           fi
+          # kosmos#10135: the suite's matrix (tools/ci-suite-matrix.js). On a PULL REQUEST, while the repo variable
+          # KOSMOS_CI_NODE_SPLIT is `on`, the node files that run anywhere go to hosted ubuntu in three jobs and only
+          # the files tools/node-macos-only.txt lists run on a Mac, in one. Measured on #10135: under 3 percent of the
+          # node test files need a Mac, and the two self-hosted Macs had 105 jobs queued. A push to main is never
+          # split: every node file runs on a Mac there, so a file sorted into the wrong list is caught on main, and
+          # the release cut runs the whole suite on a Mac itself. The variable is the kill switch: anything but `on`,
+          # unset included, is the full Mac shape. That shape is never read from the generator: nothing is written, and
+          # the suite job uses its own copy of it, so a wrong generator cannot make main's run a part of the suite. A
+          # split matrix that is not one line, or has not exactly the split's seven rows, is not written either.
+          split=off
+          if [ "$EVENT_NAME" = pull_request ] && [ "$NODE_SPLIT" = on ]; then split=on; fi
+          m=""
+          if [ "$split" = on ]; then m="$(node tools/ci-suite-matrix.js on 2>/dev/null)" || m=""; fi
+          rows() { printf '%s' "$m" | grep -o "$1" | wc -l | tr -d ' '; }
+          # The split's rows, counted: three ubuntu node jobs, one Mac node job, three shell jobs, and nothing else.
+          if [ "$(rows '"node_platform":"linux"')" != 3 ] || [ "$(rows '"node_platform":"mac"')" != 1 ] || [ "$(rows '"part":"shell"')" != 3 ] || [ "$(rows '"part":')" != 7 ]; then m=""; fi
+          # One line only: it is written to GITHUB_OUTPUT as name=value, where a second line would be an output of its own.
+          [ "$(printf '%s\n' "$m" | wc -l)" -eq 1 ] || m=""
+          case "$m" in
+            '['*']') echo "suite_matrix=$m" >> "$GITHUB_OUTPUT"; echo "node split: on" ;;
+            *) echo "node split: $split, no matrix written, so the suite takes its full Mac shape" ;;
+          esac
 
   # #4317: the suite runs as parallel jobs, so no one job sits near its limit. On main the one job
   # took 24-28 min (the node part 517 s and test:shell 1,021 s when timed apart on this runner,
@@ -210,33 +235,18 @@ jobs:
     # #5488: !cancelled() so a failed or timed-out scope job still runs the suite (fail toward testing).
     needs: scope
     if: ${{ !cancelled() && needs.scope.outputs.reuse == '' }}
-    name: suite (${{ matrix.part }}${{ matrix.platform == 'mac' && ' macOS' || matrix.shard && format(' {0}', matrix.shard) || matrix.node_shard && format(' {0}', matrix.node_shard) || '' }})
+    name: suite (${{ matrix.part }}${{ matrix.node_platform == 'linux' && format(' linux {0}', matrix.node_shard) || (matrix.platform == 'mac' || matrix.node_platform == 'mac') && ' macOS' || matrix.shard && format(' {0}', matrix.shard) || matrix.node_shard && format(' {0}', matrix.node_shard) || '' }})
     strategy:
       fail-fast: false
       matrix:
-        include:
-          # kosmos#9526: the node files in NODE_SHARDS jobs (tools/node-shard.js), every file in exactly one; one job was
-          # cut at 45 min on a hosted Mac. node_shard, not shard: shard is the shell shard's.
-          - part: node
-            shard: ''
-            node_shard: '1/3'
-          - part: node
-            shard: ''
-            node_shard: '2/3'
-          - part: node
-            shard: ''
-            node_shard: '3/3'
-          # #6791: the Linux-safe test:shell commands in two shards, and the macOS-only ones (tools/shell-macos-only.txt)
-          # in one job of their own. tools.shell-shard-4317.test.js pins this shape.
-          - part: shell
-            shard: '1/2'
-            platform: linux
-          - part: shell
-            shard: '2/2'
-            platform: linux
-          - part: shell
-            shard: '1/1'
-            platform: mac
+        # kosmos#10135: the list comes from scope (tools/ci-suite-matrix.js): the full shape below, or on a pull request
+        # with KOSMOS_CI_NODE_SPLIT `on` the split shape (node linux 1/3 to 3/3 on ubuntu, one node macOS job, the same
+        # shell jobs). The literal here is the full shape again, used when scope gave none (it failed or timed out):
+        # kosmos#9526: the node files in NODE_SHARDS jobs (tools/node-shard.js), every file in exactly one (one job was
+        # cut at 45 min on a hosted Mac; node_shard, not shard: shard is the shell shard's), and #6791: the Linux-safe
+        # test:shell commands in two shards and the macOS-only ones (tools/shell-macos-only.txt) in one job of their
+        # own. tools.node-platform-10135.test.js pins this literal to the generator (tools.shell-shard-4317.test.js reads it).
+        include: ${{ fromJSON(needs.scope.outputs.suite_matrix || '[{"part":"node","shard":"","node_shard":"1/3","node_platform":""},{"part":"node","shard":"","node_shard":"2/3","node_platform":""},{"part":"node","shard":"","node_shard":"3/3","node_platform":""},{"part":"shell","shard":"1/2","platform":"linux"},{"part":"shell","shard":"2/2","platform":"linux"},{"part":"shell","shard":"1/1","platform":"mac"}]') }}
     # 🛑 The NODE part: macOS, NOT ubuntu. This is a macOS app's suite and it is not portable to
     # Linux: measured on ubuntu-latest, ~40 tests fail on platform assumptions the
     # product legitimately makes -- `/tmp` is a symlink on macOS but not on Linux,
@@ -245,6 +255,9 @@ jobs:
     # the fix is the runner, not the tests. macos-latest matches the developer Macs,
     # where the suite is green. (A first attempt on ubuntu-latest went red on exactly
     # these platform tests; recorded so nobody re-picks ubuntu for this suite.)
+    # kosmos#10135: that is still the rule for a push to main and for the kill switch's shape. On a pull request with
+    # KOSMOS_CI_NODE_SPLIT `on`, the node files measured to run the same on ubuntu go there, and the ones that fail
+    # or skip more there (tools/node-macos-only.txt) stay on a Mac; the product's own Linux refusals are in that list.
     # #6791: test:shell is different, and MEASURED: originally each of its 264 commands run alone on ubuntu-latest
     # (probe run 39535595626), 238 passed, 8 of them only by skipping their macOS work (probe run 39538876370). The
     # rest run on ubuntu-latest in shells 1/2 and 2/2; those that need macOS are listed, each with its reason, in
@@ -263,7 +276,7 @@ jobs:
     # makes a red shard cheaper to rerun but does not make a run finish sooner; each job repeats the checkout and guards.)
     # With node alone the self-hosted Mac stayed short of being the queue (numbers on #5488); #4601 lets a shell
     # shard join it by a repo variable, off by default (one Mac cannot carry a shard at peak: numbers on #4601).
-    runs-on: ${{ fromJSON(matrix.part == 'node' && needs.scope.outputs.mac_runner || matrix.part == 'node' && '"macos-latest"' || matrix.platform == 'mac' && '"macos-latest"' || matrix.shard == '1/2' && needs.scope.outputs.shell1_runner || matrix.shard == '2/2' && needs.scope.outputs.shell2_runner || '"ubuntu-latest"') }}
+    runs-on: ${{ fromJSON(matrix.node_platform == 'linux' && '"ubuntu-latest"' || matrix.part == 'node' && needs.scope.outputs.mac_runner || matrix.part == 'node' && '"macos-latest"' || matrix.platform == 'mac' && '"macos-latest"' || matrix.shard == '1/2' && needs.scope.outputs.shell1_runner || matrix.shard == '2/2' && needs.scope.outputs.shell2_runner || '"ubuntu-latest"') }}
     # run-tests.sh boots boards and servers; bound a hung run rather than let it
     # sit on the 360-minute default. The suite now runs ~14m (#3499; it has grown well
     # past the old "~2-3 min"), so 15 left almost no margin -- a single slow run could
@@ -385,11 +398,13 @@ jobs:
           KOSMOS_TEST_PART: ${{ matrix.part }}
           KOSMOS_SHELL_SHARD: ${{ matrix.shard }}
           KOSMOS_NODE_SHARD: ${{ matrix.node_shard }}
+          KOSMOS_NODE_PLATFORM: ${{ matrix.node_platform }}   # kosmos#10135: linux, mac, or empty for every node file
           KOSMOS_SHELL_PLATFORM: ${{ matrix.platform }}
           KOSMOS_SHELL_CUT_ENV: ${{ matrix.part == 'shell' && '1' || '0' }}
           # kosmos#9636: every node shard runs in a cut's home (AGENT_WORKFORCE_HOME set to one empty folder, as a cut's
           # step 3 does), on pull requests and on main alike, so main can still reuse its pull request's verdict (#9526):
-          # both ran the same arm. The 0.8.41 cut was lost to three node tests red only with it set. The plain arm
+          # both ran the same arm. (kosmos#10135: not a split pull request's verdict; tools/ci-tree-reuse.sh declines one,
+          # since its node files ran mostly on ubuntu.) The 0.8.41 cut was lost to three node tests red only with it set. The plain arm
           # (unset, as every install has it) runs in developers' own runs and in nightly-plain.yml on main's tip.
           # Each shard makes its own home where a cut has one for the
           # whole suite, so state one test leaves for a later one in another shard is not reproduced.
@@ -413,12 +428,12 @@ jobs:
           elapsed=$(( $(date +%s) - ${SUITE_T0:?the clock step did not run, so this job cannot say how close it came to its limit} ))
           limit=$(( SUITE_TIMEOUT_MIN * 60 ))
           pct=$(( elapsed * 100 / limit ))
-          name="${{ matrix.part }}${{ matrix.platform == 'mac' && ' macOS' || matrix.shard && format(' {0}', matrix.shard) || matrix.node_shard && format(' {0}', matrix.node_shard) || '' }}"
+          name="${{ matrix.part }}${{ matrix.node_platform == 'linux' && format(' linux {0}', matrix.node_shard) || (matrix.platform == 'mac' || matrix.node_platform == 'mac') && ' macOS' || matrix.shard && format(' {0}', matrix.shard) || matrix.node_shard && format(' {0}', matrix.node_shard) || '' }}"
           line="suite ($name): $((elapsed / 60))m $((elapsed % 60))s of ${SUITE_TIMEOUT_MIN} min (${pct}%)"
           echo "$line"
           if [ "$pct" -ge 70 ]; then
             if [ "${{ matrix.platform }}" = mac ]; then fix="give the macOS-only commands (tools/shell-macos-only.txt) a second shard, or make some pass on Linux (#6791)"
-            elif [ "${{ matrix.part }}" = shell ]; then fix="raise SHELL_SHARDS in tools/shell-shard.js and add the shard to this matrix"; else fix="raise NODE_SHARDS in tools/node-shard.js and add the shard to this matrix"; fi
+            elif [ "${{ matrix.part }}" = shell ]; then fix="raise SHELL_SHARDS in tools/shell-shard.js and add the shard to this matrix"; elif [ "${{ matrix.node_platform }}" = mac ]; then fix="give the Mac share a second shard in tools/ci-suite-matrix.js, or take files off tools/node-macos-only.txt"; else fix="raise NODE_SHARDS in tools/node-shard.js and add the shard to this matrix"; fi
             echo "::warning title=suite near its limit (#4317)::$line. Past 70% of timeout-minutes: $fix before it is cancelled."
             echo "⚠️ $line: past 70% of the limit; $fix (#4317)." >> "$GITHUB_STEP_SUMMARY"
           else

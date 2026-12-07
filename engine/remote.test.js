@@ -404,7 +404,8 @@ if (args[0] === 'devices') {
 if (args[0] === 'retire' && mode.includes('hung-retire')) { const until = Date.now() + 15000; while (Date.now() < until) { /* wait */ } }
 if (args[0] === 'retire' && mode.includes('slow-retire')) { const until = Date.now() + 2500; while (Date.now() < until) { /* wait */ } }
 // A definite refusal: Kosmos+ answered, and it will not retire this key. (Its sentence is the older "this Mac was retired"
-// wording, which Forget reads as retired since kosmos#6390; the sign-in tests that use it go through clearHalfIdentity.)
+// wording, which Forget, and since kosmos#6390's half-identity fix a sign-in too, reads as retired. The stranded-name tests
+// use retire-401-other, a final refusal that is not "retired".)
 // The tunnel's own sentences for a retire (crates/tunnel coordinator.rs signed_request).
 if (args[0] === 'retire' && mode.includes('retire-refused')) { process.stderr.write('Error: Kosmos+ refused this Mac: this Mac was retired; set Kosmos up again to give it a new key (HTTP 401 on /v1/mac/retire)\\n'); process.exit(1); }
 // kosmos#6390 controls: each keeps all but one part of the match (the sentence, the status, the route).
@@ -417,6 +418,8 @@ if (args[0] === 'retire' && mode.includes('retire-401-other')) { process.stderr.
 if (args[0] === 'retire' && mode.includes('retire-403-retired')) { process.stderr.write('Error: Kosmos+ refused this Mac: this computer was retired; set Kosmos up again to give it a new key (HTTP 403 on /v1/mac/retire)\\n'); process.exit(1); }
 // kosmos#6390: the coordinator's sentence for a computer removed on the account page (relay auth.rs).
 if (args[0] === 'retire' && mode.includes('retire-already')) { process.stderr.write('Error: Kosmos+ refused this Mac: this computer was retired; set Kosmos up again to give it a new key (HTTP 401 on /v1/mac/retire)\\n'); process.exit(1); }
+// kosmos#6390 review 3: the line today's tunnel prints on every platform since relay #8029 ("this computer", a plain line end).
+if (args[0] === 'retire' && mode.includes('retire-mac-now')) { process.stderr.write('Error: Kosmos+ refused this computer: this computer was retired; set Kosmos up again to give it a new key (HTTP 401 on /v1/mac/retire)\\n'); process.exit(1); }
 if (args[0] === 'retire' && mode.includes('retire-down')) { process.stderr.write('Error: Kosmos+ unreachable for /v1/mac/retire: connection refused\\n'); process.exit(1); }
 if (args[0] === 'retire' && mode.includes('retire-429')) { process.stderr.write('Error: Kosmos+ refused this Mac: too many requests; wait a minute (HTTP 429 on /v1/mac/retire)\\n'); process.exit(1); }
 // A gateway's error page: the tunnel prints the raw body, many lines, when it is not the API's JSON.
@@ -3146,13 +3149,13 @@ test('#3827: after Kosmos+ refused to retire a half identity, its "already in us
     process.stderr.write = () => true;
     await remote.signinStart('her@example.com');
     await remote.signinVerify('her@example.com', '111111');
-    const stranded = await halfThen('retire-refused,register-409');
+    const stranded = await halfThen('retire-401-other,register-409');
     assert.equal(stranded.ok, false, 'fixture: the coordinator still holds the name');
     assert.match(stranded.because, /earlier sign-in on this computer/, 'a stranded attempt read as another Mac: ' + stranded.because);
     assert.doesNotMatch(stranded.because, /already signed in|said no/, 'the coordinator\'s sentence (false here) was kept: ' + stranded.because);
     assert.doesNotMatch(stranded.because, /\.\./, 'doubled punctuation: ' + stranded.because);
     // #4645: the same answer in the wording the coordinator can move to reads the same.
-    const strandedNew = await halfThen('retire-refused,register-409-computer');
+    const strandedNew = await halfThen('retire-401-other,register-409-computer');
     assert.equal(strandedNew.ok, false, 'fixture (computer wording): the coordinator still holds the name');
     assert.match(strandedNew.because, /earlier sign-in on this computer/, '"a computer on this account" read as another computer: ' + strandedNew.because);
     assert.doesNotMatch(strandedNew.because, /already signed in|said no/, 'the coordinator\'s sentence (false here) was kept: ' + strandedNew.because);
@@ -3164,7 +3167,7 @@ test('#3827: after Kosmos+ refused to retire a half identity, its "already in us
       await remote.signinStart('her@example.com');
       await remote.signinVerify('her@example.com', '111111');
     };
-    const refusedThenFree = await halfThen('retire-refused');
+    const refusedThenFree = await halfThen('retire-401-other');
     assert.equal(refusedThenFree.ok, true, 'a definite refusal became a dead end: ' + refusedThenFree.because);
     // Unreachable and a server error are kept for a retry.
     for (const mode of ['retire-down', 'retire-5xx', 'retire-429', 'retire-502html']) {
@@ -3179,8 +3182,29 @@ test('#3827: after Kosmos+ refused to retire a half identity, its "already in us
     // A half identity that WAS retired: the same answer is left as it is.
     const retired = await halfThen('register-409');
     assert.doesNotMatch(retired.because, /earlier sign-in on this computer/, 'a 409 after a working retire was blamed on this computer');
+    /* kosmos#6390: an earlier sign-in already removed on the account page (refused as retired: both wordings, both tunnel prefixes, both line ends) is
+       cleared, not stranded: a "name in use" after it is left as the coordinator said it, and the log says it was
+       removed already, never "until it is removed there". Control: the stranded arms above use another final refusal. */
+    for (const mode of ['retire-already', 'retire-refused', 'retire-win-already', 'retire-mac-now']) {
+      await fresh();
+      const said = [];
+      process.stderr.write = (c) => { said.push(String(c)); return true; };
+      const gone = await halfThen(mode + ',register-409');
+      process.stderr.write = () => true;
+      assert.equal(gone.ok, false, mode + ': fixture, the name is held');
+      assert.doesNotMatch(gone.because, /earlier sign-in on this computer/, mode + ': an earlier sign-in already removed was blamed: ' + gone.because);
+      assert.ok(said.some((l) => /already removed from your Kosmos\+ account; cleared here/.test(l)), mode + ': ' + JSON.stringify(said));
+      assert.ok(!said.some((l) => /until it is removed there/.test(l)), mode + ': told to remove it there: ' + JSON.stringify(said));
+    }
+    // Review 1: lines that only look like the retired answer (a gateway's, a 403, another route) stay stranded, as in Forget.
+    for (const mode of ['retire-gateway-retired', 'retire-403-retired', 'retire-401-route']) {
+      await fresh();
+      const look = await halfThen(mode + ',register-409');
+      assert.match(look.because, /earlier sign-in on this computer/, mode + ': read as already removed: ' + look.because);
+    }
+    await fresh();
     // Another account's name after a refused retire: not this computer's doing.
-    const other = await halfThen('retire-refused,register-taken');
+    const other = await halfThen('retire-401-other,register-taken');
     assert.doesNotMatch(other.because, /earlier sign-in on this computer/, 'another account\'s name was blamed on this computer');
   } finally {
     process.stderr.write = orig;
@@ -3393,7 +3417,7 @@ test('#3827: the Settings setup gets the same stranded-name answer', async () =>
     // timed out under full-suite load, and a timed-out retire keeps the half identity).
     process.env.AGENT_WORKFORCE_REGISTER_TIMEOUT_MS = '20000'; process.env.AGENT_WORKFORCE_RETIRE_TIMEOUT_MS = '20000';   // #6140
     await remote.setupStart('her@example.com');
-    process.env.FAKE_TUNNEL_MODE = 'retire-refused,setup-409';
+    process.env.FAKE_TUNNEL_MODE = 'retire-401-other,setup-409';
     const r = await remote.setupComplete('123456', 'hers');
     assert.equal(r.ok, false, 'fixture: the name is still held');
     assert.match(r.because, /The name hers may be held by an earlier sign-in on this computer/, r.because);
@@ -3409,9 +3433,31 @@ test('#3827: the Settings setup gets the same stranded-name answer', async () =>
     assert.ok(halfHere(), HALF_MSG);
     process.env.AGENT_WORKFORCE_REGISTER_TIMEOUT_MS = '20000'; process.env.AGENT_WORKFORCE_RETIRE_TIMEOUT_MS = '20000';   // #6140: said here, not left over
     await remote.setupStart('her@example.com');
-    process.env.FAKE_TUNNEL_MODE = 'retire-refused,setup-409-computer';
+    process.env.FAKE_TUNNEL_MODE = 'retire-401-other,setup-409-computer';
     const rNew = await remote.setupComplete('123456', 'hers');
     assert.match(rNew.because, /The name hers may be held by an earlier sign-in on this computer/, rNew.because);
+    // kosmos#6390 review 1: an earlier attempt already removed on the account page is cleared here too, and the
+    // coordinator's own sentence is kept.
+    process.env.FAKE_TUNNEL_MODE = '';
+    await remote.forget();
+    process.env.AGENT_WORKFORCE_REGISTER_TIMEOUT_MS = KILL_BOUND_MS;
+    await remote.signinStart('her@example.com');
+    await remote.signinVerify('her@example.com', '111111');
+    process.env.FAKE_TUNNEL_MODE = 'partial-register-now';
+    assert.equal((await remote.signinRegister('hers')).ok, false, 'fixture (removed): the register died after writing the half identity');
+    assert.ok(halfHere(), HALF_MSG);
+    process.env.AGENT_WORKFORCE_REGISTER_TIMEOUT_MS = '20000'; process.env.AGENT_WORKFORCE_RETIRE_TIMEOUT_MS = '20000';   // #6140
+    await remote.setupStart('her@example.com');
+    process.env.FAKE_TUNNEL_MODE = 'retire-already,setup-409';
+    const said = [];
+    process.stderr.write = (c) => { said.push(String(c)); return true; };
+    const rGone = await remote.setupComplete('123456', 'hers');
+    process.stderr.write = () => true;
+    assert.equal(rGone.ok, false, 'fixture (removed): the name is held');
+    assert.doesNotMatch(rGone.because, /earlier sign-in on this computer/, 'an attempt already removed was blamed: ' + rGone.because);
+    // Review 2: the coordinator's own sentence is what is kept, and the log says it was removed already.
+    assert.match(rGone.because, /already in use by a (?:Mac|computer) on this account/i, rGone.because);
+    assert.ok(said.some((l) => /already removed from your Kosmos\+ account; cleared here/.test(l)), JSON.stringify(said));
   } finally {
     process.stderr.write = orig;
     delete process.env.FAKE_TUNNEL_MODE;
@@ -3679,8 +3725,9 @@ test('#6390: a Forget whose retire is refused because the computer was already r
   await remote.signinStart('her@example.com');
   await remote.signinVerify('her@example.com', '111111');
   assert.equal((await remote.signinRegister('hers')).ok, true, 'fixture: registered');
-  // Both wordings of the coordinator's answer: "this computer was retired", and the older "this Mac was retired".
-  for (const mode of ['retire-already', 'retire-refused', 'retire-win-already']) {
+  // Both wordings of the coordinator's answer ("this computer was retired", and the older "this Mac was retired"), under
+  // both tunnel prefixes and both line ends (retire-win-already, and retire-mac-now: today's line on every platform).
+  for (const mode of ['retire-already', 'retire-refused', 'retire-win-already', 'retire-mac-now']) {
     if (mode !== 'retire-already') {
       await remote.signinStart('her@example.com');
       await remote.signinVerify('her@example.com', '111111');

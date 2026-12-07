@@ -741,3 +741,37 @@ test('kosmos#5953: the Windows turn is spawned hidden, in the supervisor\'s env,
   assert.doesNotMatch(m[1], /detached/, 'the Windows turn is detached');
   assert.match(m[2], /detached: true/, 'CONTROL: the Mac turn keeps its own group');
 });
+
+test('#7535: runTurn tells onEdit each file Muse changed while the turn runs, and never after it was stopped', { timeout: 5000 }, async () => {
+  gate.allowLiveExecution();
+  writeRunnerStub(path.dirname(BIN), path.basename(BIN));   // kosmos#8378: as the tests above, so Windows counts Muse as installed
+  process.env.AGENT_WORKFORCE_MUSE_BIN = BIN;
+  // The shape of a real result (engine/muserun.edits-7535.test.js holds the captured lines whole).
+  const result = JSON.stringify({ payload_type: 'tool.result', payload: { kind: 'tool_result', text: 'edited',
+    edit_facts: { tool_name: 'edit_file', path: 'list.txt', added: 1, removed: 1 }, correlation_facts: { tool_name: 'edit_file', outcome: 'success' } } }) + '\n';
+  let late = null;
+  run.setForTests({ platform: 'darwin', runMuse: (bin, args, opts) => { late = () => opts.onOut(Buffer.from(result)); return () => {}; } });
+  try {
+    const edits = [];
+    let stopIt = null;
+    const p = run.runTurn({ workspace: WORK, sessionId: SID, prompt: 'hi', onStop: (f) => { stopIt = f; }, onEdit: (f) => edits.push(f) });
+    stopIt();
+    assert.equal((await p).because, run.STOPPED);
+    assert.ok(late, 'the fake Muse never started');
+    late();
+    assert.deepEqual(edits, [], 'a stopped turn\'s late output named a file');
+    // CONTROL: the same line while a turn runs is told, and a callback that throws does not end the turn.
+    let thrown = 0;
+    const p2 = run.runTurn({ workspace: WORK, sessionId: SID, prompt: 'hi', onStop: (f) => { stopIt = f; }, onEdit: (f) => { edits.push(f); thrown += 1; throw new Error('boom'); } });
+    late(); late();
+    stopIt();
+    assert.equal((await p2).because, run.STOPPED);
+    assert.deepEqual(edits, ['list.txt', 'list.txt']);
+    assert.equal(thrown, 2);
+    // With no onEdit (every caller before this card) the same output is simply not acted on.
+    const p3 = run.runTurn({ workspace: WORK, sessionId: SID, prompt: 'hi', onStop: (f) => { stopIt = f; } });
+    assert.doesNotThrow(() => late());
+    stopIt();
+    await p3;
+  } finally { delete process.env.AGENT_WORKFORCE_MUSE_BIN; gate.resetForTests(); run.resetForTests(); }
+});

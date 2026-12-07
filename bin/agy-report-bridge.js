@@ -126,6 +126,25 @@ function keepRequestFor(eventName, payload, platform) {
   return { path: file, cwd, session: typeof payload.conversationId === 'string' ? payload.conversationId : '' };
 }
 
+/* kosmos#7535: the Muse front's own event, not an agy hook. Muse names an edited file only AFTER it wrote it (its
+   `tool.result` carries `edit_facts.path`; nothing before the write names the file, measured on Muse Code 1.4.25), so
+   the front sends this once the result is read. The body is the keep body plus `after: true`, which tells the board
+   to record the writer and keep NO copy (a copy taken now would hold the new text). The path must be absolute; the
+   same refusals as keepRequestFor. */
+const FILE_CHANGED_EVENT = 'KosmosFileChanged';
+function changedRequestFor(eventName, payload, platform) {
+  if (eventName !== FILE_CHANGED_EVENT || !payload || typeof payload !== 'object') return null;
+  const c = payload.kosmosChanged && typeof payload.kosmosChanged === 'object' ? payload.kosmosChanged : {};
+  const file = typeof c.path === 'string' ? c.path : '';
+  const cwd = typeof c.cwd === 'string' ? c.cwd : '';
+  if (!file || /[\u0000-\u001f\u007f]/.test(file + cwd)) return null;
+  const win = (platform || process.platform) === 'win32';
+  const P = win ? require('node:path').win32 : require('node:path').posix;
+  if (win && (/^[\\/]{2}/.test(file) || /^[\\/]{2}/.test(cwd))) return null;
+  if (!P.isAbsolute(file) || (win && /^[\\/]/.test(file))) return null;
+  return { path: file, cwd, session: typeof c.session === 'string' ? c.session : '', after: true };
+}
+
 /* Whose throttle this is: the pane, else the agent's launch token (hashed), else the process that
    ran the hook (agy itself, one per agent), and 'nopane' only when none is known. A shared key
    would let one agent's heartbeat hold another's back (engine/kosmos-report-hook.js throttleKey,
@@ -428,7 +447,7 @@ async function main() {
   if (eventName !== 'PreToolUse') answer(answerFor(eventName));
   // kosmos#9817 review 1: the Muse front's failing event is not an agy hook either, and was dropped here, so nothing of it
   // reached the board (bridges.board-proof-1765.test.js runs it as a child now).
-  if (!STATE_FOR_EVENT[eventName] && eventName !== LAUNCH_EVENT && eventName !== TURNS_FAILING_EVENT) return;
+  if (!STATE_FOR_EVENT[eventName] && eventName !== LAUNCH_EVENT && eventName !== TURNS_FAILING_EVENT && eventName !== FILE_CHANGED_EVENT) return;
   const raw = await readStdin();
   let payload = null;
   try { payload = JSON.parse(raw || ''); } catch { /* the event name alone still reports */ }
@@ -436,7 +455,8 @@ async function main() {
   /* #5812 item 4: a file about to be written. The answer above (ASK) is already out; agy waits for this process to
      exit before it runs the tool, so the keep still lands before the write. Bounded (postKeep), and no report follows
      (reportFor maps no tool but ask_question). */
-  const keep = keepRequestFor(eventName, payload);
+  const keep = keepRequestFor(eventName, payload) || changedRequestFor(eventName, payload);   // kosmos#7535
+  if (eventName === FILE_CHANGED_EVENT && !keep) return;   // nothing readable to record, and never a state report
   if (keep) {
     await new Promise((resolve) => setImmediate(resolve));
     holdStdioFds();
@@ -480,4 +500,4 @@ if (require.main === module) {
     });
 }
 
-module.exports = { TURNS_FAILING_EVENT, TURNS_FAILING_ON, CONVERSATION_REFUSED_ON, keepRequestFor, postKeep, KEEP_TOOLS, KEEP_TIMEOUT_MS, STATE_FOR_EVENT, LAUNCH_EVENT, ASK_TOOL, ALLOW, ASK, answerFor, throttleKey, TIMEOUT_MS, STDIN_TIMEOUT_MS, THROTTLE_MS, markerFile, ownedDir, shouldSend, quotaResetMs, reportFor, buildBody, engineDir, holdStdioFds };
+module.exports = { FILE_CHANGED_EVENT, changedRequestFor, TURNS_FAILING_EVENT, TURNS_FAILING_ON, CONVERSATION_REFUSED_ON, keepRequestFor, postKeep, KEEP_TOOLS, KEEP_TIMEOUT_MS, STATE_FOR_EVENT, LAUNCH_EVENT, ASK_TOOL, ALLOW, ASK, answerFor, throttleKey, TIMEOUT_MS, STDIN_TIMEOUT_MS, THROTTLE_MS, markerFile, ownedDir, shouldSend, quotaResetMs, reportFor, buildBody, engineDir, holdStdioFds };

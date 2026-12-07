@@ -162,8 +162,8 @@ function readStdin() {
 }
 
 /* The pure event -> report translation, exported for tests (`env`: the environment the hook
-   runs in, read only for PER_TURN_ENV). Returns { state, text }
-   or null for an event we do not map. Kept side-effect-free so the mapping (the
+   runs in, read only for PER_TURN_ENV). Returns { state, text } (and `on` and `owner` for a block, `turn` at a turn's
+   two edges) or null for an event we do not map. Kept side-effect-free so the mapping (the
    thing most likely to drift) is testable without a live board. */
 function reportFor(event, env) {
   if (!event || typeof event !== 'object') return null;
@@ -216,6 +216,21 @@ function reportFor(event, env) {
     const why = failedReason(event);
     return { state, text: FAILED_WORDS + (why ? ': ' + why : ''), on: FAILED_TURN_ON, owner: FAILED_TURN_OWNER };
   }
+  /* kosmos#9496: UserPromptSubmit and Stop are a turn's two edges, and the board is told so (`turn`), because it
+     cannot read that from the words: the idle carries the agent's last words and the working none, where the Claude
+     hook sends two fixed sentences. With the mark, `kosmos msg --status` and `kosmos agent check` can say a Grok
+     agent took a message in and finished its turn.
+     An end is marked only for a Stop whose reason is "end_turn" (the measured payload of a turn that completed). Not
+     for StopCancelled (the turn was interrupted: it is over, and it is no answer), not for the failure line above
+     (that returned a block), and not for a Stop with any other reason: headless, one with "shutdown" follows
+     SessionEnd as the process exits, and a reason nobody has seen is not guessed to be a finished turn. So a grok
+     that renames the reason reads as "has not finished its turn", never as a false answer.
+     Not for a per-turn agent (Windows): its supervisor marks the turn's end itself, and that is left as it was. */
+  if (env && env[PER_TURN_ENV] === '1') return { state, text };
+  if (event.hook_event_name === 'UserPromptSubmit') return { state, text, turn: 'start' };
+  /* Review 2: and only with words. Every measured end of a good turn carried its last words; what grok sends when
+     its "Empty response, retrying" runs out is not measured, and an end with nothing said is not taken as an answer. */
+  if (event.hook_event_name === 'Stop' && event.reason === 'end_turn' && text.trim()) return { state, text, turn: 'end' };
   return { state, text };
 }
 
@@ -225,7 +240,7 @@ function reportFor(event, env) {
    deliberate blocked), and dropping it here would pass green with no coverage, so it
    is asserted directly. `env` is injectable for the test; production passes
    process.env. */
-function buildBody(state, text, env, on, owner) {
+function buildBody(state, text, env, on, owner, turn) {
   const e = env || process.env;
   return {
     state,
@@ -236,6 +251,7 @@ function buildBody(state, text, env, on, owner) {
     until: '',
     auto: true,
     from_pane: e.TMUX_PANE || '',
+    ...(turn === 'start' || turn === 'end' ? { turn } : {}),   // kosmos#9496: see reportFor
   };
 }
 
@@ -365,7 +381,7 @@ async function main(io) {
   const mapped = reportFor(event, env);
   if (!mapped) return;
   const { state, text } = mapped;
-  const body = JSON.stringify(buildBody(state, text, env, mapped.on, mapped.owner));
+  const body = JSON.stringify(buildBody(state, text, env, mapped.on, mapped.owner, mapped.turn));
   await post(port, '/api/report', headersFor(env, o.readBoardToken), body, TIMEOUT_MS, o.fetchImpl);
 }
 

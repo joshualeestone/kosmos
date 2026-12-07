@@ -61,6 +61,11 @@ const keep = (rec) => {
 };
 const clear = () => { fs.rmSync(enrollmentFile(), { force: true }); fs.rmSync(recordFile(), { force: true }); fs.rmSync(keyDir(), { recursive: true, force: true }); };
 
+// Slice 3: a source checkout ships no kosmos-se, so every line this board says is the one that promises no new key.
+test('#7892 slice 3: premise: this checkout has no admin key helper, so the route says the no-make lines', () => {
+  assert.equal(require('./engine/enrolsign').helperPath(), null);
+});
+
 test('#7892: the screen sees the key kept for its company; an agent is refused both ways', async (t) => {
   const b = fleet.install([fleet.agent('leo', { state: 'idle' })]);
   t.after(() => { b.restore(); clear(); });
@@ -88,7 +93,7 @@ test('#7892: a family, another company\'s key, and no company each show no key (
   enroll();
   keep({ ...REC, org: 'org_2' });
   // Review 2: the block says why no key is offered, rather than staying hidden.
-  assert.deepEqual((await call('GET', '/api/org/adminkey', SCREEN)).json, { offer: false, key: null, error: ak.SAY.otherOrg, aside: true });
+  assert.deepEqual((await call('GET', '/api/org/adminkey', SCREEN)).json, { offer: false, key: null, error: ak.SAY.otherOrgNoMake, aside: true });
   fs.rmSync(enrollmentFile(), { force: true });
   keep(REC);
   assert.deepEqual((await call('GET', '/api/org/adminkey', SCREEN)).json, { offer: false, key: null });
@@ -98,7 +103,7 @@ test('#7892: a damaged record is said, in the company only, and offers no new ke
   t.after(clear);
   enroll();
   fs.writeFileSync(recordFile(), 'not json');
-  assert.deepEqual((await call('GET', '/api/org/adminkey', SCREEN)).json, { offer: false, key: null, error: ak.SAY.unreadable, aside: true });
+  assert.deepEqual((await call('GET', '/api/org/adminkey', SCREEN)).json, { offer: false, key: null, error: ak.SAY.unreadableNoMake, aside: true });
   enroll('family');
   assert.deepEqual((await call('GET', '/api/org/adminkey', SCREEN)).json, { offer: false, key: null });
 });
@@ -153,7 +158,7 @@ test('#7892 review 3 and 6: a kept key whose file is gone is not shown, only sai
   enroll();
   keep(REC);
   fs.rmSync(path.join(keyDir(), REC.keyFile));
-  assert.deepEqual((await call('GET', '/api/org/adminkey', SCREEN)).json, { offer: false, key: null, error: ak.SAY.keyGone, aside: true });
+  assert.deepEqual((await call('GET', '/api/org/adminkey', SCREEN)).json, { offer: false, key: null, error: ak.SAY.keyGoneNoMake, aside: true });
   keep(REC);   // its file back
   const there = (await call('GET', '/api/org/adminkey', SCREEN)).json;
   assert.deepEqual(there, { offer: false, key: ak.view(REC) });
@@ -204,7 +209,7 @@ test('#7892 slice 2: each stuck state sets aside from the screen: record and key
     assert.equal((await call('GET', '/api/org/adminkey', SCREEN)).json.aside, true, what + ': no set-aside offered');
     const r = await call('POST', '/api/org/adminkey', SCREEN, { setAside: true });
     assert.equal(r.status, 200, what);
-    assert.deepEqual(r.json, { ok: true, because: ak.SAY.aside }, what);
+    assert.deepEqual(r.json, { ok: true, because: ak.SAY.asideNoMake }, what);
     assert.equal(fs.existsSync(recordFile()), false, what + ': the record is still in place');
     assert.deepEqual(asideFiles(), moved.sort(), what + ': not everything was moved aside');
     const dir = fs.readdirSync(asideRoot())[0];
@@ -251,5 +256,49 @@ test('#7892 slice 2 review 7: files gone between the read and the move are not s
   assert.equal(r.json.ok, false);
   ak.setAside = real;
   const done = await call('POST', '/api/org/adminkey', SCREEN, { setAside: true });
+  assert.deepEqual([done.status, done.json], [200, { ok: true, because: ak.SAY.asideNoMake }]);
+});
+
+test('#7892 slice 3 review 1: a pressed Make with another company\'s key or a damaged record says no promise either (CONTROL: the refusal status is unchanged)', async (t) => {
+  const remote = require('./engine/remote');
+  const was = { enrolled: remote.enrolled, read: remote.read };
+  t.after(() => { remote.enrolled = was.enrolled; remote.read = was.read; clear(); });
+  remote.read = () => ({ ...was.read(), email: 'ada@example.com' });
+  remote.enrolled = () => true;
+  enroll();
+  keep({ ...REC, org: 'org_2' });
+  const other = await call('POST', '/api/org/adminkey', SCREEN, {});
+  assert.deepEqual([other.status, other.json], [409, { ok: false, because: ak.SAY.otherOrgNoMake }]);
+  fs.writeFileSync(recordFile(), 'not json', { mode: 0o600 });
+  const damaged = await call('POST', '/api/org/adminkey', SCREEN, {});
+  assert.deepEqual([damaged.status, damaged.json], [409, { ok: false, because: ak.SAY.unreadableNoMake }]);
+});
+
+test('#7892 slice 3 review 1: every line the route sends goes through withoutMake with the one helper check', () => {
+  const src = fs.readFileSync(path.join(__dirname, 'server.js'), 'utf8');
+  const a = src.indexOf("if (pathname === '/api/org/adminkey'");
+  const route = src.slice(a, src.indexOf("if (pathname === '/api/org/grants'", a));
+  assert.ok(a > 0 && route.length > 1000, 'premise: the route was found');
+  assert.equal((route.match(/ak\.withoutMake\(/g) || []).length, 3, 'the GET error, the set-aside line and the make refusal');
+  assert.match(route, /const canMake = \(\) => !!require\('\.\/engine\/enrolsign'\)\.helperPath\(\);/);
+  assert.match(route, /const helper = canMake\(\);/);
+  assert.equal((route.match(/helperPath\(/g) || []).length, 1, 'one helper check, so the lines and the offer cannot disagree');
+  // No SAY line is sent as it stands (busy and asideFailed go through a ternary and make no promise).
+  assert.deepEqual(route.match(/because: ak\.SAY\.\w+/g) || [], []);
+  assert.match(route, /because: busy \? ak\.SAY\.busy : ak\.SAY\.asideFailed/, 'premise: the one ternary is still there');
+});
+
+test('#7892 slice 3 review 2: on a build WITH a helper the route keeps the plain lines (CONTROL: the same states without one say the no-make lines)', async (t) => {
+  const es = require('./engine/enrolsign');
+  const was = es.helperPath;
+  t.after(() => { es.helperPath = was; clear(); });
+  enroll();
+  keep({ ...REC, org: 'org_2' });
+  es.helperPath = () => '/stand-in/kosmos-se';   // read at call time by the route's canMake()
+  assert.deepEqual((await call('GET', '/api/org/adminkey', SCREEN)).json, { offer: false, key: null, error: ak.SAY.otherOrg, aside: true });
+  const done = await call('POST', '/api/org/adminkey', SCREEN, { setAside: true });
   assert.deepEqual([done.status, done.json], [200, { ok: true, because: ak.SAY.aside }]);
+  es.helperPath = () => null;
+  keep({ ...REC, org: 'org_2' });
+  assert.deepEqual((await call('GET', '/api/org/adminkey', SCREEN)).json, { offer: false, key: null, error: ak.SAY.otherOrgNoMake, aside: true });
 });

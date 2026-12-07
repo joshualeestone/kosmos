@@ -1022,6 +1022,9 @@ test('#2519: the non-string INVENTORY outside profile is fixed, so a new produce
       'backgroundShells',
       /* kosmos#8877: whether the card is blocked by Claude Code's own usage-limit report. One boolean, nothing identifying. */
       'limitReported',
+      /* kosmos#8669 follow-up: whether the card is blocked by the agent's own report while its screen is at the prompt.
+         One boolean, nothing identifying. */
+      'blockedAtPrompt',
       /* kosmos#9817: whether the card is blocked because Meta will not continue this Muse agent's conversation. One
          boolean, nothing identifying. */
       'conversationRefused',

@@ -77,6 +77,7 @@ const STEP_UP_ROUTES = [
   '/api/accounts/openai', '/api/accounts/claude/apikey', '/api/accounts/gemini/apikey', '/api/accounts/grok/apikey',
   '/api/accounts/qwen', '/api/cloudflare/token', '/api/svc/brave-search/token', '/api/runners/openai/install',
   '/api/accounts/openai/subscription/start', '/api/accounts/grok/subscription/start', '/api/antigravity/signin',
+  '/api/antigravity/signin/switch',   // #9809: it also signs Antigravity out, so never less gated than the plain start
   '/api/antigravity/win32signin', '/api/muse/signin', '/api/muse/signin/retry', '/api/github/start',
   '/api/github-device/start', '/api/vercel/start',
   '/api/register/hide',   // #6714: closing a restart notice silences a warning

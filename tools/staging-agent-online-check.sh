@@ -29,14 +29,17 @@
 # shipping the Claude fix + the OpenAI-only gating.
 # Exit 0 both providers came ONLINE (state idle|working, confirmed on 2 consecutive polls) and answered a first message.
 #      1 DO-NOT-PROMOTE (proven bad build, non-forceable): the CLAUDE agent wedged at the trust
-#        prompt (#2129) or another first-run question (anything but a usage or rate limit), stayed stopped, hit auth_failed, or its create
+#        prompt (#2129) or another first-run question (anything but a usage or rate limit; on the usual Claude account, see 2), stayed stopped, hit auth_failed, or its create
 #        was refused with a real provider sign-in failure. The #2129 Claude fix is not working.
 #      2 cannot-tell (HOLD, forceable after a hand check): no enforcing board (no board.token),
-#        a provider not signed in, a board whose agents cannot be counted, a non-numeric port, an
+#        a provider not signed in (kosmos#10207: or with no account, or one the board still answers as 'unknown'
+#        after the accounts were read again, or an accounts answer that cannot be read: each said apart),
+#        a board whose agents cannot be counted, a non-numeric port, an
 #        unexpected create-400, or an agent that NEVER appeared in /api/status (a shape mismatch
 #        / contract drift), or an agent that came online but did not answer its first message in
 #        time (slow, rate-limited, or the thread unreadable), or an agent still waiting on a usage or rate limit (or
-#        rate_limited) when the online window ends: the account, not the build. Also: the Claude arm is online but the
+#        rate_limited) when the online window ends: the account, not the build. Or (kosmos#10086) a first-run question
+#        that is not the trust prompt, met on a Claude account the check fell back to. Also: the Claude arm is online but the
 #        OpenAI arm could not be determined. Stopped by INT, TERM, HUP or PIPE part way (its agents are still removed).
 #        The invariant: cannot-tell never reads as a pass.
 #      3 PARTIAL - the CLAUDE arm is ONLINE but the OpenAI/Codex arm FAILED to come online. This
@@ -455,10 +458,31 @@ first_reply() {
   return 2
 }
 
+# kosmos#10207: THE ACCOUNTS ARE READ MORE THAN ONCE WHEN THE BOARD SAYS IT DOES NOT KNOW YET.
+# GET /api/accounts never waits for a ChatGPT sign-in's live check (server.js, #3997/#1921): on a cold read it starts
+# the check and answers that row at once as connection.state "unknown" ("checking this sign-in with ChatGPT now",
+# liveCheckPending true), and keeps the answer for 30 s once it has one. This check read the list ONCE and kept only
+# "connected", so on a board nobody had looked at in the last 30 s it said "no signed-in account for: openai", and
+# passed when run again a minute later with nothing changed (the 0.8.49 promote's control run, 2026-12-06).
+# So: while a provider has NO usable account but has one the board answers as "unknown", read again, a bounded number
+# of times (KOSMOS_AOC_ACCT_READS reads in all, KOSMOS_AOC_ACCT_GAP seconds apart: 7 x 5 s by default, past the 20 s
+# the board gives its own check), saying so each time. Nothing else is read again: a provider with no account, or one
+# the board says is NOT signed in (state "none"), is decided on the first read. And a provider that is still
+# "unknown" at the end is said as that, never as "not signed in".
+ACCT_READS="${KOSMOS_AOC_ACCT_READS:-7}"; case "$ACCT_READS" in ''|*[!0-9]*|?????*) ACCT_READS=7 ;; esac
+ACCT_READS=$((10#$ACCT_READS)); [ "$ACCT_READS" -ge 1 ] || ACCT_READS=1; [ "$ACCT_READS" -le 30 ] || ACCT_READS=30
+ACCT_GAP="${KOSMOS_AOC_ACCT_GAP:-5}"; case "$ACCT_GAP" in ''|*[!0-9]*|?????*) ACCT_GAP=5 ;; esac
+ACCT_GAP=$((10#$ACCT_GAP)); [ "$ACCT_GAP" -le 60 ] || ACCT_GAP=60
+# (awk reads to the end, no early exit: kosmos#8195, a reader that stops early under pipefail.)
+acct_field() { printf '%s\n' "$PROV_DIRS" | awk -F'\t' -v k="$1" -v p="$2" -v f="$3" '$1==k && $2==p && !d{print $f; d=1}'; }
+ACCT_N=0
+while :; do
+ACCT_N=$((ACCT_N+1))
 # --- confirm the board answers at all ---
 api_get /api/accounts; ACCTS="$RESP_BODY"
 if [ "$HTTP_CODE" != "200" ]; then
-  say "GET /api/accounts -> HTTP ${HTTP_CODE:-<none>} (board not reachable/authorized here) - cannot tell"; exit 2
+  _earlier=""; [ "$ACCT_N" -le 1 ] || _earlier=" on read $ACCT_N of the accounts; the earlier read(s) were answered, so the board stopped answering part-way"
+  say "GET /api/accounts -> HTTP ${HTTP_CODE:-<none>} (board not reachable/authorized here)$_earlier - cannot tell"; exit 2
 fi
 
 # --- discover one CONNECTED account dir per provider (node parses the JSON) ---
@@ -469,10 +493,21 @@ fi
 # expanded by the shell. Same pattern as the create/status parses below.
 PROV_DIRS="$(printf '%s' "$ACCTS" | "$NODE" -e '
 let s=""; process.stdin.on("data",d=>s+=d).on("end",()=>{
-  let j; try{ j=JSON.parse(s) }catch{ process.exit(0) }
-  const rows = Array.isArray(j) ? j : (j.accounts || j.rows || []);
+  // kosmos#10207: an answer that is not the account list is SAID ("unparsed"), never read as "no accounts".
+  let j; try{ j=JSON.parse(s) }catch{ process.stdout.write("unparsed\t-\n"); process.exit(0) }
+  const rows = Array.isArray(j) ? j : (j && typeof j==="object" ? (Array.isArray(j.accounts) ? j.accounts : (Array.isArray(j.rows) ? j.rows : null)) : null);
+  if (!rows) { process.stdout.write("unparsed\t-\n"); process.exit(0) }
   const seen={};
+  // kosmos#10207: what was read for each provider (every row, usable or not), and whether any row is one the board
+  // itself answers as "unknown" (it does not know yet, or could not check).
+  const read={anthropic:[],openai:[]}, unknown={anthropic:false,openai:false}, nofolder={anthropic:false,openai:false};
+  // kosmos#10086: the Claude account this check usually runs on (the default row, or with no row marked default the
+  // first signed-in one listed), and why it was not used. Said only when another account is used in its place.
+  let usual=null, used=null, firstSkipped=null, idx=-1;
+  const clean = (v) => String(v || "").replace(/[^A-Za-z0-9_-]/g, "").slice(0, 40) || "not given";
   for (const r of rows) {
+    idx++;
+    if (!r || typeof r!=="object") continue;   // kosmos#10207 review 1: a null row is no account, and must not end this step
     const prov = r.provider || r.kind || "";
     if (prov!=="anthropic" && prov!=="openai") continue;
     // The real GET /api/accounts connection shape (server.js /api/accounts + subscription.js
@@ -484,6 +519,20 @@ let s=""; process.stdin.on("data",d=>s+=d).on("end",()=>{
     const st = String(conn.state || "");
     const badge = String(conn.badge || "");
     const ok = st==="connected" || badge==="working" || badge==="signed_in_unverified";
+    const named = !!String(r.dir || r.account || r.accountDir || "");
+    read[prov].push("state "+clean(st)+(badge ? ", badge "+clean(badge) : "")+(conn.liveCheckPending===true ? ", being checked now" : "")
+      // review 2: for a row the board does not know, its own reason (it tells "checking now" from "could not reach").
+      +(st==="unknown" && conn.because ? ", the board says "+(String(conn.because).replace(/[^A-Za-z0-9 _-]/g, "").slice(0, 90) || "nothing") : "")
+      +(named ? "" : ", no folder named"));
+    if (ok && !named) nofolder[prov]=true;
+    // review 2: a row the board has SEEN refused (badge rejected or signed_out, or a login that ended) is not one it
+    // is unsure of, whatever its state reads: it is never read again for, and is said as not signed in.
+    if (!ok && st==="unknown" && badge!=="rejected" && badge!=="signed_out" && conn.loginEnded!==true) unknown[prov]=true;
+    if (prov==="anthropic" && (r.isDefault===true ? !(usual && usual.isDefault) : (!usual && ok))) {
+      const d0 = String(r.dir || r.account || r.accountDir || "").replace(/[\t\n\r]/g, " ") || "(no folder named)";
+      usual = { idx, dir: d0, isDefault: r.isDefault===true,
+        why: ok ? "" : "the board reads it as not signed in (state "+clean(st)+", badge "+clean(badge)+")" };
+    }
     if (!ok) continue;
     // kosmos#9079 review 3: no tab or newline from the board can reach the tab- and line-split output below.
     const dir = String(r.dir || r.account || r.accountDir || "").replace(/[\t\n\r]/g, " ");
@@ -493,12 +542,36 @@ let s=""; process.stdin.on("data",d=>s+=d).on("end",()=>{
     // dead would otherwise pass on another account. The default is tested as it is, and its create answer stands.
     // Nothing is ever skipped on what a create answers.
     if (prov==="anthropic" && r.isDefault!==true && (badge==="rejected" || badge==="signed_out" || conn.loginEnded===true)) {
-      process.stdout.write("skipped\t"+(dir || "(no folder named)")+"\t"+(conn.loginEnded===true ? "its login has ended" : "the board marks it "+badge)+"\n");
+      const dead = conn.loginEnded===true ? "its login has ended" : "the board marks it "+badge;
+      if (usual && usual.idx===idx && !usual.why) usual.why = dead;
+      if (firstSkipped===null) firstSkipped = idx;
+      process.stdout.write("skipped\t"+(dir || "(no folder named)")+"\t"+dead+"\n");
       continue;
     }
-    if (!seen[prov]) { seen[prov]=1; process.stdout.write(prov+"\t"+dir+"\n"); }
+    if (!seen[prov]) { seen[prov]=1; if (prov==="anthropic") used = idx; process.stdout.write(prov+"\t"+dir+"\n"); }
+  }
+  // The row the agent is made on: the first usable one, or (every one skipped) the first skipped, tested anyway below.
+  const made = used!==null ? used : firstSkipped;
+  if (usual && made!==null && usual.idx!==made && usual.why) process.stdout.write("fellback\t"+usual.dir+"\t"+usual.why+"\n");
+  // A signed-in account listed before a signed-in default: the first is used, as always; the note names the default.
+  else if (usual && made!==null && usual.idx!==made && usual.isDefault) process.stdout.write("defaultlater\t"+usual.dir+"\n");
+  // kosmos#10207: "read <provider> <rows> <each row>", and "unsure <provider>" when no row of it can be used (for
+  // Claude: none usable and none skipped, since a skipped one is tested anyway) but one reads "unknown".
+  for (const p of ["anthropic","openai"]) {
+    process.stdout.write("read\t"+p+"\t"+read[p].length+"\t"+read[p].slice(0,8).join("; ")+"\n");
+    const usable = !!seen[p] || (p==="anthropic" && firstSkipped!==null);
+    if (!usable && unknown[p]) process.stdout.write("unsure\t"+p+"\n");
+    if (nofolder[p]) process.stdout.write("nofolder\t"+p+"\n");
   }
 })')"
+ACCT_UNSURE="$(printf '%s\n' "$PROV_DIRS" | awk -F'\t' '$1=="unsure"{printf " %s", $2}')"
+[ -n "$ACCT_UNSURE" ] || break
+[ "$ACCT_N" -lt "$ACCT_READS" ] || break
+for _p in $ACCT_UNSURE; do
+  say "  [$_p] the board does not know yet whether this provider is signed in (read $ACCT_N of $ACCT_READS: $(acct_field read "$_p" 4)); reading the accounts again in ${ACCT_GAP}s"
+done
+sleep "$ACCT_GAP"
+done
 
 get_dir() { printf '%s\n' "$PROV_DIRS" | awk -F'\t' -v p="$1" '$1==p{print $2; exit}'; }
 # kosmos#9079: list every secondary Claude row the board marks dead, with why.
@@ -515,12 +588,51 @@ if [ -z "$ANTHROPIC_DIR" ]; then
   [ -z "$ANTHROPIC_DIR" ] || say "  [anthropic] every connected Claude account is marked dead by the board, so the first is tested anyway: $ANTHROPIC_DIR"
 fi
 OPENAI_DIR="$(get_dir openai)"
+# kosmos#10086: which Claude account the agent is made on, and, when it is not this machine's usual one, which was
+# expected and why it was not used. Said here and again at the verdict, so a red or held check names the sign-in.
+FELLBACK_FROM="$(printf '%s\n' "$PROV_DIRS" | awk -F'\t' '$1=="fellback"{print $2; exit}')"
+DEFAULT_LATER=""
+FELLBACK_WHY="$(printf '%s\n' "$PROV_DIRS" | awk -F'\t' '$1=="fellback"{print $3; exit}')"
+if [ -n "$FELLBACK_FROM" ] && [ -n "$ANTHROPIC_DIR" ]; then
+  ACCOUNT_NOTE="SIGN-IN: this machine's usual Claude account ($FELLBACK_FROM) was not used: $FELLBACK_WHY. The Claude agent is made on $ANTHROPIC_DIR instead."
+else
+  FELLBACK_FROM=""
+  DEFAULT_LATER="$(printf '%s\n' "$PROV_DIRS" | awk -F'\t' '$1=="defaultlater"{print $2; exit}')"
+  ACCOUNT_NOTE=""
+  [ -z "$ANTHROPIC_DIR" ] || ACCOUNT_NOTE="The Claude agent is made on $ANTHROPIC_DIR."
+  [ -z "$ACCOUNT_NOTE" ] || [ -z "$DEFAULT_LATER" ] || ACCOUNT_NOTE="The Claude agent is made on $ANTHROPIC_DIR, the first signed-in Claude account listed; the default account ($DEFAULT_LATER) is listed after it."
+fi
+[ -z "$ACCOUNT_NOTE" ] || say "  [anthropic] $ACCOUNT_NOTE"
 
 MISSING=""
 [ -z "$ANTHROPIC_DIR" ] && MISSING="$MISSING anthropic"
 [ -z "$OPENAI_DIR" ] && MISSING="$MISSING openai"
 if [ -n "$MISSING" ]; then
-  say "no signed-in account for:$MISSING - sign both providers in on the fresh staging machine first."
+  # kosmos#10207: several different things were one sentence ("no signed-in account for: X - sign both providers in"),
+  # which sent a release author looking for a sign-in fault on a signed-in machine. Each is now said as what it is,
+  # with what was read. All of them stay cannot-tell (2): none of them is evidence about the build.
+  if [ -n "$(printf '%s\n' "$PROV_DIRS" | awk -F'\t' '$1=="unparsed" && !d{print 1; d=1}')" ]; then
+    say "COULD NOT READ THE ACCOUNTS: the board answered GET /api/accounts (HTTP 200, ${#ACCTS} characters) with something this check cannot read as its list of accounts."
+    say "  This says nothing about whether anyone is signed in. - cannot tell"
+    exit 2
+  fi
+  for _p in $MISSING; do
+    _n="$(acct_field read "$_p" 3)"; _what="$(acct_field read "$_p" 4)"
+    case "$_n" in ''|*[!0-9]*) _n=0 ;; esac
+    if [ "$_n" = 0 ]; then
+      say "NO ACCOUNT for $_p: the board's list of accounts has no $_p account at all. Sign $_p in on this machine first."
+    elif [ -n "$(acct_field unsure "$_p" 2)" ]; then
+      _apart=""; [ "$ACCT_N" -le 1 ] || _apart=", ${ACCT_GAP}s apart"
+      say "COULD NOT READ WHETHER $_p IS SIGNED IN: the board lists $_n $_p account(s) and still answers 'unknown' after $ACCT_N read(s)$_apart ($_what)."
+      say "  That is the board not knowing (its own check did not finish, or could not reach the provider), not a sign-out."
+      say "  Open Settings > Accounts on this board and press Check now, then run this again."
+    elif [ -n "$(acct_field nofolder "$_p" 2)" ]; then
+      # reviews 1 and 2: a signed-in row with no folder cannot be used here (either provider), and is not a sign-out.
+      say "NO FOLDER NAMED for $_p: the board lists a signed-in $_p account but names no folder for it, so this check cannot make an agent on it ($_what)."
+    else
+      say "NOT SIGNED IN: $_p. The board lists $_n $_p account(s) and none reads as signed in ($_what). Sign $_p in on this machine first."
+    fi
+  done
   say "  (this gate needs a connected Claude AND OpenAI account to create one agent each) - cannot tell"
   exit 2
 fi
@@ -713,7 +825,8 @@ create_and_wait() {
     say "  [$prov] its account is rate-limited at ${POLL_SECS}s: '$because' - the account, not the build: cannot tell (HOLD)."
     return 2
   fi
-  # Only a usage or rate limit: any other first-run prompt a build brings in is the #2129 class itself (a refusal).
+  # Only a usage or rate limit: any other first-run prompt a build brings in is the #2129 class itself (a refusal),
+  # except on a Claude account the check fell back to (kosmos#10086, below).
   # #9701: on a board that sends reason codes, a usage or rate limit arrives as state rate_limited (above), so a
   # needs_you is never routed on its words there; the phrasings below decide only for a board from before #9701.
   if [ "$st" = "needs_you" ]; then
@@ -723,6 +836,16 @@ create_and_wait() {
           say "  [$prov] still waiting on a usage or rate limit at ${POLL_SECS}s: '$because' - the account, not the build: cannot tell (HOLD)."
           return 2 ;;
       esac
+    fi
+    # kosmos#10086: met on an account the check fell back to, that question does not show that this build cannot bring
+    # a fresh agent online: the usual account was never tried. Cannot-tell (a HOLD a hand check can pass), not a refusal.
+    # The trust prompt is still a refusal on any account (it returned 1 above, inside the window).
+    # The cost, taken on purpose: "the usual account is not signed in" is read from this board, the build under test.
+    # A build that wrongly reads it so AND brings in a new first-run question is held here, where it was refused.
+    # A signed-in default listed after the account used (defaultlater) is not a fallback: FELLBACK_FROM stays empty.
+    if [ "$prov" = anthropic ] && [ -n "$FELLBACK_FROM" ]; then
+      say "  [$prov] still waiting on a question that is not the trust prompt at ${POLL_SECS}s: '$because' - on an account the check fell back to, so this is not shown to be the build: cannot tell (HOLD)."
+      return 2
     fi
     say "  [$prov] still waiting on a question that is not the trust prompt at ${POLL_SECS}s: '$because' - a first-run wedge: do not promote."
     return 1
@@ -748,11 +871,13 @@ create_and_wait openai "$OPENAI_DIR"; OPENAI_RC=$?
 #     OPENAI_RC 1 -> exit 3 (Claude ONLINE, OpenAI/Codex FAILED: a possible separate codex
 #                            issue #2129 does not fix - SURFACE + route, do not auto-hold)
 #     OPENAI_RC 2 -> exit 2 (Claude ONLINE, OpenAI cannot-tell: HOLD, forceable)
+[ -z "$ACCOUNT_NOTE" ] || say "$ACCOUNT_NOTE"
 if   [ "$CLAUDE_RC" -eq 1 ]; then
   say "FAIL: the CLAUDE agent did not come online (trust wedge / auth / timeout). DO NOT PROMOTE - the #2129 Claude fix is not working in this build."
   exit 1
 elif [ "$CLAUDE_RC" -eq 2 ]; then
-  say "CANNOT-TELL: could not determine the CLAUDE arm (board/create error, shape mismatch, or no enforcing board). Not a pass; not a proven failure."
+  say "CANNOT-TELL: could not determine the CLAUDE arm (board/create error, shape mismatch, no enforcing board, or a first-run question on an account the check fell back to). Not a pass; not a proven failure."
+  [ -z "$FELLBACK_FROM" ] || say "  This machine's usual Claude account was not used ($FELLBACK_FROM: $FELLBACK_WHY). Sign it in again and run the check again, or check by hand."
   exit 2
 else
   case "$OPENAI_RC" in

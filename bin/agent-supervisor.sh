@@ -125,8 +125,8 @@ _kosmos_supervisor_tmux() {
       if [ -n "$_gone" ]; then say "$SESSION: $TMUX_BIN is gone; using $_cand, which can read this computer's tmux server (#2955)"
       else say "$SESSION: this computer's tmux server belongs to a different version than $TMUX_BIN; using $_cand, which can read it (#2955)"; fi
       TMUX_BIN="$_cand"
-      # This supervisor's own later bare tmux and node lookups (and a pane's PATH only when the server's own PATH cannot
-      # be read: the -e PATH below is built from the server's). It moves the whole directory ahead, Homebrew's node and
+      # This supervisor's own later bare tmux and node lookups, and the PATH a pane inherits from this job (kosmos#10231:
+      # tmux 3.6a gives a new session the PATH of the client that makes it). It moves the whole directory ahead, Homebrew's node and
       # the rest included, as install/kosmos does at launch when a system tmux wins.
       PATH="${_cand%/*}:$PATH"; export PATH
       return 0
@@ -182,6 +182,22 @@ abs_path_only() {
   [ -n "$_noglob" ] || set +f; IFS="$_old_ifs"
   printf '%s' "${_out:-/usr/bin:/bin:/usr/sbin:/sbin}"
 }
+# kosmos#10231: a folder a claude pane needs on its PATH that this job's PATH may not hold. tmux 3.6a gives a new
+# session the PATH of the CLIENT that makes it (measured 12-06 on a private socket: the server's global PATH is not
+# used), so the pane gets this job's PATH, which is its plist's, and Kosmos writes no ~/.bun/bin there. Claude Code
+# starts plugins by bare name, and the Discord channel plugin is "bun": without it the plugin never starts, silently.
+# Added at the END, only when the folder exists and is not already there, so the person's own folders still win.
+# The token-only guard scans it with the rest of its PATH; a pane without the guard gets it like any other entry.
+# KOSMOS_PANE_TOOL_DIR: harness only (empty turns it off). Tested by engine/supervisor-bunpath-10231.test.js.
+with_tool_dirs() {
+  local _p="$1" _d="${KOSMOS_PANE_TOOL_DIR-${HOME:+${HOME%/}/.bun/bin}}"
+  case "$_d" in /*) ;; *) _d="" ;; esac   # only an absolute folder: a relative one would name the current folder
+  [ "$_d" = / ] || _d="${_d%/}"
+  if [ -n "$_d" ] && [ -d "$_d" ]; then
+    case ":$_p:" in *":$_d:"*|*":$_d/:"*) ;; *) _p="${_p:+$_p:}$_d" ;; esac
+  fi
+  printf '%s' "$_p"
+}
 LOG="${5:-}"
 # The model this agent runs on, optional and NEW as of the create-agent
 # branch (2026-08-16). Empty means claude's own default. Existing plists
@@ -197,6 +213,9 @@ MODEL="${6:-}"
 # to the runner binary" -- for a codex agent, create.js writes the codex
 # path there, so this script needs no second binary argument.
 RUNNER="${7:-claude}"
+# kosmos#10231: a claude pane inherits this PATH (see with_tool_dirs), so it gets the tool folder here. This
+# supervisor's own later bare lookups (command -v tmux, the PATH node fallback) then search it too, last.
+if [ "$RUNNER" = claude ]; then PATH="$(with_tool_dirs "$PATH")"; export PATH; fi
 # #4417: the launch-time idle's inputs start empty on EVERY path (adopt included), so only this run's own agy launch
 # arm can set them; a value inherited from the environment can never satisfy the gate after the session claim.
 _AGY_TRUSTED=""; _AGY_HOOKED=""; _AGY_PANE=""; _AGY_BRIDGE=""
@@ -790,10 +809,12 @@ if [ -z "$adopt" ]; then
         # cannot be written is said in this log; the launch goes on, as the switch's other failures do.
         if [ -f "$_eng/setup-assistant.js" ]; then
           # #5516: the PATH the pane starts with (the tmux server's), with empty and relative entries removed, is given to
-          # the pane AND to the guard, so the guard covers exactly the folders the pane uses.
+          # the pane AND to the guard, so the guard covers exactly the folders the pane uses. kosmos#10231: the tool
+          # folder goes into it too, as it goes into this job's own PATH.
           _guard_path="$("$TMUX_BIN" show-environment -g PATH 2>/dev/null || true)"
           case "$_guard_path" in PATH=?*) _guard_path="${_guard_path#PATH=}" ;; *) _guard_path="$PATH" ;; esac
-          _guard_path="$(abs_path_only "$_guard_path" "$WORKDIR")"
+          # kosmos#10231: the tool folder too, before the cleaner, so the guard covers it exactly as the pane gets it.
+          _guard_path="$(abs_path_only "$(with_tool_dirs "$_guard_path")" "$WORKDIR")"
           # Review 5: only for claude, the one runner the guard covers; the others keep their own PATH line (one key).
           [ "$RUNNER" = claude ] && PANE_ENV+=(-e "PATH=$_guard_path")
           # Review 20: the launch-secrets base, only when there is one (never a bare /launch-secrets).
@@ -1554,10 +1575,15 @@ if [ -z "$adopt" ]; then
     # AGENTS.md (one snapshot on the dev Mac, grok 1.0.41: `grok inspect` went from 84
     # live [claude] entries to 0). A plain CLAUDE.md in the agent's own folder still
     # loads (grok's docs). An agent ADOPTED at board start keeps the env it launched
-    # with, so a running grok agent gets this at its next launch. Same list as
-    # win32keyed.js GROK_COMPAT_OFF; a test pins the two equal. #4446: the five cursor-compat
+    # with, so a running grok agent gets this at its next launch. The first ten are
+    # win32keyed.js GROK_COMPAT_OFF; a test pins the launcher to them plus engine/grokcompat.js. #4446: the five cursor-compat
     # cells too, or it loads the person's ~/.cursor rules, skills, agents, MCPs and hooks
-    # (measured, grok 1.0.41: 2 live [cursor] entries to 0). The default account reads
+    # (measured, grok 1.0.41: 2 live [cursor] entries to 0). kosmos#9897: and the eight
+    # cells grok names that those ten leave out (two SESSIONS, the Codex family), inert
+    # today and off before they are wired, and GROK_SUBAGENTS=0, because from grok 1.0.77
+    # a subagent file in ~/.claude/agents is named in every request and no cell gates it
+    # (engine/grokcompat.js says what was measured and what it costs). No cell stops a
+    # Claude plugin: grokplugins.js above names them. The default account reads
     # ~/.grok, exported below as GROK_HOME (#3391).
     # #3391 accounts slice: a PER-ACCOUNT grok agent's account home is in GROK_HOME
     # (read VERBATIM as the storage root, unlike gemini). Its key lives in the mode-600
@@ -1599,6 +1625,18 @@ if [ -z "$adopt" ]; then
       "$NODE_BIN" "$_eng/groksettings.js" "$_GROK_ACCT/hooks/kosmos-report-bridge.json" "$_GROK_BRIDGE" || true
     else
       say "$SESSION: #7976: grok report hooks not checked (the engine, node or the report bridge was not found)"
+    fi
+    # kosmos#9897: a Grok agent never gets the person's Claude Code plugins (Splinter, 2026-12-04). The switches below do
+    # not cover plugins and Grok has no switch that refuses them all, only a list of names, so the names Claude Code
+    # knows NOW are written into this agent's own work folder before every launch (engine/grokplugins.js says what a
+    # list of names cannot do). Best-effort, never blocks launch; the reason it failed goes to the agent log.
+    if [ -n "$_eng" ] && [ -n "$NODE_BIN" ] && [ -f "$_eng/grokplugins.js" ]; then
+      # EFFECTIVE_CCD too (review 1): when this supervisor has no CLAUDE_CONFIG_DIR of its own, the pane is given the
+      # tmux server's (the #3417 pin above), and that is the Claude folder Grok would then read plugins from.
+      "$NODE_BIN" "$_eng/grokplugins.js" "$WORKDIR" "$HOME/.claude" ${CLAUDE_CONFIG_DIR:+"$CLAUDE_CONFIG_DIR"} ${EFFECTIVE_CCD:+"$EFFECTIVE_CCD"} \
+        || say "$SESSION: kosmos#9897: the Claude plugins were NOT named as off for this Grok agent (see the line above)"
+    else
+      say "$SESSION: kosmos#9897: the Claude plugins were NOT named as off for this Grok agent (the engine or node was not found)"
     fi
     unset _GROK_BRIDGE
     _GROK_KIND=""
@@ -1654,7 +1692,12 @@ if [ -z "$adopt" ]; then
       -e "GROK_CLAUDE_MCPS_ENABLED=false" \
       -e "GROK_CURSOR_HOOKS_ENABLED=false" -e "GROK_CURSOR_AGENTS_ENABLED=false" \
       -e "GROK_CURSOR_RULES_ENABLED=false" -e "GROK_CURSOR_SKILLS_ENABLED=false" \
-      -e "GROK_CURSOR_MCPS_ENABLED=false"
+      -e "GROK_CURSOR_MCPS_ENABLED=false" \
+      -e "GROK_CLAUDE_SESSIONS_ENABLED=false" -e "GROK_CURSOR_SESSIONS_ENABLED=false" \
+      -e "GROK_CODEX_HOOKS_ENABLED=false" -e "GROK_CODEX_AGENTS_ENABLED=false" \
+      -e "GROK_CODEX_RULES_ENABLED=false" -e "GROK_CODEX_SKILLS_ENABLED=false" \
+      -e "GROK_CODEX_MCPS_ENABLED=false" -e "GROK_CODEX_SESSIONS_ENABLED=false" \
+      -e "GROK_SUBAGENTS=0"
     )
     launch_pane ${_GROK_PREFIX[@]+"${_GROK_PREFIX[@]}"} "$CLAUDE" --permission-mode bypassPermissions --always-approve --trust -m "$GROK_MODEL" || exit 1
   elif [ "$RUNNER" = antigravity ]; then

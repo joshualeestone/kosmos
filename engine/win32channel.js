@@ -58,7 +58,7 @@ const launchidentity = require('./launchidentity');
 const PIPE_PREFIX = '\\\\.\\pipe\\kosmos-agent-';
 
 /* The wire is one line each way. A request bigger than this is not a message
-   somebody typed -- chat.js caps a person's text at 2000 characters -- so it is
+   somebody typed -- chat.js caps a person's text at 10000 characters -- so it is
    refused rather than buffered, which is what stops a connection nobody
    authenticated from growing the supervisor's heap. */
 const MAX_REQUEST_BYTES = 128 * 1024;
@@ -71,8 +71,9 @@ const SAY_TIMEOUT_MS = 8000;
 
 /* #1765: the most the helper waits for Windows to say who owns the pipe it reached, before it
    writes anything (serverOwnerOf). Measured on the Windows box: about 0.35 to 0.55 s, almost all of
-   it Windows PowerShell starting. This is its own phase, outside SAY_TIMEOUT_MS, so the
-   conversation keeps its whole budget; say() waits this much longer for the helper on Windows.
+   it Windows PowerShell starting. say() waits this much longer for the helper on Windows, and the
+   helper's connect, check and conversation share SAY_TIMEOUT_MS plus this (item 4): the conversation
+   keeps its whole bound when connect and check fit inside this one, and gets what is left otherwise.
    🛑 IT MUST STAY UNDER THE SUPERVISOR'S IDLE BOUND. The helper connects first and asks second, and a
    supervisor drops a connection that sends nothing for its idleMs (SAY_TIMEOUT_MS by default, 8 s,
    in supervisors already running). A check longer than that is refused by the supervisor anyway,
@@ -468,9 +469,11 @@ function say(name, text, opts) {
          that reports a timeout and it reports it as a sentence rather than as a
          killed process. #1765: on Windows the child also asks who holds the pipe
          first, in a phase with its own bound, so it is given that much longer.
-         One case still ends here instead: a connect that waits on a busy pipe
-         and then a slow check can outlast this bound, and say() reports it as
-         unsure (plan, pipe-owner-1765-v2). */
+         #1765 item 4: on Windows the child keeps all three phases (connect,
+         check, conversation) inside timeout plus that check bound, so a
+         busy-pipe connect and a slow check no longer outlast this one. With
+         no check (off Windows, tests only) connect and conversation each keep
+         their own bound, as before. */
       timeout: timeout + 2000 + (process.platform === 'win32' ? OWNER_CHECK_TIMEOUT_MS : 0),
       stdio: ['pipe', 'pipe', 'pipe'],
       windowsHide: true,
@@ -643,6 +646,15 @@ function clientMain(name, text, opts) {
      the address is a unix socket, which only a test uses. */
   const checkServer = o.checkServer !== undefined ? o.checkServer
     : (process.platform === 'win32' ? (where, onChild) => serverOwnerOf(where, OWNER_CHECK_TIMEOUT_MS, onChild) : null);
+  /* #1765 item 4: the whole of this helper's life fits the time say() gives it (the conversation's
+     bound, plus the check's own bound when there is a check), so a slow busy-pipe connect followed by
+     a slow check can no longer outlast say() and be read there as "unsure". The connect and the check
+     spend from one budget; the conversation gets what is left, never more than its own bound. With
+     nothing left before the request is written, that is a definite no: nothing was typed. A test sets
+     `checkBudgetMs` and `now`; production uses OWNER_CHECK_TIMEOUT_MS and the clock. */
+  const now = typeof o.now === 'function' ? o.now : () => performance.now();   // review 3: a clock that never jumps
+  const started = now();
+  const budget = timeout + (checkServer ? (Number.isFinite(o.checkBudgetMs) ? o.checkBudgetMs : OWNER_CHECK_TIMEOUT_MS) : 0);
   const send = () => {
     sock.write(JSON.stringify({ v: 1, token: got.secret, type: 'say', text: String(text) }) + '\n');
     wrote = true;
@@ -651,7 +663,8 @@ function clientMain(name, text, opts) {
     if (!checkServer) { send(); return; }
     /* The conversation's own deadline waits while Windows is asked: the check has its own bound
        (OWNER_CHECK_TIMEOUT_MS), and nothing has been written, so every way this ends is a
-       definite no. */
+       definite no. The time it takes still comes out of the shared budget (item 4), which the
+       conversation's timeout is cut to below. */
     sock.setTimeout(0);
     let asked;
     try { asked = Promise.resolve(checkServer(at, (c) => { if (settled) { try { c.kill(); } catch { /* ended */ } } else checkChild = c; })); }
@@ -661,7 +674,12 @@ function clientMain(name, text, opts) {
       if (settled) return;
       const refused = ownerRefusal(answer);
       if (refused) { finish({ ok: false, because: refused }); return; }
-      sock.setTimeout(timeout);
+      const left = budget - (now() - started);
+      /* Review 1: a sliver of time left would still write and then, almost surely, end "unsure" before the
+         supervisor answers: the case where a delivered message is sent twice. So below a floor (half the
+         conversation's bound, at most 1.5 s) nothing is written and the answer is a definite no. */
+      if (!(left >= Math.min(1500, Math.floor(timeout / 2)))) { finish({ ok: false, because: 'reaching it and checking its channel used up the time we had, so we did not type anything' }); return; }
+      sock.setTimeout(Math.min(timeout, left));
       send();
     }, (e) => {
       if (settled) return;
@@ -685,7 +703,16 @@ if (require.main === module) {
     let text = '';
     try { text = fs.readFileSync(0, 'utf8'); } catch { text = ''; }
     const ms = Number(process.env.KOSMOS_CHANNEL_TIMEOUT_MS);
-    clientMain(who, text, { pipe: where || undefined, timeoutMs: Number.isFinite(ms) && ms > 0 ? ms : undefined });
+    /* #1765 item 4, review 1: exit once the verdict is out. On Windows a connect waiting on a busy pipe can
+       leave a pending request that a destroyed socket waits for, which would keep this helper (and say()
+       blocked on it) alive past the verdict. */
+    clientMain(who, text, {
+      pipe: where || undefined,
+      timeoutMs: Number.isFinite(ms) && ms > 0 ? ms : undefined,
+      onDone: (payload) => {
+        process.stdout.write(JSON.stringify(payload) + '\n', () => process.exit(payload && payload.ok ? 0 : 1));
+      },
+    });
   }
 }
 

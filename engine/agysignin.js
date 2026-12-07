@@ -59,6 +59,8 @@ function promptText(text) {
    look at agy's ready screen, plus one when agy exits: MAX_CHECKS + 2 at the very most. */
 const MAX_CHECKS = 3;
 const UNKNOWN = 'Antigravity is showing a step Kosmos does not recognise';
+/* "Clear the line" (review 4): Kosmos may already have typed the command there, and typing it again would make "/logout/logout". */
+const SIGN_OUT_IN_WINDOW = 'Antigravity is still signed in to the earlier account; sign out in the window (clear its line, type /logout and press Enter), then sign in';
 // On agy's own ready screen the honest reason is that the sign-in could not be confirmed, not a strange step.
 const NOT_CONFIRMED = 'Kosmos could not confirm the sign-in with Antigravity just now';
 /* The steps after the person's code went in: only from here can agy be signed in, so only from here is
@@ -84,6 +86,17 @@ const PANE_COLS = 120;
 const PANE_ROWS = 40;
 /* The trust answer Kosmos presses (agy 1.2.11, Josh's screenshot): exactly this label, nothing broader. */
 const TRUST_YES = /^>\s*Yes, I trust this folder\s*$/;
+/* #9809 "Use a different account". Measured 12-03 on agy 1.5.23, in an isolated copy that could not reach the person's
+   own sign-in: typing /logout at agy's prompt draws one suggestion line, "> /logout  Log out", and Enter signs out AT
+   ONCE (no confirmation of any kind), then agy draws its "Select login method" menu. So the asking is Kosmos's own,
+   in its panel, before start({ switchAccount: true }) is ever called; from the menu on it is the usual sign-in. */
+const LOGOUT_COMMAND = '/logout';
+const LOGOUT_PICK = /^\s*>\s*\/logout\s+Log out\s*$/m;
+/* Review 7: the trust question stayed drawn and no prompt came. Its own words (Kosmos never looked for the command),
+   and unlike NO_SIGN_OUT it carries on by itself when the prompt does come, as a slow start does. */
+const NO_PROMPT = 'Antigravity did not show its prompt, so nothing was signed out';
+const NO_SIGN_OUT = 'Kosmos could not find Antigravity\'s sign-out command, so nothing was signed out';
+const SIGN_OUT_UNSEEN = 'Kosmos asked Antigravity to sign out and could not see that it did';
 
 /* The words each screen shows (agy 1.2.11, Josh's screenshots of 2026-09-26). Matched on the text
    of the screen with the ANSI styling already stripped by capture-pane -p. */
@@ -122,6 +135,9 @@ let openFile = (file, done) => {
   execFile('/usr/bin/open', [file], { timeout: OPEN_MS }, (err) => done(err));
 };
 let confirmSignedIn = () => require('./agystatus').check();
+/* #9809: once agy has been told to sign out, Kosmos no longer holds a sign-in it has seen work: the row goes until the
+   next one is confirmed. (agystatus.forget also drops the usage reading, which was the old account's.) */
+let forgetSignIn = () => { try { require('./agystatus').forget(); } catch { /* best effort */ } };
 let agyBin = () => require('./agystatus').installed();
 let now = () => Date.now();
 let tickMs = TICK_MS;   // a test sets it out of the way, so only its own ticks run (round 24)
@@ -139,6 +155,10 @@ function status() {
   if (S.url) out.url = S.url;
   if (S.because) out.because = S.because;
   if (S.shown) out.shown = true;   // the window is the person's now; the panel says so
+  if (S.switching) out.switching = true;   // #9809: this sign-in began by signing the earlier account out
+  /* #9809 review 4: a sign-in that ended done without agy ever showing a signed-out screen was already signed in, so
+     Google asked the person nothing. The panel says so (the card's own complaint, by Sign in again). */
+  if (S.state === 'done' && !S.sawSignedOut && !S.switching) out.already = true;   // never a switch (review 5): it ends done only after a sign-out
   if (S.showFailed) out.showFailed = true;   // it did not open: the panel offers it again
   if (S.refusals) out.refusals = S.refusals;
   /* #4960: the terms as agy shows them, for the panel to ask the person (never ticked or agreed on their behalf). */
@@ -167,7 +187,8 @@ function end(state, because) {
   S.state = state;
   S.because = because || null;
   logLine('ended ' + state + (because ? ' (' + because + ')' : '') + ' at step ' + (S.step || 'none'));
-  try { tmux(['kill-session', '-t', SESSION]); } catch { /* already gone */ }
+  /* #10229: the session AND agy. Killing the session alone left an agy running for three days. */
+  tmuxsignin.endSession('agysignin', tmux, SESSION, S.folder);
   // The throwaway window script goes with the session (the remembered sign-in lives elsewhere, agystatus).
   try { fs.rmSync(path.join(S.folder, 'show-sign-in.command'), { force: true }); } catch { /* none */ }
 }
@@ -268,7 +289,15 @@ function tick() {
        about delivery (tmux may have sent it), and a second Enter could land on the next screen: the
        screen is then left to the same-screen rule, which shows it if nothing moved. */
     const unknownDelivery = tmuxsignin.deliveryUnknown(e);
-    if (!unknownDelivery) { mine.pressed = false; mine.termsKeyFrom = null; }
+    if (!unknownDelivery) {
+      mine.pressed = false; mine.termsKeyFrom = null;
+      /* #9809 review 2: the sign-out's own keys too. A command that certainly was not typed is typed again (C-u first
+         clears a half-typed one); an Enter that certainly did not go is pressed again. */
+      if (mine.switching && !mine.signedOut) {
+        if (mine.logoutSent && !mine.enterSpent) mine.logoutSent = false;
+        else if (!mine.logoutSent) mine.logoutTyped = false;
+      }
+    }
     mine.keyFailures = (mine.keyFailures || 0) + 1;
     if (mine.keyFailures >= MAX_KEY_FAILURES) {
       mine.state = 'stuck'; mine.because = 'Kosmos could not reach Antigravity\'s sign-in just now';
@@ -317,6 +346,9 @@ function step() {
       end('failed', AFTER_CODE.includes(S.step) ? 'Antigravity closed before its setup finished' : 'Antigravity closed before the sign-in finished');
       return;
     }
+    /* #9809 review 1: an agy that closed while the earlier account was still being left is never asked. A yes would
+       be that account's, and the sign-in would end "done" as the account the person asked to leave. */
+    if (leaving()) { end('failed', 'Antigravity closed before the sign-in finished'); return; }
     const mine = S;
     mine.busy = true;
     Promise.resolve().then(() => confirmSignedIn()).then((r) => {   // a throw is a rejection, so busy is always cleared
@@ -329,6 +361,7 @@ function step() {
   }
   if (text === undefined) return;
   let name = screenOf(text);
+  if (name === 'menu' || name === 'code') S.sawSignedOut = true;
   /* Round 20: agy's ready line drawn under a setup screen still being answered (a status footer) is
      not the end: before the trust step, a frame that also shows theme, terms or trust is that setup
      screen. (After trust, words it left behind above the ready line do not hold the ready screen up.) */
@@ -341,6 +374,36 @@ function step() {
     else if (S.step && S.step !== 'trust' && !S.shown && readyLineOf(text) !== S.lastReady) { S.lastReady = readyLineOf(text); return; }
   }
   if (name !== 'ready') S.lastReady = null;
+  /* #9809: a sign-in that began as "Use a different account" signs agy out first. Until agy's menu shows it is signed
+     out, its ready screen is NOT the end and is never asked about (a yes there would finish the sign-in as the account
+     the person asked to leave): it is where /logout is typed. An agy that was already signed out draws the menu at
+     once, and nothing is typed. */
+  if (leaving()) {
+    /* Review 1: agy's ready line for ANOTHER account than the one first seen is a new sign-in the person finished in
+       the shown window while no tick caught the menu or the code screen in between. Only the address is compared
+       (the line also names the model, which a person may change). The same account signed in again cannot be told
+       apart, and waits out the shown window's own limit. */
+    const who = name === 'ready' ? readyAccountOf(text) : null;
+    if (who && S.leavingAccount && otherAccount(who, S.leavingAccount)) {
+      S.signedOut = true; leftTheAccount(); S.step = null;
+    } else if (name === 'menu' || name === 'code') {
+      /* agy draws these only signed out (review 1: the code screen counts, for a tick that missed the menu). After
+         agy's ready screen that is agy signed out, whoever pressed the key (a person in the shown window counts):
+         Kosmos no longer holds a sign-in. */
+      S.signedOut = true;
+      S.step = null;   // review 4: a 'trust' step left from before the sign-out would let the next passing frame be asked about
+      if (S.logoutSent || S.sawSignedIn) leftTheAccount();
+      /* Not in the shown window (review 2): there the person is driving, and the panel keeps saying so. */
+      if (name === 'menu' && !S.shown) { S.state = 'starting'; S.because = null; }
+      else if (S.shown && S.because === SIGN_OUT_IN_WINDOW) S.because = null;   // signed out there: the reason no longer holds
+    } else if (name === 'ready' || (S.logoutTyped && LOGOUT_PICK.test(text))) {
+      if (name !== S.screen) { S.screen = name; S.screenSince = now(); }
+      S.sawSignedIn = true;
+      if (who && !S.leavingAccount) S.leavingAccount = who;
+      signOutStep(text);
+      return;
+    }
+  }
   /* A blank frame caught mid-redraw is not a new screen (round 10): it must not clear `pressed` and
      send the same key again when the screen comes back. */
   /* Only a DIFFERENT KNOWN screen is a new screen (round 12): a frame Kosmos does not recognise (a
@@ -485,7 +548,9 @@ function step() {
   const steady = text === S.lastUnknown;
   S.lastUnknown = text;
   const shownMayAsk = S.shown && steady;
-  const mayAsk = !blank && (shownMayAsk || ASK_STEPS.includes(S.step));
+  /* #9809 review 1: never while the earlier account is still being left (a yes would be that account's). Such a
+     screen is shown as stuck after the usual moment instead. */
+  const mayAsk = !blank && !leaving() && (shownMayAsk || ASK_STEPS.includes(S.step));
   const ask = mayAsk && S.checks < MAX_CHECKS && (S.state === 'stuck'
     ? text !== S.stuckText && now() - S.lastCheckAt > STUCK_MS   // a redrawing screen does not spend them all at once
     : settled || now() - S.lastSeen > STUCK_MS);
@@ -509,6 +574,90 @@ function step() {
     mine.busy = false;
     if (S === mine && mine.timer) { mine.state = 'stuck'; mine.because = UNKNOWN; }   // round 13: shown, not left stale
   });
+}
+
+/* The trust question is still the last thing agy drew to be answered: its "> Yes, I trust this folder" line with no
+   prompt line (a line that begins with ">") after it. */
+function trustStillAsked(text) {
+  const lines = String(text).split('\n').map((l) => l.trim());
+  let at = -1;
+  for (let i = 0; i < lines.length; i++) if (TRUST_YES.test(lines[i])) at = i;
+  return at !== -1 && !lines.slice(at + 1).some((l) => /^>/.test(l));
+}
+/* agy was signed out of the earlier account (or told to be): Kosmos holds that sign-in no longer, and agy's logs from
+   before now name nobody (review 7: the hidden run's own log began as the account that was left). */
+function leftTheAccount() {
+  forgetSignIn();
+  try { require('./agyaccount').noteSignedOut(); } catch { /* the row then names whoever the newest log names */ }
+}
+/* #9809: true while a "Use a different account" sign-in has not yet seen agy signed out. Until then agy is never asked
+   whether it is signed in: its yes would be the account being left. */
+function leaving() { return !!S && S.switching === true && !S.signedOut; }
+/* The address on agy's ready line ("<address> (Antigravity Starter Quota) - Gemini ..."), or null. */
+/* Review 4: whether two addresses read off agy's ready line are different ACCOUNTS. A narrower window (the shown
+   Terminal) can make agy redraw the line with the address cut short, and a cut address is not another account: both
+   must be whole addresses, and neither the start of the other. Anything less sure counts as the same account, which
+   only waits; counting it as another would finish the switch as the account being left. So a few real pairs read as
+   the same account and wait out the shown window (review 5): one address that is the start of the other
+   (x@example.co and x@example.com), and addresses with characters outside this pattern (an apostrophe). */
+const WHOLE_ADDRESS = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}$/;
+function otherAccount(a, b) {
+  if (!WHOLE_ADDRESS.test(a) || !WHOLE_ADDRESS.test(b)) return false;
+  const x = a.toLowerCase(), y = b.toLowerCase();
+  return !x.startsWith(y) && !y.startsWith(x);
+}
+function readyAccountOf(text) {
+  const line = readyLineOf(text);
+  const m = line ? /^(\S+@\S+)\s+\(/.exec(line) : null;
+  return m ? m[1] : null;
+}
+/* #9809: on agy's ready screen, in a sign-in that began as "Use a different account". One thing per tick: the command
+   is typed, and Enter goes only on a frame that draws agy's own suggestion for it as the chosen line (so Enter can
+   never land on a half-typed command, or send a prompt to the model). A flag is set BEFORE its key (round 16: a key
+   that timed out may have gone out), so nothing is typed twice. Once the window is shown the person drives, and
+   Kosmos only watches for the menu. A screen that does not move on is shown, not guessed at. */
+function signOutStep(text) {
+  /* Review 2: a hidden switch that was shown as stuck only because agy's first screens took a while (an unrecognised
+     frame for longer than the usual moment) carries on once the ready screen is here, as the menu does. A stuck
+     state of the sign-out's own (no suggestion line, no sign-out seen) stays. */
+  if (S.state === 'stuck' && !S.shown && (S.because === UNKNOWN || (S.because === NO_PROMPT && !trustStillAsked(text)))) { S.state = 'signing-out'; S.because = null; }
+  if (S.shown) { S.state = 'stuck'; S.because = SIGN_OUT_IN_WINDOW; }   // review 3: never "signing out" in a window the person drives
+  else if (S.state !== 'stuck') { S.state = 'signing-out'; S.because = null; }
+  /* S.step is left alone (review 1): after the trust question it stays 'trust', which is what keeps trust words left
+     above agy's ready line from being read as the trust screen again (underReady) and answered with an Enter. */
+  S.lastSeen = now();
+  if (S.shown || S.state === 'stuck') return;
+  if (!S.logoutTyped) {
+    /* Review 5: not while agy still draws the trust question as the thing to answer (its ready line can already be
+       under it for a moment after Kosmos pressed Enter): the command would go onto that list, and the prompt that
+       follows would have nothing typed on it. The next look types it. */
+    /* Bounded (review 6): a frame that keeps the answered trust list and never draws a prompt line Kosmos knows
+       would otherwise sit at "signing out" until the half-hour limit, with no way offered. After the usual moment
+       it is shown as stuck (nothing was typed, so nothing was signed out), which offers the window. */
+    if (trustStillAsked(text)) {
+      if (!S.trustWaitSince) S.trustWaitSince = now();
+      else if (now() - S.trustWaitSince > SAME_SCREEN_MS && S.state !== 'stuck') { S.state = 'stuck'; S.because = NO_PROMPT; logLine('the trust question stayed drawn with no prompt after it'); }
+      return;
+    }
+    S.trustWaitSince = 0;   // a later wait gets its own moment
+    S.logoutTyped = true; S.logoutAt = now();
+    keys('C-u'); keys('-l', '--', LOGOUT_COMMAND);
+    return;
+  }
+  if (!S.logoutSent) {
+    if (LOGOUT_PICK.test(text)) {
+      S.logoutSent = true; S.logoutAt = now();
+      /* An Enter that certainly did not go is pressed again on the next look (tick re-arms it). One that MAY have gone
+         (a timeout) is never pressed twice, and the sign-in is NOT forgotten for it (review 3: it may not have landed,
+         and a working sign-in would leave the list): the menu or code screen that follows a real sign-out forgets it. */
+      try { keys('Enter'); } catch (e) { if (tmuxsignin.deliveryUnknown(e)) S.enterSpent = true; throw e; }
+      leftTheAccount(); S.enterSpent = true;
+      return;
+    }
+    if (now() - S.logoutAt > SAME_SCREEN_MS) { S.state = 'stuck'; S.because = NO_SIGN_OUT; logLine('no sign-out suggestion was drawn'); }
+    return;
+  }
+  if (now() - S.logoutAt > SAME_SCREEN_MS) { S.state = 'stuck'; S.because = SIGN_OUT_UNSEEN; logLine('no menu after the sign-out'); }
 }
 
 /* agy's ready screen: signed in, very likely. It is confirmed once (a prompt on the person's
@@ -539,8 +688,9 @@ function readyCheck(text) {
   });
 }
 
-/** Start a sign-in (ending any earlier one). */
-function start() {
+/** Start a sign-in (ending any earlier one). #9809: { switchAccount: true } signs agy out of its account first; the
+    person was asked in Kosmos's own panel, because agy itself does not ask. */
+function start(opts) {
   if (S && S.timer) end('stopped');   // only a sign-in still running is stopped (round 18: no false log line)
   tmuxsignin.forgetTmuxBin();   // looked up again for each sign-in (the person may have installed tmux since)
   const inst = agyBin();
@@ -552,18 +702,21 @@ function start() {
   }
   const folder = signinFolder();
   try { fs.mkdirSync(folder, { recursive: true, mode: 0o700 }); } catch { return { ok: false, because: 'Kosmos could not make a folder for the sign-in' }; }
-  try { tmux(['kill-session', '-t', SESSION]); } catch { /* none running */ }
+  /* #10229: anything left on the socket, or recorded by an earlier board, ends with what runs in it. */
+  tmuxsignin.endSession('agysignin', tmux, SESSION, folder, { replacing: true });   // a new Sign in replaces any other
   try {
     /* -f /dev/null: this private server never reads the person's ~/.tmux.conf (a remain-on-exit
        there would keep a dead agy's pane, and the exit would never be seen). The program is quoted
        for the shell tmux runs it with, so a path with a space still starts. */
     tmux(['-f', '/dev/null', 'new-session', '-d', '-s', SESSION, '-x', String(PANE_COLS), '-y', String(PANE_ROWS), '-c', folder, 'exec ' + shq(inst.bin)]);
+    tmuxsignin.recordPane('agysignin', tmux, SESSION, folder);   // #10229: so a later board can end it
   } catch (e) {
     logLine('could not start (' + ((e && (e.code || e.message)) || 'unknown') + ')');
     return { ok: false, because: 'Kosmos could not start Antigravity\'s sign-in just now' };
   }
   S = { id: crypto.randomBytes(8).toString('hex'), state: 'starting', url: null, because: null, step: null, folder,
-    startedAt: now(), lastSeen: now(), timer: null, busy: false, checks: 0, lastCheckAt: 0, moves: 0, termsKeyFrom: null };
+    startedAt: now(), lastSeen: now(), timer: null, busy: false, checks: 0, lastCheckAt: 0, moves: 0, termsKeyFrom: null,
+    switching: !!(opts && opts.switchAccount === true) };
   S.timer = setInterval(tick, tickMs);
   if (S.timer.unref) S.timer.unref();
   return { ok: true, id: S.id };
@@ -630,6 +783,9 @@ function show(id) {
     /* #4960 round 1: shown on the terms, the person answers them in the window (agree() refuses once shown), so the
        panel stops asking: the shown-window state, not 'terms' forever. */
     if (S.state === 'terms') { S.state = 'stuck'; S.because = 'Antigravity is showing its terms; answer them in the window'; }
+    /* #9809 review 3: shown while Kosmos was signing agy out. From here the person drives, Kosmos presses nothing
+       more, and the panel must not go on saying it is signing out. */
+    if (S.state === 'signing-out') { S.state = 'stuck'; S.because = SIGN_OUT_IN_WINDOW; }
     const mine = S;
     openFile(file, (err) => {
       /* An `open` that failed outright (not a timeout, which may have opened Terminal anyway) opened
@@ -647,25 +803,32 @@ function stop(id) {
   return { ok: true };
 }
 
+/** #10229: at the board's start, an agy an earlier board's sign-in left running is ended (by its record only). */
+function endLeftover() {
+  if (process.platform === 'win32') return;
+  tmuxsignin.endLeftover('agysignin', signinFolder());
+}
+
 /* ---- tests ------------------------------------------------------------------------------ */
 function setForTests(o) {
   if (o.tmux) tmux = o.tmux;
   if (o.openFile) openFile = o.openFile;
   if (o.confirmSignedIn) confirmSignedIn = o.confirmSignedIn;
+  if (o.forgetSignIn) forgetSignIn = o.forgetSignIn;
   if (o.agyBin) agyBin = o.agyBin;
   if (o.now) now = o.now;
   if (o.folderRoot) folderRoot = o.folderRoot;
   if (o.tickMs) tickMs = o.tickMs;
 }
 function tickForTests() { tick(); }
-const REAL = { tmux, openFile, confirmSignedIn, agyBin, now, folderRoot };
+const REAL = { tmux, openFile, confirmSignedIn, forgetSignIn, agyBin, now, folderRoot };
 /** Ends any session and puts every seam back. */
 function resetForTests() {
   if (S && S.timer) clearInterval(S.timer);
   S = null;
-  ({ tmux, openFile, confirmSignedIn, agyBin, now, folderRoot } = REAL);
+  ({ tmux, openFile, confirmSignedIn, forgetSignIn, agyBin, now, folderRoot } = REAL);
   tickMs = TICK_MS;
 }
 
-module.exports = { start, status, code, agree, show, stop, socket, SESSION, SCREENS, CODE_RE, MAX_CHECKS, MAX_KEY_FAILURES, NOT_MINE, screenOf,
+module.exports = { start, status, code, agree, show, stop, endLeftover, socket, SESSION, SCREENS, CODE_RE, MAX_CHECKS, MAX_KEY_FAILURES, NOT_MINE, LOGOUT_PICK, SIGN_OUT_IN_WINDOW, screenOf,
   urlFrom, markedLine, trustFolder, termsOf, seenOf, setForTests, tickForTests, resetForTests };

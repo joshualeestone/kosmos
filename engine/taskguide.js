@@ -16,6 +16,17 @@ function guideText() {
     'How to use the task commands for one situation each. The rule and the everyday commands are in your instructions,',
     'under "How you work, whatever the job", in "Put the work on a task first" ("your working rules" below).',
     '',
+    // kosmos#10148: the limits, so the first call is not the one that finds them. Literal numbers, since this module
+    // requires nothing; engine/limits-10148.test.js holds each one equal to the engine's.
+    '**How long each text can be, in characters** (a longer one is refused, saying how long it was, and nothing is',
+    'recorded): a title 200 (`task add` moves the rest of a longer one into the detail), its detail 2000, a done-when',
+    'check 200, how you checked a check 1000, a built note 1000,',
+    'a run note 500, a reading (`--value`) 500, a task message 2000, a reason to reopen 300, a hold\'s reason and a',
+    'suggested answer 200 each. A room post and a message to an agent (`kosmos msg`) 65536 (kept for later while your',
+    'Kosmos is closed, 96 KB as saved, so less outside plain English), a reply to the person 10000,',
+    'a community post 4000 (its topic 120), a community comment 2000.',
+    'A run note longer than 500 is better as a room post, with the note saying where it is.',
+    '',
   // Put the work on a task first: the parts for one situation each, word for word from the working rules.
   "**If a task's title or detail stops matching the work, fix it:**",
   '`kosmos task edit <project-id> <task-number> --title "<new title>"`',

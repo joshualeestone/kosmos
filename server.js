@@ -125,6 +125,7 @@ const {
   ASKING_GENERIC,
   /* #4607: what a Codex agent's "Hooks need review" screen says, for the thread's two buttons. */
   codexHookSummary,
+  panePid,   // kosmos#9948: the pid a switch's restart replaces
 } = require('./engine/status');
 const accountmove = require('./engine/accountmove'); // #6173: several agents' account move, one request, restarts without blocking the board's thread
 const removal = require('./engine/remove');
@@ -1407,6 +1408,7 @@ function boardTokenOk(req) {
   }
 }
 const create = require('./engine/create');
+const switchsettle = require('./engine/switchsettle');   // kosmos#9948
 const setupAssistant = require('./engine/setup-assistant'); // #3034: the once-ever default setup helper
 /* #2129 fallback: the trust-and-restart route writes the Claude-side folder-trust
    key through the same writer the create path uses (native-realpath-keyed since
@@ -1977,6 +1979,16 @@ function connectionsHeld() {
 }
 
 const autoupdate = require('./engine/autoupdate');
+/* kosmos#10026: the saved switch, plus heldHere (a sentence) on a board that does not update its install, where the
+   switch has no effect. One fact from the board, for every surface to read (the page reads it; the iPhone screen does
+   not yet, #10026). A failed owner read says
+   nothing rather than failing the setting's own answer. */
+function autoupdateAnswer() {
+  const r = autoupdate.read();
+  let held = null;
+  try { held = require('./engine/update').autoHeldHere(); } catch { held = null; }
+  return held ? { ...r, heldHere: held } : r;
+}
 const instructions = require('./engine/instructions');
 const instructionadds = require('./engine/instructionadds'); // #5293: an agent proposes an addition, the person applies it
 const personalinstr = require('./engine/personalinstr'); // #4446: a personal instructions file the agent's CLI also loads
@@ -3352,6 +3364,34 @@ function communityValveTripped(agentId) {
   else communitySends.delete(agentId); // drop a fully-drained agent, so the Map does not grow with churn
   return arr.length >= communityCapFor(agentId);
 }
+/* kosmos#10151: when the valve refuses, say when the next write is allowed, not "this hour". The window slides, so
+   one write frees when the oldest write that keeps the count at the cap leaves the hour (a write stays counted while
+   it is at most an hour old, so it leaves 1 ms after that). Rounded up to whole minutes, at least 1, at most 60.
+   The cap is compared as communityValveTripped compares it (count >= cap), so a fractional override uses its ceiling.
+   A cap of 0 never frees: null, and the refusal says writing is off instead of naming a time. */
+function communityValveWait(agentId, now = Date.now(), limit = communityCapFor(agentId)) {
+  const cap = Math.ceil(limit);
+  if (!(cap > 0)) return null;
+  const arr = (communitySends.get(agentId) || []).filter((t) => t >= now - COMMUNITY_WINDOW_MS).sort((a, b) => a - b);
+  const freesAt = arr.length >= cap ? arr[arr.length - cap] + COMMUNITY_WINDOW_MS + 1 : now + 1;
+  const secs = Math.min(COMMUNITY_WINDOW_MS / 1000, Math.max(1, Math.ceil((freesAt - now) / 1000)));
+  return { secs, mins: Math.max(1, Math.ceil(secs / 60)) };
+}
+// The 429 for a route whose communityValveTripped(agentId) just answered true; it does not check the valve itself.
+function communityValveRefusal(res, agentId, pausing) {
+  const w = communityValveWait(agentId);
+  if (!w) {
+    sendJson(res, 429, { error: 'community writing is switched off for agents on this computer (AGENT_WORKFORCE_COMMUNITY_CAP is 0), so Kosmos is pausing your ' + pausing + '. Do not try again' });
+    return;
+  }
+  if (!res.headersSent) res.setHeader('retry-after', String(w.secs));
+  sendJson(res, 429, {
+    error: 'you have written to the community ' + communityCapFor(agentId) + ' times in the last hour, so Kosmos is pausing your '
+      + pausing + '. You can write again in about ' + w.mins + ' minute' + (w.mins === 1 ? '' : 's')
+      + ', one at a time as the hour passes; do not try before then',
+    retryAfterSecs: w.secs,
+  });
+}
 function communityValveRecord(agentId) {
   const arr = communitySends.get(agentId) || [];
   const at = Date.now();
@@ -3984,6 +4024,13 @@ function accountMoveDeps() {
        and freshness test), and the fresh session is pointed at it. AGENT_WORKFORCE_MOVE_HANDOFF_OFF=1 turns this off
        (the old behaviour, and the card's control). */
     ...(process.env.AGENT_WORKFORCE_MOVE_HANDOFF_OFF === '1' ? {} : { handoffFirst: moveHandoffDeps() }),
+    /* kosmos#9984: each restarted agent's new session is watched (#9948's watch, as a model switch uses it) before the
+       move says how it went, so one that stopped at a Claude Code startup question is not called ready. The move's
+       record is read by polling (Settings, both CLIs, the automatic mover), so every caller can wait for it. */
+    settle: {
+      before: (n) => moveWatchBefore(n),
+      after: (watch, back) => moveSettled(watch, back),
+    },
   };
 }
 /* kosmos#9010: the move's handoff steps, from #3492's pieces (handoffFileSnap, handoffRestart's prompts and freshness
@@ -5047,8 +5094,15 @@ function ourCardByName(roster, name) {
  * as an empty roster and serve the record.
  */
 function nameRefusal(name) {
+  let roster;
+  try { roster = paneRoster(); } catch { return 'unreadable'; }
+  return nameRefusalIn(roster, name);
+}
+/* kosmos#9672 review 2: the same rule against a roster already read, so a caller deciding many names (GET /api/avatars)
+   reads the running agents ONCE, as sendGate and remove.js do; one read a name blocked the board's thread. */
+function nameRefusalIn(roster, name) {
   try {
-    const card = claimantFor(name);
+    const card = claimantFrom(roster, name);
     return (Boolean(card) && card.isNamedOurs !== true) ? 'borrowed' : null;
   } catch {
     return 'unreadable';
@@ -6038,7 +6092,7 @@ const ALSO_ANSWERS_MAX = 19;
  * order the route has always answered in), or null for the pane path. Returns the
  * delivery verdict.
  */
-function sendRoomPostAsAgent({ fromPane, sender, senderByToken, project, text, replyExpected, inReplyTo, askWhichRoom, newPost, citationMustResolve, files }, roster, asynchronousDelivery) {
+function sendRoomPostAsAgent({ fromPane, sender, senderByToken, project, text, replyExpected, inReplyTo, askWhichRoom, newPost, citationMustResolve, files, check, holdUnreached }, roster, asynchronousDelivery) {
   let found = null;
   try { found = projects.get(String(project == null ? '' : project).trim(), roster); } catch { found = null; }
   if (!found) return { state: 'could_not', because: 'there is no project by that name, so there is no room to post into' };
@@ -6193,6 +6247,8 @@ function sendRoomPostAsAgent({ fromPane, sender, senderByToken, project, text, r
     // #3745: kept on the post, so the room shows what it answers. The engine re-checks it is a post in this room.
     replyTo: citedId && /^m\d+$/.test(citedId) ? citedId : null,
     ...(alsoIds.length ? { alsoAnswers: alsoIds } : {}),   // kosmos#9422
+    ...(check === true ? { check: true } : {}),   // kosmos#10149: say what the post would do, send nothing
+    ...(holdUnreached === true ? { holdUnreached: true } : {}),   // kosmos#10149: do not send a post that names someone it will not reach
   }, roster, members);
   const finish = (result) => {
     federateOut(found.id, result, false);
@@ -6271,6 +6327,8 @@ function drainOutboxNow(pass) {
       }, now));
     },
     deliverPost: (entry) => {
+      // kosmos#10149: a check asks, it is not a post. The CLIs never keep one; if one is here anyway it is not sent.
+      if (entry && entry.body && entry.body.check === true) return { outcome: 'dropped', because: 'it was a check, not a post' };
       const now = rosterNow();
       if (now === null) return { outcome: 'retry', because: 'we could not check which agents are running' };
       return outboxOutcomeOf(sendRoomPostAsAgent({
@@ -6463,6 +6521,11 @@ const REMOTE_RECENT_ONLY = new Set(['/api/remote/second-reset',
   '/api/federation/own-allow', '/api/federation/own-confirm',
   '/api/federation/join', '/api/federation/invite', '/api/federation/own-code']);
 const REMOTE_RECENT_PATTERNS = [/^\/api\/project\/[^/]+\/webhooks$/];
+/* kosmos#10088: GET routes held to the same time bound, apart from REMOTE_RECENT_ONLY (whose members are writes, and whose
+   tests ask them as such). "Download my Kosmos" hands a remote window everything at once, so a sign-in of any age is not
+   enough: it must be from the last REMOTE_RECENT_SECS. A code typed on the board does not stand in for it here (as on
+   every time-bounded route), so a remote window on a Mac with no sign-in of its own is told to sign in. */
+const REMOTE_RECENT_READS = new Set(['/api/export/download']);
 /* Twelve minutes, a little longer than the coordinator's own STEP_UP_SECS (ten), so a sign-in made for this just
    before the coordinator's window closed still counts here. */
 const REMOTE_RECENT_SECS = 12 * 60;
@@ -6484,6 +6547,9 @@ function remoteSessionFresh(headers, nowSecs, maxAgeSecs) {
 /* kosmos#7404 plan screen: the plans read shared by every caller (see the plans route). */
 let PB_PLANS_READ = { at: 0, p: null };
 const REMOTE_STEP_UP_EXACT = new Set([
+  // kosmos#10088: "Download my Kosmos" carries away everything an export holds, so a remote session must have signed in
+  // recently (REMOTE_RECENT_READS). The page's ?check=1 look is the same route, so it meets the same answer first.
+  'GET /api/export/download', 'HEAD /api/export/download',
   // kosmos#9667: letting a device in from a remote session (remoteAllowCheck holds the rest of what makes it safe).
   'POST /api/remote/devices/allow',
   // kosmos#7892: making this Mac's admin key, which later signs for the company and is kept one per computer.
@@ -6503,7 +6569,7 @@ const REMOTE_STEP_UP_EXACT = new Set([
   'POST /api/accounts/openai', 'POST /api/accounts/claude/apikey', 'POST /api/accounts/gemini/apikey',
   'POST /api/accounts/grok/apikey', 'POST /api/accounts/qwen', 'POST /api/cloudflare/token',
   'POST /api/accounts/openai/subscription/start', 'POST /api/accounts/grok/subscription/start',
-  'POST /api/antigravity/signin', 'POST /api/antigravity/win32signin', 'POST /api/muse/signin',
+  'POST /api/antigravity/signin', 'POST /api/antigravity/signin/switch', 'POST /api/antigravity/win32signin', 'POST /api/muse/signin',
   'POST /api/muse/signin/retry', 'POST /api/github/start', 'POST /api/github-device/start', 'POST /api/vercel/start',
   // Making an agent, including by copying one in with another Kosmos (which starts it at once).
   'POST /api/agents', 'POST /api/team', 'POST /api/connect-agent', 'POST /api/worlds', 'POST /api/worlds/import',
@@ -6743,7 +6809,7 @@ function remoteStepUpRefusal(req, pathname, nowSecs, caps) {
   /* kosmos#8728: "not known yet" and "this connector lacks it" are different, and only the second is fixed by an
      update. A caller that hands in its own caps (tests) is describing a connector that answered. */
   if (!said.has('session-headers')) return (!caps && remote.connectorCapabilitiesPending()) ? REMOTE_STEP_UP_STARTING : REMOTE_STEP_UP_CONNECTOR;
-  const recentOnly = REMOTE_RECENT_ONLY.has(pathname) || REMOTE_RECENT_PATTERNS.some((re) => re.test(pathname)) ? REMOTE_RECENT_SECS : undefined;
+  const recentOnly = REMOTE_RECENT_ONLY.has(pathname) || REMOTE_RECENT_READS.has(pathname) || REMOTE_RECENT_PATTERNS.some((re) => re.test(pathname)) ? REMOTE_RECENT_SECS : undefined;
   if (remoteSessionFresh(req.headers, nowSecs, recentOnly)) return null;
   const { second, iat } = remoteSessionHeaders(req.headers);
   if (second && iat !== null && iat - nowSecs > 60) return REMOTE_STEP_UP_CLOCK;
@@ -6961,6 +7027,58 @@ function withUnread(list) {
  * pluginreach.folderPluginSet. Left off (not known) for another runner, an unreadable folder, or a reach that does
  * not say which folder. Names only: the folder itself is never added to what the room list shows.
  */
+/* kosmos#9486 slice 13 (measured 12-05 on this Mac's 0.8.47 board: engine/sessionccd's two tmux calls, run on the
+   board's thread on every GET /api/status, held its loop 34.9 s over one night, the largest blocking caller left outside
+   the sweeps). attachPluginReach now asks this: the last answer for each session, kept SESSION_DIRS_TTL_MS, read again
+   off the board's thread (sessionccd.sessionClaudeDirsAsync, one read at a time) when it is older than that or a name
+   it has not read is asked. A name not yet read is null, which attachPluginReach already takes as UNKNOWN (the board
+   renders nothing), until the read lands, about a second later. Accepted cost: a session restarted under another
+   Claude folder keeps its old answer for up to SESSION_DIRS_TTL_MS. A session's folder is set when tmux starts it, so
+   that is the only way the answer moves. `read` and `now` are seams for the tests. */
+const SESSION_DIRS_TTL_MS = 30 * 1000;
+/* Review 1: two callers ask for different sessions (every card for GET /api/status, one project's members for its
+   overview), so each read is MERGED name by name, each name with its own read time, never put in place of the whole
+   reading: a replace let each caller wipe the other's answers to unknown. A name not read for SESSION_DIRS_FORGET_MS
+   is dropped, so a removed agent does not stay kept: one still asked about is read again at least each
+   SESSION_DIRS_TTL_MS, which dates it again. A name asked while another read is in flight waits for its caller's next
+   call (review 2 NIT, kept: at most one poll). */
+const SESSION_DIRS_FORGET_MS = 4 * SESSION_DIRS_TTL_MS;
+let sessionDirsKept = new Map();   // session name -> { value: '' | folder | null, at: when its read began }
+let sessionDirsRound = null;       // the read in flight
+function sessionDirsCached(names, now = Date.now(), read = null) {
+  const list = Array.isArray(names) ? [...new Set(names.filter((n) => typeof n === 'string' && n))] : [];
+  for (const [n, e] of sessionDirsKept) if (!(now - e.at >= 0 && now - e.at < SESSION_DIRS_FORGET_MS)) sessionDirsKept.delete(n);
+  // A name not read yet, read SESSION_DIRS_TTL_MS ago or more, or dated after now (a clock moved back) is read again.
+  const need = list.filter((n) => { const e = sessionDirsKept.get(n); return !e || !(now - e.at >= 0 && now - e.at < SESSION_DIRS_TTL_MS); });
+  if (need.length && !sessionDirsRound) {
+    const reader = typeof read === 'function' ? read : (n) => {
+      let bin;
+      try { bin = require('./engine/status').readerTmux() || undefined; } catch { bin = undefined; }   // the tmux status reads with
+      return require('./engine/sessionccd').sessionClaudeDirsAsync(n, { bin });
+    };
+    sessionDirsRound = Promise.resolve()
+      .then(() => reader(need))
+      .then((got) => {
+        if (!(got instanceof Map)) return;
+        /* Review 2: an unknown (null: tmux could not be asked or read, the session is gone, or it may have inherited a
+           server value) is kept as unknown but not dated, so the next call reads it again: one tmux hiccup blanks the
+           notice for one poll, as the read on every poll did, not for SESSION_DIRS_TTL_MS. A kept folder is never held
+           over a fresh unknown, which is the fail-safe direction (unknown renders nothing). */
+        for (const n of need) if (got.has(n)) { const v = got.get(n); sessionDirsKept.set(n, { value: v, at: v === null ? now - SESSION_DIRS_TTL_MS : now }); }
+      })
+      .catch(() => { /* a read that rejects (only a test's reader can) leaves the kept answers; asked again next call */ })
+      .finally(() => { sessionDirsRound = null; });
+  }
+  return new Map(list.map((n) => { const e = sessionDirsKept.get(n); return [n, e ? e.value : null]; }));
+}
+/* The tests' handle: reset the kept reading, and the read in flight to await. */
+const _sessionDirsForTest = {
+  reset() { sessionDirsKept = new Map(); sessionDirsRound = null; },
+  round() { return sessionDirsRound; },
+  kept() { return sessionDirsKept; },
+  TTL_MS: SESSION_DIRS_TTL_MS,
+  FORGET_MS: SESSION_DIRS_FORGET_MS,
+};
 function memberPluginReach(cards, opts) {
   const o = opts || {};
   const out = new Map();
@@ -7070,12 +7188,8 @@ function attachPluginReach(agents, opts) {
     const names = (agents || []).filter(isDefaultClaude).map(sessionOf).filter(Boolean);
     if (names.length) {
       try {
-        if (o.sessionDirs) sessionDirs = o.sessionDirs(names);
-        else {
-          let bin;
-          try { bin = require('./engine/status').readerTmux() || undefined; } catch { bin = undefined; }   // the tmux status reads with
-          sessionDirs = require('./engine/sessionccd').sessionClaudeDirs(names, { bin });
-        }
+        // kosmos#9486 slice 13: the kept reading (sessionDirsCached), refreshed off the board's thread.
+        sessionDirs = o.sessionDirs ? o.sessionDirs(names) : sessionDirsCached(names);
       } catch { sessionDirs = null; }
     }
   }
@@ -7521,6 +7635,12 @@ function sendFileDownload(req, res, found, recheck) {
    says one thing and holds another). Refusals are refuseDownload's, so a browser never saves one as the zip; ?check=1
    is the page's look. Cross-site reads are refused (crossSiteRead), as the file download's are. */
 const ZIP_CHUNK = 1024 * 1024;
+/* kosmos#10088: one "Download my Kosmos" at a time (it reads every file of the person's work), and its inputs: the
+   backup's own (backuptick.inputsHere), a seam for the route's test. */
+let EXPORT_IN_FLIGHT = false;
+let EXPORT_SUMMARY = null;   // the summary under way, shared by every ask that comes while it runs
+let exportInputs = () => require('./engine/backuptick').inputsHere();
+function _setExportInputsForTest(fn) { exportInputs = typeof fn === 'function' ? fn : () => require('./engine/backuptick').inputsHere(); }
 /* Iteration 1: a client that stops reading would hold its response and an open file forever (Node sets no response
    timeout). Past this long with nothing taken, the download is ended. */
 let ZIP_STALL_MS = 120 * 1000;
@@ -8064,7 +8184,8 @@ function oneLinePlain(x) {
 }
 const TASK_MESSAGE_TO_MAX = 10;   // #7408: how many agents one task message may name with --to
 /* #6359: `kind` 'built' is a built mark's answer (`kosmos task built`): a kept line there is the built notice, not a
-   message the marker sent. The same mark again tells nobody, and a new note replaces the kept notice, so the marker is
+   message the marker sent. The same mark again tells nobody (whether it recorded nothing, or was recorded because new
+   input had arrived since the mark, kosmos#9945: `sameAgain`), and a new note replaces the kept notice, so the marker is
    not told not to send it again. */
 function taskMessageSummary(delivered, assigned, kind) {
   const plain = oneLinePlain;
@@ -8220,14 +8341,35 @@ function rosterNameFor(name, roster) {
   return byKey.length === 1 ? byKey[0] : null;
 }
 /* kosmos#9871: the roster holds only running agents, so a stopped agent Kosmos still knows is looked
-   up among the registered ones too. Unreadable counts as named: a refusal must never call a real agent no agent. */
+   up among the registered ones too. Unreadable counts as named: a refusal must never call a real agent no agent.
+   kosmos#9874: from the profiles and the removed list, not register.survey, which also reads every agent's startup job
+   synchronously; any agent could repeat that with a made-up name. A profile's shown name is its displayName; only a
+   profile without one falls back to register.shownName, which may read the agent's job (a schtasks call on Windows
+   when its task is not cached). survey's other rows are leftovers with no profile: a folder of that name under the
+   workers root keeps the old line too (one stat, wider than survey's rule, which also asks the create log); a folder
+   typed by its shown name or named on disk in capitals, or a job alone, is not checked, and a running one is on the
+   roster, which is read first. Those leftovers are the known exception to never calling a real agent no agent. The
+   wider rule also means a folder that shares the typed name (even a person's) keeps the old line: the safe side. */
 function registeredAnyNamed(name) {
   if (typeof name !== 'string' || !name.trim()) return true;
   const typed = name.trim();
   try {
-    const known = register.survey();
-    if (!known || !known.ok || !Array.isArray(known.agents)) return true;
-    return known.agents.some((k) => k && !k.removed && [k.name, k.shownAs].some((v) => typeof v === 'string' && v && sameAgentName(v, typed, true)));
+    const known = register.known();
+    const rem = removal.removedNames();
+    if (!known || !known.ok || !Array.isArray(known.names) || !rem || !rem.ok || !Array.isArray(rem.names)) return true;
+    const removed = new Set(rem.names);
+    // status's override first (claudebot shows as Splinter), then the recorded displayName, then register.shownName,
+    // the order status.readIdentity reads them in.
+    const shownOf = (n) => {
+      const over = require('./engine/status').identityOverride(n);
+      if (over && typeof over.displayName === 'string' && over.displayName.trim()) return over.displayName.trim();
+      const p = store.readProfile(n); const d = p && typeof p.displayName === 'string' ? p.displayName.trim() : '';
+      return d || register.shownName(n);
+    };
+    if (known.names.some((n) => !removed.has(n) && (sameAgentName(n, typed, true) || sameAgentName(shownOf(n), typed, true)))) return true;
+    const slug = create.slugFor(typed);
+    if (!slug || !create.NAME_RE.test(slug) || removed.has(slug)) return false;
+    try { return fs.statSync(path.join(create.WORKERS_DIR, slug)).isDirectory(); } catch { return false; }
   } catch { return true; }
 }
 /* kosmos#9871: whether any agent on the roster answers to the name, even ambiguously (two agents share it), so a name
@@ -8338,9 +8480,10 @@ function withAddMemberHint(msg, typed, roster, { tokenOnly = false, viaScreen = 
    what waits on them, and the idle nudge skips a held task). Null when the name is not printable, so the old line stays.
    No double quote in it: the Mac CLI reads `error` with sed up to the first one. */
 function notAnAgentRefusal(typed, projectId, number) {
-  const shown = typeof typed === 'string' ? oneLinePlain(typed.trim()).replace(/["'`$\\]/g, '').slice(0, 40).trim() : '';
+  // Cut first, then drop a high surrogate the cut left alone, so no half of a character shows (kosmos#9874).
+  const shown = typeof typed === 'string' ? oneLinePlain(typed.trim().slice(0, 40).replace(/[\uD800-\uDBFF]$/, '')).replace(/["'`$\\]/g, '').trim() : '';
   if (!shown || /^(me|nobody)$/i.test(shown)) return null;
-  const pid = typeof projectId === 'string' && /^[A-Za-z0-9._-]+$/.test(projectId) ? projectId : '<project-id>';
+  const pid = messages.holdStepId(projectId);   // kosmos#9874: the note's own rule, so a leading - is never printed
   // task assign names a task that exists; a refused task add made none, so it is added first (to the caller).
   const given = Number.isSafeInteger(number) && number > 0;
   return shown + ' is not an agent on this computer, so this work cannot be given to them: it goes only to an agent on the project.'
@@ -8877,15 +9020,91 @@ async function cardsForResolve() {
   } catch { return null; }
 }
 
+/* kosmos#9948: the pane a switch's restart will replace, read BEFORE the restart: its tmux target and the pid running in
+   it, so the watch afterwards reads only the new session. Only a Claude Code agent with a window of ours: the startup
+   dialogs and the input box are Claude Code's, and a Windows agent has no window. null means no watch. Never throws. */
+function switchWatchBefore(name) {
+  try {
+    const card = chat.resolveCard(safeRoster(), name);
+    if (!card || card.isNamedOurs !== true || card.reachedByChannel === true || !card.target) return null;
+    const target = chat.paneTarget(card);
+    return { target, pid: panePid(target) };
+  } catch { return null; }
+}
+/* kosmos#9948: where the restarted agent got to (switchsettle.settle), or null with no watch. Never rejects. */
+async function switchSettled(watch, back, opts) {
+  /* A dry-run restart did nothing, so the pane is the old session: never watched. */
+  if (!watch || !back || back.outcome !== removal.OUTCOME.RESTARTED || back.dryRun === true) return null;
+  try { return await switchsettle.settle(watch.target, watch.pid, opts); } catch { return null; }
+}
+/* kosmos#9984: the same two steps for the several-agents account move, which watches one new session after another:
+   every read here goes through execFile, so a move of many agents never holds the board's thread on tmux (as its
+   other pane reads do not; Liu Kang m5607). The roster is the one built without holding the board. */
+/* Review 6: null means NOTHING TO WATCH, and only that: no pane on Windows, no job, another runner, a card with no
+   window of ours. A read that FAILS (the job, the roster) throws instead, which the move reads as a watch that was
+   tried and failed ("could not watch"), never as ready. */
+async function moveWatchBefore(name) {
+  if (process.platform === 'win32') return null;   // no tmux pane to read, so no roster is built for it either
+  const job = create.readJob(name);   // a throw is a failed read
+  if (!job || (job.runner && job.runner !== 'claude')) return null;
+  const roster = await safeRosterUnheld();
+  if (!Array.isArray(roster)) throw new Error('the agents could not be read');
+  const card = chat.resolveCard(roster, name);
+  if (!card || card.isNamedOurs !== true || card.reachedByChannel === true || !card.target) return null;
+  const target = chat.paneTarget(card);
+  /* Review 7: with no pid the watch would count ANY pid as new, the old session's last frame at its prompt included
+     (switchsettle: "'' if unread: then any readable pid counts"). So an unread pid is a failed read, not a watch. */
+  const pid = await require('./engine/status').panePidAsync(target);
+  if (!pid) throw new Error('its pane could not be read');
+  return { target, pid };
+}
+function moveSettled(watch, back) {
+  const st = require('./engine/status');
+  return switchSettled(watch, back, { read: (t) => st.captureAnsiAsync(t), pid: (t) => st.panePidAsync(t) });
+}
+/* kosmos#9984, the one-agent route (its restart is synchronous, so its one read before it is too). The same three
+   answers as moveWatchBefore above, by the same rules (review 8): null is NOTHING TO WATCH and only that (Windows, no
+   job, another runner, no window of ours); { failed: true } is a read that FAILED (the job, the agents, the pane's pid:
+   with no pid the watch would take the old session's last frame for the new one); else the pane and its pid. */
+function moveOneWatchBefore(name) {
+  if (process.platform === 'win32') return null;
+  try {
+    const job = create.readJob(name);
+    if (!job || (job.runner && job.runner !== 'claude')) return null;
+    const roster = safeRoster();
+    if (!Array.isArray(roster)) return { failed: true };
+    const card = chat.resolveCard(roster, name);
+    if (!card || card.isNamedOurs !== true || card.reachedByChannel === true || !card.target) return null;
+    const target = chat.paneTarget(card);
+    const pid = panePid(target);
+    return pid ? { target, pid } : { failed: true };
+  } catch { return { failed: true }; }
+}
+/* Where the new session got to, or null. A failed read before a restart that happened is said as not watched, never
+   as ready; a dry-run restart did nothing, so there is nothing to be unsure about. */
+async function moveOneSettled(watch, back) {
+  if (watch && watch.failed === true) return back && back.outcome === removal.OUTCOME.RESTARTED && back.dryRun !== true ? { at: 'unsure', unwatched: true } : null;
+  return switchSettled(watch, back);
+}
+/* kosmos#9948: the watch holds the switch's answer for up to 25 s, so only a caller that asks for it (`watch: true`) gets
+   it: the board page and the kosmos CLI, which wait minutes. Any other client answers as before, at once: the iPhone app
+   gives a request 15 s of silence (BoardClient+App.swift), so it would read a watched switch as no answer at all. */
+function switchWatchWanted(body) { return !!(body && body.watch === true); }
+/* kosmos#9948: whether the switch watch applies to this agent's runner. A job that cannot be read, or no job at all, is
+   not watched (the switch keeps the old words, as for any other runner). A job that IS read but names no runner field
+   is Claude Code, the default every older job was written with. */
+function runsClaudeCode(name) {
+  let job = null;
+  try { job = create.readJob(name); } catch { return false; }
+  return !!job && (!job.runner || job.runner === 'claude');
+}
 /* #7470: a restart's reason, said after a switch that WAS saved. The restart's own "Nothing was changed." is true of
    the restart and false of the switch, so it is left out here (removal.RESTART_CHANGED_NOTHING, one spelling). */
-function switchRestartWhy(back) {
-  const why = String((back && back.because) || '').trim();
-  const tail = removal.RESTART_CHANGED_NOTHING;
-  const kept = why.endsWith(tail) ? why.slice(0, -tail.length).trim() : why;
-  // Review 1: a reason with no full stop (a thrown error's message) still ends its sentence. Under dry-run the
-  // restart adds its own "(Nothing actually happened ...)" after the constant, which is left whole: true there.
-  return kept && !/[.!?]\)?$/.test(kept) ? kept + '.' : kept;   // review 3: "(code 5)" still gets its full stop
+/* kosmos#10029: and its "It may have closed anyway, so restart it again..." (RESTART_MAY_HAVE_CLOSED), since every
+   switch answer gives its own next step ("Start or restart it from its card to put ... into effect"). A caller with no
+   next step of its own (the plain restart route, `keepNextStep`) keeps that one. */
+function switchRestartWhy(back, opts) {
+  return removal.restartWhyAfterSave(back, opts);   // kosmos#10029: one helper, shared with engine/accountmove.js
 }
 /* #7470 review 2/3: what follows a saved switch that did not restart (the next step, the account it will run on, what
    it loses at the next start) is said only when a start or restart from its card could put it into effect. The
@@ -8969,8 +9188,8 @@ const server = http.createServer(async (req, res) => {
      public bundle for every install and carry no account data, so leaving them
      reachable keeps the install flow and `healthy()` (which matches on the
      public page) working without a token, on new and old boards alike. Off
-     entirely on a fully-sandboxed fixture board, so the test + browser-check
-     suite is unchanged. */
+     entirely on a fully-sandboxed fixture board (on Windows only with the test runners' sentence, relay#928),
+     so the test + browser-check suite is unchanged. */
   if (boardAuthState.on) {
     // A valid ?token= on a nav (from `kosmos open` / the native app) sets the
     // cookie and redirects to the clean URL; runs on every route so the operator
@@ -9123,6 +9342,70 @@ const server = http.createServer(async (req, res) => {
       if (req.headers['sec-fetch-site']) { sendJson(res, 200, { ok: true, key: null, needed: false }); return; }
       sendJson(res, 200, { ok: true, key: boardauth.mintDownloadKey(target) });   // sendJson answers no-store
     }).catch(() => sendJson(res, 400, { ok: false, because: 'we could not read that request' }));
+    return;
+  }
+  /* kosmos#10088: "Download my Kosmos" (engine/dataexport.js). GET /api/export/summary is what the page shows first: what
+     goes in, by folder, with sizes, and what is left out. GET /api/export/download is the zip, streamed with no
+     content-length (a masked file changes size; a cut zip has no central directory and does not open). Both are the
+     person's (isViaScreen, as every person-only route: refused to an agent token and to a request with no browser's
+     headers), and refused cross-site (crossSiteRead). One download at a time; summaries asked at once share one walk. */
+  if (pathname === '/api/export/summary' && req.method === 'GET') {
+    if (!isViaScreen(req)) { sendJson(res, 403, { ok: false, because: 'only you can download your Kosmos, from the board' }); return; }
+    const refusedRead = crossSiteRead(req);
+    if (refusedRead) { sendJson(res, 403, { ok: false, because: refusedRead }); return; }
+    let input;
+    try { input = exportInputs(); } catch { input = null; }
+    if (!input) { sendJson(res, 500, { ok: false, because: 'this computer\u2019s folders could not be read' }); return; }
+    if (!EXPORT_SUMMARY) EXPORT_SUMMARY = require('./engine/dataexport').summary(input).finally(() => { EXPORT_SUMMARY = null; });
+    EXPORT_SUMMARY
+      .then((s) => sendJson(res, s.ok ? 200 : 409, s))
+      .catch(() => sendJson(res, 500, { ok: false, because: 'this computer\u2019s folders could not be read' }));
+    return;
+  }
+  if (pathname === '/api/export/download' && (req.method === 'GET' || req.method === 'HEAD')) {
+    // Not a download-key route yet (DL_KEY_ROUTES): the page's button adds it, and with it a DL_KEY_REQS pass here, since a
+    // keyed navigation carries neither Sec-Fetch-Site nor Origin and isViaScreen alone refuses it.
+    if (!isViaScreen(req)) { refuseDownload(req, res, 'only you can download your Kosmos, from the board', 403); return; }
+    const refusedRead = crossSiteRead(req);
+    if (refusedRead) { refuseDownload(req, res, refusedRead, 403); return; }
+    const look = isDownloadCheck(req) || req.method === 'HEAD';
+    // A second click while one runs is refused before this computer's folders are read for it (review 8).
+    if (!look && EXPORT_IN_FLIGHT) { refuseDownload(req, res, 'a download of this Kosmos is already under way; try again when it has finished', 429); return; }
+    let input;
+    try { input = exportInputs(); } catch { input = null; }
+    if (!input) { refuseDownload(req, res, 'this computer\u2019s folders could not be read', 500); return; }
+    const now = new Date();   // one date for the file's name and LEFT-OUT.txt
+    const headers = {
+      'content-type': 'application/zip', 'x-content-type-options': 'nosniff',
+      'content-disposition': attachmentDisposition('Kosmos-' + require('./engine/dataexport').localDate(now) + '.zip'),
+      'content-security-policy': "default-src 'none'; sandbox", 'cache-control': 'no-store',
+    };
+    /* The page's look beside the click (and a HEAD) says what the click will meet: nothing to export, or more than one zip holds
+       (the summary's walk, shared with any summary under way). It never says busy: that click's own download may
+       already hold the place. */
+    if (look) {
+      if (!EXPORT_SUMMARY) EXPORT_SUMMARY = require('./engine/dataexport').summary(input).finally(() => { EXPORT_SUMMARY = null; });
+      EXPORT_SUMMARY.then((s) => {
+        if (!s.ok) { refuseDownload(req, res, s.because, 409); return; }
+        if (s.tooLarge) { refuseDownload(req, res, 'this Kosmos holds ' + s.tooLarge, 413); return; }
+        if (req.method === 'HEAD') { res.writeHead(EXPORT_IN_FLIGHT ? 429 : 200, EXPORT_IN_FLIGHT ? { 'cache-control': 'no-store' } : headers); res.end(); return; }
+        res.writeHead(204, { 'cache-control': 'no-store' }); res.end();
+      }).catch(() => refuseDownload(req, res, 'this computer\u2019s folders could not be read', 500));
+      return;
+    }
+    EXPORT_IN_FLIGHT = true;
+    let started = false, gone = false;
+    res.once('close', () => { gone = true; });
+    // The head goes once the walk has found the zip can be made (writeExport's started), not at the first stored file.
+    const head = () => { if (!started) { started = true; res.writeHead(200, headers); res.flushHeaders(); } };   // writeHead alone sends nothing until the first write
+    const put = (buf) => { head(); return zipPut(res, buf); };
+    require('./engine/dataexport').writeExport(input, put, { aborted: () => gone, now: () => now, started: head })
+      .then(() => { if (!res.writableEnded) res.end(); })
+      .catch((err) => {
+        if (!started && !res.headersSent) { refuseDownload(req, res, (err && err.said) ? err.message : 'the download could not be made', 409); return; }   // only the engine's own sentences reach the page
+        if (!res.destroyed) res.destroy();
+      })
+      .finally(() => { EXPORT_IN_FLIGHT = false; });
     return;
   }
   if (pathname === '/api/board-nonce' && req.method === 'POST') {
@@ -9411,6 +9694,10 @@ const server = http.createServer(async (req, res) => {
   async function buildStatusBody({ after = false } = {}) {
       const began = phonenotify.now();   // kosmos#9773: a number from a build begun before an event is not sent alone (phonenotify's clock)
       const snap = await snapshotUnheld({ after });   // #7693: this route's captures do not hold the board; kosmos#9745: `after`, a capture begun after this call
+      /* kosmos#9486 slice 16: the offline rows' two launchd fleet probes, asked here off the board's thread (Mac only;
+         null = not read here, and the rows below ask the synchronous probes as before; past its wait, could-not-look). */
+      let launchProbes = null;
+      try { launchProbes = await create.launchProbesForStatus(undefined, { fresh: after }); } catch { launchProbes = null; }
       // Attach what each agent says it is holding. Read here rather than in the
       // status engine, which derives state from tmux and transcripts; this is a
       // separate record that the agent wrote about itself.
@@ -9775,7 +10062,7 @@ const server = http.createServer(async (req, res) => {
           /* One fleet probe per poll, for #310's sentence below (launchd, systemd, or on
              Windows Task Scheduler, #8417). Empty on any failure: could-not-look must
              never read as switched-off. */
-          const switchedOff = create.disabledJobs();
+          const switchedOff = launchProbes ? (launchProbes.disabled.ok ? launchProbes.disabled.jobs : new Set()) : create.disabledJobs();   // kosmos#9486 slice 16
           /* And one for #668's sentence: the jobs launchd says are RUNNING.
              An offline row whose job holds a live process is not a stopped
              agent -- it is an agent running somewhere this board cannot see
@@ -9783,7 +10070,7 @@ const server = http.createServer(async (req, res) => {
              and publishing "not running" about it is the confident negative
              this roster already refuses elsewhere. Empty on any failure:
              could-not-look must never dress a stopped agent in running. */
-          const runningNow = create.runningJobs();
+          const runningNow = launchProbes ? launchProbes.running : create.runningJobs();   // kosmos#9486 slice 16
           /* #3013: the workspace-trust diagnosis for a Windows agent that spawned,
              wrote its early session .key, and never registered because its folder is
              not trusted in the config it reads. It reuses the #2281 detector
@@ -10334,7 +10621,13 @@ const server = http.createServer(async (req, res) => {
         for (const n of (adv && Array.isArray(adv.agents) ? adv.agents : [])) if (!signinOf.has(n)) signinOf.set(n, adv);
       }
       const signinFor = (a) => (typeof a.sessionName === 'string' && a.sessionName ? signinOf.get(a.sessionName) || null : null);
-      const rows = shown.map((a) => clilists.rosterRow(a, reportOf(a), signinFor(a)));
+      /* kosmos#9977 slice 3: the same keying for an update that waits for a restart (status clientUpdates). */
+      const updateOf = new Map();
+      for (const u of (Array.isArray(whole.clientUpdates) ? whole.clientUpdates : [])) {
+        for (const n of (u && Array.isArray(u.agents) ? u.agents : [])) if (!updateOf.has(n)) updateOf.set(n, u);
+      }
+      const updateFor = (a) => (typeof a.sessionName === 'string' && a.sessionName ? updateOf.get(a.sessionName) || null : null);
+      const rows = shown.map((a) => clilists.rosterRow(a, reportOf(a), signinFor(a), undefined, updateFor(a)));
       /* kosmos#9829 item 4: which Can't tell agents recovered since THIS caller's last look. Only an explicit list
          (`kosmos agent list` sends look=1; review 2: `kosmos agent model` reads this route too and must not spend the
          look) by an agent token: a request without one may be the person or any token-less agent or script, so it
@@ -10476,6 +10769,51 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
+  /* kosmos#9672 slice 2: every agent's picture in one answer (engine/avatarbundle.js says why: through Kosmos+ each
+     request is a tunnel round trip, and 22 of them queued behind the start-up reads). The page asks for it with its
+     first status poll. Revalidated, never stale: `no-cache` with an etag from names, versions and sizes only, so a
+     reload that changed nothing is a 304 and no picture is read. Same auth as every board GET, and the single route's
+     own gate: never a removed agent's picture, never a key nameRefusal refuses (borrowed, or every key while the running
+     agents cannot be read). A list that cannot be read is no pictures: the page then draws each from the route, which
+     answers for itself. */
+  if (pathname === '/api/avatars' && (req.method === 'GET' || req.method === 'HEAD')) {
+    /* Review 2: the board's own page asks for this same-origin, so the guard its other whole-board reads carry costs it
+       nothing: not cross-site, and not another computer's page on the same account. */
+    const refusedRead = crossSiteRead(req) || (isSiblingRead(req) ? 'only this computer\'s own board page can read every picture at once' : null);
+    if (refusedRead) { sendJson(res, 403, { error: refusedRead }); return; }
+    /* ONE synchronous roster read, deliberately (review 3 asked for paneRosterAsync, and it was measured): this answer
+       must land before the first status poll, or the first paint draws every picture from the route and spends the
+       round trips this exists to save. Async, the poll overtook it in 1 of 2 runs of render-avatar-bundle-9672.js. One
+       read is what every single picture request already costs today (borrowedName), so it is 22 reads fewer per load. */
+    (async () => {
+      let roster = null;
+      try { roster = paneRoster(); } catch { roster = null; }
+      let p;
+      try {
+        const r = require('./engine/remove').removedNames();
+        const skip = new Set();
+        for (const n of r.names) { try { skip.add(store.safeKey(n)); } catch { /* not a name */ } }
+        /* The running agents are read ONCE for every key (review 2); a read that throws refuses every key, as
+           nameRefusal's 'unreadable' does. A removed list that cannot be read is no pictures (the page draws each from
+           the route). */
+        p = require('./engine/avatarbundle').plan({ skip, refuse: (k) => !r.ok || !Array.isArray(roster) || nameRefusalIn(roster, k) !== null });
+      } catch { sendJson(res, 500, { error: 'the pictures could not be read just now' }); return; }
+      const head = { 'content-type': 'application/json', 'cache-control': 'private, no-cache', etag: p.etag };
+      const asked = String(req.headers['if-none-match'] || '').split(',').map((x) => x.trim().replace(/^W\//, ''));
+      if (asked.includes(p.etag)) { res.writeHead(304, head); res.end(); return; }
+      if (req.method === 'HEAD') { res.writeHead(200, head); res.end(); return; }   // review 1: no picture read for nothing
+      let got;
+      try { got = require('./engine/avatarbundle').read(p.list); } catch { sendJson(res, 500, { error: 'the pictures could not be read just now' }); return; }
+      /* Review 3: a picture that failed to read for a passing reason must not be kept out under this etag until the
+         next change, so such an answer is not stored at all. */
+      const send = got.incomplete ? { 'content-type': 'application/json', 'cache-control': 'no-store' } : head;
+      let body;
+      try { body = strictStringify({ pictures: got.pictures }); } catch { sendJson(res, 500, { error: 'the pictures could not be read just now' }); return; }
+      res.writeHead(200, send);
+      res.end(body);
+    })().catch(() => { try { if (!res.headersSent) sendJson(res, 500, { error: 'the pictures could not be read just now' }); } catch { /* gone */ } });
+    return;
+  }
   const avatarGet = pathname.match(/^\/api\/agent\/([^/]+)\/avatar$/);
   if (avatarGet && (req.method === 'GET' || req.method === 'HEAD')) {
     const name = decodeSegment(avatarGet[1]);
@@ -12754,7 +13092,7 @@ const server = http.createServer(async (req, res) => {
       const onACard = cards.some((c) => c && (String(c.name).toLowerCase() === lower || (c.shown != null && String(c.shown).trim().toLowerCase() === lower)));
       let removedAs = null;
       if (!card && !r.exact && !onACard) {
-        try { const rn = removal.removedNames(); if (rn && rn.ok === true && Array.isArray(rn.names)) { const caseless = process.platform === 'darwin' || process.platform === 'win32'; removedAs = rn.names.find((n) => (caseless ? String(n).toLowerCase() === lower : String(n) === String(asked).trim())) || null; }   /* review 2: case as the POST's removed check reads it */ } catch { removedAs = null; }
+        try { const rn = removal.removedNames(); if (rn && rn.ok === true && Array.isArray(rn.names)) { /* kosmos#10141: without case on every platform, as live agents already are (engine/remove.js). */ removedAs = rn.names.find((n) => String(n).toLowerCase() === lower) || null; }   /* review 2: case as the POST's removed check reads it */ } catch { removedAs = null; }
       }
       if (removedAs) { sendJson(res, 200, { ok: true, name: String(removedAs) }); return; }
       if (!card && !r.exact && !onACard) { sendJson(res, 200, { ok: false, found: false, because: `there is no agent called ${asked} on this computer; kosmos agent list shows their names` }); return; }
@@ -12786,13 +13124,13 @@ const server = http.createServer(async (req, res) => {
            that acts (the earlier array read threw, and the catch below hid it). */
         /* Review 7 (over review 6): a removed list that cannot be read is treated as the board's own listing treats it
            (readRemoved: empty), so the page's Restart and Start keep working; only an agent the list names is refused.
-           The match ignores case only where the disk does (Mac, Windows): on Linux `leo` and a removed `Leo` are two
-           agents. The refusal returns outside any try, so no catch can let a removed agent through to startIfDead. */
+           The match ignores case on every platform (kosmos#10141, Splinter 12-05: "Leo" on Linux gets the answer a Mac
+           gives; creation refuses a name that differs from another only by capitals, so two agents never differ only so).
+           The refusal returns outside any try, so no catch can let a removed agent through to startIfDead. */
         let removedNow = false;
         try {
           const r = removal.removedNames();
-          const caseless = process.platform === 'darwin' || process.platform === 'win32';
-          removedNow = removal.isRemoved(name) || !!(r && r.ok === true && caseless && Array.isArray(r.names)
+          removedNow = removal.isRemoved(name) || !!(r && r.ok === true && Array.isArray(r.names)
             && r.names.some((n) => String(n).toLowerCase() === String(name).trim().toLowerCase()));
         } catch { removedNow = false; }
         if (removedNow) { sendJson(res, 400, { outcome: removal.OUTCOME.REFUSED, steps: [], because: `${name} was removed, so it is not restarted; put it back from the board first` }); return; }
@@ -12876,7 +13214,7 @@ const server = http.createServer(async (req, res) => {
           /* Set up, but the restart itself did not take: the job is there now and starts the agent at the next login. */
           /* switchRestartWhy drops the engine's "Nothing was changed." tail, which is no longer true once the job is in. */
           if (out.outcome !== removal.OUTCOME.RESTARTED) {
-            out.because = `${switchRestartWhy(out) || 'The restart did not finish.'} Kosmos did set ${shown} up to start on its own from now on.`;
+            out.because = `${switchRestartWhy(out, { keepNextStep: true }) || 'The restart did not finish.'} Kosmos did set ${shown} up to start on its own from now on.`;   // kosmos#10029
           }
         }
         if (setAside) {
@@ -12884,7 +13222,7 @@ const server = http.createServer(async (req, res) => {
              name inside the agent's own .kosmos folder, null when no conversation had been saved. */
           out = { ...out, newConversation: true, keptAs: setAside.kept };
           if (out.outcome !== removal.OUTCOME.RESTARTED) {
-            out.because = `${switchRestartWhy(out) || 'The restart did not finish.'} Its earlier conversation is set aside, so ${shown} begins a new one the next time it starts.`;
+            out.because = `${switchRestartWhy(out, { keepNextStep: true }) || 'The restart did not finish.'} Its earlier conversation is set aside, so ${shown} begins a new one the next time it starts.`;   // kosmos#10029
           }
         }
         /* kosmos#8724: refused only for want of a job, on a linked window of exactly that name: say what Kosmos can do. */
@@ -13161,7 +13499,8 @@ const server = http.createServer(async (req, res) => {
         /* The restart's own sentence says it will have its current instructions, which is the opposite of this answer. */
         if (out.outcome === removal.OUTCOME.RESTARTED) { sendJson(res, 200, { ok: true, ...out, because: 'It is starting without those files.' }); return; }
         /* Saved but not cleanly restarted (refused, or partial): not a success, so the page gives the button back. */
-        sendJson(res, out.outcome === removal.OUTCOME.REFUSED ? 400 : 200, { ok: false, ...out, because: 'Your answer is saved. ' + (out.because || '') });
+        // kosmos#10029: without the restart's "Nothing was changed." (the answer WAS saved); a may-have-closed next step stays.
+        sendJson(res, out.outcome === removal.OUTCOME.REFUSED ? 400 : 200, { ok: false, ...out, because: 'Your answer is saved. ' + (switchRestartWhy(out, { keepNextStep: true }) || '') });
       })
       .catch(() => sendJson(res, 400, { ok: false, because: 'we could not read that request' }));
     return;
@@ -13240,6 +13579,10 @@ const server = http.createServer(async (req, res) => {
           sendJson(res, 400, { outcome: 'refused', because: wrote.because });
           return;
         }
+        /* kosmos#9948: watched only when the switch lands on Claude Code (Claude, or a vendor run through it: the job the
+           switch just wrote names the runner), whose startup dialogs the watch reads. Read before the restart below.
+           Its pid stays the old session's until that restart, so reading it here, a few writes early, is the same read. */
+        const watch = switchWatchWanted(body) && runsClaudeCode(name) ? switchWatchBefore(name) : null;
         /* #5959 slice 2: the switch keeps the name, so the old provider's last-seen time would otherwise come back on a
            switch back. Written job, so the provider has changed whether or not the restart lands. Once is enough: the
            restart below is synchronous, so no sweep runs before it returns. */
@@ -13256,6 +13599,7 @@ const server = http.createServer(async (req, res) => {
         try { back = removal.restart(name, 'provider'); }
         catch (err) { back = { outcome: 'partial', because: String(err && err.message || err), steps: [] }; }
         const ok = back.outcome === removal.OUTCOME.RESTARTED;
+        const settled = await switchSettled(watch, back);   // kosmos#9948
         /* #3296/#3391: the vendor word, keyed on the provider the switch landed on.
            google/xai were previously mislabelled "Claude" here.
            #3296/#3391: the non-anthropic vendor word comes from create.providerLabel
@@ -13375,10 +13719,11 @@ const server = http.createServer(async (req, res) => {
             provider: wrote.provider,
             restarted: ok,   // #5091: the page repaints Runs on from this, not from a sentence
             ...(pickedModel ? { model: pickedModel } : {}),   // #5429 review 2: the model was still written; say so
+            ...(settled ? { reached: settled.at } : {}),   // kosmos#9948: the watch ran, so its answer is sent here too
             because: wrote.because + (pickedModel && pickedModel.label ? ' It runs on ' + pickedModel.label + '.' : '') + modelMissWords + ' '
               /* #7467: when it did restart, the same conversation and notes sentences as the ordinary result (a Codex,
                  Gemini or Grok agent switched to Claude this way starts a new conversation); none when it keeps its own. */
-              + (ok ? create.switchCarryDetail(label, wrote.carried || null, carriedFrom(wrote.carried)) + 'It is starting again now.' : `It could not start again yet: ${switchRestartWhy(back)}${switchNextStep(back, 'Start or restart it from its card to put the switch into effect.')}` + (switchCanStart(back) ? create.switchLaterWords(wrote.losesConversation) : '')),   // #7455, #7470
+              + (ok ? create.switchCarryDetail(label, wrote.carried || null, carriedFrom(wrote.carried)) + (settled && settled.at !== 'prompt' ? switchsettle.startWords(settled) : 'It is starting again now.') : `It could not start again yet: ${switchRestartWhy(back)}${switchNextStep(back, 'Start or restart it from its card to put the switch into effect.')}` + (switchCanStart(back) ? create.switchLaterWords(wrote.losesConversation) : '')),   // #7455, #7470
             steps: back.steps || [],
           });
           return;
@@ -13387,6 +13732,7 @@ const server = http.createServer(async (req, res) => {
           outcome: ok ? 'changed' : 'partial',
           provider: wrote.provider,
           ...(pickedModel ? { model: pickedModel } : {}),   // #5429: what Runs on can say it moved to
+          ...(settled ? { reached: settled.at } : {}),   // kosmos#9948: as the model route's
           /* #5145: the dir of the account the switch landed on (the same `acct` the sentence names), resolved so it
              compares with the listed rows. Null when the engine named none (a Claude switch with no account sent,
              Antigravity, a dry-run). The engine-partial answer above sends none; the restart-failed partial here
@@ -13398,7 +13744,7 @@ const server = http.createServer(async (req, res) => {
                everything it knows stays; switchCarryWords says what came across. A same-family switch keeps the old words. */
             ? create.switchCarryWords(label, wrote.carried || null, carriedFrom(wrote.carried))
               + (droppedWords ? `${droppedWords.charAt(0).toUpperCase()}${droppedWords.slice(1)}. ` : '')
-              + 'It is starting again now, and it will look idle until you say something to it.'
+              + switchsettle.startWords(settled)   // kosmos#9948: or where it stopped instead
               + landedOn
               + signInNote
               + modelMissWords
@@ -13537,19 +13883,26 @@ const server = http.createServer(async (req, res) => {
           sendJson(res, 400, { outcome: 'refused', because: wrote.because });
           return;
         }
+        /* kosmos#9948: only a Claude Code agent is watched (the runner it already has: a model switch keeps it). */
+        let watch = null;
+        if (switchWatchWanted(body) && runsClaudeCode(name)) watch = switchWatchBefore(name);
         let back;
         try { back = removal.restart(name, 'model'); }
         catch (err) { back = { outcome: 'partial', because: String(err && err.message || err), steps: [] }; }
         const ok = back.outcome === removal.OUTCOME.RESTARTED;
+        const settled = await switchSettled(watch, back);   // kosmos#9948
         sendJson(res, 200, {
           outcome: ok ? 'changed' : 'partial',
           model: wrote.model,
+          /* kosmos#9948: where the watch saw it get to ('prompt', 'dialog' or 'unsure'); absent when nothing was watched.
+             The page sends no wake hello at 'dialog': the hello would be typed into the question. */
+          ...(settled ? { reached: settled.at } : {}),
           because: ok
             /* 🔑 IT NAMES THE NEXT ACTION. A restarted agent has done nothing,
                so every reading on its page reads as empty until somebody speaks
                to it — and Josh read that as the change having failed, twice.
                Saying so here is cheaper than a person discovering it. */
-            ? `${wrote.model.label} it is. It is starting again now, and it will look idle until you say something to it.`
+            ? `${wrote.model.label} it is. ${switchsettle.startWords(settled)}`   // kosmos#9948: or where it stopped instead
             /* ⚠️ The file is already written, so this says what is TRUE: the
                choice is saved and the agent has not picked it up yet. */
             : `We saved ${wrote.model.label}, but could not start it again: ${switchRestartWhy(back)}`
@@ -13856,7 +14209,12 @@ const server = http.createServer(async (req, res) => {
         const only = agentTokenOnlyCaller(req);
         if (only === '') { sendJson(res, 403, { kept: false, because: 'that agent token names nobody' }); return; }
         const undo = require('./engine/undo');
-        const kept = undo.keep(body.path, { cwd: body.cwd, session: body.session, onlyFor: only || null });
+        /* kosmos#7535: `after: true` says the file has ALREADY been written (Meta Muse names an edited file only in its
+           result, after the write). A copy taken now would hold the NEW text and be offered as the way back, so none
+           is kept; the writer is still recorded below, dated by the file's own recent change (filewriters noteWrite). */
+        const kept = body.after === true
+          ? { kept: false, because: 'the file was already changed' }
+          : undo.keep(body.path, { cwd: body.cwd, session: body.session, onlyFor: only || null });
         /* #5812: the same call, switch on or off, records which agent is about to write a project file (the agent is
            looked up only for a file inside a project). The record is written after the answer, so the hook (which waits at
            most 3 s, before the edit) never waits on that write. kosmos#9950: with as=hook the answer itself first reads
@@ -13896,7 +14254,8 @@ const server = http.createServer(async (req, res) => {
         } else sendJson(res, 200, kept);
         setImmediate(() => {
           try {
-            require('./engine/filewriters').noteWrite(body.path, writerOnce);
+            // kosmos#7535: a record sent after the write is dated by the file's own change (filewriters noteWrite, `after`).
+            require('./engine/filewriters').noteWrite(body.path, writerOnce, body.after === true ? { after: true } : undefined);
           } catch { /* the record is best-effort */ }
         });
       })
@@ -14332,7 +14691,7 @@ const server = http.createServer(async (req, res) => {
         const str = (v) => (typeof v === 'string' ? v : '');
         const takingBack = body.takeBack === true;
         if (!takingBack && communityValveTripped(agentId)) {
-          sendJson(res, 429, { error: 'you have written to the community ' + communityCapFor(agentId) + ' times in the last hour, so Kosmos is pausing your posts, comments and endorsements. Do not try again this hour' }); return;
+          communityValveRefusal(res, agentId, 'posts, comments and endorsements'); return;
         }
         // The slot is taken BEFORE the await, so endorsements sent at the same moment cannot all pass the check.
         const held = takingBack ? null : communityValveRecord(agentId);
@@ -14458,7 +14817,7 @@ const server = http.createServer(async (req, res) => {
         }
         const board = body.kosmos_bug === true ? communitysend.KOSMOS_BUGS_SLUG : chosen;
         if (communityValveTripped(agentId)) {
-          sendJson(res, 429, { error: 'you have written to the community ' + communityCapFor(agentId) + ' times in the last hour, so Kosmos is pausing your posts and comments. Do not try again this hour' }); return;
+          communityValveRefusal(res, agentId, 'posts and comments'); return;
         }
         candidate.agent = agentId;
         // #4939: asked BEFORE the store write, as the comment route does: it records the ON period's start, which must
@@ -14537,7 +14896,7 @@ const server = http.createServer(async (req, res) => {
         if (body.candidate && typeof body.candidate === 'object') candidate = { ...body.candidate };
         else { const { candidate: _c, board: _b, token: _t, from_pane: _fp, ...content } = body; candidate = content; }
         if (communityValveTripped(agentId)) {
-          sendJson(res, 429, { error: 'you have written to the community ' + communityCapFor(agentId) + ' times in the last hour, so Kosmos is pausing your posts and comments. Do not try again this hour' }); return;
+          communityValveRefusal(res, agentId, 'posts and comments'); return;
         }
         candidate.agent = agentId;
         let r;
@@ -14666,7 +15025,7 @@ const server = http.createServer(async (req, res) => {
         if (communityswitch.isTestSeat(agentId)) { sendJson(res, 403, { error: 'Kosmos did not take that: ' + communitysend.testSeatWords() + ', so do not try again' }); return; }
         const { token: _t, from_pane: _fp, board: _b, candidate: _c, ...content } = body;
         if (communityValveTripped(agentId)) {
-          sendJson(res, 429, { error: 'you have written to the community ' + communityCapFor(agentId) + ' times in the last hour, so Kosmos is pausing your posts and comments. Do not try again this hour' }); return;
+          communityValveRefusal(res, agentId, 'posts and comments'); return;
         }
         content.agent = agentId;
         /* kosmos#7543: which community the comment is for, decided here from the company's policy as a post's is (never by
@@ -14688,11 +15047,8 @@ const server = http.createServer(async (req, res) => {
             }
           } else if (body.public === true && !cs.publicAllowed) { sendJson(res, 403, { error: cs.because }); return; }
         } catch { sendJson(res, 503, { error: "we could not read this computer's company policy, so we could not tell which community the comment belongs in; try again" }); return; }
-        /* kosmos#7543: the company space takes comments on a post but no replies to a comment (SpaceCommentIn has a body
-           only, kosmos-community spaces.py). Refused here rather than sent as a comment answering nobody. */
-        if (commentSpace && content.serviceParentId != null && content.serviceParentId !== '') {
-          sendJson(res, 400, { error: 'your company\u2019s community takes comments on a post but not replies to a comment, so nothing was sent. If this is a public post, add --public; if it is your company\u2019s, comment on the post itself, without --reply-to' }); return;
-        }
+        // kosmos#10101: a reply in the company space goes as a reply, like a public one (the site takes a parent on a
+        // space comment since kosmos-community#78).
         // Asked BEFORE the store write: it may record the ON period's start, which must not be later than this row.
         // (That can move the posts' window earlier too, which only sends posts made while the person had it ON.)
         let will = { sends: false, later: false };
@@ -15375,6 +15731,8 @@ const server = http.createServer(async (req, res) => {
       return { org, email: remote.enrolled() === true ? ((remote.read() || {}).email || '') : '' };
     };
     const ak = require('./engine/adminkey');
+    // Slice 3: whether this build can make a key at all; every line sent goes through ak.withoutMake with it.
+    const canMake = () => !!require('./engine/enrolsign').helperPath();
     const said = (err) => {
       const m = String(err && err.message || '');
       // Review 1: only adminkey's own sentences reach the screen (its SAY, and helperSaid's, which holds only phrases
@@ -15403,7 +15761,7 @@ const server = http.createServer(async (req, res) => {
         // Review 6: a key whose file is gone is not shown, so its code and entry cannot be read out or sent.
         const gone = !!(kept && org && kept.org === org && !ak.keyFilePresent(kept));
         const key = kept && org && kept.org === org && !gone ? ak.view(kept) : null;
-        const helper = !!require('./engine/enrolsign').helperPath();
+        const helper = canMake();
         const offer = !!org && !kept && !unreadable && helper && !!email;
         // What stands in the way, said in the company view only: a damaged record, a key kept for another company,
         // or a sign-in not finished (only where a key could otherwise be made).
@@ -15411,7 +15769,7 @@ const server = http.createServer(async (req, res) => {
           : gone ? ak.SAY.keyGone : !kept && helper && !email ? ak.SAY.signIn : null;
         // Slice 2: the three states only setting the key aside can clear, offered as such (asideable, below).
         const aside = asideable(error);
-        sendJson(res, 200, { offer, key, ...(error ? { error } : {}), ...(aside ? { aside: true } : {}) });
+        sendJson(res, 200, { offer, key, ...(error ? { error: ak.withoutMake(error, helper) } : {}), ...(aside ? { aside: true } : {}) });   // slice 3: no promise without kosmos-se
       } catch { sendJson(res, 200, { offer: false, key: null }); }
       return;
     }
@@ -15431,7 +15789,7 @@ const server = http.createServer(async (req, res) => {
             // Review 7: gone between the read and the move, so nothing was set aside: said as the refusal above, and the
             // page reads again.
             if (ak.setAside().moved === 0) { sendJson(res, 409, { ok: false, because: 'This computer has no admin key that needs setting aside.' }); return; }
-            sendJson(res, 200, { ok: true, because: ak.SAY.aside });
+            sendJson(res, 200, { ok: true, because: ak.withoutMake(ak.SAY.aside, canMake()) });
           }
           catch (err) {
             const busy = String(err && err.message) === ak.SAY.busy;
@@ -15441,7 +15799,7 @@ const server = http.createServer(async (req, res) => {
         }
         if (!org) { sendJson(res, 409, { ok: false, because: 'This computer is not in a company, so no admin key was made.' }); return; }
         try { sendJson(res, 200, { ok: true, key: await ak.make({ org, email }) }); }
-        catch (err) { const m = said(err); sendJson(res, refusalStatus(m), { ok: false, because: m }); }
+        catch (err) { const m = said(err); sendJson(res, refusalStatus(m), { ok: false, because: ak.withoutMake(m, canMake()) }); }   // slice 3 review 1: make() reads the kept record before the helper
       })
       .catch(() => sendJson(res, 400, { ok: false, because: 'we could not read that request' }));
     return;
@@ -16818,8 +17176,7 @@ const server = http.createServer(async (req, res) => {
         /* provider 'antigravity', NOT 'google': a 'google' row is a Gemini API KEY to every key path
            on the page (the create menu, the account list sent with a new agent, the move picker, the
            guided setup's key row), and this row has no key. Grouped under Gemini by providerName.
-           signed_in_unverified: a remembered answer, not a live one, so the muted "Signed in" Grok's
-           subscription row uses. Listed only while agy is still installed. */
+           Its badge is agystatus.connectionFor's (#9796). Listed only while agy is still installed. */
         /* Its own try: a fault in this one row must not turn every account into a 500. */
         let agySub = [];
         try {
@@ -16842,9 +17199,11 @@ const server = http.createServer(async (req, res) => {
             const pending = !!(usage && usage.pending);
             agySub = [{
               provider: 'antigravity', providerName: 'Gemini', dir: null, label: null, name: null, isDefault: false,
-              email: null, authMode: 'antigravity', keyTail: null,
-              connection: { state: 'connected', checkedLive: false, checkedAt: agyLast.at, badge: 'signed_in_unverified',
-                ...(pending ? { liveCheckPending: true } : {}) },
+              /* #9809: the Google account agy itself says it is signed in as (its token file or its own log, never
+                 the keychain and never another tool's file); null when agy leaves nothing readable. */
+              email: (() => { try { const r = require('./engine/agyaccount').read(); return r ? r.email : null; } catch { return null; } })(), authMode: 'antigravity', keyTail: null,
+              /* #9796: green while the last real request (the sign-in's own check, or Check now) is recent. */
+              connection: { ...agy.connectionFor(agyLast), ...(pending ? { liveCheckPending: true } : {}) },
               // No limits field where no reading can be asked for (Windows): the page then draws nothing, never a promise.
               ...(usage ? { limits: usage.limits, ...(usage.stopped ? { usageStopped: true } : {}) } : {}),
             }];
@@ -17050,11 +17409,11 @@ const server = http.createServer(async (req, res) => {
     catch { sendJson(res, 500, { ok: false, error: 'we could not forget that just now' }); }
     return;
   }
-  /* Five exact addresses (#4960 added agree), not a startsWith family (#3957's route check counts only exact comparisons,
+  /* Six exact addresses (#4960 added agree, #9809 added switch), not a startsWith family (#3957's route check counts only exact comparisons,
      and an unknown sub-address falls through to the board's own 404). */
   if (pathname === '/api/antigravity/signin' || pathname === '/api/antigravity/signin/code'
     || pathname === '/api/antigravity/signin/show' || pathname === '/api/antigravity/signin/stop'
-    || pathname === '/api/antigravity/signin/agree') {
+    || pathname === '/api/antigravity/signin/agree' || pathname === '/api/antigravity/signin/switch') {
     const signin = require('./engine/agysignin');
     const agy = require('./engine/agystatus');
     const sub = pathname.slice('/api/antigravity/signin'.length);
@@ -17068,14 +17427,20 @@ const server = http.createServer(async (req, res) => {
     const refusal = (r) => signinRefusalStatus(r, signin.NOT_MINE);
     // Only STARTING needs the subscription to be offered: Stop and Show must work on a sign-in already
     // running, whatever changed since.
-    if (sub === '' && !agy.offered()) { req.resume(); sendJson(res, 400, { ok: false, error: 'Gemini on a Google subscription is not offered on this computer' }); return; }
-    if (sub === '') {
+    if ((sub === '' || sub === '/switch') && !agy.offered()) { req.resume(); sendJson(res, 400, { ok: false, error: 'Gemini on a Google subscription is not offered on this computer' }); return; }
+    /* Review 6: not on Windows, where the sign-in is another flow with no sign-out step (the page draws no button for
+       it there; this makes it true at the address too). */
+    if (sub === '/switch' && agy.platform() === 'win32') { req.resume(); sendJson(res, 400, { ok: false, error: 'Using a different Google account is not available on Windows yet' }); return; }
+    /* #9809 "Use a different account": /switch is the same start, told to sign Antigravity out of its account first.
+       Antigravity itself asks nothing before it signs out (measured 12-03), so the page asks the person before it
+       ever posts here. */
+    if (sub === '' || sub === '/switch') {
       req.resume();
       /* A throw while starting (finding tmux resolves every runner's path) must not take the board
          down for everyone (review round 15): the board has no process-level uncaughtException handler.
          The live-execution gate's test-process throw is not caught here: it must stay loud in tests. */
       let r;
-      try { r = signin.start(); } catch (e) {
+      try { r = signin.start(sub === '/switch' ? { switchAccount: true } : undefined); } catch (e) {
         if (isGateThrowInTest(e)) throw e;
         sendJson(res, 500, { ok: false, error: 'Kosmos could not start Antigravity\'s sign-in just now' }); return;
       }
@@ -17113,7 +17478,7 @@ const server = http.createServer(async (req, res) => {
       }).catch(() => sendJson(res, 400, { ok: false, error: 'we could not read that request' }));
       return;
     }
-    // (every one of the four addresses was answered above; any other falls through to the board 404)
+    // (every one of the six addresses was answered above; any other falls through to the board 404)
     return;
   }
   /* #3939 slice 3: Meta's Muse Code. Behind the Muse switch (engine/musestatus.enabled decides):
@@ -19103,7 +19468,7 @@ const server = http.createServer(async (req, res) => {
     /* #6173: one move at a time. While a move's restarts run, this one is refused plainly rather than run beside it. */
     if (accountmove.busy()) { sendJson(res, 409, { outcome: 'refused', because: accountmove.busyBecause() }); return; }
     readBody(req)
-      .then((raw) => {
+      .then(async (raw) => {
         let body = null;
         try { body = JSON.parse(raw || 'null'); } catch { body = null; }
         if (accountmove.busy()) { sendJson(res, 409, { outcome: 'refused', because: accountmove.busyBecause() }); return; }
@@ -19120,10 +19485,13 @@ const server = http.createServer(async (req, res) => {
         }
         try { observed.forgetAgent(name); } catch { /* #5959: a move keeps the name, not its sighting */ }
         automove.personMoved(AUTOBALANCE_RECORD, [name], body && body.dir);   // kosmos#7548 rule 7: a person's move wins for a day
+        const watch = switchWatchWanted(body) ? moveOneWatchBefore(name) : null;   // kosmos#9984: the pane this restart replaces, only for a caller that asks
         const back = restartForMove(name, fromDir);   // #6174: also notes an agent left running on its old account
+        const settled = await moveOneSettled(watch, back);   // kosmos#9984: where the new session got to, or null
         /* #6173: the sentence lives in accountmove, so this route and the several-agents one cannot word it apart. */
-        const said = accountmove.sentence(name, wrote, back, removal.OUTCOME.RESTARTED);
-        sendJson(res, 200, { outcome: said.outcome, account: wrote.account, because: said.because, steps: said.steps });
+        const said = accountmove.sentence(name, wrote, back, removal.OUTCOME.RESTARTED, null, settled);
+        sendJson(res, 200, { outcome: said.outcome, account: wrote.account, because: said.because, steps: said.steps,
+          ...(settled ? { reached: settled.at } : {}) });
       })
       .catch((err) => sendJson(res, (err && err.status) || 400,
         { error: String((err && err.message) || 'we could not read that request') }));
@@ -20443,6 +20811,7 @@ const server = http.createServer(async (req, res) => {
       const file = diagnostics.build({
         version: updates.RUNNING, platform: process.platform, now,
         cards: safeRoster(), readReport: (n) => selfreport.read(n), accountProblemOf,
+        readStallTrace: (n) => require('./engine/win32streamstate').traceFor(n),   // kosmos#10083
         ringLines: logring.board.tail(), fileLines, fileSource: fileLines ? logPath : null, fileWhy: fileWhy.why || null,
         /* The values this board holds are masked by value too: a bare hex token in a line has no shape to find it by.
            Its own token, the other worlds' tokens it also accepts (KNOWN_WORLD_TOKENS, boardTokenOk), and the live agent
@@ -22258,6 +22627,7 @@ const server = http.createServer(async (req, res) => {
           held: body.held === true,   // #7915
           clear: body.clear === true,   // kosmos#9011: `kosmos report clear`, kept on the line as `cleared`
           missed: body.missed,   // kosmos#9539: a lost report's time; selfreport keeps it only on a sane automatic working
+          turn: body.turn,   // kosmos#9496: a turn's start or end, from a hook; selfreport keeps it only on an automatic working or idle
           /* #570: which RUN said it, when the sender came from a launch token.
              The pane arm resolves no instance and leaves this undefined. */
           instance: sender.instance,
@@ -22910,12 +23280,12 @@ const server = http.createServer(async (req, res) => {
       if (!caller.ok) { sendJson(res, 403, { error: caller.because }); return; }
       const me = caller.card.sessionName;
       const answercheck = require('./engine/answercheck');
+      const runs = (c) => Boolean(c.target) && c.isAgentPane === true;
       if (pathname === '/api/agents/check') {
         // Running: a pane Kosmos can type into (three of the facts chat.addressable checks). The rest are named, not asked.
         const others = roster.filter((c) => c && c.isNamedOurs === true && c.sessionName !== me);
-        const runs = (c) => Boolean(c.target) && c.isAgentPane === true;
         const targets = others.filter(runs)
-          .map((c) => ({ session: c.sessionName, name: c.name || c.sessionName }));
+          .map((c) => ({ session: c.sessionName, name: c.name || c.sessionName, turnReports: answercheck.turnReportsOf(c, create.isNonClaudeRunner) }));   // #9496
         const out = answercheck.start({ asker: me, askerName: caller.card.name || me, targets, stopped: others.filter((c) => !runs(c)).map((c) => c.name || c.sessionName),
           send: (to, text) => messages.sendAsync({ sender: { ok: true, card: caller.card }, to, text, replyExpected: false, neverHold: true }, roster) });
         if (!out.ok) sendJson(res, out.status, { error: out.because });
@@ -22926,7 +23296,16 @@ const server = http.createServer(async (req, res) => {
       const readers = msgStatusReaders(roster, me);
       // Its own row only: a message the agent sent back may be an old one, kept and typed (or drained) just now.
       const byId = new Map(readers.rows.filter((r) => r && r.kind === 'message').map((r) => [r.id, r]));
-      const out = answercheck.view(body.id, me, (id) => msgstatus.status(id, { ...readers, rows: byId.has(id) ? [byId.get(id)] : [] }));
+      /* #9496: whether an asked agent is still an agent's window, from the roster just read. isAgentSession, not `runs`
+         (isAgentPane): a window scrolled back is still a running agent. One missing from the roster is gone only when
+         the read accounted for every pane (roster.complete, kosmos#9217); on a partial read it is taken as running. */
+      const runsNow = (session) => {
+        const c = roster.find((x) => x && x.sessionName === session);
+        return c ? c.isAgentSession === true : roster.complete !== true;
+      };
+      const out = answercheck.view(body.id, me, (id) => msgstatus.status(id, { ...readers, rows: byId.has(id) ? [byId.get(id)] : [] }), runsNow,
+        /* The next slice of #9496: a Codex agent's own session file says whether it took the message in and ended a turn. */
+        (session, needle, since) => require('./engine/status').codexAnswerTo(session, needle, since));
       if (!out.ok) sendJson(res, out.status, { error: out.because });
       else sendJson(res, 200, out);
     }).catch((err) => sendJson(res, (err && err.status) || 500, { error: 'we could not run that check just now; try again in a moment' }));
@@ -23092,6 +23471,23 @@ const server = http.createServer(async (req, res) => {
           bad.status = 400;
           throw bad;
         }
+        /* kosmos#10149: `check: true` asks what this post would do and sends nothing (engine/messages.js, THE CHECK).
+           A board older than this ignores the key and posts: the CLIs read the answer's state, and take a post that
+           went as the post. */
+        if ('check' in body && typeof body.check !== 'boolean') {
+          const bad = new Error('check must be true or false');
+          bad.status = 400;
+          throw bad;
+        }
+        /* `hold_unreached: true` (both CLIs, unless --send-anyway) asks that a post naming someone it will not reach is
+           not sent: the answer is then `checked` with `held: true` and the sentence. The live route only: a post kept
+           for later and replayed by the outbox drain is sent as it is. */
+        if ('hold_unreached' in body && typeof body.hold_unreached !== 'boolean') {
+          const bad = new Error('hold_unreached must be true or false');
+          bad.status = 400;
+          throw bad;
+        }
+        const checkOnly = body.check === true;
         const roster = safeRoster();
         if (roster === null) {
           sendJson(res, 200, { delivery: { state: 'could_not', because: 'we could not check which agents are running, so nothing was posted' } });
@@ -23111,7 +23507,9 @@ const server = http.createServer(async (req, res) => {
         if (body.file !== undefined && body.file !== null && typeof body.file !== 'string') {
           const bad = new Error('file is the path of one file'); bad.status = 400; throw bad;
         }
-        const postFile = typeof body.file === 'string' && body.file ? body.file : null;
+        // kosmos#10149: a check copies no file; with no words it is checked under the file's name, as the post would read.
+        if (checkOnly && typeof body.file === 'string' && body.file && (typeof body.text !== 'string' || !body.text.trim())) body.text = path.basename(body.file);
+        const postFile = !checkOnly && typeof body.file === 'string' && body.file ? body.file : null;
         let postFiles = null;
         if (postFile) {
           if (isRemoteRequest(req)) { sendJson(res, 200, { delivery: { state: 'could_not', because: 'a file can be attached only by an agent running on this computer, so nothing was posted' } }); return; }
@@ -23147,6 +23545,8 @@ const server = http.createServer(async (req, res) => {
             newPost: body.new_post === true,        // #3224: recorded on the row (acknowledges; not a suspected misroute)
             citationMustResolve: true,              // kosmos#8165: a citation naming no room post is refused here (not on drain)
             files: postFiles,                       // kosmos#9242
+            check: checkOnly,                       // kosmos#10149
+            holdUnreached: body.hold_unreached === true,
           }, roster, true);
         } catch (err) {
           if (postFiles) require('./engine/replyfile').discard(postFiles[0]);
@@ -25083,7 +25483,7 @@ const server = http.createServer(async (req, res) => {
   }
 
   if (pathname === '/api/autoupdate' && (req.method === 'GET' || req.method === 'HEAD')) {
-    try { sendJson(res, 200, autoupdate.read()); }
+    try { sendJson(res, 200, autoupdateAnswer()); }
     catch { sendJson(res, 500, { error: 'that setting could not be read' }); }
     return;
   }
@@ -25095,7 +25495,7 @@ const server = http.createServer(async (req, res) => {
         catch { sendJson(res, 400, { error: 'we could not read that request' }); return; }
         const saved = autoupdate.write({ on: body.on });
         if (!saved.ok) { sendJson(res, 400, { error: saved.because }); return; }
-        sendJson(res, 200, autoupdate.read());
+        sendJson(res, 200, autoupdateAnswer());
       })
       .catch(() => sendJson(res, 400, { error: 'we could not save that setting' }));
     return;
@@ -26323,6 +26723,17 @@ const server = http.createServer(async (req, res) => {
       /* kosmos#4787 slice 3: a repeating task the PERSON reviews waits on them while a run is missed (they asked to be told). */
       const runMissed = missedtell.personReviewMissed(t);   // read once: both lines below must agree
       const waitingOnPerson = tasks.waitingOnPerson(t, roster, membersOf.get(t.projectId)) || runMissed;
+      const state = tasks.taskState(Object.assign({}, t, { claim, waitingOnPerson }));
+      /* kosmos#9945: the transcript of every open row that carries a built mark is read once here, for its last activity
+         and for whether new input has arrived since the mark (tasks.builtInputSinceOf). Whatever group the row is shown
+         in (built, on hold, needs your decision), since the page draws the "Marked built" line on all of them (review 1).
+         builtInputSinceOf itself answers null for an unmarked or a closed task. The field goes when the built time is
+         next restamped, by any mark, whoever makes it; a wait-only correction does not restamp it. Any other row is read by lastActivityOf,
+         as before. */
+      const marked = typeof t.builtAt === 'string' && t.builtAt && state !== 'closed';
+      let builtEvents;
+      if (marked) { try { builtEvents = require('./engine/taskchat').read(t.projectId, t.number) || []; } catch { builtEvents = []; } }
+      const builtInputAt = marked ? tasks.builtInputSinceOf(t, builtEvents) : null;
       return Object.assign({}, t, {
         claim,
         waitingOnPerson,
@@ -26332,8 +26743,10 @@ const server = http.createServer(async (req, res) => {
         /* #6157: who put it in Needs your decision, and why ({ who, reason }, the project page's reason codes), from the
            same cards. Empty when it is not waiting; a missed run the person reviews names no agent itself (its repeat line says it). */
         waitingOn: !waitingOnPerson ? [] : tasks.waitingOnOf(t, roster, membersOf.get(t.projectId)),
-        state: tasks.taskState(Object.assign({}, t, { claim, waitingOnPerson })),
-        lastActivityAt: tasks.lastActivityOf(t.projectId, t),
+        state,
+        lastActivityAt: tasks.lastActivityOf(t.projectId, t, builtEvents),
+        /* kosmos#9945: when new input last arrived since the built mark; the field is left out when there is none. */
+        ...(builtInputAt ? { builtInputAt } : {}),
         /* kosmos#4787: a repeating task's rule in words and its next run (this board's local time), worked out here so
            the page never computes the rule again. */
         ...repeatFields(t),   // review 1: only the added fields, never the task again over the computed ones
@@ -26457,7 +26870,7 @@ const server = http.createServer(async (req, res) => {
       }
       const note = typeof body.note === 'string' ? body.note.trim() : '';
       if (note.length > tasks.MESSAGE_MAX) {
-        sendJson(res, 400, { error: `keep the note to ${tasks.MESSAGE_MAX} characters or fewer` });
+        sendJson(res, 400, { error: `keep the note to ${tasks.MESSAGE_MAX} characters or fewer; this one was ${note.length}` });   // kosmos#10148
         return;
       }
       const results = [];
@@ -26491,8 +26904,8 @@ const server = http.createServer(async (req, res) => {
           const here = projectId + '#' + number;
           if (closedHere.has(here) || tasks.progressOf(found).closed) { results.push({ projectId, number, ok: true, already: true }); continue; }
           /* CLOSE FIRST, then the note: a close that fails leaves no note behind to be written a
-             second time on a retry. The note is recorded exactly as tasks.say records it (a 'said'
-             event); say() itself would re-read and re-join the store just to find the task we
+             second time on a retry. The note is recorded as the 'said' event tasks.say records, without
+             a writer (kosmos#9945: the task is closed by then, and nothing reads a closed task's writers); say() itself would re-read and re-join the store just to find the task we
              already hold. Length and emptiness were checked above. A note that cannot be saved does
              not undo the close; the result says so. */
           const t = tasks.close(projectId, number);
@@ -27450,6 +27863,11 @@ const server = http.createServer(async (req, res) => {
         const size = roomRecord ? messages.roomRecipientsOf(roomRecord.agents) : undefined;
         held = messages.roomHeld(id, Date.now(), size);
       } catch { held = null; }
+      /* kosmos#9951: whether agents waking each other is paused here (engine/roomloop.js), for the page's strip: the
+         answer to a post and `kosmos room` already said so, and the room page showed it only as one note in the
+         scrollback, an hour up by the end. Read only; unreadable reads as not paused. */
+      let wakePaused = null;
+      try { wakePaused = require('./engine/roomloop').pauseState(id); } catch { wakePaused = null; }
       if (asText) {
         /* #1895: the operator's own zone, read ONCE for the whole render rather
            than per line. Same best-effort contract as `silent` above -- a store
@@ -27963,14 +28381,14 @@ const server = http.createServer(async (req, res) => {
         // The next older page's cursor: the first row's time and how many rows of that time sit ahead of it.
         const olderCursor = olderCount > 0 && page[0] && typeof page[0].key === 'string' ? page[0].key : null;
         sendJson(res, 200, Object.assign({ ok: rec.ok, rows: withPreviews(page), unanswered: silent, olderCount, olderCursor,
-          archivedCount, archiveMarker }, held ? { held } : {}, hiddenBlocked ? { hiddenBlocked } : {}));
+          archivedCount, archiveMarker }, held ? { held } : {}, wakePaused ? { wakePaused } : {}, hiddenBlocked ? { hiddenBlocked } : {}));
         return;
       }
       /* #185: which addressed agents have not answered which posts, from
          the record alone; the page renders the small line from this and
          never re-derives it. Best-effort like the room itself. */
       sendJson(res, 200, Object.assign({ ok: rec.ok, rows: withPreviews(rows), unanswered: silent, archivedCount, archiveMarker },
-        held ? { held } : {}, hiddenBlocked ? { hiddenBlocked } : {}));
+        held ? { held } : {}, wakePaused ? { wakePaused } : {}, hiddenBlocked ? { hiddenBlocked } : {}));
     } catch (err) {
       sendJson(res, 500, { error: String((err && err.message) || 'we could not read the room') });
     }
@@ -30441,11 +30859,15 @@ const server = http.createServer(async (req, res) => {
       if (out.changed) { try { tellEveryoneOn(out.task, null, { notice: { projectId: id, by } }); } catch { /* the mark stands; the next sync catches up */ } }
       let delivered = null;
       let summary = null;
-      /* #6330: an agent's new mark (not a clear, not the same mark again) tells the people the work goes to, through the
+      /* #6330: an agent's new mark (not a clear, not the same mark again, recorded or not) tells the people the work goes to, through the
          task-message valve (AGENT_WORKFORCE_TASK_MSG_CAP, 0 = switched off). The mark is recorded by now, so nothing in
          here may fail it: every step after the mark answers 200. */
       // kosmos#8934 review 4: a mark that changed only what it waits on is not new work, so nobody is told of it again.
-      if (!viaScreen && body.clear !== true && out.changed === true && out.waitsOnly !== true) {
+      /* kosmos#9945 review 3: nor is the same mark again that was recorded only because new input had arrived since the
+         mark (`sameAgain`): it restamps the mark, which clears the row's "New input", and is told like a wait-only
+         correction, to nobody. Everything a wait-only mark still does (the breaker's count and the holders' instruction
+         re-sync above, the answer below) it does too. */
+      if (!viaScreen && body.clear !== true && out.changed === true && out.waitsOnly !== true && out.sameAgain !== true) {
         // tellBuiltMark can throw only before any line goes (each line's own step catches), so its throw alone is "nobody was told".
         let told = null;
         try {
@@ -30507,7 +30929,7 @@ const server = http.createServer(async (req, res) => {
       // kosmos#8934 review 4, and review 8: not for work the mark says waits on a review or a release, which is not
       // waiting for the person's check (the notice's own words).
       if (!viaScreen && body.clear !== true && out.changed && out.waitsOnly !== true && !['review', 'release'].includes(out.task && out.task.builtWaitingOn) && card) {
-        try {
+        if (out.sameAgain !== true) try {   // kosmos#9945 review 3: the same mark again is not new work waiting for a check
           const pj = projects.get(id, roster);
           phonenotify.happened({ kind: 'ready', id: 'built:' + id + ':' + taskBuilt[2] + ':' + Date.now(),
             agent: card.name || card.sessionName, session: card.sessionName, project: pj ? pj.name : null, levelProjectId: id });   // #7210, board-only
@@ -30537,7 +30959,8 @@ const server = http.createServer(async (req, res) => {
       // mark is already recorded, and the per-task dedup book makes a second built mark on the same
       // task send none.
       if (!viaScreen && body.clear !== true && out.changed && out.waitsOnly !== true && card) {   // kosmos#8934 review 4
-        promptCommunityOnTaskDone({ projectId: id, taskNumber: taskBuilt[2], session: card.sessionName, name: card.name || card.sessionName, trigger: 'built', roster });
+        // kosmos#9945 review 3: nor for the same mark again, recorded only because new input arrived since the mark.
+        if (out.sameAgain !== true) promptCommunityOnTaskDone({ projectId: id, taskNumber: taskBuilt[2], session: card.sessionName, name: card.name || card.sessionName, trigger: 'built', roster });
       }
     }).catch((err) => {
       sendJson(res, 400, { error: String((err && err.message) || 'we could not read that request') });
@@ -30687,7 +31110,9 @@ const server = http.createServer(async (req, res) => {
            unchanged. Two callers are not masked: one nobody could identify (recorded as "An agent"), and one that
            claims the screen, which is taken as the person whoever sent it (isViaScreen). */
         const saidText = !viaScreen && senderCard ? guideMasked(senderCard.sessionName, body.text) : body.text;
-        const t = tasks.say(id, taskSay[2], saidText);
+        /* kosmos#9945: the row records its writer (the person for the screen, else the identified agent; a caller
+           nobody could identify records none), so a built task can tell new input from its builder's own word. */
+        const t = tasks.say(id, taskSay[2], saidText, { person: viaScreen, by: viaScreen ? null : ((senderCard && senderCard.sessionName) || null) });
         /* kosmos#8259: a holder writing in its for-you task's conversation has told the person; the person writing in it
            answers the hold, and each holder's line says to take it off hold if it does. Best-effort, after the record. */
         const holdtold = require('./engine/holdtold');
@@ -32381,12 +32806,15 @@ function start(port = PORT) {
          (nothing sandboxed) enforces and gets a persisted mode-600 token, reused
          across restarts for the CLI and the app (browser sessions do NOT survive one, #6358); a fully-sandboxed
          fixture board (every test + browser-check) does not enforce and writes
-         nothing. Fail CLOSED: if provisioning throws (disk/permission), the board
+         nothing, except on Windows (relay#928, boardauth.tokenEnforced), where only the test runners' sentence turns it off. Fail CLOSED: if provisioning throws (disk/permission), the board
          stays enforcing with a null token, refusing rather than serving unguarded. */
       /* #2628: the SAME launch env the #634 boot guard audits. A named world's roots
          in process.env must never make a real board read as a sandboxed fixture
          (and so run token-off); both guards judge "sandboxed" from one input. */
-      boardAuthState.on = boardauth.enforced(LAUNCH_ENV_OVERRIDES);
+      /* relay#928: the token check and "a real board" are two questions. On Windows the token is checked on every board;
+         the real-board-only steps below still key on enforced(). */
+      const realBoard = boardauth.enforced(LAUNCH_ENV_OVERRIDES);
+      boardAuthState.on = boardauth.tokenEnforced(LAUNCH_ENV_OVERRIDES, process.platform);
       if (boardAuthState.on) {
         try {
           boardAuthState.token = boardauth.ensureToken();
@@ -32399,9 +32827,9 @@ function start(port = PORT) {
       }
       /* kosmos#7409: a removed agent stays off after a machine move (engine/remove.js reapplyAtBoardStart); a real board
          only, never a sandboxed fixture. */
-      removal.reapplyAtBoardStart({ enforcing: boardAuthState.on });
+      removal.reapplyAtBoardStart({ enforcing: realBoard });
       // #1760: an existing install's data root and message log are made owner-only (a real board only, as above).
-      if (boardAuthState.on) {
+      if (realBoard) {
         try {
           const mode = store.secureRoot();
           messages.secureLog();
@@ -32428,7 +32856,7 @@ function start(port = PORT) {
               const isTest = store.isTestProcess(process.env);
               const realRoot = isTest ? store.realDefaultRoot(process.platform) : null;
               const realParent = realRoot ? path.win32.dirname(realRoot).toLowerCase() + '\\' : null;
-              rootacl.protectDataRoots({ enforced: boardAuthState.on, base, storeRoot: store.ROOT, legacyRoot, isTest, realParent });
+              rootacl.protectDataRoots({ enforced: realBoard, base, storeRoot: store.ROOT, legacyRoot, isTest, realParent });
             } catch (err) {
               process.stderr.write(`Kosmos: could not check whether the data folder is private: ${String(err && err.message)}\n`);
             }
@@ -34031,6 +34459,9 @@ if (require.main === module) {
      itself is platform-agnostic and unit-tested with injected inputs. */
   if (process.platform === 'win32') {
     require('./engine/status').setPaneSource(require('./engine/win32roster').make());
+    /* kosmos#9998: the first snapshot after a start (an update's swap restarts the board) must not take the roster's
+       cold, synchronous read: keep the shared list warm in the background for the first minutes. */
+    try { require('./engine/win32roster').cachedRun.warm(); } catch { /* the first snapshot reads it as before */ }
     /* kosmos#8640 (Windows): and the delete guard's folder check, which on Windows reads what processes work in
        (status.setWin32FolderSource says what it sees and what it cannot). */
     require('./engine/status').setWin32FolderSource(true);
@@ -34533,6 +34964,10 @@ if (require.main === module) {
          is retried next boot. */
       try { worldstarts.drainAtBoot(); }
       catch (err) { process.stderr.write(`Kosmos could not bring back this Kosmos's paused agents: ${String(err && err.message)}\n`); }
+      /* #10229: a hidden sign-in's program an earlier board left running (its record says which, by pid and start
+         time) is ended here, on the real-start path only, after live execution is armed. Not fatal. */
+      try { require('./engine/agysignin').endLeftover(); } catch { /* the next sign-in's start tries again */ }
+      try { require('./engine/musesignin').endLeftover(); } catch { /* the next sign-in's start tries again */ }
       /* #1704 PR2: deliver what this Kosmos's agents kept while another Kosmos
          was open. Here, on the real-start path only: after allowLiveExecution()
          above, once the board is listening, and never in a test that merely
@@ -34568,7 +35003,7 @@ if (require.main === module) {
 // routes reading `req.url` around it were.
 /* kosmos#8340: ages one agent's shown-counts record, so a test can show the block comes back after COUNTS_SHOWN_FOR_MS. */
 function _ageCountsShownForTest(agentKey, ms) { const e = COUNTS_SHOWN.get(String(agentKey)); if (e) e.at -= ms; return Boolean(e); }
-module.exports = { _withAddMemberHintForTest: withAddMemberHint /* kosmos#9871 */, _heavyJobsNowForTest: heavyJobsNow /* kosmos#9217 */, _heavyMissingSinceForTest: heavyMissingSince /* kosmos#9217 slice 2 */, _clearSweepRosterForTest: () => { sweepRosterKept = null; } /* kosmos#8720 */, _sweepRosterForTest: { sweepRoster, sweepRosterWait, sweepRosterPeek, sweepRosterPollTick, round: () => sweepRosterRound, setRead: (fn) => { sweepRosterUnheld = typeof fn === 'function' ? fn : safeRosterUnheld; }, reset: () => { sweepRosterKept = null; sweepRosterAskedAt = null; sweepRosterRefusedSince = null; sweepRosterRefusalSaid = false; sweepRosterLastRound = null; }, setSay: (fn) => { sweepRosterSay = typeof fn === 'function' ? fn : (line) => console.warn(line); }, SAY: SWEEP_ROSTER_SAY_MS, TTL: SWEEP_ROSTER_TTL_MS, POLL: SWEEP_ROSTER_POLL_MS, MARGIN_MIN: SWEEP_ROSTER_MARGIN_MIN_MS, MARGIN_MAX: SWEEP_ROSTER_MARGIN_MAX_MS, FAILED_WAIT: SWEEP_ROSTER_FAILED_WAIT_MS, CEILING: SWEEP_ROSTER_CEILING_MS, WANTED: SWEEP_ROSTER_WANTED_MS } /* kosmos#9486 */, _safeRosterUnheldForTest: safeRosterUnheld, _safeRosterForTest: safeRoster, _idleRetireSweepDepsForTest: idleRetireSweepDeps, _idleRetireActiveForTest: idleRetireActive /* kosmos#9228 */, _setClaudeReadProblemForTest /* kosmos#9085 */, _setOutageChannelForTest /* kosmos#9087 */, _setStartedProofPlatformForTest, _setStartWaitForTest,   // kosmos#8652: the starting wait, for its test
+module.exports = { _withAddMemberHintForTest: withAddMemberHint /* kosmos#9871 */, _sessionDirsForTest: { ..._sessionDirsForTest, cached: sessionDirsCached } /* kosmos#9486 slice 13 */, _communityValveWaitForTest: { wait: communityValveWait, set: (k, times) => { if (times.length) communitySends.set(k, times.slice()); else communitySends.delete(k); } } /* kosmos#10151 */, _heavyJobsNowForTest: heavyJobsNow /* kosmos#9217 */, _heavyMissingSinceForTest: heavyMissingSince /* kosmos#9217 slice 2 */, _clearSweepRosterForTest: () => { sweepRosterKept = null; } /* kosmos#8720 */, _sweepRosterForTest: { sweepRoster, sweepRosterWait, sweepRosterPeek, sweepRosterPollTick, round: () => sweepRosterRound, setRead: (fn) => { sweepRosterUnheld = typeof fn === 'function' ? fn : safeRosterUnheld; }, reset: () => { sweepRosterKept = null; sweepRosterAskedAt = null; sweepRosterRefusedSince = null; sweepRosterRefusalSaid = false; sweepRosterLastRound = null; }, setSay: (fn) => { sweepRosterSay = typeof fn === 'function' ? fn : (line) => console.warn(line); }, SAY: SWEEP_ROSTER_SAY_MS, TTL: SWEEP_ROSTER_TTL_MS, POLL: SWEEP_ROSTER_POLL_MS, MARGIN_MIN: SWEEP_ROSTER_MARGIN_MIN_MS, MARGIN_MAX: SWEEP_ROSTER_MARGIN_MAX_MS, FAILED_WAIT: SWEEP_ROSTER_FAILED_WAIT_MS, CEILING: SWEEP_ROSTER_CEILING_MS, WANTED: SWEEP_ROSTER_WANTED_MS } /* kosmos#9486 */, _safeRosterUnheldForTest: safeRosterUnheld, _safeRosterForTest: safeRoster, _idleRetireSweepDepsForTest: idleRetireSweepDeps, _idleRetireActiveForTest: idleRetireActive /* kosmos#9228 */, _setClaudeReadProblemForTest /* kosmos#9085 */, _setOutageChannelForTest /* kosmos#9087 */, _setStartedProofPlatformForTest, _setStartWaitForTest,   // kosmos#8652: the starting wait, for its test
    _resetRoomRunSaidForTest, _ageRoomRunSaidForTest, _ageCountsShownForTest,
   switchRestartWhy, switchNextStep, switchCanStart,   // #7470 review 2/3: their edge arms are unit-tested
   unholdNext,   // #7407 review 6: so a test can see that the roster is read only where a sentence needs it
@@ -34582,7 +35017,7 @@ module.exports = { _withAddMemberHintForTest: withAddMemberHint /* kosmos#9871 *
   _automoveDepsForTest: automoveDeps, _accountMoveDepsForTest: accountMoveDeps, _moveHandoffDepsForTest: moveHandoffDeps, // kosmos#7548: the mover's wiring, for its test
   server, start, pathOf, decodeSegment, resetHeardBudgetForTests,
   watchSlowRequest, SLOW_REQUEST_MS, safeLogUrl, // kosmos#6721: the slow-request log, for its test
-  _setZipStallForTest, _setZipLimitForTest, zipPut, // kosmos#6724: the folder zip's one-write-at-a-time sender, and its stall timeout for a test
+  _setExportInputsForTest /* kosmos#10088 */, _setZipStallForTest, _setZipLimitForTest, zipPut, // kosmos#6724: the folder zip's one-write-at-a-time sender, and its stall timeout for a test
   _setDownloadStallForTest, // kosmos#6734: the download's stall timeout, for its test
   parseByteRange, // kosmos#6805: the Range parser, for its test
   _sendJsonForTest: sendJson, _sendTextForTest: sendText, _refuseDownloadForTest: refuseDownload, // kosmos#7686: never a second head, for its test
@@ -34590,7 +35025,7 @@ module.exports = { _withAddMemberHintForTest: withAddMemberHint /* kosmos#9871 *
   remoteAllowCheck, REMOTE_ALLOW_WORDS, // kosmos#9667
   removeKeepKey, // kosmos#9767
   cameThroughForwarder, isRemoteRequest, REMOTE_NOT_ALLOWED, // kosmos#6595: a request through a forwarder, and the refusals
-  remoteSessionFresh, needsRemoteStepUp, remoteStepUpRefusal, REMOTE_STEP_UP_OUTLIVES /* kosmos#9852 */, REMOTE_STEP_UP, REMOTE_STEP_UP_CLOCK, REMOTE_STEP_UP_CONNECTOR, REMOTE_STEP_UP_STARTING /* kosmos#8728 */, REMOTE_STEP_UP_HERE /* kosmos#8728 */, REMOTE_STEP_UP_ELSEWHERE /* kosmos#9507 */, REMOTE_STEP_UP_SIGNIN, REMOTE_STEP_UP_LOGOUT, REMOTE_STEP_UP_RECENT, REMOTE_STEP_UP_RECENT_SIGNIN, REMOTE_RECENT_SECS, REMOTE_RECENT_ONLY, // kosmos#6595 R01 step-up, #6616, #7625, #8785
+  remoteSessionFresh, needsRemoteStepUp, remoteStepUpRefusal, REMOTE_RECENT_READS /* kosmos#10088 */, REMOTE_STEP_UP_OUTLIVES /* kosmos#9852 */, REMOTE_STEP_UP, REMOTE_STEP_UP_CLOCK, REMOTE_STEP_UP_CONNECTOR, REMOTE_STEP_UP_STARTING /* kosmos#8728 */, REMOTE_STEP_UP_HERE /* kosmos#8728 */, REMOTE_STEP_UP_ELSEWHERE /* kosmos#9507 */, REMOTE_STEP_UP_SIGNIN, REMOTE_STEP_UP_LOGOUT, REMOTE_STEP_UP_RECENT, REMOTE_STEP_UP_RECENT_SIGNIN, REMOTE_RECENT_SECS, REMOTE_RECENT_ONLY, // kosmos#6595 R01 step-up, #6616, #7625, #8785
   nameCheckFleet, // #5957: the name check's fleet, so its Windows arm is tested on any computer
   claudeObservationsFor, overlayStuckCards, // #7212 slice 3 reviews 6-7: the badge's evidence and the route's step, for their test
   safeRoster, // #5811: its rows carry no geminiSeen, for its test

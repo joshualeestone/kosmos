@@ -279,3 +279,104 @@ test('#9048: a resumed gemini session does not report started; startup and clear
   const fresh = await drive(JSON.stringify({ hook_event_name: 'SessionStart', source: 'startup' }));
   assert.equal(JSON.parse(fresh[0].body).state, 'started');
 });
+
+/* kosmos#9496: BeforeAgent and AfterAgent are a turn's two edges, and the report says so, since the board cannot read
+   it from the words (the idle carries the agent's last words). Nothing else carries a mark, and a per-turn agent
+   (Windows, whose supervisor marks the end itself) carries none. */
+test('#9496: a turn\'s start and end are marked on the report; no other event, and no per-turn agent, carries a mark', async () => {
+  const { reportFor, buildBody, PER_TURN_ENV } = require('./bin/gemini-report-bridge');
+  assert.deepEqual(reportFor({ hook_event_name: 'BeforeAgent', prompt: 'go' }, {}), { state: 'working', text: '', turn: 'start' });
+  assert.deepEqual(reportFor({ hook_event_name: 'AfterAgent', prompt: 'go', prompt_response: 'done' }, {}), { state: 'idle', text: 'done', turn: 'end' });
+  assert.equal(reportFor({ hook_event_name: 'AfterAgent', prompt_response: 'done' }).turn, 'end', 'with no environment passed');
+  for (const name of ['SessionStart', 'SessionEnd', 'Notification']) assert.equal('turn' in reportFor({ hook_event_name: name, message: 'x' }, {}), false, name);
+  const perTurn = { [PER_TURN_ENV]: '1' };
+  assert.deepEqual(reportFor({ hook_event_name: 'BeforeAgent' }, perTurn), { state: 'working', text: '' });
+  assert.deepEqual(reportFor({ hook_event_name: 'AfterAgent', prompt_response: 'done' }, perTurn), { state: 'idle', text: 'done' });
+  // The body: the mark only when it is one of the two, beside auto.
+  assert.equal(buildBody('idle', 'done', {}, 'end').turn, 'end');
+  assert.equal(buildBody('idle', 'done', {}, 'end').auto, true);
+  for (const bad of [undefined, null, '', 'stop', true]) assert.equal('turn' in buildBody('idle', 'done', {}, bad), false, String(bad));
+  // And through the real process, as gemini runs it.
+  assert.equal(JSON.parse((await drive(JSON.stringify({ hook_event_name: 'BeforeAgent', prompt: 'go' })))[0].body).turn, 'start');
+  assert.equal(JSON.parse((await drive(TURN))[0].body).turn, 'end');
+  assert.equal('turn' in JSON.parse((await drive(TURN, perTurn))[0].body), false);
+  assert.equal('turn' in JSON.parse((await drive(JSON.stringify({ hook_event_name: 'SessionEnd' })))[0].body), false);
+});
+
+/* kosmos#9496, measured on gemini-cli 0.61.0 with a made-up key (2026-12-06): AfterAgent fires for a turn the provider
+   refused, with prompt_response "[no response text]" and no session file. That is no finished turn. A turn that ends
+   with no words counts only when the agent's own session file shows the model came back just now. */
+test('#9496: an AfterAgent with no words is a turn\'s end only when the session file shows the model just came back', () => {
+  const { reportFor } = require('./bin/gemini-report-bridge');
+  const fs = require('node:fs');
+  const dir = fs.mkdtempSync(nodePath.join(require('node:os').tmpdir(), 'kosmos-gemini-cameback-'));
+  const NOW = Date.parse('2026-12-06T12:46:04.638Z');
+  const at = (ms) => new Date(NOW + ms).toISOString();
+  let n = 0;
+  const file = (rows) => { n += 1; const f = nodePath.join(dir, 'session-' + n + '.jsonl'); fs.writeFileSync(f, rows.map((r) => (typeof r === 'string' ? r : JSON.stringify(r))).join('\n') + '\n'); return f; };
+  const head = { sessionId: 's', projectHash: 'h', startTime: at(-60000), lastUpdated: at(-60000), kind: 'main' };
+  const set = (ms) => ({ $set: { lastUpdated: at(ms) } });
+  const user = (ms) => ({ id: 'u' + ms, timestamp: at(ms), type: 'user', content: [{ text: 'Answer check c1234abcd' }] });
+  const reply = (ms, extra) => ({ id: 'g' + ms, timestamp: at(ms), type: 'gemini', content: '', thoughts: [], tokens: { input: 9, output: 0, total: 9 }, model: 'gemini-2.5-flash', ...extra });
+  const end = (ev, now) => reportFor({ hook_event_name: 'AfterAgent', prompt: ' Answer check c1234abcd\n', ...ev }, {}, { now: now === undefined ? NOW : now });
+  // The measured refused turn, exactly: the placeholder, and a session file that was never written.
+  const refused = end({ prompt_response: '[no response text]', transcript_path: nodePath.join(dir, 'never-written.jsonl') });
+  assert.deepEqual(refused, { state: 'idle', text: '[no response text]' }, 'still the idle it was, with no mark');
+  assert.equal('turn' in end({ prompt_response: '[no response text]' }), false, 'no session file named');
+  assert.equal('turn' in end({ prompt_response: '', transcript_path: '' }), false);
+  assert.equal('turn' in end({}), false, 'no words and nothing to read');
+  // Words are an answer, whatever the file holds (and it is not read: this one does not exist).
+  assert.equal(end({ prompt_response: 'ok', transcript_path: nodePath.join(dir, 'never-written.jsonl') }).turn, 'end');
+  assert.equal(end({ prompt_response: ' [no response text] ', transcript_path: nodePath.join(dir, 'never-written.jsonl') }).turn, undefined, 'the placeholder with spaces round it is still the placeholder');
+  // A silent turn the model did come back in: its reply row is the last message, written a moment ago.
+  const silent = file([head, user(-900), set(-900), reply(-40), set(-38)]);
+  for (const words of ['[no response text]', '', undefined]) assert.equal(end({ prompt_response: words, transcript_path: silent }).turn, 'end', String(words));
+  // The same file read a minute later is the turn before's reply: a refused turn after a good one carries no mark.
+  assert.equal('turn' in end({ prompt_response: '[no response text]', transcript_path: silent }, NOW + 60000), false);
+  assert.equal(end({ prompt_response: '[no response text]', transcript_path: silent }, NOW + 14000).turn, 'end', 'inside the bound');
+  assert.equal('turn' in end({ prompt_response: '[no response text]', transcript_path: silent }, NOW + 16000), false, 'outside it');
+  // The last message is the person's (the model never answered it), or a tool's result: no mark.
+  assert.equal('turn' in end({ prompt_response: '[no response text]', transcript_path: file([head, reply(-5000), user(-900), set(-900)]) }), false);
+  assert.equal('turn' in end({ prompt_response: '[no response text]', transcript_path: file([head, user(-900), reply(-500, { toolCalls: [] }), { id: 't', timestamp: at(-100), type: 'user', content: [{ functionResponse: {} }] }]) }), false);
+  // A reply row with no time, a time well after now, a file with no message row, a cut last line before a good row, and a folder: no mark, no throw.
+  assert.equal('turn' in end({ prompt_response: '[no response text]', transcript_path: file([head, user(-900), reply(-40, { timestamp: 'never' })]) }), false);
+  assert.equal('turn' in end({ prompt_response: '[no response text]', transcript_path: file([head, user(-900), reply(60000)]) }), false);
+  assert.equal('turn' in end({ prompt_response: '[no response text]', transcript_path: file([head, set(-5)]) }), false);
+  // Review 2: a torn last line is something newer being written; the row before it is not believed.
+  assert.equal('turn' in end({ prompt_response: '[no response text]', transcript_path: file([head, user(-900), reply(-40), '{"id":"cut","timestamp":"2026', '']) }), false);
+  // Review 2: the reply must answer THIS prompt. The turn before's reply, 2 s old and still the last row (this turn
+  // was refused and wrote nothing), earns no mark; nor does a reply with no prompt of the person's in what was read.
+  const other = { id: 'u0', timestamp: at(-9000), type: 'user', content: [{ text: 'an earlier message' }] };
+  assert.equal('turn' in end({ prompt_response: '[no response text]', transcript_path: file([head, other, reply(-2000), set(-2000)]) }), false);
+  assert.equal('turn' in end({ prompt_response: '[no response text]', transcript_path: file([head, reply(-40)]) }), false);
+  assert.equal('turn' in end({ prompt_response: '[no response text]', prompt: undefined, transcript_path: silent }), false, 'an AfterAgent that names no prompt');
+  // The prompt is found past the turn's own tool calls and results, and an earlier turn with the same shape does not confuse it.
+  assert.equal(end({ prompt_response: '[no response text]', transcript_path: file([head, other, reply(-8000), user(-900), reply(-500, { toolCalls: [{ id: 'c' }] }), { id: 't', timestamp: at(-300), type: 'user', content: [{ functionResponse: {} }] }, reply(-30)]) }).turn, 'end');
+  assert.equal('turn' in end({ prompt_response: '[no response text]', transcript_path: dir }), false);
+  // Review 1: a named pipe at that path is never opened (opening one for reading waits for a writer, inside the agent's turn).
+  if (process.platform !== 'win32') {
+    const pipe = nodePath.join(dir, 'a-pipe.jsonl');
+    assert.equal(require('node:child_process').spawnSync('mkfifo', [pipe]).status, 0, 'the control: a pipe was made');
+    const t0 = Date.now();
+    assert.equal('turn' in end({ prompt_response: '[no response text]', transcript_path: pipe }), false);
+    assert.ok(Date.now() - t0 < 1000, 'it did not wait on the pipe');
+  }
+  // The real shape of a silent reply after a tool's result (0.61.0): content is an array and there is no model field.
+  assert.equal(end({ prompt_response: '[no response text]', transcript_path: file([head, user(-900), reply(-500, { toolCalls: [{ id: 'c' }] }), { id: 't', timestamp: at(-300), type: 'user', content: [{ functionResponse: {} }] }, { id: 'g2', timestamp: at(-30), type: 'gemini', content: [], thoughts: [], tokens: { input: 9, output: 0, total: 9 } }]) }).turn, 'end');
+  // A reply row bigger than what is read: its line is cut, nothing before it is believed either way; no mark (the safe side).
+  assert.equal('turn' in end({ prompt_response: '[no response text]', transcript_path: file([head, user(-900), reply(-40, { content: 'x'.repeat(300 * 1024) })]) }), false);
+  // Review 3: a reply that calls a tool is not the turn's last word (the call after its result never went out).
+  assert.equal('turn' in end({ prompt_response: '[no response text]', transcript_path: file([head, user(-900), reply(-40, { toolCalls: [{ id: 'c' }] })]) }), false);
+  assert.equal(end({ prompt_response: '[no response text]', transcript_path: file([head, user(-900), reply(-40, { toolCalls: [] })]) }).turn, 'end', 'an empty list of calls is a plain reply');
+  // Review 3: a person's row whose text is empty is no prompt, so an AfterAgent naming none cannot match it.
+  assert.equal('turn' in end({ prompt_response: '[no response text]', prompt: '', transcript_path: file([head, { id: 'e', timestamp: at(-900), type: 'user', content: [{ text: ' ' }] }, reply(-40)]) }), false);
+  // Review 3: the ordinary long session. The file is bigger than what is read, so the piece read begins inside a
+  // line; the walk finds this turn's prompt and its reply at the end and never reaches that torn line.
+  const long = file([head, { id: 'old', timestamp: at(-99000), type: 'gemini', content: 'y'.repeat(400 * 1024) }, user(-900), reply(-40)]);
+  assert.ok(fs.statSync(long).size > 256 * 1024, 'the control: bigger than the tail');
+  assert.equal(end({ prompt_response: '[no response text]', transcript_path: long }).turn, 'end');
+  // A read that fails is "did not come back", and never reaches the caller.
+  const boom = { statSync: () => ({ isFile: () => true }), openSync: () => { throw new Error('no'); } };
+  assert.deepEqual(reportFor({ hook_event_name: 'AfterAgent', prompt_response: '', transcript_path: silent }, {}, { fs: boom, now: NOW }), { state: 'idle', text: '' });
+  fs.rmSync(dir, { recursive: true, force: true });
+});

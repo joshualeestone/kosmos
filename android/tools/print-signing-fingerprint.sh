@@ -24,8 +24,9 @@
 # own argv, visible in `ps`.)
 #
 # If the app is distributed through Play App Signing, the fingerprint that matters
-# is the one Play shows under "App integrity > App signing key certificate", NOT
-# the local upload key.
+# for Play installs is the one Play shows under "App integrity > App signing key
+# certificate"; the local upload key is listed for an APK built and sideloaded here.
+# assetlinks lists both (android/README.md).
 set -euo pipefail
 
 KEYSTORE="${1:-$HOME/.android/debug.keystore}"

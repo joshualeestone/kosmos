@@ -78,6 +78,18 @@ same: flip the pointer back (and, #5032, put back the installer that pointer nam
        **Claude** arm failed (proven bad build, non-forceable); `2` cannot-tell (HOLD, forceable);
        `3` **partial** -- Claude online but the **OpenAI/Codex** arm failed, which the promoter
        **surfaces and routes** (forceable) rather than auto-holding.
+     - **Which Claude account (kosmos#10086):** the gate says which Claude account it makes its agent on, at the top
+       and before the verdict.
+       - The machine's usual account is the row marked default; with no row marked default, the first signed-in
+         one listed. When the default is not signed in, or the usual account is skipped as dead (kosmos#9079), the
+         agent is made on another account and a `SIGN-IN:` line names the usual one and why it was not used.
+       - A first-run question that is not the trust prompt, met on such a fallback account, is `2` (HOLD), not `1`:
+         the usual account was never tried. The cost: the default's "not signed in" and the skip marks are read
+         from the staged board itself, so the refusal is weaker on a fallback account.
+       - Left at `1` on any account, on purpose: the trust prompt, an auth failure, a create refused for sign-in and
+         an agent that stays stopped. Only the first-run question is the case seen on a lapsed sign-in (0.8.48).
+       - Not a fallback: a signed-in default listed after another signed-in account (the note only names it), and
+         a row that is not marked default and not signed in (it is passed over, as before).
      - **Residual (the plan's weakest premise):** detection hinges on the board reporting
        `needs_you` for a wedge; the gate is only fully proven on a real fresh machine (Part 2),
        which is why the default stays prod until then.
@@ -412,8 +424,8 @@ A Windows build follows the same rule: staging first, prod only after Josh's go.
   - **Where the record goes:** `<dir>/win-staging-<sha256>.json`, where `<dir>` is
     `$KOSMOS_WIN_VERIFY_DIR`, else `%LOCALAPPDATA%\Kosmos\release-verify`, else
     `$HOME/.local/state/kosmos/release-verify`.
-  - **Its shape:** `{version, sha256, source_sha, checks: [{id, label, by, result, detail}], at,
-    result}`. Every required check is listed once. `by` is fixed per check (`automated` or
+  - **Its shape:** `{version, sha256, source_sha, setup_sha256, checks: [{id, label, by, result, detail}], at,
+    result}`. `setup_sha256` is the staged installer's sha256, or `none` (kosmos#7890). Every required check is listed once. `by` is fixed per check (`automated` or
     `operator`). `result` is `pass` only when every check passed.
   - **V1 (automated, read-only):**
     - Fetches `latest-win-staging.json` from the release base (`KOSMOS_RELEASE_BASE`, else the
@@ -423,23 +435,41 @@ A Windows build follows the same rule: staging first, prod only after Josh's go.
     - `sha`: the computed sha256, the pointer's and the `.sha256` sidecar's must agree.
     - `manifest`: the zip's own `manifest.json` must name the pointer's version, `win32`, the arch
       and a clean 40-hex `source_sha`. That commit becomes the record's `source_sha`.
+    - `setup` (kosmos#7890): the installer staged with the build, `setup-<version>.ps1` and its
+      `.sha256` at the bucket's root (`KOSMOS_WIN_SETUP_BASE`, else `https://dl.chaoskosmos.com`; the
+      site does not serve that name). The script must hash to the sha its sidecar names, and the
+      sidecar must name that file. That sha becomes `setup_sha256`. Neither staged passes as `none`
+      (setup.ps1 then stays as it is at the promote); half a pair, a mismatch or an empty script fails.
     - If the host cannot be reached, a transfer times out, or the host answers 408, 429 or 5xx,
       the result is "cannot tell" (exit 2). No record is written.
   - **V2 (operator-attested):** `install` (Explorer unpack plus `Kosmos.exe`), `z-checks`
-    (`kosmos-scripts\e2e-zip.js`, Z0-Z6), `multiline` and `msg`.
+    (`kosmos-scripts\e2e-zip.js`, Z0-Z6), `multiline`, `msg` and `installer`.
+    - **`installer` runs on GitHub, never on the box** (kosmos#7890): `gh workflow run
+      win-setup-staged.yml -f version=<v> -f zip_sha=<sha256> -f setup_sha=<the setup_sha256 V1 printed>`
+      (the checklist prints it filled in). It checks staging still names that zip, then runs the
+      staged script on two fresh Windows runners, as a file and through `irm | iex` (each hashing
+      what it runs), with the staging channel, and checks that version installed and the board
+      answered. The box has one Kosmos, which the installer would replace. With no script staged,
+      attest `installer=pass`.
+    - The installer answer needs `--for-setup-sha <sha|none>`, like `--for-sha` for the zip. If
+      the staged installer has changed since (a `-ReplaceVersioned` re-stage), the run refuses (exit 3).
+    - Like every V2 answer it is the operator's word; keep the run's id. A record written before
+      these checks existed is refused, so verify such a build again.
+    - At the promote, `publish-r2.ps1` refuses unless the record's `setup_sha256` is the staged
+      installer's sha (or `none` for both).
     - **Get Josh's go before running the build.** Running it moves `engine-path` (which the box's
       logon tasks run) onto the scratch folder, and `e2e-zip.js` drives the board on the live
       port. The checklist has you note `engine-path` first, put the box back afterwards
       (`kosmos-scripts\repoint-main.js <repo> <node.exe>` for a checkout), and check that
       `engine-path` equals the noted value again.
     - The script prints the checklist and the command that records the answers:
-      `--for-sha <sha256> --attest <id>=<pass|fail> ...`, one placeholder per check, never a
+      `--for-sha <sha256> --for-setup-sha <sha|none> --attest <id>=<pass|fail> ...`, one placeholder per check, never a
       ready-made all-pass line.
     - `--attest` requires `--for-sha`, the sha256 the checklist was run on. If the staging pointer
       names another build by the time the answers are recorded, the run refuses (exit 3) and
       writes nothing.
     - An un-attested check is `not-run`, never `pass`. An automated check cannot be attested.
-    - Automating V2 is a later slice.
+    - Automating the on-box V2 checks is a later slice (`installer` runs on GitHub, but is still attested).
   - **Dry run unless `--yes`.** With `--yes` the record is written atomically: a 0600 temp file in
     the same directory, then a hard link into place for a new record, or a rename under
     `--force-rewrite`. The temp file is removed on every path, a failed write included.

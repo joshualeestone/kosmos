@@ -36,9 +36,16 @@ let starts = [];   // when checks were started, the last hour's
 
 const oneLine = (s) => String(s == null ? '' : s).replace(/[\u0000-\u001f\u007f-\u009f]+/g, ' ').trim();
 
+/* kosmos#9496, the Gemini and Grok slice: the message asks for ONE WORD, said in the agent's own window. It used to
+   say there was nothing to reply. A model that took that at its word sent back nothing at all, and two of the
+   programs treat an empty reply as a fault: gemini-cli 0.61.0 raises it as an error and asks the model again (read in
+   its installed code), and grok 1.0.77 showed "Empty response | Retrying (attempt 4)" for 28 s and more on that
+   wording (seen once, 2026-12-06). So the wording itself could keep a healthy agent from ending its turn. A word
+   costs nothing and gives every program a reply to end the turn on. "Send no message back" stays: an answer by
+   command would land in the asker's own session. */
 function pingText(id, askerName) {
   return 'Answer check ' + id + ', asked for by ' + oneLine(askerName) + ' with kosmos agent check, to see that every agent answers. '
-    + 'There is nothing to do and nothing to reply: just end your turn.';
+    + 'There is nothing to do: say the one word ok here in your own window, send no message back, and end your turn.';
 }
 
 /**
@@ -60,7 +67,7 @@ function start(o) {
   if (!o.targets.length) return { ok: false, status: 400, because: 'there is no other running agent to check' };
   starts.push(now);
   const c = { id: 'c' + require('node:crypto').randomBytes(4).toString('hex'), asker: o.asker, at: now, sending: true, stopped: (o.stopped || []).map(oneLine),
-    rows: o.targets.map((t) => ({ session: t.session, name: oneLine(t.name || t.session), msg: null, refused: null })) };
+    rows: o.targets.map((t) => ({ session: t.session, name: oneLine(t.name || t.session), turnReports: t.turnReports !== false, msg: null, refused: null })) };
   checks.set(c.id, c);
   const text = pingText(c.id, o.askerName || o.asker);
   const queue = c.rows.slice();
@@ -81,9 +88,59 @@ function start(o) {
 
 const secs = (from, to) => Math.max(0, Math.round((Date.parse(to) - Date.parse(from)) / 1000));
 
+const NOT_REPORTED = 'cannot tell: its turns are not reported to Kosmos';
+/* kosmos#9496, the next slice: for an agent whose turn ends are not reported, the caller may be able to read its own
+   session file (`sessionAnswer(session, needle, since)`, `since` being when the check began; today a Codex agent's: engine/codexsession.js answerTo). Measured on
+   five real Codex agents (12-05): the file holds the check's message as the agent received it and a turn-complete
+   entry when that turn ends. So: both there, answered; the message there and no turn end after it, a missing answer
+   (a hung turn writes none); the file read and the message not in it, a missing answer too (a message left unsent in
+   the input box moved nothing in it for 50 s). No file to read: as before, not known.
+   Review 1: the file only adds to what the message's own record says, and never overrules it. An answer the record
+   shows stays one; so do a message seen left unsent, one never typed, a session that ended, and a question or block
+   standing for the agent (a bridge reports a failed turn as a block). And an answer read from the file is kept on
+   the row: a later read that no longer finds it (the file grew past what is read, a new session began) changes nothing,
+   and nor does a block the record learns of afterwards (review 2: it did answer). */
+function fromSession(s, a) {
+  if (!a || a.found !== true) return null;
+  const sent = s && s.found === true && Number.isFinite(Date.parse(s.at)) ? s.at : a.receivedAt;
+  if (a.receivedAt && a.completeAt) return { kind: 'answered', secs: secs(sent, a.completeAt), words: 'answered' };
+  if (a.receivedAt && a.failedAt) return { kind: 'waiting', words: 'no answer: its turn ended with an error' };   // review 3: it did finish, by failing
+  if (a.receivedAt && a.quietAt) return { kind: 'waiting', words: 'no answer: its turn ended with nothing back from its model' };   // review 4 and 6: it ended, with no words and no count of any
+  if (a.receivedAt && a.abortedAt) return { kind: 'waiting', words: 'no answer: its turn was interrupted' };   // review 5: it ended, and the agent may be idle
+  if (a.receivedAt) return { kind: 'waiting', words: 'has the message and has not finished its turn' };
+  return { kind: 'waiting', words: 'no answer: the message has not reached its session' };
+}
+/* In this order: an answer already read from the session file (kept), what the message's own record says, then the file. */
+function outcome(row, s, runsNow, sessionAnswer, id, since) {
+  if (row.answered) return row.answered;
+  const old = fromRecord(row, s, runsNow);
+  if (old.kind === 'answered' || row.turnReports !== false || !row.msg || row.refused || typeof sessionAnswer !== 'function') return old;
+  if (s && s.found === true && (s.unsubmitted === true || s.waitStanding === true || s.status === 'not_delivered' || s.status === 'session_ended')) return old;
+  let a = null;
+  try { a = sessionAnswer(row.session, 'Answer check ' + id + ',', since); } catch { a = null; }
+  const read = fromSession(s, a);
+  if (!read) return old;
+  if (read.kind === 'answered') { row.answered = read; return read; }
+  // A window that is no longer a running agent is a missing answer whatever its file holds, unless it had answered.
+  if (typeof runsNow === 'function' && runsNow(row.session) === false) return old;
+  return read;
+}
 /* One agent's outcome, from its message's status. `kind`: answered | waiting (more waiting can change it: a history that
-   cannot say yet often can after the next turn ends) | no (nothing was typed to it, so it cannot answer). */
-function outcome(row, s) {
+   cannot say yet often can after the next turn ends) | no (nothing was typed to it, so it cannot answer).
+   `unsure: true` on a waiting row, and only there: the status reader cannot say (or says only that it saw no turn
+   start, or a turn start with no end), AND the agent's turn ends are not reported (`row.turnReports === false`, set by the caller from the roster:
+   turnReportsOf, today a Codex, Antigravity or Muse agent on a Mac or Linux). The check reads an answer from a turn's end, so for such an agent it has nothing to read either way.
+   kosmos#9496: five healthy Codex agents read as "No answer". Such a row is neither an answer nor a missing one, and
+   lines() says so. The same "cannot tell" for an agent whose runner does report turns (its history is cut, missing or
+   unreadable, or a wait stood) stays a missing answer, as before: a hung or stopped agent can be behind it. Decided
+   by the runner, not by the shape of the history: a history says nothing by being long, cut, or absent. */
+function fromRecord(row, s, runsNow) {
+  const blind = row.turnReports === false;   // nothing reports this agent's turn ends
+  /* For such an agent: unknown, unless Kosmos can see that its window is no longer a running agent (some runners report
+     no session end either), which is a missing answer. */
+  const notKnown = (words) => (typeof runsNow === 'function' && runsNow(row.session) === false
+    ? { kind: 'waiting', words: 'no answer: it is no longer a running agent' }
+    : { kind: 'waiting', unsure: true, words });
   if (row.refused) return { kind: 'no', words: 'not reached: ' + row.refused };
   if (!row.msg) return { kind: 'waiting', words: 'being sent' };
   if (!s || s.found !== true) return { kind: 'waiting', words: 'cannot tell: ' + (oneLine(s && s.because) || 'the message record could not be read') };
@@ -91,45 +148,83 @@ function outcome(row, s) {
   if (s.unsubmitted === true) return { kind: 'waiting', words: 'no answer: the message was left unsent in its input box' };
   switch (s.status) {
     case 'read_no_answer': return { kind: 'answered', secs: secs(s.at, s.turnEndedAt), words: 'answered' };
-    case 'reading': return { kind: 'waiting', words: 'started its turn after ' + secs(s.at, s.turnStartedAt) + ' s and has not finished it' };
+    case 'reading': case 'in_turn':
+      // A turn mark from before its runner changed (a start with no end after it): not this runner's, so not known.
+      if (blind) return notKnown(NOT_REPORTED);
+      return s.status === 'in_turn' ? { kind: 'waiting', words: 'was already in a turn, and has not finished it' } : { kind: 'waiting', words: 'started its turn after ' + secs(s.at, s.turnStartedAt) + ' s and has not finished it' };
     case 'maybe_read': return { kind: 'answered', secs: secs(s.at, s.turnEndedAt), words: 'finished the turn it was in' };
-    case 'in_turn': return { kind: 'waiting', words: 'was already in a turn, and has not finished it' };
-    case 'not_yet': return { kind: 'waiting', words: 'no answer: it has not started a turn' };
+    case 'not_yet':
+      // No turn seen to start: for a runner that reports no turn ends that is every healthy agent (a bridge's session
+      // mark alone makes the reader say this), so it is not known, and "has not started a turn" would be false.
+      if (blind) return notKnown(NOT_REPORTED);
+      return { kind: 'waiting', words: 'no answer: it has not started a turn' };
     case 'session_ended': return { kind: 'waiting', words: 'its session stopped or restarted before it answered' };
     case 'not_delivered': return { kind: 'no', words: 'not reached: Kosmos could not type the message' };
-    default: return { kind: 'waiting', words: 'cannot tell: ' + (oneLine(s.because) || 'its report history cannot say') };
+    default:
+      /* Unknown only where nothing else is known either: Kosmos does know of a question or a block standing for it (a
+         bridge reports a failed turn as a block), which is an agent to look at, so a missing answer, as before. */
+      if (blind && s.waitStanding !== true) return notKnown('cannot tell: ' + (oneLine(s.because) || 'its report history cannot say'));
+      return { kind: 'waiting', words: 'cannot tell: ' + (oneLine(s.because) || 'its report history cannot say') };
   }
 }
 
 /**
- * view(id, asker, statusOf) -> { ok, id, done, agents: [{ name, kind, secs, words }] } or { ok:false, status, because }
- * Only the agent that started a check reads it. `done`: nothing more can change by waiting.
+ * view(id, asker, statusOf, runsNow, sessionAnswer) -> { ok, id, done, agents: [{ name, session, kind, unsure, secs, words }] } or { ok:false, status, because }
+ * Only the agent that started a check reads it. `done`: nothing more can change by waiting. `runsNow(session)`, when
+ * given, says whether that agent is a running agent window right now (false: it is not).
+ * `sessionAnswer(session, needle, since)`, when given, reads that agent's own session file for the check's message (fromSession).
  */
-function view(id, asker, statusOf) {
+function view(id, asker, statusOf, runsNow, sessionAnswer) {
   const c = ID_RE.test(String(id || '')) ? checks.get(id) : null;
   if (!c || c.asker !== asker) return { ok: false, status: 404, because: 'there is no answer check ' + (ID_RE.test(String(id || '')) ? id + ' ' : '') + 'started by you (a restart of the board forgets them)' };
   const agents = c.rows.map((row) => {
     let s = null;
     if (row.msg) { try { s = statusOf(row.msg); } catch { s = null; } }
-    return { name: row.name, session: row.session, ...outcome(row, s) };
+    return { name: row.name, session: row.session, ...outcome(row, s, runsNow, sessionAnswer, c.id, c.at) };
   });
   return { ok: true, id: c.id, done: !c.sending && agents.every((a) => a.kind !== 'waiting'), agents, stopped: c.stopped };
 }
 
-/* What both CLIs print, and the exit code: 0 only when every running agent answered. Agents that are not running are
-   named (a crash can have ended one) and do not count: many are stopped on purpose. */
+/* What both CLIs print, and the exit code: 0 only when every running agent answered; 1 when one did not, or none was asked; 4 when none is
+   known not to have answered but Kosmos cannot tell for one or more (2 is a usage error and 3 a start that may have
+   happened, in both CLIs). A row Kosmos
+   cannot tell about goes under its own heading, out of "No answer" and named in the count (kosmos#9496). Agents that
+   are not running are named (a crash can have ended one) and do not count: many are stopped on purpose. */
 function lines(agents, waitS, stopped) {
   const rows = (Array.isArray(agents) ? agents : []).filter((a) => a && typeof a.name === 'string');
   const yes = rows.filter((a) => a.kind === 'answered').sort((a, b) => (a.secs || 0) - (b.secs || 0));
-  const not = rows.filter((a) => a.kind !== 'answered');
+  const isUnsure = (a) => a.kind === 'waiting' && a.unsure === true;   // never a row nothing could be typed to
+  const unsure = rows.filter(isUnsure);
+  const not = rows.filter((a) => a.kind !== 'answered' && !isUnsure(a));
   const label = (a) => oneLine(a.name) + (a.session && a.session !== a.name ? ' (' + oneLine(a.session) + ')' : '');
   const out = [];
   if (yes.length) out.push('Answered:', ...yes.map((a) => '  ' + label(a) + '  ' + (a.secs || 0) + ' s' + (a.words && a.words !== 'answered' ? ' (' + oneLine(a.words) + ')' : '')));
   if (not.length) out.push('No answer' + (waitS ? ' within ' + waitS + ' s' : '') + ':', ...not.map((a) => '  ' + label(a) + '  ' + oneLine(a.words)));
-  out.push(yes.length + ' of ' + rows.length + ' running agents answered.');
+  if (unsure.length) out.push('Cannot tell (nothing Kosmos has says whether these answered):', ...unsure.map((a) => '  ' + label(a) + '  ' + (oneLine(a.words).replace(/^cannot tell: /, '') || 'its turns are not reported to Kosmos')));
+  out.push(yes.length + ' of ' + rows.length + ' running agents answered.'
+    + (unsure.length ? ' Kosmos cannot tell for ' + unsure.length + ' of them.' : ''));
   const off = (Array.isArray(stopped) ? stopped : []).map(oneLine).filter(Boolean);
   if (off.length) out.push('Not asked (stopped, still starting, or its window is scrolled back): ' + off.join(', ') + '.');
-  return { lines: out, code: rows.length && !not.length ? 0 : 1 };
+  return { lines: out, code: !rows.length || not.length ? 1 : (unsure.length ? 4 : 0) };
+}
+
+/* Whether a roster card's turn ends are reported, which is what an answer is read from (kosmos#9496). Claude Code's
+   report hook marks them. On Windows (`reachedByChannel`) the per-turn supervisor sends the same mark for the other
+   runners at a turn's ordinary end, though not at every one, so those agents are read as reporting: the side on which
+   a hung one stays a missing answer. On a Mac or Linux the Gemini and Grok bridges mark a turn's start and its end
+   (bin/gemini-report-bridge.js BeforeAgent and AfterAgent, bin/grok-report-bridge.js UserPromptSubmit and Stop), so
+   those two are read from their marks, as a Claude agent is from its hook's two sentences. Two differences, both on
+   the side of a missing answer. A turn that was refused or interrupted leaves a start with no end (Gemini has no
+   report of a failed turn; Grok's is a block), so such an agent reads "started its turn and has not finished it"
+   though the turn is over, and its next good turn reads "finished the turn it was in". And this is decided by the
+   runner, not by whether marks arrive: an agent whose hooks do not reach the board, or whose bridge copy was not
+   refreshed when the board started (create.installSupervisor; a failure there is not fatal), is listed as a missing
+   answer (exit 1: "it has not started a turn", or "cannot tell" when not even its session's start is on record), where
+   it used to be set apart as "cannot tell" (exit 4). The bridges of the rest (Codex, Antigravity, Muse) mark none. */
+const MARKS_TURNS = Object.freeze(['gemini', 'grok']);
+function turnReportsOf(card, isNonClaudeRunner) {
+  const runner = card && card.runner;
+  return !isNonClaudeRunner(runner) || MARKS_TURNS.includes(runner) || Boolean(card && card.reachedByChannel === true);
 }
 
 /* `--wait <seconds>`: a whole number in range, or null. */
@@ -142,4 +237,4 @@ function waitSeconds(v) {
 
 function resetForTests() { checks.clear(); starts = []; }
 
-module.exports = { start, view, lines, waitSeconds, pingText, resetForTests };
+module.exports = { start, view, lines, waitSeconds, pingText, turnReportsOf, resetForTests };

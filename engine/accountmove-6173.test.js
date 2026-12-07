@@ -59,7 +59,8 @@ test('#6173: the request saves every account and answers before any restart has 
   assert.deepEqual(mid.agents.map((a) => a.outcome), ['changed', 'refused', 'pending'], 'the record says how far it got');
   assert.match(mid.agents[0].because, /^al runs on spare@example\.com now\. It is starting again/);
 
-  d.pending.get('cy').resolve({ outcome: 'partial', because: 'its launch job did not reload.', steps: [] });
+  // kosmos#10029: the restart's own closing words are left out (a second next step beside "until it restarts").
+  d.pending.get('cy').resolve({ outcome: 'partial', because: 'its launch job did not reload. ' + require('./remove').RESTART_MAY_HAVE_CLOSED, steps: [] });
   await out.done;
   const end = accountmove.read(out.body.id);
   assert.equal(end.done, true);
@@ -340,4 +341,13 @@ test('a move whose restart never answers does not hold a process open (its cap t
   const r = spawnSync(process.execPath, ['-e', script], { timeout: 20000 });
   assert.equal(r.error, undefined, 'the process was still open after 20 s: a cap timer keeps it alive');
   assert.equal(r.status, 0, String(r.stderr));
+});
+
+test('kosmos#10029: restartWhyAfterSave drops either closing sentence and repairs the full stop', () => {
+  const remove = require('./remove');
+  assert.equal(remove.restartWhyAfterSave({ because: 'x. ' + remove.RESTART_CHANGED_NOTHING }), 'x.');
+  assert.equal(remove.restartWhyAfterSave({ because: 'x. ' + remove.RESTART_MAY_HAVE_CLOSED }), 'x.');
+  assert.equal(remove.restartWhyAfterSave({ because: 'it was refused (code 5)' }), 'it was refused (code 5).');
+  assert.equal(remove.restartWhyAfterSave({ because: 'spawn EPERM' }), 'spawn EPERM.', 'a thrown message gets its full stop');
+  assert.equal(remove.restartWhyAfterSave({ because: 'x. ' + remove.RESTART_MAY_HAVE_CLOSED }, { keepNextStep: true }), 'x. ' + remove.RESTART_MAY_HAVE_CLOSED);
 });

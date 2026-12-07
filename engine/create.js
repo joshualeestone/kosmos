@@ -507,6 +507,21 @@ function run(file, args) {
   };
 }
 
+/* kosmos#9486 slice 16: run, off the board's thread. The same seams in the same order (runner, DRY_RUN, the
+   live-execution gate), and the same outcome: a non-zero exit rejects as execFileSync throws. Only the status route's
+   two launchd probes use it (launchProbesForStatus). */
+async function runAsync(file, args) {
+  if (runner) return runner(file, args);
+  if (DRY_RUN) return { ok: true, stdout: '', dryRun: true };
+  if (!liveExec.liveExecutionAllowed()) {
+    liveExec.refuseOrWarn('engine/create.js', file, args);
+    return { ok: false, stdout: '', liveExecutionRefused: true };
+  }
+  return new Promise((resolve, reject) => {
+    execFile(file, args, { encoding: 'utf8', timeout: 20000 }, (err, stdout) => { if (err) reject(err); else resolve({ ok: true, stdout }); });
+  });
+}
+
 /* ── names ───────────────────────────────────────────────────────────────── */
 
 /**
@@ -877,6 +892,21 @@ function jobPresence(name, platform, worldId) {
   if (plat === 'win32') {
     /* require at CALL time, matching win32RegisterJob below: this module is
        required by half the engine and win32job pulls in the anchor. */
+    /* kosmos#9998: this Kosmos's own agents are answered from ONE listing of its task folder (win32job.list, the same
+       read and the same short memo the snapshot's "switched off" sentence uses, forgotten the moment Kosmos changes a
+       task), not one schtasks /Query per agent: a snapshot asks this of every agent, and on a slow machine right after an
+       update's swap those per-agent queries held the board's only thread for 9 s. A listing that could not be read, or
+       another world's task, or a sandboxed board (whose listing shows only the tasks it made), asks by name as before. */
+    if (worldId === undefined) {
+      let l = null;
+      try { l = require('./win32job').listForPresence(); } catch { l = null; }
+      // Task Scheduler's names are case-blind (a /Query by name finds agent-ava as agent-Ava), so the listing is too.
+      /* Review 1 (measured): only a YES is taken from the listing. A listing can come back ok and empty of tasks this
+         account cannot see ("INFO: There are no scheduled tasks presently available at your access level"), where the
+         query by name says access denied (unknown); a NO from it could let installJob start a second agent. So an agent
+         the listing does not show is asked by name, as before: in a snapshot every agent has its task, so none is. */
+      if (l && l.known) { const want = String(name).toLowerCase(); if ([...l.names].some((n) => String(n).toLowerCase() === want)) return 'yes'; }
+    }
     let p;
     try { p = require('./win32job').presence(name, worldId); } catch { return 'unknown'; }
     if (!p.known) return 'unknown';
@@ -4626,16 +4656,20 @@ function disabledJobsResult(runner, platform) {   // #5445: platform injectable,
   }
   try {
     const out = r('/bin/launchctl', ['print-disabled', `gui/${process.getuid()}`]);
-    if (out && out.ok === false) return { ok: false };
-    const text = String((out && out.stdout) || '');
-    const names = new Set();
-    const scope = launchScope();
-    for (const m of text.matchAll(/"com\.kosmos\.agent\.([^"]+)"\s*=>\s*(?:true|disabled)/g)) {
-      const name = nameInThisWorld(m[1], scope);
-      if (name !== null) names.add(name);
-    }
-    return { ok: true, jobs: names };
+    return macDisabledFrom(out);
   } catch { return { ok: false }; }
+}
+/* kosmos#9486 slice 16: launchctl print-disabled's answer read, shared by the probe above and the status route's. */
+function macDisabledFrom(out) {
+  if (out && out.ok === false) return { ok: false };
+  const text = String((out && out.stdout) || '');
+  const names = new Set();
+  const scope = launchScope();
+  for (const m of text.matchAll(/"com\.kosmos\.agent\.([^"]+)"\s*=>\s*(?:true|disabled)/g)) {
+    const name = nameInThisWorld(m[1], scope);
+    if (name !== null) names.add(name);
+  }
+  return { ok: true, jobs: names };
 }
 /* #5445 (display parity): on Linux, systemd says which agent units are switched off. `list-unit-files` prints one
    row per unit file, "<unit> <state> <preset>"; disabled or masked is off (enabledState's reading). The same
@@ -4699,18 +4733,65 @@ function runningJobs(platform, opts) {
     } catch { return new Set(); }   // fail-soft, the test gate's refusal included, as the Mac arm (review 4)
   }
   try {
-    const out = run('/bin/launchctl', ['list']);
-    const text = String((out && out.stdout) || '');
-    const names = new Set();
-    const scope = launchScope();
-    for (const m of text.matchAll(/^(\d+)\t\S+\tcom\.kosmos\.agent\.(.+)$/gm)) {
-      if (Number(m[1]) <= 0) continue;
-      const name = nameInThisWorld(m[2], scope);
-      if (name !== null) names.add(name);
-    }
-    return names;
+    return macRunningFrom(run('/bin/launchctl', ['list']));
   } catch { return new Set(); }
 }
+/* kosmos#9486 slice 16: launchctl list's answer read, shared by the probe above and the status route's. */
+function macRunningFrom(out) {
+  const text = String((out && out.stdout) || '');
+  const names = new Set();
+  const scope = launchScope();
+  for (const m of text.matchAll(/^(\d+)\t\S+\tcom\.kosmos\.agent\.(.+)$/gm)) {
+    if (Number(m[1]) <= 0) continue;
+    const name = nameInThisWorld(m[2], scope);
+    if (name !== null) names.add(name);
+  }
+  return names;
+}
+
+/* kosmos#9486 slice 16 (measured 12-05 on this Mac's 0.8.47 board: `create.js:506` held its loop 5.3 s in one night).
+   GET /api/status asks launchd two fleet questions every poll (disabledJobs, runningJobs), each a blocking launchctl.
+   On a Mac the route now asks both here, off the board's thread: one read shared by every request that arrives while
+   it runs, and waited for at most `waitMs`. Nothing is kept past the read: a person who just switched an agent off
+   sees it on the next poll, as before (a kept answer served the old state, which the #1704 tests caught).
+   null means "not read here" (another platform): the route then asks the synchronous probes, as before. Each answer keeps its probe's contract: could-not-look is { ok:false } for disabled, an empty set for
+   running. */
+const LAUNCH_PROBES_WAIT_MS = 1000;
+let launchProbesReading = null;
+/* launchd's two answers as they came (null: the call failed), read into names by each request that waits on them,
+   with the world it is in then (nameInThisWorld): a world switch during a shared read must not serve another's names. */
+async function readLaunchProbes() {
+  /* Each question on its own, as the synchronous probes are: building one's arguments can throw (process.getuid does
+     not exist on Windows, where a test stands launchd in), and that must cost that probe only, never the other's
+     answer (Windows shard 4, #668 tests, 12-05). */
+  const ask = (args) => Promise.resolve().then(() => runAsync('/bin/launchctl', args())).catch(() => null);
+  const [d, l] = await Promise.all([ask(() => ['print-disabled', `gui/${process.getuid()}`]), ask(() => ['list'])]);
+  return { d, l };
+}
+function launchProbesRead(kept) {
+  return { disabled: kept.d === null ? { ok: false } : macDisabledFrom(kept.d), running: kept.l === null ? new Set() : macRunningFrom(kept.l) };
+}
+/* Review 1: past the wait the answer is the probes' own could-not-look ({ ok:false }, an empty set), never null: null
+   sent the route to the synchronous probes, which blocked the board on a slow launchd, the case this exists for.
+   `fresh` (the route's kosmos#9745 `after`): never join a read begun before this call; start one, which later requests
+   then share. */
+async function launchProbesForStatus(waitMs = LAUNCH_PROBES_WAIT_MS, { fresh = false } = {}) {
+  if (probePlatform() !== 'darwin') return null;
+  if (!launchProbesReading || fresh) {
+    const reading = readLaunchProbes()
+      .catch(() => null)
+      .finally(() => { if (launchProbesReading === reading) launchProbesReading = null; });
+    launchProbesReading = reading;
+  }
+  const reading = launchProbesReading;
+  let timer = null;
+  let got;
+  try {
+    got = await Promise.race([reading, new Promise((resolve) => { timer = setTimeout(() => resolve(null), waitMs); })]);
+  } finally { if (timer) clearTimeout(timer); }
+  return launchProbesRead(got || { d: null, l: null });
+}
+
 
 /**
  * The win32 launch pair, in ONE place, because there are two entry points into
@@ -6683,7 +6764,11 @@ function createAgentInner(opts) {
    * the way rather than that an agent they can see is not running exists.
    */
   const { folder: hasFolder, job: hasJob } = nameHeld(name, jobPlatform);
-  if (hasFolder && hasJob) {
+  /* kosmos#10141 review 4: a folder held ONLY in other capitals (Leo for leo) is another agent's; the exact refusals below
+     speak only of this name's own folder, and that case gets its own words after them. */
+  const otherCaseFolder = hasFolder ? folderOtherCase(name) : null;
+  const ownFolder = hasFolder && !(otherCaseFolder && !folderListed(name));
+  if (ownFolder && hasJob) {
     return {
       outcome: OUTCOME.REFUSED,
       because: `there is already an agent called ${takenName(name, shown)}. If it never came up, it is half made rather than missing. Pick another name, or open it under Agents and delete what was left of it, which frees the name.`,
@@ -6691,7 +6776,33 @@ function createAgentInner(opts) {
       steps,
     };
   }
-  if (hasJob) {
+  /* kosmos#10141: a removed agent in other capitals holds the name too (Leo removed, leo asked), on every platform, after the exact
+     refusals (review 4: an old capital record beside a live leo must not answer for leo); its
+     own words name the removed spelling (teamseed.test pins the exact-name sentence above as create's, so this is apart). */
+  const removedAs = removedList.removedOtherCase(name);
+  /* Review 6: before the other-capitals folder, since Remove keeps a removed agent's folder (and job): a removed Leo
+     almost always still has its Leo folder, and only this sentence says it was removed and how to free the name.
+     Not when leo has a folder of its own (an old capital record beside a live leo, review 4). */
+  if (removedAs && !ownFolder && !(hasJob && !otherCaseFolder)) {   // review 7: nor when leo's own job holds the name (the job arm's words)
+    return {
+      outcome: OUTCOME.REFUSED,
+      because: `${removedAs} is on your removed list, and names that differ only by capitals are the same name to Kosmos. Put that one back from "Show removed agents" at the bottom of the Agents tab, delete what was left of it there to free the name, or pick a different name.`,
+      field: 'name', // #2606
+      steps,
+    };
+  }
+  /* kosmos#10141 review 2: a folder in other capitals is another agent's, perhaps a live one; say so, not "left behind". */
+  /* Review 5: before the job arm, which on a case-folding disk would find Leo's job for leo and call it a job with no
+     folder. */
+  if (otherCaseFolder && !ownFolder) {   // review 3: read from the listing, so any disk answers it
+    return {
+      outcome: OUTCOME.REFUSED,
+      because: `there is already an agent folder called ${otherCaseFolder}, and names that differ only by capitals are the same name to Kosmos. Pick another name.`,
+      field: 'name', // #2606
+      steps,
+    };
+  }
+  if (hasJob) {   // review 4/5: no folder at all (an other-case folder was answered above)
     /* #4918 review 31: on Linux no page lists a leftover unit (the roster reads .plist files), so the advice is the
        command that frees the name, as the loaded-unit-with-no-file refusal gives. Quoted: a named world's \x2b. */
     const lj = jobPlatform === 'linux' ? require('./linuxjob') : null;
@@ -6706,7 +6817,7 @@ function createAgentInner(opts) {
       steps,
     };
   }
-  if (hasFolder) {
+  if (ownFolder) {
     return {
       outcome: OUTCOME.REFUSED,
       because: `there is already a folder for an agent called ${takenName(name, shown)}. If you removed that agent, its folder was left behind. Pick another name, or delete what was left of it, from its page under Agents or from "Show removed agents" at the bottom of the Agents tab, which frees the name.`,
@@ -6714,6 +6825,7 @@ function createAgentInner(opts) {
       steps,
     };
   }
+
 
   /* ⚠️ AND A SERVICE THAT IS LOADED WITH NO PLIST ON DISK, which is what the
    * README's own removal recipe produces if the `rm` runs without the
@@ -8274,7 +8386,30 @@ function nameHeld(name, platform) {
   const job = plat === 'linux' ? require('./linuxjob').unitPath(name)
     : plat === 'win32' ? require('./win32job').taskFilePath(name)
       : plistPath(name);
-  return { folder: fs.existsSync(workerDir(name)), job: fs.existsSync(job) };
+  return { folder: fs.existsSync(workerDir(name)) || !!folderOtherCase(name), job: fs.existsSync(job) };
+}
+
+/* kosmos#10141 review 4: does the workers folder list this exact name (a disk that folds case answers existsSync for Leo
+   when asked for leo, so only the listing can say whose folder it is)? A recorded folder elsewhere counts as listed. */
+function folderListed(name) {
+  try {
+    if (path.dirname(workerDir(name)) !== workersDir()) return true;
+    return fs.readdirSync(workersDir()).includes(String(name));
+  } catch { return true; }
+}
+
+/* kosmos#10141: is there a worker folder whose name differs from this one only by capitals? A Mac's and Windows' disks
+   answer existsSync without case already; Linux's does not, so there "leo" could be made beside an adopted "Leo" and
+   every lookup by name would then be ambiguous. Read once from the workers folder; it answers the folder's own
+   spelling, or null (also when the folder cannot be read, as existsSync's own failure is no answer). */
+function folderOtherCase(name) {
+  const want = String(name == null ? '' : name).toLowerCase();
+  if (!want) return null;
+  try {   // review 7: a folder (or a link to one), not a stray file
+    const hit = fs.readdirSync(workersDir(), { withFileTypes: true })
+      .find((d) => d.name !== name && d.name.toLowerCase() === want && (d.isDirectory() || d.isSymbolicLink()));
+    return hit ? hit.name : null;
+  } catch { return null; }
 }
 
 /* kosmos#8466: what create says on Windows for a name whose Scheduled Task is still registered with no folder found. The
@@ -8341,6 +8476,7 @@ module.exports = {
   DEFAULT_BOARD_PORT,
   linuxRun,   // #4918 review 10: worldstarts' Linux arm runs through create's seam too
   nameHeld,
+  folderOtherCase /* kosmos#10141 */,
   win32HeldTaskWords,   // kosmos#8466: the team step says the same for a seat a leftover Windows task holds
   MODELS,
   /* #4479: the name the person sees, for machine.js's login-job row (one derivation with the board's). */
@@ -8380,6 +8516,7 @@ module.exports = {
   probePlatform,
   selfStartsSentence,
   createdLog, createdLogFile, createdCount, disabledJobs, disabledJobsResult, runningJobs,
+  launchProbesForStatus /* kosmos#9486 slice 16 */,
   isAutoGuideBirth,   // kosmos#8484: setup-assistant adopts a guide whose marker was never written by its birth line
 
   /* ⚠️ Exported as the ONE machine-name rule. `slugFor` lower-cases, folds
@@ -8451,6 +8588,10 @@ module.exports = {
   SERVICE_LABEL_PREFIX,
   launchScope,
   launchScopeFor,
+  // kosmos#9942: tools/print-roots.js decides a sandbox's labels with launchScopeFor's own live inputs.
+  accountLaunchAgentsDir,
+  folderHasBareJob,
+  folderHasScopedJob,
   setLaunchScopeForTests,
   setLaunchLiveForTests,
   parseServiceLabel,

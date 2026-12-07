@@ -12,6 +12,8 @@
  *     to the sender after it;
  *   - the recipient's report history (engine/selfreport.history): the report hook writes `working` "answering a
  *     prompt" when a prompt starts a turn and `idle` "finished responding" when the turn ends (both by:'auto').
+ *     kosmos#9496: the Gemini and Grok bridges mark the same two moments on their own reports (`turn`), which the
+ *     history reads beside those two sentences.
  *
  * Derived on read, never written: a status is a view of two records that already exist, so it cannot drift from them.
  *
@@ -201,13 +203,14 @@ function status(id, o) {
     }
   }
   if (waiting || waitStood) {
-    return { ...base, status: STATUS.UNKNOWN, because: name + ' had a question or a block of its own standing, and while one stands its turn reports are not recorded' };
+    // waitStanding (kosmos#9496): this unknown is about a wait Kosmos DOES hold for the agent, for a reader that groups unknowns.
+    return { ...base, status: STATUS.UNKNOWN, waitStanding: true, because: name + ' had a question or a block of its own standing, and while one stands its turn reports are not recorded' };
   }
   if (started !== null) return { ...base, status: STATUS.READING, turnStartedAt: iso(started) };
   if (maybeEnd !== null) return { ...base, status: STATUS.MAYBE_READ, turnEndedAt: iso(maybeEnd) };
   if (before === 'start') return { ...base, status: STATUS.IN_TURN };
-  /* No turn mark anywhere in what is kept: the hook sends none (another provider, or none installed), so "between
-     turns" was never seen and "not read yet" would be a guess. */
+  /* No turn mark anywhere in what is kept: the hook sends none (a provider whose bridge marks no turn, or no hook
+     installed), so "between turns" was never seen and "not read yet" would be a guess. */
   if (!sawMark) return { ...base, status: STATUS.UNKNOWN, because: 'no turn reports from the report hook of ' + name + ' are recorded' };
   if (before === 'cut') return { ...base, status: STATUS.UNKNOWN, because: 'the report history kept for ' + name + ' does not show whether it was in a turn when your message arrived' };
   return { ...base, status: STATUS.NOT_YET };

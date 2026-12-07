@@ -1431,6 +1431,33 @@ do {
         check(Board.roomPostBlocked(words: "@ann ", mentionOnly: true, read: true, files: 0, uploading: 0, dictating: false, finishing: false) == Board.roomOnlyMentionLine, "a room post of only the @name asks for words")
         check(Board.roomPostBlocked(words: "hello", mentionOnly: false, read: false, files: 0, uploading: 0, dictating: false, finishing: false) == Board.roomNotReadLine, "a room not read yet says it is loading")
         check(Board.roomPostBlocked(words: "hello", mentionOnly: false, read: true, files: Board.maxFiles + 1, uploading: 0, dictating: false, finishing: false) != nil, "too many files says so")
+        // kosmos#9923: a file's address on the phone, pasted as words, is held with a reason (both composers).
+        let sms = "file:///var/mobile/Library/SMS/Attachments/ab/11/ABC/report.pdf"
+        check(Board.dmSendBlocked(said: sms, files: 0, uploading: 0, dictating: false, finishing: false) == Board.phoneFileLine, "kosmos#9923: a pasted SMS attachment address is held")
+        check(Board.dmSendBlocked(said: "here it is " + sms + " thanks", files: 0, uploading: 0, dictating: false, finishing: false) == Board.phoneFileLine, "kosmos#9923: held among other words too")
+        check(Board.dmSendBlocked(said: "FILE:///private/var/mobile/Library/Mobile%20Documents/x.pdf", files: 0, uploading: 0, dictating: false, finishing: false) == Board.phoneFileLine, "kosmos#9923: the /private form and an upper-case scheme are held")
+        check(Board.dmSendBlocked(said: "file:///private/var/mobile/Containers/Shared/AppGroup/X/File%20Provider%20Storage/a.pdf", files: 0, uploading: 0, dictating: false, finishing: false) == Board.phoneFileLine, "kosmos#9923: a Files app (File Provider) address is held")
+        let crash = "The file couldn't be opened: file:///private/var/mobile/Containers/Data/Application/X/Documents/a.json"
+        check(Board.dmSendBlocked(said: crash, files: 0, uploading: 0, dictating: false, finishing: false) == Board.phoneFileLine, "kosmos#9923: a quoted error is held on the first Send")
+        check(Board.dmSendBlocked(said: crash, files: 0, uploading: 0, dictating: false, finishing: false, warned: true) == nil, "kosmos#9923: Send again on the same words sends them (a quoted error, say)")
+        check(Board.roomPostBlocked(words: sms, mentionOnly: false, read: true, files: 0, uploading: 0, dictating: false, finishing: false, warned: true) == nil, "kosmos#9923: a room post goes on the second Send")
+        check(Board.dmSendBlocked(said: sms, files: 0, uploading: 0, dictating: true, finishing: false, warned: true) == Board.sendStopDictating, "kosmos#9923: being warned lifts only this hold, not dictation's")
+        check(!Board.holdsPhoneFileAddress("FILE:///VAR/MOBILE/x"), "kosmos#9923: only the scheme's case varies; the path is matched as written")
+        check(Board.phoneFileWarned(warnedText: sms, text: sms), "kosmos#9923: the same words after the line count as warned")
+        check(!Board.phoneFileWarned(warnedText: sms, text: sms + " "), "kosmos#9923: changed words are warned again")
+        check(!Board.phoneFileWarned(warnedText: nil, text: sms), "CONTROL kosmos#9923: never warned, not warned")
+        check(Board.dmSendBlocked(said: sms, files: 1, uploading: 1, dictating: false, finishing: false) == Board.phoneFileLine, "kosmos#9923: the phone-file line comes before still adding")
+        check(Board.dmSendBlocked(said: sms, files: 1, uploading: 1, dictating: false, finishing: false, warned: true) == Board.stillAddingLine, "kosmos#9923: once warned, a file on its way still holds")
+        check(!Board.holdsPhoneFileAddress("file://localhost/var/mobile/x"), "CONTROL kosmos#9923: the localhost form is not held (rare; in the plan)")
+        check(Board.holdsPhoneFileAddress("file:///private/var/containers/Bundle/Application/X/App.app/a.pdf"), "kosmos#9923: an app bundle's file under /var/containers is held")
+        check(!Board.holdsPhoneFileAddress("file:///private/var/Containers/Bundle/a.pdf"), "CONTROL kosmos#9923: /var/containers is matched as written too")
+        check(!Board.holdsPhoneFileAddress("myfile:///var/mobile/x"), "kosmos#9923: file:// inside a longer scheme is not an address")
+        check(Board.holdsPhoneFileAddress("(file:///var/mobile/x)"), "kosmos#9923: an address in brackets is still held")
+        check(Board.roomPostBlocked(words: sms, mentionOnly: false, read: false, files: 0, uploading: 0, dictating: false, finishing: false, warned: true) == Board.roomNotReadLine, "kosmos#9923: being warned does not lift the room's loading hold")
+        check(Board.roomPostBlocked(words: sms, mentionOnly: false, read: true, files: 0, uploading: 0, dictating: false, finishing: false) == Board.phoneFileLine, "kosmos#9923: a room post is held the same way")
+        check(Board.dmSendBlocked(said: "open file:///Users/me/notes.md please", files: 0, uploading: 0, dictating: false, finishing: false) == nil, "CONTROL kosmos#9923: a Mac path goes; the agent can open it")
+        check(Board.dmSendBlocked(said: "the folder /var/mobile/ on a phone", files: 0, uploading: 0, dictating: false, finishing: false) == nil, "CONTROL kosmos#9923: words about the folder, with no address, go")
+        check(Board.roomPostBlocked(words: "file:///private/var/folders/x/T/a.txt", mentionOnly: false, read: true, files: 0, uploading: 0, dictating: false, finishing: false) == nil, "CONTROL kosmos#9923: a Mac temp folder is not a phone folder")
         check(Board.roomPostBlocked(words: "hello", mentionOnly: false, read: true, files: 1, uploading: 0, dictating: false, finishing: false) == nil, "CONTROL: a room post that can go has no reason")
         check(Board.roomPostBlocked(words: "", mentionOnly: false, read: false, files: 0, uploading: 0, dictating: false, finishing: false) == nil, "an empty room box says nothing")
         check(Board.dmSendBlocked(said: long, files: 1, uploading: 1, dictating: true, finishing: true) == Board.sendWaitWords, "the last words landing comes first, before every other reason")
@@ -7635,6 +7662,27 @@ do {
     for w in [Board.chatDiagSendWord, Board.chatDiagSendingWord, Board.chatDiagSentWord, Board.chatDiagFailedWord, Board.chatDiagShareWord, Board.chatDiagRetryWord] {
         check(!w.contains("\u{2014}"), "no em dash: \(w)")
     }
+}
+// kosmos#9644 step 2: where the list goes to put one row in the middle of what shows.
+do {
+    // A list 800 high with 100 of bars above and 60 below shows 640; its last row rests at the bottom at offset 5000.
+    func at(_ top: Double, _ h: Double, end: Double = 5000) -> Double { Board.centredOffset(rowTop: top, rowHeight: h, height: 800, insetTop: 100, insetBottom: 60, end: end) }
+    // The row's middle (2040) on the middle of what shows (offset + 100 + 320).
+    check(at(2000, 80) == 1620, "kosmos#9644: a row is put in the middle of what shows, between the bars")
+    // The list's own 12 pt above its first row is part of the top inset and is not a bar: 652 show, from 88 down.
+    check(Board.centredOffset(rowTop: 2000, rowHeight: 80, height: 800, insetTop: 100, insetBottom: 60, end: 5000, padTop: 12) == 1626,
+          "kosmos#9644: the list's own padding at the top is not counted as a bar when finding the middle")
+    check(Board.centredOffset(rowTop: 20, rowHeight: 80, height: 800, insetTop: 100, insetBottom: 60, end: 5000, padTop: 12) == -100
+          && Board.centredOffset(rowTop: 2000, rowHeight: 700, height: 800, insetTop: 100, insetBottom: 60, end: 5000, padTop: 12) == 1900,
+          "kosmos#9644: the start still counts the padding, and a tall row keeps it above its top")
+    check(at(2000, 640) == 1900 && at(2000, 900) == 1900, "kosmos#9644: a row as tall as what shows, or taller, shows from its top")
+    check(Board.centredOffset(rowTop: 2000, rowHeight: 652, height: 800, insetTop: 100, insetBottom: 60, end: 5000, padTop: 12) == 1900,
+          "kosmos#9644: a row exactly as tall as what shows, with padding, shows from its top (centred would be 1912)")
+    check(at(2000, 639) == 1899.5, "kosmos#9644: a row one point shorter than what shows is still centred")
+    check(at(20, 80) == -100, "kosmos#9644: a row near the start: the list stays at its start, not above it")
+    check(at(5500, 80) == 5000, "kosmos#9644: a row near the end: the list goes to its end, not past it")
+    check(at(300, 80, end: -100) == -100 && at(300, 80, end: -400) == -100, "kosmos#9644: a list shorter than what shows stays at its start")
+    check(Board.centredOffset(rowTop: 500, rowHeight: 50, height: 100, insetTop: 80, insetBottom: 80, end: 900) == 420, "kosmos#9644: bars taller than the list leave nothing showing; the row goes to the top")
 }
 // kosmos#9644 slice 1: a room's report names its list.
 do {

@@ -136,7 +136,7 @@ test('#3568: Gemini by subscription sorts beside Gemini (review round 1: it sank
 
 /* Review round 3: the headline flow itself, "Sign in with Subscription" on the Gemini row. The page's
    FR_AGY_SUB runs as written, against a stand-in page and scripted route answers. */
-function agyFlow(answers, { frStep = 5, paintFails = false } = {}) {
+function agyFlow(answers, { frStep = 5, paintFails = false, accounts = [] } = {}) {
   const at = PAGE.indexOf('let FR_AGY_READY = false;');
   const end = PAGE.indexOf('const KEYED_SUB_START', at);
   assert.ok(at > 0 && end > at, 'FR_AGY_SUB moved; re-anchor');
@@ -162,14 +162,14 @@ function agyFlow(answers, { frStep = 5, paintFails = false } = {}) {
   const successes = [];
   const nexts = []; const collapses = [];
   const api = new Function('document', 'fetch', 'paintAgyOption', 'frPaintKeyed', 'setTimeout', 'acctShowSuccess', 'frCheckRow', 'paintAccounts',
-    'FR_STEP', 'frActions', 'frGo', 'frStepAfter', 'frKeyedCollapse', `
+    'FR_STEP', 'frActions', 'frGo', 'frStepAfter', 'frKeyedCollapse', 'ACCOUNTS', `
     let AGY_INSTALLED = null; let AGY_OFFERED = null;
     ${PAGE.slice(at, end)}
     return { FR_AGY_SUB, ACCT_AGY_SUB, ready: () => FR_AGY_READY, offered: () => AGY_OFFERED };
   `)(doc, fetchStub, () => {}, () => { painted += 1; return paintFails ? Promise.reject(new Error('accounts read failed')) : undefined; }, (fn) => setImmediate(fn),
-    (label, box) => successes.push([label, box]), (o) => 'BOX:' + o.title + '|' + o.detail, async () => {},
+    (label, box, make) => successes.push([label, box, make]), (o) => 'BOX:' + o.title + '|' + o.detail, async () => {},
     frStep, (primary) => nexts.push(primary && primary.label), () => {}, (n) => n + 1,
-    (which, keep) => { collapses.push([which, keep, doc.activeElement && doc.activeElement.id]); el('fr-gemini-sub-step').hidden = true; });
+    (which, keep) => { collapses.push([which, keep, doc.activeElement && doc.activeElement.id]); el('fr-gemini-sub-step').hidden = true; }, accounts);
   const view = () => ({ text: el('fr-gemini-sub-code').textContent, button: el('fr-gemini-sub-go').hidden ? '' : el('fr-gemini-sub-go').textContent,
     stop: !el('fr-gemini-sub-cancel-row').hidden });
   const settle = async (pred, n = 200) => { for (let i = 0; i < n && !pred(); i++) await new Promise((r) => setImmediate(r)); };
@@ -286,7 +286,69 @@ test('#3998: Settings ends a signed-in Gemini subscription on the gold connected
   const f = agyFlow({ '/api/antigravity/check': [{ installed: true, signedIn: true }] });
   await f.ACCT_AGY_SUB.start();
   assert.equal(f.successes.length, 1, 'no success shown');
-  assert.equal(f.successes[0][1], 'BOX:Gemini is connected|Signed in with your Google subscription, through Antigravity on this computer.');
+  /* kosmos#9809 (Josh, 12-03: he was never asked for an account and took that for a failure): a yes on the row's
+     first check means the computer was signed in before he pressed anything, and the box says so. */
+  assert.equal(f.successes[0][1], 'BOX:Gemini is connected|This computer was already signed in to Antigravity, so Google did not ask you to sign in. Antigravity answered Kosmos just now, so it is working. To use another Google account, close this and press Use a different account on its row.');
+  // With the address the board's row names, it says which account.
+  const named = agyFlow({ '/api/antigravity/check': [{ installed: true, signedIn: true }] }, { accounts: [{ authMode: 'subscription', email: 'other@example.com' }, { authMode: 'antigravity', email: 'someone@example.com' }] });
+  await named.ACCT_AGY_SUB.start();
+  assert.equal(named.successes[0][1], 'BOX:Gemini is connected|This computer was already signed in to Antigravity as someone@example.com, so Google did not ask you to sign in. Antigravity answered Kosmos just now, so it is working. To use another Google account, close this and press Use a different account on its row.');
+  // CONTROL: a yes that took a second check (the person did something in between) is not "already".
+  const later = agyFlow({ '/api/antigravity/check': [{ installed: true, signedIn: null, because: 'may need signing in' }, { installed: true, signedIn: true }] }, { accounts: [{ authMode: 'antigravity', email: 'someone@example.com' }] });
+  await later.ACCT_AGY_SUB.start();
+  assert.equal(later.successes.length, 0, 'CONTROL: the first check did not say yes');
+  later.ACCT_AGY_SUB.next = 'check';
+  await later.ACCT_AGY_SUB.start();
+  assert.equal(later.successes[0][1], 'BOX:Gemini is connected|Signed in as someone@example.com, through Antigravity on this computer. Antigravity answered Kosmos just now, so it is working.');
+  // kosmos#9796: the card is not a dead end; it offers the agent this sign-in was for.
+  assert.equal(f.successes[0][2] && f.successes[0][2].label, 'Make a Gemini agent');
+  assert.equal(typeof f.successes[0][2].go, 'function');
+});
+
+test('kosmos#9796: the check after a sign-in says what it is and how long it can take, and shows it is moving', async () => {
+  const f = agyFlow({ '/api/antigravity/check': [{ installed: true, signedIn: true }] });
+  const spin = f.el('fr-gemini-sub-spin');
+  // The step's own say: a step Kosmos is working through turns the progress mark on, any other line turns it off.
+  f.FR_AGY_SUB.say('working', '', false, false, true);
+  assert.equal(spin.hidden, false, 'a busy step shows no progress');
+  f.FR_AGY_SUB.say('Paste the code', '', false);
+  assert.equal(spin.hidden, true, 'a step waiting on the person still shows progress');
+  assert.doesNotMatch(PAGE, /Checking Antigravity on this computer…|Checking with Antigravity…/, 'the old bare "Checking" words are still on the page');
+  // And a whole sign-in that ends ready leaves no progress mark turning.
+  f.FR_AGY_SUB.say('working', '', false, false, true);
+  await f.FR_AGY_SUB.start();
+  assert.equal(spin.hidden, true, 'the progress mark is still turning after the step is ready');
+  // Both places the step is drawn carry the mark.
+  for (const id of ['acct-gemini-sub-spin', 'fr-gemini-sub-spin']) assert.match(PAGE, new RegExp('<p class="dhint" id="' + id + '" hidden[^>]*><span class="spin spin-sweep"'));
+});
+
+test('kosmos#9796: the FIRST check does not claim to confirm a sign-in (none has happened yet); it says what it is looking for', async () => {
+  const f = agyFlow({ '/api/antigravity/check': [{ installed: false, signedIn: false }] });
+  const said = [];
+  const realSay = f.FR_AGY_SUB.say;
+  f.FR_AGY_SUB.say = function (text, button, about, done, busy) { said.push([text, !!busy]); return realSay.call(this, text, button, about, done, busy); };
+  await f.FR_AGY_SUB.start();
+  assert.deepEqual(said[0], ['Checking whether Antigravity is installed and signed in on this computer. This can take up to a minute, and there is nothing to do until it answers.', true]);
+  assert.ok(!said.some(([t]) => /^Confirming the sign-in/.test(t)), 'a check before any sign-in said it was confirming one');
+  assert.equal(f.el('fr-gemini-sub-spin').hidden, true, 'the progress mark is still turning on a step that waits for the person');
+});
+
+test('kosmos#9796: while Antigravity confirms a finished sign-in, the step says what the check is and how long, with the progress mark', async () => {
+  const f = agyFlow({
+    '/api/antigravity/check': [{ installed: true, signedIn: null }],
+    'POST /api/antigravity/signin': [{ ok: true, id: 'feedc0de00000002' }],
+    'GET /api/antigravity/signin': [{ id: 'feedc0de00000002', state: 'checking' }],
+    '/api/antigravity/signin/stop': [{ ok: true }],
+  });
+  await f.FR_AGY_SUB.start();          // the first check: installed, not confirmed, so the button is Sign in with Google
+  await f.FR_AGY_SUB.start();          // the press: the sign-in starts and is followed
+  await f.settle(() => /^Confirming the sign-in/.test(f.view().text));
+  assert.equal(f.view().text, 'Confirming the sign-in: Kosmos is asking Antigravity one short question. This can take up to a minute, and there is nothing to do until it answers.');
+  assert.equal(f.el('fr-gemini-sub-spin').hidden, false, 'the confirming step shows no progress');
+  assert.equal(f.view().stop, true, 'Stop is offered while it confirms');
+  // Leaving the step leaves no progress mark behind for a later error line to sit beside.
+  f.FR_AGY_SUB.leave();
+  assert.equal(f.el('fr-gemini-sub-spin').hidden, true, 'a left step still shows progress');
 });
 
 test('#3998: a failed or stuck hidden sign-in says why, offers the window only when stuck, and leaving stops it', async () => {
@@ -646,4 +708,88 @@ test('#4960 round 3: a link Kosmos would not open is plain words, without "(open
     assert.equal(vh.hidden, true, '"(opens in your browser)" stayed on words that open nothing');
     assert.equal(f.el('fr-gemini-sub-terms-privacy').attrs.href, 'https://policies.google.com/privacy', 'CONTROL: the accepted link is set');
   } finally { f.FR_AGY_SUB.leave(); }
+});
+
+/* kosmos#9809: Use a different account. Antigravity signs out the moment it is told to and asks nothing (measured
+   12-03 on an isolated copy), so the page asks first and the step then starts at the switch address, once. */
+test('kosmos#9809: a step told to switch starts at the switch address once, says it is signing out, and a later press is the plain sign-in', async () => {
+  const f = agyFlow({
+    'POST /api/antigravity/signin/switch': [{ ok: true, id: 'a1b2c3d4e5f60718', state: 'starting', switching: true }],
+    'POST /api/antigravity/signin': [{ ok: true, id: 'b1b2c3d4e5f60718', state: 'starting' }],
+    'GET /api/antigravity/signin': [{ id: 'a1b2c3d4e5f60718', state: 'signing-out', switching: true }, { id: 'a1b2c3d4e5f60718', state: 'signing-out', switching: true },
+      { id: 'a1b2c3d4e5f60718', state: 'failed', because: 'the sign-in was not finished, so Kosmos stopped it' }],
+  });
+  const d = f.ACCT_AGY_SUB;
+  d.next = 'open'; d.switching = true;
+  const say = () => f.el('acct-gemini-sub-code').textContent;
+  let sawSigningOut = false, spinWhileSigningOut = null;
+  const started = d.start();
+  await started;
+  await f.settle(() => { if (/^Signing Antigravity out of its Google account/.test(say())) { sawSigningOut = true; spinWhileSigningOut = f.el('acct-gemini-sub-spin').hidden === false; } return /stopped it/.test(say()); });
+  assert.deepEqual(f.posts.filter((x) => /signin(\/switch)?$/.test(x) && x !== '/api/antigravity/signin').concat(f.posts.filter((x) => x === '/api/antigravity/signin/switch').length), ['/api/antigravity/signin/switch', 1], 'the switch address was not asked exactly once');
+  assert.equal(sawSigningOut, true, 'the step never said Antigravity was being signed out');
+  assert.equal(spinWhileSigningOut, true, 'signing out showed no progress mark (there is nothing for the person to press)');
+  assert.equal(f.el('acct-gemini-sub-paste-row').hidden, true, 'the code box showed while signing out');
+  assert.equal(d.switching, false, 'the switch outlived its one start');
+  // The next press from this step (Sign in with Google after a stop) is the plain sign-in: nothing is signed out twice.
+  const before = f.posts.length;
+  d.next = 'open';
+  await d.start();
+  const after = f.posts.slice(before).filter((x) => /\/api\/antigravity\/signin(\/switch)?$/.test(x));
+  assert.ok(!f.posts.slice(before).includes('/api/antigravity/signin/switch'), 'a second press signed out again');
+  assert.ok(after.includes('/api/antigravity/signin'), 'CONTROL: the second press started a plain sign-in');
+  d.leave();
+});
+
+test('kosmos#9809 review 4: Sign in again on a signed-in Antigravity ends on the "already signed in" box; one that went through Google does not', async () => {
+  const run = async (done) => {
+    const f = agyFlow({
+      'POST /api/antigravity/signin': [{ ok: true, id: 'a1b2c3d4e5f60718', state: 'starting' }],
+      'GET /api/antigravity/signin': [{ id: 'a1b2c3d4e5f60718', state: 'starting' }, done],
+    }, { accounts: [{ authMode: 'antigravity', email: 'someone@example.com' }] });
+    const d = f.ACCT_AGY_SUB;
+    d.next = 'open';
+    await d.start();
+    await f.settle(() => f.successes.length > 0);
+    return f.successes[0][1];
+  };
+  assert.match(await run({ id: 'a1b2c3d4e5f60718', state: 'done', already: true }), /^BOX:Gemini is connected\|This computer was already signed in to Antigravity as someone@example\.com, so Google did not ask you to sign in\./);
+  assert.match(await run({ id: 'a1b2c3d4e5f60718', state: 'done' }), /^BOX:Gemini is connected\|Signed in as someone@example\.com, through Antigravity on this computer\./, 'CONTROL: a sign-in that went through Google is not "already"');
+});
+
+test('kosmos#9809: leaving the step drops a switch that never started, and a plain step never asks the switch address', async () => {
+  const f = agyFlow({ 'POST /api/antigravity/signin': [{ ok: true, id: 'b1b2c3d4e5f60718', state: 'starting' }], 'GET /api/antigravity/signin': [{ id: 'b1b2c3d4e5f60718', state: 'stopped' }] });
+  const d = f.ACCT_AGY_SUB;
+  d.switching = true;
+  d.leave();
+  assert.equal(d.switching, false, 'a closed dialog kept the switch for the next sign-in');
+  d.next = 'open';
+  await d.start();
+  assert.ok(!f.posts.includes('/api/antigravity/signin/switch'), 'a plain sign-in signed Antigravity out');
+  assert.ok(f.posts.includes('/api/antigravity/signin'), 'CONTROL: the plain sign-in started');
+  d.leave();
+});
+
+test('kosmos#9809: Sign in again passes no switch; only Use a different account does', () => {
+  assert.match(PAGE, /ACCT_AGY_SUB\.switching = switchAccount === true;/);
+  assert.match(PAGE, /btn\.addEventListener\('click', \(\) => \{ acctGeminiSignInAgain\(\)\.catch/, 'Sign in again passes an argument now');
+  assert.match(PAGE, /acctGeminiSignInAgain\(true\)\.catch/);
+});
+
+test('kosmos#9809: first run\'s Gemini box names the account the board\'s row names, and says where another account is chosen', () => {
+  const at = PAGE.indexOf('function frAgyReadyDetail(account) {');
+  assert.notEqual(at, -1);
+  // eslint-disable-next-line no-new-func
+  const lift = (onWindows) => new Function('agyOnWindows', PAGE.slice(at, PAGE.indexOf('const ACCT_AGY_SUB = agySubDriver(', at)) + '\nreturn { frAgyReadyDetail, agyConnectedDetail };')(() => onWindows);
+  const detail = lift(false).frAgyReadyDetail;
+  /* Review 3: Windows has no Use a different account, so neither box points at it there. */
+  const win = lift(true);
+  assert.equal(win.frAgyReadyDetail('someone@example.com'), 'This computer is signed in to Antigravity as someone@example.com.');
+  assert.doesNotMatch(win.agyConnectedDetail('someone@example.com', true), /Use a different account|another Google account/, 'Windows is pointed at a button it does not draw');
+  assert.match(win.agyConnectedDetail('someone@example.com', true), /already signed in to Antigravity as someone@example\.com/, 'CONTROL: the rest of the sentence is still said on Windows');
+  assert.match(lift(false).agyConnectedDetail('someone@example.com', true), /press Use a different account on its row\.$/, 'CONTROL: elsewhere it does point at the row');
+  assert.equal(detail('someone@example.com'), 'This computer is signed in to Antigravity as someone@example.com. To use another Google account, go to Settings, AI Models after setup.');
+  assert.equal(detail(''), 'This computer is signed in to Antigravity with your Google account.', 'with no address readable it names none');
+  // The box reads the address from the list the paint already holds: the subscription row's, never another row's.
+  assert.match(PAGE, /const agyAs = \(list\.find\(\(x\) => x && x\.authMode === 'antigravity' && x\.email\) \|\| \{\}\)\.email \|\| '';\s*\n\s*line\.innerHTML = frCheckRow\(\{ state: 'ok', title: 'Google Gemini \(Google subscription\) is ready',\s*\n\s*detail: frAgyReadyDetail\(agyAs\) \}\);/);
 });

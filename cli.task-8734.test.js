@@ -262,3 +262,53 @@ test('#8734 item 3: the Windows CLI says the refusal in the board\'s words', asy
   assert.match(w.err + w.out, /cannot be closed as never run/);
   assert.equal(isClosed(n), false);
 });
+
+/* kosmos#10147: a refusal over a built mark alone names --replaced-by, which is not refused over any built mark (the
+   agent's own, another agent's, the person's). A met check or a recorded run is real work: no such way is named. */
+test('#10147: a built task refused never-run is pointed at --replaced-by, and following it closes the task as replaced', async () => {
+  const close = (n, body) => fetch(`${base}/api/project/${encodeURIComponent(pid)}/task/${n}/close`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  const cover = newTask('The older task that covers it');
+  const way = /was marked built, so it ran: it cannot be closed as never run\. Close it without --not-run if the work was done, or with --replaced-by <task-number> if another task covers it \(a task once marked built still counts as done\)$/;
+  const agents = newTask('Built by an agent');
+  assert.ok(tasks.setBuilt(pid, agents, { by: 'mara', note: 'withdrawn: the older task covers it' }).ok);
+  const persons = newTask('Built by the person');
+  projects.mutate(pid, (p) => ({ ...p, tasks: p.tasks.map((x) => (x.number === persons ? { ...x, builtAt: new Date().toISOString(), builtByPerson: true } : x)) }));
+  for (const n of [agents, persons]) {
+    let r = await close(n, { notRun: true });
+    assert.equal(r.status, 400);
+    const said = (await r.json()).error;
+    assert.match(said, way, said);
+    assert.doesNotMatch(said, /--clear/, said);
+    assert.equal(isClosed(n), false);
+    r = await close(n, { replacedBy: cover });
+    assert.equal(r.status, 200, await r.text());
+    const t = tasks.byNumber(projects.readAll().find((p) => p.id === pid), n);
+    assert.equal(t.replacedBy, cover, 'the way named did not close it as replaced');
+    assert.equal(isClosed(n), true, 'the way named left it open');
+    assert.equal(t.closedUnrun, false, 'a built task replaced reads as never run');
+  }
+  // Built AND a met check, or built AND a recorded run: real work, so the refusal names no other way.
+  const checked = newTask('Built, check met');
+  tasks.setDoneWhen(pid, checked, ['the page loads']);
+  tasks.setCheckResult(pid, checked, 1, true, 'it loads', { by: 'mara' });
+  const marked = tasks.setBuilt(pid, checked, { by: 'mara', note: 'it loads' });
+  assert.ok(marked.ok, JSON.stringify(marked));
+  const ranBuilt = newTask('Built, ran');
+  assert.ok(tasks.setBuilt(pid, ranBuilt, { by: 'mara' }).ok);
+  projects.mutate(pid, (p) => ({ ...p, tasks: p.tasks.map((x) => (x.number === ranBuilt ? { ...x, lastRunAt: new Date().toISOString() } : x)) }));
+  for (const n of [checked, ranBuilt]) {
+    assert.ok(tasks.byNumber(projects.readAll().find((p) => p.id === pid), n).builtAt, 'the fixture is not built');
+    const r = await close(n, { notRun: true });
+    assert.equal(r.status, 400);
+    const said = (await r.json()).error;
+    assert.match(said, /Close it without --not-run$/, 'task ' + n + ' should name no other way: ' + said);
+  }
+  // A closed task is told only that it stays closed, even with a built mark left on its record.
+  const shut = newTask('Closed with a mark left');
+  tasks.close(pid, shut);
+  projects.mutate(pid, (p) => ({ ...p, tasks: p.tasks.map((x) => (x.number === shut ? { ...x, builtAt: new Date().toISOString() } : x)) }));
+  const r = await close(shut, { notRun: true });
+  assert.equal(r.status, 400);
+  const shutSaid = (await r.json()).error;
+  assert.match(shutSaid, /It stays closed as it is$/, shutSaid);
+});

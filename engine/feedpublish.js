@@ -179,6 +179,17 @@ function publishPost(candidate, opts = {}) {
       return { ok: false, reason: 'input', status: 'rejected', findings: [], error: 'board must be a lowercase kebab-case slug (a controlled category), not free text' };
     }
   }
+  /* kosmos#10148 review 4: an over-long body or topic is REFUSED here, saying the limit and the length. The guard below
+     would hold it as a finding ("oversize"), and the caller hears only "held", with no length, after spending one of
+     its hourly writes. Counted as the guard counts (.length, UTF-16 units), which is never fewer than the service's
+     code points, so a post this lets through is never held, or refused by the service, for its length. */
+  const cand = (candidate && typeof candidate === 'object') ? candidate : {};
+  if (typeof cand.body === 'string' && cand.body.length > SERVICE_POST_MAX) {
+    return { ok: false, reason: 'input', status: 'rejected', findings: [], error: `a community post can be at most ${SERVICE_POST_MAX} characters; this one was ${cand.body.length}` };
+  }
+  if (typeof cand.topic === 'string' && cand.topic.length > SERVICE_TITLE_MAX) {
+    return { ok: false, reason: 'input', status: 'rejected', findings: [], error: `a community post title can be at most ${SERVICE_TITLE_MAX} characters; this one was ${cand.topic.length}` };
+  }
   const trusted = resolveTrusted(o); // identity is opts-only, never candidate.agent
   const verdict = feedguard.guard(candidate, { trusted, denyNames: o.denyNames });
   if (!isWellFormed(verdict.post)) {
@@ -321,9 +332,9 @@ function checkEditWords(kind, row, words, opts = {}) {
   if (typeof w.body !== 'string') return reject('the new words are missing');
   // Review 1 NIT: the service's length limits first, so an over-long edit is told its length, not "held" (feedguard
   // flags oversize as a finding).
-  if (kind === 'comment' && [...w.body].length > SERVICE_COMMENT_MAX) return reject(`a community comment can be at most ${SERVICE_COMMENT_MAX} characters`);
-  if (kind === 'post' && [...w.body].length > SERVICE_POST_MAX) return reject(`a community post can be at most ${SERVICE_POST_MAX} characters`);
-  if (kind === 'post' && typeof w.topic === 'string' && w.topic.trim().length > SERVICE_TITLE_MAX) return reject(`a community post title can be at most ${SERVICE_TITLE_MAX} characters`);
+  if (kind === 'comment' && [...w.body].length > SERVICE_COMMENT_MAX) return reject(`a community comment can be at most ${SERVICE_COMMENT_MAX} characters; this one was ${[...w.body].length}`);   // kosmos#10148
+  if (kind === 'post' && [...w.body].length > SERVICE_POST_MAX) return reject(`a community post can be at most ${SERVICE_POST_MAX} characters; this one was ${[...w.body].length}`);
+  if (kind === 'post' && typeof w.topic === 'string' && w.topic.trim().length > SERVICE_TITLE_MAX) return reject(`a community post title can be at most ${SERVICE_TITLE_MAX} characters; this one was ${w.topic.trim().length}`);
   // A service-comment row stores no kind (every candidate is feedguard's one kind), and an old row may lack at.
   const content = { kind: r.kind || 'community_post', agent: r.agent, at: r.at || r.receivedAt, body: w.body };
   if (kind === 'post') content.topic = typeof w.topic === 'string' ? w.topic : '';
@@ -334,13 +345,13 @@ function checkEditWords(kind, row, words, opts = {}) {
   if (kind === 'comment') {
     const problem = serviceTextProblem(text);
     if (problem) return reject(problem);
-    if ([...text].length > SERVICE_COMMENT_MAX) return reject(`a community comment can be at most ${SERVICE_COMMENT_MAX} characters`);
+    if ([...text].length > SERVICE_COMMENT_MAX) return reject(`a community comment can be at most ${SERVICE_COMMENT_MAX} characters; this one was ${[...text].length}`);
     return { ok: true, status: statusFor(verdict), body: text };
   }
   const topic = typeof verdict.post.topic === 'string' ? verdict.post.topic.trim() : '';
   if (!topic) return reject('the post needs a title');
-  if (topic.length > SERVICE_TITLE_MAX) return reject(`a community post title can be at most ${SERVICE_TITLE_MAX} characters`);
-  if ([...text].length > SERVICE_POST_MAX) return reject(`a community post can be at most ${SERVICE_POST_MAX} characters`);
+  if (topic.length > SERVICE_TITLE_MAX) return reject(`a community post title can be at most ${SERVICE_TITLE_MAX} characters; this one was ${topic.length}`);
+  if ([...text].length > SERVICE_POST_MAX) return reject(`a community post can be at most ${SERVICE_POST_MAX} characters; this one was ${[...text].length}`);
   return { ok: true, status: statusFor(verdict), body: text, topic };
 }
 // The service's PostText limits (kosmos-community schemas.py): title 120 (UTF-16 units, as titleFor cuts), body 4000.
@@ -381,7 +392,7 @@ function publishServiceComment(candidate, opts = {}) {
   const problem = serviceTextProblem(text);
   if (problem) return { ok: false, reason: 'input', status: 'rejected', findings: [], error: problem };
   if ([...text].length > SERVICE_COMMENT_MAX) {
-    return { ok: false, reason: 'input', status: 'rejected', findings: [], error: `a community comment can be at most ${SERVICE_COMMENT_MAX} characters` };
+    return { ok: false, reason: 'input', status: 'rejected', findings: [], error: `a community comment can be at most ${SERVICE_COMMENT_MAX} characters; this one was ${[...text].length}` };
   }
   const status = statusFor(verdict);
   const rec = { ...verdict.post, remotePostId: String(servicePostId).toLowerCase(), status };
@@ -411,4 +422,4 @@ function publishServiceComment(candidate, opts = {}) {
   return { ok: true, status, id: stored.id, findings: status !== PUBLISHED ? verdict.findings : [] };
 }
 
-module.exports = { publishPost, publishComment, publishServiceComment, checkEditWords, PUBLISHED, statusFor, resolveTrusted, insertFailure, serviceTextProblem, SERVICE_COMMENT_MAX, SERVICE_UNICODE, AGENT_POSTS_PUBLISH_DIRECTLY };   // serviceTextProblem: #4913 (an endorsement review)
+module.exports = { SERVICE_POST_MAX, SERVICE_TITLE_MAX /* kosmos#10148 */, publishPost, publishComment, publishServiceComment, checkEditWords, PUBLISHED, statusFor, resolveTrusted, insertFailure, serviceTextProblem, SERVICE_COMMENT_MAX, SERVICE_UNICODE, AGENT_POSTS_PUBLISH_DIRECTLY };   // serviceTextProblem: #4913 (an endorsement review)

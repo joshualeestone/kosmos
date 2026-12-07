@@ -64,13 +64,14 @@ const cp = require('node:child_process');
 // are named bare; root ones carry no prefix. Since kosmos#9286 a file whose text speaks about Windows
 // (speaksWindows) is selected without a line here, so many entries below are now redundant and kept
 // for their notes. A line is NEEDED for a file with no Windows signal in its text: 23 such files on
-// 2026-11-28 (24 with kosmos#9422's, 28 with kosmos#8378's last four, 29 with kosmos#9427's, 30 with kosmos#9753's), pinned by engine/windows-tests-1777.test.js so none is dropped as redundant.
+// 2026-11-28 (24 with kosmos#9422's, 28 with kosmos#8378's last four, 29 with kosmos#9427's, 30 with kosmos#9753's, 31 with kosmos#9976's), pinned by engine/windows-tests-1777.test.js so none is dropped as redundant.
 const ALSO = ['projects.test.js',   // kosmos#9267: the temp-folder refusal, on a real Windows runner (its chmod arms skip by skipOnWin32)
   'undo.ino-9435.test.js',   // kosmos#9753: its exact-id and hard-link arms, on NTFS (its injected collision left no Windows signal in its text)
   'trust-lock-3088.test.js',   // kosmos#9427: 12 processes on one lock met the mkdir EPERM there (no Windows signal in its text)
   // kosmos#8378: the last files the Windows job did not select that were red there, fixed (no Windows signal in their text)
   'autobalance-scoped-8862.test.js', 'automove-default-8846.test.js', 'backupstate-7746.test.js',
   'kosmos-report-hook.lost-9422.test.js',   // kosmos#9422: the Windows hook tells a lost turn end at the next prompt (no Windows signal in its text)
+  'kosmos-report-hook.exit-8014.test.js',   // kosmos#9976: the Windows hook's real-process exit, where #8014's crash was; it now reads the keep answer (no Windows signal in its text)
   // kosmos#8378 cluster 3: fixed to hold on Windows and measured green on its runner, so the job keeps them green there
   'reporthook.test.js', 'trust.canonical-spelling-2129c.test.js', 'pdfpreview-9218.test.js', 'receipt-5153.test.js', 'usageagy-5158.test.js', 'remove.redisable-7409.test.js',
   'loginexpiry-file-9097.test.js',   // kosmos#9097: the off-macOS login file reader and the Windows warning, on a real Windows runner
@@ -212,6 +213,7 @@ const ALSO = ['projects.test.js',   // kosmos#9267: the temp-folder refusal, on 
 // test-support.remove-tree.test.js (#5074): the shared win32 cleanup retry's own tests, which ran here inside the
 // shims file before the helper moved.
 const ALSO_ROOT = ['engine.live-execution-1598.test.js', 'bridges.board-proof-1765.test.js', 'tools.plus-signin-2036.test.js', 'test-support.tool-guard-4326.test.js',   // kosmos#8378 cluster 3, measured green on Windows
+  'server.agent-restart-removed-8071.test.js',   // kosmos#10141: its win32 branch went (one rule everywhere now); the restart guard's case fold still runs on Windows
   'tools.browser-checks-home-3675.test.js',   // kosmos#8378: its planted home is USERPROFILE too, which Windows reads
   'engine.runnable-not-directory.test.js',   // kosmos#8378: its .exe stand-in and the tmux-less installedCheck keys, on a real Windows runner
   'test-support.fds-on-9276.test.js',   // kosmos#9276: the descriptor counter the attachment tests use, its probe path where /dev/fd is absent
@@ -260,6 +262,8 @@ const ALL_SKIP_OK = {
   'engine/win32agysignin.e2e.test.js': 'needs Antigravity installed; the runner has none',
   'engine/win32codexreply.e2e.test.js': 'needs a signed-in Codex; the runner has none',
   'engine/win32codexsup.integration.test.js': 'needs a real Codex binary; the runner has none',
+  // kosmos#10229: all 13 tests skip on the Windows runner (run 47682990364 for PR #10238).
+  'engine/signinend-10229.test.js': 'the agy and Muse sign-ins run in tmux, which Windows does not have (endSession returns at once on win32)',
   // kosmos#9431: both tests skip on the Windows runner (run for PR #9434).
   'engine/agenttmux-9431.test.js': 'the stand-in tmux binaries are shell scripts, which a Windows host cannot run',
   // kosmos#8593: every test skips on the Windows runner (run 46244103737).
@@ -294,6 +298,7 @@ const ALL_SKIP_OK = {
   'cli.inbox-4784.test.js': 'its only win32 branch is skipOnWin32 (kosmos#8378), which skips the arms that need it: it runs install/kosmos (the Mac and Linux CLI, a bash script) directly by its shebang line, which Windows cannot do',
   'cli.notice-7153.test.js': 'its only win32 branch is skipOnWin32 (kosmos#8378), which skips the arms that need it: it runs install/kosmos (the Mac and Linux CLI, a bash script) directly by its shebang line, which Windows cannot do',
   'cli.post-ambiguous-4653.test.js': 'its only win32 branch is skipOnWin32 (kosmos#8378), which skips the arms that need it: it runs install/kosmos (the Mac and Linux CLI, a bash script) directly by its shebang line, which Windows cannot do',
+  'cli.post-check-10149.test.js': 'its only win32 branch is skipOnWin32 (kosmos#8378), which skips the arms that need it: it runs install/kosmos (the Mac and Linux CLI, a bash script) directly by its shebang; tools.windows-kosmos-cli-check-10149.test.js covers the Windows CLI',
   'cli.post-inreplyto-3224.test.js': 'its only win32 branch is skipOnWin32 (kosmos#8378), which skips the arms that need it: it runs install/kosmos (the Mac and Linux CLI, a bash script) directly by its shebang line, which Windows cannot do',
   'cli.post-new-3224.test.js': 'its only win32 branch is skipOnWin32 (kosmos#8378), which skips the arms that need it: it runs install/kosmos (the Mac and Linux CLI, a bash script) directly by its shebang line, which Windows cannot do',
   'cli.post-noreply-2908.test.js': 'its only win32 branch is skipOnWin32 (kosmos#8378), which skips the arms that need it: it runs install/kosmos (the Mac and Linux CLI, a bash script) directly by its shebang line, which Windows cannot do',
@@ -340,6 +345,7 @@ const ALL_SKIP_OK = {
   'supervisor.codexhook-5812.test.js': 'its only win32 branch is skipOnWin32 (kosmos#8378), which skips the arms that need it: it runs the Mac and Linux supervisor (bin/agent-supervisor.sh) through /bin/bash by an absolute POSIX path, with a #!/bin/bash fake tmux run by its shebang line; a Windows agent runs under its own per-turn supervisor, with no tmux',
   'supervisor.gemini-include-dirs-5812.test.js': 'its only win32 branch is skipOnWin32 (kosmos#8378), which skips the arms that need it: it runs the Mac and Linux supervisor (bin/agent-supervisor.sh) through /bin/bash by an absolute POSIX path, with a #!/bin/bash fake tmux run by its shebang line; a Windows agent runs under its own per-turn supervisor, with no tmux',
   'supervisor.grokhook-7976.test.js': 'its only win32 branch is skipOnWin32 (kosmos#8378), which skips the arms that need it: it runs the Mac and Linux supervisor (bin/agent-supervisor.sh) through /bin/bash by an absolute POSIX path, with a #!/bin/bash fake tmux run by its shebang line; a Windows agent runs under its own per-turn supervisor, with no tmux',
+  'supervisor.grokplugins-9897.test.js': 'its only win32 branch is skipOnWin32 (kosmos#8378), which skips the arms that need it: it runs the Mac and Linux supervisor (bin/agent-supervisor.sh) through /bin/bash by an absolute POSIX path, with a #!/bin/bash fake tmux run by its shebang line; a Windows agent runs under its own per-turn supervisor, with no tmux',
   'supervisor.macrestart-8988.test.js': 'its only win32 branch is skipOnWin32 (kosmos#8378), which skips the arms that need it: it runs the supervisor (bin/agent-supervisor.sh) and a real tmux through /bin/bash',
   'supervisor.muse-launch-3939.test.js': 'its only win32 branch is skipOnWin32 (kosmos#8378), which skips the arms that need it: it runs the Mac and Linux supervisor (bin/agent-supervisor.sh) through /bin/bash by an absolute POSIX path, with a #!/bin/bash fake tmux run by its shebang line; a Windows agent runs under its own per-turn supervisor, with no tmux',
   'supervisor.qwen-endpoint-5977.test.js': 'its only win32 branch is skipOnWin32 (kosmos#8378), which skips the arms that need it: it runs the Mac and Linux supervisor (bin/agent-supervisor.sh) through /bin/bash by an absolute POSIX path, with a #!/bin/bash fake tmux run by its shebang line; a Windows agent runs under its own per-turn supervisor, with no tmux',
@@ -659,6 +665,9 @@ function main() {
   const notTimed = shard ? untimed(files) : [];
   if (notTimed.length) console.log(`windows-tests: ${notTimed.length} file(s) not in tools/windows-test-times.json, placed by a guess at the table's mean time (rebuild it with tools/windows-test-times.js): ${notTimed.join(' ')}`);
   const knownRed = forFiles(KNOWN_RED, files); const allSkipOk = forFiles(ALL_SKIP_OK, files); const flaky = forFiles(FLAKY, files);
+  /* relay#928: a sandboxed test board on Windows checks the board token unless this says otherwise (engine/boardauth.js
+     tokenEnforced); the tests' boards are throwaway and call themselves without one. */
+  if (!process.env.AGENT_WORKFORCE_BOARD_TOKEN_OFF_FOR_TESTS) process.env.AGENT_WORKFORCE_BOARD_TOKEN_OFF_FOR_TESTS = '1';   // a value already set wins (=0 runs with the check on)
   /* #5080: Windows reads the person's language from the registry as a sure read, so a run on a person's own Windows
      computer pins English as every other runner does (run-tests.sh, windows-rest.js, windows.yml); a value already set wins. */
   if (!process.env.AGENT_WORKFORCE_PERSON_LOCALE) process.env.AGENT_WORKFORCE_PERSON_LOCALE = 'en';

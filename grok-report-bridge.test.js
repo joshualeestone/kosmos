@@ -310,3 +310,44 @@ test('#9048: a reopened grok session does not report started; a fresh one still 
   const fresh = await drive(JSON.stringify({ hook_event_name: 'SessionStart', source: 'new' }));
   assert.equal(JSON.parse(fresh[0].body).state, 'started');
 });
+
+/* kosmos#9496: UserPromptSubmit and a Stop with reason "end_turn" are a turn's two edges, and the report says so,
+   since the board cannot read it from the words. A turn that was interrupted, one that failed, a Stop as the process
+   shuts down, and a Stop with a reason nobody has seen are not a finished turn and carry no mark; nor does a per-turn
+   agent (Windows, whose supervisor marks the end itself). */
+test('#9496: a turn\'s start and its completed end are marked on the report; an interrupted, failed or unknown end is not', async () => {
+  const { reportFor, buildBody, PER_TURN_ENV } = require('./bin/grok-report-bridge');
+  assert.deepEqual(reportFor({ hook_event_name: 'UserPromptSubmit', prompt: 'go' }, {}), { state: 'working', text: '', turn: 'start' });
+  assert.deepEqual(reportFor({ hook_event_name: 'Stop', reason: 'end_turn', lastAssistantMessage: 'done' }, {}), { state: 'idle', text: 'done', turn: 'end' });
+  assert.equal(reportFor({ hook_event_name: 'Stop', reason: 'end_turn', lastAssistantMessage: 'ok' }).turn, 'end', 'with no environment passed');
+  assert.equal(reportFor({ hook_event_name: 'Stop', reason: 'end_turn', last_assistant_message: 'ok' }, {}).turn, 'end', 'the other spelling of the last words');
+  // Review 2: an end with nothing said is not taken as an answer (what grok sends when its empty-response retries run out is not measured).
+  for (const ev of [{}, { lastAssistantMessage: '' }, { lastAssistantMessage: '  \n' }, { lastAssistantMessage: 7 }]) {
+    assert.deepEqual(reportFor({ hook_event_name: 'Stop', reason: 'end_turn', ...ev }, {}), { state: 'idle', text: typeof ev.lastAssistantMessage === 'string' ? ev.lastAssistantMessage : '' }, JSON.stringify(ev));
+  }
+  const unmarked = [
+    { hook_event_name: 'StopCancelled', reason: 'user_interrupt' },
+    { hook_event_name: 'StopFailure', error: 'api_error' },
+    { hook_event_name: 'Stop', reason: 'shutdown' },
+    { hook_event_name: 'Stop', reason: 'something_new', lastAssistantMessage: 'done' },
+    { hook_event_name: 'Stop', lastAssistantMessage: 'done' },
+    { hook_event_name: 'Stop', reason: 'end_turn', lastAssistantMessage: 'Turn failed: API error (status 400)' },
+    { hook_event_name: 'SessionStart' }, { hook_event_name: 'SessionEnd' },
+  ];
+  for (const ev of unmarked) { const r = reportFor(ev, {}); assert.ok(r, JSON.stringify(ev)); assert.equal('turn' in r, false, JSON.stringify(ev)); }
+  // The failure line is still the block it was, and an interrupted turn still the idle it was.
+  assert.equal(reportFor(unmarked[5], {}).state, 'blocked');
+  assert.equal(reportFor(unmarked[0], {}).state, 'idle');
+  const perTurn = { [PER_TURN_ENV]: '1' };
+  assert.deepEqual(reportFor({ hook_event_name: 'UserPromptSubmit' }, perTurn), { state: 'working', text: '' });
+  assert.deepEqual(reportFor({ hook_event_name: 'Stop', reason: 'end_turn', lastAssistantMessage: 'done' }, perTurn), { state: 'idle', text: 'done' });
+  // The body: the mark only when it is one of the two, beside auto, and after the failed turn's two fields.
+  const body = buildBody('idle', 'done', {}, '', '', 'end');
+  assert.equal(body.turn, 'end'); assert.equal(body.auto, true); assert.equal(body.on, '');
+  for (const bad of [undefined, null, '', 'stop', true]) assert.equal('turn' in buildBody('idle', 'done', {}, '', '', bad), false, String(bad));
+  // And through the real process, as grok runs it.
+  assert.equal(JSON.parse((await drive(JSON.stringify({ hook_event_name: 'UserPromptSubmit', prompt: 'go' })))[0].body).turn, 'start');
+  assert.equal(JSON.parse((await drive(TURN))[0].body).turn, 'end');
+  assert.equal('turn' in JSON.parse((await drive(TURN, perTurn))[0].body), false);
+  assert.equal('turn' in JSON.parse((await drive(JSON.stringify({ hook_event_name: 'StopCancelled', reason: 'user_interrupt' })))[0].body), false);
+});

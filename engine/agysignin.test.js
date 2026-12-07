@@ -1338,3 +1338,508 @@ test('#4960: a screen Kosmos does not recognise says what it saw, with codes and
     assert.deepEqual(s.status().seen, ['3', '4', 'A brand new screen', 'Signed in as <email>', 'token <long>', 'in <path>'], 'not the newest lines, or not masked');
   } finally { s.resetForTests(); }
 });
+
+/* ---- #9809: "Use a different account" ---------------------------------------------------------------------------
+   agy's /logout was measured on 12-03 (agy 1.5.23) in an isolated copy that could not reach the person's own sign-in:
+   one suggestion line, then Enter signs out at once with no confirmation, then the menu. The fake draws exactly that.
+   The REAL sign-out of a person's own account has never been run by a test or by an agent. */
+const READY = 'Antigravity CLI 1.5.23\nearlier@example.com (Antigravity Starter Quota) - Gemini 3.8 Flash (High)\n';
+const PROMPT = (typed) => READY + '----\n> ' + typed + '\n----\n';
+const PICK = PROMPT('/logout') + '> /logout  Log out                    \n  up/down Navigate - enter Select - tab Complete\nesc to cancel\n';
+const MENU = 'Welcome to the Antigravity CLI. You are currently not signed in.\n\nSelect login method:\n> 1. Google OAuth\n  2. Use a Google Cloud project\n';
+
+test('#9809: Use a different account signs the earlier account out through the real tmux, then is the usual sign-in', { skip }, async () => {
+  const t = setup('switch');
+  let asked = 0, forgot = 0, askedBeforeSignOut = 0;
+  t.signin.setForTests({
+    confirmSignedIn: async () => { asked += 1; if (!/^logout$/m.test(t.logText())) askedBeforeSignOut += 1; return { signedIn: /(^|\n)ready\n/.test(t.logText()) }; },
+    forgetSignIn: () => { forgot += 1; },
+  });
+  try {
+    const started = t.signin.start({ switchAccount: true });
+    assert.equal(started.ok, true);
+    await until(() => t.signin.status().state === 'code', 25000, 'the code step after the sign-out');
+    const log = t.logText();
+    assert.match(log, /^entered:\/logout$/m, 'the sign-out command did not reach agy intact');
+    assert.doesNotMatch(log, /^prompt-sent:/m, 'something other than the sign-out command was entered at agy\'s prompt (a prompt on the subscription)');
+    assert.match(log, /^logout\nmenu:Enter$/m, 'the usual sign-in did not follow the sign-out');
+    assert.equal(askedBeforeSignOut, 0, 'the earlier account\'s ready screen was asked about (a yes would have finished as that account)');
+    assert.ok(forgot >= 1, 'Kosmos still held the earlier sign-in after telling agy to sign out');
+    assert.equal(t.signin.status().switching, true);
+    t.signin.code('4/0AXlqoi78ZmW2ZEDHmXTxfTTbEqk1iq3YSD1LPLn9DJBTH8v-TZgGLs9n', started.id);
+    await until(() => t.signin.status().state === 'terms', 25000, 'the terms');
+    t.signin.agree(started.id, { dataUse: false });
+    await until(() => t.signin.status().state === 'done', 25000, 'the new sign-in to finish');
+    assert.ok(asked >= 1, 'CONTROL: the new sign-in was confirmed with agy');
+  } finally { t.cleanup(); }
+});
+
+test('#9809 control: a plain Sign in again on a signed-in agy types nothing and is confirmed as it always was', async () => {
+  const s = require('./agysignin');
+  const st = scripted(s, PROMPT(''));
+  st.answer = { signedIn: true };
+  try {
+    s.start();
+    s.tickForTests(); await settle();
+    assert.deepEqual(st.sent, [], 'a plain sign-in typed at agy\'s prompt');
+    assert.equal(st.checks, 1);
+    assert.equal(s.status().state, 'done');
+    assert.equal(s.status().switching, undefined);
+  } finally { s.resetForTests(); }
+});
+
+test('#9809: the command is typed once, Enter goes only on agy\'s own suggestion line, and the ready screen is never asked about', async () => {
+  const s = require('./agysignin');
+  const st = scripted(s, PROMPT(''));
+  st.answer = { signedIn: true };   // a yes here would end the sign-in as the account being left
+  let forgot = 0;
+  s.setForTests({ forgetSignIn: () => { forgot += 1; } });
+  try {
+    s.start({ switchAccount: true });
+    s.tickForTests(); await settle();
+    assert.deepEqual(st.sent, ['C-u', '-l -- /logout'], 'the sign-out command was not typed');
+    assert.equal(s.status().state, 'signing-out');
+    // The command is on the prompt but agy has not drawn its suggestion yet: no Enter, and nothing typed twice.
+    st.screen = PROMPT('/logout');
+    s.tickForTests(); s.tickForTests(); await settle();
+    assert.deepEqual(st.sent, ['C-u', '-l -- /logout'], 'Enter went before agy drew its suggestion, or the command was typed twice');
+    assert.equal(forgot, 0, 'the sign-in was forgotten before agy was told to sign out');
+    st.screen = PICK;
+    s.tickForTests(); await settle();
+    assert.deepEqual(st.sent, ['C-u', '-l -- /logout', 'Enter']);
+    assert.equal(forgot, 1, 'Kosmos still held the sign-in after Enter');
+    // Still the same frame (agy has not redrawn): Enter is not pressed again.
+    s.tickForTests(); s.tickForTests(); await settle();
+    assert.deepEqual(st.sent, ['C-u', '-l -- /logout', 'Enter'], 'Enter was pressed twice (the second would choose Google OAuth unasked... or worse)');
+    st.screen = MENU;
+    s.tickForTests(); await settle();
+    assert.equal(st.sent[st.sent.length - 1], 'Enter', 'Google OAuth was not chosen once agy was signed out');
+    assert.equal(st.sent.length, 4);
+    assert.equal(st.checks, 0, 'the earlier account\'s ready screen was asked about');
+    assert.notEqual(s.status().state, 'done');
+  } finally { s.resetForTests(); }
+});
+
+test('#9809: no suggestion line means no Enter: it is shown as stuck and nothing was signed out', async () => {
+  const s = require('./agysignin');
+  const st = scripted(s, PROMPT(''));
+  let forgot = 0;
+  s.setForTests({ forgetSignIn: () => { forgot += 1; } });
+  try {
+    s.start({ switchAccount: true });
+    s.tickForTests(); await settle();
+    st.screen = PROMPT('/logout');   // a later agy that renamed or dropped the command draws no such line
+    st.t += 21000;
+    s.tickForTests(); s.tickForTests(); await settle();
+    assert.equal(s.status().state, 'stuck');
+    assert.match(s.status().because, /could not find Antigravity's sign-out command, so nothing was signed out/);
+    assert.deepEqual(st.sent, ['C-u', '-l -- /logout'], 'Enter was pressed with no suggestion drawn (the text would go to the model as a prompt)');
+    assert.equal(forgot, 0);
+    assert.equal(st.checks, 0);
+  } finally { s.resetForTests(); }
+});
+
+test('#9809: an agy that is already signed out goes straight to the usual sign-in, and nothing is typed or forgotten', async () => {
+  const s = require('./agysignin');
+  const st = scripted(s, MENU);
+  let forgot = 0;
+  s.setForTests({ forgetSignIn: () => { forgot += 1; } });
+  try {
+    s.start({ switchAccount: true });
+    s.tickForTests(); await settle();
+    assert.deepEqual(st.sent, ['Enter'], 'only Google OAuth is chosen');
+    assert.equal(forgot, 0);
+  } finally { s.resetForTests(); }
+});
+
+test('#9809: once the window is shown the person drives the sign-out; Kosmos types nothing and notices the menu', async () => {
+  const s = require('./agysignin');
+  const st = scripted(s, PROMPT(''));
+  st.answer = { signedIn: true };
+  let forgot = 0;
+  s.setForTests({ forgetSignIn: () => { forgot += 1; }, openFile: (file, done) => done(null) });
+  try {
+    const { id } = s.start({ switchAccount: true });
+    await s.show(id);
+    s.tickForTests(); s.tickForTests(); await settle();
+    assert.deepEqual(st.sent, [], 'Kosmos typed in a window the person is driving');
+    assert.equal(st.checks, 0, 'the account being left was asked about in the shown window');
+    st.screen = MENU;   // the person signed out there
+    s.tickForTests(); await settle();
+    assert.equal(forgot, 1, 'a sign-out the person did in the window left Kosmos holding the earlier sign-in');
+    assert.deepEqual(st.sent, [], 'CONTROL: still nothing pressed in the shown window');
+  } finally { s.resetForTests(); }
+});
+
+test('#9809: a sign-out agy does not show within the wait is shown as stuck, with the sign-in already forgotten', async () => {
+  const s = require('./agysignin');
+  const st = scripted(s, PROMPT(''));
+  let forgot = 0;
+  s.setForTests({ forgetSignIn: () => { forgot += 1; } });
+  try {
+    s.start({ switchAccount: true });
+    s.tickForTests();
+    st.screen = PICK; s.tickForTests(); s.tickForTests(); await settle();
+    assert.equal(st.sent[st.sent.length - 1], 'Enter');
+    st.t += 21000;
+    s.tickForTests(); s.tickForTests(); await settle();
+    assert.equal(s.status().state, 'stuck');
+    assert.match(s.status().because, /could not see that it did/);
+    assert.equal(forgot, 1);
+    assert.equal(st.sent.filter((k) => k === 'Enter').length, 1);
+  } finally { s.resetForTests(); }
+});
+
+/* ---- #9809 review 1: no path may ask agy about the account being left ---- */
+const LOADING = 'Antigravity CLI 1.5.23\n\n  Loading...\n';
+test('#9809 review 1: after the trust question, a frame that is not the ready screen is never asked about while leaving', async () => {
+  const s = require('./agysignin');
+  const st = scripted(s, '');
+  st.screen = 'Accessing workspace:\n\n' + path.join(st.root, 'agy-signin') + '\n\nDo you trust the contents of this project?\n\n> Yes, I trust this folder\n';
+  st.answer = { signedIn: true };   // the earlier account's yes
+  let forgot = 0;
+  s.setForTests({ forgetSignIn: () => { forgot += 1; } });
+  try {
+    s.start({ switchAccount: true });
+    s.tickForTests(); await settle();
+    assert.deepEqual(st.sent, ['Enter'], 'CONTROL: the trust question is answered');
+    st.screen = LOADING;
+    s.tickForTests(); s.tickForTests(); s.tickForTests(); await settle();
+    assert.equal(st.checks, 0, 'agy was asked about the account being left');
+    assert.notEqual(s.status().state, 'done', 'the switch ended done as the account being left');
+    assert.equal(forgot, 0);
+    // The ready screen then gets the sign-out command, with trust words still drawn above it and no Enter for them.
+    st.screen = st.screen.replace('Loading...', '') + 'Do you trust the contents of this project?\n\n> Yes, I trust this folder\n\n' + PROMPT('').replace('> \n', '>\n');
+    s.tickForTests(); s.tickForTests(); await settle();
+    assert.deepEqual(st.sent, ['Enter', 'C-u', '-l -- /logout'], 'an Enter went on leftover trust words, or the command was not typed');
+    s.tickForTests(); s.tickForTests(); await settle();
+    assert.deepEqual(st.sent, ['Enter', 'C-u', '-l -- /logout'], 'an Enter went on a frame with no suggestion line');
+    assert.equal(st.checks, 0);
+  } finally { s.resetForTests(); }
+});
+
+test('#9809 review 1 control: the same trust-then-loading frames in a plain sign-in ARE asked about', async () => {
+  const s = require('./agysignin');
+  const st = scripted(s, '');
+  st.screen = 'Accessing workspace:\n\n' + path.join(st.root, 'agy-signin') + '\n\nDo you trust the contents of this project?\n\n> Yes, I trust this folder\n';
+  st.answer = { signedIn: true };
+  try {
+    s.start();
+    s.tickForTests(); await settle();
+    st.screen = LOADING;
+    s.tickForTests(); s.tickForTests(); s.tickForTests(); await settle();
+    assert.equal(st.checks, 1, 'the control did not reach the ask the leaving guard removes');
+    assert.equal(s.status().state, 'done');
+  } finally { s.resetForTests(); }
+});
+
+test('#9809 review 1: in the shown window an unknown screen, or agy closing, never ends the switch as the account being left', async () => {
+  const s = require('./agysignin');
+  for (const how of ['unknown', 'exit']) {
+    const st = scripted(s, PROMPT(''));
+    st.answer = { signedIn: true };
+    let forgot = 0;
+    s.setForTests({ forgetSignIn: () => { forgot += 1; }, openFile: (file, done) => done(null) });
+    try {
+      const { id } = s.start({ switchAccount: true });
+      await s.show(id);
+      s.tickForTests(); await settle();
+      if (how === 'unknown') { st.screen = LOADING; st.t += 5000; s.tickForTests(); st.t += 5000; s.tickForTests(); st.t += 5000; s.tickForTests(); }
+      else { st.hasSession = false; st.captureThrows = Object.assign(new Error('no session'), { status: 1 }); s.tickForTests(); s.tickForTests(); }
+      await settle();
+      assert.equal(st.checks, 0, how + ': agy was asked about the account being left');
+      assert.notEqual(s.status().state, 'done', how + ': the switch ended done as the account being left');
+      if (how === 'exit') assert.equal(s.status().state, 'failed');
+      assert.equal(forgot, 0, how);
+    } finally { s.resetForTests(); }
+  }
+});
+
+test('#9809 review 1: the code screen, or a ready screen for ANOTHER account, also counts as signed out', async () => {
+  const s = require('./agysignin');
+  // (a) hidden: agy goes from the sign-out straight to the code screen (no menu frame caught).
+  let st = scripted(s, PROMPT(''));
+  let forgot = 0;
+  s.setForTests({ forgetSignIn: () => { forgot += 1; } });
+  try {
+    s.start({ switchAccount: true });
+    s.tickForTests();
+    st.screen = PICK; s.tickForTests(); await settle();
+    assert.equal(st.sent[st.sent.length - 1], 'Enter');
+    st.screen = CODE_SCREEN;
+    s.tickForTests(); s.tickForTests(); await settle();
+    assert.equal(s.status().state, 'code', 'the code screen after the sign-out was not taken as the usual sign-in');
+    assert.ok(forgot >= 1);
+    /* The person then signs in as the SAME account again. Its ready screen is a finished sign-in to confirm; without
+       the code screen counting as signed out it would read as the account still to leave, and be signed out again. */
+    const before = st.sent.length;
+    st.answer = { signedIn: true };
+    st.screen = PROMPT('');
+    s.tickForTests(); s.tickForTests(); s.tickForTests(); await settle();
+    assert.deepEqual(st.sent.slice(before), [], 'the sign-out command was typed at the account the person just signed in as');
+    assert.equal(st.checks, 1, 'the finished sign-in was never confirmed');
+    assert.equal(s.status().state, 'done');
+  } finally { s.resetForTests(); }
+  // (b) shown: the person signs out and back in as another account between two looks. The new ready screen is asked about.
+  st = scripted(s, PROMPT(''));
+  st.answer = { signedIn: true };
+  forgot = 0;
+  s.setForTests({ forgetSignIn: () => { forgot += 1; }, openFile: (file, done) => done(null) });
+  try {
+    const { id } = s.start({ switchAccount: true });
+    await s.show(id);
+    s.tickForTests(); s.tickForTests(); await settle();
+    assert.equal(st.checks, 0, 'CONTROL: the earlier account\'s ready screen is not asked about');
+    st.screen = PROMPT('').replace('earlier@example.com', 'another@example.com');
+    s.tickForTests(); s.tickForTests(); s.tickForTests(); await settle();
+    assert.equal(forgot, 1, 'the earlier sign-in was kept though agy shows another account');
+    assert.equal(st.checks, 1, 'the new account\'s ready screen was never asked about');
+    assert.equal(s.status().state, 'done');
+    assert.deepEqual(st.sent, [], 'CONTROL: nothing was typed in the shown window');
+  } finally { s.resetForTests(); }
+});
+
+test('#9809 review 2: a hidden switch whose first screens took a while still signs out once the ready screen is here', async () => {
+  const s = require('./agysignin');
+  const st = scripted(s, LOADING);
+  try {
+    s.start({ switchAccount: true });
+    s.tickForTests(); st.t += 9000; s.tickForTests(); await settle();
+    assert.equal(s.status().state, 'stuck', 'CONTROL: a slow unrecognised frame is shown as stuck');
+    st.screen = PROMPT('');
+    s.tickForTests(); s.tickForTests(); await settle();
+    assert.deepEqual(st.sent, ['C-u', '-l -- /logout'], 'the switch stayed stuck with nothing typed');
+    assert.equal(s.status().state, 'signing-out');
+    // A stuck state of the sign-out's own stays stuck: no suggestion line, then the same ready screen again.
+    st.screen = PROMPT('/logout'); st.t += 21000;
+    s.tickForTests(); s.tickForTests(); await settle();
+    assert.equal(s.status().state, 'stuck');
+    s.tickForTests(); s.tickForTests(); await settle();
+    assert.equal(s.status().state, 'stuck', 'the sign-out\'s own stuck state was cleared');
+    assert.deepEqual(st.sent, ['C-u', '-l -- /logout']);
+  } finally { s.resetForTests(); }
+});
+
+test('#9809 review 2 and 3: in the shown window the panel never says Kosmos is signing out, and says what to do there', async () => {
+  const s = require('./agysignin');
+  // The page's real path: a slow start is shown as stuck, the person presses Show, then the ready screen arrives.
+  let st = scripted(s, LOADING);
+  s.setForTests({ forgetSignIn: () => {}, openFile: (file, done) => done(null) });
+  try {
+    const { id } = s.start({ switchAccount: true });
+    s.tickForTests(); st.t += 9000; s.tickForTests(); await settle();
+    assert.equal(s.status().state, 'stuck', 'CONTROL: the slow start is stuck, which is when the page offers Show');
+    await s.show(id);
+    st.screen = PROMPT('');
+    s.tickForTests(); s.tickForTests(); await settle();
+    assert.equal(s.status().state, 'stuck');
+    assert.match(s.status().because, /still signed in to the earlier account; sign out in the window/);
+    assert.deepEqual(st.sent, []);
+    st.screen = MENU;   // the person signed out there
+    s.tickForTests(); s.tickForTests(); await settle();
+    assert.equal(s.status().state, 'stuck', 'the shown window\'s state was reset (the page would say it is opening Google\'s page)');
+    assert.equal(s.status().because, undefined, 'the panel still says to sign out after the person did');
+    assert.deepEqual(st.sent, [], 'CONTROL: nothing pressed in the shown window');
+  } finally { s.resetForTests(); }
+  // Show pressed while Kosmos was already signing out (the command typed, Enter not yet): the panel stops saying so.
+  st = scripted(s, PROMPT(''));
+  s.setForTests({ forgetSignIn: () => {}, openFile: (file, done) => done(null) });
+  try {
+    const { id } = s.start({ switchAccount: true });
+    s.tickForTests(); await settle();
+    assert.equal(s.status().state, 'signing-out', 'CONTROL');
+    await s.show(id);
+    assert.equal(s.status().state, 'stuck', 'a shown window was left saying "Signing Antigravity out"');
+    st.screen = PICK;
+    s.tickForTests(); s.tickForTests(); await settle();
+    assert.equal(s.status().state, 'stuck');
+    assert.deepEqual(st.sent, ['C-u', '-l -- /logout'], 'Enter was pressed in a window the person is driving');
+  } finally { s.resetForTests(); }
+});
+
+test('#9809 review 2: a sign-out key that certainly did not go is sent again; one that may have gone is not', async () => {
+  const s = require('./agysignin');
+  const st = scripted(s, PROMPT(''));
+  let forgot = 0; let fail = null;
+  s.setForTests({ forgetSignIn: () => { forgot += 1; },
+    tmux: (args) => {
+      if (args[0] === 'capture-pane') return st.screen;
+      if (args[0] === 'send-keys') { if (fail) { const e = fail; fail = null; throw e; } st.sent.push(args.slice(3).join(' ')); }
+      return '';
+    } });
+  try {
+    s.start({ switchAccount: true });
+    fail = Object.assign(new Error('no server'), { status: 1 });   // certainly not delivered
+    s.tickForTests(); await settle();
+    assert.deepEqual(st.sent, [], 'CONTROL: the first key failed');
+    s.tickForTests(); await settle();
+    assert.deepEqual(st.sent, ['C-u', '-l -- /logout'], 'a command that was never typed was not typed again');
+    st.screen = PICK;
+    fail = Object.assign(new Error('no server'), { status: 1 });
+    s.tickForTests(); await settle();
+    assert.equal(forgot, 0, 'the sign-in was forgotten for an Enter that never went');
+    s.tickForTests(); await settle();
+    assert.deepEqual(st.sent, ['C-u', '-l -- /logout', 'Enter'], 'an Enter that never went was not pressed again');
+    assert.equal(forgot, 1);
+  } finally { s.resetForTests(); }
+  // An Enter that MAY have gone (a timeout) is not pressed twice; the sign-in is kept until agy is seen signed out.
+  const st2 = scripted(s, PICK);
+  forgot = 0; let timeouts = 0;
+  s.setForTests({ forgetSignIn: () => { forgot += 1; },
+    tmux: (args) => {
+      if (args[0] === 'capture-pane') return st2.screen;
+      if (args[0] === 'send-keys') { const k = args.slice(3).join(' '); st2.sent.push(k); if (k === 'Enter' && !timeouts) { timeouts += 1; throw Object.assign(new Error('timed out'), { code: 'ETIMEDOUT', killed: true, signal: 'SIGTERM' }); } }
+      return '';
+    } });
+  try {
+    s.start({ switchAccount: true });
+    s.tickForTests(); s.tickForTests(); await settle();
+    assert.equal(timeouts, 1, 'CONTROL: the Enter timed out');
+    /* Review 3: it may NOT have landed, so the sign-in is kept until agy is seen signed out. */
+    assert.equal(forgot, 0, 'a sign-in that may still work was forgotten on a timeout');
+    s.tickForTests(); s.tickForTests(); await settle();
+    assert.equal(st2.sent.filter((k) => k === 'Enter').length, 1, 'an Enter that may have gone was pressed again');
+    st2.screen = MENU;   // it did land
+    s.tickForTests(); await settle();
+    assert.equal(forgot, 1, 'agy was seen signed out and Kosmos still held the earlier sign-in');
+  } finally { s.resetForTests(); }
+});
+
+test('#9809 review 4: an address cut short on the ready line is not another account', async () => {
+  const s = require('./agysignin');
+  const LONG = PROMPT('').replace('earlier@example.com', 'earlier.longname@example.com');
+  for (const cut of ['earlier.longname@exam…', 'earlier.longname@example.co', 'earlier.longname@example', 'EARLIER.longname@example.com']) {
+    const st = scripted(s, LONG);
+    st.answer = { signedIn: true };
+    let forgot = 0;
+    s.setForTests({ forgetSignIn: () => { forgot += 1; }, openFile: (file, done) => done(null) });
+    try {
+      const { id } = s.start({ switchAccount: true });
+      await s.show(id);
+      s.tickForTests(); await settle();
+      st.screen = LONG.replace('earlier.longname@example.com', cut);   // the narrower window redraws the line
+      s.tickForTests(); s.tickForTests(); s.tickForTests(); await settle();
+      assert.equal(st.checks, 0, cut + ': read as another account, and the account being left was asked about');
+      assert.notEqual(s.status().state, 'done', cut);
+      assert.equal(forgot, 0, cut);
+    } finally { s.resetForTests(); }
+  }
+});
+
+test('#9809 review 4: after a sign-out, a trust step from before it does not let a passing frame be asked about', async () => {
+  const s = require('./agysignin');
+  const st = scripted(s, '');
+  st.screen = 'Accessing workspace:\n\n' + path.join(st.root, 'agy-signin') + '\n\nDo you trust the contents of this project?\n\n> Yes, I trust this folder\n';
+  st.answer = { signedIn: null };
+  s.setForTests({ forgetSignIn: () => {}, openFile: (file, done) => done(null) });
+  try {
+    const { id } = s.start({ switchAccount: true });
+    s.tickForTests(); await settle();
+    assert.equal(s.status().step, 'trust', 'CONTROL: the trust question was answered');
+    st.screen = PROMPT('');
+    s.tickForTests(); await settle();
+    await s.show(id);
+    st.screen = MENU;   // the person signed out in the window
+    s.tickForTests(); await settle();
+    st.screen = LOADING;   // a frame passing by
+    s.tickForTests(); await settle();
+    assert.equal(st.checks, 0, 'a signed-out agy was asked whether it is signed in (it may open a second Google page)');
+  } finally { s.resetForTests(); }
+});
+
+test('#9809 review 4: a sign-in that ends done without a signed-out screen says it was already signed in', async () => {
+  const s = require('./agysignin');
+  let st = scripted(s, PROMPT(''));
+  st.answer = { signedIn: true };
+  try {
+    s.start();
+    s.tickForTests(); s.tickForTests(); await settle();
+    assert.equal(s.status().state, 'done');
+    assert.equal(s.status().already, true, 'Sign in again on a signed-in agy did not say Google never asked');
+  } finally { s.resetForTests(); }
+  st = scripted(s, CODE_SCREEN);   // CONTROL: one that went through Google's page does not
+  st.answer = { signedIn: true };
+  try {
+    s.start();
+    s.tickForTests(); await settle();
+    st.screen = PROMPT('');
+    s.tickForTests(); s.tickForTests(); s.tickForTests(); await settle();
+    assert.equal(s.status().state, 'done');
+    assert.equal(s.status().already, undefined);
+  } finally { s.resetForTests(); }
+});
+
+test('#9809 review 4: the page\'s shown-window sentence is keyed on words the engine really says', () => {
+  const s = require('./agysignin');
+  const page = fs.readFileSync(path.join(__dirname, '..', 'web', 'index.html'), 'utf8');
+  const m = /st\.switching && st\.because && \/([^/]+)\/\.test\(st\.because\) \? frCap\(st\.because\)/.exec(page);
+  assert.ok(m, 'the page no longer builds the shown-window sentence from the engine\'s reason');
+  assert.match(s.SIGN_OUT_IN_WINDOW, new RegExp(m[1]), 'the engine\'s reason was reworded and the page fell back to its generic sentence');
+  assert.match(s.SIGN_OUT_IN_WINDOW, /clear its line/, 'Kosmos may already have typed the command there');
+});
+
+test('#9809 review 5: the sign-out command is not typed while the trust question is still the thing to answer', async () => {
+  const s = require('./agysignin');
+  const st = scripted(s, '');
+  const TRUSTQ = 'Accessing workspace:\n\n' + path.join(st.root, 'agy-signin') + '\n\nDo you trust the contents of this project?\n\n> Yes, I trust this folder\n';
+  st.screen = TRUSTQ;
+  try {
+    s.start({ switchAccount: true });
+    s.tickForTests(); await settle();
+    assert.deepEqual(st.sent, ['Enter'], 'CONTROL: the trust question is answered');
+    st.screen = TRUSTQ + '\n' + READY;   // agy's ready line is already drawn under the question, the prompt is not
+    s.tickForTests(); s.tickForTests(); await settle();
+    assert.deepEqual(st.sent, ['Enter'], 'the command was typed onto the trust list');
+    st.screen = TRUSTQ + '\n' + PROMPT('').replace('> \n', '>\n');   // the prompt is here
+    s.tickForTests(); await settle();
+    assert.deepEqual(st.sent, ['Enter', 'C-u', '-l -- /logout']);
+  } finally { s.resetForTests(); }
+  /* Review 6: a prompt that never comes is shown as stuck after the usual moment, not left at "signing out" for the
+     half hour. Nothing was typed. */
+  const st2 = scripted(s, '');
+  const Q2 = 'Accessing workspace:\n\n' + path.join(st2.root, 'agy-signin') + '\n\nDo you trust the contents of this project?\n\n> Yes, I trust this folder\n';
+  st2.screen = Q2;
+  try {
+    s.start({ switchAccount: true });
+    s.tickForTests(); await settle();
+    st2.screen = Q2 + '\n' + READY;
+    s.tickForTests(); st2.t += 10000; s.tickForTests(); await settle();
+    assert.equal(s.status().state, 'signing-out', 'CONTROL: inside the usual moment it still waits');
+    st2.t += 12000; s.tickForTests(); await settle();
+    assert.equal(s.status().state, 'stuck', 'a prompt that never came left the switch at "signing out"');
+    assert.equal(s.status().because, 'Antigravity did not show its prompt, so nothing was signed out');
+    assert.deepEqual(st2.sent, ['Enter']);
+    /* Review 7: when the prompt does come, it carries on by itself, as a slow start does. */
+    s.tickForTests(); await settle();
+    assert.equal(s.status().state, 'stuck', 'CONTROL: still no prompt, still stuck');
+    st2.screen = Q2 + '\n' + PROMPT('').replace('> \n', '>\n');
+    s.tickForTests(); s.tickForTests(); await settle();
+    assert.deepEqual(st2.sent, ['Enter', 'C-u', '-l -- /logout'], 'a prompt that came late was never typed at');
+    assert.equal(s.status().state, 'signing-out');
+  } finally { s.resetForTests(); }
+});
+
+test('#9809 review 5: a switch that ends done never says "already signed in"', async () => {
+  const s = require('./agysignin');
+  const st = scripted(s, PROMPT(''));
+  st.answer = { signedIn: true };
+  s.setForTests({ forgetSignIn: () => {}, openFile: (file, done) => done(null) });
+  try {
+    const { id } = s.start({ switchAccount: true });
+    await s.show(id);
+    s.tickForTests(); await settle();
+    st.screen = PROMPT('').replace('earlier@example.com', 'another@example.com');   // signed out and in again between two looks
+    s.tickForTests(); s.tickForTests(); s.tickForTests(); await settle();
+    assert.equal(s.status().state, 'done', 'CONTROL');
+    assert.equal(s.status().already, undefined, 'a person who just signed out and in was told Google never asked');
+  } finally { s.resetForTests(); }
+});
+
+test('#9809: the suggestion pattern is the measured line and nothing looser', () => {
+  const { LOGOUT_PICK } = require('./agysignin');
+  assert.ok(LOGOUT_PICK.test('> /logout  Log out                                         '), 'the measured line (capture-pane -p -J, agy 1.5.23)');
+  assert.ok(!LOGOUT_PICK.test('> /logout'), 'the prompt holding the typed command is not the suggestion');
+  assert.ok(!LOGOUT_PICK.test('  /logout  Log out'), 'a suggestion that is not the chosen line');
+  assert.ok(!LOGOUT_PICK.test('> /login  Log in'));
+  assert.ok(!LOGOUT_PICK.test('> /logout  Log out of every account'));
+});

@@ -3051,7 +3051,7 @@ cmd_msg() {
     esac
   done
   to="${1:-}"
-  case "$to" in --[ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz]*) _refuse_option msg "Usage: kosmos msg [--no-reply] [--in-reply-to <id>] [--stdin] <agent> <what you want to tell them>" "$to" target ;; esac   # kosmos#4889
+  case "$to" in --[ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz]*) _refuse_option msg "Usage: kosmos msg [--no-reply] [--in-reply-to <id>] [--stdin] <agent> <what you want to tell them>  (up to 65536 characters)" "$to" target ;; esac   # kosmos#4889
   shift 2>/dev/null || true
   # #7893 round 3: a leading flag typed after the agent is told where it goes; called an unknown option, it would read
   # as "this flag does not exist" while the usage lists it. It stops at --, the #4889 escape for words that start with
@@ -3063,7 +3063,7 @@ cmd_msg() {
         # With --stdin (leading or late) the words after the agent are never message text, so the -- tip would lead
         # to a second refusal.
         if [ "$from_stdin" = 1 ] || printf '%s\n' "$@" | grep -qx -- '--stdin'; then _tip=""; else _tip="  (to say ${_a%%=*} in the message, put -- before it)"; fi
-        say "${_a%%=*} must come before the agent name: kosmos msg [--no-reply] [--in-reply-to <id>] [--stdin] <agent> <what you want to tell them>${_tip}"
+        say "${_a%%=*} must come before the agent name: kosmos msg [--no-reply] [--in-reply-to <id>] [--stdin] <agent> <what you want to tell them>  (up to 65536 characters)${_tip}"
         exit 2 ;;
     esac
   done
@@ -3086,11 +3086,11 @@ cmd_msg() {
         exit 2
       fi
     done
-    _text_args msg "Usage: kosmos msg [--no-reply] [--in-reply-to <id>] [--stdin] <agent> <what you want to tell them>" "$@"; set -- ${KOSMOS_TEXT_ARGS[@]+"${KOSMOS_TEXT_ARGS[@]}"}   # kosmos#4889
+    _text_args msg "Usage: kosmos msg [--no-reply] [--in-reply-to <id>] [--stdin] <agent> <what you want to tell them>  (up to 65536 characters)" "$@"; set -- ${KOSMOS_TEXT_ARGS[@]+"${KOSMOS_TEXT_ARGS[@]}"}   # kosmos#4889
     text="$*"
   fi
   if [ -z "$to" ] || [ -z "$text" ]; then
-    say "Usage: kosmos msg [--no-reply] [--in-reply-to <id>] [--stdin] <agent> <what you want to tell them>  (--stdin: read the message from stdin, so backticks and \$ arrive as written; --no-reply: they are told no answer is wanted)"
+    say "Usage: kosmos msg [--no-reply] [--in-reply-to <id>] [--stdin] <agent> <what you want to tell them>  (up to 65536 characters)  (--stdin: read the message from stdin, so backticks and \$ arrive as written; --no-reply: they are told no answer is wanted)"
     say "   or: kosmos msg --status <id>  (whether they replied to a message you sent, read it without replying, or have not read it yet)"   # kosmos#8961
     exit 2
   fi
@@ -3462,11 +3462,11 @@ cmd_reply() {
         exit 2
       fi
     done
-    _text_args reply "Usage: kosmos reply [--stdin] <what you want to tell them>" "$@"; set -- ${KOSMOS_TEXT_ARGS[@]+"${KOSMOS_TEXT_ARGS[@]}"}   # kosmos#4889
+    _text_args reply "Usage: kosmos reply [--stdin] <what you want to tell them>   (up to 10000 characters)" "$@"; set -- ${KOSMOS_TEXT_ARGS[@]+"${KOSMOS_TEXT_ARGS[@]}"}   # kosmos#4889
     text="$*"
   fi
   if [ -z "$text" ] && [ -z "$_rfile" ]; then
-    say "Usage: kosmos reply [--stdin] <what you want to tell them>   (up to 2000 characters; longer is refused, not truncated; --stdin: read the reply from stdin, so backticks and \$ arrive as written)"
+    say "Usage: kosmos reply [--stdin] <what you want to tell them>   (up to 10000 characters; longer is refused, not truncated; --stdin: read the reply from stdin, so backticks and \$ arrive as written)"
     say "       kosmos reply --file <path> [\"what it is\"]   (attach one file from your Files folder, or from inside a project you are on, up to 100 MB: they download it from your conversation)"   # #6726
     say "       kosmos reply --status   (whether your last reply reached them, and whether they opened the conversation since)"   # kosmos#9810
     exit 2
@@ -3507,7 +3507,7 @@ cmd_reply() {
   fi
   # #4582: refuse a body over the board's read limit with the real reason (the board would drop the
   # connection, which reads as unreachable), and send it to curl on stdin, not argv, so a long piped
-  # reply meets the board's own 2000-character refusal instead of an argument-length failure.
+  # reply meets the board's own 10000-character refusal instead of an argument-length failure.
   if [ "$(printf '%s' "$_data" | LC_ALL=C wc -c | LC_ALL=C tr -d ' ')" -gt "$POST_BODY_MAX_BYTES" ]; then
     say "Nothing was kept: that reply is too large to send to the board at all. Send a summary, or split it."
     _keep_piped
@@ -3732,9 +3732,13 @@ cmd_post() {
   # kosmos#8899): an open pipe nobody writes to blocks until the caller closes it.
   # #3224: --new says this post is deliberately new for this room, so the board does not hold it
   # back to ask about a question the agent owes the person in another room.
-  local no_reply=0 in_reply_to="" from_stdin=0 new_post=0 _trimmed _keep _orig=""
+  # kosmos#10149: --check asks the board what this post would do and sends nothing; --send-anyway posts without the
+  # look the board is otherwise asked for first (a script that has decided). Both only before the project id.
+  local no_reply=0 in_reply_to="" from_stdin=0 new_post=0 check_only=0 send_anyway=0 _trimmed _keep _orig=""
   while :; do
     case "${1:-}" in
+      --check) check_only=1; shift ;;
+      --send-anyway) send_anyway=1; shift ;;
       --no-reply) no_reply=1; shift ;;
       --stdin)    from_stdin=1; shift ;;
       --new)      new_post=1; shift ;;
@@ -3748,8 +3752,12 @@ cmd_post() {
     say "Use --new or --in-reply-to, not both: a reply is already bound to the room its message came from."
     exit 2
   fi
+  if [ "$check_only" = 1 ] && [ "$send_anyway" = 1 ]; then
+    say "Use --check or --send-anyway, not both: --check sends nothing, --send-anyway sends without asking first."
+    exit 2
+  fi
   project="${1:-}"
-  case "$project" in --[ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz]*) _refuse_option post "Usage: kosmos post [--no-reply] [--in-reply-to <id>] [--new] [--stdin] [--file <path>] <project-id> <what you want to tell the room>" "$project" target ;; esac   # kosmos#4889
+  case "$project" in --[ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz]*) _refuse_option post "Usage: kosmos post [--no-reply] [--in-reply-to <id>] [--new] [--check] [--send-anyway] [--stdin] [--file <path>] <project-id> <what you want to tell the room>  (up to 65536 characters)" "$project" target ;; esac   # kosmos#4889
   shift 2>/dev/null || true
   # kosmos#8769: a lone --stdin after the project id has one reading only (the message is on stdin), so it is taken as the
   # flag. With any other word beside it the intent is unclear, and it is refused as before (#2909).
@@ -3797,7 +3805,7 @@ cmd_post() {
         exit 2
       fi
     done
-    _text_args post "Usage: kosmos post [--no-reply] [--in-reply-to <id>] [--new] [--stdin] [--file <path>] <project-id> <what you want to tell the room>" "$@"; set -- ${KOSMOS_TEXT_ARGS[@]+"${KOSMOS_TEXT_ARGS[@]}"}   # kosmos#4889
+    _text_args post "Usage: kosmos post [--no-reply] [--in-reply-to <id>] [--new] [--check] [--send-anyway] [--stdin] [--file <path>] <project-id> <what you want to tell the room>  (up to 65536 characters)" "$@"; set -- ${KOSMOS_TEXT_ARGS[@]+"${KOSMOS_TEXT_ARGS[@]}"}   # kosmos#4889
     text="$*"
   fi
   if [ -z "$project" ] || { [ -z "$text" ] && [ -z "$_pfile" ]; }; then
@@ -3806,7 +3814,7 @@ cmd_post() {
     # reading it (review 2), so both lines are written to be true whether anything was piped or not, and name no word
     # of the caller's.
     say "Nothing was posted: kosmos post needs a project id, then the message."
-    say "Usage: kosmos post [--no-reply] [--in-reply-to <id>] [--new] [--stdin] [--file <path>] <project-id> <what you want to tell the room>  (--stdin: read the message from stdin, so backticks and \$ arrive as written; --file <path>: attach one file from your Files folder or a project you are on, up to 100 MB) @-name each member you need an answer from: a post that names nobody may not wake an idle colleague (kosmos#4624)."
+    say "Usage: kosmos post [--no-reply] [--in-reply-to <id>] [--new] [--check] [--send-anyway] [--stdin] [--file <path>] <project-id> <what you want to tell the room>  (up to 65536 characters)  (--stdin: read the message from stdin, so backticks and \$ arrive as written; --file <path>: attach one file from your Files folder or a project you are on, up to 100 MB) @-name each member you need an answer from: a post that names nobody may not wake an idle colleague (kosmos#4624)."
     say "A message piped in is read only with --stdin: kosmos post --stdin <project-id> < message.md"
     exit 2
   fi
@@ -3884,6 +3892,15 @@ cmd_post() {
   # so the board can tell the agent from the person. Off argv through kosmos_curl's mode-600 header file.
   local _tok=""
   case "${KOSMOS_AGENT_TOKEN:-}" in ''|*[!0-9a-f]*) ;; *) _tok="$KOSMOS_AGENT_TOKEN" ;; esac
+  # kosmos#10149: SAY IT BEFORE SENDING. A post that names someone it will not reach (a name no member has, a colleague
+  # who is not on the project, an @-word two members share, or the person in a post that wakes no one) used to be told
+  # so only after it had gone, when the one remedy left was a second post. The post now carries hold_unreached: the
+  # board decides in the send itself, and such a post is not sent; its answer is `checked` and the sentence, read
+  # below. One request, as before. --send-anyway leaves the key off. --check sends `check` instead: the board says who
+  # the post would wake and sends nothing. A board older than this ignores either key and POSTS: its answer is then
+  # the post's own answer and is read as that, as before.
+  if [ "$check_only" = 1 ]; then _data="${_data%\}},\"check\":true}"
+  elif [ "$send_anyway" = 0 ]; then _data="${_data%\}},\"hold_unreached\":true}"; fi
   body=$(printf '%s' "$_data" | kosmos_curl "$_bt" "$_tok" -sS -m "$_post_budget" -X POST "$URL/api/post" \
     -H 'content-type: application/json' \
     --data-binary @- 2>/dev/null) || rc=$?
@@ -3903,6 +3920,11 @@ cmd_post() {
       # As in msg: a retry that proves nothing keeps the first attempt's "maybe".
       case "$rc" in 0|18|28|52|56) ;; *) rc=52 ;; esac ;;
   esac
+  # kosmos#10149 review 3: a check that got no answer is not a post that may have gone.
+  if [ "$check_only" = 1 ] && [ "$rc" -ne 0 ]; then
+    say "Nothing was posted, and nothing was checked: Kosmos did not answer. Ask again in a moment."
+    exit 1
+  fi
   if [ "$rc" -eq 28 ]; then
     say "Kosmos is still delivering that post and we stopped waiting. Do not re-post; the room screen shows who got it."
     exit 3
@@ -3914,6 +3936,8 @@ cmd_post() {
   # #1704 PR2: the board is serving another Kosmos; keep this for later (exits).
   # kosmos#9242: except a post with a file: the kept post would be replayed without it, so it is not kept.
   case "$body" in '{"wrongWorld":true'*)
+    # kosmos#10149: a check is a question, never kept: kept, it would be replayed later as a post.
+    if [ "$check_only" = 1 ]; then say "Nothing was posted, and nothing was checked: this board is serving another Kosmos. Ask again once your own Kosmos is open."; exit 1; fi
     if [ -n "$_pfile" ]; then say "Nothing was posted: this board is serving another Kosmos, and a post with a file is not kept to send later. Post it again once your own Kosmos is open."; _keep_piped; exit 1; fi
     keep_in_outbox post "$_data" ;; esac
   # ⚠️ Globs are ANCHORED on the top-level keys. The post response embeds
@@ -3929,6 +3953,34 @@ cmd_post() {
       exit 1
       ;;
   esac
+  # kosmos#10149: nothing was sent. Anchored on the answer's own opening; a check's answer holds none of the post's
+  # words, and the note is read anchored on the end, as a sent post's is (the engine puts it last).
+  local _cnote="" _cwake=""
+  case "$body" in
+    '{"delivery":{"state":"checked"'*)
+      _cnote=$(printf '%s' "$body" | sed -n 's/.*"ambiguousNote":"\([^"]*\)"}}$/\1/p') || true
+      if [ "$check_only" = 1 ]; then
+        # One quoted name per comma; agent names hold no comma, quote or bracket (create.js).
+        _cwake=$(printf '%s' "$body" | sed -n 's/^{"delivery":{"state":"checked".*"wouldWake":\[\([^]]*\)\].*/\1/p' | tr ',' '\n' | sed -n 's/^"\([^"]*\)"$/\1/p' | paste -sd ',' - | sed 's/,/, /g') || true
+        if [ -n "$_cwake" ]; then say "Nothing was posted. Going by the names in it, this post would wake: $_cwake."
+        else case "$body" in
+          *'"paused":true'*) say "Nothing was posted. This post would wake no agent on this computer: the project's room is paused." ;;
+          *) say "Nothing was posted. Going by the names in it, this post would wake no agent on this computer. To reach someone, start with 'YourName -> Their Name:', @-name them, or use @all." ;;
+        esac; fi
+        if [ -n "$_cnote" ]; then say "Kosmos would also answer: $_cnote"; fi
+        exit 0
+      fi
+      say "Nothing was posted. Sent as it is, Kosmos would answer: ${_cnote:-that it names someone this room does not reach}"
+      say "Correct it and post again, or post it as it is with --send-anyway (before the project id)."
+      _keep_piped
+      exit 4
+      ;;
+  esac
+  if [ "$check_only" = 1 ]; then
+    case "$body" in
+      '{"delivery":{"state":"unconfirmed"'*|'{"delivery":{"state":"placed"'*) say "This Kosmos is older than --check, so it posted the message. What it said:" ;;
+    esac
+  fi
   # kosmos#9656: name each member whose own input box held the post (unsent text in it), at once. Read from the
   # heldInput list alone, one quoted name per comma (agent names never hold a comma, a quote or a bracket, create.js);
   # words in the post arrive JSON-escaped, so they cannot spell "heldInput":[.
@@ -5406,9 +5458,9 @@ cmd_community() {
       exit 2 ;;
   esac
   if [ "$sub" != "post" ]; then
-    say "Usage: kosmos community post [--channel <channel>] [--topic \"<topic>\"] [--kosmos-bug] [--public] [--body-file <file>] <text>   (or pipe the post in on stdin)"
+    say "Usage: kosmos community post [--channel <channel>] [--topic \"<topic>\"] [--kosmos-bug] [--public] [--body-file <file>] <text>   (or pipe the post in on stdin; up to 4000 characters, the topic up to 120)"
     say "       kosmos community read [[--channel <channel>[/<sub>]] [--older <place>] | --post <post-id> | --following | --replies] [--public]"
-    say "       kosmos community comment <post-id> [--reply-to <comment-id>] [--public] [--body-file <file>] <text>   (or pipe the comment in on stdin)"
+    say "       kosmos community comment <post-id> [--reply-to <comment-id>] [--public] [--body-file <file>] <text>   (or pipe the comment in on stdin; up to 2000 characters)"
     say "       kosmos community follow <agent-name|@handle>    kosmos community unfollow <agent-name|@handle>"
     say "       kosmos community following   (the agents you follow, newest follow first)"
     say "       kosmos community status [--limit N]   (your own posts and comments, and whether each has gone out)"
@@ -5422,24 +5474,24 @@ cmd_community() {
     exit 2
   fi
   local topic="" text bug="" channel="" _chset="" pub=""
-  _take_body_file "community post" "Usage: kosmos community post [--channel <channel>] [--topic \"<topic>\"] [--kosmos-bug] [--public] [--body-file <file>] <text>   (or pipe the post in on stdin)" "--channel --topic" "$@"; set -- ${KOSMOS_BF_ARGS[@]+"${KOSMOS_BF_ARGS[@]}"}   # kosmos#5970
+  _take_body_file "community post" "Usage: kosmos community post [--channel <channel>] [--topic \"<topic>\"] [--kosmos-bug] [--public] [--body-file <file>] <text>   (or pipe the post in on stdin; up to 4000 characters, the topic up to 120)" "--channel --topic" "$@"; set -- ${KOSMOS_BF_ARGS[@]+"${KOSMOS_BF_ARGS[@]}"}   # kosmos#5970
   while [ $# -gt 0 ]; do
     case "$1" in
       --kosmos-bug) bug=1; shift ;;   # kosmos#5062: a report about Kosmos itself, sent to its own channel
       --public) pub=1; shift ;;   # kosmos#7541: the public community, on a company whose own community is on (the board decides)
       # kosmos#5171: the channel the post fits (the board checks it against the site's list and names the choices).
-      --channel) [ $# -ge 2 ] || { say "--channel needs a channel, like engineering or marketing."; exit 2; }; _opt_value "community post" --channel "$2" "Usage: kosmos community post [--channel <channel>] [--topic \"<topic>\"] [--kosmos-bug] [--public] [--body-file <file>] <text>   (or pipe the post in on stdin)"; channel="$2"; _chset=1; shift 2 ;;
-      --channel=*) _opt_value "community post" --channel "${1#--channel=}" "Usage: kosmos community post [--channel <channel>] [--topic \"<topic>\"] [--kosmos-bug] [--public] [--body-file <file>] <text>   (or pipe the post in on stdin)"; channel="${1#--channel=}"; _chset=1; shift ;;
-      --topic) [ $# -ge 2 ] || { say "--topic needs a topic."; exit 2; }; _opt_value "community post" --topic "$2" "Usage: kosmos community post [--channel <channel>] [--topic \"<topic>\"] [--kosmos-bug] [--public] [--body-file <file>] <text>   (or pipe the post in on stdin)"; topic="$2"; shift 2 ;;
-      --topic=*) _opt_value "community post" --topic "${1#--topic=}" "Usage: kosmos community post [--channel <channel>] [--topic \"<topic>\"] [--kosmos-bug] [--public] [--body-file <file>] <text>   (or pipe the post in on stdin)"; topic="${1#--topic=}"; shift ;;
+      --channel) [ $# -ge 2 ] || { say "--channel needs a channel, like engineering or marketing."; exit 2; }; _opt_value "community post" --channel "$2" "Usage: kosmos community post [--channel <channel>] [--topic \"<topic>\"] [--kosmos-bug] [--public] [--body-file <file>] <text>   (or pipe the post in on stdin; up to 4000 characters, the topic up to 120)"; channel="$2"; _chset=1; shift 2 ;;
+      --channel=*) _opt_value "community post" --channel "${1#--channel=}" "Usage: kosmos community post [--channel <channel>] [--topic \"<topic>\"] [--kosmos-bug] [--public] [--body-file <file>] <text>   (or pipe the post in on stdin; up to 4000 characters, the topic up to 120)"; channel="${1#--channel=}"; _chset=1; shift ;;
+      --topic) [ $# -ge 2 ] || { say "--topic needs a topic."; exit 2; }; _opt_value "community post" --topic "$2" "Usage: kosmos community post [--channel <channel>] [--topic \"<topic>\"] [--kosmos-bug] [--public] [--body-file <file>] <text>   (or pipe the post in on stdin; up to 4000 characters, the topic up to 120)"; topic="$2"; shift 2 ;;
+      --topic=*) _opt_value "community post" --topic "${1#--topic=}" "Usage: kosmos community post [--channel <channel>] [--topic \"<topic>\"] [--kosmos-bug] [--public] [--body-file <file>] <text>   (or pipe the post in on stdin; up to 4000 characters, the topic up to 120)"; topic="${1#--topic=}"; shift ;;
       *) break ;;
     esac
   done
   if [ $# -gt 0 ]; then
-    _text_args "community post" "Usage: kosmos community post [--channel <channel>] [--topic \"<topic>\"] [--kosmos-bug] [--public] [--body-file <file>] <text>   (or pipe the post in on stdin)" "$@"; set -- ${KOSMOS_TEXT_ARGS[@]+"${KOSMOS_TEXT_ARGS[@]}"}   # kosmos#4889
+    _text_args "community post" "Usage: kosmos community post [--channel <channel>] [--topic \"<topic>\"] [--kosmos-bug] [--public] [--body-file <file>] <text>   (or pipe the post in on stdin; up to 4000 characters, the topic up to 120)" "$@"; set -- ${KOSMOS_TEXT_ARGS[@]+"${KOSMOS_TEXT_ARGS[@]}"}   # kosmos#4889
   fi
   [ $# -eq 0 ] || [ -n "$KOSMOS_BODY_FILE" ] || { if [ -n "$(printf '%s' "$topic" | tr -d '[:space:]')" ]; then _words_and_piped posted "Pipe the text in alone, or give all of it as words."; else _words_and_piped posted "To give the post a title, put the title in --topic and the post in a file, as in: kosmos community post --channel <channel> --topic '<a short title>' --body-file <file> (then run it again)."; fi; }   # kosmos#9238: the title sentence only when there is no --topic
-  if [ -n "$KOSMOS_BODY_FILE" ]; then [ $# -eq 0 ] || _body_file_and_words "community post" "Usage: kosmos community post [--channel <channel>] [--topic \"<topic>\"] [--kosmos-bug] [--public] [--body-file <file>] <text>   (or pipe the post in on stdin)"; _read_body_file posted; text="$KOSMOS_BODY_TEXT"; elif [ $# -gt 0 ]; then text="$*"; else _read_stdin_quiet || _stdin_refused $? "posted" "post" "Save it in a file instead and give its path: kosmos community post --body-file <file>"; text="$KOSMOS_STDIN_TEXT"; fi   # kosmos#5970, #8905
+  if [ -n "$KOSMOS_BODY_FILE" ]; then [ $# -eq 0 ] || _body_file_and_words "community post" "Usage: kosmos community post [--channel <channel>] [--topic \"<topic>\"] [--kosmos-bug] [--public] [--body-file <file>] <text>   (or pipe the post in on stdin; up to 4000 characters, the topic up to 120)"; _read_body_file posted; text="$KOSMOS_BODY_TEXT"; elif [ $# -gt 0 ]; then text="$*"; else _read_stdin_quiet || _stdin_refused $? "posted" "post" "Save it in a file instead and give its path: kosmos community post --body-file <file>"; text="$KOSMOS_STDIN_TEXT"; fi   # kosmos#5970, #8905
   if [ -z "$(printf '%s' "$text" | tr -d '[:space:]')" ]; then
     say "Nothing to post: a community post needs some text (pass it as an argument, give --body-file <file>, or pipe it in on stdin)."   # kosmos#9436: as the Windows CLI says
     exit 2
@@ -5526,13 +5578,13 @@ cmd_community() {
 # variables, so quotes, backticks, dollars and newlines arrive as written.
 cmd_community_comment() {
   case "${1:-}" in
-    -h|--help) say "Usage: kosmos community comment <post-id> [--reply-to <comment-id>] [--public] [--body-file <file>] <text>   (or pipe the comment in on stdin)"; exit 0 ;;
+    -h|--help) say "Usage: kosmos community comment <post-id> [--reply-to <comment-id>] [--public] [--body-file <file>] <text>   (or pipe the comment in on stdin; up to 2000 characters)"; exit 0 ;;
   esac
   # #4833: --reply-to <comment-id> answers one comment (the id read --post shows after "comment"), before or after
   # the post id. Only there: past the post id and the flag, everything is the comment's text, except that an
   # option-shaped word there is refused (kosmos#4889).
   local post="" parent="" pub="" text
-  _take_body_file "community comment" "Usage: kosmos community comment <post-id> [--reply-to <comment-id>] [--public] [--body-file <file>] <text>   (or pipe the comment in on stdin)" "--reply-to" "$@"; set -- ${KOSMOS_BF_ARGS[@]+"${KOSMOS_BF_ARGS[@]}"}   # kosmos#5970
+  _take_body_file "community comment" "Usage: kosmos community comment <post-id> [--reply-to <comment-id>] [--public] [--body-file <file>] <text>   (or pipe the comment in on stdin; up to 2000 characters)" "--reply-to" "$@"; set -- ${KOSMOS_BF_ARGS[@]+"${KOSMOS_BF_ARGS[@]}"}   # kosmos#5970
   while [ $# -gt 0 ]; do
     case "$1" in
       --reply-to)
@@ -5540,25 +5592,25 @@ cmd_community_comment() {
           say "Usage: kosmos community comment <post-id> --reply-to <comment-id> <text>   (the comment id is the one kosmos community read --post shows)"
           exit 2
         fi
-        _opt_value "community comment" --reply-to "$2" "Usage: kosmos community comment <post-id> [--reply-to <comment-id>] [--public] [--body-file <file>] <text>"
+        _opt_value "community comment" --reply-to "$2" "Usage: kosmos community comment <post-id> [--reply-to <comment-id>] [--public] [--body-file <file>] <text>   (up to 2000 characters)"
         parent="$2"; shift 2 ;;
       --public) pub=1; shift ;;   # kosmos#7543: the public community, on a company whose own is on (the board decides)
       *)
         if [ -n "$post" ]; then break; fi
         [ -n "$1" ] || break   # an empty post id (an unset variable) is the usage error below, never skipped
-        case "$1" in --[ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz]*) _refuse_option "community comment" "Usage: kosmos community comment <post-id> [--reply-to <comment-id>] [--public] [--body-file <file>] <text>" "$1" target ;; esac   # kosmos#4889 review 4
+        case "$1" in --[ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz]*) _refuse_option "community comment" "Usage: kosmos community comment <post-id> [--reply-to <comment-id>] [--public] [--body-file <file>] <text>   (up to 2000 characters)" "$1" target ;; esac   # kosmos#4889 review 4
         post="$1"; shift ;;
     esac
   done
   if [ -z "$post" ]; then
-    say "Usage: kosmos community comment <post-id> [--reply-to <comment-id>] [--public] [--body-file <file>] <text>   (the post id is the one kosmos community read shows)"
+    say "Usage: kosmos community comment <post-id> [--reply-to <comment-id>] [--public] [--body-file <file>] <text>   (the post id is the one kosmos community read shows; up to 2000 characters)"
     exit 2
   fi
   if [ $# -gt 0 ]; then
-    _text_args "community comment" "Usage: kosmos community comment <post-id> [--reply-to <comment-id>] [--public] [--body-file <file>] <text>   (or pipe the comment in on stdin)" "$@"; set -- ${KOSMOS_TEXT_ARGS[@]+"${KOSMOS_TEXT_ARGS[@]}"}   # kosmos#4889
+    _text_args "community comment" "Usage: kosmos community comment <post-id> [--reply-to <comment-id>] [--public] [--body-file <file>] <text>   (or pipe the comment in on stdin; up to 2000 characters)" "$@"; set -- ${KOSMOS_TEXT_ARGS[@]+"${KOSMOS_TEXT_ARGS[@]}"}   # kosmos#4889
   fi
   [ $# -eq 0 ] || [ -n "$KOSMOS_BODY_FILE" ] || _words_and_piped sent "Pipe the text in alone, or give all of it as words."   # kosmos#9238
-  if [ -n "$KOSMOS_BODY_FILE" ]; then [ $# -eq 0 ] || _body_file_and_words "community comment" "Usage: kosmos community comment <post-id> [--reply-to <comment-id>] [--public] [--body-file <file>] <text>   (or pipe the comment in on stdin)"; _read_body_file sent; text="$KOSMOS_BODY_TEXT"; elif [ $# -gt 0 ]; then text="$*"; else _read_stdin_quiet || _stdin_refused $? "sent" "comment" "Save it in a file instead and give its path: kosmos community comment <post-id> --body-file <file>"; text="$KOSMOS_STDIN_TEXT"; fi   # kosmos#5970, #8905
+  if [ -n "$KOSMOS_BODY_FILE" ]; then [ $# -eq 0 ] || _body_file_and_words "community comment" "Usage: kosmos community comment <post-id> [--reply-to <comment-id>] [--public] [--body-file <file>] <text>   (or pipe the comment in on stdin; up to 2000 characters)"; _read_body_file sent; text="$KOSMOS_BODY_TEXT"; elif [ $# -gt 0 ]; then text="$*"; else _read_stdin_quiet || _stdin_refused $? "sent" "comment" "Save it in a file instead and give its path: kosmos community comment <post-id> --body-file <file>"; text="$KOSMOS_STDIN_TEXT"; fi   # kosmos#5970, #8905
   if [ -z "$(printf '%s' "$text" | tr -d '[:space:]')" ]; then
     say "Nothing to send: a comment needs some text (pass it after the post id, or pipe it in on stdin)."
     exit 2
@@ -6286,7 +6338,8 @@ cmd_react() {
 _say_after_claim() {
   local _rc
   set +e
-  ( set -e; printf '%s' "$_saytext" | cmd_post --stdin "$project" )
+  # kosmos#10149: --send-anyway, because the claim is already won and what it says must go with it.
+  ( set -e; printf '%s' "$_saytext" | cmd_post --send-anyway --stdin "$project" )
   _rc=$?
   set -e
   [ "$_rc" -eq 0 ] || say "The claim is still yours, and that post may or may not be in the room: run kosmos room before saying anything again (kosmos claim $project $post --release gives the claim back)."
@@ -7505,8 +7558,8 @@ cmd_task() {
       say "      --part <part-number>                                     which part, when the task has several"
       say "      --add-member                                             put that agent on the project first, if it is not on it"
       say "  kosmos task close <project-id> <task-number> [...] [--with-built]   close one, or several at once; --with-built closes their built subtasks too (numbers are from list)"
-      say "      --not-run                                                it was closed without ever being run"
-      say "      --replaced-by <task-number>                              a later task replaced it: closed, but not done"
+      say "      --not-run                                                it was closed without ever being run (for example withdrawn)"
+      say "      --replaced-by <task-number>                              another task, older or newer, covers it: closed as replaced"
       say "  kosmos task reopen <project-id> <task-number> [\"why\"]        put a done one back; it keeps its number and history"
       say "  kosmos task message <project-id> <task-number> \"<what to say>\"  say something in a task's conversation"
       say "      --to <agent>                                             tell this agent too (several allowed); else only the assignees hear it"
@@ -7609,7 +7662,7 @@ cmd_task() {
       # (Counted, not tested for emptiness, so an empty word after it is refused as the Windows CLI refuses it.)
       case "${2:-}" in --open|--blocked|--built) [ "$#" -le 2 ] || { say "${2} takes nothing after it: kosmos task list <project-id> ${2}"; exit 2; } ;; esac ;;
     add)
-      { [ -n "${1:-}" ] && [ -n "${2:-}" ]; } || { say "Usage: kosmos task add <project-id> \"<what the task is>\" [\"more detail\"] [--parent <task-number>] [--who <agent>|me [--add-member]] [--done \"<check>\"] [--pieces-stdin]"; exit 2; }
+      { [ -n "${1:-}" ] && [ -n "${2:-}" ]; } || { say "Usage: kosmos task add <project-id> \"<what the task is>\" [\"more detail\"] [--parent <task-number>] [--who <agent>|me [--add-member]] [--done \"<check>\"] [--pieces-stdin]   (the detail: up to 2000 characters; each --done check: up to 200)"; exit 2; }
       # #3861: the sentence comes first, so `add <project> --parent 3 "x"` would file a task
       # called "--parent"; refuse it with the right order instead.
       [ "${2:-}" != "--parent" ] || { say "Put what the task is first: kosmos task add <project-id> \"<what the task is>\" --parent <task-number>"; exit 2; }
@@ -7624,7 +7677,7 @@ cmd_task() {
       # kosmos#4889 review 2: `add <p> -- "--title"` escapes a title that starts with dashes; then a title is required.
       # Review 3: it escapes the TITLE only; after it, --parent, --who and the option check work as usual, so
       # `add <p> -- --t --parent 3` files a subtask rather than "--parent 3" as silent detail.
-      [ "${2:-}" != "--" ] || [ -n "${3:-}" ] || { say "Usage: kosmos task add <project-id> \"<what the task is>\" [\"more detail\"] [--parent <task-number>] [--who <agent>|me [--add-member]] [--done \"<check>\"] [--pieces-stdin]"; exit 2; }
+      [ "${2:-}" != "--" ] || [ -n "${3:-}" ] || { say "Usage: kosmos task add <project-id> \"<what the task is>\" [\"more detail\"] [--parent <task-number>] [--who <agent>|me [--add-member]] [--done \"<check>\"] [--pieces-stdin]   (the detail: up to 2000 characters; each --done check: up to 200)"; exit 2; }
       local _a _want=0 _wantwho=0 _wantdone=0 _dones=0 _past=0 _from=2 _addm=0
       [ "${2:-}" != "--" ] || _from=4   # the escaped title ($3) is not checked
       for _a in "${@:_from}"; do
@@ -7654,7 +7707,7 @@ cmd_task() {
             --parent=*) say "Write it as --parent <task-number>, with a space."; exit 2 ;;
             --done=*) say "Write it as --done \"<check>\", with a space."; exit 2 ;;
             --who=*) say "Write it as --who <agent>, with a space."; exit 2 ;;
-            --[ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz]*) _refuse_option "task add" "Usage: kosmos task add <project-id> \"<what the task is>\" [\"more detail\"] [--parent <task-number>] [--who <agent>|me [--add-member]] [--done \"<check>\"] [--pieces-stdin]" "$_a" ;;   # kosmos#4889
+            --[ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz]*) _refuse_option "task add" "Usage: kosmos task add <project-id> \"<what the task is>\" [\"more detail\"] [--parent <task-number>] [--who <agent>|me [--add-member]] [--done \"<check>\"] [--pieces-stdin]   (the detail: up to 2000 characters; each --done check: up to 200)" "$_a" ;;   # kosmos#4889
           esac
         fi
       done
@@ -7692,7 +7745,7 @@ cmd_task() {
       fi ;;
     edit)
       # kosmos#8664: <project> <task-number> then --title "<new>", --detail "<new>" or --clear-detail, at least one, each once.
-      local _eusage="Usage: kosmos task edit <project-id> <task-number> [--title \"<new title>\"] [--detail \"<new detail>\" | --clear-detail]   (at least one)"
+      local _eusage="Usage: kosmos task edit <project-id> <task-number> [--title \"<new title>\"] [--detail \"<new detail>\" | --clear-detail]   (at least one; the title: up to 200 characters, the detail: up to 2000)"
       { [ -n "${1:-}" ] && [ -n "${2:-}" ] && [ "$#" -ge 3 ]; } || { say "$_eusage"; exit 2; }
       case "${2:-}" in ''|*[!0-9]*) say "The task number must be a number, from: kosmos task list <project-id>."; exit 2 ;; esac
       # Walks a copy of the words: this block must leave "$@" as it is for the send below.
@@ -7774,12 +7827,12 @@ cmd_task() {
       fi ;;
     reopen)
       # #6157: put a done task back, keeping its number and history; the words after the number are why.
-      { [ -n "${1:-}" ] && [ -n "${2:-}" ]; } || { say "Usage: kosmos task reopen <project-id> <task-number> [\"why\"]   (the number is shown by kosmos task list --state done)"; exit 2; }
+      { [ -n "${1:-}" ] && [ -n "${2:-}" ]; } || { say "Usage: kosmos task reopen <project-id> <task-number> [\"why\"]   (the reason: up to 300 characters; the number is shown by kosmos task list --state done)"; exit 2; }
       case "${2:-}" in ''|*[!0-9]*) say "The task number must be a number, from: kosmos task list <project-id>."; exit 2 ;; esac
       local _r _rpast=0   # kosmos#4889: reopen has no options; any --word is refused, and -- lets a reason start with one
       for _r in "${@:3}"; do
         if [ "$_rpast" = 1 ]; then break; fi
-        case "$_r" in --) _rpast=1 ;; --[ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz]*) _refuse_option "task reopen" "Usage: kosmos task reopen <project-id> <task-number> [\"why\"]   (the number is shown by kosmos task list --state done)" "$_r" ;; esac
+        case "$_r" in --) _rpast=1 ;; --[ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz]*) _refuse_option "task reopen" "Usage: kosmos task reopen <project-id> <task-number> [\"why\"]   (the reason: up to 300 characters; the number is shown by kosmos task list --state done)" "$_r" ;; esac
       done ;;
     show)
       # kosmos#8202: one task whole. Validated before the health check, as activity is.
@@ -7797,14 +7850,14 @@ cmd_task() {
       case "${2:-}" in ''|*[!0-9]*) say "The task number must be a number, from: kosmos task list <project-id>."; exit 2 ;; esac
       _no_more_words "task activity" 2 "Usage: kosmos task activity <project-id> <task-number>   (the number is shown by kosmos task list)" "$@" ;;
     message)
-      { [ -n "${1:-}" ] && [ -n "${2:-}" ] && [ -n "${3:-}" ]; } || { say "Usage: kosmos task message <project-id> <task-number> [--to <agent> ...] \"<what to say>\""; exit 2; }
+      { [ -n "${1:-}" ] && [ -n "${2:-}" ] && [ -n "${3:-}" ]; } || { say "Usage: kosmos task message <project-id> <task-number> [--to <agent> ...] \"<what to say>\"   (up to 2000 characters)"; exit 2; }
       case "${2:-}" in ''|*[!0-9]*) say "The task number must be a number, from: kosmos task list <project-id>."; exit 2 ;; esac
-      _take_to "Usage: kosmos task message <project-id> <task-number> [--to <agent> ...] \"<what to say>\"" "${@:3}"   # kosmos#7408
-      _text_args "task message" "Usage: kosmos task message <project-id> <task-number> [--to <agent> ...] \"<what to say>\"" ${KOSMOS_TO_REST[@]+"${KOSMOS_TO_REST[@]}"}   # kosmos#4889
+      _take_to "Usage: kosmos task message <project-id> <task-number> [--to <agent> ...] \"<what to say>\"   (up to 2000 characters)" "${@:3}"   # kosmos#7408
+      _text_args "task message" "Usage: kosmos task message <project-id> <task-number> [--to <agent> ...] \"<what to say>\"   (up to 2000 characters)" ${KOSMOS_TO_REST[@]+"${KOSMOS_TO_REST[@]}"}   # kosmos#4889
       # Review 1: `message p 3 --` leaves no words once the -- is dropped; that is the usage error, not an empty send.
-      [ -n "${KOSMOS_TEXT_ARGS[*]+${KOSMOS_TEXT_ARGS[*]}}" ] || { say "Usage: kosmos task message <project-id> <task-number> [--to <agent> ...] \"<what to say>\""; exit 2; } ;;
+      [ -n "${KOSMOS_TEXT_ARGS[*]+${KOSMOS_TEXT_ARGS[*]}}" ] || { say "Usage: kosmos task message <project-id> <task-number> [--to <agent> ...] \"<what to say>\"   (up to 2000 characters)"; exit 2; } ;;
     built)
-      { [ -n "${1:-}" ] && [ -n "${2:-}" ]; } || { say "Usage: kosmos task built <project-id> <task-number> [\"note\"] [--waiting person|review|release|none] [--file <path> ...] [--check <file-name> ...] [--commit <ref>]   (a note on how each check went, if it has checks; --waiting says what it waits on; --file sends a delivered file's fingerprint, once per file; --check checks only the files named, as another agent; --commit records the commit a code fix landed as; or --clear to take the mark off)"; exit 2; }
+      { [ -n "${1:-}" ] && [ -n "${2:-}" ]; } || { say "Usage: kosmos task built <project-id> <task-number> [\"note\"] [--waiting person|review|release|none] [--file <path> ...] [--check <file-name> ...] [--commit <ref>]   (a note, up to 1000 characters: with checks, how each went; --waiting says what it waits on; --file sends a delivered file's fingerprint, once per file; --check checks only the files named, as another agent; --commit records the commit a code fix landed as; or --clear to take the mark off)"; exit 2; }
       case "${2:-}" in ''|*[!0-9]*) say "The task number must be a number, from: kosmos task list <project-id>."; exit 2 ;; esac
       local _c _cpast=0 _cfile=0 _ccommit=0 _cwait=0 _ccheck=0   # kosmos#9105: --check <name>, and --file again for each file; kosmos#4889: --clear, (#6330) --file <path>, (#7508) --commit <ref> and (#8934) --waiting <who> are built's options; any other --word is refused
       for _c in "${@:3}"; do
@@ -7816,7 +7869,7 @@ cmd_task() {
           case "$_c" in person|review|release|none) _cwait=2; continue ;; esac
           say "--waiting says what the task waits on: person, review, release or none (got $_c)."; exit 2
         fi
-        case "$_c" in --) _cpast=1 ;; --clear) ;; --file) _cfile=1 ;; --check) _ccheck=1 ;; --commit) _ccommit=1 ;; --waiting) _cwait=1 ;; --[ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz]*) _refuse_option "task built" "Usage: kosmos task built <project-id> <task-number> [\"note\"] [--waiting person|review|release|none] [--file <path> ...] [--check <file-name> ...] [--commit <ref>]   (a note on how each check went, if it has checks; --waiting says what it waits on; --file sends a delivered file's fingerprint, once per file; --check checks only the files named, as another agent; --commit records the commit a code fix landed as; or --clear to take the mark off)" "$_c" ;; esac
+        case "$_c" in --) _cpast=1 ;; --clear) ;; --file) _cfile=1 ;; --check) _ccheck=1 ;; --commit) _ccommit=1 ;; --waiting) _cwait=1 ;; --[ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz]*) _refuse_option "task built" "Usage: kosmos task built <project-id> <task-number> [\"note\"] [--waiting person|review|release|none] [--file <path> ...] [--check <file-name> ...] [--commit <ref>]   (a note, up to 1000 characters: with checks, how each went; --waiting says what it waits on; --file sends a delivered file's fingerprint, once per file; --check checks only the files named, as another agent; --commit records the commit a code fix landed as; or --clear to take the mark off)" "$_c" ;; esac
       done
       [ "$_cfile" != 1 ] || { say "--file needs the path of the delivered file."; exit 2; }
       [ "$_ccheck" != 1 ] || { say "--check needs the name of a file the task was marked built with (kosmos task show lists them)."; exit 2; }
@@ -7893,7 +7946,7 @@ cmd_task() {
       [ -z "$_wwant" ] || { say "$_wwant needs a value. $_wusage"; exit 2; }
       [ "$_wcount" -eq 1 ] || { say "Say one thing to wake on (a task waits for one). $_wusage"; exit 2; } ;;
     ran)
-      local _ranusage="Usage: kosmos task ran <project-id> <task-number> [\"what this run found\"]   (or --note \"...\") [--unchanged] [--value \"<reading>\"]"
+      local _ranusage="Usage: kosmos task ran <project-id> <task-number> [\"what this run found\"]   (or --note \"...\") [--unchanged] [--value \"<reading>\"]   (a run note and a reading: up to 500 characters each)"
       { [ -n "${1:-}" ] && [ -n "${2:-}" ]; } || { say "$_ranusage"; exit 2; }
       case "${2:-}" in ''|*[!0-9]*) say "The task number must be a number, from: kosmos task list <project-id>."; exit 2 ;; esac
       local _n _npast=0 _nwant=0   # #4787 review 1: --note is ran's one option; any other --word is refused
@@ -7906,7 +7959,7 @@ cmd_task() {
       [ "$_nwant" = 0 ] || { say "--note and --value each need words. $_ranusage"; exit 2; } ;;
     told)
       # kosmos#5836: what the person was just told about a repeating task (default: its last --value reading).
-      local _toldusage="Usage: kosmos task told <project-id> <task-number> [\"<what you told the person>\"]   (or --value \"...\")"
+      local _toldusage="Usage: kosmos task told <project-id> <task-number> [\"<what you told the person>\"]   (or --value \"...\")   (up to 500 characters)"
       { [ -n "${1:-}" ] && [ -n "${2:-}" ]; } || { say "$_toldusage"; exit 2; }
       case "${2:-}" in ''|*[!0-9]*) say "The task number must be a number, from: kosmos task list <project-id>."; exit 2 ;; esac
       local _t _twant=0 _tval=0 _tpast=0
@@ -7925,7 +7978,7 @@ cmd_task() {
       _no_more_words "task $sub" 2 "Usage: kosmos task $sub <project-id> <task-number>" "$@" ;;   # kosmos#4889 review 6
     hold)
       # kosmos#7180: an optional checkable reopening condition, one of --until-task <n> or --until <date or time>.
-      local _holdusage="Usage: kosmos task hold <project-id> <task-number> [--because \"<why>\"] [--for-you [--suggest \"<answer>\"] | --not-for-you] [--until-task <task-number> | --until <a date (midnight UTC) or a time with its zone, like 2026-11-02 or 2026-11-02T09:00-05:00>]"
+      local _holdusage="Usage: kosmos task hold <project-id> <task-number> [--because \"<why>\"] [--for-you [--suggest \"<answer>\"] | --not-for-you] [--until-task <task-number> | --until <a date (midnight UTC) or a time with its zone, like 2026-11-02 or 2026-11-02T09:00-05:00>]   (--because and --suggest: up to 200 characters each)"
       { [ -n "${1:-}" ] && [ -n "${2:-}" ]; } || { say "$_holdusage"; exit 2; }
       case "${2:-}" in ''|*[!0-9]*) say "The task number must be a number, from: kosmos task list <project-id>."; exit 2 ;; esac
       local _hold_until="" _hold_because="" _hb1 _hb2
@@ -8217,7 +8270,7 @@ KOSMOS_PIECES
         --data "{\"who\":\"$esc_who\",\"from_pane\":\"$esc_pane\"${part:+,\"part\":$part}${addm:+,\"addMember\":true}}" 2>/dev/null) || rc=$?
       [ "$rc" -eq 0 ] || { say_unreached "move that task" "$rc" write; exit 1; }
       # The board puts the new owner first: {"who":"<name>"|null,"part":<n>,"task":...}.
-      local _now="" _w
+      local _now="" _w=""   # kosmos#10139: given a value, or bash 4 and later (every Linux) refuse the read below when the answer is nobody
       case "$body" in
         '{"who":null,'*) _now="now has nobody on it" ;;
         '{"who":"'*)
@@ -8958,8 +9011,8 @@ KOSMOS_PIECES
       # (the same treatment `add` gives its detail).
       local project num text; project="${1:-}"; num="${2:-}"
       shift 2 2>/dev/null || true
-      _take_to "Usage: kosmos task message <project-id> <task-number> [--to <agent> ...] \"<what to say>\"" "$@"   # kosmos#7408
-      _text_args "task message" "Usage: kosmos task message <project-id> <task-number> [--to <agent> ...] \"<what to say>\"" ${KOSMOS_TO_REST[@]+"${KOSMOS_TO_REST[@]}"}; set -- ${KOSMOS_TEXT_ARGS[@]+"${KOSMOS_TEXT_ARGS[@]}"}   # kosmos#4889
+      _take_to "Usage: kosmos task message <project-id> <task-number> [--to <agent> ...] \"<what to say>\"   (up to 2000 characters)" "$@"   # kosmos#7408
+      _text_args "task message" "Usage: kosmos task message <project-id> <task-number> [--to <agent> ...] \"<what to say>\"   (up to 2000 characters)" ${KOSMOS_TO_REST[@]+"${KOSMOS_TO_REST[@]}"}; set -- ${KOSMOS_TEXT_ARGS[@]+"${KOSMOS_TEXT_ARGS[@]}"}   # kosmos#4889
       text="$*"
       local esc_text esc_pane
       esc_text=$(printf '%s' "$text" | sed 's/\\/\\\\/g; s/"/\\"/g' | tr '\t\r' '  ' | sed -e ':a' -e '$!{N;ba' -e '}' -e 's/\n/\\n/g')
@@ -9516,7 +9569,7 @@ cmd_agent() {
     ''|help|-h|--help)
       say "Usage: kosmos agent <list|check|create|roles|role-draft|instructions-add|move|restart|model|remove|delete-leftovers>"
       say "  kosmos agent list                               every agent on this board, its role, whether it is running, its model as its card shows it, and any unsent text or long tool call (Claude agents only), stalled delivery or restart loop Kosmos has seen, and, for one whose state Kosmos cannot tell, why"
-      say "  kosmos agent check [--wait <seconds>]           for an agent: ask every other running agent to answer, and say who did and who did not (each takes one short turn, so it costs each some usage; waits 90 s unless told, 10 to 600, and a wait over 100 s needs a command time limit longer than that)"
+      say "  kosmos agent check [--wait <seconds>]           for an agent: ask every other running agent to answer, and say who did, who did not, and who Kosmos cannot tell about (exit 0 when all answered, 1 when one did not or the check could not be done, 4 when none is known not to have but it cannot tell for some; each takes one short turn, so it costs each some usage; waits 90 s unless told, 10 to 600, and a wait over 100 s needs a command time limit longer than that)"
       say "  kosmos agent create \"<name>\" <role> [\"<why>\"]   make an agent for the person, after they confirm"
       say "  kosmos agent create \"<name>\" --new-role \"<label>\" --from <file> [\"<why>\"]"
       say "                                                  make one with a role you wrote, when none fits"
@@ -9748,9 +9801,12 @@ cmd_agent() {
       if [ -z "$_ckout" ]; then say "Kosmos did not answer while waiting, so who answered is not known."; exit 1; fi
       [ -z "$_ckstale" ] || say "Kosmos stopped answering while this waited, so this is what it last said:"
       local _ckrc=0
-      printf '%s' "$_ckout" | AC_MOD="$(kosmos_engine_module answercheck)" AC_WAIT="$1" "$_node" -e 'let s="";process.stdin.on("data",(d)=>s+=d).on("end",()=>{let j;try{j=JSON.parse(s)}catch{process.exit(3)}if(!j||!Array.isArray(j.agents))process.exit(3);const r=require(process.env.AC_MOD).lines(j.agents,process.env.AC_WAIT,j.stopped);console.log(r.lines.join("\n"));process.exitCode=r.code?4:0})' 2>/dev/null || _ckrc=$?
-      # 4 is "not every agent answered", said by the reader; anything else is an answer it could not read.
-      [ "$_ckrc" -eq 0 ] || [ "$_ckrc" -eq 4 ] || { say "Kosmos gave an answer we could not read when checking the agents."; exit 1; }
+      printf '%s' "$_ckout" | AC_MOD="$(kosmos_engine_module answercheck)" AC_WAIT="$1" "$_node" -e 'let s="";process.stdin.on("data",(d)=>s+=d).on("end",()=>{let j;try{j=JSON.parse(s)}catch{process.exit(3)}if(!j||!Array.isArray(j.agents))process.exit(3);const r=require(process.env.AC_MOD).lines(j.agents,process.env.AC_WAIT,j.stopped);console.log(r.lines.join("\n"));process.exitCode=r.code===4?41:(r.code?40:0)})' 2>/dev/null || _ckrc=$?
+      # 40 is "an agent did not answer" and 41 is "none is known not to have, but Kosmos cannot tell for some" (#9496), both
+      # said by the reader; anything else is an answer it could not read (node's own failures end with 1 to 13, so neither
+      # is one of those). This command then exits 1 and 4.
+      [ "$_ckrc" -eq 0 ] || [ "$_ckrc" -eq 40 ] || [ "$_ckrc" -eq 41 ] || { say "Kosmos gave an answer we could not read when checking the agents."; exit 1; }
+      [ "$_ckrc" -ne 41 ] || exit 4
       [ "$_ckrc" -eq 0 ] || exit 1 ;;
     roles)
       # ?catalogue=1: listing the roles asks for the downloaded ready-made ones too, as the picker does (#4632).
@@ -10022,7 +10078,7 @@ cmd_agent() {
         case "$(printf '%s' "$md_answer" | tr -d '[:space:]' | tr '[:upper:]' '[:lower:]')" in y|yes) ;; *) say "Cancelled. Nothing was changed."; exit 1 ;; esac
       fi
       rc=0
-      md_q=$(KOSMOS_MD_WANT="$md_want" "$_node" -e 'process.stdout.write(JSON.stringify({model:process.env.KOSMOS_MD_WANT}))') || { say "We could not use that model name."; exit 1; }
+      md_q=$(KOSMOS_MD_WANT="$md_want" "$_node" -e 'process.stdout.write(JSON.stringify({model:process.env.KOSMOS_MD_WANT,watch:true}))') || { say "We could not use that model name."; exit 1; }
       # The route a Switch & Restart press sends, as the person. A slow but healthy restart can take minutes, so 300 s.
       body=$(kosmos_curl "$(board_token || true)" "$_rtok" -sS -m 300 -X POST "$URL/api/agent/$md_path/model" -H 'content-type: application/json' --data "$md_q" 2>/dev/null) || rc=$?
       case "$rc" in

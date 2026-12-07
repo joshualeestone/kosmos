@@ -291,7 +291,12 @@ test('test.yml runs every node shard and every shell shard once, and `test` need
   const wf = workflow();
   const suite = wf.jobs.suite;
   assert.ok(suite, 'test.yml has no suite job');
-  const include = suite.strategy.matrix.include;
+  // kosmos#10135: the list is scope's (tools/ci-suite-matrix.js), with the full shape beside it as a literal for when
+  // scope gave none. This reads the literal; tools.node-platform-10135.test.js pins it to the generator and covers
+  // the pull request split.
+  const lit = String(suite.strategy.matrix.include).match(/^\$\{\{ fromJSON\(needs\.scope\.outputs\.suite_matrix \|\| '(\[.*\])'\) \}\}$/);
+  assert.ok(lit, 'the suite matrix is not the scope output with a literal fallback');
+  const include = JSON.parse(lit[1]);
   // kosmos#9526: the node files in shards 1..NODE_SHARDS, each once, and never under the shell shard's key.
   const node = include.filter((m) => m.part === 'node');
   assert.deepEqual(node.map((m) => m.node_shard).sort(), Array.from({ length: NODE_SHARDS }, (_, k) => `${k + 1}/${NODE_SHARDS}`).sort(), 'the matrix must run node shards 1..NODE_SHARDS of NODE_SHARDS, each once');

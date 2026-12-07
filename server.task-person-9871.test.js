@@ -148,9 +148,74 @@ test('a stopped agent Kosmos still knows (a profile, no pane) is not called no a
   try {
     const r = await post('/tasks', { sentence: 'x', who: 'homer' });
     assert.equal(r.code, 400, r.text);
-    assert.doesNotMatch(r.json.error, /is not an agent on this computer/, r.json.error);
+    assert.match(r.json.error, /^that agent is not on this project/, 'the old line, not some earlier refusal: ' + r.json.error);
     const c = await post('/tasks', { sentence: 'x', who: 'Marla' });
     assert.equal(c.json.error, PERSON(projectId, null, 'Marla'), 'CONTROL: with a profile on disk, a name nobody has still is');
+  } finally { fs.rmSync(file, { force: true }); }
+});
+
+test('kosmos#9874: the lookup does not call register.survey (every agent\'s startup job, and its hidden-list write)', async () => {
+  zedOff();
+  const register = require('./engine/register');
+  const real = register.survey;
+  let calls = 0;
+  register.survey = (...a) => { calls += 1; return real(...a); };
+  try {
+    const r = await post('/tasks', { sentence: 'x', who: 'Marla' });
+    assert.equal(r.json.error, PERSON(projectId, null, 'Marla'));
+    assert.equal(calls, 0, 'register.survey was called ' + calls + ' times');
+  } finally { register.survey = real; }
+});
+
+test('kosmos#9874: a long name is cut before it is made well formed, so no half of a surrogate pair is left', async () => {
+  zedOff();
+  const who = 'M' + 'a'.repeat(38) + '\u{1F600}tail';   // the emoji straddles the 40-character cut
+  const r = await post('/tasks', { sentence: 'x', who });
+  assert.equal(r.code, 400, r.text);
+  assert.match(r.json.error, /is not an agent on this computer/, r.json.error);
+  assert.equal(r.json.error.isWellFormed(), true, 'no lone surrogate in: ' + r.json.error);
+  assert.doesNotMatch(r.json.error, /\uFFFD/u, 'no replacement character either: ' + r.json.error);
+});
+
+test('kosmos#9874: a worker folder with no profile (a stray Kosmos still shows) is not called no agent here', async () => {
+  zedOff();
+  const dir = require('./engine/create').workerDir('bart');
+  fs.mkdirSync(dir, { recursive: true });
+  try {
+    const r = await post('/tasks', { sentence: 'x', who: 'bart' });
+    assert.equal(r.code, 400, r.text);
+    assert.match(r.json.error, /^that agent is not on this project/, r.json.error);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  const c = await post('/tasks', { sentence: 'x', who: 'bart' });
+  assert.match(c.json.error, /^bart is not an agent on this computer/, 'CONTROL: with the folder gone it is: ' + c.json.error);
+});
+
+test('kosmos#9874: a stopped agent typed by the shown name its profile records is no stranger', async () => {
+  zedOff();
+  const dir = require('./engine/store').PROFILES;
+  fs.mkdirSync(dir, { recursive: true });
+  const file = path.join(dir, 'lisa.json');
+  fs.writeFileSync(file, JSON.stringify({ displayName: 'Lisa Marie' }));
+  try {
+    const r = await post('/tasks', { sentence: 'x', who: 'Lisa Marie' });
+    assert.equal(r.code, 400, r.text);
+    assert.match(r.json.error, /^that agent is not on this project/, r.json.error);
+    fs.writeFileSync(file, '{}');
+    const c = await post('/tasks', { sentence: 'x', who: 'Lisa Marie' });
+    assert.match(c.json.error, /^Lisa Marie is not an agent on this computer/, 'CONTROL: without the shown name it is: ' + c.json.error);
+  } finally { fs.rmSync(file, { force: true }); }
+});
+
+test('kosmos#9874: a stopped agent with a shown-name override (claudebot shows as Splinter) is no stranger, whatever its profile records', async () => {
+  zedOff();
+  const dir = require('./engine/store').PROFILES;
+  fs.mkdirSync(dir, { recursive: true });
+  const file = path.join(dir, 'claudebot.json');
+  fs.writeFileSync(file, JSON.stringify({ displayName: 'Something Else' }));
+  try {
+    const r = await post('/tasks', { sentence: 'x', who: 'Splinter' });
+    assert.equal(r.code, 400, r.text);
+    assert.match(r.json.error, /^that agent is not on this project/, r.json.error);
   } finally { fs.rmSync(file, { force: true }); }
 });
 
@@ -169,4 +234,26 @@ test('a name two agents answer to, or an agent\'s shown name, is no stranger: it
     const c = await post('/tasks', { sentence: 'x', who: 'Kitten' });
     assert.match(c.json.error, /^Kitten is not an agent on this computer/, 'CONTROL: on the same roster, a name nobody has is');
   } finally { twins.restore(); }
+});
+
+/* kosmos#9874: a project whose id starts with - (a name like "- draft" makes one) is not printed into the hold step,
+   which the command would read as an option: the placeholder is, as in the room note (messages.holdStepId). */
+test('kosmos#9874: a project id starting with - is never printed into the hold step', async () => {
+  const own = fleet.install([fleet.agent('mara', { state: 'idle' }), fleet.agent('otto', { state: 'idle' })]);
+  try {
+    const dash = projects.create({ name: '-draft' }).id;
+    assert.ok(dash.startsWith('-'), 'the fixture made no leading-dash id: ' + dash);
+    projects.mutate(dash, (p) => ({ ...p, agents: ['mara'] }));
+    const at = async (id) => {
+      const res = await fetch(`${base}/api/project/${encodeURIComponent(id)}/tasks`, {
+        method: 'POST', headers: { 'content-type': 'application/json', ...asAgent('mara') }, body: JSON.stringify({ sentence: 'x', who: 'Marla' }),
+      });
+      return { code: res.status, json: await res.json() };
+    };
+    const r = await at(dash);
+    assert.equal(r.code, 400, JSON.stringify(r.json));
+    assert.equal(r.json.error, PERSON('<project-id>', null, 'Marla'));
+    const c = await at(projectId);
+    assert.equal(c.json.error, PERSON(projectId, null, 'Marla'), 'CONTROL: a plain id is printed, on the same roster');
+  } finally { own.restore(); }
 });

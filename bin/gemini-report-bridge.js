@@ -94,11 +94,12 @@ function readStdin() {
   });
 }
 
-/* The pure event -> report translation, exported for tests (`env`: the environment the hook
-   runs in, read only for PER_TURN_ENV). Returns { state, text }
-   or null for an event we do not map. Kept side-effect-free so the mapping (the
-   thing most likely to drift) is testable without a live board. */
-function reportFor(event, env) {
+/* The event -> report translation, exported for tests (`env`: the environment the hook
+   runs in, read only for PER_TURN_ENV). Returns { state, text } (kosmos#9496: and `turn` at a turn's two edges)
+   or null for an event we do not map. It writes nothing and sends nothing, so the mapping (the
+   thing most likely to drift) is testable without a live board; its one read is the agent's own session file, for
+   an AfterAgent that carries no words (cameBack; `seams`: { fs, now } for the test). */
+function reportFor(event, env, seams) {
   if (!event || typeof event !== 'object') return null;
   const state = STATE_FOR_EVENT[event.hook_event_name];
   if (!state) return null; // an unobserved event is ignored, never guessed at
@@ -129,7 +130,103 @@ function reportFor(event, env) {
       ? event.message
       : 'the agent is waiting for a person';
   }
+  /* kosmos#9496: BeforeAgent and AfterAgent are a turn's two edges, and the board is told so (`turn`), because it
+     cannot read that from the words: the idle carries the agent's last words and the working none, where the Claude
+     hook sends two fixed sentences. With the mark, `kosmos msg --status` and `kosmos agent check` can say a Gemini
+     agent took a message in and finished its turn. Not for a per-turn agent (Windows): its supervisor marks the turn's
+     end itself, and that is left as it was.
+     An end is marked only when the model came back in this turn (cameBack, below): AfterAgent also fires when the
+     provider refused the turn, and that is no finished turn. */
+  if (env && env[PER_TURN_ENV] === '1') return { state, text };
+  if (state === 'working') return { state, text, turn: 'start' };
+  if (state === 'idle' && cameBack(event, seams)) return { state, text, turn: 'end' };
   return { state, text };
+}
+
+/* kosmos#9496: did the model answer in the turn this AfterAgent ends? MEASURED on gemini-cli 0.61.0 (2026-12-06, an
+   interactive session with a made-up key, so every turn was refused with a 400): BeforeAgent and AfterAgent both fire
+   as for any turn, AfterAgent's prompt_response is exactly "[no response text]", and no session file is written.
+   So: words in prompt_response, the model came back. With none (that placeholder, or nothing), the agent's own
+   session file (transcript_path, in the payload) is asked: a model reply is a row of type "gemini" there (read in
+   the 20 real session files of 0.61.0 on one Mac), and the turn counts only when the file's last message row is
+   one, written within RECENT_REPLY_MS of now.
+   READ IN THE INSTALLED 0.61.0 CODE, not measured on a live turn (review 1):
+   - A reply with no text at all to a person's prompt is an error to gemini-cli (it asks the model again) and is not
+     written to the file. So a turn that ends in plain silence carries NO mark, and the agent reads as not having
+     finished: the reason the answer check now asks for one word (engine/answercheck.js pingText). The file branch
+     marks the one silent end that is written: a reply with no text after a tool's result.
+   - prompt_response is every word the model said since the prompt, not the last reply. A turn whose LATER model call
+     was refused, or that was interrupted after the model had said something, still carries words, and so an end
+     mark. Known and left: the bridge cannot tell that turn from a finished one, and the check's own message is one
+     call with no tool, where only a failure in the middle of the reply fits.
+   - AfterAgent also fires for a turn that returns before any model call (the context is full, the session's turn
+     limit, a loop caught), with nothing written, and whether a refused turn's prompt is written to a file that
+     already exists is not measured. So the reply row must also answer THIS prompt, and must not be one that calls
+     a tool (below). A way left to a mark not earned: the same words sent twice inside RECENT_REPLY_MS, the second
+     one refused.
+   Only the file's last TRANSCRIPT_TAIL bytes are read, once; only a regular file is opened (a pipe there would hold
+   the hook, and the hook runs inside the agent's turn); any failure reads as "did not come back". */
+const NO_RESPONSE_TEXT = '[no response text]';
+const RECENT_REPLY_MS = 15 * 1000;
+const CLOCK_SKEW_MS = 5 * 1000;   // a reply row dated a little after now is still this turn's; one dated well after is not believed
+const TRANSCRIPT_TAIL = 256 * 1024;
+function cameBack(event, seams) {
+  const said = typeof event.prompt_response === 'string' ? event.prompt_response.trim() : '';
+  if (said && said !== NO_RESPONSE_TEXT) return true;
+  const file = typeof event.transcript_path === 'string' ? event.transcript_path : '';
+  if (!file) return false;
+  const fs = (seams && seams.fs) || require('node:fs');
+  const now = seams && Number.isFinite(seams.now) ? seams.now : Date.now();
+  let text;
+  let fd = null;
+  try {
+    if (!fs.statSync(file).isFile()) return false;   // review 1: never open a pipe or a device
+    fd = fs.openSync(file, 'r');
+    const size = fs.fstatSync(fd).size;
+    const from = Math.max(0, size - TRANSCRIPT_TAIL);
+    const buf = Buffer.alloc(size - from);
+    const n = fs.readSync(fd, buf, 0, buf.length, from);
+    text = buf.slice(0, n).toString('utf8');
+  } catch { return false; } finally { if (fd !== null) { try { fs.closeSync(fd); } catch { /* already closed */ } } }
+  /* Review 2: the reply must be THIS turn's. Walking back from the end: the last message row must be a model reply,
+     written just now, and the person's words before it (the nearest row of theirs that carries text, past any
+     tool results) must be the prompt this AfterAgent names. So the reply of the turn before, still the last row
+     when this turn was refused or never reached the model, earns nothing. A last line that does not parse is
+     something newer being written, and is "did not come back", not a reason to believe the row before it. */
+  const asked = typeof event.prompt === 'string' ? event.prompt.trim() : '';
+  const lines = text.split('\n').filter((l) => l.trim());
+  let replied = false;
+  for (let i = lines.length - 1; i >= 0; i -= 1) {
+    let row;
+    try { row = JSON.parse(lines[i]); } catch { return false; }   // a torn last line, or the piece of a line the tail began inside
+    if (!row || typeof row !== 'object' || typeof row.type !== 'string') continue;   // a "$set" row, or the file's head
+    if (!replied) {
+      if (row.type !== 'gemini') return false;   // the last message is the person's, a tool's result, or a notice
+      const at = Date.parse(row.timestamp || '');
+      if (!(Number.isFinite(at) && at <= now + CLOCK_SKEW_MS && now - at <= RECENT_REPLY_MS)) return false;
+      /* A reply that calls a tool is not the turn's last word: its result comes back and the model is asked again.
+         If that next call never went out (the context is full, the turn limit, a loop caught), this row is still
+         the last one, and the turn did not finish. (The real files write such a reply twice under one id, first
+         without its calls: 33 pairs in the 20 files. This reads the second; the first as a file's LAST row would
+         pass, and gemini-cli fires no AfterAgent while calls are pending, read in its code, not measured.) */
+      if (Array.isArray(row.toolCalls) && row.toolCalls.length) return false;
+      replied = true;
+      continue;
+    }
+    if (row.type !== 'user') continue;   // an earlier reply of the same turn (one that called a tool)
+    const words = userWords(row);
+    if (words === null) continue;   // a tool's result, handed back in the person's name
+    return words === asked;   // an AfterAgent that names no prompt matches nothing: userWords never returns ''
+  }
+  return false;
+}
+// The text of a person's row in a gemini session file (content: [{ text }]); null for a row with none (a tool result).
+function userWords(row) {
+  const c = row.content;
+  if (typeof c === 'string') return c.trim() || null;
+  if (!Array.isArray(c)) return null;
+  const parts = c.filter((x) => x && typeof x.text === 'string').map((x) => x.text);
+  return (parts.length && parts.join('').trim()) || null;
 }
 
 /* #5812: just before gemini writes (write_file) or edits (replace) a file, the board is asked to keep a copy (#5153,
@@ -161,7 +258,7 @@ function keepRequestFor(event, platform) {
    deliberate blocked), and dropping it here would pass green with no coverage, so it
    is asserted directly. `env` is injectable for the test; production passes
    process.env. */
-function buildBody(state, text, env) {
+function buildBody(state, text, env, turn) {
   const e = env || process.env;
   return {
     state,
@@ -172,6 +269,7 @@ function buildBody(state, text, env) {
     until: '',
     auto: true,
     from_pane: e.TMUX_PANE || '',
+    ...(turn === 'start' || turn === 'end' ? { turn } : {}),   // kosmos#9496: see reportFor
   };
 }
 
@@ -273,7 +371,7 @@ async function main(io) {
   const mapped = reportFor(event, env);
   if (!mapped) return;
   const { state, text } = mapped;
-  const body = JSON.stringify(buildBody(state, text, env));
+  const body = JSON.stringify(buildBody(state, text, env, mapped.turn));
   await post(port, '/api/report', headersFor(env, o.readBoardToken), body, TIMEOUT_MS, o.fetchImpl);
 }
 

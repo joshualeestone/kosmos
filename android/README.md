@@ -211,19 +211,27 @@ else in this module.
 
 For the app to open that page full-screen (no URL bar), the coordinator must serve
 `https://login.kosmosplus.com/.well-known/assetlinks.json`. The exact content is
-`tools/assetlinks.template.json`: package `io.kosmos.app` and the SHA-256 of the
-certificate that signed the installed APK. Serving rules Chrome enforces: HTTPS
+`tools/assetlinks.template.json`: package `io.kosmos.app` and the SHA-256 of each
+certificate that may sign an installed copy (below). Serving rules Chrome enforces: HTTPS
 with a valid certificate, a 200 with **no redirect**, `Content-Type:
 application/json`, and no auth.
 
 Which fingerprints go in that list:
 
-- **The upload key** (`21:4A:61:...:78:E8`, #3447) covers any APK built here with
+- **The upload key** (`21:4A:61:...:78:E8`, #3447) is listed for any APK built here with
   `assembleRelease`, for example one sideloaded for testing.
-- **The Play app-signing key**, added once the app is on Play. With Play App
+- **The Play app-signing key** (`80:F5:EA:EB:...:68:D8`, #4761). With Play App
   Signing, Play re-signs the app, so a Play install is signed by Google's key, not
   ours; without that fingerprint in the list every Play install shows a URL bar.
-  Read it from Play Console, App integrity, App signing key certificate.
+  Read it from Play Console, App integrity, App signing key certificate. After each
+  Play upload, check it in full against what the login site serves: the separate site
+  repo's Android release runbook has a `tools/android-publish.sh --check-signing-key
+  <SHA-256>` step for this (the site repo's PR 214, recorded on #4761), and
+  `docs/phone-push-go-live.md` "Artifact checks" shows the same file by hand. A mismatch
+  means Play rotated the key, the wrong certificate was copied, or the login site serves
+  an older list; stop the rollout in every case.
+  The same two keys must be on a person's own address too, which their Mac's
+  connector serves, so a new key reaches people only with a Mac release.
 - Never the debug key in production: it is per-machine and public.
 
 Re-measure a fingerprint rather than copying it:
@@ -285,11 +293,16 @@ If Chrome refuses to follow the `intent://` link, the page notices it is still o
 screen after a moment, says so, and the next tap opens the address in the browser view
 with the URL bar.
 
-**Not yet seen on a device.** Measured on a phone once a Mac runs a tunnel release
-carrying #161:
-- Chrome drops the URL bar for the runtime-added origin.
-- The tap still counts as a user gesture after the handoff fetch, so Chrome follows the
-  `intent://` link.
+**Reported from a device on 2026-10-13** (a Play-installed copy, relayed on #4761):
+"Open my Kosmos" opened the board full screen with no URL bar. Not separately measured:
+`statements:list` for the phone owner's own address, and which release their Mac ran (not
+recorded). A stand-in, not the phone owner's address: Google's `statements:list` for the
+review account's address used on #2854 lists both keys (read 2026-12-05 UTC). An
+upload-key-signed copy showed the URL bar on an emulator on 2026-10-10 (#2854), although
+that address served both keys and Google reported it linked; the cause was not isolated,
+so a full-screen open is shown for a Play install only.
+
+**Not yet seen on a device:**
 - What Back does from the board, and whether repeated opens stack boards in the task.
 - Turning the phone while the board is opening opens it once, not twice.
 - An open without this app's nonce (for example `adb shell am start -a
@@ -340,4 +353,5 @@ bar, because Chrome owns the tap: `notificationclick` runs in Chrome and calls
 the next coordinator deploy and, for its Mac half, the next Mac release) sends the tap through this
 app instead: the sign-in page opens in the app, and "Open my Kosmos" hands the address and agent to
 `OpenAddressActivity`, which should open it full screen. The URL it opens is measured (#4171;
-`evidence/tap-agent-4171/`); the full-screen board is not yet seen on a device.
+`evidence/tap-agent-4171/`); a plain "Open my Kosmos" (no notification tap) was reported full screen
+from a Play-installed copy on 2026-10-13 (#4761).

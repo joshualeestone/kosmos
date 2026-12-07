@@ -37,7 +37,8 @@ let runnerFn = (cmd, args) => require('./linuxjob').realRunner(cmd, args);
    and systemctl would name the person's REAL kosmos-board unit. */
 /* kosmos#8384: the one rule, shared with engine/machine.js's Linux restart row, so the two cannot drift. */
 function sandboxedWithoutSystemd() {
-  return Boolean(process.env.AGENT_WORKFORCE_LAUNCH) && !process.env.AGENT_WORKFORCE_SYSTEMD_DIR && !systemdDirOverridden;
+  // kosmos#9942: the rule itself lives in linuxjob (sandboxedWithoutSystemdFor), which tools/print-roots.js reads too.
+  return require('./linuxjob').sandboxedWithoutSystemdFor(process.env) && !systemdDirOverridden;
 }
 function runner(cmd, args) {
   if (sandboxedWithoutSystemd()) {

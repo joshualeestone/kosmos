@@ -25,6 +25,8 @@
  *
  * Run: NODE_PATH=$HOME/work/pw-runtime/node_modules node docs/browser-checks/render-avatar-steady-8990.js
  * Self-contained: a throwaway board (sandboxed data, fake tmux) on a free port, killed at the end.
+ * Since kosmos#9672 slice 2 the page's one-request picture bundle is answered 404 here, so every picture takes the
+ * per-agent route this check is about (the page's fallback); the bundle has its own check, render-avatar-bundle-9672.js.
  */
 // Browser-check-surface: setGridHtml ALIST_HTML paintAgentListNow repaintAgentOrder AVATAR_RETRY_FIRST_MS AVATAR_RETRY_MAX_MS avatarRetrySoon
 require('./lib-sandbox-home.js'); // #3675: never read the host Mac's real accounts
@@ -93,6 +95,11 @@ const say = (n, cond, note) => {
      page.route() does not see a request a service worker handles, so arm 4's forced 500 would never apply. */
   const ctx = await b.newContext({ viewport: { width: 1400, height: 900 }, serviceWorkers: 'block' });
   const p = await ctx.newPage();
+  /* kosmos#9672 slice 2: the page now draws every picture it can from ONE answer, /api/avatars (blob: addresses), and
+     uses the per-agent route only for a picture that answer does not hold. Everything this check proves is about that
+     route (steady repaints, a new version, a failed picture asked for again), so the bundle is answered 404 here, which
+     is the page's own fallback. The bundle path is docs/browser-checks/render-avatar-bundle-9672.js. */
+  await p.route('**/api/avatars', (r) => r.fulfill({ status: 404, contentType: 'application/json', body: '{"error":"off in this check"}' }));
   p.on('pageerror', (e) => say('no page error', false, e.message));
   try {
     await p.goto(BASE + '/', { waitUntil: 'networkidle' });

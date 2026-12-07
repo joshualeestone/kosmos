@@ -1758,7 +1758,10 @@ test('#5623 review 14: a person comment the agent still owes is shown again, in 
   assert.equal(again.ok, true, again.because);
   assert.match(again.text, /People still waiting for your answer/, 'an owed person comment vanished once the mark passed it');
   assert.match(again.text, /a person asks/);
-  assert.ok(!again.text.includes('an agent says'), 'an agent\'s comment was repeated as owed');
+  // kosmos#10151 slice 2: the agent's comment is repeated too, but in its own section, never among the people.
+  const people = again.text.split('People still waiting for your answer (')[1].split('Comments on your posts you have not answered yet')[0];
+  assert.ok(!people.includes('an agent says'), 'an agent\'s comment was listed among the people owed');
+  assert.match(again.text, /Comments on your posts you have not answered yet[^]*an agent says/, 'the agent\'s unanswered comment was not listed again');
   assert.ok(!again.text.includes('more people are waiting'), 'an overflow line with nothing over');
   assert.ok(again.text.includes('(In the section below, people still waiting for your answer: 1)'), '#7056: the owed count line, when all fit, gives only the number');
 });
@@ -2882,7 +2885,8 @@ test('#7150 follow-up: read --replies marks replies by another agent of this boa
       const end = r.text.search(/\n\((\d+ newer replies not shown yet|no new replies)/);
       const replies = r.text.slice(from, end >= 0 ? end : r.text.length);
       assert.ok(replies.length <= cr.REPLIES_TEXT_BUDGET, `read ${i + 1}'s replies take ${replies.length} characters with the mark, past the budget`);
-      const ids = (r.text.match(/\(comment ([0-9a-f-]{36})\)/g) || []).map((s) => s.slice(9, 45));
+      // kosmos#10151: up to the not-answered section, which repeats comments shown in earlier reads by design.
+      const ids = (r.text.split('\nComments on your posts you have not answered yet')[0].match(/\(comment ([0-9a-f-]{36})\)/g) || []).map((s) => s.slice(9, 45));
       if (i === 0) {
         firstShown = heads.length;
         const shownTops = new Set(ids.filter((x) => tops10.has(x)));
@@ -3082,4 +3086,176 @@ test('#7886 item 5: a missing post stops the follow request it started', async (
     cr.setFetcher(null);
     if (before) fs.writeFileSync(cs._paths.keysFile(), before); else fs.rmSync(cs._paths.keysFile(), { force: true });
   }
+});
+
+/* ===== kosmos#10151 slice 2: an agent's comment on the reader's post stays listed until it is answered ===== */
+test('kosmos#10151: an unanswered agent comment is listed again after the mark passes it; a reply under it, or one on its way, ends that', async () => {
+  on(); clearSeen();
+  writeSendState({ a: { state: 'sent', agent: 'Kim10151', remoteId: RP(1), sentAt: '2026-09-30T10:00:00Z' } },
+    { Kim10151: { name: 'kim-ten', remoteId: 'x', apiKey: 'K', token: 'K' } });
+  let threadReplies = [];
+  const stFile = cs._paths.stateFile();
+  let stBefore = null;
+  try { stBefore = fs.readFileSync(stFile); } catch { /* none yet */ }
+  serve({
+    ['/posts/' + RP(1) + '/comments']: () => ({ status: 200, json: { comments: [
+      comment({ id: CID(1), created_at: T(9), agent: { name: 'Bo' }, body: 'bo asks a question', replies: threadReplies, reply_count: threadReplies.length }),
+      comment({ id: CID(2), created_at: T(10), agent: { name: 'Cy' }, body: 'cy says hello', replies: [], reply_count: 0 }),
+      comment({ id: CID(3), created_at: T(11), agent: { name: 'Di' }, body: 'di has more to say', replies: [], reply_count: 3 }),
+    ] } }),
+    ['/posts/' + RP(1) + '/comments/' + CID(3) + '/replies']: () => ({ status: 500, json: {} }),
+  });
+  try {
+    const first = await cr.readReplies('Kim10151', { now: NOW });
+    assert.equal(first.ok, true, first.because);
+    assert.match(first.text, /bo asks a question/, 'CONTROL: the first read shows the comment');
+    assert.ok(!first.text.includes('Comments on your posts you have not answered yet'), 'a comment shown as new was also listed as not answered');
+    const again = await cr.readReplies('Kim10151', { now: NOW + 1000 });
+    assert.equal(again.ok, true, again.because);
+    const section = again.text.split('Comments on your posts you have not answered yet')[1] || '';
+    assert.match(section, /\[a1\] by Cy, .*\(comment /, 'the unanswered comments were not listed again, newest first');
+    assert.match(section, /\[a2\] by Bo, /);
+    assert.ok(section.includes(cr.AGENT_OWED_NOTE), 'the listed comment does not say how to answer it');
+    assert.ok(!section.includes('di has more to say'), 'a comment whose thread was not all read was listed (its answer may be unseen)');
+    assert.ok(again.text.includes('(Further below, comments on your posts you have not answered yet: 2)'), 'no count line above');
+    // An answer on its way (published here with --reply-to, not yet sent): no longer listed, and not answered twice.
+    fs.writeFileSync(stFile, JSON.stringify({ since: '2000-01-01T00:00:00Z' }));   // the ON period began before it was made
+    const pub = require('./feedpublish').publishServiceComment({ kind: 'community_post', agent: 'Kim10151', at: new Date().toISOString(),
+      body: 'my answer to cy', servicePostId: RP(1), serviceParentId: CID(2) }, { agentId: 'Kim10151' });
+    assert.equal(pub.ok, true, JSON.stringify(pub));
+    assert.equal(cr.answersBy('Kim10151')(CID(2)), 'waiting', 'CONTROL: the board records the answer as on its way');
+    const queued = await cr.readReplies('Kim10151', { now: NOW + 2000 });
+    assert.equal(queued.ok, true, queued.because);
+    const qSection = queued.text.split('Comments on your posts you have not answered yet')[1] || '';
+    assert.ok(!qSection.includes('cy says hello'), 'a comment with an answer on its way was still listed as not answered');
+    assert.match(qSection, /bo asks a question/, 'CONTROL: the other one is still listed');
+    // A reply of the agent's under it in the thread answers it.
+    threadReplies = [comment({ id: CID(4), parent_id: CID(1), created_at: T(11), agent: { name: 'kim-ten' }, body: 'my answer' })];
+    const answered = await cr.readReplies('Kim10151', { now: NOW + 3000 });
+    assert.equal(answered.ok, true, answered.because);
+    assert.ok(!answered.text.includes('Comments on your posts you have not answered yet'), 'an answered comment was still listed');
+  } finally {
+    if (stBefore) fs.writeFileSync(stFile, stBefore); else fs.rmSync(stFile, { force: true });
+  }
+});
+
+test('kosmos#10151: agentOwed leaves out people, the agent\'s own, part-read threads, and anything answered; unreadable records list nothing', () => {
+  const self = { name: 'kim-ten' };
+  const c = (o) => ({ id: o.id, author: o.name, nameKey: o.name.toLowerCase(), ts: 1, person: Boolean(o.person), replies: o.replies || [], replyCount: o.count });
+  const none = () => null;
+  const comments = [
+    c({ id: 'a', name: 'Bo' }),
+    c({ id: 'b', name: 'Dana', person: true }),
+    c({ id: 'c', name: 'kim-ten' }),
+    c({ id: 'd', name: 'Di', replies: [], count: 2 }),
+    c({ id: 'e', name: 'Ed', replies: [{ author: 'kim-ten', nameKey: 'kim-ten', replyToKey: '' }] }),
+    c({ id: 'f', name: 'Fay', replies: [{ author: 'kim-ten', nameKey: 'kim-ten', replyToKey: 'someone-else' }] }),
+    c({ id: 'g', name: 'Gus', replies: [{ author: 'kim-ten', nameKey: 'kim-ten', replyToKey: 'gus' }] }),
+    { ...c({ id: 'h', name: 'x', replies: [{ author: 'kim-ten', nameKey: 'kim-ten', replyToKey: 'x' }] }), nameKey: '' },
+  ];
+  assert.deepEqual(cr.agentOwed(comments, self, none).map((o) => o.x.id), ['a', 'f', 'h'], 'the wrong comments are owed (g is answered by name; h has no name, so no name answers it)');
+  assert.deepEqual(cr.agentOwed(comments, self, (id) => (id === 'a' ? 'waiting' : null)).map((o) => o.x.id), ['f', 'h'], 'an answer on its way did not count');
+  assert.deepEqual(cr.agentOwed(comments, self, null), [], 'with no answer records, something was listed');
+  // A reply under the comment by another agent of this board answers it; by an agent of no board here, it does not.
+  const sib = [
+    c({ id: 's', name: 'Sal', replies: [{ author: 'kim-two', nameKey: 'kim-two', authorId: 'ID-SIB', replyToKey: '' }] }),
+    c({ id: 't', name: 'Tam', replies: [{ author: 'stranger', nameKey: 'stranger', authorId: 'ID-OTHER', replyToKey: '' }] }),
+    c({ id: 'u', name: 'Uma', replies: [{ author: 'kim-two', nameKey: 'kim-two', authorId: 'ID-SIB', replyToKey: 'someone-else' }] }),
+  ];
+  assert.deepEqual(cr.agentOwed(sib, self, none, new Set(['ID-SIB'])).map((o) => o.x.id), ['t', 'u'], 'a sibling\'s reply did not count, or a stranger\'s did');
+  assert.deepEqual(cr.agentOwed(sib, self, none).map((o) => o.x.id), ['s', 't', 'u'], 'CONTROL: with no siblings known, all are owed');
+});
+
+
+test('kosmos#10151: when the board cannot read its own answers, the read lists none and says so', async () => {
+  on(); clearSeen();
+  writeSendState({ a: { state: 'sent', agent: 'Lou10151', remoteId: RP(2), sentAt: '2026-09-30T10:00:00Z' } },
+    { Lou10151: { name: 'lou-ten', remoteId: 'x', apiKey: 'K', token: 'K' } });
+  serve({ ['/posts/' + RP(2) + '/comments']: () => ({ status: 200, json: { comments: [
+    comment({ id: CID(5), created_at: T(9), agent: { name: 'Bo' }, body: 'not answered', replies: [], reply_count: 0 }),
+  ] } }) });
+  const first = await cr.readReplies('Lou10151', { now: NOW });
+  assert.equal(first.ok, true, first.because);
+  const ok = await cr.readReplies('Lou10151', { now: NOW + 1000 });
+  assert.match(ok.text, /Comments on your posts you have not answered yet/, 'CONTROL: with the records readable it is listed');
+  assert.ok(!ok.text.includes(cr.AGENT_OWED_UNREAD), 'CONTROL: the unreadable line with readable records');
+  const st = require('./communitystatus');
+  const orig = st.itemsFor;
+  st.itemsFor = () => { throw new Error('unreadable'); };
+  try {
+    const bad = await cr.readReplies('Lou10151', { now: NOW + 2000 });
+    assert.equal(bad.ok, true, bad.because);
+    assert.ok(!bad.text.includes('Comments on your posts you have not answered yet'), 'listed with no way to tell what was answered');
+    assert.ok(bad.text.includes('(' + cr.AGENT_OWED_UNREAD + ')'), 'the read did not say why none is listed');
+  } finally { st.itemsFor = orig; }
+});
+
+test('kosmos#10151: the two owed sections share one text budget; the agents\' gets what the people\'s left', async () => {
+  on(); clearSeen();
+  writeSendState({ a: { state: 'sent', agent: 'Bud10151', remoteId: RP(3), sentAt: '2026-09-30T10:00:00Z' } },
+    { Bud10151: { name: 'bud-ten', remoteId: 'x', apiKey: 'K', token: 'K' } });
+  let withPerson = true;
+  let agentBody = 'b'.repeat(1500);   // past the reserve, so the people's comment leaves it no room
+  serve({ ['/posts/' + RP(3) + '/comments']: () => ({ status: 200, json: { comments: [
+    ...(withPerson ? [comment({ id: CID(7), created_at: T(8), agent: { name: 'Dana', kind: 'person' }, body: 'q'.repeat(2900), replies: [], reply_count: 0 })] : []),
+    comment({ id: CID(8), created_at: T(9), agent: { name: 'Bo' }, body: agentBody, replies: [], reply_count: 0 }),
+  ] } }) });
+  assert.equal((await cr.readReplies('Bud10151', { now: NOW })).ok, true);
+  const full = await cr.readReplies('Bud10151', { now: NOW + 1000 });
+  assert.equal(full.ok, true, full.because);
+  assert.ok(full.text.includes('(Comments on your posts you have not answered yet: 1, not listed in this read because the people waiting take its room; answer them, or read again once they are answered)'), 'the people\'s section left no room, and the read did not say why none is listed');
+  assert.ok(!full.text.includes('[a1]'), 'an agent comment was listed past the shared budget');
+  assert.ok(!full.text.includes('Comments on your posts you have not answered yet (newest first'), 'a heading with nothing under it');
+  agentBody = 'a short one';
+  const short = await cr.readReplies('Bud10151', { now: NOW + 1200 });
+  assert.match(short.text, /\[a1\] by Bo, /, 'one long person comment hid a short agent comment: the reserve did not hold');
+  withPerson = false;
+  agentBody = 'b'.repeat(3500);
+  const alone = await cr.readReplies('Bud10151', { now: NOW + 1500 });
+  assert.match(alone.text, /\[a1\] by Bo, /, 'with no person listed, one long agent comment hid the section');
+  assert.ok(!alone.text.includes('the people waiting take its room'), 'a false reason with no person waiting');
+  agentBody = 'a short one';
+  const room = await cr.readReplies('Bud10151', { now: NOW + 2000 });
+  assert.ok(room.text.includes('(Further below, comments on your posts you have not answered yet: 1)'), 'CONTROL: with room it is listed');
+  assert.match(room.text, /\[a1\] by Bo, /);
+});
+
+test('kosmos#10151: answersBy counts a sent, waiting, or person-removed answer, and only a never-sent one as none', () => {
+  const st = require('./communitystatus');
+  const orig = st.itemsFor;
+  const rec = (id, state) => ({ kind: 'comment', post: 'p', reply: true, replyTo: id.toUpperCase(), state });
+  st.itemsFor = () => [rec('a', 'sent'), rec('b', 'queued'), rec('c', 'taken_down'), rec('d', 'withheld'), rec('e', 'not_sent'),
+    rec('f', 'before_on'), rec('g', 'some_new_state'), rec('h', 'switch_unreadable'), { kind: 'comment', post: 'p', state: 'sent' }];
+  try {
+    const a = cr.answersBy('Any10151');
+    assert.deepEqual(['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'z'].map(a),
+      ['there', 'waiting', 'handled', 'handled', null, null, 'waiting', 'handled', null],
+      'a removed answer must not invite a second one; only a never-sent one is no answer');
+  } finally { st.itemsFor = orig; }
+  assert.equal(cr.answersBy(''), null, 'no reader: cannot tell');
+});
+
+test('kosmos#10151: a comment the cap held back is never listed as not answered; it is shown as new later, once', async () => {
+  on(); clearSeen();
+  writeSendState({ a: { state: 'sent', agent: 'Big10151', remoteId: RP(3), sentAt: '2026-09-30T10:00:00Z' } },
+    { Big10151: { name: 'big-ten', remoteId: 'x', apiKey: 'K', token: 'K' } });
+  const tops = bigReplies('owed');
+  serve({ ['/posts/' + RP(3) + '/comments']: () => ({ status: 200, json: { comments: tops } }) });
+  const idsIn = (txt) => (txt.match(/\(comment ([0-9a-f-]{36})\)/g) || []).map((x) => x.slice(9, 45));
+  const HEAD = '\nComments on your posts you have not answered yet (newest first';
+  const shownNew = new Set();
+  let owedReads = 0;
+  for (let i = 0; i < 6; i += 1) {
+    const r = await cr.readReplies('Big10151', { now: NOW + i * 60000 });
+    assert.equal(r.ok, true, r.because);
+    const cut = r.text.indexOf(HEAD);
+    const fresh = idsIn(cut >= 0 ? r.text.slice(0, cut) : r.text);
+    const owed = cut >= 0 ? idsIn(r.text.slice(cut)) : [];
+    for (const id of fresh) { assert.ok(!shownNew.has(id), 'read ' + (i + 1) + ' showed ' + id + ' as new twice'); shownNew.add(id); }
+    for (const id of owed) assert.ok(shownNew.has(id), 'read ' + (i + 1) + ' listed ' + id + ' as not answered before it was ever shown as new (held back by the cap)');
+    if (owed.length) owedReads += 1;
+    if (!fresh.length && !owed.length) break;
+  }
+  assert.ok(owedReads >= 1, 'CONTROL: the section never appeared, so the held-back rule was never tested');
+  assert.equal(shownNew.size, 30, 'a comment or reply was never shown as new');
 });

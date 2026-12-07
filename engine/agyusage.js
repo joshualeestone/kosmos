@@ -135,6 +135,8 @@ function refresh(now = Date.now()) {
       if (cap.unref) cap.unref();   // a hung run never holds the board (or a test) open
       try {
         runAgy(inst.bin, (err, out) => {
+          // kosmos#10227: this reading is itself a start of agy, which can update it: look at the file again now.
+          require('./agyversion').afterRun(inst.bin);
           if (done) return;
           done = true; clearTimeout(cap);
           if (gen !== generation) { resolve(null); return; }   // the sign-in changed while it ran (review 2): not this row's
@@ -162,14 +164,22 @@ function clear() {
   const f = stoppedFile();
   if (f) { try { fs.rmSync(f, { force: true }); } catch { /* none */ } }
 }
-/* agy keeps its Google sign-in in this file (measured: present while signed in). A run is never started without it.
-   Whether signing out removes it is unmeasured, so this only narrows the runs; `stopped` is the guard that holds. */
+/* A run is never started without a sign of agy's sign-in that Kosmos can read. Two count (kosmos#9809):
+     - agy's token file. It is only agy's FALLBACK: agy keeps the sign-in in the system keychain when it can (measured
+       12-03 on this computer: the file absent, every run that day "authenticated via keyring"). Requiring the file
+       alone meant a keychain sign-in never got a usage reading at all.
+     - agy's newest log naming the account its newest run authenticated as (engine/agyaccount.js). Never the keychain.
+   Neither proves agy is still signed in: a sign-out removes the file (measured 12-03) but leaves the log line, so a
+   run that signed in and then signed out still passes here, and ONE usage run can then be started on a signed-out
+   agy (review 1). That run fails, and `stopped` is the guard that holds from then until the sign-in is confirmed.
+   The accounts route asks for a reading only while Kosmos holds a sign-in record, which a switch forgets. */
 let tokenFileForTests = null;
 function tokenPresent() {
   try {
     const f = tokenFileForTests || path.join(os.homedir(), '.gemini', 'antigravity-cli', 'antigravity-oauth-token');
-    return fs.existsSync(f);
-  } catch { return false; }
+    if (fs.existsSync(f)) return true;
+  } catch { /* fall through to the log */ }
+  try { return require('./agyaccount').newestRunSignedIn() === true; } catch { return false; }
 }
 function setTokenFileForTests(f) { tokenFileForTests = f || null; }
 function setStoppedFileForTests(f) { stoppedFileForTests = f || null; }

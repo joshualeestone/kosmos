@@ -110,6 +110,44 @@ const QUEUE_TAKE_MS = 2000;
 const LOST_WINDOW_MS = 10 * 1000;
 /* kosmos#8951: the most message records kept per process (a turn's result removes the ones it ran); far past any real queue. */
 const MSGS_MAX = 500;
+/* kosmos#10083: the most entries the stall trace keeps in memory per process (the stream's events and the writes, shapes
+   only). Review 6: sized for a whole turn inside the window, as Homer's had (about ten minutes, a turn of tool steps of
+   about three entries each that never fold), not for five idle minutes. A flood past it is said (`cut`). */
+const TRACE_MAX = 1200;
+/* kosmos#10083: the most content block types kept for one event (a type each, never the text). */
+const TRACE_BLOCKS_MAX = 8;
+/* The largest trace file traceFor reads: TRACE_MAX entries of a few hundred bytes each, with room to spare. */
+const TRACE_FILE_MAX = 1536 * 1024;
+
+function traceDir() { return path.join(store.ROOT, 'win32-state'); }
+function tracePath(name) { return path.join(traceDir(), store.safeKey(name) + '.stalltrace'); }   // not .json: liveNames reads every .json here as an agent
+
+/** kosmos#10083: the stall trace the publisher last wrote for `name` (see publisher's writeTrace), or null. Shapes and
+    times only: what the reader saw and decided, for the diagnostics file. Never throws. */
+function traceFor(name) {
+  try {
+    const p = tracePath(name);
+    if (fs.statSync(p).size > TRACE_FILE_MAX) return { tooLarge: true, entries: [] };   // review 1 W7, review 2 N3
+    const t = JSON.parse(fs.readFileSync(p, 'utf8'));
+    if (!t || typeof t !== 'object' || !Array.isArray(t.entries)) return null;
+    if (t.entries.length > TRACE_MAX) { t.entries = t.entries.slice(-TRACE_MAX); t.cut = true; }   // review 7 NIT 1
+    return t;
+  } catch { return null; }
+}
+
+/* kosmos#10083: one event as the trace keeps it: its type and subtype, whether it is a subagent's, and the TYPES of its
+   content blocks. Nothing a person or the model wrote: no text, no tool input, no ids. */
+function traceShapeOf(e) {
+  if (!e || typeof e !== 'object') return { kind: 'unparsed' };
+  const str = (v) => (typeof v === 'string' && /^[A-Za-z0-9_.:-]{1,40}$/.test(v) ? v : (v === undefined ? undefined : '?'));
+  const shape = { kind: str(e.type) || '?' };
+  if (e.subtype !== undefined) shape.subtype = str(e.subtype);
+  if (e.parent_tool_use_id) shape.sub = true;
+  const content = e.message && Array.isArray(e.message.content) ? e.message.content : null;
+  if (content) shape.blocks = content.slice(0, TRACE_BLOCKS_MAX).map((c) => (c && str(c.type)) || '?');
+  if (e.type === 'result' && e.is_error === true) shape.isError = true;
+  return shape;
+}
 
 function stateDir() { return path.join(store.ROOT, 'win32-state'); }
 /* Same key the rest of the store uses, so this agent's state, pipe, token and
@@ -765,6 +803,14 @@ function publisher(name, opts) {
   const onProblem = typeof o.onProblem === 'function' ? o.onProblem : () => {};
   /* kosmos#8951: told { since, count } when a message written into an idle agent showed no turn by START_DEADLINE_MS. */
   const onUnstarted = typeof o.onUnstarted === 'function' ? o.onUnstarted : () => {};
+  /* kosmos#10083: where the stall trace goes when a report is made (traceFor reads it); injectable for tests. */
+  const writeTrace = typeof o.writeTrace === 'function' ? o.writeTrace : (t) => {
+    try {
+      fs.mkdirSync(traceDir(), { recursive: true });
+      store.saveFlushed(tracePath(name), JSON.stringify(t));   // review 2 B1: as writeState, flushed before the rename (#5434)
+    } catch { /* the report stands without its trace */ }
+  };
+
   const startDeadlineMs = Number.isFinite(o.startDeadlineMs) && o.startDeadlineMs > 0 ? o.startDeadlineMs : START_DEADLINE_MS;
   /* kosmos#6570: the agent's Claude account folder (claudeAccountDirFor), where each rate_limit_event's readings are
      recorded the way the status line records them; none, and nothing is. `recordUsage` is injectable for tests. */
@@ -795,6 +841,78 @@ function publisher(name, opts) {
   /* kosmos#8951: the turn deadline, armed when a message must start a turn (a write into an idle agent, or messages left
      waiting when a turn ends). Fires only while `startDue` is still this object, so a turn that started, a stop or a new
      process (a new `current`) disarms it. */
+  /* kosmos#10083: the stall trace. Every stream event and every write, as a shape and the time this process saw it, with
+     what the reader decided after it (a main turn open; its messages ready, queued, behind, reported). Bounded at
+     TRACE_MAX, in memory, per process; written out only when a report is made (missedStart), for the diagnostics file. */
+  let trace = [];
+  let droppedThrough = -Infinity;   // review 4 W1: the latest time of any entry the ring let go
+  function readerFlags() {
+    const waiting = current.msgs.filter((m) => m.startedAt === null);
+    return {
+      open: current.mainTurnOpen === true,
+      waiting: waiting.length,
+      ready: waiting.filter((m) => m.ready === true && m.queued !== true && m.behind !== true).length,
+      queued: waiting.filter((m) => m.queued === true).length,
+      behind: waiting.filter((m) => m.behind === true).length,
+      reported: waiting.filter((m) => m.reported === true).length,
+      due: !!current.startDue,
+      // Review 1 W5: the rest of what the reader's next decision reads.
+      openCalls: current.open.size,
+      opened: current.opened === true,
+      told: current.toldPending === true || current.inToldTurn === true,
+      state: current.state,
+      // Review 2 W3: what decides whether a report is fresh or merged into an earlier one, and when one ends.
+      report: current.unstarted ? { since: current.unstarted.since, count: current.unstarted.count } : null,
+      reportRan: current.reportRan === true,
+      needsWrite: current.needsWrite === true,
+      wroteAfterReport: current.wroteAfterReport === true,
+      lastResultAt: Number.isFinite(current.lastResultAt) ? new Date(current.lastResultAt).toISOString() : null,
+    };
+  }
+  /* Review 1 W4: a run of the same shape that changes nothing the reader decided is one entry, with its count and its
+     last time, so a flood (rate limit readings, a subagent's tool calls) cannot push the window's first events out. */
+  function sameShape(a, b) {
+    const { at: _a, after: aa, n: _n, last: _l, ...ra } = a;
+    const { at: _b, after: ba, ...rb } = b;
+    return JSON.stringify(ra) === JSON.stringify(rb) && JSON.stringify(aa) === JSON.stringify(ba);
+  }
+  function note(shape) {
+    try {
+      const entry = { at: new Date(nowMs()).toISOString(), ...shape, after: readerFlags() };
+      const prev = trace[trace.length - 1];
+      if (prev && entry.kind !== 'wrote' && sameShape(prev, entry)) { prev.n = (prev.n || 1) + 1; prev.last = entry.at; return; }
+      trace.push(entry);
+      if (trace.length > TRACE_MAX) {
+        /* Review 3 W1: a write whose message has not started is what a report would be about, so it is kept while it
+           waits and the oldest other entry goes; a flood (a subagent's alternating calls do not fold) cannot push it out.
+           Review 4 B1: only while it waits: a write that ran is an ordinary entry, or a long-lived process's finished
+           writes would fill the ring and every new event would go at once. Never the entry just pushed. */
+        const waiting = new Set(current.msgs.filter((m) => m.startedAt === null).map((m) => m.key));
+        let drop = trace.findIndex((x, n) => n < trace.length - 1 && !(x.kind === 'wrote' && waiting.has(x.key)));
+        if (drop === -1) drop = 0;
+        const gone = trace.splice(drop, 1)[0];
+        // Review 4 W1: the latest time anything left, so a gap in the middle is seen, not only one at the head.
+        const goneAt = Date.parse(gone.last || gone.at);
+        if (!(droppedThrough >= goneAt)) droppedThrough = goneAt;
+      }
+    } catch { /* a trace is never what costs the card its state */ }
+  }
+  function traceWindow(report) {
+    try {
+      // From a second before the oldest message in the report (which may be an earlier, merged report's) to now.
+      const from = Date.parse(report.since) - 1000;
+      let first = trace.findIndex((x) => Date.parse(x.last || x.at) >= from);
+      if (first === -1) first = trace.length;
+      // Review 2 W4: the last entry before the window too, so the reader's state as the window opens is known.
+      const entries = trace.slice(Math.max(0, first - 1)).map((x) => ({ ...x }));
+      // Cut when the window reaches back past this trace: entries dropped from the ring, or (review 2 N4) a report
+      // carried from an earlier process, whose events this one never saw.
+      const carried = Date.parse(report.since) < Date.parse(current.startedAt);
+      const cut = carried || droppedThrough >= from;
+      return { made: new Date(nowMs()).toISOString(), pid: current.pid, since: report.since, count: report.count,
+        deadlineMs: startDeadlineMs, ...(cut ? { cut: true } : {}), entries };
+    } catch { return null; }
+  }
   function armStart() {
     const due = { at: new Date(nowMs()).toISOString() };
     current.startDue = due;
@@ -862,6 +980,7 @@ function publisher(name, opts) {
   }
   /* Review 5: every field of a report goes together, so none is left behind to change how the next report ends. */
   function endReport() {
+    const had = !!current.unstarted;
     current.unstarted = null;
     current.lostKeys = [];   // kosmos#9649 (review 2): a report that ended carries no messages on
     /* Review 13: messages this report covered that never started leave with it, so they cannot hold a later report open. */
@@ -870,6 +989,7 @@ function publisher(name, opts) {
     current.wroteAfterReport = false;
     current.needsWrite = false;
     current.reportRan = false;
+    if (had) note({ kind: 'reportEnded' });   // kosmos#10083 review 2 W3
     current.clearArmedFor = null;
   }
 
@@ -947,8 +1067,12 @@ function publisher(name, opts) {
     current.wroteAfterReport = false;   // review 2: the write that did not start is now in the report, not after it
     current.queued = 0;
     setState(IDLE);
+    /* kosmos#10083: noted once the reader reads idle (review 2 W1), taken now, written after the report is out (review 1 W1). */
+    note({ kind: 'deadline' });
+    const traceOut = traceWindow(current.unstarted);
     flush();
     try { onUnstarted({ since, count, lost: !!(prev && prev.lost) }); } catch { /* the record is on disk; the log line is extra */ }
+    if (traceOut) { try { writeTrace(traceOut); } catch { /* the report stands without its trace */ } }
   }
 
   return {
@@ -966,7 +1090,9 @@ function publisher(name, opts) {
         if (was) clear(was.pid);
         return;
       }
+      trace = []; droppedThrough = -Infinity;   // kosmos#10083: a trace is one process's
       current = { pid, sessionId, startedAt: new Date(nowMs()).toISOString(), state: IDLE, limit: null, auth: null, reachedModel: false, step: null, stepSince: null, queued: 0, open: new Map(), startDue: null, unstarted: null, reportAt: null, wroteAfterReport: false, opened: false, needsWrite: false, reportRan: false, clearArmedFor: null, msgs: [], mainTurnOpen: false, lastResultAt: null /* kosmos#9649: this process's own */, restarted: null };
+      note({ kind: 'started' });   // kosmos#10083 review 1 W5
       /* kosmos#8979: a restart the supervisor said it was making is this process's record until a turn ends well. */
       if (restartOnStop) { current.restarted = { at: restartOnStop.at || current.startedAt, why: restartOnStop.why }; restartOnStop = null; }
       /* kosmos#8951: messages the previous process took in and never ran are this agent's still: said on the new
@@ -1162,6 +1288,7 @@ function publisher(name, opts) {
         current.restarted = null;
         restartCleared = true;
       }
+      try { note(traceShapeOf(e)); } catch { /* never the card's state */ }   // kosmos#10083: after the reader has decided, so `after` is its state for the next event
       if (next || lim !== undefined || current.limit || authChanged || stepChanged || restartCleared) flush();
     },
     /** kosmos#9649 half 1: the supervisor wrote its told line (not a message): the next turn this process opens is that
@@ -1169,6 +1296,7 @@ function publisher(name, opts) {
     wroteUntracked() {
       if (!current || current.mainTurnOpen === true) return;
       current.toldPending = true;
+      note({ kind: 'told' });   // kosmos#10083 review 1 W5
     },
     /** A message reached the agent's stdin. */
     wrote() {
@@ -1180,7 +1308,7 @@ function publisher(name, opts) {
          no main turn open). Review 18: a turn that opened just before this write's callback is NOT taken to be this message's:
          that guess could lose a message queued behind a wake-up, and its absence can only over-report (the plan's rule). */
       const open = current.mainTurnOpen === true;
-      writeSeq += 1;   // kosmos#9649 half 1: this message's identity, returned below, never on disk
+      writeSeq += 1;   // kosmos#9649 half 1: this message's identity, returned below; on disk only as an ordinal in a stall trace (kosmos#10083)
       /* kosmos#9649, ruled by Splinter 12-01 18:21 (April's read): one written behind the supervisor's told line is ready, as
          any written while no turn is open: #8951 review 18's measured rule, a message written before a turn opens runs as
          its own turn. The told turn credits nothing (toldPending), and a ready message never joins at a tool boundary, so it
@@ -1195,6 +1323,7 @@ function publisher(name, opts) {
       /* kosmos#8951: with no main turn open it must start one; if no sign of one arrives by the deadline, it is reported
          rather than left reading busy. */
       if (!open && !current.startDue) armStart();   // the first unstarted write's deadline covers those behind it
+      note({ kind: 'wrote', key: m.key, ready: m.ready });   // kosmos#10083: the write as this reader saw it
       current.reachedModel = false;
       current.authRefused = false;   // #7369
       flush();
@@ -1273,4 +1402,4 @@ function publisher(name, opts) {
   };
 }
 
-module.exports = { statePath /* kosmos#9087 */, restartWhy, restartedFor, exitCodeText, RESTART_TEXT_MAX, limitAfterEvent, startedAt, STEP_CLOCK_MS, START_DEADLINE_MS, LOST_WINDOW_MS, REPORT_HOLD_MS, MSGS_MAX, unstartedFor, BUSY, IDLE, STREAM_IDLE, STATE_FILE_VERSION, lineReader, parseEvent, publisher, stateFor, turnFor, liveIdentity, liveNames, isLimitToken, isAuthToken, isStreamIdleToken, streamIdleToken, streamIdleSince, usageOfEvent, claudeAccountDirFor };
+module.exports = { statePath /* kosmos#9087 */, restartWhy, restartedFor, exitCodeText, RESTART_TEXT_MAX, limitAfterEvent, startedAt, STEP_CLOCK_MS, START_DEADLINE_MS, LOST_WINDOW_MS, REPORT_HOLD_MS, MSGS_MAX, TRACE_MAX, traceFor, traceShapeOf, tracePath, unstartedFor, BUSY, IDLE, STREAM_IDLE, STATE_FILE_VERSION, lineReader, parseEvent, publisher, stateFor, turnFor, liveIdentity, liveNames, isLimitToken, isAuthToken, isStreamIdleToken, streamIdleToken, streamIdleSince, usageOfEvent, claudeAccountDirFor };

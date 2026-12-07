@@ -274,14 +274,14 @@ test('#8439 review 4: a failure never locks the person out, never leaves the con
 
 test('#8439: a real board makes its data folders private beside the Mac\'s owner-only step, off the boot path, only when auth is enforced', () => {
   const server = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
-  const at = server.indexOf('rootacl.protectDataRoots({ enforced: boardAuthState.on, base, storeRoot: store.ROOT, legacyRoot, isTest, realParent });');
+  const at = server.indexOf('rootacl.protectDataRoots({ enforced: realBoard, base, storeRoot: store.ROOT, legacyRoot, isTest, realParent });');
   assert.ok(at > 0, 'server.js no longer makes the data folders private, or not with its enforced state and every folder');
   assert.equal(server.split('rootacl.protectDataRoots(').length - 1, 1, 'called once');
   const posix = server.lastIndexOf('const mode = store.secureRoot();', at);
   assert.ok(posix > 0 && at - posix < 4000, 'not beside #1760\'s owner-only step');
   const block = server.slice(posix, at);
-  // Inside #1760's `if (boardAuthState.on)` block: the nearest opening `if (` before the owner-only step is that one.
-  const guard = server.lastIndexOf('if (boardAuthState.on) {', posix);
+  // Inside #1760's real-board block (relay#928: `realBoard`, no longer the token check): the nearest opening `if (` before the owner-only step is that one.
+  const guard = server.lastIndexOf('if (realBoard) {', posix);
   assert.ok(guard > 0 && posix - guard < 200, 'not inside the enforced-only block');
   assert.match(block, /if \(process\.platform === 'win32'\) \{\s*setImmediate\(\(\) => \{\s*try \{/, 'not Windows-only, off the boot path, and caught');
   assert.match(block, /const isTest = store\.isTestProcess\(process\.env\);/, 'a test process could change the real folder');

@@ -111,6 +111,80 @@ const FORM_QUESTIONS = [
 /** kosmos#4415: an item made only of this kind of statement reports that nothing was wrong. */
 const CLEAN = /\b(?:worked|works|working) (?:as expected|fine|correctly|well)\b|\bno (?:issues?|problems?|errors?|bugs?|crashes?)\b|\bnothing (?:appears |seemed |seems |was |is )?(?:broken|wrong|failed|off)\b|\bwithout (?:any )?(?:issues?|errors?|problems?)\b|\brather than (?:stuck|blocked|broken|failing|failed)\b/;
 
+/** kosmos#9949: a negation can come AFTER the problem word, as the answer to a label or a question that asks whether
+ *  anything went wrong: "Is anything broken? No.", "Broken: nothing today.", "Any errors? None so far." The negation
+ *  above only looks back from a problem word, so such an item was a candidate for "names something to change or fix
+ *  (broken)". The whole item is read as all-clear ONLY when nothing comes before the label and nothing
+ *  follows the answer but allowed words (TIME, SEEK_GLUE, ALL_CLEAR below) or another such answered question. Any other words, on either
+ *  side, leave the item exactly as written: the label's problem word is what keeps "Is anything broken? No. Sync
+ *  lags." and "The board is sluggish. Is anything broken? No." candidates, since neither gap holds a problem word.
+ *
+ *  The label must be made only of ASKS_PROBLEM and ASKS_GLUE words and hold a problem word, so a label that names a
+ *  subject or asks whether something works or was fixed is left alone ("Is the crash fixed? No.", "Upload broken:
+ *  nothing in the logs."). The first such label in an item decides. A chain of answered questions is followed four
+ *  deep; a longer chain is left as written (the safe side), which bounds the work at four passes over the item.
+ *  feedback-triage.test.js holds a case for each. A constant pattern; nothing here is built from report text. */
+const ASKS_PROBLEM = new Set(['broken', 'broke', 'break', 'bug', 'bugs', 'error', 'errors', 'crash', 'crashes', 'crashed',
+  'fail', 'fails', 'failed', 'failing', 'failure', 'failures', 'wrong', 'issue', 'issues', 'problem', 'problems',
+  'regression', 'regressions', 'blocker', 'blockers']);
+const ASKS_GLUE = new Set(['is', 'are', 'was', 'were', 'did', 'do', 'does', 'has', 'have', 'what', 'whats', 'which',
+  'anything', 'any', 'you', 'i', 'we', 'there', 'hit', 'see', 'seen', 'saw', 'find', 'found', 'notice', 'noticed', 'run',
+  'ran', 'into', 'go', 'went', 'new', 'else', 'or', 'today', 'so', 'far', 'this', 'time', 'to', 'report', 'yet']);
+/** Every word allowed around the answer, stop-words included. An allow-list, so a negator ("not", "no", "nothing",
+ *  "never") or any other word leaves the item as written: "No. Nothing works." and "No. Not good." are reports.
+ *  TIME words say when it was looked for ("None so far."). SEEK_GLUE words say how, and only in a "that I/we ..." clause
+ *  right after the answer ("None that I could find."); elsewhere "We hit that." may be the report. ALL_CLEAR words
+ *  ("No. All good, thanks!", "No, everything worked.") are allowed after the answer, EXCEPT in the clause of a
+ *  "nothing"/"none"/"zero" answer: that word governs what follows it, so "Nothing that I saw works." says everything is
+ *  broken. Before the question only TIME words may stand ("Today. Is anything broken? No."); between two answered
+ *  questions, TIME and ALL_CLEAR words ("No, everything works. Any errors? None."). */
+const TIME = new Set(['today', 'so', 'far', 'yet', 'this', 'time', 'to', 'report']);
+const SEEK_GLUE = new Set(['that', 'i', 'we', 'hit', 'saw', 'seen', 'found', 'could', 'find', 'noticed']);
+const ALL_CLEAR = new Set(['all', 'good', 'fine', 'great', 'ok', 'okay', 'thanks', 'thank', 'you', 'everything', 'is', 'was',
+  'works', 'worked', 'and']);
+const QUANTIFIER_ANSWER = new Set(['nothing', 'none', 'zero']);
+/** Around the answer only Latin letters, plain punctuation and space are read (no digits); anything else ("同步很慢") is text
+ *  the allow-list cannot judge, so the item is left as written. */
+const READABLE = /^[A-Za-z'\s.,;:!?*()\-]*$/;
+function wordsIn(text, ...sets) {
+  return READABLE.test(text) && normalize(text).split(' ').filter(Boolean).every((w) => sets.some((set) => set.has(w)));
+}
+/** The answer's own clause (up to the next . ; ! or line), then everything after it. */
+function restIsClear(rest, answer) {
+  const cut = rest.search(/[.;!\n]/);
+  const clause = cut < 0 ? rest : rest.slice(0, cut);
+  const after = cut < 0 ? '' : rest.slice(cut);
+  const clauseSets = [TIME];
+  if (/^\s*,?\s*that\s+(?:i|we)\b/i.test(clause)) clauseSets.push(SEEK_GLUE);
+  if (!QUANTIFIER_ANSWER.has(answer.toLowerCase())) clauseSets.push(ALL_CLEAR);
+  return wordsIn(clause, ...clauseSets) && wordsIn(after, TIME, ALL_CLEAR);
+}
+// Marks an answer read as all-clear. classify() only compares the result with its input (a changed string means the
+// whole item is all-clear); the marked text is never scored. A report's own U+E000 is read as a space, hiding nothing.
+const REWRITTEN = '\uE000';
+const LABEL_ANSWERED = /(^|[.;!?\n])[ \t]*([A-Za-z*][A-Za-z' *]{0,59}?)\s*[?:]\s*(?:\*+\s*)?(no|none|nothing|nope|nah|zero)(?=\s*(?:[.,;!\n]|$)|\s+(?:today|so far|yet|this time|to report|that i|that we)\b)/gi;
+const WH = new Set(['what', 'whats', 'which']);
+const SEEK = new Set(['find', 'found', 'see', 'seen', 'saw', 'notice', 'noticed', 'hit', 'run', 'ran', 'into', 'go', 'went']);
+function asksWhetherAnythingWrong(label) {
+  const w = normalize(label).split(' ').filter(Boolean);
+  // "Did you find what went wrong? No." asks for the cause, and its "No" is the problem.
+  const asksForCause = w.some((x) => WH.has(x)) && w.some((x) => SEEK.has(x));
+  return !asksForCause && w.some((x) => ASKS_PROBLEM.has(x)) && w.every((x) => ASKS_PROBLEM.has(x) || ASKS_GLUE.has(x));
+}
+function rewriteAnsweredLabels(item, depth) {
+  const s = String(item == null ? '' : item);
+  const d = depth || 0;
+  if (d >= 4) return s;
+  for (const m of s.matchAll(LABEL_ANSWERED)) {
+    if (!asksWhetherAnythingWrong(m[2])) continue;
+    const rest = rewriteAnsweredLabels(s.slice(m.index + m[0].length), d + 1);
+    const restLeft = rest.split(REWRITTEN).join(' ');   // a later answered question, already rewritten
+    const before = s.slice(0, m.index);
+    return (d === 0 ? wordsIn(before, TIME) : wordsIn(before, TIME, ALL_CLEAR)) && restIsClear(restLeft, m[3]) ? s.slice(0, m.index) + m[1] + REWRITTEN + rest : s;
+  }
+  return s;
+}
+
 /** Stop-words removed before token overlap so two phrasings of one issue match. */
 const STOP = new Set([
   'a', 'an', 'the', 'is', 'are', 'was', 'were', 'be', 'been', 'to', 'of', 'in',
@@ -217,7 +291,13 @@ function isFormQuestion(item) {
  * is more than a fragment, and is not pure sentiment. Scores are advisory and
  * carry their reasons so a reviewer can override; nothing is dropped silently.
  */
-function classify(item) {
+function classify(rawItem) {
+  const raw = String(rawItem == null ? '' : rawItem);
+  const item = rewriteAnsweredLabels(raw);   // kosmos#9949: "Is anything broken? No." reads as "nothing wrong."
+  if (item !== raw) {
+    // Rewritten only when the item is nothing but such answers and scope words: a clean report, whatever its length.
+    return { score: 0, reasons: ['reports that nothing was wrong'] };
+  }
   const norm = normalize(item);
   const words = norm ? norm.split(' ') : [];
   const content = [...tokens(item)];

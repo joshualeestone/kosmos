@@ -466,6 +466,10 @@ final class BoardClient: ObservableObject {
     private var sampleFlipDone = false   // kosmos#8055: KOSMOS_SAMPLE_RETURN_FLIP flips once, on the first return
     /// kosmos#8055 review 3: set when that flip has happened, so WarmReturnChatUITests can see it did (ContentView marks it).
     @Published private(set) var sampleFlipped = false
+    /// kosmos#8055 review 2: for the "issue" return only, whether the list's order changed across the turn: "moved" when
+    /// the same agents are in another order, "stayed" otherwise; nil for every other return. ContentView gives it as the
+    /// mark's value, set before the mark itself appears.
+    @Published private(set) var sampleFlipOrder: String? = nil
     /// kosmos#9856: what the Agents tab draws under an open chat, for WarmReturnChatUITests (ContentView marks it): "list"
     /// or "screen" while a chat is open, nil with none. A page under a pushed chat is not in what a UI test can read.
     @Published private(set) var samplePageUnderChat: String?
@@ -583,6 +587,32 @@ final class BoardClient: ObservableObject {
             // Train 1 review 5: KOSMOS_SAMPLE_RETURN_FLIP=refused is that return into a refusal that stays, and one second
             // later the state a fifth failed try leaves (the tries used, given up), so ChatCloseSeenUITests can see the Agents
             // tab close the chat and say why. The counting itself is the logic suite's.
+            // kosmos#8055 (Josh 12-04 5:06 pm: dropped again 1 s after a return, while the agent's row turned to Issue with
+            // unread items): KOSMOS_SAMPLE_RETURN_FLIP=issue is a plain return on which, one second later, the sample's
+            // Dana turns from working to needing the person with more unread, so the list sorts her row elsewhere under
+            // an open chat. The start itself carries on below as any return. If the sample's text for Dana has changed,
+            // nothing turns and the mark is never set, so the UI test fails instead of passing on nothing.
+            // Review 2: the turn alone left her row where it was (no sample agent has a last-talked time, so the default
+            // order fell to the name). She now also gets a last-talked time of this moment, as an agent who has just written
+            // does, which puts her first under the default order. The mark says whether the order REALLY changed
+            // (sampleFlipOrder: the same agents before and after, in another order), so a row that stayed cannot pass as moved.
+            if flipKind == "issue", gen > 1, cameBackAt != nil, !sampleFlipDone {
+                sampleFlipDone = true
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
+                    guard let self, self.generation == gen else { return }
+                    let was = #""sessionName":"dana","name":"Dana","role":"Writer","state":"working","dmUnread":1"#
+                    let now = #""sessionName":"dana","name":"Dana","role":"Writer","state":"needs_you","lastTalkedAt":""# + ISO8601DateFormatter().string(from: Date()) + #"","dmUnread":4"#
+                    let turned = self.sampleAgentsJSON.replacingOccurrences(of: was, with: now)
+                    guard turned != self.sampleAgentsJSON else { return }
+                    let before = self.agents.map(\.session)
+                    let next = Board.agentOrder(Board.sorted(Board.parseAgents(Data(turned.utf8)) ?? []), sort: self.agentSort, projects: self.sortProjects, stars: self.shownStars)
+                    let after = next.map(\.session)
+                    self.agents = next
+                    self.waitingCount = Board.waitingCount(Data(turned.utf8))
+                    self.sampleFlipOrder = (before != after && before.sorted() == after.sorted()) ? "moved" : "stayed"
+                    self.sampleFlipped = true
+                }
+            }
             if flipKind == "refused", gen > 1, cameBackAt != nil, !sampleFlipDone {
                 sampleFlipDone = true
                 sampleFlipped = true
@@ -657,7 +687,7 @@ final class BoardClient: ObservableObject {
                 #"{"projectId":"p-site","projectName":"Website","number":11,"sentence":"Shipping page copy","state":"closed","createdAt":""# + iso(40000) + #""}"#,
                 #"{"projectId":"springcatalogue","projectName":"Spring catalogue","number":2,"sentence":"Collect last year's sales figures","state":"closed","createdAt":""# + iso(50000) + #""}"#,
             ].joined(separator: ",") + "]}"
-            tasksList = Board.parseTasks(Data(all.utf8))
+            tasksList = Board.parseTasks(Data(Board.sampleHeld(all, .tasks).utf8))
             // kosmos#7342: counts as a real board sends them (waiting = the agents' 6 + the projects' 3), so the Projects
             // tab shows its number in shots too.
             let rawSample = #"{"counts":{"waiting":9,"projectsUnread":3},"agents":[{"sessionName":"cleo","name":"Cleo","role":"Project manager","state":"needs_you","dmUnread":2,"stateReportedBy":"agent","cardWord":"Question","cardTone":"asked","context":{"percent":45},"needsReason":"question","stateProjectName":"Spring catalogue","waitingSince":""# + iso(3) + #""},{"sessionName":"dana","name":"Dana","role":"Writer","state":"working","dmUnread":1,"stateProject":"springcatalogue","task":"Pages 9 to 12","cardWord":"Working","cardTone":"working","context":{"percent":72}},{"sessionName":"eli","name":"Eli","role":"Researcher","state":"needs_you","awaitingApproval":true,"cardWord":"Needs permission","cardTone":"needs_you","context":{"percent":88},"needsReason":"permission","stateProjectName":"Market study","waitingSince":""# + iso(12) + #""},{"sessionName":"farah","name":"Farah","role":"Bookkeeper","state":"idle","cardWord":"Idle","cardTone":"quiet","context":{"percent":20}},{"sessionName":"hana","name":"Hana","role":"Support","state":"auth_failed","stuckError":{"stuck":true,"state":"auth_failed"},"cardWord":"Sign-in Issue","cardTone":"needs_you","needsReason":"stuck_auth"},{"sessionName":"ivy","name":"Ivy","role":"Editor","state":"restarting","cardWord":"Switching to Opus","cardTone":"quiet"},{"sessionName":"gus","name":"Gus","role":"Social media","state":"stopped","running":false,"cardWord":"Not running","cardTone":"needs_you","needsReason":"other"}]}"#

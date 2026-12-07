@@ -165,3 +165,113 @@ test('#3998 review round 4: a test process never reads or writes the real board\
   agystatus.forget();
   assert.equal(fs.existsSync(real) ? fs.readFileSync(real, 'utf8') : null, before, 'a test removed the person\'s own record');
 });
+
+test('kosmos#9796: a recent check makes the row green; days later, or with no date, it is the muted "Signed in" again, never "not confirmed since"', () => {
+  const now = Date.parse('2026-12-03T14:10:00.000Z');
+  const at = (ms) => new Date(now - ms).toISOString();
+  // The sign-in Josh did: checked two minutes ago by a real request.
+  const fresh = agystatus.connectionFor({ signedIn: true, at: at(120000) }, now);
+  assert.deepEqual(fresh, { state: 'connected', checkedLive: true, checkedAt: at(120000), badge: 'working', observedFrom: 'check', observedAgeMs: 120000 });
+  // The edge: exactly the window is still green, one millisecond past is not.
+  assert.equal(agystatus.connectionFor({ signedIn: true, at: at(agystatus.SEEN_FRESH_MS) }, now).badge, 'working');
+  const stale = agystatus.connectionFor({ signedIn: true, at: at(agystatus.SEEN_FRESH_MS + 1) }, now);
+  assert.equal(stale.badge, 'signed_in_unverified', 'a check older than the window still read green');
+  // Review 1: no since-when. Only a check renews this record, so "not confirmed since" would nag working agents.
+  assert.equal('notConfirmedSince' in stale, false, 'a stale row asked for the amber "Not confirmed since"');
+  assert.equal(stale.checkedAt, at(agystatus.SEEN_FRESH_MS + 1), 'the row lost the date its tooltip shows');
+  assert.equal(stale.checkedLive, false);
+  assert.equal('observedAgeMs' in stale, false, 'a stale row carried a "confirmed ... ago" age');
+  // A record dated well after now (a clock set back) is not green; a few minutes' step back still is, as "just now".
+  const ahead = agystatus.connectionFor({ signedIn: true, at: new Date(now + agystatus.CLOCK_SLACK_MS + 1).toISOString() }, now);
+  assert.equal(ahead.badge, 'signed_in_unverified');
+  assert.equal('notConfirmedSince' in ahead, false);
+  const nudged = agystatus.connectionFor({ signedIn: true, at: new Date(now + 60000).toISOString() }, now);
+  assert.equal(nudged.badge, 'working', 'a one-minute clock step back turned a just-confirmed sign-in grey');
+  assert.equal(nudged.observedAgeMs, 0, 'the age went negative');
+  // No date, an unreadable date, or nothing at all: the muted "Signed in", with no since-when to show.
+  for (const last of [{ signedIn: true }, { signedIn: true, at: 'not a date' }, null]) {
+    const c = agystatus.connectionFor(last, now);
+    assert.equal(c.badge, 'signed_in_unverified', JSON.stringify(last));
+    assert.equal('notConfirmedSince' in c, false, JSON.stringify(last));
+  }
+  // A signed-out record is never green, however recent (the caller lists no row for it; this is the belt).
+  assert.equal(agystatus.connectionFor({ signedIn: false, at: at(1000) }, now).badge, 'signed_in_unverified');
+});
+
+test('kosmos#9796 review 2: a check that cannot confirm after a yes takes the green away (a signed-out Antigravity answers exactly so), and the next yes brings it back', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'agy-doubt-'));
+  agystatus.setLastFileForTests(() => path.join(dir, 'last.json'));
+  try {
+    agystatus.remember({ installed: true, signedIn: null, because: 'may need signing in' });
+    assert.equal(agystatus.lastKnown(), null, 'CONTROL: an unconfirmed check with no sign-in on record writes nothing');
+    agystatus.remember({ installed: true, signedIn: true });
+    assert.equal(agystatus.connectionFor(agystatus.lastKnown()).badge, 'working', 'CONTROL: a fresh yes is green');
+    const at = agystatus.lastKnown().at;
+    agystatus.remember({ installed: true, signedIn: null, because: 'may need signing in' });
+    const doubted = agystatus.lastKnown();
+    assert.equal(doubted.signedIn, true, 'the known sign-in was erased (#3998 forbids that)');
+    assert.equal(doubted.at, at, 'the date of the last yes was lost');
+    const c = agystatus.connectionFor(doubted);
+    assert.equal(c.badge, 'signed_in_unverified', 'the row stayed green after a check that could not confirm it');
+    assert.equal(c.checkedAt, at);
+    assert.equal(c.checkedLive, false);
+    assert.equal(c.lastCheckUnconfirmedAt, doubted.unconfirmedAt, 'the row cannot say its last check failed');
+    // Review 3: written whole (a rename), private, with no temp file left beside it.
+    assert.equal(fs.statSync(path.join(dir, 'last.json')).mode & 0o777, 0o600);
+    assert.deepEqual(fs.readdirSync(dir), ['last.json']);
+    // "Not offered here" is no evidence either way, and leaves the note and the green alone.
+    agystatus.remember({ installed: true, signedIn: true });
+    agystatus.remember({ installed: false, signedIn: false, offered: false });
+    assert.equal(agystatus.connectionFor(agystatus.lastKnown()).badge, 'working', 'the next yes did not bring the green back, or "not offered" took it');
+    assert.equal('lastCheckUnconfirmedAt' in agystatus.connectionFor(agystatus.lastKnown()), false, 'a confirmed row still says its last check failed');
+    // A doubt OLDER than the yes does not count (the pure function, with explicit dates).
+    const now = Date.parse('2026-12-03T14:10:00.000Z');
+    const iso = (ms) => new Date(now - ms).toISOString();
+    assert.equal(agystatus.connectionFor({ signedIn: true, at: iso(1000), unconfirmedAt: iso(5000) }, now).badge, 'working');
+    assert.equal(agystatus.connectionFor({ signedIn: true, at: iso(5000), unconfirmedAt: iso(1000) }, now).badge, 'signed_in_unverified');
+    // Review 4: a days-old row whose check just failed still says so (the stale answer used to drop the note).
+    const old = agystatus.connectionFor({ signedIn: true, at: iso(4 * 864e5), unconfirmedAt: iso(1000) }, now);
+    assert.equal(old.badge, 'signed_in_unverified');
+    assert.equal(old.lastCheckUnconfirmedAt, iso(1000), 'a stale row lost the note that its last check failed');
+    assert.equal('lastCheckUnconfirmedAt' in agystatus.connectionFor({ signedIn: true, at: iso(4 * 864e5) }, now), false, 'CONTROL: a stale row never checked since carries no such note');
+    // Review 4: the note is never dated before the yes it doubts, even if the clock stepped back in between.
+    fs.writeFileSync(path.join(dir, 'last.json'), JSON.stringify({ signedIn: true, at: new Date(Date.now() + 120000).toISOString() }));
+    agystatus.remember({ installed: true, signedIn: null });
+    const stepped = agystatus.lastKnown();
+    assert.ok(Date.parse(stepped.unconfirmedAt) >= Date.parse(stepped.at), 'the doubt was dated before the yes');
+    assert.equal(agystatus.connectionFor(stepped).badge, 'signed_in_unverified', 'a clock step back kept the row green after a failed check');
+  } finally { agystatus.setLastFileForTests(null); fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('#9809 review 4: a check already running when the sign-in is forgotten does not put it back, and answers "could not confirm"', async () => {
+  await withFakeAgy(async () => {
+    const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'agystatus-9809-')), 'last.json');
+    agystatus.setLastFileForTests(() => file);
+    let answer = null;
+    agystatus.setRunnerForTests((bin, done) => { answer = done; });
+    try {
+      const before = agystatus.check();            // started while the earlier account is signed in
+      await new Promise((r) => setImmediate(r));
+      assert.equal(typeof answer, 'function', 'CONTROL: the check is in flight');
+      agystatus.forget();                           // Use a different account signs agy out
+      const first = answer;
+      const joined = agystatus.check();            // asked AFTER the sign-out: it must not share the run from before it
+      first(null, 'ok');                            // the earlier account's yes
+      const a = await before;
+      assert.equal(a.signedIn, null, 'the earlier account\'s yes was passed on after the sign-in was forgotten');
+      assert.equal(agystatus.lastKnown(), null, 'the forgotten sign-in came back');
+      /* Review 5: the later caller asks afresh once the old run has ended, and gets the NEW sign-in's own answer. */
+      for (let i = 0; i < 20 && answer === first; i++) await new Promise((r) => setImmediate(r));
+      assert.notEqual(answer, first, 'a caller that arrived after the forget was answered by the run from before it');
+      answer(null, 'ok');
+      assert.equal((await joined).signedIn, true, 'a good new sign-in read as "could not confirm"');
+      agystatus.forget();
+      // CONTROL: a check started after the forget is remembered as ever.
+      const after = agystatus.check();
+      await new Promise((r) => setImmediate(r));
+      answer(null, 'ok');
+      assert.equal((await after).signedIn, true);
+      assert.equal(agystatus.lastKnown().signedIn, true, 'CONTROL: a fresh yes is remembered');
+    } finally { agystatus.setLastFileForTests(null); agystatus.resetForTests(); }
+  });
+});

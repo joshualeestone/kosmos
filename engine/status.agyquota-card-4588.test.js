@@ -9,6 +9,7 @@ const path = require('node:path');
 // live Kosmos data.
 const SANDBOX = fs.mkdtempSync(path.join(os.tmpdir(), 'agyquota-card-'));
 process.env.AGENT_WORKFORCE_DATA = path.join(SANDBOX, 'data');
+process.env.AGENT_WORKFORCE_LAUNCH = path.join(SANDBOX, 'launch');   // kosmos#10166: never this computer's real launch jobs (a fixture name can be a real agent's)
 
 const test = require('node:test');
 const assert = require('node:assert');

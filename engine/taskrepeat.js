@@ -157,7 +157,7 @@ function valueProblem(v) {
   if (v === undefined || v === null) return null;
   if (typeof v !== 'string') return 'a reading has to be text';
   if (!v.replace(/\s+/g, ' ').trim()) return 'say what the reading is';
-  if (v.length > VALUE_MAX) return 'a reading is at most ' + VALUE_MAX + ' characters';
+  if (v.length > VALUE_MAX) return 'a reading is at most ' + VALUE_MAX + ' characters; this one was ' + v.length;   // kosmos#10148
   return null;
 }
 function normValue(v) { return typeof v === 'string' ? v.replace(/\s+/g, ' ').trim() : ''; }
@@ -166,7 +166,7 @@ function normValue(v) { return typeof v === 'string' ? v.replace(/\s+/g, ' ').tr
 function noteProblem(note) {
   if (note === undefined || note === null || note === '') return null;
   if (typeof note !== 'string') return 'a run note has to be text';
-  if (note.length > NOTE_MAX) return 'a run note is at most ' + NOTE_MAX + ' characters';
+  if (note.length > NOTE_MAX) return 'a run note is at most ' + NOTE_MAX + ' characters; this one was ' + note.length;   // kosmos#10148
   return null;
 }
 

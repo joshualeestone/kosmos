@@ -603,3 +603,471 @@ test('#9549: a sandboxed board refuses to put back a task it did not create, and
     reset(name);
   }
 });
+
+/* kosmos#7451: a Windows stop that is refused (the pid the list of running agents gave is the board itself or the
+   process that started it) says why, in the removal's and the restart's own answer, not only in the board log. Before
+   this the callers kept only whether the stop worked, so the person read a bare "could not". Each has a control: the
+   same call with the pid not ours closes the window, so the sentence comes from the refusal and nothing else. */
+const OWN_PID = /Kosmos found the wrong program listed for it/;
+test('kosmos#7451: a removal whose stop is refused as our own pid says why, and that it MAY still be going', () => {
+  const name = 'winownrm';
+  recordRemote();
+  boardShowsLive(name);
+  killReads(name);                                  // the list gives pid 4242
+  const killed = [];
+  stop.setRunner((args) => { killed.push(args.join(' ')); return { ok: true, out: '' }; });
+  stop.setOwnPids(() => [4242]);
+  remove.setDryRun(false);
+  try {
+    const out = remove.remove(name, { platform: 'win32' });
+    assert.equal(out.outcome, remove.OUTCOME.PARTIAL, out.because);
+    assert.match(out.because, /we could not shut it down, so it may still be going\. Kosmos found the wrong program listed for it and did not close anything; if this keeps happening, restart Kosmos by opening it from the Start menu, or by signing out of Windows and signing back in\./);
+    assert.match(out.because, /signing back in\. You can put it back/, 'the reason is its own sentence, then the way back');
+    assert.deepEqual(killed, [], 'a refused stop still ran taskkill');
+  } finally {
+    stop.setOwnPids(null);
+    reset(name);
+  }
+});
+
+test('kosmos#7451 control: the same removal with the pid not ours runs the one taskkill and closes the window', () => {
+  const name = 'winownrmctl';
+  recordRemote();
+  boardShowsLive(name);
+  killReads(name);
+  const killed = [];
+  stop.setRunner((args) => { killed.push(args.join(' ')); return { ok: true, out: '' }; });   // the sync close uses win32stop's own runner
+  stop.setOwnPids(() => []);
+  remove.setDryRun(false);
+  try {
+    const out = remove.remove(name, { platform: 'win32' });
+    assert.ok((out.steps || []).some((s) => s.label === 'closed its window' && s.ok), JSON.stringify(out));
+    assert.deepEqual(killed, ['/PID 4242 /T /F'], 'control: the close ran the one taskkill');
+    assert.doesNotMatch(String(out.because || ''), OWN_PID);
+  } finally {
+    stop.setOwnPids(null);
+    reset(name);
+  }
+});
+
+test('kosmos#7451: an async restart whose stop is refused as our own pid says why, and changes nothing else', async () => {
+  const name = 'winownrs';
+  const calls = recordRemote();
+  remove.setAsyncRunner(async (file, args) => { calls.push([file].concat(args).join(' ')); return { ok: true, stdout: '' }; });
+  boardShowsLive(name);
+  killReads(name);
+  writeBaseline(name, 100, 'old');
+  stop.setOwnPids(() => [4242]);
+  remove.setDryRun(false);
+  try {
+    const out = await remove.restartAsync(name, 'restart', { platform: 'win32', startIfDead: true });
+    assert.equal(out.outcome, remove.OUTCOME.PARTIAL, out.because);
+    assert.match(out.because, /could not close winownrs's window, so it may still be running the older instructions\. Kosmos found the wrong program listed for it/);
+    assert.match(out.because, /signing back in\. \S/, 'the reason is its own sentence, before the restart\'s closing words');
+    assert.deepEqual(calls.filter((c) => /taskkill|\/End\b|\/Run\b/.test(c)), [], 'a refused stop still ended or ran something');
+  } finally {
+    stop.setOwnPids(null);
+    reset(name);
+  }
+});
+
+test('kosmos#7451 control: the same async restart with the pid not ours runs the taskkill (gets past the close)', async () => {
+  const name = 'winownrsctl';
+  const calls = recordRemote();
+  remove.setAsyncRunner(async (file, args) => { calls.push([file].concat(args).join(' ')); return { ok: true, stdout: '' }; });
+  boardShowsLive(name);
+  killReads(name);
+  writeBaseline(name, 100, 'old');
+  job.setLiveness(() => ({ pid: process.pid, sessionId: 'new' }));
+  fastDeadlineClock();
+  stop.setOwnPids(() => []);
+  remove.setDryRun(false);
+  try {
+    const out = await remove.restartAsync(name, 'restart', { platform: 'win32', startIfDead: true });
+    assert.doesNotMatch(String(out.because || ''), OWN_PID);
+    assert.ok(calls.some((c) => /taskkill/.test(c)), 'control: the window close ran: ' + JSON.stringify(calls));
+  } finally {
+    stop.setOwnPids(null);
+    reset(name);
+  }
+});
+
+/* kosmos#7451 review 1: what closeWhy makes of each reason win32stop can give, and of none. */
+test('kosmos#7451: closeWhy turns a reason into its own sentence, and drops what adds nothing', () => {
+  const w = (because) => remove.closeWhy({ because });
+  assert.equal(w(null), '', 'no reason (the Mac) adds nothing');
+  assert.equal(w(undefined), '');
+  assert.equal(remove.closeWhy(undefined), '', 'no ops at all adds nothing');
+  assert.equal(w('we could not check what is running on this computer'), 'We could not check what is running on this computer. ');
+  assert.equal(w('Windows would not let us close it'), 'Windows would not let us close it. ');
+  assert.equal(w('it was refused (code 5).'), 'It was refused (code 5). ', 'a reason with its own full stop gets no second one');
+  assert.equal(w('it was refused (code 5)'), 'It was refused (code 5). ');
+});
+
+test('kosmos#7451: a removal whose taskkill fails says what Windows said, not the refusal', () => {
+  const name = 'winkillfail';
+  recordRemote();
+  boardShowsLive(name);
+  killReads(name);
+  stop.setAlive(() => true);   // still there after the kill
+  stop.setRunner(() => ({ ok: false, code: 1, out: 'ERROR: The process with PID 4242 could not be terminated.\nReason: Access is denied.' }));
+  stop.setOwnPids(() => []);
+  remove.setDryRun(false);
+  try {
+    const out = remove.remove(name, { platform: 'win32' });
+    assert.equal(out.outcome, remove.OUTCOME.PARTIAL, out.because);
+    assert.match(out.because, /so it is still going\. Windows would not let us close it\. You can put it back/);
+    assert.doesNotMatch(out.because, /ERROR|PID|Access is denied/, 'taskkill\'s own text reached the person');
+    assert.doesNotMatch(out.because, OWN_PID);
+  } finally {
+    stop.setOwnPids(null);
+    reset(name);
+  }
+});
+
+
+test('kosmos#7451: a close whose process is still there after the kill says "still going" once, not twice', () => {
+  const name = 'winstillthere';
+  recordRemote();
+  boardShowsLive(name);
+  killReads(name);
+  stop.setAlive(() => true);
+  stop.setRunner(() => ({ ok: true, out: 'SUCCESS: The process with PID 4242 has been terminated.' }));
+  stop.setOwnPids(() => []);
+  remove.setDryRun(false);
+  try {
+    const out = remove.remove(name, { platform: 'win32' });
+    assert.equal(out.outcome, remove.OUTCOME.PARTIAL, out.because);
+    // kosmos#10029: one look straight after a kill that said it worked is not proof it survived: "may".
+    assert.match(out.because, /so it may still be going\. You can put it back/, 'nothing between "still going" and the way back');
+    assert.doesNotMatch(out.because, /still running after we asked/);
+  } finally {
+    stop.setOwnPids(null);
+    reset(name);
+  }
+});
+
+test('kosmos#7451: an async restart whose taskkill fails says it plainly, never taskkill\'s own text', async () => {
+  const name = 'winrskill';
+  recordRemote();
+  remove.setAsyncRunner(async (file) => (/taskkill/i.test(file)
+    ? { ok: false, code: 1, stdout: '', stderr: 'ERROR: The process with PID 4242 could not be terminated.\nReason: Access is denied.' }
+    : { ok: true, stdout: '' }));
+  boardShowsLive(name);
+  killReads(name);
+  stop.setAlive(() => true);
+  writeBaseline(name, 100, 'old');
+  stop.setOwnPids(() => []);
+  remove.setDryRun(false);
+  try {
+    const out = await remove.restartAsync(name, 'restart', { platform: 'win32', startIfDead: true });
+    assert.equal(out.outcome, remove.OUTCOME.PARTIAL, out.because);
+    assert.match(out.because, /so it is still running the older instructions\. Windows would not let us close it\. /);
+    assert.doesNotMatch(out.because, /ERROR|PID|Access is denied/, 'taskkill\'s own text reached the person');
+  } finally {
+    stop.setOwnPids(null);
+    reset(name);
+  }
+});
+
+test('kosmos#7451: a removal that could not read what is running says it MAY still be going, not that it is', () => {
+  const name = 'winunknown';
+  recordRemote();
+  boardShowsLive(name);
+  stop.setLive(() => null);   // the read of running agents failed (an unknown, never "nothing is running")
+  stop.setOwnPids(() => []);
+  remove.setDryRun(false);
+  try {
+    const out = remove.remove(name, { platform: 'win32' });
+    assert.equal(out.outcome, remove.OUTCOME.PARTIAL, out.because);
+    // kosmos#10029: no close was tried, so it does not say "could not shut it down".
+    assert.match(out.because, /^we stopped winunknown from starting again, but we could not check what is running on this computer, so it may still be going\. You can put it back/);
+    assert.doesNotMatch(out.because, /is still going|shut it down/);
+  } finally {
+    stop.setOwnPids(null);
+    reset(name);
+  }
+});
+
+test('kosmos#7451: an async restart that could not read what is running says it MAY still be running', async () => {
+  const name = 'winrsunknown';
+  recordRemote();
+  remove.setAsyncRunner(async () => ({ ok: true, stdout: '' }));
+  boardShowsLive(name);
+  stop.setLive(() => null);
+  writeBaseline(name, 100, 'old');
+  stop.setOwnPids(() => []);
+  remove.setDryRun(false);
+  try {
+    const out = await remove.restartAsync(name, 'restart', { platform: 'win32', startIfDead: true });
+    assert.equal(out.outcome, remove.OUTCOME.PARTIAL, out.because);
+    // kosmos#10029: no close was tried, so it does not say "could not close", and "Nothing was changed" is true.
+    assert.match(out.because, /^we could not check what is running on this computer, so winrsunknown may still be running the older instructions\. Nothing was changed\./);
+  } finally {
+    stop.setOwnPids(null);
+    reset(name);
+  }
+});
+
+test('kosmos#7451: a taskkill that answers with no reason (a timeout) is not called a refusal, and says MAY', () => {
+  const name = 'wintimeout';
+  recordRemote();
+  boardShowsLive(name);
+  killReads(name);
+  stop.setAlive(() => true);
+  stop.setRunner(() => ({ ok: false, out: 'spawnSync taskkill.exe ETIMEDOUT' }));   // no exit code, no Reason line
+  stop.setOwnPids(() => []);
+  remove.setDryRun(false);
+  try {
+    const out = remove.remove(name, { platform: 'win32' });
+    assert.equal(out.outcome, remove.OUTCOME.PARTIAL, out.because);
+    assert.match(out.because, /so it may still be going\. We asked Windows to close it and did not get a clear answer\. /);
+    assert.doesNotMatch(out.because, /would not let us|ETIMEDOUT/);
+  } finally {
+    stop.setOwnPids(null);
+    reset(name);
+  }
+});
+
+test('kosmos#7451: with /T, a child refused while our own pid gave no reason is part of it, and MAY', () => {
+  const name = 'winchildrefused';
+  recordRemote();
+  boardShowsLive(name);
+  killReads(name);
+  stop.setAlive(() => true);
+  stop.setRunner(() => ({ ok: false, code: 1, out: 'ERROR: The process with PID 5151 (child process of PID 4242) could not be terminated.\nReason: Access is denied.\nERROR: The process with PID 4242 (child process of PID 77) could not be terminated.' }));
+  stop.setOwnPids(() => []);
+  remove.setDryRun(false);
+  try {
+    const out = remove.remove(name, { platform: 'win32' });
+    assert.match(out.because, /so it may still be going\. Windows would not let us close part of it\. /);
+    assert.doesNotMatch(out.because, /would not let us close it\b/);
+  } finally {
+    stop.setOwnPids(null);
+    reset(name);
+  }
+});
+
+test('kosmos#7451: an async restart whose taskkill times out says MAY and no refusal', async () => {
+  const name = 'winrstimeout';
+  recordRemote();
+  remove.setAsyncRunner(async (file) => (/taskkill/i.test(file)
+    ? { ok: false, code: null, stdout: '', stderr: 'it did not answer within its time limit' }
+    : { ok: true, stdout: '' }));
+  boardShowsLive(name);
+  killReads(name);
+  stop.setAlive(() => true);
+  writeBaseline(name, 100, 'old');
+  stop.setOwnPids(() => []);
+  remove.setDryRun(false);
+  try {
+    const out = await remove.restartAsync(name, 'restart', { platform: 'win32', startIfDead: true });
+    assert.equal(out.outcome, remove.OUTCOME.PARTIAL, out.because);
+    assert.match(out.because, /so it may still be running the older instructions\. We asked Windows to close it and did not get a clear answer\. /);
+  } finally {
+    stop.setOwnPids(null);
+    reset(name);
+  }
+});
+
+test('kosmos#7451: a refused close reads as MAY; a close that throws reads as MAY and drops the earlier reason', () => {
+  const ops = remove.sessionOps('win32');
+  try {
+    stop.setLive(() => new Map([['x', { sessionId: 's', pid: 4242 }]]));
+    stop.setOwnPids(() => [4242]);
+    assert.equal(ops.end('x'), false);
+    assert.equal(ops.unsure, true, 'a refused stop never found the agent, so MAY');
+    assert.match(ops.because, /Kosmos found the wrong program/);
+    stop.setLive(() => { throw new Error('boom'); });
+    assert.throws(() => ops.end('x'));
+    assert.equal(ops.unsure, true, 'a close that threw still reads as MAY');
+    assert.equal(ops.because, null, 'and the earlier reason is gone');
+  } finally {
+    stop.setOwnPids(null);
+    reset(null);
+  }
+});
+
+test('kosmos#7451: with /T, our pid already gone beside a child refused is part of it and MAY, never a refusal of ours', () => {
+  const name = 'winmixedgone';
+  recordRemote();
+  boardShowsLive(name);
+  killReads(name);
+  stop.setAlive(() => true);
+  stop.setRunner(() => ({ ok: false, code: 1, out: 'ERROR: The process with PID 5151 (child process of PID 4242) could not be terminated.\nReason: Access is denied.\nERROR: The process with PID 4242 (child process of PID 77) could not be terminated.\nReason: There is no running instance of the task.' }));
+  stop.setOwnPids(() => []);
+  remove.setDryRun(false);
+  try {
+    const out = remove.remove(name, { platform: 'win32' });
+    assert.match(out.because, /so it may still be going\. Windows would not let us close part of it\. /);
+    assert.doesNotMatch(out.because, /is still going|would not let us close it\b/);
+  } finally {
+    stop.setOwnPids(null);
+    reset(name);
+  }
+});
+
+/* kosmos#10029: the restart's closing words follow what we know about the close. */
+test('kosmos#10029: an async restart whose taskkill gave no clear answer does not say "Nothing was changed"', async () => {
+  const name = 'winrsmay';
+  recordRemote();
+  remove.setAsyncRunner(async (file) => (/taskkill/i.test(file)
+    ? { ok: false, code: null, stdout: '', stderr: 'it did not answer within its time limit' }
+    : { ok: true, stdout: '' }));
+  boardShowsLive(name);
+  killReads(name);
+  writeBaseline(name, 100, 'old');
+  stop.setOwnPids(() => []);
+  remove.setDryRun(false);
+  try {
+    const out = await remove.restartAsync(name, 'restart', { platform: 'win32', startIfDead: true });
+    assert.equal(out.outcome, remove.OUTCOME.PARTIAL, out.because);
+    assert.ok(out.because.endsWith(remove.RESTART_MAY_HAVE_CLOSED), out.because);
+    assert.doesNotMatch(out.because, /Nothing was changed/);
+  } finally {
+    stop.setOwnPids(null);
+    reset(name);
+  }
+});
+
+test('kosmos#10029 control: a refused own-pid restart closed nothing, so it still says "Nothing was changed"', async () => {
+  const name = 'winrsown2';
+  recordRemote();
+  remove.setAsyncRunner(async () => ({ ok: true, stdout: '' }));
+  boardShowsLive(name);
+  killReads(name);
+  writeBaseline(name, 100, 'old');
+  stop.setOwnPids(() => [4242]);
+  remove.setDryRun(false);
+  try {
+    const out = await remove.restartAsync(name, 'restart', { platform: 'win32', startIfDead: true });
+    assert.equal(out.outcome, remove.OUTCOME.PARTIAL, out.because);
+    assert.ok(out.because.endsWith(remove.RESTART_CHANGED_NOTHING), out.because);
+  } finally {
+    stop.setOwnPids(null);
+    reset(name);
+  }
+});
+
+test('kosmos#10029: a running agent with no usable pid says it is running, not that the list was unread', () => {
+  const name = 'winnopid';
+  recordRemote();
+  boardShowsLive(name);
+  stop.setLive(() => new Map([[name, { sessionId: 's', pid: undefined, status: 'busy' }]]));
+  stop.setOwnPids(() => []);
+  remove.setDryRun(false);
+  try {
+    const out = remove.remove(name, { platform: 'win32' });
+    assert.equal(out.outcome, remove.OUTCOME.PARTIAL, out.because);
+    assert.match(out.because, /we could not shut it down, so it is still going\. We could not find which program on this computer it is\. /);
+    assert.doesNotMatch(out.because, /could not check/);
+  } finally {
+    stop.setOwnPids(null);
+    reset(name);
+  }
+});
+
+test('kosmos#10029: an async restart where only part of its tree was refused does not say "Nothing was changed"', async () => {
+  const name = 'winrschild';
+  recordRemote();
+  remove.setAsyncRunner(async (file) => (/taskkill/i.test(file)
+    ? { ok: false, code: 1, stdout: 'SUCCESS: The process with PID 4242 (child process of PID 77) has been terminated.', stderr: 'ERROR: The process with PID 5151 (child process of PID 4242) could not be terminated.\nReason: Access is denied.' }
+    : { ok: true, stdout: '' }));
+  boardShowsLive(name);
+  killReads(name);
+  stop.setAlive(() => true);
+  writeBaseline(name, 100, 'old');
+  stop.setOwnPids(() => []);
+  remove.setDryRun(false);
+  try {
+    const out = await remove.restartAsync(name, 'restart', { platform: 'win32', startIfDead: true });
+    assert.equal(out.outcome, remove.OUTCOME.PARTIAL, out.because);
+    assert.match(out.because, /Windows would not let us close part of it\. It may have closed anyway, so restart it again in a moment to be sure it is running\.$/);
+  } finally {
+    stop.setOwnPids(null);
+    reset(name);
+  }
+});
+
+test('kosmos#10029: an async restart where the kill said it worked but one look still saw it does not say "Nothing was changed"', async () => {
+  const name = 'winrsstill';
+  recordRemote();
+  remove.setAsyncRunner(async () => ({ ok: true, code: 0, stdout: 'SUCCESS: The process with PID 4242 (child process of PID 77) has been terminated.' }));
+  boardShowsLive(name);
+  killReads(name);
+  stop.setAlive(() => true);
+  writeBaseline(name, 100, 'old');
+  stop.setOwnPids(() => []);
+  remove.setDryRun(false);
+  try {
+    const out = await remove.restartAsync(name, 'restart', { platform: 'win32', startIfDead: true });
+    assert.equal(out.outcome, remove.OUTCOME.PARTIAL, out.because);
+    assert.match(out.because, /may still be running the older instructions\. It may have closed anyway, so restart it again in a moment to be sure it is running\.$/);
+  } finally {
+    stop.setOwnPids(null);
+    reset(name);
+  }
+});
+
+test('kosmos#10029: an async restart of a running agent with no usable pid says it is running', async () => {
+  const name = 'winrsnopid';
+  recordRemote();
+  remove.setAsyncRunner(async () => ({ ok: true, stdout: '' }));
+  boardShowsLive(name);
+  stop.setLive(() => new Map([[name, { sessionId: 's', pid: undefined, status: 'busy' }]]));
+  writeBaseline(name, 100, 'old');
+  stop.setOwnPids(() => []);
+  remove.setDryRun(false);
+  try {
+    const out = await remove.restartAsync(name, 'restart', { platform: 'win32', startIfDead: true });
+    assert.equal(out.outcome, remove.OUTCOME.PARTIAL, out.because);
+    assert.match(out.because, /so it is still running the older instructions\. We could not find which program on this computer it is\. Nothing was changed\.$/);
+  } finally {
+    stop.setOwnPids(null);
+    reset(name);
+  }
+});
+
+test('kosmos#10029 control: a restart Windows refused outright closed nothing, so it says "Nothing was changed"', async () => {
+  const name = 'winrsrefused';
+  recordRemote();
+  remove.setAsyncRunner(async (file) => (/taskkill/i.test(file)
+    ? { ok: false, code: 1, stdout: '', stderr: 'ERROR: The process with PID 4242 (child process of PID 77) could not be terminated.\nReason: Access is denied.' }
+    : { ok: true, stdout: '' }));
+  boardShowsLive(name);
+  killReads(name);
+  stop.setAlive(() => true);
+  writeBaseline(name, 100, 'old');
+  stop.setOwnPids(() => []);
+  remove.setDryRun(false);
+  try {
+    const out = await remove.restartAsync(name, 'restart', { platform: 'win32', startIfDead: true });
+    assert.equal(out.outcome, remove.OUTCOME.PARTIAL, out.because);
+    assert.match(out.because, /is still running the older instructions\. Windows would not let us close it\. Nothing was changed\.$/);
+  } finally {
+    stop.setOwnPids(null);
+    reset(name);
+  }
+});
+
+test('kosmos#10029: Windows refused our pid after /T had ended its children: MAY, and not "Nothing was changed"', async () => {
+  const name = 'winrspart';
+  recordRemote();
+  remove.setAsyncRunner(async (file) => (/taskkill/i.test(file)
+    ? { ok: false, code: 1, stdout: 'SUCCESS: The process with PID 5151 (child process of PID 4242) has been terminated.', stderr: 'ERROR: The process with PID 4242 (child process of PID 77) could not be terminated.\nReason: Access is denied.' }
+    : { ok: true, stdout: '' }));
+  boardShowsLive(name);
+  killReads(name);
+  stop.setAlive(() => true);
+  writeBaseline(name, 100, 'old');
+  stop.setOwnPids(() => []);
+  remove.setDryRun(false);
+  try {
+    const out = await remove.restartAsync(name, 'restart', { platform: 'win32', startIfDead: true });
+    assert.equal(out.outcome, remove.OUTCOME.PARTIAL, out.because);
+    assert.match(out.because, /may still be running the older instructions\. Windows would not let us close it\. It may have closed anyway/);
+  } finally {
+    stop.setOwnPids(null);
+    reset(name);
+  }
+});

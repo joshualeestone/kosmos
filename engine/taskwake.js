@@ -17,11 +17,12 @@
  *  - checkTick() looks (each wake no more often than CHECK_EVERY_MS) and stores what it found on the task (`wakeMet`: when and in
  *    words). A pull request or branch is read from GitHub through the gh tool the GitHub connection uses; a file is
  *    read from this computer; a time needs nothing.
- *  - sweep() tells ONE holder of an open part, once, the way a due repeating task is told (repeatdue.js): an idle and
- *    settled holder, one line per agent per minute, inside Agent Communication's limit. The task then stores
- *    `wakeToldAt`, and it never wakes again unless a wake is set again.
+ *  - sweep() tells ONE holder of an open part, once, the way a due repeating task is told (repeatdue.js): a settled
+ *    holder that is idle, or blocked by its own report with its screen at the prompt (tellableCard), one line per
+ *    agent per minute, inside Agent Communication's limit. The task then stores `wakeToldAt`, and it never wakes again
+ *    unless a wake is set again.
  *
- * A busy holder is never typed into: it is told when it next goes idle, as a due repeat is.
+ * A busy holder is never typed into: it is told when it is next at its prompt, as a due repeat is told when idle.
  * Not here (slice 1): more than one condition per task, and the Kosmos-held GitHub token road (githubdevice.js): only the
  * gh road is read.
  */
@@ -620,12 +621,15 @@ function owed(projects) {
   return out;
 }
 
-function tellText(item) {
+function tellText(item, holderCard = null) {
   const id = /^[A-Za-z0-9._-]{1,80}$/.test(item.projectId) && /[^.]/.test(item.projectId) ? item.projectId : '<project-id>';
   const what = item.wake.kind === 'at' ? 'was set to wake you ' + plain(describe(item.wake, Date.now()), 120) : 'was waiting for ' + plain(describe(item.wake), 200);
   return 'Kosmos: your task #' + item.n + ' in ' + plain(item.project, 80) + ', "' + plain(item.sentence, 160) + '", ' + what
     + (item.wake.kind === 'at' ? ', and that time has come.' : ', and ' + plain(item.met && item.met.words, 120) + '.')
-    + ' Pick it up now. Kosmos tells you this once; to wait for something else, set a new wake with kosmos task wake ' + id + ' ' + item.n + '.';
+    + ' Pick it up now. Kosmos tells you this once; to wait for something else, set a new wake with kosmos task wake ' + id + ' ' + item.n + '.'
+    // A blocked report stands through the agent's next turns (automatic reports do not replace it), so say how to end it.
+    // Only the agent's own report reaches here blocked (tellableCard): widen that and this sentence must be re-read.
+    + (holderCard && holderCard.state === 'blocked' ? ' Your card still says you are blocked; if this was what you were waiting for, run kosmos report clear.' : '');
 }
 
 /* Store that the holder was told (or could not be), and record it in the task's history. Only for the wake it was
@@ -648,9 +652,24 @@ function markTold(item, who, outcome, now = Date.now()) {
 }
 
 /**
+ * kosmos#8669 follow-up: a holder the tell may type into. An idle card (the Assigner's test), or a card blocked by the
+ * agent's own report whose screen is at its prompt (status.reconcileReport's blockedAtPrompt): an agent usually sets a
+ * wake exactly when it reports being blocked on the thing it waits for, and before this that report held the tell for
+ * as long as it stood (measured on a real board: woken at the merge, never told). A remembered screen waits for a
+ * fresh look, as the idle test does; needs_you and the hook's automatic blocked reports stay held.
+ */
+function tellableCard(c) {
+  if (require('./agentnudge').nudgeableCard(c)) return true;
+  return Boolean(c && c.sessionName && c.isNamedOurs === true && c.state === 'blocked'
+    && 'blockedAtPrompt' in c && c.blockedAtPrompt === true   // `in` first: a strict test card throws on a missing field
+    && !require('./status').stateIsRemembered(c) && !(c.swarm && c.swarm.active === false));
+}
+
+/**
  * One telling pass, repeatdue.sweep's delivery loop gate for gate (copied, as repeatdue copies missedtell's, because
- * each loop's tuning belongs to its own case). `o`: { projects, roster, now, allowed, limit, sent, book, idleSeen,
- * idleSince, deliver, DELIVERY, log, mark, items, recentTyped }. Never throws.
+ * each loop's tuning belongs to its own case), except its first gate: [tellableCard], not the idle test alone.
+ * `o`: { projects, roster, now, allowed, limit, sent, book, idleSeen, idleSince, deliver, DELIVERY, log, mark, items,
+ * recentTyped }. Never throws.
  */
 function sweep(o) {
   const results = [];
@@ -663,9 +682,8 @@ function sweep(o) {
     const cap = o.limit && o.limit.on === true && Number.isInteger(o.limit.perHour) ? o.limit.perHour : Infinity;
     const cards = new Map((Array.isArray(o.roster) ? o.roster : []).filter((a) => a && a.sessionName).map((a) => [a.sessionName, a]));
     const seen = o.idleSeen instanceof Map ? o.idleSeen : new Map();
-    const nudgeable = require('./agentnudge').nudgeableCard;
     for (const [sn, c] of cards) {
-      if (!nudgeable(c)) { seen.delete(sn); continue; }
+      if (!tellableCard(c)) { seen.delete(sn); continue; }
       const e = seen.get(sn);
       seen.set(sn, e && now - e.at <= SEEN_GAP_MS ? { since: e.since, at: now } : { since: now, at: now });
     }
@@ -688,12 +706,15 @@ function sweep(o) {
         for (const h of onProject) {
           const card = cards.get(h);
           if (!card) continue;
-          if (!nudgeable(card)) { because = 'the holder is not idle, or cannot be typed into'; continue; }
+          if (!tellableCard(card)) { because = 'the holder is not idle, or cannot be typed into'; continue; }
           if (typedTo.has(h) || now - (Number(recent.get(h)) || -Infinity) < MINUTE_MS) { because = 'one line to an agent per minute'; continue; }
           let since = null;
           if (typeof o.idleSince === 'function') { try { since = o.idleSince(h); } catch { since = null; } }
           if (!Number.isFinite(since)) { const idle = seen.get(h); since = idle ? idle.since : null; }
-          if (!Number.isFinite(since) || now - since < SETTLED_MS) { because = 'the holder has only just gone idle'; continue; }
+          if (!Number.isFinite(since) || now - since < SETTLED_MS) {
+            because = card.state === 'blocked' ? 'the holder has only just come to its prompt' : 'the holder has only just gone idle';
+            continue;
+          }
           picked = h; break;
         }
         if (!picked) { results.push({ ...item, act: 'held', because }); continue; }
@@ -703,7 +724,7 @@ function sweep(o) {
         seen.delete(picked);
         let state = null;
         let wait = false;
-        try { const r = o.deliver(picked, tellText(item), o.roster); state = r && r.state; wait = Boolean(r && (r.held === true || r.busy === true)); }
+        try { const r = o.deliver(picked, tellText(item, cards.get(picked)), o.roster); state = r && r.state; wait = Boolean(r && (r.held === true || r.busy === true)); }
         catch { state = (o.DELIVERY && o.DELIVERY.UNCONFIRMED) || 'unconfirmed'; }
         if (wait) { results.push({ ...item, act: 'held', because: 'the holder cannot take a line just now', delivery: state }); continue; }
         const D = o.DELIVERY || {};
@@ -725,5 +746,5 @@ function sweep(o) {
 module.exports = {
   KINDS, TICK_MS, CHECK_EVERY_MS, NET_PER_TICK, HASH_PER_TICK, FILE_HASH_MAX, GH_TIMEOUT_MS, MAX_TRIES,
   parsePr, parseBranch, parseAt, repoProblem, branchProblem, wakeProblem, describe, waitWords,
-  prepare, probe, pending, checkTick, problemFor, fieldsOf, owed, tellText, markTold, sweep,
+  prepare, probe, pending, checkTick, problemFor, fieldsOf, owed, tellText, markTold, tellableCard, sweep,
 };
