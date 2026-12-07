@@ -345,7 +345,8 @@ class RoomsPoller(
                 giveBack(project, words)
             }
             Rooms.PostResult.Unsure -> if (!shown) {
-                putPending(project, item.copy(line = Rooms.postLine(result)))
+                // The live entry, never the one taken at the press: a read meanwhile may have added rows to its before.
+                putPending(project, (pendingIn(project, item.id) ?: item).copy(line = Rooms.postLine(result)))
                 giveBack(project, words)
             }
         }

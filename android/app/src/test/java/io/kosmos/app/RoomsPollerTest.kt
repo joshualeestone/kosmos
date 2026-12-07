@@ -678,9 +678,18 @@ class RoomsPollerTest {
             p.pending.value["spring"]?.map { it.words to it.line })
         second.complete(BoardReply(0, null))   // and it cannot be told
         again.join()
-        job.cancel()
         assertEquals("so the person is told, and gets the words back", listOf(Rooms.postLine(Rooms.PostResult.Unsure)),
             p.pending.value["spring"]?.map { it.line })
+        assertEquals("ok", p.drafts.value["spring"])
+        assertEquals(Rooms.unsureLine, p.boxes.value["spring"]?.line)
+        // Its wake reads again, and the room still shows only the first one's row: the row it took while the second
+        // was on its way stays the first one's, through the second's answer.
+        withTimeout(5_000) { while (reads.size < 3) yield() }
+        reads[2].complete(room(postRow("m1", 1), mineRow("m9", "ok", 9)))
+        withTimeout(5_000) { while (p.room.value?.landed != 3) yield() }
+        job.cancel()
+        assertEquals("still not confirmed", listOf("ok" to Rooms.postLine(Rooms.PostResult.Unsure)),
+            p.pending.value["spring"]?.map { it.words to it.line })
         assertEquals("ok", p.drafts.value["spring"])
         assertEquals(Rooms.unsureLine, p.boxes.value["spring"]?.line)
     }

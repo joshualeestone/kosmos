@@ -62,7 +62,9 @@ my mind: a person losing words they meant to keep through either.
 Also as the iPhone does, on purpose: a refused or not-confirmed post's sentence shows both under its bubble and above
 the box (the iPhone's notes), and Delete leaves that line, as it leaves words already taken into the box (they are
 the person's draft by then, perhaps edited). Changing either is a change for both phones together, not for Android
-alone; named in the PR as a possible follow-up.
+alone; named in the PR as a possible follow-up. A kept post keeps "Sending…" under its bubble until the read that
+drops it, while the Post button is already free, as on the iPhone. The poller's lists are written read-then-write,
+as its older ones are: the poll loop and the screen's posts run on the main thread.
 
 ## Rejected
 
@@ -84,7 +86,8 @@ double showing confusing on a small screen.
   with the same words is not dropped by the kept one's row; a read that shows a post before its answer (then not
   confirmed: nothing said; refused: the bubble comes back; the run ending: a free box); the run ending with the post
   on its way marks it not confirmed; a kept post stays through a read that failed, a 401 inside the grace, and the
-  gate's sign-in page; the kept post's row never settles the later same-words post on any later read; the
+  gate's sign-in page; the kept post's row never settles the later same-words post on any later read, including
+  when that post's answer comes after the row was taken (not confirmed, then a read); the
   could-not-tell line stays while another post is still not confirmed.
 
 ## Not in this piece
