@@ -67,3 +67,12 @@ savedAtStart)`, so a test pins it: the web route shows the board with `restoreCh
   It reads ChatView.swift, ChatChoices.swift and ChatFiles.swift against ChatScreen, ChatHost, ChatLogic and
   ChatPoller, and lists each iPhone behaviour as ported, deliberately not ported (with the reason), or missing, so
   the next slices can be cut from the missing list.
+
+## Verified
+
+- Gradle `testDebugUnitTest` + `assembleDebug` through the heavy queue at 84fb7565f2 (clean tree, on
+  android-shell-8046 at 1531ab50f7): 604 tests, 0 failures, 0 errors, 0 skipped (604 = the `@Test` count). Commits
+  after it: this section and the challenge proof.
+- No device reading (Liu Kang m8505): (1) cannot be reached on a device, and (2) needs a live Mac, which the test
+  account has none of.
+- Challenge loop: 5 blind rounds alternating opus and sonnet, converged on round 5 (NITs only).
