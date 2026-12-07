@@ -67,7 +67,10 @@ test('#10049: a new window nobody clicked for is not handed to the browser; ever
   assert.match(SRC, /func isPersonsClick\(linkActivated: Bool, buttonNumber: Int, otherLocal: Bool\) -> Bool \{\n    linkActivated && \(!otherLocal \|\| buttonNumber != 0\)\n\}/);
   assert.match(SRC, /self\.localLoadRulesText = nil   \/\/ so the next call/, 'a failed compile is never tried again for the same board');
   assert.ok(fn.indexOf('isOtherLocalLoad(') > 0 && fn.indexOf('isOtherLocalLoad(') < fn.indexOf('NSWorkspace.shared.open(url)'), 'the check comes after the browser is opened');
-  assert.equal((SRC.match(/browserOpenForSelftest = \{/g) || []).length, 1, 'something outside the selftest takes over the browser hand-off');
+  // kosmos#8909 (redo): the page probe (a selftest-named flag, for a throwaway board) prints the address instead of opening it: the second.
+  assert.equal((SRC.match(/browserOpenForSelftest = \{/g) || []).length, 2, 'something outside the selftests takes over the browser hand-off');
+  const probe = SRC.slice(SRC.indexOf('func runPageProbe('), SRC.indexOf('if CommandLine.arguments.contains("--kosmos-app-page-probe-board-selftest")'));
+  assert.match(probe, /AppDelegate\.browserOpenForSelftest = \{ print\("page-probe: would open in the browser \(not opened\)/, 'the page probe no longer only prints what it would open');
   assert.equal((SRC.match(/frameCheckOffForSelftest = true/g) || []).length, 1, 'the frame check is turned off somewhere besides the one selftest arm');
   const rules = SRC.slice(SRC.indexOf('func localLoadRules('), SRC.indexOf('/// #6411: PURE', SRC.indexOf('func localLoadRules(')));
   assert.equal((rules.match(/\"action\":\{\"type\":\"block\"\}/g) || []).length, 4);

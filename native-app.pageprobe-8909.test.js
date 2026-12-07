@@ -2,7 +2,7 @@
 require('./test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
 
 /**
- * kosmos#8909 (redo): --kosmos-app-page-probe loads a board in the Mac app's own board window (its real web view,
+ * kosmos#8909 (redo): --kosmos-app-page-probe-board-selftest loads a board in the Mac app's own board window (its real web view,
  * offscreen) and prints every refusal the page's security policy reports there, which the page checks (a plain
  * browser) cannot see. Its control, --kosmos-app-page-probe-selftest, runs only where the app is built (it needs
  * swiftc and a window server), so this file reads the source for the parts that make the probe the app's window
@@ -17,7 +17,7 @@ const path = require('node:path');
 
 const SRC = fs.readFileSync(path.join(__dirname, 'native-app', 'main.swift'), 'utf8');
 const at = SRC.indexOf('func runPageProbe(');
-const PROBE = SRC.slice(at, SRC.indexOf('\nif CommandLine.arguments.contains("--kosmos-app-page-probe")', at));
+const PROBE = SRC.slice(at, SRC.indexOf('\nif CommandLine.arguments.contains("--kosmos-app-page-probe-board-selftest")', at));
 
 test('#8909 redo: the probe is the board window, not a plain web view', () => {
   assert.ok(at > 0 && PROBE.length > 500, 'runPageProbe is gone');
@@ -50,7 +50,7 @@ test('#8909 redo, review: the probe prints origin and path only, and stops on wh
   // A page counts only once a NEW document at the address asked for has loaded.
   assert.match(PROBE, /window\.__kosmosPageProbe = 0/, 'the last page\'s marker is not cleared, so a refused navigation reads as 0 refusals');
   assert.match(PROBE, /if let at = r as\? String, at == want \{/, 'the probe no longer checks it is on the address asked for');
-  const cli = SRC.slice(SRC.indexOf('if CommandLine.arguments.contains("--kosmos-app-page-probe")'),
+  const cli = SRC.slice(SRC.indexOf('if CommandLine.arguments.contains("--kosmos-app-page-probe-board-selftest")'),
     SRC.indexOf('if CommandLine.arguments.contains("--kosmos-app-page-probe-selftest")'));
   assert.match(cli, /AGENT_WORKFORCE_DATA/, 'the probe runs without a scratch data folder, so it can read this computer\'s own board token');
   assert.match(cli, /every address must be on the first address's origin/, 'an address on another origin is no longer refused');
