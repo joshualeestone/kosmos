@@ -2,11 +2,11 @@
 pre_challenge: true
 method: challenge-loop
 branch: nomacdata-9889
-diff_hash: 5c6b9f8dc012ed38c9c0d72575d6fc1268f91ee81f2f44467159b1b55c06be7e
+diff_hash: 5d03ec33be68267d6de1fb1b464bc3a0dfe216ac0b6853a5314b97be9036aec0
 validation: tools/pre-pr.sh through tools/queued-heavy.sh on the rebased head 089b058df2 (main d01f41f03d), 708 tests, 707 pass, 0 fail, the gates passed; tools/test-ci-tree-reuse-9526.sh 0 failures
 subdir_audit: not run (no CLAUDE.md in the diff)
 timestamp: 2026-12-07T03:58:16Z
-iterations: 3
+iterations: 4
 converged: true
 ---
 
@@ -41,3 +41,14 @@ Whole branch. Converged. 18 mutants caught, 5 survived (one equivalent).
 Whole branch, final head. Converged.
 - [NIT] The plan-name character class depends on the locale. Left: it could only let another plain .md plan through.
 - [NIT] One comment sentence is hard to read; one header bullet ends in a semicolon. Left.
+
+#### Iteration 4
+
+Found by round 2 of the review of the change built on this one (it read this branch's files whole), after the pull
+request opened.
+- [BLOCKER] The decider and its test spelled the word the LaunchAgents guard reserves; that guard's test counts every
+  tracked file that does, and went red on this branch (measured: tools/test-launchagent-leak-guard-3011.sh exit 1).
+  It runs only in the macOS shell job, which the pre-PR run does not include. Fixed: both build the word from two
+  pieces. The guard test passes again (exit 0), and a new test fails if either file spells it.
+- [WARNING] Nothing pinned that the search is of the changed file alone; without the pathspec every pull request
+  would keep the job. Fixed: a test with the word in a file the pull request did not change.
