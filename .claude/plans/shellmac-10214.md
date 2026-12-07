@@ -1,7 +1,7 @@
 # shellmac-10214: the macOS shell job can follow the node part to the self-hosted Mac
 
 Card: kosmos#10214 (Angel, on Splinter's ask 2026-12-06 05:26 CST). Part of the hosted-Mac backlog on #9889.
-Stacked on Mona's #10163 (branch nodelinux-10135), because both edit the same test.yml lines; it merges after it.
+Built stacked on Mona's #10163; that merged 12-06 19:00 CST, and this branch is now rebased onto main with only its own commits.
 
 ## Finished looks like
 
@@ -14,6 +14,8 @@ where any job runs changes. A guard pins both, and fails when either is broken.
 - `test.yml` scope: the existing `KOSMOS_CI_SHELL_SHARDS` variable accepts one more whole token, `mac`. When it is named and
   the node part is routed to the self-hosted Mac, scope outputs `shellmac_runner` = that runner; otherwise
   `"macos-latest"`. The log line names where the macOS job goes.
+- `tools/ci-runner-setup.sh`: its shards preflight refuses `mac` too, so its parse matches test.yml's; pinned in
+  `tools/test-ci-runner-setup-4601.sh` (see Review 2).
 - `test.yml` suite runs-on: the macOS shell job (`matrix.platform == 'mac'`) takes `shellmac_runner`, and `macos-latest`
   when scope gave none (scope failed or timed out), the same fallback the node part has.
 - `tools/test-ci-runner-route-5488.sh`: the text pin of runs-on and the scope outputs; the evaluated runs-on (`SM` when
