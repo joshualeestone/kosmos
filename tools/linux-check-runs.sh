@@ -22,12 +22,13 @@
 # version's tag, only when a suffixed tag's 12 hex are the start of the commit it ran, and only when that commit is a
 # version commit of this version on a main commit: one parent, the parent on main, and the whole change against it
 # one line of package.json setting "version" to this version (GitHub's commit record). So the code the run used is
-# a main commit's (that parent, perhaps behind main's tip, as on the main arm), plus the version line: the same trust as the main arm. It does NOT prove the parent is the
-# pin the served build was cut from (after a re-cut of one version, the bare tag name can still name the earlier
+# a main commit's (that parent, perhaps behind main's tip, as on the main arm) plus the version line: the same trust
+# as the main arm. It does NOT prove the parent is the pin the served build was cut from (after a re-cut of one version, the bare tag name can still name the earlier
 # cut's commit), only that no code outside main ran. A pin cut before #10232 has the old workflows, whose record
 # needs refs/heads/main: such a run goes green and records nothing, so that release still needs --skip-linux-check.
-# Records are kept 90 days: a named promote or rollback of an
-# older build finds none and needs --skip-linux-check (an old build can no longer be staged to check it).
+# A BRANCH named archive/<version>-app-commit reaches the tag arm too (head_branch is the bare name for both); it
+# cannot count, since main's workflows record only at refs/tags/archive/ and the commit check is the same.
+# Records are kept 90 days: a named promote or rollback of an older build finds none and needs --skip-linux-check (an old build can no longer be staged to check it).
 #
 # Exit: 0 both found and green | 1 one or both missing or not green (says which, and how to run them) |
 #       2 cannot tell (no gh, not signed in, or GitHub did not answer): the promote HOLDS, as for a gate's cannot-tell.
@@ -71,12 +72,8 @@ one() {
         # The -<12 hex> name is the cut's own (tools/release.sh: ${_BUMP_SHA:0:12}): it must name this commit.
         case "$branch" in "archive/$V-app-commit-"*) [ "${branch##*-}" = "${hsha:0:12}" ] \
           || { why="$why (run $id, at $branch: the tag's 12 hex are not the start of its commit $hsha)"; continue; } ;; esac
-        # A tag on a commit that is itself on main (a cut whose package.json already read this version makes no
-        # version commit, so its archive tag names the pin): main's code exactly, the main arm's trust.
-        cmp="$("$GH" api "repos/$REPO/compare/$hsha...heads/main" --jq '.status' 2>/dev/null)" \
-          || { echo "linux-check-runs: GitHub did not answer whether $hsha is on main" >&2; unknown=1; continue; }
-        case "$cmp" in identical|ahead) echo "ok $file run $id (pinned cut: dispatched at $branch, on main's $hsha)"; return 0 ;; esac
-        # Otherwise the tag's commit: one parent on main, and one package.json line that sets "version" to this version.
+        # The tag's commit (tools/release.sh pushes an archive tag only with a version commit): one parent on main, and
+        # one package.json line that sets "version" to this version.
         # The record lists each changed file with its patch; jq prints: parents, files, then for the one file its
         # name, status, additions, deletions, and every removed or added line of its patch, one per line.
         cmp="$("$GH" api "repos/$REPO/commits/$hsha" --jq '[(.parents | length), (.parents[0].sha // ""), (.files | length)] + (if (.files | length) == 1 then [.files[0].filename, .files[0].status, .files[0].additions, .files[0].deletions] + ((.files[0].patch // "") | split("\n") | map(select(startswith("+") or startswith("-")))) else [] end) | map(tostring) | join("\n")' 2>/dev/null)" \
