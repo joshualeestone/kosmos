@@ -1,6 +1,6 @@
 # Copy text on a kept message (kosmos#8046 slice C)
 
-Taken 2026-12-07 at challenge 3 (the commit after 96b530d6eb; see the commit log) on a read-only boot of the `moto-g-play-2024-api35` AVD (Android 15; port 5590), with the debug ChatFixtureActivity's conversation (`--es show conversation`, the default), now drawn under the app's own text size (AppTextSize) as MainActivity draws. Each menu was opened with a long press (`input swipe` held 900 ms).
+Retaken 2026-12-07 06:42 CST at c3fafd4c14 (challenge 7, the converged code) on a read-only boot of the `moto-g-play-2024-api35` AVD (Android 15; port 5590), with the debug ChatFixtureActivity's conversation (`--es show conversation`, the default), now drawn under the app's own text size (AppTextSize) as MainActivity draws. Each menu was opened with a long press (`input swipe` held 900 ms).
 
 | Shot | What it shows |
 |---|---|
