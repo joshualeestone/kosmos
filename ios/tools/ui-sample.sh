@@ -257,7 +257,10 @@ earlier=" EarlierDroppedUITests EarlierDeleteShiftUITests EarlierPagesUITests Ea
 # AttachMenuUITests runs after it and passes in 24 s; first in 1/2 it failed at 63 s and its retry hung until the job's
 # limit. So the opener runs at the start of BOTH halves (one test, about 2 min more in 1/2), and every other class in one.
 lazyopener="AIPoliciesUITests"
-lazyfirst=" AttachMenuUITests BlankRingUITests BoardGroundUITests FailureScreensUITests GlobalSkillsUITests LaunchHandoverUITests RoomAlsoAnswersUITests RoomOpensAtNewestUITests SendMovesOnceUITests TaskPageActionsUITests TextSetupUITests UnsentDraftUITests UpdatesUITests WarmReturnChatUITests "
+# kosmos#10345: 2/2 grew to 66 to 76 minutes (one passing run cut at 75.7) while 1/2 stayed near 41. Per class, branch
+# iosmin-9932's run on 12-07: 2/2 held 65.6 minutes of tests (job 146468060803), 1/2 held 31.1 (job 145712656428).
+# KeyboardSlideUITests (7.5 min there) and TextSizeUITests (9.9 min) moved to 1/2, about 48.5 and 48.2 minutes each.
+lazyfirst=" AttachMenuUITests BlankRingUITests BoardGroundUITests FailureScreensUITests GlobalSkillsUITests KeyboardSlideUITests LaunchHandoverUITests RoomAlsoAnswersUITests RoomOpensAtNewestUITests SendMovesOnceUITests TaskPageActionsUITests TextSetupUITests TextSizeUITests UnsentDraftUITests UpdatesUITests WarmReturnChatUITests "
 if [ -n "$shard" ]; then
   if [ "$uikit" = 1 ]; then first="$earlier"; else first="$lazyfirst"; fi
   kept=""
