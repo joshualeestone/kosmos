@@ -14,8 +14,8 @@
    so someone who stops subscribing keeps every team they made. */
 
 const NOT_PLUS = 'This team comes with Kosmos+. The other teams here are free to add.';
-const SIGNED_OUT = 'This team comes with Kosmos+. Sign in to Kosmos+ in Settings, under Kosmos+, to add it.';
-const CANNOT_TELL = 'This computer could not check your Kosmos+ membership, so this team cannot be added right now. Check that Kosmos+ is on in Settings, under Kosmos+, then try again.';
+const SIGNED_OUT = 'This team comes with Kosmos+. To add it, sign in to Kosmos+ in Kosmos Settings on your computer, under Kosmos+.';
+const CANNOT_TELL = 'Kosmos could not check your Kosmos+ membership, so this team cannot be added right now. Check that Kosmos+ is on in Kosmos Settings on your computer, under Kosmos+, then try again.';
 
 /** True when the catalogue team comes with Kosmos+: it carries a workflow block, read or not. */
 function requires(team) {
@@ -47,14 +47,15 @@ function access(deps) {
 
 /**
  * For one prebuilt team: null when it is free (or there is no such team, which the caller refuses on its own),
- * else { required: true } plus access().
+ * else { required: true } plus access(). A catalogue read that throws is THROWN, never read as free: the caller
+ * answers it as an unreadable catalogue (503), so the lock never rests on a later step refusing too.
+ * The sentences name the computer's Kosmos Settings, because the iPhone app shows them too.
  * @param {string} key
  * @param {{team:function(string):object}} cat the catalogue teamseed reads (teamseed.catalogue())
  * @param {{remote?:object}} [deps]
  */
 function forTeam(key, cat, deps) {
-  let team = null;
-  try { team = cat && typeof cat.team === 'function' ? cat.team(String(key || '')) : null; } catch { team = null; }
+  const team = cat && typeof cat.team === 'function' ? cat.team(String(key || '')) : null;
   if (!requires(team)) return null;
   return { required: true, ...access(deps) };
 }

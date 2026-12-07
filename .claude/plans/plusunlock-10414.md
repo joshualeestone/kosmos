@@ -28,7 +28,8 @@ builds agents, not the team (no workflow, no brief).
 - The lock is on BUILDING the team, not on its content: every board downloads the whole catalogue, workflow teams'
   member briefs included, and POST /api/agents takes any instructions it is given. An agent on a computer without
   Kosmos+ could read the cached catalogue and make the members one at a time. Withholding the content (serving
-  workflow briefs only to subscribers) is a catalogue and download change for a separate card.
+  workflow briefs only to subscribers) is a catalogue and download change for a separate card;
+  routed to Splinter to file (cards are not mine to file).
 - A team step retried partway through re-reads the specs route, so a membership that lapses between the lead and a
   later member leaves a partial team. The members already made stay.
 
