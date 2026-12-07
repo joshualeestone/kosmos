@@ -313,6 +313,17 @@ internal sealed interface AnchorMove {
     data object Stay : AnchorMove
 }
 
+/** kosmos#10334: whether a message to offer with the capsule came after [shown] (the newest shown before a restore), by
+ *  the follow-down's own rule: not the person's own message settling, unless an agent row came after [shown]. */
+internal fun cameMeanwhile(rows: List<Chat.Row>, shown: String?): Boolean {
+    if (shown == null) return false
+    val newestRow = rows.lastOrNull { it.atRaw != null } ?: return false
+    if (newestRow.id == shown) return false
+    val shownAt = rows.indexOfFirst { it.id == shown }
+    val agentAfter = shownAt >= 0 && rows.drop(shownAt + 1).any { it.who == Chat.Who.AGENT }
+    return !(newestRow.who == Chat.Who.PERSON && !agentAfter)
+}
+
 /** The first message on screen below [top] (never a day line nor the failed line): the reader's place. */
 internal fun anchorItem(visible: List<AnchorItem>, top: Int): AnchorItem? =
     visible.firstOrNull { v -> (v.key as? String)?.let { it.startsWith("day|") || it.startsWith("earlier|") } == false && v.offset + v.size > top }
@@ -521,12 +532,8 @@ private fun Conversation(
         if (opened && seen.endKey == null) {
             seen.shownCount = lines.size; seen.endKey = lines.last().key
             pendingCount = state.pending.size
-            val newestRow = thread.rows.lastOrNull { it.atRaw != null }
-            val newest = newestRow?.id
-            // By the follow-down's own rule: not the person's own message settling, unless an agent row came after.
-            val shownAt = thread.rows.indexOfFirst { it.id == place[3] }
-            val agentAfter = shownAt >= 0 && thread.rows.drop(shownAt + 1).any { it.who == Chat.Who.AGENT }
-            val came = place[3] != null && newest != place[3] && !(newestRow?.who == Chat.Who.PERSON && !agentAfter)
+            val newest = thread.rows.lastOrNull { it.atRaw != null }?.id
+            val came = cameMeanwhile(thread.rows, place[3] as? String)
             newestShown = newest; place[3] = newest
             if (place[2] == true && !list.toTheEnd(lines.size - 1)) {
                 snapshotFlow { list.layoutInfo.totalItemsCount >= lines.size }.first { it }
@@ -592,11 +599,10 @@ private fun Conversation(
     }
     // Either test reaching the end clears the capsule: the loose one as the follow-down always has, the strict one for
     // a capsule it set after a taken-over follow (which the loose one may already read as at the end).
-    // Only from a layout: before the first one (as after a rotation) both read "at the end" for want of any line, which
-    // would clear a capsule saved across it.
-    // Two, as before: each clears on its own turning true (the strict one after a follow that a scroll took over, while the
-    // loose one already reads true).
-    // The loose one skips the first layout after a restore: a reader near (not at) the end keeps a saved capsule.
+    // The capsule clears when either test turns true, each on its own (the strict one after a follow that a scroll took
+    // over, while the loose one already reads true), and only from a layout: before the first one (as after a rotation)
+    // both read "at the end" for want of any line. The loose one also skips the first layout after a restore, so a
+    // reader near (not at) the end keeps a saved capsule.
     val restoredUnseen = remember { unseen }
     LaunchedEffect(Unit) {
         var first = restoredUnseen

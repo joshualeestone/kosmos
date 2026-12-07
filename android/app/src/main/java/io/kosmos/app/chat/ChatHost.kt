@@ -48,9 +48,8 @@ fun rememberChatPoller(mac: String, session: String): ChatPoller {
     // recreation of the activity with the chat still open (a rotation, dark mode: kosmos#10334), which keeps the earlier
     // pages, the reader's place and an armed choice, as the iPhone's view outlives a rotation. A signed-out flag is kept
     // too, though the read loop clears it as it starts: the hand-back then follows at the next read that finds the
-    // session ended. After the
-    // process ended in the background the poller is a new one (ChatPollers starts empty), whose opening is not the one
-    // saved, so it is opened as new.
+    // session ended. After the process ended in the background the poller is a new one (ChatPollers starts empty),
+    // whose opening is not the one saved, so it is opened as new.
     val poller = remember(mac, session) { ChatPollers.get(mac, session) }
     rememberChatOpening(mac, session, poller = poller)
     return poller

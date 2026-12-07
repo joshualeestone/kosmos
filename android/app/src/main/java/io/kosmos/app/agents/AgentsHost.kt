@@ -114,7 +114,8 @@ fun AgentsHost(
     // nothing. Only a poller already kept is opened anew (a chat with none starts as an opening anyway). A chat left open
     // under another tab or a board page is not drawn, so a rotation there saves no opening and it opens at the newest
     // message when drawn again: as before kosmos#10334, which is about the chat on screen.
-    val chatWas = remember(poller) { arrayOf(if (restoreChat) savedChat else poller.state.value.chat) }
+    // Seeded with the saved chat even when it is not put back (a sign-in), so its kept poller is opened anew too.
+    val chatWas = remember(poller) { arrayOf(savedChat) }
     LaunchedEffect(state.chat) {
         val now = poller.state.value.chat
         chatLeft(chatWas[0], now)?.let { io.kosmos.app.chat.ChatPollers.existing(it.mac, it.session)?.reopen() }

@@ -312,6 +312,17 @@ class ChatEarlierTest {
 
     // kosmos#10334: the screen keys its saved place on the opening, so a rotation (no reopen) keeps it and an opening,
     // or a new poller (the process started again), does not.
+    @Test fun aMessageThatCameDuringARestoreIsOfferedByTheFollowDownsRule() {
+        fun row(id: String, who: Chat.Who) = Chat.Row(id, "2026-12-07T10:00:00Z", null, id, who)
+        val came = io.kosmos.app.chat.cameMeanwhile(listOf(row("a", Chat.Who.AGENT), row("b", Chat.Who.AGENT)), "a")
+        assertTrue("an agent's message after the one shown", came)
+        assertFalse("nothing after", io.kosmos.app.chat.cameMeanwhile(listOf(row("a", Chat.Who.AGENT)), "a"))
+        assertFalse("the person's own settling", io.kosmos.app.chat.cameMeanwhile(listOf(row("a", Chat.Who.AGENT), row("p", Chat.Who.PERSON)), "a"))
+        assertTrue("the person's own, with an agent reply after the shown one",
+            io.kosmos.app.chat.cameMeanwhile(listOf(row("a", Chat.Who.AGENT), row("r", Chat.Who.AGENT), row("p", Chat.Who.PERSON)), "a"))
+        assertFalse("nothing shown before", io.kosmos.app.chat.cameMeanwhile(listOf(row("a", Chat.Who.AGENT)), null))
+    }
+
     @Test fun onlyThePollersOwnCurrentOpeningRestoredIsARecreation() {
         assertTrue(io.kosmos.app.chat.isRecreation("a", "a"))
         assertFalse("another opening's, or another chat's", io.kosmos.app.chat.isRecreation("a", "b"))
