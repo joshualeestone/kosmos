@@ -104,8 +104,8 @@ object ChatFileStore {
      * Moves a whole download from [staging] into [id]'s place and returns the file [name] there. The earlier
      * copy of this same file is moved aside, not deleted, until the new one is in place, and put back if the move fails,
      * so a download that does not land never costs the copy already kept. The other kept files stay until this one
-     * has been handed over ([forgetKeptBut], from the opener), so another chat's file is never cleared before its
-     * own hand-over.
+     * has been handed over ([forgetKeptBut], from the opener), so placing never clears a file the same opener has not
+     * yet handed over. (A file another opener placed is not protected; the app runs one chat, so one opener, at a time.)
      */
     fun place(dir: File, id: String, name: String, staging: File): File {
         val folder = File(dir, id)
@@ -198,10 +198,9 @@ class ChatFileOpener(
         )
     }
 
-    /** Hands [file] to an app that opens its type (by its saved name, ChatFiles.intentType); false when no app on the
-     *  phone does or the hand-over failed, which the card says and never crashes the app. */
-    /** Hands [file] to an app that opens its type: null when it went, else the card's line, the "no app" one only when
-     *  no app answers, so another failure (the file gone, a path the provider does not share) offers a try again. */
+    /** Hands [file] to an app that opens its type (by its saved name, ChatFiles.intentType), never crashing the app:
+     *  null when it went, else the card's line, the "no app" one only when no app answers, so another failure (the
+     *  file gone, a path the provider does not share) offers a try again. */
     private fun hand(file: File): String? = try {
         val uri = FileProvider.getUriForFile(context, context.getString(R.string.providerAuthority), file)
         val intent = Intent(Intent.ACTION_VIEW).apply {

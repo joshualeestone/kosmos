@@ -66,6 +66,8 @@ ACTION_VIEW through a FileProvider (read grant only).
 
 - Only the file opened last is kept on the phone. When the next one has been handed to its app, the earlier one is
   removed, so an app still showing it may lose it; a fetch that fails removes nothing (it writes into a staging folder first).
+- Leaving the chat the moment a file has been handed over can skip clearing the earlier kept files; they go at the
+  next open or the next sign-in.
 - Turning the phone mid-download starts the screen again, which ends the download: the card is back to tappable with
   nothing said, and the person taps again.
 - A kept file sits in the app's cache under Android's default storage encryption; the iPhone writes it with complete
