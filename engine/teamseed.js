@@ -266,6 +266,8 @@ function workflowOf(team) {
 }
 
 /** For the Team dropdown: every seeded team, business then personal, each by rank. */
+const plusteam = require('./plusteam');   // kosmos#10414
+
 function list(cat) {
   const c = cat === undefined ? catalogue() : cat;
   const gone = notHeld(c);
@@ -282,9 +284,11 @@ function list(cat) {
       ...(group ? { group } : {}),
       ...(look ? { look } : {}),
       // The tile's "Workflow included" tag and the featured row; the questions themselves are in detail().
-      // plus (kosmos#10414): the tile's "Comes with Kosmos+", so it needs no detail read; whether THIS computer has
-      // Kosmos+ is only in the detail read, and the lock itself is on the specs route (engine/plusteam.js).
-      ...(wf ? { workflow: { promise: wf.promise, featured: wf.featured, questions: wf.setup.length, plus: true } } : {}),
+      ...(wf ? { workflow: { promise: wf.promise, featured: wf.featured, questions: wf.setup.length } } : {}),
+      // plus (kosmos#10414): the tile's "Comes with Kosmos+", so it needs no detail read. Set by the lock's own rule
+      // (plusteam.requires, any workflow block, read or not), so a block this board cannot read (over its question
+      // limit, say) still shows as Kosmos+ rather than free. Whether THIS computer has it is in the detail read.
+      ...(plusteam.requires(t) ? { plus: true } : {}),
     };
   });
   // The catalogue's own order (business, then personal, each by rank): ranks restart per kind, so rank

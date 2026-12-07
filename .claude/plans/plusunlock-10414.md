@@ -8,7 +8,7 @@ Stacked on kosmos#10412 (marketfields-10403, April's slice A), where the workflo
 - A workflow team's specs route (the one path that builds a catalogue team) answers 403 with a reason for a computer
   without Kosmos+ (not a member, not signed in, standing never read), before any spec is built; a subscriber builds it.
 - Free teams build for everyone and never read Kosmos+.
-- The list marks a workflow team `workflow.plus: true` (April's tile, no detail read); the detail read carries
+- The list marks a workflow team `plus: true`, by the lock's own rule (April's tile, no detail read); the detail read carries
   `plus: { required, have, reason?, because? }` only on a workflow team.
 - `plusLead()` on the page opens Settings at Kosmos+ (April's screen calls it from Add).
 - Teams already made are never read against it.
@@ -23,6 +23,14 @@ Stacked on kosmos#10412 (marketfields-10403, April's slice A), where the workflo
 That the specs route is the only path that makes a catalogue team. Checked on this base: teamseed.specs has one
 caller (server.js), and nothing else reads a team's workflow. Making agents one at a time from the role picker
 builds agents, not the team (no workflow, no brief).
+
+## Known limits (review round 1, written on the card)
+- The lock is on BUILDING the team, not on its content: every board downloads the whole catalogue, workflow teams'
+  member briefs included, and POST /api/agents takes any instructions it is given. An agent on a computer without
+  Kosmos+ could read the cached catalogue and make the members one at a time. Withholding the content (serving
+  workflow briefs only to subscribers) is a catalogue and download change for a separate card.
+- A team step retried partway through re-reads the specs route, so a membership that lapses between the lead and a
+  later member leaves a partial team. The members already made stay.
 
 ## Not here
 April draws "Comes with Kosmos+" and wires Add to plusLead() on her marketplace screen (slice B). Company and Cloud
