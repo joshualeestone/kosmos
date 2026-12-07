@@ -102,7 +102,7 @@ final class RoomQuickSendsUITests: XCTestCase {
         shot(app, "\(name)-2-after-sends")
         let rebuilt = words(app, "went blank and was rebuilt"), loading = words(app, "Loading the conversation"), failed = words(app, "did not load")
         var sawRebuilt = false, sawLoading = false, sawFailed = false, minX = x0, lastY = -1, lastDir = 0, turns = 0, blankLooks = 0, looks = 0
-        var gap = -1
+        var gap = -1, shiftShown = false
         let until = Date().addingTimeInterval(14)
         // The watch only reads and prints, and makes no assertion of its own: a row that leaves the lazy list between two
         // reads makes XCTest record a failure by itself, which is not a fault of the room. So expected here, not strict.
@@ -113,6 +113,17 @@ final class RoomQuickSendsUITests: XCTestCase {
             let answer = words(app, "Answer to")
             if answer.exists { minX = min(minX, answer.frame.minX) }
             if agentPost.exists { minX = min(minX, agentPost.frame.minX) }
+            // #10294: at the first read where the words sit more than 2 pt left of where they started, name the
+            // element and its frame and keep a picture, so the sideways shift is caught while it is on screen.
+            if !shiftShown, minX < x0 - 2 {
+                shiftShown = true
+                for (which, e) in [("answer", answer), ("agent", agentPost)] where e.exists {
+                    let r = e.frame
+                    let at = String(format: "%.1f", Date().timeIntervalSince(t0))
+                    print("UI-NOTE \(name): shift at \(at)s, \(which) '\(e.label.prefix(60))' frame x\(n(r.minX)) y\(n(r.minY)) w\(n(r.width)) h\(n(r.height)), started at x\(n(x0))")
+                }
+                shot(app, "\(name)-2b-shifted")
+            }
             if rebuilt.exists { sawRebuilt = true }
             if loading.exists { sawLoading = true }
             if failed.exists { sawFailed = true }
