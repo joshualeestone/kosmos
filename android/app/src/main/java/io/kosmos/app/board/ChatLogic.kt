@@ -12,6 +12,12 @@ import java.util.TimeZone
  */
 object Chat {
 
+    /** What a kept row's Copy text copies, or null where it has no menu: a message from the person or the agent (not a
+     *  Kosmos line or a way-through line), with words. The text as the Mac holds it, Markdown marks included, as the
+     *  iPhone's MessageActionTarget text (row.text). Unlike the iPhone (any text not empty), text of only spaces and new
+     *  lines has no menu: there is nothing to copy. */
+    fun copyText(r: Row): String? = r.text.takeIf { r.who != Who.KOSMOS && r.wayThrough == null && it.isNotBlank() }
+
     // MARK: constants (the iPhone's, and the board's)
 
     /** The web chat's own cadence (ChatView's read loop). */
@@ -33,7 +39,13 @@ object Chat {
     const val notUpdating = "Not updating."
     const val computerNotAnswering = "Your computer isn't answering"
     const val copyAction = "Copy"
+    /** kosmos#8046 slice C: a kept message's long press, in the iPhone sheet's words (MessageActionsSheet's Copy text). */
+    const val copyTextAction = "Copy text"
+    /** The long press's name for TalkBack on a phone-sent message (a kept one offers Copy text as its own action). */
+    const val moreAction = "More"
     const val deleteAction = "Delete"
+    /** Said after a copy on Android 12 and earlier, which show no clipboard preview. */
+    const val copiedLine = "Copied"
     const val tryAgainAction = "Try again"
     const val retryNoAnswer =
         "We could not reach Kosmos, so we cannot tell whether it went. Look at the conversation before trying again."

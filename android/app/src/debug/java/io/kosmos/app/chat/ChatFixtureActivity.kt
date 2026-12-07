@@ -24,6 +24,7 @@ import io.kosmos.app.board.Agents
 import io.kosmos.app.board.Chat
 import io.kosmos.app.board.ChatPoller
 import io.kosmos.app.shell.AppTabs
+import io.kosmos.app.shell.AppTextSize
 import kotlinx.coroutines.launch
 
 /**
@@ -41,6 +42,8 @@ import kotlinx.coroutines.launch
  * `--es show permission` ends them with a live permission card instead (slice A2; `--es kind delete` for a delete, and
  * the same `--es choice` states, `answered` being Allowed.), `--es show denyonly` with the deny-only card, and
  * `--es show asking` with a permission that has no buttons while the agent waits on it ("Answer it on your computer").
+ * Every screen here draws at the device's saved Kosmos text size step (AppTextSize, as MainActivity), so a reshoot of any
+ * evidence set on a device with another step can differ from its shots.
  * `--es show earlier` (slice B) runs a real ChatPoller against a fake Mac: a conversation of `--ei older` (400) messages
  * before the latest 30 (a real Mac's window is the latest 200; 30 here, so the top is a few swipes away), numbered from
  * the oldest, served 200 to an earlier page after `--el delay` ms (1500). `--ei fail <k>` answers the k-th earlier page
@@ -109,6 +112,8 @@ class ChatFixtureActivity : ComponentActivity() {
         }
         val paging = if (show == "earlier") earlierPoller(now) else null
         setContent {
+            // Under the app's own text size, as MainActivity draws: a menu's own window takes the size only through it.
+            AppTextSize {
             MaterialTheme {
                 val pagingScope = androidx.compose.runtime.rememberCoroutineScope()
                 if (paging != null) androidx.compose.runtime.LaunchedEffect(paging) { paging.run() }
@@ -140,6 +145,7 @@ class ChatFixtureActivity : ComponentActivity() {
                         Box(Modifier.fillMaxWidth().weight(1f)) { screen() }
                     }
                 }
+            }
             }
         }
     }
