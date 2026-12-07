@@ -292,14 +292,18 @@ function winLocalForm(s) {
 /* kosmos#10128 review 2: a spelling winLocalForm leaves as written that still names this computer (another of its own
    shares such as ADMIN$, a volume or device path) cannot be judged against the real folders, so a sandbox folder
    written that way is never the sandbox's own. A share on another computer is not this: it is judged as written.
-   kosmos#10018: except a drive's admin share (\\host\C$), whatever the host. This computer's own name reaches its own
-   drives that way (\\MYPC\C$\Temp is C:\Temp), and the name cannot be told from another computer's here, so such a
-   folder is never taken as the sandbox's own either. The cost is on the safe side: a sandbox kept on another
-   computer's C$ reads as not its own. */
+   kosmos#10018: except a share whose name ends in $ (a drive's admin share \\host\C$, ADMIN$ and the like), whatever
+   the host. This computer's own name reaches its own drives that way (\\MYPC\C$\Temp is C:\Temp), and the name
+   cannot be told from another computer's here, so such a folder is never taken as the sandbox's own either. The
+   share's name is read the way Windows reads the path (review 1): a run of separators is one, and the dots and
+   spaces that end a name are dropped. The cost is on the safe side: a sandbox kept on another computer's C$, or
+   on any hidden share, reads as not its own. */
 function winUnmapped(s) {
   const v = winLocalForm(String(s).replace(/\//g, '\\'));
-  return /^\\\\[?.]\\/.test(v) || new RegExp('^\\\\\\\\' + WIN_LOOPBACK + '(\\\\|$)', 'i').test(v)
-    || /^\\\\[^\\]+\\[a-z]\$(\\|$)/i.test(v);
+  if (/^\\\\[?.]\\/.test(v) || new RegExp('^\\\\\\\\' + WIN_LOOPBACK + '(\\\\|$)', 'i').test(v)) return true;
+  if (!/^\\\\/.test(v)) return false;   // not a share at all: a drive path, or a relative one
+  const names = v.replace(/^\\+/, '').split(/\\+/).map((c) => c.replace(/[. ]+$/, ''));   // [host, share, ...]
+  return names.length > 1 && /\$$/.test(names[1]);
 }
 
 /* one folder however it is spelled: separators, a trailing separator, "." and "..", and on Windows the case. */
