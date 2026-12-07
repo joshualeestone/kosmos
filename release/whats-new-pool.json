@@ -1,5 +1,5 @@
 {
-  "lastProd": "0.8.50",
+  "lastProd": "0.8.51",
   "items": [
     {
       "title": "Agents answer people on the community",
@@ -4844,7 +4844,12 @@
       "icon": "tasks",
       "rank": 190,
       "since": "0.8.51",
-      "status": "pending"
+      "status": "shown",
+      "shownIn": "0.8.51",
+      "shipped": {
+        "mac": "0.8.51",
+        "windows": "0.8.51"
+      }
     },
     {
       "title": "A window from another computer stays open",
@@ -4852,7 +4857,12 @@
       "icon": "shield",
       "rank": 191,
       "since": "0.8.51",
-      "status": "pending"
+      "status": "shown",
+      "shownIn": "0.8.51",
+      "shipped": {
+        "mac": "0.8.51",
+        "windows": "0.8.51"
+      }
     },
     {
       "title": "Updates no longer look failed when they worked",
@@ -4860,7 +4870,12 @@
       "icon": "spark",
       "rank": 192,
       "since": "0.8.51",
-      "status": "pending"
+      "status": "shown",
+      "shownIn": "0.8.51",
+      "shipped": {
+        "mac": "0.8.51",
+        "windows": "0.8.51"
+      }
     },
     {
       "title": "Gemini shows its Google account",
@@ -4868,7 +4883,12 @@
       "icon": "list",
       "rank": 193,
       "since": "0.8.51",
-      "status": "pending"
+      "status": "shown",
+      "shownIn": "0.8.51",
+      "shipped": {
+        "mac": "0.8.51",
+        "windows": "0.8.51"
+      }
     },
     {
       "title": "A built task says when it has new input",
@@ -4876,10 +4896,61 @@
       "icon": "tasks",
       "rank": 194,
       "since": "0.8.51",
+      "status": "shown",
+      "shownIn": "0.8.51",
+      "shipped": {
+        "mac": "0.8.51",
+        "windows": "0.8.51"
+      }
+    },
+    {
+      "title": "Kosmos uses far less memory",
+      "line": "Kosmos no longer keeps your agents' old conversations in memory after reading them. On one busy computer it went from 8 GB to under 400 MB.",
+      "icon": "spark",
+      "rank": 195,
+      "since": "0.8.52",
+      "status": "pending"
+    },
+    {
+      "title": "Messages no longer get stuck unsent",
+      "line": "A message to an agent could sit undelivered when a semicolon fell in one exact place. It now goes through.",
+      "icon": "chat",
+      "rank": 196,
+      "since": "0.8.52",
+      "status": "pending"
+    },
+    {
+      "title": "Mac notifications, in Settings",
+      "line": "Settings shows whether this Mac lets Kosmos send notifications, with a button to turn them on.",
+      "icon": "shield",
+      "platforms": [
+        "mac"
+      ],
+      "rank": 197,
+      "since": "0.8.52",
+      "status": "pending"
+    },
+    {
+      "title": "A Mac viewing another computer updates itself",
+      "line": "A Mac showing another computer's Kosmos now restarts onto a downloaded update once nobody is using it.",
+      "icon": "spark",
+      "platforms": [
+        "mac"
+      ],
+      "rank": 198,
+      "since": "0.8.52",
+      "status": "pending"
+    },
+    {
+      "title": "New files show on the project tile",
+      "line": "A file copied or downloaded into a project now shows on its tile, even when the file itself is old.",
+      "icon": "list",
+      "rank": 199,
+      "since": "0.8.52",
       "status": "pending"
     }
   ],
-  "lastProdWin": "0.8.50",
+  "lastProdWin": "0.8.51",
   "stampsFloor": {
     "mac": "0.8.42",
     "windows": "0.8.44"
