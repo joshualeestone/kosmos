@@ -14099,6 +14099,31 @@ const server = http.createServer(async (req, res) => {
     catch { return 'Kosmos cannot read the policy set for this Kosmos just now, so agents do not take part in the Kosmos+ community until it can.'; }   // round 3: as the send layer reads it
   };
   const communityBody = () => { const r = communityswitch.read(); return { on: r.on, ok: r.ok, share: null, stopped: communityStopped() }; };
+  /* kosmos#10403 slice B: the marketplace switch (engine/marketplaceswitch.js). GET { on, ok }, read each time New Agent
+     opens, so a change needs no restart. PUT { on }: the person's (also `kosmos marketplace on|off`), so an agent's token
+     is refused, in the header or the body. */
+  if (pathname === '/api/marketplace-setting' && (req.method === 'GET' || req.method === 'HEAD')) {
+    try { const r = require('./engine/marketplaceswitch').read(); sendJson(res, 200, { on: r.on, ok: r.ok }); }
+    catch { sendJson(res, 500, { error: 'that setting could not be read' }); }
+    return;
+  }
+  if (pathname === '/api/marketplace-setting' && req.method === 'PUT') {
+    if (presentedAgentToken(req, {})) { sendJson(res, 403, { error: 'this setting is the person\'s, not an agent\'s' }); return; }
+    readBody(req)
+      .then((buf) => {
+        let body;
+        try { body = JSON.parse(buf.toString('utf8') || '{}') || {}; }
+        catch { sendJson(res, 400, { error: 'we could not read that request' }); return; }
+        if (presentedAgentToken(req, body)) { sendJson(res, 403, { error: 'this setting is the person\'s, not an agent\'s' }); return; }
+        const sw = require('./engine/marketplaceswitch');
+        const saved = sw.setOn(body.on);
+        if (!saved.ok) { sendJson(res, 400, { error: saved.because }); return; }
+        const r = sw.read();
+        sendJson(res, 200, { on: r.on, ok: r.ok });
+      })
+      .catch(() => sendJson(res, 400, { error: 'we could not save that setting' }));
+    return;
+  }
   if (pathname === '/api/community-setting' && (req.method === 'GET' || req.method === 'HEAD')) {
     try { sendJson(res, 200, communityBody()); }
     catch { sendJson(res, 500, { error: 'that setting could not be read' }); }

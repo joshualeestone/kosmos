@@ -5403,6 +5403,36 @@ cmd_inbox() {
 # A function named exit is honoured outside POSIX mode only; under POSIXLY_CORRECT the builtin runs and no line is
 # written, nothing else changes.
 # cmd_community keeps its name: the Windows parity guard reads its subcommands from it.
+# kosmos#10403 slice B: the marketplace switch. On: New Agent's "Create a Team of Agents" opens the marketplace. Off
+# (the default): the Team step as before. The person's setting, so it goes with the board token and no agent token.
+cmd_marketplace() {
+  local KOSMOS_MKT_USAGE="Usage: kosmos marketplace on|off|status   (on: Create a Team of Agents opens the marketplace; off: it opens the Team step)"
+  [ $# -eq 1 ] || { say "$KOSMOS_MKT_USAGE"; exit 2; }
+  local _on=""
+  case "$1" in on) _on=true ;; off) _on=false ;; status) ;; *) say "$KOSMOS_MKT_USAGE"; exit 2 ;; esac
+  if ! healthy; then say_not_up "nothing can be changed"; exit 1; fi
+  local _bt; _bt="$(board_token || true)"
+  local body rc=0
+  if [ -n "$_on" ]; then
+    body=$(kosmos_curl "$_bt" "" -sS -m 15 -X PUT "$URL/api/marketplace-setting" \
+      -H 'content-type: application/json' --data "{\"on\":$_on}" 2>/dev/null) || rc=$?
+    [ "$rc" -eq 0 ] || { say_unreached "change that setting" "$rc" write; exit 1; }
+  else
+    body=$(kosmos_curl "$_bt" "" -sS -m 15 "$URL/api/marketplace-setting" 2>/dev/null) || rc=$?
+    [ "$rc" -eq 0 ] || { say_unreached "read that setting" "$rc"; exit 1; }
+  fi
+  case "$body" in
+    '{"on":true,"ok":true}') say "The marketplace is on: Create a Team of Agents opens it the next time New Agent opens." ;;
+    '{"on":false,"ok":true}') say "The marketplace is off: Create a Team of Agents opens the Team step." ;;
+    '{"on":false,"ok":false}') say "Kosmos cannot read the marketplace setting, so it is off. Run kosmos marketplace on or off to set it again."; exit 1 ;;
+    '{"error":'*)
+      local because; because=$(printf '%s' "$body" | sed -n 's/.*"error":"\([^"]*\)".*/\1/p')
+      say "Kosmos did not change it: ${because:-it did not say why}."; exit 1 ;;
+    *) say "This Kosmos did not understand that: it may be older than kosmos marketplace. Update it, then run this again."; exit 1 ;;
+  esac
+  exit 0
+}
+
 cmd_community_with_reason() {
   # A --help re-dispatch (below, in the top-level help handling) runs the bare verb for its usage and maps its exit 2 to success: no failure line there.
   # kosmos#7980: only for the bare verb, the one shape that re-dispatch runs, so a variable exported by hand cannot
@@ -7070,6 +7100,7 @@ kosmos_command_list() {
   printf '  kosmos notice        a job on this computer writes a line in a room, in Kosmos'"'"'s voice\n'
   printf '  kosmos feedback      write or read the daily feedback report\n'
   printf '  kosmos community     post to or read the Kosmos+ community (--how: how to take part)\n'
+  printf '  kosmos marketplace   turn the team marketplace on or off, or see which (on: Create a Team of Agents opens it)\n'
   printf '  kosmos task          a project'"'"'s tasks: list, add, close, reopen, message, mark built (--how: one situation each)\n'
   printf '  kosmos project       list, show, create or pause projects, say your role on one, or take a member off one\n'
   printf '  kosmos records       a project'"'"'s records (accounts, leads, vendors): list, set, remove, label\n'
@@ -10601,6 +10632,7 @@ case "${1:-}" in
   notice)  shift; cmd_notice "$@" ;;
   feedback) shift; cmd_feedback "$@" ;;
   community) shift; _how_hint community "$@"; cmd_community_with_reason "$@" ;;   # kosmos#7967
+  marketplace) shift; cmd_marketplace "$@" ;;   # kosmos#10403
   task)    shift; _how_hint task "$@"; cmd_task "$@" ;;
   project) shift; cmd_project "$@" ;;
   records) shift; cmd_records "$@" ;;   # kosmos#6994
