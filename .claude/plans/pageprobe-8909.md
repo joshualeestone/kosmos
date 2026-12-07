@@ -84,3 +84,22 @@ WebSocket; images, frames and EventSource are not in the control).
   `--kosmos-app-page-probe-board-selftest`, so it carries the #10144 warning; the two counts include the probe's
   setter, pinned by its exact line, so a further setter still fails them. All 29 native-app test files and the tree
   guards: 297 tests, 0 fail (run from the repo folder; four of them read main.swift relative to it).
+
+## Review round 2 (Opus, whole branch)
+
+- [WARNING] A page that loaded fine could read as "never finished loading": the address asked for (Swift's
+  URLComponents) and where the page landed (location) spell the same address differently with no trailing slash, a
+  default port, capitals, percent-encoding or dot segments. FIXED: both are read by the page's own URL parser and
+  compared as origin plus path. A page that finished on another path now says so ("finished loading on ..., not on
+  ..."), exit 1. Checked in node on all five forms and one real mismatch; pinned.
+- [WARNING] Two addresses in a row differing only after # are one document, so the second could never count.
+  FIXED: refused up front, exit 2 (measured).
+- [WARNING] The browser hand-off line printed a whole address. FIXED: origin and path.
+- [NIT] FIXED: the refusal line's address function keeps a relative address's path only, prints only the scheme
+  for data:, about:, mailto:, blob: and other non-web schemes, and only the scheme for an address the parser
+  rejects. A test pulls the function out of the Swift source and runs it on those inputs; removing the scheme rule
+  (a mutation) fails it. Two stale comments fixed.
+- [NIT] not taken: the marker clear ignores its error, and the match is by address, not by the navigation web.load
+  returned (a sign-in load the delegate starts could be counted); AGENT_WORKFORCE_DATA is checked only for being set,
+  not for being a throwaway folder; the scheduling setting is changed after the web view is made, and its need is
+  still unmeasured (round 1). Each is said here so the staging check reads the probe's output with them in mind.
