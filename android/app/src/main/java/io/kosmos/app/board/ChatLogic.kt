@@ -1072,6 +1072,9 @@ object Chat {
     /** The links a message shows, in order (the iPhone's messageLinks; TalkBack actions for them are not wired yet). */
     fun links(text: String): List<String> = spans(text).filterIsInstance<Span.Link>().map { it.url }
 
+    /** The person, as TalkBack names them on their own messages. */
+    const val selfName = "You"
+
     /** kosmos#8046 (TalkBack bubble read): what TalkBack says for a bubble, shaped as the iPhone's ChatView
      *  `spoken(who:at:text:)`: who wrote it, the time when the row has one, then the words. Unlike the iPhone (whose
      *  Board.messageSpoken passes text with no table through unchanged, marks and all), the words are read as the bubble
@@ -1084,9 +1087,6 @@ object Chat {
         val said = (if (mine) selfName else name) + (at?.let { ", $it" } ?: "")
         return if (words.isBlank()) said else "$said: $words"
     }
-
-    /** The person, as TalkBack names them on their own messages. */
-    const val selfName = "You"
 
     // MARK: kosmos#8046 slice C2 part 1: the line over a message that answers another (the board's dmReplyHead, the
     // iPhone's Board.replyHead and ReplyHeadLine, BoardLogic.swift and ChatView.swift).
