@@ -100,6 +100,30 @@ case "$orphan" in ''|*[!0-9]*) bad "the owner arm could not read the watch's pid
   if kill -0 "$orphan" 2>/dev/null; then bad "the watch outlived its owner by 8 s with no stop file (a 30 s interval): it would hold a dead cut's output open"; kill "$orphan" 2>/dev/null
   else ok "the watch ends by itself once its owner is gone, with no stop file"; fi ;;
 esac
+# Review round 4: an owner that has exited but has not been collected is gone too. kill -0 still succeeds on it, and
+# a cut whose starter reads its output to the end before collecting it would then wait on the watch for ever. The
+# owner here is a child that perl forks and never collects; perl itself stays for 12 s so the state holds.
+D5="$WORK/w5"; mkdir -p "$D5"; : > "$D5/log"
+if command -v perl >/dev/null 2>&1; then
+  perl -e 'my $p = fork; if (!$p) { exit 0 } open(my $f, ">", $ARGV[0]) or exit 1; print $f "$p\n"; close $f; sleep 12' "$D5/zpid" &
+  holder=$!
+  i=0; while [ "$i" -lt 30 ] && [ ! -s "$D5/zpid" ]; do sleep 0.1; i=$((i + 1)); done
+  sleep 0.3
+  zp="$(cat "$D5/zpid" 2>/dev/null)"
+  zstat="$(ps -o stat= -p "${zp:-0}" 2>/dev/null)"
+  # CONTROL: the state is the one this arm is about, or the arm proves nothing.
+  if ! kill -0 "${zp:-0}" 2>/dev/null; then bad "CONTROL: kill -0 does not succeed on the uncollected owner here, so this arm cannot show the fault"
+  else case "$zstat" in Z*) ok "CONTROL: the owner is exited and uncollected ($(printf '%s' "$zstat" | tr -d ' ')), and kill -0 still succeeds on it" ;; *) bad "CONTROL: the owner's state is '$zstat', not an uncollected one" ;; esac; fi
+  kosmos_page_red_watch "$D5/log" 9.9.9 "$D5/stop" 30 "$D5/rec" "$zp" > "$D5/out" 2>&1 &
+  wp=$!
+  i=0; while [ "$i" -lt 50 ] && kill -0 "$wp" 2>/dev/null; do sleep 0.1; i=$((i + 1)); done
+  if kill -0 "$wp" 2>/dev/null; then bad "the watch went on for 5 s behind an owner that had exited and was not collected (a 30 s interval, no stop file)"; kill "$wp" 2>/dev/null
+  else ok "the watch ends when its owner has exited and is not yet collected"; fi
+  wait "$wp" 2>/dev/null
+  kill "$holder" 2>/dev/null; wait "$holder" 2>/dev/null
+else
+  echo "  SKIP  no perl here to hold an uncollected owner"
+fi
 # A bad interval falls back to the default and the watch still speaks.
 D4="$WORK/w4"; mkdir -p "$D4"; echo "FAILED-NOW:  early" > "$D4/log"
 kosmos_page_red_watch "$D4/log" 9.9.9 "$D4/stop" soon "$D4/rec" > "$D4/out" 2>&1 &
