@@ -40,7 +40,7 @@ kosmos_page_red_watch() {
   [ "$every" -ge 1 ] 2>/dev/null || every=20
   [ -n "$log" ] && [ -n "$stop" ] || { echo "page-red-watch: an output file and a stop file are required" >&2; return 2; }
   while :; do
-    kill -0 "$owner" 2>/dev/null || return 0
+    _kosmos_page_watch_owner_gone "$owner" && return 0
     [ ! -e "$stop" ] || last=1
     if [ -r "$log" ]; then
       n=0
@@ -55,8 +55,18 @@ kosmos_page_red_watch() {
     fi
     [ "$last" = 0 ] || return 0
     # In one-second slices, so the cut is not held for a whole interval once the page layer has returned.
-    i=0; while [ "$i" -lt "$every" ] && [ ! -e "$stop" ]; do kill -0 "$owner" 2>/dev/null || return 0; sleep 1; i=$((i + 1)); done
+    i=0; while [ "$i" -lt "$every" ] && [ ! -e "$stop" ]; do _kosmos_page_watch_owner_gone "$owner" && return 0; sleep 1; i=$((i + 1)); done
   done
+}
+
+# Gone means no such process, or one that has exited and not been collected yet. kill -0 alone SUCCEEDS on the
+# second kind (measured on this macOS, review round 4), and a cut started by a program that reads its output to the
+# end before collecting it stays in that state for as long as the watch holds the output open: each would wait for
+# the other for ever. A ps that prints nothing (or is missing) decides nothing; the next kill -0 does.
+_kosmos_page_watch_owner_gone() {
+  kill -0 "$1" 2>/dev/null || return 0
+  case "$(ps -o stat= -p "$1" 2>/dev/null)" in Z*) return 0 ;; esac
+  return 1
 }
 
 kosmos_page_failed_list() {
