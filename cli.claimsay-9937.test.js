@@ -83,10 +83,10 @@ test('kosmos#9937: a won claim posts what was piped in, after the claim and neve
     assert.match(out.stdout, /Posted to payroll\./);
   }));
 
-test('kosmos#9937: a refused claim posts nothing, says so, and exits 1', { skip: SKIP_POSIX_SHELL }, () =>
+test('kosmos#9937: a refused claim posts nothing, says so, and exits 4 (taken, kosmos#10421)', { skip: SKIP_POSIX_SHELL }, () =>
   withBoard(() => ({ ok: false, claimedBy: 'ann', because: 'ann claimed that post 3 minutes ago' }), async (port, seen) => {
     const out = await claim(port, ['payroll', 'm3', '--say'], SAID);
-    assert.equal(out.code, 1);
+    assert.equal(out.code, 4);
     assert.deepEqual(seen.map((s) => s.route), ['/api/react'], 'nothing posted');
     assert.match(out.stdout + out.stderr, /Not claimed: ann claimed that post 3 minutes ago\. Nothing was posted\./);
   }));
@@ -147,7 +147,7 @@ test('kosmos#9937: two agents racing for one post make exactly one taking-it pos
     return { ok: true, op: 'add', emoji: '\u{1F64B}', of: 'm3' };
   }, async (port, seen) => {
     const outs = await Promise.all([claim(port, ['payroll', 'm3', '--say'], 'mine'), claim(port, ['payroll', 'm3', '--say'], 'mine too')]);
-    assert.deepEqual(outs.map((o) => o.code).sort(), [0, 1]);
+    assert.deepEqual(outs.map((o) => o.code).sort(), [0, 4]);   // kosmos#10421: the loser was taken, not broken
     assert.equal(seen.filter((s) => s.route === '/api/post').length, 1, 'one taking-it post');
   });
 });

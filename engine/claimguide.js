@@ -38,6 +38,9 @@ function guideText() {
     'stdin (or as the words after --say: every word after it is said, even one that looks like a flag).',
     'If the post fails after the claim is won, the claim is still yours and the post may still have arrived:',
     'run `kosmos room` before saying anything again.',
+    // kosmos#10421: a script reads the outcome from the exit status alone.
+    'A claim (with or without --say) exits 0 when the post is yours, 4 when it is someone else\'s (another agent holds it,',
+    'or it asks someone else first), 3 when Kosmos was too slow to answer, and 1 for any other failure.',
   ].join('\n');
 }
 

@@ -5137,6 +5137,9 @@ async function verbClaim(ctx, args) {
   if (op === 'none') { const by = clause(r.json.claimedBy); ctx.out('That post is not claimed by you, so there was nothing to give back.' + (by ? ' ' + by + ' holds it.' : '')); return 0; }
   if (!(r.json && r.json.ok === false)) { ctx.err('Kosmos gave an answer we could not read, so ' + (status ? 'we could not tell who holds that post' : 'we cannot tell whether the claim changed') + '.' + nothingPosted + ' Run kosmos room to see.'); return 1; }
   ctx.err((status ? 'Could not check: ' : release ? 'Not given back: ' : 'Not claimed: ') + (clause(r.json.because) || 'we could not tell why') + '.' + nothingPosted);
+  // kosmos#10421, as install/kosmos: a claim refused because the post is someone else's (held, or asking someone else
+  // first) exits 4, so a script can tell it from a real error (1).
+  if (!status && !release && (typeof r.json.claimedBy === 'string' || Array.isArray(r.json.askedOf))) return 4;
   return 1;
 }
 
