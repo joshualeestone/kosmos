@@ -299,6 +299,15 @@ const screen = (page) => page.evaluate(() => {
     });
     chk(noChart.hid.label === 'Pick a team from a list' && noChart.hid.border === '0px', `${name}: from scratch with the org chart hidden, the list has no "Or" and no divider above it`, JSON.stringify(noChart));
     chk(noChart.shown.label === 'Or pick a team from a list' && noChart.shown.border === '1px', `${name}: CONTROL: with the org chart shown above it, the list says "Or" under a divider`, JSON.stringify(noChart));
+    // While the team list loads, its block under the org chart is empty: no divider and no gap there.
+    const loading = await page.evaluate(() => {
+      const pick = document.getElementById('team-seeded-pick'), msg = document.getElementById('team-seeded-msg');
+      const chart = document.getElementById('team-orgchart-opt');
+      const was = [pick.hidden, msg.hidden, chart.hidden]; pick.hidden = true; msg.hidden = true; chart.hidden = false;
+      const cs = getComputedStyle(pick.parentElement); const r = { border: cs.borderTopWidth, pad: cs.paddingTop };
+      [pick.hidden, msg.hidden, chart.hidden] = was; return r;
+    });
+    chk(loading.border === '0px' && loading.pad === '0px', `${name}: from scratch while the team list loads, no empty divider under the org chart`, JSON.stringify(loading));
     await page.click('#create-path-back');
     await page.waitForTimeout(150);
     // A workflow team picked on that Team step goes through guided setup too, and its Back returns to the Team step.

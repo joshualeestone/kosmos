@@ -10680,6 +10680,8 @@ html:has(> body > #fr-choice:not([hidden])) { overflow: hidden; scrollbar-gutter
 .nak-team-opt:first-of-type { border-top: 0; }
 /* From scratch the org chart leads; when it is hidden (roles loading or failed), the picker has nothing above it. */
 #team-orgchart-opt[hidden] + .nak-team-opt { border-top: 0; }
+/* ...and while the team list loads, the list's block below the org chart is empty: no divider, no gap. */
+#team-orgchart-opt + .nak-team-opt:has(> #team-seeded-pick[hidden]):has(> #team-seeded-msg[hidden]) { border-top: 0; padding: 0; }
 .nak-team-opt.nak-team-only { border-top: 0; padding-top: 0; }   /* #4556: the org chart alone, no divider above it */
 .nak-team-opt select { width: 100%; max-width: 100%; }
 @media (max-width: 40rem) {
@@ -70263,8 +70265,7 @@ let TEAM_VIA_MARKET = false;
    the list on this step. Reached any other way, the step is as before. */
 // The picker says "Or" only when the org chart is offered above it (the chart is hidden while roles load or fail).
 function teamPickLabel() {
-  const scratch = Boolean(document.getElementById('team-seeded-pick').parentElement.previousElementSibling
-    && document.getElementById('team-seeded-pick').parentElement.previousElementSibling.id === 'team-orgchart-opt');
+  const scratch = document.getElementById('cstep-team').dataset.scratch === '1';
   const chartShown = !document.getElementById('team-orgchart-opt').hidden;
   document.querySelector('label[for="team-seeded"]').textContent = !scratch ? 'Pick a ready-made team'
     : (chartShown ? 'Or pick a team from a list' : 'Pick a team from a list');
@@ -70274,6 +70275,7 @@ function teamStepScratchLayout(scratch) {
   const chartMsg = document.getElementById('team-orgchart-msg');
   const chartOpt = document.getElementById('team-orgchart-opt');
   if (scratch) pickOpt.before(chartMsg, chartOpt); else pickOpt.after(chartMsg, chartOpt);
+  document.getElementById('cstep-team').dataset.scratch = scratch ? '1' : '';
   document.getElementById('cstep-team-title').textContent = scratch ? 'Start from scratch' : 'Create a Team of Agents';
   teamPickLabel();
   document.getElementById('team-orgchart-label').textContent = scratch ? 'Upload an org chart of your own people' : 'Or upload an org chart';
