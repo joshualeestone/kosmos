@@ -28,8 +28,6 @@
 engine/create.compat-7206.test.js
 # one test drives the Mac arm and reads the job back as a plist.
 engine/create.test.js
-# kosmos#10167: the launch-folder refusal is the Mac arm (a plist in LaunchAgents); off a Mac every test skips.
-engine/create.launch-read-refuse-10167.test.js
 # runs /usr/bin/plutil.
 engine/hookscripts-5774.test.js
 # reads the Keychain through `security`.
@@ -109,6 +107,8 @@ engine/backupsnapshot.test.js
 engine/codexsession.test.js
 # 2, 1
 engine/computerprint-5532.test.js
+# 10, 0 (kosmos#10167, listed by reading: the launch-folder readers are the Mac arm)
+engine/create.launch-read-refuse-10167.test.js
 # 6, 0
 engine/delete-leftover.test.js
 # 1, 0
