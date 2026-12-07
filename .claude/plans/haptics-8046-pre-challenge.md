@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: haptics-8046
-diff_hash: 4604b899c7085aa613ecd35f4c53f38af05ac1f4a1dc7b66d9db09617e87d9ef
+diff_hash: fe8dcd9012ed6fd47689286b23acd7adb484f1ed6f6c66fbd4f046c3970f0d34
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-07T15:33:19Z
+timestamp: 2026-12-07T16:09:10Z
 iterations: 4
 converged: true
 ---
@@ -23,6 +23,15 @@ diff_hash above is taken against origin/main, the gate's default branch (as on e
 Rebase: after iteration 4 the branch was rebased from 7801a59e49 onto origin/android-shell-8046 98e202975a (#10356
 merged). No conflict; the Android patch is byte-identical before and after (`git diff <base>...HEAD -- android` hashes
 6efb6580b9f9 at both 1626a86b68 and cf33921768). Every run below was taken again on the rebased head.
+
+Second rebase (Liu Kang m8728), onto origin/android-shell-8046 f29c9d6564 after #10364, #10357 and #10362 merged, with
+the evidence README commit (262b365203, Liu's review: the emulator's port and no account signed in). No conflict.
+`git range-diff` shows every added line unchanged; the only differences are context lines from #10362 (the `agent =
+agent` argument next to the onPress line). CI on the first PR head 392a2c2f3d was all green before this rebase.
+Rerun on the new head 23e98bb5f1 through queued-heavy: Gradle `:app:testDebugUnitTest` rc 0, 54 suites, 753 tests,
+0 failures, 0 errors (ChatHapticsTest included); `validation_log_run_or_skip` PASSED, hash=fe8dcd9012ed (the diff_hash
+above), SCOPED pre-pr 497 tests, 496 pass, 0 fail, 1 skipped; subdir audit exit 0. The figures under "Final validation"
+below are the first rebase's.
 
 Final validation (6j), on head cf33921768:
 - Gradle `:app:testDebugUnitTest` through queued-heavy: rc 0, 54 suites, 745 tests, 0 failures, 0 errors;
