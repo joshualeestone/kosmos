@@ -18,7 +18,7 @@ const { spawn } = require('node:child_process');
 
 const REPO = __dirname;
 const fleet = require('./test-support/fleet');
-const { runUntilBanner } = require('./test-support/board-child');
+const { runUntilBanner, whyNoBanner } = require('./test-support/board-child');
 const dmfiles = require('./engine/dmfiles');
 
 /* ⚠️ THE `-discord` SUFFIX IS LOAD-BEARING, not decoration. `status.isNamedOurs`
@@ -119,8 +119,9 @@ test('#3614: a board whose agents cannot all be written still starts and says so
     { name: 'pp-ok-discord', file: '# ok\n' },
     { name: 'pp-nofile-discord', file: null },
   ]);
-  const { out } = await boot(sb);
-  assert.match(out, /Kosmos on http/, 'the board must start even when an agent could not be told');
+  const booted = await boot(sb);
+  const { out } = booted;
+  assert.match(out, /Kosmos on http/, whyNoBanner(booted, 'the board must start even when an agent could not be told'));
   assert.equal(fs.readFileSync(path.join(sb, 'workers', 'pp-ok', 'CLAUDE.md'), 'utf8').includes(MARKER), true,
     'and the agents it COULD tell are still told');
   fs.rmSync(sb, { recursive: true, force: true });

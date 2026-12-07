@@ -18,8 +18,11 @@ const GRACE_MS = 5000;
    all because tools/run-tests.sh runs node --test with no per-test timeout, so a
    child that never reports back would otherwise hang the whole suite. */
 const GIVE_UP_MS = 10000;
-/* How long a boot test waits for the "Kosmos on http" banner. */
-const BANNER_TIMEOUT_MS = 8000;
+/* How long a boot test waits for the "Kosmos on http" banner. A healthy board prints it in about a second.
+   kosmos#10365: on hosted Windows runners a board start now and then took past 8 s (two pull requests on 12-07, while
+   twelve others and main took 1 s), and the test went red on a slow machine. So Windows waits 30 s: long enough for a
+   slow runner, still short enough that a board which never starts fails within the minute. */
+const BANNER_TIMEOUT_MS = process.platform === 'win32' ? 30000 : 8000;
 
 /**
  * Stop the child (`signal`, SIGTERM by default), SIGKILL it after `graceMs`,
@@ -50,7 +53,9 @@ function stopBoard(child, { signal = 'SIGTERM', graceMs = GRACE_MS, giveUpMs = G
 /**
  * Collect a spawned board's output until it prints its banner (then wait
  * `settleMs` more), exits, or `timeoutMs` passes, then stop it with
- * `stopBoard`. Resolves `{ out, err, dead }`.
+ * `stopBoard`. Resolves `{ out, err, dead, ended, waitedMs }`: `ended` is how the
+ * wait ended, 'banner', 'exit' (the board closed first) or 'timeout' (kosmos#10365),
+ * so a test can say WHY there was no banner. See `whyNoBanner`.
  */
 function runUntilBanner(child, { settleMs = 0, timeoutMs = BANNER_TIMEOUT_MS } = {}) {
   return new Promise((resolve) => {
@@ -58,22 +63,38 @@ function runUntilBanner(child, { settleMs = 0, timeoutMs = BANNER_TIMEOUT_MS } =
     let err = '';
     let stopping = false;
     let settling = false;
-    const done = () => {
+    const t0 = Date.now();
+    const done = (ended) => {
       if (stopping) return;
       stopping = true;
       clearTimeout(timer);
-      stopBoard(child).then((dead) => resolve({ out, err, dead }));
+      const waitedMs = Date.now() - t0;
+      const code = child.exitCode;
+      stopBoard(child).then((dead) => resolve({ out, err, dead, ended, waitedMs, code }));
     };
     child.stdout.on('data', (b) => {
       out += b;
-      if (!settling && /Kosmos on http/.test(out)) { settling = true; setTimeout(done, settleMs); }
+      if (!settling && /Kosmos on http/.test(out)) { settling = true; setTimeout(() => done('banner'), settleMs); }
     });
     child.stderr.on('data', (b) => { err += b; });
     /* 'close', not 'exit', here: a board that dies before its banner has output
        that explains why, and 'close' is the event after it is all read. */
-    child.once('close', done);
-    const timer = setTimeout(done, timeoutMs);
+    child.once('close', () => done(settling ? 'banner' : 'exit'));
+    const timer = setTimeout(() => done(settling ? 'banner' : 'timeout'), timeoutMs);
   });
 }
 
-module.exports = { stopBoard, runUntilBanner, GRACE_MS, GIVE_UP_MS, BANNER_TIMEOUT_MS };
+/**
+ * kosmos#10365: the message for a boot test whose board printed no banner, from a `runUntilBanner` result: whether it
+ * timed out (and after how long) or exited first (and with what code), then the board's own stderr and stdout tails.
+ * Use it as the assertion's message: `assert.match(r.out, /Kosmos on http/, whyNoBanner(r, 'the board must start'))`.
+ */
+function whyNoBanner(r, what) {
+  const how = r.ended === 'timeout' ? `no start line after ${r.waitedMs} ms (the limit, ${BANNER_TIMEOUT_MS} ms here)`
+    : r.ended === 'exit' ? `the board exited before its start line (code ${r.code}) after ${r.waitedMs} ms`
+      : `ended: ${r.ended}`;
+  const tail = (s) => String(s || '').trim().slice(-600) || '(nothing)';
+  return `${what ? what + ': ' : ''}${how}; stderr: ${tail(r.err)}; stdout: ${tail(r.out)}`;
+}
+
+module.exports = { stopBoard, runUntilBanner, whyNoBanner, GRACE_MS, GIVE_UP_MS, BANNER_TIMEOUT_MS };

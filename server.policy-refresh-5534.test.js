@@ -16,7 +16,7 @@ const { spawn } = require('node:child_process');
 
 const REPO = __dirname;
 const fleet = require('./test-support/fleet');
-const { runUntilBanner } = require('./test-support/board-child');
+const { runUntilBanner, whyNoBanner } = require('./test-support/board-child');
 const policy = require('./engine/policy');
 
 function sandbox(agents) {
@@ -87,7 +87,7 @@ test('#5534 slice 3: a board start hands the company\'s AI policy to an agent th
     assert.ok(text.includes('Some prose.'), 'the agent\'s own words did not survive');
     // CONTROL: an agent with no file is not given one.
     assert.equal(fs.existsSync(path.join(sb, 'workers', 'pp-none', 'CLAUDE.md')), false);
-    assert.match(r.out, /Kosmos on http/);
+    assert.match(r.out, /Kosmos on http/, whyNoBanner(r, 'the board must start'));
   } finally {
     fs.rmSync(sb, { recursive: true, force: true });
   }

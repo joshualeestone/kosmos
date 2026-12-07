@@ -10,7 +10,7 @@ const assert = require('node:assert/strict');
 const { skipOnWin32 } = require('./test-support/skip-on-win32');   // kosmos#8378
 const { spawn } = require('node:child_process');
 const { EventEmitter } = require('node:events');
-const { stopBoard, runUntilBanner } = require('./test-support/board-child');
+const { stopBoard, runUntilBanner, whyNoBanner, BANNER_TIMEOUT_MS } = require('./test-support/board-child');
 
 const node = (script) => spawn(process.execPath, ['-e', script], { stdio: ['ignore', 'pipe', 'pipe'] });
 const started = (child) => new Promise((r) => child.stdout.once('data', r));
@@ -76,4 +76,30 @@ test('runUntilBanner returns early, with the output, when the board dies before 
   assert.ok(Date.now() - t < 2000, 'sat out the banner timeout for a board that had already died');
   assert.equal(r.dead, true);
   assert.match(r.err, /cannot start/);
+});
+
+// kosmos#10365: the result says how the wait ended, and whyNoBanner turns that into a failure that says why.
+test('runUntilBanner says how the wait ended: exit (with its code), timeout, or banner', async () => {
+  const died = await runUntilBanner(node("process.stderr.write('cannot start'); process.exit(3)"), { timeoutMs: 5000 });
+  assert.equal(died.ended, 'exit');
+  assert.equal(died.code, 3);
+  const msg = whyNoBanner(died, 'the board must start');
+  assert.match(msg, /^the board must start: the board exited before its start line \(code 3\)/);
+  assert.match(msg, /stderr: cannot start/);
+
+  const t = Date.now();
+  const slow = await runUntilBanner(node("process.stdout.write('reporting hooks: left alone\\n'); setInterval(() => {}, 1000)"), { timeoutMs: 400 });
+  assert.ok(Date.now() - t >= 390, 'gave up before its timeout');
+  assert.equal(slow.ended, 'timeout');
+  assert.ok(slow.waitedMs >= 390 && slow.waitedMs < 2000, `waited ${slow.waitedMs} ms`);
+  assert.equal(slow.dead, true);
+  assert.match(whyNoBanner(slow), /^no start line after \d+ ms \(the limit, \d+ ms here\); stderr: \(nothing\); stdout: reporting hooks: left alone$/);
+
+  const up = await runUntilBanner(node("process.stdout.write('Kosmos on http://127.0.0.1:1\\n'); setInterval(() => {}, 1000)"), { timeoutMs: 5000 });
+  assert.equal(up.ended, 'banner');
+  assert.equal(up.dead, true);
+});
+
+test('the banner wait is longer on Windows, and the same as before elsewhere', () => {
+  assert.equal(BANNER_TIMEOUT_MS, process.platform === 'win32' ? 30000 : 8000);
 });

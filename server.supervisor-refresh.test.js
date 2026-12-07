@@ -26,7 +26,7 @@ const { spawnSync, spawn } = require('node:child_process');
 const REPO = __dirname;
 const SOURCE = path.join(REPO, 'bin', 'agent-supervisor.sh');
 const store = require('./engine/store');
-const { runUntilBanner } = require('./test-support/board-child');
+const { runUntilBanner, whyNoBanner } = require('./test-support/board-child');
 
 function boot(sandbox, extraEnv) {
   /* PORT=0 binds a free port, so a suite run cannot collide with a board the
@@ -89,9 +89,10 @@ test('a refresh it cannot do is said, and does not stop the board', { skip: SKIP
   const binDir = path.join(sb, 'data', store.APP, 'bin');
   fs.mkdirSync(binDir, { recursive: true });
   fs.chmodSync(binDir, 0o500);
-  const { out, err } = await boot(sb);
+  const booted = await boot(sb);
+  const { out, err } = booted;
   fs.chmodSync(binDir, 0o700);
-  assert.match(out, /Kosmos on http/, 'the board refused to start over a script it could not refresh');
+  assert.match(out, /Kosmos on http/, whyNoBanner(booted, 'the board refused to start over a script it could not refresh'));
   assert.match(err, /keep the one they have/);
   fs.rmSync(sb, { recursive: true, force: true });
 });
