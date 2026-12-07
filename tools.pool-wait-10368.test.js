@@ -29,7 +29,7 @@ function ask({ age = 0, pid = 'self', count = '3', marker = true, env = {} } = {
     'set -u',
     `. ${JSON.stringify(LIB)}`,
     'kosmos_holds_machine_claim() { return 1; }',
-    pid === 'dead' ? '( exit 0 ) & P=$!; wait "$P"' : 'P=$$',
+    pid === 'dead' ? '( exit 0 ) & P=$!; wait "$P"' : pid === 'zero' ? 'P=0' : 'P=$$',
     marker ? `printf '%s\\n%s\\n%s\\n' "$(( $(date +%s) - ${Number(age)} ))" "$P" ${JSON.stringify(count)} > "$KOSMOS_RUN_MARKER_DIR/merge-pool-waiting"` : ':',
     'kosmos_refuse_whole_suite_if_pool_waiting "at its start"; echo "rc=$?"',
   ].join('\n');
@@ -52,6 +52,7 @@ test('kosmos#10368: a live pool with heads waiting refuses the whole suite, and 
 test('kosmos#10368 CONTROLS: no marker, a dead pid, an old write, a count of 0 or junk each read as no pool', () => {
   assert.equal(ask({ marker: false }).rc, '0', 'no marker refused');
   assert.equal(ask({ pid: 'dead' }).rc, '0', 'a dead pool pid refused');
+  assert.equal(ask({ pid: 'zero' }).rc, '0', 'a pid of 0 (kill -0 0 always succeeds) refused');
   assert.equal(ask({ age: 901 }).rc, '0', 'a write 901 s old refused (the default freshness is 900 s)');
   assert.equal(ask({ age: 890 }).rc, '1', 'CONTROL: a write 890 s old is fresh and refuses');
   assert.equal(ask({ age: -3600 }).rc, '0', 'a write stamped an hour in the future refused');
@@ -103,7 +104,8 @@ function applies(only, part, cls, repo, argv0, env = {}) {
 }
 
 test('kosmos#10368: which runs are asked: whole suites, not --only, a CI part, a test-started run or the genuine canary', () => {
-  const runner = path.join(__dirname, 'tools', 'run-tests.sh');
+  // A POSIX absolute path: only its leading / is read, and a C:\\ path on Windows would never match it.
+  const runner = '/x/tools/run-tests.sh';
   assert.equal(applies('0', 'all', 'heavy', __dirname, runner), '0', 'a whole heavy suite was exempted');
   assert.equal(applies('1', 'all', 'heavy', __dirname, runner), '1', 'an --only run was asked');
   assert.equal(applies('0', 'node', 'heavy', __dirname, runner), '1', 'a CI part was asked');
@@ -113,9 +115,12 @@ test('kosmos#10368: which runs are asked: whole suites, not --only, a CI part, a
   // A throwaway repo pins both canary arms: HEAD on its origin/main is exempt, one commit past it is asked.
   const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'poolwait-git-'));
   const git = (...a) => spawnSync('git', ['-C', repo, '-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { encoding: 'utf8' });
-  git('init', '-q'); git('commit', '-q', '--allow-empty', '-m', 'a'); git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+  for (const step of [['init', '-q'], ['-c', 'commit.gpgsign=false', 'commit', '-q', '--allow-empty', '-m', 'a'], ['update-ref', 'refs/remotes/origin/main', 'HEAD']]) {
+    const g = git(...step);
+    assert.equal(g.status, 0, 'fixture: git ' + step.join(' ') + ' failed: ' + g.stderr);
+  }
   assert.equal(applies('0', 'all', 'canary', repo, runner), '1', 'the genuine canary (absolute path, HEAD on origin/main) was asked');
-  git('commit', '-q', '--allow-empty', '-m', 'b');
+  assert.equal(git('-c', 'commit.gpgsign=false', 'commit', '-q', '--allow-empty', '-m', 'b').status, 0, 'fixture: second commit failed');
   assert.equal(applies('0', 'all', 'canary', repo, runner), '0', 'a canary-named run on a commit past origin/main was exempted');
   // A test-started run: the fixture check says so.
   const script = `. ${JSON.stringify(LIB)}; _kosmos_pid_is_test_fixture() { return 0; }; kosmos_pool_wait_applies 0 all heavy / /x 1; echo "rc=$?"`;
@@ -128,6 +133,11 @@ test('kosmos#10368: run-tests.sh asks at its start and again after either wait, 
   assert.match(src, /kosmos_pool_wait_applies "\$KOSMOS_ONLY" "\$KOSMOS_TEST_PART" "\$KOSMOS_QUEUE_CLASS" "\$REPO" "\$0" "\$\$"/,
     'run-tests.sh does not decide with kosmos_pool_wait_applies');
   assert.match(src, /_rt_refuse_if_pool_waiting "at its start" \|\| exit 2/, 'no check at the start');
+  // The override is this run's, unset before the tests start and after both post-wait checks have read it.
+  const unsetAt = src.indexOf('unset KOSMOS_FULL_SUITE_DESPITE_POOL');
+  assert.ok(unsetAt > src.lastIndexOf('_rt_refuse_if_pool_waiting "as it took its turn"'), 'the override is unset before a check that reads it');
+  const ctl = 'unset ${KOSMOS_WAIT_CONTROL_VARS:-}\n';   // where run-tests.sh drops this run's other wait controls
+  assert.equal(unsetAt, src.indexOf(ctl) + ctl.length, 'the override is not unset beside the other wait controls');
   for (const wait of ['kosmos_wait_until_clear "this test run" --suite-queue _rt_box_clear || exit 1',
     'kosmos_wait_until_clear "this test run" _rt_box_clear || exit 1']) {
     const at = src.indexOf(wait);
