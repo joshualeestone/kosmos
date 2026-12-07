@@ -70250,8 +70250,11 @@ let MARKET_KEY = null;   // the team whose detail is open, so Back returns to it
 let TEAM_VIA_MARKET = false;
 let TEAM_BACK = null;
 /* The board lists workflow teams only while the switch is on (engine/catalogue.js), so a team list read under the
-   other position is dropped when the answer changes, and the next screen asks for the list again. */
-let MARKET_SEEN = null;
+   other position is marked stale when the answer changes (or cannot be read), and the next screen that opens asks
+   for the list again. It is marked, not dropped: a Team step already showing it keeps working. Off is the default,
+   so a first answer of off marks nothing. */
+let MARKET_SEEN = false;
+let SEEDED_STALE = false;
 function marketRead() {
   const gen = ++MARKET_GEN;
   MARKET_ON = false;
@@ -70260,9 +70263,9 @@ function marketRead() {
     .then((d) => {
       if (gen !== MARKET_GEN) return;
       MARKET_ON = Boolean(d && d.on === true);
-      if (MARKET_ON !== MARKET_SEEN) { SEEDED_TEAMS = null; MARKET_SEEN = MARKET_ON; }
+      if (MARKET_ON !== MARKET_SEEN) { SEEDED_STALE = true; MARKET_SEEN = MARKET_ON; }
     })
-    .catch(() => { /* unread is off */ });
+    .catch(() => { if (gen === MARKET_GEN) { SEEDED_STALE = true; MARKET_SEEN = null; } });   // unread is off, and the board decides the list
 }
 /* The 16 icon names the catalogue builder allows (kosmos-catalogue build.js GROUP_ICONS), drawn in one line style.
    A name with no drawing here gets the plain square, so a newer catalogue never breaks a tile. */
@@ -70326,7 +70329,8 @@ function paintMarketplace() {
 async function openMarketplace(focusOn) {
   cstep('market');
   const gen = ++SEEDED_GEN;
-  if (!SEEDED_TEAMS) {
+  if (!SEEDED_TEAMS || SEEDED_STALE) {
+    SEEDED_STALE = false;
     marketSay('Loading the teams...');
     document.getElementById('mk-list').innerHTML = '';
     try {
@@ -70448,7 +70452,8 @@ async function loadSeededTeams() {
     document.getElementById('team-orgchart-opt').classList.add('nak-team-only');
     document.getElementById('team-orgchart-open').classList.add('uprime');
   }
-  if (!SEEDED_TEAMS) {
+  if (!SEEDED_TEAMS || SEEDED_STALE) {
+    SEEDED_STALE = false;   // kosmos#10403: the marketplace switch moved since this list was read
     try {
       const res = await fetch('/api/teams/seeded', { cache: 'no-store' });
       if (!res.ok) throw new Error('status ' + res.status);
