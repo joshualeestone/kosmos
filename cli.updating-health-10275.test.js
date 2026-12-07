@@ -66,7 +66,7 @@ function home({ started, pauseBy } = {}) {   // a throwaway KOSMOS_HOME with the
   return h;
 }
 function env(port, kosmosHome, extra = {}) {
-  const e = { ...process.env };
+  const e = { ...process.env, AGENT_WORKFORCE_DATA: path.join(ROOT, 'data') };   // #4796: its own data root, never the live board's
   delete e.KOSMOS_AGENT_TOKEN; delete e.KOSMOS_AGENT_SESSION;
   return {
     ...e,
@@ -78,7 +78,11 @@ function env(port, kosmosHome, extra = {}) {
   };
 }
 
-const deadPid = () => spawnSync(process.execPath, ['-e', '0']).pid;   // a pid whose process has exited
+function deadPid() {   // a pid whose process has exited
+  const r = spawnSync(process.execPath, ['-e', '0']);
+  if (typeof r.status !== 'number') throw new Error('the throwaway process gave no exit code: ' + (r.error || r.signal));
+  return r.pid;
+}
 
 test('#10275 an update in flight and the board never back: the updating words after the wait, never the start advice', { skip: SKIP_POSIX_SHELL }, async () => {
   const port = await closedPort();
