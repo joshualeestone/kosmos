@@ -423,6 +423,14 @@ test('#10376 a Linux shell missing a system library: said once with the packages
   const other = await ab.ensureShell(shellSeams('linux-x64', { proveShell: async () => { throw new Error('Command failed: timed out'); } }));
   assert.equal(other.ok, false);
   assert.notEqual(other.terminal, true, 'CONTROL: a timeout may pass, so it is retried');
+  const noLoader = Object.assign(new Error('spawn ENOENT'), { code: 'ENOENT' });
+  const musl = await ab.ensureShell(shellSeams('linux-x64', { proveShell: async () => { throw noLoader; } }));
+  assert.equal(musl.terminal, true, 'a shell this Linux cannot start is said once');
+  assert.match(musl.because, /needs a 64-bit Intel or AMD Linux with glibc/);
+  fs.rmSync(ab.shellDir('arm64'), { recursive: true, force: true });
+  const mac = await ab.ensureShell(shellSeams('arm64', { proveShell: async () => { throw noLoader; } }));
+  assert.notEqual(mac.terminal, true, 'CONTROL: on a Mac it is retried, as before');
+  await ensureShellFor('arm64');   // put back the Mac shell later tests lean on
   assert.deepEqual(fs.readdirSync(ab.homeDir()).filter((f) => f.startsWith('.shell-staging')), [], 'staging cleaned up');
 });
 

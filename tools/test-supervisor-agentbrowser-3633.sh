@@ -22,10 +22,10 @@ trap 'rm -rf "$AGENT_WORKFORCE_DATA" "${SB1:-}" "${SB2:-}" "${SB3:-}" "${SB4:-}"
 
 set -u
 cd "$(dirname "$0")/.." || exit 1
-# Arms 1 and 5 need a Mac whose CPU has a pinned browser build; say so and stop elsewhere.
+# Arms 1 and 5 need a computer with a pinned browser build (a Mac, or Linux x64 since kosmos#10376); say so and stop elsewhere.
 case "$(uname -s)/$(uname -m)" in
-  Darwin/arm64|Darwin/x86_64) ;;
-  *) echo "SKIP  not a Mac with a pinned browser build ($(uname -s)/$(uname -m))"; exit 0 ;;
+  Darwin/arm64|Darwin/x86_64|Linux/x86_64) ;;
+  *) echo "SKIP  not a computer with a pinned browser build ($(uname -s)/$(uname -m))"; exit 0 ;;
 esac
 FAILS=0
 ok()  { echo "PASS  $1"; }
@@ -52,7 +52,7 @@ fake_install() {
   AGENT_WORKFORCE_RUNNERS_DIR="$1/runners" node -e '
     const fs = require("fs"), path = require("path");
     const ab = require("./engine/agentbrowser");
-    const PIN = ab.PIN, build = ab.SHELL.builds[process.arch];
+    const PIN = ab.PIN, build = ab.SHELL.builds[ab.shellKey()];   // kosmos#10376: the key of this computer
     (async () => {
       const a = await ab.ensureInstalled({
         download: async (url, file) => fs.writeFileSync(file, url),

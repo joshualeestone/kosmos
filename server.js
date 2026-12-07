@@ -34680,7 +34680,7 @@ if (require.main === module) {
     } catch { /* the next create writes it */ }
     setInterval(pruneSessions, 60 * 60 * 1000).unref();
   } else {
-    /* #3633: the Mac half of the agents' own browser. On a Mac the install also
+    /* #3633: the Mac half of the agents' own browser (Linux too since kosmos#10376). On a Mac or Linux the install also
        fetches the pinned browser (about 100 MB, once), so a failure is logged and
        retried with backoff rather than left until the next board start; when it
        stops is listed on installWithRetry. Never fatal and never awaited. */

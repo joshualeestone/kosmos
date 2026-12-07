@@ -64,6 +64,19 @@ Rejected:
 - N1 fixed: the stray " . " in the message. N2: no change (both small Mac changes are deliberate and now named here:
   an unpinned Mac CPU stops before fetching the server tree; a missing ditto is said once).
 
+## Review round 4 (sonnet): 0 BLOCKER, 2 WARNING (both repeats), 1 CONVENTION, 4 NIT
+- W1 (sandbox off on Linux) is round 3's W1, already decided; the reviewer asks it be visible to the person, which it is
+  on the card and the PR. No code change.
+- W2 (--version is a weak proof) is round 2's W2; no change.
+- C1 fixed: tools/test-supervisor-agentbrowser-3633.sh now runs on Linux/x86_64 too, picking this computer's build
+  by shellKey(). Passes on this Mac; its Linux run is the CI's Linux job.
+- N1 fixed: header, ensureShell doc and server.js comments name Linux.
+- N2 not changed: keeping the zip after a missing-library stop means a second 120 MB on disk for every computer that
+  never needs it; a restart re-downloading once is the cheaper cost.
+- N3 fixed: a shell this Linux cannot start at all (ENOENT at the proof: no glibc loader) is terminal; on a Mac it is
+  still retried (tested both).
+- N4 not changed: the NEEDED list was read with llvm-objdump on the downloaded shell; the commit message names it.
+
 ## Tests
 `engine/agentbrowser.test.js`, five new tests: the pin, the config, an install then a launch (a Mac shell never
 stands in), a missing library (terminal) against another failure (retried), and the real python3 unpack (mode kept,

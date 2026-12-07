@@ -1,6 +1,6 @@
 'use strict';
 /**
- * Every agent's own private web browser (Windows #3629, Mac #3633).
+ * Every agent's own private web browser (Windows #3629, Mac #3633, Linux kosmos#10376).
  *
  * 🛑 WHY THIS EXISTS. People asked agents to look things up on sites that draw
  * their content with JavaScript -- Google Flights, Kayak, most shops -- and the
@@ -13,8 +13,8 @@
  * not Claude in Chrome, not the person's Chrome with their sign-ins. So this is
  * Microsoft's Playwright MCP server, `--headless` so no window appears, and
  * `--isolated` so the profile lives in memory and dies with the run. On Windows
- * it drives the Edge that Windows 11 ships (`--browser msedge`); on a Mac, see
- * the Mac half below.
+ * it drives the Edge that Windows 11 ships (`--browser msedge`); on a Mac and on
+ * Linux, see the Mac half below (Linux uses the same shell, its own build).
  *
  * 📌 INSTALLED ONCE, NEVER FETCHED AT LAUNCH. The server is three pinned npm
  * tarballs, fetched straight from the registry with no npm client (the Windows
@@ -742,7 +742,7 @@ const sha256Of = (file) => new Promise((resolve, reject) => {
 });
 
 /**
- * Install this Mac's pinned `chrome-headless-shell` once. Resolves { ok, already?,
+ * Install this computer's pinned `chrome-headless-shell` once (a Mac, or Linux x64). Resolves { ok, already?,
  * because? }; never throws. The same order as ensureInstalled: download -> check
  * the pinned sha256 -> unpack into private staging (`ditto`, which keeps the
  * bundle's symlinks and modes) -> PROVE (the shell answers `--version` with the
@@ -794,6 +794,9 @@ async function ensureShell(opts) {
          so it is said once, with the packages to add, and not retried. */
       const lib = (String((e && e.message) || e).match(/error while loading shared libraries: (\S+?):/) || [])[1];
       if (lib) return { ok: false, terminal: true, afterDownload: true, because: 'the agents\' browser needs ' + lib + ', which this computer does not have. On Ubuntu 24.04 (a Kosmos Cloud computer), add what it needs with: sudo apt-get install -y ' + LINUX_SHELL_PACKAGES.join(' ') + '; on another system, install the package that provides ' + lib + '. Then restart Kosmos' };
+      /* A Linux computer that cannot start the shell at all (no glibc x64 loader, as on Alpine) will not fix itself
+         either. On a Mac a missing file here is left to the retry, as before. */
+      if (e && e.code === 'ENOENT' && arch.startsWith('linux-')) return { ok: false, terminal: true, afterDownload: true, because: 'this computer cannot start the agents\' browser: it needs a 64-bit Intel or AMD Linux with glibc, such as Ubuntu' };
       throw e;
     }
     if (!said.includes(SHELL.version)) throw new Error('the browser did not answer with its version');
