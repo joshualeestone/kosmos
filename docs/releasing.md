@@ -316,16 +316,20 @@ cut's sha before it starts waiting:
   still re-cut, pinned at the pushed bump: a prod cut also
   rewrites the unversioned download, which the rerun does not do.
 
-  **Run a promote with `tools/promote-run.sh`, not hand-made copies (kosmos#10350).** It takes the version and
-  the approved bytes as arguments (`--site --version --sha --linux-sha --setup-sha --commit --approval`), puts the
-  site checkout back to what origin serves, checks the approved bytes on disk and in the commit that published
-  them, runs `tools/promote-channel.sh`, then commits the pointers and deploys. **A gate that holds ENDS it, exit
-  20,** and its last line reads `PROMOTE-HELD <V>: <the gate's own line>`. It never waits for a go-file: a forced
-  promote is a second run with `--force --hand-check "<what you checked on V, and how>"`. Every run's last line
-  starts `PROMOTE-DONE`, `PROMOTE-HELD`, `PROMOTE-REFUSED`, `PROMOTE-STOPPED` or `PROMOTE-UNFINISHED` (exit 0, 20,
-  21, 22, 23), so a watcher reads one line. Run it from a current checkout of main: it uses the
-  promote-channel.sh beside it and does not update itself. On 0.8.51 the copied phase A exited 0 on a hold and
-  phase B waited for a file; the hold was found 16 minutes later by reading the log.
+  **Run a promote with `tools/promote-run.sh`, not hand-made copies (kosmos#10350).** Set the site-deploy hold
+  below first: the script stops if it is not set. It takes the version and the approved bytes as arguments
+  (`--site --version --sha --linux-sha --setup-sha --commit --approval`), puts the site checkout back to what
+  origin serves (and stops if the checkout has a commit origin does not), checks the approved bytes on disk and in
+  the commit that published them, runs `tools/promote-channel.sh --version --sha --commit`, then commits the
+  pointers, pushes and deploys. While the gates run it prints nothing for 30 minutes or more; their output is in
+  the log it names. **A gate that holds ENDS it, exit 20,** and its last line reads `PROMOTE-HELD <V>: <the gate's
+  line>`. It never waits for a go-file: a forced promote is a second run with `--force --hand-check "<what you
+  checked on V, and how>"`. Every run's last line starts `PROMOTE-DONE`, `PROMOTE-HELD`, `PROMOTE-REFUSED`,
+  `PROMOTE-STOPPED` or `PROMOTE-UNFINISHED` (exit 0, 20, 21, 22, 23), so a watcher reads one line. After an UNFINISHED from the
+  push or the deploy, run it again: it does not rerun the gates once `dist/latest.json` names V. After any other
+  UNFINISHED the checkout is left as it is, and the next run stops on it until it is finished by hand. Run it from a current checkout
+  of main: it uses the promote-channel.sh beside it and does not update itself. On 0.8.51 the copied phase A
+  exited 0 on a hold and phase B waited for a file; the hold was found 16 minutes later by reading the log.
 
   **Hold automatic site deploys for the promote (kosmos#6305).** The site-deploy backstop (kosmos#6266, a job on
   Mortals) asks GitHub for a site deploy whenever the site's main is ahead of what is served. Before promoting, set

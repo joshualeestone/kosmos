@@ -30,12 +30,35 @@ case "$STUB_MODE" in
   hold)    echo "gate PASSED experience"; echo "promote-channel: agent-spawn gate could not run here (exit 2, cannot-tell) - no enforcing board"; exit 2 ;;
   partial) echo "promote-channel: agent-spawn gate PARTIAL (exit 3) - the CLAUDE arm is ONLINE"; exit 3 ;;
   refuse)  echo "promote-channel: gate FAILED (exit 1) - the board is broken. REFUSING to promote"; exit 1 ;;
+  forcedrefuse) echo "promote-channel: gate could not run here (exit 2, cannot-tell) and --force was given - promoting on a HAND verification"
+                echo "promote-channel: agent-spawn gate FAILED (exit 1) - REFUSING to promote"; exit 1 ;;
+  halfwrite) cp "$site/dist/latest-staging.json" "$site/dist/latest.json"; echo "promote-channel: could not write setup (latest.json is promoted; /setup is NOT yet)"; exit 1 ;;
   pass)    cp "$site/dist/latest-staging.json" "$site/dist/latest.json"; cp "$site/dist/latest-linux-staging.json" "$site/dist/latest-linux.json"; echo "promoted"; exit 0 ;;
 esac
 exit 9
 EOF
-DP="$T/deploy.sh"; printf '#!/usr/bin/env bash\necho deployed >> "$STUB_DEPLOYS"; exit "${STUB_DEPLOY_RC:-0}"\n' > "$DP"
-export KOSMOS_PROMOTE_RUN_CHANNEL_CMD="bash $CH" KOSMOS_PROMOTE_RUN_DEPLOY_CMD="bash $DP"
+DP="$T/deploy.sh"
+cat > "$DP" <<'EOF'
+#!/usr/bin/env bash
+# stand-in deploy-site.sh --promote: records the site it was pointed at; STUB_DEPLOY ok|fail|live
+echo "deployed KOSMOS_SITE=${KOSMOS_SITE:-<unset>}" >> "$STUB_DEPLOYS"
+case "${STUB_DEPLOY:-ok}" in
+  fail) echo "deploy-site: Error: fetch failed"; exit 1 ;;
+  live) echo "deploy-site: --promote but the committed latest.json already equals LIVE -- nothing to promote."; exit 1 ;;
+esac
+exit 0
+EOF
+HD="$T/hold.sh"
+cat > "$HD" <<'EOF'
+#!/usr/bin/env bash
+# stand-in for gh variable list: STUB_HOLD set|unset|unreadable
+case "${STUB_HOLD:-set}" in
+  set) printf 'OTHER_VAR\tx\t2026-12-07\nSITE_DEPLOY_HOLD\tpromoting 9.9.9\t2026-12-07\n' ;;
+  unset) printf 'OTHER_VAR\tx\t2026-12-07\n' ;;
+  unreadable) echo "HTTP 403"; exit 1 ;;
+esac
+EOF
+export KOSMOS_PROMOTE_RUN_CHANNEL_CMD="bash $CH" KOSMOS_PROMOTE_RUN_DEPLOY_CMD="bash $DP" KOSMOS_PROMOTE_RUN_HOLD_CMD="bash $HD"
 export STUB_ARGS="$T/args" STUB_DEPLOYS="$T/deploys" KOSMOS_PROMOTE_RUN_LOG="$T/promote.log"
 
 V=9.9.9
@@ -70,7 +93,7 @@ t0=$(date +%s); go; t1=$(date +%s)
 has "$last" "PROMOTE-HELD $V:" && has "$last" "agent-spawn gate could not run here" && pass "hold: last line names the gate: $last" || bad "hold: last line is '$last'"
 [ $((t1 - t0)) -lt 60 ] && pass "hold: ended in $((t1 - t0)) s" || bad "hold: took $((t1 - t0)) s"
 [ ! -s "$STUB_DEPLOYS" ] && prod_untouched && pass "hold: nothing deployed or pushed" || bad "hold: something was deployed or pushed"
-has "$(cat "$STUB_ARGS")" "--version $V --sha $MS" && ! has "$(cat "$STUB_ARGS")" "--force" && pass "hold: promote-channel got --version and --sha, no --force" || bad "hold: channel args were '$(cat "$STUB_ARGS")'"
+has "$(cat "$STUB_ARGS")" "--version $V --sha $MS --commit $NC" && ! has "$(cat "$STUB_ARGS")" "--force" && pass "hold: promote-channel got --version, --sha and --commit, no --force" || bad "hold: channel args were '$(cat "$STUB_ARGS")'"
 
 # ---- 2. a PARTIAL (exit 3) holds too ----
 export STUB_MODE=partial; go
@@ -83,7 +106,7 @@ export STUB_MODE=refuse; go
 # ---- 4. CONTROL: a passing promote commits, pushes and deploys ----
 export STUB_MODE=pass; go
 [ "$rc" = 0 ] && has "$last" "PROMOTE-DONE $V" && pass "pass: exit 0, PROMOTE-DONE" || bad "pass: rc $rc: $out"
-[ -s "$STUB_DEPLOYS" ] && pass "pass: deployed" || bad "pass: not deployed"
+[ "$(cat "$STUB_DEPLOYS")" = "deployed KOSMOS_SITE=$(cd "$S" && pwd)" ] && pass "pass: deployed, pointed at --site" || bad "pass: deploy record is '$(cat "$STUB_DEPLOYS")' (want KOSMOS_SITE=$S)"
 has "$(git -C "$O" show main:dist/latest.json)" "\"version\":\"$V\"" && has "$(git -C "$O" show main:dist/latest-linux.json)" "\"version\":\"$V\"" \
   && pass "pass: both pointers pushed to origin" || bad "pass: origin does not carry the promoted pointers"
 
@@ -91,9 +114,35 @@ has "$(git -C "$O" show main:dist/latest.json)" "\"version\":\"$V\"" && has "$(g
 go
 [ "$rc" = 0 ] && [ ! -s "$STUB_ARGS" ] && pass "rerun: gates not run again, exit 0" || bad "rerun: rc $rc, channel args '$(cat "$STUB_ARGS")'"
 
+export STUB_DEPLOY=live; go; unset STUB_DEPLOY
+[ "$rc" = 0 ] && has "$last" "PROMOTE-DONE $V: already live" && pass "rerun after it is live: deploy's 'already equals LIVE' is DONE" || bad "rerun live: rc $rc, last '$last'"
+
 # ---- 6. a deploy failure after the promote is UNFINISHED, not done ----
-newsite deployfail; export STUB_MODE=pass STUB_DEPLOY_RC=1; go; unset STUB_DEPLOY_RC
+newsite deployfail; export STUB_MODE=pass STUB_DEPLOY=fail; go; unset STUB_DEPLOY
 [ "$rc" = 23 ] && has "$last" "PROMOTE-UNFINISHED $V" && pass "deploy failed: exit 23, UNFINISHED" || bad "deploy failed: rc $rc, last '$last'"
+
+# ---- 6b. promote-channel failing after it wrote the pointer is UNFINISHED, not REFUSED; a forced run names the refusal ----
+newsite halfwrite; export STUB_MODE=halfwrite; go
+[ "$rc" = 23 ] && has "$last" "PROMOTE-UNFINISHED $V" && has "$last" "/setup is NOT yet" && pass "write then fail: exit 23, UNFINISHED" || bad "halfwrite: rc $rc, last '$last'"
+newsite forcedrefuse; export STUB_MODE=forcedrefuse; go --force --hand-check "spawned a Claude agent on a board running $V by hand"
+[ "$rc" = 21 ] && has "$last" "agent-spawn gate FAILED" && pass "forced run then a refusal: REFUSED names the refusing gate" || bad "forcedrefuse: rc $rc, last '$last'"
+
+# ---- 6c. the site-deploy hold must be set, and readable ----
+newsite holdvar; export STUB_MODE=pass
+export STUB_HOLD=unset; go
+[ "$rc" = 22 ] && has "$last" "SITE_DEPLOY_HOLD is not set" && [ ! -s "$STUB_ARGS" ] && pass "no site-deploy hold: stopped before the gates" || bad "hold unset: rc $rc, last '$last'"
+export STUB_HOLD=unreadable; go
+[ "$rc" = 22 ] && has "$last" "could not read" && pass "hold unreadable: stopped" || bad "hold unreadable: rc $rc, last '$last'"
+unset STUB_HOLD
+
+# ---- 6d. commits ahead of origin: a stray one stops it; one unpushed promote commit from an earlier run is pushed ----
+newsite ahead; export STUB_MODE=pass
+echo x > "$S/stray.txt"; git -C "$S" add stray.txt; git -C "$S" commit -qm "a hand edit"; go
+[ "$rc" = 22 ] && has "$last" "not on origin" && [ ! -s "$STUB_ARGS" ] && pass "a stray local commit: stopped before the gates" || bad "stray commit: rc $rc, last '$last'"
+newsite recover; export STUB_MODE=pass
+cp "$S/dist/latest-staging.json" "$S/dist/latest.json"; cp "$S/dist/latest-linux-staging.json" "$S/dist/latest-linux.json"
+git -C "$S" commit -qam "$V: promote to prod (dist/latest.json dist/latest-linux.json)"; go
+[ "$rc" = 0 ] && [ ! -s "$STUB_ARGS" ] && has "$(git -C "$O" show main:dist/latest.json)" "\"version\":\"$V\"" && pass "an unpushed promote commit: pushed, gates not rerun" || bad "recover: rc $rc, last '$last'"
 
 # ---- 7. the approved bytes are checked before any gate runs (each with the passing run above as its control) ----
 newsite wrongsha; export STUB_MODE=pass
