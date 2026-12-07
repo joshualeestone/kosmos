@@ -118,24 +118,31 @@ function shapeProblem(c) {
   const teamKeys = c.teams.map((t) => t && t.key);
   if (new Set(teamKeys).size !== teamKeys.length) return 'two teams share a key';
   for (const t of c.teams) {
-    // #5021: a team's `group` (its menu heading) is deliberately NOT checked here. It only sets a heading, so a
-    // malformed one must not make this board refuse the whole catalogue (roles and teams) while older boards,
-    // which ignore the key, take it. engine/teamseed.js list() drops one that is not a name, and the page then
-    // heads the team by its kind. The catalogue's own build check is where a bad group is refused.
-    if (!t || typeof t.key !== 'string' || !KEY_RE.test(t.key) || !isText(t.label) || !t.project || !isText(t.project.goal) || !Array.isArray(t.members)
-      || !['business', 'personal'].includes(t.kind) || !Number.isInteger(t.rank)) {
-      return `team ${JSON.stringify(t && t.key)} is incomplete`;
-    }
-    for (const m of t.members) {
-      if (!m || !isText(m.slot) || !isText(m.role) || !isText(m.title) || !isText(m.name) || !Array.isArray(m.focus) || !m.focus.every(isText)
-        || !(m.reportsTo === null || m.reportsTo === 'lead')) {
-        return `a member of team ${t.key} is incomplete`;
-      }
-    }
-    const leads = t.members.filter((m) => m.reportsTo === null).length;
-    // Josh, 09-30 17:27: a team is 2 to 6 people, some small on purpose (#4555): a lead and 1 to 5 reports.
-    if (leads !== 1 || t.members.length - leads < 1 || t.members.length - leads > 5) return `team ${t.key} is not a lead and 1 to 5 reports`;
+    const p = teamProblem(t);
+    if (p) return p;
   }
+  return null;
+}
+
+/** One team's shape, as shapeProblem requires it of every entry in "teams"; null when it is complete. */
+function teamProblem(t) {
+  // #5021: a team's `group` (its menu heading) is deliberately NOT checked here. It only sets a heading, so a
+  // malformed one must not make this board refuse the whole catalogue (roles and teams) while older boards,
+  // which ignore the key, take it. engine/teamseed.js list() drops one that is not a name, and the page then
+  // heads the team by its kind. The catalogue's own build check is where a bad group is refused.
+  if (!t || typeof t.key !== 'string' || !KEY_RE.test(t.key) || !isText(t.label) || !t.project || !isText(t.project.goal) || !Array.isArray(t.members)
+    || !['business', 'personal'].includes(t.kind) || !Number.isInteger(t.rank)) {
+    return `team ${JSON.stringify(t && t.key)} is incomplete`;
+  }
+  for (const m of t.members) {
+    if (!m || !isText(m.slot) || !isText(m.role) || !isText(m.title) || !isText(m.name) || !Array.isArray(m.focus) || !m.focus.every(isText)
+      || !(m.reportsTo === null || m.reportsTo === 'lead')) {
+      return `a member of team ${t.key} is incomplete`;
+    }
+  }
+  const leads = t.members.filter((m) => m.reportsTo === null).length;
+  // Josh, 09-30 17:27: a team is 2 to 6 people, some small on purpose (#4555): a lead and 1 to 5 reports.
+  if (leads !== 1 || t.members.length - leads < 1 || t.members.length - leads > 5) return `team ${t.key} is not a lead and 1 to 5 reports`;
   return null;
 }
 
@@ -187,7 +194,40 @@ function storedSerial() {
 }
 
 function readRoles() { const c = load(); return c ? c : { groups: [], roles: [] }; }
-function readTeams() { const c = load(); return c ? c : { teams: [] }; }
+/* kosmos#10403: a team with a workflow is published under "workflowTeams", never in "teams", because boards before
+   the marketplace list "teams" to every user (Splinter's catalogue hold, 12-07). This board lists those teams only
+   while the person's marketplace switch is on; off, it holds exactly what an older board holds. Every team reader
+   (teams, team, leadOf, member instructions, portraits) goes through readTeams, so the switch covers them all.
+   An entry is kept only when it has the shape shapeProblem asks of a team, carries no comment or template marker,
+   and does not reuse a key; a bad one is dropped alone and never costs the board its catalogue (as #5021 does for
+   group), since older boards never read it. */
+const workflowKept = new WeakMap();
+function workflowTeamsOf(c) {
+  if (workflowKept.has(c)) return workflowKept.get(c);
+  const out = [];
+  const taken = new Set(c.teams.map((t) => t.key));
+  for (const t of Array.isArray(c.workflowTeams) ? c.workflowTeams : []) {
+    if (teamProblem(t)) continue;
+    const blob = JSON.stringify(t);
+    if (blob.includes('<!--') || /\{\{(?!NAME\}\})/.test(blob)) continue;
+    if (taken.has(t.key)) continue;
+    taken.add(t.key);
+    out.push(t);
+  }
+  workflowKept.set(c, out);
+  return out;
+}
+function marketplaceOn() {
+  try { return require('./marketplaceswitch').read().on === true; } catch { return false; }
+}
+function readTeams() {
+  const c = load();
+  if (!c) return { teams: [] };
+  if (!marketplaceOn()) return c;
+  return { ...c, teams: c.teams.concat(workflowTeamsOf(c)) };
+}
+/** Every team the held catalogue names, switch or not: what its portraits are kept for. */
+function heldTeams() { const c = load(); return c ? c.teams.concat(workflowTeamsOf(c)) : []; }
 
 /** The body of url, refused as soon as it is known to exceed `max` bytes: by its Content-Length
  *  before reading, and by a running count while reading, so an oversized answer is never held. */
@@ -357,7 +397,7 @@ function isPortrait(bytes, sha) {
 /** Remove stored portraits the held catalogue no longer names (a portrait replaced, a team removed). */
 function prunePortraits(keep) {
   const named = new Set([keep]);
-  for (const t of readTeams().teams) for (const m of t.members) if (m.avatar && typeof m.avatar.imageSha256 === 'string') named.add(m.avatar.imageSha256);
+  for (const t of heldTeams()) for (const m of t.members) if (m.avatar && typeof m.avatar.imageSha256 === 'string') named.add(m.avatar.imageSha256);
   for (const sha of portraitUnsaved.keys()) if (!named.has(sha)) portraitUnsaved.delete(sha);
   const dir = path.dirname(portraitFile(keep));
   let files = [];
