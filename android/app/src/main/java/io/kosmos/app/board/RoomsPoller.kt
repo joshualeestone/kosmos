@@ -99,23 +99,28 @@ class RoomsPoller(
      *   kept). Until then it holds on to the row that shows it, so a later post with the same words is not dropped by
      *   it; for that one read its row and its bubble both show.
      * - A refused post never settles: it did not go.
-     * The rows match the posts in order, which is safe because only one post is in the air at a time: a post kept
-     * before the next one left has its row in every read that shows the next one's.
+     * - A row a post took as it went is never another's: it joins every post still here as one from before it, so a
+     *   later post with the same words is not dropped by the first one's row on any later read.
+     * The rows match the posts in order (oldest first): only one post is in the air at a time, so an older post's row
+     * is the older one.
      */
     private fun settle(project: String, rows: List<Rooms.Row>?, read: Int) {
         rows ?: return
         val list = _pending.value[project]?.takeIf { it.isNotEmpty() } ?: return
         val matched = Rooms.settledPosts(list.filter(Rooms::settles), rows)
         val gone = list.filter { if (it.keptAt != null) read > it.keptAt else it.id in matched }.map { it.id }.toSet()
+        val claimed = gone.mapNotNull { matched[it] }.toSet()
         if (gone.isEmpty()) return
         for (p in list) {
             if (p.id !in matched || p.line == null) continue
             _returned.value[project]?.let { if (Rooms.flat(it) == Rooms.flat(p.words)) takeReturned(project) }
             if (Rooms.flat(_drafts.value[project].orEmpty()) == Rooms.flat(p.words)) _drafts.value = _drafts.value + (project to "")
             _kept.value = _kept.value + (project to p.words)
-            _boxes.value[project]?.let { if (it.line == Rooms.unsureLine) setBox(project, it.copy(line = null)) }
+            // The could-not-tell line goes only when no other post here is still not confirmed.
+            val stillUnsure = list.any { it.id !in gone && it.line == Rooms.postLine(Rooms.PostResult.Unsure) }
+            _boxes.value[project]?.let { if (it.line == Rooms.unsureLine && !stillUnsure) setBox(project, it.copy(line = null)) }
         }
-        _pending.value = _pending.value + (project to list.filterNot { it.id in gone })
+        _pending.value = _pending.value + (project to list.filterNot { it.id in gone }.map { if (claimed.isEmpty()) it else it.copy(before = it.before + claimed) })
     }
 
     /** The board's own page is open over the Projects tab (Close, Back or a tab press closes it). */

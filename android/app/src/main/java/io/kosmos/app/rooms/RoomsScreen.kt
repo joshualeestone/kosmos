@@ -296,10 +296,10 @@ fun RoomScreen(
     // A new post's bubble is shown at once: the list goes to its end (index 0, reversed) for a new one only, by id, so
     // one dropped and one added in the same frame still scrolls, and a Delete never does.
     val shownPending = remember(project.id) { pending.map { it.id }.toMutableSet() }
-    val pendingIds = pending.map { it.id }
-    LaunchedEffect(pendingIds) {
-        val added = pendingIds.any { it !in shownPending }
-        shownPending += pendingIds
+    val bubbleIds = pending.map { it.id }
+    LaunchedEffect(bubbleIds) {
+        val added = bubbleIds.any { it !in shownPending }
+        shownPending += bubbleIds
         if (added) listState.animateScrollToItem(0)
     }
 
@@ -332,6 +332,8 @@ fun RoomScreen(
         val before = lastNewest
         lastNewest = newest?.id
         if (newest == null) return@LaunchedEffect
+        // With a bubble at the foot (index 0) this is false, and need not be true: the list stays on the bubble, and the
+        // new rows land just above it, in view.
         val atNewest = before == null || listState.layoutInfo.visibleItemsInfo.firstOrNull()?.key == before
         if (newest.byPerson || atNewest) listState.scrollToItem(0)
     }
@@ -465,7 +467,7 @@ private fun PendingBubble(p: AgentsPalette, item: Rooms.Pending, onDiscard: () -
         // A post that did not go, or cannot be told, is marked apart from one on its way (the iPhone's dangerWord).
         Text(item.line ?: SENDING_WORD, color = if (item.line != null) p.pillWord(Agents.Pill.PROBLEM) else p.secondary, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
         if (item.line != null) TextButton(onClick = onDiscard, modifier = Modifier.heightIn(min = 48.dp)) {
-            Text(DELETE_WORD, color = p.primary, fontSize = 13.sp, modifier = Modifier.semantics { contentDescription = "Delete this post: " + item.words })
+            Text(DELETE_WORD, color = p.primary, fontSize = 13.sp, modifier = Modifier.semantics { contentDescription = "Delete this post: " + item.words.take(DELETE_NAMES_UP_TO) })
         }
     }
 }
@@ -487,6 +489,8 @@ private const val BOARD_WORD = "Board"
 /** Under a post on its way (the iPhone's pendingView), and the button on one that did not go. */
 private const val SENDING_WORD = "Sending…"
 private const val DELETE_WORD = "Delete"
+/** How much of a post Delete's spoken name reads out (a post can run to Rooms.postMax). */
+private const val DELETE_NAMES_UP_TO = 80
 
 /** The board's unread bubble (.pj-unread), and its grey for a quiet project (iOS systemGray, as the iPhone's). */
 private val UNREAD_RED = Color(0xFFD93A2F)

@@ -638,18 +638,16 @@ object Rooms {
     fun canPost(sending: Boolean, words: String, read: Boolean): Boolean = !sending && words.isNotBlank() && read
 
     /**
-     * The ids of [open] that [rows] show, each matched to a row of its own, in order (the iPhone's settledPosts): two
-     * posts with the same words need two rows.
+     * Which of [open] [rows] show, by post id to the id of the row it took: each matched to a row of its own, in order
+     * (the iPhone's settledPosts), so two posts with the same words need two rows.
      */
-    fun settledPosts(open: List<Pending>, rows: List<Row>): Set<String> {
-        val used = mutableSetOf<String>()
-        val done = mutableSetOf<String>()
+    fun settledPosts(open: List<Pending>, rows: List<Row>): Map<String, String> {
+        val taken = linkedMapOf<String, String>()
         for (p in open) {
-            val row = rows.firstOrNull { it.id !in used && settled(p.words, p.before, p.after, listOf(it)) } ?: continue
-            used += row.id
-            done += p.id
+            val row = rows.firstOrNull { it.id !in taken.values && settled(p.words, p.before, p.after, listOf(it)) } ?: continue
+            taken[p.id] = row.id
         }
-        return done
+        return taken
     }
 
     /** No answer or a 5xx with no sentence is unsure; an error status or delivery.state could_not is refused. */

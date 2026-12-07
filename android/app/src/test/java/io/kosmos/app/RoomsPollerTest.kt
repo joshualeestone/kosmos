@@ -685,6 +685,64 @@ class RoomsPollerTest {
         assertEquals(Rooms.unsureLine, p.boxes.value["spring"]?.line)
     }
 
+    @Test fun theKeptPostsRowNeverSettlesTheLaterOneOnAnyLaterRead() = runBlocking {
+        val reads = mutableListOf<CompletableDeferred<BoardReply>>()
+        var posts = 0
+        val p = RoomsPoller({ r ->
+            when {
+                r.url.endsWith("/seen") -> reply(mapOf("ok" to true))
+                r.method == "POST" -> if (++posts == 1) reply(mapOf("delivery" to mapOf("state" to "placed"))) else BoardReply(0, null)
+                else -> CompletableDeferred<BoardReply>().also { reads.add(it) }.await()
+            }
+        }, { "tok" }, sleep = { awaitCancellation() })
+        p.open("spring", emptyMap())
+        val job = launch { p.runRoom(mac) }
+        withTimeout(5_000) { while (reads.size < 1) yield() }
+        p.submit(mac, "spring", "ok")   // kept while read 1 is on its way
+        reads[0].complete(room(postRow("m1", 1)))
+        withTimeout(5_000) { while (reads.size < 2) yield() }
+        p.submit(mac, "spring", "ok")   // the same words again, and it cannot be told (its wake is waiting for read 2)
+        reads[1].complete(room(postRow("m1", 1), mineRow("m9", "ok", 9)))   // the first one's row: it goes
+        withTimeout(5_000) { while (reads.size < 3) yield() }
+        assertEquals(listOf("ok" to Rooms.postLine(Rooms.PostResult.Unsure)), p.pending.value["spring"]?.map { it.words to it.line })
+        reads[2].complete(room(postRow("m1", 1), mineRow("m9", "ok", 9)))   // still only the first one's row
+        withTimeout(5_000) { while (p.room.value?.landed != 3) yield() }
+        job.cancel()
+        assertEquals("the first one's row is never the second's, on this read or any after",
+            listOf("ok" to Rooms.postLine(Rooms.PostResult.Unsure)), p.pending.value["spring"]?.map { it.words to it.line })
+        assertEquals("so its words stay in the box", "ok", p.drafts.value["spring"])
+        assertEquals("and the could-not-tell line stays", Rooms.unsureLine, p.boxes.value["spring"]?.line)
+    }
+
+    @Test fun theCouldNotTellLineStaysWhileAnotherPostIsStillNotConfirmed() = runBlocking {
+        val reads = mutableListOf<CompletableDeferred<BoardReply>>()
+        val p = RoomsPoller({ r ->
+            when {
+                r.url.endsWith("/seen") -> reply(mapOf("ok" to true))
+                r.method == "POST" -> BoardReply(0, null)   // neither can be told
+                else -> CompletableDeferred<BoardReply>().also { reads.add(it) }.await()
+            }
+        }, { "tok" }, sleep = { awaitCancellation() })
+        p.open("spring", emptyMap())
+        val job = launch { p.runRoom(mac) }
+        withTimeout(5_000) { while (reads.size < 1) yield() }
+        reads[0].complete(room(postRow("m1", 1)))
+        withTimeout(5_000) { while (p.room.value?.rows == null) yield() }
+        p.submit(mac, "spring", "alpha")
+        withTimeout(5_000) { while (reads.size < 2) yield() }
+        reads[1].complete(room(postRow("m1", 1)))
+        withTimeout(5_000) { while (p.room.value?.landed != 2) yield() }
+        p.takeReturned("spring")
+        p.setDraft("spring", "")
+        p.submit(mac, "spring", "beta")
+        withTimeout(5_000) { while (reads.size < 3) yield() }
+        reads[2].complete(room(postRow("m1", 1), mineRow("m5", "alpha", 5)))   // alpha went; beta cannot be told yet
+        withTimeout(5_000) { while (p.pending.value["spring"]?.size != 1) yield() }
+        job.cancel()
+        assertEquals(listOf("beta"), p.pending.value["spring"]?.map { it.words })
+        assertEquals("beta is still not confirmed: the line above the box stays", Rooms.unsureLine, p.boxes.value["spring"]?.line)
+    }
+
     /** A post on its way that a read shows before its answer comes; [answer] is its answer, or null for the run ending. */
     private suspend fun CoroutineScope.shownBeforeItsAnswer(answer: BoardReply?): RoomsPoller {
         val gate = CompletableDeferred<BoardReply>()
@@ -768,5 +826,38 @@ class RoomsPollerTest {
         withTimeout(5_000) { while (!p.pending.value["spring"].isNullOrEmpty()) yield() }
         job.cancel()
         assertTrue("the next read that shows the room drops it", p.pending.value["spring"].isNullOrEmpty())
+    }
+
+    /** A kept post, then a read started after it that [bad] answers: the bubble must stay through it. */
+    private suspend fun CoroutineScope.keptThrough(bad: BoardReply, landed: (Rooms.RoomState) -> Boolean): RoomsPoller {
+        val reads = mutableListOf<CompletableDeferred<BoardReply>>()
+        val p = RoomsPoller({ r ->
+            when {
+                r.url.endsWith("/seen") -> reply(mapOf("ok" to true))
+                r.method == "POST" -> reply(mapOf("delivery" to mapOf("state" to "placed")))
+                else -> CompletableDeferred<BoardReply>().also { reads.add(it) }.await()
+            }
+        }, { "tok" }, sleep = { awaitCancellation() })
+        p.open("spring", emptyMap())
+        val job = launch { p.runRoom(mac) }
+        withTimeout(5_000) { while (reads.size < 1) yield() }
+        reads[0].complete(room(postRow("m1", 1)))
+        withTimeout(5_000) { while (p.room.value?.rows == null) yield() }
+        p.submit(mac, "spring", "hello")
+        withTimeout(5_000) { while (reads.size < 2) yield() }
+        reads[1].complete(bad)
+        withTimeout(5_000) { while (p.room.value?.let(landed) != true) yield() }
+        job.cancel()
+        return p
+    }
+
+    @Test fun aKeptPostStaysThroughASignedOutRead() = runBlocking {
+        val p = keptThrough(BoardReply(401, null, contentType = json)) { it.unauthorizedSince != null }
+        assertEquals("a 401 inside the grace shows nothing new", listOf("hello"), p.pending.value["spring"]?.map { it.words })
+    }
+
+    @Test fun aKeptPostStaysThroughAReadThatEndedTheSession() = runBlocking {
+        val p = keptThrough(BoardReply(200, null, contentType = "text/html")) { it.ended }
+        assertEquals("the gate's sign-in page shows nothing of the room", listOf("hello"), p.pending.value["spring"]?.map { it.words })
     }
 }

@@ -325,11 +325,11 @@ class RoomsLogicTest {
         val other = Rooms.Pending("p3", "bye", after = 1_000L)
         val m8 = Row("m8", 2_000L, Kind.POST, null, true, "hello")
         val m9 = Row("m9", 3_000L, Kind.POST, null, true, "hello")
-        assertEquals("one row with the words settles one post, the first", setOf("p1"), Rooms.settledPosts(listOf(one, two, other), listOf(m8)))
-        assertEquals("two rows settle both", setOf("p1", "p2"), Rooms.settledPosts(listOf(one, two, other), listOf(m8, m9)))
+        assertEquals("one row with the words settles one post, the first, which takes it", mapOf("p1" to "m8"), Rooms.settledPosts(listOf(one, two, other), listOf(m8)))
+        assertEquals("two rows settle both", setOf("p1", "p2"), Rooms.settledPosts(listOf(one, two, other), listOf(m8, m9)).keys)
         assertEquals("a row of theirs from before the press settles nothing", emptySet<String>(),
-            Rooms.settledPosts(listOf(one.copy(before = setOf("m8"))), listOf(m8)))
-        assertEquals("control: the same post with no before is settled by it", setOf("p1"), Rooms.settledPosts(listOf(one), listOf(m8)))
+            Rooms.settledPosts(listOf(one.copy(before = setOf("m8"))), listOf(m8)).keys)
+        assertEquals("control: the same post with no before is settled by it", setOf("p1"), Rooms.settledPosts(listOf(one), listOf(m8)).keys)
     }
 
     @Test fun onlyAPostOnItsWayOrNotConfirmedCanBeSettledByARead() {
@@ -346,7 +346,7 @@ class RoomsLogicTest {
         val later = Rooms.Pending("p2", "ok", after = 1_000L)
         val m9 = Row("m9", 2_000L, Kind.POST, null, true, "ok")
         assertEquals("the one row is the kept post's: the later one is still on its way", setOf("p1"),
-            Rooms.settledPosts(listOf(kept, later).filter(Rooms::settles), listOf(m9)))
+            Rooms.settledPosts(listOf(kept, later).filter(Rooms::settles), listOf(m9)).keys)
     }
 
     @Test fun postWaitsForTheRoomsFirstRead() {

@@ -39,7 +39,11 @@ has a line). Files on a post are not ported: Android rooms have no attachments y
   - Kept: `keptAt` is the number of the newest read started when the answer came, and only a read started after it
     drops the bubble, so a read already on its way (which cannot show the post) never makes it flash away. Until it
     goes it still holds on to the row that shows it (the iPhone's settle), so a second post with the same words, sent
-    after the first was kept, is not dropped as shown by the first one's row.
+    after the first was kept, is not dropped as shown by the first one's row. When a post leaves holding a row, that
+    row joins every remaining post's `before`, so it is never another post's on any later read either (the iPhone's
+    settle does not do this: it lets the later post take the earlier one's row once the earlier one has gone).
+  - The could-not-tell line above the box goes when a not-confirmed post is found in the room only if no other post
+    there is still not confirmed.
   - A read that shows a post before its answer comes: not confirmed then says nothing (it went); refused means the
     row was another post with the same words, so the bubble comes back, marked (the iPhone's settledByRead).
   - A switch of computer or account clears the lists, as drafts are cleared today.
@@ -79,7 +83,9 @@ double showing confusing on a small screen.
   removes one; a second post while one is sending is given back; another computer clears the lists; a second post
   with the same words is not dropped by the kept one's row; a read that shows a post before its answer (then not
   confirmed: nothing said; refused: the bubble comes back; the run ending: a free box); the run ending with the post
-  on its way marks it not confirmed; a kept post stays through a read that failed.
+  on its way marks it not confirmed; a kept post stays through a read that failed, a 401 inside the grace, and the
+  gate's sign-in page; the kept post's row never settles the later same-words post on any later read; the
+  could-not-tell line stays while another post is still not confirmed.
 
 ## Not in this piece
 
