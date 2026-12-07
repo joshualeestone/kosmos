@@ -57,7 +57,8 @@ object ChatFiles {
         return if (id.length == 24 && id.all { it in "0123456789abcdef" }) id else null
     }
 
-    /** Board.isBoardPath: one of the board's own routes: starts /api/, and no "..", no "//", no backslash, no scheme. */
+    /** Board.isBoardPath: one of the board's own routes: starts /api/, and no "..", no "//", no backslash. Stricter than
+     *  the iPhone's "no scheme" test: any colon is refused (a file route never has one). */
     fun isBoardPath(s: String): Boolean =
         s.startsWith("/api/") && !s.contains("..") && !s.contains("//") && !s.contains('\\') && !s.contains(':')
 

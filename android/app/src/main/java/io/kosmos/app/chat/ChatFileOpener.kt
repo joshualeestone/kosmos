@@ -11,6 +11,7 @@ import io.kosmos.app.board.ChatFiles
 import io.kosmos.app.board.ChatFiles.CardState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.isActive
@@ -75,8 +76,15 @@ class ChatFileOpener(
         if (!opensHere(a) || !ChatFiles.mayOpen(_states.value)) return
         set(a.id, CardState.LOADING, null)
         scope.launch {
-            val file = withContext(Dispatchers.IO) { fetch(a) }
-            if (!isActive || !stillCurrent()) { set(a.id, CardState.READY, null); return@launch }
+            // Kept in a var from inside the fetch, so a file that landed just as the chat closed is still known here and
+            // removed (review round 2): a file is kept on the phone only once it was handed over.
+            var landed: File? = null
+            val file = try {
+                withContext(Dispatchers.IO) { fetch(a).also { landed = it } }
+            } finally {
+                if (!isActive || !stillCurrent()) landed?.parentFile?.deleteRecursively()
+            }
+            if (!stillCurrent()) { set(a.id, CardState.READY, null); return@launch }
             if (file == null) { set(a.id, CardState.FAILED, ChatFiles.failedLine); return@launch }
             if (hand(file)) set(a.id, CardState.READY, null) else set(a.id, CardState.FAILED, ChatFiles.noAppLine)
         }
@@ -104,6 +112,12 @@ class ChatFileOpener(
                 useCaches = false
                 request.headers.forEach { (k, v) -> setRequestProperty(k, v) }
             }
+            // A chat closed mid-read ends the connection at once, rather than when a stalled read times out (round 2): a
+            // child of this fetch is cancelled the moment the chat's scope is, and its finally disconnects. (A completion
+            // handler would wait for this blocking read to end first.)
+            val stop = job?.let { parent ->
+                CoroutineScope(parent + Dispatchers.IO).launch { try { awaitCancellation() } finally { c.disconnect() } }
+            }
             try {
                 if (c.responseCode !in 200..299) return null
                 if (c.contentLengthLong > ChatFiles.maxFileBytes) return null
@@ -127,6 +141,7 @@ class ChatFileOpener(
                 }
                 target
             } finally {
+                stop?.cancel()
                 c.disconnect()
             }
         } catch (e: Exception) {
@@ -136,7 +151,6 @@ class ChatFileOpener(
         }
     }
 
-    /** Hands [file] to an app that opens its type; false when no app on the phone does. */
     /** Hands [file] to an app that opens its type (by its saved name, ChatFiles.intentType); false when no app on the
      *  phone does or the hand-over failed, which the card says and never crashes the app. */
     private fun hand(file: File): Boolean = try {
