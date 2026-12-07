@@ -460,3 +460,19 @@ test('#5021: a team\'s group never makes the catalogue refused, whatever it hold
     assert.equal(st.loaded, true, 'a group of ' + JSON.stringify(g) + ' made the catalogue refused');
   }
 });
+
+test('#10403: a catalogue carrying groupLooks and a per-team workflow loads, well formed or not (both only decorate a tile)', async () => {
+  const W = { promise: 'Your books closed every month.', setup: [{ key: 'ledger', ask: 'Which system?', choices: ['Xero', 'Other'] }] };
+  const shaped = (looks, wf) => { const c = JSON.parse(TEXT); c.groupLooks = looks; c.teams[0].workflow = wf; return JSON.stringify(c, null, 2); };
+  let n = 40;
+  for (const [looks, wf] of [[{ Money: { icon: 'coins', colour: 'green' } }, W], [{ Money: { icon: 'https://x', colour: 7 } }, { ...W, setup: 'all' }], [[], null], ['x', 5], [null, { featured: true }]]) {
+    const { signed } = fresh();
+    const st = await catalogue.refresh({ fetcher: server(signed(n++, shaped(looks, wf))).fetcher, force: true });
+    assert.equal(st.loaded, true, 'refused with groupLooks ' + JSON.stringify(looks) + ' and workflow ' + JSON.stringify(wf));
+  }
+  // CONTROL: the same path still refuses what shapeProblem refuses, so a pass above is not a check that never runs.
+  const { signed } = fresh();
+  const bad = JSON.parse(TEXT); bad.teams[0].workflow = { promise: 'see <!-- x -->', setup: [] };
+  const st = await catalogue.refresh({ fetcher: server(signed(n++, JSON.stringify(bad, null, 2))).fetcher, force: true });
+  assert.notEqual(st.loaded, true, 'CONTROL: a comment inside a team must still refuse the catalogue');
+});

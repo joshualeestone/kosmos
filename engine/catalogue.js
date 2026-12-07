@@ -323,6 +323,15 @@ function teams() {
     .sort((a, b) => (kinds.indexOf(a.kind) - kinds.indexOf(b.kind)) || (a.rank - b.rank));
 }
 
+/** kosmos#10403: each team heading's look on the marketplace, { heading: { icon, colour } }, as the catalogue gives it.
+ *  A copy, and {} for a catalogue without one (every catalogue before 10403). Not checked by shapeProblem, as
+ *  group is not (#5021): engine/teamseed.js keeps only well formed looks, so a bad one costs a tile its look,
+ *  never the board its catalogue. */
+function groupLooks() {
+  const g = readTeams().groupLooks;
+  return g && typeof g === 'object' && !Array.isArray(g) ? structuredClone(g) : {};
+}
+
 function team(key) {
   const t = readTeams().teams.find((x) => x.key === String(key || ''));
   return t ? structuredClone(t) : null;
@@ -563,4 +572,4 @@ function memberInstructions(teamKey, slot, names) {
   return require('./projects').spliceBlock(text, messages.blockBody(), messages.START, messages.END);
 }
 
-module.exports = { PUBLIC_KEY, FORMAT, MIN_SERIAL, PORTRAIT_MAX_BYTES, cacheFile, portraitFile, check, refresh, status, useKeyForTest, groupOrder, rawRoles, teams, team, leadOf, memberInstructions, memberTeamSection, memberProblem, portrait };
+module.exports = { PUBLIC_KEY, FORMAT, MIN_SERIAL, PORTRAIT_MAX_BYTES, cacheFile, portraitFile, check, refresh, status, useKeyForTest, groupOrder, rawRoles, teams, groupLooks, team, leadOf, memberInstructions, memberTeamSection, memberProblem, portrait };
