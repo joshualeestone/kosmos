@@ -39,11 +39,12 @@ That GitHub reports head_branch as the bare tag name (archive/<V>-app-commit) fo
 
 ## Status
 - [x] read run 47676916122: workflow_dispatch, head_branch archive/0.8.50-app-commit, path with no @ suffix, head_sha the shipped commit cb0ea13b4d; GitHub commit record: one parent, one file package.json, +1 -1
-- [x] workflows, checker, tests (70 then, 81 after the review rounds; a mutant for each refusal reds a test), doc
+- [x] workflows, checker, tests (70 then, 82 after the review rounds; a mutant for each refusal reds a test), doc
 - [x] round 1 (opus): a suffixed tag must name its own commit (12 hex = the start of its sha); docs, hint and comments say what is enforced (main code plus the version line, not the release pin) and that a pin cut before this change records nothing and needs --skip-linux-check; header and workflow comments updated; tests for a mismatched suffix and a commit record with no patch
 - [x] round 2 (sonnet): every refused tag run is named in the message (it kept only the last); both version lines must sit at the top level (two spaces, as this repo writes package.json), so a nested "version" key is refused; the ok line names the ref as GitHub reports it, not as refs/tags
 - [x] round 3 (opus): a tag run refused because its parent is not on main is now named with the reason; a tag on a commit already on main (a cut that made no version commit) counts, main code exactly; promote-channel.sh header names --ref for a pinned cut
 - [x] round 4 (sonnet): the -<12 hex> suffix check now runs before the on-main shortcut, so it holds on both paths; docs say "a main commit's code" (the parent may be behind main's tip, as on the main arm)
 - [x] round 5 (opus): dropped round 3's on-main shortcut (release.sh pushes an archive tag only with a version commit, so it was unreachable and its comment described a path that does not exist); tests for a renamed package.json, additions disagreeing with the patch and a dotless version, each with a mutant; header reflowed; a note that a branch named like the tag cannot count
 - [x] round 6 (sonnet): both version lines must end alike (a dropped or added comma refused); tests for that and for a BRANCH named like the archive tag; header lines reflowed. Deferred: binding the tag's parent to the pin in the release's signed manifest (same trust as the main arm, documented; needs the manifest work in "Not in this slice")
+- [x] round 7 (opus): a test for a suffix with more before its last 12 hex (the 12-hex regex had no test that failed alone; a mutant now reds it); the header's first sentence names the tag arm; workflow comments say "on a main commit"; two comment lines reflowed
 - [ ] challenge loop
