@@ -14,4 +14,8 @@ tmux and expect exactly 1, the kill made by `start()`'s own clean-up (`tmuxsigni
 endSession to kill on Windows (the sign-ins do not run there).
 
 **Weakest premise:** that endSession's early return is the only Windows difference on these paths. Not measured on
-Windows; the next nightly Windows run is the measurement.
+Windows; the next nightly Windows run is the measurement. On Windows both tests stopped at the kill count, so every
+assertion after it (Show and its { ok: true } in W1/W2, the CONTROL checks in round 20) has never run there.
+
+**Known limit:** on Windows the kill-count assertion cannot fail, because no kill happens on these paths there; it
+guards an extra kill only on a Mac and Linux.

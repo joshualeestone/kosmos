@@ -221,8 +221,8 @@ function scripted(s, first) {
   return st;
 }
 const settle = () => new Promise((r) => setImmediate(r));
-/* The kills a start's own clean-up makes: one on a Mac, none on Windows, where tmuxsignin.endSession returns before
-   it kills (the terminal sign-ins do not run there). A count above this is a session killed by something else. */
+/* The kills a start's own clean-up makes: none on Windows, where tmuxsignin.endSession returns before it kills
+   (the terminal sign-ins do not run there), one everywhere else. */
 const START_KILLS = process.platform === 'win32' ? 0 : 1;
 /* agy 1.2.11's terms (each item on its own line), kept for the Down path. */
 const TERMS = (marked) => 'Terms of Service & Data Use\n\n' + ['[ ] Yes, I agree', 'Previous', '[Done]']
