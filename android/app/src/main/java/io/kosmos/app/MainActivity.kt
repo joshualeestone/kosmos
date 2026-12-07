@@ -301,12 +301,40 @@ private fun BoardHost(session: String?, pushTap: PushTap?, restoreChat: Boolean)
                 }
                 // The person moved on while the board answered: a newer page or press decides now, not this answer.
                 if (!PressHold.stillMine(pressHold, selected, tab)) { rehold(tab); return@launch }
-                when (PressHold.afterHeldRun(AppTabs.answer(r?.removeSurrounding("\""), null), attempt)) {
+                // Unanswered in time with no page on its way: the board has yet to answer, asked again like no door.
+                val answer = if (r == null) AppTabs.DoorAnswer.NO_DOOR else AppTabs.answer(r.removeSurrounding("\""), null)
+                when (PressHold.afterHeldRun(answer, attempt)) {
                     PressHold.HeldRun.PAID -> { roomsReloadOwed = false; return@launch }
                     PressHold.HeldRun.RETRY -> Unit
                     PressHold.HeldRun.OWED -> { roomsReloadOwed = true; return@launch }
                 }
             }
+        }
+    }
+    /**
+     * The board's side of a tab press (kosmos#10064 piece 4). Transitional: until the native per-tab screens land, a tab
+     * drives the board's section through its JS door (AppTabs.pressScript); Agents has none. Not into the gate's
+     * sign-in page the Projects hand-back put there (roomsPressReachesBoard).
+     */
+    fun pressTheBoard(tab: AppTabs.Tab, reachesBoard: Boolean) {
+        if (reachesBoard && roomsPressReachesBoard(tab, roomsList) && AppTabs.pressScript(tab) != null && webView != null) {
+            // A press already held is owed too, and so is one made while our own reload under the list is on its way
+            // (it would otherwise run on the page that reload replaces).
+            val owed = roomsReloadOwed || roomsWasOver || pressHold.held != null || pressHold.reloading
+            // The press moves the board off the page it closed, if the door opens; otherwise the reload is owed. With
+            // the page still on its way it waits for the page that arrives.
+            val press = PressHold.pressed(pressHold, tab, owed)
+            pressHold = press.state
+            heldJob?.cancel()   // a newer press decides what is owed; an older press's retries stop
+            // Run at once while still held (the held tab pressed again with the page on its way): its answer is the
+            // replaced page's, so it decides nothing; the held run on the arrived page does.
+            press.runNow?.let { runPress(it, owed && press.state.held == null) }
+            roomsWasOver = false; roomsReloadOwed = press.oweReload
+        } else if (pressHold.held != null) {
+            heldJob?.cancel()
+            val press = PressHold.passedBy(pressHold)
+            pressHold = press.state
+            if (press.oweReload) roomsReloadOwed = true
         }
     }
     LaunchedEffect(pressHold) {
@@ -356,29 +384,8 @@ private fun BoardHost(session: String?, pushTap: PushTap?, restoreChat: Boolean)
                 val reachesBoard = Agents.tabPressReachesBoard(tabState)
                 if (tabState.boardOver) poller.closeBoard(agentsTab = tab == AppTabs.Tab.AGENTS)
                 rooms.closeBoard()   // likewise the board page opened from the Projects list or a room
-                // Transitional: until the native per-tab screens land, a tab drives the board's section through
-                // the board's JS door (AppTabs.pressScript). Agents has no board section (boardName null), so it
-                // is a no-op here. The full native-screen + PressTracker lifecycle is a following increment.
-                // Not into the gate's sign-in page the Projects hand-back put there (roomsPressReachesBoard).
-                if (reachesBoard && roomsPressReachesBoard(tab, roomsList) && AppTabs.pressScript(tab) != null && webView != null) {
-                    // A press already held is owed too, and so is one made while our own reload under the list is on
-                    // its way (it would otherwise run on the page that reload replaces).
-                    val owed = roomsReloadOwed || roomsWasOver || pressHold.held != null || pressHold.reloading
-                    // The press moves the board off the page it closed, if the door opens; otherwise the reload is owed.
-                    // With the page still on its way it waits for the page that arrives (kosmos#10064 piece 4).
-                    val press = PressHold.pressed(pressHold, tab, owed)
-                    pressHold = press.state
-                    heldJob?.cancel()   // a newer press decides what is owed; an older press's retries stop
-                    // Run at once while still held (the held tab pressed again with the page on its way): its answer is the
-                    // replaced page's, so it decides nothing; the held run on the arrived page does.
-                    press.runNow?.let { runPress(it, owed && press.state.held == null) }
-                    roomsWasOver = false; roomsReloadOwed = press.oweReload
-                } else if (pressHold.held != null) {
-                    heldJob?.cancel()
-                    val press = PressHold.passedBy(pressHold)
-                    pressHold = press.state
-                    if (press.oweReload) roomsReloadOwed = true
-                }
+                // The full native-screen + PressTracker lifecycle is a following increment.
+                pressTheBoard(tab, reachesBoard)
             }
         },
     ) { innerPadding ->
@@ -446,8 +453,9 @@ private fun BoardHost(session: String?, pushTap: PushTap?, restoreChat: Boolean)
                         failure = f,
                         onRetry = {
                             poller.loadStarted()
-                            // A reload() with no page committed starts nothing; the press then waits for a second press.
-                            askedFor(); webView?.reload()
+                            // A reload() with no page committed starts nothing, so it is not a page asked for.
+                            if (webView?.url != null) askedFor()
+                            webView?.reload()
                         },
                     )
                 }

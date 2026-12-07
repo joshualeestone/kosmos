@@ -221,8 +221,8 @@ fun RoomsHost(
 
     if (!shown || projects == null) return
     val current = room
-    // The same rule as roomDrawn, which MainActivity reads to hide the tab bar under this room.
-    if (project != null && current != null && !project.archived) {
+    // roomDrawn itself, which MainActivity reads to hide the tab bar under this room, so the two never drift apart.
+    if (project != null && current != null && roomDrawn(projectsTab, mac, list, boardOver, current)) {
         RoomScreen(
             project = project,
             state = current,

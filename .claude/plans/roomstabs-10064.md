@@ -66,13 +66,14 @@ reload under the list has no page to load (no computer chosen), nothing is asked
 runs on whatever arrives next.
 
 The held tab pressed again runs at once and stays held while the page is on its way, so it runs again on the page
-that arrives. A released press asks the board's door for one second (four tries); a board slower than that to set its
+that arrives. A released press asks the board's door four times, 250 ms apart (about 750 ms, more if a call goes unanswered); a board slower than that to set its
 door up leaves the reload owed, and on a tab with no list over the WebView (Settings) the arrived page shows under it
 until a list covers or the tab is pressed again.
 
-A door call unanswered for a second (the WebView drops its callback when the page navigates) counts as no answer, and
-the press is held again if a page is on its way. The error pane's Retry with no page committed starts no load, so
-until the next load every owed press needs a second press. A press's door answer carries no generation, so an older
+A door call unanswered for a second (the WebView drops its callback when the page navigates) counts as no door yet: the
+press is held again if a page is on its way, and otherwise asked again. A door that opened pays the reload owed even if
+something newer owed it meanwhile (the answer carries no generation, as below). The error pane's Retry counts as a page asked for only when a page is
+committed (a reload() with none starts nothing). A press's door answer carries no generation, so an older
 press's late answer can owe one needless reload after a newer press paid it (as before this change).
 
 Weakest part, second: the WebView side is not unit-testable here, so the state machine is pure and every order of its events

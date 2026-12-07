@@ -114,7 +114,8 @@ object PressHold {
     fun reheld(s: State, selected: AppTabs.Tab, tab: AppTabs.Tab): State? =
         if (selected == tab && (s.loading || s.onFrontDoor) && s.held == null) s.copy(held = tab) else null
 
-    /** How many times a released press asks the board's door, and how long apart: see [afterHeldRun]. */
+    /** How many times a released press asks the board's door, and the pause between tries (three pauses: 750 ms, plus
+     *  up to [doorAnswerMs] for each call left unanswered): see [afterHeldRun]. */
     const val doorTries = 4
     const val doorRetryMs = 250L
     /** How long a door call may go unanswered (the WebView drops the callback when the page navigates). */
