@@ -2368,9 +2368,14 @@ final class BoardClient: ObservableObject {
     // throwaway board (.github/workflows/ios-real-board.yml). Whatever serves that address answers as the computer's
     // own screen would (the job's proxy adds the board's token); no Kosmos+ session is used or stored. nil in Release.
     #if DEBUG
-    static let devBoard: URL? = ProcessInfo.processInfo.environment["KOSMOS_DEV_BOARD_URL"]
-        .flatMap { URL(string: $0) }
-        .flatMap { ($0.scheme == "http" || $0.scheme == "https") && ($0.host ?? "").isEmpty == false ? $0 : nil }
+    // Written as plain statements: as one chained expression the compiler gave up type-checking it (Xcode 26.6, the
+    // first hosted run).
+    static let devBoard: URL? = {
+        guard let text = ProcessInfo.processInfo.environment["KOSMOS_DEV_BOARD_URL"], let url = URL(string: text) else { return nil }
+        guard url.scheme == "http" || url.scheme == "https" else { return nil }
+        guard let host = url.host, !host.isEmpty else { return nil }
+        return url
+    }()
     #else
     static let devBoard: URL? = nil
     #endif
