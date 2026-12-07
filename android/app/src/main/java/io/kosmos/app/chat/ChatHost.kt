@@ -208,6 +208,7 @@ fun ChatHost(
             cookie = { withContext(Dispatchers.IO) { runCatching { Agents.macCookie(CookieManager.getInstance().getCookie(mac)) }.getOrNull() } },
             scope = openScope,
             stillCurrent = { ChatPollers.scope(poller).coroutineContext[kotlinx.coroutines.Job]?.isActive != false },
+            foreground = { lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) },
         )
     }
     ChatScreen(

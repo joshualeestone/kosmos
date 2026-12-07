@@ -84,6 +84,9 @@ ACTION_VIEW through a FileProvider (read grant only).
   earlier from that same card may lose it too.
 - Leaving the chat the moment a file has been handed over can skip clearing the earlier kept files; they go at the
   next open or the next sign-in.
+- Leaving the app while a file downloads: Android 10 and later refuse to start another app from the background
+  without a word, so the file is not handed over when it arrives; the card says it could not open it and a tap tries
+  again (review round 26).
 - Turning the phone mid-download starts the screen again, which ends the download: the card is back to tappable with
   nothing said, and the person taps again.
 - A kept file sits in the app's cache under Android's default storage encryption; the iPhone writes it with complete

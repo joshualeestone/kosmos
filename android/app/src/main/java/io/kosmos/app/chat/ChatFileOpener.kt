@@ -140,6 +140,9 @@ class ChatFileOpener(
     private val cookie: suspend () -> String?,
     private val scope: CoroutineScope,
     private val stillCurrent: () -> Boolean,
+    /** Whether the app is on screen now: Android 10 and later silently refuse to start another app's screen from
+     *  the background, so a file that arrives after the person left is not handed over (ChatFileOpen.run). */
+    private val foreground: () -> Boolean = { true },
 ) {
     private val _states = MutableStateFlow<Map<String, CardState>>(emptyMap())
     /** Each card's state, by file id (FileCardState). */
@@ -160,6 +163,7 @@ class ChatFileOpener(
                 fetch = { placed -> withContext(Dispatchers.IO) { fetch(a, placed) } },
                 hand = ::hand,
                 stillCurrent = stillCurrent,
+                foreground = foreground,
                 discard = { f -> f.parentFile?.let(ChatFileStore::discard) },
                 forgetOthers = { withContext(Dispatchers.IO) { ChatFileStore.forgetKeptBut(ChatFileStore.folder(context), keep = a.id) } },
                 set = { state, note -> set(a.id, state, note) },
@@ -291,6 +295,7 @@ object ChatFileOpen {
         hand: (File) -> String?,
         stillCurrent: () -> Boolean,
         discard: (File) -> Unit,
+        foreground: () -> Boolean = { true },
         forgetOthers: suspend () -> Unit,
         set: (CardState, String?) -> Unit,
         failed: (Exception) -> Unit = {},
@@ -312,6 +317,9 @@ object ChatFileOpen {
         }
         if (!stillCurrent()) { set(CardState.READY, null); return }
         if (file == null) { set(CardState.FAILED, ChatFiles.failedLine); return }
+        // Left the app while it downloaded: Android 10 and later block the hand-over without a word, so the card
+        // would say nothing and nothing would open. Not handed over, so not kept; the card offers a try again.
+        if (!foreground()) { discard(file); set(CardState.FAILED, ChatFiles.failedLine); return }
         val note = hand(file)
         if (note == null) {
             // Only the file opened last is kept, and only once it is handed over: the accepted cost is that an app
