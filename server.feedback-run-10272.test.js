@@ -140,11 +140,35 @@ test('#10272 nobody is named by the request: no token, a token in the body, a wr
   assert.doesNotMatch(feedback.showText(feedback.today(), 'otto', true), /otto after the end/);
 });
 
-test('#10272 another site cannot use an agent\'s token to write its report', async (t) => {
+test('#10272 another site, or a remote session, cannot use an agent\'s token here', async (t) => {
   const w = world(t);
-  const r = await run('write', { body: 'from another site 10272' }, { ...asAgent(w.nina), origin: 'https://example.invalid', 'sec-fetch-site': 'cross-site' });
+  // Only the header a browser sets for a request from another site: the ROUTE's own refusal, in its own words. (An
+  // Origin header as well is refused earlier, by the board's general rule, and would pass with this check deleted.)
+  const site = await run('write', { body: 'from another site 10272' }, { ...asAgent(w.nina), 'sec-fetch-site': 'cross-site' });
+  assert.equal(site.status, 403, site.text);
+  assert.match(site.text, /will not run a feedback command for another site/);
+  const remote = await run('write', { body: 'from a remote session 10272' }, { ...asAgent(w.nina), 'x-forwarded-for': '203.0.113.9' });
+  assert.equal(remote.status, 403, remote.text);
+  assert.match(remote.text, /only from this computer/);
+  assert.doesNotMatch(feedback.showText(feedback.today(), 'nina', true), /from another site|from a remote session/);
+  // CONTROL: the same request with neither header is served.
+  assert.equal((await run('day', { argv: [] }, asAgent(w.nina))).status, 200);
+});
+
+test('#10272 a token that was made for an agent that is not running names nobody', async (t) => {
+  world(t);
+  const ghost = sendertoken.mint('ghost10272').token;
+  const r = await run('write', { body: 'ghost report 10272' }, asAgent(ghost));
   assert.equal(r.status, 403, r.text);
-  assert.doesNotMatch(feedback.showText(feedback.today(), 'nina', true), /from another site 10272/);
+});
+
+test('#10272 a long day note arrives whole', async (t) => {
+  const w = world(t);
+  const words = Array.from({ length: 30 }, (_, i) => 'word' + i);
+  const r = await run('daynote', { argv: words }, asAgent(w.mara));
+  assert.equal(r.j.code, 0, r.text);
+  const day = await run('day', { argv: [] }, asAgent(w.mara));
+  assert.match(day.j.out, /word0 .*word29/, 'the last word is there, not only the first sixteen');
 });
 
 test('#10272 an unknown verb and a malformed request are answered, never run', async (t) => {
@@ -158,38 +182,72 @@ test('#10272 an unknown verb and a malformed request are answered, never run', a
   assert.equal(res.status, 400);
 });
 
-/* The report on the card, end to end. A session in the sandbox cannot read the token folder; here that is a session
-   whose data folder is an EMPTY one, so the token it holds is in no file it can see. Run as its own process, as the
-   CLI runs it. */
-function cli(verb, input, env) {
-  const script = 'require(process.argv[1]).main(process.argv[2], JSON.parse(process.argv[3])).then((c) => { process.exitCode = c; });';
+/* The report on the card, end to end, through the real CLI (install/kosmos, bash). A session in the sandbox cannot
+   read the token folder or write the data folder; here that is a session whose data folder is an EMPTY one, so the
+   token it holds is in no file it can see, and nothing it saves there is the board's. */
+const CLI = path.join(__dirname, 'install', 'kosmos');
+const SKIP_POSIX_SHELL = require('./test-support/skip-on-win32').skipOnWin32('it runs install/kosmos (the Mac and Linux CLI, a bash script), which Windows cannot do');
+function cli(args, env, input) {
+  const home = path.join(SANDBOX, 'cli-home');
+  if (!fs.existsSync(home)) {
+    fs.mkdirSync(path.join(home, 'runtime', 'bin'), { recursive: true });
+    fs.mkdirSync(path.join(home, 'app'), { recursive: true });
+    fs.symlinkSync(process.execPath, path.join(home, 'runtime', 'bin', 'node'));
+    fs.symlinkSync(path.join(__dirname, 'engine'), path.join(home, 'app', 'engine'));
+  }
   // Not spawnSync: the board answering it lives in THIS process, and a blocked event loop cannot answer.
   return new Promise((resolve) => {
-    execFile(process.execPath, ['-e', script, path.join(__dirname, 'engine', 'feedbackverbs.js'), verb, JSON.stringify(input)],
-      { env: { PATH: process.env.PATH, HOME: path.join(SANDBOX, 'home'), ...env }, encoding: 'utf8', timeout: 60000 },
+    const child = execFile('bash', [CLI, ...args],
+      { env: { PATH: process.env.PATH, HOME: path.join(SANDBOX, 'home'), TMPDIR: os.tmpdir(), KOSMOS_HOME: home, TMUX_PANE: '', ...env }, encoding: 'utf8', timeout: 60000 },
       (e, stdout, stderr) => resolve({ code: e ? (typeof e.code === 'number' ? e.code : null) : 0, out: stdout, err: stderr }));
+    child.stdin.end(input || '');
   });
 }
 
-test('#10272 a session that cannot see the token folder: refused on its own, served through the board', async (t) => {
+test('#10272 the CLI in a session that cannot see the token folder: refused on its own, served through the board', { skip: SKIP_POSIX_SHELL }, async (t) => {
   const w = world(t);
   const blind = path.join(SANDBOX, 'blind-data'); fs.mkdirSync(blind, { recursive: true });
-  const seen = { AGENT_WORKFORCE_DATA: blind, KOSMOS_AGENT_TOKEN: w.mara, KOSMOS_FEEDBACK_URL: base };
+  const port = String(server.address().port);
+  const seen = { AGENT_WORKFORCE_DATA: blind, KOSMOS_AGENT_TOKEN: w.mara, KOSMOS_PORT: port };
+  const only = { ...seen, KOSMOS_AGENT_TOKEN_ONLY: '1' };
   // CONTROL, the card's symptom: without the token-only switch the verb runs here, finds no token file, and gives up.
-  const alone = await cli('day', { argv: [] }, seen);
+  const alone = await cli(['feedback', 'day'], seen);
   assert.equal(alone.code, 1, alone.err);
   assert.match(alone.err, /cannot tell which agent is asking/);
   // With the switch (the sessions the sandbox is locked for), the same command is answered by the board.
-  const served = await cli('day', { argv: [] }, { ...seen, KOSMOS_AGENT_TOKEN_ONLY: '1' });
-  assert.equal(served.code, 0, served.err);
+  const served = await cli(['feedback', 'day'], only);
+  assert.equal(served.code, 0, served.err + served.out);
   assert.doesNotMatch(served.out + served.err, /cannot tell which agent is asking/);
-  const wrote = await cli('write', { body: 'mara from the sandbox 10272' }, { ...seen, KOSMOS_AGENT_TOKEN_ONLY: '1' });
-  assert.equal(wrote.code, 0, wrote.err);
-  assert.match(wrote.out, /^SAVED\n/);
+  assert.ok(served.out.length > 0);
+  const wrote = await cli(['feedback', 'write', 'mara from the sandbox 10272'], only);
+  assert.equal(wrote.code, 0, wrote.err + wrote.out);
   assert.match(feedback.showText(feedback.today(), 'mara', false), /mara from the sandbox 10272/, 'saved in the BOARD\'s data folder');
   assert.equal(fs.readdirSync(blind).filter((f) => /feedback/.test(f)).length, 0, 'and nothing was written where the session cannot write');
-  // A board that does not answer: the save says so, with the code the CLI reads as "not saved".
-  const down = await cli('write', { body: 'x' }, { ...seen, KOSMOS_AGENT_TOKEN_ONLY: '1', KOSMOS_FEEDBACK_URL: 'http://127.0.0.1:9' });
-  assert.equal(down.code, 3);
-  assert.match(down.err, /^Nothing was saved: the Kosmos board did not answer/);
+  const noted = await cli(['feedback', 'note', 'mara sandbox note 10272'], only);
+  assert.equal(noted.code, 0, noted.err + noted.out);
+  assert.match(feedback.showText(feedback.today(), 'mara', false), /mara sandbox note 10272/);
+  const shown = await cli(['feedback', 'show'], only);
+  assert.equal(shown.code, 0, shown.err);
+  assert.match(shown.out, /mara from the sandbox 10272/);
+  const dn = await cli(['feedback', 'day', 'note', 'a', 'sandbox', 'day', 'note', '10272'], only);
+  assert.equal(dn.code, 0, dn.err + dn.out);
+  assert.match((await cli(['feedback', 'day'], only)).out, /a sandbox day note 10272/);
+  // A token the board does not know: the board's own refusal, a failing code, and nothing saved.
+  const stranger = await cli(['feedback', 'write', 'stranger report 10272'], { ...only, KOSMOS_AGENT_TOKEN: 'cd'.repeat(32) });
+  assert.notEqual(stranger.code, 0);
+  assert.doesNotMatch(stranger.out + stranger.err, /Saved/);
+  assert.doesNotMatch(feedback.showText(feedback.today(), 'mara', true), /stranger report 10272/);
+});
+
+test('#10272 the CLI with no board listening: the save is refused in words, and the token is not sent', { skip: SKIP_POSIX_SHELL }, async (t) => {
+  const w = world(t);
+  // A listener that is not a Kosmos board: it must never be handed the agent's token.
+  const got = [];
+  const squat = require('node:http').createServer((req, res) => { got.push(req.headers['x-kosmos-agent-token']); res.writeHead(200, { 'content-type': 'application/json' }); res.end('{"code":0,"out":"SAVED\\n","err":""}'); });
+  await new Promise((r) => squat.listen(0, '127.0.0.1', r));
+  t.after(() => squat.close());
+  const r = await cli(['feedback', 'write', 'x'], { AGENT_WORKFORCE_DATA: path.join(SANDBOX, 'blind-data'), KOSMOS_AGENT_TOKEN: w.mara, KOSMOS_AGENT_TOKEN_ONLY: '1', KOSMOS_PORT: String(squat.address().port) });
+  assert.notEqual(r.code, 0, r.out + r.err);
+  assert.doesNotMatch(r.out + r.err, /Saved the/);
+  assert.equal(got.filter(Boolean).length, 0, 'the listener never saw the token');
 });

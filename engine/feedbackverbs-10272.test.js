@@ -2,9 +2,9 @@
 require('../test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
 
 /**
- * kosmos#10272: engine/feedbackverbs.js, the parts a board is not needed for: which sessions go through the board, what
- * is sent to it and how each answer is read, why a failed save says why, and where a verb's text is printed. The route
- * itself, and the card's report end to end, are in server.feedback-run-10272.test.js.
+ * kosmos#10272: engine/feedbackverbs.js on its own: why a failed save says why, what a verb that throws says, the order
+ * text is said in, and what input is refused. The route, and the card's report end to end through the CLI, are in
+ * server.feedback-run-10272.test.js.
  */
 
 const test = require('node:test');
@@ -18,57 +18,6 @@ process.env.AGENT_WORKFORCE_DATA = path.join(SANDBOX, 'data');
 test.after(() => fs.rmSync(SANDBOX, { recursive: true, force: true }));
 
 const verbs = require('./feedbackverbs');
-
-const TOKEN = 'ab'.repeat(32);
-const sandboxed = { KOSMOS_AGENT_TOKEN_ONLY: '1', KOSMOS_AGENT_TOKEN: TOKEN, KOSMOS_FEEDBACK_URL: 'http://127.0.0.1:1' };
-const answer = (status, body) => async () => ({ status, text: async () => (typeof body === 'string' ? body : JSON.stringify(body)) });
-
-test('#10272 only a token-only session with a well-formed token goes through the board', () => {
-  assert.equal(verbs.viaBoard(sandboxed), true);
-  assert.equal(verbs.viaBoard({ KOSMOS_AGENT_TOKEN: TOKEN }), false, 'the switch off (the default): here, as before');
-  assert.equal(verbs.viaBoard({ KOSMOS_AGENT_TOKEN_ONLY: '0', KOSMOS_AGENT_TOKEN: TOKEN }), false);
-  assert.equal(verbs.viaBoard({ KOSMOS_AGENT_TOKEN_ONLY: '1' }), false, 'no token');
-  assert.equal(verbs.viaBoard({ KOSMOS_AGENT_TOKEN_ONLY: '1', KOSMOS_AGENT_TOKEN: 'AB12' }), false, 'upper case is not the token\'s shape');
-  assert.equal(verbs.viaBoard({ KOSMOS_AGENT_TOKEN_ONLY: '1', KOSMOS_AGENT_TOKEN: 'ab cd' }), false);
-  assert.equal(verbs.viaBoard({}), false);
-});
-
-test('#10272 the board is sent the verb, its input and the agent\'s own token, and its answer is carried back whole', async () => {
-  const seen = [];
-  const fetchImpl = async (url, init) => { seen.push({ url, init }); return { status: 200, text: async () => JSON.stringify({ code: 5, out: 'the out', err: '' }) }; };
-  const r = await verbs.ask('unchanged', { note: 'a line' }, sandboxed, { fetchImpl });
-  assert.deepEqual(r, { code: 5, out: 'the out', err: '' });
-  assert.equal(seen.length, 1);
-  assert.equal(seen[0].url, 'http://127.0.0.1:1/api/feedback/run');
-  assert.equal(seen[0].init.method, 'POST');
-  assert.equal(seen[0].init.headers['x-kosmos-agent-token'], TOKEN);
-  assert.equal(seen[0].init.headers['x-kosmos-board-token'], undefined, 'the person\'s token is never sent');
-  assert.deepEqual(JSON.parse(seen[0].init.body), { verb: 'unchanged', input: { note: 'a line' } });
-  assert.doesNotMatch(seen[0].init.body, new RegExp(TOKEN), 'the token is a header, never in the body');
-});
-
-test('#10272 every way the board can fail to answer is the verb\'s own "could not" code, with a reason', async () => {
-  const cases = [
-    ['no address', { ...sandboxed, KOSMOS_FEEDBACK_URL: '' }, answer(200, {}), /not told where the board is/],
-    ['not an address', { ...sandboxed, KOSMOS_FEEDBACK_URL: 'file:///etc' }, answer(200, {}), /not told where the board is/],
-    ['unreachable', sandboxed, async () => { throw new Error('ECONNREFUSED'); }, /did not answer; try again/],
-    ['an older board', sandboxed, answer(404, 'not found'), /older than this command/],
-    ['refused, with words', sandboxed, answer(403, { error: 'we do not know that token\nline two' }), /the Kosmos board said: we do not know that token line two$/],
-    ['refused, no words', sandboxed, answer(500, '<html>'), /refused it \(500\)/],
-    ['200 that is not an answer', sandboxed, answer(200, { ok: true }), /refused it \(200\)/],
-    ['a code that is not a whole number', sandboxed, answer(200, { code: '0', out: '', err: '' }), /refused it \(200\)/],
-  ];
-  for (const [name, env, fetchImpl, why] of cases) {
-    const w = await verbs.ask('write', { body: 'x' }, env, { fetchImpl });
-    assert.equal(w.code, 3, name + ': a save reads 3 as not saved');
-    assert.equal(w.out, '', name + ': and no save line');
-    assert.match(w.err, why, name);
-    const d = await verbs.ask('day', { argv: [] }, env, { fetchImpl });
-    assert.equal(d.code, 1, name + ': a read fails with 1');
-  }
-  assert.equal(verbs.failCode('note'), 3);
-  assert.equal(verbs.failCode('unchanged'), 1, 'the CLI reads 1 from --unchanged as "could not read your earlier reports"');
-});
 
 test('#10272 a save that fails says why, from the error\'s code and never its message', () => {
   assert.match(verbs.whySave({ code: 'EACCES', message: '/Users/someone/secret/path' }), /not allowed to write/);
@@ -98,20 +47,72 @@ test('#10272 a save into a folder that cannot be written is refused with the rea
   } finally { fs.chmodSync(data, before); }
 });
 
-test('#10272 main prints a verb\'s own sentence as it is, and a bare reason as one sentence', async () => {
-  const io = (o) => ({ fetchImpl: answer(200, o), stdout: (s) => io.out.push(s), stderr: (s) => io.err.push(s) });
-  io.out = []; io.err = [];
-  assert.equal(await verbs.main('day', { argv: ['--x'] }, sandboxed, io({ code: 2, out: '', err: 'Usage: kosmos feedback day\n' })), 2);
-  assert.deepEqual(io.err, ['Usage: kosmos feedback day\n']);
-  io.out = []; io.err = [];
-  assert.equal(await verbs.main('show', { argv: [] }, sandboxed, io({ code: 0, out: 'your report\n', err: '' })), 0);
-  assert.deepEqual([io.out, io.err], [['your report\n'], []]);
-  io.out = []; io.err = [];
-  assert.equal(await verbs.main('day', { argv: [] }, sandboxed, { ...io({}), fetchImpl: async () => { throw new Error('down'); } }), 1);
-  assert.deepEqual(io.err, ['Kosmos could not read that: the Kosmos board did not answer; try again in a minute.\n']);
-  io.out = []; io.err = [];
-  assert.equal(await verbs.main('note', { body: 'x' }, sandboxed, { ...io({}), fetchImpl: async () => { throw new Error('down'); } }), 3);
-  assert.deepEqual(io.err, ['Nothing was saved: the Kosmos board did not answer; try again in a minute.\n']);
+/* A stub engine folder: only what one verb loads, so a verb can be made to throw, or watched in order. */
+function stubEngine(files) {
+  const dir = fs.mkdtempSync(path.join(SANDBOX, 'engine-'));
+  for (const [name, src] of Object.entries(files)) fs.writeFileSync(path.join(dir, name + '.js'), src);
+  return dir;
+}
+
+test('#10272 a verb\'s own sentence is printed as it is, and a bare reason as one sentence', async () => {
+  assert.equal(verbs.errText('day', 'Usage: kosmos feedback day\n'), 'Usage: kosmos feedback day\n');
+  assert.equal(verbs.errText('write', 'this computer\'s disk is full'), 'Nothing was saved: this computer\'s disk is full.\n');
+  assert.equal(verbs.errText('show', 'x'), 'Kosmos could not read that: x.\n');
+  assert.equal(verbs.errText('day', ''), '');
+});
+
+test('#10272 a read that throws fails with a sentence, never in silence and never with the error\'s words', async () => {
+  const dir = stubEngine({
+    feedback: 'module.exports = { showArgs: () => ({}), writer: () => "mara", showText: () => { const e = new TypeError("/Users/someone/private"); e.code = "EIO"; throw e; } };',
+    feedbackday: 'module.exports = { dayArg: () => ({}), recordWho: () => { throw new RangeError("/Users/someone/private"); } };',
+  });
+  for (const v of ['show', 'day']) {
+    const out = []; const err = [];
+    const code = await verbs.main(v, { argv: [] }, {}, { engineDir: dir, stdout: (s) => out.push(s), stderr: (s) => err.push(s) });
+    assert.equal(code, 1, v);
+    assert.equal(out.join(''), '');
+    assert.match(err.join(''), /^Kosmos could not read that: Kosmos hit (TypeError \(EIO\)|RangeError) while doing it\.\n$/, v);
+    assert.doesNotMatch(err.join(''), /someone/);
+  }
+});
+
+test('#10272 the save line is said before the report is sent, so a send that never ends cannot hide a save', async () => {
+  const dir = stubEngine({
+    feedback: 'module.exports = { isDateKey: () => true, writer: () => "mara", write: () => ({ date: "2026-01-02" }), today: () => "2026-01-02" };',
+    feedbacksend: 'module.exports = { sendNow: () => new Promise(() => {}), writeMessage: () => "sent" };',
+  });
+  const out = [];
+  const p = verbs.main('write', { body: 'x' }, {}, { engineDir: dir, stdout: (s) => out.push(s), stderr: () => {} });
+  await new Promise((r) => setImmediate(r));
+  assert.deepEqual(out, ['SAVED\n'], 'said while the send is still pending');
+  void p;
+  // And gathered whole, in order, when nobody is listening as it goes (the board's answer).
+  const dir2 = stubEngine({
+    feedback: 'module.exports = { isDateKey: () => true, writer: () => "mara", write: () => ({ date: "2026-01-02" }), today: () => "2026-01-02" };',
+    feedbacksend: 'module.exports = { sendNow: async () => ({ state: "sent" }), writeMessage: (s) => "it was " + s };',
+  });
+  assert.deepEqual(await verbs.run('write', { body: 'x' }, {}, { dir: dir2 }), { code: 0, out: 'SAVED\nit was sent', err: '' });
+});
+
+test('#10272 input of the wrong kind is refused, never coerced into a report', async () => {
+  for (const body of [{ a: 1 }, 7, null, undefined, ['x']]) {
+    const w = await verbs.run('write', { body }, { AGENT_WORKFORCE_DATA: path.join(SANDBOX, 'never') });
+    assert.deepEqual([w.code, w.out, w.err], [3, '', 'Nothing was saved: a report is text.\n']);
+    assert.equal((await verbs.run('note', { body }, {})).code, 3);
+  }
+  const d = await verbs.run('write', { body: 'x', day: '../../evil' }, {});
+  assert.deepEqual([d.code, d.err], [3, 'Nothing was saved: the day must be a real day, as YYYY-MM-DD.\n']);
+  assert.equal((await verbs.run('unchanged', { note: { a: 1 } }, {})).code, 1);
+});
+
+test('#10272 every word of a day note is passed on, however many', async () => {
+  const dir = stubEngine({
+    feedbackday: 'module.exports = { NOTE_USAGE: "u", recordWho: () => ({ name: "mara" }), addNote: (who, argv) => ({ count: argv.length }) };',
+  });
+  const words = Array.from({ length: 40 }, (_, i) => 'w' + i);
+  const r = await verbs.run('daynote', { argv: words }, {}, { dir });
+  assert.equal(r.code, 0);
+  assert.match(r.out, /\(40 today\)/, 'forty words in, forty words reach addNote (a cut at 16 is what this caught)');
 });
 
 test('#10272 a name that is not a verb is refused, the object\'s own included', async () => {
