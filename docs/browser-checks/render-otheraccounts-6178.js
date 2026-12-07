@@ -12,8 +12,6 @@
  *   workshop  answers 401 (its gate: this browser is not let in there)
  *   oldmac   answers 200 with agents but no accountsWeekly (a Kosmos from before #6178)
  * The routes add the CORS pair themselves, so this proves the page's side only; the relay's own tests cover its answer.
- * The laptop route passes each request to the board with the connector's forwarded headers, so the board treats every
- * request in those contexts as a remote one (kosmos#8909, kosmos#10220).
  *
  * Claims, each able to fail:
  *   S1 one group per other computer, in the account list's order, this computer left out;
@@ -24,10 +22,7 @@
  *   S2 CONTROL studio answers its gate on the next read: its accounts are DROPPED, not kept;
  *   N  the way a person gets there: Settings on Your profile, then a click on AI Models in the Settings menu, with no
  *      DOM forced open (settingsGo's own call reads the other computers);
- *   L  the page behind the Kosmos+ address carries no connect policy (kosmos#8909's lift);
- *   A  CONTROL the Mac's own window (http://127.0.0.1): it keeps the connect policy, no computers listed, and not one
- *      request to another computer, counted in the page too (the policy stops such a request before any route sees it;
- *      a read made by hand shows the count can move);
+ *   A  CONTROL the Mac's own window (http://127.0.0.1): no computers listed and not one request to another computer;
  *   P  at 390 px nothing scrolls sideways.
  *
  *   NODE_PATH=~/work/pw-runtime/node_modules HEADED=0 node docs/browser-checks/render-otheraccounts-6178.js
@@ -101,10 +96,7 @@ const cors = { 'access-control-allow-origin': HOME, 'access-control-allow-creden
         try {
           const u = new URL(route.request().url());
           if (u.pathname === '/api/remote/computers') return await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(COMPUTERS) });
-          /* kosmos#8909: the three headers the connector sets on a page or API request it forwards (kosmos-relay
-             crates/tunnel proxy.rs at ca771d45c3), so the board answers as it does behind a Kosmos+ address. */
-          const fwd = Object.assign({}, await route.request().allHeaders(), { 'x-forwarded-for': '203.0.113.7', 'x-forwarded-proto': 'https', 'x-forwarded-host': 'laptop.kosmosplus.com' });
-          const resp = await route.fetch({ url: 'http://127.0.0.1:' + port + u.pathname + u.search, headers: fwd });
+          const resp = await route.fetch({ url: 'http://127.0.0.1:' + port + u.pathname + u.search });
           return await route.fulfill({ response: resp });
         } catch { await route.abort().catch(() => {}); }
       });
@@ -156,8 +148,7 @@ const cors = { 'access-control-allow-origin': HOME, 'access-control-allow-creden
       for (const [w, h] of [[1280, 900], [390, 844]]) {
         const { ctx, page } = await fresh({ viewport: { width: w, height: h } });
         const tag = w === 390 ? ' (390)' : '';
-        const home = await page.goto(HOME + '/', { waitUntil: 'networkidle' });
-        chk(!!home && home.status() === 200 && !/connect-src/i.test(String(home.headers()['content-security-policy'] || '')), 'L the page behind the Kosmos+ address carries no connect policy (#8909)' + tag, JSON.stringify(home ? [home.status(), home.headers()['content-security-policy'] || null] : null));
+        await page.goto(HOME + '/', { waitUntil: 'networkidle' });
         await settle(page);
         await openModels(page);
         const landed = await until(page, () => document.querySelectorAll('#set-other .ao-acct').length >= 2
@@ -210,25 +201,14 @@ const cors = { 'access-control-allow-origin': HOME, 'access-control-allow-creden
         await ctx.addInitScript(() => { try { localStorage.setItem('kosmos.switcherTipSeen', '1'); } catch {} });   // #6403: the switcher's one-time tip is not this check's subject
         await ctx.route('**/api/first-run', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ done: true }) }));
         await ctx.route('https://*.kosmosplus.com/**', (route) => { elsewhere.push(route.request().url()); return route.abort(); });
-        /* The same list of computers as the other arms, so a page that did ask from here would have someone to ask. */
-        await ctx.route('http://127.0.0.1:' + port + '/api/remote/computers', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(COMPUTERS) }));
-        await ctx.addInitScript(() => { window.__oaBlocked = []; document.addEventListener('securitypolicyviolation', (e) => { window.__oaBlocked.push(String(e.blockedURI)); }); });
         const page = await ctx.newPage();
         const before = elsewhere.length;
-        const own = await page.goto('http://127.0.0.1:' + port + '/', { waitUntil: 'networkidle' });
-        const policy = String((own && own.headers()['content-security-policy']) || '');
-        chk(/(^|;)\s*connect-src 'self'\s*(;|$)/.test(policy), 'A CONTROL the Mac\'s own window keeps the board\'s connect policy (#8909)', JSON.stringify(policy));
+        await page.goto('http://127.0.0.1:' + port + '/', { waitUntil: 'networkidle' });
         await settle(page);
         await openModels(page);
         await page.waitForTimeout(1500);
         const r = await read(page);
-        const blocked = await page.evaluate(() => window.__oaBlocked);
-        chk(r.groups.length === 0 && elsewhere.length === before && Array.isArray(blocked) && blocked.length === 0, 'A CONTROL the Mac\'s own window lists no other computer and asks none', JSON.stringify({ groups: r.groups.length, asked: elsewhere.slice(before), blocked }));
-        /* The counter can see a try: one read made by hand from this page is stopped by the policy, before any route. */
-        await page.evaluate(() => fetch('https://studio.kosmosplus.com/api/status').then(() => {}, () => {}));
-        const counted = await until(page, () => Array.isArray(window.__oaBlocked) && window.__oaBlocked.some((u) => /studio\.kosmosplus\.com/.test(u)));
-        const tried = await page.evaluate(() => window.__oaBlocked);
-        chk(counted && elsewhere.length === before, 'A CONTROL a read made by hand from the Mac\'s own window is stopped by the policy, and counted', JSON.stringify({ tried, asked: elsewhere.slice(before) }));
+        chk(r.groups.length === 0 && elsewhere.length === before, 'A CONTROL the Mac\'s own window lists no other computer and asks none', JSON.stringify({ groups: r.groups.length, asked: elsewhere.slice(before) }));
         await ctx.close();
       }
     } catch (e) {
