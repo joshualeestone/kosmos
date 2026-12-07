@@ -18,3 +18,10 @@ kosmos#10346: the nightly full page check moves from 03:30 CST to 11:00 Central.
 - No blocker, no should-fix. Cron checked against the stated hours; no file reads the old hour (repo grep); both workflow tests run and pass.
 - [NIT] "night"/"nightly" remain as the run's name. Left: renaming is churn.
 - [NIT] "outside cut hours" is a measured claim the file cannot check. Accepted, it cites #9889.
+- Checked: '0 17 * * *' is 17:00 UTC, 11:00 CST now (December) and 12:00 CDT in summer; the comment at line 49 says exactly that.
+- Checked: git grep at HEAD for 09:30, '30 9', 03:30 and 04:30 finds no workflow, tool, test or script reading the old time; only dated .claude/plans notes, left as records.
+- Checked: nightly-plain.yml (0 9 * * *) and windows-rest.yml (0 10 * * *) neither read nor wait on this workflow, so no ordering assumption breaks.
+- Checked: no tool in tools/ reads the nightly card or the run list at a fixed time; tools/bc-pr-select.js:169 only mentions the card in a comment.
+- Checked: the card job (lines 196-209) is time-independent: one concurrency lane, first attempts only. "Merges land overnight" (line 205) is about main's head and still true.
+- Checked: line 75's "avoid re-running old nights around 17:00 UTC" agrees with the new cron.
+- Ran: tools/test-browser-checks-workflow.sh ("all browser-checks-workflow invariants hold") and tools/test-nightly-plain-9636.sh ("0 failures").
