@@ -433,6 +433,9 @@ private fun Conversation(
     // composition after a restore (below). Keyed on the opening, as opened is.
     // Saved with it: whether the reader was at the newest message (then they are put back there, however the new shape
     // cuts the lines) and the newest message shown (one that came during the rotation is then offered with the capsule).
+    // [0]: the loose end test skips its next laid-out reading (a capsule kept or raised by a restore); [1]: a layout has
+    // been read. Per opening, as the saved flags are.
+    val looseSkip = remember(state.chatOpening) { booleanArrayOf(false, false) }
     val place = rememberSaveable(state.chatOpening, key = "chat-place-" + state.chatOpening, saver = androidx.compose.runtime.saveable.Saver<Array<Any?>, ArrayList<Any?>>(
         save = { held ->
             val info = androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation { list.layoutInfo }
@@ -547,7 +550,11 @@ private fun Conversation(
                     snapshotFlow { list.layoutInfo.totalItemsCount >= lines.size }.first { it }
                     unseen = !lastShown
                 }
-            } else if (came) unseen = true
+            } else if (came) {
+                // Raised before the first layout: that layout's loose reading must not clear it either.
+                unseen = true
+                if (!looseSkip[1]) looseSkip[0] = true
+            }
             return@LaunchedEffect
         }
         val lastSeen = list.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
@@ -588,7 +595,7 @@ private fun Conversation(
     // the newest row in view too). "At the end" is the reading from before the shrink. Any shrink in place counts (the
     // not-answering banner too), and a reader inside a last bubble taller than the screen lands at its end, by the box.
     // "At the end" is the loose test the follow-down uses, so a reader one line short of the end is brought down too.
-    LaunchedEffect(list) {
+    LaunchedEffect(list, state.chatOpening) {
         var viewportWas = 0
         var atEndWas = true
         snapshotFlow { list.layoutInfo.viewportEndOffset to atEnd }.collect { (viewport, end) ->
@@ -609,17 +616,19 @@ private fun Conversation(
     // over, while the loose one already reads true), and only from a layout: before the first one (as after a rotation)
     // both read "at the end" for want of any line. The loose one also skips the first layout after a restore, so a
     // reader near (not at) the end keeps a saved capsule.
-    val restoredUnseen = remember { unseen }
-    LaunchedEffect(Unit) {
-        var first = restoredUnseen
-        // null before any layout; the first reading from a layout is skipped after a restore, whatever it says.
+    // Keyed on the opening, so each reads the state of the opening it serves.
+    LaunchedEffect(state.chatOpening) {
+        if (unseen) looseSkip[0] = true
+        // null before any layout; the first reading from a layout is skipped when a capsule was kept or raised by the
+        // restore, whatever it says.
         snapshotFlow { if (list.layoutInfo.totalItemsCount == 0) null else atEnd }.collect {
             if (it == null) return@collect
-            if (first) { first = false; return@collect }
+            looseSkip[1] = true
+            if (looseSkip[0]) { looseSkip[0] = false; return@collect }
             if (it) unseen = false
         }
     }
-    LaunchedEffect(Unit) { snapshotFlow { lastShown && list.layoutInfo.totalItemsCount > 0 }.collect { if (it) unseen = false } }
+    LaunchedEffect(state.chatOpening) { snapshotFlow { lastShown && list.layoutInfo.totalItemsCount > 0 }.collect { if (it) unseen = false } }
     // kosmos#8046 slice B: the page before what is shown, when the top shows and after each answered read (a page owed
     // after a moved answer or a reopen waits for one), and after Try again. One frame first, so a page that just landed
     // (which moves the top away) is read from the layout that has it; the poller decides whether one is owed.

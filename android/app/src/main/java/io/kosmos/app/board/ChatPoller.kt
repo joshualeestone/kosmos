@@ -128,7 +128,8 @@ class ChatPoller(
     }
 
     /** A chat opened again (the poller is kept per Mac and agent): an ended session from before is not this opening's, so
-     *  the host does not hand back on a flag left from last time. */
+     *  the host does not hand back on a flag left from last time. Also run when the chat stops being the open one
+     *  (kosmos#10334, AgentsHost), so a close and an open run it twice; nothing reads the counts it moves as totals. */
     fun reopen() {
         val s = _state.value
         // No thread read, no buttons: what is kept from last time is shown without them until a read brings them back,

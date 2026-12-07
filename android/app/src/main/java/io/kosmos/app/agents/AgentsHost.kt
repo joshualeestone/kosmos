@@ -112,8 +112,8 @@ fun AgentsHost(
     // drawn, or closed by the person. Its opening id, saved with the screen, may be left unused in the saved state, and
     // must never pass for a recreation when that chat is opened again. A recreation keeps the chat open, so it reopens
     // nothing. Only a poller already kept is opened anew (a chat with none starts as an opening anyway). A chat left open
-    // under another tab or a board page is not drawn, so a rotation there saves no opening and it opens at the newest
-    // message when drawn again: as before kosmos#10334, which is about the chat on screen.
+    // under another tab (a board page clears the chat, so not under one) is not drawn, so a rotation there saves no
+    // opening and it opens at the newest message when drawn again: as before kosmos#10334, about the chat on screen.
     // Seeded with the saved chat even when it is not put back (a sign-in), so its kept poller is opened anew too.
     val chatWas = remember(poller) { arrayOf(savedChat) }
     LaunchedEffect(state.chat) {

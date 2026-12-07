@@ -45,5 +45,5 @@ restored value left unused stays in the saved state (and, across process deaths,
 each); the opening id keeps it from matching another chat, and the Agents host opens a chat's poller anew whenever that
 chat stops being the open one (refused on restore, closed before it was drawn, or closed by the person), so the leftover
 cannot match it either. A recreation keeps the chat open and reopens nothing.
-Out of scope: a chat left open under another tab or a board page is not drawn, so a rotation there saves no opening and
+Out of scope: a chat left open under another tab (a board page clears the chat) is not drawn, so a rotation there saves no opening and
 it opens at the newest message when drawn again, as before this change (the card is about the chat on screen).
