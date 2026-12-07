@@ -3054,8 +3054,12 @@ UNWIREEOF
       fi
       # Review 3: when the engine could not be asked (skipped after a stall, stopped, failed) and the usual folder holds
       # no key, a Cloud box's key may be outside it and is not retired here: said, never silent (#793's rule). Linux
-      # only (review 4): a Kosmos Cloud computer is one, and a Mac has nothing outside to miss.
-      if [ -z "${_remote_asked:-}" ] && [ ! -f "$_remote_state/mac_key" ] && [ "$(uname -s)" = Linux ]; then
+      # only (review 4): a Kosmos Cloud computer is one, and a Mac has nothing outside to miss. And only when the folder
+      # outside is there (review 7): its path is read from tunnelstate.js's own line, so there is one copy of it, and
+      # an engine without that file (which never wrote outside) names none.
+      _remote_cloud_dir="$(sed -n "s/^const CLOUD_DIR = '\(\/[^']*\)';\$/\1/p" "$KOSMOS_HOME/app/engine/tunnelstate.js" 2>/dev/null | head -n 1)" || _remote_cloud_dir=""
+      if [ -z "${_remote_asked:-}" ] && [ ! -f "$_remote_state/mac_key" ] && [ "$(uname -s)" = Linux ] \
+        && [ -n "$_remote_cloud_dir" ] && { [ -e "$_remote_cloud_dir" ] || [ -L "$_remote_cloud_dir" ]; }; then
         info "note: could not check whether this computer keeps its Plus key outside the Kosmos folder; if it is a Kosmos Cloud computer, its address may still show on your account page until you remove it there"
       fi
       _tunnel="$KOSMOS_HOME/app/bin/kosmos-tunnel"
@@ -3067,7 +3071,13 @@ UNWIREEOF
           info "note: the Plus service could not be told; its address may still show on your account page until you remove it there"
         fi
         info "removing this computer's Plus key (its agents and their files are left alone)"
-        rm -rf "$_remote_state" 2>/dev/null || true
+        if [ -n "${_remote_cloud:-}" ]; then
+          # The Cloud folder is emptied, not removed (review 7): it sits in root's /var/lib, where this user can remove
+          # nothing, and a link there would be all rm -rf took, leaving the retired key in the folder it names.
+          find "$_remote_state/" -mindepth 1 -maxdepth 1 -exec rm -rf {} + 2>/dev/null || true
+        else
+          rm -rf "$_remote_state" 2>/dev/null || true
+        fi
       fi
       chmod -R u+w "$KOSMOS_HOME/app" 2>/dev/null || true   # #4449: the app may be read-only (KOSMOS_READONLY_APP)
       rm -rf "$KOSMOS_HOME"

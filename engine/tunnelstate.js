@@ -15,7 +15,7 @@
  * or a test sandbox never shares the folder), and only for a process of the folder's owner (review 5: another user,
  * root included, keeps its home; a folder chowned away from its owner after a join is a root's mistake to undo, and
  * the join refuses it). Then, in order:
- *   1. The folder outside holds an identity (one of IDENTITY): it is the answer, whatever its mode or owner now
+ *   1. The folder outside holds an identity (one of IDENTITY): it is the answer, whatever its mode now
  *      (review 2: a folder that later reads 750 must not send the board to an empty home and a second identity; the
  *      tunnel and remote.js's secureStateDir set the mode back, and a folder this user cannot read fails loudly there).
  *   2. The home's folder holds an identity: the home (a box where an older release joined first keeps its identity).
@@ -28,7 +28,7 @@
  * A folder that cannot be read (anything but "not there", reviews 3 and 5), outside or in the home, counts as holding
  * state: the answer stays there, so the read that cannot happen fails where it is made, and nothing quietly starts
  * again somewhere else.
- * A "holds state" answer for the folder outside is kept for the life of the process: it is the one that cannot
+ * A "holds a state file" answer (not an unreadable one) for the folder outside is kept for the life of the process: it is the one that cannot
  * change back by the rule, and it is the answer on every call of a Cloud box's board (server.js asks per request).
  */
 const fs = require('node:fs');
@@ -121,10 +121,13 @@ function cloudProblem(base, inp = realInputs(base)) {
     if (holdsState(inp.cloudDir) === 'yes' || usable(inp.cloudDir, inp.uid)) return '';
     return said + ', and its files cannot be read';
   }
-  if (holdsState(inp.homeDir) === 'yes') return '';   // joined in the home before: kept there on purpose
+  const home = holdsState(inp.homeDir);
+  if (home === 'yes') return '';   // joined in the home before: kept there on purpose
+  // The home's folder cannot be read (review 7): the folder outside may be fine, so name the one that is not.
+  if (home === 'unknown') return inp.homeDir + ' cannot be read, so this computer cannot tell whether it joined before';
   return said + ', so its remote-access files would go into the home';
 }
 
 function forgetForTests() { claimed.clear(); }
 
-module.exports = { CLOUD_DIR, IDENTITY, stateFiles, stateDir, pick, cloudProblem, forgetForTests };
+module.exports = { CLOUD_DIR, IDENTITY, stateFiles, stateDir, pick, realInputs, cloudProblem, forgetForTests };

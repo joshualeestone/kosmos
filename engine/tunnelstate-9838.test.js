@@ -130,6 +130,15 @@ test('a home that cannot be read is held, not left for an empty folder outside (
   assert.equal(linux(b), b.cloudDir, 'CONTROL: readable and empty, the folder outside');
 });
 
+test('the join names the home folder when it is the one that cannot be read (review 7)', { skip: SKIP_POSIX || (uid === 0 ? 'root reads a mode 000 folder' : false) }, () => {
+  tunnelstate.forgetForTests();
+  const b = box(); fs.mkdirSync(b.homeDir, { recursive: true }); fs.chmodSync(b.homeDir, 0o000);
+  try {
+    const said = tunnelstate.cloudProblem('/unused', { platform: 'linux', homeDir: b.homeDir, cloudDir: b.cloudDir, uid });
+    assert.equal(said, b.homeDir + ' cannot be read, so this computer cannot tell whether it joined before');
+  } finally { fs.chmodSync(b.homeDir, 0o700); }
+});
+
 test('the rule-4 answer (nothing anywhere) is not kept for the process (review 5)', { skip: SKIP_POSIX }, () => {
   tunnelstate.forgetForTests();
   const b = box();
@@ -222,6 +231,20 @@ test('stateDir() is pick() with this process\'s values: here the data root is ov
     assert.equal(tunnelstate.stateDir('/some/base'), '/given/state');
   } finally { if (was === undefined) delete process.env.AGENT_WORKFORCE_TUNNEL_STATE; else process.env.AGENT_WORKFORCE_TUNNEL_STATE = was; }
   assert.equal(tunnelstate.CLOUD_DIR, '/var/lib/kosmos-tunnel', 'the folder the coordinator\'s cloud-init makes');
+});
+
+test('realInputs maps this process: the two variables, the platform, the uid and the folder (review 7)', () => {
+  const keep = { s: process.env.AGENT_WORKFORCE_TUNNEL_STATE, d: process.env.AGENT_WORKFORCE_DATA };
+  try {
+    process.env.AGENT_WORKFORCE_TUNNEL_STATE = '/given/state'; process.env.AGENT_WORKFORCE_DATA = '/given/data';
+    const i = tunnelstate.realInputs('/b');
+    assert.deepEqual(i, { envState: '/given/state', dataOverride: '/given/data', platform: process.platform,
+      homeDir: path.join('/b', 'remote'), cloudDir: tunnelstate.CLOUD_DIR,
+      uid: typeof process.getuid === 'function' ? process.getuid() : undefined });
+    if (typeof process.getuid === 'function') assert.equal(typeof i.uid, 'number', 'the uid is read, so the owner check runs');
+  } finally {
+    for (const [k, v] of [['AGENT_WORKFORCE_TUNNEL_STATE', keep.s], ['AGENT_WORKFORCE_DATA', keep.d]]) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
+  }
 });
 
 test('remote.js and orgpolicy.js ask the one rule, at call time, with their data root', () => {
