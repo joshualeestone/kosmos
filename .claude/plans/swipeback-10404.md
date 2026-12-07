@@ -13,7 +13,9 @@ is unchanged.
   past 252 (try 1: to 236-243; try 2: to 243-250, with 252 under the working line).
 - The loop only swiped further back, so 252 was never hittable and the height came back nil: "an older message could
   not be reached", 3 tries of 3.
-- The same test passed today on #10352 and #10333, so the distance of one swipe varies, which fits a busy runner.
+- The same test passed on #10352, #10333 and two earlier #9983 heads, so the distance of one swipe varies by run. The
+  one red job ran about 40% faster than the passing ones (median per-test time 0.62 of #10352's; passes 0.74 to 1.00),
+  so a fast runner, not a busy one, is the better fit. One job cannot settle whether #9983 adds to it; see #10404.
 
 ## The change (ios/KosmosUITests/TextSizeUITests.swift only)
 - `height(_:_:)` drags about a third of the screen (0.35 to 0.7 of its height), at slow velocity, held 0.4 s at the
