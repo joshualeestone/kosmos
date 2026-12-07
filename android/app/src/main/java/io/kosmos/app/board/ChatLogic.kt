@@ -191,6 +191,8 @@ object Chat {
         val hasFiles: Boolean = false,
         /** The agent's own reported words of a question (`reported`), which never take buttons. */
         val reported: Boolean = false,
+        /** kosmos#8046 slice E1: the row's files, each the board's own route (ChatFiles.parse). */
+        val files: List<ChatFiles.Attachment> = emptyList(),
     ) {
         /** Sent again only as the board does: plain words through retry_of, never a reply or a file row. The newest-only
          *  half needs the whole conversation ([failedLine]). */
@@ -253,7 +255,8 @@ object Chat {
             }
             Row(id = idPrefix + base + "#" + n, atRaw = at, at = Agents.isoDate(at), text = text, who = who,
                 notSent = notSent, wayThrough = way, because = because, resendable = resendable, retryable = retryable,
-                retrying = retrying, replyTo = str(row["replyTo"]), from = from, hasFiles = files, reported = row["reported"] == true)
+                retrying = retrying, replyTo = str(row["replyTo"]), from = from, hasFiles = files, reported = row["reported"] == true,
+                files = ChatFiles.parse(row))
         }
     }
 

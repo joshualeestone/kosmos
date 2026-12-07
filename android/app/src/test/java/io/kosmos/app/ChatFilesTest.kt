@@ -1,0 +1,207 @@
+package io.kosmos.app
+
+import io.kosmos.app.board.ChatFiles
+import io.kosmos.app.board.ChatFiles.CardState
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** kosmos#8046 slice E1: files in the native chat, pinned to the iPhone's Board files logic (BoardLogic.swift). */
+class ChatFilesTest {
+
+    private val mac = "https://studio.kosmosplus.com/"
+    private val cookie = "abc.DEF-123_x"
+    private val id = "0123456789abcdef01234567"
+    private val route = "/api/attachment/$id"
+
+    /** A small fixed stand-in for MimeTypeMap. */
+    private val lookup = object : ChatFiles.MimeLookup {
+        val types = mapOf(
+            "pdf" to "application/pdf", "png" to "image/png", "jpg" to "image/jpeg", "txt" to "text/plain",
+            "html" to "text/html", "svg" to "image/svg+xml", "xml" to "text/xml",
+            "docx" to "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        )
+        override fun typeFor(ext: String) = types[ext]
+        override fun extFor(type: String) = types.entries.firstOrNull { it.value == type }?.key
+    }
+
+    private fun file(name: String = "Q3.pdf", type: String = "application/pdf", size: Any? = 2_516_582, kind: String = "pdf",
+                     url: String = route, incomplete: Any? = null): Map<String, Any?> =
+        mapOf("name" to name, "type" to type, "size" to size, "kind" to kind, "url" to url, "incomplete" to incomplete)
+
+    // MARK: parse (Board.parseAttachments)
+
+    @Test fun manyFilesWinOverTheSingleOne() {
+        val other = "/api/attachment/ffffffffffffffffffffffff"
+        val got = ChatFiles.parse(mapOf("attachments" to listOf(file(), file(name = "b.png", url = other)), "attachment" to file(name = "single")))
+        assertEquals(listOf("Q3.pdf", "b.png"), got.map { it.name })
+        assertEquals(listOf(id, "ffffffffffffffffffffffff"), got.map { it.id })
+    }
+
+    @Test fun theSingleFileIsReadWhenThereIsNoList() {
+        assertEquals(listOf("single"), ChatFiles.parse(mapOf("attachments" to emptyList<Any>(), "attachment" to file(name = "single"))).map { it.name })
+        assertEquals(emptyList<ChatFiles.Attachment>(), ChatFiles.parse(mapOf("text" to "hi")))
+    }
+
+    @Test fun aFileThatIsNotTheBoardsOwnRouteIsDropped() {
+        val bad = listOf(
+            "https://elsewhere.example/api/attachment/$id", "/api/attachment/$id/../x", "/api/attachment/${id.uppercase()}",
+            "/api/attachment/${id}0", "/api/attachment/abc", "/api/agents", "//elsewhere/api/attachment/$id", "",
+        )
+        for (u in bad) assertEquals(u, emptyList<ChatFiles.Attachment>(), ChatFiles.parse(mapOf("attachment" to file(url = u))))
+        assertEquals(1, ChatFiles.parse(mapOf("attachment" to file())).size)
+    }
+
+    @Test fun missingFieldsReadAsTheIphoneReadsThem() {
+        val a = ChatFiles.parse(mapOf("attachment" to mapOf("url" to route, "name" to "  ", "kind" to "zip", "size" to "12")))[0]
+        assertEquals("a file", a.name)
+        assertEquals("other", a.kind)
+        assertEquals("", a.type)
+        assertNull(a.size)
+        assertFalse(a.incomplete)
+        assertTrue(ChatFiles.parse(mapOf("attachment" to file(incomplete = true)))[0].incomplete)
+        assertEquals(2_516_582L, ChatFiles.parse(mapOf("attachment" to file(size = 2_516_582.0)))[0].size)
+        assertNull(ChatFiles.parse(mapOf("attachment" to file(size = 1.5)))[0].size)
+    }
+
+    @Test fun aChatRowCarriesItsFiles() {
+        val rows = io.kosmos.app.board.Chat.parseRows(listOf(
+            mapOf("text" to "Q3.pdf", "from" to "dana", "at" to "2026-12-07T10:00:00Z", "attachment" to file()),
+            mapOf("text" to "x", "from" to "dana", "at" to "2026-12-07T10:00:01Z", "attachment" to file(url = "/api/agents")),
+            mapOf("text" to "plain", "from" to "dana", "at" to "2026-12-07T10:00:02Z"),
+        ))
+        assertEquals(listOf(id), rows[0].files.map { it.id })
+        assertEquals(io.kosmos.app.board.Chat.WayThrough.ATTACHMENT, rows[0].wayThrough)
+        // A file the board does not name by its own route is no card; the row keeps the computer line.
+        assertTrue(rows[1].files.isEmpty())
+        assertEquals(io.kosmos.app.board.Chat.WayThrough.ATTACHMENT, rows[1].wayThrough)
+        assertTrue(rows[2].files.isEmpty())
+    }
+
+    // MARK: the request (Board.attachmentRequest, isBoardPath)
+
+    @Test fun theRequestGoesToTheMacThroughItsSession() {
+        val r = ChatFiles.attachmentRequest(mac, route, cookie)!!
+        assertEquals("GET", r.method)
+        assertEquals("https://studio.kosmosplus.com$route", r.url)
+        assertEquals("__Host-kosmos_tunnel_session=$cookie", r.headers["Cookie"])
+        assertEquals("same-origin", r.headers["Sec-Fetch-Site"])
+    }
+
+    @Test fun noRequestForAnotherPathOrWithNoSession() {
+        assertNull(ChatFiles.attachmentRequest(mac, "/api/agents", cookie))
+        assertNull(ChatFiles.attachmentRequest(mac, "https://x.example$route", cookie))
+        assertNull(ChatFiles.attachmentRequest(mac, route, null))
+        assertFalse(ChatFiles.isBoardPath("/api/a/../b"))
+        assertFalse(ChatFiles.isBoardPath("/api//x"))
+        assertFalse(ChatFiles.isBoardPath("/api/a\\b"))
+        assertFalse(ChatFiles.isBoardPath("/apix"))
+        assertTrue(ChatFiles.isBoardPath(route))
+    }
+
+    // MARK: what the card says (fileWord, sizeText, attachmentMeta, wordsShown)
+
+    @Test fun theFileWordIsWhatAPersonCallsIt() {
+        assertEquals("PDF", ChatFiles.fileWord("application/pdf; charset=x", "x", "other"))
+        assertEquals("PDF", ChatFiles.fileWord("", "a.PDF", "other"))
+        assertEquals("Word document", ChatFiles.fileWord("application/msword", "x", "other"))
+        assertEquals("Excel spreadsheet", ChatFiles.fileWord("", "a.xlsx", "other"))
+        assertEquals("PowerPoint", ChatFiles.fileWord("", "a.ppt", "other"))
+        assertEquals("Image", ChatFiles.fileWord("image/png", "x", "other"))
+        assertEquals("Image", ChatFiles.fileWord("", "x", "image"))
+        assertEquals("CSV", ChatFiles.fileWord("text/plain", "a.csv", "text"))
+        assertEquals("Text", ChatFiles.fileWord("", "a.md", "other"))
+        assertEquals("Text", ChatFiles.fileWord("text/plain", "x", "other"))
+        assertEquals("ZIP file", ChatFiles.fileWord("", "a.zip", "other"))
+        assertEquals("File", ChatFiles.fileWord("", "x", "other"))
+    }
+
+    @Test fun sizesReadAsTheBoardSaysThem() {
+        assertEquals("", ChatFiles.sizeText(null))
+        assertEquals("", ChatFiles.sizeText(-1))
+        assertEquals("1 byte", ChatFiles.sizeText(1))
+        assertEquals("1023 bytes", ChatFiles.sizeText(1023))
+        assertEquals("2 KB", ChatFiles.sizeText(1800))
+        assertEquals("2.4 MB", ChatFiles.sizeText(2_516_582))
+    }
+
+    @Test fun theMetaLineJoinsWordSizeAndTheCutShortNote() {
+        val a = ChatFiles.parse(mapOf("attachment" to file()))[0]
+        assertEquals("PDF · 2.4 MB", ChatFiles.attachmentMeta(a))
+        assertEquals("PDF · 2.4 MB · incomplete upload, please send again", ChatFiles.attachmentMeta(a.copy(incomplete = true)))
+        assertEquals("PDF", ChatFiles.attachmentMeta(a.copy(size = null)))
+    }
+
+    @Test fun wordsThatOnlyNameTheFilesAreNotDrawnTwice() {
+        val files = ChatFiles.parse(mapOf("attachments" to listOf(file(name = "a.pdf"), file(name = "b.pdf"))))
+        assertEquals("", ChatFiles.wordsShown(" a.pdf, b.pdf ", files))
+        assertEquals("see a.pdf", ChatFiles.wordsShown("see a.pdf", files))
+        assertEquals("a.pdf, b.pdf", ChatFiles.wordsShown("a.pdf, b.pdf", emptyList()))
+    }
+
+    // MARK: web pages and markup (isWebDocument, fileAnswerAccepted)
+
+    @Test fun pagesAndMarkupAreWebDocumentsByNameOrType() {
+        for (n in listOf("a.html", "a.HTM", "a.svg", "a.xml", "a.webarchive", "a.mhtml", "a.xhtml", "page.html."))
+            assertTrue(n, ChatFiles.isWebDocument(n, "", lookup))
+        for (t in listOf("text/html; charset=utf-8", ";;text/html", "image/svg+xml", "application/xml", "application/atom+xml"))
+            assertTrue(t, ChatFiles.isWebDocument("x.dat", t, lookup))
+        for (n in listOf("a.pdf", "a.png", "a.txt", "a.docx", "notes"))
+            assertFalse(n, ChatFiles.isWebDocument(n, "", lookup))
+        assertFalse(ChatFiles.isWebDocument("a.pdf", "application/pdf", lookup))
+    }
+
+    @Test fun aSignInPageIsNeverTakenForTheFile() {
+        assertFalse(ChatFiles.fileAnswerAccepted(false, "text/html; charset=utf-8", "", lookup))
+        assertFalse(ChatFiles.fileAnswerAccepted(false, "image/svg+xml", "attachment", lookup))
+        assertTrue(ChatFiles.fileAnswerAccepted(false, "application/pdf", "", lookup))
+        assertTrue(ChatFiles.fileAnswerAccepted(true, "text/html", " Attachment; filename=a.html", lookup))
+        assertFalse(ChatFiles.fileAnswerAccepted(true, "text/html", "inline", lookup))
+    }
+
+    // MARK: the saved name (Board.savedName)
+
+    @Test fun theSavedNameIsNeverAPathHiddenOrEmpty() {
+        assertEquals("a-b-c.pdf", ChatFiles.savedName("a/b:c.pdf", "", lookup))
+        assertEquals("secret.txt", ChatFiles.savedName("..secret.txt", "", lookup))
+        assertEquals("page.html", ChatFiles.savedName("page.html\u0000", "", lookup))
+        assertEquals("file", ChatFiles.savedName(" . ", "", lookup))
+        assertEquals("file.pdf", ChatFiles.savedName("", "application/pdf", lookup))
+        assertEquals("a‍b.txt", ChatFiles.savedName("a‍b‎.txt", "", lookup))
+    }
+
+    @Test fun anUnknownOrMissingExtensionTakesTheTypes() {
+        assertEquals("report.pdf", ChatFiles.savedName("report", "application/pdf", lookup))
+        assertEquals("Q3.final.pdf", ChatFiles.savedName("Q3.final", "application/pdf", lookup))
+        assertEquals("Q3.final", ChatFiles.savedName("Q3.final", "", lookup))
+        assertEquals("a.PDF", ChatFiles.savedName("a.PDF", "image/png", lookup))
+    }
+
+    @Test fun aLongNameIsCutByBytesAtAWholeCharacterKeepingItsExtension() {
+        val long = ChatFiles.savedName("日".repeat(100) + ".pdf", "", lookup)
+        assertTrue(long.endsWith(".pdf"))
+        assertTrue(long.toByteArray(Charsets.UTF_8).size <= 200)
+        assertEquals(65, long.removeSuffix(".pdf").length)   // 3 bytes each: 65 * 3 = 195 fits in 200 - 4
+        val emoji = ChatFiles.savedName("👍🏽".repeat(40) + ".txt", "", lookup)
+        assertEquals(0, emoji.removeSuffix(".txt").length % 4)   // never half a skin-toned thumb
+    }
+
+    @Test fun charactersKeepMarksTonesAndJoinedEmojiWhole() {
+        assertEquals(listOf("é", "a"), ChatFiles.characters("éa"))
+        assertEquals(listOf("👍🏽", "x"), ChatFiles.characters("👍🏽x"))
+        val family = "👩‍👩‍👧"
+        assertEquals(listOf(family, "!"), ChatFiles.characters("$family!"))
+        assertEquals(listOf("❤️"), ChatFiles.characters("❤️"))
+        assertEquals(listOf("a", "b"), ChatFiles.characters("ab"))
+    }
+
+    // MARK: one file at a time (FilesBubble.busy)
+
+    @Test fun aTapDoesNothingWhileAFileIsOnItsWay() {
+        assertTrue(ChatFiles.mayOpen(emptyMap()))
+        assertTrue(ChatFiles.mayOpen(mapOf("a" to CardState.FAILED, "b" to CardState.READY)))
+        assertFalse(ChatFiles.mayOpen(mapOf("a" to CardState.LOADING)))
+    }
+}

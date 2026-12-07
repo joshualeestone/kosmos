@@ -91,6 +91,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import io.kosmos.app.board.Chat
+import io.kosmos.app.board.ChatFiles
 import io.kosmos.app.board.ChatPoller
 import io.kosmos.app.shell.AppTextSizeScope
 import io.kosmos.app.sweep.SweepDots
@@ -154,6 +155,8 @@ fun ChatScreen(
     now: Long,
     macName: String? = null,
     agentRunning: Boolean = true,
+    /** kosmos#8046 slice E1: opens a row's files on the phone; null draws the plain "open it on your computer" line. */
+    files: ChatFileOpener? = null,
     modifier: Modifier = Modifier,
 ) {
     val p = chatPalette()
@@ -182,7 +185,7 @@ fun ChatScreen(
         Box(Modifier.weight(1f).fillMaxWidth()) {
             val thread = state.thread
             when {
-                thread != null -> Conversation(name, thread, state, p, now, time, agentRunning, onRetryPending, onRetryRow, onDelete, onPress, clock)
+                thread != null -> Conversation(name, thread, state, p, now, time, agentRunning, onRetryPending, onRetryRow, onDelete, onPress, clock, files)
                 // A message sent before any conversation was read is still shown, with its not-sent line if it fails
                 // (ChatView's pendingBubbles under the loading and failure states).
                 else -> Column(Modifier.fillMaxSize()) {
@@ -275,6 +278,7 @@ private fun Conversation(
     name: String, thread: Chat.Thread, state: ChatPoller.State, p: ChatPalette, now: Long, time: (Long) -> String,
     agentRunning: Boolean, onRetryPending: suspend (String) -> Unit, onRetryRow: suspend (Chat.Row) -> Unit,
     onDelete: (String) -> Unit, onPress: (Chat.ChoiceOption, Chat.Choices) -> Unit, clock: () -> Long,
+    files: ChatFileOpener? = null,
 ) {
     val scope = rememberCoroutineScope()
     // The buttons' own clock: read again when an armed choice or the answered lock runs out, so they come back on then
@@ -387,7 +391,7 @@ private fun Conversation(
                             val choices = Chat.choicesFor(it.row, thread)
                             if (choices != null) QuestionBubble(it.row.text, choices, choicesState(choices, state, choiceClock), p, maxWidth, onPress)
                             else MessageRow(it, name, p, time, maxWidth, newestMine, state.flying,
-                                onRetry = { r -> scope.launch { onRetryRow(r) } })
+                                onRetry = { r -> scope.launch { onRetryRow(r) } }, files = files)
                         }
                     }
                     is Line.Sent -> SentRow(line.pending, name, p, time, maxWidth, agentRunning, line.pending.id in state.retrying,
@@ -465,11 +469,27 @@ private fun ChoiceButton(o: Chat.ChoiceOption, s: Chat.ChoicesState, p: ChatPale
 @Composable
 private fun MessageRow(
     item: Chat.Item.Message, name: String, p: ChatPalette, time: (Long) -> String, maxWidth: androidx.compose.ui.unit.Dp,
-    newestMine: String?, flying: Set<String>, onRetry: (Chat.Row) -> Unit,
+    newestMine: String?, flying: Set<String>, onRetry: (Chat.Row) -> Unit, files: ChatFileOpener? = null,
 ) {
     val r = item.row
     val top = if (item.firstOfRun) 8.dp else 2.dp
     when {
+        // kosmos#8046 slice E1: a row with files the board names by its own routes draws them as cards (FilesBubble):
+        // its words in a bubble when they say more than the file names (ChatFiles.wordsShown), then one card each.
+        r.wayThrough == Chat.WayThrough.ATTACHMENT && r.files.isNotEmpty() && files != null && r.who != Chat.Who.KOSMOS -> {
+            val mine = r.who == Chat.Who.PERSON
+            Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = top),
+                horizontalAlignment = if (mine) Alignment.End else Alignment.Start) {
+                val words = ChatFiles.wordsShown(r.text, r.files)
+                if (words.isNotEmpty()) { Bubble(words, mine, p, maxWidth, lastOfRun = false); Spacer(Modifier.height(6.dp)) }
+                FileCards(r.files, files, mine, p, maxWidth)
+                if (item.lastOfRun) r.at?.let { Text(time(it), color = p.secondary, fontSize = 11.sp, modifier = Modifier.padding(top = 3.dp, start = 6.dp, end = 6.dp)) }
+                r.notSent?.let { w ->
+                    Text(w + (r.because?.let { ": $it" } ?: ""), color = p.secondary, fontSize = 12.sp,
+                        modifier = Modifier.padding(top = 2.dp, start = 6.dp, end = 6.dp))
+                }
+            }
+        }
         r.who == Chat.Who.KOSMOS && r.wayThrough == null -> Text(r.text, color = p.secondary, fontSize = 13.sp,
             textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 6.dp))
         r.wayThrough != null -> Text(Chat.wayThroughLine(r.wayThrough, name, open = false), color = p.secondary, fontSize = 13.sp,
