@@ -220,6 +220,43 @@ else fail "#9713 the restart did not re-claim at once (expiry ${e09b:-?} -> ${e1
 if [ -n "${c09b:-}" ] && [ "${c29b:-}" = "$c09b" ]; then pass "#9713 an empty slot (ours lapsed) is taken back as ours ($c29b)"
 else fail "#9713 an empty slot was not taken back as ours (cookie ${c09b:-?}, after ${c29b:-?})"; fi
 
+# Arm 9c (kosmos#10344): the restart's renewer gets its own, larger number of renewals, since the rerun stretch can hold
+# the node file reruns and two runs of the shell part. The step's number is 2 here and the restart's is 6: with a 1 s
+# interval the expiry must still move between 3.5 s and 6 s after the restart (a renewer on the step's 2 stops at 2 s).
+# CONTROL, same arm: it does stop, after its 6 (the expiry holds between 12 s and 14 s), so the number is a limit.
+# The gaps are wide on purpose: a renewal is a fork and runs late on a loaded machine.
+rm -f "$CLAIM"
+KOSMOS_CUT_RERUN_RENEW_MAX=6 RENEW_MAX=2 cut_run '
+  step "== 3+3b =="
+  _cut_renew_restart_if_ours
+  sleep 3.5; e3=$(awk "{print \$3}" "'"$CLAIM"'")
+  sleep 2.5; e5=$(awk "{print \$3}" "'"$CLAIM"'")
+  sleep 6;   e8=$(awk "{print \$3}" "'"$CLAIM"'")
+  sleep 2;   e10=$(awk "{print \$3}" "'"$CLAIM"'")
+  echo "$e3 $e5 $e8 $e10" > "'"$T"'/arm9c"
+  cut_record_done 0
+  kosmos_release_machine
+'
+read -r e39c e59c e89c e109c < "$T/arm9c" 2>/dev/null || true
+if [ -n "${e59c:-}" ] && [ "${e59c:-0}" -gt "${e39c:-0}" ]; then pass "#10344 the restart renews past the step's own limit (expiry $e39c -> $e59c at 3.5 s and 6 s, step limit 2)"
+else fail "#10344 the restart stopped renewing at the step's limit (expiry ${e39c:-?} -> ${e59c:-?})"; fi
+if [ -n "${e109c:-}" ] && [ "${e89c:-x}" = "${e109c:-y}" ]; then pass "#10344 CONTROL: the restart's renewer stops after its own limit (expiry held at $e109c)"
+else fail "#10344 the restart's renewer did not stop after its limit (expiry ${e89c:-?} -> ${e109c:-?})"; fi
+# A restart's number below the step's is raised to the step's (never fewer renewals than a plain step gets).
+rm -f "$CLAIM"
+KOSMOS_CUT_RERUN_RENEW_MAX=1 RENEW_MAX=4 cut_run '
+  step "== 3+3b =="
+  _cut_renew_restart_if_ours
+  sleep 2.5; e2=$(awk "{print \$3}" "'"$CLAIM"'")
+  sleep 1.2; e3=$(awk "{print \$3}" "'"$CLAIM"'")
+  echo "$e2 $e3" > "'"$T"'/arm9d"
+  cut_record_done 0
+  kosmos_release_machine
+'
+read -r e29d e39d < "$T/arm9d" 2>/dev/null || true
+if [ -n "${e39d:-}" ] && [ "${e39d:-0}" -gt "${e29d:-0}" ]; then pass "#10344 a restart number below the step's is raised to the step's (expiry $e29d -> $e39d)"
+else fail "#10344 a restart number below the step's cut the renewals short (expiry ${e29d:-?} -> ${e39d:-?})"; fi
+
 # Arm 10 (kosmos#9713): a foreign claim at the restart is left alone, and no renewer is started beside it.
 rm -f "$CLAIM"
 cut_run '
