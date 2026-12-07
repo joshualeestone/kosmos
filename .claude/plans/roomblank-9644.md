@@ -1,6 +1,6 @@
 # roomblank-9644: kosmos#9644 slice 1
 
-The plan for the whole card (rooms on the new message list) is `.claude/plans/roomlist-9644.md`. This branch is its
+The plan for the whole card (rooms on the new message list) is `.claude/plans/roomuikit-9644.md` (first named roomlist-9644.md). This branch is its
 slice 1 only, as agreed with Angel (m8208): before any move, a project room counts its showings and blanks the way a
 chat does, and offers a blank as a report the person sends to their own computer.
 
