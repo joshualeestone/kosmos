@@ -282,7 +282,9 @@ function list(cat) {
       ...(group ? { group } : {}),
       ...(look ? { look } : {}),
       // The tile's "Workflow included" tag and the featured row; the questions themselves are in detail().
-      ...(wf ? { workflow: { promise: wf.promise, featured: wf.featured, questions: wf.setup.length } } : {}),
+      // plus (kosmos#10414): the tile's "Comes with Kosmos+", so it needs no detail read; whether THIS computer has
+      // Kosmos+ is only in the detail read, and the lock itself is on the specs route (engine/plusteam.js).
+      ...(wf ? { workflow: { promise: wf.promise, featured: wf.featured, questions: wf.setup.length, plus: true } } : {}),
     };
   });
   // The catalogue's own order (business, then personal, each by rank): ranks restart per kind, so rank

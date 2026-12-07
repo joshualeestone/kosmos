@@ -1422,6 +1422,7 @@ const setupAssistant = require('./engine/setup-assistant'); // #3034: the once-e
 const terminal = require('./engine/terminal');
 const team = require('./engine/team'); // #1279: the authoring seam calls createTeam (engine core merged in #2247)
 const teamseed = require('./engine/teamseed'); // #4557: a seeded team's members as create specs
+const plusteam = require('./engine/plusteam'); // kosmos#10414: a workflow team comes with Kosmos+
 const orgchartfile = require('./engine/orgchartfile'); // #4559: an org chart FILE into the New Agent preview
 const agentfile = require('./engine/agentfile');
 const register = require('./engine/register');
@@ -12530,7 +12531,9 @@ const server = http.createServer(async (req, res) => {
           try {
             const r = teamseed.detail(key);
             if (!r.ok) { sendJson(res, r.unavailable ? 503 : (r.notFound ? 404 : 400), { error: r.because }); return; }
-            sendJson(res, 200, { team: r.team, members: r.members });
+            // kosmos#10414: on a team that comes with Kosmos+ only, whether this computer may add it, and why not.
+            const p = plusteam.forTeam(key, teamseed.catalogue());
+            sendJson(res, 200, { team: r.team, members: r.members, ...(p ? { plus: p } : {}) });
           } catch { if (!res.headersSent) sendJson(res, 500, { error: 'we could not load that team' }); }
         };
         teamseed.refresh().then(answer, answer);
@@ -12539,6 +12542,9 @@ const server = http.createServer(async (req, res) => {
       readBody(req).then((buf) => {
         let body;
         try { body = JSON.parse(buf.toString('utf8') || '{}') || {}; } catch { sendJson(res, 400, { error: 'we could not read that request' }); return; }
+        // kosmos#10414: THE lock. A team that comes with Kosmos+ is built for nobody without it, before any member
+        // spec is made or any file written; a hidden button on the page is not a lock. Free teams never read it.
+        { const p = plusteam.forTeam(key, teamseed.catalogue()); if (p && !p.have) { sendJson(res, 403, { reason: p.reason, error: p.because }); return; } }
         const r = teamseed.specs({ team: key, names: body.names, project: body.project, checkTaken: body.check === true,
           provider: body.provider, account: body.account, model: body.model,   // #4719/#4935: one choice for the whole team
           setup: body.setup,   // kosmos#10405: a workflow team's setup answers, checked against its questions
