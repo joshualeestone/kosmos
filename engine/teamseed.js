@@ -152,9 +152,11 @@ const SETUP_KEY = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const line = (v) => typeof v === 'string' && v.length >= 1 && v.length <= 200 && v.trim() === v && !/\s{2}|\n/.test(v);
 /** The most questions a team's setup may hold (the catalogue builder's MAX_SETUP, kosmos#10405: 40 became 60). */
 const MAX_SETUP = 60;
-/** The longest answer kept, and the file the answers live in, in the team's project folder (kosmos#10405). */
+/** The longest answer kept (kosmos#10405). */
 const MAX_ANSWER = 500;
-const SETUP_FILE = 'setup-answers.md';
+/** The file a team's answers are kept in, in its project folder: one per team, so a second workflow team on the same
+ *  project gets its own (a team key is lowercase words and hyphens, which is also all seedSetupAnswers accepts). */
+function setupFileFor(teamKey) { return 'setup-answers-' + teamKey + '.md'; }
 
 /** kosmos#10405: the person's setup answers for a workflow team, checked against its questions. Returns
  *  { ok:true, answers:[{ key, ask, answer }], later:[{ key, ask, help? }] } or { ok:false, because }. An answer is
@@ -171,15 +173,15 @@ function setupAnswers(wf, given) {
     const raw = given[q.key];
     if (raw !== undefined && raw !== null && typeof raw !== 'string') return { ok: false, because: 'the answer to "' + q.ask + '" is not text' };
     const a = typeof raw === 'string' ? raw.trim() : '';
-    if (/[\u0000-\u001f\u007f]/.test(a)) return { ok: false, because: 'the answer to "' + q.ask + '" must be one line' };
+    if (/[\u0000-\u001f\u007f\u0085\u2028\u2029]/.test(a)) return { ok: false, because: 'the answer to "' + q.ask + '" must be one line' };
     if (a.length > MAX_ANSWER) return { ok: false, because: 'the answer to "' + q.ask + '" is longer than ' + MAX_ANSWER + ' characters' };
+    if (a && q.choices && !q.choices.includes(a)) return { ok: false, because: 'the answer to "' + q.ask + '" must be one of its choices' };
     if (q.asked === 'later') {
       if (a) answers.push({ key: q.key, ask: q.ask, answer: a });
       else later.push({ key: q.key, ask: q.ask, ...(q.help ? { help: q.help } : {}) });
       continue;
     }
     if (!a && !q.optional) return { ok: false, because: 'answer "' + q.ask + '"' };
-    if (a && q.choices && !q.choices.includes(a)) return { ok: false, because: 'the answer to "' + q.ask + '" must be one of its choices' };
     if (a) answers.push({ key: q.key, ask: q.ask, answer: a });
   }
   return { ok: true, answers, later };
@@ -199,10 +201,10 @@ function setupFileText(teamLabel, s) {
 }
 
 /** The section added to the LEAD's brief only: what was answered, where the answers live, and what to ask next. */
-function setupBriefSection(s, inProject) {
+function setupBriefSection(s, inProject, file) {
   const where = inProject
-    ? ['The person answered these before your team was made. They are kept in ' + SETUP_FILE + ' in your project folder;',
-      'read that file before you rely on an answer, since the person may change it there.']
+    ? ['The person answered these before your team was made. A copy is kept in ' + file + ' in your project folder,',
+      'where the person may change an answer. If that file is missing, or it disagrees with these lines, ask the person which is right.']
     : ['The person answered these before your team was made. Your team has no project, so these lines are the only copy:',
       'if the person changes an answer, keep the new one in your own notes.'];
   const out = ['', '## Your setup', ''].concat(where, ['']);
@@ -210,7 +212,7 @@ function setupBriefSection(s, inProject) {
   else out.push('- (none answered yet)');
   if (s.later.length) {
     out.push('', 'Still to ask, in conversation, one at a time once your team is working, saying why you need each.',
-      (inProject ? 'Write each answer into ' + SETUP_FILE + ' as "- key: answer".' : 'Keep each answer in your own notes.')
+      (inProject ? 'Write each answer into ' + file + ' as "- key: answer".' : 'Keep each answer in your own notes.')
         + ' Where a question has no answer, do what its note says.', '');
     for (const q of s.later) out.push('- ' + q.key + ': ' + q.ask + (q.help ? ' (' + q.help + ')' : ''));
   }
@@ -417,8 +419,9 @@ function specs(req, cat, deps) {
     if (!wf) return { ok: false, because: CHANGED };
     const s = setupAnswers(wf, req.setup);
     if (!s.ok) return s;
-    briefs[lead] = briefs[lead].replace(/\n*$/, '\n') + setupBriefSection(s, inProject);   // one blank line before the section
-    setup = { file: SETUP_FILE, text: setupFileText(team.label, s) };
+    const file = setupFileFor(team.key);
+    briefs[lead] = briefs[lead].replace(/\n*$/, '\n') + setupBriefSection(s, inProject, file);   // one blank line before the section
+    setup = { file, text: setupFileText(team.label, s) };
   }
 
   const project = (req && typeof req.project === 'string' && req.project.trim()) ? req.project.trim() : null;
@@ -457,5 +460,5 @@ function specs(req, cat, deps) {
 
 module.exports = {
   list: guarded(list), detail: guarded(detail), specs: guarded(specs),
-  refresh, setCatalogue, catalogue, SETUP_FILE, MAX_SETUP, REMOVED_WORDS, NOT_INSTALLED, NOT_DOWNLOADED, REFUSED, CHANGED, BROKEN,
+  refresh, setCatalogue, catalogue, setupFileFor, MAX_SETUP, REMOVED_WORDS, NOT_INSTALLED, NOT_DOWNLOADED, REFUSED, CHANGED, BROKEN,
 };

@@ -10,7 +10,9 @@
  *  - Continue with a required question blank stays here, says which one, and puts focus on it;
  *  - answered, Continue opens the Team step; Back there returns here with the answers kept;
  *  - making the team sends the answers with the specs (never on another call), and the board writes
- *    setup-answers.md into the new project's folder with them;
+ *    the team's answers file (setup-answers-payables.md) into the new project's folder with them;
+ *  - a workflow team whose questions are all asked later skips the step, and Back on the Team step then goes to the
+ *    marketplace, not round to a step that was never shown;
  *  - Back on the setup step calls the marketplace's own Back and makes nothing (no project, no specs);
  *  - a team with no workflow goes straight to the Team step and sends no setup;
  *  - 390 wide with no sideways scroll, chromium and webkit, no page errors.
@@ -60,8 +62,10 @@ const GUIDED = {
     { key: 'terms', ask: 'Which payment terms do you use?', asked: 'later', optional: true },
   ] },
 };
+const LATER = { key: 'later', kind: 'business', rank: 3, label: 'Close Team', blurb: 'b', purpose: 'Closes your month.', members: MEMBERS('L'),
+  workflow: { promise: 'Your month closed.', setup: [{ key: 'close-day', ask: 'Which business day do you close on?', asked: 'later' }] } };
 const PLAIN = { key: 'plain', kind: 'business', rank: 2, label: 'Plain Team', blurb: 'b', purpose: 'Does things.', members: MEMBERS('P') };
-const TEAMS = [GUIDED, PLAIN];
+const TEAMS = [GUIDED, PLAIN, LATER];
 teamseed.setCatalogue({
   teams: () => TEAMS,
   team: (k) => TEAMS.find((t) => t.key === k) || null,
@@ -129,6 +133,8 @@ function chk(ok, label, extra) {
           chk(/\(optional\)/.test(seen.optional) && seen.help === 'The team reads it; it never sends from it.', `${E} the optional one is marked and the help line is tied to its box`, JSON.stringify(seen));
           chk(seen.later === 'The team\'s lead will ask you 2 more questions once the team is working, one at a time.', `${E} it says how many the lead asks later`, String(seen.later));
           chk(seen.focus === 'gs-title', `${E} the step's title takes focus on arrival`, String(seen.focus));
+          const why = await page.evaluate(() => document.getElementById('gs-why').textContent);
+          chk(/given to the team's lead/.test(why) && !/stay on this computer/.test(why), `${E} the step says who gets the answers (the lead), and claims nothing else`, why);
 
           await page.click('#gs-go');
           const blocked = await page.evaluate(() => ({ msg: document.getElementById('gs-msg').hidden ? null : document.getElementById('gs-msg').textContent,
@@ -155,9 +161,9 @@ function chk(ok, label, extra) {
           chk(Boolean(made) && JSON.stringify(made.setup) === JSON.stringify({ ledger: 'Xero', inbox: 'bills desk' }), `${E} making the team sends the answers with the specs`, JSON.stringify(made && made.setup));
           chk(Boolean(check) && JSON.stringify(check.setup) === JSON.stringify(made && made.setup), `${E} the name check carries the same answers (refused early if the team changed)`, JSON.stringify(check && check.setup));
           const proj = made && made.project && projects.readAll().find((x) => x.id === made.project);
-          const text = proj ? (() => { try { return fs.readFileSync(path.join(proj.folder, 'setup-answers.md'), 'utf8'); } catch { return null; } })() : null;
+          const text = proj ? (() => { try { return fs.readFileSync(path.join(proj.folder, 'setup-answers-payables.md'), 'utf8'); } catch { return null; } })() : null;
           chk(Boolean(text) && /^- ledger: Xero$/m.test(text) && /^- inbox: bills desk$/m.test(text) && /^- approvers: $/m.test(text),
-            `${E} the board wrote setup-answers.md into the new project's folder`, JSON.stringify(text));
+            `${E} the board wrote setup-answers-payables.md into the new project's folder`, JSON.stringify(text));
           chk(errs.length === 0, `${E} no page errors (the step)`, errs.join(' | '));
           await page.close();
         }
@@ -179,6 +185,24 @@ function chk(ok, label, extra) {
           for (let i = 0; i < 40 && !specs.some((b) => b.check); i++) await page.waitForTimeout(200);
           chk(specs.length > 0 && specs.every((b) => !('setup' in b)), `${E} and sends no setup`, JSON.stringify(specs.map((b) => Object.keys(b))));
           chk(errs.length === 0, `${E} no page errors (Back, plain team)`, errs.join(' | '));
+          await page.close();
+        }
+
+        /* --- a workflow team whose questions are all asked later (its own page: the plain team above is still being
+               made there, and the Team step rightly keeps a team in flight rather than open another) --------------- */
+        {
+          const { page, errs, specs } = await newPage(1280);
+          await page.evaluate(() => { window.__backs = 0; guidedSetupOpen('later', () => { window.__backs += 1; }); });
+          const landed = await settle(page, () => !document.getElementById('cstep-teammake').hidden && document.querySelectorAll('#tc-list li').length === 2
+            && document.getElementById('tc-title').textContent === 'Close Team');
+          chk(Boolean(landed), `${E} a team with only later questions skips the step, straight to its Team step`);
+          await page.click('#tc-back');
+          await page.waitForTimeout(300);
+          const after = await page.evaluate(() => ({ backs: window.__backs, guided: !document.getElementById('cstep-guided').hidden, team: !document.getElementById('cstep-teammake').hidden }));
+          // The stand-in for the marketplace's Back only counts; the real one reopens its detail view.
+          chk(after.backs === 1 && !after.guided, `${E} and Back there calls the marketplace's Back, never round to the step`, JSON.stringify(after));
+          chk(specs.length === 0, `${E} and nothing was asked of the board`, JSON.stringify(specs));
+          chk(errs.length === 0, `${E} no page errors (later-only team)`, errs.join(' | '));
           await page.close();
         }
 
