@@ -29,6 +29,12 @@ cells and subagents on, and two comments said things that were no longer true.
   green (fixture-discipline, no-name-refs-3071, engine.reachable after the TRIAGED change, windows-tests-1777,
   win32-separator-guard, windows-coupling-audit-1732, tmpscope-first-9104); once with an 8.3 TEMP.
 
+## Not in this change (review round 1)
+
+- Claude plugins are not a setting: no environment variable stops them. The Windows step for them is kosmos#9933
+  (pull request #10359), not on main as this is written; until it lands a Windows Grok agent still gets the person's
+  Claude plugins. The comments now say the parity here is the SETTINGS only and point at #10359.
+
 ## Not measured
 
 - A real grok.exe on Windows reading these variables: needs an xAI sign-in on the box (parked on Josh, as #9933's live

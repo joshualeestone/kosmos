@@ -11,9 +11,9 @@
  * family. Measured closed on grok 1.0.100 (a fake home of marker files, a fake model on 127.0.0.1): they do nothing
  * yet (grok's guide: sessions cells "staged; no scanner consumer yet", Codex cells "reserved and currently inert"),
  * and with every cell at its default nothing from a ~/.codex or from Claude's transcripts reached a request. They
- * are set off anyway, so they are already off on the day a grok update gives them something to read. (The note in
- * win32keyed.js that the Codex cells have no environment name was true of grok 1.0.41's documents; the 1.0.100
- * binary names them.) Not measured: whether grok opens those files without sending them.
+ * are set off anyway, so they are already off on the day a grok update gives them something to read. (grok 1.0.41's
+ * documents gave the Codex cells no environment name; the 1.0.100 binary names them.) Not measured: whether grok
+ * opens those files without sending them.
  *
  * GROK_AGENT_OFF: from grok 1.0.77 a subagent file in the person's ~/.claude/agents has its name and description
  * sent with EVERY request, and no compatibility cell gates it (measured closed on 1.0.77 and 1.0.100; 1.0.41 does
@@ -25,7 +25,9 @@
  *
  * WHAT NOTHING HERE STOPS: a plugin enabled for Claude. No environment variable does; engine/grokplugins.js names
  * them in the agent's work folder before every launch (measured the same day on 1.0.41, 1.0.77 and 1.0.100: with a
- * plugin named there its server does not start and its text is not sent).
+ * plugin named there its server does not start and its text is not sent). That step runs on the Mac
+ * (bin/agent-supervisor.sh); the Windows step is kosmos#9933 (pull request #10359), NOT on main as this is written,
+ * so until it lands a Windows Grok agent still gets the person's Claude plugins. The parity above is the settings only.
  */
 const GROK_COMPAT_OFF_REST = Object.freeze({
   GROK_CLAUDE_SESSIONS_ENABLED: 'false',
