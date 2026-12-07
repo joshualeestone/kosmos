@@ -387,7 +387,44 @@ function ensureDisabled(configPath, names) {
   return { written: true, changed: true, count: want.length };
 }
 
-module.exports = { bareName, saneName, claudePlugins, mergeDisabled, ensureDisabled };
+/* The lines the agent's log gets. One copy, used by the Mac CLI below and by the Windows turn step
+   (engine/win32keyed.js), so a wording change or a new step reaches both (kosmos#9933 follow-up). */
+const NOT_NAMED = 'kosmos#9897: the Claude plugins were not named as off for Grok: ';
+const UNREAD = 'kosmos#9897: a Claude settings file could not be read, so plugins named only there are NOT off for Grok: ';
+const skippedLine = (n) => 'kosmos#9897: ' + n + ' plugin name(s) were left out as not writable';
+
+/**
+ * The whole step, for both launchers: read the Claude plugins from `homes` (the .claude folders, already chosen by the
+ * caller) and name them all as off in `<workdir>/.grok/config.toml`. Writes nothing to stderr itself and never throws.
+ * Returns { lines: what to say (unread settings files, names left out, or why nothing was written), read: whether the
+ * Claude settings were read, written: whether the list is in the config file }.
+ *
+ * @param {string} workdir
+ * @param {string[]} homes
+ * @param {string[]} [managed]  seam: Claude Code's managed-settings files (undefined: claudePlugins' own default)
+ */
+function namePluginsOff(workdir, homes, managed) {
+  const lines = [];
+  let read = false;
+  const fail = (why) => { lines.push(NOT_NAMED + why); return { lines, read, written: false }; };
+  try {
+    if (!workdir) return fail('no work folder given');
+    let isDir = false;
+    try { isDir = fs.statSync(workdir).isDirectory(); } catch { /* not there */ }
+    if (!isDir) return fail('the work folder is not there');
+    const found = claudePlugins(Array.isArray(homes) ? homes : [], workdir, managed);
+    read = true;
+    for (const file of found.unread) lines.push(UNREAD + file);
+    if (found.skipped) lines.push(skippedLine(found.skipped));
+    const w = ensureDisabled(path.join(workdir, '.grok', 'config.toml'), found.names);
+    if (!w.written) return fail(w.because);
+    return { lines, read, written: true };
+  } catch {
+    return fail('the list could not be made');
+  }
+}
+
+module.exports = { bareName, saneName, claudePlugins, mergeDisabled, ensureDisabled, namePluginsOff, NOT_NAMED, UNREAD };
 
 /* The supervisor's call: node grokplugins.js <workdir> <claude home> [<another claude home> ...]
    Prints nothing when all is well. On stderr, which the supervisor sends to the agent's log: a line for each Claude
@@ -396,14 +433,7 @@ module.exports = { bareName, saneName, claudePlugins, mergeDisabled, ensureDisab
 if (require.main === module) {
   const [workdir, ...given] = process.argv.slice(2);
   const homes = [...new Set(given.filter(Boolean).map((h) => path.resolve(h)))];   // one folder given twice is read once
-  const fail = (why) => { process.stderr.write('kosmos#9897: the Claude plugins were not named as off for Grok: ' + why + '\n'); process.exit(1); };
-  if (!workdir) fail('no work folder given');
-  let isDir = false;
-  try { isDir = fs.statSync(workdir).isDirectory(); } catch { /* not there */ }
-  if (!isDir) fail('the work folder is not there');
-  const found = claudePlugins(homes, workdir);
-  for (const file of found.unread) process.stderr.write('kosmos#9897: a Claude settings file could not be read, so plugins named only there are NOT off for Grok: ' + file + '\n');
-  if (found.skipped) process.stderr.write('kosmos#9897: ' + found.skipped + ' plugin name(s) were left out as not writable\n');
-  const r = ensureDisabled(path.join(workdir, '.grok', 'config.toml'), found.names);
-  if (!r.written) fail(r.because);
+  const r = namePluginsOff(workdir, homes);
+  for (const line of r.lines) process.stderr.write(line + '\n');
+  if (!r.written) process.exit(1);
 }

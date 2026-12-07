@@ -289,6 +289,9 @@ const SAID_LEFT_OUT = new Set();
 /* kosmos#9933: the Claude-plugin lines already written to stderr by this process, per work folder (a Map from the work
    folder to its Set of lines), so two agents served by one process never hide each other's lines. */
 const SAID_PLUGINS = new Map();
+/* engine/grokplugins.js's NOT_NAMED and UNREAD, for the lines grokPluginsStep and claudeHomesOf say before that
+   module is loaded (it is loaded lazily, so one that will not load is said in the log and never stops a turn).
+   win32keyed.grokplugins-shared-9933.test.js pins both equal to grokplugins.js's, so the wording has one source. */
 const NOT_NAMED = 'kosmos#9897: the Claude plugins were not named as off for Grok: ';
 const UNREAD = 'kosmos#9897: a Claude settings file could not be read, so plugins named only there are NOT off for Grok: ';
 
@@ -304,6 +307,10 @@ const UNREAD = 'kosmos#9897: a Claude settings file could not be read, so plugin
  * account it names the Grok home, not a Claude folder. Which home the grok child calls `~` is not yet measured on
  * Windows (the card's live check 1), so BOTH are read: os.homedir() (USERPROFILE) and the turn env's own HOME when it
  * differs (a Git Bash parent may set one). Naming a plugin Grok would not have loaded costs nothing.
+ * The step itself is engine/grokplugins.js's namePluginsOff, the one the Mac CLI runs, so the steps and the wording
+ * cannot drift apart (the kosmos#9933 follow-up). It states the work-folder check again synchronously on purpose:
+ * grokPluginsStep asks the folder asynchronously FIRST (folderAnswers), so on a dead drive that check is never
+ * reached; do not drop the asynchronous one.
  * Returns { lines: what to say (unread settings files, names left out, or why nothing was written), read: whether the
  * Claude settings were read }; writes nothing to stderr itself. Never throws.
  *
@@ -312,27 +319,12 @@ const UNREAD = 'kosmos#9897: a Claude settings file could not be read, so plugin
  *                      claudeHomesOf); seam: managed (Claude Code's managed-settings files) }
  */
 function namePluginsOff(workdir, o = {}) {
-  const lines = [];
-  let read = false;
-  const fail = (why) => { lines.push(NOT_NAMED + why); return { lines, read }; };
   try {
-    /* Stated again here, synchronously, on purpose: this function stands alone. grokPluginsStep asks the folder
-       asynchronously FIRST (folderAnswers), so on a dead drive this line is never reached; do not drop that one. */
-    let isDir = false;
-    try { isDir = fs.statSync(workdir).isDirectory(); } catch { /* not there */ }
-    if (!isDir) return fail('the work folder is not there');
-    const gp = require('./grokplugins');
-    const homes = Array.isArray(o.claudeHomes) ? o.claudeHomes : [];
-    const found = gp.claudePlugins(homes, workdir, o.managed);   // undefined: claudePlugins' own default, the real files
-    read = true;
-    for (const file of found.unread) lines.push(UNREAD + file);
-    if (found.skipped) lines.push('kosmos#9897: ' + found.skipped + ' plugin name(s) were left out as not writable');
-    const w = gp.ensureDisabled(path.join(workdir, '.grok', 'config.toml'), found.names);
-    if (!w.written) fail(w.because);
+    const r = require('./grokplugins').namePluginsOff(workdir, o.claudeHomes, o.managed);
+    return { lines: r.lines, read: r.read };
   } catch {
-    fail('the list could not be made');
+    return { lines: [NOT_NAMED + 'the list could not be made'], read: false };
   }
-  return { lines, read };
 }
 
 /* How long the work folder may take to answer before this turn goes ahead without the list. */
