@@ -1,30 +1,36 @@
 {
-  "version": "0.8.51",
+  "version": "0.8.52",
   "highlights": [
     {
-      "icon": "tasks",
-      "title": "Your day, at the top of Tasks",
-      "line": "The Tasks screen for all projects opens with what was finished today and what is waiting on you. Settings can hide it."
+      "icon": "spark",
+      "title": "Kosmos uses far less memory",
+      "line": "Kosmos no longer keeps your agents' old conversations in memory after reading them. On one busy computer it went from 8 GB to under 400 MB."
+    },
+    {
+      "icon": "chat",
+      "title": "Messages no longer get stuck unsent",
+      "line": "A message to an agent could sit undelivered when a semicolon fell in one exact place. It now goes through."
     },
     {
       "icon": "shield",
-      "title": "A window from another computer stays open",
-      "line": "A Kosmos window opened from another of your computers no longer stops after 24 hours while you are using it."
+      "title": "Mac notifications, in Settings",
+      "line": "Settings shows whether this Mac lets Kosmos send notifications, with a button to turn them on.",
+      "platforms": [
+        "mac"
+      ]
     },
     {
       "icon": "spark",
-      "title": "Updates no longer look failed when they worked",
-      "line": "An update that worked is no longer shown as failed. An automatic update that does fail waits an hour to try again."
+      "title": "A Mac viewing another computer updates itself",
+      "line": "A Mac showing another computer's Kosmos now restarts onto a downloaded update once nobody is using it.",
+      "platforms": [
+        "mac"
+      ]
     },
     {
       "icon": "list",
-      "title": "Gemini shows its Google account",
-      "line": "The Gemini row says which Google account it is signed in as."
-    },
-    {
-      "icon": "tasks",
-      "title": "A built task says when it has new input",
-      "line": "On the Tasks screen, a built task that has had new input since it was marked built says so on its row."
+      "title": "New files show on the project tile",
+      "line": "A file copied or downloaded into a project now shows on its tile, even when the file itself is old."
     }
   ]
 }
