@@ -303,8 +303,9 @@ object ChatFiles {
     /** FilesBubble.busy: one file at a time; while one is on its way, a tap on any card does nothing. */
     fun mayOpen(states: Map<String, CardState>): Boolean = states.values.none { it == CardState.LOADING }
 
-    /** The line a card says under its meta when the phone will not open it here (a web page or markup file, see
-     *  isWebDocument), and when the last open failed. */
+    /** The line a card says under its meta when the phone will not open it here (whatever [opensHere] refuses: a web
+     *  page or markup file, an installer or certificate, a type the phone does not know, a file over the cap), and
+     *  when the last open failed. */
     const val onComputerLine = "Open it on your computer's board"
     const val failedLine = "Could not open it. Tap to try again."
     const val noAppLine = "No app on this phone opens this kind of file."

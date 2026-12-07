@@ -62,6 +62,8 @@ ACTION_VIEW through a FileProvider (read grant only).
   "Open it on your computer's board" until a locked viewer is ported.
 - Thumbnails (the picture on an image or PDF card): a symbol stands in. Follow-up.
 - Sending a file: E2.
+- Copy on the words of a message that also carries files: Chat.copyText offers none for such a row today, as before
+  this slice; the iPhone offers Copy on any message. Follow-up.
 - The reply line's gist for a message with files (Sub-Zero's Chat.replyGist in answers-8046, m8738) says "a file";
   the iPhone says the first file's name (Board.replyGist). Once both are on the shell branch, one line there can use
   `row.files.firstOrNull()?.name`, with ChatReplyHeadTest.theGist updated. Follow-up after both merge.
@@ -79,6 +81,8 @@ ACTION_VIEW through a FileProvider (read grant only).
 
 - Only the file opened last is kept on the phone. When the next one has been handed to its app, the earlier one is
   removed, so an app still showing it may lose it; a fetch that fails removes nothing (it writes into a staging folder first).
+  A file fetched again that then finds no app is removed with its folder, so an app still showing the copy opened
+  earlier from that same card may lose it too.
 - Leaving the chat the moment a file has been handed over can skip clearing the earlier kept files; they go at the
   next open or the next sign-in.
 - Turning the phone mid-download starts the screen again, which ends the download: the card is back to tappable with

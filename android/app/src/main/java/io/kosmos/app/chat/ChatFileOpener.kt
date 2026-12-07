@@ -148,7 +148,8 @@ class ChatFileOpener(
     /** The line under a card after an open that did not work (ChatFiles.failedLine or noAppLine). */
     val notes: StateFlow<Map<String, String>> = _notes
 
-    /** Whether this phone opens [a] here at all (ChatFiles.opensHere: never a web page, markup file or app package). */
+    /** Whether this phone opens [a] here at all (ChatFiles.opensHere: never a web page or markup
+     *  file, an installer or certificate, a type the phone does not know, or a file over the cap). */
     fun opensHere(a: ChatFiles.Attachment): Boolean = ChatFiles.opensHere(a, PhoneMime)
 
     fun open(a: ChatFiles.Attachment) {
