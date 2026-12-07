@@ -131,14 +131,28 @@ test('a work folder that does not answer (a dead network drive): no synchronous 
   fs.stat = function (p) { if (String(p) === c.workdir) { stats++; return undefined; } return realStat.apply(fs, arguments); };   // never answers
   let a; let b;
   try {
-    a = await step(c, { workdirAnswerMs: 80 });
-    b = await step(c, { workdirAnswerMs: 80 });
+    a = await step(c, { workdirAnswerMs: 300 });
+    b = await step(c, { workdirAnswerMs: 300 });
   } finally { fs.stat = realStat; clearInterval(ticker); }
   assert.ok(a.lines.includes(NOT + 'the work folder did not answer in time'), a.lines.join('|'));
-  assert.ok(ticks >= 5, 'the event loop ran while the folder was asked (' + ticks + ' ticks)');
+  /* Windows timers tick about every 15.6 ms, so 300 ms gives about 19; "not blocked" needs only some. */
+  assert.ok(ticks >= 2, 'the event loop ran while the folder was asked (' + ticks + ' ticks)');
   assert.equal(fs.existsSync(c.config), false, 'nothing read or written on a folder that did not answer');
   assert.equal(stats, 1, 'while the first stat is still out, the next turn starts no second one');
   assert.equal(said(b.lines, NOT).length, 0, 'and the same reason is not said again');
+});
+
+test('a plugin name left out as not writable is said once, and said AGAIN after it was gone and came back', async () => {
+  const c = setup(['discord@claude-plugins-official']);
+  const bad = 'bad' + String.fromCharCode(1) + 'name@x';   // a control character: saneName leaves it out
+  const SKIP = 'kosmos#9897: 1 plugin name(s) were left out as not writable';
+  enable(c.home, ['discord@claude-plugins-official', bad]);
+  assert.ok((await step(c)).lines.includes(SKIP));
+  assert.equal((await step(c)).lines.includes(SKIP), false, 'not at every turn');
+  enable(c.home, ['discord@claude-plugins-official']);
+  assert.equal((await step(c)).lines.includes(SKIP), false);
+  enable(c.home, ['discord@claude-plugins-official', bad]);
+  assert.ok((await step(c)).lines.includes(SKIP), 'gone and back: said again');
 });
 
 /* ---- the supervisor --------------------------------------------------------------------------------------------- */
@@ -176,6 +190,19 @@ test('the supervisor runs the step before EVERY Grok turn: the list is in place 
   assert.match(atTurn[1] || '', /"later-plugin"/, 'enabled after the first turn, named before the second');
 });
 
+test('the supervisor\'s own default step (grokPluginsDeps: the real win32keyed step on test folders) runs before the turn', async (t) => {
+  const c = setup(['discord@claude-plugins-official']);
+  const atTurn = [];
+  const h = supervise(c, {
+    grokPluginsDeps: { homeDir: c.home, managed: [] },
+    runTurn: async () => { atTurn.push(fs.existsSync(c.config) ? fs.readFileSync(c.config, 'utf8') : null); return { ok: true, response: 'done', sessionId: 'conv-1' }; },
+  });
+  t.after(() => h.stop());
+  h.send('one', () => {});
+  await waitFor(() => atTurn.length === 1);
+  assert.match(atTurn[0] || '', /"discord"/, 'the default step wrote the list before the turn started');
+});
+
 test('a stop that lands while the step runs means NO turn starts (the pre-turn chain\'s running check covers it)', async () => {
   const c = setup();
   let release; const gate = new Promise((r) => { release = r; });
@@ -193,7 +220,7 @@ test('a stop that lands while the step runs means NO turn starts (the pre-turn c
   assert.equal(turns, 0, 'stopped during the step: the turn never ran');
 });
 
-test('the controls: a step that throws still lets the turn run; a test that gives env and no step gets none; a Gemini supervisor never runs it', async (t) => {
+test('the controls: a step that throws still lets the turn run; in a test run with no step and no deps, none runs; a Gemini supervisor never runs it', async (t) => {
   const c = setup();
   let turns = 0;
   const runTurn = async () => { turns++; return { ok: true, response: 'done', sessionId: 'conv-1' }; };
@@ -206,7 +233,7 @@ test('the controls: a step that throws still lets the turn run; a test that give
   t.after(() => h2.stop());
   h2.send('two', () => {});
   await waitFor(() => turns === 2);
-  assert.equal(fs.existsSync(path.join(c.workdir, '.grok')), false, 'env given, no step passed: nothing written');
+  assert.equal(fs.existsSync(path.join(c.workdir, '.grok')), false, 'a test run with no step and no deps: nothing written');
   let gemSteps = 0;
   const h3 = superviseCodexStreaming({ name: 'gem', cwd: c.workdir, runner: 'gemini' }, {
     stream: NO_STREAM, prepare: () => ({ ok: true, sessionId: 's', token: 't', instance: 'i' }), retireRun: () => ({ ok: true }),
