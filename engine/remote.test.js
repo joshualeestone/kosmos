@@ -3934,8 +3934,24 @@ test('#3827: a device verb hanging on a dead network cannot hang Forget', async 
   try {
     const allowing = remote.deviceAllow('dev-1', 'iPhone');   // out before the Forget, on a dead network
     const t0 = Date.now();
-    await remote.forget();
-    assert.ok(Date.now() - t0 < 3000, 'Forget waited out a hung device call (' + (Date.now() - t0) + 'ms)');
+    /* kosmos#10401: seen once on Windows at 4887 ms. Say, on a failure, which wait it was: when the device call
+       settled and with what (its own 800 ms timer, or the 4000 ms hang), and the longest gap between 50 ms ticks
+       (the event loop held, so every timer fired late). */
+    let allowSettled = null;
+    let allowSaid = null;
+    allowing.then((r) => { allowSettled = Date.now() - t0; allowSaid = r && r.because; }, () => { allowSettled = Date.now() - t0; });
+    let lastTick = Date.now();
+    let longestGap = 0;
+    const ticker = setInterval(() => { const now = Date.now(); longestGap = Math.max(longestGap, now - lastTick); lastTick = now; }, 50);
+    try {
+      await remote.forget();
+    } finally {
+      clearInterval(ticker);
+    }
+    const took = Date.now() - t0;
+    assert.ok(took < 3000, 'Forget waited out a hung device call (' + took + 'ms; the device call settled at '
+      + (allowSettled === null ? 'not yet' : allowSettled + 'ms') + (allowSaid ? ' (' + allowSaid + ')' : '')
+      + '; longest event-loop gap ' + Math.max(longestGap, Date.now() - lastTick) + 'ms)');
     await allowing;   // let the hung call finish inside this test
   } finally {
     delete process.env.FAKE_TUNNEL_MODE;
