@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: rotate-8046
-diff_hash: 0839316905ca969e4a930c5f0263598e8e8f8288f9cc66904ec6690bd42d909f
+diff_hash: 69671ee8b86d5b4b87c83ac4c2c8a98af1503c4c0eda8082528da54d50bbdc0b
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-07T14:05:36Z
+timestamp: 2026-12-07T15:23:21Z
 iterations: 13
 converged: true
 ---
@@ -21,6 +21,11 @@ assembleDebug through tools/queued-heavy.sh: 702 tests, 0 failures, 0 errors, 0 
 turn on a read-only Android 15 AVD (port 5590): pages and place kept across a rotation, a page in the air lands once, the
 newest followed, a message arriving across it raises the capsule, no crash. Rebased since with the stack (own patch
 byte-identical); then the evidence folder, the plan's Verified section and this proof only.
+**Rebased 2026-12-07** onto android-shell-8046 at 98e202975a (#10347 and #10356 merged). Conflicts in android/README.md
+(C's Copy text bullet kept beside rotate's two rewritten bullets) and ChatFixtureActivity.kt (both imports kept); every
+line rotate adds or removes is identical to c15a38a4fa (Raiden reviewed), only hunk offsets moved. Re-run at ca3452f33e
+through tools/queued-heavy.sh: Gradle 734 tests, 0 failures; the rotation checks (place kept, a page in the air asked
+once, the end followed, the capsule) as before, FATAL 0. The hash moved with the base.
 **Reviewer models:** opus (odd rounds), sonnet (even rounds).
 
 ### Per-Iteration Breakdown
