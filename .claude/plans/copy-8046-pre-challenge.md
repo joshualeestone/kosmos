@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: copy-8046
-diff_hash: f1a2c73e985850b05c9c07cfda29e7125a8b8686eccdba2401cf4bb64dd4339f
+diff_hash: 567cbfa775695bc34c6b56f3d92ed905e85d8e9477c90164562f422905f53eb8
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-07T14:04:09Z
+timestamp: 2026-12-07T14:50:56Z
 iterations: 7
 converged: true
 ---
@@ -24,6 +24,8 @@ copy, tap, link and large-text check passed, no crash. The same checks passed at
 **Rebased** since, with the stack (A2 retargeted onto android-shell-8046 after #10325 merged, #10324 also there; B
 rebased onto it): C's own patch is byte-identical again, and CI on the push checks the new tree. Since the code: the
 evidence folder, the plan's Verified section and this proof only.
+**Rebased 2026-12-07** onto android-shell-8046 at 7801a59e49 (#10347 merged): C's own patch byte-identical; the only
+tree change is older-8046's proof note (2 lines), which moved the hash. Raiden's review at 46a79cc8b6 covers this patch.
 **Reviewer models:** opus (rounds 1, 3, 5, 7), sonnet (rounds 2, 4, 6).
 
 ### Per-Iteration Breakdown
