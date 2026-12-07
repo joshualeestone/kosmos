@@ -2,11 +2,11 @@
 pre_challenge: true
 method: challenge-loop
 branch: uiready-9889
-diff_hash: 5826cf0880759b662051c2551a90e8e22a19df10c995b6fd2f42842c314f34f5
-validation: passed (the three workflow tests: uiready 31, treeskip 72, route 19, all ok; test-ios-logic-onone-9213 and ios.hopgame-9091 green; the tree guards 28 of 28; the shell suite's list checks green. The full suite was not run locally: the change is one workflow file, two shell tests and one package.json line, and CI runs the rest)
+diff_hash: 856d0a7aa6324943c2aa7d1da04f82502395e0b83f19f2e321d2951a75389bde
+validation: passed (the four workflow tests: uilabel 65, uiready 51, treeskip 72, route 19, all ok; pre-pr passed on the first commit of the label half, 64 test files and the gates; 60 mutants of the label half, each red, bar one unbounded loop that hangs and is said in the plan. The full suite was not run locally: two workflow files, two shell tests and one package.json line, and CI runs the rest)
 subdir_audit: passed
-timestamp: 2026-12-07T04:08:54Z
-iterations: 4
+timestamp: 2026-12-07T12:38:10Z
+iterations: 11
 converged: true
 ---
 
@@ -35,3 +35,46 @@ kosmos#9889 fix 5, the middle form, shipped off. Three blind rounds (opus, sonne
 #### Iteration 4
 - After round 3 the skipped head's status changed from pending to a red with its own words (Splinter's reader question: 156 watcher scripts wait on a pending status; all read a red as not mergeable). Whole branch read again (sonnet).
 - No blocker, major, minor or nit. Three mutations of the new status tried on a scratch copy, three caught. Ship: yes.
+
+**The label half (PigeonPete, on top of the four iterations above):** putting ui-ready on starts the UI jobs on the head with no push. Seven more blind rounds, one reviewer at a time, Sonnet and Opus alternating, each on the whole change after 7bfa7f59d6.
+
+#### Iteration 5
+- [WARNING] Before route has ended the UI build is listed queued whether or not it will run; "queued" was read as "the UI jobs are there". Fixed: nothing is read from the UI build until route has ended.
+- [WARNING] A run started again joins ios.yml's group and could cancel a newer push's run. Fixed: the head is asked before the stop and again before the start.
+- [WARNING] The concurrency group sat on the workflow, where any label could push a waiting ui-ready run out. Fixed: the group is on the job.
+- [NIT] A helper shadowed a shell builtin; the messages did not cover a label already on. Fixed.
+
+#### Iteration 6
+- [WARNING] Just after route ends the UI build may still be listed queued. Fixed: it is asked about again before "queued" is believed.
+- [WARNING] The arm for a run id that is not a number did not reach that guard. Fixed; the mutant that deletes the guard is red.
+- [NIT] "started" promised more than the job knew; a head's run not listed yet was an instant red. Fixed.
+
+#### Iteration 7
+- [WARNING] The settle reads shared the wait's count, so a route ending on the last allowed read skipped them. Fixed: a loop and a count of their own, with an arm.
+- [NIT] The summary file was not cleared between arms. Fixed.
+
+#### Iteration 8
+- [WARNING] A run started again hours later could go all green yet read no key, and then wrote nothing over the head's red "UI NOT TESTED": only a push could clear it. Fixed in the record step: a green whose words are no key.
+- [NIT] A closed pull request could be started; a finished run listing a job still going was believed. Fixed.
+
+#### Iteration 9
+- [WARNING] A run started again keeps the workflow file it began with, so it can skip the UI jobs again while the label job said "started". Fixed: the job looks after the start; skipped again is red and says to push.
+- [WARNING] The settle wait was only a time bound. Fixed: route's own notice is read from its job's annotations.
+- [NIT] A stopped attempt's red stayed on an all-green head with no key. Fixed.
+
+#### Iteration 10
+- [WARNING] After the start, one read of a queued UI build with no notice ended green as "taken". Fixed: a job that has not begun is never called taken.
+- [NIT] An older attempt's jobs could be read as the new one's; a stopped re-run told the builder to push; the label read was bound to case. Fixed.
+
+#### Iteration 11
+- No blocker, no warning. CONVERGED.
+- [NIT] GitHub slow past 30 seconds AND the notice unreadable reads "nothing to start (queued)"; the red status stays on the head. Accepted.
+- [NIT] A pull request opened with the label on can get a red "no ios run yet" if its run is not listed in 30 seconds. Accepted.
+- [STRENGTH] Every loop bounded; every failed read ends red or with no verdict, never with a start; no path records a key for a head whose UI jobs did not run.
+
+### Final Ledger
+- [BLOCKER] none in any round.
+- [WARNING] ten across iterations 5 to 10, all fixed, each with a test arm and a mutant that goes red.
+- [NIT] accepted and written in the plan: two pull requests on one head share the newest run; two ui-ready events seconds apart can leave the second red; one failed jobs read is a red job.
+- [STRENGTH] NOT measured, and said so in the plan: that the job's token may start another workflow's run again, and that route's notice is readable from its job's annotations. The whole-path test on a real pull request is owed before the variable goes on.
+
