@@ -34,3 +34,11 @@ say plainly it was never seen against a real push (no google-services.json yet, 
 Weakest part: never run against a real push; the FCM path is covered only from the service's handle() inward. Would
 change my mind: a real push on a device drawing a notice while its chat shows (then the lifecycle or the host match is
 wrong).
+
+## Verified
+
+- Gradle `:app:testDebugUnitTest :app:assembleDebug` through tools/queued-heavy.sh at 13e6d3785d (the last code change,
+  2026-12-07 10:30 CST): TALLY 746 tests, 0 failures, 0 errors, 0 skipped; ChatOnScreenTest 3, PushLogicTest 24,
+  PushNoticesTest 10, all passing.
+- Not run: a real push (no google-services.json on any build), a device, a locked screen. That the new tests fail on a
+  broken rule is reasoned from each assertion (a changed value at every step), not run against a broken build.
