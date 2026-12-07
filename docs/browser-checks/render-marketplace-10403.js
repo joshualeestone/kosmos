@@ -1,0 +1,164 @@
+// Browser-check-surface: cstep-market cstep-marketteam mk-list mk-wf-only mk-add mk-back marketRead openMarketplace openMarketTeam paintMarketplace marketIcon MARKET_ON chooseCreatePath create-path-back
+'use strict';
+/**
+ * kosmos#10403 slice B: New Agent > Create a Team of Agents opens the team marketplace while `kosmos marketplace on`.
+ *
+ * HERMETIC (file://, fetch stubbed, as render-teamsort-5021). The real page, opened the person's way (openCreate, then
+ * the Team card). On chromium and webkit:
+ *   - switch OFF, and a switch that cannot be read: the Team card opens the Team step exactly as before;
+ *   - switch ON: the marketplace, a from-scratch tile first, a Featured row, then one section per heading, every team
+ *     once in its section, the "Workflow included" tag on exactly the teams that have a workflow;
+ *   - the filter shows only those teams and drops the Featured row;
+ *   - an icon or colour name the page has no art for draws the plain square, with no colour class;
+ *   - a tile opens the team's detail (members, the workflow's promise); Add hands a workflow team to
+ *     guidedSetupOpen(key, onBack) and any other team to openTeamCreate(key); All teams goes back;
+ *   - from scratch opens the Team step, whose Back returns to the marketplace;
+ *   - at phone width nothing is wider than the screen.
+ * Controls: the stub's teams all reach the screen (count), and the OFF arm proves the card still reaches the Team step.
+ *
+ *   NODE_PATH=~/work/pw-runtime/node_modules HEADED=0 node docs/browser-checks/render-marketplace-10403.js
+ */
+const path = require('node:path');
+const { chromium, webkit } = require('playwright');
+
+const PAGE = 'file://' + path.join(path.resolve(__dirname, '..', '..'), 'web', 'index.html');
+const fail = [];
+function chk(ok, label, extra) {
+  console.log((ok ? 'PASS  ' : 'FAIL  ') + label + (extra ? '  ' + extra : ''));
+  if (!ok) fail.push(label);
+}
+
+const WF = (featured) => ({ promise: 'Keeps your books up to date every week.', featured, questions: 3 });
+const TEAMS = [
+  { key: 'sales', label: 'Sales Team', kind: 'business', group: 'Marketing and sales', blurb: 'Sells.', count: 4, look: { icon: 'megaphone', colour: 'orange' } },
+  { key: 'books', label: 'Bookkeeping Team', kind: 'business', group: 'Money', blurb: 'Keeps the books.', count: 3, look: { icon: 'coins', colour: 'green' }, workflow: WF(true) },
+  { key: 'mkt', label: 'Marketing Team', kind: 'business', group: 'Marketing and sales', blurb: 'Markets.', count: 5, look: { icon: 'megaphone', colour: 'orange' }, workflow: WF(false) },
+  { key: 'odd', label: 'Odd Team', kind: 'business', group: 'Strange', blurb: 'Unknown art.', count: 2, look: { icon: 'zzzz', colour: 'nope' } },
+  { key: 'home', label: 'Household Team', kind: 'personal', group: 'Home and family', blurb: 'Runs the house.', count: 3 },
+];
+const DETAIL = {
+  books: { team: { key: 'books', label: 'Bookkeeping Team', purpose: 'Your bookkeeping, done.', workflow: { promise: 'Keeps your books up to date every week.', setup: [{ key: 'a' }, { key: 'b' }, { key: 'c' }] } },
+    members: [{ title: 'Bookkeeping Lead' }, { title: 'Accounts Clerk' }, { title: 'Payroll Clerk' }] },
+  sales: { team: { key: 'sales', label: 'Sales Team', purpose: 'Sells for you.', workflow: null }, members: [{ title: 'Sales Lead' }] },
+};
+
+async function run(engine, setting, viewport) {
+  const browser = await engine.launch({ headless: process.env.HEADED === '0' });
+  try {
+    const page = await browser.newPage({ viewport: viewport || { width: 1280, height: 900 } });
+    const errs = [];
+    page.on('pageerror', (e) => errs.push(e.message));
+    await page.addInitScript(([teams, detail, setting]) => {
+      const enc = (o, status) => new Response(JSON.stringify(o), { status: status || 200, headers: { 'content-type': 'application/json' } });
+      window.setInterval = () => 0;
+      window.__calls = [];
+      window.fetch = async (url) => {
+        const u = String(url);
+        if (u.includes('/api/marketplace-setting')) return setting === 'broken' ? enc({ error: 'x' }, 500) : enc({ on: setting === 'on', ok: true });
+        const m = u.match(/\/api\/teams\/seeded\/([^?]+)/);
+        if (m) { const d = detail[decodeURIComponent(m[1])]; return d ? enc({ ok: true, ...d }) : enc({ error: 'no such team' }, 404); }
+        if (u.includes('/api/teams/seeded')) return enc({ teams });
+        return enc({});
+      };
+    }, [TEAMS, DETAIL, setting]);
+    await page.goto(PAGE);
+    await page.evaluate(async () => {
+      const fr = document.getElementById('firstrun');
+      if (fr) { fr.hidden = true; fr.style.display = 'none'; }
+      for (const el of document.querySelectorAll('[inert]')) el.inert = false;
+      window.openTeamCreate = (key) => { window.__calls.push(['openTeamCreate', key]); };
+      openCreate();
+      await new Promise((r) => setTimeout(r, 150));
+    });
+    await page.click('#cstep-kind [data-path="team"]');
+    await page.waitForTimeout(300);
+    return { page, browser, errs };
+  } catch (e) { await browser.close(); throw e; }
+}
+const shown = (page, id) => page.evaluate((id) => !document.getElementById(id).hidden, id);
+const screen = (page) => page.evaluate(() => {
+  const sections = [...document.querySelectorAll('#mk-list .mk-section')].map((s) => ({
+    head: (s.querySelector('h3') || {}).textContent || '',
+    tiles: [...s.querySelectorAll('.mk-tile')].map((t) => ({ name: t.querySelector('.mk-name').textContent, tag: Boolean(t.querySelector('.mk-tag')), scratch: Boolean(t.dataset.scratch) })),
+  }));
+  return { sections };
+});
+
+(async () => {
+  let ran = 0;
+  for (const [name, engine] of [['chromium', chromium], ['webkit', webkit]]) {
+    for (const setting of ['off', 'broken']) {
+      const { page, browser, errs } = await run(engine, setting);
+      chk(await shown(page, 'cstep-team'), `${name}: switch ${setting}: the Team card opens the Team step as before`);
+      chk(!(await shown(page, 'cstep-market')), `${name}: switch ${setting}: no marketplace`);
+      chk(errs.length === 0, `${name}: switch ${setting}: no page errors`, errs.join(' | '));
+      await browser.close();
+    }
+
+    const { page, browser, errs } = await run(engine, 'on');
+    chk(await shown(page, 'cstep-market'), `${name}: switch on: the Team card opens the marketplace`);
+    chk(!(await shown(page, 'cstep-team')), `${name}: switch on: not the Team step`);
+    const s = await screen(page);
+    const first = s.sections[0] || { tiles: [] };
+    chk(first.head === '' && first.tiles.length === 1 && first.tiles[0].scratch, `${name}: the from-scratch tile comes first`, JSON.stringify(first));
+    const feat = s.sections.find((x) => x.head === 'Featured');
+    chk(feat && feat.tiles.map((t) => t.name).join() === 'Bookkeeping Team', `${name}: Featured holds the featured workflow team`, JSON.stringify(feat));
+    const rest = s.sections.slice(feat ? 2 : 1);
+    const all = rest.flatMap((x) => x.tiles.map((t) => t.name)).sort();
+    chk(all.join() === TEAMS.map((t) => t.label).sort().join(), `${name}: control: every team once in its section`, all.join());
+    chk(rest.map((x) => x.head).join('|') === 'Marketing and sales|Money|Strange|Home and family', `${name}: sections by heading, business first, A to Z`, rest.map((x) => x.head).join('|'));
+    const tagged = rest.flatMap((x) => x.tiles.filter((t) => t.tag).map((t) => t.name)).sort().join();
+    chk(tagged === 'Bookkeeping Team,Marketing Team', `${name}: the tag on exactly the workflow teams`, tagged);
+    const odd = await page.evaluate(() => { const i = document.querySelector('#mk-list .mk-tile[data-key="odd"] .mk-icon'); return { cls: i.className, d: i.querySelector('path').getAttribute('d') }; });
+    chk(odd.cls === 'mk-icon' && odd.d === 'M5 5h14v14H5z', `${name}: unknown icon and colour names draw the plain square`, JSON.stringify(odd));
+    const sales = await page.evaluate(() => document.querySelector('#mk-list .mk-tile[data-key="sales"] .mk-icon').className);
+    chk(sales === 'mk-icon mk-c-orange', `${name}: a known colour name gets its colour`, sales);
+
+    await page.check('#mk-wf-only');
+    const f = await screen(page);
+    const fNames = f.sections.slice(1).flatMap((x) => x.tiles.map((t) => t.name)).sort().join();
+    chk(fNames === 'Bookkeeping Team,Marketing Team' && !f.sections.some((x) => x.head === 'Featured'), `${name}: the filter shows only workflow teams, no Featured row`, fNames);
+    await page.uncheck('#mk-wf-only');
+
+    await page.click('#mk-list .mk-section:not(:first-child) .mk-tile[data-key="books"]');
+    await page.waitForTimeout(250);
+    chk(await shown(page, 'cstep-marketteam'), `${name}: a tile opens its detail`);
+    const det = await page.evaluate(() => ({ title: document.getElementById('mk-team-title').textContent, members: document.querySelectorAll('#mk-team-members li').length, wf: document.getElementById('mk-team-wf').hidden ? '' : document.getElementById('mk-team-wf').textContent }));
+    chk(det.title === 'Bookkeeping Team' && det.members === 3 && /Keeps your books/.test(det.wf) && /3 in all/.test(det.wf), `${name}: detail shows members and the workflow`, JSON.stringify(det));
+    await page.evaluate(() => { window.guidedSetupOpen = (key, onBack) => { window.__calls.push(['guidedSetupOpen', key, typeof onBack]); }; });
+    await page.click('#mk-add');
+    chk(JSON.stringify(await page.evaluate(() => window.__calls)) === JSON.stringify([['guidedSetupOpen', 'books', 'function']]), `${name}: Add on a workflow team opens guided setup with a Back`, JSON.stringify(await page.evaluate(() => window.__calls)));
+    await page.click('#mk-back');
+    await page.waitForTimeout(150);
+    const focus = await page.evaluate(() => document.activeElement && document.activeElement.dataset.key);
+    chk((await shown(page, 'cstep-market')) && focus === 'books', `${name}: All teams goes back, to the tile it came from`, String(focus));
+
+    await page.evaluate(() => { window.__calls = []; });
+    await page.click('#mk-list .mk-section:not(:first-child) .mk-tile[data-key="sales"]');
+    await page.waitForTimeout(250);
+    chk(await page.evaluate(() => document.getElementById('mk-team-wf').hidden), `${name}: no workflow box for a team without one`);
+    await page.click('#mk-add');
+    chk(JSON.stringify(await page.evaluate(() => window.__calls)) === JSON.stringify([['openTeamCreate', 'sales']]), `${name}: Add on any other team goes to the team step`, JSON.stringify(await page.evaluate(() => window.__calls)));
+
+    await page.evaluate(() => { openCreate(); });
+    await page.waitForTimeout(150);
+    await page.click('#cstep-kind [data-path="team"]');
+    await page.waitForTimeout(200);
+    await page.click('#mk-list .mk-scratch');
+    chk(await shown(page, 'cstep-team'), `${name}: from scratch opens the Team step`);
+    await page.click('#create-path-back');
+    await page.waitForTimeout(150);
+    chk(await shown(page, 'cstep-market'), `${name}: the Team step's Back returns to the marketplace`);
+    chk(errs.length === 0, `${name}: no page errors`, errs.join(' | '));
+    await browser.close();
+
+    const ph = await run(engine, 'on', { width: 390, height: 844 });
+    const wide = await ph.page.evaluate(() => [...document.querySelectorAll('#cstep-market *')].filter((e) => e.getBoundingClientRect().right > window.innerWidth + 1).length);
+    chk(wide === 0, `${name}: phone width: nothing wider than the screen`, String(wide));
+    await ph.browser.close();
+    ran += 1;
+  }
+  chk(ran === 2, 'precondition: both engines ran', String(ran));
+  console.log(fail.length ? `${fail.length} check(s) FAILED` : 'all checks passed');
+  process.exit(fail.length ? 1 : 0);
+})().catch((e) => { console.error(e); process.exit(2); });

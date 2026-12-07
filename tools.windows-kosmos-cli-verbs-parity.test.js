@@ -54,6 +54,7 @@ const PERSON_ONLY_VERBS = {
   agents: 'lists tmux agents for a person at a terminal',
   adopt: 'one-time tmux adoption (#570), which has no Windows arm (audit #39)',
   update: 'the Mac app\'s update look on a computer that runs no board (#4382); Windows updates through win32update (#4381)',
+  marketplace: 'the person\'s switch for the team marketplace (kosmos#10403; the route refuses an agent token), off by default while Josh tries it on his own Kosmos; Windows gains it when the switch is offered to others',
 };
 
 // ── what the Mac command has, read out of install/kosmos ────────────────────
