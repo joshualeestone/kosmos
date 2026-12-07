@@ -395,7 +395,9 @@ test('#10403 detail: the setup questions come through with only their known fiel
   const d = teamseed.detail('marketing', c);
   assert.equal(d.ok, true);
   assert.deepEqual(d.team.workflow, { promise: 'A month of posts planned and drafted.', featured: true,
-    setup: [{ key: 'ledger', ask: 'Which system do you use?', help: 'Pick the closest.', choices: ['Xero', 'Other'] }, { key: 'size', ask: 'How many staff?' }] });
+    // kosmos#10405: asked and optional are always given (now and false when the catalogue leaves them out).
+    setup: [{ key: 'ledger', ask: 'Which system do you use?', help: 'Pick the closest.', choices: ['Xero', 'Other'], asked: 'now', optional: false },
+      { key: 'size', ask: 'How many staff?', asked: 'now', optional: false }] });
   assert.equal(teamseed.detail('home', c).team.workflow, null);
 });
 
@@ -405,7 +407,9 @@ test('#10403: each malformed workflow or look is dropped alone, never refused (C
   assert.ok(ok.look && ok.workflow, 'CONTROL');
   const wfCases = [
     (w) => { w.promise = '  '; }, (w) => { delete w.promise; }, (w) => { w.setup = []; },
-    (w) => { w.setup = Array.from({ length: 41 }, (_, i) => ({ key: 'k' + i, ask: 'A?' })); },
+    (w) => { w.setup = Array.from({ length: 61 }, (_, i) => ({ key: 'k' + i, ask: 'A?' })); },
+    // kosmos#10405: the three question fields, each malformed.
+    (w) => { w.setup[0].asked = 'soon'; }, (w) => { w.setup[0].optional = 'yes'; }, (w) => { w.setup[0].default = 'Sage'; }, (w) => { w.setup[1].default = ' '; },
     (w) => { w.setup[0].key = 'Bad Key'; }, (w) => { w.setup[1].key = 'ledger'; }, (w) => { w.setup[0].ask = 5; },
     (w) => { w.setup[0].help = ''; }, (w) => { w.setup[0].choices = ['only']; }, (w) => { w.setup[0].choices = ['a', 7]; },
     (w) => { w.setup[0] = null; }, (w) => { w.setup[0].help = 7; },
@@ -437,4 +441,72 @@ test('#10403: each malformed workflow or look is dropped alone, never refused (C
     const odd = withMarket(f, (ts) => { ts[0].workflow.featured = featured; });
     assert.equal(teamseed.list(odd).teams.find((x) => x.key === 'marketing').workflow.featured, false, JSON.stringify(featured));
   }
+});
+
+/* kosmos#10405: guided setup. The answers are checked against the team's own questions, reach the LEAD's brief only,
+   and come back as the project folder's setup-answers.md text. With no answers sent, specs are exactly as before. */
+const GUIDED = () => ({ promise: 'Your bills paid on time.', setup: [
+  { key: 'ledger', ask: 'Which system do you use?', choices: ['Xero', 'Other'], default: 'Xero' },
+  { key: 'size', ask: 'How many staff?', optional: true },
+  { key: 'approvers', ask: 'Who approves bills over the limit?', help: 'With no answer, the team holds them for you.', asked: 'later' },
+  { key: 'terms', ask: 'Which payment terms do you use?', asked: 'later', optional: true },
+] });
+const guided = (f) => withMarket(f, (ts) => { ts[0].workflow = GUIDED(); });
+
+test('#10405 detail: asked, optional and default come through; 60 questions are kept, 61 dropped', () => {
+  const d = teamseed.detail('marketing', guided(fixture()));
+  assert.deepEqual(d.team.workflow.setup.map((q) => [q.key, q.asked, q.optional, q.default]),
+    [['ledger', 'now', false, 'Xero'], ['size', 'now', true, undefined], ['approvers', 'later', false, undefined], ['terms', 'later', true, undefined]]);
+  const many = (n) => withMarket(fixture(), (ts) => { ts[0].workflow.setup = Array.from({ length: n }, (_, i) => ({ key: 'k' + i, ask: 'A?', asked: 'later' })); });
+  assert.equal(teamseed.detail('marketing', many(60)).team.workflow.setup.length, 60, 'CONTROL: 60 kept');
+  assert.equal(teamseed.detail('marketing', many(61)).team.workflow, null);
+});
+
+test('#10405 specs: answers reach the lead brief only, and the file text; no answers sent means specs exactly as before (CONTROL)', () => {
+  const plain = teamseed.specs({ team: 'marketing', names: NAMES }, guided(fixture()));
+  const before = teamseed.specs({ team: 'marketing', names: NAMES }, fixture());
+  assert.deepEqual(plain, before, 'CONTROL: a workflow team with no answers sent is made as today');
+  assert.equal('setup' in plain, false);
+  const r = teamseed.specs({ team: 'marketing', names: NAMES, setup: { ledger: 'Xero', size: ' 12 ', approvers: 'Dana' } }, guided(fixture()));
+  assert.equal(r.ok, true, r.because);
+  const lead = r.specs[0].spec.teamInstructions;
+  assert.ok(lead.startsWith(before.specs[0].spec.teamInstructions), 'the lead keeps its brief, with the section after it');
+  assert.match(lead, /## Your setup/);
+  assert.match(lead, /- Which system do you use\? Xero\n- How many staff\? 12\n- Who approves bills over the limit\? Dana\n/);
+  assert.match(lead, /Still to ask[\s\S]*- terms: Which payment terms do you use\?/);
+  assert.doesNotMatch(lead, /- approvers: /, 'an answered later question is not asked again');
+  assert.match(lead, /setup-answers\.md/);
+  assert.match(lead, /Never ask for a password/);
+  for (const i of [1, 2]) assert.equal(r.specs[i].spec.teamInstructions, before.specs[i].spec.teamInstructions, 'a report gets nothing');
+  assert.equal(r.setup.file, teamseed.SETUP_FILE);
+  assert.equal(r.setup.text, '# Setup answers for Marketing Team\n\nYour answers when the team was made. Change any line here and tell the team\'s lead; the lead reads this file.\n\n'
+    + '- ledger: Xero\n- size: 12\n- approvers: Dana\n\n## Still to answer\n\nThe lead asks these once the team is working. Add the answer after the colon.\n\n- terms: \n');
+});
+
+test('#10405 specs: each bad answer set is refused with words, and nothing is made (CONTROL: the minimum passes)', () => {
+  const ok = teamseed.specs({ team: 'marketing', names: NAMES, setup: { ledger: 'Other' } }, guided(fixture()));
+  assert.equal(ok.ok, true, 'CONTROL: only the required now question answered');
+  const cases = [
+    [{}, /answer "Which system do you use\?"/],
+    [{ ledger: '  ' }, /answer "Which system do you use\?"/],
+    [{ ledger: 'Sage' }, /must be one of its choices/],
+    [{ ledger: 'xero' }, /must be one of its choices/],
+    [{ ledger: 'Xero', size: 'a\nb' }, /must be one line/],
+    [{ ledger: 'Xero', size: 'a\tb' }, /must be one line/],
+    [{ ledger: 'Xero', size: 'x'.repeat(501) }, /longer than 500/],
+    [{ ledger: 'Xero', size: 12 }, /is not text/],
+    [{ ledger: 'Xero', colour: 'red' }, new RegExp(teamseed.CHANGED.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))],
+    ['Xero', /could not read the setup answers/],
+    [['Xero'], /could not read the setup answers/],
+  ];
+  for (const [setup, want] of cases) {
+    const r = teamseed.specs({ team: 'marketing', names: NAMES, setup }, guided(fixture()));
+    assert.equal(r.ok, false, JSON.stringify(setup));
+    assert.match(r.because, want, JSON.stringify(setup));
+    assert.equal('specs' in r, false);
+  }
+  // Answers sent for a team that asks nothing mean the page read another version of it.
+  assert.equal(teamseed.specs({ team: 'marketing', names: NAMES, setup: {} }, fixture()).because, teamseed.CHANGED);
+  // A null setup is the same as none (a page that sends the field empty).
+  assert.deepEqual(teamseed.specs({ team: 'marketing', names: NAMES, setup: null }, guided(fixture())), teamseed.specs({ team: 'marketing', names: NAMES }, guided(fixture())));
 });
