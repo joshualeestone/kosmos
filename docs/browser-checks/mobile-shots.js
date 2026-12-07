@@ -3226,8 +3226,9 @@ const SCREENS = [
       ] } };
     const members = [{ slot: 'lead', title: 'Payables Lead', role: 'pm', name: 'Rae', reportsTo: null, portrait: false, presentation: 'woman' }];
     await page.route((u) => new URL(u).pathname === '/api/teams/seeded/payables', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ team, members }) }));
+    await page.waitForFunction(() => typeof guidedSetupOpen === 'function', null, { timeout: 15000 });
     await page.evaluate(() => guidedSetupOpen('payables', () => {}));
-    await page.waitForSelector('#gs-list [data-key="inbox"]', { state: 'visible', timeout: 8000 });
+    await page.waitForSelector('#gs-list [data-key="inbox"]', { state: 'visible', timeout: 15000 });
   } },
   /* #4470: Create a Team in the new look, for the side by side with 'create-team'. */
   { name: 'nl-create-team', owner: 'Mona Lisa', go: async (page) => {
