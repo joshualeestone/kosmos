@@ -194,8 +194,12 @@ object PushLogic {
             else -> AfterAsk.OPEN_SETTINGS
         }
 
-    /** The words a notification shows. The coordinator sends who and where, never the message (apns.rs payload()). */
-    data class Notice(val title: String, val body: String?, val address: String?, val session: String?, val id: String?)
+    /**
+     * The words a notification shows. The coordinator sends who and where, never the message (apns.rs payload()); [kind]
+     * is the board's event kind (engine/phonenotify.js KINDS, fcm.rs puts it in the data), read only by [shows].
+     */
+    data class Notice(val title: String, val body: String?, val address: String?, val session: String?, val id: String?,
+                      val kind: String? = null)
 
     /** A data message's fields. Null when it carries no title: an empty banner is worse than none. */
     fun notice(data: Map<String, String>): Notice? {
@@ -207,6 +211,43 @@ object PushLogic {
             address = data["address"],
             session = data["session"],
             id = data["id"],
+            kind = data["kind"],
         )
+    }
+
+    /**
+     * kosmos#8046 slice F: the native chat on screen, by its Mac's host and the agent's session (PushBridge.OpenChat). Set
+     * while a chat shows with the app in front ([io.kosmos.app.push.PushNotices.chatOnScreen]), so its own news gets no
+     * notification: the person is already reading it.
+     */
+    data class OpenChat(val host: String, val session: String)
+
+    /**
+     * The chat on screen for a poller's Mac ("https://<mac>/") and session; null when the Mac is not an https origin, on
+     * purpose: the coordinator addresses only its https relay hosts, so a plain-http board suppresses nothing.
+     */
+    fun openChat(mac: String, session: String): OpenChat? {
+        val u = try { java.net.URI(mac) } catch (_: Exception) { return null }
+        if (u.scheme?.lowercase() != "https") return null
+        val host = u.host?.lowercase()?.takeIf { it.isNotEmpty() } ?: return null
+        return OpenChat(host, session)
+    }
+
+    /** What the chat sets while it shows: its own [OpenChat] with the app in front, nothing otherwise. */
+    fun onScreen(mac: String, session: String, foreground: Boolean): OpenChat? =
+        if (foreground) openChat(mac, session) else null
+
+    /** What is left once a chat that set [mine] goes: cleared only if it is still [mine], so a chat opened since keeps its own. */
+    fun afterClose(current: OpenChat?, mine: OpenChat?): OpenChat? = if (mine != null && current == mine) null else current
+
+    /**
+     * Whether [notice] is drawn (PushBridge.showsBanner): every notice except the chat on screen's own reply or needs-you,
+     * from its own Mac. Anything else still shows: another agent, the same agent on another Mac, a room post, a ready.
+     * A notice with no kind (an older coordinator) shows, as on the iPhone.
+     */
+    fun shows(notice: Notice, open: OpenChat?): Boolean {
+        open ?: return true
+        if (notice.kind != "replied" && notice.kind != "needs_you") return true
+        return notice.session != open.session || notice.address?.lowercase() != open.host
     }
 }

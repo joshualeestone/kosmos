@@ -27,14 +27,17 @@ class KosmosMessagingService : FirebaseMessagingService() {
 
     /**
      * The data message's notice, drawn by the app. False when it has no title, notifications are off, or this phone
-     * holds no session: after a sign-out the token can still be live, and its account's words must not show.
+     * holds no session: after a sign-out the token can still be live, and its account's words must not show. False too
+     * for the chat on screen's own news (kosmos#8046 slice F, [PushLogic.shows]).
      */
     fun handle(
         data: Map<String, String>,
+        open: () -> PushLogic.OpenChat? = { PushNotices.chatOnScreen },
         signedIn: () -> Boolean = { runCatching { KeystoreSessionStore(this).load() }.getOrNull() != null },
     ): Boolean {
         if (!signedIn()) return false
         val notice = PushLogic.notice(data) ?: return false
+        if (!PushLogic.shows(notice, open())) return false
         return PushNotices.show(this, notice)
     }
 }

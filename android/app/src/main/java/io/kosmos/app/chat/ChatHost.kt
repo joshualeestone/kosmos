@@ -19,6 +19,8 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import io.kosmos.app.board.Agents
 import io.kosmos.app.board.ChatPoller
 import io.kosmos.app.board.UrlBoardNet
+import io.kosmos.app.push.PushLogic
+import io.kosmos.app.push.PushNotices
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
@@ -111,6 +113,33 @@ private fun makeChatPoller(mac: String, session: String): ChatPoller {
 }
 
 /**
+ * kosmos#8046 slice F: this chat's own replies and needs-you get no notification while it shows with the app in front
+ * (ChatView's onAppear and onDisappear). The chat is composed only while the Agents list shows it (AgentsHost), so composed
+ * and started is on screen. It reads the lifecycle itself, so ChatOnScreenTest stops and starts a real activity: on
+ * Android a data push also arrives in the background, where the chat must not be on screen.
+ * Cleared only if it is still this chat's ([PushLogic.afterClose]): defensive for one host, since Compose disposes the old
+ * effect before it runs the new one, and it holds if anything else ever sets the value.
+ */
+@Composable
+internal fun ChatOnScreen(mac: String, session: String) {
+    val owner = LocalLifecycleOwner.current
+    var front by remember(owner) { mutableStateOf(owner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) }
+    DisposableEffect(owner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_START) front = true
+            if (event == Lifecycle.Event.ON_STOP) front = false
+        }
+        owner.lifecycle.addObserver(observer)
+        onDispose { owner.lifecycle.removeObserver(observer) }
+    }
+    DisposableEffect(mac, session, front) {
+        val open = PushLogic.onScreen(mac, session, front)
+        if (open != null) PushNotices.chatOnScreen = open
+        onDispose { PushNotices.chatOnScreen = PushLogic.afterClose(PushNotices.chatOnScreen, open) }
+    }
+}
+
+/**
  * kosmos#8046 slice 3: one agent's chat over the app. Reads while the app is in front (and stops in the background, as
  * the iPhone's chat does), keeps the draft per agent, and closes on Android Back. Its decisions are Chat steps
  * (unit-tested); this is lifecycle wiring, verified on a device.
@@ -143,6 +172,7 @@ fun ChatHost(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
     LaunchedEffect(poller, foreground) { if (foreground) poller.run() }
+    ChatOnScreen(poller.mac, poller.session)
 
     val mac = poller.mac
     var draft by remember(poller) { mutableStateOf(ChatDrafts.get(mac, poller.session)) }

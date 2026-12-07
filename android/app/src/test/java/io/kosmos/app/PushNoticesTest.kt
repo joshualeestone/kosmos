@@ -133,6 +133,13 @@ class PushNoticesTest {
         assertFalse("signed out: the account's words do not show", service.handle(ev) { false })
         assertEquals(0, shadowOf(nm).allNotifications.size)
         assertTrue(service.handle(ev) { true })
+        // kosmos#8046 slice F: the chat on screen's own needs-you is not drawn; another chat's is.
+        // Its own id, so a notice drawn would be a second one, not the first replaced.
+        val needs = ev + mapOf("kind" to "needs_you", "session" to "mona", "address" to "studio.kosmosplus.com", "id" to "ev-10")
+        assertFalse(service.handle(needs, { PushLogic.OpenChat("studio.kosmosplus.com", "mona") }) { true })
+        assertEquals("nothing drawn for the chat on screen", 1, shadowOf(nm).allNotifications.size)
+        assertTrue(service.handle(needs, { PushLogic.OpenChat("studio.kosmosplus.com", "dana") }) { true })
+        assertEquals(2, shadowOf(nm).allNotifications.size)
         assertEquals("Mona needs you", shadowOf(shadowOf(nm).allNotifications[0]).contentTitle.toString())
     }
 

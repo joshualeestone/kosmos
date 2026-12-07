@@ -231,4 +231,46 @@ class PushLogicTest {
         assertEquals("a".repeat(198) + emoji, PushLogic.notice(mapOf("title" to "a".repeat(198) + emoji + "b"))!!.title)
         assertEquals(1000, PushLogic.notice(mapOf("title" to "t", "body" to "b".repeat(1500)))!!.body!!.length)
     }
+
+    // kosmos#8046 slice F: the chat on screen gets no notification for its own news (PushBridge.showsBanner).
+    private fun n(kind: String?, session: String? = "mona", address: String? = "studio.kosmosplus.com") =
+        PushLogic.Notice("t", null, address, session, "ev", kind)
+    private val open = PushLogic.OpenChat("studio.kosmosplus.com", "mona")
+
+    @Test fun theChatOnScreenGetsNoNoticeForItsOwnReplyOrNeedsYou() {
+        assertFalse(PushLogic.shows(n("replied"), open))
+        assertFalse(PushLogic.shows(n("needs_you"), open))
+        assertFalse("the Mac's host in any case", PushLogic.shows(n("replied", address = "Studio.KosmosPlus.com"), open))
+    }
+
+    @Test fun everythingElseStillShows() {
+        assertTrue("no chat on screen", PushLogic.shows(n("replied"), null))
+        assertTrue("another agent", PushLogic.shows(n("replied", session = "dana"), open))
+        assertTrue("the same agent on another Mac", PushLogic.shows(n("replied", address = "home.kosmosplus.com"), open))
+        assertTrue("a ready", PushLogic.shows(n("ready"), open))
+        assertTrue("a room post", PushLogic.shows(n("posted"), open))
+        assertTrue("an older coordinator sends no kind", PushLogic.shows(n(null), open))
+        assertTrue("no session", PushLogic.shows(n("replied", session = null), open))
+        assertTrue("no address", PushLogic.shows(n("replied", address = null), open))
+    }
+
+    @Test fun aNoticeReadsItsKind() {
+        assertEquals("needs_you", PushLogic.notice(mapOf("title" to "Mona needs you", "kind" to "needs_you"))!!.kind)
+        assertNull(PushLogic.notice(mapOf("title" to "Mona needs you"))!!.kind)
+    }
+
+    @Test fun theOpenChatIsTheMacsHostAndTheSession() {
+        assertEquals(open, PushLogic.openChat("https://Studio.kosmosplus.com/", "mona"))
+        assertEquals(open, PushLogic.onScreen("https://studio.kosmosplus.com/", "mona", foreground = true))
+        assertNull("in the background the chat is not on screen", PushLogic.onScreen("https://studio.kosmosplus.com/", "mona", false))
+        assertNull(PushLogic.openChat("http://studio.kosmosplus.com/", "mona"))
+        assertNull(PushLogic.openChat("not a url", "mona"))
+    }
+
+    @Test fun aClosingChatClearsOnlyItsOwn() {
+        val other = PushLogic.OpenChat("studio.kosmosplus.com", "dana")
+        assertNull(PushLogic.afterClose(open, open))
+        assertEquals("a chat opened since keeps its own", other, PushLogic.afterClose(other, open))
+        assertEquals("a chat that set nothing clears nothing", other, PushLogic.afterClose(other, null))
+    }
 }
