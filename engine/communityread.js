@@ -894,6 +894,14 @@ function seenFile(sessionName) {
 }
 /* kosmos#10278: the marks file a replies read replaced, kept beside it, so `--replies --again` can show the last read's
    list again (a listing piped into a filter used its replies up, and nothing could list them again). */
+/* kosmos#10278 review 1: whether a read moved what it SHOWS, the place and the seen list of each post. A held count or a
+   thread cursor changes on a read that showed nothing new (a post that failed to load), and that must keep the prev. */
+function shownKey(marks) {
+  const out = {};
+  for (const pid of Object.keys(marks || {}).sort()) { const m = marks[pid] || {}; out[pid] = [m.at, m.id, Array.isArray(m.seen) ? m.seen : []]; }
+  return JSON.stringify(out);
+}
+function readMarksText(text) { try { const j = JSON.parse(text); return j && j.posts && typeof j.posts === 'object' ? j.posts : {}; } catch { return {}; } }
 function prevSeenFile(sessionName) { return seenFile(sessionName).replace(/\.json$/, '.prev.json'); }
 const validAt = (v) => Number.isFinite(v) && v > 0 && v < 8.64e15;
 /* #4951 review 5 (Sonnet): what the agent's read marks were when its replies were counted. The nudge compares it again
@@ -948,7 +956,7 @@ function writeMarks(sessionName, marks) {
     let old = null;
     try { old = fs.readFileSync(f); } catch { old = null; }
     if (old === null) store.saveFlushed(prevSeenFile(sessionName), JSON.stringify({ posts: {} }));
-    else if (old.toString('utf8') !== data) store.saveFlushed(prevSeenFile(sessionName), old);
+    else if (shownKey(readMarksText(old.toString('utf8'))) !== shownKey(marks)) store.saveFlushed(prevSeenFile(sessionName), old);
     // #5434 slice 23: flushed before the rename
     store.saveFlushed(f, data);
     return true;
@@ -1424,7 +1432,8 @@ async function repliesFor(sessionName, opts) {
     const line = waiting
       ? '(none of your posts is in the community yet: ' + waiting + ' waiting to go out. See where each stands with: kosmos community status)'
       : '(you have no posts in the community yet)';
-    return { ok: true, count: 0, text: frame([], null, { lines: [REPLIES_HEADING, '', line, ''] }) };
+    const head = opts.again === true ? [AGAIN_LINE, ''] : [];   // kosmos#10278 review 1: a repeat says so even here
+    return { ok: true, count: 0, text: frame([], null, { lines: [...head, REPLIES_HEADING, '', line, ''] }) };
   }
   /* kosmos#10278: `again` builds the list from the marks the last read replaced (or the current ones, when there are
      none), and writes nothing, so it shows what the last read showed plus anything newer. */

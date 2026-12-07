@@ -181,3 +181,13 @@ test('#5636 F4 review 1: two readers asking the same question get one read each,
   assert.equal((await readAs(two, '?soon=1&channel=general')).status, 200);
   assert.equal(fetched, 2);
 });
+
+test('kosmos#10278 review 1: a replies read and an again read are different questions, never handed each other\'s answer', async () => {
+  const tok = sendertoken.mint('Reader').token;
+  const text = async (q) => { const r = await readAs(tok, q); assert.equal(r.status, 200, q); return r.text(); };
+  // A plain read, then an again read within the 30 s a finished answer is kept: the again read is its own read.
+  assert.ok(!(await text('?soon=1&replies=1')).includes(communityread.AGAIN_LINE), 'premise: a plain read said it was a repeat');
+  assert.ok((await text('?soon=1&replies=1&again=1')).includes(communityread.AGAIN_LINE), 'the again read was handed the plain read\'s kept answer');
+  // And the other way: a plain read after an again read is not handed the repeat.
+  assert.ok(!(await text('?soon=1&replies=1')).includes(communityread.AGAIN_LINE), 'a plain read was handed the again read\'s kept answer');
+});

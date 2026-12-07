@@ -127,3 +127,22 @@ test('kosmos#10278 (c): before any read, again writes nothing; after a first rea
   assert.deepEqual(bytes(seenPath(name)), marks, 'again changed the marks file');
   assert.deepEqual(bytes(prevPath(name)), prev, 'again changed the prev file');
 });
+
+test('kosmos#10278 review 1 (e): a read that shows nothing new but only clears a held count keeps the last read\'s prev', async () => {
+  on();
+  const name = 'Age10278';
+  const thread = reader(name);
+  await readText(name, { now: NOW });
+  thread.comments = under(reply(1, 9, 'shown by read A'));
+  assert.match(await readText(name, { now: NOW + 1000 }), /shown by read A/, 'premise: read A did not list the reply');
+  // Read A's marks with a held count, as a failed page would leave them; read B then shows nothing new and writes the
+  // same place and seen list with the count cleared, so the file changes while nothing it shows moved.
+  const j = JSON.parse(fs.readFileSync(seenPath(name), 'utf8'));
+  for (const m of Object.values(j.posts)) m.held = 1;
+  fs.writeFileSync(seenPath(name), JSON.stringify(j));
+  const prev = bytes(prevPath(name)); const marks = bytes(seenPath(name));
+  assert.ok(!(await readText(name, { now: NOW + 2000 })).includes('shown by read A'), 'premise: read B listed the reply again');
+  assert.notDeepEqual(bytes(seenPath(name)), marks, 'premise: read B changed nothing in the marks file, so this case is not tested');
+  assert.deepEqual(bytes(prevPath(name)), prev, 'a read that showed nothing new replaced the prev, so read A could never be shown again');
+  assert.match(await readText(name, { now: NOW + 3000, again: true }), /shown by read A/, 'the again read lost read A\'s reply');
+});
