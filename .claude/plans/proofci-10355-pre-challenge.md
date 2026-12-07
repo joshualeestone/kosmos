@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: proofci-10355
-diff_hash: ff5c7f1cecadf4f2a6a9d223da51f4f293f7375f52800c4daa69c3d3251537cf
+diff_hash: 4c0af0bd2c9689f6881bf933f9a16f3cc441c14f83ac5e165ea334cd42ec4f14
 validation: passed (tools/test-proof-check-10355.sh 34 of 34; tools.every-test-runs, tools.shell-shard-4317, no-brand-refs-1881, no-name-refs-3071 37 of 37; test-ci-created-url-6742, test-ci-gate-armed-2518, test-browser-checks-workflow pass; the script on three real merged pull requests and over 40 merged pull requests)
 subdir_audit: passed
-timestamp: 2026-12-07T14:17:16Z
+timestamp: 2026-12-07T16:10:22Z
 iterations: 3
 converged: true
 ---
@@ -40,3 +40,6 @@ converged: true
 | 3 | 0 | 1 | all |
 
 No issues found that remain open; enforce stays off by Splinter's ruling until the two untraced reds are explained.
+
+#### Iteration (post-review change, 2026-12-07 10:1x CST)
+Rebased onto main; the one conflict was the test:shell line of package.json, resolved by hand as main's whole line plus this branch's two commands. One blind round (Sonnet): the line keeps all of main's and adds exactly the two commands; the checker, its test and the workflow are byte-identical to the reviewed versions apart from the rebase base. Tests 34 of 34, wiring checks 37 of 37. Ship: yes.
