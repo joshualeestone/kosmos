@@ -114,7 +114,9 @@ function main(argv, stdin, { verify = verifyServiceKeySet, RECOVERY_KEYS = BUILT
   // old signature is in it, to put back by hand.
   const j = path.join(outDir, SET), g = j + '.sig';
   // A .tmp left by an earlier run (killed between its writes) is not this run's to delete: refuse and say so.
-  const stale = [j + '.tmp', g + '.tmp', g + '.old'].filter((t) => fs.existsSync(t));
+  // .sig.old is different: a run killed between its two moves leaves the PREVIOUS signature there, perhaps its only copy.
+  if (fs.existsSync(g + '.old')) { console.error(`${SET}.sig.old is in ${outDir}: it is the previous signature, kept aside by an earlier run that did not finish. Do not delete it. If ${SET} is still the previous set, put it back as ${SET}.sig; then run this again`); return 1; }
+  const stale = [j + '.tmp', g + '.tmp'].filter((t) => fs.existsSync(t));
   if (stale.length) { console.error(`a .tmp from an earlier run is in ${outDir} (${stale.map((t) => path.basename(t)).join(', ')}); look at it, then move it aside`); return 1; }
   // Only what this run created is ever removed.
   const made = [];
@@ -147,7 +149,10 @@ function main(argv, stdin, { verify = verifyServiceKeySet, RECOVERY_KEYS = BUILT
     if (!e || e.code !== 'ENOENT') { cleanup(); console.error(`the folder's ${SET}.sig cannot be read (${e && e.code || 'error'}); nothing was moved`); return 1; }
   }
   if (hadSig) {
-    try { fs.linkSync(g, g + '.old'); } catch (e) { cleanup(); console.error(`the previous signature could not be kept aside (${e && e.code || 'error'}); nothing was moved`); return 1; }
+    // A hard link where the disk has them; a copy where it does not (exFAT, some network shares). Either never overwrites.
+    try { fs.linkSync(g, g + '.old'); } catch (e) {
+      try { fs.copyFileSync(g, g + '.old', fs.constants.COPYFILE_EXCL); } catch (e2) { cleanup(); console.error(`the previous signature could not be kept aside (${e2 && e2.code || 'error'}); nothing was moved`); return 1; }
+    }
   }
   let sigMoved = false;
   try {
@@ -158,14 +163,17 @@ function main(argv, stdin, { verify = verifyServiceKeySet, RECOVERY_KEYS = BUILT
     if (sigMoved) {
       try { if (hadSig) fs.renameSync(g + '.old', g); else fs.rmSync(g, { force: true }); restored = true; } catch { /* said below */ }
     } else if (hadSig) {
-      try { fs.rmSync(g + '.old', { force: true }); } catch { /* the next run names it */ }
+      try { fs.rmSync(g + '.old', { force: true }); } catch { /* the next run names it, and says what it is */ }
     }
     cleanup();
-    console.error('the set could not be moved into place (' + (e && e.code || 'error') + '); '
-      + (restored ? 'the folder\'s previous pair is as it was' : 'the previous signature could NOT be put back, so the folder\'s set no longer verifies; it is kept in ' + SET + '.sig.old in ' + outDir + ': put it back before anything is published'));
+    const how = restored ? 'the folder\'s previous pair is as it was'
+      : hadSig ? 'the previous signature could NOT be put back, so the folder\'s set no longer verifies; it is kept in ' + SET + '.sig.old in ' + outDir + ': put it back as ' + SET + '.sig before anything is published'
+        : 'the NEW signature could not be removed, so ' + SET + '.sig in ' + outDir + ' does not match the set beside it: remove it before anything is published';
+    console.error('the set could not be moved into place (' + (e && e.code || 'error') + '); ' + how);
     return 1;
   }
-  if (hadSig) { try { fs.rmSync(g + '.old', { force: true }); } catch { /* the next run names it */ } }
+  let oldLeft = false;
+  if (hadSig) { try { fs.rmSync(g + '.old', { force: true }); } catch { oldLeft = true; } }
   // Once more, from the final names: the pair as a reader will find it.
   // The pair is now in place; a failure here leaves it there (moving it back could lose the previous pair too) and
   // says so, so nobody publishes it unread.
@@ -177,6 +185,7 @@ function main(argv, stdin, { verify = verifyServiceKeySet, RECOVERY_KEYS = BUILT
   if (!RECOVERY_KEYS.length) console.log('CHECK BY HAND: no recovery key is built into this copy of Kosmos yet, so nothing checked that the signing key is the right one. Compare the public half below with the one being built in before publishing.');
   console.log(`service key set ${seq} written to ${outDir}, ${check.keys.length} key(s) (${check.keys.map((e) => e.role + ' ' + e.kid).join(', ')}), sha256 ${check.sha256}, signed by the key whose public half is ${recoveryPub}`);
   if (RECOVERY_KEYS.length) console.log('That is the recovery key built into this copy of Kosmos.');
+  if (oldLeft) console.error(`note: ${SET}.sig.old (the previous signature) could not be removed from ${outDir}; the new pair is fine, delete that file by hand`);
   return 0;
 }
 

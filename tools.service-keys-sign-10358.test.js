@@ -250,6 +250,62 @@ test('if the previous signature cannot be put back, it says so, keeps it in .sig
   assert.equal(next.status, 1); assert.match(next.stderr, /sig\.old/);
 });
 
+test('a .sig.old from an unfinished run is named as the previous signature, not a leftover to delete', () => {
+  const out = dir();
+  fs.writeFileSync(path.join(out, 'service-keys.json.sig.old'), 'previous');
+  const r = run(['1', out, 'current=' + spki(CUR)]);
+  assert.equal(r.status, 1); assert.match(r.stderr, /it is the previous signature.*Do not delete it/);
+  assert.deepEqual(fs.readdirSync(out), ['service-keys.json.sig.old']);
+});
+
+test('on a disk without hard links the previous signature is copied aside instead, and the new pair is written', () => {
+  const out = dir();
+  assert.equal(run(['1', out, 'current=' + spki(CUR)]).status, 0);
+  const real = fs.linkSync; let refused = false;
+  fs.linkSync = () => { refused = true; const e = new Error('no links here'); e.code = 'ENOTSUP'; throw e; };
+  let r;
+  try { r = inproc(['2', out, 'current=' + spki(NEXT)], {}); } finally { fs.linkSync = real; }
+  assert.ok(refused, 'CONTROL: the link was refused');
+  assert.equal(r.code, 0, r.said);
+  assert.deepEqual(fs.readdirSync(out).sort(), ['service-keys.json', 'service-keys.json.sig'], 'no .old left after success');
+  assert.equal(JSON.parse(fs.readFileSync(path.join(out, 'service-keys.json'), 'utf8')).seq, 2);
+});
+
+test('a failed FIRST move leaves the previous pair and no .sig.old', () => {
+  const out = dir();
+  assert.equal(run(['1', out, 'current=' + spki(CUR)]).status, 0);
+  const before = fs.readFileSync(path.join(out, 'service-keys.json.sig'));
+  const real = fs.renameSync; let failed = false;
+  fs.renameSync = function (a, b) { if (String(b).endsWith('.json.sig')) { failed = true; const e = new Error('made to fail'); e.code = 'EPERM'; throw e; } return real.call(fs, a, b); };
+  let r;
+  try { r = inproc(['2', out, 'current=' + spki(NEXT)], {}); } finally { fs.renameSync = real; }
+  assert.ok(failed);
+  assert.equal(r.code, 1); assert.match(r.said, /previous pair is as it was/);
+  assert.deepEqual(fs.readdirSync(out).sort(), ['service-keys.json', 'service-keys.json.sig']);
+  assert.ok(fs.readFileSync(path.join(out, 'service-keys.json.sig')).equals(before));
+});
+
+test('with no previous signature, one that cannot be removed after a failed move is named as the NEW signature', () => {
+  const out = dir();
+  const realRename = fs.renameSync; const realRm = fs.rmSync;
+  fs.renameSync = function (a, b) { if (String(b).endsWith('service-keys.json')) { const e = new Error('made to fail'); e.code = 'EPERM'; throw e; } return realRename.call(fs, a, b); };
+  fs.rmSync = function (p, o) { if (String(p).endsWith('service-keys.json.sig')) { const e = new Error('made to fail'); e.code = 'EBUSY'; throw e; } return realRm.call(fs, p, o); };
+  let r;
+  try { r = inproc(['1', out, 'current=' + spki(CUR)], {}); } finally { fs.renameSync = realRename; fs.rmSync = realRm; }
+  assert.equal(r.code, 1); assert.match(r.said, /the NEW signature could not be removed/);
+  assert.doesNotMatch(r.said, /sig\.old/);
+});
+
+test('a .sig.old that cannot be removed after success is said, and the run still succeeds', () => {
+  const out = dir();
+  assert.equal(run(['1', out, 'current=' + spki(CUR)]).status, 0);
+  const realRm = fs.rmSync;
+  fs.rmSync = function (p, o) { if (String(p).endsWith('.sig.old')) { const e = new Error('made to fail'); e.code = 'EBUSY'; throw e; } return realRm.call(fs, p, o); };
+  let r;
+  try { r = inproc(['2', out, 'current=' + spki(NEXT)], {}); } finally { fs.rmSync = realRm; }
+  assert.equal(r.code, 0); assert.match(r.said, /could not be removed.*delete that file by hand/);
+});
+
 test('a signature that is a link is refused, not replaced', { skip: process.platform === 'win32' ? 'symlinks need rights on Windows' : false }, () => {
   const out = dir();
   fs.writeFileSync(path.join(out, 'elsewhere.sig'), 'x');
