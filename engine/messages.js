@@ -2125,7 +2125,8 @@ const NO_SUCH_AGENT = 'we cannot see an agent by exactly this name';
 function displayNameTarget(name, roster, { from = null, agents = null } = {}) {
   const out = { to: null, hint: '' };
   if (!Array.isArray(roster)) return out;
-  const ours = roster.filter((c) => c && c.isNamedOurs === true && typeof c.sessionName === 'string' && c.sessionName);
+  const { ourCard } = require('./projects');   // the one spelling of "this card is ours" (#4183)
+  const ours = roster.filter((c) => c && typeof c.sessionName === 'string' && c.sessionName && ourCard(c.sessionName, roster) === c);
   const want = String(name).trim().toLowerCase();
   const byName = [...new Set(ours.filter((c) => typeof c.name === 'string' && c.name.trim().toLowerCase() === want).map((c) => c.sessionName))];
   const { nameKey, takenKey, fleet } = require('./agentnames');
