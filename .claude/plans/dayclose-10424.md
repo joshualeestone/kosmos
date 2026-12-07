@@ -23,7 +23,8 @@ it, so a close named nobody.
   close. Pinned: a part closed with `by` and no `closedBy` credits nobody.
 - The `not-run` row (a closed task marked never run later) carries the closer too.
 - engine/feedbackday.js taskChanges: a `closed` row with replacedBy is listed as "closed as replaced", one with
-  notRun as "closed as not run", as the task's activity says them.
+  notRun as "closed as not run" (the activity says "Closed as replaced by task N" and "Closed without running"). A
+  close marked replaced or not run later keeps its own row kind ("replaced", "not-run"); left as it is.
 - hadDay reads the same taskChanges, so a day whose only work was closing tasks now counts as a day: the feedback
   nudge (engine/feedbacknudge.js) asks that agent for its report, as it should.
 
