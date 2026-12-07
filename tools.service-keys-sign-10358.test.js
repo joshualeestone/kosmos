@@ -376,15 +376,24 @@ test('a release signing key is refused as the signing key, even before a recover
   // CONTROL: the same run with the signing key not among the release keys signs.
   r = inproc(['1', out, 'current=' + spki(CUR)], { RECOVERY_KEYS: [], KEYS: [spki(OTHER)] });
   assert.equal(r.code, 0, r.said);
-  // The default is the release key list this copy ships (manifest-verify KEYS): with no KEYS seam, a key added to
-  // that very list is refused, and the same run without it signs.
+  // A shipped release key named as a service key is refused too (exit 1), before anything is written.
+  const out2 = dir();
+  r = inproc(['1', out2, 'current=' + spki(CUR), 'next=' + spki(NEXT)], { RECOVERY_KEYS: [], KEYS: [spki(NEXT)] });
+  assert.equal(r.code, 1, r.said); assert.match(r.said, /a key in the set is a shipped release key/);
+  assert.deepEqual(fs.readdirSync(out2), []);
+  // The default is the release key list this copy ships (manifest-verify KEYS): with no KEYS seam, keys added to that
+  // very list are refused both ways, and the same runs without them sign. This relies on KEYS being a plain array; if
+  // it is ever frozen, test the default by identity instead.
   const shipped = require('./engine/manifest-verify').KEYS;
-  shipped.push(ROOT_PUB);
+  const n = shipped.length;
+  shipped.push(ROOT_PUB, spki(NEXT));
   try {
-    const out3 = dir();
-    r = inproc(['1', out3, 'current=' + spki(CUR)], { RECOVERY_KEYS: [] });
+    r = inproc(['1', dir(), 'current=' + spki(CUR)], { RECOVERY_KEYS: [] });
     assert.equal(r.code, 2, r.said); assert.match(r.said, /that private key is a release key/);
-  } finally { shipped.splice(shipped.indexOf(ROOT_PUB), 1); }
+    r = inproc(['1', dir(), 'current=' + spki(CUR), 'next=' + spki(NEXT)], { RECOVERY_KEYS: [] }, pem(OTHER));
+    assert.equal(r.code, 1, r.said); assert.match(r.said, /a key in the set is a shipped release key/);
+  } finally { shipped.length = n; }
+  assert.equal(inproc(['1', dir(), 'current=' + spki(CUR), 'next=' + spki(NEXT)], { RECOVERY_KEYS: [] }).code, 0, 'CONTROL: NEXT not shipped, it signs');
   assert.equal(inproc(['1', dir(), 'current=' + spki(CUR)], { RECOVERY_KEYS: [] }).code, 0, 'CONTROL: not in the shipped list, it signs');
 });
 

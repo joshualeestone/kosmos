@@ -109,8 +109,8 @@ function main(argv, stdin, { verify = verifyServiceKeySet, RECOVERY_KEYS = BUILT
   const recoveryPub = crypto.createPublicKey(priv).export({ format: 'der', type: 'spki' }).toString('base64');
   // The recovery key is never also a service key: whoever held that service key would hold the root.
   if (entries.some((e) => RECOVERY_KEYS.includes(e.pub))) { console.error('a key in the set is a built-in recovery key; recovery keys are never service keys'); return 1; }
-  // A shipped release key named as a service key would put the release private key on the coordinator, the reuse the
-  // signing-key check below stops from the other side.
+  // A release private key would then sit on the coordinator: release keys are never service keys (and, below, never
+  // the recovery key).
   if (entries.some((e) => KEYS.includes(e.pub))) { console.error('a key in the set is a shipped release key; release keys are never service keys'); return 1; }
   if (entries.some((e) => e.pub === recoveryPub)) { console.error('that private key is one of the service keys named; the recovery key must be a different key'); return 2; }
   // As tools/lib/release-keys-sign.js does: a release signing key is never the recovery key. Before a recovery key is
