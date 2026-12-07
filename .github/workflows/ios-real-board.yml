@@ -5,7 +5,8 @@
 # and on a pull request that changes its own pieces. The shots are the result: download the xcresult artifact and open
 # it in Xcode (or read the attachment list in the log).
 # How: ios/tools/real-board.js starts mobile-shots.js --keep (the sanctioned throwaway board, sample team, leak guard)
-# and a control address; the Debug build's KOSMOS_DEV_BOARD_URL (BoardClient.devBoard) points the native client at it;
+# and a control address; the Debug build's KOSMOS_DEV_BOARD_URL (BoardClient.devBoard) points the native client at it
+# (the throwaway board is fully sandboxed, so it asks for no token and nothing stands between the app and it);
 # RealBoardUITests taps to Ada's profile, shoots each part, then asks the control address to stop the board and shoots
 # Files again (#7842).
 name: ios-real-board
@@ -23,17 +24,19 @@ on:
 permissions:
   contents: read
 
+# The throwaway board must never count as an install or reach the community (as linux-family-install-7281.yml). At the
+# top level, where tools/test-ci-created-url-6742.sh looks for it.
+env:
+  AGENT_WORKFORCE_CREATED_URL: http://127.0.0.1:9/api/created
+  AGENT_WORKFORCE_FEEDBACK_URL: http://127.0.0.1:9/api/feedback
+  AGENT_WORKFORCE_COMMUNITY_URL: http://127.0.0.1:9
+  KOSMOS_NO_OPEN: '1'
+
 jobs:
   shots:
     name: native screens on a real board
     runs-on: macos-latest
     timeout-minutes: 60
-    env:
-      # The throwaway board must never count as an install or reach the community (as linux-family-install-7281.yml).
-      AGENT_WORKFORCE_CREATED_URL: http://127.0.0.1:9/api/created
-      AGENT_WORKFORCE_FEEDBACK_URL: http://127.0.0.1:9/api/feedback
-      AGENT_WORKFORCE_COMMUNITY_URL: http://127.0.0.1:9
-      KOSMOS_NO_OPEN: '1'
     steps:
       - uses: actions/checkout@v4
 
@@ -62,7 +65,14 @@ jobs:
       - name: Build and run RealBoardUITests
         run: |
           set -o pipefail
-          rt="$(xcrun simctl list runtimes available | grep -o 'com.apple.CoreSimulator.SimRuntime.iOS-[0-9-]*' | sort -V | tail -1)"
+          # The newest runtime the SELECTED Xcode can run (its simulator SDK), as ios/tools/ui-sample.sh picks it: a
+          # runtime newer than that SDK is refused as a destination.
+          sdk="$(xcrun --sdk iphonesimulator --show-sdk-version 2>/dev/null)"; cap="$(printf '%s' "${sdk:-999}" | tr . -)"
+          rt="$(xcrun simctl list runtimes available | sed -n 's/.*\(com\.apple\.CoreSimulator\.SimRuntime\.iOS-[0-9-]*\).*/\1/p' \
+            | sort -V | awk -v cap="$cap" '{ v = $0; sub(/.*iOS-/, "", v); if (cmp(v, cap) <= 0) last = $0 }
+                function cmp(a, b,   x, y, i, n) { n = split(a, x, "-"); split(b, y, "-"); for (i = 1; i <= 3; i++) { if (x[i] + 0 < y[i] + 0) return -1; if (x[i] + 0 > y[i] + 0) return 1 } return 0 }
+                END { print last }')"
+          [ -n "$rt" ] || { echo "::error::no iOS simulator runtime at or below the iphonesimulator SDK ${sdk:-?}"; exit 1; }
           dt="$(xcrun simctl list devicetypes | sed -n 's/.*(\(com\.apple\.CoreSimulator\.SimDeviceType\.iPhone-[0-9]*\))$/\1/p' | sort -V | tail -1)"
           udid="$(xcrun simctl create kosmos-real-board "$dt" "$rt")"
           xcrun simctl boot "$udid" && xcrun simctl bootstatus "$udid" -b > /dev/null
@@ -70,7 +80,7 @@ jobs:
           TEST_RUNNER_KOSMOS_DEV_BOARD_URL="$BOARD_URL" TEST_RUNNER_KOSMOS_TEST_CONTROL_URL="$CONTROL_URL" \
             xcodebuild test -project ios/Kosmos.xcodeproj -scheme Kosmos -configuration Debug \
               -destination "id=$udid" -only-testing:KosmosUITests/RealBoardUITests \
-              -resultBundlePath "$RUNNER_TEMP/real-board.xcresult" CODE_SIGNING_ALLOWED=NO \
+              -resultBundlePath "$RUNNER_TEMP/real-board.xcresult" \
             | tee "$RUNNER_TEMP/real-board.log" | grep -E "REAL-BOARD|Test Case|error:|\*\* TEST" || true
           grep -q "Test Case .*testAgentScreensOnARealBoard.* passed" "$RUNNER_TEMP/real-board.log"
 

@@ -33,6 +33,9 @@ final class RealBoardUITests: XCTestCase {
         let cannot = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "We cannot read this right now"))
         print("REAL-BOARD #7840: 'We cannot read this right now' shown \(cannot.count) times on a working board")
         shot(app, "3-profile-top")
+        // #7840's own line: on a working board neither part may say it cannot be read. Asserted after the shot, so a
+        // failure still leaves the picture of it.
+        XCTAssertEqual(cannot.count, 0, "the profile says 'We cannot read this right now' on a working board (#7840)")
         for i in 0..<6 { app.swipeUp(); shot(app, "4-profile-scroll-\(i)") }   // instructions, skills, provider, files
 
         // #7842: the board goes away with Files on screen; its list should stay, marked as not answering.
