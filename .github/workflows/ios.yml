@@ -246,7 +246,7 @@ jobs:
             # that first started it, on which the label was not there yet. An answer that is neither true nor false
             # (a failed call, no number) is unsure, and unsure tests the UI.
             now=''
-            case "$PR_NUMBER" in ''|*[!0-9]*) ;; *) now=$(gh api -X GET "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq '[.labels[].name] | index("ui-ready") != null' 2>/dev/null) || now='' ;; esac
+            case "$PR_NUMBER" in ''|*[!0-9]*) ;; *) now=$(gh api -X GET "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq '[.labels[].name | ascii_downcase] | index("ui-ready") != null' 2>/dev/null) || now='' ;; esac
             # Every other run of this workflow for this branch since the pull request opened that finished with a
             # verdict. This run is taken out by its id. Newest first, 30 a page: 30 newer runs all cancelled read as
             # none, and the UI runs.

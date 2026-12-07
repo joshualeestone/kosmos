@@ -98,6 +98,8 @@ grep -q -- '-X GET repos/owner/kosmos/pulls/41 ' "$S/calls" && pass "the label i
 labels bug ui-ready
 expect "no label on the event, ui-ready on GitHub now (a run started again): the UI runs" "run=true" on pull_request owner/kosmos false
 grep -q 'carries ui-ready now' "$T/log" && pass "and it says the label was read now" || fail "it did not say why: $(cat "$T/log")"
+labels UI-Ready
+expect "GitHub's label names ignore case, and so does this read: UI-Ready is the label, the UI runs" "run=true" on pull_request owner/kosmos false
 labels ui-ready-later not-ui-ready
 expect "a label whose name only contains ui-ready is not the label: SKIPPED" "run=false" on pull_request owner/kosmos false
 labels
