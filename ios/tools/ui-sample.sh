@@ -249,7 +249,8 @@ fi
 earlier=" EarlierDroppedUITests EarlierDeleteShiftUITests EarlierPagesUITests EarlierDoubleAskUITests ChatSearchUITests ChatDragUITests StopAddingUITests "
 # kosmos#9582: the lazy arm (the "ui tests (sample board)" jobs) in two halves the same way, as the one job ran 46 to 76
 # minutes against its 75-minute limit (eight runs, 2026-11-29 to 12-01; one of main's was cancelled at the limit). Split
-# by each class's measured time, not by count: about 30 and 30 minutes of checks at the median (per class on #9582).
+# by each class's measured time, not by count: about 30 and 30 minutes of checks at the median (per class on #9582;
+# grown since, see kosmos#10345 below).
 # 1/2 is named here, every other class is 2/2, so together the halves are always the whole list
 # (ios.ui-sample-shard-9582.test.js checks it; -8453 the UIKit arm). Move a class across if a run shows one half near the limit.
 # kosmos#9582 (PR #9591's first run, 12-01): a half's FIRST class meets the fresh simulator's cold start. On main
@@ -257,9 +258,9 @@ earlier=" EarlierDroppedUITests EarlierDeleteShiftUITests EarlierPagesUITests Ea
 # AttachMenuUITests runs after it and passes in 24 s; first in 1/2 it failed at 63 s and its retry hung until the job's
 # limit. So the opener runs at the start of BOTH halves (one test, about 2 min more in 1/2), and every other class in one.
 lazyopener="AIPoliciesUITests"
-# kosmos#10345: 2/2 grew to 66 to 76 minutes (one passing run cut at 75.7) while 1/2 stayed near 41. Per class, branch
-# iosmin-9932's run on 12-07: 2/2 held 65.6 minutes of tests (job 146468060803), 1/2 held 31.1 (job 145712656428).
-# KeyboardSlideUITests (7.5 min there) and TextSizeUITests (9.9 min) moved to 1/2, about 48.5 and 48.2 minutes each.
+# kosmos#10345: 2/2 jobs grew to 66 to 76 minutes (one, its checks still passing, was cancelled at 75.7) while 1/2 jobs
+# stayed near 41. Test time per class, one run on 12-07 (47763414104): 2/2 held 65.6 minutes of tests, 1/2 held 32.1.
+# KeyboardSlideUITests (7.5 min there) and TextSizeUITests (9.9 min) moved to 1/2: about 49.5 and 48.2 minutes each.
 lazyfirst=" AttachMenuUITests BlankRingUITests BoardGroundUITests FailureScreensUITests GlobalSkillsUITests KeyboardSlideUITests LaunchHandoverUITests RoomAlsoAnswersUITests RoomOpensAtNewestUITests SendMovesOnceUITests TaskPageActionsUITests TextSetupUITests TextSizeUITests UnsentDraftUITests UpdatesUITests WarmReturnChatUITests "
 if [ -n "$shard" ]; then
   if [ "$uikit" = 1 ]; then first="$earlier"; else first="$lazyfirst"; fi
