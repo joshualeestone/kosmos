@@ -51,7 +51,7 @@ done
 for h in "$MSHA" "$LSHA" "$SSHA"; do [[ "$h" =~ ^[0-9a-f]{8,64}$ ]] || usage "a sha must be 8 to 64 lowercase hex characters (got '$h')"; done
 [[ "$NC" =~ ^[0-9a-f]{7,40}$ ]] || usage "--commit must be 7 to 40 lowercase hex characters (got '$NC')"
 [[ "$PORT" =~ ^[0-9]+$ ]] || usage "--port must be a number (got '$PORT')"
-[ "$FORCE" = 0 ] || [ "${#HAND}" -ge 20 ] || usage "--force needs --hand-check \"<what you checked on $V, and how>\" (20 or more characters, as promote-channel.sh requires)"
+[ "$FORCE" = 0 ] || [ "${#HAND}" -ge 20 ] || usage "--force needs --hand-check \"<what you checked on $V, and how>\" (20 or more characters; promote-channel.sh then applies its own check)"
 [ "$FORCE" = 1 ] || [ -z "$HAND" ] || usage "--hand-check goes with --force"
 SITE="$(cd "$SITE" 2>/dev/null && pwd)" || usage "--site is not a folder"
 
@@ -59,7 +59,11 @@ SITE="$(cd "$SITE" 2>/dev/null && pwd)" || usage "--site is not a folder"
 # Arrays, so a checkout path with a space in it still works.
 CHANNEL=(bash "${KOSMOS_PROMOTE_RUN_CHANNEL:-$HERE/promote-channel.sh}")
 DEPLOY=(sh "${KOSMOS_PROMOTE_RUN_DEPLOY:-$HERE/deploy-site.sh}" --promote)
-if [ -n "${KOSMOS_PROMOTE_RUN_HOLD:-}" ]; then HOLD=(bash "$KOSMOS_PROMOTE_RUN_HOLD"); else HOLD=(gh variable list --repo joshualeestone/chaoskosmos-site); fi
+# The hold lives on the GitHub repo the site checkout pushes to.
+SITE_REPO="$(git -C "$SITE" remote get-url origin 2>/dev/null | sed -n 's#.*github\.com[:/]\([^/]*/[^/]*\)$#\1#p')"; SITE_REPO="${SITE_REPO%.git}"
+if [ -n "${KOSMOS_PROMOTE_RUN_HOLD:-}" ]; then HOLD=(bash "$KOSMOS_PROMOTE_RUN_HOLD")
+elif [ -n "$SITE_REPO" ]; then HOLD=(gh variable list --repo "$SITE_REPO")
+else HOLD=(false); fi
 for _seam in KOSMOS_PROMOTE_RUN_CHANNEL KOSMOS_PROMOTE_RUN_DEPLOY KOSMOS_PROMOTE_RUN_HOLD KOSMOS_PROMOTE_RUN_LOG; do
   [ -z "${!_seam:-}" ] && continue
   [ "${KOSMOS_PROMOTE_RUN_TEST:-}" = 1 ] || usage "$_seam is set but KOSMOS_PROMOTE_RUN_TEST=1 is not: a test seam in a real promote would replace a gate, the hold check or the deploy. Unset it."
@@ -87,9 +91,10 @@ echo "tools: $HERE ($(git -C "$HERE" rev-parse --short HEAD 2>/dev/null || echo 
 
 # ---- the site-deploy hold (kosmos#6305): the backstop must not deploy site main while this pushes and deploys ----
 hold_is_set() {   # prints why not, returns 1, when the hold cannot be read or is not set
-  local holds; holds="$("${HOLD[@]}" 2>&1)" || { echo "could not read the site's repository variables to see SITE_DEPLOY_HOLD: $holds"; return 1; }
-  printf '%s\n' "$holds" | grep -c '^SITE_DEPLOY_HOLD[[:space:]]' >/dev/null \
-    || { echo "SITE_DEPLOY_HOLD is not set. Set it first: gh variable set SITE_DEPLOY_HOLD --repo joshualeestone/chaoskosmos-site --body \"promoting $V\" (docs/releasing.md)"; return 1; }
+  local holds; holds="$("${HOLD[@]}" 2>&1)" || { echo "could not read the variables of the site's GitHub repo (${SITE_REPO:-its origin is not a github.com URL}) to see SITE_DEPLOY_HOLD: $holds"; return 1; }
+  # Set, and naming this version: a hold left over from an earlier promote does not count.
+  [ "$(printf '%s\n' "$holds" | awk -F'\t' -v v="$V" '$1 == "SITE_DEPLOY_HOLD" && index($2, v) { n++ } END { print n + 0 }')" != 0 ] \
+    || { echo "SITE_DEPLOY_HOLD is not set for $V. Set it first: gh variable set SITE_DEPLOY_HOLD --repo $SITE_REPO --body \"promoting $V\" (docs/releasing.md)"; return 1; }
 }
 why="$(hold_is_set)" || stop "$why"
 [ "$(git -C "$SITE" symbolic-ref --quiet --short HEAD 2>/dev/null)" = main ] \
@@ -111,6 +116,7 @@ git -C "$SITE" merge -q --ff-only origin/main \
 # pointer commit an earlier run of this script made and could not push.
 ahead="$(git -C "$SITE" rev-list --count origin/main..HEAD)" || stop "could not count site commits ahead of origin"
 if [ "$ahead" != 0 ]; then
+  # grep -c prints 0 and exits 1 when nothing else is there; only the printed count is used (no set -e here).
   extra="$(git -C "$SITE" diff --name-only origin/main..HEAD | grep -cvE '^(dist/latest\.json|dist/latest-linux\.json|setup|setup\.sha256)$')"
   [ "$ahead" = 1 ] && [ "$extra" = 0 ] && starts "$(git -C "$SITE" log -1 --format=%s)" "$promote_subject" \
     && git -C "$SITE" log -1 --format=%B | grep -cxF "$promote_trailer" >/dev/null && tree_names_v latest.json \
@@ -170,14 +176,13 @@ tree_names_v latest.json || { verdict "PROMOTE-REFUSED $V: promote-channel exite
 ( . "$HERE/lib/setup-floor.sh" && kosmos_setup_floor_tree_ok "the site about to be committed for the $V promote" "$SITE" ) \
   || unfinished "the setup floor refuses the promoted site"
 echo "FLOOR-OK"
-# The bytes about to be pushed are the approved ones, whether the gates ran now or an earlier run promoted them.
-PJ="$(cat "$SITE/dist/latest.json")"
-starts "$(printf '%s' "$PJ" | ptr_field sha256)" "$MSHA" || unfinished "dist/latest.json sha256 does not start $MSHA"
-starts "$(printf '%s' "$PJ" | ptr_field setup_sha256)" "$SSHA" || unfinished "dist/latest.json setup_sha256 does not start $SSHA"
-starts "$(sha_of < "$SITE/setup")" "$SSHA" || unfinished "setup does not hash to $SSHA"
-LJ="$(cat "$SITE/dist/latest-linux.json" 2>/dev/null)"
-[ "$(printf '%s' "$LJ" | ptr_field version)" = "$V" ] || unfinished "dist/latest-linux.json does not name $V"
-starts "$(printf '%s' "$LJ" | ptr_field sha256)" "$LSHA" || unfinished "dist/latest-linux.json sha256 does not start $LSHA"
+# The files about to be pushed are byte for byte the staging files of the approved commit $NC (promote-channel.sh
+# copies them unchanged), whether the gates ran now or an earlier run's commit wrote them.
+for pair in dist/latest-staging.json:dist/latest.json dist/latest-linux-staging.json:dist/latest-linux.json \
+            setup-staging:setup setup-staging.sha256:setup.sha256; do
+  cmp -s <(git -C "$SITE" show "$NC:${pair%%:*}" 2>/dev/null) "$SITE/${pair#*:}" \
+    || unfinished "${pair#*:} is not byte for byte $NC:${pair%%:*}, the approved file"
+done
 F=(dist/latest.json dist/latest-linux.json)
 git -C "$SITE" diff --quiet -- setup setup.sha256 || F+=(setup setup.sha256)
 if git -C "$SITE" diff --quiet HEAD -- "${F[@]}"; then

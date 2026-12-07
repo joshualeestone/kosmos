@@ -317,7 +317,7 @@ cut's sha before it starts waiting:
   rewrites the unversioned download, which the rerun does not do.
 
   **Run a promote with `tools/promote-run.sh`, not hand-made copies (kosmos#10350).** Set the site-deploy hold
-  below first: the script stops if it is not set, and pushes nothing if it is cleared while the gates run. Clear it
+  below first, with a value naming the version: the script stops if it is not set for V, and pushes nothing if it is cleared while the gates run. Clear it
   after the served bytes are verified. It takes the version and the approved bytes as arguments
   (`--site --version --sha --linux-sha --setup-sha --commit --approval`), needs the site checkout on main and puts
   it back to what origin serves (stopping on a commit origin does not have), checks the approved bytes on disk and
@@ -329,8 +329,9 @@ cut's sha before it starts waiting:
   are accepted, a run's last line starts `PROMOTE-DONE`, `PROMOTE-HELD`, `PROMOTE-REFUSED`, `PROMOTE-STOPPED` or
   `PROMOTE-UNFINISHED` (exit 0, 20, 21, 22, 23), so a watcher reads one line. After an UNFINISHED from the push, the deploy, or
   a hold cleared while the gates ran (each comes after its pointer commit), set the hold if it is off and run it
-  again: it does not rerun the gates for a pointer its own commit (marked `Promote-Run:`) wrote, and it pushes that
-  commit if it is still unpushed. If the push was refused because origin moved, rebase that one commit onto
+  again: it does not rerun the gates for a pointer written by a commit marked `Promote-Run:` (a marker, not a proof:
+  either way the pointers and installer must be byte for byte the approved commit's staging files before anything
+  is pushed), and it pushes that commit if it is still unpushed. If the push was refused because origin moved, rebase that one commit onto
   origin/main by hand first. After any other UNFINISHED the checkout is left as it is, and the next run stops on it
   until it is finished by hand. A run that ends without a verdict of its own still ends on a `PROMOTE-UNFINISHED`
   line, exit 23. It stops if origin's pointer already names V and no run of it wrote that pointer. Run it from a current checkout of main: it uses the tools beside it
