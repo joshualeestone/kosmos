@@ -26,6 +26,8 @@ on the code that lands first. Retargeted onto android-shell-8046 once A merges.
   composition that brings the rows, from the layout before them. The list's own key anchoring is not enough: at the
   top the first item is a day line (measured on the emulator: 74 px, then 13 px from the content padding; 0 px now).
   The iPhone's earlierLanding hold is for its UIKit list and is not ported.
+  Its rule (which item is the anchor, and where it goes) is a plain function, `anchorMove`, tested in ChatAnchorTest;
+  only the list calls around it are checked on the emulator alone.
   It runs on any change of the lines (a gap fill in the middle can change the key of the day line on screen), and it
   stops a fling still running when rows land above (kept: the place over the momentum; rejected: skipping it during a
   scroll, which loses the place exactly when a fast reader reaches the top).

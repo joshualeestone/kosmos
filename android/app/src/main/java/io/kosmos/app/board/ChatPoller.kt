@@ -104,7 +104,8 @@ class ChatPoller(
                 // loop (ChatView's fillGap is its own Task): the next read is not held for it, and only the loop's reads
                 // start one, so a Try again's or a press's read never waits on it. A failed or moved fill is tried again
                 // after the next read; one already running makes this a no-op.
-                if (_state.value.earlier.open) launch {
+                // Only after an answered read, as the iPhone's (a read that got no answer says the Mac is not there either).
+                if (_state.value.earlier.open && lastReadAnswered) launch {
                     // A fill's failure says nothing (the next read tries again), and never ends the read loop beside it.
                     try { fillGap() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { }
                 }
@@ -138,6 +139,7 @@ class ChatPoller(
             earlier = Chat.Earlier(opening = s.earlier.opening + 1))
         earlierWaitsFor = readsStarted
         windowThisOpening = false
+        chatOpenings++
     }
 
     /** One read of the conversation, applied. true when it was the newest page only, and it landed. While the chat is
@@ -148,6 +150,7 @@ class ChatPoller(
     suspend fun readOnce(markSeen: Boolean = false): Boolean {
         val n = ++readsStarted
         val s = _state.value
+        val openedAt = chatOpenings
         val (tail, tag) = Chat.threadAsk(s.fullRead, s.thread != null, s.etag)
         val c = readCookie()
         val request = if (c === CookieFailed) null else Chat.threadRequest(mac, session, c as String?, tail, tag)
@@ -155,6 +158,7 @@ class ChatPoller(
         val read = if (c === CookieFailed) Chat.ThreadRead.NoAnswer
             else if (request == null) Chat.ThreadRead.SignedOut else Chat.readThread(ask(request))
         coroutineContext.ensureActive()
+        lastReadAnswered = read is Chat.ThreadRead.Got || read == Chat.ThreadRead.Unchanged
         // Dropped as older than one already applied: still a first page only while no whole window has landed, so the
         // loop reads the whole window at once (kosmos#7810) whichever read it was that landed.
         if (n < readApplied) return tail != null && _state.value.thread != null && !_state.value.fullRead
@@ -171,8 +175,10 @@ class ChatPoller(
         // first page, and the rows it adds above are older ones, not new.
         val wasWhole = _state.value.fullRead
         apply(read, wholeWindow = tail == null)
-        // After apply: a read carries from the one before only when that one was this opening's too.
-        if ((read is Chat.ThreadRead.Got && tail == null) || read == Chat.ThreadRead.Unchanged) windowThisOpening = true
+        // After apply: a read carries from the one before only when that one was this opening's too (begun in it, so a
+        // press's read that started before a reopen and landed after it does not count).
+        if (((read is Chat.ThreadRead.Got && tail == null) || read == Chat.ThreadRead.Unchanged) &&
+            chatOpenings == openedAt) windowThisOpening = true
         // Seen only while the chat shows: once, after this opening's first answered read; then again for an agent row newer
         // by date than the newest shown before (wherever it falls in the read: a Kosmos line or the person's own send can
         // land after it, and the shown newest may be gone from a later read). Older rows a whole window brings under a
@@ -205,6 +211,10 @@ class ChatPoller(
      *  window a carry may compare with. Kept from a closed chat, it is not, and rows it slid out would open earlier rows
      *  in a chat that opens with none. */
     private var windowThisOpening = false
+    /** Whether the last read got an answer (the thread, or unchanged): the loop starts a gap fill only then. */
+    private var lastReadAnswered = false
+    /** Counts the chat's openings ([reopen]); the earlier pages' own opening number also moves on a page or a reset. */
+    private var chatOpenings = 0
 
     /**
      * One page before what is loaded, when the person is at the top of it ([topVisible]) and the open has settled at the
@@ -271,7 +281,7 @@ class ChatPoller(
                 }
             }
             // The end never moves back. The id filter is a backstop only: carryDropped never runs while a fill is in
-            // flight, and its rows keep the latest read's ids while a fill's are an earlier page's, so the two never meet.
+            // flight, and its rows' ids are by position (carried|) while a fill's are an earlier page's (older|).
             val e = _state.value.earlier
             val known = e.rows.mapTo(HashSet()) { it.id }
             _state.value = _state.value.copy(earlier = e.copy(rows = e.rows + got.filter { it.id !in known },

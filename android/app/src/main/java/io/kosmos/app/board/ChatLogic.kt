@@ -755,9 +755,10 @@ object Chat {
         // lines by id (a key twice is a crash on Android, where the iPhone only misdraws). Never shared with a page's
         // either: a page's id is its start and the Mac's id.
         val dropped = previous.rows.subList(0, shift).mapIndexed { i, r -> r.copy(id = "carried|${previous.olderCount + i}|${r.id}") }
-        if (!e.open) return e.copy(open = true, rows = dropped.toList(), before = previous.olderCount, end = fresh.olderCount)
+        if (!e.open) return e.copy(open = true, rows = dropped, before = previous.olderCount, end = fresh.olderCount)
         // Open: only what lies at or after the loaded rows' end, and only when they reach the previous window.
         if (e.end < previous.olderCount || e.end >= fresh.olderCount) return e
+        // A backstop only: carried ids are by position, so none can already be loaded.
         val known = e.rows.mapTo(HashSet()) { it.id }
         return e.copy(rows = e.rows + dropped.drop(e.end - previous.olderCount).filter { it.id !in known }, end = fresh.olderCount)
     }
