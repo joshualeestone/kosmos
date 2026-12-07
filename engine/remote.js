@@ -3084,7 +3084,7 @@ const computerName = (v) => (typeof v === 'string' && NAME_RULE.test(v.trim().to
 /* A tunnel from before slice 1 has no `join` verb: clap refuses it with exit 2 before doing anything. */
 /* kosmos#6590 (S-7d branch c): the typed-code Allow. A browser that proved its own key on this computer's address waits
    as a row the tunnel lists (`devices waiting`: never its code); the person types the code that browser shows. All of
-   it is INERT until the board-v2 marker is in the state folder, which only a later step writes: until then nothing
+   it is INERT until the board-v2 marker is in the state folder, which writeBoardV2IfReady below writes (c6): until then nothing
    here spawns, no route answers more than "not yet", and every existing screen behaves as before. */
 const BOARD_V2_FILE = 'board-v2';
 /* kosmos#6590 (S-7d branch c, c6): the marker that turns the v2 gate on for this computer. Written by this board, never
