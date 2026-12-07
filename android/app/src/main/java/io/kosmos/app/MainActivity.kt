@@ -150,8 +150,8 @@ data class PushTap(val url: String, val seq: Int) {
 
 /**
  * kosmos#8046 native sign-in (slice 2a): with no saved session the app opens the native email-and-code sign-in. A
- * finished sign-in is saved and handed to the board; a step the native screen does not build goes to the web sign-in
- * page (the board host with no session), as before.
+ * finished sign-in is saved and handed to the board. The web sign-in page (the board host with no session, onWeb) is
+ * kept for a step the native screen does not build, but no step goes there today (no step is a web page, Josh 12-02).
  */
 @Composable
 fun BoardApp(pushTap: PushTap? = null) {
