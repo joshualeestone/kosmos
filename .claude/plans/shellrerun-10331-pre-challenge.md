@@ -2,11 +2,11 @@
 pre_challenge: true
 method: challenge-loop
 branch: shellrerun-10331
-diff_hash: dd9aa1a51da2a85f3383616e87c29c5b5802f0688586ae77372c903b5c2412ff
-validation: local only (tools/test-cut-rerun-guard.sh and tools/test-leak-gates-9708.sh, both exit 0 on 4407dea9d7, rebased on main bb80bfb0f2); no cut and no suite was run; the full suite runs on the PR's CI
+diff_hash: d33024c7643553ab63ef443845c6f21005fe5ad28684edd0ce90877f3558429c
+validation: local only (tools/test-cut-rerun-guard.sh and tools/test-leak-gates-9708.sh, both exit 0 on f774678093, with tools/test-launchagent-leak-guard-3011.sh and tools/test-mktemp-template-4298.sh, rebased on main bb80bfb0f2); no cut and no suite was run; the full suite runs on the PR's CI
 subdir_audit: not run (no CLAUDE.md in the diff)
-timestamp: 2026-12-07T10:28:00Z
-iterations: 2
+timestamp: 2026-12-07T10:49:58Z
+iterations: 5
 converged: false
 ---
 
@@ -38,6 +38,18 @@ Round 1 ran before the rebase onto bb80bfb0f2 (old head 3fcb380a69); round 2 ran
 - [NIT] tools/test-cut-rerun-guard.sh - the run-tests.sh condition is pinned by a search of its source text, which would still pass if the line were dead; the behaviour is covered through the lifted block in tools/test-leak-gates-9708.sh --> RESIDUAL, named here
 - [STRENGTH] stale or foreign records: each attempt has its own path, removed before the run, at the runner's start and after every read
 - [STRENGTH] at most 2 attempts; a green on attempt 2 still needs exit 0 and the shell-shard proof line; a leak in the second run turns the exit red
+
+#### Iteration 3
+
+Opus, blind. Ship: yes. [WARNING] armed is not looked: the #3011 check returns 0 without looking when its baseline is gone or its second mktemp fails, and #4273 skips launchd with an empty label snapshot; a leaking shell-only run still wrote a clean record. FIXED 60fbc16138: the lib says UNCHECKED on stderr (still 0), run-tests.sh remembers it, the record needs armed and looked. Seven arms; five mutations on copies, each red on its own arm. [WARNING] the grep pins are redundant: kept, they cost nothing.
+
+#### Iteration 4
+
+Sonnet, blind. Ship: yes. [WARNING] a #3011 folder that cannot be listed gives two empty snapshots; [WARNING] a label snapshot gone by the end skips launchd silently. FIXED e74d6ad791: both seen from run-tests.sh, two arms, each red on a copy without its line. [NIT] guards' own tools failing quietly: named beside the condition as not seen.
+
+#### Iteration 5
+
+Opus, blind. Ship: yes, no blocker. [WARNING] the one 2 h set of claim renewals holds the node file reruns and both shell attempts; under load they can outlast it. NOT FIXED: the verdict runs in a subshell (release.sh line 1371), so a renewer restarted there could not be stopped; said in the lib header, the plan and on the card. [NIT] fork failure under a full process table: added to the not-seen comment. Not converged: round 5 produced comment changes and one open warning.
 
 ### Final Ledger
 
