@@ -68,3 +68,12 @@ closed off would fail on a fetch (none found by reading; the run shows it as a r
      Found while fixing it: my first rewrite piped into grep -q and read "not a partial clone" for a file that is one
      (a vacuous pass). The reads now take their text from a variable.
   2. "The diff reads names only" was false with rename detection on. Fixed in the tool (--no-renames), not the comment.
+- Round 2 (Sonnet, whole branch): no blocker, one warning, fixed.
+  1. Arm 5 still passed with `set +e` or `exit 0` slipped between its four lines, and stood down when the filter was
+     respelled (tree:0, quoted, a trailing comment, an expression). The step is now pinned whole, line for line, and
+     any `filter:` on the suite job's checkout counts as a partial clone. Ten disarming edits and four spellings are
+     red arms.
+  Seen while fixing it, not changed here: with the pinned text written as a heredoc inside `$( )`, the system bash 3.2
+  stopped at "unexpected EOF" and the script still EXITED 0, without its last line. A reader of this test's exit code
+  alone would have called that green. The construct is gone; the test's last line is its verdict.
+- The new step is stricter than the gate on purpose: with no merge base the gate stands down, the step is a red job.
