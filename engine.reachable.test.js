@@ -528,6 +528,7 @@ const TRIAGED_5548 = {
   writeBoardV2IfReadyForTests: ['engine/remote.js', TEST_SEAM + ' (the board-v2 marker write, with the connector capabilities passed in; production runs it from ensure() every tick)'],
   // kosmos#10378: engine/remote-boardv2-6590.test.js holds a register in flight to show the marker waits for it.
   registerInFlightForTests: ['engine/remote.js', TEST_SEAM + ' (marks a sign-in register as in flight; production sets it in signinRegister and runSetupComplete)'],
+  selfAllowingForTests: ['engine/remote.js', TEST_SEAM + ' (marks the own-browser grant call as in flight; production sets it in allowSelfQuietly)'],
 };
 
 const engineDir = path.join(__dirname, 'engine');

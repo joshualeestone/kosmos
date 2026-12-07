@@ -3091,10 +3091,9 @@ const BOARD_V2_FILE = 'board-v2';
    removed by it on its own (only a Forget or a register, which empty the whole folder, clear it), only when (a) Kosmos+
    is on and this computer is enrolled and not still waiting for an older computer's Allow, (b) no register or Forget is
    rewriting the folder, and (c) the connector it runs says it carries the v2 gate and every verb the typed-code Allow needs
-   (`device-proof-v2`); a connector from before that refuses nothing and the marker is never written; (d) no sign-in's
-   automatic Allow of this computer's own browser is running (it started under the old rule); and (e) this is not a
-   Kosmos cloud machine (onCloudMachine). Retried on every
-   ensure tick, so a registration (whose Forget or reset wipes the folder) gets it again once the capability answer is in.
+   (`device-proof-v2`); a connector from before that refuses nothing and the marker is never written; (d) no sign-in is
+   registering and no automatic Allow of this computer's own browser is running (it started under the old rule); and (e)
+   this is not a Kosmos cloud machine (onCloudMachine). Retried on every ensure tick while this board's tunnel runs, so a registration (whose Forget or reset wipes the folder) gets it again once the capability answer is in.
    Owner-only, written whole (a temporary name, then a rename).
    THE COST, as the design states it: once the tunnel sees this file it starts enforcing (within its own few hours of
    jitter), and every phone or browser allowed before must be allowed again, by typing its code at this computer, within
@@ -3111,10 +3110,14 @@ const BOARD_V2_CAPABILITY = 'device-proof-v2';
 let boardV2Failure = null;
 /* Not on a Kosmos cloud machine (kosmos#10378): it has no browser of its own and Kosmos+ is its only way in, so a rule
    that lets a browser in only by a code typed at the computer cannot be met there. A check that fails counts as a cloud
-   machine: a marker left unwritten costs nothing, one written on a cloud machine cannot be undone from it. The cloud
-   installer's latch holds it back on any platform, not only on Linux where isCloudMachine answers yes. */
+   machine: a marker left unwritten costs nothing, one written on a cloud machine cannot be undone from it. So anything
+   at the latch's name counts (a directory or a link too, where isCloudMachine wants a regular file), on any platform
+   (not only on Linux, where isCloudMachine answers yes), and only a clean "not there" (ENOENT) counts as not a cloud
+   machine. The cloud installer writes the latch before the board first starts and stops if it cannot (install/setup.sh
+   _kosmos_cloud_join), so there is no first start without it. */
 function onCloudMachine() {
-  try { return !!require('./cloudmachine').isCloudMachine({ platform: 'linux', stateDir: STATE_DIR() }); } catch { return true; }
+  try { fs.lstatSync(path.join(STATE_DIR(), require('./cloudmachine').LATCH)); return true; }
+  catch (err) { return !(err && err.code === 'ENOENT'); }
 }
 function boardV2Held() {
   const v = String(process.env.KOSMOS_BOARD_V2 || '').trim().toLowerCase();
@@ -3125,6 +3128,9 @@ function writeBoardV2IfReady(caps = connectorCapabilities) {
   try {
     if (boardV2Held()) return false;
     if (boardV2() || busy() || !read().on || !enrolled() || inState(HELD_FILE)) return false;
+    // Not signinSession (a sign-in's code and phone steps): an abandoned sign-in keeps it until the next one, which would
+    // hold the marker back without a word, and a sign-in that finishes registers, which empties this folder; the
+    // marker is then written again after its automatic Allow (kosmos#10378 review 2).
     if (vouchState || selfAllowing) return false;
     if (onCloudMachine()) return false;
     if (!caps().has(BOARD_V2_CAPABILITY)) return false;
@@ -3135,7 +3141,7 @@ function writeBoardV2IfReady(caps = connectorCapabilities) {
     tmp = null;
     boardV2Failure = null;
     flushWaiting();
-    process.stderr.write('kosmos+: this computer now lets in a new phone or browser only by the code its own page shows\n');
+    process.stderr.write('kosmos+: this computer will soon let in a new phone or browser only by the code its own page shows (its tunnel starts within a few hours)\n');
     return true;
   } catch (err) {
     if (tmp !== null) { try { fs.unlinkSync(tmp); } catch { /* nothing was left, or it cannot be removed */ } }
@@ -4714,6 +4720,7 @@ module.exports = {
   startVouchForTests: () => { startVouch(); return vouchState ? vouchState.secret : null; },   // kosmos#6590 c3
   writeBoardV2IfReadyForTests: writeBoardV2IfReady,   // kosmos#6590 c6
   registerInFlightForTests: (p) => { registerInFlight = p || null; },   // kosmos#10378: a sign-in's register in flight
+  selfAllowingForTests: (v) => { selfAllowing = !!v; },   // kosmos#10378: the own-browser grant's call in flight
   setManagedReaderForTests: (fn) => { managedReader = fn; managedCache = null; },
   setCompanyOpenCommandForTests: (argv) => { companyOpenCommandForTests = argv || null; },
   setCompanyOpenSourceForTests: (src) => { companyOpenSourceForTests = src || null; },
