@@ -88,7 +88,7 @@ test('#10274: a broken record falls back to the modified-time order for one look
   const r = tile(p);
   assert.equal(r.ok, true);
   assert.deepEqual(names(r), names(projects.listFiles(p.dir, 10)), 'the old order, not an error');
-  assert.equal(JSON.parse(fs.readFileSync(firstseen.fileFor(p.id), 'utf8')).v, 3, 'replaced by a fresh record');
+  assert.equal(JSON.parse(fs.readFileSync(firstseen.fileFor(p.id), 'utf8')).v, 4, 'replaced by a fresh record');
   pause();
   write(p.dir, 'second-report.pdf', OLD);
   assert.equal(names(tile(p))[0], 'second-report.pdf', 'and the next newcomer is on the tile again');
@@ -106,27 +106,28 @@ test('#10274: a file edited in place still rises to the top, as it did before th
   const later = new Date(Date.now() + 60e3);   // set, not left to the write: a coarse file clock can lag Date.now()
   fs.writeFileSync(path.join(p.dir, 'plan.md'), 'rewritten');
   fs.utimesSync(path.join(p.dir, 'plan.md'), later, later);   // edited after the newcomers came in
-  assert.equal(names(tile(p))[0], 'plan.md', JSON.stringify(names(tile(p))));
+  const r = names(tile(p));
+  assert.equal(r[0], 'plan.md', JSON.stringify(r));
 });
 
-test('#10274: a file edited after newcomers came in, with no look between, stays above them', () => {
+test('#10274: a newcomer found after a gap sits above files edited in the gap, which stay on the tile', () => {
+  // Splinter's ruling: stamped when a listing runs. Stamped with the earlier look instead, ten edits in the gap would
+  // hide the newcomer again, which is this card's bug.
   const p = folder();
   eleven(p.dir);
-  write(p.dir, 'plan.md', OLD);
-  tile(p);   // the last look before the newcomers
+  tile(p);   // the last look before the gap
   pause();
-  for (let i = 0; i < 9; i++) write(p.dir, 'new-' + i + '.txt', OLD);   // nine copied in, so all fit with plan.md
+  const edited = new Date();
+  for (let i = 1; i <= 10; i++) fs.utimesSync(path.join(p.dir, 'recent-' + String(i).padStart(2, '0') + '.txt'), edited, edited);
   pause();
-  const edited = new Date();   // after they came in, before anyone looks
-  fs.writeFileSync(path.join(p.dir, 'plan.md'), 'rewritten');
-  fs.utimesSync(path.join(p.dir, 'plan.md'), edited, edited);
+  write(p.dir, 'copied.pdf', OLD);   // came in after the edits, nobody looking
   pause();
-  const r = tile(p);   // the page is opened later
-  assert.equal(names(r)[0], 'plan.md', JSON.stringify(names(r)));
-  assert.ok(names(r).includes('new-0.txt'), 'CONTROL: the newcomers are on the tile too');
+  const r = names(tile(p));
+  assert.equal(r[0], 'copied.pdf', JSON.stringify(r));
+  assert.ok(r.includes('recent-01.txt'), 'CONTROL: the edited files are still on the tile');
 });
 
-test('#10274: each saved look moves the lower bound, so a later newcomer is above a file edited before it came', () => {
+test('#10274: a later newcomer is above a file edited before it came', () => {
   const p = folder();
   eleven(p.dir);
   tile(p);   // first look
@@ -143,7 +144,7 @@ test('#10274: each saved look moves the lower bound, so a later newcomer is abov
   assert.ok(r.indexOf('recent-01.txt') >= 0, 'CONTROL: the edited file is on the tile');
 });
 
-test('#10274: a look that changes nothing still moves the lower bound, so a quiet project that is only edited works', () => {
+test('#10274: in a project that is only edited, a file copied in later is above the edits', () => {
   const p = folder();
   eleven(p.dir);
   tile(p);   // the last saved look
@@ -156,6 +157,38 @@ test('#10274: a look that changes nothing still moves the lower bound, so a quie
   write(p.dir, 'copied.pdf', OLD);
   const r = names(tile(p));
   assert.ok(r.indexOf('copied.pdf') >= 0 && r.indexOf('copied.pdf') < r.indexOf('recent-01.txt'), JSON.stringify(r));
+});
+
+test('#10274: a stamp ahead of the clock is pulled back and saved', () => {
+  const p = folder();
+  eleven(p.dir);
+  tile(p);
+  const f = firstseen.fileFor(p.id);
+  const rec = JSON.parse(fs.readFileSync(f, 'utf8'));
+  rec.seen['recent-03.txt'] = Date.now() + 3600e3;   // stamped while the clock ran an hour fast
+  fs.writeFileSync(f, JSON.stringify(rec));
+  firstseen._resetForTest();
+  tile(p);
+  assert.ok(JSON.parse(fs.readFileSync(f, 'utf8')).seen['recent-03.txt'] <= Date.now());
+});
+
+test('#10274: a record that cannot be read falls back for that look and is left as it is', { skip: NO_POSIX_MODES || (process.getuid && process.getuid() === 0 ? 'root reads a mode 000 file' : false) }, () => {
+  const p = folder();
+  eleven(p.dir);
+  tile(p);
+  pause();
+  write(p.dir, 'copied.pdf', OLD);
+  const f = firstseen.fileFor(p.id);
+  const before = fs.readFileSync(f, 'utf8');
+  fs.chmodSync(f, 0o000);
+  try {
+    firstseen._resetForTest();
+    const r = tile(p);
+    assert.deepEqual(names(r), names(projects.listFiles(p.dir, 10)), 'the modified-time order for this look');
+  } finally { fs.chmodSync(f, 0o600); }
+  assert.equal(fs.readFileSync(f, 'utf8'), before, 'not overwritten');
+  firstseen._resetForTest();
+  assert.equal(names(tile(p))[0], 'copied.pdf', 'readable again: the newcomer is on the tile');
 });
 
 test('#10274: a folder reached for the first time does not crowd the tile as new', () => {
