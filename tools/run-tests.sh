@@ -979,13 +979,15 @@ fi
 # minutes on 2026-12-07 behind full suites that each held the Mac for about 50, with nobody queued ahead of it; a
 # place at the front of the queue would not have helped. CI runs the whole suite on every pull request, and no gate
 # needs it locally (Splinter, 09:31). The pool says it is waiting in <marker dir>/merge-pool-waiting (read by
-# tools/lib/pool-wait.sh, which says what counts). A suite REFUSES rather than waits: a waiting suite stays in the queue
-# ahead of a probe queued after it, and the probe would wait behind it. It asks at its start and again right after its
-# wait ends (before any test runs), so a suite that was already waiting when the pool filled steps aside too. Not
-# asked: --only, a CI part or shard, the genuine main canary (#5272: started by absolute path on main's tip, as the queue requires), a suite a test started, and a CI job; a release
-# cut's own suite is asked and not refused (it holds a release claim). KOSMOS_FULL_SUITE_DESPITE_POOL=1 runs anyway and says so. Exit 2, as
-# the light-side-turn refusal above: this run steps aside, it did not fail. A queued-heavy turn holds a claim and skips
-# the waits below, so it is asked only here, after queued-heavy's own wait: it is refused then, and the wait is lost.
+# tools/lib/pool-wait.sh, which says what counts). A suite REFUSES rather than waits: a waiting suite stays in the
+# queue ahead of a probe queued after it, and the probe would wait behind it. It asks at its start and again right
+# after its wait ends (before any test runs), so a suite that was already waiting when the pool filled steps aside
+# too. Not asked: --only, a CI part or shard, the genuine main canary (#5272: started by absolute path on main's tip,
+# as the queue requires), a suite a test started, and a CI job; a release cut's own suite is asked and not refused
+# (pool-wait.sh says how a cut is told apart). KOSMOS_FULL_SUITE_DESPITE_POOL=1 runs anyway and says so. Exit 2, as
+# the light-side-turn refusal above: this run steps aside, it did not fail. A queued-heavy turn holds a claim and
+# skips the waits below, so it is asked only here, after queued-heavy's own wait: it is refused then, and the wait is
+# lost.
 . "$REPO/tools/lib/pool-wait.sh" 2>/dev/null || true
 _rt_pool_check=0
 command -v kosmos_pool_wait_applies >/dev/null 2>&1 \
@@ -1052,7 +1054,7 @@ _rt_t0="$(date +%s)"
 # run-tests.sh skip the queue and fail, and an inherited KOSMOS_NO_WAIT reds 19 of test-cut-guard.sh's arms (2026-09-29).
 # The list lives in tools/lib/cut-guard.sh (KOSMOS_WAIT_CONTROL_VARS); a lib that failed to load leaves it empty and unsets nothing.
 unset ${KOSMOS_WAIT_CONTROL_VARS:-}
-unset KOSMOS_FULL_SUITE_DESPITE_POOL   # kosmos#10368: this run's override, not its tests'
+unset KOSMOS_FULL_SUITE_DESPITE_POOL KOSMOS_POOL_WAIT_FRESH_S   # kosmos#10368: this run's controls, not its tests'
 
 # --- one temp root for this run, removed when it ends (#1151) -----------------
 #

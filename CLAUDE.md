@@ -21,6 +21,8 @@ explicitly to learn the repo's pre-PR commands and conventions.
 
 - `yarn test` runs `bash tools/run-tests.sh` (the canonical runner). Do NOT invoke
   `node --test` with a bare glob directly (see Repo-Specific Conventions below).
+  A whole local suite refuses (exit 2) while the merge pool has heads waiting (kosmos#10368): run
+  `yarn test:pre-pr` or `--only <file>` instead; `KOSMOS_FULL_SUITE_DESPITE_POOL=1` runs it anyway.
 - `yarn test:shell` runs the large shell-and-tooling suite (`bash -n` syntax checks plus
   focused tool tests). `run-tests.sh` runs the same list through `tools/shell-shard.js` (the
   whole list as shard 1 of 1 locally, #5907), which prints each command's time and the slowest

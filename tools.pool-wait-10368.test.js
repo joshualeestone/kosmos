@@ -35,7 +35,7 @@ function ask({ age = 0, pid = 'self', count = '3', marker = true, env = {} } = {
   ].join('\n');
   const r = spawnSync('bash', ['-c', script], {
     encoding: 'utf8',
-    env: { ...process.env, KOSMOS_RUN_MARKER_DIR: dir, KOSMOS_FULL_SUITE_DESPITE_POOL: '', KOSMOS_POOL_WAIT_FRESH_S: '', ...env },
+    env: { ...process.env, KOSMOS_RUN_MARKER_DIR: dir, KOSMOS_POOL_WAIT_WALK_STOP: String(process.pid), KOSMOS_FULL_SUITE_DESPITE_POOL: '', KOSMOS_POOL_WAIT_FRESH_S: '', ...env },
   });
   const rc = (/rc=(\d+)\s*$/.exec(r.stdout) || [])[1];
   return { rc, err: r.stderr };
@@ -76,7 +76,7 @@ function askHolding(label) {
   ].join('\n');
   const r = spawnSync('bash', ['-c', script], {
     encoding: 'utf8',
-    env: { ...process.env, KOSMOS_RUN_MARKER_DIR: dir, KOSMOS_FULL_SUITE_DESPITE_POOL: '', KOSMOS_MACHINE_CLAIM_COOKIE: '' },
+    env: { ...process.env, KOSMOS_RUN_MARKER_DIR: dir, KOSMOS_POOL_WAIT_WALK_STOP: String(process.pid), KOSMOS_FULL_SUITE_DESPITE_POOL: '', KOSMOS_MACHINE_CLAIM_COOKIE: '' },
   });
   return { rc: (/rc=(\d+)\s*$/.exec(r.stdout) || [])[1], err: r.stderr };
 }
@@ -164,7 +164,7 @@ function runBlock(env, marker) {
   const r = spawnSync('bash', ['-c', script], {
     encoding: 'utf8',
     env: { ...process.env, REPO: __dirname, KOSMOS_ONLY: '0', KOSMOS_TEST_PART: 'all', KOSMOS_QUEUE_CLASS: 'heavy',
-      KOSMOS_RUN_MARKER_DIR: dir, KOSMOS_FULL_SUITE_DESPITE_POOL: '', KOSMOS_MACHINE_CLAIM_COOKIE: '',
+      KOSMOS_RUN_MARKER_DIR: dir, KOSMOS_POOL_WAIT_WALK_STOP: String(process.pid), KOSMOS_FULL_SUITE_DESPITE_POOL: '', KOSMOS_MACHINE_CLAIM_COOKIE: '',
       GITHUB_ACTIONS: '', ...env },
   });
   return { code: r.status, out: r.stdout + r.stderr };
@@ -181,4 +181,34 @@ test('kosmos#10368: run-tests.sh\'s own block exits 2 under a live pool, and pas
   const only = runBlock({ KOSMOS_ONLY: '1' }, true);
   assert.equal(only.code, 0, 'an --only run was refused: ' + only.out);
   assert.match(only.out, /BLOCK-PASSED/);
+});
+
+test('kosmos#10368: a suite under tools/release.sh is a cut even with no claim on disk; under another script it is asked', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'poolwait-cut-'));
+  fs.mkdirSync(path.join(dir, 'tools'));
+  const body = `. ${JSON.stringify(LIB)}
+printf '%s\\n%s\\n3\\n' "$(date +%s)" "$$" > "$KOSMOS_RUN_MARKER_DIR/merge-pool-waiting"
+bash -c '. "$1"; kosmos_refuse_whole_suite_if_pool_waiting x; echo "rc=$?"' _ ${JSON.stringify(LIB)}
+`;
+  const run = (name) => {
+    const script = path.join(dir, 'tools', name);
+    fs.writeFileSync(script, body);
+    const r = spawnSync('bash', [script], { encoding: 'utf8', env: { ...process.env, KOSMOS_RUN_MARKER_DIR: dir,
+      KOSMOS_FULL_SUITE_DESPITE_POOL: '', KOSMOS_MACHINE_CLAIM_COOKIE: '', KOSMOS_POOL_WAIT_WALK_STOP: String(process.pid) } });
+    return { rc: (/rc=(\d+)\s*$/.exec(r.stdout) || [])[1], err: r.stderr };
+  };
+  const cut = run('release.sh');
+  assert.equal(cut.rc, '0', 'a suite started under tools/release.sh was refused: ' + cut.err);
+  const other = run('other.sh');
+  assert.equal(other.rc, '1', 'CONTROL: under tools/other.sh the live pool did not refuse: ' + other.err);
+});
+
+test('kosmos#10368: the override is said once per run, not at both checks', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'poolwait-'));
+  const script = `. ${JSON.stringify(LIB)}; printf '%s\\n%s\\n3\\n' "$(date +%s)" "$$" > "$KOSMOS_RUN_MARKER_DIR/merge-pool-waiting"
+kosmos_refuse_whole_suite_if_pool_waiting a; kosmos_refuse_whole_suite_if_pool_waiting b; echo "rc=$?"`;
+  const r = spawnSync('bash', ['-c', script], { encoding: 'utf8', env: { ...process.env, KOSMOS_RUN_MARKER_DIR: dir,
+    KOSMOS_FULL_SUITE_DESPITE_POOL: '1', KOSMOS_MACHINE_CLAIM_COOKIE: '', KOSMOS_POOL_WAIT_WALK_STOP: String(process.pid) } });
+  assert.match(r.stdout, /rc=0\s*$/, 'the override refused');
+  assert.equal((r.stderr.match(/runs the whole suite anyway/g) || []).length, 1, 'the override line was not said exactly once: ' + r.stderr);
 });
