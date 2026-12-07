@@ -15,6 +15,23 @@ import io.kosmos.app.board.Board
  */
 object NativeSignIn {
 
+    /** What the app shows at the top (MainActivity's BoardApp): the native sign-in, or the board. */
+    sealed interface AppScreen {
+        data object SignIn : AppScreen
+        /** [restoreChat]: a chat open before a recreation may come back (AgentsHost). */
+        data class Board(val restoreChat: Boolean) : AppScreen
+    }
+
+    /**
+     * kosmos#8046: [token] the session the board runs with now; [webRoute] the person chose the web sign-in page (kept
+     * across a recreation, so a rotation does not put the native screen back); [savedAtStart] this activity found a
+     * saved session when it started. A chat comes back only for [savedAtStart]: an activity that started at a sign-in
+     * (native, or the web route, which never saves a session, so this stays false for it on every recreation) comes
+     * after whatever session the saved chat was open under, perhaps another account's (Raiden, #10290).
+     */
+    fun appScreen(token: String?, webRoute: Boolean, savedAtStart: Boolean): AppScreen =
+        if (token == null && !webRoute) AppScreen.SignIn else AppScreen.Board(restoreChat = savedAtStart)
+
     /** One screen of the native flow. Data classes, so a state change restarts the Allow watch on a real change. */
     sealed interface Screen {
         /** The email step: type the address, press Send code. */

@@ -126,15 +126,15 @@ class AgentsTabTest {
         assertFalse("not in the background", Agents.polls(true, s, foreground = false))
     }
 
-    // kosmos#8046: a tapped row opens the native chat over the list; the list does not read under it.
-    @Test fun aTappedRowOpensTheNativeChatAndClosingItReadsAgain() {
+    // kosmos#8046: a tapped row opens the native chat over the list; the list goes on reading under it.
+    @Test fun aTappedRowOpensTheNativeChatAndTheListReadsOnUnderIt() {
         var s = Agents.startRun(Agents.pageSettled(TabState(), mac, false, host), 100_000)
         s = Agents.afterRead(s, mac, list("dana"), 1).state
         val open = Agents.chatOpened(s, "dana")
         assertEquals(Agents.OpenChat(mac, "dana"), Agents.chatShown(open))
         assertFalse("no board page: the WebView is not loaded", open.boardOver)
         assertTrue("the list still covers the board page", Agents.listShown(true, open))
-        assertFalse("no reading under the chat", Agents.polls(true, open, true))
+        assertTrue("the list reads on under the chat, as the iPhone's does", Agents.polls(true, open, true))
         val closed = Agents.chatClosed(open)
         assertNull(Agents.chatShown(closed))
         assertTrue(Agents.polls(true, closed, true))
@@ -156,13 +156,17 @@ class AgentsTabTest {
         assertEquals(Agents.OpenChat(mac, "dana"), Agents.rowTapped(s, "dana", host).state.chat)
         assertNull("an agent's row loads nothing", Agents.rowTapped(s, "dana", host).effect)
         val open = Agents.chatOpened(s, "dana")
-        // A read already in the air when the chat opened, even one saying the session ended, changes nothing and ends
-        // that loop; the chat's own reads find an ended session and hand back.
+        // A read under the chat (the loop reads on there): a list keeps the chat open and the list current; one saying
+        // the session ended changes nothing on screen, as the chat's own reads find it and hand back.
         for (reply in listOf(list("dana", "milo"), gatePage)) {
-            val inAir = Agents.afterRead(open, mac, reply, 2)
-            assertTrue(inAir.stop)
-            assertSame(open, inAir.state)
+            val under = Agents.afterRead(open, mac, reply, 2)
+            assertFalse(under.stop)
+            assertNull(under.effect)
+            assertEquals(Agents.OpenChat(mac, "dana"), Agents.chatShown(under.state))
+            assertFalse(under.state.boardOver || under.state.handBack)
         }
+        val read2 = Agents.afterRead(open, mac, list("dana", "milo"), 2).state
+        assertEquals("the list is current under it", listOf("dana", "milo"), read2.feed.agents.map { it.session }.sorted())
         // A session that ends while a chat is kept but not drawn takes the chat with it, so the list coming back for
         // that Mac never brings back a chat the person had lost.
         // Synthetic: no step builds a kept chat for another Mac than the list's (chatRestored refuses one); this pins
@@ -197,7 +201,7 @@ class AgentsTabTest {
             assertTrue(Agents.tabBarShown(true, s))
             s = Agents.afterRead(s, mac, list("dana"), 1).state
             assertEquals(chat, Agents.chatShown(s))
-            assertFalse("no reading under it once drawn", Agents.polls(true, s, true))
+            assertTrue("the list reads on under it once drawn", Agents.polls(true, s, true))
             assertFalse(Agents.tabBarShown(true, s))
         }
         // Put back for one Mac, the board settling on another drops it.
@@ -414,6 +418,52 @@ class AgentsTabTest {
         assertFalse(back.stop)
         assertFalse(back.state.boardOver || back.state.handBack)
         assertTrue(Agents.listShown(true, back.state))
+    }
+
+    // kosmos#8046: the list reads on under the native chat, so the chat's agent stays current (the iPhone's chat reads
+    // BoardClient.isRunning, from a list that reads under every screen). A session that ends there is left to the
+    // chat's own reads, whose hand-back is the one the person sees.
+    @Test fun theListReadsOnUnderTheNativeChatAndKeepsItsAgentCurrent() {
+        var s = Agents.startRun(Agents.pageSettled(TabState(), mac, false, host), 100_000)
+        s = Agents.afterRead(s, mac, list("dana"), 1).state
+        val open = Agents.chatOpened(s, "dana")
+        assertTrue(Agents.runningForChat(open.feed.agents.first { it.session == "dana" }))
+        val stopped = BoardReply(200, mapOf("agents" to listOf(mapOf("sessionName" to "dana", "state" to "stopped",
+            "running" to false, "hasAvatar" to false, "avatarVer" to "1"))), contentType = json)
+        val read = Agents.afterRead(open, mac, stopped, 2)
+        assertNull(read.effect)
+        assertFalse(read.stop)
+        assertEquals("the chat stays", Agents.OpenChat(mac, "dana"), Agents.chatShown(read.state))
+        assertFalse("its agent is now not running", Agents.runningForChat(read.state.feed.agents.first { it.session == "dana" }))
+        assertFalse(Agents.tabBarShown(true, read.state))
+        // The session ends under the chat: nothing on screen changes here, no board page and no load. A 401 (or no
+        // cookie, read as one) ends it only after the listed run's grace, so it is read twice, the grace apart.
+        for (ended in listOf(gatePage, unauthorized, null)) {
+            val before = if (ended == gatePage) read.state
+            else Agents.afterRead(read.state, mac, ended, 3).state.also { assertNotNull("in its grace", it.feed.unauthorizedSince) }
+            val step = Agents.afterRead(before, mac, ended, 3 + Agents.unauthorizedGraceMs)
+            assertNull("ended, so its grace is over", step.state.feed.unauthorizedSince)
+            assertNull(step.effect)
+            assertFalse(step.stop)
+            assertEquals(Agents.OpenChat(mac, "dana"), Agents.chatShown(step.state))
+            assertFalse(step.state.boardOver || step.state.handBack)
+            assertEquals(mac, step.state.listMac)
+        }
+        // CONTROL: the same ended read with no chat open hands back to the board page.
+        val listOnly = Agents.afterRead(Agents.chatClosed(read.state), mac, gatePage, 4 + Agents.unauthorizedGraceMs)
+        assertEquals(Effect.LoadBoard(mac), listOnly.effect)
+        assertTrue(listOnly.state.handBack)
+        // Closed after the session ended under it, before the chat's own hand-back: the run goes on (polls does not
+        // change), and the next 401 hands back at once, with no fresh grace (the run has listed nothing since the end).
+        val endedUnder = Agents.afterRead(read.state, mac, gatePage, 5).state
+        val closed = Agents.chatClosed(endedUnder)
+        assertTrue(Agents.polls(true, closed, true))
+        val next = Agents.afterRead(closed, mac, unauthorized, 6)
+        assertEquals(Effect.LoadBoard(mac), next.effect)
+        assertTrue(next.state.handBack)
+        // CONTROL: a list read under the chat in between makes the run a listed one again, so a 401 gets its grace.
+        val back = Agents.afterRead(endedUnder, mac, list("dana"), 6).state
+        assertNull("in its grace", Agents.afterRead(Agents.chatClosed(back), mac, unauthorized, 7).effect)
     }
 
     @Test fun aGoodReadNeverClosesAChatThePersonOpened() {
