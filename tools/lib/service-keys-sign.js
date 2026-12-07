@@ -9,7 +9,8 @@
  *
  * <role> is current, next or retiring (exactly one current, at most 3 keys); <service-key> is a coordinator signing
  * key's public half as SubjectPublicKeyInfo base64 (what key-status prints). Each key's kid is computed here, never
- * typed. --issued is for reproducing a set (the test vectors); without it the set carries today's UTC date.
+ * typed. --issued is for reproducing a set (the test vectors); without it the set carries today's UTC date
+ * (after 6 or 7 in the evening in Texas that is tomorrow's date; the verifier only asks that it is a real date).
  * The recovery private key (PKCS#8 PEM) arrives on stdin only, from the password manager it lives in, and is never
  * written anywhere. Writes <out-dir>/service-keys.json FIRST, then signs the bytes READ BACK from that file (what every
  * verifier reads; never a re-serialised copy), writes <out-dir>/service-keys.json.sig, checks the pair with the same
@@ -95,7 +96,7 @@ function main(argv, stdin, { verify = verifyServiceKeySet, RECOVERY_KEYS = BUILT
   if (held) { console.error(held); return 1; }
   let priv;
   try { priv = crypto.createPrivateKey(stdin); } catch {
-    console.error(/ENCRYPTED/.test(stdin) ? 'the private key is passphrase-protected; export it without a passphrase into the pipe' : 'stdin does not hold a private key (copy the whole note, from BEGIN to END)');
+    console.error(/ENCRYPTED/.test(stdin) ? 'the private key is passphrase-protected; export it without a passphrase into the pipe' : (/OPENSSH PRIVATE KEY/.test(stdin) ? 'that is an OpenSSH private key; this needs a PKCS#8 PEM (BEGIN PRIVATE KEY)' : 'stdin does not hold a PKCS#8 private key, BEGIN PRIVATE KEY to END PRIVATE KEY (copy the whole note)'));
     return 2;
   }
   if (priv.asymmetricKeyType !== 'ed25519') { console.error('the private key is not an Ed25519 key'); return 2; }
@@ -179,7 +180,7 @@ function main(argv, stdin, { verify = verifyServiceKeySet, RECOVERY_KEYS = BUILT
   // says so, so nobody publishes it unread.
   let final;
   try { final = verify({ bytes: fs.readFileSync(j), sig: fs.readFileSync(g, 'utf8'), recoveryKeys: [recoveryPub] }); } catch (e) { final = { ok: false, why: e && e.code || 'unreadable' }; }
-  if (!final.ok || typeof final.sha256 !== 'string' || final.sha256 !== check.sha256) { console.error('the set in place did not check out (' + (final.why || 'its bytes changed') + '); it is still in ' + outDir + ': do not publish it, look first'); return 1; }
+  if (!final.ok || typeof final.sha256 !== 'string' || final.sha256 !== check.sha256) { console.error('the set in place did not check out (' + (final.why || 'its bytes changed') + '); it is still in place as ' + j + ' and ' + g + ': do not publish it, look first'); return 1; }
   // Before activation nothing here can say whether that is the Kosmos recovery key: say so FIRST on the screen, not only
   // in this file, because the wrong note from the password manager signs just as well.
   if (!RECOVERY_KEYS.length) console.log('CHECK BY HAND: no recovery key is built into this copy of Kosmos yet, so nothing checked that the signing key is the right one. Compare the public half below with the one being built in before publishing.');
