@@ -177,6 +177,8 @@ class ChatFixtureActivity : ComponentActivity() {
         val net: suspend (io.kosmos.app.board.BoardRequest) -> io.kosmos.app.board.BoardReply = { r ->
             val json = "application/json"
             val before = Regex("thread/older\\?before=(\\d+)").find(r.url)?.groupValues?.get(1)?.toInt()
+            // One line per earlier page asked, so a run can count them against its swipes (logcat tag KosmosFixture).
+            if (before != null) android.util.Log.i("KosmosFixture", "older before=$before")
             when {
                 before != null -> {
                     kotlinx.coroutines.delay(delayMs)

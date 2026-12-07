@@ -395,7 +395,8 @@ class ChatEarlierTest {
         m.gate = CompletableDeferred()
         // The loop: a read, then a fill beside it, which waits on the gated page.
         val loop = launch { p.run() }
-        yield(); yield()
+        // Until the fill is in the air, however many turns the loop takes to get there.
+        kotlinx.coroutines.withTimeout(5_000) { while (!p.state.value.earlier.filling) yield() }
         assertTrue(p.state.value.earlier.filling)
         // A read that is not the loop's (a Try again's or a press's) comes back with the fill still in the air.
         p.readOnce()

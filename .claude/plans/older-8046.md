@@ -41,6 +41,9 @@ on the code that lands first. Retargeted onto android-shell-8046 once A merges.
   apply. A conversation that gets shorter under open pages (a delete on the board or
   another phone) starts them again from the read, as a moved page does; the iPhone has no such guard. The cost: a reader deep in the
   pages loses their place (their message is gone with the pages, and the list keeps its index into the shorter lines).
+  Carried rows take new ids when they leave the window (needed: a key twice is a crash), so anything a row had open
+  (a permission card's Show details) closes as it slides out, and the anchor step reads that row as gone; the list's
+  index keeps the place, as the rows stay at the same indexes.
   Rejected: dropping only the rows at or after the new olderCount, which is right only when the delete was in the latest
   window; a delete among the pages would leave a row twice or missing for the rest of the opening, and a read cannot tell
   the two apart. A delete on the Mac is rare (Android deletes no Mac message), so the rows are kept right over the place. Not covered: a

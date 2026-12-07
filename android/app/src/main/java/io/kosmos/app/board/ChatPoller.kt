@@ -219,7 +219,8 @@ class ChatPoller(
     /**
      * One page before what is loaded, when the person is at the top of it ([topVisible]) and the open has settled at the
      * newest message ([settled]); never while one loads, never after a failure until [retryEarlier], never before a whole
-     * window has landed. The screen calls it when the top shows and after each read. Nothing suspends between the
+     * window has landed. The screen is the gate for both (it calls this with them true, once its open has settled and its
+     * top shows, and after each read); they are parameters so the tests can say otherwise. Nothing suspends between the
      * check and marking it loading, so two calls never ask for the same page.
      */
     suspend fun loadEarlier(settled: Boolean, topVisible: Boolean) {
