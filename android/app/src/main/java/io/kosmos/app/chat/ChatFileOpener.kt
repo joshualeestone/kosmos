@@ -62,8 +62,10 @@ object ChatFileStore {
     fun discard(f: File) {
         if (!f.exists()) return
         val gone = File(f.parentFile, ".gone-" + System.nanoTime() + "-" + f.name)
-        // If it cannot be moved it is left for the next sweep, never deleted late under a name a new fetch may reuse.
-        if (f.renameTo(gone)) sweeper.launch { gone.deleteRecursively() }
+        // Moved, it is deleted off the main thread. If it cannot be moved it is deleted where it stands, now: never left
+        // under a kept name (a file is kept only once it was handed over), and never deleted late under a name a new
+        // fetch may reuse. Rare, so the main thread pays only then.
+        if (f.renameTo(gone)) sweeper.launch { gone.deleteRecursively() } else f.deleteRecursively()
     }
 
     /** Where one download of [id] is written until it is whole: its own folder per fetch, so two fetches of
@@ -153,33 +155,15 @@ class ChatFileOpener(
         if (!opensHere(a) || !ChatFiles.mayOpen(_states.value)) return
         set(a.id, CardState.LOADING, null)
         scope.launch {
-            // Kept in a var from inside the fetch, so a file that landed just as the chat closed is still known here and
-            // removed: a file is kept on the phone only once it was handed over.
-            var landed: File? = null
-            val file = try {
-                withContext(Dispatchers.IO) { fetch(a) { landed = it } }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                // Anything fetch did not catch itself (its setup, the session's cookie) ends as a failed card, never
-                // a crash or a card left on Opening, which would keep every other card from opening.
-                Log.w(TAG, "a chat file could not be fetched", e)
-                null
-            } finally {
-                if (!isActive || !stillCurrent()) landed?.parentFile?.let(ChatFileStore::discard)
-            }
-            if (!stillCurrent()) { set(a.id, CardState.READY, null); return@launch }
-            if (file == null) { set(a.id, CardState.FAILED, ChatFiles.failedLine); return@launch }
-            val note = hand(file)
-            if (note == null) {
-                // Only the file opened last is kept, and only once it is handed over: the accepted cost is that an app
-                // still showing an earlier one loses it.
-                set(a.id, CardState.READY, null)
-                withContext(Dispatchers.IO) { ChatFileStore.forgetKeptBut(ChatFileStore.folder(context), keep = a.id) }
-            } else {
-                file.parentFile?.let(ChatFileStore::discard)   // a file is kept only once it was handed over
-                set(a.id, CardState.FAILED, note)
-            }
+            ChatFileOpen.run(
+                fetch = { placed -> withContext(Dispatchers.IO) { fetch(a, placed) } },
+                hand = ::hand,
+                stillCurrent = stillCurrent,
+                discard = { f -> f.parentFile?.let(ChatFileStore::discard) },
+                forgetOthers = { withContext(Dispatchers.IO) { ChatFileStore.forgetKeptBut(ChatFileStore.folder(context), keep = a.id) } },
+                set = { state, note -> set(a.id, state, note) },
+                failed = { Log.w(TAG, "a chat file could not be fetched", it) },
+            )
         }
     }
 
@@ -291,6 +275,51 @@ object ChatFileFetch {
             failed(e)
             staging.deleteRecursively()
             null
+        }
+    }
+}
+
+/**
+ * kosmos#8046 slice E1: what a tap does once its card says Opening, in order, with each part handed in so
+ * ChatFileOpenTest checks every branch: fetch, then (the chat still open and its account still the one signed in) hand
+ * over, then clean up. A file is kept on the phone only once it was handed over.
+ */
+object ChatFileOpen {
+    suspend fun run(
+        fetch: suspend (placed: (File) -> Unit) -> File?,
+        hand: (File) -> String?,
+        stillCurrent: () -> Boolean,
+        discard: (File) -> Unit,
+        forgetOthers: suspend () -> Unit,
+        set: (CardState, String?) -> Unit,
+        failed: (Exception) -> Unit = {},
+    ) {
+        // Kept in a var from inside the fetch, so a file that landed just as the chat closed is still known here and
+        // removed.
+        var landed: File? = null
+        val file = try {
+            fetch { landed = it }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // Anything the fetch did not catch itself (its setup, the session's cookie) ends as a failed card, never
+            // a crash or a card left on Opening, which would keep every other card from opening.
+            failed(e)
+            null
+        } finally {
+            if (!kotlin.coroutines.coroutineContext.isActive || !stillCurrent()) landed?.let(discard)
+        }
+        if (!stillCurrent()) { set(CardState.READY, null); return }
+        if (file == null) { set(CardState.FAILED, ChatFiles.failedLine); return }
+        val note = hand(file)
+        if (note == null) {
+            // Only the file opened last is kept, and only once it is handed over: the accepted cost is that an app
+            // still showing an earlier one loses it.
+            set(CardState.READY, null)
+            forgetOthers()
+        } else {
+            discard(file)
+            set(CardState.FAILED, note)
         }
     }
 }

@@ -11,7 +11,8 @@ item 2 ("Attachments") and proposed slice E. E2 (sending a file) is a later PR.
    that opens that type; a failed fetch says so on the card and a tap tries again.
 3. Nothing the Mac sends can point the phone at another host or path, a sign-in page is never saved as the file, a
    web page, markup file or app package is never handed to another app (it keeps the computer line, see "Not ported"),
-   and the app a file goes to is chosen by its saved name's extension, never by the type the sender gave.
+   and the app a file goes to is chosen by its saved name's extension (which comes from the sender's type only when the
+   name has no extension the phone knows), never by the sender's type directly.
 
 ## Ported from the iPhone (ios/Kosmos on origin/main), per piece
 
