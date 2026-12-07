@@ -4905,7 +4905,7 @@
     },
     {
       "title": "Kosmos uses far less memory",
-      "line": "Kosmos no longer keeps old agent conversations in memory after reading them. A computer that grew to 8 GB now uses a small fraction.",
+      "line": "Kosmos no longer holds agent conversations in memory after reading them. A Kosmos that grew to 8 GB now stays under 500 MB.",
       "icon": "spark",
       "rank": 195,
       "since": "0.8.52",
@@ -4921,7 +4921,7 @@
     },
     {
       "title": "Mac notifications, in Settings",
-      "line": "Settings shows whether this Mac lets Kosmos send notifications, with a button for what to do next.",
+      "line": "Settings shows whether this Mac lets Kosmos send notifications, and what to do next.",
       "icon": "shield",
       "platforms": [
         "mac"
