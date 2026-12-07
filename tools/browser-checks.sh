@@ -2151,7 +2151,9 @@ browser_run_log_append \
 # A FAILED result below is a COMPLETE run that found failures, not a cut-short
 # one, so the cleanup banner must not fire for it.
 RUN_COMPLETED=1
-bc_say_new_failures   # kosmos#10327: the last check's own, and any the quarantine verdict added
+# kosmos#10327: the last check's own, and any the quarantine verdict added. The allowlist arms below add to the
+# list after this and are said only in the summary; a cut sets no allowlist, so its watch misses nothing by that.
+bc_say_new_failures
 log "ran:     ${RAN[*]:-none}"
 [ "${#RETRIED[@]}" -gt 0 ] && log "retried: ${RETRIED[*]}  (repeated retries are a flake to fix, not to accept)"
 
