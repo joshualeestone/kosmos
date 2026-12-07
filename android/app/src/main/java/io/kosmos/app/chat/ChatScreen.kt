@@ -1146,9 +1146,14 @@ private fun MessageRow(
             Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = top),
                 horizontalAlignment = if (mine) Alignment.End else Alignment.Start) {
                 head?.let { ReplyHeadLine(it, hidden = headHidden, p, maxWidth) }
-                CopyMenu(r.id, Chat.copyText(r), p, reply, react, r.reactions) { actions -> Bubble(r.text, mine, p, maxWidth, lastOfRun = item.lastOfRun, actions = actions) }
+                // TalkBack reads who wrote it and when with the words (kosmos#8046), on the bubble's own text node, so its
+                // actions and each link's stop stay; the time line under it is then not read again.
+                val spoken = Chat.bubbleSpoken(if (mine) "You" else name, r.at?.let(time), r.text)
+                CopyMenu(r.id, Chat.copyText(r), p, reply, react, r.reactions) { actions -> Bubble(r.text, mine, p, maxWidth,
+                    lastOfRun = item.lastOfRun, actions = actions.semantics { contentDescription = spoken }) }
                 if (r.reactions.isNotEmpty()) ReactionPills(r.reactions, p, react, trailing = mine)
-                if (item.lastOfRun) r.at?.let { Text(time(it), color = p.secondary, fontSize = 11.sp, modifier = Modifier.padding(top = 3.dp, start = 6.dp, end = 6.dp)) }
+                if (item.lastOfRun) r.at?.let { Text(time(it), color = p.secondary, fontSize = 11.sp,
+                    modifier = Modifier.padding(top = 3.dp, start = 6.dp, end = 6.dp).clearAndSetSemantics { }) }
                 val failed = Chat.failedLine(r, newestMine, flying = r.atRaw in flying)
                 if (failed != null) FailedLineView(failed, p) { onRetry(r) }
                 else r.notSent?.let { words ->

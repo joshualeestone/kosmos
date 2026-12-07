@@ -1,0 +1,22 @@
+# bubbleread-8046: TalkBack reads who wrote each message (#8046 audit, Partial)
+
+Side branch into android-shell-8046. Rebases last after the 0.8.52 cut (Liu m8880: #10392, #10396, then Sub-Zero's parts).
+
+## Done when
+1. TalkBack on a kept message says who wrote it ("You" or the agent's name), the time when the row has one, then the words (Markdown marks not read), as the iPhone's ChatView `spoken(who:at:text:)` does.
+2. The bubble's TalkBack actions (Copy text now; Reply and reactions from parts 2 and 3) and each link's own stop are still there.
+3. The time line under the bubble is not read a second time.
+
+## Decisions
+- **A label on the bubble's own text node, not a merge.** The iPhone makes the whole row one element; here the bubble's
+  text node carries CopyMenu's customActions and Compose's per-link stops, and the reply line (#10388) and reaction pills
+  (part 3) are their own stops by design. Merging or clearing would drop those (Sub-Zero m8881). Rejected: mergeDescendants
+  on the row; a 1 dp speaking leaf before the bubble (two stops per message).
+- Reactions, link previews and failed state are not folded into the label: pills and the failed line are their own stops
+  today. Folding Reactions in can follow part 3.
+- Pending bubbles keep their own labels (outside this change).
+
+## Weakest part
+That Compose keeps each link as its own TalkBack stop once the Text node has a contentDescription. Reasoned from Compose
+1.7's LinkAnnotation children, not heard. Needs a TalkBack-on read on the AVD (the same read #10364 and D still owe).
+Would change my mind: TalkBack skipping the links, in which case the label moves to a leaf before the bubble.
