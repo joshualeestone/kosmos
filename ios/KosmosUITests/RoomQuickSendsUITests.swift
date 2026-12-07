@@ -16,9 +16,9 @@ import XCTest
 // keyboard went down. With the drag off nothing in this staging takes the keyboard down, so the tap lands on a box that
 // still has it; each check prints whether the keyboard went down, and a "down" there would be news.
 // One more CHECK: a sideways shift given to the room's list (KOSMOS_SAMPLE_SIDEWAYS, the chat's own staging) is put back.
-// Three PROBES, the same staging with build 84's changes on (KOSMOS_SAMPLE_ROOM_84=looks,drag,pull,report; the third without the looks): they print what
-// that room does and do not fail on the product (a box that will not take typing is printed, not failed). Whether the
-// simulator shows his dead box at all is not known; a probe that prints a working box does not show his phone was fine.
+// The three PROBES of build 84's room (#10110) were removed on 12-07 (kosmos#9644): with build 84's changes off they
+// never reached the case they were written for, and they took about 4.6 minutes of each iPhone run. stage() keeps its
+// build84 path (KOSMOS_SAMPLE_ROOM_84) so that reverting the removal brings them back as they were.
 // What none of this shows: a phone. His room held an agent's very tall posts on iOS 26.7; this is a simulator's guess at it.
 // Run by ios/tools/ui-sample.sh (the lazy arm), and by hand with TEST_RUNNER_KOSMOS_UI_PLUS=1 and
 // -only-testing:KosmosUITests/RoomQuickSendsUITests.
@@ -43,16 +43,6 @@ final class RoomQuickSendsUITests: XCTestCase {
     // Nine posts with one about 30 lines tall near the end, as his room had an agent's long posts: the lazy list's guesses
     // at heights it has not drawn are far off there.
     func testQuickSendsInARoomWithATallPost() throws { try stage("tall", long: "9", tall: true, build84: false) }
-    // Probes: build 84's room, printed only.
-    func testProbeBuild84ShortRoom() throws { try stage("probe84-short", long: nil, tall: false, build84: true) }
-    func testProbeBuild84RoomWithATallPost() throws { try stage("probe84-tall", long: "9", tall: true, build84: true) }
-    // The split (kosmos#9644): the drag with every added look off (the looks asked when posts arrive and when the room
-    // opens, and the one asked when the keyboard goes down). A rebuild can still come from the keyboard hold's own look
-    // once the tap brings the keyboard back, as in build 83; the sample marker line says whether one did. The other half
-    // (the looks with the drag off) is not here: with the drag off this test's drag only scrolls and the keyboard stays
-    // up, so the arrival looks would run but the keyboard-down sequence would not be reached. It needs another way to
-    // take the keyboard down that leaves the room's layout alone, which this test does not have.
-    func testProbeBuild84DragOnly() throws { try stage("probe84-dragonly", long: "9", tall: true, build84: true, parts: "drag,pull,report") }
 
     private func stage(_ name: String, long: String?, tall: Bool, build84: Bool, parts: String = "looks,drag,pull,report") throws {
         guard ProcessInfo.processInfo.environment["KOSMOS_UI_PLUS"] == "1" else { throw XCTSkip("set TEST_RUNNER_KOSMOS_UI_PLUS=1") }
