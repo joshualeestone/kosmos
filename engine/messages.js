@@ -1769,8 +1769,8 @@ function sendWithDelivery({ fromPane, sender: resolvedSender, to, text, inReplyT
      anonymous knocks would let any local process grow the record. */
   let nameHint = '';   // kosmos#10423: the closest agent name, added to "cannot see an agent by exactly this name"
   const refuse = (toWho, because) => {
+    logRefusedSend(from, toWho, because, at);   // the record keeps the board's own words; the hint is for the sender
     if (nameHint && typeof because === 'string' && because.startsWith(NO_SUCH_AGENT)) because += nameHint;
-    logRefusedSend(from, toWho, because, at);
     return { state: chat.DELIVERY.COULD_NOT, because, id: null, at };
   };
   /* ⚠️ The sender's NAME rides inside the envelope's bracket grammar, and
@@ -1789,7 +1789,7 @@ function sendWithDelivery({ fromPane, sender: resolvedSender, to, text, inReplyT
      Rewritten here, before every later use of toName (the self-send guard, the valves, the queue, the record), so all
      of them key on the sessionName; read toName below, never the raw `to`. */
   if (!chat.resolveCard(roster, toName)) {
-    const meant = displayNameTarget(toName, roster);
+    const meant = displayNameTarget(toName, roster, { from });
     if (meant.to) toName = meant.to;
     else nameHint = meant.hint;
   }
@@ -2116,14 +2116,25 @@ const NO_SUCH_AGENT = 'we cannot see an agent by exactly this name';
 /* kosmos#10423: for a name that is no agent's sessionName (exactly or by case), `to` is the sessionName of the one agent
    of ours whose display name it is, ignoring case and surrounding spaces. Otherwise `hint` names the agents it most
    likely meant: the same letters and digits as a sessionName or display name ("ice-cream kitty"), else one that holds
-   the other ("kitty"), at most three. '' when nothing is close. Only agents of ours (isNamedOurs) count, as the router's. */
-function displayNameTarget(name, roster) {
+   the other ("kitty"), at most three, never the sender (`from`). '' when nothing is close. Only agents of ours
+   (isNamedOurs) count, as the router's.
+   Never `to` for a name that is spelled as an agent's handle (agentnames.fleet: every agent of this board, running or
+   not), or when that list cannot be read: an agent restarting has no card, and its handle must not reach another agent
+   whose display name looks like it ("Leo" while leo restarts). `agents` overrides the list (tests). */
+function displayNameTarget(name, roster, { from = null, agents = null } = {}) {
   const out = { to: null, hint: '' };
   if (!Array.isArray(roster)) return out;
   const ours = roster.filter((c) => c && c.isNamedOurs === true && typeof c.sessionName === 'string' && c.sessionName);
   const want = String(name).trim().toLowerCase();
   const byName = [...new Set(ours.filter((c) => typeof c.name === 'string' && c.name.trim().toLowerCase() === want).map((c) => c.sessionName))];
-  if (byName.length === 1) { out.to = byName[0]; return out; }
+  if (byName.length === 1) {
+    const { takenKey, fleet } = require('./agentnames');
+    let handles;
+    try { handles = (Array.isArray(agents) ? agents : fleet()).map((a) => a && a.handle).filter((h) => typeof h === 'string'); } catch { handles = null; }
+    const key = takenKey(name);
+    if (handles !== null && !handles.some((h) => h !== byName[0] && takenKey(h) === key)) { out.to = byName[0]; return out; }
+    return out;   // a handle's spelling, or the list could not be read: refused as before, naming nobody
+  }
   const nameKey = require('./agentnames').nameKey;
   const key = nameKey(name);
   const keys = (c) => [nameKey(c.sessionName), nameKey(c.name)].filter((k) => k.length > 0);
@@ -2131,8 +2142,9 @@ function displayNameTarget(name, roster) {
   if (!close.length && key.length >= 3) {
     close = [...new Set(ours.filter((c) => keys(c).some((k) => k.includes(key) || (k.length >= 3 && key.includes(k)))).map((c) => c.sessionName))];
   }
-  if (close.length === 1) out.hint = '; did you mean ' + close[0] + '? (kosmos msg ' + close[0] + ' ...)';
-  else if (close.length) out.hint = '; did you mean one of ' + close.slice(0, 3).join(', ') + (close.length > 3 ? ' (and ' + (close.length - 3) + ' more)' : '') + '?';
+  close = close.filter((h) => h !== from);   // your own name is a note to yourself, never a suggestion
+  if (close.length === 1) out.hint = '; the closest agent name is ' + close[0] + ' (kosmos msg ' + close[0] + ' ...)';
+  else if (close.length) out.hint = '; the closest agent names are ' + close.slice(0, 3).join(', ') + (close.length > 3 ? ' and ' + (close.length - 3) + ' more' : '');
   return out;
 }
 

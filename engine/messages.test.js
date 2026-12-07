@@ -246,7 +246,7 @@ test('#10423: a display name two agents share sends nothing and names both', () 
     const tmux = arm([ok(), ok()]);
     const sent = messages.send({ fromPane: '%7', to: 'Kitty', text: 'which one?' }, board.agents);
     assert.equal(sent.state, chat.DELIVERY.COULD_NOT);
-    assert.match(sent.because, /^we cannot see an agent by exactly this name.*; did you mean one of kitty1, kitty2\?$/);
+    assert.match(sent.because, /^we cannot see an agent by exactly this name.*; the closest agent names are kitty1, kitty2$/);
     assert.equal(tmux.sends().length, 0, 'an ambiguous name reached a pane');
   });
 });
@@ -258,7 +258,7 @@ test('#10423: a name that is no agent\'s names the closest agent name, and a nam
     for (const to of ['ice-cream-kitty', 'Ice Cream-Kitty', 'kitty']) {
       const sent = messages.send({ fromPane: '%7', to, text: 'hello' }, board.agents);
       assert.equal(sent.state, chat.DELIVERY.COULD_NOT, to);
-      assert.match(sent.because, /; did you mean icecreamkitty\? \(kosmos msg icecreamkitty \.\.\.\)$/, to);
+      assert.match(sent.because, /; the closest agent name is icecreamkitty \(kosmos msg icecreamkitty \.\.\.\)$/, to);
     }
     const far = messages.send({ fromPane: '%7', to: 'Zelda Q', text: 'hello' }, board.agents);
     assert.equal(far.because, messages.NO_SUCH_AGENT + ' on this computer right now', 'CONTROL: a name close to nobody is refused as before');
@@ -287,9 +287,30 @@ test('#10423: a sessionName wins over another agent\'s display name, and an agen
   });
 });
 
+test('#10423: a display name spelled as another agent\'s handle never reaches the look-alike, even while that agent has no card', () => {
+  const roster = [{ sessionName: 'lion', name: 'Leo', isNamedOurs: true }];   // leo is restarting: no card of its own
+  assert.equal(messages.displayNameTarget('Leo', roster, { agents: [{ handle: 'leo' }, { handle: 'lion' }] }).to, null, 'leo\'s handle reached lion');
+  assert.equal(messages.displayNameTarget('L.E.O', [{ sessionName: 'lion', name: 'L.E.O', isNamedOurs: true }], { agents: [{ handle: 'leo' }, { handle: 'lion' }] }).to, null, 'a punctuated spelling of the handle reached lion');
+  assert.equal(messages.displayNameTarget('Leo', roster, { agents: [{ handle: 'lion' }] }).to, 'lion', 'CONTROL: with no agent called leo, the display name reaches lion');
+  assert.equal(messages.displayNameTarget('Leo', [{ sessionName: 'leo', name: 'Leo', isNamedOurs: true }], { agents: [{ handle: 'leo' }] }).to, 'leo', 'its own handle does not block an agent');
+});
+
+test('#10423: the hint never names the sender, and the record keeps the board\'s own refusal', () => {
+  assert.equal(messages.displayNameTarget('ice-cream-kitty', [{ sessionName: 'icecreamkitty', name: 'Ice Cream Kitty', isNamedOurs: true }], { from: 'icecreamkitty' }).hint, '');
+  withFleet([fleet.agent('leo', { state: 'idle' }), fleet.agent('icecreamkitty', { state: 'idle', displayName: 'Ice Cream Kitty' })], (board) => {
+    armSender('leo-discord');
+    arm([ok(), ok()]);
+    const sent = messages.send({ fromPane: '%7', to: 'ice-cream-kitty', text: 'hello' }, board.agents);
+    assert.match(sent.because, /closest agent name is icecreamkitty/);
+    const log = fs.readFileSync(messages.LOG, 'utf8');
+    assert.match(log, /exactly this name/, 'CONTROL: the refusal was recorded');
+    assert.ok(!/closest agent name/.test(log), 'the hint was written into the record');
+  });
+});
+
 test('#10423: more than three agents with one display name: three are named and the rest counted', () => {
   assert.equal(messages.displayNameTarget('Kitty', ['k1', 'k2', 'k3', 'k4', 'k5'].map((s) => ({ sessionName: s, name: 'Kitty', isNamedOurs: true }))).hint,
-    '; did you mean one of k1, k2, k3 (and 2 more)?');
+    '; the closest agent names are k1, k2, k3 and 2 more');
 });
 
 test('#10423: the hint is added to the sentence chat.addressable says for a name that matches no agent', () => {
