@@ -63,6 +63,11 @@ The held press's door retries stop when a new page is asked for or a newer press
 and each retry checks PressHold.stillMine again after the board answers); a page the WebView loads by itself between
 two retries is not a page asked for, so it is caught only by stillMine's loading check.
 
+The held tab pressed again runs at once and stays held while the page is on its way, so it runs again on the page
+that arrives. A released press asks the board's door for one second (four tries); a board slower than that to set its
+door up leaves the reload owed, and on a tab with no list over the WebView (Settings) the arrived page shows under it
+until a list covers or the tab is pressed again.
+
 Weakest part, second: the WebView side is not unit-testable here, so the state machine is pure and every order of its events
 is tested; the wiring (which callback feeds which event) is read, not tested. A front door that hands off to the
 computer by a script holds one press until the computer's page finishes; if the hand-off never comes, or a load hangs,

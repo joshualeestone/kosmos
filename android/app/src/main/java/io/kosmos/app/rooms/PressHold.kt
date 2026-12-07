@@ -54,8 +54,9 @@ object PressHold {
 
     /**
      * Whether a press waits: only one that is [owed], while a load is on its way or the front door has yet to move on.
-     * Pressing the held tab again runs it at once, so a load that hangs, or a front door whose hand-off never comes,
-     * never keeps a tab from opening: the person's second press is the timeout. A different tab replaces the held one.
+     * Pressing the held tab again runs it at once (and holds it still, see [pressed]), so a load that hangs, or a front
+     * door whose hand-off never comes, never keeps a tab from opening: the person's second press is the timeout. A
+     * different tab replaces the held one.
      */
     fun waits(s: State, tab: AppTabs.Tab, owed: Boolean): Boolean =
         owed && (s.loading || s.onFrontDoor) && s.held != tab
@@ -75,8 +76,11 @@ object PressHold {
         // While our own reload (to the board's Projects page) is on its way, that reload is the one owed: owing another
         // would only restart it. A press held for it runs on the Projects page it brings, and owes again if refused.
         val onItsWay = owed && (s.loading || s.onFrontDoor) && !s.reloading
-        return if (waits(s, tab, owed)) Press(s.copy(held = tab), null, onItsWay)
-        else Press(s.copy(held = null), tab, onItsWay)
+        if (waits(s, tab, owed)) return Press(s.copy(held = tab), null, onItsWay)
+        // The held tab pressed again runs at once, and stays held while the page is still on its way, so it runs once
+        // more on the page that arrives: run now, the door answered on the page being replaced.
+        val stillComing = owed && (s.loading || s.onFrontDoor)
+        return Press(s.copy(held = if (stillComing) tab else null), tab, onItsWay)
     }
 
     /**

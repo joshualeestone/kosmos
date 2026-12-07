@@ -89,7 +89,7 @@ class PressHoldTest {
         s = PressHold.pressed(s, Tab.SETTINGS, owed = true).state
         val (after, now) = PressHold.pressed(s, Tab.SETTINGS, owed = true)
         assertEquals("the second press runs at once", Tab.SETTINGS, now)
-        assertNull(after.held)
+        assertEquals("held still, for a hand-off that may yet come", Tab.SETTINGS, after.held)
     }
 
     @Test fun aLaterPressOfAnotherTabReplacesTheHeldOne() {
@@ -102,8 +102,10 @@ class PressHoldTest {
         var s = PressHold.pressed(PressHold.started(PressHold.requested()), Tab.SETTINGS, owed = true).state
         val (after, now) = PressHold.pressed(s, Tab.SETTINGS, owed = true)
         assertEquals("the second press is the timeout", Tab.SETTINGS, now)
-        assertNull(after.held)
+        assertEquals("and runs again on the page that arrives", Tab.SETTINGS, after.held)
         assertTrue("the load is still on its way", after.loading)
+        val (_, release) = PressHold.release(PressHold.finished(after, onFrontDoor = false), Tab.SETTINGS)!!
+        assertEquals(Release.Run(Tab.SETTINGS), release)
     }
 
     @Test fun aFailedFrontDoorDoesNotHoldThePress() {
@@ -169,7 +171,9 @@ class PressHoldTest {
         val press = PressHold.pressed(s, Tab.PROJECTS, owed = true)
         assertNull("held for a hand-off that may come", press.runNow)
         assertTrue("and the reload replaces the front door if it does not", press.oweReload)
-        assertNull("the reload drops the held press", PressHold.requested(reload = true).held)
+        assertEquals(Tab.PROJECTS, press.state.held)
+        assertNull("the reload starts a new state: the press held for the front door is gone",
+            PressHold.requested(reload = true).held)
     }
 
     @Test fun aPressDuringOurReloadOwesNoSecondReload() {
@@ -178,6 +182,22 @@ class PressHoldTest {
         val settings = PressHold.pressed(s, Tab.SETTINGS, owed = true)
         assertFalse("nor for another tab: it would only restart that reload", settings.oweReload)
         assertNull("which still waits for the page the reload brings", settings.runNow)
+    }
+
+    @Test fun aSecondPressDuringOurReloadRunsOnThePageItBrings() {
+        var s = PressHold.started(PressHold.requested(reload = true))
+        s = PressHold.pressed(s, Tab.SETTINGS, owed = true).state
+        val again = PressHold.pressed(s, Tab.SETTINGS, owed = true)
+        assertEquals(Tab.SETTINGS, again.runNow)
+        assertEquals("still held: run now, it answered on the page being replaced", Tab.SETTINGS, again.state.held)
+        val (_, release) = PressHold.release(PressHold.finished(again.state, onFrontDoor = false), Tab.SETTINGS)!!
+        assertEquals("so it runs on the Projects page the reload brought", Release.Run(Tab.SETTINGS), release)
+    }
+
+    @Test fun aSecondPressWithNothingOnItsWayHoldsNothing() {
+        val (s, now) = PressHold.pressed(idle.copy(held = Tab.SETTINGS), Tab.SETTINGS, owed = true)
+        assertEquals(Tab.SETTINGS, now)
+        assertNull(s.held)
     }
 
     @Test fun aTabWithNoDoorEndsTheHoldAndOwesTheReload() {
