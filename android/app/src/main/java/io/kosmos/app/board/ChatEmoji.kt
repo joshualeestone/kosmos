@@ -36,6 +36,13 @@ object ChatEmoji {
         return Pair(text.substring(0, a) + glyph + text.substring(b), a + glyph.length)
     }
 
+    /** Where a pick goes in the box's words [now] (ChatView's emojiInsert at the CursorField's selection): the box's own
+     *  selection while the box still holds those words, the one [kept] when the panel opened taking its place (the box
+     *  losing focus collapses its selection), and the end when the words changed from outside meanwhile (a send emptied
+     *  the box, a restore), since an old place in other words means nothing. Returns (start, end) in UTF-16 units. */
+    fun pickAt(now: String, fieldText: String, fieldStart: Int, fieldEnd: Int, kept: Pair<Int, Int>?): Pair<Int, Int> =
+        if (fieldText != now) Pair(now.length, now.length) else kept ?: Pair(fieldStart, fieldEnd)
+
     /** TalkBack's words for the button, as the iPhone's (the board's aria-label). */
     const val buttonLabel = "Add an emoji"
     const val keyboardLabel = "Back to the keyboard"

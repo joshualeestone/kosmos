@@ -1203,7 +1203,10 @@ private fun Composer(
     var typeAsk by remember { mutableIntStateOf(0) }
     // The selection as it was when the panel opened: the box losing focus collapses it to a cursor (foundation 1.7.3's
     // deselect), but a pick replaces it, as on the iPhone and the board. After a pick it is the cursor after the glyph.
+    // Not kept through a rotation, nor is the box's cursor (both go to the end of the words), as before this change.
     var kept by remember { mutableStateOf<TextRange?>(null) }
+    // However the panel closes (the keyboard symbol, a tap in the box, Back, a new opening), the kept place goes with it.
+    LaunchedEffect(emojiOpen) { if (!emojiOpen) kept = null }
     LaunchedEffect(typeAsk) { if (typeAsk > 0) { withFrameNanos { }; runCatching { focus.requestFocus() }; keyboard?.show() } }
     Column(Modifier.fillMaxWidth().background(p.ground).navigationBarsPadding()) {
         note?.let { Text(it, color = if (noteDanger) p.danger else p.secondary, fontSize = 13.sp,
@@ -1211,28 +1214,28 @@ private fun Composer(
         Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.Bottom) {
             Row(Modifier.weight(1f).clip(RoundedCornerShape(20.dp)).background(p.field).padding(start = 14.dp, end = 2.dp),
                 verticalAlignment = Alignment.Bottom) {
-              Box(Modifier.weight(1f).padding(vertical = 10.dp)) {
-                if (draft.isEmpty()) Text(Chat.placeholder(name), color = p.secondary, fontSize = 16.sp)
-                BasicTextField(
-                    value = value, onValueChange = { v -> field = v; if (v.text != currentDraft()) onDraft(v.text) }, minLines = 1, maxLines = 6,
-                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
-                        capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Sentences),
-                    textStyle = TextStyle(color = p.primary, fontSize = 16.sp),
-                    cursorBrush = SolidColor(p.link),
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 21.dp).focusRequester(focus)
-                        // Typing in the box closes the panel (ChatView: composerFocused closes emojiOpen).
-                        .onFocusChanged { if (it.isFocused && emojiOpen) { onEmojiOpen(false); kept = null } }
-                        // Named only while empty, so TalkBack reads the typed words, not the placeholder, once there are some.
-                        .then(if (draft.isEmpty()) Modifier.semantics { contentDescription = Chat.placeholder(name) } else Modifier),
-                )
-              }
-              EmojiButton(emojiOpen, p) {
-                  if (emojiOpen) { onEmojiOpen(false); kept = null; typeAsk++ }
-                  else {
-                      kept = if (field.text == currentDraft()) field.selection else null
-                      keyboard?.hide(); focusManager.clearFocus(); onEmojiOpen(true)
-                  }
-              }
+                Box(Modifier.weight(1f).padding(vertical = 10.dp)) {
+                    if (draft.isEmpty()) Text(Chat.placeholder(name), color = p.secondary, fontSize = 16.sp)
+                    BasicTextField(
+                        value = value, onValueChange = { v -> field = v; if (v.text != currentDraft()) onDraft(v.text) }, minLines = 1, maxLines = 6,
+                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                            capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Sentences),
+                        textStyle = TextStyle(color = p.primary, fontSize = 16.sp),
+                        cursorBrush = SolidColor(p.link),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 21.dp).focusRequester(focus)
+                            // Typing in the box closes the panel (ChatView: composerFocused closes emojiOpen).
+                            .onFocusChanged { if (it.isFocused && emojiOpen) onEmojiOpen(false) }
+                            // Named only while empty, so TalkBack reads the typed words, not the placeholder, once there are some.
+                            .then(if (draft.isEmpty()) Modifier.semantics { contentDescription = Chat.placeholder(name) } else Modifier),
+                    )
+                }
+                EmojiButton(emojiOpen, p) {
+                    if (emojiOpen) { onEmojiOpen(false); typeAsk++ }
+                    else {
+                        kept = if (field.text == currentDraft()) field.selection else null
+                        keyboard?.hide(); focusManager.clearFocus(); onEmojiOpen(true)
+                    }
+                }
             }
             // The arrow shows only when there is something to send (ComposerLogic); Return makes a new line.
             if (Chat.sameWords(draft).isNotEmpty()) {
@@ -1246,8 +1249,8 @@ private fun Composer(
         // In the keyboard's place while open: the keyboard has gone, so the panel sits where it was.
         if (emojiOpen) EmojiPanel(p, pick = { g ->
             val now = currentDraft()
-            val at = if (field.text == now) (kept ?: field.selection) else TextRange(now.length)
-            val (t, c) = ChatEmoji.insert(g, now, at.start, at.end)
+            val (a, b) = ChatEmoji.pickAt(now, field.text, field.selection.start, field.selection.end, kept?.let { Pair(it.start, it.end) })
+            val (t, c) = ChatEmoji.insert(g, now, a, b)
             field = TextFieldValue(t, TextRange(c)); kept = TextRange(c)
             onDraft(t)
         })

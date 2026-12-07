@@ -53,6 +53,22 @@ class ChatEmojiTest {
         assertEquals("a selection ending inside one takes it whole", Pair("🎉y", 2), ChatEmoji.insert("🎉", "x👍y", 0, 2))
     }
 
+    @Test fun aPickGoesWhereTheBoxSaysWhileItHoldsTheSameWords() {
+        assertEquals(Pair(2, 2), ChatEmoji.pickAt("abc", "abc", 2, 2, null))
+        assertEquals(Pair(0, 3), ChatEmoji.pickAt("abc", "abc", 0, 3, null))
+    }
+
+    @Test fun theSelectionKeptWhenThePanelOpenedWinsOverTheCollapsedOne() {
+        // The box losing focus collapsed "bc" (1..3) to a cursor at 3; the kept selection is what a pick replaces.
+        assertEquals(Pair(1, 3), ChatEmoji.pickAt("abc", "abc", 3, 3, Pair(1, 3)))
+    }
+
+    @Test fun wordsChangedFromOutsideSendAPickToTheEnd() {
+        // A send emptied the box while the panel was open, or a restore put words back: an old place means nothing.
+        assertEquals(Pair(0, 0), ChatEmoji.pickAt("", "abc", 1, 3, Pair(1, 3)))
+        assertEquals(Pair(5, 5), ChatEmoji.pickAt("hello", "abc", 1, 1, null))
+    }
+
     @Test fun twoPicksInARowGoInOneAfterTheOther() {
         val (t1, c1) = ChatEmoji.insert("👍", "ok", 2, 2)
         val (t2, c2) = ChatEmoji.insert("👍", t1, c1, c1)

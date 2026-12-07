@@ -9,8 +9,8 @@ his, wired by whichever of us rebases second.
 ## Finished means
 
 1. The face in the box opens the board's 80 (the same list and order as web/index.html's PJ_EMOJI, checked by a JVM
-   test) in the keyboard's place; a pick goes in at the cursor (selection replaced, an emoji never split, two quick
-   picks two); the keyboard symbol or a tap in the box closes it with the keyboard back; Back closes it first; seen on
+   test) in the keyboard's place; a pick goes in at the cursor (selection replaced, a surrogate pair never split, two
+   quick picks two; ChatEmoji.insert and pickAt tested); the keyboard symbol or a tap in the box closes it with the keyboard back; Back closes it first; seen on
    the emulator, light, dark, 1.5x, rotated.
 2. More at the end of the reactions menu's quick row opens the same 80, the person's own marked, a pick toggling it
    (after part 3 lands).
@@ -32,6 +32,10 @@ his, wired by whichever of us rebases second.
 - A selection is remembered when the panel opens (the box losing focus collapses it), so a pick replaces it; after a
   pick the remembered place is the cursor after the glyph. The box's own edits are compared with the words now
   (currentDraft), never with the composition's draft, so a quick type-and-delete is never lost.
+
+Closing the panel by Back leaves the keyboard down (as Back does to a keyboard); the keyboard symbol and a tap in the
+box bring it back. The cursor and a kept selection are not kept through a rotation (the box's cursor never was): a pick
+after one goes at the end. Whatever closes the panel, the kept selection goes with it (one effect on emojiOpen).
 
 Landscape on a phone leaves little room for the conversation with the panel open (216 dp plus the box and the header),
 as on the iPhone; seen in the rotated shot.
