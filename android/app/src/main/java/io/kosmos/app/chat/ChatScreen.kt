@@ -93,7 +93,6 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.compose.ui.graphics.toArgb
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -102,6 +101,7 @@ import io.kosmos.app.board.Chat
 import io.kosmos.app.board.ChatPoller
 import io.kosmos.app.shell.AppTextSizeScope
 import io.kosmos.app.sweep.SweepDots
+import io.kosmos.app.sweep.SweepRing
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -724,15 +724,14 @@ private fun Conversation(
  */
 @Composable
 private fun WorkingLine(name: String, p: ChatPalette, modifier: Modifier = Modifier) {
-    val dots = p.secondary.toArgb()
     Row(
         modifier.fillMaxWidth().semantics(mergeDescendants = true) {}
             .background(androidx.compose.ui.graphics.Brush.verticalGradient(0f to p.ground.copy(alpha = 0f), 0.45f to p.ground))
             .padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        AndroidView(factory = { ctx -> SweepDots(ctx).apply { sizeDp = 12f; framesPerSecond = 15.0; stillWhenReduced = true } },
-            update = { it.dotColor = dots })
+        // Sized by the app's text size, as the words are, so it never outgrows the room kept for the line.
+        SweepRing(with(LocalDensity.current) { 12.sp.toDp() }, p.secondary)
         Text("$name is working", color = p.secondary, fontSize = 13.sp, lineHeight = 18.sp, maxLines = 1,
             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
     }

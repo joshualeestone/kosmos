@@ -24,6 +24,11 @@ Stacked on rotate-8046 (#10357), the newest of my stack.
   last index that B's and the rotation's scroll rules read (atEnd, lastShown, toTheEnd, the saved place). Weakest part:
   a reader scrolled up sees the line over the messages behind it (as on the iPhone, with a fade under it).
 - **Dots: SweepDots, small, still under reduced animation.** Josh's ruling: the app's dots are the only animated dots.
+- **An agent gone from the list shows its name only.** The iPhone falls back to the agent as tapped and keeps its last word;
+  Android's chat has only the live row, and a word kept from before would be a stale claim. Rejected: carrying the tapped
+  row into the chat. Would change my mind: a gone agent's chat staying open long enough for the word to matter.
+- **The working line's dots are SweepLogic's dots drawn in Compose (SweepRing)**, not the SweepDots view: an interop view
+  is hit-tested and keeps a drag that starts on it, and the strip floats over the list. Same dots, same rule (Josh's).
 - Colours: the iPhone's askedWord and dangerWord pairs (AgentsView.swift Palette), added to ChatPalette.
 
 ## Not in scope

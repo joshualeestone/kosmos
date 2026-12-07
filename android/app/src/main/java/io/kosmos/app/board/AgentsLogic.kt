@@ -17,7 +17,7 @@ import java.util.Locale
  *    to (AgentSort.talked), is ported, for the first read and for newcomers, as the iPhone opens on it;
  *  - the memory ring (contextPercent, memBand, memoryWords), Today's fields (needsReason, stateProjectName,
  *    waitingSince), New Agent's (boardSeesIt, commitments, model), openAckDue and lastActiveAt/createdAt;
- *  - toneWord's other reader, Today (the chat header's is ported: chatHeader, kosmos#8046 slice D);
+ *  - Today's use of toneWord (the chat header's is ported, as chatHeader, kosmos#8046 slice D);
  *  - BoardClient's macRefused (a session ended twice in 30 s): Android hands an ended session back to the board page,
  *    whose gate signs in again, so the phone has no reconnect of its own to count;
  *  - the "last heard" clock in the not-updating line (Board.heardWhen): Android has no Mac list here to read it from.
