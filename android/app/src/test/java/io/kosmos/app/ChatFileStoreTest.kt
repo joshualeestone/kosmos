@@ -60,9 +60,13 @@ class ChatFileStoreTest {
         val stale = "aaaaaaaaaaaaaaaaaaaaaaaa"
         staged(d, stale, "dead.pdf", "x")
         ChatFileStore.staging(d, stale).setLastModified(now - ChatFileStore.staleStagingMs - 1)
+        // Another chat's earlier copy, moved aside until its replacement lands (round 8), fresh and stale.
+        val c = "cccccccccccccccccccccccc"
+        File(d, ".replaced-$c").apply { mkdirs(); setLastModified(now - 60_000) }
+        File(d, ".replaced-$stale").apply { mkdirs(); setLastModified(now - ChatFileStore.staleStagingMs - 1) }
         kept(d, a, "mine.pdf", "x")
         ChatFileStore.forgetKeptBut(d, keep = a, now = now)
-        assertEquals(setOf(a, ".incoming-$b"), d.list()!!.toSet())
+        assertEquals(setOf(a, ".incoming-$b", ".replaced-$c"), d.list()!!.toSet())
     }
 
     @Test fun aSignInForgetsEverythingButNothingOutsideTheFolder() {

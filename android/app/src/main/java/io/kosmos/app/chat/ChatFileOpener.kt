@@ -12,6 +12,7 @@ import io.kosmos.app.board.ChatFiles.CardState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -43,7 +44,19 @@ object ChatFileStore {
 
     /** Every kept file and every download in flight (a sign-in). Never anything outside chatfiles/. One folder at most,
      *  so it is removed where it is asked. */
-    fun forgetAll(context: Context) = forgetAll(folder(context))
+    fun forgetAll(context: Context) = discard(folder(context))
+
+    private val sweeper = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    /** Moves [f] out of the way at once (a rename, cheap on any thread) and deletes it off the main thread (round 8):
+     *  a kept file can be 100 MB, and the callers are on the main thread. Moved first, so a fetch of the same file
+     *  that starts next is never what the late delete removes. */
+    fun discard(f: File) {
+        if (!f.exists()) return
+        val gone = File(f.parentFile, ".gone-" + System.nanoTime() + "-" + f.name)
+        val target = if (f.renameTo(gone)) gone else f
+        sweeper.launch { target.deleteRecursively() }
+    }
 
     /** [forgetAll] on the folder itself, so the JVM tests pin it (ChatFileStoreTest). */
     fun forgetAll(dir: File) {
@@ -56,11 +69,13 @@ object ChatFileStore {
     /** How long a staging folder may sit before a sweep takes it for one the app was ended in the middle of. */
     const val staleStagingMs = 60 * 60 * 1000L
 
-    /** Every kept file but [keep]'s, leaving any download still being written (`.incoming-*`), which may be another
-     *  chat's (round 5), unless it is [staleStagingMs] old: a download the app was ended in the middle of (round 6). */
+    /** Every kept file but [keep]'s, leaving another chat's file in flight: a download still being written
+     *  (`.incoming-*`, round 5) or an earlier copy moved aside until its replacement is in place (`.replaced-*`,
+     *  round 8), unless it is [staleStagingMs] old, left by an app ended in the middle (round 6). */
     fun forgetKeptBut(dir: File, keep: String, now: Long = System.currentTimeMillis()) {
         dir.listFiles()?.forEach {
-            val inFlight = it.name.startsWith(".incoming-") && it.lastModified() > now - staleStagingMs
+            val inFlight = (it.name.startsWith(".incoming-") || it.name.startsWith(".replaced-")) &&
+                it.lastModified() > now - staleStagingMs
             if (it.name != keep && !inFlight) it.deleteRecursively()
         }
     }
@@ -76,6 +91,7 @@ object ChatFileStore {
         val aside = File(dir, ".replaced-$id")
         aside.deleteRecursively()
         if (folder.exists() && !folder.renameTo(aside)) throw IOException("could not move the earlier copy aside")
+        aside.setLastModified(System.currentTimeMillis())   // a rename keeps the old time; the sweep reads it as fresh
         if (!staging(dir, id).renameTo(folder)) {
             aside.renameTo(folder)
             throw IOException("could not move the file into place")
@@ -122,13 +138,13 @@ class ChatFileOpener(
             val file = try {
                 withContext(Dispatchers.IO) { fetch(a).also { landed = it } }
             } finally {
-                if (!isActive || !stillCurrent()) landed?.parentFile?.deleteRecursively()
+                if (!isActive || !stillCurrent()) landed?.parentFile?.let(ChatFileStore::discard)
             }
             if (!stillCurrent()) { set(a.id, CardState.READY, null); return@launch }
             if (file == null) { set(a.id, CardState.FAILED, ChatFiles.failedLine); return@launch }
             if (hand(file)) set(a.id, CardState.READY, null)
             else {
-                file.parentFile?.deleteRecursively()   // round 3: a file is kept only once it was handed over
+                file.parentFile?.let(ChatFileStore::discard)   // round 3: a file is kept only once it was handed over
                 set(a.id, CardState.FAILED, ChatFiles.noAppLine)
             }
         }

@@ -48,6 +48,7 @@ import io.kosmos.app.agents.rememberAgentsPoller
 import io.kosmos.app.board.Agents
 import io.kosmos.app.board.Rooms
 import io.kosmos.app.chat.ChatDrafts
+import io.kosmos.app.chat.ChatFileStore
 import io.kosmos.app.chat.ChatPollers
 import io.kosmos.app.push.FirebasePush
 import io.kosmos.app.push.PushNotices
@@ -186,7 +187,7 @@ fun BoardApp(pushTap: PushTap? = null) {
                 // A sign-in may be another account: no chat or draft kept from the last one (kosmos#8046 chat).
                 ChatPollers.clear()
                 ChatDrafts.clear()
-                io.kosmos.app.chat.ChatFileStore.forgetAll(context)   // kosmos#8046 slice E1: and no file kept from it
+                ChatFileStore.forgetAll(context)   // kosmos#8046 slice E1: and no file kept from it (deleted off the main thread)
                 runCatching { KeystoreSessionStore(context).save(t) }
                 token = t
             },
