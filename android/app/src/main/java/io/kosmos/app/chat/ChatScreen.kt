@@ -1000,7 +1000,12 @@ private fun ReplyHeadLine(head: Chat.ReplyHead, hidden: Boolean, p: ChatPalette,
     Text(Chat.replyHeadShown(head), color = p.secondary, fontSize = 13.sp, lineHeight = 17.sp, maxLines = 2,
         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
         modifier = Modifier.widthIn(max = maxWidth).padding(start = 6.dp, end = 6.dp, bottom = 3.dp)
-            .drawBehind { drawRect(bar, size = androidx.compose.ui.geometry.Size(2.dp.toPx(), size.height)) }
+            // On the leading edge, as the iPhone's overlay: the right one in a right-to-left language.
+            .drawBehind {
+                val w = 2.dp.toPx()
+                val x = if (layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl) size.width - w else 0f
+                drawRect(bar, topLeft = androidx.compose.ui.geometry.Offset(x, 0f), size = androidx.compose.ui.geometry.Size(w, size.height))
+            }
             .padding(start = 8.dp).clearAndSetSemantics { contentDescription = words })
 }
 

@@ -1053,8 +1053,8 @@ object Chat {
     /** What a message that answers another says about it. */
     sealed class ReplyHead {
         data class Answers(val who: String, val gist: String) : ReplyHead()
-        object FurtherBack : ReplyHead()
-        object Unavailable : ReplyHead()
+        data object FurtherBack : ReplyHead()
+        data object Unavailable : ReplyHead()
     }
 
     /**
