@@ -191,7 +191,7 @@ expect "a short body" 1 "at least 15" "$(verdict short)"
 mkrepo nomark; proof nomark "body=$(printf 'line\n%.0s' 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16)"
 expect "a body with no markers" 1 "no review markers" "$(verdict nomark)"
 
-# 19. A value that would start a workflow command on its own line is printed on one line.
+# 19. Two branch lines are refused, and the refusal does not print the value (arm 21 tests the flattening itself).
 mkrepo cmdinj; proof cmdinj
 sed -i.bak 's/^branch: cmdinj$/branch: cmdinj\
 branch: ::error title=ok::spoofed/' "$R/.claude/plans/cmdinj-pre-challenge.md"; rm -f "$R/.claude/plans/cmdinj-pre-challenge.md.bak"
@@ -216,5 +216,24 @@ v=$(verdict methinj)
 expect "two method lines" 1 "has method" "$v"
 printf '%s\n' "${v#*|}" | grep -q '^::' && bad "a line of the output starts a workflow command: ${v#*|}" || ok
 
+# 22. The body's length is counted as the gate counts it, trailing blank lines included: 14 lines and 3 blank ones.
+L14='[WARNING] one'
+for i in 2 3 4 5 6 7 8 9 10 11 12 13 14; do L14="$L14
+line $i"; done
+mkrepo trail; proof trail "body=$L14
+
+
+"
+expect "14 lines and 3 trailing blank lines" 0 "matches" "$(verdict trail)"
+
+# 23. The edge: exactly 15 lines passes, 14 is refused.
+mkrepo edge15; proof edge15 "body=$L14
+line 15
+"
+expect "exactly 15 lines" 0 "matches" "$(verdict edge15)"
+mkrepo edge14; proof edge14 "body=$L14
+"
+expect "14 lines" 1 "has 14 lines" "$(verdict edge14)"
+
 echo "proof-check-10355 tests: $pass passed, $fail failed"
-[ "$fail" -eq 0 ] && [ "$pass" -eq 31 ] || { echo "expected 31 passes and 0 failures"; exit 1; }
+[ "$fail" -eq 0 ] && [ "$pass" -eq 34 ] || { echo "expected 34 passes and 0 failures"; exit 1; }

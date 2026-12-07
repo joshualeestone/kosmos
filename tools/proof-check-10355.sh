@@ -26,14 +26,18 @@ git -C "$dir" cat-file -e "${head}^{commit}" 2>/dev/null || no "cannot find the 
 mb=$(git -C "$dir" merge-base "$base" "$head" 2>/dev/null) || no "cannot find where $head forked from $base (a shallow clone cannot: fetch full history)"
 
 proof=".claude/plans/${branch}-pre-challenge.md"
-body=$(git -C "$dir" show "${head}:${proof}" 2>/dev/null) || no "no review proof: $proof is not in the pull request. Run the review loop on this branch; it writes the proof."
+# The proof is read into a file, not a variable: command substitution drops trailing blank lines, which the gate
+# counts in a body's length (review 3).
+tmp=$(mktemp) && pf=$(mktemp) || no "cannot make a temporary file"
+trap 'rm -f "$tmp" "$pf"' EXIT
+git -C "$dir" show "${head}:${proof}" > "$pf" 2>/dev/null || no "no review proof: $proof is not in the pull request. Run the review loop on this branch; it writes the proof."
 
 # The proof is judged by the gate's own rules (pre-challenge-gate.sh in claude-setup): its front matter starts at the
 # first line that is exactly --- and ends at the next, and every line of a field is returned (extract_field). Then,
 # as the gate: a branch field naming this branch, a method of challenge-loop (or pre-challenge with an explicit
 # override), a body of at least 15 lines carrying review markers, and the diff hash. A field on more than one line
 # is refused here by name (the gate would refuse it as a mismatch). What it does NOT prove: that a review happened.
-field() { printf '%s\n' "$body" | awk -v key="$1" '/^---$/{if(f){exit}; f=1; next} f && $0 ~ "^"key":"{sub("^"key":[[:space:]]*",""); sub(/[[:space:]]*$/,""); print}'; }
+field() { awk -v key="$1" '/^---$/{if(f){exit}; f=1; next} f && $0 ~ "^"key":"{sub("^"key":[[:space:]]*",""); sub(/[[:space:]]*$/,""); print}' "$pf"; }
 want=$(field diff_hash)
 [ -n "$want" ] || no "the proof $proof has no diff_hash in its front matter"
 one() { [ "$(printf '%s\n' "$2" | wc -l | tr -d ' ')" = 1 ] || no "the proof $proof has more than one $1 line; it must have exactly one"; }
@@ -49,9 +53,9 @@ case "$method" in
   pre-challenge) case "$override" in true|yes) ;; *) no "the proof $proof has method pre-challenge with no explicit_override: true" ;; esac ;;
   *) no "the proof $proof has method '$method'; the gate accepts challenge-loop (or pre-challenge with an explicit override)" ;;
 esac
-lines=$(printf '%s\n' "$body" | awk 'BEGIN{f=0; body=0} /^---$/{if(f){body=1; next} f=1; next} body{count++} END{print count+0}')
+lines=$(awk 'BEGIN{f=0; body=0} /^---$/{if(f){body=1; next} f=1; next} body{count++} END{print count+0}' "$pf")
 [ "$lines" -ge 15 ] || no "the proof $proof has $lines lines of review after its front matter; the gate asks for at least 15"
-printf '%s\n' "$body" | awk 'BEGIN{f=0; body=0} /^---$/{if(f){body=1; next} f=1; next} body{print}' \
+awk 'BEGIN{f=0; body=0} /^---$/{if(f){body=1; next} f=1; next} body{print}' "$pf" \
   | grep -qE '\[(BLOCKER|WARNING|CONVENTION|NIT|STRENGTH)\]|No issues found|#### Iteration|### Final Ledger' \
   || no "the proof $proof has no review markers in its body (a rated finding, No issues found, an iteration or a final ledger)"
 
@@ -59,8 +63,6 @@ if command -v sha256sum >/dev/null 2>&1; then sum() { sha256sum | awk '{print $1
 else sum() { shasum -a 256 | awk '{print $1}'; }; fi
 
 # The diff goes to a file, not into a variable: command substitution drops NUL bytes (kosmos#1890).
-tmp=$(mktemp) || no "cannot make a temporary file"
-trap 'rm -f "$tmp"' EXIT
 hash_with() {  # $1: "" (git's own spelling), a length 7..16, or full
   local -a o=() d=()
   case "$1" in "") ;; full) d=(--full-index) ;; *) o=(-c "core.abbrev=$1") ;; esac
