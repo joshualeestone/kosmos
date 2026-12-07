@@ -33,6 +33,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -76,6 +77,10 @@ import io.kosmos.app.signin.KeystoreSessionStore
 import io.kosmos.app.signin.NativeSignIn
 import io.kosmos.app.signin.NativeSignInScreen
 import io.kosmos.app.sweep.SweepDots
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.coroutines.resume
 
 /**
  * kosmos#8046 slice 1 (hybrid shell): the native entry point. Mirrors iOS ContentView's minimal board host: one
@@ -249,7 +254,9 @@ private fun BoardHost(session: String?, pushTap: PushTap?, restoreChat: Boolean)
         nativeWasShown = nativeShown
     }
     // kosmos#10064 piece 4: a tab press that owes the move off a Projects page waits while the page it would act on is
-    // on its way, and runs on the page that arrives (PressHold, whose orders of events are tested there; a late event from a page's own navigation is not told apart).
+    // on its way, and runs on the page that arrives (PressHold, whose orders of events are tested there; a late event
+    // from a page's own navigation is not told apart). The error pane's Retry (reload()) is not a new page asked for,
+    // so a held press survives it and runs on the retried page.
     var pressHold by remember { mutableStateOf(PressHold.State()) }
     // Keyed on roomsReloadOwed too: a tab press the board refused owes it again from its answer (roomsPressStillOwes).
     LaunchedEffect(roomsBoardOver, nativeShown, roomsReloadOwed) {
@@ -267,11 +274,30 @@ private fun BoardHost(session: String?, pushTap: PushTap?, restoreChat: Boolean)
         val w = webView ?: return
         w.evaluateJavascript(js) { r -> if (owed && roomsPressStillOwes(r)) roomsReloadOwed = true }
     }
+    // A released press asks the door again while the arrived board has yet to set it up (PressHold.afterHeldRun), in a
+    // scope of its own: the release effect restarts as it clears the hold. It gives up once the person has moved on.
+    val heldScope = rememberCoroutineScope()
+    fun runHeldPress(tab: AppTabs.Tab) {
+        val js = AppTabs.pressScript(tab) ?: return
+        heldScope.launch {
+            for (attempt in 0 until PressHold.doorTries) {
+                if (attempt > 0) delay(PressHold.doorRetryMs)
+                if (selected != tab || pressHold.loading || pressHold.held != null) return@launch
+                val w = webView ?: return@launch
+                val r = suspendCancellableCoroutine<String?> { c -> w.evaluateJavascript(js) { c.resume(it) } }
+                when (PressHold.afterHeldRun(AppTabs.answer(r?.removeSurrounding("\""), null), attempt)) {
+                    PressHold.HeldRun.PAID -> { roomsReloadOwed = false; return@launch }
+                    PressHold.HeldRun.RETRY -> Unit
+                    PressHold.HeldRun.OWED -> { roomsReloadOwed = true; return@launch }
+                }
+            }
+        }
+    }
     LaunchedEffect(pressHold) {
         val (next, release) = PressHold.release(pressHold, selected) ?: return@LaunchedEffect
         pressHold = next
         when (release) {
-            is PressHold.Release.Run -> runPress(release.tab, owed = true)
+            is PressHold.Release.Run -> runHeldPress(release.tab)
             PressHold.Release.OweReload -> roomsReloadOwed = true
         }
     }

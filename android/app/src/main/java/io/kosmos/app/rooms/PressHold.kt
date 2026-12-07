@@ -71,7 +71,9 @@ object PressHold {
      * over the WebView the held press still runs on the page that arrives, and the reload waits for a list to cover.
      */
     fun pressed(s: State, tab: AppTabs.Tab, owed: Boolean): Press {
-        val onItsWay = owed && (s.loading || s.onFrontDoor)
+        // A Projects press while our own reload (to the board's Projects page) is on its way: that reload is the one
+        // owed, so owing another would only restart it.
+        val onItsWay = owed && (s.loading || s.onFrontDoor) && !(s.reloading && tab == AppTabs.Tab.PROJECTS)
         return if (waits(s, tab, owed)) Press(s.copy(held = tab), null, onItsWay)
         else Press(s.copy(held = null), tab, onItsWay)
     }
@@ -85,6 +87,23 @@ object PressHold {
         val uri = url?.let { runCatching { java.net.URI(it) }.getOrNull() } ?: return false
         if (!uri.host.equals(coordinatorHost, ignoreCase = true)) return false
         return uri.rawQuery?.split('&')?.any { it.substringBefore('=') == "open" } == true
+    }
+
+    /** How many times a released press asks the board's door, and how long apart: see [afterHeldRun]. */
+    const val doorTries = 4
+    const val doorRetryMs = 250L
+
+    enum class HeldRun { PAID, RETRY, OWED }
+
+    /**
+     * A released press's door answer. The press runs as the page finishes, which can be before the board's script has
+     * set up its door, so no door yet is asked again, up to [doorTries] times. "opened" moved the board off the page
+     * that arrived, so the reload owed at the press is paid; a refusal, or still no door, leaves it owed.
+     */
+    fun afterHeldRun(answer: AppTabs.DoorAnswer, attempt: Int): HeldRun = when {
+        answer == AppTabs.DoorAnswer.OPENED -> HeldRun.PAID
+        answer == AppTabs.DoorAnswer.NO_DOOR && attempt < doorTries - 1 -> HeldRun.RETRY
+        else -> HeldRun.OWED
     }
 
     sealed class Release {

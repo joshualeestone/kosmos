@@ -49,8 +49,8 @@ class PressHoldTest {
     }
 
     @Test fun aLateFinishOfTheReplacedLoadReleasesNothing() {
-        // A press held during load A; our own load B is asked for (it drops that press, see below); a press held for B;
-        // then A's finish arrives late, before B's start.
+        // Our own load B is asked for while load A is on its way; a press is held for B; then A's finish arrives late,
+        // before B's start.
         var s = PressHold.requested()
         s = PressHold.pressed(s, Tab.PROJECTS, owed = true).state
         s = PressHold.finished(s, onFrontDoor = false)                    // A's, late
@@ -169,6 +169,23 @@ class PressHoldTest {
         assertNull("held for a hand-off that may come", press.runNow)
         assertTrue("and the reload replaces the front door if it does not", press.oweReload)
         assertNull("the reload drops the held press", PressHold.requested(reload = true).held)
+    }
+
+    @Test fun aProjectsPressDuringOurReloadOwesNoSecondReload() {
+        val s = PressHold.started(PressHold.requested(reload = true))
+        assertFalse("the reload on its way is the one owed", PressHold.pressed(s, Tab.PROJECTS, owed = true).oweReload)
+        assertTrue("another tab still owes it", PressHold.pressed(s, Tab.SETTINGS, owed = true).oweReload)
+    }
+
+    @Test fun aReleasedPressAsksAgainUntilTheBoardHasItsDoor() {
+        val d = io.kosmos.app.shell.AppTabs.DoorAnswer.NO_DOOR
+        assertEquals(PressHold.HeldRun.RETRY, PressHold.afterHeldRun(d, 0))
+        assertEquals(PressHold.HeldRun.RETRY, PressHold.afterHeldRun(d, PressHold.doorTries - 2))
+        assertEquals("then gives up, the reload still owed", PressHold.HeldRun.OWED, PressHold.afterHeldRun(d, PressHold.doorTries - 1))
+        assertEquals("opened pays the reload", PressHold.HeldRun.PAID,
+            PressHold.afterHeldRun(io.kosmos.app.shell.AppTabs.DoorAnswer.OPENED, 0))
+        assertEquals("a refusal is not asked again", PressHold.HeldRun.OWED,
+            PressHold.afterHeldRun(io.kosmos.app.shell.AppTabs.DoorAnswer.REFUSED, 0))
     }
 
     @Test fun theFrontDoorIsTheCoordinatorsOwnHost() {

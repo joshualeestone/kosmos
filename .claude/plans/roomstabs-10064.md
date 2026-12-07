@@ -30,7 +30,9 @@ RoomsPollerTest pins both rules; Gradle green through the queue.
   send the WebView on to the computer; pressing the held tab again runs it at once, so a hung load or a hand-off that
   never comes is ended by the person's second press; a different tab replaces the held one; a press made while our own
   reload under the list is on its way is owed too); `release` (once nothing is on its way: run the held press if
-  its tab is still selected, otherwise owe the reload under the list).
+  its tab is still selected, otherwise owe the reload under the list). A released press asks the door up to four times, 250 ms apart,
+  while the arrived board has yet to set it up; "opened" pays the reload owed at the press, anything else leaves it
+  owed. A Projects press while our own reload is on its way owes no second one.
 - MainActivity: `pressHold` fed by the WebView client's start, finish (with whether the page is the front door) and
   failure, and by our own loadUrl calls; one effect runs the release; the press handler goes through `pressed`. A
   press is owed when a Projects page was over, the reload is owed, a press is already held, or our own reload is on
