@@ -17,7 +17,8 @@ and its Ed25519 signature by hand, with the recovery key on the screen.
    three keys, a set in the folder with this seq or higher, an unreadable set there, a .tmp from an earlier run (never
    deleted). Exit 2 for a private key that cannot be used. Done.
 4. Test: reproduce kosmos-relay docs/token-format.md's service key set test vector byte for byte, signature included
-   (Ed25519 is deterministic), and every refusal with the folder left as it was. Done, 7 of 7.
+   (Ed25519 is deterministic), and every refusal with the folder left as it was, each matched by its reason. Done; the
+   file's count is whatever `node --test` prints, not written here.
 
 ## Not in scope
 - Which out-dir the sitting uses is said in the header (engine/ for the shipped set); the coordinator's live seq is not

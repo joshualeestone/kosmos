@@ -41,13 +41,16 @@ test('it reproduces the relay test vector exactly, bytes and signature, and the 
   assert.equal(r.status, 0, r.stderr);
   assert.equal(fs.readFileSync(path.join(out, 'service-keys.json'), 'utf8'), VECTOR, 'the document bytes are the vector');
   assert.equal(fs.readFileSync(path.join(out, 'service-keys.json.sig'), 'utf8').trim(), VECTOR_SIG, 'the signature is the vector');
-  assert.ok(r.stdout.includes('signed by recovery key ' + ROOT_PUB), r.stdout);
+  assert.ok(r.stdout.includes('signed by the key whose public half is ' + ROOT_PUB), r.stdout);
+  assert.match(r.stdout, /No recovery key is built into this copy of Kosmos yet/, 'with none built in, the screen says nothing checked it');
   const v = sk.verifyServiceKeySet({ bytes: fs.readFileSync(path.join(out, 'service-keys.json')), sig: fs.readFileSync(path.join(out, 'service-keys.json.sig'), 'utf8'), recoveryKeys: [ROOT_PUB] });
   assert.equal(v.ok, true, v.why);
   assert.deepEqual(v.keys.map((k) => k.role), ['current', 'next']);
   assert.deepEqual(fs.readdirSync(out).sort(), ['service-keys.json', 'service-keys.json.sig'], 'nothing else written, the private key least of all');
   const body = pem(ROOT).split('\n').filter((l) => l && !l.startsWith('-----')).join('');
-  assert.ok(!(r.stdout + r.stderr).includes(body.slice(10, 40)), 'no part of the private key reaches the output');
+  const said = r.stdout + r.stderr;
+  // Every 8-character window of the key's body after the fixed PKCS#8 header (the first 22 characters are the same for every Ed25519 key).
+  for (let i = 22; i + 8 <= body.length; i++) assert.ok(!said.includes(body.slice(i, i + 8)), 'no part of the private key reaches the output (at ' + i + ')');
 });
 
 test('CONTROL: the same set from another key does not verify against the vector root', () => {
@@ -194,6 +197,55 @@ test('a check that fails AFTER the move leaves the pair and says not to publish 
   assert.equal(n, 2, 'CONTROL: the second check ran');
   assert.equal(r.code, 1); assert.match(r.said, /do not publish it/);
   assert.deepEqual(fs.readdirSync(out).sort(), ['service-keys.json', 'service-keys.json.sig']);
+  // And a second check that passes but on OTHER bytes (a different sha256) is a failure too.
+  const out2 = dir(); let m = 0;
+  const r2 = inproc(['1', out2, 'current=' + spki(CUR)], { verify: (o) => { const v = sk.verifyServiceKeySet(o); return ++m === 1 ? v : { ...v, sha256: 'f'.repeat(64) }; } });
+  assert.equal(m, 2); assert.equal(r2.code, 1); assert.match(r2.said, /its bytes changed/);
+});
+
+test('a second move that fails puts the previous signature back, so the previous pair still verifies', () => {
+  const out = dir();
+  assert.equal(run(['1', out, 'current=' + spki(CUR)]).status, 0);
+  const oldSet = fs.readFileSync(path.join(out, 'service-keys.json'));
+  const oldSig = fs.readFileSync(path.join(out, 'service-keys.json.sig'));
+  const real = fs.renameSync; let failed = false;
+  fs.renameSync = function (a, b) { if (String(b).endsWith('service-keys.json') && !String(b).endsWith('.sig')) { failed = true; const e = new Error('made to fail'); e.code = 'EPERM'; throw e; } return real.call(fs, a, b); };
+  let r;
+  try { r = inproc(['2', out, 'current=' + spki(NEXT)], {}); } finally { fs.renameSync = real; }
+  assert.ok(failed, 'CONTROL: the second move was made to fail');
+  assert.equal(r.code, 1); assert.match(r.said, /previous pair is as it was/);
+  assert.deepEqual(fs.readdirSync(out).sort(), ['service-keys.json', 'service-keys.json.sig'], 'no temporary file left');
+  assert.ok(fs.readFileSync(path.join(out, 'service-keys.json')).equals(oldSet));
+  assert.ok(fs.readFileSync(path.join(out, 'service-keys.json.sig')).equals(oldSig), 'the previous signature is back');
+  const v = sk.verifyServiceKeySet({ bytes: oldSet, sig: oldSig.toString(), recoveryKeys: [ROOT_PUB] });
+  assert.equal(v.ok, true, 'and the previous pair still verifies');
+});
+
+test('a set with no sequence number is refused with "move it aside", not "a higher number"', () => {
+  const out = dir();
+  fs.writeFileSync(path.join(out, 'service-keys.json'), '{"type": "kosmos-service-keys"}');
+  const r = run(['5', out, 'current=' + spki(CUR)]);
+  assert.equal(r.status, 1); assert.match(r.stderr, /no sequence number; look at it, then move it aside/);
+});
+
+test('with a terminal on stdin, both signers refuse rather than wait for a pasted key', () => {
+  for (const t of ['service-keys-sign', 'release-keys-sign']) {
+    const { ttyRefusal } = require('./tools/lib/' + t);
+    assert.match(ttyRefusal({ isTTY: true }) || '', /pipe the recovery key in/, t);
+    assert.equal(ttyRefusal({ isTTY: false }), null, t + ': CONTROL, a pipe is taken');
+    // And the command itself refuses: run for real, with a preload that makes stdin say it is a terminal, and a key
+    // on the pipe that would otherwise be signed.
+    const pre = path.join(dir(), 'tty.js');
+    fs.writeFileSync(pre, "Object.defineProperty(process.stdin, 'isTTY', { value: true });\n");
+    const out = dir();
+    const args = t === 'service-keys-sign' ? ['1', out, 'current=' + spki(CUR)] : ['1', out, spki(CUR)];
+    const r = spawnSync(process.execPath, ['--require', pre, path.join(__dirname, 'tools', 'lib', t + '.js'), ...args], { input: pem(ROOT), encoding: 'utf8' });
+    assert.equal(r.status, 2, t + ': ' + r.stderr);
+    assert.match(r.stderr, /pipe the recovery key in/, t);
+    assert.deepEqual(fs.readdirSync(out), [], t + ': nothing written');
+    // CONTROL: the same run without the preload signs.
+    assert.equal(spawnSync(process.execPath, [path.join(__dirname, 'tools', 'lib', t + '.js'), ...args], { input: pem(ROOT), encoding: 'utf8' }).status, 0, t + ': CONTROL');
+  }
 });
 
 test('with a recovery key built in: another signing key is refused (exit 2), and the built-in key named as a service key is refused (exit 1)', () => {

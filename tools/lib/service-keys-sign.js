@@ -86,7 +86,8 @@ function main(argv, stdin, { verify = verifyServiceKeySet, RECOVERY_KEYS = BUILT
     if (prevRaw === null) return null;
     let prev;
     try { prev = JSON.parse(prevRaw); } catch { return `the folder holds a ${SET} that cannot be read; move it aside first`; }
-    if (!prev || typeof prev !== 'object' || !Number.isInteger(prev.seq) || prev.seq >= seq) return `the folder already holds set ${prev && typeof prev === 'object' && Number.isInteger(prev.seq) ? prev.seq : '(no number)'}; a new set needs a higher number`;
+    if (!prev || typeof prev !== 'object' || !Number.isInteger(prev.seq)) return `the folder holds a ${SET} with no sequence number; look at it, then move it aside`;
+    if (prev.seq >= seq) return `the folder already holds set ${prev.seq}; a new set needs a higher number`;
     return null;
   };
   const held = heldBack();
@@ -106,8 +107,7 @@ function main(argv, stdin, { verify = verifyServiceKeySet, RECOVERY_KEYS = BUILT
   const text = JSON.stringify({ type: SERVICE_KEYS_TYPE, service_keys: entries, seq, issued }, null, 2) + '\n';
   // The set first, then the signature over the bytes READ BACK from it, both under temporary names; checked as a pair
   // with the board's own verifier before either is moved into place. A failed step leaves the folder's previous pair as
-  // it was. A failure of the second rename would leave the new signature beside the old set (a pair that does not
-  // verify, so nothing would take it); the error says so and the folder needs a look.
+  // it was: the previous signature is held in memory before the moves, and put back if the second move fails.
   const j = path.join(outDir, SET), g = j + '.sig';
   // A .tmp left by an earlier run (killed between its writes) is not this run's to delete: refuse and say so.
   const stale = [j + '.tmp', g + '.tmp'].filter((t) => fs.existsSync(t));
@@ -136,12 +136,22 @@ function main(argv, stdin, { verify = verifyServiceKeySet, RECOVERY_KEYS = BUILT
   if (!same(check.keys, entries)) { cleanup(); console.error('the signed set does not name the keys given; nothing was moved into place'); return 1; }
   const heldNow = heldBack();
   if (heldNow) { cleanup(); console.error(heldNow + ' (it appeared while this run was signing; nothing was moved)'); return 1; }
+  let oldSig = null;
+  try { oldSig = fs.readFileSync(g); } catch (e) {
+    if (!e || e.code !== 'ENOENT') { cleanup(); console.error(`the folder's ${SET}.sig cannot be read (${e && e.code || 'error'}); nothing was moved`); return 1; }
+  }
+  let sigMoved = false;
   try {
-    fs.renameSync(g + '.tmp', g);
+    fs.renameSync(g + '.tmp', g); sigMoved = true;
     fs.renameSync(j + '.tmp', j);
   } catch (e) {
+    let restored = !sigMoved;
+    if (sigMoved) {
+      try { if (oldSig === null) fs.rmSync(g, { force: true }); else fs.writeFileSync(g, oldSig); restored = true; } catch { /* said below */ }
+    }
     cleanup();
-    console.error('the set could not be moved into place (' + (e && e.code || 'error') + '); look at ' + outDir + ' before using it');
+    console.error('the set could not be moved into place (' + (e && e.code || 'error') + '); '
+      + (restored ? 'the folder\'s previous pair is as it was' : 'the previous signature could NOT be put back, so the folder\'s set no longer verifies: look at ' + outDir + ' before anything is published'));
     return 1;
   }
   // Once more, from the final names: the pair as a reader will find it.
@@ -150,12 +160,21 @@ function main(argv, stdin, { verify = verifyServiceKeySet, RECOVERY_KEYS = BUILT
   let final;
   try { final = verify({ bytes: fs.readFileSync(j), sig: fs.readFileSync(g, 'utf8'), recoveryKeys: [recoveryPub] }); } catch (e) { final = { ok: false, why: e && e.code || 'unreadable' }; }
   if (!final.ok || final.sha256 !== check.sha256) { console.error('the set in place did not check out (' + (final.why || 'its bytes changed') + '); it is still in ' + outDir + ': do not publish it, look first'); return 1; }
-  console.log(`service key set ${seq} written to ${outDir}, ${check.keys.length} key(s) (${check.keys.map((e) => e.role + ' ' + e.kid).join(', ')}), sha256 ${check.sha256}, signed by recovery key ${recoveryPub}`);
+  console.log(`service key set ${seq} written to ${outDir}, ${check.keys.length} key(s) (${check.keys.map((e) => e.role + ' ' + e.kid).join(', ')}), sha256 ${check.sha256}, signed by the key whose public half is ${recoveryPub}`);
+  // Before activation nothing here can say whether that is the Kosmos recovery key: say so on the screen, not only in
+  // this file, because the wrong note from the password manager signs just as well.
+  if (!RECOVERY_KEYS.length) console.log('No recovery key is built into this copy of Kosmos yet, so nothing checked that this is the right one: compare the public half above with the one being built in before publishing.');
+  else console.log('That is the recovery key built into this copy of Kosmos.');
   return 0;
 }
 
-module.exports = { main };
+// A terminal on stdin means the key was not piped in, and the next natural move is pasting it on the screen.
+const ttyRefusal = (stdin) => (stdin && stdin.isTTY ? 'pipe the recovery key in (for example: pbpaste | node tools/lib/service-keys-sign.js ...); do not type or paste it here' : null);
+
+module.exports = { main, ttyRefusal };
 if (require.main === module) {
+  const tty = ttyRefusal(process.stdin);
+  if (tty) { console.error(tty); process.exit(2); }
   const chunks = [];
   process.stdin.on('error', (e) => { console.error('stdin could not be read (' + (e && e.code || 'error') + ')'); process.exit(2); });
   process.stdin.on('data', (d) => chunks.push(d)).on('end', () => process.exit(main(process.argv.slice(2), Buffer.concat(chunks).toString('utf8'))));
