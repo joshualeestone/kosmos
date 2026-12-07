@@ -16,9 +16,15 @@
  * verifyServiceKeySet the board runs, and only then moves both into place. Prints the recovery key's public half so the
  * person can see which key signed. While RECOVERY_KEYS is still empty (before activation) any Ed25519 key would sign:
  * compare the printed public half with the one being built in before publishing the first set.
+ * <out-dir>: for the set the app ships (#6587) use the repo's engine/, where tools/lib/stage-service-keys.sh reads it,
+ * so the sequence guard below compares against the set that ships. The guard only sees <out-dir>: the coordinator's
+ * live set is NOT checked here (key-status on the coordinator shows its seq; a new set needs a higher one).
+ * The pair is checked twice: under temporary names before they move, and again from their final names after.
  * Exit 0 written and checked; 1 refused or not written (a bad seq or date, a key or role that is not one, no current or
- * two, a duplicate, too many keys, a folder that already holds a set as new, a write that failed, a set that did not
- * check out); 2 the private key on stdin is not usable here (not an Ed25519 key, passphrase-protected, one of the listed
+ * two, a duplicate, too many keys, a built-in recovery key named as a service key, a folder that already holds a set as
+ * new, a .tmp from an earlier run in the folder, a write that failed, a set that did not check out); every refusal
+ * before the write leaves the folder untouched, and a failure after it removes only files this run made. 2 the private
+ * key on stdin is not usable here (not an Ed25519 key, passphrase-protected, the private half of one of the listed
  * service keys, or not the built-in recovery key). */
 const fs = require('fs');
 const path = require('path');
@@ -92,13 +98,18 @@ function main(argv, stdin) {
   // it was. A failure of the second rename would leave the new signature beside the old set (a pair that does not
   // verify, so nothing would take it); the error says so and the folder needs a look.
   const j = path.join(outDir, SET), g = j + '.sig';
-  const cleanup = () => { for (const t of [j + '.tmp', g + '.tmp']) { try { fs.rmSync(t, { force: true }); } catch { /* best effort */ } } };
+  // A .tmp left by an earlier run (killed between its writes) is not this run's to delete: refuse and say so.
+  const stale = [j + '.tmp', g + '.tmp'].filter((t) => fs.existsSync(t));
+  if (stale.length) { console.error(`a .tmp from an earlier run is in ${outDir} (${stale.map((t) => path.basename(t)).join(', ')}); look at it, then move it aside`); return 1; }
+  // Only what this run created is ever removed.
+  const made = [];
+  const cleanup = () => { for (const t of made) { try { fs.rmSync(t, { force: true }); } catch { /* best effort */ } } };
   let bytes, sig;
   try {
-    fs.writeFileSync(j + '.tmp', text, { flag: 'wx' });
+    fs.writeFileSync(j + '.tmp', text, { flag: 'wx' }); made.push(j + '.tmp');
     bytes = fs.readFileSync(j + '.tmp');
     sig = crypto.sign(null, bytes, priv).toString('base64');
-    fs.writeFileSync(g + '.tmp', sig + '\n', { flag: 'wx' });
+    fs.writeFileSync(g + '.tmp', sig + '\n', { flag: 'wx' }); made.push(g + '.tmp');
   } catch (e) {
     cleanup();
     console.error('the set could not be written (' + (e && e.code || 'error') + ')');
@@ -114,6 +125,9 @@ function main(argv, stdin) {
     console.error('the set could not be moved into place (' + (e && e.code || 'error') + '); look at ' + outDir + ' before using it');
     return 1;
   }
+  // Once more, from the final names: the pair as a reader will find it.
+  const final = verifyServiceKeySet({ bytes: fs.readFileSync(j), sig: fs.readFileSync(g, 'utf8'), recoveryKeys: [recoveryPub] });
+  if (!final.ok || final.sha256 !== check.sha256) { console.error('the set in place did not check out (' + (final.why || 'its bytes changed') + '); look at ' + outDir + ' before using it'); return 1; }
   console.log(`service key set ${seq} written to ${outDir}, ${entries.length} key(s) (${entries.map((e) => e.role + ' ' + e.kid).join(', ')}), sha256 ${check.sha256}, signed by recovery key ${recoveryPub}`);
   return 0;
 }

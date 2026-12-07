@@ -110,3 +110,16 @@ test('a set already in the folder: same or lower number refused, higher written,
   assert.equal(g.status, 1);
   assert.equal(fs.readFileSync(path.join(bad, 'service-keys.json'), 'utf8'), 'garbage');
 });
+
+test('a .tmp left by an earlier run is refused, named, and left where it is', () => {
+  for (const name of ['service-keys.json.tmp', 'service-keys.json.sig.tmp']) {
+    const out = dir();
+    fs.writeFileSync(path.join(out, name), 'earlier run');
+    const r = run(['1', out, 'current=' + spki(CUR)]);
+    assert.equal(r.status, 1, name);
+    assert.match(r.stderr, /a \.tmp from an earlier run/);
+    assert.ok(r.stderr.includes(name), 'the message names the file');
+    assert.deepEqual(fs.readdirSync(out), [name], 'nothing written, and the earlier file not deleted');
+    assert.equal(fs.readFileSync(path.join(out, name), 'utf8'), 'earlier run');
+  }
+});
