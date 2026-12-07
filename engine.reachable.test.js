@@ -342,6 +342,9 @@ const EXCUSED = {
    read the module). Keyed by FILE, like TRIAGED_5548, because several names are generic (setClock, setBin, _lock):
    a by-name excuse would also hide a real orphan of the same name in another module (#5548 review 2). */
 const SEAMS_5548 = {
+  // kosmos#10380: engine/selfmemory-10380.test.js stands in a fixed memoryUsage(), so the MiB rounding and the
+  // could-not-read line are tested with known numbers. Production reads process.memoryUsage().
+  setUsageForTests: 'engine/selfmemory.js',
   // kosmos#10227: engine/agyversion-10227.test.js stands in a temp folder for the record, a clock it steps past the minute,
   // and a timer it fires by hand for the look after an agy run. Production leaves all three alone.
   setDirForTests: 'engine/agyversion.js',

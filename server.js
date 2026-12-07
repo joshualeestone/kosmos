@@ -10653,6 +10653,10 @@ const server = http.createServer(async (req, res) => {
            timeout with no explanation. null on a normal boot. */
         lastAbandonedWorld: require('./engine/worldenv').lastAbandonedWorld(),
         engine: engineFreshness(),
+        /* kosmos#10380: the board's own memory in MiB (rss, heapUsed, heapTotal, external, arrayBuffers), read by
+           process.memoryUsage(): no snapshot, nothing that pauses the board. Not in statusForSibling's answer, which
+           names its fields. */
+        boardMemory: require('./engine/selfmemory').read(),
       });
       /* kosmos#9773: every status build is a count (the notice route's and a push's own are begun after their event); a number
          the phones do not have yet (read on another device, an agent no longer waiting) goes to them as a badge-only push. */
@@ -35185,6 +35189,9 @@ if (require.main === module) {
       // would announce itself on port 0.
       process.stdout.write(`Kosmos on http://127.0.0.1:${server.address().port}\n`);
       process.stdout.write('Local only. It writes, and it has no login yet.\n');
+      /* kosmos#10380: the board's memory in its own log, once now and every hour, so a series exists after the fact
+         (#10379 had to start one from outside, after a person's Mac ran out of memory). */
+      try { require('./engine/selfmemory').startHourly(); } catch { /* the log line is no reason to stop the board */ }
       /* #1704 PR3: start again the agents a pause-switch stopped when this Kosmos
          was left. Here, not in start(): live execution is armed above and the board
          is listening, and routing tests that call start() never reach this. Not
