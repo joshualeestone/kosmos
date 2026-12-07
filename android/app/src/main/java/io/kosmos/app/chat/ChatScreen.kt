@@ -434,7 +434,7 @@ private fun QuestionBubble(
                 for (o in choices.options) ChoiceButton(o, s, p, fill = false, press)
             }
             // Said aloud as it changes (the board's role="status"): TalkBack hears the arm note, Sending… and Sent.
-            s.note?.let { Text(it, color = if (s.danger) p.danger else p.secondary, fontSize = 13.sp,
+            s.note?.let { Text(it, color = if (s.danger) p.danger else p.secondary, fontSize = 13.sp, lineHeight = 17.sp,
                 modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
         }
     }
