@@ -36,35 +36,61 @@ Final validation (6j), on head 0d65d3b6e6:
 - Device check (android/evidence/search-8046/README.md): read-only AVD on 5600, no account signed in, on a10a9f181d
   (the code; later commits add only evidence and this file).
 
-## Per iteration
+### Per-Iteration Breakdown
 
-- **Iteration 1 (opus):** 2 WARNING, 5 NIT. Fixed: W sent-while-searching line set before submit decided (now
-  ChatSearch.sending inside the send, tested over Chat.submit's too-long, held and failed paths); W a newer reported ask
-  dropped took the live ask's buttons (guards split: buttons on the live ask, asking line separately); NIT deny-only
-  test could not fail (real naive control added); NIT answered question's reply dropped drew "answer here" (asking
-  line now needs every person row after the ask); NIT view recomputed on each composer keystroke (remembered); NIT
-  magnifier with no thread (hidden). NIT failed send hidden while searching: accepted as the iPhone, named in the plan.
-- **Iteration 2 (sonnet):** 3 WARNING, 3 NIT. Deferred: W remount restoring a stale place (measured on device, ended
-  search lands at newest: shots 08, 10); W send cancelled after the flag (the send runs on ChatPollers.scope, it does go,
-  the line is true); W NoMatch over an empty list (no rows drawn, live region announces). NITs: the had holder
-  (style), import order (file already loose), constants camelCase (matches Chat.maxMessage, Chat.tooLongLine).
-- **Iteration 3 (opus):** 1 WARNING, 4 NIT. Fixed: W an ask on an earlier page made live by folding pages into rows
-  (buttons and asking line now only where the latest read alone would draw them; tests with naive controls); NIT
-  nothingMatches filtering again (reads the remembered view); NIT the cross a font glyph (drawn); NIT stricter-than-
-  askingNow rule (documented as deliberate). Deferred: NIT no Compose UI test for Back order and remount (measured on
-  device, shots 05, 08, 10).
-- **Iteration 4 (sonnet):** 2 WARNING, 1 CONVENTION, 3 NIT. Fixed: W the bar and its Back handler outliving a cleared
-  thread (search put away when the thread clears); CONVENTION BackHandler import out of order (moved). Duplicate: W
-  remount (iteration 2). NITs: the had flag after rotation (harmless), earlier failed line hidden while the row is open
-  (deliberate, tested), no Compose wiring test (iteration 3 duplicate).
-- **Iteration 5 (opus):** 1 WARNING, 3 NIT. Fixed: W editing the words could raise a false "New messages" capsule
-  (list keyed on the matched words, ChatSearch.needle; measured, shot 09); NIT keepsLast split into named parts; NIT
-  comment said box, meant composer. Deferred: NIT TalkBack label said twice (the Back button's house pattern).
-- **Iteration 6 (sonnet):** 2 WARNING, 1 CONVENTION (a confirmation: plan present, no drift), 2 NIT. All duplicates or
-  confirmations: W remount (iterations 2, 4; measured), W earlier reset plus answers-8046 heads (plan's own follow-up);
-  NIT remember on each poll (correct, comment accurate for the composer); NIT empty field closing on Search (the rule).
+#### Iteration 1 (opus)
 
-## Ledger
+- [WARNING] ChatScreen.kt onSend: sentWhileSearching set before Chat.submit decided, so a too-long, held or failed send showed the line --> FIXED (ChatSearch.sending inside submit's send; test theSentLineOnlyForAMessageThatWent over the real Chat.submit)
+- [WARNING] ChatSearch.kt view: a newer reported ask dropped by the words took the live ask's buttons away --> FIXED (guards split: buttons follow the live ask, the asking line separately; test aNewerReportedAskDroppedKeepsTheLiveAsksButtonsButNotTheAskingLine)
+- [NIT] ChatSearchTest deny-only assertion could not fail --> FIXED (fixture plus naive control, aDenyOnlyNoNeverMovesToAnOlderAsk)
+- [NIT] ChatSearch.kt: a person's answer filtered out drew "answer here" under an answered question --> FIXED (asking needs every person row after the ask; test aPersonsAnswerDroppedTakesTheAskingLineAway)
+- [NIT] ChatScreen.kt: view recomputed on each composer keystroke --> FIXED (remembered)
+- [NIT] TopBar: magnifier shown with no thread --> FIXED (hidden until a conversation is read)
+- [NIT] ChatSearch.kt: a failed send hidden while searching --> DEFERRED: iPhone parity, named in the plan
+
+#### Iteration 2 (sonnet)
+
+- [WARNING] ChatScreen.kt key(...): remount could restore a stale saved place --> DEFERRED: measured on device (evidence shots 08, 10 land at the newest message)
+- [WARNING] ChatSearch.sending: a cancelled coroutine keeps the flag --> DEFERRED: the send runs on ChatPollers.scope and completes, so the line is true
+- [WARNING] NoMatch drawn over an empty Conversation --> DEFERRED: no rows drawn, the live region announces
+- [NIT] ChatSearchBar had holder style --> DEFERRED (style)
+- [NIT] ChatScreen.kt BackHandler import order --> FIXED in iteration 4
+- [NIT] ChatSearch consts camelCase --> DEFERRED: matches Chat.maxMessage and Chat.tooLongLine
+
+#### Iteration 3 (opus)
+
+- [WARNING] ChatSearch.kt view: an ask on an earlier page made live once pages fold into the rows (old permission drew "Answer it on your computer") --> FIXED (buttons and the asking line only where the latest read alone would draw them; tests anOldPermissionOnAnEarlierPageTakesNoAskingLineOrButtons, theLatestReadsOwnAskStaysLiveWithAnEarlierPageOpen, with naive controls)
+- [NIT] nothingMatches filtered again on each recomposition --> FIXED (reads the remembered view)
+- [NIT] keepsLast stricter than askingNow on a not-sent reply --> FIXED (documented as deliberate)
+- [NIT] close cross a font glyph --> FIXED (drawn)
+- [NIT] no Compose UI test for Back order and remount --> DEFERRED: measured on device (shots 05, 08, 10)
+
+#### Iteration 4 (sonnet)
+
+- [WARNING] ChatScreen.kt: the bar and its BackHandler outlive a cleared thread --> FIXED (search put away when the thread clears)
+- [WARNING] key remount --> DUPLICATE of iteration 2
+- [CONVENTION] ChatScreen.kt BackHandler import out of order --> FIXED
+- [NIT] had flag after rotation --> DEFERRED (harmless)
+- [NIT] earlier failed line hidden while the row is open --> DEFERRED (deliberate, tested)
+- [NIT] no Compose wiring test --> DUPLICATE of iteration 3
+
+#### Iteration 5 (opus)
+
+- [WARNING] ChatScreen.kt: editing the words could raise a false "New messages" capsule or pull to the end --> FIXED (list keyed on ChatSearch.needle; measured, shot 09)
+- [NIT] keepsLast hard to read --> FIXED (named parts)
+- [NIT] comment said box, meant composer --> FIXED
+- [NIT] TalkBack label said twice --> DEFERRED (the Back button's house pattern)
+
+#### Iteration 6 (sonnet)
+
+- [WARNING] key remount --> DUPLICATE of iteration 2
+- [WARNING] earlier reset and answers-8046 reply heads --> DUPLICATE (the plan's own follow-up)
+- [NIT] remember reruns on each poll --> confirmation, no change
+- [NIT] empty field closes on the keyboard's Search --> confirmation, the documented rule
+- [STRENGTH] plan present and matching the diff; no NEW finding after deduplication: CONVERGED
+
+### Final Ledger
+
 
 | # | Iter | Sev | Where | Finding | Status |
 |---|---|---|---|---|---|
