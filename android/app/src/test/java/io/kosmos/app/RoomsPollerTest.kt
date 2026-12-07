@@ -4,6 +4,7 @@ import io.kosmos.app.board.BoardReply
 import io.kosmos.app.board.BoardRequest
 import io.kosmos.app.board.Rooms
 import io.kosmos.app.board.RoomsPoller
+import io.kosmos.app.shell.AppTabs
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
@@ -69,6 +70,32 @@ class RoomsPollerTest {
         assertFalse("another computer's list", io.kosmos.app.rooms.roomsListShown(true, "https://other.kosmosplus.com/", read, boardOver = false))
         assertFalse("no computer yet", io.kosmos.app.rooms.roomsListShown(true, null, read, boardOver = false))
         assertFalse("never read: the gate's sign-in page is not covered", io.kosmos.app.rooms.roomsListShown(true, mac, Rooms.ListState(), boardOver = false))
+    }
+
+    @Test fun anOpenRoomHidesTheTabBarAsTheIPhone() {
+        val read = Rooms.listAfterRead(Rooms.ListState(), mac, reply(mapOf("projects" to listOf(
+            mapOf("id" to "spring", "name" to "Spring"), mapOf("id" to "autumn", "name" to "Autumn", "archived" to true)))), 0L)
+        val spring = Rooms.RoomState("spring")
+        fun bar(projectsTab: Boolean = true, m: String? = mac, list: Rooms.ListState = read, boardOver: Boolean = false,
+                room: Rooms.RoomState? = spring) = io.kosmos.app.rooms.roomsTabBarShown(projectsTab, m, list, boardOver, room)
+        assertFalse("a room drawn: no tab bar, Back leaves it", bar())
+        assertTrue("the list, no room open", bar(room = null))
+        assertTrue("a board page over the room keeps the bar: a tab press closes it", bar(boardOver = true))
+        assertTrue("another tab", bar(projectsTab = false))
+        assertTrue("another computer's list: the room is not drawn", bar(m = "https://other.kosmosplus.com/"))
+        assertTrue("never read: the gate's sign-in page, no room drawn", bar(list = Rooms.ListState()))
+        assertTrue("a project gone from the list: its room closes, never a frame with no bar and no room",
+            bar(room = Rooms.RoomState("gone")))
+        assertTrue("an archived project's room is never drawn", bar(room = Rooms.RoomState("autumn")))
+    }
+
+    @Test fun aPressThatOwesTheMoveWaitsForAPageOnItsWay() {
+        assertTrue("owed, with a load on its way: held for the page that arrives", io.kosmos.app.rooms.roomsPressWaitsForLoad(true, true))
+        assertFalse("owed, no load: runs now, as before", io.kosmos.app.rooms.roomsPressWaitsForLoad(true, false))
+        assertFalse("not owed: a load of the tab's own never holds a press", io.kosmos.app.rooms.roomsPressWaitsForLoad(false, true))
+        assertTrue("its tab still selected: it runs", io.kosmos.app.rooms.roomsHeldPressRuns(AppTabs.Tab.PROJECTS, AppTabs.Tab.PROJECTS))
+        assertFalse("another tab chosen since: the reload is owed instead",
+            io.kosmos.app.rooms.roomsHeldPressRuns(AppTabs.Tab.PROJECTS, AppTabs.Tab.AGENTS))
     }
 
     @Test fun aHeldRoomSaysUntilWhenWhenItKnows() {

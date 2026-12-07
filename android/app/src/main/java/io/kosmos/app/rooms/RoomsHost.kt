@@ -46,6 +46,23 @@ fun roomsListShown(projectsTab: Boolean, mac: String?, list: Rooms.ListState, bo
     projectsTab && !boardOver && mac != null && list.mac == mac && Rooms.listShown(list)
 
 /**
+ * kosmos#10064 piece 4: whether a room is drawn, by the host's own rule: the list shown, a room open, and its project
+ * on the list read and not archived (an archived or removed project's room closes on the next frame).
+ */
+fun roomDrawn(projectsTab: Boolean, mac: String?, list: Rooms.ListState, boardOver: Boolean, room: Rooms.RoomState?): Boolean {
+    if (room == null || !roomsListShown(projectsTab, mac, list, boardOver)) return false
+    return list.list?.projects?.any { it.id == room.project && !it.archived } == true
+}
+
+/**
+ * kosmos#10064 piece 4: an open room has no tab bar on a phone, as on the iPhone (RoomView's hidesTabBarInOneColumn,
+ * #7847), the same rule as the native chat (Agents.tabBarShown). Back leaves the room; a board page over the room
+ * keeps the bar, as a board page over the tabs does (a tab press closes it).
+ */
+fun roomsTabBarShown(projectsTab: Boolean, mac: String?, list: Rooms.ListState, boardOver: Boolean, room: Rooms.RoomState?): Boolean =
+    !roomDrawn(projectsTab, mac, list, boardOver, room)
+
+/**
  * A tab press, for the Projects tab's part: Projects pressed while on it closes the room back to the list (the
  * iPhone's tab press pops to its root), unless a board page is over the room (that press closes the page, back to the
  * room, as Close and Back do).
@@ -84,6 +101,22 @@ fun roomsPushOpensBoard(projectsTab: Boolean, webViewReady: Boolean): Boolean = 
  */
 fun roomsPressStillOwes(result: String?): Boolean =
     AppTabs.answer(result?.removeSurrounding("\""), null) != AppTabs.DoorAnswer.OPENED
+
+/**
+ * kosmos#10064 piece 4: a tab press that moves the board off a page opened from Projects ([owed]) while a main-frame
+ * load is still on its way ([pageLoading]: a tapped notification's page through the coordinator's front door, or the
+ * list's Board button) waits for that load to finish. Run now, the board's door would answer on the page being
+ * replaced, and the arriving page would sit under the list with no reload owed. Held, it runs on the page that
+ * arrived, and its answer decides whether the reload is still owed ([roomsPressStillOwes]).
+ */
+fun roomsPressWaitsForLoad(owed: Boolean, pageLoading: Boolean): Boolean = owed && pageLoading
+
+/**
+ * The held press, once the load finished: run on the page that arrived if its tab is still the one selected; if
+ * another tab was chosen meanwhile (one with no door, such as Agents), the reload under the list is owed instead, paid
+ * when a list covers the WebView ([roomsReloadUnderList]).
+ */
+fun roomsHeldPressRuns(held: AppTabs.Tab, selected: AppTabs.Tab): Boolean = held == selected
 
 /**
  * A native list has just come up over the WebView ([wasShown] false, [shown] true) while the board is on a room ([page],
@@ -203,7 +236,8 @@ fun RoomsHost(
 
     if (!shown || projects == null) return
     val current = room
-    if (project != null && current != null) {
+    // The same rule as roomDrawn, which MainActivity reads to hide the tab bar under this room.
+    if (project != null && current != null && !project.archived) {
         RoomScreen(
             project = project,
             state = current,
