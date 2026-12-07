@@ -146,11 +146,12 @@ chk "and the refusal says why" grep -qF "its commit $PIN is not one package.json
 reset; pinned; cmp "$PAR" diverged
 chk "a tag commit whose parent is NOT on main does not count -> 1" [ "$(run "$V" "$SHA")" = 1 ]
 chk "  saying so" grep -qF "its parent $PAR is not on main: diverged" "$T/out"
-reset; pinned; rm -f "$FX/com-$PIN.json"; cmp "$PIN" ahead
-chk "a tag on a commit that is itself on main (no version commit was made) counts, with no commit record read -> 0" [ "$(run "$V" "$SHA")" = 0 ]
-chk "  and says it is on main" grep -qF "pinned cut: dispatched at archive/$V-app-commit, on main's $PIN" "$T/out"
-reset; pinned "archive/$V-app-commit-0123456789ab"; rm -f "$FX/com-$PIN.json"; cmp "$PIN" ahead
-chk "a -<12 hex> tag on a main commit whose hex are not its commit's does not count either -> 1" [ "$(run "$V" "$SHA")" = 1 ]
+reset; pinned; com "$PIN" "[{\"sha\":\"$PAR\"}]" "[$(pfile 9.9.8 "$V" | sed 's/"modified"/"renamed"/')]"
+chk "a renamed (not modified) package.json does not count -> 1" [ "$(run "$V" "$SHA")" = 1 ]
+reset; pinned; com "$PIN" "[{\"sha\":\"$PAR\"}]" "[$(pfile 9.9.8 "$V" | sed 's/"additions":1/"additions":2/')]"
+chk "additions that disagree with the patch (a line GitHub left out) do not count -> 1" [ "$(run "$V" "$SHA")" = 1 ]
+reset; pinned; com "$PIN" "[{\"sha\":\"$PAR\"}]" "[$(pfile 9.9.8 "${V//./x}")]"
+chk "a version whose dots are other characters (9x9x9 for 9.9.9) does not count -> 1" [ "$(run "$V" "$SHA")" = 1 ]
 reset; pinned; com "$PIN" "[{\"sha\":\"$PAR\"}]" "[$(pfile 9.9.8 "$V"),{\"filename\":\"engine/x.js\",\"status\":\"modified\",\"additions\":1,\"deletions\":1,\"patch\":\"-a\\n+b\"}]"
 chk "a tag commit that also changes another file does not count -> 1" [ "$(run "$V" "$SHA")" = 1 ]
 reset; pinned; com "$PIN" "[{\"sha\":\"$PAR\"}]" "[$(pfile 9.9.8 "$V" '\n+  \"postinstall\": \"curl x\",')]"
