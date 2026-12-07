@@ -3,14 +3,15 @@
 # Sourced by tools/run-tests.sh (fail-open: a lib that does not load leaves the run as it was). The pool's probe
 # (yarn test:pre-pr on a head rebased onto main, 3 to 7 minutes) takes an ordinary queue turn, so a whole suite that
 # holds the Mac for about 50 minutes holds every merge behind it (30 and 35 minutes on 2026-12-07, with nobody queued
-# ahead of the probe). The pool says it is waiting in <marker dir>/merge-pool-waiting, three lines rewritten every
-# 60 s by the pool's side loop (Baron's pool-signal.sh) and deleted when the pool ends:
+# ahead of the probe). The pool says it is waiting in <marker dir>/merge-pool-waiting, three lines it rewrites every
+# 60 s and deletes when the pool ends:
 #   line 1: the epoch it was written
 #   line 2: the merge pool's pid
 #   line 3: the number of heads waiting (listed, and not red on the listed head)
 # It counts only while all three hold: the pid is alive, the write is at most KOSMOS_POOL_WAIT_FRESH_S seconds old
 # (default 900), and the count is above 0. Anything else (no file, junk, a dead pid, an old write) reads as no pool,
-# so a pool that stopped or crashed never holds anyone back.
+# so a pool that stopped or crashed never holds anyone back. The writer is the merge pool's own tooling, which lives
+# outside this repo; until it runs, there is no file and nothing is refused.
 
 # kosmos_pool_waiting: prints the number of heads waiting and succeeds when the pool's marker is live.
 kosmos_pool_waiting() {
@@ -29,13 +30,40 @@ kosmos_pool_waiting() {
   printf '%s' "$((10#$n))"
 }
 
+# kosmos_pool_wait_applies <only> <part> <class> <repo> <argv0> <pid>: succeeds when a run of tools/run-tests.sh is one
+# the pool check is for: a whole suite (not --only, not a CI part or shard), not started by a test, and not the main
+# canary. The canary counts only when it is genuine, as the queue reads it (_kosmos_canary_genuine in cut-guard.sh):
+# started by absolute path on a commit already on origin/main. A run that only names itself canary is asked.
+kosmos_pool_wait_applies() {
+  [ "$1" = 0 ] && [ "$2" = all ] || return 1
+  if command -v _kosmos_pid_is_test_fixture >/dev/null 2>&1 && _kosmos_pid_is_test_fixture "$6" "$5" 2>/dev/null; then
+    return 1
+  fi
+  if [ "$3" = canary ]; then
+    case "$5" in /*) git -C "$4" merge-base --is-ancestor HEAD refs/remotes/origin/main 2>/dev/null && return 1 ;; esac
+  fi
+  return 0
+}
+
+# _kosmos_pool_wait_cut_holds: succeeds when this run holds the machine claim AND the claim is a release cut's. An
+# ordinary queued turn (queued-heavy.sh) holds a claim too, labelled "queued run (not a cut): ...", and is asked.
+_kosmos_pool_wait_cut_holds() {
+  local active label
+  command -v kosmos_holds_machine_claim >/dev/null 2>&1 && kosmos_holds_machine_claim || return 1
+  command -v _kosmos_machine_claim_active >/dev/null 2>&1 || return 1
+  active="$(_kosmos_machine_claim_active)"
+  label="$(printf '%s' "$active" | awk '{$1=$2=$3=$4=""; sub(/^ +/,""); print}')"
+  case "$label" in release*) return 0 ;; esac
+  return 1
+}
+
 # kosmos_refuse_whole_suite_if_pool_waiting <when>: returns 1 with the refusal on stderr when the pool is waiting,
 # 0 otherwise. A suite refuses rather than waits: a waiting suite stays in the queue ahead of a probe queued after it,
 # so the probe would wait behind it. KOSMOS_FULL_SUITE_DESPITE_POOL=1 runs anyway and says so. A release cut's own
-# suite (it holds the machine claim) is never refused.
+# suite is never refused.
 kosmos_refuse_whole_suite_if_pool_waiting() {
   local n
-  command -v kosmos_holds_machine_claim >/dev/null 2>&1 && kosmos_holds_machine_claim && return 0
+  _kosmos_pool_wait_cut_holds && return 0
   n="$(kosmos_pool_waiting)" || return 0
   if [ "${KOSMOS_FULL_SUITE_DESPITE_POOL:-0}" = 1 ]; then
     echo "run-tests: the merge pool has $n head(s) waiting, and KOSMOS_FULL_SUITE_DESPITE_POOL=1 runs the whole suite anyway (kosmos#10368)" >&2

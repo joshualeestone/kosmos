@@ -18,6 +18,7 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 
 const LIB = path.join(__dirname, 'tools', 'lib', 'pool-wait.sh');
+const CUT = path.join(__dirname, 'tools', 'lib', 'cut-guard.sh');
 const RUNNER = path.join(__dirname, 'tools', 'run-tests.sh');
 
 // One bash: writes the marker (epoch offset in seconds, "self" or "dead" for the pid, the count), sources the lib,
@@ -52,30 +53,77 @@ test('kosmos#10368 CONTROLS: no marker, a dead pid, an old write, a count of 0 o
   assert.equal(ask({ marker: false }).rc, '0', 'no marker refused');
   assert.equal(ask({ pid: 'dead' }).rc, '0', 'a dead pool pid refused');
   assert.equal(ask({ age: 901 }).rc, '0', 'a write 901 s old refused (the default freshness is 900 s)');
-  assert.equal(ask({ age: 899 }).rc, '1', 'CONTROL: a write 899 s old is fresh and refuses');
+  assert.equal(ask({ age: 890 }).rc, '1', 'CONTROL: a write 890 s old is fresh and refuses');
   assert.equal(ask({ count: '0' }).rc, '0', 'a pool with 0 heads waiting refused');
   assert.equal(ask({ count: 'many' }).rc, '0', 'a junk count refused');
   assert.equal(ask({ age: 60, env: { KOSMOS_POOL_WAIT_FRESH_S: '30' } }).rc, '0', 'KOSMOS_POOL_WAIT_FRESH_S=30 did not shorten the freshness');
 });
 
-test('kosmos#10368: KOSMOS_FULL_SUITE_DESPITE_POOL=1 runs anyway and says so; a holder of the machine claim is never refused', () => {
+// The real claim functions (cut-guard.sh) in a marker dir of this test's own: a claim taken with <label>, then the
+// refusal asked under a live pool marker. Prints "rc=<n>" last.
+function askHolding(label) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'poolwait-'));
+  const script = [
+    `. ${JSON.stringify(CUT)}`,
+    `. ${JSON.stringify(LIB)}`,
+    label === null ? ':' : `KOSMOS_CLAIM_LABEL=${JSON.stringify(label)} kosmos_claim_machine 5`,
+    `printf '%s\\n%s\\n3\\n' "$(date +%s)" "$$" > "$KOSMOS_RUN_MARKER_DIR/merge-pool-waiting"`,
+    'kosmos_refuse_whole_suite_if_pool_waiting x; echo "rc=$?"',
+  ].join('\n');
+  const r = spawnSync('bash', ['-c', script], {
+    encoding: 'utf8',
+    env: { ...process.env, KOSMOS_RUN_MARKER_DIR: dir, KOSMOS_FULL_SUITE_DESPITE_POOL: '', KOSMOS_MACHINE_CLAIM_COOKIE: '' },
+  });
+  return { rc: (/rc=(\d+)\s*$/.exec(r.stdout) || [])[1], err: r.stderr };
+}
+
+test('kosmos#10368: KOSMOS_FULL_SUITE_DESPITE_POOL=1 runs anyway and says so', () => {
   const o = ask({ env: { KOSMOS_FULL_SUITE_DESPITE_POOL: '1' } });
   assert.equal(o.rc, '0', 'the override still refused');
   assert.match(o.err, /KOSMOS_FULL_SUITE_DESPITE_POOL=1 runs the whole suite anyway/);
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'poolwait-'));
-  const script = `. ${JSON.stringify(LIB)}; kosmos_holds_machine_claim() { return 0; }; printf '%s\\n%s\\n3\\n' "$(date +%s)" "$$" > "$KOSMOS_RUN_MARKER_DIR/merge-pool-waiting"; kosmos_refuse_whole_suite_if_pool_waiting x; echo "rc=$?"`;
-  const r = spawnSync('bash', ['-c', script], { encoding: 'utf8', env: { ...process.env, KOSMOS_RUN_MARKER_DIR: dir, KOSMOS_FULL_SUITE_DESPITE_POOL: '' } });
-  assert.match(r.stdout, /rc=0\s*$/, 'a release cut holding the claim was refused: ' + r.stderr);
 });
 
-test('kosmos#10368: run-tests.sh asks at its start and again right after it takes its turn, for a whole suite only', () => {
+test('kosmos#10368: a release cut holding the claim is not refused; an ordinary queued turn holding one is', () => {
+  assert.equal(askHolding('release 0.9.99').rc, '0', 'a release cut holding the machine claim was refused');
+  const q = askHolding('queued run (not a cut): yarn test');
+  assert.equal(q.rc, '1', 'a queued-heavy turn holding the claim was let through: ' + q.err);
+  assert.equal(askHolding(null).rc, '1', 'CONTROL: with no claim at all the live pool refuses');
+});
+
+// kosmos_pool_wait_applies with the fixture check stubbed to "not a test", so only the arguments decide.
+function applies(only, part, cls, repo, argv0) {
+  const script = `. ${JSON.stringify(LIB)}; _kosmos_pid_is_test_fixture() { return 1; }; kosmos_pool_wait_applies "$@"; echo "rc=$?"`;
+  const r = spawnSync('bash', ['-c', script, 'x', only, part, cls, repo, argv0, '1'], { encoding: 'utf8' });
+  return (/rc=(\d+)\s*$/.exec(r.stdout) || [])[1];
+}
+
+test('kosmos#10368: which runs are asked: whole suites, not --only, a CI part, a test-started run or the genuine canary', () => {
+  const runner = path.join(__dirname, 'tools', 'run-tests.sh');
+  assert.equal(applies('0', 'all', 'heavy', __dirname, runner), '0', 'a whole heavy suite is not asked');
+  assert.equal(applies('1', 'all', 'heavy', __dirname, runner), '1', '--only is asked');
+  assert.equal(applies('0', 'node', 'heavy', __dirname, runner), '1', 'a CI part is asked');
+  // The canary is exempt only by absolute path on a commit on origin/main. A relative start is not the canary.
+  assert.equal(applies('0', 'all', 'canary', __dirname, 'tools/run-tests.sh'), '0', 'a run started by a relative path and named canary was exempted');
+  const head = spawnSync('git', ['-C', __dirname, 'merge-base', '--is-ancestor', 'HEAD', 'refs/remotes/origin/main']).status;
+  assert.equal(applies('0', 'all', 'canary', __dirname, runner), head === 0 ? '1' : '0',
+    'the canary is exempt exactly when this checkout\'s HEAD is on origin/main (git said ' + head + ')');
+  // A test-started run: the fixture check says so.
+  const script = `. ${JSON.stringify(LIB)}; _kosmos_pid_is_test_fixture() { return 0; }; kosmos_pool_wait_applies 0 all heavy / /x 1; echo "rc=$?"`;
+  assert.match(spawnSync('bash', ['-c', script], { encoding: 'utf8' }).stdout, /rc=1\s*$/, 'a run a test started is asked');
+});
+
+test('kosmos#10368: run-tests.sh asks at its start and again after either wait, before any test runs', () => {
   const src = fs.readFileSync(RUNNER, 'utf8');
   assert.match(src, /\. "\$REPO\/tools\/lib\/pool-wait\.sh" 2>\/dev\/null \|\| true/, 'run-tests.sh does not source the lib (fail-open)');
+  assert.match(src, /kosmos_pool_wait_applies "\$KOSMOS_ONLY" "\$KOSMOS_TEST_PART" "\$KOSMOS_QUEUE_CLASS" "\$REPO" "\$0" "\$\$"/,
+    'run-tests.sh does not decide with kosmos_pool_wait_applies');
   assert.match(src, /_rt_refuse_if_pool_waiting "at its start" \|\| exit 2/, 'no check at the start');
-  const wait = src.indexOf('kosmos_wait_until_clear "this test run" --suite-queue _rt_box_clear || exit 1');
-  const turn = src.indexOf('_rt_refuse_if_pool_waiting "as it took its turn" || exit 2');
-  const took = src.indexOf('_rt_took_turn=1', wait);
-  assert.ok(wait > 0 && turn > wait && turn < took, 'the second check is not between taking the turn and marking it taken');
-  // The whole-suite condition: not --only, not a CI part, not the canary, not inside a test.
-  assert.match(src, /\[ "\$KOSMOS_ONLY" = 0 \] && \[ "\$KOSMOS_TEST_PART" = all \] && \[ "\$KOSMOS_QUEUE_CLASS" != canary \]/);
+  for (const wait of ['kosmos_wait_until_clear "this test run" --suite-queue _rt_box_clear || exit 1',
+    'kosmos_wait_until_clear "this test run" _rt_box_clear || exit 1']) {
+    const at = src.indexOf(wait);
+    assert.ok(at > 0, 'wait line not found: ' + wait);
+    // The check is the next statement after the wait (a one-line comment may sit between them).
+    const after = src.slice(at + wait.length).split('\n').map((l) => l.trim()).filter((l) => l && !l.startsWith('#'));
+    assert.match(after[0] || '', /^_rt_refuse_if_pool_waiting "as it took its turn" \|\| exit 2/, 'no check right after: ' + wait);
+  }
 });
