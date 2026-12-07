@@ -531,14 +531,15 @@ class ChatPoller(
     /** Try again on a row the Mac could not deliver (retry_of): the same row, so it stays one message. The row is marked
      *  flying only after the session read, so a press tapped during that read goes and this Try again is the one held
      *  back, with the wait line (BoardClient.sendAgain marks first, so there the press is the one refused). Either way
-     *  only one of them is in the air, and the person sees why the other did not go. */
-    suspend fun retryRow(row: Chat.Row) {
-        val at = row.atRaw ?: return
+     *  only one of them is in the air, and the person sees why the other did not go. True when the Try again was refused
+     *  (no session to send it with, or the Mac's no), which buzzes (ChatHaptics); a held-back tap is not a refusal. */
+    suspend fun retryRow(row: Chat.Row): Boolean {
+        val at = row.atRaw ?: return false
         // Offered at all? Checked first, as the iPhone's sendAgain does, so a tap on a row not offered says nothing.
         val offered = _state.value.let { s0 -> Chat.failedLine(row, s0.thread?.let { Chat.newestMineAt(it.rows) }, flying = at in s0.flying) }
-        if (offered?.canRetry != true) return
+        if (offered?.canRetry != true) return false
         // As retryPending: once offered, nothing types into the window while a press is in the air (BoardClient.sendAgain).
-        if (holdForPress()) return
+        if (holdForPress()) return false
         // The session is read before the state: reading it suspends, and a read, a send or a second tap may land meanwhile,
         // so the state is read (and the tap checked) only after, with no suspension before it is marked flying.
         val c = readCookie()
@@ -546,28 +547,30 @@ class ChatPoller(
         if (request == null) {
             // No gate session to send it with: said, as the iPhone's refused Try again says it, unless a press went into
             // the air during the read, which is then the reason given (the wait line).
-            if (!holdForPress()) _state.value = _state.value.copy(note = Chat.sentence("we could not send it again"))
-            return
+            if (holdForPress()) return false
+            _state.value = _state.value.copy(note = Chat.sentence("we could not send it again"))
+            return true
         }
         val s = _state.value
         // The row as the latest read shows it (a read may have landed while the session was read): placed by now, no retry.
         val latest = s.thread?.rows?.firstOrNull { it.atRaw == at } ?: row
-        val line = Chat.failedLine(latest, s.thread?.let { Chat.newestMineAt(it.rows) }, flying = at in s.flying) ?: return
-        if (!line.canRetry) return
+        val line = Chat.failedLine(latest, s.thread?.let { Chat.newestMineAt(it.rows) }, flying = at in s.flying) ?: return false
+        if (!line.canRetry) return false
         // Again after the session read, which suspends: a press may have gone into the air meanwhile (its guard saw no
         // row flying yet), and a key and a paste must never be in the air together. Nothing suspends from here until the
         // row is marked flying, which turns the buttons off (BoardClient.sendAgain checks and marks with no gap).
-        if (holdForPress()) return
+        if (holdForPress()) return false
         _state.value = _state.value.copy(flying = _state.value.flying + at, note = null)
         // The row stays flying through the read after, so no moment shows its old "try again" between the answer and the
         // read that brings the row as it now is (ChatView.tryAgain's retrySettling); a second tap there does nothing.
         try {
             val reply = ask(request)
             // An ended session hands back to sign in, as a send does, rather than saying the message was not sent again.
-            if (Agents.sessionEnded(reply.status, reply.contentType)) { _state.value = _state.value.copy(signedOut = true); return }
+            if (Agents.sessionEnded(reply.status, reply.contentType)) { _state.value = _state.value.copy(signedOut = true); return false }
             val said = Chat.retryResult(reply)
             if (said.refused) _state.value = _state.value.copy(note = said.said)
             readOnce()
+            return said.refused
         } finally {
             _state.value = _state.value.copy(flying = _state.value.flying - at)
         }
