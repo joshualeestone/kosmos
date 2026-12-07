@@ -63,6 +63,8 @@ engine/create.launch-refuse-3605.test.js
 engine/create.win32-launch-570.test.js
 # one arm of the checks is for a Mac.
 engine/update.win32-570.test.js
+# one refusal (the same folder in another letter case) is checked only on a disk that ignores letter case (kosmos#10240).
+engine/importsfrom.test.js
 # two more escapes are tried only on a disk that ignores letter case.
 server.filebrowser-6724.test.js
 # two checks that a launchd job keeps its token.
