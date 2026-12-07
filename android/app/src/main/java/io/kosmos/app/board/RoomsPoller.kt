@@ -246,7 +246,6 @@ class RoomsPoller(
             _needsFailed.value = emptyMap()
             _status.value = Rooms.RoomStatus()
             _spokeAt.value = emptyMap()
-            spokeBaseline.clear()
             lastRows.clear()
             _dismissing.value = emptySet()   // the old computer's dismisses say nothing about this one's rows
             // A board page over the tab stays: the WebView is the page that moved (a tapped notification for another
@@ -305,15 +304,12 @@ class RoomsPoller(
     private val _spokeAt = MutableStateFlow<Map<String, Map<String, Long>>>(emptyMap())
     val spokeAt: StateFlow<Map<String, Map<String, Long>>> = _spokeAt
     /**
-     * The rooms that have had one whole newest-page read: only then are their rows a baseline (ROOM_SPOKE_SEEDED). A
-     * plain set: only the room loop and [macIs] touch it, both on the main thread.
-     */
-    private val spokeBaseline = mutableSetOf<String>()
-    /**
      * Per project, the rows of its last WHOLE read, kept across visits (the iPhone's rows[project]): every read compares
      * against them, so a reply that lands between a visit's status ask and its first room read is stamped and the line
      * never sits under it. A read that could not read the whole room never replaces them: against its shorter page,
      * every post outside it would look new and hide its agent (the board's per-speaker time check has the same aim).
+     * A room is here only after one whole read, so being here is also its baseline (ROOM_SPOKE_SEEDED). A plain map:
+     * only the room loop and [macIs] touch it, both on the main thread.
      */
     private val lastRows = mutableMapOf<String, List<Rooms.Row>>()
     /** The newest status run's number: a cancelled run whose send returns late never touches a newer run's status. */
@@ -373,11 +369,10 @@ class RoomsPoller(
             if (next.landed == read && !next.failed && !next.ended && next.unauthorizedSince == null) {
                 settle(project, next.rows, read)
                 // Who spoke in this read, against the room's last whole read (kosmos#10064 piece 3b, the iPhone's loadRoom).
-                val (stamps, baselined) = Rooms.stampSpeakers(_spokeAt.value[project].orEmpty(), project in spokeBaseline,
+                val (stamps, _) = Rooms.stampSpeakers(_spokeAt.value[project].orEmpty(), project in lastRows,
                     lastRows[project], next.rows.orEmpty(), next.partial, now())
                 if (!next.partial) next.rows?.let { lastRows[project] = it }
                 _spokeAt.value = _spokeAt.value + (project to stamps)
-                if (baselined) spokeBaseline += project
             }
             if (next.landed == read && seenJob?.isActive != true && Rooms.shouldMarkSeen(next, lastSeen, seenOnce)) {
                 seenOnce = true

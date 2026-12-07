@@ -36,7 +36,7 @@ open.
   statusCurrent (read in this visit and fewer than Agents.failuresBeforeNotAnswering misses, the iPhone's live and
   fresh; an ended session or no session is not current at once).
 - RoomsPoller: status and spokeAt flows; runStatus (each run starts and ends not current; its read time is when it was asked); the room loop stamps who spoke on
-  every read that showed the room, before against what the room held until it; spokeBaseline only grows; a computer
+  every read that showed the room, before against what the room held until it; the last whole rows per room, which are also its baseline, only grow; a computer
   change forgets all three.
 - RoomsHost: runStatus beside runRoom on the same keys; the line computed from the status, the stamps and the
   project's member order (Project.members).

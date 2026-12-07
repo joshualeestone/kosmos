@@ -1173,8 +1173,8 @@ class RoomsPollerTest {
         assertEquals(Rooms.RoomStatus(), p.status.value)
         assertTrue(p.spokeAt.value.isEmpty())
         // The same room id on the other computer: a first read that could not read the whole room, then a whole one
-        // with a new post. Neither may stamp: the partial read makes no baseline, so only an old computer's baseline
-        // (or its rows) surviving the change could make the second read stamp eli.
+        // with a new post. Neither may stamp: the partial read makes no baseline, so only the old computer's last
+        // whole rows (which are its baseline) surviving the change could make the second read stamp eli.
         pages += reply(mapOf("rows" to listOf(postRow("n1", 3)), "olderCount" to 0, "olderCursor" to null, "ok" to false))
         pages += room(postRow("n1", 3), postRow("n2", 4))
         p.open("spring", mapOf("eli" to "Eli"))
