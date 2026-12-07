@@ -226,12 +226,13 @@ final class TextSizeUITests: XCTestCase {
     private func towardOlder(_ app: XCUIApplication, _ n: Int) -> Bool {
         let midY = app.windows.firstMatch.frame.midY
         guard let root = try? app.snapshot() else {
-            // No snapshot this time: the message's own place if it is drawn; else older if n+1 is drawn, newer if
-            // n-1 is; else older.
+            // No snapshot this time: the message's own place if it is drawn; else older if a drawn message is newer
+            // than n, newer if it is older; else older.
             let m = message(app, n)
             if m.exists { return m.frame.midY < midY }
-            if message(app, n + 1).exists { return true }
-            return !message(app, n - 1).exists
+            let any = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Message ' AND label CONTAINS ' of 260'")).firstMatch
+            guard any.exists, let k = any.label.split(separator: " ").dropFirst().first.flatMap({ Int($0) }) else { return true }
+            return k > n
         }
         var lowest: Int?
         var stack: [XCUIElementSnapshot] = [root]
