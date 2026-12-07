@@ -23,7 +23,8 @@ does the resolving (engine/messages.js sendWithDelivery); neither CLI checks the
   `kosmos msg leo` while leo restarts (no card) would reach another agent shown as "Leo" (review 3), and "Kitty"
   would reach a running agent while another shown as Kitty is stopped (review 4).
 - When that guard refuses, the refusal says another agent has a name spelled like that and to use a handle; it
-  names nobody. An unreadable list adds nothing.
+  names nobody. When the typed name IS that agent's handle, it says instead that the agent is not running right now
+  (the person already used the handle; review round 7). An unreadable list adds nothing.
 - The list is server.js nameCheckFleet: removed agents, and on Windows an agent whose first launch never started,
   are not in it, so their handles do not block a match. That needs a look-alike #5957's uniqueness check refuses
   on create and rename, so only a hand-edited instruction file gets there.
