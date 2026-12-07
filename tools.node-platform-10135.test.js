@@ -106,13 +106,19 @@ test('forPlatform: absolute and relative paths, order kept, and the refusals', (
 
 test('the command line: a platform narrows the shard, a stale entry exits 2 with the reason', () => {
   const files = suiteFiles();
-  const run = (args) => cp.spawnSync(process.execPath, [path.join(ROOT, 'tools', 'node-shard.js'), ...args], { input: files.join('\n') + '\n', encoding: 'utf8' });
+  /* kosmos#10173: a time limit on each child. One run of this file on a loaded Mac left node-shard.js waiting on its
+     input for 16 minutes with nothing to say why; it reads its input to the end in a few milliseconds. With a limit
+     the child is killed and the test fails at once, naming the signal, instead of holding the whole run. */
+  const LIMIT = { timeout: 60000, killSignal: 'SIGKILL' };
+  const said = (r) => (r.error ? r.error.message + ' (signal ' + r.signal + ')' : r.stderr);
+  const run = (args) => cp.spawnSync(process.execPath, [path.join(ROOT, 'tools', 'node-shard.js'), ...args], { input: files.join('\n') + '\n', encoding: 'utf8', ...LIMIT });
   const mac = run(['1', '1', 'mac']);
-  assert.equal(mac.status, 0, mac.stderr);
+  assert.equal(mac.status, 0, said(mac));
   assert.deepEqual(mac.stdout.split('\n').filter(Boolean), ns.forPlatform(files, 'mac'));
-  assert.equal(run(['1', '1', 'bsd']).status, 2);
-  const part = cp.spawnSync(process.execPath, [path.join(ROOT, 'tools', 'node-shard.js'), '1', '1', 'mac'], { input: files.slice(0, 5).join('\n') + '\n', encoding: 'utf8' });
-  assert.equal(part.status, 2, 'a list that is not the whole suite must not pass as one');
+  const bsd = run(['1', '1', 'bsd']);
+  assert.equal(bsd.status, 2, said(bsd));
+  const part = cp.spawnSync(process.execPath, [path.join(ROOT, 'tools', 'node-shard.js'), '1', '1', 'mac'], { input: files.slice(0, 5).join('\n') + '\n', encoding: 'utf8', ...LIMIT });
+  assert.equal(part.status, 2, 'a list that is not the whole suite must not pass as one: ' + said(part));
   assert.match(part.stderr, /names files the suite does not have/);
 });
 
