@@ -60,6 +60,7 @@ g push -q origin main pr moved mc; g checkout -q main
 JOBS="5 success scope
 6 success suite (node)
 7 success suite (shell 1/2)
+9 success suite (shell macOS)
 8 success test"
 LOG="2026-11-30T00:00:00Z HEAD is now at 1234567 Merge $HEADSHA into $B2"
 pulls() { # <merge sha> [base ref] [head repo] [merged_at] -> the API's answer
@@ -138,10 +139,24 @@ runs_suite "a split run seen only by its Mac job" "split the node files" "$MAIN"
 9 success suite (node macOS)
 10 success suite (shell 1/2)
 11 success suite (shell macOS)"
+# kosmos#9889: a pull request run that left out the macOS shell job (only named plan, list or data files changed) is
+# never main's verdict: main's own run is what runs that job on the merged tree. Every other job green is not enough.
+runs_suite "a run without the macOS shell job (kosmos#9889)" "ran no 'suite (shell macOS)' job" "$MAIN" "STUB_JOBS=5 success scope
+6 success suite (node 1/3)
+7 success suite (node 2/3)
+8 success suite (node 3/3)
+9 success suite (shell 1/2)
+10 success suite (shell 2/2)
+11 success test"
+runs_suite "a run whose macOS shell job has another name's shape" "ran no 'suite (shell macOS)' job" "$MAIN" "STUB_JOBS=5 success scope
+6 success suite (node)
+7 success suite (shell macOS 2)
+8 success suite (shell 1/2)"
 runs_suite "no suite jobs at all" "did not run the suite" "$MAIN" "STUB_JOBS=5 success scope
 8 success test"
 runs_suite "no scope job" "no scope job" "$MAIN" "STUB_JOBS=6 success suite (node)
-7 success suite (shell 1/2)"
+7 success suite (shell 1/2)
+8 success suite (shell macOS)"
 runs_suite "the jobs cannot be read" "could not read run 77" "$MAIN" "STUB_FAIL=run view"
 runs_suite "no repo named" "GH_REPO is not set" "$MAIN" "GH_REPO="
 runs_suite "the age cap is not a number" "not a number" "$MAIN" "KOSMOS_REUSE_MAX_AGE_S=x"

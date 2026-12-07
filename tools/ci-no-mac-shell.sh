@@ -26,7 +26,8 @@
 # Adding a name here is a claim about what those tests read: read them again first.
 #
 # Every other suite job still runs, so the node tests that read these files still judge the change, and the push run
-# on main after the merge runs the macOS shell job on the merged tree.
+# on main after the merge runs the macOS shell job on the merged tree: tools/ci-tree-reuse.sh never reuses the verdict
+# of a run that had no such job.
 # Weakest premise: the list is a reading of the tests as they were. A new macOS-only test that reads one of these
 # files makes it wrong, and nothing here would notice until main's run.
 
