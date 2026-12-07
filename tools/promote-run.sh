@@ -59,6 +59,9 @@ SITE="$(cd "$SITE" 2>/dev/null && pwd)" || usage "--site is not a folder"
 CHANNEL=(bash "${KOSMOS_PROMOTE_RUN_CHANNEL:-$HERE/promote-channel.sh}")
 DEPLOY=(sh "${KOSMOS_PROMOTE_RUN_DEPLOY:-$HERE/deploy-site.sh}" --promote)
 if [ -n "${KOSMOS_PROMOTE_RUN_HOLD:-}" ]; then HOLD=(bash "$KOSMOS_PROMOTE_RUN_HOLD"); else HOLD=(gh variable list --repo joshualeestone/chaoskosmos-site); fi
+for _seam in KOSMOS_PROMOTE_RUN_CHANNEL KOSMOS_PROMOTE_RUN_DEPLOY KOSMOS_PROMOTE_RUN_HOLD KOSMOS_PROMOTE_RUN_LOG; do
+  [ -z "${!_seam:-}" ] || echo "promote-run: TEST SEAM $_seam is set (${!_seam}): this is not a real promote" >&2
+done
 STAMP="$(date '+%Y%m%d-%H%M%S')"
 LOG="${KOSMOS_PROMOTE_RUN_LOG:-$HOME/promote-$V-$STAMP.log}"
 DLOG="$LOG.deploy"
@@ -69,14 +72,21 @@ ptr_field() { local x; x="$(sed -n "s/.*\"$1\": *\"\\([^\"]*\\)\".*/\\1/p")"; pr
 starts() { case "$1" in "$2"*) return 0 ;; *) return 1 ;; esac; }
 tree_names_v() { [ "$(ptr_field version < "$SITE/dist/$1" 2>/dev/null)" = "$V" ]; }
 promote_subject="$V: promote to prod"
+promote_trailer="Promote-Run: $V $MSHA"   # marks a pointer commit this script made (a hand-made one has the same subject)
+REPO="$(cd "$HERE/.." && pwd)"
 
 echo "promote-run $V start $(date '+%Y-%m-%d %H:%M:%S %Z'); approval: $APPROVAL"
 echo "tools: $HERE ($(git -C "$HERE" rev-parse --short HEAD 2>/dev/null || echo 'not a git checkout')); site: $SITE; log: $LOG"
 
 # ---- the site-deploy hold (kosmos#6305): the backstop must not deploy site main while this pushes and deploys ----
-holds="$("${HOLD[@]}" 2>&1)" || stop "could not read the site's repository variables to see SITE_DEPLOY_HOLD: $holds"
-printf '%s\n' "$holds" | grep -c '^SITE_DEPLOY_HOLD[[:space:]]' >/dev/null \
-  || stop "SITE_DEPLOY_HOLD is not set. Set it first: gh variable set SITE_DEPLOY_HOLD --repo joshualeestone/chaoskosmos-site --body \"promoting $V\" (docs/releasing.md)"
+hold_is_set() {   # prints why not, returns 1, when the hold cannot be read or is not set
+  local holds; holds="$("${HOLD[@]}" 2>&1)" || { echo "could not read the site's repository variables to see SITE_DEPLOY_HOLD: $holds"; return 1; }
+  printf '%s\n' "$holds" | grep -c '^SITE_DEPLOY_HOLD[[:space:]]' >/dev/null \
+    || { echo "SITE_DEPLOY_HOLD is not set. Set it first: gh variable set SITE_DEPLOY_HOLD --repo joshualeestone/chaoskosmos-site --body \"promoting $V\" (docs/releasing.md)"; return 1; }
+}
+why="$(hold_is_set)" || stop "$why"
+[ "$(git -C "$SITE" symbolic-ref --quiet --short HEAD 2>/dev/null)" = main ] \
+  || stop "the site checkout is not on main (deploy-site.sh refuses to publish from anything else, #3073)"
 
 # ---- the site checkout: back to what origin serves (docs/releasing.md "Before any promote") ----
 git -C "$SITE" fetch -q origin || stop "could not fetch the site"
@@ -87,13 +97,15 @@ if ! git -C "$SITE" diff --quiet -- versions.html 2>/dev/null; then
   git -C "$SITE" checkout -q -- versions.html
 fi
 [ -z "$(git -C "$SITE" status --porcelain)" ] || { git -C "$SITE" status --short; stop "the site checkout is not clean (listed above)"; }
-git -C "$SITE" merge -q --ff-only origin/main || stop "the site checkout cannot fast-forward to origin's main"
+git -C "$SITE" merge -q --ff-only origin/main \
+  || stop "the site checkout cannot fast-forward to origin's main (if an earlier run's pointer commit was refused because origin moved, rebase that one commit onto origin/main by hand, then run again)"
 # The push below sends every local commit to the production site, so nothing may be ahead of origin except one
 # pointer commit an earlier run of this script made and could not push.
 ahead="$(git -C "$SITE" rev-list --count origin/main..HEAD)" || stop "could not count site commits ahead of origin"
 if [ "$ahead" != 0 ]; then
   extra="$(git -C "$SITE" diff --name-only origin/main..HEAD | grep -cvE '^(dist/latest\.json|dist/latest-linux\.json|setup|setup\.sha256)$')"
-  [ "$ahead" = 1 ] && [ "$extra" = 0 ] && starts "$(git -C "$SITE" log -1 --format=%s)" "$promote_subject" && tree_names_v latest.json \
+  [ "$ahead" = 1 ] && [ "$extra" = 0 ] && starts "$(git -C "$SITE" log -1 --format=%s)" "$promote_subject" \
+    && git -C "$SITE" log -1 --format=%B | grep -cxF "$promote_trailer" >/dev/null && tree_names_v latest.json \
     || { git -C "$SITE" log --oneline origin/main..HEAD; stop "the site checkout has $ahead commit(s) not on origin (listed above); the promote would push them to production"; }
   echo "one unpushed '$promote_subject' commit from an earlier run: it is pushed below"
 fi
@@ -142,11 +154,10 @@ esac
 
 # ---- commit the pointers, push, deploy ----
 tree_names_v latest.json || { echo "PROMOTE-REFUSED $V: promote-channel exited 0 but dist/latest.json does not name $V"; exit 21; }
-if [ -f "$HERE/lib/setup-floor.sh" ]; then
-  ( . "$HERE/lib/setup-floor.sh" && kosmos_setup_floor_tree_ok "the committed site after the $V promote" "$SITE" ) \
-    || unfinished "the setup floor refuses the promoted site"
-  echo "FLOOR-OK"
-fi
+[ -f "$HERE/lib/setup-floor.sh" ] || unfinished "tools/lib/setup-floor.sh is missing beside this script, so the setup floor cannot be checked"
+( . "$HERE/lib/setup-floor.sh" && kosmos_setup_floor_tree_ok "the committed site after the $V promote" "$SITE" ) \
+  || unfinished "the setup floor refuses the promoted site"
+echo "FLOOR-OK"
 # The bytes about to be pushed are the approved ones, whether the gates ran now or an earlier run promoted them.
 PJ="$(cat "$SITE/dist/latest.json")"
 starts "$(printf '%s' "$PJ" | ptr_field sha256)" "$MSHA" || unfinished "dist/latest.json sha256 does not start $MSHA"
@@ -160,18 +171,20 @@ git -C "$SITE" diff --quiet -- setup setup.sha256 || F+=(setup setup.sha256)
 if git -C "$SITE" diff --quiet HEAD -- "${F[@]}"; then
   echo "pointers already committed"
 else
-  git -C "$SITE" add -- "${F[@]}" && git -C "$SITE" commit -q -m "$promote_subject (${F[*]})" -- "${F[@]}" \
+  git -C "$SITE" add -- "${F[@]}" && git -C "$SITE" commit -q -m "$promote_subject (${F[*]})" -m "Approval: $APPROVAL" -m "$promote_trailer" -- "${F[@]}" \
     || unfinished "could not commit the pointers"
 fi
-git -C "$SITE" push -q origin HEAD:main || unfinished "could not push the pointer commit"
+why="$(hold_is_set)" || unfinished "$why (it was set when this run started; nothing is pushed while it is not)"
+git -C "$SITE" push -q origin HEAD:main \
+  || unfinished "could not push the pointer commit (if origin moved, rebase that one commit onto origin/main by hand, then run again)"
 echo "pointer commit on origin: $(git -C "$SITE" rev-parse --short HEAD)"
-( cd "$HERE/.." && KOSMOS_SITE="$SITE" "${DEPLOY[@]}" ) > "$DLOG" 2>&1; drc=$?
+( cd "$REPO" && KOSMOS_SITE="$SITE" KOSMOS_REPO="$REPO" "${DEPLOY[@]}" ) > "$DLOG" 2>&1; drc=$?
 tail -n 8 "$DLOG"
 echo "DEPLOY rc=$drc (full output: $DLOG)"
 if [ "$drc" != 0 ]; then
   # deploy-site.sh refuses when the committed latest.json already equals what is live: an earlier run deployed it.
   grep -c 'already equals LIVE' "$DLOG" >/dev/null \
-    && { echo "PROMOTE-DONE $V: already live (an earlier run deployed it). Verify the served bytes (/verify-release)."; exit 0; }
+    && { echo "PROMOTE-DONE $V: already live (deploy-site.sh found the committed pointer live). Verify the served bytes (/verify-release), then clear SITE_DEPLOY_HOLD."; exit 0; }
   unfinished "deploy-site.sh --promote exited $drc (an rc 1 on the alias .sha256 line can be a stale read: measure from outside before redoing it)"
 fi
-echo "PROMOTE-DONE $V: promoted, committed $(git -C "$SITE" rev-parse --short HEAD), deployed. Verify the served bytes (/verify-release) before saying so."
+echo "PROMOTE-DONE $V: promoted, committed $(git -C "$SITE" rev-parse --short HEAD), deployed. Verify the served bytes (/verify-release) before saying so, then clear SITE_DEPLOY_HOLD."

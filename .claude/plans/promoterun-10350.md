@@ -17,12 +17,13 @@ go-file; the hold was found 16 minutes later by reading the log.
 
 ## Test
 tools/test-promote-run-10350.sh, wired into test:shell. Stand-ins for promote-channel and deploy-site through two
-seams (KOSMOS_PROMOTE_RUN_CHANNEL_CMD, KOSMOS_PROMOTE_RUN_DEPLOY_CMD). Mutant: hold returning 0 reds 4 checks.
+seams naming stand-in scripts (KOSMOS_PROMOTE_RUN_CHANNEL, KOSMOS_PROMOTE_RUN_DEPLOY, KOSMOS_PROMOTE_RUN_HOLD, plus KOSMOS_PROMOTE_RUN_LOG; any one set prints a TEST SEAM line). Mutant: hold returning 0 reds 4 checks.
 
 ## Status
 - [x] wrapper, test, runbook paragraph (docs/releasing.md)
 - [x] yarn test:pre-pr PASSED; #8195 ratchet fixed
 - [x] challenge loop round 1 (opus): deploy now gets KOSMOS_SITE=--site; --commit passed through; a pointer written then a failure is UNFINISHED not REFUSED; REFUSED names the last line; stray local commits stop it (one unpushed promote commit is the recovery path); deploy "already equals LIVE" on a rerun is DONE; SITE_DEPLOY_HOLD must be set (stop otherwise); per-run log; undocumented ~/kosmos-V-keep restore dropped
 - [x] round 2 (sonnet): the pushed pointer and /setup are checked against the approved shas on every path (a skipped-gate rerun and a recovered commit included); a recovered commit may carry only the pointer and installer files; commands run as arrays (a path with a space); HOLDING line tested; rc 2 after a write is UNFINISHED
+- [x] round 3 (opus): deploy also gets KOSMOS_REPO (its libs came from ~/work/agent-workforce); site must be on main; a recovered commit must carry the Promote-Run trailer (hand-made ones share the subject); the hold is read again before the push; approval in the commit body; setup reaches origin is asserted; missing setup-floor lib is UNFINISHED
 - [ ] challenge loop to convergence, PR, CI, merge
 - [ ] next promote runs through it (the card closes on that, served)
