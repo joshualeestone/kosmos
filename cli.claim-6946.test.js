@@ -145,6 +145,10 @@ test('kosmos#10421: a post that asks someone else first exits 4; a claim refused
     const out = await claim(port, seen, ['p', 'm3', '--status']);
     assert.equal(out.code, 1, 'a --status that could not check is a failure, whatever the body names');
   });
+  await withStub(() => ({ ok: false, claimedBy: 'ann', because: 'you are not on that project, so this room is not yours to react in' }), async (port, seen) => {
+    const out = await claim(port, seen, ['p', 'm3', '--release']);
+    assert.equal(out.code, 1, 'a refused release is a failure, whatever the body names');
+  });
 });
 
 test('#6946: no post id prints the usage, exits 2, and sends nothing', { skip: SKIP_POSIX_SHELL }, () =>
