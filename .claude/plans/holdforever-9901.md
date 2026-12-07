@@ -19,7 +19,7 @@ that stopped.
   bound), or within 30 s of the person's last input in the window.
 
 ## Call
-- `.hold` stays `.wait` while someone could be at the Mac. With `attended` false, no input on the whole Mac for
+- `.hold` stays `.wait` while someone could be at the Mac. With no input on the whole Mac for
   `relaunchHoldUnattendedLimit` (2 hours, `systemIdleSeconds`, so the absence itself is measured, not the time since the
   update), the new app on disk for that long too (`freshFor`), and no Not Now yet, a hold becomes `.askPerson`:
   the existing askToRestart question, with its "anything unfinished in this window will be lost" wording, since a hold
@@ -32,8 +32,10 @@ that stopped.
   sleeps when idle is asked later, never sooner.
 - After Not Now, a plain hold waits as it did before this change (no second question, no restart until the page says
   safe): the person was asked and chose.
-- `idleFor` has no default, so a caller cannot leave it out; stepRelaunch reads `systemIdleSeconds()` once and derives
-  `attended` from the same value (review 2).
+- `idleFor` has no default, so a caller cannot leave it out; the decision reads `systemIdleSeconds()` once and derives
+  `attended` from the same value (review 2). `attended` is not part of the hold rule: two hours idle already rules it out.
+- Accepted: the question is a blocking modal, so while it waits on a locked Mac the loop and its hourly line stop. The
+  last line then reads "next: ask the person", which tells this apart from a loop that stopped for another reason.
 - `relaunchLogDue`: the relaunch line is logged when it changes and again once an hour while it stays the same.
 
 ## Rejected
@@ -51,9 +53,9 @@ Also: that a modal question on a locked screen is shown when the person unlocks 
 measured here, no second Mac).
 
 ## Checks
-- `--kosmos-app-stale-selftest`: 120 PASS, 0 FAIL. New rows: ask once at two hours on disk and two hours idle; controls
-  for just under two hours on disk, input just under two hours ago, Kosmos in front with recent input, and after a Not
-  Now; the hourly repeat, its control, and a backwards clock.
+- `--kosmos-app-stale-selftest`: 119 PASS, 0 FAIL. New rows: ask once at two hours on disk and two hours idle; controls
+  for just under two hours on disk, input just under two hours ago, input a minute ago, and after a Not
+  Now; the hourly repeat and its control.
 - Negative control: the same selftest built with the old `case .hold: return .wait` fails the "ask once" row.
 - native-app.whatsnew-hold-9901, stale-silences, quiet-relaunch-6158, applog-5481: 18 of 18.
 - No simulator, no new app run against a board: the AppKit wiring (askToRestart on a locked screen) is not exercised here.

@@ -48,7 +48,7 @@ test('#9901: What\'s New open on a window nobody is using: the page tells the ap
 
 test('#9901: the controls: closed What\'s New restarts at once, a person using the window still holds it, and so does a check in flight', () => {
   assert.equal(ask(), true, 'CONTROL: nothing open and nothing to lose: the restart goes ahead');
-  assert.equal(ask({ whatsNewOpen: true, lastActivityAgo: 5 * 1000 }), 'hold', 'the person just used the window: a plain hold, never cut short');
+  assert.equal(ask({ whatsNewOpen: true, lastActivityAgo: 5 * 1000 }), 'hold', 'the person just used the window: a plain hold (the app asks only after two hours with no input)');
   assert.equal(ask({ pending: true }), 'hold', 'What\'s New still deciding (not yet open): a plain hold, as before');
   assert.equal(ask({ pending: true, whatsNewOpen: true }), 'hold', 'open while a check still decides: that check holds too, so a plain hold');
   assert.equal(ask({ whatsNewOpen: true, nothingToLose: false }), 'hold',

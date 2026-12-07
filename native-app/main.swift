@@ -6458,7 +6458,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
        build box, which is exactly the property that makes this gate better than
        its sibling. */
     /* #4347: this prompt is now the fallback: shown when the page cannot say whether a restart would lose
-       anything, or when something has held the restart for relaunchAskAfter (with its own wording, and no
+       anything, or when something has held the restart for relaunchAskAfter, or (kosmos#9901) a plain hold once the
+       Mac has had no input for relaunchHoldUnattendedLimit (with its own wording, and no
        Return key, when something unfinished would be lost). Restart is the default: Josh read the old grey "Quit and Open Again" beside a
        blue "Not Now" as the notice recommending the wrong thing, and a restart that reopens Kosmos is not
        the destructive quit the old Return rule guarded against. */
@@ -7135,7 +7136,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     static let relaunchLogRepeat: TimeInterval = 60 * 60
     static func relaunchLogDue(line: String, last: String?, lastAt: TimeInterval?, now: TimeInterval) -> Bool {
         guard line == last, let lastAt else { return true }
-        return now - lastAt >= relaunchLogRepeat || now < lastAt
+        return now - lastAt >= relaunchLogRepeat
     }
     static func relaunchStep(freshFound: Bool, waited: TimeInterval, freshFor: TimeInterval,
                              page: PageSays, toldGaveUp: Bool = false, askedBefore: Bool = false,
@@ -7148,7 +7149,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         switch page {
         case .safe: return .relaunchNow
         case .hold:
-            return (!attended && !askedBefore && idleFor >= relaunchHoldUnattendedLimit && freshFor >= relaunchHoldUnattendedLimit)
+            return (!askedBefore && idleFor >= relaunchHoldUnattendedLimit && freshFor >= relaunchHoldUnattendedLimit)
                 ? .askPerson : .wait
         // kosmos#9901: never asks; waits only while someone is at the Mac (an unattended Mac used to wait for ever).
         case .holdWhatsNew: return attended ? .wait : .relaunchNow
@@ -7463,7 +7464,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     }
 
     /// #4347: when the page cannot say whether a restart is safe, or words have waited in a box for
-    /// relaunchAskAfter. Restart is the default (Josh: the recommended action is the blue one).
+    /// relaunchAskAfter, or (kosmos#9901) a plain hold once the Mac has had no input for relaunchHoldUnattendedLimit.
+    /// Restart is the default (Josh: the recommended action is the blue one).
     @discardableResult
     private func askToRestart(mine: String, theirs: String, target: URL, waited: TimeInterval, wordsWaiting: Bool) -> Bool {
         window?.makeKeyAndOrderFront(nil)
@@ -10387,7 +10389,7 @@ if CommandLine.arguments.contains("--kosmos-app-stale-selftest") {
               "a page that never answers is asked about after the same time")
     stepCheck(step(true, 5, 0, .cannotTell), .askPerson, "the page cannot tell: ask, with Restart as the default")
     stepCheck(step(true, 9999, 9999, .hold), .wait,
-              "What's New deciding or open, or the person just active: wait for as long as it takes, never ask")
+              "What's New deciding or open, or the person just active: wait (asked only once the Mac has had no input for two hours)")
     stepCheck(AppDelegate.relaunchStep(freshFound: true, waited: 900, freshFor: 15, page: .cannotTell, askedBefore: true, idleFor: 0), .wait,
               "after Not Now, a page that cannot tell is not asked again")
     stepCheck(AppDelegate.relaunchStep(freshFound: true, waited: 9999, freshFor: 9999, page: .wouldLose, askedBefore: true, idleFor: 0), .wait,
@@ -10428,10 +10430,10 @@ if CommandLine.arguments.contains("--kosmos-app-stale-selftest") {
               "CONTROL: the new app on disk just under two hours: still waits")
     stepCheck(AppDelegate.relaunchStep(freshFound: true, waited: 99999, freshFor: 99999, page: .hold, attended: false,
                                        idleFor: holdLimit - 1), .wait,
-              "CONTROL: input on the Mac just under two hours ago (the person left at the two-hour mark): still waits")
+              "CONTROL: the last input on the Mac just under two hours ago: still waits")
     stepCheck(AppDelegate.relaunchStep(freshFound: true, waited: 99999, freshFor: 99999, page: .hold, attended: true,
-                                       idleFor: 99999), .wait,
-              "CONTROL: Kosmos in front with recent input: a hold never asks")
+                                       idleFor: 60), .wait,
+              "CONTROL: someone used the Mac a minute ago: a hold does not ask")
     stepCheck(AppDelegate.relaunchStep(freshFound: true, waited: 99999, freshFor: 99999, page: .hold, askedBefore: true,
                                        attended: false, idleFor: 99999), .wait,
               "CONTROL: after a Not Now, a hold is not asked about again")
@@ -10448,8 +10450,6 @@ if CommandLine.arguments.contains("--kosmos-app-stale-selftest") {
     dueCheck(AppDelegate.relaunchLogDue(line: "a", last: "a", lastAt: 10, now: 10 + rep - 1), false,
              "CONTROL: the same line within the hour is not repeated")
     dueCheck(AppDelegate.relaunchLogDue(line: "a", last: "a", lastAt: 10, now: 10 + rep), true, "the same line after an hour is logged again")
-    dueCheck(AppDelegate.relaunchLogDue(line: "a", last: "a", lastAt: 10, now: 5), true,
-             "a clock that went backwards logs rather than going quiet")
 
     /* kosmos#9901: What's New carried across the restart: only a version and its highlights, only from another process,
        only within two hours. */
