@@ -211,9 +211,11 @@ final class TextSizeUITests: XCTestCase {
     // drags held at their end (no fling), each one steered by where the message is.
     private func height(_ app: XCUIApplication, _ n: Int) -> CGFloat? {
         let m = message(app, n)
-        for i in 0..<24 where !m.isHittable {
+        var i = 0
+        while i < 24 && !m.isHittable {
+            i += 1
             let older = towardOlder(app, n)
-            print("TEXTSIZE reach \(n) drag \(i + 1) \(older ? "older" : "newer")")
+            print("TEXTSIZE reach \(n) drag \(i) \(older ? "older" : "newer")")
             drag(app, older: older)
         }
         return m.isHittable ? m.frame.height : nil
