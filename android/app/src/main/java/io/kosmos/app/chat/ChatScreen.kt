@@ -726,7 +726,7 @@ private fun Conversation(
 private fun WorkingLine(name: String, p: ChatPalette, modifier: Modifier = Modifier) {
     val dots = p.secondary.toArgb()
     Row(
-        modifier.fillMaxWidth()
+        modifier.fillMaxWidth().semantics(mergeDescendants = true) {}
             .background(androidx.compose.ui.graphics.Brush.verticalGradient(0f to p.ground.copy(alpha = 0f), 0.45f to p.ground))
             .padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),

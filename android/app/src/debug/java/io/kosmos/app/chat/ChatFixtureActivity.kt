@@ -116,6 +116,10 @@ class ChatFixtureActivity : ComponentActivity() {
             "empty" -> ChatPoller.State(thread = Chat.Thread(emptyList(), 0))
             "loading" -> ChatPoller.State()
             "failed" -> ChatPoller.State(failures = Chat.failuresBeforeNotAnswering)
+            // kosmos#8046 slice D: the newest message taller than the screen, ending in a line that names itself, for the
+            // follow to the newest message over the working line's room.
+            "tall" -> ChatPoller.State(thread = Chat.Thread(Chat.parseRows(rows.dropLast(1) + mapOf("at" to "2026-12-05T15:19:00Z",
+                "from" to "dana", "text" to (1..60).joinToString("\n") { "Line $it of the long answer." } + "\nThe last line.")), 0))
             else -> ChatPoller.State(thread = Chat.Thread(Chat.parseRows(rows), 0), pending = listOf(
                 Chat.Pending("f1", "Can you also check the invoice dates?", now - 60_000, Chat.PendingState.Failed("Dana is busy")),
             ))

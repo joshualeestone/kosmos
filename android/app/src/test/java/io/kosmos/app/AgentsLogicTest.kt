@@ -436,6 +436,9 @@ class AgentsLogicTest {
         assertEquals("not running needs the person, strong", Agents.ChatHeader("Not running", Agents.Tone.NEEDS_YOU, strong = true, working = false),
             h(a("stopped", running = false)))
         assertEquals("gone from the list: the name only", null, h(null))
+        assertEquals("the Mac's own tone wins", Agents.Tone.ASKED, h(a("working").copy(macTone = Agents.Tone.ASKED))!!.tone)
+        assertEquals("a blocked agent that does not need the person is quiet", Agents.ChatHeader("Waiting", Agents.Tone.QUIET, strong = false, working = false),
+            h(a("blocked")))
     }
 
     @Test fun aNeedsYouToneNeverSaysIdleOrWorking() {
