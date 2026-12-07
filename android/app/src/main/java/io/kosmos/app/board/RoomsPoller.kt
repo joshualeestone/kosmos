@@ -92,14 +92,15 @@ class RoomsPoller(
     }
 
     /**
-     * After read number [read] landed with [rows]: a post on its way or not confirmed that the room now shows is
-     * dropped (its row replaces it), and a kept post goes once a read started after it was kept has landed, matched or
-     * not (the board's #6168: kept is kept); until then it holds on to the row that shows it, so a later post with the
-     * same words is not dropped by it. The rows match the posts in order, which is safe because only one post is in the
-     * air at a time: a post kept before the next one left has its row in every read that shows the next one's. A
-     * kept post whose answer came while a read was already on its way stays through that read even when it shows the
-     * row, so for one read the row and the bubble both show: the price of going by read number. A not-confirmed one that went: its words are not given back, and a box holding
-     * exactly them is cleared. A refused post never settles.
+     * After read number [read] showed the room with [rows]:
+     * - A post on its way or not confirmed that the rows show is dropped: its row replaces it. A not-confirmed one that
+     *   went has its words taken off the hand-back, and a box holding exactly them is cleared.
+     * - A kept post goes once a read started after it was kept has landed, matched or not (the board's #6168: kept is
+     *   kept). Until then it holds on to the row that shows it, so a later post with the same words is not dropped by
+     *   it; for that one read its row and its bubble both show.
+     * - A refused post never settles: it did not go.
+     * The rows match the posts in order, which is safe because only one post is in the air at a time: a post kept
+     * before the next one left has its row in every read that shows the next one's.
      */
     private fun settle(project: String, rows: List<Rooms.Row>?, read: Int) {
         rows ?: return
@@ -334,6 +335,7 @@ class RoomsPoller(
         when (result) {
             is Rooms.PostResult.Posted -> pendingIn(project, item.id)?.let { putPending(project, it.copy(keptAt = reads)) }
             is Rooms.PostResult.Refused -> {
+                // Shown first: it comes back at the end of the list, as the iPhone appends it.
                 putPending(project, (pendingIn(project, item.id) ?: item).copy(line = Rooms.postLine(result)))
                 giveBack(project, words)
             }

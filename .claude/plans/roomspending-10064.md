@@ -55,6 +55,11 @@ takes back the words waiting for the box when they match the bubble's words, not
 does: with two bubbles of the same words the box would be refilled with the same text either way. What would change
 my mind: a person losing words they meant to keep through either.
 
+Also as the iPhone does, on purpose: a refused or not-confirmed post's sentence shows both under its bubble and above
+the box (the iPhone's notes), and Delete leaves that line, as it leaves words already taken into the box (they are
+the person's draft by then, perhaps edited). Changing either is a change for both phones together, not for Android
+alone; named in the PR as a possible follow-up.
+
 ## Rejected
 
 - Keeping the single unsure slot and only drawing it as a bubble: two failed posts in a row would lose the first.
