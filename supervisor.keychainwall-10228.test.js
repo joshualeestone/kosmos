@@ -274,8 +274,9 @@ test('behind the wall a file in the walled folder cannot be read by its path; ou
 
 /* Other processes' environments. The reader is Mona Lisa's (the raw sysctl call 1,49,pid through perl's syscall;
    202 is __sysctl on macOS). The target is NODE on purpose: for an Apple system program the call returns no
-   environment even with no wall, so a control aimed at one reads as closed when it is not. The reader runs detached,
-   which gives it a process group of its own, as a tmux pane has: the refusal only happens across groups. */
+   environment even with no wall, so a control aimed at one reads as closed when it is not. The reader is tried both
+   detached (its own process group, as a tmux pane has) and in its target's group, because the untargeted
+   process-information rule is what holds the refusal in the same group (measured 2026-12-07; see the module). */
 test('behind the wall another process\'s environment cannot be read by the raw call; outside the wall, in the same run, it can', { skip: sandboxUsable() }, async () => {
   const { spawn } = require('node:child_process');
   const { wordsFor } = require('./engine/keychainwall');
@@ -286,18 +287,29 @@ test('behind the wall another process\'s environment cannot be read by the raw c
   const target = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], { env: { ...process.env, KOSMOS_WALL_TEST_MARK: 'marker-7f3a' }, stdio: 'ignore' });
   try {
     await new Promise((resolve) => setTimeout(resolve, 500));
-    const read = (prefix, needle) => new Promise((resolve) => {
+    const read = (prefix, needle, detached = true) => new Promise((resolve) => {
       const words = [...prefix, '/usr/bin/perl', '-e', READER, String(target.pid), needle];
-      const c = spawn(words[0], words.slice(1), { detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
+      const c = spawn(words[0], words.slice(1), { detached, stdio: ['ignore', 'pipe', 'pipe'] });
       let out = '';
+      // A hung or missing reader fails an assertion with a word, never hangs the file or throws past it.
+      const timer = setTimeout(() => { c.kill(); resolve('TIMED OUT ' + out.trim()); }, 15000);
+      c.on('error', (e) => { clearTimeout(timer); resolve('NOT STARTED ' + e.code); });
       c.stdout.on('data', (d) => { out += d; });
       c.stderr.on('data', (d) => { out += d; });
-      c.on('close', () => resolve(out.trim()));
+      c.on('close', () => { clearTimeout(timer); resolve(out.trim()); });
     });
     const wall = wordsFor(fs.mkdtempSync(nodePath.join(SANDBOX, 'Keychains-env-')));
     assert.equal(await read([], MARK), 'FOUND', 'CONTROL, same run: outside the wall the call returns the marker variable');
     assert.equal(await read([], 'NO_SUCH_VARIABLE=zzz'), 'READ', 'CONTROL: the reader can say a variable is not there');
     assert.match(await read(wall, MARK), /^DENIED /, 'ON: behind the wall the call is refused');
+    assert.match(await read(wall, MARK, false), /^DENIED /, 'ON: and refused to a reader in its target\'s own process group');
+    const { PROFILE } = require('./engine/keychainwall');
+    const SYS = '(deny sysctl-read (sysctl-name-prefix "kern.procargs2."))';
+    const UNT = '(deny process-info*)(allow process-info-listpids)';
+    assert.ok(PROFILE.includes(SYS) && PROFILE.includes(UNT), 'the profile no longer holds the rules these controls take out, so they would test nothing');
+    const without = (rule) => ['/usr/bin/sandbox-exec', '-p', PROFILE.replace(rule, ''), '-D', wall[wall.length - 1]];
+    assert.equal(await read(without(SYS), MARK), 'FOUND', 'CONTROL: without the procargs2 rule the read succeeds, so the refusal is that rule\'s');
+    assert.equal(await read(without(UNT), MARK, false), 'FOUND', 'CONTROL: without the untargeted rule a same-group reader succeeds, so that rule holds the same-group refusal');
     assert.equal(await read(['/usr/bin/sandbox-exec', '-p', '(version 1)(allow default)'], MARK), 'FOUND', 'CONTROL: a sandbox without the two rules does not refuse it, so the refusal is the rules\'');
   } finally {
     target.kill();
@@ -308,7 +320,7 @@ test('behind the wall another process\'s environment cannot be read by the raw c
    shape: agy-closed.test.sh). The probe asks for the job list and prints one word, never a job. It is the system
    Python calling the system library, so no compiler is needed; a Mac where it cannot run fails the first control
    and the arm is red, never a quiet pass. */
-test('behind the wall launchd refuses its job list; outside the wall, in the same run, it answers', { skip: sandboxUsable() }, () => {
+test('behind the wall launchd refuses its job list; outside the wall, in the same run, it answers', { skip: sandboxUsable() }, (t) => {
   const { wordsFor, PROFILE } = require('./engine/keychainwall');
   const PROBE = [
     'import ctypes',
@@ -325,6 +337,8 @@ test('behind the wall launchd refuses its job list; outside the wall, in the sam
     const r = spawnSync(words[0], words.slice(1), { encoding: 'utf8', detached: true, timeout: 30000 });
     return `${r.stdout}${r.stderr}`.trim();
   };
+  // Without the developer tools /usr/bin/python3 is a stub that opens an install dialog on the person's screen.
+  if (spawnSync('/usr/bin/xcode-select', ['-p'], { stdio: 'ignore' }).status !== 0) { t.skip('the system Python needs the developer tools, which are not installed'); return; }
   const folder = fs.mkdtempSync(nodePath.join(SANDBOX, 'Keychains-launchd-'));
   assert.equal(ask([]), 'ANSWERED', 'CONTROL, same run: outside the wall launchd lists its jobs to any process');
   assert.equal(ask(wordsFor(folder)), 'REFUSED', 'ON: behind the wall launchd refuses');

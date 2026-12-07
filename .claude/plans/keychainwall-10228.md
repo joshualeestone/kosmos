@@ -151,3 +151,24 @@ program; this test asks the same question (`launch_msg` "GetJobs") from the syst
 - Not reviewed by a blind reviewer: a test and a comment only, no change to the profile.
 - Weakest premise: a Mac whose `/usr/bin/python3` cannot run (no developer tools) reds this arm at its first
   control. That is chosen: a wall nobody could test must not read as tested.
+
+## Re-review after the proof (2026-12-07, Splinter's 08:20 rule)
+
+The commits after the 12-06 12:03 proof (14:03 to 15:42, and the 23:12 Mac-only listing) had no recorded review
+round. One blind round (Opus) read `c051b20382..ef9d7bf013`: no blocker, no major. What it found, and what changed:
+
+- The env section above was measured on the TWO-rule profile and is no longer true of the shipped one. Repeated
+  here, each rule removed, a reader in its target's group and in its own: the procargs2 sysctl rule refuses the read
+  (without it, FOUND in both groups); the untargeted `(deny process-info*)` holds the refusal in the same group
+  (without it, FOUND for a same-group reader); `(target others)` changes nothing measured and is kept as defence. So
+  "only across groups" and "only together" are struck: the module and the test say what is measured now, and the
+  test gains a same-group arm and the two controls that pin those two rules. The "three mutations, all red" line
+  above was true of the two-rule profile; removing `(target others)` now stays green, by design.
+- The launchd arm skips, with its reason, when the developer tools are not installed (the system Python is then a
+  stub that opens an install dialog on the person's screen).
+- The env reader has a timeout and an error handler, so a hung or missing perl fails an assertion.
+- The module no longer says "measured cost: none found": a whole Codex or Grok turn and a Playwright browser behind
+  the four rules are not measured, and "reads its own child's environment" is not confirmed.
+- The Mac-only listing stays, by the list's own rule (the file skips Mac work off a Mac). Its cost, said in the list:
+  the supervisor-level off-Mac arm now runs only in linux.yml (by hand or a `linux-ci-*` branch). The engine's
+  off-Mac decision stays pinned on every runner by the seam test ("a listed agent whose wall cannot be built").
