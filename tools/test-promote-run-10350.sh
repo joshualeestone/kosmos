@@ -38,7 +38,8 @@ case "$STUB_MODE" in
   halfwrite) cp "$site/dist/latest-staging.json" "$site/dist/latest.json"; echo "promote-channel: could not write setup (latest.json is promoted; /setup is NOT yet)"; exit "${STUB_HALF_RC:-1}" ;;
   rc75)    echo "promote-channel: a live pointer changed while this ran"; exit 75 ;;
   pass)    cp "$site/dist/latest-staging.json" "$site/dist/latest.json"; cp "$site/dist/latest-linux-staging.json" "$site/dist/latest-linux.json"
-           cp "$site/setup-staging" "$site/setup"; ( cd "$site" && shasum -a 256 setup > setup.sha256 ); echo "promoted"; exit 0 ;;
+           cp "$site/setup-staging" "$site/setup"; cp "$site/setup-staging.sha256" "$site/setup.sha256"
+           [ -z "${STUB_BAD_SETUP:-}" ] || echo "not the approved installer KOSMOS_READONLY_APP" > "$site/setup"; echo "promoted"; exit 0 ;;
 esac
 exit 9
 EOF
@@ -64,6 +65,7 @@ fi
 case "$mode" in
   set) printf 'OTHER_VAR\tx\t2026-12-07\nSITE_DEPLOY_HOLD\tpromoting 9.9.9\t2026-12-07\n' ;;
   unset) printf 'OTHER_VAR\tx\t2026-12-07\nSITE_DEPLOY_HOLD_OLD\tx\t2026-12-07\n' ;;
+  stale) printf 'SITE_DEPLOY_HOLD\tpromoting 9.9.8\t2026-12-06\n' ;;
   unreadable) echo "HTTP 403: Resource not accessible"; echo "To get started with GitHub CLI, run: gh auth login"; exit 1 ;;
 esac
 EOF
@@ -81,7 +83,7 @@ newsite() {   # a bare origin and a clean clone; prod serves 1.0.0; the commit t
   printf 'PROD-INSTALLER KOSMOS_READONLY_APP\n' > "$s/setup"; ( cd "$s" && shasum -a 256 setup > setup.sha256 )
   printf '<article id="v9-9-9">TIMESTAMP</article>\n' > "$s/versions.html"
   printf 'MAC-%s\n' "$V" > "$s/dist/kosmos-$V-arm64.tar.gz"; printf 'LINUX-%s\n' "$V" > "$s/dist/kosmos-$V-linux-x64.tar.gz"
-  printf 'INSTALLER-%s KOSMOS_READONLY_APP\n' "$V" > "$s/setup-staging"
+  printf 'INSTALLER-%s KOSMOS_READONLY_APP\n' "$V" > "$s/setup-staging"; ( cd "$s" && shasum -a 256 setup-staging | sed 's/setup-staging$/setup/' > setup-staging.sha256 )
   local m l i; m="$(sha < "$s/dist/kosmos-$V-arm64.tar.gz")"; l="$(sha < "$s/dist/kosmos-$V-linux-x64.tar.gz")"; i="$(sha < "$s/setup-staging")"
   printf '{"version":"%s","sha256":"%s","artifact":"kosmos-%s-arm64.tar.gz","setup_sha256":"%s"}\n' "$V" "$m" "$V" "$i" > "$s/dist/latest-staging.json"
   printf '{"version":"%s","sha256":"%s","artifact":"kosmos-%s-linux-x64.tar.gz"}\n' "$V" "$l" "$V" > "$s/dist/latest-linux-staging.json"
@@ -146,6 +148,8 @@ newsite forcedrefuse; export STUB_MODE=forcedrefuse; go --force --hand-check "sp
 newsite holdvar; export STUB_MODE=pass
 export STUB_HOLD=unset; go
 [ "$rc" = 22 ] && has "$last" "SITE_DEPLOY_HOLD is not set" && [ ! -s "$STUB_ARGS" ] && pass "no site-deploy hold: stopped before the gates" || bad "hold unset: rc $rc, last '$last'"
+export STUB_HOLD=stale; go
+[ "$rc" = 22 ] && has "$last" "not set for $V" && [ ! -s "$STUB_ARGS" ] && pass "a hold left from another version: stopped before the gates" || bad "hold stale: rc $rc, last '$last'"
 export STUB_HOLD=unreadable; go
 [ "$rc" = 22 ] && starts_with "$last" "PROMOTE-STOPPED $V:" && has "$last" "could not read" && has "$last" "gh auth login" && pass "hold unreadable (two lines of gh error): stopped, verdict still one last line" || bad "hold unreadable: rc $rc, last '$last'"
 # a seam without KOSMOS_PROMOTE_RUN_TEST=1 is refused before anything runs
@@ -159,7 +163,7 @@ echo x > "$S/stray.txt"; git -C "$S" add stray.txt; git -C "$S" commit -qm "a ha
 [ "$rc" = 22 ] && has "$last" "not on origin" && [ ! -s "$STUB_ARGS" ] && pass "a stray local commit: stopped before the gates" || bad "stray commit: rc $rc, last '$last'"
 newsite recover; export STUB_MODE=pass
 cp "$S/dist/latest-staging.json" "$S/dist/latest.json"; cp "$S/dist/latest-linux-staging.json" "$S/dist/latest-linux.json"
-cp "$S/setup-staging" "$S/setup"; ( cd "$S" && shasum -a 256 setup > setup.sha256 )
+cp "$S/setup-staging" "$S/setup"; cp "$S/setup-staging.sha256" "$S/setup.sha256"
 git -C "$S" commit -qam "$V: promote to prod (dist/latest.json dist/latest-linux.json setup setup.sha256)" -m "Promote-Run: $V ${MS:0:8}"; go
 [ "$rc" = 0 ] && [ ! -s "$STUB_ARGS" ] && has "$(git -C "$O" show main:dist/latest.json)" "\"version\":\"$V\"" && pass "an unpushed promote commit: pushed, gates not rerun" || bad "recover: rc $rc, last '$last'"
 # the same shape, carrying another file: refused
@@ -171,12 +175,12 @@ git -C "$S" commit -qam "$V: promote to prod (dist/latest.json dist/latest-linux
 newsite recoverbytes; export STUB_MODE=pass
 sed 's/"sha256":"[0-9a-f]*"/"sha256":"00000000000000000000"/' "$S/dist/latest-staging.json" > "$S/dist/latest.json"; cp "$S/dist/latest-linux-staging.json" "$S/dist/latest-linux.json"
 cp "$S/setup-staging" "$S/setup"; git -C "$S" commit -qam "$V: promote to prod (dist/latest.json dist/latest-linux.json)" -m "Promote-Run: $V ${MS:0:8}"; go
-[ "$rc" = 23 ] && has "$last" "sha256 does not start $MS" && prod_untouched && [ ! -s "$STUB_DEPLOYS" ] && pass "an unpushed promote commit naming V with other bytes: not pushed" || bad "recover bytes: rc $rc, last '$last'"
+[ "$rc" = 23 ] && has "$last" "dist/latest.json is not byte for byte" && prod_untouched && [ ! -s "$STUB_DEPLOYS" ] && pass "an unpushed promote commit naming V with other bytes: not pushed" || bad "recover bytes: rc $rc, last '$last'"
 
 # the same shape made by hand (no Promote-Run trailer): not pushed
 newsite recoverhand; export STUB_MODE=pass
 cp "$S/dist/latest-staging.json" "$S/dist/latest.json"; cp "$S/dist/latest-linux-staging.json" "$S/dist/latest-linux.json"
-cp "$S/setup-staging" "$S/setup"; ( cd "$S" && shasum -a 256 setup > setup.sha256 )
+cp "$S/setup-staging" "$S/setup"; cp "$S/setup-staging.sha256" "$S/setup.sha256"
 git -C "$S" commit -qam "$V: promote to prod (dist/latest.json dist/latest-linux.json setup setup.sha256)"; go
 [ "$rc" = 22 ] && has "$last" "not on origin" && prod_untouched && pass "a hand-made promote commit (no trailer): stopped" || bad "recover hand: rc $rc, last '$last'"
 
@@ -190,7 +194,7 @@ newsite holdcleared; export STUB_MODE=pass STUB_HOLD=once; go; unset STUB_HOLD
 # ---- 6f. origin already names V by a commit this script did not make: stopped, nothing deployed ----
 newsite handpushed; export STUB_MODE=pass
 cp "$S/dist/latest-staging.json" "$S/dist/latest.json"; cp "$S/dist/latest-linux-staging.json" "$S/dist/latest-linux.json"
-cp "$S/setup-staging" "$S/setup"; ( cd "$S" && shasum -a 256 setup > setup.sha256 )
+cp "$S/setup-staging" "$S/setup"; cp "$S/setup-staging.sha256" "$S/setup.sha256"
 git -C "$S" commit -qam "$V: promote to prod (by hand)"; git -C "$S" push -q origin HEAD:main 2>/dev/null; go
 [ "$rc" = 22 ] && has "$last" "not made by this script" && [ ! -s "$STUB_DEPLOYS" ] && [ ! -s "$STUB_ARGS" ] && pass "a hand-pushed pointer naming V: stopped, gates and deploy not run" || bad "hand pushed: rc $rc, last '$last'"
 
@@ -205,6 +209,10 @@ export STUB_MODE=rc75; go
 go --force --hand-check "too short"
 [ "$rc" = 2 ] && [ ! -s "$STUB_ARGS" ] && pass "--hand-check under 20 characters: usage error" || bad "short hand-check: rc $rc"
 
+# ---- 6h. after the gates, a /setup that is not the approved installer is not pushed ----
+newsite badsetup; export STUB_MODE=pass STUB_BAD_SETUP=1; go; unset STUB_BAD_SETUP
+[ "$rc" = 23 ] && has "$last" "setup is not byte for byte" && prod_untouched && [ ! -s "$STUB_DEPLOYS" ] && pass "promoted /setup not the approved installer: not pushed" || bad "bad setup: rc $rc, last '$last'"
+
 # ---- 7. the approved bytes are checked before any gate runs (each with the passing run above as its control) ----
 newsite wrongsha; export STUB_MODE=pass
 GOOD="$MS"; MS="0000000000ab"; go; MS="$GOOD"
@@ -213,6 +221,8 @@ GOOD="$LS"; LS="0000000000ab"; go; LS="$GOOD"
 [ "$rc" = 22 ] && has "$last" "Linux" && [ ! -s "$STUB_ARGS" ] && pass "wrong Linux sha: stopped before the gates" || bad "wrong Linux sha: rc $rc, last '$last'"
 GOOD="$IS"; IS="0000000000ab"; go; IS="$GOOD"
 [ "$rc" = 22 ] && has "$last" "setup_sha256" && [ ! -s "$STUB_ARGS" ] && pass "wrong installer sha: stopped before the gates" || bad "wrong installer sha: rc $rc, last '$last'"
+printf 'tampered\n' > "$S/dist/kosmos-$V-linux-x64.tar.gz"; go
+[ "$rc" = 22 ] && has "$last" "linux-x64.tar.gz does not hash to" && [ ! -s "$STUB_ARGS" ] && pass "Linux tarball on disk not the approved bytes: stopped" || bad "tampered linux tarball: rc $rc, last '$last'"
 printf 'tampered\n' > "$S/dist/kosmos-$V-arm64.tar.gz"; go
 [ "$rc" = 22 ] && has "$last" "does not hash to" && [ ! -s "$STUB_ARGS" ] && pass "tarball on disk not the approved bytes: stopped" || bad "tampered tarball: rc $rc, last '$last'"
 
