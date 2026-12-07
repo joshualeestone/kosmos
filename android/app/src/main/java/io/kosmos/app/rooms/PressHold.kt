@@ -29,10 +29,11 @@ object PressHold {
     )
 
     /**
-     * Our own loadUrl (a board page, a tapped notification, the reload under the list). The page the person or the
-     * app asked for replaces whatever a held press was waiting for, so the held press is dropped: it was for a page
-     * that will not arrive. Dropped silently on purpose: the press's debt was cleared when it was made, and the new
-     * page is the one the person or the app wants shown. [reload]: this load is the reload under the list.
+     * Our own loadUrl (a board page, a tapped notification, the reload under the list, the error pane's Retry). The page
+     * asked for replaces whatever a held press was waiting for, so the held press is dropped: it was for a page that
+     * will not arrive. What it owed stays as the press left it: the reload under the list if the press was made while
+     * the page was on its way (paid when a list covers), nothing if it was made during our own reload (the page now
+     * asked for is the one meant to be shown). [reload]: this load is the reload under the list.
      */
     fun requested(reload: Boolean = false): State = State(loading = true, awaitingStart = true, reloading = reload)
 
@@ -96,6 +97,10 @@ object PressHold {
      * never the "second press" that runs at once.
      */
     fun passedBy(s: State): Press = Press(s.copy(held = null), null, s.held != null)
+
+    /** A released press's retry may still act: its tab is still selected and no newer page or press came since. */
+    fun stillMine(s: State, selected: AppTabs.Tab, tab: AppTabs.Tab): Boolean =
+        selected == tab && !s.loading && s.held == null
 
     /** How many times a released press asks the board's door, and how long apart: see [afterHeldRun]. */
     const val doorTries = 4

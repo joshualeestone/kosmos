@@ -202,6 +202,13 @@ class PressHoldTest {
             PressHold.afterHeldRun(DoorAnswer.REFUSED, 0))
     }
 
+    @Test fun aRetryStopsOnceThePersonMovesOn() {
+        assertTrue(PressHold.stillMine(idle, Tab.SETTINGS, Tab.SETTINGS))
+        assertFalse("another tab selected", PressHold.stillMine(idle, Tab.AGENTS, Tab.SETTINGS))
+        assertFalse("a new page on its way", PressHold.stillMine(PressHold.requested(), Tab.SETTINGS, Tab.SETTINGS))
+        assertFalse("a newer press held", PressHold.stillMine(idle.copy(held = Tab.PROJECTS), Tab.SETTINGS, Tab.SETTINGS))
+    }
+
     @Test fun theFrontDoorIsTheCoordinatorsOwnHost() {
         assertTrue(PressHold.isFrontDoor("https://kosmosplus.com/?open=studio.kosmosplus.com", host))
         assertTrue(PressHold.isFrontDoor("https://KosmosPlus.com/?open=a.kosmosplus.com&agent=x", host))

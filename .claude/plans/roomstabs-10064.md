@@ -55,6 +55,14 @@ Also not told apart: a late error (onReceivedError) from the replaced load, whic
 from our own load would not; and a front door answered with an HTTP error, which Android reports as a finished page,
 so it counts as still handing off until a second press. Both are narrow; both end at the next press.
 
+A front door that never hands off (a notice for another account) keeps every owed press on a tab other than Projects
+waiting until it is pressed a second time, and each such press owes the reload; a visit to Projects pays it and clears
+the front door.
+
+The held press's door retries stop when a new page is asked for or a newer press comes (heldJob is cancelled at both,
+and each retry checks PressHold.stillMine again after the board answers); a page the WebView loads by itself between
+two retries is not a page asked for, so it is caught only by stillMine's loading check.
+
 Weakest part, second: the WebView side is not unit-testable here, so the state machine is pure and every order of its events
 is tested; the wiring (which callback feeds which event) is read, not tested. A front door that hands off to the
 computer by a script holds one press until the computer's page finishes; if the hand-off never comes, or a load hangs,
