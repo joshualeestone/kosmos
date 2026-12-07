@@ -22126,13 +22126,20 @@ const AVATAR_BUNDLE_READY = (() => {   // kosmos#9672 slice 3: settled once the 
   return fetch('/api/avatars').then((r) => (r.ok ? r.json() : null)).then((j) => {
     const pics = j && j.pictures && typeof j.pictures === 'object' ? j.pictures : null;
     if (!pics) return null;
-    /* Decoded by the browser (a data: read), not by a byte loop on the main thread while the start-up reads land. */
-    return Promise.all(Object.entries(pics).map(([key, p]) => {
-      if (!p || !Number.isFinite(p.v) || p.v <= 0 || typeof p.data !== 'string' || !/^image\/(png|jpeg|gif|webp)$/.test(String(p.type))) return null;
-      return fetch('data:' + p.type + ';base64,' + p.data).then((d) => d.blob())
-        .then((blob) => { AVATAR_BUNDLE.set(key, { v: p.v, url: URL.createObjectURL(blob) }); })
-        .catch(() => { /* that one draws from the route */ });
-    })).then(() => { if (AVATAR_BUNDLE.size) avatarSwapToBundle(document); });
+    /* Decoded here, byte by byte, never by a fetch of a data: address: on this computer the board's own connect policy
+       (kosmos#8909, connect-src 'self') refuses that fetch, and every picture then fell back to its own request. A
+       picture that does not decode draws from the route. */
+    for (const [key, p] of Object.entries(pics)) {
+      if (!p || !Number.isFinite(p.v) || p.v <= 0 || typeof p.data !== 'string' || !/^image\/(png|jpeg|gif|webp)$/.test(String(p.type))) continue;
+      try {
+        const bin = atob(p.data);
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        AVATAR_BUNDLE.set(key, { v: p.v, url: URL.createObjectURL(new Blob([bytes], { type: p.type })) });
+      } catch { /* that one draws from the route */ }
+    }
+    if (AVATAR_BUNDLE.size) avatarSwapToBundle(document);
+    return null;
   }).catch(() => { /* every picture draws from the route, as before */ });
 })();
 /* kosmos#9672 slice 3: the first status poll goes out HERE, before the start-up reads, and the first tick() takes its
