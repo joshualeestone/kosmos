@@ -51,7 +51,10 @@ test('#10274: a project lists a file readable only by its owner, beside a file e
   assert.equal(modeOf(deep), 0o600);
 });
 
-test('#10274: a file nobody may read (mode 000) is still listed after its hash is tried, not left out silently', { skip: NO_POSIX_MODES }, async () => {
+// Root reads a mode 000 file all the same (projects.test.js says the same of a 000 folder), so under root nothing in
+// this test could go red for a readability filter: it is skipped there rather than left passing on nothing.
+const AS_ROOT = process.getuid && process.getuid() === 0 ? 'running as root, which reads a mode 000 file, so an unreadable file cannot be made' : false;
+test('#10274: a file nobody may read (mode 000) is still listed after its hash is tried, not left out silently', { skip: NO_POSIX_MODES || AS_ROOT }, async () => {
   const filehash = require('./filehash');
   filehash._resetForTest();
   filehash._settleForTest(0);   // hash at once, as the Files routes do once a file has settled
@@ -74,13 +77,11 @@ test('#10274: a file nobody may read (mode 000) is still listed after its hash i
     const row = rowOf('locked.txt');
     assert.ok(row, 'the locked file is listed after its hash was tried: ' + JSON.stringify(r.files));
     assert.equal(row.size, 'contents of locked.txt'.length, 'its size comes from stat, which needs no read permission');
-    // Root reads a mode 000 file all the same (projects.test.js says the same of a 000 folder): under root this test
-    // shows only that the file is listed and hashed, and only a non-root run can see the failed hash.
-    const root = process.getuid && process.getuid() === 0;
-    if (!root) assert.equal(row.sha256, undefined, 'a file we cannot read gets no fingerprint, and keeps its row');
+    assert.equal(row.sha256, undefined, 'a file we cannot read gets no fingerprint, and keeps its row');
     assert.equal(modeOf(locked), 0o000, 'listing it must not widen its permissions');
     // The second list queued the locked file again; let that run out before the mode is put back.
     for (let i = 0; i < 100 && !filehash._idleForTest(); i++) await new Promise((r2) => setTimeout(r2, 20));
+    assert.equal(filehash._idleForTest(), true, 'the second hash finished before the mode is put back');
   } finally {
     fs.chmodSync(locked, 0o644);   // so the temp-dir cleanup can remove it
     filehash._onHashedForTest(null);
