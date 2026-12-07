@@ -186,6 +186,9 @@ class ChatPoller(
                 if (n.pressLine != null && read.thread.choices?.key != n.pressLineKey) n.copy(pressLine = null, pressLineKey = null) else n
             }
             // A 304 says what is shown is current, so a refusal shown over it is over too.
+            // A 304 keeps whatever the state holds. If buttons were dropped while this read was in the air (its ETag
+            // sent before the drop cleared it), they stay away until the next read, which goes without a tag and so
+            // comes back whole: at most one poll with no buttons, never a wrong press.
             Chat.ThreadRead.Unchanged -> s.copy(failures = 0, refused = null, lastChecked = t)
             // As the iPhone's ChatView.read: with no whole window yet, the reason is shown on its own, not over a first page.
             // No thread read, no buttons (ChatView.dropChoices): a refused or unanswered read takes them away, and the next
@@ -325,9 +328,9 @@ class ChatPoller(
             ended = c == null
             val request = if (c === CookieFailed || c == null) null else Chat.pressRequest(mac, session, c as String, option, choices)
             // A cookie jar that could not be read (or, unreachably, a request that cannot be built): nothing was sent and
-            // the line names the computer, as the iPhone's does
-            // when it is not connected (kosmos#7197). The read after it then decides the buttons: one that also fails
-            // takes them away (no thread read, no buttons), as on the iPhone.
+            // the line names the computer, as the iPhone's does when it is not connected (kosmos#7197). The read after
+            // it then decides the buttons: one that also fails takes them away (no thread read, no buttons), as on the
+            // iPhone.
             result = if (ended) null else if (request == null) Chat.PressResult.Refused(Chat.unreachableTitle(macName) + ". Try again in a moment.") else {
                 val reply = ask(request)
                 // An ended session hands back to sign in, as a send's does; nothing was typed.
