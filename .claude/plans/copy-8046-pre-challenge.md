@@ -30,20 +30,29 @@ evidence folder, the plan's Verified section and this proof only.
 
 Each round's findings and what was done, by its commit (the commit message lists every fix; deferred items below).
 
-- [CHALLENGE] Round 1 (19bdc84977): the long press read before a link's; one TalkBack element; Chat.copyText decides
+#### Iteration 1 (opus)
+- Findings fixed in 19bdc84977: the long press read before a link's; one TalkBack element; Chat.copyText decides
   the rows (tested, blank words none); menus in the card's fill and edge, Delete red; FIXED.
-- [CHALLENGE] Round 2 (96b530d6eb): the menu opens at the hold time, finger down, with the long-press tick; Copy text
+#### Iteration 2 (sonnet)
+- Findings fixed in 96b530d6eb: the menu opens at the hold time, finger down, with the long-press tick; Copy text
   is an action on the bubble's own text, so links keep their entries; no More on a kept message; FIXED.
-- [CHALLENGE] Round 3 (74aeefc794): one message menu at a time (a menu whose message leaves closes); a short Copied
+#### Iteration 3 (opus)
+- Findings fixed in 74aeefc794: one message menu at a time (a menu whose message leaves closes); a short Copied
   on Android 12 and earlier; FIXED.
-- [CHALLENGE] Round 4 (517966bd0f): the long press keyed on its menu (a reused slot never opens the old menu); the
+#### Iteration 4 (sonnet)
+- Findings fixed in 517966bd0f: the long press keyed on its menu (a reused slot never opens the old menu); the
   blank-text rule stated as a difference from the iPhone; FIXED.
-- [CHALLENGE] Round 5 (cf45c0067d): a press that catches a fling opens no menu; the one-menu state derived per row;
+#### Iteration 5 (opus)
+- Findings fixed in cf45c0067d: a press that catches a fling opens no menu; the one-menu state derived per row;
   how the menu differs from the iPhone's sheet stated; FIXED.
-- [CHALLENGE] Round 6 (0918b6be8e): CopyMenu keeps one shape with or without a menu; the moving check remembered on
+#### Iteration 6 (sonnet)
+- Findings fixed in 0918b6be8e: CopyMenu keeps one shape with or without a menu; the moving check remembered on
   the list's state; README says there is no long-click action; FIXED.
-- [CHALLENGE] Round 7 (c3fafd4c14): NITs only (a row losing its text closes its menu; plan wording; fixture KDoc;
+#### Iteration 7 (opus)
+- Findings fixed in c3fafd4c14: NITs only (a row losing its text closes its menu; plan wording; fixture KDoc;
   import order); FIXED. Converged.
+- [NIT] a row that loses its text closes its menu: FIXED. [NIT] plan wording on the phone-sent menu: FIXED.
+  [NIT] fixture KDoc on the saved text size: FIXED. [NIT] import order: FIXED.
 
 ### Deferred, with reasons
 
