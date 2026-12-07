@@ -63,6 +63,10 @@ ACTION_VIEW through a FileProvider (read grant only).
 
 - Only the file opened last is kept on the phone. When the next one has fully arrived, the earlier one is removed, so
   an app still showing it may lose it; a fetch that fails removes nothing (it writes into a staging folder first).
+- Turning the phone mid-download starts the screen again, which ends the download: the card is back to tappable with
+  nothing said, and the person taps again.
+- A kept file's extension is lowercased (the iPhone keeps its case), so the type the app offers and the type the
+  FileProvider reports always agree, on Android 7 to 9 too.
 
 ## Weakest part
 

@@ -174,9 +174,12 @@ object ChatFiles {
             }
         }
         val cleaned = trimDotsAndSpace(visible.replace('/', '-').replace(':', '-'))
-        val ext = rawExtension(cleaned)
+        // Lowercased on Android (the iPhone keeps its case): the app's FileProvider answers a file's type from its
+        // extension as written, and on Android 7 to 9 that lookup is case-sensitive, so "photo.JPG" would be offered
+        // as one type and read as another (round 5).
+        val ext = rawExtension(cleaned).lowercase(Locale.ROOT)
         val keepExt = ext.isNotEmpty() && ext.toByteArray(Charsets.UTF_8).size <= 16
-        val stem = if (keepExt) cleaned.substring(0, cleaned.length - ext.length - 1) else cleaned
+        val stem = if (keepExt) cleaned.substring(0, cleaned.length - rawExtension(cleaned).length - 1) else cleaned
         val room = 200 - if (keepExt) ext.toByteArray(Charsets.UTF_8).size + 1 else 0
         val kept = StringBuilder()
         var used = 0

@@ -176,7 +176,9 @@ class ChatFilesTest {
         assertEquals("report.pdf", ChatFiles.savedName("report", "application/pdf", lookup))
         assertEquals("Q3.final.pdf", ChatFiles.savedName("Q3.final", "application/pdf", lookup))
         assertEquals("Q3.final", ChatFiles.savedName("Q3.final", "", lookup))
-        assertEquals("a.PDF", ChatFiles.savedName("a.PDF", "image/png", lookup))
+        // The extension is kept lowercased (round 5: the FileProvider reads the type from it as written).
+        assertEquals("a.pdf", ChatFiles.savedName("a.PDF", "image/png", lookup))
+        assertEquals("Photo.jpg", ChatFiles.savedName("Photo.JPG", "", lookup))
     }
 
     @Test fun aLongNameIsCutByBytesAtAWholeCharacterKeepingItsExtension() {
@@ -204,8 +206,8 @@ class ChatFilesTest {
     }
 
     @Test fun anExtensionWhoseCaseChangesLengthIsKeptWhole() {
-        // Locale.ROOT lowercases U+0130 to two chars; the cut must use the extension as written.
-        assertEquals("a.İ", ChatFiles.savedName("a.İ", "", lookup))
+        // Locale.ROOT lowercases U+0130 to two chars; the stem is cut by the extension as written, so it stays whole.
+        assertEquals("ab.i̇", ChatFiles.savedName("ab.İ", "", lookup))
     }
 
     // MARK: what the phone hands over, and as what (opensHere, isInstaller, intentType)

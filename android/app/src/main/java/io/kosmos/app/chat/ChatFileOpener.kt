@@ -40,10 +40,16 @@ object PhoneMime : ChatFiles.MimeLookup {
 object ChatFileStore {
     fun folder(context: Context): File = File(context.cacheDir, "chatfiles")
 
-    /** Every kept file, or every one but [keep]'s folder. Never anything outside chatfiles/. One folder at most, so it
-     *  is removed where it is asked. */
-    fun forgetAll(context: Context, keep: String? = null) {
-        folder(context).listFiles()?.forEach { if (it.name != keep) it.deleteRecursively() }
+    /** Every kept file and every download in flight (a sign-in). Never anything outside chatfiles/. One folder at most,
+     *  so it is removed where it is asked. */
+    fun forgetAll(context: Context) {
+        folder(context).listFiles()?.forEach { it.deleteRecursively() }
+    }
+
+    /** Every kept file but [keep]'s, leaving any download still being written (`.incoming-*`), which may be another
+     *  chat's (round 5). */
+    fun forgetKeptBut(context: Context, keep: String) {
+        folder(context).listFiles()?.forEach { if (it.name != keep && !it.name.startsWith(".incoming-")) it.deleteRecursively() }
     }
 }
 
@@ -151,7 +157,7 @@ class ChatFileOpener(
                 // still reading the earlier file loses it now, when the person has opened another (round 4).
                 folder.deleteRecursively()
                 if (!staging.renameTo(folder)) throw IOException("could not move the file into place")
-                ChatFileStore.forgetAll(context, keep = a.id)
+                ChatFileStore.forgetKeptBut(context, keep = a.id)
                 File(folder, name)
             } finally {
                 stop?.cancel()
