@@ -203,7 +203,7 @@ pass "RED-CAPABILITY: commenting out the coarse-gate call reds the coarse assert
 #    stands down when it cannot read the merge base's web/index.html. So a step IN THE SUITE JOB must read that copy
 #    before the suite runs, and must be able to fail the job: a failed fetch is then a red, not a gate that quietly
 #    judged nothing. Only the suite job's own lines are judged (a read in another job protects nothing here).
-suite_job() { awk '/^  suite:[[:space:]]*$/ { on = 1; next } on && /^  [A-Za-z_-]+:[[:space:]]*$/ { on = 0 } on' "$1"; }
+suite_job() { awk '/^  suite:[[:space:]]*$/ { on = 1; next } on && /^  [A-Za-z0-9_-]+:[[:space:]]*$/ { on = 0 } on' "$1"; }
 prefetch_step() {   # the suite job's step that reads the page: from its "- name:" to the next step or comment
   suite_job "$1" | awk '/^      (- |#)/ { on = 0 } /^      - name: fetch the merge base.s web\/index\.html/ { on = 1 } on'
 }
@@ -254,6 +254,7 @@ if suite_is_partial "$WF"; then
   mut "the loop emptied" 's/for mb in \$bases; do/for mb in ; do/'
   mut "continue-on-error on the step" 's/^( *)(- name: fetch the merge base.s web\/index\.html[^\n]*\n)/$1$2$1  continue-on-error: true\n/m'
   mut "the step moved below the suite step" 's/(      - name: fetch the merge base.s web\/index\.html.*?\n)(?=      - )(.*?)(      - name: this job.s part of the suite.*?\n)(?=      - )/$2$3$1/s'
+  # (the next one leaves the suite job with no such step: a look-alike elsewhere is not counted)
   mut "the step moved into the scope job" 's/(      - name: fetch the merge base.s web\/index\.html.*?\n)(?=      - )//s; s/(\n  suite:\n)/\n      - name: fetch the merge base\x27s web\/index.html (moved)\n        run: |\n          set -euo pipefail\n          bases="\$(git merge-base --all origin\/main HEAD)"\n          for mb in \$bases; do\n            git cat-file blob "\${mb}:web\/index.html" > \/dev\/null\n          done$1/'
   mut "set +e before the loop" 's/^( *)(for mb in \$bases; do\n)/$1set +e\n$1$2/m'
   mut "an exit 0 before the read" 's/^( *)(bases="\$\(git merge-base)/$1exit 0\n$1$2/m'
@@ -272,7 +273,8 @@ if suite_is_partial "$WF"; then
   suite_is_partial "$tmp/test-arm5.yml" || fail "arm 5 stopped seeing the suite job's partial clone when the scope job's filter was removed"
   pass "arm 5 reads the suite job's own filter, not the scope job's"
 else
-  pass "the suite job is not a partial clone, so the gate reads the merge base from disk (arm 5 has nothing to guard)"
+  # Not a promise about a self-hosted runner's reused folder: one that an earlier partial run left partial stays so.
+  pass "the suite job's checkout asks for no filter, so arm 5 has no step to guard"
 fi
 
 echo "ci-gate-armed (#2518): all arms passed -- the PR-time browser-check gates are armed in CI and guarded against silent disarming"

@@ -524,7 +524,15 @@ fi
 # Each stays the same process (no exec) until all three have read: a waiter whose command changes reads as stale.
 # The older lib is pinned to #4911's base commit (4be38170c, the lib every unrebased worktree still runs), so the arm
 # stays armed after the merge. A clone without that commit (a shallow CI checkout) skips it, and says so.
-git -C "$HERE/.." show '4be38170c658fc25dd27d9fc8e26264f69507710:tools/lib/cut-guard.sh' > "$T/old-lib.sh" 2>/dev/null
+# kosmos#9889: CI is a partial clone, where the commit is here and the file's contents are a fetch. A fetch that fails
+# must not read as "this clone does not hold the commit": that is a FAIL, and only a clone without the commit skips.
+past_lib() { # <commit> <file to write>: 0 written, or the commit is absent (file left empty); 1 commit here, unreadable
+  : > "$2"
+  git -C "$HERE/.." cat-file -e "$1^{commit}" 2>/dev/null || return 0
+  git -C "$HERE/.." show "$1:tools/lib/cut-guard.sh" > "$2" 2>/dev/null && [ -s "$2" ]
+}
+past_lib 4be38170c658fc25dd27d9fc8e26264f69507710 "$T/old-lib.sh" \
+  || fail "#4911's base commit is in this clone but its tools/lib/cut-guard.sh could not be read (a failed fetch on a partial clone?): the three-waiter arm did not run"
 if ! grep -q '_kosmos_queue_rank' "$T/old-lib.sh" || grep -q '_kosmos_queue_rank_legacy' "$T/old-lib.sh"; then
   echo "SKIP  the three-waiter arm: this clone does not hold #4911's base commit, so there is no older lib to pair with"
 else
@@ -555,7 +563,8 @@ fi
 # waiter of this lib can then sit BEHIND that pair (review 15), bounded by the queue's wait bound like everyone behind
 # it. These mixes have no such older pair, so in them no cycle passes through this lib's waiter at all.
 # Mix 1 is Sonnet's (round 13), mix 2 Opus's (round 12), mix 3 the "merely older" variant's, mix 4 the "rank only" one.
-git -C "$HERE/.." show '704ffeb4c4dd53e68cba5c0a751cf2ef75f997ab:tools/lib/cut-guard.sh' > "$T/pre4609-lib.sh" 2>/dev/null
+past_lib 704ffeb4c4dd53e68cba5c0a751cf2ef75f997ab "$T/pre4609-lib.sh" \
+  || fail "the pre-#4609 commit is in this clone but its tools/lib/cut-guard.sh could not be read (a failed fetch on a partial clone?): the three-generation arms did not run"
 if ! grep -q 'kosmos_mark_suite_waiting' "$T/pre4609-lib.sh" || grep -q '_kosmos_queue_rank' "$T/pre4609-lib.sh" || ! grep -q '_kosmos_queue_rank' "$T/old-lib.sh"; then
   echo "SKIP  the three-generation arms: this clone lacks a lib generation (pre-#4609 704ffeb4c4dd53e68cba5c0a751cf2ef75f997ab or #4911's base)"
 else
