@@ -70152,12 +70152,19 @@ let MARKET_KEY = null;   // the team whose detail is open, so Back returns to it
    step, which with the switch on is reached as "from scratch") rather than into the marketplace. */
 let TEAM_VIA_MARKET = false;
 let TEAM_BACK = null;
+/* The board lists workflow teams only while the switch is on (engine/catalogue.js), so a team list read under the
+   other position is dropped when the answer changes, and the next screen asks for the list again. */
+let MARKET_SEEN = null;
 function marketRead() {
   const gen = ++MARKET_GEN;
   MARKET_ON = false;
   fetch('/api/marketplace-setting', { cache: 'no-store' })
     .then((r) => (r.ok ? r.json() : null))
-    .then((d) => { if (gen === MARKET_GEN) MARKET_ON = Boolean(d && d.on === true); })
+    .then((d) => {
+      if (gen !== MARKET_GEN) return;
+      MARKET_ON = Boolean(d && d.on === true);
+      if (MARKET_ON !== MARKET_SEEN) { SEEDED_TEAMS = null; MARKET_SEEN = MARKET_ON; }
+    })
     .catch(() => { /* unread is off */ });
 }
 /* The 16 icon names the catalogue builder allows (kosmos-catalogue build.js GROUP_ICONS), drawn in one line style.
@@ -70243,7 +70250,7 @@ async function openMarketplace(focusOn) {
 }
 async function openMarketTeam(key) {
   const t = (SEEDED_TEAMS || []).find((x) => x.key === key);
-  if (!t) return;
+  if (!t) { openMarketplace(); return; }   // the list was read again without it: the marketplace, not a dead Back
   MARKET_KEY = key;
   cstep('marketteam');
   const gen = ++SEEDED_GEN;
