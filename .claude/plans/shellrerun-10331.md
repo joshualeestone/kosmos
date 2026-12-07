@@ -39,7 +39,7 @@ A real cut taking this path. The tests drive the function with a stub command; n
 
 ## Weakest premise
 
-That two runs of the shell part fit inside the renewals when the machine is loaded enough to cause the red in the first place. 49 minutes was measured once, on a quieter night.
+That two runs of the shell part fit inside the renewals when the machine is loaded enough to cause the red in the first place. 49 minutes was measured once, on a quieter night. Review round 5 made it concrete: the one 2 h set of renewals also holds the node file reruns, so two slow attempts can outlast it and the machine claim can lapse during the second. Not fixed in this branch (restarting the renewer between attempts needs a change in `tools/release.sh`); said in the lib's header and on the card.
 
 ## What would change the call
 

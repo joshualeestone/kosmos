@@ -301,6 +301,11 @@ kosmos_isolation_rerun_verdict() {
 # suite's length: measured 2952 s (49 min) for one real attempt on this Mac on 12-02, longer than #5907's 30 to 36
 # min for a whole suite, because the shell commands run one at a time. release.sh restarts the #5134 renewer before
 # this rerun, which gives it about 2 h: hence the hold to 2 attempts below.
+# NOT COVERED (kosmos#10331 review 5): that one 2 h set of renewals has to hold the node file reruns AND both shell
+# attempts. 49 min was measured on a quiet night; under the load that causes the red, two attempts can pass 2 h, the
+# renewals end, and the machine claim can lapse while the second attempt still runs. Nothing here sees that. The
+# renewer is not restarted between attempts because this function runs where release.sh could not stop a renewer it
+# started (a pid set in a subshell is lost); that needs its own change in release.sh.
 # Leak guards and browser-check gates run too, but they judge only THIS run, not the node run that was dismissed
 # (a leak from that run is caught by its leak record before any rerun, kosmos#9708).
 # Output: every attempt is appended to $3 (the suite log's name plus .shell-part.log) as it runs, because this part
