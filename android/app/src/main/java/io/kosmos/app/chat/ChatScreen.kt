@@ -309,8 +309,9 @@ private fun Conversation(
     // The failed count too: a send turning failed adds its not-sent line, which follows down like any new line.
     // And the live question's key: buttons arriving on a row already shown (a reopen, or a read after one that took them
     // away) grow that row, which follows down like a new line when the reader was at the end.
+    // And the line under the buttons (Sending..., Sent., the arm note, not sure): it grows the last row, so it follows too.
     val follow = Chat.followKey(thread) + "|" + state.pending.size + "|" + state.pending.count { it.failed } + "|" +
-        (thread.choices?.key ?: "")
+        (thread.choices?.key ?: "") + "|" + state.pressing + "|" + state.armed?.n + "|" + state.answered?.at + "|" + state.unsureKey
     var opened by remember { mutableStateOf(false) }
     var shownCount by remember { mutableStateOf(0) }
     var pendingCount by remember { mutableStateOf(state.pending.size) }

@@ -308,11 +308,16 @@ class ChatPoller(
      *   here (a send hands back only on an ended one); the iPhone reads both as a refusal.
      * - The answered lock is checked here too (the iPhone leaves it to its buttons being off), so a tap that lands as
      *   they turn off cannot answer twice.
+     * - A press on a question the conversation no longer holds (dropped, or another one now) sends nothing; the
+     *   iPhone relies on its buttons being gone.
      * - The guards run before the arm step, and the arm, unsure mark and press line are cleared only once they pass:
      *   the iPhone's view does both regardless. The buttons are off whenever a guard would refuse, so no tap reaches it.
      */
     suspend fun press(option: Chat.ChoiceOption, choices: Chat.Choices, macName: String? = null): Chat.PressResult? {
         val s0 = _state.value
+        // The question pressed must still be the one the conversation holds: a tap on a frame drawn before a drop (no
+        // thread read) or a reopen sends nothing, so "no thread read, no buttons" holds here and not only on screen.
+        if (s0.thread?.choices?.key != choices.key) return null
         if (s0.pressing || s0.sending || Chat.answeredNow(s0.answered, choices.key, now()) != null) return null
         when (val step = Chat.armStep(s0.armed, option, choices.key, now())) {
             Chat.ArmStep.Ignore -> return null

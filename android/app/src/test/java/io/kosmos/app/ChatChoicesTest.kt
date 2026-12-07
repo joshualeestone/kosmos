@@ -344,6 +344,15 @@ class ChatChoicesTest {
         assertEquals(Chat.PressResult.Refused("Studio isn't answering. Try again in a moment."), runBlocking { p.press(c.options[0], c, macName = "Studio") })
         assertFalse(p.state.value.signedOut)
         assertNull(p.state.value.answered)
+        // The read after it failed too, so the buttons went: a press on them now (a stale frame) sends nothing.
+        assertNull(p.state.value.thread!!.choices)
+        cookie = { "tok" }
+        assertNull(runBlocking { p.press(c.options[0], c, macName = "Studio") })
+        assertNull(p.state.value.pressLine)
+        assertEquals(0, m.posts().size)
+        // Control: a read brings them back, and the press is taken again.
+        runBlocking { p.readOnce() }
+        assertEquals(c.key, p.state.value.thread!!.choices!!.key)
         // No session at all: signed out, as a read with none is, so the host hands back to sign in.
         cookie = { null }
         assertNull(runBlocking { p.press(c.options[0], c, macName = "Studio") })
