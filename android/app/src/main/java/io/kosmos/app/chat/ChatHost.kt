@@ -12,6 +12,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -21,6 +22,8 @@ import io.kosmos.app.board.UrlBoardNet
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -145,6 +148,12 @@ fun ChatHost(
     var draft by remember(poller) { mutableStateOf(ChatDrafts.get(mac, poller.session)) }
     BackHandler(onBack = onClose)
     val state by poller.state.collectAsState()
+    val view = LocalView.current   // kosmos#8046 item 10: the chat's haptics (ChatHaptics), through the phone's touch feedback setting
+    LaunchedEffect(poller) {
+        ChatHaptics.watchFailures(view, poller.state.map { it.pending }.distinctUntilChanged()) {
+            lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+        }
+    }
     // An ended session goes back to the board page, which signs in again (as the Agents list hands back).
     val handBack by rememberUpdatedState(onOpenBoard)   // the latest one, if the wiring passes a new lambda later
     LaunchedEffect(state.signedOut) { if (state.signedOut) handBack() }
@@ -161,18 +170,20 @@ fun ChatHost(
         onSend = { text ->
             val scope = ChatPollers.scope(poller)
             // A chat left open across clear() (an account change) sends nothing: false puts the words back in the box.
-            if (scope.coroutineContext[kotlinx.coroutines.Job]?.isActive == false) false
-            else scope.async { poller.send(text) }.await()
+            ChatHaptics.sending(view) {
+                if (scope.coroutineContext[kotlinx.coroutines.Job]?.isActive == false) false
+                else scope.async { poller.send(text) }.await()
+            }
         },
         onRetryPending = { id -> ChatPollers.scope(poller).launch { poller.retryPending(id) } },
-        onRetryRow = { row -> ChatPollers.scope(poller).launch { poller.retryRow(row) } },
+        onRetryRow = { row -> ChatPollers.scope(poller).launch { ChatHaptics.retryRow(view, poller, row) } },
         // In the poller's own scope, as a send: closing the chat does not cut a page off mid-read (its answer is then
         // dropped by the reopen). The screen calls it only once settled and with the top on screen.
         onEarlier = { ChatPollers.scope(poller).launch { poller.loadEarlier(settled = true, topVisible = true) } },
         onRetryEarlier = { poller.retryEarlier() },
         onDelete = { poller.delete(it) },
         // In the poller's own scope, as a send: a press goes on if the chat closes meanwhile.
-        onPress = { option, choices -> ChatPollers.scope(poller).launch { poller.press(option, choices, macName) } },
+        onPress = { option, choices -> ChatPollers.scope(poller).launch { ChatHaptics.press(view, poller, option, choices, macName) } },
         onHoldForPress = { poller.holdForPress() }, clock = poller::clock,
         onOpenBoard = onOpenBoard, onBack = onClose, currentDraft = { draft }, now = now,
         macName = macName, agentRunning = agentRunning, agent = agent, waiting = waiting, approval = approval, modifier = modifier,
