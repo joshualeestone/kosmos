@@ -2,18 +2,18 @@
 pre_challenge: true
 method: challenge-loop
 branch: linuxfive-10142
-diff_hash: 32e9689440b90def38406709f43129f21ae65e203b4922dcf1671f8672e533d7
+diff_hash: b2b586cd22aa73c2ab6da352433c541cba1faab8d9bfa957b3fbbd8c8d5b4d5e
 validation: passed (the repo's pre-PR set on e21cfd3e80: 103 test files and the gates, 1,327 tests, 0 fail; the five files green on a Mac and on hosted ubuntu, run 47590747353)
 subdir_audit: passed
-timestamp: 2026-12-07T14:45:02Z
-iterations: 5
+timestamp: 2026-12-07T15:51:03Z
+iterations: 6
 converged: true
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
-**Iterations:** 5
-**Converged:** Yes, at iteration 5 (iterations 4 and 5: the kosmos#10173 time limit, below). Earlier: at iteration 3 (its one WARNING is a duplicate of iteration 2's, deferred; four NITs).
+**Iterations:** 6
+**Converged:** Yes, at iteration 6 (iterations 4 and 5: the kosmos#10173 time limit; 6: its list as a file stdin, below). Earlier: at iteration 3 (its one WARNING is a duplicate of iteration 2's, deferred; four NITs).
 **Total findings:** 15 (0 BLOCKERs, 3 WARNINGs of which 1 is a duplicate, 0 CONVENTIONs, 12 NITs)
 **Fixed:** 6 | **Deferred:** 1 | **Asked (awaiting user):** 0
 
@@ -101,3 +101,21 @@ sleeps 8 s returns at the 1 s limit, so the bash cases do not get around it. 10 
 
 **Converged at iteration 5.** Not rebased: the merge with main e1f4b0efe2 is clean (merge-tree), and the file passes
 10 of 10 on that merge.
+
+#### Iteration 6 (2026-12-07, Sonnet, blind, read-only, the stdin commit dc7482264f)
+
+The change: node-shard's file list goes in a temp file that is the child's stdin (stdio [fd, 'pipe', 'pipe']), not
+spawnSync `input` (a unix socket). Measured before it: 500 runs of the exact call (both lists, in a detached tmux)
+never hung; a control, the same socket stdin with its end withheld, waits (fd 0 a unix socket, still waiting at
+5 s), and the list as a file stdin ends in 42 ms with the 76 Mac files. The file passes 10 of 10.
+
+- No BLOCKER or WARNING. Checked: an integer stdio[0] is the child's fd 0 (a regular file, measured on a copy); the fd
+  is closed and the dir removed in `finally` on every path; both calls keep their args, lists and assertions; no other
+  call hands node-shard a socket stdin; tools/windows-tests.js selects this file, and the close-then-remove order is
+  the one Windows needs.
+- [NIT] not taken: the comment reads as if the hang's cause were known. Stated here instead: the cause is NOT found
+  (nobody saw why the socket's end never reached the child); this change removes the socket from the path, and the
+  60 s limit stays as the backstop. [NIT] not taken: writeFileSync/openSync sit before the try (tmpscope removes the
+  dir at exit). [NIT] Windows behaviour of an fd stdin is reasoned, not run; the PR's Windows job is the first run.
+
+**Converged at iteration 6.** Not rebased.
