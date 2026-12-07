@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: uiready-9889
-diff_hash: 856d0a7aa6324943c2aa7d1da04f82502395e0b83f19f2e321d2951a75389bde
+diff_hash: a8ca785a9428730fcb77e888af6b1aae3875f2b50db9a41853c4aaf49780b6fa
 validation: passed (the four workflow tests: uilabel 65, uiready 51, treeskip 72, route 19, all ok; pre-pr passed on the first commit of the label half, 64 test files and the gates; 60 mutants of the label half, each red, bar one unbounded loop that hangs and is said in the plan. The full suite was not run locally: two workflow files, two shell tests and one package.json line, and CI runs the rest)
 subdir_audit: passed
-timestamp: 2026-12-07T12:38:10Z
+timestamp: 2026-12-07T12:40:10Z
 iterations: 11
 converged: true
 ---
