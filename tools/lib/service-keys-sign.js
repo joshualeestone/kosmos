@@ -65,9 +65,10 @@ function main(argv, stdin, { verify = verifyServiceKeySet, RECOVERY_KEYS = BUILT
     const at = String(p).indexOf('=');
     const role = at > 0 ? p.slice(0, at) : '';
     const pub = at > 0 ? p.slice(at + 1) : '';
-    if (!ROLES.includes(role)) { console.error(`each key is named as <role>=<key>, the role one of ${ROLES.join(', ')}: ${String(p).slice(0, 24)}...`); return 1; }
+    // Argument text is never echoed: if a private key were pasted as an argument by mistake, none of it is printed.
+    if (!ROLES.includes(role)) { console.error(`each key is named as <role>=<key>, the role one of ${ROLES.join(', ')} (key ${entries.length + 1} is not)`); return 1; }
     const raw = rawKey(pub);
-    if (!raw) { console.error('not an Ed25519 public key in the canonical form: ' + pub.slice(0, 16) + '...'); return 1; }
+    if (!raw) { console.error(`key ${entries.length + 1} is not an Ed25519 public key in the canonical form (SubjectPublicKeyInfo, standard base64, 60 characters)`); return 1; }
     if (entries.some((e) => e.pub === pub)) { console.error('a service key is named twice'); return 1; }
     entries.push({ kid: kidOf(raw), pub, role });
   }
@@ -75,16 +76,21 @@ function main(argv, stdin, { verify = verifyServiceKeySet, RECOVERY_KEYS = BUILT
   // A set already in the folder with this seq or a higher one is not replaced: publishing it would roll verifiers back
   // (a coordinator and every board refuse an older set than the one they hold). An unreadable one is not replaced either.
   // Only "no such file" means no set there yet. A set that is there and cannot be read (no permission, a folder of
-  // that name) is refused: its number cannot be compared, so replacing it could roll every verifier back.
-  let prevRaw = null;
-  try { prevRaw = fs.readFileSync(path.join(outDir, SET), 'utf8'); } catch (e) {
-    if (!e || e.code !== 'ENOENT') { console.error(`the folder holds a ${SET} that cannot be read (${e && e.code || 'error'}); look at it, then move it aside`); return 1; }
-  }
-  if (prevRaw !== null) {
+  // that name) is refused: its number cannot be compared, so replacing it could roll every verifier back. Asked here
+  // and again just before the pair is moved into place, because the folder can be shared.
+  const heldBack = () => {
+    let prevRaw = null;
+    try { prevRaw = fs.readFileSync(path.join(outDir, SET), 'utf8'); } catch (e) {
+      if (!e || e.code !== 'ENOENT') return `the folder holds a ${SET} that cannot be read (${e && e.code || 'error'}); look at it, then move it aside`;
+    }
+    if (prevRaw === null) return null;
     let prev;
-    try { prev = JSON.parse(prevRaw); } catch { console.error(`the folder holds a ${SET} that cannot be read; move it aside first`); return 1; }
-    if (!prev || typeof prev !== 'object' || !Number.isInteger(prev.seq) || prev.seq >= seq) { console.error(`the folder already holds set ${prev && typeof prev === 'object' && Number.isInteger(prev.seq) ? prev.seq : '(no number)'}; a new set needs a higher number`); return 1; }
-  }
+    try { prev = JSON.parse(prevRaw); } catch { return `the folder holds a ${SET} that cannot be read; move it aside first`; }
+    if (!prev || typeof prev !== 'object' || !Number.isInteger(prev.seq) || prev.seq >= seq) return `the folder already holds set ${prev && typeof prev === 'object' && Number.isInteger(prev.seq) ? prev.seq : '(no number)'}; a new set needs a higher number`;
+    return null;
+  };
+  const held = heldBack();
+  if (held) { console.error(held); return 1; }
   let priv;
   try { priv = crypto.createPrivateKey(stdin); } catch {
     console.error(/ENCRYPTED/.test(stdin) ? 'the private key is passphrase-protected; export it without a passphrase into the pipe' : 'stdin does not hold a private key (copy the whole note, from BEGIN to END)');
@@ -128,6 +134,8 @@ function main(argv, stdin, { verify = verifyServiceKeySet, RECOVERY_KEYS = BUILT
   }
   if (!check.ok) { cleanup(); console.error('the signed set did not check out: ' + check.why); return 1; }
   if (!same(check.keys, entries)) { cleanup(); console.error('the signed set does not name the keys given; nothing was moved into place'); return 1; }
+  const heldNow = heldBack();
+  if (heldNow) { cleanup(); console.error(heldNow + ' (it appeared while this run was signing; nothing was moved)'); return 1; }
   try {
     fs.renameSync(g + '.tmp', g);
     fs.renameSync(j + '.tmp', j);
@@ -149,5 +157,6 @@ function main(argv, stdin, { verify = verifyServiceKeySet, RECOVERY_KEYS = BUILT
 module.exports = { main };
 if (require.main === module) {
   const chunks = [];
+  process.stdin.on('error', (e) => { console.error('stdin could not be read (' + (e && e.code || 'error') + ')'); process.exit(2); });
   process.stdin.on('data', (d) => chunks.push(d)).on('end', () => process.exit(main(process.argv.slice(2), Buffer.concat(chunks).toString('utf8'))));
 }
