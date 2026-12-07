@@ -70275,7 +70275,8 @@ function teamStepScratchLayout(scratch) {
   const chartMsg = document.getElementById('team-orgchart-msg');
   const chartOpt = document.getElementById('team-orgchart-opt');
   if (scratch) pickOpt.before(chartMsg, chartOpt); else pickOpt.after(chartMsg, chartOpt);
-  document.getElementById('cstep-team').dataset.scratch = scratch ? '1' : '';
+  if (scratch) document.getElementById('cstep-team').dataset.scratch = '1';
+  else delete document.getElementById('cstep-team').dataset.scratch;
   document.getElementById('cstep-team-title').textContent = scratch ? 'Start from scratch' : 'Create a Team of Agents';
   teamPickLabel();
   document.getElementById('team-orgchart-label').textContent = scratch ? 'Upload an org chart of your own people' : 'Or upload an org chart';
@@ -70701,6 +70702,7 @@ async function loadRoles(initialMode, opening) {
     CREATE_MODELS = [];
     ROLES_FAILED = true;
     paintTeamOrgchartNote();
+    if (typeof teamPickLabel === 'function') setTimeout(teamPickLabel, 0);   // after the chart is hidden below
     ['pick-pm', 'pick-list', 'pick-own', 'pick-import', 'rolepick', 'importpick', 'team-orgchart-opt'].forEach((id) => {
       document.getElementById(id).hidden = true;
     });
