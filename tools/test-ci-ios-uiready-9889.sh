@@ -92,7 +92,7 @@ expect "switch on, the label ui-ready: the UI runs" "run=true" on pull_request o
 quiet "the label alone decides: nothing is asked of GitHub"
 expect "switch on, no label, an earlier run of this workflow on the pull request finished green: the UI is SKIPPED" "run=false" on pull_request owner/kosmos false
 grep -q '^::notice::UI JOBS SKIPPED, NOT TESTED ON THIS PUSH' "$T/log" && pass "a skip says NOT TESTED ON THIS PUSH and how to get the UI run" || fail "the skip did not say so: $(cat "$T/log")"
-grep -q 'Add the label ui-ready when it is ready to merge: that starts the UI jobs on this head, no push needed' "$T/log" && pass "the skip says the label needs no push" || fail "the skip still asks for a push: $(cat "$T/log")"
+grep -q 'Put the label ui-ready on when it is ready to merge (or take it off and put it back): that starts the UI jobs on this head, no push needed' "$T/log" && pass "the skip says the label needs no push" || fail "the skip still asks for a push: $(cat "$T/log")"
 grep -q -- '-X GET repos/owner/kosmos/pulls/41 ' "$S/calls" && pass "the label is also read from GitHub as it is now, for this pull request" || fail "the labels were not asked for: $(cat "$S/calls")"
 # kosmos#9889, the label half: a run started again by ios-ui-label.yml carries its FIRST event (no label on it).
 labels bug ui-ready
@@ -138,7 +138,7 @@ record() { # <ui> <results> -> exit code; what it posted is in $S/posted
     GITHUB_RUN_ID=77 GH_TOKEN=x PATH="$T/bin:/usr/bin:/bin" bash --noprofile --norc -eo pipefail "$T/record.sh" > "$T/log" 2>&1); echo $?
 }
 state() { # "skipped" for the purposeful-skip status, else the state posted
-  if grep -q -- '-f state=failure .*-f description=UI NOT TESTED on this push (not a test failure): add the label ui-ready, no push needed' "$S/posted" 2>/dev/null; then echo skipped; return; fi
+  if grep -q -- '-f state=failure .*-f description=UI NOT TESTED on this push (not a test failure): put the label ui-ready on (or off and on again), no push needed' "$S/posted" 2>/dev/null; then echo skipped; return; fi
   sed -n 's/.* -f state=\([a-z]*\) .*/\1/p' "$S/posted" 2>/dev/null | tr '\n' ' ' | sed 's/ $//'
 }
 [ "$(record false "success skipped skipped skipped")" = 0 ] && [ "$(state)" = skipped ] && grep -q "statuses/$HEAD .*context=ios-tested-tree" "$S/posted" \
