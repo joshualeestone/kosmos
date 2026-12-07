@@ -68623,8 +68623,11 @@ async function guidedSetupOpen(key, onBack, answers) {
     if (gen !== GS_GEN) return;
     document.getElementById('gs-title').textContent = 'We could not load that team';
     msg.hidden = false; msg.textContent = tcSay(err, 'Try again in a moment.');
+    const go = document.getElementById('gs-go');
+    go.textContent = 'Try again'; go.disabled = false;   // the submit handler reloads while there are no questions
     return;
   }
+  document.getElementById('gs-go').textContent = 'Continue';
   const wf = body.team.workflow;
   // No questions to ask now (or none at all): straight on to the Team step, as a team without a workflow goes.
   if (!wf || !gsQuestionsNow(wf).length) { openTeamCreate(key, wf ? { setup: GS.answers, back: GS.back, skipped: true } : undefined); return; }
@@ -68636,10 +68639,12 @@ async function guidedSetupOpen(key, onBack, answers) {
 }
 document.getElementById('gs-form').addEventListener('submit', (e) => {
   e.preventDefault();
-  if (!GS || !GS.workflow) return;
+  if (!GS) return;
+  if (!GS.workflow) { guidedSetupOpen(GS.key, GS.back, GS.answers); return; }   // Try again after a failed load
   const { answers, missing } = gsCollect();
   const msg = document.getElementById('gs-msg');
   if (missing) {
+    // The label's first child is the question's own text (gsPaint adds "(optional)" after it, as a second child).
     const which = missing.labels && missing.labels[0] ? missing.labels[0].firstChild.textContent : 'the marked question';
     msg.hidden = false; msg.textContent = 'Answer this one to go on: ' + which + (/[.?!]$/.test(which) ? '' : '.');
     missing.focus();
@@ -69732,9 +69737,10 @@ async function tcSpecs(project, check) {
 document.getElementById('tc-back').addEventListener('click', () => {
   if (TC) { delete TC.askedKey; delete TC.askedOpts; }   // review 24: leaving the step drops a request to open another team after this one
   // kosmos#10405: a team reached through its setup questions goes back to them, answers kept.
-  // A team whose questions are all asked later never showed them, so Back goes to the marketplace, not round again.
-  const guided = TC && TC.setup && TC.guidedBack ? { key: TC.key, back: TC.guidedBack, setup: TC.setup, skipped: TC.guidedSkipped } : null;
-  const backTo = () => { if (!guided) chooseCreatePath('team'); else if (guided.skipped) guided.back(); else guidedSetupOpen(guided.key, guided.back, guided.setup); };
+  // A team whose questions are all asked later never showed them, and a team already being made has sent its answers
+  // (a change now could not reach it): both go back to the marketplace, never to questions that would do nothing.
+  const guided = TC && TC.setup && TC.guidedBack ? { key: TC.key, back: TC.guidedBack, setup: TC.setup, toMarket: Boolean(TC.guidedSkipped || TC.started) } : null;
+  const backTo = () => { if (!guided) chooseCreatePath('team'); else if (guided.toMarket) guided.back(); else guidedSetupOpen(guided.key, guided.back, guided.setup); };
   if (tcLive()) { backTo(); return; }
   TC_GEN += 1; TC = null;
   backTo();

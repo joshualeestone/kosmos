@@ -164,6 +164,11 @@ function chk(ok, label, extra) {
           const text = proj ? (() => { try { return fs.readFileSync(path.join(proj.folder, 'setup-answers-payables.md'), 'utf8'); } catch { return null; } })() : null;
           chk(Boolean(text) && /^- ledger: Xero$/m.test(text) && /^- inbox: bills desk$/m.test(text) && /^- approvers: $/m.test(text),
             `${E} the board wrote setup-answers-payables.md into the new project's folder`, JSON.stringify(text));
+          // The answers are sent: Back now goes to the marketplace, never to questions a change could not reach.
+          await page.click('#tc-back');
+          await page.waitForTimeout(300);
+          const backed = await page.evaluate(() => ({ backs: window.__backs, guided: !document.getElementById('cstep-guided').hidden }));
+          chk(backed.backs === 1 && !backed.guided, `${E} once the team is being made, Back goes to the marketplace, not to the questions`, JSON.stringify(backed));
           chk(errs.length === 0, `${E} no page errors (the step)`, errs.join(' | '));
           await page.close();
         }
@@ -185,6 +190,27 @@ function chk(ok, label, extra) {
           for (let i = 0; i < 40 && !specs.some((b) => b.check); i++) await page.waitForTimeout(200);
           chk(specs.length > 0 && specs.every((b) => !('setup' in b)), `${E} and sends no setup`, JSON.stringify(specs.map((b) => Object.keys(b))));
           chk(errs.length === 0, `${E} no page errors (Back, plain team)`, errs.join(' | '));
+          await page.close();
+        }
+
+        /* --- a failed load offers Try again, which loads it ---------------------------------------------------- */
+        {
+          const { page, errs } = await newPage(1280);
+          let refuse = 1;
+          await page.route((u) => new globalThis.URL(u).pathname === '/api/teams/seeded/payables', async (r) => {
+            if (r.request().method() === 'GET' && refuse > 0) { refuse -= 1; return r.fulfill({ status: 503, json: { error: 'Kosmos could not download the teams just now' } }); }
+            return r.continue();
+          });
+          await page.evaluate(() => guidedSetupOpen('payables', () => {}));
+          await settle(page, () => document.getElementById('gs-title').textContent === 'We could not load that team');
+          const failed = await page.evaluate(() => ({ title: document.getElementById('gs-title').textContent, go: document.getElementById('gs-go').textContent,
+            enabled: !document.getElementById('gs-go').disabled, msg: document.getElementById('gs-msg').textContent }));
+          chk(failed.go === 'Try again' && failed.enabled && /could not download/.test(failed.msg), `${E} a failed load says why and offers Try again`, JSON.stringify(failed));
+          await page.click('#gs-go');
+          const loaded = await settle(page, () => document.querySelectorAll('#gs-list [data-key]').length === 3);
+          const go = await page.evaluate(() => document.getElementById('gs-go').textContent);
+          chk(Boolean(loaded) && go === 'Continue', `${E} and Try again loads the questions, the button back to Continue`, go);
+          chk(errs.length === 0, `${E} no page errors (failed load)`, errs.join(' | '));
           await page.close();
         }
 
