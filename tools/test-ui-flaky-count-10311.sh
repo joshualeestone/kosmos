@@ -48,6 +48,7 @@ if [ "$1" = run ] && [ "$2" = list ]; then
   exit 0
 fi
 [ "$1" = api ] || exit 2
+shift; [ "$1" = --paginate ] && shift; set -- api "$@"
 case "$2" in
   # filter=latest keeps the newest attempt only, as GitHub does.
   repos/joshualeestone/kosmos/actions/runs/*/jobs\?filter=all\&per_page=100) id="${2#*/runs/}"; id="${id%%/*}"; jq -r "$4" "$WORLD/jobs-$id.json" ;;
@@ -62,17 +63,17 @@ count() { : > "$T/w/calls"; WORLD="$T/w" PATH="$T/bin:/usr/bin:/bin" bash --nopr
 has() { grep -q -E -- "$1" "$T/out"; }
 
 # The control: main's runs alone cannot show what only a pull request run holds.
-[ "$(count 10 "$J" main)" = 0 ] && ! has 'OnlyOnPulls' && has '^main, every attempts: asked 10, read 2 runs; 0 jobs that ran: 0 with a verdict' && has '^2 of 2 runs had no job named' \
+[ "$(count 10 "$J" main)" = 0 ] && ! has 'OnlyOnPulls' && has '^main, every attempt: asked 10, read 2 runs; 0 jobs that ran: 0 with a verdict' && has '^2 of 2 runs had no job named' \
   && pass "control: reading main alone, the FLAKY test of the pull request runs is not seen (main ran no UI job)" || fail "main alone: $(cat "$T/out" "$T/err")"
 # The change: the default reads pull request runs too.
 [ "$(count 10 "$J")" = 0 ] && has '^ +2 FLAKY OnlyOnPulls\.testFlaky \(on 2 branches\)$' && has '^ +1 STILLRED OnlyOnPulls\.testRed \(on 1 branch\)$' && has '^ +1 NOTE kosmos#9095 \(on 1 branch\)$' \
   && pass "default (all): a FLAKY line main never ran is counted, with the branches it was seen on" || fail "default: $(cat "$T/out" "$T/err")"
-has '^all, every attempts: asked 10, read 4 runs; 2 jobs that ran: 2 with a verdict, 1 red' && has '^2 of 4 runs had no job named' && pass "default (all): four finished runs read, two with a verdict, one red, main's two with no UI job" || fail "the summary: $(cat "$T/out")"
+has '^all, every attempt: asked 10, read 4 runs; 2 jobs that ran: 2 with a verdict, 1 red' && has '^2 of 4 runs had no job named' && pass "default (all): four finished runs read, two with a verdict, one red, main's two with no UI job" || fail "the summary: $(cat "$T/out")"
 ! has 'StillRunning' && pass "a run still going is not read: its half-written log is not counted" || fail "a running run was counted: $(cat "$T/out")"
 grep -q -- '--status completed' "$T/w/calls" && pass "only finished runs are asked for" || fail "the list was asked without --status completed: $(cat "$T/w/calls")"
-[ "$(count 10 "$J" prs)" = 0 ] && has '^prs, every attempts: asked 10, read 2 runs; 2 jobs that ran: 2 with a verdict, 1 red' && has '^ +2 FLAKY OnlyOnPulls\.testFlaky \(on 2 branches\)$' && ! has 'no job named' \
+[ "$(count 10 "$J" prs)" = 0 ] && has '^prs, every attempt: asked 10, read 2 runs; 2 jobs that ran: 2 with a verdict, 1 red' && has '^ +2 FLAKY OnlyOnPulls\.testFlaky \(on 2 branches\)$' && ! has 'no job named' \
   && pass "prs: pull request runs only" || fail "prs: $(cat "$T/out" "$T/err")"
-[ "$(count 1 "$J" prs)" = 0 ] && has '^prs, every attempts: asked 1, read 1 runs; 1 jobs that ran: 1 with a verdict, 1 red' && has '^ +1 FLAKY OnlyOnPulls\.testFlaky \(on 1 branch\)$' && pass "the limit is the number of runs, newest first" || fail "limit 1: $(cat "$T/out")"
+[ "$(count 1 "$J" prs)" = 0 ] && has '^prs, every attempt: asked 1, read 1 runs; 1 jobs that ran: 1 with a verdict, 1 red' && has '^ +1 FLAKY OnlyOnPulls\.testFlaky \(on 1 branch\)$' && pass "the limit is the number of runs, newest first" || fail "limit 1: $(cat "$T/out")"
 # The same test twice on ONE branch is one branch.
 printf '14\tfeature-b\tpull_request\tcompleted\n' >> "$T/w/runs.tsv"; jobs 14 114 "$J" '"failure"'; cp "$T/w/log-112" "$T/w/log-114"
 [ "$(count 10 "$J" prs)" = 0 ] && has '^ +3 FLAKY OnlyOnPulls\.testFlaky \(on 2 branches\)$' && has '^ +2 STILLRED OnlyOnPulls\.testRed \(on 1 branch\)$' \
@@ -81,18 +82,20 @@ printf '14\tfeature-b\tpull_request\tcompleted\n' >> "$T/w/runs.tsv"; jobs 14 11
 : > "$T/w/list-fails"
 [ "$(count 10 "$J")" = 1 ] && grep -q 'could not be read' "$T/err" && pass "a list that cannot be read ends 1 and says so (never an empty count that reads as no flakes)" || fail "a failed list: $(cat "$T/out" "$T/err")"
 rm -f "$T/w/list-fails"
-[ "$(count 10)" = 0 ] && has '^all, every attempts: asked 10' && has 'OnlyOnPulls' && pass "with no job named, the default job and the default runs" || fail "defaults: $(cat "$T/out" "$T/err")"
+[ "$(count 10)" = 0 ] && has '^all, every attempt: asked 10' && has 'OnlyOnPulls' && pass "with no job named, the default job and the default runs" || fail "defaults: $(cat "$T/out" "$T/err")"
 
 # The recount (#10311): a rerun. Run 21's attempt 1 had half 1 fail on Rerun.testGreenLater; attempt 2 reran it green.
 # Half 2 ran once and GitHub lists it again under attempt 2 with a new id and the same start time. A third job of
 # attempt 1 was cancelled in the queue (no runner). Every attempt reads the red; the latest alone cannot see it.
-J2="ui tests (sample board) 2/2"; U2="uikit list (sample board) 2/2"
+J2="ui tests (sample board) 2/2"; U2="uikit list (sample board) 2/2"; U1="uikit list (sample board) 1/2"
 mkdir -p "$T/r"; cp "$T/w/runs.tsv" "$T/r/"; printf '21\trerun-branch\tpull_request\tcompleted\n' > "$T/r/runs.tsv"
 cat > "$T/r/jobs-21.json" <<JSON
 {"jobs":[
  {"id":201,"name":"$J","conclusion":"failure","runner_name":"r1","started_at":"2026-12-06T01:00:00Z","run_attempt":1},
  {"id":202,"name":"$J2","conclusion":"success","runner_name":"r2","started_at":"2026-12-06T01:00:05Z","run_attempt":1},
- {"id":203,"name":"$U2","conclusion":"cancelled","runner_name":null,"started_at":null,"run_attempt":1},
+ {"id":203,"name":"$U2","conclusion":"cancelled","runner_name":null,"started_at":"2026-12-06T01:00:07Z","run_attempt":1},
+ {"id":204,"name":"$U1","conclusion":"cancelled","runner_name":"","started_at":null,"run_attempt":1},
+ {"id":304,"name":"$U1","conclusion":"cancelled","runner_name":null,"started_at":null,"run_attempt":2},
  {"id":301,"name":"$J","conclusion":"success","runner_name":"r3","started_at":"2026-12-06T03:00:00Z","run_attempt":2},
  {"id":302,"name":"$J2","conclusion":"success","runner_name":"r2","started_at":"2026-12-06T01:00:05Z","run_attempt":2},
  {"id":303,"name":"$U2","conclusion":"success","runner_name":"r4","started_at":"2026-12-06T03:00:09Z","run_attempt":2}]}
@@ -110,8 +113,11 @@ rcount() { : > "$T/r/calls"; WORLD="$T/r" PATH="$T/bin:/usr/bin:/bin" bash --nop
 [ "$(rcount 10 "$J2")" = 0 ] && has '^ +1 FLAKY HalfTwo\.testOnce \(on 1 branch\)$' && has '1 jobs that ran' && ! grep -q 'jobs/302/logs' "$T/r/calls" \
   && pass "a job GitHub lists again under the rerun is counted once, by its first id" || fail "carried job: $(cat "$T/out") calls: $(cat "$T/r/calls")"
 [ "$(rcount 10 "$U2")" = 0 ] && has '^1 jobs never started' && has '1 jobs that ran: 1 with a verdict' && ! grep -q 'jobs/203/logs' "$T/r/calls" \
-  && pass "a job cancelled in the queue is said and not read" || fail "never ran: $(cat "$T/out") calls: $(cat "$T/r/calls")"
-[ "$(rcount 10 all-ui)" = 0 ] && has 'Rerun\.testGreenLater' && has 'HalfTwo\.testOnce' && has 'ListOnly\.testList' && has '4 jobs that ran: 4 with a verdict, 1 red' \
+  && pass "a job with no runner is said and not read, even when GitHub gave it a start time" || fail "never ran: $(cat "$T/out") calls: $(cat "$T/r/calls")"
+[ "$(rcount 10 "$U1")" = 0 ] && has '^2 jobs never started' && has '0 jobs that ran' && ! grep -q 'logs' "$T/r/calls" \
+  && pass "two jobs of one name that never started are two, not one" || fail "two never-started: $(cat "$T/out") calls: $(cat "$T/r/calls")"
+grep -q -- '--paginate' "$T/r/calls" && pass "every page of a run's jobs is asked for" || fail "no --paginate: $(cat "$T/r/calls")"
+[ "$(rcount 10 all-ui)" = 0 ] && has 'Rerun\.testGreenLater' && has 'HalfTwo\.testOnce' && has 'ListOnly\.testList' && has '4 jobs that ran: 4 with a verdict, 1 red' && has '^3 jobs never started' \
   && pass "all-ui reads the four UI jobs together, each job once" || fail "all-ui: $(cat "$T/out" "$T/err")"
 [ "$(rcount 10 "$J" all nope)" = 2 ] && grep -q 'every or latest' "$T/err" && [ ! -s "$T/r/calls" ] && pass "an unknown fourth word is refused before GitHub is asked" || fail "fourth word: $(cat "$T/err")"
 

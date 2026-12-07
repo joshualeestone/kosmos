@@ -34,18 +34,20 @@ gh run list --repo "$R" --workflow ios.yml --status completed ${1+"$@"} --limit 
 while IFS="$(printf '\t')" read -r id br; do
   case "$id" in ''|*[!0-9]*) continue ;; esac
   asked=$((asked + 1))
-  # One line a job: id, name, conclusion, runner, start time, attempt. Oldest attempt first, so a job carried into a
-  # rerun is read by its first id (the one whose log is its own).
-  jobs="$(gh api "repos/$R/actions/runs/$id/jobs?filter=$( [ "$A" = every ] && echo all || echo latest )&per_page=100" \
-    --jq '.jobs[]|[.id,.name,(.conclusion // ""),(.runner_name // ""),(.started_at // ""),(.run_attempt // 1)]|@tsv')" || { apierr=$((apierr + 1)); continue; }
+  # One line a job: id, name, conclusion, runner, start time, attempt. An empty field is "-": `read` with a tab IFS
+  # folds two tabs into one, so an empty field would shift the next one into its place. Every page is read (a run with
+  # several attempts can list more than 100 jobs). Oldest attempt first, so a job carried into a rerun is read by its
+  # first id (the one whose log is its own); a job with no start time never ran and is kept by its own id.
+  jobs="$(gh api --paginate "repos/$R/actions/runs/$id/jobs?filter=$( [ "$A" = every ] && echo all || echo latest )&per_page=100" \
+    --jq '.jobs[]|[.id,.name,(.conclusion // "-"),((.runner_name // "") | if . == "" then "-" else . end),(.started_at // "-"),(.run_attempt // 1)]|@tsv')" || { apierr=$((apierr + 1)); continue; }
   mine="$(printf '%s\n' "$jobs" | J="$J" awk -F'\t' 'NF >= 3 && (ENVIRON["J"] == "all-ui" ? ($2 ~ /^(ui tests|uikit list) \(sample board\) [12]\/2$/) : ($2 == ENVIRON["J"]))' \
-    | sort -t "$(printf '\t')" -k6,6n -k1,1n | awk -F'\t' '!seen[$2 FS $5]++')"
+    | sort -t "$(printf '\t')" -k6,6n -k1,1n | awk -F'\t' '!seen[$2 FS ($5 == "-" ? "id" $1 : $5)]++')"
   [ -n "$mine" ] || { nojob=$((nojob + 1)); continue; }
   while IFS="$(printf '\t')" read -r job _name concl runner started _att; do
     # kosmos#8993: a UI job skipped because uibuild was red has no log at all; counted apart, so it never reads as "no log yet".
     [ "$concl" = skipped ] && { skipped=$((skipped + 1)); continue; }
     # Cancelled in the queue: it never had a runner, so it never ran a test.
-    { [ -z "$runner" ] || [ -z "$started" ]; } && { neverran=$((neverran + 1)); continue; }
+    { [ "$runner" = - ] || [ "$started" = - ]; } && { neverran=$((neverran + 1)); continue; }
     jobsread=$((jobsread + 1))
     out="$(gh api "repos/$R/actions/jobs/$job/logs" 2>/dev/null)" || continue
     # Anchored on the log's timestamp: the step's own script, echoed in the log, also holds these words.
@@ -58,10 +60,11 @@ while IFS="$(printf '\t')" read -r id br; do
       printf '%s\n' "$out" | sed -n -E 's/^.*UI-NOTE (kosmos#[0-9]+).*/NOTE \1/p'; } | BR="$br" awk '{ print $0 "\t" ENVIRON["BR"] }' >> "$T"
   done <<< "$mine"
 done < "$T.runs"
-echo "$W, $A attempt$( [ "$A" = every ] && echo s ): asked $N, read $asked runs; $jobsread jobs that ran: $ran with a verdict, $red red; $none with no verdict (cancelled or timed out); the rest had a log that could not be read"
+JL="$J"; [ "$J" = all-ui ] && JL="the four UI jobs"
+echo "$W, $A attempt: asked $N, read $asked runs; $jobsread jobs that ran: $ran with a verdict, $red red; $none with no verdict (cancelled or timed out); the rest had a log that could not be read"
 [ "$neverran" -gt 0 ] && echo "$neverran jobs never started (cancelled in the queue) and are not counted"
-[ "$skipped" -gt 0 ] && echo "$skipped jobs in $asked runs skipped \"$J\" (not tested in that run: uibuild did not succeed, kosmos#8993)"
-[ "$nojob" -gt 0 ] && echo "$nojob of $asked runs had no job named \"$J\" (a run from before a split, or one whose halves never started and so may not be listed by name: uibuild did not succeed or did not run, or main skipped a tree its pull request run had tested, kosmos#9889)"
+[ "$skipped" -gt 0 ] && echo "$skipped jobs in $asked runs skipped \"$JL\" (not tested in that run: uibuild did not succeed, kosmos#8993)"
+[ "$nojob" -gt 0 ] && echo "$nojob of $asked runs had no job named \"$JL\" (a run from before a split, or one whose halves never started and so may not be listed by name: uibuild did not succeed or did not run, or main skipped a tree its pull request run had tested, kosmos#9889)"
 [ "$apierr" -gt 0 ] && echo "$apierr of $asked runs: their job list could not be read"
 # "<times> <FLAKY|STILLRED|NOTE> <what> (on <n> branches)", most often first.
 awk -F'\t' '{ n[$1]++; if (!seen[$1 FS $2]++) b[$1]++ } END { for (k in n) printf "%4d %s (on %d branch%s)\n", n[k], k, b[k], (b[k] == 1 ? "" : "es") }' "$T" | sort -k1,1nr -k2
