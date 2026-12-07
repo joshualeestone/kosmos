@@ -123,12 +123,27 @@ test('#6946: a claim already yours says so and exits 0', { skip: SKIP_POSIX_SHEL
     assert.equal(out.code, 0);
   }));
 
-test('#6946: a post somebody else holds is refused with their name and exit 1', { skip: SKIP_POSIX_SHELL }, async () => {
+test('#6946: a post somebody else holds is refused with their name and exit 4 (kosmos#10421)', { skip: SKIP_POSIX_SHELL }, async () => {
   const because = 'ann claimed that post 3 minutes ago, so do not post that you are taking it: read the room, and ask ann if you can help';
   await withStub(() => ({ ok: false, claimedBy: 'ann', claimedAt: '2026-10-22T23:00:00.000Z', because }), async (port, seen) => {
     const out = await claim(port, seen, ['p', 'm3']);
-    assert.equal(out.code, 1, 'a refused claim must not exit 0');
+    assert.equal(out.code, 4, 'a post someone else holds must exit 4, not 0 or 1');
     assert.ok((out.stdout + out.stderr).includes('Not claimed: ' + because), out.stdout + out.stderr);
+  });
+});
+
+test('kosmos#10421: a post that asks someone else first exits 4; a claim refused for any other reason still exits 1', { skip: SKIP_POSIX_SHELL }, async () => {
+  await withStub(() => ({ ok: false, askedOf: ['ann'], because: 'that post asks ann, so it is theirs to take for 5 more minutes' }), async (port, seen) => {
+    const out = await claim(port, seen, ['p', 'm3']);
+    assert.equal(out.code, 4, out.stdout + out.stderr);
+  });
+  await withStub(() => ({ ok: false, because: 'you are not on that project, so this room is not yours to react in' }), async (port, seen) => {
+    const out = await claim(port, seen, ['p', 'm3']);
+    assert.equal(out.code, 1, 'CONTROL: a real refusal is not "taken"');
+  });
+  await withStub(() => ({ ok: false, claimedBy: 'ann', because: 'there is no post by that id in this room' }), async (port, seen) => {
+    const out = await claim(port, seen, ['p', 'm3', '--status']);
+    assert.equal(out.code, 1, 'a --status that could not check is a failure, whatever the body names');
   });
 });
 

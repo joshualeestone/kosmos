@@ -71,10 +71,14 @@ test('claim --release: sent as release in either position; given back, or nothin
   assert.equal(held.out, 'That post is not claimed by you, so there was nothing to give back. ann holds it.');
 });
 
-test('claim: a post somebody else holds exits 1 naming them; a refused release says it was not given back', async () => {
+test('claim: a post somebody else holds exits 4 naming them (kosmos#10421); a refused release says it was not given back', async () => {
   const because = 'ann claimed that post 3 minutes ago, so do not post that you are taking it: read the room, and ask ann if you can help';
   const no = await run(['claim', 'proj-1', 'm3'], () => ({ body: { ok: false, claimedBy: 'ann', because } }));
-  assert.equal(no.code, 1);
+  assert.equal(no.code, 4);
+  const asked = await run(['claim', 'proj-1', 'm3'], () => ({ body: { ok: false, askedOf: ['ann'], because: 'that post asks ann' } }));
+  assert.equal(asked.code, 4, 'a post that asks someone else first is taken, not broken');
+  const off = await run(['claim', 'proj-1', 'm3'], () => ({ body: { ok: false, because: 'you are not on that project, so this room is not yours to react in' } }));
+  assert.equal(off.code, 1, 'CONTROL: a real refusal still exits 1');
   assert.equal(no.err, 'Not claimed: ' + because + '.');
   const rel = await run(['claim', 'proj-1', 'm3', '--release'], () => ({ body: { ok: false, because: 'you are not on that project, so this room is not yours to react in' } }));
   assert.equal(rel.code, 1);
@@ -157,9 +161,9 @@ test('kosmos#9937: claim --say, won: claimed first, then posted word for word', 
   assert.match(r.out, /^Claimed: that post is yours, and the room shows it\.\nPosted to proj-1\./);
 });
 
-test('kosmos#9937: claim --say, refused: nothing posted, said so, exit 1', async () => {
+test('kosmos#9937: claim --say, refused: nothing posted, said so, exit 4 (taken, kosmos#10421)', async () => {
   const r = await run(['claim', 'proj-1', 'm3', '--say'], claimThen({ ok: false, claimedBy: 'ann', because: 'ann claimed that post 3 minutes ago' }), undefined, stdinOf(SAID));
-  assert.equal(r.code, 1);
+  assert.equal(r.code, 4);
   assert.deepEqual(r.calls.map((c) => c.route), ['/api/react']);
   assert.equal(r.err, 'Not claimed: ann claimed that post 3 minutes ago. Nothing was posted.');
 });
