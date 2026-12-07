@@ -154,6 +154,8 @@ reset; pinned; com "$PIN" "[{\"sha\":\"$PAR\"}]" "[$(pfile 9.9.8 "${V//./x}")]"
 chk "a version whose dots are other characters (9x9x9 for 9.9.9) does not count -> 1" [ "$(run "$V" "$SHA")" = 1 ]
 reset; pinned; com "$PIN" "[{\"sha\":\"$PAR\"}]" "[$(pfile 9.9.8 "$V" | sed 's/\(9\.9\.9\\"\),/\1/')]"
 chk "a version line that also drops its comma does not count -> 1" [ "$(run "$V" "$SHA")" = 1 ]
+reset; pinned "archive/$V-app-commit-0-${PIN:0:12}"
+chk "a suffix with more before its last 12 hex does not count -> 1" [ "$(run "$V" "$SHA")" = 1 ]
 # A BRANCH named archive/<V>-app-commit gives the same head_branch as the tag, so no fixture can tell them apart:
 # every case above covers it too, and main's workflows never record at a branch of that name.
 reset; pinned; com "$PIN" "[{\"sha\":\"$PAR\"}]" "[$(pfile 9.9.8 "$V"),{\"filename\":\"engine/x.js\",\"status\":\"modified\",\"additions\":1,\"deletions\":1,\"patch\":\"-a\\n+b\"}]"

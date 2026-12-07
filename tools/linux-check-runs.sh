@@ -12,7 +12,7 @@
 #   linux-family-install-<version>-<sha256>      linux-promote-check-<version>-<sha256>
 # So a run proves the exact bytes it tested, not "the latest staging build" at some moment. This looks the two names
 # up and requires, for each, an unexpired artifact whose run is a workflow_dispatch of that workflow's file on this
-# repository's own main that concluded success, and whose commit is on main (identical to it or behind it: a tag can
+# repository's own main (or on this version's archive tag, below) that concluded success, and whose commit is on main (identical to it or behind it: a tag can
 # also be called main). The workflows record only from main (or a pinned cut's archive tag, below), so a test branch's
 # code, a fork's pull request or any other tag does not vouch for a promote.
 #
@@ -24,7 +24,8 @@
 # one line of package.json setting "version" to this version (GitHub's commit record). So the code the run used is
 # a main commit's (that parent, perhaps behind main's tip, as on the main arm) plus the version line: the same trust
 # as the main arm. It does NOT prove the parent is the pin the served build was cut from (after a re-cut of one
-# version, the bare tag name can still name the earlier cut's commit), only that no code outside main ran. A pin cut before #10232 has the old workflows, whose record
+# version, the bare tag name can still name the earlier cut's commit), only that no code outside main ran. A pin cut
+# before #10232 has the old workflows, whose record
 # needs refs/heads/main: such a run goes green and records nothing, so that release still needs --skip-linux-check.
 # A BRANCH named archive/<version>-app-commit reaches the tag arm too (head_branch is the bare name for both); it
 # cannot count, since main's workflows record only at refs/tags/archive/ and the commit check is the same.

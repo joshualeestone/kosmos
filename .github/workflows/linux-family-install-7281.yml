@@ -184,7 +184,7 @@ jobs:
       # kosmos#7942: the record tools/linux-check-runs.sh looks for before a promote moves latest-linux.json. Only a
       # green staging run against the live site counts, and only if the pointer still names the build installed above.
       # kosmos#10232: also at a pinned cut's archive tag. This condition is looser than what counts: the checker,
-      # tools/linux-check-runs.sh, is the gate (this version's tag only, its commit one version line on main).
+      # tools/linux-check-runs.sh, is the gate (this version's tag only, its commit one version line on a main commit).
       - name: Record the build this run checked (staging, live site)
         id: record
         if: success() && (github.ref == 'refs/heads/main' || (startsWith(github.ref, 'refs/tags/archive/') && contains(github.ref, '-app-commit'))) && inputs.channel == 'staging' && inputs.site == 'https://installkosmos.com'
