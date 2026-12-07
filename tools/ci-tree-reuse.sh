@@ -14,6 +14,8 @@
 #     included, have already passed. A push whose main moved between the run and the merge has another tree: it runs;
 #   - the change adds no id of a commit that only the pull request's branch had. A rebase merge rewrites those, so a test
 #     that replays one (browser-checks-pr-select-4119 does, by sha) would pass in the PR's clone and not in main's.
+#   - that run had a `suite (shell macOS)` job (kosmos#9889: a pull request that changed only named plan, list or
+#     data files runs without one, and main's run is then the one that runs it);
 #
 # Why the same tree is enough: the branch's browser-check gates compare with main, so they ask more of the pull_request
 # run. What equal trees do not cover is history, which a few tests read (a commit by sha, two files' last commits,
