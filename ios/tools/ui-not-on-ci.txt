@@ -1,0 +1,31 @@
+# kosmos#9815: the iPhone UI test classes no CI job runs, each with its reason. Every test class under
+# ios/KosmosUITests/ (every XCTestCase descendant except a shared base named in the test's BASES) is either named in a
+# CI arm of ui-sample.sh (its plain list or its --uikit list) or on this list; ios.ui-classes-on-ci-9815.test.js fails
+# otherwise, so a new class cannot be left out silently. Named is not exercised: a class whose tests all skip on CI
+# still passes.
+# One line per class: the class, a colon, then why. An indented line carries on the reason above it.
+#
+# Kept off CI for a stated reason:
+ChatOpensAtNewestUITests: its 260-message chat is too big for a CI runner's XCTest query (ui-sample.sh, "classes="
+  notes); by hand on a Mac.
+NewMessagesUITests: the same 260-message chat; ui-sample.sh's header keeps it by hand on a Mac with ChatOpensAtNewest,
+  though ChatSearch and ChatDrag, also 260-message classes, now run on the UIKit arm, so it may be a candidate there.
+SignInUITests: needs a real test account; run by ios/tools/ui-signin.sh, which no CI job calls.
+PhotoTrayRealLibraryUITests: a CI simulator's photo prompt and library are not ours to rely on (its file's header).
+DotsRefreshUITests: pull to refresh with a real drag, run by hand (ios.yml, the "Pull to refresh logic tests" step's
+  comment, kosmos#8078); its decisions run in CI as logic tests.
+#
+# Never run on CI and not yet sized or run (kosmos#9815). No reason was ever written for these; each joins a
+# ui-sample.sh half once a run on a Mac shows it passes and how long it takes, since both halves are near their limit.
+DuoPanesUITests: not yet sized. Its base class's header says this Mac's Xcode has no Duo simulator, but it runs with
+  a regular-size stand-in (as DuoFoldUITests does on CI).
+ProjectInfoUITests: not yet sized. Opt-in (TEST_RUNNER_KOSMOS_UI_PLUS), which CI sets, so that is no reason to keep
+  it off.
+BoardHandoffUITests: not yet sized.
+CentredWaitsUITests: not yet sized.
+FirstAgentUITests: not yet sized.
+AgentActionsUITests: not yet sized.
+AttachedPreviewUITests: not yet sized.
+BoardCheckTests: not yet run. In SignInUITests.swift; one launch of the sample board, no account needed, so cheap.
+TOTPTests: not yet run. In SignInUITests.swift; maths only, no app launch, so time is no obstacle: the first
+  candidate for a half once one run shows it passes there.
