@@ -37,3 +37,21 @@ test('#8909 redo: the control can see the probe fail', () => {
   assert.match(self, /CONTROL: with no policy nothing is reported/, 'the no-policy arm is gone, so a refusal line could mean nothing');
   assert.match(self, /probe-elsewhere\.invalid/, 'the control no longer checks what was refused');
 });
+
+test('#8909 redo, review: the probe prints origin and path only, and stops on what it cannot trust', () => {
+  // A token or password rides in a query, fragment or user info; every printed address drops all three.
+  const shown = SRC.slice(SRC.indexOf('func pageProbeShown('), SRC.indexOf('func runPageProbe('));
+  assert.match(shown, /return scheme \+ ":\/\/" \+ host \+ \(c\.port\.map \{ ":\\\(\$0\)" \} \?\? ""\) \+ c\.path/,
+    'the summary line prints more of the address than its origin and path');
+  assert.match(SRC, /return x\.protocol\+'\/\/'\+x\.host\+x\.pathname/, 'the refusal line prints more of the address than its origin and path');
+  // The rules are applied by the delegate only to the web view it holds.
+  assert.match(PROBE, /d\.webView = web\n/, 'the delegate no longer holds the probe\'s web view, so the #10049 rules never reach it');
+  assert.match(PROBE, /if !own \{ exit\(1\) \}/, 'a window without the app\'s rules no longer fails the probe');
+  // A page counts only once a NEW document at the address asked for has loaded.
+  assert.match(PROBE, /window\.__kosmosPageProbe = 0/, 'the last page\'s marker is not cleared, so a refused navigation reads as 0 refusals');
+  assert.match(PROBE, /if let at = r as\? String, at == want \{/, 'the probe no longer checks it is on the address asked for');
+  const cli = SRC.slice(SRC.indexOf('if CommandLine.arguments.contains("--kosmos-app-page-probe")'),
+    SRC.indexOf('if CommandLine.arguments.contains("--kosmos-app-page-probe-selftest")'));
+  assert.match(cli, /AGENT_WORKFORCE_DATA/, 'the probe runs without a scratch data folder, so it can read this computer\'s own board token');
+  assert.match(cli, /every address must be on the first address's origin/, 'an address on another origin is no longer refused');
+});
