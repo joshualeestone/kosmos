@@ -266,7 +266,9 @@ fun ChatScreen(
 
 @Composable
 private fun TopBar(name: String, header: Agents.ChatHeader?, p: ChatPalette, onBack: () -> Unit) {
-    Row(Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+    // At least 52 dp, and taller when large text needs it for the name and the status under it (measured: at 1.5x the
+    // word reached the divider in a fixed 52 dp).
+    Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 4.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(
             Modifier.size(44.dp).clip(CircleShape).clickable(role = Role.Button, onClickLabel = "Back", onClick = onBack)
                 .semantics { contentDescription = "Back" },
