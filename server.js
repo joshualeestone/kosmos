@@ -14447,9 +14447,10 @@ const server = http.createServer(async (req, res) => {
      was asking. WHO: derived from the agent's token and never named, as /api/whoami derives it; there is no agent
      parameter, so an agent reads and writes only its own section. The verbs are given an environment holding that
      token and nothing else, and decide who is asking with the code a session outside the sandbox runs
-     (engine/feedbackverbs.js). WHAT IT GAINS a token holder: what `kosmos feedback` already gives any agent on this
-     computer, and no more: its own report and day, and `show --all`, which prints every agent's report as it does
-     from the CLI. The answer is the verb's exit code and text. Closed to another site and to a remote session: a
+     (engine/feedbackverbs.js). WHAT IT GAINS a token holder: its OWN report and day, to write and to read, and no
+     more. It is refused `show --all` (every agent's report: the sandbox hides the reports folder, and this route does
+     not hand it back), a write to any day but today or yesterday, and anything at all when the feedback code cannot
+     name it (the verbs run with `own`). The answer is the verb's exit code and text. Closed to another site and to a remote session: a
      report is about work on the computer it is written on, and a remote agent's own Kosmos keeps its own. */
   if (pathname === '/api/feedback/run' && req.method === 'POST') {
     const refusedRun = (crossSiteRead(req) ? 'Kosmos will not run a feedback command for another site' : null)
