@@ -23,15 +23,19 @@
 # checks in its first minutes; the cut ran the suite beside it and stopped 2 h 19 min later, and until then the
 # red sat in a log on the gate machine that nobody was shown (0.8.49 lost 2 h 05 min the same way the night before).
 #
-#   kosmos_page_red_watch <browser-checks output> <version> <stop file> [seconds between reads] [record file]
+#   kosmos_page_red_watch <browser-checks output> <version> <stop file> [seconds between reads] [record file] [owner pid]
 #
 # Run in the background beside the page layer. For each "FAILED-NOW:  <entry>" line the runner writes (one per
 # final failure, see bc_say_new_failures in tools/browser-checks.sh) it prints one line, once, and appends one to the
 # record of cuts. It ends after the stop file appears, with one last read so nothing written just before is missed.
 # It stops nothing and decides nothing: the cut's verdict is still the runner's exit and its FAILED-LIST.
+# It also ends, within a second, once its owner is gone (by default the shell that started it: in a background
+# function $$ is still that shell). A cut that dies or is killed during the overlap never writes the stop file, and
+# a watch left behind would hold the cut's output open for whoever reads it through a pipe.
 kosmos_page_red_watch() {
   local log="${1:-}" v="${2:-}" stop="${3:-}" every="${4:-20}" rec="${5:-$HOME/.claude/logs/cut-suite-runs.log}"
-  local said=0 last=0 n line entry i
+  local owner="${6:-$$}" said=0 last=0 n line entry i
+  case "$every" in ''|*[!0-9]*) every=20 ;; esac   # a bad interval must not end the watch without a word
   [ -n "$log" ] && [ -n "$stop" ] || { echo "page-red-watch: an output file and a stop file are required" >&2; return 2; }
   while :; do
     [ ! -e "$stop" ] || last=1
@@ -47,7 +51,7 @@ kosmos_page_red_watch() {
     fi
     [ "$last" = 0 ] || return 0
     # In one-second slices, so the cut is not held for a whole interval once the page layer has returned.
-    i=0; while [ "$i" -lt "$every" ] && [ ! -e "$stop" ]; do sleep 1; i=$((i + 1)); done
+    i=0; while [ "$i" -lt "$every" ] && [ ! -e "$stop" ]; do kill -0 "$owner" 2>/dev/null || return 0; sleep 1; i=$((i + 1)); done
   done
 }
 

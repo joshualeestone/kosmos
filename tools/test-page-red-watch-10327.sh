@@ -85,6 +85,31 @@ kosmos_page_red_watch "$D2/log" 9.9.9 "$D2/stop" 1 "$D2/rec" > "$D2/out" 2>&1 &
 wp=$!
 sleep 1; echo "FAILED-NOW:  late" > "$D2/log"; : > "$D2/stop"; wait "$wp"
 grep -qF 'late. It failed for good' "$D2/out" && ok "a log that appears later is read" || bad "a log created after the watch started was not read: $(cat "$D2/out")"
+# A watch whose owner is gone ends by itself: a cut killed during the overlap never writes the stop file, and a watch
+# left behind would hold the cut's output open. The owner here is a shell that starts the watch and exits at once.
+D3="$WORK/w3"; mkdir -p "$D3"; : > "$D3/log"
+cat > "$D3/owner.sh" <<'OWNER'
+. "$1"
+kosmos_page_red_watch "$2/log" 9.9.9 "$2/stop" 30 "$2/rec" > "$2/out" 2>&1 &
+echo $! > "$2/pid"
+OWNER
+bash "$D3/owner.sh" "$LIB" "$D3"
+orphan="$(cat "$D3/pid" 2>/dev/null)"
+case "$orphan" in ''|*[!0-9]*) bad "the owner arm could not read the watch's pid" ;; *)
+  i=0; while [ "$i" -lt 80 ] && kill -0 "$orphan" 2>/dev/null; do sleep 0.1; i=$((i + 1)); done
+  if kill -0 "$orphan" 2>/dev/null; then bad "the watch outlived its owner by 8 s with no stop file (a 30 s interval): it would hold a dead cut's output open"; kill "$orphan" 2>/dev/null
+  else ok "the watch ends by itself once its owner is gone, with no stop file"; fi ;;
+esac
+# A bad interval falls back to the default and the watch still speaks.
+D4="$WORK/w4"; mkdir -p "$D4"; echo "FAILED-NOW:  early" > "$D4/log"
+kosmos_page_red_watch "$D4/log" 9.9.9 "$D4/stop" soon "$D4/rec" > "$D4/out" 2>&1 &
+wp=$!
+i=0; while [ "$i" -lt 50 ] && ! grep -qF 'early. It failed for good' "$D4/out" 2>/dev/null; do sleep 0.1; i=$((i + 1)); done
+: > "$D4/stop"; wait "$wp"; wrc=$?
+[ "$wrc" -eq 0 ] && grep -qF 'early. It failed for good' "$D4/out" && ok "a bad interval does not silence the watch" || bad "a non-numeric interval ended the watch (exit $wrc): $(cat "$D4/out")"
+# Unrepaired, the wait between reads fails its own comparison: the watch then reads without pause and writes the
+# shell's complaint into the cut's output each time.
+[ "$(grep -c . "$D4/out")" -eq 1 ] && ok "and writes nothing but the one line (no shell complaint, no spin)" || bad "a non-numeric interval made the watch write $(grep -c . "$D4/out") lines: $(sed -n '1,3p' "$D4/out")"
 # No stop file and no log name is refused, not looped on.
 out="$(kosmos_page_red_watch "" "" "" 2>&1)"; rc=$?
 [ "$rc" -eq 2 ] && ok "missing arguments are refused (exit 2)" || bad "missing arguments gave exit $rc: $out"
