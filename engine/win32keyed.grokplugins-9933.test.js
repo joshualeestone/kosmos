@@ -66,7 +66,8 @@ test('only the person\'s ~\\.claude is read: a Grok home holding Claude-shaped s
   fs.writeFileSync(path.join(grokHome, 'settings.json'), JSON.stringify({ enabledPlugins: { 'grok-own@x': true } }));
   const saved = process.env.CLAUDE_CONFIG_DIR;
   process.env.CLAUDE_CONFIG_DIR = grokHome;
-  try { await step(c); } finally { if (saved === undefined) delete process.env.CLAUDE_CONFIG_DIR; else process.env.CLAUDE_CONFIG_DIR = saved; }
+  // Both routes: the process env and the turn env the supervisor passes (where childEnv puts it for a named account).
+  try { await step(c, { env: { CLAUDE_CONFIG_DIR: grokHome } }); } finally { if (saved === undefined) delete process.env.CLAUDE_CONFIG_DIR; else process.env.CLAUDE_CONFIG_DIR = saved; }
   const text = fs.readFileSync(c.config, 'utf8');
   assert.match(text, /"discord"/);
   assert.doesNotMatch(text, /"grok-own"/, 'the Grok home is not read as a Claude folder');
@@ -82,6 +83,29 @@ test('the turn env\'s own HOME is read too (any spelling), beside the person\'s 
   const text = fs.readFileSync(c.config, 'utf8');
   assert.match(text, /"discord"/, 'the person\'s home');
   assert.match(text, /"only-in-home"/, 'and the HOME the turn runs with');
+});
+
+test('a HOME\\.claude that does not answer (a dead mapped share) is left out and said; the list is still written from the rest, no sync read of it', async () => {
+  const c = setup(['discord@claude-plugins-official']);
+  const deadHome = path.join(c.root, 'dead-share-home');
+  const deadClaude = path.join(deadHome, '.claude');
+  const realStat = fs.stat; const realReadFileSync = fs.readFileSync;
+  let syncReadsOfDead = 0;
+  fs.stat = function (p) { if (path.resolve(String(p)) === deadClaude) return undefined; return realStat.apply(fs, arguments); };   // never answers
+  fs.readFileSync = function (p) { if (String(p).startsWith(deadClaude)) syncReadsOfDead++; return realReadFileSync.apply(fs, arguments); };
+  let r;
+  try { r = await step(c, { env: { HOME: deadHome }, workdirAnswerMs: 150 }); } finally { fs.stat = realStat; fs.readFileSync = realReadFileSync; }
+  assert.match(fs.readFileSync(c.config, 'utf8'), /"discord"/, 'the person\'s home still read, the list still written');
+  assert.ok(r.lines.includes(UNREAD + deadClaude + ' (it did not answer in time)'), r.lines.join('|'));
+  assert.equal(syncReadsOfDead, 0, 'nothing under the dead home was read synchronously');
+});
+
+test('a work folder path that is a file is said as such', async () => {
+  const c = setup();
+  const f = path.join(c.root, 'a-file');
+  fs.writeFileSync(f, 'x');
+  const { lines } = await step(c, { cwd: f });
+  assert.ok(lines.includes(NOT + 'the work folder is not a folder'), lines.join('|'));
 });
 
 test('two agents (two work folders) with the same failure in one process are EACH said: one never hides the other', async () => {
