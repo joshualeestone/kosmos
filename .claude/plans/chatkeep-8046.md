@@ -1,13 +1,16 @@
 # kosmos#8046: an open native chat survives a rotation; the sign-in clear is looked at again
 
-Branch `chatkeep-8046`, from origin/android-shell-8046 at 43a1dda01d (#10249 merged). PR into android-shell-8046.
+Branch `chatkeep-8046`, from origin/android-shell-8046 at 43a1dda01d (#10249 merged), rebased onto b2d8f9897f
+(#10267 merged, one Mac request builder). PR into android-shell-8046.
 Taken from Raiden's two NITs on #10249 (m8432), agreed with Liu Kang (m8465).
 
 ## Finished looks like
 
 - Rotating the phone (or any recreation, process death included) with a native chat open brings the same chat back
   once that Mac's list is up, instead of the list. Closing the chat, a board page, or a tapped notification still
-  close it for good; a chat saved for another Mac is never shown on this one.
+  close it for good; a chat saved for another Mac is never shown on this one. Limit: the chat comes back only when
+  the board's launch page settles on the chat's Mac; a recreation that lands the board on another Mac closes it, as
+  before.
 - Pure Agents steps for it, unit-tested; Gradle exit 0 through the heavy queue with the expected count; a device
   reading of a rotation with the chat open, if a fixture can show it without a sign-in.
 - The sign-in clear (NIT 1) has a written decision.
@@ -41,7 +44,19 @@ the new poller (`Agents.chatRestored`). `chatShown` already draws a chat only wh
 and `afterRead` look at `chatShown`, not `chat`, so the list still reads until then. `pageSettled` now keeps a chat
 for the Mac it settles on (a new board Mac still drops it).
 
+Found in the challenge loop and built:
+
+- A chat is not put back across a sign-in. The saved state outlives a process death, and when the saved session
+  cannot be loaded then, the sign-in screen comes first and BoardHost (with its saved chat) composes only after the
+  sign-in, perhaps as another account. So BoardApp lets AgentsHost restore only when the activity started with a
+  saved session (`restoreChat = savedToken != null`); otherwise the saved chat is read and replaced, not used.
+- `chatRestored` puts nothing back for another Mac than the one the board or the list is already on (the app
+  restores before either is known, but the step should not depend on that).
+- A read that finds the Mac's session ended before its list came up drops a chat put back, so a sign-in on the board
+  page opens the list, not the old chat (the shown-list path already closes the chat on an ended session).
+
 - Rejected: `configChanges` on MainActivity. It would keep everything across a rotation, but changes how the whole
   app takes a configuration change (the WebView, the text size, dark mode), far more than this NIT.
 - Weakest part: after a recreation the board, then the list, shows for a moment before the chat comes back; the
-  wiring between the saved value and the poller has no Compose test.
+  wiring between the saved value and the poller has no Compose test (the poller half is in AgentsPollerTest). A
+  board launch page that settles on another Mac than the chat's closes it (see Finished looks like).

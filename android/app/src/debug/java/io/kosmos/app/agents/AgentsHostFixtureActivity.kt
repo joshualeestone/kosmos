@@ -23,8 +23,9 @@ import io.kosmos.app.board.BoardReply
  * whose list read answers one fixed agent, so the chat can be opened from its row and the phone rotated, without a
  * sign-in. `am start -n io.kosmos.app/.agents.AgentsHostFixtureActivity`. The poller is made in a plain remember, as
  * MainActivity's BoardHost makes it, so a recreation starts a new one. The Mac is under `.invalid`, which never
- * resolves: the chat's own reads (real ChatPoller, real network) fail and go to "not answering", and no request leaves
- * the emulator. A cookie is set for it so those reads are not taken as an ended session. A board page is drawn as text.
+ * resolves: the chat's own reads (real ChatPoller, real network) fail at the name lookup and go to "not answering", so
+ * no HTTP request goes out (the lookup itself may). A cookie is set for it so those reads are not taken as an ended
+ * session; it stays in the debug app's cookie jar, for that `.invalid` name only. A board page is drawn as text.
  */
 class AgentsHostFixtureActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {

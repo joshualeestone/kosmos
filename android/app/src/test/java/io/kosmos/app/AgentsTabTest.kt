@@ -165,7 +165,8 @@ class AgentsTabTest {
         }
         // A session that ends while a chat is kept but not drawn takes the chat with it, so the list coming back for
         // that Mac never brings back a chat the person had lost.
-        // Synthetic: no step builds a kept chat for another Mac today; this pins the defensive clear only.
+        // Synthetic: no step builds a kept chat for another Mac than the list's (chatRestored refuses one); this pins
+        // the defensive clear only.
         val kept = open.copy(chat = Agents.OpenChat("https://other.kosmosplus.com/", "dana"))
         val ended = Agents.afterRead(kept, mac, gatePage, 3)
         assertTrue(ended.state.handBack)
@@ -189,7 +190,7 @@ class AgentsTabTest {
             if (settleFirst) s = Agents.pageSettled(s, mac, false, host)
             s = Agents.chatRestored(s, chat)
             if (!settleFirst) s = Agents.pageSettled(s, mac, false, host)
-            assertEquals("kept through the board's first settle ()", chat, s.chat)
+            assertEquals("kept through the board's first settle (settled first: $settleFirst)", chat, s.chat)
             s = Agents.startRun(s, 100_000)
             assertNull("not drawn before its list is up", Agents.chatShown(s))
             assertTrue("so the list reads", Agents.polls(true, s, true))
@@ -202,6 +203,19 @@ class AgentsTabTest {
         // Put back for one Mac, the board settling on another drops it.
         val restored = Agents.chatRestored(TabState(), chat)
         assertNull(Agents.pageSettled(restored, "https://other.kosmosplus.com/", false, host).chat)
+        // Nor is one put back for another Mac than the one the board or the list is already on.
+        val elsewhere = Agents.pageSettled(TabState(), "https://other.kosmosplus.com/", false, host)
+        assertSame(elsewhere, Agents.chatRestored(elsewhere, chat))
+        val otherList = TabState(listMac = "https://other.kosmosplus.com/")
+        assertSame(otherList, Agents.chatRestored(otherList, chat))
+        // The Mac's session ended before its list came up: the chat put back goes, so a sign-in on the board page
+        // then opens the list, not the old chat.
+        var gone = Agents.startRun(Agents.pageSettled(Agents.chatRestored(TabState(), chat), mac, false, host), 100_000)
+        gone = Agents.afterRead(gone, mac, gatePage, 1).state
+        assertNull(gone.chat)
+        gone = Agents.afterRead(gone, mac, list("dana"), 2).state
+        assertNull(Agents.chatShown(gone))
+        assertTrue(Agents.listShown(true, gone))
         // Nothing is put back over a board page, over a chat already open, for a session not an agent's, or when
         // nothing was saved.
         val board = TabState(boardOver = true)

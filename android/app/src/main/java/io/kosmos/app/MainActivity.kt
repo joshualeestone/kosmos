@@ -183,12 +183,15 @@ fun BoardApp(pushTap: PushTap? = null) {
         // recreation in the same process with the same session sends nothing, FirebasePush.start). The notification
         // ask is not here: it belongs on the Agents screen (PushLogic.offersAsk).
         LaunchedEffect(token) { token?.let { FirebasePush.start(context, it) } }
-        BoardHost(session = token, pushTap = PushTap.forBoard(pushTap, token != null, signedOutThrough))
+        // A chat open before a recreation comes back only when this activity started with a saved session: one that
+        // started at a sign-in (native, or the web route) comes after whatever session the saved chat was open under.
+        BoardHost(session = token, pushTap = PushTap.forBoard(pushTap, token != null, signedOutThrough),
+            restoreChat = savedToken != null)
     }
 }
 
 @Composable
-private fun BoardHost(session: String?, pushTap: PushTap? = null) {
+private fun BoardHost(session: String?, pushTap: PushTap? = null, restoreChat: Boolean = true) {
     val context = LocalContext.current
     val coordinatorOrigin = remember { "https://" + context.getString(R.string.hostName) }
     val coordinatorHost = remember { context.getString(R.string.hostName) }
@@ -362,7 +365,8 @@ private fun BoardHost(session: String?, pushTap: PushTap? = null) {
                     )
                 }
 
-                AgentsHost(poller = poller, state = tabState, agentsTab = agentsTab, onEffect = { applyEffect(it) })
+                AgentsHost(poller = poller, state = tabState, agentsTab = agentsTab, onEffect = { applyEffect(it) },
+                    restoreChat = restoreChat)
                 RoomsHost(
                     poller = rooms, projectsTab = projectsTab, mac = Agents.target(tabState), coordinatorHost = coordinatorHost,
                     onLoadBoard = { url -> webView?.let { poller.loadStarted(); it.loadUrl(url); true } ?: false },

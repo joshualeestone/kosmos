@@ -66,7 +66,8 @@ fun rememberAgentsPoller(coordinatorHost: String): AgentsPoller = remember(coord
  * [Agents.listShown], or the native chat in its place when [Agents.chatShown] (kosmos#8046 slice 3).
  * Always composed, list or not, because the
  * loop reads before any list is shown. [onEffect] applies a step's effect to the WebView. Its decisions are Agents
- * steps (unit-tested); this is lifecycle wiring, verified on a device.
+ * steps (unit-tested); this is lifecycle wiring, verified on a device. [restoreChat] false: a chat saved before a
+ * recreation is not put back (the activity started at a sign-in, so the saved chat may be another account's).
  */
 @Composable
 fun AgentsHost(
@@ -75,6 +76,7 @@ fun AgentsHost(
     agentsTab: Boolean,
     onEffect: (Agents.Effect) -> Unit,
     modifier: Modifier = Modifier,
+    restoreChat: Boolean = true,
 ) {
     var runs by remember { mutableIntStateOf(0) }   // Try again starts a new run
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -100,7 +102,7 @@ fun AgentsHost(
     var savedChat by rememberSaveable(stateSaver = Saver<Agents.OpenChat?, List<String>>(
         save = { Agents.savedChat(it) }, restore = { Agents.chatFromSaved(it) },
     )) { mutableStateOf<Agents.OpenChat?>(null) }
-    remember(poller) { poller.restoreChat(savedChat) }
+    remember(poller) { if (restoreChat) poller.restoreChat(savedChat) }
     LaunchedEffect(state.chat) { savedChat = state.chat }
 
     LaunchedEffect(Agents.target(state), polls, runs) {

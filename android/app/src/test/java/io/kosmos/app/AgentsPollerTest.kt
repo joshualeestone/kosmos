@@ -64,6 +64,23 @@ class AgentsPollerTest {
         job.cancel(); job.join()
     }
 
+    // kosmos#8046: a chat put back after a recreation, into a new poller, before its board page settles (AgentsHost
+    // restores during the first composition): the loop reads the list under it, and the chat shows once it is up.
+    @Test fun aChatPutBackShowsOnceItsListIsRead() = runBlocking {
+        val (status, asked) = scripted(list("dana"))
+        val p = poller(status)
+        p.restoreChat(Agents.OpenChat(mac, "dana"))
+        p.pageSettled(mac, failed = false)
+        assertNull("not drawn before its list is up", Agents.chatShown(p.state.value))
+        val effects = mutableListOf<Agents.Effect>()
+        val job = launch { p.run { effects.add(it) } }
+        withTimeout(5_000) { while (Agents.chatShown(p.state.value) == null) yield() }
+        assertEquals(mac + "api/status", asked[0])
+        assertEquals(Agents.OpenChat(mac, "dana"), Agents.chatShown(p.state.value))
+        assertTrue("nothing loaded over it", effects.isEmpty())
+        job.cancel(); job.join()
+    }
+
     @Test fun aColdLaunchOnTheGatePageIsNotCoveredUntilAListIsRead() = runBlocking {
         val (status, asked) = scripted(BoardReply(401, null, contentType = json), BoardReply(401, null, contentType = json), list("dana"))
         val p = poller(status)
