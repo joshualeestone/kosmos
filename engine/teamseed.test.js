@@ -467,17 +467,23 @@ test('#10405 specs: answers reach the lead brief only, and the file text; no ans
   const before = teamseed.specs({ team: 'marketing', names: NAMES }, fixture());
   assert.deepEqual(plain, before, 'CONTROL: a workflow team with no answers sent is made as today');
   assert.equal('setup' in plain, false);
-  const r = teamseed.specs({ team: 'marketing', names: NAMES, setup: { ledger: 'Xero', size: ' 12 ', approvers: 'Dana' } }, guided(fixture()));
+  const r = teamseed.specs({ team: 'marketing', names: NAMES, project: 'bills', setup: { ledger: 'Xero', size: ' 12 ', approvers: 'Dana' } }, guided(fixture()));
   assert.equal(r.ok, true, r.because);
   const lead = r.specs[0].spec.teamInstructions;
-  assert.ok(lead.startsWith(before.specs[0].spec.teamInstructions), 'the lead keeps its brief, with the section after it');
-  assert.match(lead, /## Your setup/);
+  assert.ok(lead.startsWith(before.specs[0].spec.teamInstructions.replace(/\n*$/, '')), 'the lead keeps its brief, with the section after it');
+  assert.match(lead, /[^\n]\n\n## Your setup\n/, 'one blank line before the section');
   assert.match(lead, /- Which system do you use\? Xero\n- How many staff\? 12\n- Who approves bills over the limit\? Dana\n/);
   assert.match(lead, /Still to ask[\s\S]*- terms: Which payment terms do you use\?/);
   assert.doesNotMatch(lead, /- approvers: /, 'an answered later question is not asked again');
   assert.match(lead, /setup-answers\.md/);
   assert.match(lead, /Never ask for a password/);
   for (const i of [1, 2]) assert.equal(r.specs[i].spec.teamInstructions, before.specs[i].spec.teamInstructions, 'a report gets nothing');
+  // With no project the file has nowhere to go: the brief says these lines are the only copy, and never names the file.
+  const loose = teamseed.specs({ team: 'marketing', names: NAMES, setup: { ledger: 'Xero', approvers: 'Dana' } }, guided(fixture()));
+  assert.equal(loose.ok, true);
+  assert.match(loose.specs[0].spec.teamInstructions, /no project, so these lines are the only copy/);
+  assert.doesNotMatch(loose.specs[0].spec.teamInstructions, /setup-answers\.md/);
+  assert.doesNotMatch(lead, /only copy/);
   assert.equal(r.setup.file, teamseed.SETUP_FILE);
   assert.equal(r.setup.text, '# Setup answers for Marketing Team\n\nYour answers when the team was made. Change any line here and tell the team\'s lead; the lead reads this file.\n\n'
     + '- ledger: Xero\n- size: 12\n- approvers: Dana\n\n## Still to answer\n\nThe lead asks these once the team is working. Add the answer after the colon.\n\n- terms: \n');

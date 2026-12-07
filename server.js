@@ -12443,11 +12443,18 @@ const server = http.createServer(async (req, res) => {
         let body;
         try { body = JSON.parse(buf.toString('utf8') || '{}') || {}; } catch { sendJson(res, 400, { error: 'we could not read that request' }); return; }
         const r = teamseed.specs({ team: key, names: body.names, project: body.project, checkTaken: body.check === true,
-          provider: body.provider, account: body.account, model: body.model });   // #4719/#4935: one choice for the whole team
+          provider: body.provider, account: body.account, model: body.model,   // #4719/#4935: one choice for the whole team
+          setup: body.setup });   // kosmos#10405: a workflow team's setup answers, checked against its questions
         if (!r.ok) {
           const code = r.unavailable ? 503 : (r.notFound ? 404 : 400);   // flags, never the English (round 1)
           sendJson(res, code, { error: r.because });
           return;
+        }
+        /* kosmos#10405: the answers file goes into the project folder when there is one, and only on the call that
+           makes the team (not the name check, which sends no project). Never over an existing file. The answers
+           themselves are never sent back in the answer or written to a log. */
+        if (r.setup && typeof body.project === 'string' && body.project.trim() && body.check !== true) {
+          projects.seedSetupAnswers(body.project.trim(), r.setup.file, r.setup.text);
         }
         sendJson(res, 200, { team: r.team, specs: r.specs });
       }).catch(() => { if (!res.headersSent) sendJson(res, 400, { error: 'we could not read that request' }); });
