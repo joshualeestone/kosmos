@@ -71,6 +71,11 @@ for _seam in KOSMOS_PROMOTE_RUN_CHANNEL KOSMOS_PROMOTE_RUN_DEPLOY KOSMOS_PROMOTE
   [ "${KOSMOS_PROMOTE_RUN_TEST:-}" = 1 ] || usage "$_seam is set but KOSMOS_PROMOTE_RUN_TEST=1 is not: a test seam in a real promote would replace a gate, the hold check or the deploy. Unset it."
   echo "promote-run: TEST SEAM $_seam is set (${!_seam}): this is not a real promote"
 done
+# The setup floor's test knobs (tools/lib/setup-floor.sh) lower a gate this run relies on; release.sh refuses them for a
+# cut, and a promote is refused the same way unless this is a test.
+for _knob in KOSMOS_SETUP_FLOOR_TEST KOSMOS_SETUP_FLOOR_LOWER; do
+  [ -z "${!_knob:-}" ] || [ "${KOSMOS_PROMOTE_RUN_TEST:-}" = 1 ] || usage "$_knob is set but KOSMOS_PROMOTE_RUN_TEST=1 is not: it lowers the /setup floor, which must never reach a real promote. Unset it."
+done
 STAMP="$(date '+%Y%m%d-%H%M%S')"
 LOG="${KOSMOS_PROMOTE_RUN_LOG:-$HOME/promote-$V-$STAMP.log}"
 DLOG="$LOG.deploy"
@@ -152,6 +157,9 @@ if tree_names_v latest.json && [ "$ahead" = 0 ]; then
     || stop "origin's dist/latest.json already names $V, but the last commit to it was not made by this script (no '$promote_trailer'), so no recorded run passed the gates for it. Check how it got there by hand."
 fi
 if tree_names_v latest.json; then
+  # The gates are skipped only for this approval: the commit that wrote the pointer records the approval it ran under.
+  git -C "$SITE" log -1 --format=%B -- dist/latest.json | grep -cxF "Approval: $APPROVAL" >/dev/null \
+    || stop "dist/latest.json already names $V, but the commit that wrote it does not carry 'Approval: $APPROVAL', so it was not made under this approval. Check how it got there by hand."
   echo "dist/latest.json already names $V (an earlier run promoted it): not running the gates again" > "$LOG"; rc=0
 else
   args=("$SITE" ${PORT:+"$PORT"} --version "$V" --sha "$MSHA" --commit "$NC")
