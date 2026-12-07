@@ -47,7 +47,7 @@ test('#10225: the line says what is not counted and names the command that recor
 
 /* The other side of the same finding: a script that forwards an outside chat writes on the person's side of the
    conversation, so the day read as the person writing many times and being ignored. */
-const FWD = '  "From them" counts every message that arrived here in their name. Kosmos cannot tell one they typed from one a script forwarded from another channel, so a forwarded message counts as theirs.';
+const FWD = '  "From them" counts each message that arrived here in their name. Unless a script marks a message it forwards from another channel as automatic, Kosmos cannot tell it from one they typed, so it counts as theirs.';
 const talk = (readThread, replyChannel) => day.digest({ name: 'Dana', date: DATE, ...quiet, readLog: () => ({ ok: true, rows: [] }), readThread, replyChannel: replyChannel || (() => null) });
 const them = (h) => ({ text: 'x', at: at(h, 0) });
 const me = (h) => ({ from: 'Dana', text: 'y', at: at(h, 0) });
@@ -72,5 +72,15 @@ test('#10225: not said when the agent answered here and names no other channel, 
   assert.ok(!talk(() => [me(10)], () => 'a chat app').includes(FWD), 'only the agent wrote');
   // A line the script marked (#8864) is not counted at all, so with nothing else there is nothing to explain.
   assert.ok(!talk(() => [{ ...them(9), automatic: true }]).includes(FWD), 'a marked line');
-  assert.ok(!/[–—]/.test(FWD), 'no en or em dash');
+  assert.ok(!/[\u2013\u2014]/.test(FWD), 'no en or em dash');
+});
+
+test('#10225: it sits after the reply-channel line and before the messages, on a day longer than the list shows', () => {
+  const many = []; for (let i = 0; i < day.MAX_MESSAGES + 5; i++) many.push({ text: 'x', at: new Date(2026, 10, 3, 9, 0, i).toISOString() });
+  const out = talk(() => many, () => 'a chat app');
+  const told = out.findIndex((l) => l.includes('You told Kosmos you answer your person on'));
+  const last = out.findIndex((l) => l.startsWith('  (the last '));
+  assert.ok(told >= 0 && last >= 0, 'CONTROL: both neighbours are there:\n' + out.slice(0, 8).join('\n'));
+  assert.equal(out.indexOf(FWD), told + 1);
+  assert.equal(last, told + 2, 'counted over the whole day, said before the shortened list');
 });

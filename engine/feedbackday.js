@@ -333,7 +333,7 @@ function digest(o) {
        tell which were typed, so it says so where the count could mislead: the agent answers elsewhere, or answered none
        here. Said once, and never when they wrote nothing. */
     if (theirs > 0 && (elsewhere || theirs === talk.length)) {
-      lines.push('  "From them" counts every message that arrived here in their name. Kosmos cannot tell one they typed from one a script forwarded from another channel, so a forwarded message counts as theirs.');
+      lines.push('  "From them" counts each message that arrived here in their name. Unless a script marks a message it forwards from another channel as automatic, Kosmos cannot tell it from one they typed, so it counts as theirs.');
     }
     const shown = talk.slice(-MAX_MESSAGES);
     if (shown.length < talk.length) lines.push('  (the last ' + shown.length + ')');
