@@ -974,6 +974,31 @@ if command -v kosmos_holds_light_side >/dev/null 2>&1 && kosmos_holds_light_side
   echo "this test run is inside a light run's side turn (#4911): run-tests.sh, --only included, does not run beside the heavy run that holds the box. Run the file with node --test directly in the side turn, or take an ordinary turn: queued-heavy.sh without --light." >&2
   exit 2
 fi
+# kosmos#10368: a whole suite on this Mac does not hold the machine while the merge pool has heads waiting. The pool's
+# probe (yarn test:pre-pr on a head rebased onto main, 3 to 7 minutes) takes an ordinary turn, so it waited 30 and 35
+# minutes on 2026-12-07 behind full suites that each held the Mac for about 50, with nobody queued ahead of it; a
+# place at the front of the queue would not have helped. CI runs the whole suite on every pull request, and no gate
+# needs it locally (Splinter, 09:31). The pool says it is waiting in <marker dir>/merge-pool-waiting, three lines it
+# rewrites every 60 s (Baron's pool-signal.sh, deleted when the pool ends): the epoch it wrote them, the pool's pid, and the number of heads waiting. It counts only while
+# that pid is alive, the write is under KOSMOS_POOL_WAIT_FRESH_S (default 900) seconds old and the count is above 0,
+# so a pool that stopped or died never holds anyone back. A suite REFUSES rather than waits: a waiting suite stays in
+# the queue ahead of a probe queued after it, and the probe would wait behind it. It asks twice, at its start and again
+# right after it takes its turn (before any test runs), so a suite that was already waiting when the pool filled steps
+# aside too. Not asked: --only, a CI part or shard, the main canary (#5272), a release cut's own suite (it holds the
+# claim), and a suite a test started. KOSMOS_FULL_SUITE_DESPITE_POOL=1 runs anyway and says so.
+. "$REPO/tools/lib/pool-wait.sh" 2>/dev/null || true
+_rt_pool_check=0
+if [ "$KOSMOS_ONLY" = 0 ] && [ "$KOSMOS_TEST_PART" = all ] && [ "$KOSMOS_QUEUE_CLASS" != canary ] \
+  && ! { command -v _kosmos_pid_is_test_fixture >/dev/null 2>&1 && _kosmos_pid_is_test_fixture "$$" "$0"; } 2>/dev/null; then
+  _rt_pool_check=1
+fi
+_rt_refuse_if_pool_waiting() {   # <when>: fail-open when the lib did not load, as the cut guard is above
+  [ "$_rt_pool_check" = 1 ] || return 0
+  command -v kosmos_refuse_whole_suite_if_pool_waiting >/dev/null 2>&1 || return 0
+  kosmos_refuse_whole_suite_if_pool_waiting "$1"
+}
+_rt_refuse_if_pool_waiting "at its start" || exit 2
+
 # kosmos#8870: the ended line for a suite that took a turn (the exit traps below call it first, with the run's status).
 _rt_took_turn=0
 _rt_turn_end() {
@@ -1003,6 +1028,8 @@ elif command -v kosmos_wait_until_clear >/dev/null 2>&1 && ! kosmos_holds_machin
     # check, so a harness could start beside it.
     unset KOSMOS_WAIT_KEEP_MARK
     kosmos_wait_until_clear "this test run" --suite-queue _rt_box_clear || exit 1
+    # kosmos#10368: the pool may have filled while this suite waited; it steps aside before any test runs.
+    _rt_refuse_if_pool_waiting "as it took its turn" || exit 2
     # kosmos#8870: the turn this suite took, for suite-turns.log (its ended line is written by the exit trap below).
     _rt_took_turn=1
     command -v kosmos_suite_turn_log >/dev/null 2>&1 && kosmos_suite_turn_log took "cap=$(_rt_suite_max_now) head=$(git -C "$REPO" rev-parse --short HEAD 2>/dev/null || echo '?') tree=$(basename "$REPO")"
