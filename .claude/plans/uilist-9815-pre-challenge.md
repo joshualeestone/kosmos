@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: uilist-9815
-diff_hash: 27efd4b91d28964717cf3fcd218be2522d9c98f37322bbc9c41ecb66cee85644
+diff_hash: 27602bb1f82762559bf4ffa7ad2a414025fc8cbea9fa1eaed05e96909d2ebb4e
 validation: passed
 subdir_audit: passed
 timestamp: 2026-12-06T09:04:50Z
@@ -113,3 +113,6 @@ two conditions; any other stays red. Two swap controls added; a mutant allowing 
 - [NIT] a continuation line under an allowed if: --> FIXED (the next line must be a key; control; mutant red)
 - [NIT] the controls' if: finder could leave its job --> FIXED (bounded to the job)
 - [NIT] a trailing comment on an allowed if: reads red --> DEFERRED (over-strict, fails safe)
+
+## Restamped 2026-12-07 after the branch was rebuilt as one commit on main
+The branch carried 4 merges of main, which the merge pool does not take. It is now one commit on main whose tree is the clean merge. Measured: the added and removed lines against main are identical before and after (same fingerprint of the +/- lines); only the context around them moved, which is why this hash changed. No review round was run for it: no line of the change differs. ios.ui-classes-on-ci-9815.test.js passes on the new head (5 of 5).
