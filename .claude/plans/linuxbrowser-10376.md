@@ -101,6 +101,15 @@ Rejected:
   caller passes one, and with no key they now default to this computer's own.
 - NIT not changed: the pin's sha256 was taken from the downloaded zip with shasum -a 256 (120531469 bytes).
 
+## Review round 7 (opus): 0 BLOCKER, 2 WARNING, 6 NIT
+- W1 fixed: on Linux the browser's output folder in temp carries the account's uid (`kosmos-agent-browser-<uid>`), so
+  another account on a shared /tmp cannot block it; Mac and Windows keep the old name. Tested both ways, mutant red.
+- W2 fixed: the apt line adds libfontconfig1 and fonts-liberation, so a page draws readable text.
+- N3 fixed: ENOENT at the unpack is terminal only on Linux; a Mac keeps the old retry.
+- N4, N5, N6, N7, N8 not changed: the #8929 and shim node arms stay Mac-run (the bash test now covers Linux); the
+  python3 skip probe is the round-1 N3 (test Macs have the developer tools); a 32-bit-only library costs one download,
+  then the proof says it once; the pin's values were measured from the real download.
+
 ## Tests
 `engine/agentbrowser.test.js`, five new tests: the pin, the config, an install then a launch (a Mac shell never
 stands in), a missing library (terminal) against another failure (retried), and the real python3 unpack (mode kept,
