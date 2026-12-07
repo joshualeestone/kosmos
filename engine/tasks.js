@@ -961,8 +961,10 @@ function setPartClosed(projectId, n, partId, closedAt, { by = null } = {}) {
     return next;
   }, { dropBuilt: () => partTransition && !closedAt, by });   // #3951 (review round 1): a part put back is new work
   if (!found) return { ok: false, because: 'there is no part by that number on this task' };
-  if (partTransition) taskchat.record(projectId, Number(n), { kind: closedAt ? 'part-closed' : 'part-reopened', partId: Number(partId) });
-  if (taskTransition) taskchat.record(projectId, Number(n), { kind: taskTransition > 0 ? 'closed' : 'reopened' });
+  // kosmos#10424: a close by an agent names it (the part route's caller), so its day summary counts it; never a reopen.
+  const closer = closedAt && typeof by === 'string' && by ? { by } : {};
+  if (partTransition) taskchat.record(projectId, Number(n), { kind: closedAt ? 'part-closed' : 'part-reopened', partId: Number(partId), ...closer });
+  if (taskTransition) taskchat.record(projectId, Number(n), { kind: taskTransition > 0 ? 'closed' : 'reopened', ...closer });
   recordDroppedForWork(projectId, n, task);
   return { ok: true, task };
 }

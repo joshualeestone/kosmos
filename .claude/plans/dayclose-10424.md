@@ -16,6 +16,8 @@ it, so a close named nobody.
 - engine/tasks.js setClosed: `closed` and `replaced` rows carry `by: closedBy` when the close route named an agent.
   Never for the person, the page or a caller that names nobody (the bulk route, the Assigner), as a reopen's `by`.
   A subtask closed with its parent carries the same closer.
+- engine/tasks.js setPartClosed: closing a part through the part route names its agent on the part-closed row, and
+  on the task's closed row when that was the last part. A part put back names nobody, as before.
 - engine/feedbackday.js taskChanges: a `closed` row with replacedBy is listed as "closed as replaced".
 
 ## Checked, unchanged

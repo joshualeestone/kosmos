@@ -59,6 +59,7 @@ test('#10424: a close by the person (no closer), or by another agent, is not thi
   tasks.close(id, b, { closedBy: 'eli' });
   assert.ok(!('by' in taskchat.read(id, a).find((r) => r.kind === 'closed')), 'a close with no closer names nobody');
   assert.match(summary('fay'), /Tasks you changed today: none\./);
+  assert.ok(!new RegExp(' #' + a + ':').test(summary('eli')), 'the person\'s close in the same project went to the colleague');
   assert.match(summary('eli'), new RegExp(' #' + b + ': closed$', 'm'), 'CONTROL: the colleague\'s own day has it');
 });
 
@@ -70,4 +71,17 @@ test('#10424: a subtask closed with its parent names the same closer', () => {
   const r = tasks.close(id, parent, { closedBy: 'gus', withBuilt: true });
   assert.deepEqual(r.closedWith, [child], 'the fixture closed the child with its parent');
   assert.equal(taskchat.read(id, child).find((x) => x.kind === 'closed').by, 'gus');
+});
+
+test('#10424: closing a task\'s last part counts as the agent\'s close of the task; putting a part back names nobody', () => {
+  const { id, make } = project();
+  const t = make('Two parts');
+  projects.mutate(id, (x) => ({ ...x, tasks: x.tasks.map((r) => (r.number === t ? { ...r, parts: [1, 2].map((i) => ({ id: i, n: i, sentence: 'part ' + i, createdAt: new Date().toISOString() })) } : r)) }));
+  assert.equal(tasks.setPartClosed(id, t, 1, new Date().toISOString(), { by: 'hal' }).ok, true);
+  assert.equal(tasks.setPartClosed(id, t, 2, new Date().toISOString(), { by: 'hal' }).ok, true);
+  const rows = taskchat.read(id, t);
+  assert.equal(rows.find((r) => r.kind === 'closed').by, 'hal', 'the closed row from the last part names its closer');
+  assert.match(summary('hal'), new RegExp(' #' + t + ': part-closed, closed$', 'm'));
+  tasks.setPartClosed(id, t, 2, null, { by: 'hal' });
+  assert.ok(!taskchat.read(id, t).filter((r) => r.kind === 'reopened' || r.kind === 'part-reopened').some((r) => 'by' in r), 'a reopen named its agent');
 });
