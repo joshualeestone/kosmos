@@ -419,8 +419,9 @@ function namePluginsOff(workdir, homes, managed) {
     const w = ensureDisabled(path.join(workdir, '.grok', 'config.toml'), found.names);
     if (!w.written) return fail(w.because);
     return { lines, read, written: true };
-  } catch {
-    return fail('the list could not be made');
+  } catch (e) {
+    /* The cause goes in the line: before this was shared, the Mac CLI's log got the stack trace (review 3). */
+    return fail('the list could not be made (' + String((e && (e.code || e.message)) || e) + ')');
   }
 }
 
@@ -428,12 +429,13 @@ module.exports = { bareName, saneName, claudePlugins, mergeDisabled, ensureDisab
 
 /* The supervisor's call: node grokplugins.js <workdir> <claude home> [<another claude home> ...]
    Prints nothing when all is well. On stderr, which the supervisor sends to the agent's log: a line for each Claude
-   settings file that is there and could not be read (the list is still written from the rest, exit 0), and the reason
-   when the list could not be written (exit 1). */
+   settings file that is there and could not be read, and how many plugin names were left out as not writable (the list
+   is still written from the rest, exit 0); and the reason when the list could not be written or made, with the cause
+   of anything unexpected (exit 1). exitCode, not exit(): the lines are written out before the process ends. */
 if (require.main === module) {
   const [workdir, ...given] = process.argv.slice(2);
   const homes = [...new Set(given.filter(Boolean).map((h) => path.resolve(h)))];   // one folder given twice is read once
   const r = namePluginsOff(workdir, homes);
   for (const line of r.lines) process.stderr.write(line + '\n');
-  if (!r.written) process.exit(1);
+  if (!r.written) process.exitCode = 1;
 }
