@@ -54,7 +54,7 @@ const path = require('node:path');
 
 const runners = require('./runners');
 const { envDelete, envSet, envCanon } = require('./win32env');   // #5358: one key per name, whatever its case
-const CANON_READS = Object.freeze(['GEMINI_API_KEY', 'GEMINI_CLI_HOME', 'XAI_API_KEY', 'GROK_HOME', 'CLAUDE_CONFIG_DIR']);
+const CANON_READS = Object.freeze(['GEMINI_API_KEY', 'GEMINI_CLI_HOME', 'XAI_API_KEY', 'GROK_HOME']);
 
 const KEYED_RUNNERS = Object.freeze(['gemini', 'grok']);
 const DEFAULT_MODEL = Object.freeze({ gemini: 'gemini-2.5-flash', grok: 'grok-4.6' });
@@ -279,6 +279,44 @@ const LOST_SESSION = /no previous sessions found|invalid session identifier|sess
 
 /* #5812: the left-out project folders already written to stderr by this process. */
 const SAID_LEFT_OUT = new Set();
+/* kosmos#9933: the Claude-plugin lines already written to stderr by this process (said once per supervisor). */
+const SAID_PLUGINS = new Set();
+
+/**
+ * kosmos#9933, the Windows half of #9897: a Grok agent never gets the person's Claude Code plugins (Splinter,
+ * 2026-12-04). GROK_COMPAT_OFF does not cover plugins and Grok has no switch that refuses them all, only a
+ * `[plugins] disabled` list of names, so the names Claude Code knows NOW are written into the agent's own work folder,
+ * `<workdir>\.grok\config.toml`, by the Mac's own module (engine/grokplugins.js says what a list of names cannot do).
+ * Called before EVERY Grok turn, because every Windows turn is a new grok process: the Mac writes before every launch
+ * for the same reason, and a once-per-supervisor list would let a plugin enabled mid-run reach every later turn.
+ * The work folder, never the Grok home (a default-account agent's home is the person's own ~\.grok).
+ * Only the person's ~\.claude is read: turnEnv deletes CLAUDE_CONFIG_DIR, so that is the one Claude folder the grok
+ * child can see (and for a named Grok account that variable names the Grok home, not a Claude folder).
+ * Returns the lines to say (unread settings files, names left out, or why nothing was written); writes nothing to
+ * stderr itself. Never throws.
+ *
+ * @param {string} workdir
+ * @param {object} [o]  seams: { homeDir (default os.homedir()), managed (Claude Code's managed-settings files) }
+ */
+function namePluginsOff(workdir, o = {}) {
+  const lines = [];
+  const fail = (why) => { lines.push('kosmos#9897: the Claude plugins were not named as off for Grok: ' + why); return lines; };
+  try {
+    let isDir = false;
+    try { isDir = fs.statSync(workdir).isDirectory(); } catch { /* not there */ }
+    if (!isDir) return fail('the work folder is not there');
+    const gp = require('./grokplugins');
+    const homes = [path.join(o.homeDir || os.homedir(), '.claude')];
+    const found = o.managed !== undefined ? gp.claudePlugins(homes, workdir, o.managed) : gp.claudePlugins(homes, workdir);
+    for (const file of found.unread) lines.push('kosmos#9897: a Claude settings file could not be read, so plugins named only there are NOT off for Grok: ' + file);
+    if (found.skipped) lines.push('kosmos#9897: ' + found.skipped + ' plugin name(s) were left out as not writable');
+    const w = gp.ensureDisabled(path.join(workdir, '.grok', 'config.toml'), found.names);
+    if (!w.written) fail(w.because);
+  } catch {
+    fail('the list could not be made');
+  }
+  return lines;
+}
 
 /* The spawn seam. Tests replace it; nothing else does. Mirrors win32codex.setSpawn. */
 let spawnFn = null;
@@ -300,6 +338,9 @@ function spawner() { return spawnFn || spawn; }
  * @param {string}  [opts.platform]   seam for runners.spawnTarget
  * @param {string}  [opts.name]       the agent, for its project folders (gemini, #5812)
  * @param {string[]} [opts.includeDirs] seam: those folders, instead of reading projects.json
+ * @param {boolean} [opts.grokPlugins] seam: false skips naming the Claude plugins as off (kosmos#9933)
+ * @param {string}  [opts.homeDir]    seam: the home whose .claude is read for that (default os.homedir())
+ * @param {string[]} [opts.managed]   seam: Claude Code's managed-settings files for that (default: the real ones)
  * @returns {Promise<{ ok: boolean, response?: string, sessionId: string|null,
  *                     resetSession?: boolean, error?: string, signedOut?: true, quota?: true, because?: string }>}
  *   `signedOut` / `quota` (#5948): this turn failed because the account is not signed in, or is out of
@@ -333,6 +374,14 @@ function runKeyedTurn(opts) {
         includeDirs = [];
         const line = '#5812: no project folders for this gemini turn (' + ((e && e.message) || e) + ')';
         if (!SAID_LEFT_OUT.has(line)) { SAID_LEFT_OUT.add(line); process.stderr.write(line + '\n'); }
+      }
+    }
+    /* kosmos#9933: before every Grok turn, the person's Claude plugins named as off in the work folder. Best effort,
+       as the project folders above: a list that cannot be written costs the protection, never the turn, and each line
+       is said once per supervisor. `grokPlugins: false` is the seam that skips it. */
+    if (runner === 'grok' && o.cwd && o.grokPlugins !== false) {
+      for (const line of namePluginsOff(String(o.cwd), { homeDir: o.homeDir, managed: o.managed })) {
+        if (!SAID_PLUGINS.has(line)) { SAID_PLUGINS.add(line); process.stderr.write(line + '\n'); }
       }
     }
     try { args = turnArgs(runner, { message: o.message, model: o.model, sessionId: o.sessionId, newSessionId, includeDirs }); }
@@ -459,10 +508,7 @@ function pinKeyAuth(home, bridge) {
  * @param {string|null} configDir  the account dir (null: the default account)
  * @param {object} [deps]      seams: { geminiAccounts, grokAccounts, doorDir, homeDir, keyHome,
  *                             bridge (the gemini report bridge path; null: no hooks),
- *                             grokBridge (the grok report bridge path; null: the hook file is left as it is),
- *                             workdir (the agent's work folder; a Grok turn names the person's Claude plugins as off
- *                             in its .grok\config.toml, kosmos#9933; not given: nothing is written),
- *                             managed (Claude Code's managed-settings files to read; default: the real ones) }
+ *                             grokBridge (the grok report bridge path; null: the hook file is left as it is) }
  */
 function turnEnv(runner, base, configDir, deps) {
   const d = deps || {};
@@ -470,9 +516,6 @@ function turnEnv(runner, base, configDir, deps) {
   // #5358: names this function reads back by their usual spelling, moved to it from any inherited spelling first.
   // A name read back below by a fixed spelling belongs in this list (engine/win32keyed.test.js scans this file for them).
   for (const n of CANON_READS) envCanon(env, n);
-  /* kosmos#9933: the Claude folder this agent was given, read before it is deleted below: its plugins are named as off
-     for Grok too (a name Grok would not have loaded costs nothing). */
-  const givenClaudeDir = env.CLAUDE_CONFIG_DIR || null;
   /* childEnv writes CLAUDE_CONFIG_DIR for any named account, a Claude variable a Gemini or
      Grok agent has no use for (and Grok's claude-compat layer reads), in any spelling (#5358). */
   envDelete(env, 'CLAUDE_CONFIG_DIR');
@@ -538,28 +581,6 @@ function turnEnv(runner, base, configDir, deps) {
       let r = null;
       try { r = require('./groksettings').ensurePrepared(path.join(String(dir), 'hooks', 'kosmos-report-bridge.json'), grokBridge); } catch { r = { prepared: false, because: 'the hook file could not be written' }; }
       if (r && r.prepared === false && r.because) process.stderr.write('kosmos#8348: the Grok report and edit hooks were not set up: ' + r.because + '\n');
-    }
-    /* kosmos#9933, the Windows half of #9897: a Grok agent never gets the person's Claude Code plugins (Splinter,
-       2026-12-04). GROK_COMPAT_OFF below does not cover plugins and Grok has no switch that refuses them all, only a
-       list of names, so the names Claude Code knows NOW are written into this agent's own work folder at each
-       supervisor start (engine/grokplugins.js, the Mac's own module, says what a list of names cannot do). The work
-       folder, never the Grok home: a default-account agent's home is the person's own ~/.grok. The Claude folders read
-       are the person's ~\.claude and the one this agent was given (the Mac passes its CLAUDE_CONFIG_DIRs the same way).
-       Best effort, as the hook write above: a list that cannot be written costs the protection, never the turn, and the
-       reason goes to stderr (the agent's log) in the Mac's words. */
-    if (d.workdir) {
-      try {
-        const gp = require('./grokplugins');
-        const home = d.homeDir || os.homedir();
-        const homes = [...new Set([path.join(home, '.claude'), givenClaudeDir].filter(Boolean).map((h) => path.resolve(String(h))))];
-        const found = d.managed !== undefined ? gp.claudePlugins(homes, String(d.workdir), d.managed) : gp.claudePlugins(homes, String(d.workdir));
-        for (const file of found.unread) process.stderr.write('kosmos#9897: a Claude settings file could not be read, so plugins named only there are NOT off for Grok: ' + file + '\n');
-        if (found.skipped) process.stderr.write('kosmos#9897: ' + found.skipped + ' plugin name(s) were left out as not writable\n');
-        const w = gp.ensureDisabled(path.join(String(d.workdir), '.grok', 'config.toml'), found.names);
-        if (!w.written) process.stderr.write('kosmos#9897: the Claude plugins were not named as off for Grok: ' + w.because + '\n');
-      } catch {
-        process.stderr.write('kosmos#9897: the Claude plugins were not named as off for Grok: the list could not be made\n');
-      }
     }
     /* Run only its own hooks and AGENTS.md, not the person's Claude Code or Cursor setup (#4426,
        #4446, agent-supervisor.sh). */
