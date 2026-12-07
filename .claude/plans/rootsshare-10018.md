@@ -46,3 +46,15 @@ out of it so it could merge as reviewed.
   cost is on the safe side (a share really named `C$.` is refused).
 - The two variables: no defect found; the reviewer measured a file inside the sandbox not flagged, a file at the
   real place flagged, and a link to a real file flagged.
+
+## Review 2 (Opus, blind): three warnings fixed, NOT yet re-reviewed (parked 2026-12-07 10:42 for the hosted-Mac queue)
+- Three or more separators at the start slipped past the prefix tests (`\\\?\C:\Users\me` read as a share named C:
+  on a host named ?). Now never judged, so never the sandbox's own.
+- The controls for a host that only starts like a loopback name had moved to the refused list; two are back as
+  shares without a $ (`\\localhost2\share\mine`, `\\127host\share\mine`).
+- The comment on the two variables said TF_CLI_CONFIG_FILE moves ~/.terraform.d. It moves ~/.terraformrc, which is
+  not walked. Comment corrected; adding that file to the walked places is left for a later slice.
+- Also taken: the host is trimmed before the loopback test, a `.` or `..` name is not followed, a stream suffix after
+  the $ counts, and trustedOwn refuses before landing() so no share name is looked up.
+- Test file: 69 tests, 62 pass, 0 fail, 7 skipped on a Mac. Mutants for these lines NOT run yet. Next: mutants, then
+  round 3 (Sonnet), whole branch.
