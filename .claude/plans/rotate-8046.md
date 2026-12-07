@@ -27,7 +27,8 @@ Stacked on older-8046 (#8046 slice B). Addresses #10334.
 - The place is also saved by the key of the first message on screen (read from the layout when the state is saved) and
   put back on the first composition after a restore: an earlier page goes on across a rotation (the poller's scope) and
   can land meanwhile, which would move the list's saved index under the reader.
-- A reader at the newest message when the state is saved is followed back to it after the restore (the other shape can
+- A reader at the newest message (by the follow-down's own loose test) when the state is saved is followed back to it
+  after the restore (the other shape can
   cut the lines differently); a message that came during the rotation is offered with the capsule (the newest shown is
   saved too). Rejected: the first message's place alone, which leaves a reader who was at the end above the newest
   lines with nothing saying so.
@@ -44,6 +45,6 @@ on the emulator, a page in the air across a rotation included; the decision itse
 restored value left unused stays in the saved state (and, across process deaths, a few such entries pile up, a few bytes
 each); the opening id keeps it from matching another chat, and the Agents host opens a chat's poller anew whenever that
 chat stops being the open one (refused on restore, closed before it was drawn, or closed by the person), so the leftover
-cannot match it either. A recreation keeps the chat open and reopens nothing. Out of scope: a chat left open under another tab or a board page is
-not drawn, so a rotation there saves no opening and it opens at the newest message when drawn again, as before this
-change (the card is about the chat on screen).
+cannot match it either. A recreation keeps the chat open and reopens nothing.
+Out of scope: a chat left open under another tab or a board page is not drawn, so a rotation there saves no opening and
+it opens at the newest message when drawn again, as before this change (the card is about the chat on screen).

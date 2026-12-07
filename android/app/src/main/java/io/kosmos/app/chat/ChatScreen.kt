@@ -338,7 +338,8 @@ internal fun anchorMove(visible: List<AnchorItem>, top: Int, keys: List<Any>, re
  *  at the last follow-down, kept in step as lines come above, and the scroll ask still waiting for a layout. */
 private class Seen {
     var lines: List<Any>? = null; var failed = false; var shownCount = 0; var endKey: Any? = null
-    /** kosmos#10334: the reader's message to put back after a restore, until the first layout. */
+    /** kosmos#10334: the reader's message to put back after a restore, asked again at each new lines until lines change
+     *  after a layout exists. */
     var restoreKey: String? = null
     /** The layout the last scroll ask was made from, the count it added and whether it was to the top: an ask waits for
      *  the next layout, so a step that still sees this layout replaces it. */
@@ -427,7 +428,8 @@ private fun Conversation(
             // Saved again before a layout (a second rotation at once): nothing on screen to read, so what was held stands.
             if (info.totalItemsCount == 0) return@Saver arrayListOf(held[0], held[1], held[2], held[3])
             val at = anchorItem(info.visibleItemsInfo.map { AnchorItem(it.key, it.index, it.offset, it.size) }, info.viewportStartOffset)
-            val end = info.visibleItemsInfo.lastOrNull()?.let { it.index == info.totalItemsCount - 1 && it.offset + it.size <= info.viewportEndOffset + 1 } ?: true
+            // The follow-down's own (loose) test: a reader it would follow down is followed back after the restore.
+            val end = info.visibleItemsInfo.lastOrNull()?.let { it.index >= info.totalItemsCount - 2 } ?: true
             arrayListOf(at?.key as? String, -(at?.offset ?: 0), end, held[3])
         },
         restore = { arrayOf(it[0], it[1], it[2], it[3]) },
