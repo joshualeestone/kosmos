@@ -89,6 +89,7 @@ jobs:
       build_runner: ${{ steps.decide.outputs.build_runner }}
       skip: ${{ steps.tested.outputs.skip }}
       key: ${{ steps.tested.outputs.key }}
+      ui: ${{ steps.ui.outputs.run }}
     steps:
       - id: decide
         name: where the logic build runs (KOSMOS_CI_IOS_JOBS)
@@ -199,6 +200,54 @@ jobs:
           [ "$GITHUB_EVENT_NAME" = pull_request ] || key=''
           echo "key=$key" >> "$GITHUB_OUTPUT"
           echo "skip=$skip" >> "$GITHUB_OUTPUT"
+
+      # kosmos#9889 (fix 5, the middle form): the UI halves took 83% of this workflow's Mac minutes in the week to
+      # 12-06, and 38% of those went on pushes a later push replaced. With the repository variable
+      # KOSMOS_IOS_UI_WHEN_READY set to "on", a pull request of this repo's own code runs the UI jobs (uibuild, ui,
+      # uikit) on its FIRST run of this workflow, and on any push while it carries the label "ui-ready"; a push in
+      # between runs the logic tests and the simulator build only. The label is read from the event, so it takes
+      # effect on the NEXT push (an empty commit will do): this workflow does not start on a label, which would
+      # start a run for every label on every pull request, switch on or off. Unset or anything but "on": every run
+      # tests the UI, as before. Anything unsure tests the UI: a fork, a lookup that fails or answers oddly, this
+      # step failing (an empty output is not "false"). A SKIPPED UI JOB HERE MEANS NOT TESTED ON THIS PUSH: the
+      # `tested` job then marks the head ios-tested-tree PENDING, never success, so nothing that reads that record
+      # (main's run, the merge pool) takes the head for tested. Guarded by tools/test-ci-ios-uiready-9889.sh.
+      - id: ui
+        name: do the UI jobs run on this push (KOSMOS_IOS_UI_WHEN_READY, kosmos#9889)
+        shell: bash
+        timeout-minutes: 2
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WHEN_READY: ${{ vars.KOSMOS_IOS_UI_WHEN_READY }}
+          READY: ${{ github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'ui-ready') }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          PR_CREATED: ${{ github.event.pull_request.created_at }}
+        run: |
+          run=true
+          if [ "$WHEN_READY" != on ]; then
+            why="KOSMOS_IOS_UI_WHEN_READY is not on: every run tests the UI"
+          elif [ "$GITHUB_EVENT_NAME" != pull_request ]; then
+            why="not a pull request: this run tests the UI"
+          elif [ -z "$HEAD_REPO" ] || [ "$HEAD_REPO" != "$GITHUB_REPOSITORY" ]; then
+            why="a pull request from another repository: this run tests the UI"
+          elif [ "$READY" = true ]; then
+            why="the pull request carries ui-ready: this run tests the UI"
+          else
+            # Every other run of this workflow for this branch since the pull request opened. per_page=2 is enough
+            # to tell none from some; this run is one of them once GitHub lists it, so it is taken out by its id.
+            others=$(gh api -X GET "repos/$GITHUB_REPOSITORY/actions/workflows/ios.yml/runs" -f event=pull_request -f branch="$HEAD_REF" \
+                       -f created=">=$PR_CREATED" -F per_page=2 --jq '[.workflow_runs[] | select((.id | tostring) != env.GITHUB_RUN_ID)] | length' 2>/dev/null) || others=''
+            case "$others" in
+              0) why="the first run of this workflow on this pull request: this run tests the UI" ;;
+              ''|*[!0-9]*) why="earlier runs could not be counted: this run tests the UI" ;;
+              *) run=false
+                 why="UI JOBS SKIPPED, NOT TESTED ON THIS PUSH: not the first run on this pull request, and no ui-ready label. Add the label ui-ready and push (an empty commit will do) when it is ready to merge. kosmos#9889" ;;
+            esac
+          fi
+          if [ "$run" = false ]; then echo "::notice::$why"; [ -z "${GITHUB_STEP_SUMMARY:-}" ] || echo "$why" >> "$GITHUB_STEP_SUMMARY"; else echo "$why"; fi
+          echo "run=$run" >> "$GITHUB_OUTPUT"
 
   build:
     name: logic tests + simulator build
@@ -563,7 +612,8 @@ jobs:
     # does; the UI jobs say for themselves that they follow THIS job's result, not route's (without that, a
     # failed route would have skipped them through GitHub's default condition, which looks at every job upstream).
     needs: route
-    if: ${{ !cancelled() && needs.route.outputs.skip != 'true' }}
+    # kosmos#9889 (fix 5): and skipped, with the UI jobs, on a push route's ui step says is neither first nor ready.
+    if: ${{ !cancelled() && needs.route.outputs.skip != 'true' && needs.route.outputs.ui != 'false' }}
     runs-on: macos-latest
     timeout-minutes: 30
     steps:
@@ -768,10 +818,19 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           KEY: ${{ needs.route.outputs.key }}
           RESULTS: ${{ needs.build.result }} ${{ needs.uibuild.result }} ${{ needs.ui.result }} ${{ needs.uikit.result }}
+          UI: ${{ needs.route.outputs.ui }}
         run: |
           hex() { case "$1" in *[!0-9a-f]*|'') return 1 ;; esac; [ "${#1}" = 40 ]; }
           hex "$HEAD_SHA" || { echo "::warning::no pull request head to record on, so main will test this merge again (kosmos#9889)"; exit 0; }
           url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          if [ "$UI" = false ] && [ "$RESULTS" = "success skipped skipped skipped" ]; then
+            # kosmos#9889 (fix 5): the UI jobs were skipped on purpose and the rest passed. Pending, never success:
+            # the head is not tested until a run with the UI jobs says so, and an earlier green on it no longer stands.
+            gh api -X POST "repos/$GITHUB_REPOSITORY/statuses/$HEAD_SHA" -f state=pending -f context=ios-tested-tree \
+              -f description="UI not tested on this push: add the label ui-ready and push (kosmos#9889)" -f target_url="$url" --jq .state \
+              || { echo "::warning::the head could not be marked as waiting for its UI run (kosmos#9889)"; exit 0; }
+            echo "recorded: UI jobs skipped on this push, so the head waits for a ui-ready run (kosmos#9889)"; exit 0
+          fi
           if [ "$RESULTS" != "success success success success" ]; then
             # Not all green (a failure, a cancel, a skipped job): say so over any earlier green on this head.
             gh api -X POST "repos/$GITHUB_REPOSITORY/statuses/$HEAD_SHA" -f state=failure -f context=ios-tested-tree \
