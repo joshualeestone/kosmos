@@ -3213,6 +3213,22 @@ const SCREENS = [
     await page.click('#cstep-kind [data-path="team"]', { timeout: 5000 });
     await page.waitForSelector('#cstep-team', { state: 'visible', timeout: 5000 });
   } },
+  /* kosmos#10405: a workflow team's setup step (guidedSetupOpen), with three questions asked now and two later. No team
+     in the published catalogue carries a workflow yet, so this screen's own read of the team is answered here. */
+  { name: 'guided-setup', owner: 'Mona Lisa', go: async (page) => {
+    const team = { key: 'payables', label: 'Payables Team', purpose: 'Pays your bills.', lead: 'lead', caution: null, project: null,
+      workflow: { promise: 'Your bills matched, drafted and routed for approval.', featured: false, setup: [
+        { key: 'ledger', ask: 'Which accounting system do you use?', choices: ['Xero', 'QuickBooks Online', 'Other'], default: 'Xero', asked: 'now', optional: false },
+        { key: 'inbox', ask: 'Which inbox do bills arrive in?', help: 'The team reads it; it never sends from it.', asked: 'now', optional: false },
+        { key: 'volume', ask: 'About how many bills a month?', asked: 'now', optional: true },
+        { key: 'approvers', ask: 'Who approves bills over the limit?', asked: 'later', optional: false },
+        { key: 'terms', ask: 'Which payment terms do you use?', asked: 'later', optional: true },
+      ] } };
+    const members = [{ slot: 'lead', title: 'Payables Lead', role: 'pm', name: 'Rae', reportsTo: null, portrait: false, presentation: 'woman' }];
+    await page.route((u) => new URL(u).pathname === '/api/teams/seeded/payables', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ team, members }) }));
+    await page.evaluate(() => guidedSetupOpen('payables', () => {}));
+    await page.waitForSelector('#gs-list [data-key="inbox"]', { state: 'visible', timeout: 8000 });
+  } },
   /* #4470: Create a Team in the new look, for the side by side with 'create-team'. */
   { name: 'nl-create-team', owner: 'Mona Lisa', go: async (page) => {
     await newLook(page);
