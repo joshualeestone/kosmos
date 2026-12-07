@@ -2,15 +2,25 @@
 pre_challenge: true
 method: challenge-loop
 branch: search-8046
-diff_hash: 91419c8f35d141843d5cac76cb6ceb715e23b677d8ba9a8938a25e87a28189b3
+diff_hash: d6a8263b06c90b02d75af9e5b2c25f2315cb294ab6aa2eebe3fd7a7106f23717
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-07T18:33:28Z
-iterations: 6
-converged: true
+timestamp: 2026-12-07T22:10:42Z
+iterations: 16
+converged: false
 ---
 
 ## [CHALLENGE-LOOP] Summary
+
+**Two loops.** The first (6 iterations, below) converged on the branch before C2 part 1. After the rebase onto it,
+new code (reply lines while searching) was reviewed in a second loop of 10 iterations, which ran past Splinter's
+8-round cap with no BLOCKER open, so **converged: false** is recorded for the branch (see "Second loop").
+
+Final validation (6j) after the rebase onto origin/android-shell-8046 4bc705b232 (#10388 merged; my patch
+byte-identical before and after the rebase), on head 39e1fb8cf8: Gradle `:app:testDebugUnitTest` through queued-heavy rc 0,
+57 suites, 787 tests, 0 failures, 0 errors (ChatSearchTest included); `validation_log_run_or_skip` PASSED,
+hash=d6a8263b06c9 (the diff_hash above), SCOPED pre-pr 497 tests, 496 pass, 0 fail, 1 skipped; subdir audit exit 0.
+Device check of the reply lines on a read-only AVD on 5600, no account signed in (evidence README, shots 15 to 18).
 
 **Iterations:** 6 (models alternated: 1 opus, 2 sonnet, 3 opus, 4 sonnet, 5 opus, 6 sonnet)
 **Converged:** Yes (iteration 6: no NEW finding after deduplication; no ASKED finding)
@@ -115,3 +125,87 @@ Final validation (6j), on head 0d65d3b6e6:
 | 19 | 5 | NIT | ChatSearch / ChatScreen | guard readability, comment | FIXED |
 | 20 | 5 | NIT | ChatSearchBar | TalkBack label twice | DEFERRED (house pattern) |
 | 21 | 6 | - | - | duplicates of 8 and the plan's answers-8046 follow-up | DUPLICATE |
+
+## Second loop (after the rebase onto C2 part 1, #10388)
+
+The rebase onto answers-8046 added code (reply lines while searching, `ChatSearch.Loaded`), so the branch was reviewed
+again from scratch: 10 iterations, opus and sonnet alternating, reviewers diffing against origin/answers-8046.
+**converged: false under Splinter's cap** (a challenge loop ends at 8 rounds unless a BLOCKER is still open; Liu Kang
+m8850): rounds 9 and 10 ran past the cap with no BLOCKER open. As a fact, round 10 returned no NEW finding after
+deduplication.
+
+### Per-Iteration Breakdown (second loop)
+
+#### Iteration 1 (opus)
+
+- [CONVENTION] branch named trial-search-on-answers, so plan and proof lookup failed --> FIXED (work moved to search-8046)
+- [CONVENTION] plan stale (Conversation untouched, reply lines "left to the rebase") --> FIXED
+- [WARNING] key(needle) rebuilds Conversation per keystroke --> DEFERRED: lazy list lays out visible rows; button state lives in the poller's state
+- [WARNING] sending: a cancelled or thrown send left the line set --> FIXED (try/finally; tests for throw and cancel)
+- [NIT] evidence README predates reply lines --> FIXED (named; later shot, 15 and 16)
+- [NIT] `reported` reused to take buttons away --> FIXED (comment)
+- [NIT] had holder style --> DEFERRED (style)
+
+#### Iteration 2 (sonnet)
+
+- [WARNING] compiles? (reviewer did not build) --> confirmed by Gradle 787/0
+- [WARNING] noThread could drop a search on a transient null --> DEFERRED: the poller outlives the screen, no null across a rotation
+- [WARNING] reply lines not device-checked --> FIXED (shots 15, 16)
+- [NIT] the two earlier-page guards unnamed --> FIXED (comment)
+- [NIT] smart cast on state.thread --> FIXED (local)
+- [NIT] restored empty row not focused after rotation --> DEFERRED (documented rule)
+
+#### Iteration 3 (opus)
+
+- [WARNING] Try again on an older failed message when the newest is filtered out --> FIXED (Loaded.newestMineAt, test with naive control)
+- [NIT] restart comment --> FIXED
+- [NIT] placeholder read twice by TalkBack --> FIXED (clearAndSetSemantics)
+- [NIT] README names a pre-rebase sha --> FIXED (worded)
+- [NIT] sent line reset on a trailing space --> DEFERRED (harmless)
+
+#### Iteration 4 (sonnet)
+
+- [WARNING] device evidence predates the rebase --> DUPLICATE of iteration 2
+- [NIT] underOriginal computed while searching --> DEFERRED (cheap)
+- [NIT] test imports and blank lines --> FIXED
+- [CONVENTION] filter rule shared with the iPhone only by comment --> DEFERRED (cross-platform vectors are out of this card)
+
+#### Iteration 5 (opus)
+
+- [WARNING] sending's comment and plan overstated the code --> FIXED (prose matches the tested behaviour; rotation case accepted in plan)
+- [WARNING] olderLeft derived twice --> FIXED (ChatSearch.olderLeft, one rule for both views)
+- [WARNING] no Compose wiring test --> DUPLICATE (device shots)
+- [CONVENTION] commit subjects not `<branch> -- <message>` --> FIXED (reworded, tree unchanged)
+- [CONVENTION] plan name without timestamp --> DEFERRED: side-branch plans are `<branch>.md` (haptics-8046.md merged), the gate finds them by branch
+- [NIT] earlier fields reset while searching --> FIXED (comment)
+
+#### Iteration 6 (sonnet)
+
+- [WARNING] key remount, restart drop, hidden failed sends --> DUPLICATES
+- [NIT] 44 dp targets --> DEFERRED (the Back button's house size)
+- [NIT] which Back handler wins --> FIXED (comment)
+
+#### Iteration 7 (opus)
+
+- [WARNING] blank screen when searching hides the only sends --> FIXED (nothingMatches counts sends; test)
+- [NIT] view re-run on each poll --> DEFERRED: remembering on part of the state would hand Conversation stale fields
+- [NIT] device re-shoot, focus after rotation, README sha, mixed prefixes --> DUPLICATES / FIXED by the reword
+
+#### Iteration 8 (sonnet)
+
+- [WARNING] overlapping sends clear each other's line --> DEFERRED: the worst case is a missing line, the accepted safer failure
+- [NIT] test row helper malformed time for long ids --> FIXED
+- [NIT] focus-close, key remount, screenshots --> DUPLICATES / intended
+
+#### Iteration 9 (opus, past the cap)
+
+- [NIT] earlier-page effect called the load it captured --> FIXED (rememberUpdatedState)
+- [NIT] refusal before the first full read clears the search --> FIXED (comment)
+- [NIT] search state not keyed on the session --> FIXED (rememberSaveable(session))
+- [NIT] field label once words are typed --> DEFERRED (the composer does the same)
+
+#### Iteration 10 (sonnet, past the cap)
+
+- [WARNING] key remount, `reported` reuse, rotation line --> DUPLICATES
+- [NIT] README sha, restart wording --> DUPLICATES
+- [STRENGTH] no NEW finding after deduplication
