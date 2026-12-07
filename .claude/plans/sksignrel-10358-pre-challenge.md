@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: sksignrel-10358
-diff_hash: d574f24dcc44f99d34258f88352beea6025a3690ce76e4335d8c397e25d12e6b
+diff_hash: 12f505ce08379b882fc6ea692f229c8f6ffdc31cacf5a277e49bc4b9c1ec7216
 validation: local (tools/pre-pr.sh through the queue on the fleet Mac, ended 2026-12-07 12:35:55 CST with rc 0 on this head's code, rebased clean onto main after #10370 merged, every changed line identical; 65 test files and the gates, 516 tests, 515 pass, 0 fail, 1 skipped; CI runs the whole suite)
 subdir_audit: not run (no CLAUDE.md in the diff)
 timestamp: 2026-12-07T18:36:21Z
@@ -37,3 +37,5 @@ A follow-up to #10370 from Angel's second read of it: tools/lib/service-keys-sig
 
 #### Iteration 4
 **New findings:** NITs only --> not fixed (cosmetic)
+
+The plan file (.claude/plans/sksignrel-10358.md) was added after the review because the PR hook requires one; it carries no code, so the diff_hash above was updated and the review not rerun.
