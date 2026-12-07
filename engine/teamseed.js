@@ -146,7 +146,7 @@ async function refresh(cat) {
    over either. */
 const LOOK_NAME = /^[a-z]+(-[a-z]+)*$/;
 const SETUP_KEY = /^[a-z0-9]+(-[a-z0-9]+)*$/;
-const line = (v) => typeof v === 'string' && v.trim().length > 0;
+const line = (v) => typeof v === 'string' && v.trim().length > 0 && v.length <= 200;   // the catalogue builder's MAX_LINE
 
 /** The look for a heading: { icon, colour }, two names the page maps to its own art, or null. Looked up by the
  *  trimmed heading; the catalogue's builder refuses a heading with spaces around it, so the keys match. */
@@ -167,7 +167,8 @@ function workflowOf(team) {
   for (const q of w.setup) {
     if (!q || typeof q !== 'object' || typeof q.key !== 'string' || !SETUP_KEY.test(q.key) || keys.has(q.key) || !line(q.ask)) return null;
     if (q.help !== undefined && !line(q.help)) return null;
-    if (q.choices !== undefined && (!Array.isArray(q.choices) || q.choices.length < 2 || q.choices.length > 12 || !q.choices.every(line))) return null;
+    if (q.choices !== undefined && (!Array.isArray(q.choices) || q.choices.length < 2 || q.choices.length > 12 || !q.choices.every(line)
+      || new Set(q.choices.map((x) => x.toLowerCase())).size !== q.choices.length)) return null;
     keys.add(q.key);
     setup.push({ key: q.key, ask: q.ask, ...(q.help !== undefined ? { help: q.help } : {}), ...(q.choices !== undefined ? { choices: q.choices.slice() } : {}) });
   }

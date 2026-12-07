@@ -326,7 +326,7 @@ function teams() {
 /** kosmos#10403: each team heading's look on the marketplace, { heading: { icon, colour } }, as the catalogue gives it.
  *  A copy, and {} for a catalogue without one (every catalogue before 10403). Not checked by shapeProblem, as
  *  group is not (#5021): engine/teamseed.js keeps only well formed looks, so a bad one costs a tile its look,
- *  never the board its catalogue. */
+ *  never the board its catalogue. Read it through teamseed.list(), which applies that check; this copy is unchecked. */
 function groupLooks() {
   const g = readTeams().groupLooks;
   return g && typeof g === 'object' && !Array.isArray(g) ? structuredClone(g) : {};
