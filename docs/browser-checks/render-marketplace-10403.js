@@ -70,6 +70,11 @@ async function run(engine, setting, viewport) {
         const m = u.match(/\/api\/teams\/seeded\/([^?]+)/);
         if (m) { const d = detail[decodeURIComponent(m[1])]; return d ? enc({ ok: true, ...d }) : enc({ error: 'no such team' }, 404); }
         if (u.includes('/api/teams/seeded')) { window.__listReads = (window.__listReads || 0) + 1; return enc({ teams }); }
+        // The roles answer carries the own entry, so the Team step shows its org chart option by the page's own path.
+        if (u.includes('/api/roles')) {
+          return enc({ roles: [{ key: 'pm', label: 'Project Manager', blurb: 'Runs the work.', group: 'Running the work' }],
+            own: { key: 'own', label: 'Your own', blurb: 'Describe it yourself.' }, models: [], catalogue: { loaded: true } });
+        }
         return enc({});
       };
     }, [TEAMS, DETAIL, setting]);
@@ -220,6 +225,13 @@ const screen = (page) => page.evaluate(() => {
     await page.waitForTimeout(150);
     const focus = await page.evaluate(() => document.activeElement && document.activeElement.dataset.key);
     chk((await shown(page, 'cstep-market')) && focus === 'books', `${name}: All teams goes back, to the tile it came from`, String(focus));
+    // The next team's page shows its tile line again: here a team whose detail does not answer, so the line is all.
+    await page.click('#mk-list .mk-section:not(:first-child) .mk-tile[data-key="home"]');
+    await page.waitForTimeout(250);
+    const homeLine = await page.evaluate(() => { const b = document.getElementById('mk-team-blurb'); return { hidden: b.hidden, text: b.textContent }; });
+    chk(!homeLine.hidden && homeLine.text === 'Runs the house.', `${name}: after a team with a description, the next team's tile line shows again`, JSON.stringify(homeLine));
+    await page.click('#mk-back');
+    await page.waitForTimeout(150);
 
     await page.evaluate(() => { window.__calls = []; });
     await page.click('#mk-list .mk-section:not(:first-child) .mk-tile[data-key="sales"]');
@@ -287,7 +299,8 @@ const screen = (page) => page.evaluate(() => {
       chartShown: !document.getElementById('team-orgchart-opt').hidden,
       chartFirst: Boolean(document.getElementById('team-orgchart-opt').compareDocumentPosition(document.getElementById('team-seeded-pick')) & Node.DOCUMENT_POSITION_FOLLOWING),
     }));
-    chk(lay.title === 'Start from scratch' && lay.label === (lay.chartShown ? 'Or pick a team from a list' : 'Pick a team from a list') && lay.chartFirst, `${name}: from scratch, the step leads with the org chart and lists the teams second`, JSON.stringify(lay));
+    lay.chartLabel = await page.textContent('#team-orgchart-label');
+    chk(lay.chartShown && lay.chartLabel === 'Upload an org chart of your own people' && lay.title === 'Start from scratch' && lay.label === 'Or pick a team from a list' && lay.chartFirst, `${name}: from scratch, the step leads with the org chart and lists the teams second`, JSON.stringify(lay));
     // While roles load or fail the org chart is hidden: the picker then has no divider above it and no "Or".
     const noChart = await page.evaluate(() => {
       const opt = document.getElementById('team-orgchart-opt'); const was = opt.hidden;
