@@ -1,0 +1,40 @@
+# search-8046: search in the conversation (kosmos#8046 audit item 7)
+
+Branch off android-shell-8046; one PR into it (Liu merges side branches).
+
+## Done when
+- A magnifier in the chat's top bar opens a search row; the conversation then shows only the loaded rows the words match
+  (the iPhone's Board.chatFilter rule: the agent's name keeps its rows, any row by its text, any case, trimmed).
+- No earlier page loads while the row is open; phone-sent bubbles hide while searching; "Nothing here matches ..." shows
+  when loaded rows exist and none match; a message sent while searching gets the iPhone's line under the box.
+- Ending a search (cross, Back, or leaving an empty field) brings the whole conversation back at the newest message.
+- The iPhone's LogicTests vectors pass on Android (ChatSearchTest), plus the view rules.
+
+## What
+- board/ChatSearch.kt (new): searching, filter, view, nothingMatches and the words.
+- chat/ChatSearchBar.kt (new): SearchButton (drawn magnifier) and ChatSearchBar.
+- chat/ChatScreen.kt: ChatScreen's body (search state, bar under TopBar, Conversation fed ChatSearch.view, NoMatch,
+  the sent-while-searching line) and TopBar (onSearch + SearchButton). Conversation, MessageRow and ChatHost untouched
+  (Sub-Zero's answers-8046 and Johnny's chatfiles-8046 own those).
+
+## Decisions
+- The filter is applied to the state handed to Conversation, not inside it: Conversation's scrolling logic stays as is,
+  and the two open PRs in Conversation do not conflict. Rejected: a `searching` param through Conversation (touches
+  its signature, which both colleagues edit).
+- The live ask guard: filtering can drop the live question and make an older one the last ask, which would draw the
+  Mac's buttons and "answer here" under the wrong words. When the words drop it, every ask left is drawn as answered and
+  `waiting` is passed false. The iPhone does not guard this; Android's choicesFor gives buttons to the last ask only,
+  so without the guard it would be wrong here.
+- The list is keyed on `searching`, so starting or ending a search opens a new list at the newest message (ChatView
+  settles at the end on both). Opening the empty row does not remount.
+- Back puts the search away before it closes the chat (Android's own convention).
+
+## Weakest part
+- Keying the list remounts Conversation: its rememberSaveable place keys on chatOpening, so a restored place could
+  reapply. Measured on device that ending a search lands at the newest message.
+- Reply lines (Sub-Zero's headsHidden): once answers-8046 lands, hidden reply heads must be empty while searching, as
+  ChatView does. Left to the rebase after his merge.
+
+## Tests
+- ChatSearchTest: the iPhone's vectors, the view (pages and latest read as one, no earlier page, no sends), the live ask
+  guard with a naive control, deny-only No, nothingMatches.
