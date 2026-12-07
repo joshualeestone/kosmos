@@ -3,7 +3,7 @@ pre_challenge: true
 method: challenge-loop
 branch: fwdcount-10225
 diff_hash: 58f695a4514b84a5ce5ccfb0f8b3d9582b88b84236b1859b17ef2b1341cf09b2
-validation: tools/pre-pr.sh queued on this head; the six feedbackday test files and server.dm-elsewhere-8141 pass
+validation: tools/pre-pr.sh passed (567 tests, 0 failed, the gates); the six feedbackday test files and server.dm-elsewhere-8141 pass
 subdir_audit: n/a
 timestamp: 2026-12-07T04:39:25Z
 iterations: 1
