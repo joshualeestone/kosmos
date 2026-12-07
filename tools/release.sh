@@ -1363,7 +1363,7 @@ if [ "$_suite_exit" -ne 0 ]; then
   # #2017.
   # `if VAR=$(...)` captures the verdict's exit WITHOUT tripping errexit and
   # WITHOUT a pipe -- a pipe would let a downstream exit mask the verdict's.
-  echo "--- #2006: re-running the failing file(s) / the whole gate in isolation before deciding (if node files are dismissed, the shell part then runs, up to a suite's length; its output grows in $_suite_log.shell-part.log, #9713) ---"
+  echo "--- #2006: re-running the failing file(s) / the whole gate in isolation before deciding (if node files are dismissed, the shell part then runs, up to a suite's length, and once more if it is red with clean leak guards, #10331; its output grows in $_suite_log.shell-part.log, #9713) ---"
   # kosmos#9713: the rerun can now add a shell part of up to a suite's length, after a step that may already have used
   # much of its #5134 renewals (3+3b runs as one step in a parallel cut). Give this stretch its own renewals, taking
   # back only a claim that is still ours (see _cut_renew_restart_if_ours).
@@ -1377,7 +1377,7 @@ if [ "$_suite_exit" -ne 0 ]; then
     printf '%s version=%s isolation_rerun=%s suite_exit=%s route=%s\n' "$(date -u +%FT%TZ)" "$V" "$_rr_word" "$_suite_exit" "$_rr_route"
   } >> "$HOME/.claude/logs/cut-suite-runs.log" 2>/dev/null || true
   if [ "$_rr_rc" -ne 0 ]; then
-    echo "the suite is genuinely red: a failing file (or the whole gate) stayed red when re-run alone, the shell part was red on its first run after the node files were dismissed (#9713; its output, if it ran: $_suite_log.shell-part.log), or the failure could not be isolated. Aborting the cut. Full output: $_suite_log"
+    echo "the suite is genuinely red: a failing file (or the whole gate) stayed red when re-run alone, the shell part, run after the node files were dismissed, was red twice or red with a leak (#9713, #10331; its output, if it ran: $_suite_log.shell-part.log), or the failure could not be isolated. Aborting the cut. Full output: $_suite_log"
     exit 1
   fi
   # kosmos#9878: when the shell part ran here for the first time (#9713), its count is in its own log; read its last

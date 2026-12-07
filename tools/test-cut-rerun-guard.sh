@@ -12,6 +12,11 @@ REPO="$(cd "$HERE/.." && pwd)"
 # from running) and goes on only on a green. Every dismissal arm below expects that part green, so the seam is set
 # here; the #9713 arms near the end set it themselves. Without this the arms would run the real shell part.
 export KOSMOS_SHELL_RERUN_CMD=true
+# kosmos#10331: has <text> <plain string>. A case match, not printf | grep -q: under pipefail the early reader made
+# these arms red by themselves on a loaded machine (9 arms of main's own copy at a load of 77, 12-07).
+has() { case "$1" in *"$2"*) return 0 ;; esac; return 1; }
+# The route helper sits up here because arms above its old place use it too (kosmos#10331).
+route_of() { kosmos_isolation_rerun_route "$1" "$2"; }
 
 fails=0
 ok()  { echo "  PASS  $1"; }
@@ -64,9 +69,9 @@ log_none="$WORK/log-none"
 if out="$(kosmos_isolation_rerun_verdict "$log_pass" "$WORK" 1)"; then rc=0; else rc=$?; fi
 [ "$rc" -eq 0 ] && ok "a file that passes alone (the report accounts for it) -> verdict 0 (contention dismissed)" \
   || bad "contention case: rc=$rc, expected 0"
-printf '%s\n' "$out" | grep -q "Dismissed" && ok "narration says the file was dismissed (re-ran and why)" \
+has "$out" "Dismissed" && ok "narration says the file was dismissed (re-ran and why)" \
   || bad "narration missing 'Dismissed'"
-printf '%s\n' "$out" | grep -q "The cut proceeds" && ok "narration says the cut proceeds" \
+has "$out" "The cut proceeds" && ok "narration says the cut proceeds" \
   || bad "narration missing the proceed line"
 
 # --- CONTROL (dangerous answer): a file that stays red alone must NOT be dismissed -> verdict 1 ---
@@ -75,7 +80,7 @@ report "$log_fail" 1 0 fail.test.js
 if out="$(kosmos_isolation_rerun_verdict "$log_fail" "$WORK" 2)"; then rc=0; else rc=$?; fi
 [ "$rc" -eq 1 ] && ok "a file red in isolation across all attempts -> verdict 1 (abort), NOT dismissed" \
   || bad "real-red case: rc=$rc, expected 1"
-printf '%s\n' "$out" | grep -q "real failure" && ok "narration names it a real failure" \
+has "$out" "real failure" && ok "narration names it a real failure" \
   || bad "narration missing 'real failure'"
 
 # --- #2006 POST-NODE EXTENSION: a fail-0 red (the report counts 0) is NOT an isolable node
@@ -96,16 +101,16 @@ report "$log_shellred" 0 0
 if out="$(KOSMOS_SUITE_RERUN_CMD=false kosmos_isolation_rerun_verdict "$log_shellred" "$WORK" 1)"; then rc=0; else rc=$?; fi
 [ "$rc" -eq 1 ] && ok "fail-0 + a gate that stays red alone -> verdict 1 (abort), even past a stray 'test at'" \
   || bad "fail-0 gate-red case: rc=$rc, expected 1"
-printf '%s\n' "$out" | grep -q "a real failure, not contention" && ok "narration names it a real failure" \
+has "$out" "a real failure, not contention" && ok "narration names it a real failure" \
   || bad "narration missing 'a real failure, not contention'"
 
 # CONTENTION: a gate that passes alone IS dismissed (the whole point of the extension).
 if out="$(KOSMOS_SUITE_RERUN_CMD=true kosmos_isolation_rerun_verdict "$log_shellred" "$WORK" 1)"; then rc=0; else rc=$?; fi
 [ "$rc" -eq 0 ] && ok "fail-0 + a gate that passes alone -> verdict 0 (contention dismissed)" \
   || bad "fail-0 gate-contention case: rc=$rc, expected 0"
-printf '%s\n' "$out" | grep -q "Dismissed" && ok "narration says the gate was dismissed" \
+has "$out" "Dismissed" && ok "narration says the gate was dismissed" \
   || bad "narration missing 'Dismissed'"
-printf '%s\n' "$out" | grep -q "The cut proceeds" && ok "narration says the cut proceeds" \
+has "$out" "The cut proceeds" && ok "narration says the cut proceeds" \
   || bad "narration missing the proceed line"
 
 # TRANSIENT contention: red on attempt 1, green on attempt 2 -> dismissed (the retry is what
@@ -120,27 +125,27 @@ chmod +x "$flip"
 if out="$(KOSMOS_SUITE_RERUN_MAX=3 KOSMOS_SUITE_RERUN_CMD="sh $flip" kosmos_isolation_rerun_verdict "$log_shellred" "$WORK" 3)"; then rc=0; else rc=$?; fi
 [ "$rc" -eq 0 ] && ok "fail-0 + gate red on attempt 1, green on attempt 2 -> verdict 0 (transient contention dismissed)" \
   || bad "fail-0 gate-transient case: rc=$rc, expected 0"
-printf '%s\n' "$out" | grep -q "attempt 2/3 -> contention" && ok "narration shows it dismissed on the 2nd attempt" \
+has "$out" "attempt 2/3 -> contention" && ok "narration shows it dismissed on the 2nd attempt" \
   || bad "narration missing the attempt-2 dismissal"
 # #5907: the whole-suite path has its own budget, default 1, whatever the caller's max (release.sh passes none, so 3).
 : > "$cnt"
 if out="$(env -u KOSMOS_SUITE_RERUN_MAX KOSMOS_SUITE_RERUN_CMD="sh $flip" bash -c '. "$1/tools/lib/cut-rerun-guard.sh"; kosmos_isolation_rerun_verdict "$2" "$3"' _ "$REPO" "$log_shellred" "$WORK")"; then rc=0; else rc=$?; fi
-[ "$rc" -eq 1 ] && [ "$(wc -l < "$cnt" | tr -d ' ')" = 1 ] && printf '%s\n' "$out" | grep -q "re-cut with KOSMOS_SUITE_RERUN_MAX=3 set to allow up to 3" && ok "by default the whole suite is re-run ONCE, whatever the file-by-file max (one red attempt, then abort, naming the override)" \
+[ "$rc" -eq 1 ] && [ "$(wc -l < "$cnt" | tr -d ' ')" = 1 ] && has "$out" "re-cut with KOSMOS_SUITE_RERUN_MAX=3 set to allow up to 3" && ok "by default the whole suite is re-run ONCE, whatever the file-by-file max (one red attempt, then abort, naming the override)" \
   || bad "default whole-suite budget: rc=$rc runs=$(wc -l < "$cnt" | tr -d ' ') out=$out"
 for badmax in 0 abc 007 6 1000 99999999999999999999; do
   : > "$cnt"
   if out="$(KOSMOS_SUITE_RERUN_MAX="$badmax" KOSMOS_SUITE_RERUN_CMD="sh $flip" kosmos_isolation_rerun_verdict "$log_shellred" "$WORK" 3)"; then rc=0; else rc=$?; fi
-  { [ "$rc" -eq 1 ] && [ "$(wc -l < "$cnt" | tr -d ' ')" = 1 ] && printf '%s\n' "$out" | grep -q "budget '$badmax' is not a whole number from 1 to 5"; } \
+  { [ "$rc" -eq 1 ] && [ "$(wc -l < "$cnt" | tr -d ' ')" = 1 ] && has "$out" "budget '$badmax' is not a whole number from 1 to 5"; } \
     && ok "KOSMOS_SUITE_RERUN_MAX=$badmax runs the suite once and says so (never 'across all 0 attempts')" \
     || bad "bad budget $badmax: rc=$rc runs=$(wc -l < "$cnt" | tr -d ' ') out=$out"
 done
 : > "$cnt"
 if out="$(KOSMOS_SUITE_RERUN_MAX=5 KOSMOS_SUITE_RERUN_CMD="sh $flip" kosmos_isolation_rerun_verdict "$log_shellred" "$WORK" 1)"; then rc=0; else rc=$?; fi
-{ [ "$rc" -eq 0 ] && [ "$(wc -l < "$cnt" | tr -d ' ')" = 2 ] && ! printf '%s\n' "$out" | grep -q "not a whole number"; } \
+{ [ "$rc" -eq 0 ] && [ "$(wc -l < "$cnt" | tr -d ' ')" = 2 ] && ! has "$out" "not a whole number"; } \
   && ok "KOSMOS_SUITE_RERUN_MAX=5 is accepted (the top of the range): a second attempt runs and dismisses" \
   || bad "budget 5: rc=$rc runs=$(wc -l < "$cnt" | tr -d ' ') out=$out"
 if out="$(KOSMOS_SUITE_RERUN_MAX=3 KOSMOS_SUITE_RERUN_CMD=false kosmos_isolation_rerun_verdict "$log_shellred" "$WORK" 1)"; then rc=0; else rc=$?; fi
-{ [ "$rc" -eq 1 ] && printf '%s\n' "$out" | grep -q "across all 3 attempts" && ! printf '%s\n' "$out" | grep -q "re-cut with KOSMOS_SUITE_RERUN_MAX=3 set"; } \
+{ [ "$rc" -eq 1 ] && has "$out" "across all 3 attempts" && ! has "$out" "re-cut with KOSMOS_SUITE_RERUN_MAX=3 set"; } \
   && ok "an abort at a budget of 3 or more does not tell the person to set 3" \
   || bad "budget 3 abort: rc=$rc out=$out"
 
@@ -154,7 +159,7 @@ if out="$(KOSMOS_SUITE_RERUN_CMD='grep -q sentinel repo-marker' kosmos_isolation
 # its if-wrapper) must reach the rerun loop and dismiss without aborting at any bare-list step.
 export REPO WORK log_shellred
 eset3_out="$(bash -c 'set -euo pipefail; export KOSMOS_SUITE_RERUN_SLEEP=0 KOSMOS_SUITE_RERUN_CMD=true; . "$REPO/tools/lib/cut-rerun-guard.sh"; kosmos_isolation_rerun_verdict "$log_shellred" "$WORK" 2' 2>&1)"; eset3_rc=$?
-if [ "$eset3_rc" -eq 0 ] && printf '%s\n' "$eset3_out" | grep -q "Dismissed"; then
+if [ "$eset3_rc" -eq 0 ] && has "$eset3_out" "Dismissed"; then
   ok "as a DIRECT caller under set -euo pipefail, the fail-0 rerun reaches the loop and dismisses (errexit-safe)"
 else
   bad "errexit-safety (dismiss path): rc=$eset3_rc out=[$eset3_out]"
@@ -166,7 +171,7 @@ fi
 # A bare `&&` list or a `((...))` that returned non-zero here would abort before the
 # verdict; the correct behavior is a clean return 1 (the loop exhausts and aborts).
 eset4_out="$(bash -c 'set -euo pipefail; export KOSMOS_SUITE_RERUN_SLEEP=0 KOSMOS_SUITE_RERUN_CMD=false KOSMOS_SUITE_RERUN_MAX=2; . "$REPO/tools/lib/cut-rerun-guard.sh"; kosmos_isolation_rerun_verdict "$log_shellred" "$WORK" 2' 2>&1)"; eset4_rc=$?
-if [ "$eset4_rc" -eq 1 ] && printf '%s\n' "$eset4_out" | grep -q "across all 2 attempts" && printf '%s\n' "$eset4_out" | grep -q "re-cut with KOSMOS_SUITE_RERUN_MAX=3 set"; then
+if [ "$eset4_rc" -eq 1 ] && has "$eset4_out" "across all 2 attempts" && has "$eset4_out" "re-cut with KOSMOS_SUITE_RERUN_MAX=3 set"; then
   ok "as a DIRECT caller under set -euo pipefail, the multi-attempt abort path exercises the increment + sleep-guard and returns 1 cleanly (errexit-safe)"
 else
   bad "errexit-safety (multi-attempt abort path): rc=$eset4_rc out=[$eset4_out]"
@@ -282,7 +287,7 @@ if out="$(kosmos_isolation_rerun_verdict "$log_notally" "$WORK" 1)"; then rc=0; 
 # and narrate, not abort at the fail_count assignment. Runs in a fresh set -e shell. ---
 export REPO WORK log_notally
 eset_out="$(bash -c 'set -euo pipefail; . "$REPO/tools/lib/cut-rerun-guard.sh"; kosmos_isolation_rerun_verdict "$log_notally" "$WORK" 1' 2>&1)"; eset_rc=$?
-if [ "$eset_rc" -eq 1 ] && printf '%s\n' "$eset_out" | grep -q "cannot be proven complete"; then
+if [ "$eset_rc" -eq 1 ] && has "$eset_out" "cannot be proven complete"; then
   ok "as a DIRECT caller under set -euo pipefail, no report returns 1 and narrates (errexit-safe, early branch)"
 else
   bad "errexit-safety: a direct set -e caller aborted before narrating -- rc=$eset_rc out=[$eset_out]"
@@ -292,7 +297,7 @@ fi
 # and the node --test rerun under active set -e, then dismisses. Guards those paths too.
 export log_pass
 eset2_out="$(bash -c 'set -euo pipefail; . "$REPO/tools/lib/cut-rerun-guard.sh"; kosmos_isolation_rerun_verdict "$log_pass" "$WORK" 1' 2>&1)"; eset2_rc=$?
-if [ "$eset2_rc" -eq 0 ] && printf '%s\n' "$eset2_out" | grep -q "Dismissed"; then
+if [ "$eset2_rc" -eq 0 ] && has "$eset2_out" "Dismissed"; then
   ok "as a DIRECT caller under set -euo pipefail, a contention log reaches the rerun loop and dismisses (errexit-safe, deep)"
 else
   bad "errexit-safety (deep): rc=$eset2_rc out=[$eset2_out]"
@@ -310,7 +315,7 @@ report "$log_missing" 1 0 ghost.test.js
 if out="$(kosmos_isolation_rerun_verdict "$log_missing" "$WORK" 1)"; then rc=0; else rc=$?; fi
 [ "$rc" -eq 1 ] && ok "a named-but-missing file -> verdict 1 (cannot isolate, abort)" \
   || bad "missing-file case: rc=$rc, expected 1"
-printf '%s\n' "$out" | grep -q "NOT FOUND" && ok "narration says NOT FOUND" \
+has "$out" "NOT FOUND" && ok "narration says NOT FOUND" \
   || bad "narration missing 'NOT FOUND'"
 
 # --- MIXED: one dismissable + one real -> verdict 1 (a real failure among contention still aborts) ---
@@ -342,15 +347,49 @@ if out="$(KOSMOS_SUITE_RERUN_SLEEP=0 KOSMOS_SUITE_RERUN_CMD=true KOSMOS_SHELL_RE
 [ "$rc" -eq 0 ] && ok "#9713 the whole-gate path does not run the shell part separately" || bad "#9713 whole-gate path ran the shell part (rc=$rc): $out"
 # KOSMOS_SUITE_RERUN_MAX is the attempt budget: red then green dismisses with 2 attempts, aborts with 1.
 sflip="$WORK/shell-flip.sh"; scount="$WORK/shell-flip.count"
-printf '%s\n' "n=\$(cat \"$scount\" 2>/dev/null || echo 0); n=\$((n + 1)); echo \"\$n\" > \"$scount\"; [ \"\$n\" -ge 2 ]" > "$sflip"
+printf '%s\n' "n=\$(cat \"$scount\" 2>/dev/null || echo 0); n=\$((n + 1)); echo \"\$n\" > \"$scount\"; printf 'checked\\n' > \"\$KOSMOS_TEST_FAILURES_REPORT.gates\"; [ \"\$n\" -ge 2 ]" > "$sflip"
+# kosmos#10331: stand-ins for a red shell part. Each counts its runs in \$scount and writes the leak record a real
+# run-tests.sh writes beside the report path it is given: clean, a red guard, or cut short (no "checked" line).
+sredclean="$WORK/shell-red-clean.sh"; sredleak="$WORK/shell-red-leak.sh"; sredshort="$WORK/shell-red-short.sh"
+printf '%s\n' "echo x >> \"$scount\"; printf 'checked\\n' > \"\$KOSMOS_TEST_FAILURES_REPORT.gates\"; exit 1" > "$sredclean"
+printf '%s\n' "echo x >> \"$scount\"; printf 'checked\\nred #4273 the suite left a process behind\\n' > \"\$KOSMOS_TEST_FAILURES_REPORT.gates\"; exit 1" > "$sredleak"
+printf '%s\n' "echo x >> \"$scount\"; printf 'red #4273 x\\n' > \"\$KOSMOS_TEST_FAILURES_REPORT.gates\"; exit 1" > "$sredshort"
+snorec="$WORK/shell-red-norecord.sh"
+printf '%s\n' "echo x >> \"$scount\"; exit 1" > "$snorec"
 : > "$scount"
 if out="$(KOSMOS_SUITE_RERUN_SLEEP=0 KOSMOS_SUITE_RERUN_MAX=2 KOSMOS_SHELL_RERUN_CMD="sh $sflip" kosmos_isolation_rerun_verdict "$log_pass" "$WORK" 1)"; then rc=0; else rc=$?; fi
 [ "$rc" -eq 0 ] && case "$out" in *"green on attempt 2/2"*) true ;; *) false ;; esac \
   && ok "#9713 KOSMOS_SUITE_RERUN_MAX=2 gives the shell part a second attempt" || bad "#9713 second attempt not taken (rc=$rc): $out"
 : > "$scount"
 if out="$(env -u KOSMOS_SUITE_RERUN_MAX KOSMOS_SUITE_RERUN_SLEEP=0 KOSMOS_SHELL_RERUN_CMD="sh $sflip" bash -c '. "$1/tools/lib/cut-rerun-guard.sh"; kosmos_isolation_rerun_verdict "$2" "$3" 1' _ "$REPO" "$log_pass" "$WORK")"; then rc=0; else rc=$?; fi
-[ "$rc" -eq 1 ] && case "$out" in *"red on attempt 1/1"*"re-cut"*) true ;; *) false ;; esac \
-  && ok "#9713 the default budget is one attempt, and the abort says to re-cut" || bad "#9713 default budget wrong (rc=$rc): $out"
+[ "$rc" -eq 0 ] && case "$out" in *"red on attempt 1/2"*"leak guards were clean"*"green on attempt 2/2"*"The cut proceeds"*) true ;; *) false ;; esac \
+  && ok "#10331 with no budget set, a red shell part with clean leak guards gets one more run, and a green there proceeds" || bad "#10331 default second run not taken (rc=$rc): $out"
+[ "$(route_of "$out" "$rc")" = files_then_shell_second_run ] && ok "#10331 route: green only on the second run -> files_then_shell_second_run" || bad "#10331 route second run: $(route_of "$out" "$rc")"
+# DANGEROUS ANSWER: a red that stays red on the second run still aborts, after exactly two runs.
+: > "$scount"
+if out="$(env -u KOSMOS_SUITE_RERUN_MAX KOSMOS_SUITE_RERUN_SLEEP=0 KOSMOS_SHELL_RERUN_CMD="sh $sredclean" bash -c '. "$1/tools/lib/cut-rerun-guard.sh"; kosmos_isolation_rerun_verdict "$2" "$3" 1' _ "$REPO" "$log_pass" "$WORK")"; then rc=0; else rc=$?; fi
+[ "$rc" -eq 1 ] && [ "$(wc -l < "$scount" | tr -d ' ')" = 2 ] && case "$out" in *"red on attempt 2/2"*"no green in 2 attempt"*"the cut aborts"*) true ;; *) false ;; esac \
+  && ok "#10331 a shell part red on both runs aborts, after exactly 2 runs" || bad "#10331 red twice (rc=$rc, runs=$(wc -l < "$scount" | tr -d ' ')): $out"
+[ "$(route_of "$out" "$rc")" = shell_part_red ] && ok "#10331 route: red twice -> shell_part_red" || bad "#10331 route red twice: $(route_of "$out" "$rc")"
+# DANGEROUS ANSWER: a leak is state on the machine, not load. A red leak guard in the first run gets NO second run.
+: > "$scount"
+if out="$(KOSMOS_SUITE_RERUN_SLEEP=0 KOSMOS_SUITE_RERUN_MAX=2 KOSMOS_SHELL_RERUN_CMD="sh $sredleak" kosmos_isolation_rerun_verdict "$log_pass" "$WORK" 1)"; then rc=0; else rc=$?; fi
+[ "$rc" -eq 1 ] && [ "$(wc -l < "$scount" | tr -d ' ')" = 1 ] && case "$out" in *"a leak guard was red in that run (#4273 the suite left a process behind)"*"no second run"*"the cut aborts"*) true ;; *) false ;; esac \
+  && ok "#10331 a red leak guard in the first run gets no second run, even with a budget of 2, and is named" || bad "#10331 leak (rc=$rc, runs=$(wc -l < "$scount" | tr -d ' ')): $out"
+# A leak record that is missing, or cut short, cannot rule a leak out: no second run either.
+for s in "$snorec" "$sredshort"; do
+  : > "$scount"
+  if out="$(KOSMOS_SUITE_RERUN_SLEEP=0 KOSMOS_SHELL_RERUN_CMD="sh $s" kosmos_isolation_rerun_verdict "$log_pass" "$WORK" 1)"; then rc=0; else rc=$?; fi
+  [ "$rc" -eq 1 ] && [ "$(wc -l < "$scount" | tr -d ' ')" = 1 ] && case "$out" in *"a leak cannot be ruled out"*"no second run"*) true ;; *) false ;; esac \
+    && ok "#10331 ${s##*/}: a leak record that cannot be read gets no second run" || bad "#10331 ${s##*/} (rc=$rc, runs=$(wc -l < "$scount" | tr -d ' ')): $out"
+done
+# Nothing of a run's leak record is left beside the suite log, green or red.
+left="$(ls "$WORK" | grep -c 'attempt[0-9]*\.failures\.json' || true)"
+[ "$left" = 0 ] && ok "#10331 no per-run report or leak record is left behind" || bad "#10331 $left per-run report files left in $WORK"
+# The record the second run depends on is written by run-tests.sh in a shell-only run (pinned in source: a real
+# shell-only run is a suite's length, so it is not run here).
+grep -qF 'if [ -n "$_RT_FAILURES_REPORT" ] && { [ -f "$_RT_FAILURES_REPORT" ] || [ "$KOSMOS_TEST_PART" = shell ]; }; then' "$REPO/tools/run-tests.sh" \
+  && ok "#10331 run-tests.sh writes its leak record in a shell-only run too" || bad "#10331 run-tests.sh no longer writes the leak record in a shell-only run: every red shell part would then read as 'cannot be ruled out'"
 # The DEFAULT command (no seam) runs run-tests.sh in the repo with only the shell part asked for, said on purpose.
 stub="$WORK/stub"; mkdir -p "$stub/tools"; cp "$WORK/pass.test.js" "$stub/pass.test.js"
 # The stub's shell-shard lists 3 commands for `list 1 1`, so the proof the guard wants is "all 3 passed".
@@ -404,7 +443,6 @@ if out="$(env -u KOSMOS_SHELL_RERUN_CMD bash -c '. "$1/tools/lib/cut-rerun-guard
 [ "$rc" -eq 1 ] && case "$out" in *"could not count its commands"*) true ;; *) false ;; esac \
   && ok "#9713 a shell-shard list that fails aborts" || bad "#9713 uncountable list (rc=$rc): $out"
 # The route the audit line records, from REAL verdict output for each route.
-route_of() { kosmos_isolation_rerun_route "$1" "$2"; }
 if out="$(KOSMOS_SHELL_RERUN_CMD=true kosmos_isolation_rerun_verdict "$log_pass" "$WORK" 1)"; then rc=0; else rc=$?; fi
 [ "$(route_of "$out" "$rc")" = files_then_shell ] && ok "#9713 route: node files dismissed, shell part green -> files_then_shell" || bad "#9713 route green: $(route_of "$out" "$rc")"
 if out="$(KOSMOS_SHELL_RERUN_CMD=false kosmos_isolation_rerun_verdict "$log_pass" "$WORK" 1)"; then rc=0; else rc=$?; fi
@@ -416,9 +454,9 @@ if out="$(env -u KOSMOS_SHELL_RERUN_CMD bash -c '. "$1/tools/lib/cut-rerun-guard
 # not a red verdict on the part; one where shell-shard started and something failed is red.
 printf '%s\n' "if (process.argv[2] === 'list') console.log('a\\nb\\nc');" > "$stub/tools/shell-shard.js"
 printf '%s\n' 'echo "run-tests: refusing: the machine is held by someone else"; exit 1' > "$stub/tools/run-tests.sh"
-if out="$(env -u KOSMOS_SHELL_RERUN_CMD bash -c '. "$1/tools/lib/cut-rerun-guard.sh"; kosmos_isolation_rerun_verdict "$2" "$3" 1' _ "$REPO" "$log_stub" "$stub")"; then rc=0; else rc=$?; fi
-[ "$rc" -eq 1 ] && [ "$(route_of "$out" "$rc")" = shell_part_not_started ] && case "$out" in *"did not start on attempt 1/1"*) true ;; *) false ;; esac \
-  && ok "#9713 a run-tests.sh that refuses before shell-shard starts -> 'did not start', route shell_part_not_started" || bad "#9713 refusal (rc=$rc, route $(route_of "$out" "$rc")): $out"
+if out="$(env -u KOSMOS_SHELL_RERUN_CMD KOSMOS_SUITE_RERUN_SLEEP=0 bash -c '. "$1/tools/lib/cut-rerun-guard.sh"; kosmos_isolation_rerun_verdict "$2" "$3" 1' _ "$REPO" "$log_stub" "$stub")"; then rc=0; else rc=$?; fi
+[ "$rc" -eq 1 ] && [ "$(route_of "$out" "$rc")" = shell_part_not_started ] && case "$out" in *"did not start on attempt 1/2"*"did not start on attempt 2/2"*) true ;; *) false ;; esac \
+  && ok "#9713 a run-tests.sh that refuses before shell-shard starts -> 'did not start' (tried twice, #10331), route shell_part_not_started" || bad "#9713 refusal (rc=$rc, route $(route_of "$out" "$rc")): $out"
 printf '%s\n' 'echo "shell-shard 1/1: 3 of 3 test:shell commands"; exit 1' > "$stub/tools/run-tests.sh"
 if out="$(env -u KOSMOS_SHELL_RERUN_CMD bash -c '. "$1/tools/lib/cut-rerun-guard.sh"; kosmos_isolation_rerun_verdict "$2" "$3" 1' _ "$REPO" "$log_stub" "$stub")"; then rc=0; else rc=$?; fi
 [ "$rc" -eq 1 ] && [ "$(route_of "$out" "$rc")" = shell_part_red ] && ok "#9713 a shell-shard that started and failed -> red, route shell_part_red" || bad "#9713 started red (rc=$rc, route $(route_of "$out" "$rc")): $out"
@@ -428,7 +466,7 @@ if out="$(KOSMOS_SUITE_RERUN_SLEEP=0 KOSMOS_SUITE_RERUN_CMD=true kosmos_isolatio
 [ "$(route_of "$out" "$rc")" = whole_gate ] && ok "#9713 route: no file named -> whole_gate" || bad "#9713 route whole gate: $(route_of "$out" "$rc")"
 # More than 2 attempts would outlast the cut's renewals for this stretch (one took 49 min), so the budget is held to 2.
 : > "$scount"
-if out="$(KOSMOS_SUITE_RERUN_SLEEP=0 KOSMOS_SUITE_RERUN_MAX=5 KOSMOS_SHELL_RERUN_CMD=false kosmos_isolation_rerun_verdict "$log_pass" "$WORK" 1)"; then rc=0; else rc=$?; fi
+if out="$(KOSMOS_SUITE_RERUN_SLEEP=0 KOSMOS_SUITE_RERUN_MAX=5 KOSMOS_SHELL_RERUN_CMD="sh $sredclean" kosmos_isolation_rerun_verdict "$log_pass" "$WORK" 1)"; then rc=0; else rc=$?; fi
 [ "$rc" -eq 1 ] && case "$out" in *"at most 2 times"*"red on attempt 2/2"*) true ;; *) false ;; esac && case "$out" in *"attempt 3/"*) false ;; *) true ;; esac \
   && ok "#9713 KOSMOS_SUITE_RERUN_MAX=5 is held to 2 shell-part attempts" || bad "#9713 budget not held to 2 (rc=$rc): $out"
 # Errexit-safe: under release.sh's set -euo pipefail a red shell part returns 1, it does not kill the caller.
