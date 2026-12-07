@@ -84,7 +84,7 @@ jobs:
       contents: read
       statuses: read        # kosmos#9889: on main, the tested step reads the record a green pull_request run left
       actions: read         # kosmos#9889: and asks whether the run that record names is still finished and green
-      pull-requests: read   # kosmos#9889: on main, the tested step finds the pull request a merged commit came from
+      pull-requests: read   # kosmos#9889: on main, the tested step finds the pull request a merged commit came from; on a pull request, the ui step reads its labels as they are now
     outputs:
       build_runner: ${{ steps.decide.outputs.build_runner }}
       skip: ${{ steps.tested.outputs.skip }}
@@ -865,7 +865,18 @@ jobs:
           if ! hex "${KEY%%.*}" || ! hex "${KEY#*.}" || [ "${#KEY}" != 81 ]; then
             # All green but route read no key: an earlier green on this head may hold another merge's key, which main
             # compares for itself, so nothing is written over it.
-            echo "::warning::route read no key for this merge ('$KEY'), so nothing is recorded and main will test it again (kosmos#9889)"; exit 0
+            # One thing IS written: over this head's red "UI NOT TESTED" (a run the label started again, hours after
+            # its merge commit stopped being served). All four are green here, so that red would be false and only a
+            # push could clear it. The words written are no key, so main matches nothing and tests the merge again.
+            was=$(gh api "repos/$GITHUB_REPOSITORY/commits/$HEAD_SHA/status" \
+                    --jq '[.statuses[] | select(.context == "ios-tested-tree") | (.state + " " + .description)][0] // ""' 2>/dev/null) || was=''
+            case "$was" in
+              "failure UI NOT TESTED "*)
+                gh api -X POST "repos/$GITHUB_REPOSITORY/statuses/$HEAD_SHA" -f state=success -f context=ios-tested-tree \
+                  -f description="UI tested green on this head; no ios tree key was read, so main tests the merge again (kosmos#9889)" -f target_url="$url" --jq .state \
+                  || echo "::warning::this head's red UI NOT TESTED could not be replaced though this run's UI jobs are green; push to clear it (kosmos#9889)" ;;
+            esac
+            echo "::warning::route read no key for this merge ('$KEY'), so no key is recorded and main will test it again (kosmos#9889)"; exit 0
           fi
           gh api -X POST "repos/$GITHUB_REPOSITORY/statuses/$HEAD_SHA" -f state=success -f context=ios-tested-tree \
             -f description="$KEY" -f target_url="$url" --jq .description \

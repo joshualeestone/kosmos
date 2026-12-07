@@ -4,7 +4,8 @@
 # WHY A FILE OF ITS OWN. ios.yml must not start on a label: it would start a run for every label on every iPhone pull
 # request, in ios.yml's own concurrency group (so it would cancel the run in flight), and a run whose jobs all stand
 # down writes "skipped" over the head's real results in the pull request's list of checks. This file has one job with
-# a name of its own, so a label that is not ui-ready leaves one skipped line that hides nothing.
+# a name of its own, so a label that is not ui-ready leaves one skipped line that hides no ios result. (It can hide
+# this job's OWN earlier red line; the head's red ios-tested-tree status stays, and says what to do.)
 #
 # WHAT IT DOES. With the repository variable KOSMOS_IOS_UI_WHEN_READY "on", for a pull request of this repo's own code,
 # when the label put on is ui-ready: it finds ios.yml's run for the pull request's head and
@@ -41,7 +42,7 @@ jobs:
     name: ui-ready label starts the iPhone UI jobs
     if: ${{ github.event.label.name == 'ui-ready' && vars.KOSMOS_IOS_UI_WHEN_READY == 'on' && github.event.pull_request.head.repo.full_name == github.repository }}
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15   # the waits below add up to 7 minutes at most, plus the calls
     # On the JOB, meant so that only a ui-ready label event takes a place in the group: at workflow level every label
     # does, and GitHub keeps one waiting run per group, so another label could push a waiting ui-ready run out with
     # no red line. (Not measured: whether a job whose `if` is false stays out of its group.) Two ui-ready events
@@ -86,7 +87,7 @@ jobs:
           esac
           case "$id" in ''|*[!0-9]*) echo "::error::UI JOBS NOT STARTED: the ios run for this head could not be read. $byhand"; exit 1 ;; esac
           # Two words: how route ended (or where it is), and the same for the UI build ("absent": no such job).
-          # Until route has ENDED the UI build is listed as queued whether or not it will run, so nothing is read
+          # Until route has ENDED the UI build is listed as queued (or not listed) whether or not it will run, so nothing is read
           # from it before then: route may have read the labels a moment before this one was put on.
           uistate() { gh api -X GET "repos/$GITHUB_REPOSITORY/actions/runs/$id/jobs" -f filter=latest -F per_page=100 \
                         --jq '[([.jobs[] | select(.name == "route")][0] | if . == null then "absent" else (.conclusion // .status) end), ([.jobs[] | select(.name == "ui build (sample board)")][0] | if . == null then "absent" else (.conclusion // .status) end)] | join(" ")' 2>/dev/null; }
@@ -116,15 +117,18 @@ jobs:
           case "$ui" in
             skipped|cancelled) ;;
             absent) [ "$status" = completed ] || { echo "::error::$notsaid"; exit 1; } ;;
+            queued|waiting|pending|in_progress) [ "$status" != completed ] || { echo "::error::$unread"; exit 1; }   # a finished run with a job still going is not a list to act on
+              say "nothing to start: the ios run for this head ($id) has its UI jobs already ($ui). kosmos#9889"; exit 0 ;;
             *) say "nothing to start: the ios run for this head ($id) has its UI jobs already ($ui). kosmos#9889"; exit 0 ;;
           esac
           # Still the head? A run started again joins ios.yml's group and would cancel a newer push's run. Asked
           # before the stop and again before the start, since the wait between them is minutes long. This NARROWS
           # the gap, it does not close it: a push landing between the last question and the start is not seen.
           still_head() {
-            now=$(gh api -X GET "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq '.head.sha // ""' 2>/dev/null) || now=''
+            now=$(gh api -X GET "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq 'if .state == "open" then (.head.sha // "") else "notopen" end' 2>/dev/null) || now=''
             case "$now" in
               "$HEAD_SHA") return 0 ;;
+              notopen) say "nothing to start: the pull request is not open. kosmos#9889"; exit 0 ;;
               '') echo "::error::UI JOBS NOT STARTED: the pull request's head could not be read, so nothing was stopped or started. $byhand"; exit 1 ;;
               *) say "nothing to start: the pull request's head has moved on from $HEAD_SHA; the newer push's own run sees the label. kosmos#9889"; exit 0 ;;
             esac
