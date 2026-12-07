@@ -40,6 +40,16 @@ Rejected:
 - N3 not changed: the test Macs have the developer tools, so python3 is real there; the skip covers a missing one.
 - N4 not changed: the list is read from the shell's own NEEDED entries, so it covers every library it loads directly.
 
+## Review round 2 (sonnet): 0 BLOCKER, 2 WARNING, 4 NIT
+- W1 fixed: a shell helper given no key uses shellKey() (this computer's own key), never the bare CPU; tested. On a Mac
+  the two are equal, so only the Linux test job can tell them apart.
+- W2 not changed, the limit stated: the proof is `--version`, as on the Mac. Playwright launches Chromium with its
+  sandbox off by default (chromiumSandbox false), so a root agent or an AppArmor user-namespace limit does not stop a
+  page load. A real page load is only seen on a real Linux machine (said on the card).
+- N3 fixed: one decision (unzipperFor) and a test that runs it with a recording seam. N4 fixed: comments beside their code.
+- N5 not changed: a musl (Alpine) board is not a supported Kosmos platform; fonts are a quality matter for a later card.
+- N6: no change needed.
+
 ## Tests
 `engine/agentbrowser.test.js`, five new tests: the pin, the config, an install then a launch (a Mac shell never
 stands in), a missing library (terminal) against another failure (retried), and the real python3 unpack (mode kept,

@@ -156,7 +156,8 @@ function outputDir(agent) {
    it, so they agree when both run the same node (the bundled one, installed). */
 function hostArch() { return process.arch; }
 /* kosmos#10376: the key of SHELL.builds for a platform and CPU: the CPU alone on a Mac (as before), `linux-<cpu>` on
-   Linux, so a Linux shell can never be read as a Mac one. Every shell helper below takes this key. */
+   Linux, so a Linux shell can never be read as a Mac one. Every shell helper below takes this key; given none, they
+   use this computer's own (shellKey()), never the bare CPU, so a Linux default can never reach a Mac pin. */
 function shellKey(platform, arch) {
   const cpu = arch || hostArch();
   if (String(cpu).startsWith('linux-')) return cpu;   // already a key
@@ -164,17 +165,17 @@ function shellKey(platform, arch) {
 }
 /* The platforms whose agents drive Playwright's own shell by path (Windows uses the installed Edge). */
 const SHELL_PLATFORMS = new Set(['darwin', 'linux']);
-function shellBuild(arch) { return SHELL.builds[arch || hostArch()] || null; }
+function shellBuild(arch) { return SHELL.builds[arch || shellKey()] || null; }
 /* One folder per version AND per CPU, so installing one CPU's shell can never
    replace or delete another's. */
 function shellsDir() { return path.join(homeDir(), 'chrome-headless-shell'); }
-function shellDir(arch) { return path.join(shellsDir(), SHELL.version, arch || hostArch()); }
+function shellDir(arch) { return path.join(shellsDir(), SHELL.version, arch || shellKey()); }
 function shellExe(arch) {
   const b = shellBuild(arch);
   return b ? path.join(shellDir(arch), b.folder, 'chrome-headless-shell') : null;
 }
 function shellMarkerPath(arch) { return path.join(shellDir(arch), '.verified'); }
-const shellStamp = (arch) => SHELL.version + ' ' + (arch || hostArch()) + ' ' + (shellBuild(arch) || {}).sha256;
+const shellStamp = (arch) => SHELL.version + ' ' + (arch || shellKey()) + ' ' + (shellBuild(arch) || {}).sha256;
 
 /* What the marker vouches for: every package at its pinned version, so a marker
    left by another pin can never vouch for this tree. */
@@ -701,19 +702,20 @@ function sweepLeftovers() {
   } catch { /* no shells folder yet, or one vanished mid-listing: prune nothing */ }
 }
 
-/* kosmos#10376: the Linux shell's zip, unpacked with python3 (Ubuntu's cloud image has it, not always unzip): every
-   member stays inside dest, and each keeps its Unix mode bits, so the shell stays executable. The zip holds no
-   symlinks (measured 2026-12-07: 287 plain files). */
-/* Which unpacker a shell key uses: python3 on Linux (below), ditto on a Mac (it keeps the bundle's symlinks and modes). */
-function unzipperFor(key) {
-  return String(key).startsWith('linux-')
-    ? (zip, dest) => execP('python3', ['-I', '-c', LINUX_UNZIP, zip, dest], { timeout: 300000 })
-    : (zip, dest) => execP('/usr/bin/ditto', ['-x', '-k', zip, dest], { timeout: 300000 });
+/* Which unpacker a shell key uses, from one table: python3 on Linux (LINUX_UNZIP below; Ubuntu's cloud image has it,
+   not always unzip), ditto on a Mac (it keeps the bundle's symlinks and modes). `run` is a seam for the tests. */
+function unzipperFor(key, run) {
+  const exec = run || execP;
+  const linux = String(key).startsWith('linux-');
+  const file = linux ? 'python3' : '/usr/bin/ditto';
+  return (zip, dest) => exec(file, linux ? ['-I', '-c', LINUX_UNZIP, zip, dest] : ['-x', '-k', zip, dest], { timeout: 300000 });
 }
 unzipperFor.tool = (key) => (String(key).startsWith('linux-') ? 'python3' : '/usr/bin/ditto');
 const noBuildBecause = (key) => (String(key).startsWith('linux-')
   ? 'no pinned browser for this computer: the agents\' browser on Linux needs an x64 (Intel or AMD) processor, and this one is ' + String(key).slice(6)
   : 'no pinned browser for this Mac CPU (' + key + ')');
+/* kosmos#10376: the Linux shell's zip: every member stays inside dest, and each keeps its Unix mode bits, so the shell
+   stays executable. The zip holds no symlinks (measured 2026-12-07: 287 plain files). */
 const LINUX_UNZIP = [
   'import os, sys, zipfile',
   'zp, dest = sys.argv[1], os.path.realpath(sys.argv[2])',
@@ -745,7 +747,7 @@ const sha256Of = (file) => new Promise((resolve, reject) => {
  */
 async function ensureShell(opts) {
   const o = opts || {};
-  const arch = o.arch || hostArch();
+  const arch = o.arch || shellKey();
   const build = shellBuild(arch);
   if (!build) return { ok: false, terminal: true, because: noBuildBecause(arch) };
   if (shellInstalled(arch)) return { ok: true, already: true };
