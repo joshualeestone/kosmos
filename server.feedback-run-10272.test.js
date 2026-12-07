@@ -85,6 +85,11 @@ test('#10272 an agent saves its report with its own token alone, and it is filed
   assert.equal(shownToMara.j.code, 0);
   assert.match(shownToMara.j.out, /mara made-up report body 10272/);
   assert.doesNotMatch(shownToMara.j.out, /otto made-up report body/, 'show prints the asker\'s own report');
+  // --all (every agent's report) is not handed to a caller on the board; its own report still is.
+  const all = await run('show', { argv: ['--all'] }, asAgent(w.mara));
+  assert.equal(all.j.code, 2, all.text);
+  assert.equal(all.j.out, '', 'not one line of any report');
+  assert.match(all.j.err, /prints your own report/);
   const shownToOtto = await run('show', { argv: [] }, asAgent(w.otto));
   assert.match(shownToOtto.j.out, /otto made-up report body 10272/);
   assert.doesNotMatch(shownToOtto.j.out, /mara made-up report body/);
@@ -116,6 +121,12 @@ test('#10272 a note, and write --unchanged, go through the same way', async (t) 
   // --unchanged on a day that already has a report: the verb's own refusal (5).
   const u = await run('unchanged', { note: '' }, asAgent(w.mara));
   assert.equal(u.j.code, 5, u.text);
+  // --unchanged through to success: nina has a report on an earlier day and none today.
+  const earlier = new Date(Date.now() - 3 * 86400000).toISOString().slice(0, 10);
+  assert.equal((await run('write', { body: 'nina earlier report 10272', day: earlier }, asAgent(w.nina))).j.code, 0);
+  const un = await run('unchanged', { note: 'one new thing' }, asAgent(w.nina));
+  assert.equal(un.j.code, 0, un.text);
+  assert.match(un.j.out, /^\d{4}-\d{2}-\d{2}\n[\s\S]*one new thing/, 'the day pointed back to, then the body to save');
 });
 
 test('#10272 nobody is named by the request: no token, a token in the body, a wrong or ended token are all refused', async (t) => {
@@ -247,7 +258,9 @@ test('#10272 the CLI with no board listening: the save is refused in words, and 
   await new Promise((r) => squat.listen(0, '127.0.0.1', r));
   t.after(() => squat.close());
   const r = await cli(['feedback', 'write', 'x'], { AGENT_WORKFORCE_DATA: path.join(SANDBOX, 'blind-data'), KOSMOS_AGENT_TOKEN: w.mara, KOSMOS_AGENT_TOKEN_ONLY: '1', KOSMOS_PORT: String(squat.address().port) });
-  assert.notEqual(r.code, 0, r.out + r.err);
+  assert.equal(r.code, 1, r.out + r.err);
   assert.doesNotMatch(r.out + r.err, /Saved the/);
+  assert.ok((r.out + r.err).trim().length > 0, 'it says why');
+  assert.doesNotMatch(r.out + r.err, /We could not save that report/, 'one account of what happened, not two that disagree');
   assert.equal(got.filter(Boolean).length, 0, 'the listener never saw the token');
 });

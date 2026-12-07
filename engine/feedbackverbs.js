@@ -60,7 +60,8 @@ function argvOf(input) {
 }
 const text = (v) => (typeof v === 'string' ? v : null);
 
-/* Each verb gets `x`: `lazy` (the loader) and `say` (stdout, in order). `say` matters for the two saves: the save line
+/* Each verb gets `x`: `lazy` (the loader), `say` (stdout, in order) and `own` (true on the board: the caller's own report
+   only, and never an unnamed writer). `say` matters for the two saves: the save line
    is said BEFORE the report is sent, so a process that dies during the send has still said it saved. */
 const VERBS = {
   /* write --unchanged: 1 unreadable, 5 a report already saved today, 4 no earlier report (out: the newest day of another
@@ -84,7 +85,9 @@ const VERBS = {
     const fb = x.lazy('feedback');
     if (input.day && !(typeof input.day === 'string' && fb.isDateKey(input.day))) return { code: 3, err: 'the day must be a real day, as YYYY-MM-DD' };
     try {
-      const w = fb.write(body, { from: fb.writer(env), ...(input.day ? { date: input.day } : {}) });
+      const from = fb.writer(env);
+      if (x.own && !from) return { code: 3, err: 'Kosmos cannot tell which agent is asking' };
+      const w = fb.write(body, { from, ...(input.day ? { date: input.day } : {}) });
       d = w.date;
       try { gone = typeof fb.replacedNotesLine === 'function' ? fb.replacedNotesLine(w.notesReplaced) : ''; } catch { gone = ''; }
     } catch (e) { return { code: 3, err: whySave(e) }; }
@@ -105,7 +108,11 @@ const VERBS = {
     if (body === null) return { code: 3, err: 'a note is text' };
     if (input.day != null && input.day !== '' && typeof input.day !== 'string') return { code: 6 };
     let r; const fb = x.lazy('feedback');
-    try { r = fb.note(fb.writer(env), body, input.day ? input.day : undefined); } catch (e) { return { code: 3, err: whySave(e) }; }
+    try {
+      const from = fb.writer(env);
+      if (x.own && !from) return { code: 3, err: 'Kosmos cannot tell which agent is asking' };
+      r = fb.note(from, body, input.day ? input.day : undefined);
+    } catch (e) { return { code: 3, err: whySave(e) }; }
     if (!r || !r.ok) return { code: r && r.why === 'empty' ? 5 : r && r.why === 'date' ? 6 : 4 };
     x.say('SAVED ' + r.date + '\n');
     let fbs;
@@ -120,7 +127,12 @@ const VERBS = {
     const fb = x.lazy('feedback');
     const a = fb.showArgs(argvOf(input));
     if (a.error) return { code: 2, err: a.error + '\n' };
-    x.say(fb.showText(a.date, fb.writer(env), a.all));
+    const who = fb.writer(env);
+    /* On the board (x.own) a caller reads its OWN report and nothing else. The session asking is one that is not allowed
+       to read the reports folder, so --all, and the every-report view an unnamed writer gets, are not handed to it. */
+    if (x.own && a.all) return { code: 2, err: 'From this session kosmos feedback show prints your own report; --all is for a session that can read every report.\n' };
+    if (x.own && !who) return { code: 1, err: 'Kosmos cannot tell which agent is asking, so it prints nobody\'s report.\n' };
+    x.say(fb.showText(a.date, who, a.all));
     return { code: 0 };
   },
 
@@ -147,7 +159,7 @@ const VERBS = {
 /**
  * Run one verb for the agent `env` names. Never throws. `o.dir` is the engine folder to load from (see loader);
  * `o.say`, when given, receives stdout as it is produced (the CLI's process), and `out` is then empty; without it the
- * text is gathered into `out` (the board's answer). `err` is ready to print (errText).
+ * text is gathered into `out` (the board's answer). `o.own` is set by the board. `err` is ready to print (errText).
  */
 async function run(verb, input, env, o) {
   const opt = o || {};
@@ -156,7 +168,7 @@ async function run(verb, input, env, o) {
   const say = typeof opt.say === 'function' ? opt.say : (s) => parts.push(String(s));
   let r;
   try {
-    r = await VERBS[verb](input && typeof input === 'object' && !Array.isArray(input) ? input : {}, env || process.env, { lazy: loader(opt.dir), say });
+    r = await VERBS[verb](input && typeof input === 'object' && !Array.isArray(input) ? input : {}, env || process.env, { lazy: loader(opt.dir), say, own: opt.own === true });
   } catch (e) {
     /* A verb that throws used to end the CLI's node with a stack trace. It still fails with its own code, and says so
        in a sentence: the kind of error and its code, never its message (it can hold a path). */
