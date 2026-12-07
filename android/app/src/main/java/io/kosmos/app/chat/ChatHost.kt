@@ -44,10 +44,12 @@ object ChatDrafts {
 @Composable
 fun rememberChatPoller(mac: String, session: String): ChatPoller =
     // reopen() is in the remember block on purpose: it must clear a flag left from last time BEFORE the host first reads
-    // the state, or the hand-back below fires on it. It runs once per opening, not on every recomposition. A rotation
-    // closes the chat today, since the open chat lives in rememberAgentsPoller (called in MainActivity's BoardHost, a
-    // plain remember), so it is a new opening then. Keeping the chat across a rotation would make it a reopening: look
-    // here again.
+    // the state, or the hand-back below fires on it. It runs once per opening, not on every recomposition. A chat
+    // brought back after a recreation (AgentsHost's saved chat, Agents.chatRestored) is composed afresh, so it runs
+    // then too; the poller is the same one (ChatPollers outlives the activity). A session it found ended has normally
+    // handed back and closed the chat before the recreation. If the recreation lands between the flag and its
+    // hand-back, the flag is cleared here and the chat shows until its next read finds the session ended again and
+    // hands back.
     remember(mac, session) { ChatPollers.get(mac, session).also { it.reopen() } }
 
 /** One poller per Mac and agent for the app's process, so a reopening, after a rotation included, keeps the conversation and

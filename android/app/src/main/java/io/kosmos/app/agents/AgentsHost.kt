@@ -23,6 +23,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -65,7 +66,8 @@ fun rememberAgentsPoller(coordinatorHost: String): AgentsPoller = remember(coord
  * [Agents.listShown], or the native chat in its place when [Agents.chatShown] (kosmos#8046 slice 3).
  * Always composed, list or not, because the
  * loop reads before any list is shown. [onEffect] applies a step's effect to the WebView. Its decisions are Agents
- * steps (unit-tested); this is lifecycle wiring, verified on a device.
+ * steps (unit-tested); this is lifecycle wiring, verified on a device. [restoreChat] false: a chat saved before a
+ * recreation is not put back (the activity started at a sign-in, so the saved chat may be another account's).
  */
 @Composable
 fun AgentsHost(
@@ -73,6 +75,7 @@ fun AgentsHost(
     state: Agents.TabState,
     agentsTab: Boolean,
     onEffect: (Agents.Effect) -> Unit,
+    restoreChat: Boolean,
     modifier: Modifier = Modifier,
 ) {
     var runs by remember { mutableIntStateOf(0) }   // Try again starts a new run
@@ -90,6 +93,20 @@ fun AgentsHost(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
     val polls = Agents.polls(agentsTab, state, foreground)
+
+    // kosmos#8046: the open chat outlives a recreation (a rotation, dark mode, the process ended in the background).
+    // The poller is made afresh then (rememberAgentsPoller, a plain remember), so the chat is saved here and put back
+    // into the new poller once, during composition, before the effect below can write the saved value over. The effect
+    // saves the poller's own state, not this composition's [state] (collected before the chat came back), so its
+    // first run saves the restored chat rather than null.
+    var savedChat by rememberSaveable(stateSaver = Saver<Agents.OpenChat?, List<String>>(
+        save = { Agents.savedChat(it) }, restore = { Agents.chatFromSaved(it) },
+    )) { mutableStateOf<Agents.OpenChat?>(null) }
+    // Safe in any order with BoardHost's notification-tap effect: a recreation reads no tap, and a pushOpened that ran
+    // first leaves a board page over the tab, which chatRestored refuses. Running it twice changes nothing (it refuses
+    // over a chat already open), and the parent reads the change through collectAsState, a frame later.
+    remember(poller) { if (restoreChat) poller.restoreChat(savedChat) }
+    LaunchedEffect(state.chat) { savedChat = poller.state.value.chat }
 
     LaunchedEffect(Agents.target(state), polls, runs) {
         if (polls) poller.run(onEffect)
