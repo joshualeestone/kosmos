@@ -109,7 +109,8 @@ class ChatFixtureActivity : ComponentActivity() {
         }
         val paging = if (show == "earlier") earlierPoller(now) else null
         setContent {
-            MaterialTheme {
+            // Under the app's own text size, as MainActivity draws: a menu's own window takes the size only through it.
+            io.kosmos.app.shell.AppTextSize { MaterialTheme {
                 val pagingScope = androidx.compose.runtime.rememberCoroutineScope()
                 if (paging != null) androidx.compose.runtime.LaunchedEffect(paging) { paging.run() }
                 val shown = paging?.state?.collectAsState()?.value ?: state
@@ -140,7 +141,7 @@ class ChatFixtureActivity : ComponentActivity() {
                         Box(Modifier.fillMaxWidth().weight(1f)) { screen() }
                     }
                 }
-            }
+            } }
         }
     }
 

@@ -69,8 +69,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.onLongClick
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -106,6 +104,10 @@ import io.kosmos.app.sweep.SweepDots
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitEachGesture
 
 /** The chat's colours: the board's tokens, as ChatView.swift and AgentsView.swift's Palette list them. */
 class ChatPalette(val dark: Boolean) {
@@ -772,7 +774,7 @@ private fun MessageRow(
             val mine = r.who == Chat.Who.PERSON
             Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = top),
                 horizontalAlignment = if (mine) Alignment.End else Alignment.Start) {
-                CopyMenu(r.text, p) { Bubble(r.text, mine, p, maxWidth, lastOfRun = item.lastOfRun) }
+                CopyMenu(Chat.copyText(r), p) { Bubble(r.text, mine, p, maxWidth, lastOfRun = item.lastOfRun) }
                 if (item.lastOfRun) r.at?.let { Text(time(it), color = p.secondary, fontSize = 11.sp, modifier = Modifier.padding(top = 3.dp, start = 6.dp, end = 6.dp)) }
                 val failed = Chat.failedLine(r, newestMine, flying = r.atRaw in flying)
                 if (failed != null) FailedLineView(failed, p) { onRetry(r) }
@@ -785,30 +787,62 @@ private fun MessageRow(
     }
 }
 
-/** kosmos#8046 slice C: a kept message's long press offers Copy text, the words shown, as the iPhone's sheet does for
- *  any message (its reactions, Reply and Delete are later slices). Only a long press: a tap does nothing, so the bubble is
- *  not announced as a button, and TalkBack reaches Copy text as an action of its own. */
+/** kosmos#8046 slice C: a kept message's long press offers Copy text ([Chat.copyText]: the text as the Mac holds it), as
+ *  the iPhone's sheet does for any message (its reactions, Reply and Delete are later slices). Only a long press: a tap
+ *  does nothing, so the bubble is not announced as a button. For TalkBack the bubble is one element, its words with
+ *  Copy text as an action of its own, as the phone-sent bubble. */
 @Composable
-private fun CopyMenu(text: String, p: ChatPalette, content: @Composable () -> Unit) {
-    if (text.isEmpty()) return content()
+private fun CopyMenu(text: String?, p: ChatPalette, content: @Composable () -> Unit) {
+    if (text == null) return content()
     var menu by remember { mutableStateOf(false) }
     val clipboard = LocalClipboardManager.current
     val copy = { clipboard.setText(AnnotatedString(text)) }
     Box(Modifier
-        .pointerInput(Unit) { detectTapGestures(onLongPress = { menu = true }) }
-        .semantics {
+        .pointerInput(Unit) { awaitEachGesture { if (longPressFirst()) menu = true } }
+        .semantics(mergeDescendants = true) {
             onLongClick(Chat.moreAction) { menu = true; true }
             customActions = listOf(CustomAccessibilityAction(Chat.copyTextAction) { copy(); true })
         }) {
         content()
-        // The menu is a window of its own, so the app's text size reaches it only through AppTextSizeScope; in the chat's
-        // own colours, as the phone-sent bubble's.
-        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, containerColor = p.field) {
-            AppTextSizeScope {
-                DropdownMenuItem(text = { Text(Chat.copyTextAction, color = p.primary) }, onClick = { copy(); menu = false })
+        // The menu is a window of its own, so the app's text size reaches it only through AppTextSizeScope.
+        MessageMenu(menu, { menu = false }, p) {
+            DropdownMenuItem(text = { Text(Chat.copyTextAction, color = p.primary) }, onClick = { copy(); menu = false })
+        }
+    }
+}
+
+/** A message's menu in the chat's own colours (the chat sets no Material theme, so a menu left to it is light in dark
+ *  mode too), set off from the bubbles under it by the choice buttons' fill and edge. */
+@Composable
+private fun MessageMenu(expanded: Boolean, close: () -> Unit, p: ChatPalette, items: @Composable () -> Unit) {
+    DropdownMenu(expanded = expanded, onDismissRequest = close, containerColor = p.card,
+        border = androidx.compose.foundation.BorderStroke(1.dp, p.optionStroke)) {
+        AppTextSizeScope { items() }
+    }
+}
+
+/** A long press, seen before the bubble's own links (the Initial pass, as the iPhone's highPriorityGesture): true once the
+ *  finger has stayed down, within the touch slop, for the long-press time. Then the rest of the press is taken, so the
+ *  link under it does not open as well. A tap or a drag (a scroll) is left alone. */
+private suspend fun androidx.compose.ui.input.pointer.AwaitPointerEventScope.longPressFirst(): Boolean {
+    val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+    var ended = false
+    withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
+        while (true) {
+            val c = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id }
+            if (c == null || !c.pressed || c.isConsumed || (c.position - down.position).getDistance() > viewConfiguration.touchSlop) {
+                ended = true; break
             }
         }
     }
+    if (ended) return false
+    // Held: take the rest of the press, up included, before the link or the list see it.
+    while (true) {
+        val e = awaitPointerEvent(PointerEventPass.Initial)
+        e.changes.forEach { it.consume() }
+        if (e.changes.none { it.pressed }) break
+    }
+    return true
 }
 
 @Composable
@@ -844,18 +878,16 @@ private fun SentRow(
             // A button only when tapping does something; otherwise only the long press (Copy, Delete) is offered.
             role = if (pending.failed && agentRunning) Role.Button else null,
             onClickLabel = if (pending.failed && agentRunning) Chat.tryAgainAction else null,
-            onLongClickLabel = "More",
+            onLongClickLabel = Chat.moreAction,
             onClick = { if (pending.failed && agentRunning && !retrying) onRetry(pending.id) },
             onLongClick = { menu = true },
         )) {
             Bubble(pending.text, mine = true, p = p, maxWidth = maxWidth, lastOfRun = true)
             // The menu is a window of its own, so the app's text size reaches it only through AppTextSizeScope.
-            // In the chat's own colours: the chat sets no Material theme, so a menu left to it is light in dark mode too.
-            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, containerColor = p.field) {
-                AppTextSizeScope {
-                    DropdownMenuItem(text = { Text(Chat.copyAction, color = p.primary) }, onClick = { clipboard.setText(AnnotatedString(pending.text)); menu = false })
-                    if (pending.deletable) DropdownMenuItem(text = { Text(Chat.deleteAction, color = p.primary) }, onClick = { onDelete(pending.id); menu = false })
-                }
+            MessageMenu(menu, { menu = false }, p) {
+                DropdownMenuItem(text = { Text(Chat.copyAction, color = p.primary) }, onClick = { clipboard.setText(AnnotatedString(pending.text)); menu = false })
+                // Red, as the iPhone's Delete (role: .destructive).
+                if (pending.deletable) DropdownMenuItem(text = { Text(Chat.deleteAction, color = p.danger) }, onClick = { onDelete(pending.id); menu = false })
             }
         }
         val small = Modifier.padding(top = 3.dp, start = 6.dp, end = 6.dp)

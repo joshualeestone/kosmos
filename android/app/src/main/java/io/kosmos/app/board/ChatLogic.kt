@@ -37,6 +37,10 @@ object Chat {
     const val copyTextAction = "Copy text"
     /** The long press's name for TalkBack on a kept message, as on a phone-sent one. */
     const val moreAction = "More"
+    /** What a kept row's Copy text copies, or null where it has no menu: a message from the person or the agent (not a
+     *  Kosmos line or a way-through line), with words. The text as the Mac holds it, Markdown marks included, as the
+     *  iPhone's MessageActionTarget text (row.text). */
+    fun copyText(r: Row): String? = r.text.takeIf { r.who != Who.KOSMOS && r.wayThrough == null && it.isNotBlank() }
     const val deleteAction = "Delete"
     const val tryAgainAction = "Try again"
     const val retryNoAnswer =
