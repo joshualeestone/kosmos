@@ -275,6 +275,17 @@ object Rooms {
         return parts
     }
 
+    /**
+     * The open room's working line in parts, from its own status read, the stamps of who spoke and the project's members
+     * in the route's order (Project.members keeps it: a LinkedHashMap from associate). null while the status is not
+     * current, or when nobody is working here.
+     */
+    fun workingParts(status: RoomStatus, spokeAt: Map<String, Map<String, Long>>, project: Project): List<Pair<String, Boolean>>? {
+        if (!statusCurrent(status)) return null
+        val spoke = spokeSince(spokeAt[project.id].orEmpty(), status.readAt)
+        return workingLineParts(workingNames(project.members.keys.toList(), status.agents, project.id, spoke))
+    }
+
     fun workingLine(names: List<String>): String? = workingLineParts(names)?.joinToString("") { it.first }
 
     /**

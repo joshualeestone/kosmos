@@ -223,11 +223,7 @@ fun RoomsHost(
             needs = remember(project.needs) { Rooms.needsNotice(project.needs) },
             needsFailed = needsFailed[project.id],
             // kosmos#10064 piece 3b: drawn from this room's own status read, and only while it is current.
-            working = remember(roomStatus, spokeAt, project) {
-                if (!Rooms.statusCurrent(roomStatus)) null
-                else Rooms.workingLineParts(Rooms.workingNames(project.members.keys.toList(), roomStatus.agents, project.id,
-                    Rooms.spokeSince(spokeAt[project.id].orEmpty(), roomStatus.readAt)))
-            },
+            working = remember(roomStatus, spokeAt, project) { Rooms.workingParts(roomStatus, spokeAt, project) },
             needsDismissing = remember(needsDismissing, project.id) {
                 needsDismissing.filter { it.first == project.id }.map { it.second }.toSet()
             },

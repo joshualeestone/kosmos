@@ -1111,6 +1111,17 @@ class RoomsPollerTest {
         assertEquals(listOf("spring"), p.status.value.agents.map { it.stateProject })
     }
 
+    @Test fun aStatusReadIsTimedWhenItWasAsked() = runBlocking {
+        val clock = longArrayOf(100)
+        var reads = 0
+        val p = RoomsPoller({ reads++; if (reads == 1) { clock[0] = 900; status("dana") } else awaitCancellation() },
+            { "tok" }, sleep = { yield() }, now = { clock[0] })
+        val job = launch { p.runStatus(mac) }
+        withTimeout(5_000) { while (reads < 2) yield() }
+        job.cancel()
+        assertEquals("the time before the send, so a post landing while the answer travels is after it", 100L, p.status.value.readAt)
+    }
+
     @Test fun eachRoomVisitWaitsForItsOwnFirstStatusRead() = runBlocking {
         val gate = CompletableDeferred<BoardReply>()
         var reads = 0

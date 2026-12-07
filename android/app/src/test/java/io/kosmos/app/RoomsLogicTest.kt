@@ -526,4 +526,18 @@ class RoomsLogicTest {
         s = Rooms.statusAfterRead(s, BoardReply(200, mapOf("x" to 1), contentType = "application/json"), 10)
         assertFalse("a third miss: not current, so no line", Rooms.statusCurrent(s))
     }
+
+    @Test fun theLineIsBuiltFromThisRoomsStampsAndMembersOnlyWhileCurrent() {
+        val project = Project(id = "spring", name = "Spring", members = linkedMapOf("eli" to "Eli", "dana" to "Dana"))
+        val agents = listOf(agent("dana"), agent("eli"))
+        val status = Rooms.RoomStatus(agents, readAt = 50, readThisRun = true)
+        assertEquals("the members' order", "Eli and Dana are working\u2026",
+            Rooms.workingParts(status, emptyMap(), project)!!.joinToString("") { it.first })
+        assertEquals("this room's stamp after the read leaves eli out; another room's never does", "Dana is working\u2026",
+            Rooms.workingParts(status, mapOf("spring" to mapOf("eli" to 60L), "autumn" to mapOf("dana" to 60L)), project)!!
+                .joinToString("") { it.first })
+        assertEquals("a stamp before the read leaves nobody out", "Eli and Dana are working\u2026",
+            Rooms.workingParts(status, mapOf("spring" to mapOf("eli" to 40L)), project)!!.joinToString("") { it.first })
+        assertNull("not current: no line", Rooms.workingParts(status.copy(readThisRun = false), emptyMap(), project))
+    }
 }

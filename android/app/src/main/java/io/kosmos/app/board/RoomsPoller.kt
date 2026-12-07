@@ -263,8 +263,9 @@ class RoomsPoller(
     /** A project tapped: its room, empty until its first read. [members]: session to shown name, for the senders. */
     fun open(project: String, members: Map<String, String>) {
         if (_room.value?.project != project) _room.value = Rooms.RoomState(project)
-        // kosmos#10064 piece 3b: a visit draws no working line before its own first status read, even for the frame
-        // before its status run starts (an old run's send may still be out, keeping its run from ending).
+        // kosmos#10064 piece 3b: a visit draws no working line from an earlier visit's status, even for the frame before
+        // its status run starts (an old run, cancelled when the room closed, may still have its send out). A run still
+        // live here (the list drawn over an open room) may land its answer first: a fresh read, so that line is current.
         notCurrent()
         names = members
         // A wake left over from another room is dropped by the room's loop as it starts (runRoom), which the host starts
