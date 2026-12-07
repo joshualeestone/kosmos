@@ -32,42 +32,69 @@ function box() {
 }
 const linux = (b, extra = {}) => tunnelstate.pick({ envState: undefined, dataOverride: undefined, platform: 'linux', homeDir: b.homeDir, cloudDir: b.cloudDir, uid, ...extra });
 
-test('a fresh Cloud box (folder made, nothing anywhere yet) takes the folder outside the home', { skip: SKIP_POSIX }, () => {
+test('a fresh Cloud box (folder made, no identity anywhere yet) takes the folder outside the home', { skip: SKIP_POSIX }, () => {
+  tunnelstate.forgetForTests();
   const b = box();
   assert.equal(linux(b), b.cloudDir);
-  fs.mkdirSync(b.homeDir, { recursive: true });
-  assert.equal(linux(b), b.cloudDir, 'an EMPTY home folder (made by an earlier step) still counts as nothing there');
+  fs.mkdirSync(b.homeDir, { recursive: true }); fs.writeFileSync(path.join(b.homeDir, 'signin-device.key'), '');
+  assert.equal(linux(b), b.cloudDir, 'a file in the home that is not an identity decides nothing (review 2)');
 });
 
-test('once the identity is outside, it is found there by every process, whatever is in the home later', { skip: SKIP_POSIX }, () => {
+test('once the folder outside holds an identity it is the answer, even if its mode or owner later reads wrong', { skip: SKIP_POSIX }, () => {
+  for (const f of tunnelstate.IDENTITY) {
+    tunnelstate.forgetForTests();
+    const b = box();
+    fs.writeFileSync(path.join(b.cloudDir, f), '');
+    assert.equal(linux(b), b.cloudDir, f);
+    tunnelstate.forgetForTests();
+    fs.chmodSync(b.cloudDir, 0o750);
+    assert.equal(linux(b), b.cloudDir, f + ', then mode 750: no fall back to an empty home and a second identity');
+    tunnelstate.forgetForTests();
+    assert.equal(linux(b, { uid: uid + 1 }), b.cloudDir, f + ', seen by another uid');
+    fs.chmodSync(b.cloudDir, 0o700);
+  }
+});
+
+test('the answer is kept for the process once the folder outside held an identity (a clear between reads)', { skip: SKIP_POSIX }, () => {
+  tunnelstate.forgetForTests();
   const b = box();
-  fs.writeFileSync(path.join(b.cloudDir, 'mac_id'), 'mac-1\n');
+  fs.writeFileSync(path.join(b.cloudDir, 'mac_key'), '');
   assert.equal(linux(b), b.cloudDir);
-  fs.mkdirSync(b.homeDir, { recursive: true }); fs.writeFileSync(path.join(b.homeDir, 'stray'), '');
-  assert.equal(linux(b), b.cloudDir, 'something written in the home folder does not move the identity back');
+  fs.rmSync(path.join(b.cloudDir, 'mac_key')); fs.chmodSync(b.cloudDir, 0o750);
+  fs.mkdirSync(b.homeDir, { recursive: true }); fs.writeFileSync(path.join(b.homeDir, 'mac_key'), '');
+  assert.equal(linux(b), b.cloudDir, 'kept');
+  tunnelstate.forgetForTests();
+  assert.equal(linux(b), b.homeDir, 'CONTROL: a new process reads the disk again');
 });
 
-test('a box that took its identity in the home (an older release first) keeps it there: no second identity', { skip: SKIP_POSIX }, () => {
+test('a box that joined in the home (an older release first) keeps it there: no second identity', { skip: SKIP_POSIX }, () => {
+  tunnelstate.forgetForTests();
   const b = box();
   fs.mkdirSync(b.homeDir, { recursive: true }); fs.writeFileSync(path.join(b.homeDir, 'mac_id'), 'mac-1\n');
   assert.equal(linux(b), b.homeDir);
+  fs.writeFileSync(path.join(b.cloudDir, 'stray.txt'), '');
+  assert.equal(linux(b), b.homeDir, 'a stray file outside does not move it (review 2)');
 });
 
 test('CONTROL: no folder (every box but a new Cloud one), the home as always', { skip: SKIP_POSIX }, () => {
+  tunnelstate.forgetForTests();
   const b = box(); fs.rmdirSync(b.cloudDir);
   assert.equal(linux(b), b.homeDir);
 });
 
 test('never on a Mac or Windows, a second Kosmos or a sandbox (data root override), or when the variable is set', { skip: SKIP_POSIX }, () => {
-  const b = box();
+  tunnelstate.forgetForTests();
+  const b = box(); fs.writeFileSync(path.join(b.cloudDir, 'mac_key'), '');
   assert.equal(linux(b, { platform: 'darwin' }), b.homeDir);
   assert.equal(linux(b, { platform: 'win32' }), b.homeDir);
   assert.equal(linux(b, { dataOverride: '/x/data' }), b.homeDir);
   assert.equal(linux(b, { envState: '/given' }), '/given');
   assert.equal(linux(b), b.cloudDir, 'CONTROL: the same box with none of those takes the folder');
+  assert.equal(linux(b, { platform: 'darwin' }), b.homeDir, 'and the kept answer does not leak past those checks');
 });
 
-test('refused, the home kept: a looser mode, a file, a link to a good folder, another owner', { skip: SKIP_POSIX }, () => {
+test('with no identity anywhere, refused and the home kept: a looser mode, a file, a link to a good folder, another owner', { skip: SKIP_POSIX }, () => {
+  tunnelstate.forgetForTests();
   const loose = box(); fs.chmodSync(loose.cloudDir, 0o750);
   assert.equal(linux(loose), loose.homeDir, '750');
   const wider = box(); fs.chmodSync(wider.cloudDir, 0o701);
@@ -80,6 +107,22 @@ test('refused, the home kept: a looser mode, a file, a link to a good folder, an
   assert.equal(linux({ ...link, cloudDir: real }), real, 'CONTROL: the link\'s target itself is a good folder');
   const other = box();
   assert.equal(linux(other, { uid: uid + 1 }), other.homeDir, 'another owner');
+});
+
+test('cloudProblem: said when the folder is there and would not be used, so the join stops; quiet otherwise', { skip: SKIP_POSIX }, () => {
+  tunnelstate.forgetForTests();
+  const inputs = (b, extra = {}) => ({ envState: undefined, dataOverride: undefined, platform: 'linux', homeDir: b.homeDir, cloudDir: b.cloudDir, uid, ...extra });
+  const loose = box(); fs.chmodSync(loose.cloudDir, 0o750);
+  assert.match(tunnelstate.cloudProblem('/unused', inputs(loose)), /is there but is not a folder of this user with mode 700/);
+  const other = box();
+  assert.match(tunnelstate.cloudProblem('/unused', inputs(other, { uid: uid + 1 })), /is there but/);
+  assert.equal(tunnelstate.cloudProblem('/unused', inputs(box())), '', 'a good folder: nothing to say');
+  const gone = box(); fs.rmdirSync(gone.cloudDir);
+  assert.equal(tunnelstate.cloudProblem('/unused', inputs(gone)), '', 'no folder: not a Cloud box of this kind');
+  const joined = box(); fs.chmodSync(joined.cloudDir, 0o750);
+  fs.mkdirSync(joined.homeDir, { recursive: true }); fs.writeFileSync(path.join(joined.homeDir, 'mac_id'), '');
+  assert.equal(tunnelstate.cloudProblem('/unused', inputs(joined)), '', 'joined in the home before: kept there on purpose');
+  assert.equal(tunnelstate.cloudProblem('/unused', inputs(loose, { platform: 'darwin' })), '', 'not Linux');
 });
 
 test('stateDir() is pick() with this process\'s values: here the data root is overridden, so the home folder', () => {

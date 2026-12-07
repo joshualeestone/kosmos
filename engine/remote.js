@@ -538,21 +538,24 @@ function clearStateDir(keep) {
      the box would stop being one for good. Keeping it admits nobody; the tunnel's gate also needs the coordinator's
      signed claim, which a removal ends. */
   const skip = new Set([...keep, ...trustkeys.KEEP, require('./cloudmachine').LATCH]);
+  // kosmos#9838 review 2: the folder is taken ONCE; the rule (tunnelstate.js) reads the disk, and this loop changes it.
+  const dir = STATE_DIR();
   let entries = [];
-  try { entries = fs.readdirSync(STATE_DIR()); } catch (e) {
+  try { entries = fs.readdirSync(dir); } catch (e) {
     // A file where the folder should be holds no trust file: it goes, as the whole-folder wipe removed it.
-    if (e && e.code === 'ENOTDIR') { try { fs.unlinkSync(STATE_DIR()); } catch { /* the register reports it */ } }
+    if (e && e.code === 'ENOTDIR') { try { fs.unlinkSync(dir); } catch { /* the register reports it */ } }
     return;
   }
   for (const name of entries) {
     if (skip.has(name)) continue;
-    try { fs.rmSync(path.join(STATE_DIR(), name), { recursive: true, force: true }); } catch { /* the register writes it again */ }
+    try { fs.rmSync(path.join(dir, name), { recursive: true, force: true }); } catch { /* the register writes it again */ }
   }
 }
 function secureStateDir() {
   try {
-    fs.mkdirSync(STATE_DIR(), { recursive: true, mode: 0o700 });
-    fs.chmodSync(STATE_DIR(), 0o700);
+    const dir = STATE_DIR();   // once (kosmos#9838 review 2)
+    fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+    fs.chmodSync(dir, 0o700);
   } catch { /* best-effort; the binary still writes its files 0600 */ }
 }
 
