@@ -75,8 +75,8 @@ fun AgentsHost(
     state: Agents.TabState,
     agentsTab: Boolean,
     onEffect: (Agents.Effect) -> Unit,
-    modifier: Modifier = Modifier,
     restoreChat: Boolean,
+    modifier: Modifier = Modifier,
 ) {
     var runs by remember { mutableIntStateOf(0) }   // Try again starts a new run
     val lifecycleOwner = LocalLifecycleOwner.current

@@ -32,7 +32,8 @@ the same account signing in again after an expiry does not reach the clear, and 
   there is the safe side.
 - Noted, not built: the reverse. A web sign-in to ANOTHER account (after a hand-back) does not clear chats or
   drafts. Drafts are keyed by Mac and session, so they would show only for the same Mac reached from the other
-  account.
+  account. The same holds for a chat put back after a recreation (NIT 2): the gate is the saved session the activity
+  started with, which a web sign-in does not change, so a chat open before it comes back only on the same Mac.
 - What would change my mind: a native sign-out, or an expiry path that clears the saved session and goes through the
   native sign-in. Then the clear should compare accounts.
 
