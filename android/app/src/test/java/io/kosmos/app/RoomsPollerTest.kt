@@ -4,7 +4,6 @@ import io.kosmos.app.board.BoardReply
 import io.kosmos.app.board.BoardRequest
 import io.kosmos.app.board.Rooms
 import io.kosmos.app.board.RoomsPoller
-import io.kosmos.app.shell.AppTabs
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
