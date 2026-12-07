@@ -77,8 +77,10 @@ item 8 is Sub-Zero's (emoji-8046); both live in the composer, so the functions e
 5. **"Only this time"** (Android 11+): granted for this visit; the next visit asks again, handled as case 1 or 2.
 6. **Restricted** (a work profile or a device policy that blocks the microphone): the recognizer reports
    `ERROR_INSUFFICIENT_PERMISSIONS` with the permission granted; the line is the restricted one, "This phone does not
-   allow dictation here." The microphone switch off (Android 12+) or a call holding the microphone arrives as
-   `ERROR_AUDIO`, which cannot be told apart, so it reads "not available right now".
+   allow dictation here." A call holding the microphone arrives as `ERROR_AUDIO` ("not available right now"). The
+   microphone switch off (Android 12+) is NOT measured: it may instead give silent audio and the system's own
+   "Unblock microphone?" sheet, ending as no match, which says only "Stopped dictating" (review 7). Device check;
+   if so, a follow-up reads the switch where the platform allows.
 
 ## What TalkBack hears
 
@@ -100,7 +102,8 @@ item 8 is Sub-Zero's (emoji-8046); both live in the composer, so the functions e
 - NEW `chat/Dictation.kt`, class `Dictation`: the recognizer, the permission request, the lifecycle.
 - `ChatScreen.kt`, **`Composer` only**: its trailing slot (the microphone when `showsSend` is false, the arrow when
   true; the arrow already sits there today), its note line also showing `micLine`, and two new parameters
-  (`dictation`, and the box-changed hook). I do not touch Composer's text field itself, where Sub-Zero's cursor work
+  (built as one, `mic: DictationTap`; the box-changed hook is a `LaunchedEffect(draft)` in ChatScreen's body, not a
+  Composer parameter). I do not touch Composer's text field itself, where Sub-Zero's cursor work
   is, nor the inside of the box where his emoji button goes.
 - `ChatScreen.kt`, **`ChatScreen`'s body**: one `remember { Dictation(...) }`, its stop on send and its reset on
   leave, passed to Composer. Kano's search state lives in the same body; mine is separate lines.
@@ -124,6 +127,10 @@ permission** and would change my mind if the person prefers no new permission ov
   service, which may use the phone maker's servers, without telling the person (the iPhone also reaches Apple's
   servers where on-device is unsupported). Rejected: offline only, which made dictation fail outright on phones
   without the language pack (review 1). The PR body says so, for the Play data-safety answers (Josh's call).
+- Turning the phone (or any change that recreates the screen: a fold, a resize, dark mode) stops dictation and
+  says so; the words heard stay in the box. The iPhone keeps listening through a rotation (review 7).
+- A refusal given while another line is under the box (a press line, a note) is announced but not drawn, since the
+  press line outranks it (review 3).
 - The microphone is offered only while the box is empty, as the iPhone: no dictating to add after typed words.
 
 - The caret after dictated words (review 3): today's `BasicTextField(value: String)` keeps the old caret when the
@@ -150,6 +157,9 @@ permission** and would change my mind if the person prefers no new permission ov
 - With TalkBack: the button keeps "Dictate a message" through listening and finishing (only the click label changes);
   a grant from the dialog clears a refusal line and waits for the next tap.
 - A phone with no speech service: the line says so before any permission is asked.
+- The fallback to the default service after the phone's own recognizer fails: that it does not come back busy.
+- The microphone switch off (Android 12+): what the person sees and hears.
+- Turning the phone while dictating.
 - Refused for good, leave and come back: the first tap asks (Android answers at once), the next opens Settings.
 
 ## Weakest part

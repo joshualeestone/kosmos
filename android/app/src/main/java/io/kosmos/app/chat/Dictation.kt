@@ -41,7 +41,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -148,9 +147,11 @@ class Dictation(
                 if (mine != generation) return
                 if (ChatDictation.triesDefaultService(code, heard, listening = state == Mic.LISTENING, onDevice = r.onDevice)) {
                     // The phone's own recognizer lacks this language or failed before a word: the default service once.
+                    // Started on the next turn, not inside this callback: a new session while the old one is still
+                    // tearing down can come back busy (review 7). A stop meanwhile moves the generation on.
                     recognizer?.cancel()
                     recognizer = null
-                    begin(onDevice = false)
+                    scope.launch { if (mine == generation) begin(onDevice = false) }
                     return
                 }
                 val m = ChatDictation.mic(ChatDictation.ending(code, heard, listening = state == Mic.LISTENING, granted = granted()))
@@ -367,18 +368,15 @@ fun MicButton(tap: DictationTap, rest: Color, stop: Color) {
     Box(
         Modifier.size(40.dp)
             // TalkBack says "double tap to" before the click label: the iPhone's hint at rest, "stop dictating" listening.
-            .then(if (d.finishing) Modifier
-                else Modifier.clickable(role = Role.Button,
-                    onClickLabel = if (d.listening) ChatDictation.micLabel(listening = true).lowercase() else ChatDictation.micAction,
-                    onClick = tap.tap))
-            .semantics {
-                contentDescription = label
-                if (d.finishing) disabled()
-            },
+            // Disabled while finishing, keeping its role and its TalkBack focus.
+            .clickable(enabled = !d.finishing, role = Role.Button,
+                onClickLabel = if (d.listening) ChatDictation.micLabel(listening = true).lowercase() else ChatDictation.micAction,
+                onClick = tap.tap)
+            .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {
         // The iPhone's SweepDots(size: 16, scales: false), still under reduce motion, as the chat's other dots.
-        if (d.finishing) AndroidView(factory = { SweepDots(it).apply { sizeDp = 16f; framesPerSecond = 15.0; stillWhenReduced = true } })
+        if (d.finishing) AndroidView(factory = { SweepDots(it).apply { sizeDp = 16f; scales = false; framesPerSecond = 15.0; stillWhenReduced = true } })
         else Canvas(Modifier.size(22.dp)) {
             val w = size.width; val h = size.height
             if (d.listening) {
