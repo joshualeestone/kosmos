@@ -185,6 +185,18 @@ case "$route" in
       rows="$rows,{\"provider\":\"anthropic\",\"dir\":\"/x/.claude-dead\",\"connection\":{\"state\":\"connected\",\"badge\":\"rejected\"}}"
       rows="$rows,{\"provider\":\"openai\",\"dir\":\"/x/.codex\",\"connection\":{\"state\":\"connected\"}}"
       emit "{\"accounts\":[$rows]}" 200
+    elif [ "$a" = claude-usual-out ] || [ "$a" = claude-usual-ok ]; then
+      # kosmos#10086 item 3: the default row (/x/.claude) not signed in (claude-usual-out) or signed in (claude-usual-ok),
+      # then two signed-in rows: the first listed, and the one the board's agents run on (MOCK_PRE_ACCOUNT).
+      if [ "$a" = claude-usual-out ]; then
+        rows='{"provider":"anthropic","dir":"/x/.claude","isDefault":true,"connection":{"state":"none","badge":"signed_out"}}'
+      else
+        rows='{"provider":"anthropic","dir":"/x/.claude","isDefault":true,"connection":{"state":"connected","badge":"working"}}'
+      fi
+      rows="$rows,{\"provider\":\"anthropic\",\"dir\":\"/x/.claude-first\",\"connection\":{\"state\":\"connected\",\"badge\":\"working\"}}"
+      rows="$rows,{\"provider\":\"anthropic\",\"dir\":\"/x/.claude-agents\",\"connection\":{\"state\":\"connected\",\"badge\":\"working\"}}"
+      rows="$rows,{\"provider\":\"openai\",\"dir\":\"/x/.codex\",\"connection\":{\"state\":\"connected\"}}"
+      emit "{\"accounts\":[$rows]}" 200
     elif [ "$a" = claude-dead-first ] || [ "$a" = claude-ended-first ] || [ "$a" = claude-dead-only ] || [ "$a" = claude-default-dead ] || [ "$a" = claude-signedout-first ]; then
       # kosmos#9079: a Claude row the board marks dead, listed FIRST, still reading state "connected": badge "rejected",
       # or loginEnded under badge "working". The create refuses /x/.claude-dead (below), so picking it reads red.
@@ -229,7 +241,10 @@ case "$route" in
     pre="${MOCK_PREEXISTING:-0}"; parts=""; first=1; i=0
     while [ "$i" -lt "$pre" ]; do
       [ "$first" = 1 ] || parts="$parts,"; first=0
-      parts="$parts{\"sessionName\":\"pre-$i\",\"state\":\"idle\",\"because\":\"pre\"}"
+      # kosmos#10086 item 3: MOCK_PRE_ACCOUNT gives each pre-existing agent the account folder it runs on, as the real
+      # /api/status row does (account.dir); MOCK_PRE_PROVIDER adds account.provider, as a vendor or Qwen agent has.
+      acct=""; [ -z "${MOCK_PRE_ACCOUNT:-}" ] || acct=",\"account\":{\"dir\":\"$MOCK_PRE_ACCOUNT\"${MOCK_PRE_PROVIDER:+,\"provider\":\"$MOCK_PRE_PROVIDER\"}}"
+      parts="$parts{\"sessionName\":\"pre-$i\",\"state\":\"idle\",\"because\":\"pre\"$acct}"
       i=$((i+1))
     done
     # noshow: emit NO card for the created agents (a board-shape mismatch / never-spawned
@@ -497,7 +512,7 @@ run_case() {
   # exported scenario and goes red with nothing naming why. The "CALLER exports" case below is the control for this
   # list: the caller exports every name on it.
   outp="$(env -u KOSMOS_HOME -u KOSMOS_AGENT_REPLY_TIMEOUT -u KOSMOS_AGENT_RESEND_AFTER -u KOSMOS_WORLD \
-    -u KOSMOS_AOC_ACCT_READS -u KOSMOS_AOC_ACCT_GAP -u MOCK_ACCOUNTS -u MOCK_AGENT_STATE -u MOCK_CREATE -u MOCK_PREEXISTING -u MOCK_REPLY -u MOCK_SEND -u MOCK_REMOVE -u MOCK_STATUS_AFTER_RM -u MOCK_LEFTOVER -u MOCK_LEFTOVER_TYPED -u MOCK_LABEL_SUFFIX -u MOCK_SHOWN -u MOCK_WRITE_HOME -u MOCK_PLAN -u MOCK_NO_FILES -u MOCK_SEQ -u MOCK_SEQ_GET -u MOCK_SEQ_ENFORCE \
+    -u KOSMOS_AOC_ACCT_READS -u KOSMOS_AOC_ACCT_GAP -u MOCK_ACCOUNTS -u MOCK_PRE_ACCOUNT -u MOCK_PRE_PROVIDER -u MOCK_AGENT_STATE -u MOCK_CREATE -u MOCK_PREEXISTING -u MOCK_REPLY -u MOCK_SEND -u MOCK_REMOVE -u MOCK_STATUS_AFTER_RM -u MOCK_LEFTOVER -u MOCK_LEFTOVER_TYPED -u MOCK_LABEL_SUFFIX -u MOCK_SHOWN -u MOCK_WRITE_HOME -u MOCK_PLAN -u MOCK_NO_FILES -u MOCK_SEQ -u MOCK_SEQ_GET -u MOCK_SEQ_ENFORCE \
     AGENT_WORKFORCE_LAUNCH="$root/LaunchAgents" AGENT_WORKFORCE_WORKERS="$root/workers" AGENT_WORKFORCE_DATA="$root/data" \
     `# #7086: before "$@", so a case's own value wins (env keeps the last one)` \
     KOSMOS_AOC_LOST_TRIES=3 KOSMOS_AOC_LOST_GAP=0 \
@@ -537,6 +552,12 @@ run_case() {
 }
 
 run_case "both agents online (positive control)"        0  MOCK_ACCOUNTS=both MOCK_AGENT_STATE=idle
+# kosmos#10086 item 3: the usual Claude account cannot be used, so the agent is made on the one the board's agents use.
+run_case "#10086: usual account out, two agents on another -> made on the agents' account (0)" 0 --expect "The Claude agent is made on /x/.claude-agents instead. It is the account 2 of this board's own agents run on" MOCK_ACCOUNTS=claude-usual-out MOCK_PREEXISTING=2 MOCK_PRE_ACCOUNT=/x/.claude-agents
+run_case "#10086: usual account out, no agent names an account -> the first usable, as before (0)" 0 --expect "The Claude agent is made on /x/.claude-first instead." MOCK_ACCOUNTS=claude-usual-out MOCK_PREEXISTING=2
+run_case "#10086: usual account signed in -> it is used, whatever the agents run on (0)" 0 --expect "The Claude agent is made on /x/.claude." MOCK_ACCOUNTS=claude-usual-ok MOCK_PREEXISTING=2 MOCK_PRE_ACCOUNT=/x/.claude-agents
+run_case "#10086: agents on a vendor folder (account names a provider) do not count -> the first usable (0)" 0 --expect "The Claude agent is made on /x/.claude-first instead." MOCK_ACCOUNTS=claude-usual-out MOCK_PREEXISTING=2 MOCK_PRE_ACCOUNT=/x/.claude-agents MOCK_PRE_PROVIDER=deepseek
+run_case "#10086: agents on a dead account are not followed onto it -> the first usable (0)" 0 --expect "made on /x/.claude instead." MOCK_ACCOUNTS=claude-ended-first MOCK_PREEXISTING=2 MOCK_PRE_ACCOUNT=/x/.claude-dead
 run_case "both agents WORKING"                           0  MOCK_ACCOUNTS=both MOCK_AGENT_STATE=working
 run_case "trust wedge (#2129) -> do-not-promote"        1 --expect "WEDGED at the trust prompt" MOCK_ACCOUNTS=both MOCK_AGENT_STATE=trust-wedge
 run_case "trust wedge, MIXED CASE -> still caught (1)"   1 --expect "WEDGED at the trust prompt" MOCK_ACCOUNTS=both MOCK_AGENT_STATE=trust-wedge-caps
