@@ -2,17 +2,18 @@
 pre_challenge: true
 method: challenge-loop
 branch: answers-8046
-diff_hash: 2ccb1ac7fb7cbd533347329179375cc30b90430c075d876fc77adcaaa67d3997
+diff_hash: e9038ae0c18e1227360c4a9467abd0dcaa3adeb9559fad4e4f0c7744b579eaf3
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-07T16:53:50Z
+timestamp: 2026-12-07T17:12:35Z
 iterations: 4
 converged: true
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
-**Iterations:** 4, on android-shell-8046 at f29c9d6564; then rebased onto 96b4de158e (#10369), patch unchanged.
+**Iterations:** 4, on android-shell-8046 at f29c9d6564; then rebased onto 96b4de158e (#10369) and
+3bb6dddbbf (#10373), patch unchanged each time.
 **Converged:** Yes. Iteration 3 raised one WARNING that repeated iteration 2's (TalkBack not heard on the hidden line,
 then checked in the emulator dump and stated as not heard); its two NITs were applied, so iteration 4 reviewed the
 final code and raised the same WARNING again, nothing new.
@@ -21,7 +22,7 @@ final code and raised the same WARNING again, nothing new.
 **Diff reviewed:** `git diff origin/android-shell-8046...HEAD`. The hash above is the hook's `origin/main...HEAD` form.
 **Final validation:** cb53334438 (the last code change), Gradle testDebugUnitTest + assembleDebug through
 tools/queued-heavy.sh: 746 tests, 0 failures, 0 errors, 0 skipped; emulator checks in the same turn passed, FATAL 0.
-Rebased after it (patch unchanged line for line) and rerun at d5ce292b47: 761 tests, 0 failures. After it: the plan's
+Rebased after it twice (patch unchanged line for line) and rerun each time: 761/0 at d5ce292b47, 769/0 at 700ba1b5b5. After it: the plan's
 Verified section and this proof only. The validation helper is not used in
 this repo's Android lane: the full suite goes through the shared heavy queue.
 **Reviewer models:** opus (iterations 1, 3), sonnet (iterations 2, 4).
