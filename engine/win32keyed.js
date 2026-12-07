@@ -307,7 +307,7 @@ function namePluginsOff(workdir, o = {}) {
     if (!isDir) return fail('the work folder is not there');
     const gp = require('./grokplugins');
     const homes = [path.join(o.homeDir || os.homedir(), '.claude')];
-    const found = o.managed !== undefined ? gp.claudePlugins(homes, workdir, o.managed) : gp.claudePlugins(homes, workdir);
+    const found = gp.claudePlugins(homes, workdir, o.managed);   // undefined: claudePlugins' own default, the real files
     for (const file of found.unread) lines.push('kosmos#9897: a Claude settings file could not be read, so plugins named only there are NOT off for Grok: ' + file);
     if (found.skipped) lines.push('kosmos#9897: ' + found.skipped + ' plugin name(s) were left out as not writable');
     const w = gp.ensureDisabled(path.join(workdir, '.grok', 'config.toml'), found.names);
@@ -316,6 +316,48 @@ function namePluginsOff(workdir, o = {}) {
     fail('the list could not be made');
   }
   return lines;
+}
+
+const NOT_NAMED = 'kosmos#9897: the Claude plugins were not named as off for Grok: ';
+/* How long the work folder may take to answer before this turn goes ahead without the list. */
+const WORKDIR_ANSWER_MS = 3000;
+
+/* Whether `dir` answers a stat as a folder within `ms`, without blocking the event loop: a work folder on a dead
+   network drive (a stale SMB or WebDAV path) can hang a stat for a long time, and on the Mac this step runs in its own
+   node process, so a hang there costs one launch. Here it would stall the whole supervisor (stop handling, idle
+   reports), so the synchronous reads in namePluginsOff only start once the folder has answered. */
+function folderAnswers(dir, ms) {
+  return new Promise((resolve) => {
+    let done = false;
+    const timer = setTimeout(() => { if (!done) { done = true; resolve('slow'); } }, ms);
+    try {
+      fs.stat(dir, (e, st) => {
+        if (done) return;
+        done = true; clearTimeout(timer);
+        resolve(!e && st.isDirectory() ? 'yes' : 'no');
+      });
+    } catch { if (!done) { done = true; clearTimeout(timer); resolve('no'); } }
+  });
+}
+
+/* kosmos#9933: the per-turn step for a Grok turn: say why the list was not made, or make it. Each line is said once per
+   supervisor; once a list is written again, the "not named" lines are forgotten, so a later failure is said again
+   (a long-lived supervisor's log never reads as protected while it is not). Never rejects. */
+async function grokPluginsStep(o) {
+  let lines;
+  if (!o.cwd) lines = [NOT_NAMED + 'no work folder given'];
+  else {
+    const answer = await folderAnswers(String(o.cwd), o.workdirAnswerMs || WORKDIR_ANSWER_MS);
+    if (answer === 'slow') lines = [NOT_NAMED + 'the work folder did not answer in time'];
+    else if (answer === 'no') lines = [NOT_NAMED + 'the work folder is not there'];
+    else lines = namePluginsOff(String(o.cwd), { homeDir: o.homeDir, managed: o.managed });
+  }
+  if (!lines.some((l) => l.startsWith(NOT_NAMED))) {
+    for (const said of [...SAID_PLUGINS]) if (said.startsWith(NOT_NAMED)) SAID_PLUGINS.delete(said);
+  }
+  for (const line of lines) {
+    if (!SAID_PLUGINS.has(line)) { SAID_PLUGINS.add(line); process.stderr.write(line + '\n'); }
+  }
 }
 
 /* The spawn seam. Tests replace it; nothing else does. Mirrors win32codex.setSpawn. */
@@ -339,6 +381,7 @@ function spawner() { return spawnFn || spawn; }
  * @param {string}  [opts.name]       the agent, for its project folders (gemini, #5812)
  * @param {string[]} [opts.includeDirs] seam: those folders, instead of reading projects.json
  * @param {boolean} [opts.grokPlugins] seam: false skips naming the Claude plugins as off (kosmos#9933)
+ * @param {number}  [opts.workdirAnswerMs] seam: how long the work folder may take to answer first (default 3000)
  * @param {string}  [opts.homeDir]    seam: the home whose .claude is read for that (default os.homedir())
  * @param {string[]} [opts.managed]   seam: Claude Code's managed-settings files for that (default: the real ones)
  * @returns {Promise<{ ok: boolean, response?: string, sessionId: string|null,
@@ -349,6 +392,16 @@ function spawner() { return spawnFn || spawn; }
  *   `sessionId` is the conversation the NEXT turn should resume, or null to start fresh.
  */
 function runKeyedTurn(opts) {
+  const o = opts || {};
+  /* kosmos#9933: before every Grok turn, the person's Claude plugins named as off in the work folder (grokPluginsStep).
+     Best effort: a list that cannot be made costs the protection, never the turn. `grokPlugins: false` skips it. */
+  if (String(o.runner || '') === 'grok' && o.grokPlugins !== false) {
+    return grokPluginsStep(o).catch(() => {}).then(() => runTurnNow(opts));
+  }
+  return runTurnNow(opts);
+}
+
+function runTurnNow(opts) {
   return new Promise((resolve) => {
     const o = opts || {};
     const runner = String(o.runner || '');
@@ -374,14 +427,6 @@ function runKeyedTurn(opts) {
         includeDirs = [];
         const line = '#5812: no project folders for this gemini turn (' + ((e && e.message) || e) + ')';
         if (!SAID_LEFT_OUT.has(line)) { SAID_LEFT_OUT.add(line); process.stderr.write(line + '\n'); }
-      }
-    }
-    /* kosmos#9933: before every Grok turn, the person's Claude plugins named as off in the work folder. Best effort,
-       as the project folders above: a list that cannot be written costs the protection, never the turn, and each line
-       is said once per supervisor. `grokPlugins: false` is the seam that skips it. */
-    if (runner === 'grok' && o.cwd && o.grokPlugins !== false) {
-      for (const line of namePluginsOff(String(o.cwd), { homeDir: o.homeDir, managed: o.managed })) {
-        if (!SAID_PLUGINS.has(line)) { SAID_PLUGINS.add(line); process.stderr.write(line + '\n'); }
       }
     }
     try { args = turnArgs(runner, { message: o.message, model: o.model, sessionId: o.sessionId, newSessionId, includeDirs }); }
