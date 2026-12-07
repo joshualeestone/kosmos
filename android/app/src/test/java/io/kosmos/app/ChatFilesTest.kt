@@ -221,6 +221,18 @@ class ChatFilesTest {
         assertEquals("application/octet-stream", ChatFiles.intentType("notes", lookup))
     }
 
+    @Test fun onlyAWholeTwoHundredAnswerThatIsNotTheSignInPageIsTheFile() {
+        val pdf = "application/pdf"
+        assertTrue(ChatFiles.answerIsTheFile(200, 10, pdf, "", lookup))
+        assertTrue(ChatFiles.answerIsTheFile(206, -1, pdf, "", lookup))   // no declared length: capped while reading
+        assertTrue(ChatFiles.answerIsTheFile(200, ChatFiles.maxFileBytes, pdf, "", lookup))
+        for (code in listOf(199, 301, 302, 303, 307, 308, 401, 404, 500))
+            assertFalse("$code", ChatFiles.answerIsTheFile(code, 10, pdf, "", lookup))
+        assertFalse(ChatFiles.answerIsTheFile(200, ChatFiles.maxFileBytes + 1, pdf, "", lookup))
+        // The gate's sign-in page, answered 200 for a file that is not a page.
+        assertFalse(ChatFiles.answerIsTheFile(200, 10, "text/html; charset=utf-8", "", lookup))
+    }
+
     @Test fun anAppPackageOrAWebPageIsNeverOpenedHere() {
         fun a(name: String, type: String = "") = ChatFiles.parse(mapOf("attachment" to file(name = name, type = type)))[0]
         assertFalse(ChatFiles.opensHere(a("tool.apk"), lookup))

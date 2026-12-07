@@ -251,6 +251,12 @@ object ChatFiles {
         return !isWebDocument(a.name, a.type, lookup) && !isInstaller(saved, a.type) && known != null && known !in installerTypes
     }
 
+    /** Whether the Mac's answer is the file, decided before a byte is kept (round 12: out of the fetch, so it is tested):
+     *  a 2xx (a redirect is never followed, so a 3xx is refused here too), no longer than [maxFileBytes] by its declared
+     *  length (-1, not declared, is capped while reading), and not the gate's sign-in page ([fileAnswerAccepted]). */
+    fun answerIsTheFile(code: Int, contentLength: Long, contentType: String, disposition: String, lookup: MimeLookup): Boolean =
+        code in 200..299 && contentLength <= maxFileBytes && fileAnswerAccepted(false, contentType, disposition, lookup)
+
     /** The phone's type for the saved name's extension; plain bytes (octet-stream, which the phone answers for
      *  ".bin" and the like) counts as not known, since an app could sniff it into a page (round 11). */
     private fun knownType(savedName: String, lookup: MimeLookup): String? =

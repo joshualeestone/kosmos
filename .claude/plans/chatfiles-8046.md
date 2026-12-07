@@ -70,6 +70,9 @@ ACTION_VIEW through a FileProvider (read grant only).
   nothing said, and the person taps again.
 - A kept file sits in the app's cache under Android's default storage encryption; the iPhone writes it with complete
   file protection, which also locks it while the phone is locked after the first unlock.
+- The kept file stays in the app's cache after the chat closes, until the next file is opened or the next sign-in
+  (the iPhone removes its copy when Quick Look closes; Android does not say when the other app is done). The shell has
+  no sign-out of its own yet: leaving an account is a new sign-in, which clears every kept file.
 - A kept file's extension is lowercased (the iPhone keeps its case), so the type the app offers and the type the
   FileProvider reports always agree, on Android 7 to 9 too.
 

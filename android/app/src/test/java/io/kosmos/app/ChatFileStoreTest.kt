@@ -33,6 +33,24 @@ class ChatFileStoreTest {
         return dir.list()!!.toSet()
     }
 
+    @Test fun aCopyStopsPastTheCapOrWhenNoLongerWantedAndSaysItIsAlive() {
+        fun copy(size: Int, cap: Long, wanted: () -> Boolean = { true }, alive: () -> Unit = {}): Pair<Long, ByteArray> {
+            val out = java.io.ByteArrayOutputStream()
+            val n = ChatFileStore.copyCapped(java.io.ByteArrayInputStream(ByteArray(size) { it.toByte() }), out, cap, wanted, alive)
+            return n to out.toByteArray()
+        }
+        val (n, bytes) = copy(200_000, 200_000)
+        assertEquals(200_000L, n)
+        assertEquals(200_000, bytes.size)
+        assertEquals(7.toByte(), bytes[7])
+        try { copy(200_001, 200_000); fail("expected the cap") } catch (e: IOException) { assertEquals("over the cap", e.message) }
+        var asked = 0
+        try { copy(200_000, 1L shl 30, wanted = { ++asked < 2 }); fail("expected a stop") } catch (e: IOException) { assertEquals("the chat closed", e.message) }
+        var beats = 0
+        copy(9 shl 20, 1L shl 30, alive = { beats++ })
+        assertEquals(2, beats)   // at 4 MB and 8 MB
+    }
+
     @Test fun aWholeDownloadTakesItsPlaceAndIsTheOnlyFileKept() {
         val d = dir()
         kept(d, b, "old.pdf", "other file")

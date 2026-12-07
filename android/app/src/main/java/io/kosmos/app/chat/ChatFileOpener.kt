@@ -22,6 +22,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
+import java.io.InputStream
+import java.io.OutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 
@@ -67,6 +69,22 @@ object ChatFileStore {
     /** Where one download of [id] is written until it is whole: its own folder per fetch (round 9), so two fetches of
      *  the same file (two chats) never write into, or clear, each other's. */
     fun staging(dir: File, id: String): File = File(dir, ".incoming-$id-" + System.nanoTime())
+
+    /** Copies [input] to [out], refusing past [cap] bytes and stopping once [stillWanted] says no, both by an
+     *  IOException; [alive] runs every 4 MB. Returns the bytes copied. Out of the fetch so it is tested (round 12). */
+    fun copyCapped(input: InputStream, out: OutputStream, cap: Long, stillWanted: () -> Boolean, alive: () -> Unit): Long {
+        val buf = ByteArray(64 * 1024)
+        var total = 0L
+        while (true) {
+            val n = input.read(buf)
+            if (n < 0) return total
+            total += n
+            if (total > cap) throw IOException("over the cap")
+            if (!stillWanted()) throw IOException("the chat closed")
+            out.write(buf, 0, n)
+            if (total / (4L shl 20) != (total - n) / (4L shl 20)) alive()
+        }
+    }
 
     /** How long a staging folder may sit before a sweep takes it for one the app was ended in the middle of. */
     const val staleStagingMs = 60 * 60 * 1000L
@@ -193,26 +211,17 @@ class ChatFileOpener(
             try {
                 // A chat closed before this point: no connection is made at all (round 9).
                 if (job?.isActive == false) return null
-                if (c.responseCode !in 200..299) return null
-                if (c.contentLengthLong > ChatFiles.maxFileBytes) return null
                 // The gate's sign-in page can stand in for the file (Board.fileAnswerAccepted).
-                if (!ChatFiles.fileAnswerAccepted(false, c.contentType.orEmpty(), c.getHeaderField("Content-Disposition").orEmpty(), PhoneMime)) return null
+                val type = c.contentType.orEmpty()
+                if (!ChatFiles.answerIsTheFile(c.responseCode, c.contentLengthLong, type, c.getHeaderField("Content-Disposition").orEmpty(), PhoneMime)) return null
                 staging.mkdirs()
-                var total = 0L
                 c.inputStream.use { input ->
                     File(staging, name).outputStream().use { out ->
-                        val buf = ByteArray(64 * 1024)
-                        while (true) {
-                            val n = input.read(buf)
-                            if (n < 0) break
-                            total += n
-                            if (total > ChatFiles.maxFileBytes) throw IOException("over the cap")
-                            // The chat closed: the read stops here rather than finishing a file nobody will see.
-                            if (job?.isActive == false) throw IOException("the chat closed")
-                            out.write(buf, 0, n)
-                            // Writing inside a folder does not touch its own time, which is what a sweep reads to tell
-                            // a live download from one the app was ended in the middle of: keep it fresh (round 11).
-                            if (total / (4L shl 20) != (total - n) / (4L shl 20)) staging.setLastModified(System.currentTimeMillis())
+                        // The chat closed: the read stops rather than finishing a file nobody will see. Writing inside a
+                        // folder does not touch its own time, which a sweep reads to tell a live download from an
+                        // abandoned one, so it is kept fresh (round 11).
+                        ChatFileStore.copyCapped(input, out, ChatFiles.maxFileBytes, stillWanted = { job?.isActive != false }) {
+                            staging.setLastModified(System.currentTimeMillis())
                         }
                     }
                 }
