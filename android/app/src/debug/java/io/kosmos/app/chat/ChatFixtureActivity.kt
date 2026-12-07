@@ -183,7 +183,7 @@ class ChatFixtureActivity : ComponentActivity() {
                     val start = maxOf(0, before - Chat.olderPage)
                     when (pages) {
                         failAt -> io.kosmos.app.board.BoardReply(503, mapOf("error" to "we could not read all of the earlier messages just now. Try again in a moment."), contentType = json)
-                        movedAt -> io.kosmos.app.board.BoardReply(200, mapOf("messages" to rows(start, before - 1), "olderCount" to start), contentType = json)   // a clamped range, as dmOlder sends after a shrink
+                        movedAt -> io.kosmos.app.board.BoardReply(200, mapOf("messages" to rows(start, before - 1), "olderCount" to start), contentType = json)   // short of before, as after a shrink (dmOlder clamps the range; any answer not ending at before reads as moved)
                         else -> io.kosmos.app.board.BoardReply(200, mapOf("messages" to rows(start, before), "olderCount" to start), contentType = json)
                     }
                 }
