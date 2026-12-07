@@ -225,7 +225,9 @@ fun ChatScreen(
     val putSearchAway = { query = ""; searchOpen = false; sentWhileSearching = false }
     // Android Back puts the search away before it closes the chat.
     BackHandler(enabled = searchMode, onBack = putSearchAway)
-    // A conversation gone (a reset, the session handed back) takes the search with it, as on the iPhone.
+    // A conversation gone (a reset, the session handed back) takes the search with it, as on the iPhone. A rotation keeps
+    // the thread (the poller outlives the screen), so the search stays; after the process is restarted there is no thread
+    // read yet, so a restored search is put away.
     val noThread = state.thread == null
     LaunchedEffect(noThread) { if (noThread) putSearchAway() }
 
@@ -503,7 +505,9 @@ private fun Conversation(
         listOfNotNull(earlierFailed?.let { Line.EarlierFailed(it) }) +
             Chat.items(Chat.shownRows(state.earlier, thread), now).map { Line.Item(it) } + state.pending.map { Line.Sent(it) }
     }
-    val newestMine = remember(thread) { Chat.newestMineAt(thread.rows) }
+    val newestMineHere = remember(thread) { Chat.newestMineAt(thread.rows) }
+    // While the search row is open, the normal view's: the filtered rows could make an older failed message the newest.
+    val newestMine = if (loaded != null) loaded.newestMineAt else newestMineHere
     // kosmos#8046 slice C2: what a reply answers, read against the rows shown (earlier pages included), and which replies
     // sit right under their original so their line is left out on screen (ChatView's headFor and hiddenHeads).
     val shownRows = remember(thread, state.earlier.open, state.earlier.rows) { Chat.shownRows(state.earlier, thread) }

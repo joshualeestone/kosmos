@@ -31,9 +31,10 @@ object ChatSearch {
      * hiddenHeads): a reply's line looks its original up in every loaded row ([rows], with [olderLeft] as the normal view
      * counts it), so a match whose original did not match still names it rather than saying it is unavailable; and while
      * [searching], no reply line is hidden under its original, since a filtered list puts rows next to each other that
-     * are not.
+     * are not. [newestMineAt] is the normal view's (Chat.newestMineAt over the latest read), so "try again" stays on the
+     * row it would be on there: never on an older failed message of the person's whose newer one the words dropped.
      */
-    data class Loaded(val rows: List<Chat.Row>, val olderLeft: Int, val searching: Boolean)
+    data class Loaded(val rows: List<Chat.Row>, val olderLeft: Int, val searching: Boolean, val newestMineAt: String?)
 
     /**
      * What the conversation draws while the search row is open ([open]) or holds words: the loaded rows (the earlier
@@ -72,7 +73,7 @@ object ChatSearch {
             earlier = Chat.Earlier(),
             pending = if (searching(query)) emptyList() else s.pending,
         ), asking = keepsLive && keepsLast,
-            loaded = Loaded(loaded, if (s.earlier.open) s.earlier.before else t.olderCount, searching(query)))
+            loaded = Loaded(loaded, if (s.earlier.open) s.earlier.before else t.olderCount, searching(query), Chat.newestMineAt(t.rows)))
     }
 
     private fun isAsk(r: Chat.Row) = r.wayThrough == Chat.WayThrough.QUESTION || r.wayThrough == Chat.WayThrough.PERMISSION

@@ -30,6 +30,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -73,7 +74,8 @@ internal fun ChatSearchBar(
     LaunchedEffect(focusNonce) { if (focusNonce > 0) runCatching { focus.requestFocus() } }
     Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).background(p.field).padding(horizontal = 12.dp, vertical = 8.dp)) {
-            if (query.isEmpty()) Text(ChatSearch.fieldLabel, color = p.secondary, fontSize = 16.sp)
+            // The placeholder is the field's own label, so TalkBack reads it once (from the field).
+            if (query.isEmpty()) Text(ChatSearch.fieldLabel, color = p.secondary, fontSize = 16.sp, modifier = Modifier.clearAndSetSemantics {})
             // Whether the field had the cursor: only losing it puts an empty row away, not the first frame without it.
             val had = remember { booleanArrayOf(false) }
             BasicTextField(

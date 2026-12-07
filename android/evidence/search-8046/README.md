@@ -2,7 +2,7 @@
 
 **Where:** a private, read-only emulator (moto-g-play-2024-api35, Android 15, SDK 35) on port **5600**, booted through
 `queued-heavy.sh` and stopped through its own console (`adb emu kill`). **No account was signed in**: every screen is the
-debug `ChatFixtureActivity` (fixed rows or a fake Mac, no Mac and no network). Code: search-8046 at a10a9f181d.
+debug `ChatFixtureActivity` (fixed rows or a fake Mac, no Mac and no network). Code: search-8046 at a10a9f181d, before the rebase onto C2 part 1 (#10388); what came after is listed under "Not covered here" and in the reply-lines section below.
 
 | Shot | What it shows |
 |---|---|

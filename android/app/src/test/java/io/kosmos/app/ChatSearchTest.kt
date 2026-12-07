@@ -254,4 +254,18 @@ class ChatSearchTest {
         assertEquals(40, ChatSearch.view(state(Chat.Thread(talk, 40)), "Dana", "ship", open = true).loaded!!.olderLeft)
     }
 
+
+    @Test fun tryAgainStaysWhereTheNormalViewPutsIt() {
+        val failed = Chat.Row("f", "2026-12-05T10:00:00Z", null, "fix the invoice", Chat.Who.PERSON, notSent = Chat.failedWords,
+            resendable = true, retryable = true)
+        val newer = Chat.Row("n", "2026-12-05T11:00:00Z", null, "thanks", Chat.Who.PERSON)
+        val t = Chat.Thread(listOf(failed, newer), 0)
+        val v = ChatSearch.view(state(t), "Dana", "invoice", open = true)
+        assertEquals(listOf("f"), v.state.thread!!.rows.map { it.id })
+        assertEquals("the normal view's newest", "2026-12-05T11:00:00Z", v.loaded!!.newestMineAt)
+        assertNull("no try again on the older failed message", Chat.failedLine(failed, v.loaded!!.newestMineAt, flying = false)!!.button)
+        // Control: the filtered rows alone make it the newest, and it would offer "try again" that sends nothing.
+        assertEquals("try again", Chat.failedLine(failed, Chat.newestMineAt(v.state.thread!!.rows), flying = false)!!.button)
+    }
+
 }
