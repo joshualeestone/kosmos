@@ -21,6 +21,12 @@ import io.kosmos.app.R
  * address and session and this install's [PushTapProof]; [openUrl] checks all three before anything opens.
  */
 object PushNotices {
+    /**
+     * kosmos#8046 slice F: the native chat showing with the app in front, or null (PushNotificationManager.chatOnScreen).
+     * Written on the main thread by the chat ([io.kosmos.app.chat.ChatOnScreen]), read on FCM's thread by the service.
+     */
+    @Volatile var chatOnScreen: PushLogic.OpenChat? = null
+
     const val CHANNEL_ID = "kosmos-notices"
     const val EXTRA_ADDRESS = "io.kosmos.app.push.ADDRESS"
     const val EXTRA_SESSION = "io.kosmos.app.push.SESSION"

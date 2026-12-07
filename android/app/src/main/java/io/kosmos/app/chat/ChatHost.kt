@@ -108,6 +108,22 @@ private fun makeChatPoller(mac: String, session: String): ChatPoller {
 }
 
 /**
+ * kosmos#8046 slice F: this chat's own replies and needs-you get no notification while it shows with the app in front
+ * (ChatView's onAppear and onDisappear). The chat is composed only while the Agents list shows it (AgentsHost), so composed
+ * and started is on screen. Cleared only if it is still this chat's, so a chat opened after it is never cleared by it.
+ */
+@Composable
+internal fun ChatOnScreen(mac: String, session: String, foreground: Boolean) {
+    DisposableEffect(mac, session, foreground) {
+        val open = io.kosmos.app.push.PushLogic.onScreen(mac, session, foreground)
+        if (open != null) io.kosmos.app.push.PushNotices.chatOnScreen = open
+        onDispose {
+            io.kosmos.app.push.PushNotices.chatOnScreen = io.kosmos.app.push.PushLogic.afterClose(io.kosmos.app.push.PushNotices.chatOnScreen, open)
+        }
+    }
+}
+
+/**
  * kosmos#8046 slice 3: one agent's chat over the app. Reads while the app is in front (and stops in the background, as
  * the iPhone's chat does), keeps the draft per agent, and closes on Android Back. Its decisions are Chat steps
  * (unit-tested); this is lifecycle wiring, verified on a device.
@@ -140,6 +156,7 @@ fun ChatHost(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
     LaunchedEffect(poller, foreground) { if (foreground) poller.run() }
+    ChatOnScreen(poller.mac, poller.session, foreground)
 
     val mac = poller.mac
     var draft by remember(poller) { mutableStateOf(ChatDrafts.get(mac, poller.session)) }
