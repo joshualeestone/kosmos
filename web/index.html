@@ -9799,6 +9799,14 @@ html:not([data-layout="consolidated"]) #pj-one-agents .pj-member .pj-face.pjd.pj
 #team-seeded-pick .flabel, #cstep-teammake .flabel { margin-bottom: var(--space-3); }
 #cstep-teammake #tc-project, #cstep-teammake #tc-provider, #cstep-teammake #tc-account,
 #cstep-teammake #tc-model { flex: 0 1 18rem; width: 18rem; min-width: 0; max-width: 100%; }
+/* kosmos#10405: the setup step takes the Team step's numbers: 20px between fields, a label 6px over its box, menus
+   18rem (all of a phone's column when narrower), text boxes the field's width. */
+#cstep-guided .field { border-top: 0; padding-top: 0; margin-top: var(--space-7); max-width: 36rem; }
+#cstep-guided .flabel { margin-bottom: var(--space-3); }
+#cstep-guided select { flex: 0 1 18rem; width: 18rem; min-width: 0; max-width: 100%; }
+#cstep-guided input[type="text"] { flex: 1 1 auto; width: 100%; min-width: 0; }
+@media (max-width: 560px) { #cstep-guided select { flex-basis: 100%; width: 100%; } }
+#cstep-guided .sfoot { margin-top: var(--space-7); }
 #cstep-teammake .mstep:has(> #tc-account-row[hidden]) { padding-left: 0; }
 #cstep-teammake .mstep:has(> #tc-account-row[hidden])::before { content: none; }
 #tc-model-why { margin: 8px 0 0; }
@@ -17564,6 +17572,28 @@ window.kosmosMeasureScrollbarWidth();
       </div>
     </div>
     <p class="rolelimit" id="tc-msg" role="status" aria-live="polite" hidden></p>
+  </div>
+  <!-- kosmos#10405 (slice C of #10403): a workflow team asks its setup questions before it is made. Reached only by
+       guidedSetupOpen(key, onBack), which the marketplace's Add calls for a team that carries a workflow (April's
+       slice B). Only the questions marked "now" are asked here; the team's lead asks the rest once it is working.
+       Continue opens the Team step (openTeamCreate) with the answers held, so names, project and model are chosen
+       there as for any team; Back returns to the marketplace and makes nothing. -->
+  <div id="cstep-guided" hidden>
+    <h2 class="tc-h" id="gs-title" tabindex="-1"></h2>
+    <p class="rolehelp" id="gs-promise"></p>
+    <p class="rolehelp" id="gs-why">A few questions first, so the team starts with what it needs. Your answers stay on this computer.</p>
+    <form id="gs-form" novalidate>
+      <div id="gs-list"></div>
+      <p class="dhint" id="gs-later" hidden></p>
+      <div class="sfoot">
+        <span></span>
+        <div class="tc-btns">
+          <button class="btn" type="button" id="gs-back">Back</button>
+          <button class="btn uprime big" type="submit" id="gs-go">Continue</button>
+        </div>
+      </div>
+    </form>
+    <p class="rolelimit" id="gs-msg" role="status" aria-live="polite" hidden></p>
   </div>
   <div id="cstep-name" hidden>
     <h2 id="create-meet">Set up your agent</h2>
@@ -68504,7 +68534,124 @@ let TC = null;       // { key, team, leadSlot, members:[{slot,title,name,firstNa
 let TC_UPLOADING = 0;   // pictures going up; not on TC, because they outlive it (review 28)
 let TC_GEN = 0;      // bumped when the step is left or reopened, so a late answer cannot paint over it
 
-async function openTeamCreate(key) {
+/* kosmos#10405: the setup step. guidedSetupOpen(key, onBack[, answers]) reads the team (its detail carries the
+   questions), shows the ones asked "now", and on Continue opens the Team step with the answers. The board checks
+   them again when the team is made (engine/teamseed.js setupAnswers), so this page's checks are for the person's
+   sake, never the only guard. A team with no "now" questions goes straight on. Nothing is made here. */
+let GS = null;
+let GS_GEN = 0;
+function gsQuestionsNow(wf) {
+  return (wf && Array.isArray(wf.setup) ? wf.setup : []).filter((q) => q && q.asked !== 'later');
+}
+function gsPaint() {
+  const list = document.getElementById('gs-list');
+  const rows = gsQuestionsNow(GS.workflow).map((q, i) => {
+    const id = 'gs-q-' + i;
+    const field = document.createElement('div');
+    field.className = 'field';
+    const lab = document.createElement('label');
+    lab.className = 'flabel'; lab.htmlFor = id; lab.textContent = q.ask;
+    if (q.optional) { const soft = document.createElement('span'); soft.className = 'flabel-soft'; soft.textContent = ' (optional)'; lab.appendChild(soft); }
+    const row = document.createElement('div');
+    row.className = 'frow';
+    let input;
+    const had = Object.prototype.hasOwnProperty.call(GS.answers, q.key) ? GS.answers[q.key] : (typeof q.default === 'string' ? q.default : '');
+    if (Array.isArray(q.choices)) {
+      input = document.createElement('select');
+      const blank = document.createElement('option');
+      blank.value = ''; blank.textContent = q.optional ? 'No answer' : 'Choose one';
+      input.appendChild(blank);
+      for (const c of q.choices) { const o = document.createElement('option'); o.value = c; o.textContent = c; input.appendChild(o); }
+      input.value = q.choices.includes(had) ? had : '';
+    } else {
+      input = document.createElement('input');
+      input.type = 'text'; input.maxLength = 500; input.autocomplete = 'off'; input.value = had;
+    }
+    input.id = id; input.dataset.key = q.key;
+    if (!q.optional) input.required = true;
+    row.appendChild(input);
+    field.append(lab, row);
+    if (q.help) {
+      const h = document.createElement('p');
+      h.className = 'dhint'; h.id = id + '-help'; h.textContent = q.help;
+      input.setAttribute('aria-describedby', h.id);
+      field.appendChild(h);
+    }
+    return field;
+  });
+  list.replaceChildren(...rows);
+  const later = (GS.workflow.setup || []).length - gsQuestionsNow(GS.workflow).length;
+  const l = document.getElementById('gs-later');
+  l.hidden = later < 1;
+  l.textContent = later === 1 ? 'The team\'s lead will ask you one more question once the team is working.'
+    : 'The team\'s lead will ask you ' + later + ' more questions once the team is working, one at a time.';
+}
+function gsCollect() {
+  const answers = {};
+  let missing = null;
+  for (const el of document.querySelectorAll('#gs-list [data-key]')) {
+    const v = String(el.value || '').replace(/\s+/g, ' ').trim();   // one line, as the board requires
+    if (v) answers[el.dataset.key] = v;
+    else if (el.required && !missing) missing = el;
+  }
+  return { answers, missing };
+}
+async function guidedSetupOpen(key, onBack, answers) {
+  openCreate();
+  cstep('guided');
+  const gen = ++GS_GEN;
+  GS = { key, back: typeof onBack === 'function' ? onBack : null, workflow: null, answers: answers && typeof answers === 'object' ? { ...answers } : {} };
+  const msg = document.getElementById('gs-msg');
+  msg.hidden = true; msg.textContent = '';
+  document.getElementById('gs-title').textContent = 'Loading the team…';
+  document.getElementById('gs-promise').textContent = '';
+  document.getElementById('gs-list').replaceChildren();
+  document.getElementById('gs-later').hidden = true;
+  document.getElementById('gs-go').disabled = true;
+  document.getElementById('gs-title').focus();
+  let body = null;
+  try {
+    const res = await fetch('/api/teams/seeded/' + encodeURIComponent(key));
+    body = await res.json().catch(() => null);
+    if (gen !== GS_GEN) return;
+    if (!res.ok || !body || !body.team) throw new Error((body && body.error) || 'we could not load that team');
+  } catch (err) {
+    if (gen !== GS_GEN) return;
+    document.getElementById('gs-title').textContent = 'We could not load that team';
+    msg.hidden = false; msg.textContent = tcSay(err, 'Try again in a moment.');
+    return;
+  }
+  const wf = body.team.workflow;
+  // No questions to ask now (or none at all): straight on to the Team step, as a team without a workflow goes.
+  if (!wf || !gsQuestionsNow(wf).length) { openTeamCreate(key, wf ? { setup: GS.answers, back: GS.back } : undefined); return; }
+  GS.workflow = wf;
+  document.getElementById('gs-title').textContent = body.team.label || 'Your team';
+  document.getElementById('gs-promise').textContent = wf.promise || '';
+  gsPaint();
+  document.getElementById('gs-go').disabled = false;
+}
+document.getElementById('gs-form').addEventListener('submit', (e) => {
+  e.preventDefault();
+  if (!GS || !GS.workflow) return;
+  const { answers, missing } = gsCollect();
+  const msg = document.getElementById('gs-msg');
+  if (missing) {
+    msg.hidden = false; msg.textContent = 'Answer this one to go on: ' + (missing.labels && missing.labels[0] ? missing.labels[0].firstChild.textContent : 'the marked question') + '.';
+    missing.focus();
+    return;
+  }
+  msg.hidden = true; msg.textContent = '';
+  GS.answers = answers;
+  openTeamCreate(GS.key, { setup: answers, back: GS.back });
+});
+document.getElementById('gs-back').addEventListener('click', () => {
+  GS_GEN += 1;
+  const back = GS && GS.back;
+  GS = null;
+  if (back) back(); else chooseCreatePath('team');   // nothing is made; the marketplace reopens its detail view
+});
+
+async function openTeamCreate(key, opts) {
   openCreate();
   cstep('teammake');
   /* Round 30: Create on #4556's Team screen is hidden by this step change, so focus would fall to the page. The
@@ -68581,6 +68728,8 @@ async function openTeamCreate(key) {
     members: body.members.map((m) => ({ slot: m.slot, title: m.title, name: m.name || '', suggested: m.name || '', typed: false, state: 'ready', why: '', made: null, portrait: null, seen: null, presentation: typeof m.presentation === 'string' ? m.presentation : null })),
     leadSlot: (body.team && body.team.lead) || (body.members[0] && body.members[0].slot) || null,
     started: false,
+    /* kosmos#10405: the answers from the setup step, sent with every specs call, and where Back on this step goes. */
+    ...(opts && opts.setup ? { setup: opts.setup, guidedBack: opts.back || null } : {}),
   };
   document.getElementById('tc-title').textContent = body.team.label || 'Your team';
   tcLoadBoardNames(gen);   // kosmos#8092: not awaited; Another name avoids them once they are in
@@ -69559,7 +69708,8 @@ function tcModel() {
 async function tcSpecs(project, check) {
   const res = await fetch('/api/teams/seeded/' + encodeURIComponent(TC.key) + '/specs', {
     method: 'POST', headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ names: tcNames(), project: project || null, ...tcModel(), ...(check ? { check: true } : {}) }),
+    body: JSON.stringify({ names: tcNames(), project: project || null, ...tcModel(), ...(check ? { check: true } : {}),
+      ...(TC.setup ? { setup: TC.setup } : {}) }),   // kosmos#10405: the setup answers, checked again by the board
   });
   const body = await res.json().catch(() => null);
   if (!res.ok || !body || !Array.isArray(body.specs)) throw new Error((body && body.error) || 'Kosmos could not prepare the team');
@@ -69571,8 +69721,11 @@ async function tcSpecs(project, check) {
 /* Back is the Team path's pick screen (#4556), where this step was opened from. */
 document.getElementById('tc-back').addEventListener('click', () => {
   if (TC) delete TC.askedKey;   // review 24: leaving the step drops a request to open another team after this one
-  if (tcLive()) { chooseCreatePath('team'); return; }
-  TC_GEN += 1; TC = null; chooseCreatePath('team');
+  // kosmos#10405: a team reached through its setup questions goes back to them, answers kept.
+  const guided = TC && TC.setup && TC.guidedBack ? { key: TC.key, back: TC.guidedBack, setup: TC.setup } : null;
+  if (tcLive()) { if (guided) guidedSetupOpen(guided.key, guided.back, guided.setup); else chooseCreatePath('team'); return; }
+  TC_GEN += 1; TC = null;
+  if (guided) guidedSetupOpen(guided.key, guided.back, guided.setup); else chooseCreatePath('team');
 });
 
 document.getElementById('tc-tell').addEventListener('change', (e) => {
@@ -69846,14 +69999,14 @@ async function tcRetry(slot) {
 }
 
 function cstep(which) {
-  ['kind', 'role', 'team', 'name', 'made', 'teammake'].forEach((s) => {
+  ['kind', 'role', 'team', 'name', 'made', 'teammake', 'guided'].forEach((s) => {
     document.getElementById('cstep-' + s).hidden = (s !== which);
   });
   /* #4556: Back to the three-way choice, only from a path's second screen. */
   document.getElementById('create-path-back').hidden = !(which === 'role' || which === 'team');
   /* Mona's review: one back link on a second screen, "Choose another kind"; All agents is one step further back.
      #4557 round 30: the same on the team step, whose own Back (#tc-back) returns to the Team screen. */
-  document.getElementById('create-back').hidden = (which === 'role' || which === 'team' || which === 'teammake');
+  document.getElementById('create-back').hidden = (which === 'role' || which === 'team' || which === 'teammake' || which === 'guided');
 }
 
 /* #4556: which of New Agent's three paths the person chose on the first screen: 'single', 'team' or 'swarm'.

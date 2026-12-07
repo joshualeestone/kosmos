@@ -427,6 +427,7 @@ const SITE_COUNTS = {
   'render-glm-add-7206.js': [2, 2],
   'render-grid-card-width.js': [0, 1],
   'render-grok-subscription-3391.js': [1, 1],
+  'render-guidedsetup-10405.js': [1, 1],
   'render-gutter-return-4506.js': [2, 0],
   'render-handoff-restart-3492.js': [1, 1],
   'render-head-row.js': [1, 0],
