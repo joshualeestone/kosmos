@@ -94,7 +94,7 @@ uibuild() { # <UI build word> [file suffix] [route word]: the jobs as GitHub lis
 head_is() { local n=0 h; for h in "$@"; do n=$((n + 1)); printf '{"number":41,"head":{"sha":"%s"}}\n' "$h" > "$S/pull.json.$n"; done; printf '{"number":41,"head":{"sha":"%s"}}\n' "$h" > "$S/pull.json"; }   # the pull request's head, call by call
 status_then() { local n=0 s; for s in "$@"; do n=$((n + 1)); printf '{"id":501,"status":"%s"}\n' "$s" > "$S/run.json.$n"; done; }   # the run's status, call by call
 start() { # [head] -> exit code; log in $T/log
-  (cd "$T/cwd" && STUB="$S" HEAD_SHA="${1-$HEAD}" PR_NUMBER="${PRN-41}" WAIT_TRIES=3 WAIT_SLEEP=0 GITHUB_REPOSITORY=owner/kosmos GH_TOKEN=x GITHUB_STEP_SUMMARY="$T/summary" \
+  (cd "$T/cwd" && STUB="$S" HEAD_SHA="${1-$HEAD}" PR_NUMBER="${PRN-41}" WAIT_TRIES=5 SETTLE_TRIES=2 NONE_TRIES=2 WAIT_SLEEP=0 GITHUB_REPOSITORY=owner/kosmos GH_TOKEN=x GITHUB_STEP_SUMMARY="$T/summary" \
     PATH="$T/bin:/usr/bin:/bin" bash --noprofile --norc -eo pipefail "$T/start.sh" > "$T/log" 2>&1); echo $?
 }
 posted() { [ -f "$S/posted" ] || return 0; tr '\n' ' ' < "$S/posted" | sed 's/ $//'; }
@@ -106,7 +106,7 @@ is() { # <label> <want exit> <want posted> [words the log must hold]
 }
 
 world; run_is completed; uibuild skipped
-is "the head's run ended with its UI build skipped: it is started again, nothing is stopped" 0 "$RERUN" "^started: the ios run for this head (501) runs again"
+is "the head's run ended with its UI build skipped: it is started again, nothing is stopped" 0 "$RERUN" "^started: the ios run for this head (501) was asked to run again"
 grep -q -- '-f event=pull_request -f head_sha='"$HEAD"' ' "$S/calls" && pass "it asks for ios.yml's pull_request runs on exactly this head" || fail "it asked otherwise: $(cat "$S/calls")"
 grep -q -- '-f filter=latest ' "$S/calls" && pass "it reads the run's LATEST attempt's jobs" || fail "it read other jobs: $(cat "$S/calls")"
 grep -q '^started: ' "$T/summary" 2>/dev/null && pass "what it did is in the run's summary too" || fail "nothing in the summary"
@@ -114,7 +114,7 @@ grep -q '^started: ' "$T/summary" 2>/dev/null && pass "what it did is in the run
 world; run_is in_progress; uibuild skipped; status_then in_progress completed
 is "the head's run is still going with its UI build skipped: stopped, waited for, then started again" 0 "$CANCEL $RERUN" "^started: "
 
-world; run_is in_progress; uibuild skipped; status_then in_progress in_progress in_progress in_progress
+world; run_is in_progress; uibuild skipped; status_then in_progress in_progress in_progress in_progress in_progress in_progress
 is "a run asked to stop that does not end in time: NOT started again, red, and it says what to do by hand" 1 "$CANCEL" "^::error::UI JOBS NOT STARTED: .* had not ended in time. By hand: "
 
 world; run_is in_progress; uibuild skipped; status_then completed; : > "$S/cancel-fails"
@@ -134,9 +134,19 @@ is "a finished run that lists no UI build at all: started again" 0 "$RERUN" "^st
 # Before route has ended the UI build is listed as queued whether or not it will run: nothing is read from it then.
 world; run_is in_progress; uibuild queued 1 in_progress; uibuild skipped 2; status_then in_progress in_progress completed
 is "route still going, UI build listed queued: waited for; route then skips the UI build: stopped and started again" 0 "$CANCEL $RERUN" "^started: "
-world; run_is in_progress; uibuild queued 1 queued; uibuild queued 2 in_progress; uibuild queued 3; status_then in_progress in_progress
-is "route still going, then ended with the UI build still to run: nothing to start" 0 "" "^nothing to start: "
-world; run_is in_progress; uibuild queued "" in_progress; status_then in_progress in_progress in_progress
+world; run_is in_progress; uibuild in_progress ""; uibuild queued 1 queued; uibuild queued 2 in_progress; status_then in_progress in_progress
+is "route still going, then ended with the UI build running: nothing to start" 0 "" "^nothing to start: .*(in_progress)"
+# Route has just ended: GitHub may not have marked the UI build skipped yet, so "queued" is asked about again.
+world; run_is in_progress; uibuild skipped ""; uibuild queued 1; status_then in_progress completed
+is "route just ended and the UI build is still listed queued; a moment later it is skipped: stopped and started again" 0 "$CANCEL $RERUN" "^started: "
+world; run_is in_progress; uibuild queued ""
+is "route ended and the UI build stays queued (waiting for a Mac): nothing to start" 0 "" "^nothing to start: .*(queued)"
+[ "$(cat "$S/jobs.count")" = 3 ] && pass "and it was asked about twice more before that was believed" || fail "the jobs were read $(cat "$S/jobs.count") times, wanted 3"
+world; run_is in_progress; uibuild absent ""
+is "route ended, the run still going, and no UI build is ever listed: red, nothing stopped or started" 1 "" "^::error::UI JOBS NOT STARTED: .* has not said in time"
+world; run_is completed; echo '{"jobs":[]}' > "$S/jobs.json"
+is "a finished run whose jobs come back as an empty list is NOT run again whole: red" 1 "" "^::error::UI JOBS NOT STARTED: the jobs of the ios run"
+world; run_is in_progress; uibuild queued "" in_progress; status_then in_progress in_progress in_progress in_progress in_progress
 is "a run whose route never ends in time: red, nothing stopped or started (a queued UI build is not taken for a UI run)" 1 "" "^::error::UI JOBS NOT STARTED: .* has not said in time"
 world; run_is in_progress; uibuild absent 1 queued; uibuild skipped 2; status_then in_progress completed
 is "a run that lists no UI build yet is waited for the same way" 0 "$CANCEL $RERUN" "^started: "
@@ -160,8 +170,11 @@ world
 is "the runs cannot be read: red, by hand" 1 "" "^::error::UI JOBS NOT STARTED: the ios run for this head could not be read. By hand: "
 world; echo 'not json' > "$S/runs.json"
 is "the runs answer oddly: red" 1 "" "^::error::UI JOBS NOT STARTED: "
-world; echo '{"workflow_runs":[{"id":"50 1","status":"completed","head_sha":"'"$HEAD"'"}]}' > "$S/runs.json"
-is "a run id that is not a number is never put in an address: red, nothing asked with it" 1 "" "^::error::UI JOBS NOT STARTED: "
+world; echo '{"workflow_runs":[{"id":"5x1","status":"completed","head_sha":"'"$HEAD"'"}]}' > "$S/runs.json"
+is "a run id that is not a number: red" 1 "" "^::error::UI JOBS NOT STARTED: the ios run for this head could not be read"
+grep -q 'runs/5x1' "$S/calls" && fail "an odd run id reached an address: $(cat "$S/calls")" || pass "and it is never put in an address"
+world; run_is completed; uibuild skipped; echo '{"workflow_runs":[]}' > "$S/runs.json.1"
+is "the head's run is not listed at first (a label seconds after a push), then is: started" 0 "$RERUN" "^started: "
 world; run_is completed
 is "the run's jobs cannot be read: red, nothing started (never a blind start)" 1 "" "^::error::UI JOBS NOT STARTED: the jobs of the ios run"
 world; run_is completed; uibuild skipped; : > "$S/rerun-fails"

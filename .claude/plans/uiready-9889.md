@@ -62,7 +62,7 @@ the label; label on, no push; push after the label; merge only on green), and th
   started again carries its first event. True tests the UI; false goes on to the count as before; anything else is
   unsure and tests the UI. The two messages now say the label needs no push.
 
-**Run here.** `tools/test-ci-ios-uilabel-9889.sh` (new, in `test:shell`) 27 arms; `tools/test-ci-ios-uiready-9889.sh`
+**Run here (at the first commit; the review sections below carry the later counts).** `tools/test-ci-ios-uilabel-9889.sh` (new, in `test:shell`) 27 arms; `tools/test-ci-ios-uiready-9889.sh`
 43 (was 31); treeskip 72; route 19; pre-pr passed (64 test files and the gates). Fifteen mutants, each red: always
 restart; cancelled counts as tested; no wait after the stop; a refused start is green; any head's run is taken;
 unreadable jobs restart blindly; any label starts it; switch not needed; ios.yml's group shared; no wait for route;
@@ -93,3 +93,20 @@ The whole-path test's first step shows which.
    group: another label could push a waiting ui-ready run out with no red line. Fixed: the group is on the job.
 Nits taken: the helper no longer shadows a shell builtin; the two messages say "on (or off and on again)", for a
 label that is already on. `tools/test-ci-ios-uilabel-9889.sh` is 35 arms; eight more mutants, each red.
+
+### Label half, review 2 (Opus, blind, whole change): NOT CONVERGED, two warnings, both fixed
+1. Between route ending and GitHub marking its dependants there may be a moment where the UI build is still listed
+   queued; reading "queued" then as "it will run" could end green while the UI build goes on to be skipped. Fixed:
+   after route ends, a UI build still queued (or not listed) is asked about SETTLE_TRIES more times (6, five seconds
+   apart) before "queued" is believed. A UI build really waiting for a Mac stays queued and is left alone.
+2. The arm for a run id that is not a number did not test that guard ("50 1" split into a valid 50). Fixed: the id is
+   now "5x1", and the arm asserts it reaches no address. The mutant that deletes the guard is red.
+Nits taken: a head's run not listed yet is asked about a few times before red; a jobs list with no route in it is
+unreadable, never "run it all again"; "started" now says the run was ASKED to run again and that its route decides;
+the head check is said to narrow the gap, not close it; "given up" names the finished logic build that runs again.
+Nit left, said here: two ui-ready events seconds apart can leave the second red with by-hand words although the first
+already started the run. Harmless; the words are wrong for that one case.
+
+**NOT measured, added by this round:** whether a job whose `if` is false stays out of its job-level concurrency
+group; how long GitHub takes to mark a skipped dependant after route ends (the 30 seconds allowed is a guess);
+whether a run started again re-reads repository variables.
