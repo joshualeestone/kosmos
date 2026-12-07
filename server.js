@@ -6469,12 +6469,11 @@ function cameThroughForwarder(headers) {
    WebView2's request filter in the Windows window never sees, and a WebSocket handshake to 127.0.0.1 carries the
    board's session cookie (cookies are per host, not per port). Every connection the page makes is to its own origin
    except the other-computers read (oaReadOne), which runs only when the page is served over https at its Kosmos+
-   address, so the page loses the policy when the request came through the tunnel (liftConnectPolicyIfForwarded). Only
-   the page (review 7: not /sw.js, which leaves other origins' requests alone, so that read never passes through it),
-   and it is no-store (review 6): the
-   forwarding headers are not ones a browser forbids, so page script can send them itself, and a cacheable reply
-   (the manifest, an icon, an avatar) fetched that way without the policy could be kept in the HTTP cache and opened
-   later as a document. A reverse proxy that adds no forwarding header gets the policy on the page too: harmless over
+   address, so the page loses the policy when the request came through the tunnel (liftConnectPolicyIfForwarded).
+   It is lifted on the page reply only, and that reply is no-store. Every other reply keeps the policy, /sw.js
+   included (the worker leaves other origins' requests alone, so the other-computers read never passes through it).
+   No-store because the forwarding headers are not ones a browser forbids: page script can send them itself, and a
+   page fetched that way must not be kept in the HTTP cache without its policy. A reverse proxy that adds no forwarding header gets the policy on the page too: harmless over
    http, but over https it blocks the other-computers read there (a stated limit). The Mac app and a plain browser are tracked as kosmos#10049.
    Review 2: on EVERY response made on this computer, not only GET /. Any same-origin response (the manifest, a JSON
    route, a 404) can be opened in a frame or a popup, and script from the page reaches into it and connects from there

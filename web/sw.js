@@ -62,8 +62,8 @@ async function isBoardShell(res) {
    copy served from this worker's cache is not the board's response: it is whatever is in Cache Storage, which page
    script can write, so a page put there by script could be served (while the board is down) with no policy. So
    anything served from the cache on an http page, which is the board on this computer, gets the policy put back. Not
-   on https: that is the Kosmos+ address, where the board sends none, and where the other-computers read reaches the
-   account's other computers. */
+   on https: that is the Kosmos+ address, where the board sends no policy on the page itself (its other replies keep
+   one), and where the page's other-computers read reaches the account's other computers. */
 const CONNECT_POLICY = "connect-src 'self'";
 function withConnectPolicy(res) {
   if (!res || self.location.protocol !== 'http:') return res;
