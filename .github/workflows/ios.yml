@@ -257,7 +257,7 @@ jobs:
               false:0) why="no run of this workflow has finished on this pull request yet: this run tests the UI" ;;
               false:|false:*[!0-9]*) why="earlier runs could not be counted: this run tests the UI" ;;
               false:*) run=false
-                 why="UI JOBS SKIPPED, NOT TESTED ON THIS PUSH: an earlier run on this pull request finished, and there is no ui-ready label. Add the label ui-ready when it is ready to merge: that starts the UI jobs on this head, no push needed. kosmos#9889" ;;
+                 why="UI JOBS SKIPPED, NOT TESTED ON THIS PUSH: an earlier run on this pull request finished, and there is no ui-ready label. Put the label ui-ready on when it is ready to merge (or take it off and put it back): that starts the UI jobs on this head, no push needed. kosmos#9889" ;;
               *) why="the pull request's labels could not be read: this run tests the UI" ;;
             esac
           fi
@@ -851,7 +851,7 @@ jobs:
                     --jq '[.statuses[] | select(.context == "ios-tested-tree" and .state == "success") | .description][0] // ""' 2>/dev/null) || had=''
             if [ -n "$had" ] && [ "$had" = "$KEY" ]; then echo "this head already holds a green record of this ios tree, kept (kosmos#9889)"; exit 0; fi
             gh api -X POST "repos/$GITHUB_REPOSITORY/statuses/$HEAD_SHA" -f state=failure -f context=ios-tested-tree \
-              -f description="UI NOT TESTED on this push (not a test failure): add the label ui-ready, no push needed (kosmos#9889)" -f target_url="$url" --jq .state \
+              -f description="UI NOT TESTED on this push (not a test failure): put the label ui-ready on (or off and on again), no push needed (kosmos#9889)" -f target_url="$url" --jq .state \
               || { echo "::warning::the head could not be marked as not UI tested (kosmos#9889)"; exit 0; }
             echo "recorded: UI jobs skipped on this push, so the head waits for a ui-ready run (kosmos#9889)"; exit 0
           fi
