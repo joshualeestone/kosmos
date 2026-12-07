@@ -5,30 +5,31 @@ branch: editrace-10328
 diff_hash: 9b3d1355148715a371f65f9e26269a2c5a3214ce1732d38078974202b2deea5e
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-07T10:23:42Z
+timestamp: 2026-12-07T10:24:58Z
 iterations: 1
 converged: true
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
-Blind rounds, one reviewer at a time, alternating models; the last round converged. pre-pr passed on the rebased head. The findings and what was done about each, as recorded in .claude/plans/editrace-10328.md:
+**Iterations:** 1
+**Converged:** Yes (round 1 raised one nit only)
+**Total findings:** 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 1 NIT
+**Fixed:** 0 | **Deferred:** 1 NIT | **Asked (awaiting user):** 0
 
-### Measured
-| clock pinned | result |
-|---|---|
-| not moved between the row and the period start | fails, with the outcome seen in CI |
-| moved on one second | passes |
-| whole file | 19 of 19 |
+### Per-Iteration Breakdown
 
-### Rejected
-- Changing the product's rule: a row at the period's start should go.
-- A sleep: slower, and still the real clock.
+#### Iteration 1
+**Reviewer model:** sonnet (blind, whole branch)
+**New findings:** 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 1 NIT
+- [NIT] engine/communityedit-5574.test.js: the clock is pinned from the top of the test, which also pins the held row's time --> DEFERRED: that half reads no clock
+- [STRENGTH] the race is made certain as a control: with the clock pinned and not moved the test is red every time (got changed), and green with the one-second step
 
-### Weakest premise
-That the hosted failure was this race: it matches in outcome, but that run's clock cannot be read.
+### Final Ledger
 
-### Review
-One blind round (Sonnet, whole branch): converged, no blocker or warning. One NIT left as is: the clock is pinned from
-the top of the test, which also pins the held row's time; that half reads no clock. The proof file and the pre-PR guards
-are stamped when the pull request opens (after #10326 is on main), on the head rebased then.
+| # | Severity | Finding | Outcome |
+|---|---|---|---|
+| 1 | NIT | clock pinned from the top of the test | deferred, harmless |
+
+Validation: pre-pr passed on the rebased head (65 test files and the gates). The file itself is 19 of 19.
+Full notes: .claude/plans/editrace-10328.md
