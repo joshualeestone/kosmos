@@ -35,7 +35,8 @@ if ! ruby -ryaml -e '
   mac.each { |n| raise "#{n} is in the record'"'"'s needs and its RESULTS" unless Array(j["tested"]["needs"]).include?(n) && j["tested"]["steps"][0]["env"]["RESULTS"].include?("needs.#{n}.result") }
   raise "the tested step reads the default branch through env" unless t["env"]["DEFAULT_BRANCH"] == "${{ github.event.repository.default_branch }}"
   want = "${{ !cancelled() && needs.route.outputs.skip != '"'"'true'"'"' }}"
-  %w[build uibuild].each { |n| raise "#{n} needs route and is skipped only on its word" unless Array(j[n]["needs"]) == ["route"] && j[n]["if"] == want }
+  wantui = "${{ !cancelled() && needs.route.outputs.skip != '"'"'true'"'"' && needs.route.outputs.ui != '"'"'false'"'"' }}"
+  { "build" => want, "uibuild" => wantui }.each { |n, w| raise "#{n} needs route and is skipped only on its word (uibuild also on the ui step'"'"'s, kosmos#9889 fix 5)" unless Array(j[n]["needs"]) == ["route"] && j[n]["if"] == w }
   %w[ui uikit].each { |n| raise "#{n} follows uibuild alone: skipped with it, run when it passed even if route failed" unless Array(j[n]["needs"]) == ["uibuild"] && j[n]["if"] == "${{ !cancelled() && needs.uibuild.result == '"'"'success'"'"' }}" }
   nt = j["nottested"] or raise "a nottested job"
   raise "nottested runs only on a skip, on ubuntu, and its name says NOT TESTED IN THIS RUN" unless Array(nt["needs"]) == ["route"] && nt["if"] == "${{ needs.route.outputs.skip == '"'"'true'"'"' }}" && nt["runs-on"] == "ubuntu-latest" && nt["name"].start_with?("NOT TESTED IN THIS RUN")
