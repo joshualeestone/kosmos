@@ -190,8 +190,9 @@ classes="$classes RoomSlowArrivalUITests:4"
 # kosmos#9644 (Josh on build 84, 12-05: a room's box dead after the keyboard went down, the list jumping as he sent, an
 # agent's post against the left edge): RoomQuickSendsUITests, four posts sent one after another in a short room with the
 # keyboard up and an agent answering each (KOSMOS_SAMPLE_ROOM_SEND, KOSMOS_SAMPLE_ROOM_ANSWER), then a drag and a tap on the
-# box. Three checks on the room as a person's build has it (build 84's room changes off, RoomView.build84), one that a
-# sideways shift of the room's list is put back (KOSMOS_SAMPLE_SIDEWAYS). Lazy arm only. Its three probes of build 84's
+# box. Three checks on the old room list as build 85 has it (build 84's room changes off, RoomView.build84; since
+# kosmos#9983 the way back under Settings > Diagnostics, a person's room being the new list), one that a sideways shift
+# of the room's list is put back (KOSMOS_SAMPLE_SIDEWAYS). Lazy arm only. Its three probes of build 84's
 # room were removed on 12-07 (kosmos#9644): with build 84's changes off they never reached their case.
 classes="$classes RoomQuickSendsUITests:4"
 skip=""
