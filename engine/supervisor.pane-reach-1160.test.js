@@ -128,7 +128,7 @@ test('the antigravity arm pre-answers agy folder trust before it starts the pane
   assert.ok(at > -1, 'the antigravity launch arm is gone');
   const arm = src.slice(at, src.indexOf('\n  else\n', at));
   const trust = arm.indexOf('"$_eng/agytrust.js" "$WORKDIR"');
-  const launch = arm.indexOf('new-session');
+  const launch = arm.indexOf('tmux_new_session -d');   // the pane is made through tmux_new_session (its PATH reaches it)
   assert.ok(trust > -1, 'the antigravity arm does not run agytrust.js on the agent folder');
   assert.ok(launch > trust, 'agytrust.js must run before the pane starts, or agy asks first');
 });

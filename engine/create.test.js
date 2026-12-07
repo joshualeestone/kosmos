@@ -1508,7 +1508,8 @@ test('the startup script names its session exactly, not by prefix', () => {
 
   // The session is CREATED with the plain name -- `new-session -s` takes a
   // literal, and an `=` there would become part of the name.
-  assert.match(script, /new-session -d -s "\$SESSION"/,
+  // Panes are made through tmux_new_session, which runs new-session with the pane's PATH (kosmos-relay#939).
+  assert.match(script, /(?:new-session|tmux_new_session) -d -s "\$SESSION"/,
     'the session is created with the match syntax in its name');
 });
 
@@ -1774,7 +1775,7 @@ test('the startup script, actually run, hands the pane its account and its board
     assert.equal(minted.length, 0, `${label}: the sender token leaked into tmux argv: ` + JSON.stringify(passed));
     assert.ok(set.newSession.includes('--pane-entry'), `${label}: the owner-only token-file entrypoint is absent`);
     /* #3953: a codex pane is also handed PATH, with the node its report bridge needs appended to the
-       server's PATH. Asserted here by name and shape, then set aside so the exact set below still holds. */
+       launching job's PATH. Asserted here by name and shape, then set aside so the exact set below still holds. */
     const paths = passed.filter((v) => v.startsWith('PATH='));
     if ((b.runner || 'claude') === 'codex') {
       const nodeDir = require('path').dirname(require('child_process').execFileSync('/bin/bash', ['-c', 'command -v node'], { encoding: 'utf8' }).trim());
@@ -1908,7 +1909,7 @@ test('the startup script, actually run, hands the pane its account and its board
            claude. Excluded here, pinned present by the codex positive check below. Claude panes
            never carry it (the block is codex-arm-only), so this exclusion is codex-scoped. */
         && !(!isClaude && /^CODEX_HOME=/.test(v))
-        /* #3953: on the codex arm PATH rides ALWAYS too (the server's PATH with node's directory
+        /* #3953: on the codex arm PATH rides ALWAYS too (the launching job's PATH with node's directory
            appended, for the report bridge). Codex-scoped, and pinned present just below. */
         && !(!isClaude && /^PATH=/.test(v)));
       assert.equal(passed.some((v) => /^PATH=/.test(v)), !isClaude,
@@ -4078,7 +4079,7 @@ test('a job made by a server on another port carries KOSMOS_PORT, so the agent a
   // a running server the server\'s environment, not the client\'s, so the
   // launchd environment alone never reaches the agent.
   const script = supervisorText();
-  const launches = script.split('\n').filter((l) => /new-session -d -s "\$SESSION"/.test(l));
+  const launches = script.split('\n').filter((l) => /(?:new-session|tmux_new_session) -d -s "\$SESSION"/.test(l));
   assert.equal(launches.length, 2, 'the supervisor launch seams moved; update this test with them');
   for (const l of launches) assert.match(l, /PANE_ENV/, 'a launch seam does not pass the pane environment: ' + l);
   const helperCalls = script.split('\n').filter((l) => /^\s+launch_pane(?!\(\))\b/.test(l));

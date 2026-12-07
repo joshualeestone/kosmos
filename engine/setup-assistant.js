@@ -2816,7 +2816,7 @@ function guardTokenOnlyFolderNow(dir, agentName, deps = {}) {
        next launch would see it as not current and gone, and prune it. So a launch prunes only what a launch wrote.
        It is read and written without a lock, so two refreshes at once can lose an entry; that entry is then never pruned
        (kept, not dropped). */
-    /* Review 9: and only a path that EXISTS now is recorded. The pane PATH is the tmux server's global PATH, which is not
+    /* Review 9: and only a path that EXISTS now is recorded. The pane PATH is the launching job's PATH, which is not
        stable between launches, so a folder denied while absent on purpose (what is later made there would run) could
        leave one launch's PATH, be pruned, and be planted during that session. Never recorded, it is never pruned; a
        removed version existed when it was recorded, so the upgrade case is unchanged. */

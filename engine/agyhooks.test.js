@@ -194,7 +194,7 @@ test('#4043: the supervisor writes the hook before every agy launch, and cannot 
   assert.ok(at > -1, 'the antigravity branch moved: re-anchor this pin');
   const branch = sh.slice(at);
   const call = branch.indexOf('_AGY_HOOKED="$("$NODE_BIN" "$_eng/agyhooks.js" "$WORKDIR" "$NODE_BIN" "$_AGY_BRIDGE" "$_AGY_VERSION" || true)"');
-  const launch = branch.indexOf('new-session');
+  const launch = branch.indexOf('tmux_new_session -d');   // the launch itself, not a later comment naming new-session
   assert.ok(call > -1, 'the supervisor no longer runs agyhooks for an agy agent');
   assert.ok(launch > -1 && call < launch, 'agyhooks must run BEFORE agy is launched, or the first turn reports nothing');
   assert.match(branch.slice(0, launch), /_AGY_BRIDGE="\$\(cd "\$\(dirname "\$0"\)"/, 'the bridge must be the copy beside the supervisor');

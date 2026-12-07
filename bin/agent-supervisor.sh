@@ -125,8 +125,9 @@ _kosmos_supervisor_tmux() {
       if [ -n "$_gone" ]; then say "$SESSION: $TMUX_BIN is gone; using $_cand, which can read this computer's tmux server (#2955)"
       else say "$SESSION: this computer's tmux server belongs to a different version than $TMUX_BIN; using $_cand, which can read it (#2955)"; fi
       TMUX_BIN="$_cand"
-      # This supervisor's own later bare tmux and node lookups, and the PATH a pane inherits from this job (kosmos#10231:
-      # tmux 3.6a gives a new session the PATH of the client that makes it). It moves the whole directory ahead, Homebrew's node and
+      # This supervisor's own later bare tmux and node lookups, and the PATH its panes get (built from this job's PATH:
+      # tmux gives a new session the PATH of the client that makes it, kosmos#10231; see tmux_new_session). It moves the
+      # whole directory ahead, Homebrew's node and
       # the rest included, as install/kosmos does at launch when a system tmux wins.
       PATH="${_cand%/*}:$PATH"; export PATH
       return 0
@@ -197,6 +198,31 @@ with_tool_dirs() {
     case ":$_p:" in *":$_d:"*|*":$_d/:"*) ;; *) _p="${_p:+$_p:}$_d" ;; esac
   fi
   printf '%s' "$_p"
+}
+# The PATH a pane starts with: the last -e PATH= in PANE_ENV (empty when there is none). tmux 3.5a and 3.6a give a new
+# session the PATH of the CLIENT that makes it and set it after the -e values, so a -e PATH= alone never reaches the
+# pane (measured on a private socket, 2026-12-06). tmux_new_session hands it over the way tmux reads it: new-session
+# runs with that PATH. The -e stays in PANE_ENV too, so a tmux that does honour it gets the same value either way.
+# TMUX_BIN is a path (as a plist bakes it, or the repick above), so the tmux program is found without that PATH. When this
+# new-session is what starts the tmux server, the server keeps that PATH as its own, as it kept this job's before;
+# nothing here reads the server's PATH.
+# Tested by engine/supervisor-panepath.test.js, which reads a real pane's PATH.
+pane_path_of_env() {
+  local _i=0 _n=${#PANE_ENV[@]} _p=""
+  while [ "$_i" -lt "$_n" ]; do
+    if [ "${PANE_ENV[$_i]}" = "-e" ] && [ $((_i + 1)) -lt "$_n" ]; then
+      case "${PANE_ENV[$((_i + 1))]}" in PATH=*) _p="${PANE_ENV[$((_i + 1))]#PATH=}" ;; esac
+      _i=$((_i + 2))
+    else
+      _i=$((_i + 1))
+    fi
+  done
+  printf '%s' "$_p"
+}
+tmux_new_session() {
+  local _pp
+  _pp="$(pane_path_of_env)"
+  if [ -n "$_pp" ]; then PATH="$_pp" "$TMUX_BIN" new-session "$@"; else "$TMUX_BIN" new-session "$@"; fi
 }
 LOG="${5:-}"
 # The model this agent runs on, optional and NEW as of the create-agent
@@ -808,12 +834,11 @@ if [ -z "$adopt" ]; then
         # started is not run unguarded until the next board start. Unchanged guards are not rewritten. A guard that
         # cannot be written is said in this log; the launch goes on, as the switch's other failures do.
         if [ -f "$_eng/setup-assistant.js" ]; then
-          # #5516: the PATH the pane starts with (the tmux server's), with empty and relative entries removed, is given to
-          # the pane AND to the guard, so the guard covers exactly the folders the pane uses. kosmos#10231: the tool
-          # folder goes into it too, as it goes into this job's own PATH.
-          _guard_path="$("$TMUX_BIN" show-environment -g PATH 2>/dev/null || true)"
-          case "$_guard_path" in PATH=?*) _guard_path="${_guard_path#PATH=}" ;; *) _guard_path="$PATH" ;; esac
-          # kosmos#10231: the tool folder too, before the cleaner, so the guard covers it exactly as the pane gets it.
+          # #5516: the PATH the pane would start with (this job's: tmux gives a new session the PATH of the client that
+          # makes it), with empty and relative entries removed, is given to the pane (tmux_new_session) AND to the
+          # guard, so the guard covers exactly the folders the pane uses. kosmos#10231: the tool folder goes into it
+          # too, before the cleaner (it is already in this job's PATH for claude; with_tool_dirs adds it once).
+          _guard_path="$PATH"
           _guard_path="$(abs_path_only "$(with_tool_dirs "$_guard_path")" "$WORKDIR")"
           # Review 5: only for claude, the one runner the guard covers; the others keep their own PATH line (one key).
           [ "$RUNNER" = claude ] && PANE_ENV+=(-e "PATH=$_guard_path")
@@ -935,7 +960,7 @@ if [ -z "$adopt" ]; then
     # (long when it starts the tmux server) retire a run that now exists. Marked early, the
     # worst case is a token kept for a run that never started, which the next launch sweeps.
     RUN_STARTED=1
-    "$TMUX_BIN" new-session -d -s "$SESSION" -c "$WORKDIR" ${PANE_ENV[@]+"${PANE_ENV[@]}"} \
+    tmux_new_session -d -s "$SESSION" -c "$WORKDIR" ${PANE_ENV[@]+"${PANE_ENV[@]}"} \
       ${SECRET_ENTRY[@]+"${SECRET_ENTRY[@]}"} "$@" || { _nrc=$?; RUN_STARTED=0; return "$_nrc"; }
     arm_death_record
   }
@@ -1357,20 +1382,16 @@ if [ -z "$adopt" ]; then
   fi
   # #3953: the codex, gemini and grok report bridges are node scripts their runner starts by name
   # (codex through the bridge's `#!/usr/bin/env node`, gemini and grok through a `node "<bridge>"`
-  # hook), so they need node on the PANE's PATH. A pane inherits the tmux server's PATH, which has
-  # no node when launchd started the server or Kosmos is the only node on the Mac, and then those
+  # hook), so they need node on the PANE's PATH. A pane gets the PATH of the client that makes it, this
+  # job's, which has no node when launchd runs it or Kosmos is the only node on the Mac, and then those
   # agents' self-reports fail silently. APPEND the directory of the node this script resolved (on an
-  # install, Kosmos's runtime/bin, so its npm/npx come too) after the server's own PATH, so a
-  # person's own node and npm still come first. This -e comes last, so it replaces any PATH the
-  # secrets/env door added above. Claude's hook finds node itself.
+  # install, Kosmos's runtime/bin, so its npm/npx come too) after this job's own PATH, so a
+  # person's own node and npm still come first. This -e comes last, so it is the PATH
+  # tmux_new_session hands the pane, over any the secrets/env door added above. Claude's hook finds node itself.
   if [ -n "${NODE_BIN:-}" ] && { [ "$RUNNER" = codex ] || [ "$RUNNER" = gemini ] || [ "$RUNNER" = grok ]; }; then
-    _srv_path="$("$TMUX_BIN" show-environment -g PATH 2>/dev/null || true)"
-    case "$_srv_path" in
-      PATH=?*) _srv_path="${_srv_path#PATH=}" ;;
-      *) _srv_path="$PATH" ;;
-    esac
-    PANE_ENV+=(-e "PATH=${_srv_path}:$(dirname "$NODE_BIN")")
-    unset _srv_path
+    # Its absolute entries only, as the token-only arm's (abs_path_only): an empty or relative one means the folder the
+    # pane runs in.
+    PANE_ENV+=(-e "PATH=$(abs_path_only "$PATH"):$(dirname "$NODE_BIN")")
   fi
   if [ "$RUNNER" = codex ]; then
     # Self-reporting (#245 on #526): codex's notify hook runs the bridge
@@ -1738,7 +1759,7 @@ if [ -z "$adopt" ]; then
     # iteration 2). Before the call and unmarked on failure, as launch_pane does, and outside the
     # $(...), which runs in a subshell.
     RUN_STARTED=1
-    _AGY_PANE="$("$TMUX_BIN" new-session -d -s "$SESSION" -P -F '#{pane_id}' -c "$WORKDIR" ${PANE_ENV[@]+"${PANE_ENV[@]}"} ${SECRET_ENTRY[@]+"${SECRET_ENTRY[@]}"} \
+    _AGY_PANE="$(tmux_new_session -d -s "$SESSION" -P -F '#{pane_id}' -c "$WORKDIR" ${PANE_ENV[@]+"${PANE_ENV[@]}"} ${SECRET_ENTRY[@]+"${SECRET_ENTRY[@]}"} \
       "$CLAUDE" "${_AGY_ARGS[@]}")" || { RUN_STARTED=0; exit 1; }
     unset _AGY_ARGS
   elif [ "$RUNNER" = muse ]; then
