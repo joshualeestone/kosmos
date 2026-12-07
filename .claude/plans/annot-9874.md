@@ -31,3 +31,11 @@ That a sentence holding "attributes" or "modifiers" before a list of @-words is 
 NITs taken: a full stop ends a sentence only before a space (Foo.java, v2.1); a kind word cut out of a longer word by the 64-character look-back is none; the identifier spelling also covers URLSession and objcMembers; the duplicate line is gone.
 Consequence, said plainly: the card's "Annotations used: ..." and "I added two annotations: ..." are silent; a kind word with no colon before the list is not a signal.
 Mutants after the rework, each alone and restored: colon not required, kind word off, CamelCase off, sentence not cut, mid-slice boundary off, no two-capitals shape, no lower-then-capital shape: all seven red, each on a named line.
+
+## Review 2 (Sonnet, blind, whole branch): three warnings, all taken. This SUPERSEDES "The call" above.
+1. The kind word only had to be somewhere before the colon ("The annotations are done, reviewers: @Marla and @Quist" lost its note). Now it must be in the clause that ends in the colon: the text after the last comma, the last " - ", or the last . ! ? ; before a space.
+2. The spelling signal (MainActor, URLSession) silenced real addresses, because this product's own agents are named like identifiers (PigeonPete). REMOVED entirely. None of the card's five examples needed it. So there is ONE signal now, not two.
+3. The look-back boundary had no test that fails without it; it has one now.
+In flight, mine: my edit for this round cut seven existing lines out of atRuns; an existing test caught it at once and they are back (the diff against main removes only the `addressed` line and its closer, read).
+What the card's item 1 gets: examples 1 and 2 (a list introduced as annotations) are silent. Examples 3, 4 and 5 stay told, by design, and the test pins one beside its people line.
+Mutants, each alone and restored: colon not required; kind word off; clause not cut; no comma cut; no dash cut; any full stop cuts; always the start pattern; a cut does not make a boundary; always the mid pattern. All nine red, each on a named line. All messages test files: 203 pass, 0 fail.
