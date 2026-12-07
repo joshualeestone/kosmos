@@ -245,6 +245,8 @@ fun ChatScreen(
             )
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
+            // No earlier page while the row is open, by two guards on purpose: view hands over no pages (so none is drawn
+            // or retried) and the load at the top is a no-op (so none is asked). Keep both.
             // While searching, the loaded rows the words match, with no earlier pages and no phone-sent bubbles
             // (ChatSearch.view, tested). Remembered, so typing in the composer does not filter every loaded row again.
             // A new list each time the matched words change (a search starting, ending or edited), so it opens at the
@@ -275,7 +277,8 @@ fun ChatScreen(
                     }
                 }
             }
-            if (state.thread != null && state.thread.rows.isEmpty() && state.pending.isEmpty()) Empty(name, p)
+            val read = state.thread
+            if (read != null && read.rows.isEmpty() && state.pending.isEmpty()) Empty(name, p)
             else if (ChatSearch.nothingMatches(state, shown, query)) NoMatch(ChatSearch.noMatch(query), p)
         }
         // A press line (why a press did not go, or that it may have) is in the danger colour, under any other line.
