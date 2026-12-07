@@ -8566,8 +8566,9 @@ final class PageProbeMessageProxy: NSObject, WKScriptMessageHandler {
 /// it or only reported it, the directive, what was refused, where in the page's code, and on which page. Every address
 /// is printed as its origin and path only: never its query, fragment or user info, where a token or password can ride.
 let pageProbeScript = "(function(){if(window.__kosmosPageProbe)return;window.__kosmosPageProbe=1;"
-    + "function h(u){var s=String(u);if(!/^[a-z][a-z0-9+.-]*:/i.test(s))return s;try{var x=new URL(s);return x.protocol+'//'+x.host+x.pathname}"
-    + "catch(_){return s.split(/[?#]/)[0].replace(/^([a-z][a-z0-9+.-]*:\\/\\/)[^\\/@]*@/i,'$1')}}"
+    + "function h(u){var s=String(u);if(!/^[a-z][a-z0-9+.-]*:/i.test(s))return s.split(/[?#]/)[0];"
+    + "try{var x=new URL(s);if(!/^(https?|wss?):$/.test(x.protocol))return x.protocol;return x.protocol+'//'+x.host+x.pathname}"
+    + "catch(_){return s.match(/^[a-z][a-z0-9+.-]*:/i)[0]+'(an address that could not be read)'}}"
     + "document.addEventListener('securitypolicyviolation',function(e){try{window.webkit.messageHandlers.kosmosPageProbe.postMessage("
     + "[e.disposition==='report'?'report-only':'enforced',e.effectiveDirective||e.violatedDirective||'',h(e.blockedURI||''),h(e.sourceFile||'')+':'+(e.lineNumber||0),h(location.href)])}catch(_){}},true)})();"
 
@@ -8581,7 +8582,7 @@ func pageProbeShown(_ url: URL) -> String {
 /// kosmos#8909 (redo): the board window's real web view (makeWebView, this app's own delegate, the #10049 content
 /// rules for `board`), offscreen, loads each address in turn, waits `seconds` on each, and prints every refusal the
 /// page's policy reports. Ends with "page-probe: done, N refusals on K pages" (exit 0), or exit 1 when a page never
-/// finished loading. Shared by --kosmos-app-page-probe-board-selftest and its selftest.
+/// finished loading at the address asked for, or when the #10049 rules were not on the window. Shared by --kosmos-app-page-probe-board-selftest and its selftest.
 func runPageProbe(urls: [URL], seconds: Double, board: (host: String, port: Int)?,
                   done: @escaping (_ perPage: [Int], _ lines: [String]) -> Void) {
     let d = AppDelegate()
@@ -8592,7 +8593,7 @@ func runPageProbe(urls: [URL], seconds: Double, board: (host: String, port: Int)
     let proxy = PageProbeMessageProxy { line in current.append(line); all.append(line); print((line.hasPrefix("report-only") ? "REPORTED " : "REFUSED ") + line) }
     web.configuration.userContentController.add(proxy, name: "kosmosPageProbe")
     web.configuration.userContentController.addUserScript(WKUserScript(source: pageProbeScript, injectionTime: .atDocumentStart, forMainFrameOnly: false))
-    AppDelegate.browserOpenForSelftest = { print("page-probe: would open in the browser (not opened): \($0.absoluteString)") }
+    AppDelegate.browserOpenForSelftest = { print("page-probe: would open in the browser (not opened): \(pageProbeShown($0))") }
     d.runModeForSelftest()   // a computer that runs agents: the board window's main-frame policy applies
     /* The window is offscreen, so WebKit could treat the page as hidden and slow its timers, and a connect the page
        makes later (the board polls) would be missed. The selftest's late connect measures that this holds. */
@@ -8613,18 +8614,26 @@ func runPageProbe(urls: [URL], seconds: Double, board: (host: String, port: Int)
         /* The page showing now is the last one: its marker is cleared first, so only a NEW document (whose listener sets
            it again at document start) at the address asked for can count as loaded. A navigation the window refused or
            never finished then reads as "never finished loading" (exit 1), never as 0 refusals. */
-        let want = pageProbeShown(urls[i])
+        /* Both sides are read by the page's own URL parser, so a missing trailing slash, a default port, capitals,
+           percent-encoding or dot segments in the address asked for still match where the page landed. */
+        let asked = (try? JSONSerialization.data(withJSONObject: [urls[i].absoluteString])).flatMap { String(data: $0, encoding: .utf8) } ?? "[\"\"]"
+        let landed = "(function(w){if(document.readyState!=='complete'||window.__kosmosPageProbe!==1)return false;var a;try{a=new URL(w[0])}catch(_){return false}"
+            + "return a.origin+a.pathname===location.origin+location.pathname?true:'another address: '+location.origin+location.pathname})(\(asked))"
         web.evaluateJavaScript("window.__kosmosPageProbe = 0") { _, _ in
         web.load(URLRequest(url: urls[i]))
         func poll(_ tries: Int) {
-            web.evaluateJavaScript("document.readyState === 'complete' && window.__kosmosPageProbe === 1 && (location.protocol + '//' + location.host + location.pathname)") { r, _ in
-                if let at = r as? String, at == want {
+            web.evaluateJavaScript(landed) { r, _ in
+                if (r as? Bool) == true {
                     DispatchQueue.main.asyncAfter(deadline: .now() + seconds) {
                         perPage.append(current.count)
                         print("page-probe: \(current.count) refusals on \(pageProbeShown(urls[i]))")
                         next(i + 1)
                     }
                     return
+                }
+                if tries == 0, let other = r as? String {
+                    print("page-probe: the page finished loading on \(other), not on \(pageProbeShown(urls[i])) (a redirect, or the page moved itself)")
+                    exit(1)
                 }
                 if tries == 0 {
                     web.evaluateJavaScript("location.protocol + '//' + location.host + location.pathname + ' ' + document.readyState + ' ' + (window.__kosmosPageProbe === 1)") { r, e in
@@ -8650,7 +8659,7 @@ if CommandLine.arguments.contains("--kosmos-app-page-probe-board-selftest") {
     /* kosmos#8909 (redo): --kosmos-app-page-probe-board-selftest <seconds> <address> [<address> ...]. Loads each address of a board
        (a throwaway one: never the person's own, whose session this would use) in the board window's real web view,
        offscreen, and prints each refusal its security policy reports. The board is the first address's host and
-       port, as loadBoard would set it. The value of any address part named like a credential is printed as (hidden). */
+       port, as loadBoard would set it. Every address is printed as its origin and path only. */
     setvbuf(stdout, nil, _IONBF, 0)
     let args = CommandLine.arguments
     let at = args.firstIndex(of: "--kosmos-app-page-probe-board-selftest")!
@@ -8664,6 +8673,12 @@ if CommandLine.arguments.contains("--kosmos-app-page-probe-board-selftest") {
        never load here. */
     let origin = { (u: URL) in "\(u.scheme ?? "")://\(u.host ?? ""):\(u.port ?? (u.scheme == "https" ? 443 : 80))" }
     guard urls.allSatisfy({ origin($0) == origin(first) }) else { print("page-probe: every address must be on the first address's origin"); exit(2) }
+    /* Two addresses in a row that differ only after # are one document: the second load starts no new page, so it
+       could never be counted. */
+    let noFragment = { (u: URL) -> String in u.absoluteString.split(separator: "#", maxSplits: 1).first.map(String.init) ?? "" }
+    guard !zip(urls, urls.dropFirst()).contains(where: { $0.absoluteString != $1.absoluteString && noFragment($0) == noFragment($1) }) else {
+        print("page-probe: two addresses in a row differ only after #, which loads no new page; put another address between them"); exit(2)
+    }
     /* The window is the app's own, so a signed-out page can make it read this computer's board token and kept
        computer. Only with AGENT_WORKFORCE_DATA set to a scratch folder (the throwaway board's) does it read that
        instead. It shares the app's web data and log file either way. */

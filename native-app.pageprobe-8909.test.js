@@ -49,9 +49,25 @@ test('#8909 redo, review: the probe prints origin and path only, and stops on wh
   assert.match(PROBE, /if !own \{ exit\(1\) \}/, 'a window without the app\'s rules no longer fails the probe');
   // A page counts only once a NEW document at the address asked for has loaded.
   assert.match(PROBE, /window\.__kosmosPageProbe = 0/, 'the last page\'s marker is not cleared, so a refused navigation reads as 0 refusals');
-  assert.match(PROBE, /if let at = r as\? String, at == want \{/, 'the probe no longer checks it is on the address asked for');
+  assert.match(PROBE, /return a\.origin\+a\.pathname===location\.origin\+location\.pathname\?true:'another address: '/,
+    'the probe no longer checks, with the page\'s own URL parser, that it is on the address asked for');
   const cli = SRC.slice(SRC.indexOf('if CommandLine.arguments.contains("--kosmos-app-page-probe-board-selftest")'),
     SRC.indexOf('if CommandLine.arguments.contains("--kosmos-app-page-probe-selftest")'));
   assert.match(cli, /AGENT_WORKFORCE_DATA/, 'the probe runs without a scratch data folder, so it can read this computer\'s own board token');
   assert.match(cli, /every address must be on the first address's origin/, 'an address on another origin is no longer refused');
+});
+
+test('#8909 redo, review 2: the refusal line\'s address function keeps no query, fragment, user info or payload', () => {
+  // The function is pulled out of the Swift string literal and run, so this tests what the page runs.
+  const i = SRC.indexOf('"function h(u){'), j = SRC.indexOf('"document.addEventListener', i);
+  assert.ok(i > 0 && j > i, 'the address function is gone');
+  const js = [...SRC.slice(i, j).matchAll(/"((?:[^"\\]|\\.)*)"/g)].map((m) => JSON.parse('"' + m[1] + '"')).join('');
+  const h = new Function(js + '; return h;')();
+  const cases = {
+    'https://a.b/p?token=x#f': 'https://a.b/p', 'http://u:pw@h/p': 'http://h/p', '/rel/p?token=x': '/rel/p',
+    'data:text/html,secret': 'data:', 'mailto:me@x.com': 'mailto:', 'inline': 'inline', '': '',
+    'wss://e.invalid/w?k=v': 'wss://e.invalid/w',
+  };
+  for (const [u, want] of Object.entries(cases)) assert.equal(h(u), want, 'the refusal line prints ' + JSON.stringify(u) + ' as ' + JSON.stringify(h(u)));
+  assert.equal(h('http://u:pa/ss@host/p'), 'http:(an address that could not be read)', 'an address the parser rejects prints more than its scheme');
 });
