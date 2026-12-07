@@ -24,5 +24,20 @@ debug `ChatFixtureActivity` (fixed rows or a fake Mac, no Mac and no network). C
 the fake Mac for no earlier page (logcat tag KosmosFixture: 0 lines). Control: the same swipes after the search ended
 asked for one at once (`older before=400`), so the zero is a real reading.
 
-**Not covered here:** reply lines while searching (a match whose original is filtered out still names it; no reply line hidden while words are typed) came with C2 part 1 after this check and are covered by ChatSearchTest only. Also, an older unanswered question losing the live one's buttons needs a thread with two asks, which no
+**Not covered here:** an older unanswered question losing the live one's buttons needs a thread with two asks, which no
 fixture draws; ChatSearchTest covers it with naive controls.
+
+## Reply lines while searching (after the rebase onto C2 part 1)
+
+Same emulator (read-only, port **5600**, **no account signed in**), code at search-8046 f6a2ca20d8, the fixture's
+`--es show replies` and `--es show earlier`:
+
+| Shot | What it shows |
+|---|---|
+| 15-photo | "photo": two replies whose originals do not match still name them ("Dana: Here are the two drafts...", "You: Thanks, I prefer the short one."), looked up in the whole conversation |
+| 16-short | "short": Dana's reply now sits right under its original; its line still shows (none is hidden while searching) |
+| 17-edited | 430-message fake Mac, words edited after scrolling up: a new list at the newest matches, no "New messages" capsule |
+| 18-ended | ending that search lands on Message 430, the newest |
+
+"Try again" placement and the blank-screen case (no rows, only sends hidden) have no fixture; ChatSearchTest covers
+them with naive controls.
