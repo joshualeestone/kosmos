@@ -14,7 +14,7 @@ item 8 is Sub-Zero's (emoji-8046); both live in the composer, so the functions e
    busy or unreachable. Saying nothing is not a refusal.
 3. Typing, an emoji, leaving the chat, another account or the app going to the background stops dictation at once,
    and no late result ever writes over what the person typed. Send is not offered while dictating, and is refused
-   ("Stop dictating first.") while the last words land and for 0.4 s after.
+   ("Stop dictating first.") while the last words land; a tap within 0.4 s after does nothing, silently, as the iPhone.
 
 ## What the iPhone does (ios/Kosmos on origin/main), per piece
 
@@ -37,7 +37,7 @@ item 8 is Sub-Zero's (emoji-8046); both live in the composer, so the functions e
   what is said stays on the phone where it can); if it fails before a word with a language, server or client error,
   the default service once (ChatDictation.triesDefaultService), since Android cannot say before listening whether
   this language's model is on the phone. No `EXTRA_PREFER_OFFLINE` (it fails rather than going online; review 1).
-  `isRecognitionAvailable` false: unavailable, said. Each partial result rewrites the box as `dictated(base, heard)`,
+  `isRecognitionAvailable` false: checked before the permission is asked, its own lasting line (NO_SERVICE; review 5). Each partial result rewrites the box as `dictated(base, heard)`,
   but first checks the box still holds what dictation last wrote (`overridden`), and stops instead of writing if not.
 - **Stop vs finish.** A tap while listening calls `stopListening()` (the last words still arrive in `onResults`);
   the button shows the finishing dots, not pressable, for at most 2 s, then `destroy()`. Send, leaving, another
@@ -84,7 +84,7 @@ item 8 is Sub-Zero's (emoji-8046); both live in the composer, so the functions e
 
 - The button: "Dictate a message", double tap to "type what you say into the box"; while listening the label stays
   and the action becomes "stop dictating" (a changed label on the focused button would be spoken into the open
-  microphone; review 3); "Finishing dictation" (disabled) while the last words land.
+  microphone; review 3); while the last words land it is disabled with the same label (review 5).
 - No spoken "Listening": TalkBack through the speaker would be heard by the open microphone and typed into the box
   (the iPhone's review 2). The button's own changed label is what TalkBack reads.
 - "Stopped dictating" is said when it ends by itself, when the box changed under it, and after a stop by hand once the
@@ -141,6 +141,10 @@ permission** and would change my mind if the person prefers no new permission ov
 - To the background while listening and while finishing; back with the permission now granted.
 - Send while finishing ("Stop dictating first.") and a quick tap right after the arrow appears (refused).
 - Typing straight after dictating: where the caret is (the accepted cost above).
+- With TalkBack: the button keeps "Dictate a message" through listening and finishing (only the click label changes);
+  a grant from the dialog clears a refusal line and waits for the next tap.
+- A phone with no speech service: the line says so before any permission is asked.
+- Refused for good, leave and come back: the first tap asks (Android answers at once), the next opens Settings.
 
 ## Weakest part
 

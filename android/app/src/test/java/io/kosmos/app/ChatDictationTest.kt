@@ -30,7 +30,7 @@ class ChatDictationTest {
     @Test fun everyRefusalSaysWhyAndReadyOrListeningSaysNothing() {
         assertNull(ChatDictation.micLine(Mic.READY))
         assertNull(ChatDictation.micLine(Mic.LISTENING))
-        for (m in listOf(Mic.DENIED, Mic.DENIED_FOR_GOOD, Mic.RESTRICTED, Mic.UNAVAILABLE, Mic.UNSUPPORTED))
+        for (m in listOf(Mic.DENIED, Mic.DENIED_FOR_GOOD, Mic.RESTRICTED, Mic.UNAVAILABLE, Mic.UNSUPPORTED, Mic.NO_SERVICE))
             assertTrue(m.name, !ChatDictation.micLine(m).isNullOrBlank())
         assertTrue(ChatDictation.micLine(Mic.DENIED_FOR_GOOD)!!.contains("Settings"))
         assertTrue(ChatDictation.micLine(Mic.DENIED)!!.contains("asked again"))
@@ -39,7 +39,6 @@ class ChatDictationTest {
     @Test fun theButtonSaysWhatATapDoes() {
         assertEquals("Dictate a message", ChatDictation.micLabel(listening = false))
         assertEquals("Stop dictating", ChatDictation.micLabel(listening = true))
-        assertEquals("Finishing dictation", ChatDictation.micLabel(listening = false, finishing = true))
     }
 
     @Test fun theArrowTakesTheMicrophonesPlaceOnlyWithSomethingToSendAndNeverWhileDictating() {
@@ -83,11 +82,11 @@ class ChatDictationTest {
     }
 
     @Test fun thePhonesOwnRecognizerFallsBackToTheDefaultServiceOnceBeforeAnyWord() {
-        for (code in listOf(4, 5, 8, 11, 12, 13, 14)) assertTrue("$code", ChatDictation.triesDefaultService(code, heard = false, listening = true, onDevice = true))
+        for (code in listOf(4, 5, 8, 11, 12, 13)) assertTrue("$code", ChatDictation.triesDefaultService(code, heard = false, listening = true, onDevice = true))
         assertFalse(ChatDictation.triesDefaultService(12, heard = false, listening = true, onDevice = false))   // already the default
         assertFalse(ChatDictation.triesDefaultService(12, heard = true, listening = true, onDevice = true))
         assertFalse(ChatDictation.triesDefaultService(12, heard = false, listening = false, onDevice = true))
-        for (code in listOf(2, 6, 7, 9)) assertFalse("$code", ChatDictation.triesDefaultService(code, false, true, true))
+        for (code in listOf(2, 6, 7, 9, 14)) assertFalse("$code", ChatDictation.triesDefaultService(code, false, true, true))
     }
 
     @Test fun backOnScreenARefusalGoesOnlyOnceThePermissionReadsGranted() {

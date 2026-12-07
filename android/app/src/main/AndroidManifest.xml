@@ -7,7 +7,8 @@
          surface web-push notifications delegated from the PWA. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- kosmos#8046 item 8: dictation into the chat's box (chat/Dictation.kt), asked on the first tap of the
-         microphone. The audio goes only to the phone's own speech service, on the phone where it can. -->
+         microphone. The audio goes only to the phone's own speech service: its on-device recognizer where there is
+         one, else (or when that fails) the phone's default service, which may use its maker's servers. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <!-- Not required: without this, the permission makes Play hide the whole app from devices with no microphone. -->
     <uses-feature android:name="android.hardware.microphone" android:required="false" />

@@ -22,7 +22,7 @@ object ChatDictation {
 
     /** ComposerExtras.Mic, with Android's own refusal of the microphone split in two (asked again, or only in
      *  Settings), since Android stops asking after a second refusal. */
-    enum class Mic { READY, LISTENING, DENIED, DENIED_FOR_GOOD, RESTRICTED, UNAVAILABLE, UNSUPPORTED }
+    enum class Mic { READY, LISTENING, DENIED, DENIED_FOR_GOOD, RESTRICTED, UNAVAILABLE, UNSUPPORTED, NO_SERVICE }
 
     /** ComposerExtras.micLine: what the box says when the microphone cannot listen; null when it can. */
     fun micLine(m: Mic): String? = when (m) {
@@ -32,15 +32,13 @@ object ChatDictation {
         Mic.RESTRICTED -> "This phone does not allow dictation here."
         Mic.UNAVAILABLE -> "Dictation is not available right now. Try again in a moment."
         Mic.UNSUPPORTED -> "Dictation is not available in this phone's language."
+        // Lasting, unlike UNAVAILABLE: the phone has no speech service at all (no Google app, say).
+        Mic.NO_SERVICE -> "This phone has no speech recognition, so dictation is not available."
     }
 
     /** ComposerExtras.micLabel: TalkBack's words for the button. The composer keeps the resting label
      *  while listening (see MicButton), so TalkBack never speaks a changed label into the open microphone. */
-    fun micLabel(listening: Boolean, finishing: Boolean = false): String = when {
-        finishing -> "Finishing dictation"
-        listening -> "Stop dictating"
-        else -> "Dictate a message"
-    }
+    fun micLabel(listening: Boolean): String = if (listening) "Stop dictating" else "Dictate a message"
     /** ComposerExtras.micHint ("Types what you say into the box") as TalkBack's action words: "double tap to type
      *  what you say into the box". */
     const val micAction = "type what you say into the box"
@@ -64,7 +62,8 @@ object ChatDictation {
     /** What a recognizer error means. Codes are android.speech.SpeechRecognizer's ERROR_* values, written out here so
      *  this stays off Android: 1 network timeout, 2 network, 3 audio, 4 server, 5 client, 6 speech timeout, 7 no
      *  match, 8 busy, 9 insufficient permissions, 10 too many requests, 11 server disconnected, 12 language not
-     *  supported, 13 language unavailable, 14 cannot check support, 15 cannot listen to download events. */
+     *  supported, 13 language unavailable; 14 and 15 come only from checkRecognitionSupport and model downloads, never
+     *  to RecognitionListener.onError, so they are read as unavailable here and nothing else uses them. */
     enum class Ending { QUIET, DENIED, RESTRICTED, UNSUPPORTED, UNAVAILABLE }
 
     /**
@@ -105,7 +104,7 @@ object ChatDictation {
      *  not on the phone, its server or client side): try the default service once. The iPhone asks for on-device only
      *  where it is supported; Android cannot ask that before listening on every version, so it tries and falls back. */
     fun triesDefaultService(code: Int, heard: Boolean, listening: Boolean, onDevice: Boolean): Boolean =
-        onDevice && listening && !heard && code in setOf(4, 5, 8, 11, 12, 13, 14)
+        onDevice && listening && !heard && code in setOf(4, 5, 8, 11, 12, 13)
 
     /** The iPhone's `.active` case: back on screen, a refusal line goes only once the permission now reads granted,
      *  so the refusal just given (dismissing the dialog also brings the app back) is never wiped. */

@@ -128,7 +128,7 @@ class Dictation(
     }
 
     private fun begin(onDevice: Boolean) {
-        val r = recognizerFor(onDevice) ?: run { stop(); refuse(Mic.UNAVAILABLE); return }
+        val r = recognizerFor(onDevice) ?: run { stop(); refuse(Mic.NO_SERVICE); return }
         val mine = ++generation
         recognizer = r
         live = true
@@ -261,6 +261,8 @@ class SpeechService private constructor(private val sr: SpeechRecognizer, overri
     private fun first(b: Bundle?): String? = b?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
 
     companion object {
+        fun available(context: Context): Boolean = SpeechRecognizer.isRecognitionAvailable(context)
+
         fun create(context: Context, onDevice: Boolean): SpeechService? = when {
             onDevice && Build.VERSION.SDK_INT >= 31 && SpeechRecognizer.isOnDeviceRecognitionAvailable(context) ->
                 SpeechService(SpeechRecognizer.createOnDeviceSpeechRecognizer(context), onDevice = true)
@@ -299,7 +301,7 @@ fun rememberDictation(chat: Any?, scope: CoroutineScope, currentDraft: () -> Str
         when {
             // Granted: it starts from the same tap, unless TalkBack is on. TalkBack reads the button again as the
             // dialog closes, and that would be typed into the box; the button is ready, and the next tap starts.
-            ok -> if (!touchExploring(context)) start()
+            ok -> if (!touchExploring(context)) start() else d.returned()   // a refusal line goes; the next tap starts
             // Asked while already refused for good, and still no dialog: only Settings can allow it now.
             ChatDictation.opensSettingsAfter(d.state, ok, again) -> openSettings(context)
             else -> d.refused(ChatDictation.afterAsking(granted = false, showRationale = again))
@@ -323,6 +325,8 @@ fun rememberDictation(chat: Any?, scope: CoroutineScope, currentDraft: () -> Str
         DictationTap(d) {
             when {
                 d.busy -> d.toggle(draft(), { draft() }, { write(it) })   // stop, or nothing while finishing
+                // No speech service at all: said before asking for a microphone nothing could use.
+                !SpeechService.available(context) -> d.refused(Mic.NO_SERVICE)
                 granted() -> start()
                 // Asked every time, even after a refusal for good: a dialog closed without an answer reads the same as
                 // one Android will no longer show, and only the answer to a fresh ask tells them apart.
@@ -356,7 +360,8 @@ fun MicButton(tap: DictationTap, rest: Color, stop: Color) {
     // The label does not change when listening starts: TalkBack speaks a focused button's changed label through the
     // speaker just as the microphone opens, and it would be typed into the box (the reason "Listening" is never said,
     // the iPhone's review 2). What a tap does now is in the click label, read only when the person touches it again.
-    val label = ChatDictation.micLabel(listening = false, finishing = d.finishing)
+    // Finishing keeps it too: the microphone still drains then (review 5); the dots and disabled() say it is busy.
+    val label = ChatDictation.micLabel(listening = false)
     Box(
         Modifier.size(40.dp)
             // TalkBack says "double tap to" before the click label: the iPhone's hint at rest, "stop dictating" listening.

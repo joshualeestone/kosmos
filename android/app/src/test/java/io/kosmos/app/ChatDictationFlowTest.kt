@@ -146,8 +146,8 @@ class ChatDictationFlowTest {
     @Test fun noSpeechServiceSaysSo() {
         val d = dictation(available = false)
         d.tap()
-        assertEquals(Mic.UNAVAILABLE, d.state)
-        assertEquals(listOf(ChatDictation.micLine(Mic.UNAVAILABLE)), said)
+        assertEquals(Mic.NO_SERVICE, d.state)
+        assertEquals(listOf(ChatDictation.micLine(Mic.NO_SERVICE)), said)
     }
 
     @Test fun aRefusalIsSaidEveryTimeAndGoesOnReturnOnlyOnceAllowed() {
