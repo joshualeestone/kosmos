@@ -54,6 +54,11 @@ Found in the challenge loop and built:
   restores before either is known, but the step should not depend on that).
 - A read that finds the Mac's session ended before its list came up drops a chat put back, so a sign-in on the board
   page opens the list, not the old chat (the shown-list path already closes the chat on an ended session).
+- The saved value is the poller's chat, read when the chat changes, so the first save after a restore keeps the
+  restored chat instead of writing null for one frame.
+- Kept on purpose: a chat put back but not yet drawn (its Mac not answering) stays saved across further recreations,
+  and shows when that Mac's list comes up, unless the board settles on another Mac, the session is found ended, or a
+  board page or a notification tap closes it first.
 
 - Rejected: `configChanges` on MainActivity. It would keep everything across a rotation, but changes how the whole
   app takes a configuration change (the WebView, the text size, dark mode), far more than this NIT.

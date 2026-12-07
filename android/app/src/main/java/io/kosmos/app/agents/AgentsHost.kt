@@ -96,14 +96,14 @@ fun AgentsHost(
 
     // kosmos#8046: the open chat outlives a recreation (a rotation, dark mode, the process ended in the background).
     // The poller is made afresh then (rememberAgentsPoller, a plain remember), so the chat is saved here and put back
-    // into the new poller once, during composition, before the effect below can write the saved value over. (That
-    // effect's first run may still see this composition's state, from before the chat came back, and save nothing;
-    // the restored state recomposes at once and saves the chat again.)
+    // into the new poller once, during composition, before the effect below can write the saved value over. The effect
+    // saves the poller's own state, not this composition's [state] (collected before the chat came back), so its
+    // first run saves the restored chat rather than null.
     var savedChat by rememberSaveable(stateSaver = Saver<Agents.OpenChat?, List<String>>(
         save = { Agents.savedChat(it) }, restore = { Agents.chatFromSaved(it) },
     )) { mutableStateOf<Agents.OpenChat?>(null) }
     remember(poller) { if (restoreChat) poller.restoreChat(savedChat) }
-    LaunchedEffect(state.chat) { savedChat = state.chat }
+    LaunchedEffect(state.chat) { savedChat = poller.state.value.chat }
 
     LaunchedEffect(Agents.target(state), polls, runs) {
         if (polls) poller.run(onEffect)

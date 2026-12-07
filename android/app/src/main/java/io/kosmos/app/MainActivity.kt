@@ -191,7 +191,7 @@ fun BoardApp(pushTap: PushTap? = null) {
 }
 
 @Composable
-private fun BoardHost(session: String?, pushTap: PushTap? = null, restoreChat: Boolean = true) {
+private fun BoardHost(session: String?, pushTap: PushTap?, restoreChat: Boolean) {
     val context = LocalContext.current
     val coordinatorOrigin = remember { "https://" + context.getString(R.string.hostName) }
     val coordinatorHost = remember { context.getString(R.string.hostName) }
