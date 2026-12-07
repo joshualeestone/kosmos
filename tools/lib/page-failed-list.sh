@@ -35,9 +35,12 @@
 kosmos_page_red_watch() {
   local log="${1:-}" v="${2:-}" stop="${3:-}" every="${4:-20}" rec="${5:-$HOME/.claude/logs/cut-suite-runs.log}"
   local owner="${6:-$$}" said=0 last=0 n line entry i
-  case "$every" in ''|*[!0-9]*) every=20 ;; esac   # a bad interval must not end the watch without a word
+  # A bad interval must not end the watch without a word, and a zero one must not make it read without pause.
+  case "$every" in ''|*[!0-9]*) every=20 ;; esac
+  [ "$every" -ge 1 ] || every=20
   [ -n "$log" ] && [ -n "$stop" ] || { echo "page-red-watch: an output file and a stop file are required" >&2; return 2; }
   while :; do
+    kill -0 "$owner" 2>/dev/null || return 0
     [ ! -e "$stop" ] || last=1
     if [ -r "$log" ]; then
       n=0
@@ -45,7 +48,7 @@ kosmos_page_red_watch() {
         n=$((n + 1)); [ "$n" -gt "$said" ] || continue
         entry="${line#FAILED-NOW:  }"
         echo "‼️ the page layer is ALREADY RED ($(date '+%H:%M')): $entry. It failed for good; this cut will stop on it when the suite beside it ends. Start on it now; the full list comes then."
-        printf '%s version=%s page_red_now=%s\n' "$(date -u +%FT%TZ)" "$v" "$(printf '%s' "$entry" | tr ' ' '_')" >> "$rec" 2>/dev/null || true
+        printf '%s version=%s page_red_now=%s\n' "$(date -u +%FT%TZ)" "$v" "$(printf '%s' "$entry" | tr '[:space:]' '_')" >> "$rec" 2>/dev/null || true
       done < <(grep '^FAILED-NOW:  ' "$log" 2>/dev/null || true)
       [ "$n" -le "$said" ] || said=$n
     fi
