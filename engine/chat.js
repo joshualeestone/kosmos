@@ -999,6 +999,16 @@ async function pasteWireAsync(target, wire) {
   while (!step.done) step = steps.next(await tmuxAsync(step.value));
   return step.value;
 }
+/* kosmos#10395: tmux reads a semicolon that ENDS an argument as its command separator and drops it, also after `--`
+   and also from an argv (measured on tmux 3.6a, private server: set-buffer -- 'abc;' stores 'abc'; 'abc\;' stores
+   'abc;'; 'a\\;' stores 'a\;'; 'a;b', 'abc; ' and a final backslash are stored whole; ';' alone is refused as "no data specified"). So a
+   line whose 256th, 512th ... byte was a semicolon reached the box one character short, the board no longer knew
+   its own line, did not press Enter, and the line was never delivered (5 of 13 "box read as other" lines in one
+   board's log). Only the final semicolon needs the backslash; a backslash already before it is kept by the same rule. */
+function bufferArg(chunk) {
+  const c = String(chunk);
+  return c.endsWith(';') ? c.slice(0, -1) + '\\;' : c;
+}
 function* pasteWireSteps(target, wire) {
   const chunks = chunkUtf8(wire, PASTE_CHUNK_BYTES);
   // ⚠️ DEFENSIVE: an empty wire pastes nothing, and if this returned "success"
@@ -1027,7 +1037,8 @@ function* pasteWireSteps(target, wire) {
     // `--` is load-bearing: without it a chunk that begins with `-` is parsed as
     // set-buffer flags (measured on tmux 3.6a: `set-buffer -b b '-n x'` errors
     // "unknown buffer"). After `--`, the chunk is literal data of any bytes.
-    const set = yield ['set-buffer', '-b', buf, '--', chunks[idx]];
+    // kosmos#10395: and a chunk that ENDS in a semicolon is written with that one escaped (bufferArg).
+    const set = yield ['set-buffer', '-b', buf, '--', bufferArg(chunks[idx])];
     if (!set.ran || set.status !== 0) {
       yield ['delete-buffer', '-b', buf]; // best-effort; the buffer may not exist
       return { ...set, pastedAny };
@@ -6120,7 +6131,7 @@ module.exports = {
   threadFile, readThread, appendMessage, supersede, withThreadLock, asideChain, chainRows,
   defaultAgentFor, looksLikeManager,
   dmSeenRead, markDmSeen, dmSummaryAll, dmUnreadAll, dmUnread, DM_SEEN,
-  setRunner, setDryRun, setPauser, tmuxCall: tmux, _pasteForTest: { pasteWire, pasteWireAsync, pasteWireSteps, tmuxExecAsync } /* kosmos#9486 slice 15 */, paneKeysBusy /* kosmos#8952 slice (d): engine/permgrow.js, through the same runner and dry-run guard */, setChannel, resetForTests, CODEX_ENTER_GAP_MS,
+  setRunner, setDryRun, setPauser, tmuxCall: tmux, _pasteForTest: { pasteWire, pasteWireAsync, pasteWireSteps, tmuxExecAsync, bufferArg } /* kosmos#9486 slice 15 */, paneKeysBusy /* kosmos#8952 slice (d): engine/permgrow.js, through the same runner and dry-run guard */, setChannel, resetForTests, CODEX_ENTER_GAP_MS,
   chatsDir: DIR,
 };
 
