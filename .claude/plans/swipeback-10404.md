@@ -3,8 +3,8 @@
 Card: kosmos#10404 (Angel, claimed 12-07).
 
 ## Finished means
-TextSizeUITests.testAChatOpenedAgainAfterASizeChangeDrawsAtTheNewSize reaches messages 252 and 230 however far one
-gesture carries the list. A gesture that lands past the message is followed by one back toward it. The rest of the test
+TextSizeUITests.testAChatOpenedAgainAfterASizeChangeDrawsAtTheNewSize reaches messages 252 and 230 within its 24 drags,
+however far one gesture carries the list. A gesture that lands past the message is followed by one back toward it. The rest of the test
 is unchanged.
 Read from the pull request's "ui tests (sample board) 2/2" log: the test's "passed" line, with its
 `TEXTSIZE reach` lines showing how many drags each message took.
@@ -16,7 +16,7 @@ Read from the pull request's "ui tests (sample board) 2/2" log: the test's "pass
 - The loop only swiped further back, so 252 was never hittable and the height came back nil: "an older message could
   not be reached", 3 tries of 3.
 - The same test passed on #10352, #10333 and two earlier #9983 heads, so the distance of one swipe varies by run.
-  Why is not settled here; the runner timings gathered so far are on #10404.
+  What makes it vary is not settled (#10404).
 
 ## The change (ios/KosmosUITests/TextSizeUITests.swift only)
 - `height(_:_:)` drags about a third of the screen (0.35 to 0.7 of its height), at slow velocity, held 0.4 s at the
