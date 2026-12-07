@@ -9,15 +9,22 @@
  * so that read returns nothing. Only that folder: the computer's own System keychain and a keychain file a person
  * keeps somewhere else are outside it.
  *
- * WHICH TOOLS. Only the ones that do not need the keychain for the sign-in Kosmos gives them: Codex and Grok (files
- * in their home folders), and the Gemini CLI (slice 2a: Kosmos starts it with an API key in its environment, never
- * a Google sign-in; measured 2026-12-06 on Gemini CLI 0.61.0 with a made-up key, one headless turn under the real
- * home folder: outside the wall and behind it the tool started, read its settings and got the same "API key not
- * valid" from the API. Not measured: a real answer with a real key behind the wall, and a pane started by the
- * supervisor). A tool that needs the keychain to sign in (Antigravity) would lose its sign-in behind this wall;
- * it needs a keychain of its own first, which is slice 2b. Listing such an agent does nothing.
- * Not measured: whether Codex keeps a connector's (MCP) sign-in in the keychain; if it does, a listed Codex agent
- * loses that sign-in.
+ * WHICH TOOLS. Codex and Grok (their sign-ins are files in their home folders) and the Gemini CLI (slice 2a). Kosmos
+ * hands a Gemini agent an API key in its environment when the person gave Kosmos one, but the tool's own settings
+ * are kept as the person left them (engine/geminisettings.js never overwrites a chosen sign-in type), so a Gemini
+ * agent can still be signed in some other way, with a key or sign-in the tool keeps in the keychain; behind the wall
+ * that cannot be read, and the agent's log says so when the wall is on. Measured 2026-12-06 on Gemini CLI 0.72.0
+ * with a made-up key, one headless turn under the real home folder: outside the wall and behind it the tool started,
+ * read its settings and got the same "API key not valid" from the API. Not measured: a real answer with a real key
+ * behind the wall, and a pane started by the supervisor. When the Gemini CLI's own sandbox is on, the tool does not
+ * start behind the wall at all (measured, exit code 71), so then the wall is not used (geminiSandboxOn). A tool that
+ * needs the keychain to sign in (Antigravity) would lose its sign-in behind this wall; it needs a keychain of its own
+ * first, which is slice 2b. Listing such an agent does nothing.
+ * Read from the Gemini CLI 0.72.0 bundle, not measured: the key it saves itself and its Google sign-in are kept in
+ * the keychain (services "gemini-cli-api-key" and "gemini-cli-oauth"), and a GEMINI_API_KEY in its environment is
+ * used before the saved key. Connector (MCP) sign-ins are a file in its home unless
+ * GEMINI_FORCE_ENCRYPTED_FILE_STORAGE=true, and then they go to the keychain too. Not measured: whether Codex keeps
+ * connector sign-ins in the keychain; if it does, a listed Codex agent loses them.
  *
  * WHAT IT COSTS A LISTED AGENT, measured. (1) git over https to a private repo stops working where the password
  * comes from the keychain, and so does anything else that asks the keychain. (2) No program that runs with another
@@ -152,6 +159,41 @@ function wordsFor(keychainsDir) {
   return [SANDBOX_EXEC, '-p', PROFILE, '-D', 'KEYCHAINS=' + keychainsDir];
 }
 
+/* Is the Gemini CLI's own sandbox on for the agent about to start? Then the tool would apply a sandbox of its own,
+   and a sandbox cannot be applied from inside another one: measured on Gemini CLI 0.72.0 (Renet Tilley, kosmos#10228),
+   GEMINI_SANDBOX=sandbox-exec behind the wall ends the tool at once, exit code 71, "sandbox_apply: Operation not
+   permitted". Returns where it is switched on, or '' when it is off. The rule is the tool's own (0.72.0,
+   getSandboxCommand and loadSandboxConfig): GEMINI_SANDBOX decides when it is set ("0", "false" or blank is off,
+   anything else is on); otherwise tools.sandbox in its settings, where false, "0" and "false" are off, an object is
+   on when its `enabled` is, and any other value is on. On the Mac "on" means sandbox-exec. Settings files read: the
+   system file (GEMINI_CLI_SYSTEM_SETTINGS_PATH, else /Library/Application Support/GeminiCli/settings.json), which
+   wins, then the home the tool will use (GEMINI_CLI_HOME, else $HOME, with .gemini/settings.json below it), then the
+   system defaults file beside the system file. NOT read: a project's own .gemini/settings.json in the agent's
+   folder, and the .env files the tool also loads, so a sandbox switched on only there is not seen. */
+function geminiSandboxOn(env = process.env, read = (f) => fs.readFileSync(f, 'utf8')) {
+  const fromEnv = String(env.GEMINI_SANDBOX || '').toLowerCase().trim();
+  if (fromEnv) return fromEnv === '0' || fromEnv === 'false' ? '' : 'GEMINI_SANDBOX=' + fromEnv;
+  const system = env.GEMINI_CLI_SYSTEM_SETTINGS_PATH || '/Library/Application Support/GeminiCli/settings.json';
+  const files = [
+    system,
+    path.join(env.GEMINI_CLI_HOME || env.HOME || os.homedir(), '.gemini', 'settings.json'),
+    env.GEMINI_CLI_SYSTEM_DEFAULTS_PATH || path.join(path.dirname(system), 'system-defaults.json'),
+  ];
+  for (const file of files) {
+    let j;
+    try { j = JSON.parse(stripJsonComments(read(file))); } catch { continue; }
+    const v = j && typeof j === 'object' && j.tools && typeof j.tools === 'object' ? j.tools.sandbox : undefined;
+    if (v === undefined || v === null) continue;
+    const on = typeof v === 'object' ? Boolean(v.enabled) : !(v === false || v === '' || v === 0 || v === '0' || v === 'false');
+    return on ? 'tools.sandbox in ' + file : '';
+  }
+  return '';
+}
+/* The tool's settings files may carry // and /* *\/ comments. Strings are kept whole, so a "//" inside a value stays. */
+function stripJsonComments(text) {
+  return String(text).replace(/("(?:\\.|[^"\\])*")|\/\/[^\n]*|\/\*[\s\S]*?\*\//g, (m, str) => str || '');
+}
+
 /* Does a harmless program start behind these words? A sandbox cannot be applied from inside another one (rc 71),
    and then the tool would never start: so the wall is tried on /usr/bin/true before it is put before the tool.
    Returns '' when it started, else how it failed. It is tried HERE, in the supervisor's process; the tool is
@@ -181,7 +223,7 @@ function launchPrefix(name, runner, seams) {
      list's own path is quoted in one reason) would otherwise be read as a second line, even as a launch word. */
   return { words: r.words, why: String(r.why).replace(/[\r\n]+/g, ' ') };
 }
-function decide(name, runner, { platform = process.platform, exists = fs.existsSync, realpath = fs.realpathSync, starts = wallStarts } = {}) {
+function decide(name, runner, { platform = process.platform, exists = fs.existsSync, realpath = fs.realpathSync, starts = wallStarts, geminiSandbox = geminiSandboxOn } = {}) {
   const wall = readWall();
   if (wall.damaged) {
     return { words: [], why: 'the keychain wall\'s list (' + wallFile() + ') could not be read as a list of names, so nobody is behind the wall; this agent starts without it' };
@@ -191,6 +233,10 @@ function decide(name, runner, { platform = process.platform, exists = fs.existsS
     return { words: [], why: 'the keychain wall covers Codex, Grok and the Gemini CLI only; this agent runs ' + runner + ', so it starts without it' };
   }
   if (platform !== 'darwin') return { words: [], why: 'the keychain wall is built for the Mac only; this agent starts without it' };
+  if (runner === 'gemini') {
+    const on = geminiSandbox();
+    if (on) return { words: [], why: 'the keychain wall is not used for this agent because the Gemini CLI\'s own sandbox is on (' + on + '), and a sandbox cannot start inside another one; this agent starts without the wall' };
+  }
   if (!exists(SANDBOX_EXEC)) return { words: [], why: 'the keychain wall needs ' + SANDBOX_EXEC + ', which is not on this computer; this agent starts without it' };
   let dir;
   try { dir = realpath(path.join(realHome(), 'Library', 'Keychains')); } catch {
@@ -206,7 +252,8 @@ function decide(name, runner, { platform = process.platform, exists = fs.existsS
   if (failed) {
     return { words: [], why: 'the keychain wall did not start here (' + failed + '; exit code 71 is what a sandbox inside another sandbox gives); this agent starts without it' };
   }
-  return { words, why: 'the keychain wall is on: this agent\'s tool cannot read ' + dir };
+  const also = runner === 'gemini' ? '; a key or sign-in the Gemini CLI keeps in the keychain cannot be read behind it either' : '';
+  return { words, why: 'the keychain wall is on: this agent\'s tool cannot read ' + dir + also };
 }
 
-module.exports = { wallFile, wallFor, wordsFor, launchPrefix, PROFILE, LOG_FOLDERS };
+module.exports = { wallFile, wallFor, wordsFor, launchPrefix, geminiSandboxOn, PROFILE, LOG_FOLDERS };
