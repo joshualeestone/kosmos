@@ -3948,8 +3948,10 @@ test('#3827: a device verb hanging on a dead network cannot hang Forget', async 
     // left out wherever it lands: its child is spawned before this, but may write its line after (review 2).
     const callsBefore = recorded().length;
     const seen = [];
+    let unreadable = false;   // recorded() answers [] for a file it cannot parse: never shown as "no calls" (review 3)
     const note = () => {
       const all = recorded();
+      if (all.length < callsBefore + seen.length) unreadable = true;
       while (callsBefore + seen.length < all.length) {
         const c = all[callsBefore + seen.length];
         seen.push({ what: Array.isArray(c) ? c.slice(0, 2).join(' ') : '?', at: Date.now() - t0 });
@@ -3969,8 +3971,8 @@ test('#3827: a device verb hanging on a dead network cannot hang Forget', async 
     const calls = seen.filter((c) => c.what !== 'devices allow').map((c) => c.what + ' by ' + c.at + 'ms').join(', ');
     assert.ok(took < 3000, 'Forget waited out a hung device call (' + took + 'ms; the device call settled at '
       + (allowSettled === null ? 'not yet' : allowSettled + 'ms (' + allowSaid + ')')
-      + '; a 50 ms tick at most ' + lateTick + 'ms late (under about 30 is normal on Windows); other tunnel calls, seen by: '
-      + (calls || 'none') + ')');
+      + '; the longest wait between ticks beyond their 50 ms: ' + lateTick + 'ms; other tunnel calls, seen by: '
+      + (calls || (unreadable ? 'the record could not be read' : 'none')) + ')');
     await allowing;   // let the hung call finish inside this test
   } finally {
     delete process.env.FAKE_TUNNEL_MODE;
