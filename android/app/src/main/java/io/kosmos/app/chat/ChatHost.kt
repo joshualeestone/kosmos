@@ -55,14 +55,14 @@ fun rememberChatPoller(mac: String, session: String): ChatPoller {
     return poller
 }
 
+/** Whether a restored opening id is this poller's current one: only then is the screen a recreation of it. */
+internal fun isRecreation(saved: String, current: String): Boolean = saved.isNotEmpty() && saved == current
+
 /** kosmos#10334: [poller] is opened ([ChatPoller.reopen]) unless the activity was recreated with this same opening on
  *  screen: the opening's id ([ChatPoller.State.chatOpening]) is saved with the screen, and only a restore that brings back
  *  the poller's own current id is a recreation. So a saved value left unused (a restored chat that was not drawn) never
  *  passes for another chat's, nor for a poller made again after the process ended; and a restored chat the Agents host
  *  refuses has its poller opened anew there (AgentsHost), so the leftover cannot match it either. */
-/** Whether a restored opening id is this poller's current one: only then is the screen a recreation of it. */
-internal fun isRecreation(saved: String, current: String): Boolean = saved.isNotEmpty() && saved == current
-
 @Composable
 internal fun rememberChatOpening(vararg keys: Any?, poller: ChatPoller) {
     val saved = androidx.compose.runtime.saveable.rememberSaveable(*keys,

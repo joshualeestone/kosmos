@@ -422,6 +422,8 @@ private fun Conversation(
     val place = rememberSaveable(state.chatOpening, key = "chat-place-" + state.chatOpening, saver = androidx.compose.runtime.saveable.Saver<Array<Any?>, ArrayList<Any?>>(
         save = { held ->
             val info = androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation { list.layoutInfo }
+            // Saved again before a layout (a second rotation at once): nothing on screen to read, so what was held stands.
+            if (info.totalItemsCount == 0) return@Saver arrayListOf(held[0], held[1], held[2], held[3])
             val at = anchorItem(info.visibleItemsInfo.map { AnchorItem(it.key, it.index, it.offset, it.size) }, info.viewportStartOffset)
             val end = info.visibleItemsInfo.lastOrNull()?.let { it.index == info.totalItemsCount - 1 && it.offset + it.size <= info.viewportEndOffset + 1 } ?: true
             arrayListOf(at?.key as? String, -(at?.offset ?: 0), end, held[3])
@@ -437,7 +439,6 @@ private fun Conversation(
             val info = list.layoutInfo
             // Back after a rotation: the reader's message, by key, wherever lines that came meanwhile have put it.
             if (had == null && opened && place[2] != true) (place[0] as? String)?.let { key ->
-                place[0] = null
                 val at = lines.indexOfFirst { it.key == key }
                 if (at >= 0) list.requestScrollToItem(at, place[1] as? Int ?: 0)
             }
@@ -585,7 +586,15 @@ private fun Conversation(
     // would clear a capsule saved across it.
     // Two, as before: each clears on its own turning true (the strict one after a follow that a scroll took over, while the
     // loose one already reads true).
-    LaunchedEffect(Unit) { snapshotFlow { atEnd && list.layoutInfo.totalItemsCount > 0 }.collect { if (it) unseen = false } }
+    // The loose one skips the first layout after a restore: a reader near (not at) the end keeps a saved capsule.
+    val restoredUnseen = remember { unseen }
+    LaunchedEffect(Unit) {
+        var first = restoredUnseen
+        snapshotFlow { atEnd && list.layoutInfo.totalItemsCount > 0 }.collect {
+            if (first && list.layoutInfo.totalItemsCount > 0) { first = false; return@collect }
+            if (it) unseen = false
+        }
+    }
     LaunchedEffect(Unit) { snapshotFlow { lastShown && list.layoutInfo.totalItemsCount > 0 }.collect { if (it) unseen = false } }
     // kosmos#8046 slice B: the page before what is shown, when the top shows and after each answered read (a page owed
     // after a moved answer or a reopen waits for one), and after Try again. One frame first, so a page that just landed
