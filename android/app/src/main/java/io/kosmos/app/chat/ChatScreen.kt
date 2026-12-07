@@ -229,7 +229,8 @@ fun ChatScreen(
     KeyboardLeftToTheChat()
     Column(modifier.fillMaxSize().background(p.ground).statusBarsPadding().imePadding()) {
         val header = Agents.chatHeader(agent, lost = state.notAnswering)
-        TopBar(name, header, p, onBack, onSearch = { searchOpen = true; searchFocus++ })
+        // Nothing to search before a conversation is read.
+        TopBar(name, header, p, onBack, onSearch = if (state.thread != null) ({ searchOpen = true; searchFocus++ }) else null)
         if (searchMode) ChatSearchBar(query, p, searchFocus, onQuery = { query = it; sentWhileSearching = false }, onPutAway = putSearchAway)
         HorizontalDivider(color = p.separator, thickness = 0.5.dp)
         if (state.thread != null && (state.notAnswering || state.refused != null)) {
@@ -244,11 +245,12 @@ fun ChatScreen(
             // While searching, the loaded rows the words match, with no earlier pages and no phone-sent bubbles
             // (ChatSearch.view, tested). A new list each time a search starts or ends, so it opens at the newest message
             // of what it now shows (ChatView settles at the end on both).
-            val shown = ChatSearch.view(state, name, query, searchMode)
+            // Remembered, so typing in the box does not filter every loaded row again.
+            val shown = remember(state, name, query, searchMode) { ChatSearch.view(state, name, query, searchMode) }
             val thread = shown.state.thread
             when {
                 thread != null -> key(searching) { Conversation(name, thread, shown.state, p, now, time, agentRunning, onRetryPending, onRetryRow, onDelete, onPress, clock,
-                    waiting && shown.keepsAsk, approval, if (searchMode) ({}) else onEarlier, onRetryEarlier, working = header?.working == true, session = session) }
+                    waiting && shown.asking, approval, if (searchMode) ({}) else onEarlier, onRetryEarlier, working = header?.working == true, session = session) }
                 // A message sent before any conversation was read is still shown, with its not-sent line if it fails
                 // (ChatView's pendingBubbles under the loading and failure states).
                 else -> Column(Modifier.fillMaxSize()) {
@@ -282,9 +284,11 @@ fun ChatScreen(
                 // Chat.submit (tested): the box as it is now, not as this composition drew it, so a second tap in the
                 // same frame finds it already emptied and one message goes once. Started undispatched, so everything up
                 // to the send itself happens inside this tap.
-                if (searching && Chat.sameWords(currentDraft()).isNotEmpty()) sentWhileSearching = true
                 scope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
-                    Chat.submit(currentDraft, { onDraft(it) }, onHoldForPress, onSend)?.let { blocked = it }
+                    // The search's line only for a message that really went (ChatSearch.sending, tested).
+                    Chat.submit(currentDraft, { onDraft(it) }, onHoldForPress) { text ->
+                        ChatSearch.sending(searching, { sentWhileSearching = it }) { onSend(text) }
+                    }?.let { blocked = it }
                 }
             },
         )
@@ -292,7 +296,7 @@ fun ChatScreen(
 }
 
 @Composable
-private fun TopBar(name: String, header: Agents.ChatHeader?, p: ChatPalette, onBack: () -> Unit, onSearch: () -> Unit) {
+private fun TopBar(name: String, header: Agents.ChatHeader?, p: ChatPalette, onBack: () -> Unit, onSearch: (() -> Unit)?) {
     // At least 52 dp, and taller when large text needs it for the name and the status under it (measured: at 1.5x the
     // word reached the divider in a fixed 52 dp).
     Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 4.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -309,7 +313,7 @@ private fun TopBar(name: String, header: Agents.ChatHeader?, p: ChatPalette, onB
                 fontWeight = if (header.strong) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1,
                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         }
-        SearchButton(p, onSearch)
+        if (onSearch != null) SearchButton(p, onSearch)
     }
 }
 

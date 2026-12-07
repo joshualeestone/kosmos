@@ -85,7 +85,7 @@ class ChatSearchTest {
 
     @Test fun aSearchKeepingTheLiveAskKeepsItsButtons() {
         val v = ChatSearch.view(state(Chat.Thread(asks, 0, choices)), "dana", "deploy", open = true)
-        assertTrue(v.keepsAsk)
+        assertTrue(v.asking)
         assertEquals(choices, v.state.thread!!.choices)
         assertEquals("l", Chat.liveAsk(v.state.thread!!.rows)!!.id)
         assertEquals(choices, Chat.choicesFor(v.state.thread!!.rows.single(), v.state.thread!!))
@@ -93,7 +93,7 @@ class ChatSearchTest {
 
     @Test fun aSearchDroppingTheLiveAskGivesAnOlderAskNoButtonsAndNoAskingLine() {
         val v = ChatSearch.view(state(Chat.Thread(asks, 0, choices)), "dana", "branch", open = true)
-        assertFalse(v.keepsAsk)
+        assertFalse(v.asking)
         val t = v.state.thread!!
         assertEquals(listOf("o"), t.rows.map { it.id })
         assertNull(t.choices)
@@ -104,16 +104,60 @@ class ChatSearchTest {
         assertEquals("the defect the guard prevents", choices, Chat.choicesFor(naive.rows.single(), naive))
     }
 
-    @Test fun aDenyOnlyNoOnTheLiveRowGoesWithIt() {
-        val live = row("l", "May I delete?", Chat.Who.AGENT, Chat.WayThrough.PERMISSION).copy(denyOnly = Chat.DenyOnly(3, "No", "May I delete?"))
-        val t = Chat.Thread(listOf(row("o", "May I edit?", Chat.Who.AGENT, Chat.WayThrough.PERMISSION), live), 0)
-        val v = ChatSearch.view(state(t), "dana", "edit", open = true)
-        assertFalse(v.keepsAsk)
+    @Test fun aDenyOnlyNoNeverMovesToAnOlderAsk() {
+        // An older permission row carrying a deny-only No of its own (not what the Mac sends today, but nothing here relies
+        // on that): once the words drop the live row, the older one must not take the No.
+        fun deny(id: String, asked: String) = row(id, asked, Chat.Who.AGENT, Chat.WayThrough.PERMISSION).copy(denyOnly = Chat.DenyOnly(3, "No", asked))
+        val all = listOf(deny("o", "May I edit?"), deny("l", "May I delete?"))
+        val v = ChatSearch.view(state(Chat.Thread(all, 0)), "dana", "edit", open = true)
+        assertFalse(v.asking)
         assertNull(Chat.liveChoices(v.state.thread!!))
+        val naive = Chat.Thread(ChatSearch.filter(all, "dana", "edit"), 0)
+        assertEquals("the defect the guard prevents", "May I edit?", Chat.liveChoices(naive)!!.asked)
+    }
+
+    @Test fun aNewerReportedAskDroppedKeepsTheLiveAsksButtonsButNotTheAskingLine() {
+        val all = listOf(
+            row("l", "Deploy now?", Chat.Who.AGENT, Chat.WayThrough.QUESTION),
+            row("r", "Which region?", Chat.Who.AGENT, Chat.WayThrough.QUESTION, reported = true),
+        )
+        val v = ChatSearch.view(state(Chat.Thread(all, 0, choices)), "dana", "deploy", open = true)
+        assertEquals("the live ask keeps its buttons", choices, Chat.choicesFor(v.state.thread!!.rows.single(), v.state.thread!!))
+        assertFalse("the asking line read the dropped ask in the whole view", v.asking)
+    }
+
+    @Test fun aPersonsAnswerDroppedTakesTheAskingLineAway() {
+        val all = listOf(row("l", "Deploy now?", Chat.Who.AGENT, Chat.WayThrough.QUESTION), row("y", "yes go", Chat.Who.PERSON))
+        val dropped = ChatSearch.view(state(Chat.Thread(all, 0)), "dana", "deploy", open = true)
+        assertFalse("the answer is filtered out, so 'answer here' would be wrong", dropped.asking)
+        // Control: askingNow over the filtered rows would draw it, which is what the flag prevents.
+        assertTrue(Chat.askingNow(dropped.state.thread!!.rows.single(), dropped.state.thread!!.rows, waiting = true, approval = false))
+        assertTrue("kept: nothing changes", ChatSearch.view(state(Chat.Thread(all, 0)), "dana", "o", open = true).asking)
+    }
+
+    // MARK: the line under the box, only for a message that went
+
+    private fun submitWhileSearching(draft: String, held: Boolean, sends: Boolean): Boolean {
+        var box = draft
+        var marked = false
+        kotlinx.coroutines.runBlocking {
+            Chat.submit({ box }, { box = it }, { held }) { ChatSearch.sending(true, { marked = it }) { sends } }
+        }
+        return marked
+    }
+
+    @Test fun theSentLineOnlyForAMessageThatWent() {
+        assertTrue(submitWhileSearching("hello", held = false, sends = true))
+        assertFalse("held for a press: the words stay", submitWhileSearching("hello", held = true, sends = true))
+        assertFalse("too long: refused", submitWhileSearching("x".repeat(Chat.maxMessage + 1), held = false, sends = true))
+        assertFalse("the send did not go", submitWhileSearching("hello", held = false, sends = false))
+        var marked = false
+        kotlinx.coroutines.runBlocking { ChatSearch.sending(false, { marked = it }) { true } }
+        assertFalse("not searching: no line", marked)
     }
 
     @Test fun noAskAtAllKeepsNothingToGuard() {
-        assertTrue(ChatSearch.view(state(Chat.Thread(rows, 0)), "Mona Lisa", "fix", open = true).keepsAsk)
+        assertTrue(ChatSearch.view(state(Chat.Thread(rows, 0)), "Mona Lisa", "fix", open = true).asking)
     }
 
     // MARK: nothing matches

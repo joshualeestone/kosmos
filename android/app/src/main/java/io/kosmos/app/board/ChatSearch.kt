@@ -19,10 +19,9 @@ object ChatSearch {
         return rows.filter { (it.who == Chat.Who.AGENT && who.contains(needle)) || it.text.lowercase().contains(needle) }
     }
 
-    /** What the conversation draws while searching: [state] for Conversation, and whether the live ask is among the rows
-     *  ([keepsAsk]); when it is not, the screen draws no "answer here" line either (Chat.askingNow reads the last ask of
-     *  the rows it is given, which would then be an older one). */
-    data class Shown(val state: ChatPoller.State, val keepsAsk: Boolean)
+    /** What the conversation draws while searching: [state] for Conversation, and whether the "answer here" line may
+     *  still be drawn ([asking]); see [view]. */
+    data class Shown(val state: ChatPoller.State, val asking: Boolean)
 
     /**
      * What the conversation draws while the search row is open ([open]) or holds words: the loaded rows (the earlier
@@ -30,10 +29,12 @@ object ChatSearch {
      * them off, so editing the words never loads one under the reader) and, while searching, no phone-sent bubbles (they
      * show once they arrive, if they match). [s] unchanged when neither.
      *
-     * The buttons and the asking line stay only with the live ask, and only when the words keep it: dropping the live
-     * row must not make an older question the last one, which would draw the Mac's buttons (or "answer here") under words
-     * they do not answer. So when the words drop it, every ask left is drawn as answered (no buttons) and [Shown.keepsAsk]
-     * is false.
+     * Two guards, because filtering can change which ask is the last one:
+     * - Buttons: kept only when the words keep the live ask (Chat.liveAsk, the last unreported one). When they drop it,
+     *   every ask left is drawn as answered: an older question must never take the Mac's buttons for words it did not ask.
+     * - The asking line ([Shown.asking]): Chat.askingNow reads the last ask of any kind and the person's rows after it, so
+     *   it may be drawn only when the words keep the live ask, the newest ask of any kind, and every person row after
+     *   that ask. Otherwise it could say "answer here" under a question already answered, or under the wrong one.
      */
     fun view(s: ChatPoller.State, agentName: String, query: String, open: Boolean): Shown {
         val t = s.thread ?: return Shown(s, true)
@@ -41,15 +42,17 @@ object ChatSearch {
         val loaded = Chat.shownRows(s.earlier, t)
         val rows = filter(loaded, agentName, query)
         val kept = rows.map { it.id }.toSet()
-        // The last ask by either rule: the buttons' (Chat.liveAsk, unreported) and the asking line's (any ask).
-        val lastAsks = listOfNotNull(Chat.liveAsk(loaded), loaded.lastOrNull(::isAsk))
-        val keepsAsk = lastAsks.all { it.id in kept }
-        val shownRows = if (keepsAsk) rows else rows.map { if (isAsk(it)) it.copy(reported = true) else it }
+        val live = Chat.liveAsk(loaded)
+        val keepsLive = live == null || live.id in kept
+        val last = loaded.indexOfLast(::isAsk)
+        val keepsLast = last < 0 || (loaded[last].id in kept &&
+            loaded.drop(last + 1).all { it.who != Chat.Who.PERSON || it.id in kept })
+        val shownRows = if (keepsLive) rows else rows.map { if (isAsk(it)) it.copy(reported = true) else it }
         return Shown(s.copy(
-            thread = t.copy(rows = shownRows, choices = if (keepsAsk) t.choices else null),
+            thread = t.copy(rows = shownRows, choices = if (keepsLive) t.choices else null),
             earlier = Chat.Earlier(),
             pending = if (searching(query)) emptyList() else s.pending,
-        ), keepsAsk)
+        ), asking = keepsLive && keepsLast)
     }
 
     private fun isAsk(r: Chat.Row) = r.wayThrough == Chat.WayThrough.QUESTION || r.wayThrough == Chat.WayThrough.PERMISSION
@@ -60,6 +63,13 @@ object ChatSearch {
         if (!searching(query)) return false
         val loaded = Chat.shownRows(s.earlier, t)
         return loaded.isNotEmpty() && filter(loaded, agentName, query).isEmpty()
+    }
+
+    /** The composer's send while [searching]: [mark] true once the words really go (Chat.submit calls the send only after
+     *  they left the box, never when too long or held for a press), false again if the send did not go. */
+    suspend fun sending(searching: Boolean, mark: (Boolean) -> Unit, send: suspend () -> Boolean): Boolean {
+        if (searching) mark(true)
+        return send().also { if (!it && searching) mark(false) }
     }
 
     /** The line under the box after a message is sent while searching: it shows once it arrives, and only if it

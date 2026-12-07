@@ -25,6 +25,12 @@ Branch off android-shell-8046; one PR into it (Liu merges side branches).
   Mac's buttons and "answer here" under the wrong words. When the words drop it, every ask left is drawn as answered and
   `waiting` is passed false. The iPhone does not guard this; Android's choicesFor gives buttons to the last ask only,
   so without the guard it would be wrong here.
+- The asking line ("answer here") is drawn while searching only when the words keep the live ask, the newest ask of
+  any kind, and every person row after it; otherwise it could sit under a question already answered.
+- The "sent while searching" line is set only for a message that really went (ChatSearch.sending inside Chat.submit's
+  send: not when too long, held for a press, or the send failed).
+- Accepted, as the iPhone: while searching, a phone send that fails is hidden with its not-sent line and Try again; it
+  shows again when the search ends. The magnifier is hidden until a conversation is read.
 - The list is keyed on `searching`, so starting or ending a search opens a new list at the newest message (ChatView
   settles at the end on both). Opening the empty row does not remount.
 - Back puts the search away before it closes the chat (Android's own convention).
