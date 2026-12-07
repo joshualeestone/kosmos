@@ -280,6 +280,7 @@ const FAMILIES = [
 //   sanitizer        -- deliberately replaces path-ish chars; already handles '\\'
 //   posix-root-fallback -- os.tmpdir() is used; '/tmp' is an extra known root, harmless on Windows
 //   macos-only-branch   -- reached only on the macOS path (tmux / launchd), not on Windows
+//   linux-only-branch   -- reached only when process.platform is linux (a Kosmos Cloud box), not on Windows
 //   guarded-vanish      -- an fs.constants flag undefined on win32, captured undefined-safe
 //                          (`|| 0`) AND behaviour-pinned platform-independently (securewrite)
 //   benign-nonblock     -- O_NONBLOCK is a fifo-avoidance flag, not a security guard; its
@@ -316,6 +317,7 @@ const INVENTORY = [
   { file: 'engine/projects.js', family: 'path-delimiter-literal', count: 1, contains: ".split('/').join('-').split('\\\\').join('-').split(':').join('-')", disposition: 'sanitizer', why: 'name sanitizer; replaces / \\ : with -, Windows-aware' },
   { file: 'engine/projects.js', family: 'path-delimiter-literal', count: 1, contains: ".split('/').join('').split('\\\\').join('').split(':').join('')", disposition: 'sanitizer', why: 'name sanitizer; strips / \\ :, Windows-aware' },
   // --- posix-root fallbacks (os.tmpdir() used; '/tmp' is a harmless extra) ---
+  { file: 'engine/tunnelstate.js', family: 'fs-root-literal', count: 1, contains: "const CLOUD_DIR = '/var/lib/kosmos-tunnel';", disposition: 'linux-only-branch', why: "kosmos#9838: a Kosmos Cloud box's tunnel state folder, made by the coordinator's cloud-init; pick() answers the home folder for any platform but linux before the folder is looked at" },
   { file: 'engine/projects.js', family: 'fs-root-literal', count: 1, contains: "[os.tmpdir(), '/tmp']", disposition: 'posix-root-fallback', why: "os.tmpdir() is the real root; '/tmp' is an extra known root, never matches on Windows" },
   { file: 'engine/create.js', family: 'fs-root-literal', count: 1, contains: "roots.push('/private/tmp');", disposition: 'macos-only-branch', why: "#4279 tempRoots: /tmp's /private spelling, as launchd may report it; launchd path only" },
   { file: 'engine/create.js', family: 'fs-root-literal', count: 1, contains: "roots.push('/private/var/folders');", disposition: 'macos-only-branch', why: "#4279 tempRoots: /var/folders' /private spelling; launchd path only" },

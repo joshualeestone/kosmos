@@ -30,8 +30,10 @@ function run(answer, before = '') {
   fs.mkdirSync(path.join(home, 'runtime', 'bin'), { recursive: true });
   fs.mkdirSync(path.join(home, 'app', 'engine'), { recursive: true });
   fs.symlinkSync(process.execPath, path.join(home, 'runtime', 'bin', 'node'));
+  fs.writeFileSync(path.join(home, 'app', 'engine', 'tunnelstate.js'), 'exports.CLOUD_DIR = "/var/lib/kosmos-tunnel";\n');
   fs.writeFileSync(path.join(home, 'app', 'engine', 'remote.js'),
-    answer === 'throws' ? 'throw new Error("no engine");\n'
+    answer === 'noisy' ? 'console.log("/elsewhere/remote"); exports.stateDir = () => "/var/lib/kosmos-tunnel";\n'
+      : answer === 'throws' ? 'throw new Error("no engine");\n'
       // Blocks 60 s, THEN gives the Cloud folder: an unbounded wait shows as both the time and the answer.
       : answer === 'hangs' ? 'exports.stateDir = () => { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 60000); return "/var/lib/kosmos-tunnel"; };\n'
         : `exports.stateDir = () => ${JSON.stringify(answer)};\n`);
@@ -51,6 +53,12 @@ test('#9838 the cut lines are there, before the retire', () => {
 
 test('#9838 a Cloud box retires with the identity outside the home', { skip: SKIP_POSIX_SETUP }, () => {
   const { r, state } = run('/var/lib/kosmos-tunnel');
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(state, '/var/lib/kosmos-tunnel');
+});
+
+test('#9838 a line the engine prints while it loads does not read as the answer, and the tagged one still does', { skip: SKIP_POSIX_SETUP }, () => {
+  const { r, state } = run('noisy');
   assert.equal(r.status, 0, r.stderr);
   assert.equal(state, '/var/lib/kosmos-tunnel');
 });

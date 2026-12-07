@@ -3041,11 +3041,12 @@ UNWIREEOF
       if [ -z "${_unwire_stopped:-}" ] && [ -z "${_gw_stopped:-}" ]; then
         _remote_tmp="$(mktemp "${TMPDIR:-/tmp}/kosmos-state-dir.XXXXXX" 2>/dev/null)" || _remote_tmp=""
         if [ -n "$_remote_tmp" ]; then
-          "$KOSMOS_HOME/runtime/bin/node" -e 'process.stdout.write(String(require(process.argv[1]).stateDir()))' "$KOSMOS_HOME/app/engine/remote.js" >"$_remote_tmp" 2>/dev/null &
+          # Tagged, and the folder named by tunnelstate.js's own constant, so the path is written in one place.
+          "$KOSMOS_HOME/runtime/bin/node" -e 'const d = String(require(process.argv[1]).stateDir()); if (d === require(process.argv[2]).CLOUD_DIR) process.stdout.write("@kosmos-cloud-state " + d + "\n")' "$KOSMOS_HOME/app/engine/remote.js" "$KOSMOS_HOME/app/engine/tunnelstate.js" >"$_remote_tmp" 2>/dev/null &
           { _kosmos_wait_bounded "$!"; } 2>/dev/null || true
-          _remote_cloud="$(cat "$_remote_tmp" 2>/dev/null)" || _remote_cloud=""
+          _remote_cloud="$(sed -n 's/^@kosmos-cloud-state \(\/.*\)$/\1/p' "$_remote_tmp" 2>/dev/null | tail -n 1)" || _remote_cloud=""
           rm -f "$_remote_tmp" 2>/dev/null || true
-          if [ "$_remote_cloud" = /var/lib/kosmos-tunnel ]; then _remote_state="$_remote_cloud"; fi
+          if [ -n "$_remote_cloud" ]; then _remote_state="$_remote_cloud"; fi
         fi
       fi
       _tunnel="$KOSMOS_HOME/app/bin/kosmos-tunnel"
@@ -5915,6 +5916,14 @@ _kosmos_cloud_join() {
   _kcj_state="$("$_kcj_node" -e 'process.stdout.write(String(require(process.argv[1]).stateDir()))' "$_kcj_remote" 2>/dev/null)" || _kcj_state=""
   if [ -z "$_kcj_state" ]; then
     info "This cloud machine could not find where Kosmos keeps its remote-access files ($_kcj_remote)."
+    return 1
+  fi
+  # kosmos#9838 slice 2a (review 2): cloud-init made a folder outside the home for these files, and this run would not
+  # use it (wrong owner or mode, a link). Joining anyway would put the identity in the home, which a later slice
+  # encrypts, so the join stops here with the reason. An engine without the rule (an older release) has nothing to say.
+  _kcj_problem="$("$_kcj_node" -e 'const t = (() => { try { return require(process.argv[1]); } catch { return null; } })(); process.stdout.write(t && typeof t.cloudProblem === "function" ? String(t.cloudProblem(require(process.argv[2]).ROOT)) : "")' "$KOSMOS_HOME/app/engine/tunnelstate.js" "$KOSMOS_HOME/app/engine/store.js" 2>/dev/null)" || _kcj_problem=""
+  if [ -n "$_kcj_problem" ]; then
+    info "This cloud machine did not join: $_kcj_problem."
     return 1
   fi
   _kcj_coord="$("$_kcj_node" -e 'process.stdout.write(String(require(process.argv[1]).coordinator()))' "$_kcj_remote" 2>/dev/null)" || _kcj_coord=""

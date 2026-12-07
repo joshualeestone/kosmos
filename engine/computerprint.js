@@ -3,7 +3,8 @@
  * kosmos#5532 (Enterprise E0.3; contract v1.5, agreed 2026-10-07 with the coordinator's owner): a per-computer
  * fingerprint, so a company can tell its enrolled work Kosmos from a COPY of its data folder on another computer.
  *
- * WHY. The Kosmos+ signing key lives inside the world's data folder (<root>/remote, engine/remote.js), so a full copy of
+ * WHY. The Kosmos+ signing key lives inside the world's data folder (<root>/remote, engine/remote.js; on a Kosmos Cloud box
+ * it is outside it, in /var/lib/kosmos-tunnel, kosmos#9838), so a full copy of
  * that folder (a restored backup, Migration Assistant) is the same signer to the company. The hardware is not copied:
  * a restored backup or a migrated Mac lands on different hardware.
  *

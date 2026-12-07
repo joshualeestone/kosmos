@@ -7,26 +7,33 @@
  * /var/lib/kosmos-tunnel for the kosmos user with mode 700, it is that folder, outside the home, so a later slice can
  * encrypt the home and the box can still be reached while it is locked.
  *
- * Decided from the disk on every call, not from an environment variable, because every process must agree: the
- * installer's join, the board, the nightly update, an update run from a shell, and an agent's CLI. A variable is lost
- * by whichever of those was not started from the right environment, and a board that looked in the home while its
- * identity sat outside would start a second identity (review 1 of this branch).
+ * Decided from the disk, not from an environment variable, because every process must agree: the installer's join,
+ * the board, the nightly update, an update run from a shell, and an agent's CLI. A variable is lost by whichever of
+ * those was not started from the right environment (review 1).
  *
- * The folder is used only when ALL hold:
- *   - Linux, AGENT_WORKFORCE_TUNNEL_STATE unset, and the default data root (AGENT_WORKFORCE_DATA unset), so a second
- *     Kosmos on the box (#8402) or a test sandbox never shares it;
- *   - it is a real folder (not a link) owned by this process's user, mode exactly 700;
- *   - it already holds something, OR the home's default folder holds nothing. So a box that took its identity in the
- *     home (an older release installed first) keeps it there, and a box whose identity is outside keeps finding it
- *     there. Once the folder holds the identity, it is the answer for good.
+ * Linux only, with AGENT_WORKFORCE_TUNNEL_STATE and AGENT_WORKFORCE_DATA unset (so a second Kosmos on the box, #8402,
+ * or a test sandbox never shares the folder). Then, in order:
+ *   1. The folder outside holds an identity (one of IDENTITY): it is the answer, whatever its mode or owner now
+ *      (review 2: a folder that later reads 750 must not send the board to an empty home and a second identity; the
+ *      tunnel and remote.js's secureStateDir set the mode back, and a folder this user cannot read fails loudly there).
+ *   2. The home's folder holds an identity: the home (a box where an older release joined first keeps its identity).
+ *   3. Neither does: the folder outside, if it is a plain folder of this user with mode 700; otherwise the home.
+ * Only identity files count (review 2): a stray file, in either folder, decides nothing.
+ * A "holds an identity" answer for the folder outside is kept for the life of the process: it is the one that cannot
+ * change back by the rule, and it is the answer on every call of a Cloud box's board (server.js asks per request).
  */
 const fs = require('node:fs');
 const path = require('node:path');
 
 const CLOUD_DIR = '/var/lib/kosmos-tunnel';
+// What a joined or joining computer has (kosmos-relay crates/tunnel setup.rs, engine/cloudmachine.js LATCH).
+const IDENTITY = ['mac_key', 'mac_id', 'mac_identity', 'cloud_pending_key', 'hosted'];
 
-function nonEmpty(dir) {
-  try { return fs.readdirSync(dir).length > 0; } catch { return false; }
+function holdsIdentity(dir) {
+  for (const f of IDENTITY) {
+    try { fs.lstatSync(path.join(dir, f)); return true; } catch { /* not this one */ }
+  }
+  return false;
 }
 
 /* Whether `dir` is a plain folder of `uid` with mode 700. */
@@ -38,25 +45,43 @@ function usable(dir, uid) {
   return (st.mode & 0o777) === 0o700;
 }
 
+const claimed = new Set();   // cloud folders seen holding an identity in this process
 /* The decision, with every input given: exported for tests. */
 function pick({ envState, dataOverride, platform, homeDir, cloudDir, uid }) {
   if (envState) return envState;
   if (platform !== 'linux' || dataOverride) return homeDir;
-  if (!usable(cloudDir, uid)) return homeDir;
-  if (nonEmpty(cloudDir) || !nonEmpty(homeDir)) return cloudDir;
-  return homeDir;
+  if (claimed.has(cloudDir)) return cloudDir;
+  // Every Linux computer but a new Cloud box has no such folder: one lstat, and the home (server.js asks per request).
+  try { fs.lstatSync(cloudDir); } catch { return homeDir; }
+  if (holdsIdentity(cloudDir)) { claimed.add(cloudDir); return cloudDir; }
+  if (holdsIdentity(homeDir)) return homeDir;
+  return usable(cloudDir, uid) ? cloudDir : homeDir;
 }
 
-/* The state folder for the data root `base`. */
-function stateDir(base) {
-  return pick({
+function realInputs(base) {
+  return {
     envState: process.env.AGENT_WORKFORCE_TUNNEL_STATE,
     dataOverride: process.env.AGENT_WORKFORCE_DATA,
     platform: process.platform,
     homeDir: path.join(base, 'remote'),
     cloudDir: CLOUD_DIR,
     uid: typeof process.getuid === 'function' ? process.getuid() : undefined,
-  });
+  };
 }
 
-module.exports = { CLOUD_DIR, stateDir, pick, usable };
+/* The state folder for the data root `base`. */
+function stateDir(base) { return pick(realInputs(base)); }
+
+/* For the installer's join on a Cloud box: a sentence when the folder outside exists but this process would not use
+   it (so the identity would go into the home that a later slice encrypts), or '' when all is well. */
+function cloudProblem(base, inp = realInputs(base)) {
+  if (inp.envState || inp.platform !== 'linux' || inp.dataOverride) return '';
+  try { fs.lstatSync(inp.cloudDir); } catch { return ''; }
+  if (pick(inp) === inp.cloudDir) return '';
+  if (holdsIdentity(inp.homeDir)) return '';   // joined in the home before: kept there on purpose
+  return inp.cloudDir + ' is there but is not a folder of this user with mode 700, so its remote-access files would go into the home';
+}
+
+function forgetForTests() { claimed.clear(); }
+
+module.exports = { CLOUD_DIR, IDENTITY, stateDir, pick, usable, holdsIdentity, cloudProblem, realInputs, forgetForTests };
