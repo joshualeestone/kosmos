@@ -326,7 +326,7 @@ rt_wd_tree() {
 # The loop itself, run in the background: $1 this runner's pid, $2 the flag file.
 rt_wd_loop() {
   local parent="$1" flag="$2" node="" tick=5 p f cmd kids old pid file victims alive fresh
-  local sl="" stop=0 looks=0 stopped="" ent wt=0 seen="" newseen="" rows first age
+  local sl="" stop=0 looks=0 stopped="" ent wt=0 seen="" rows
   [ "$RT_FILE_TIMEOUT_S" -lt 30 ] && tick=1
   # A TERM from rt_file_watchdog_stop ends the loop at once: the tick is a BACKGROUND sleep plus wait, which the trap
   # interrupts. The grace sleeps (the up to 5 s between TERM and KILL) are foreground, so the trap runs after the one
@@ -369,25 +369,27 @@ rt_wd_loop() {
       # kosmos#10382: ps's etime alone is not trusted. On a hosted Ubuntu 26.04 runner it gave a one-test file that
       # had run for seconds an age over 30 min, 9 min into the shard. So a file is also over the limit only once THIS
       # loop has seen it for the limit, counted in ticks (wt): each tick is at least one $tick sleep, so the count is a
-      # lower bound on its real age and no clock can push it up. The cost: a file that truly hangs is stopped up to
-      # one tick, plus however much load stretched the sleeps, after the limit. seen holds " pid@start=<first wt>" for
-      # the children of the last look only, so it stays the size of node's concurrency.
-      wt=$((wt + 1)); old=""; newseen=""
-      rows="$(ps -A -o pid=,ppid=,etime=,lstart= 2>/dev/null | awk -v n="$node" '
+      # lower bound on its real age and no clock can push it up. The cost: a file that truly hangs is stopped later
+      # than the limit by up to a tick before its first sighting, plus each tick's own ps and awk work, plus any TERM
+      # grace spent on another file, plus however much load stretched the sleeps. seen holds " pid@start=<first wt>"
+      # for node's children at the last look (an entry has no space or "=" of its own, so the lookup stays exact). All
+      # of it is done in awk, with no temp file; a ps that prints nothing at all keeps seen as it was, so one failed
+      # look does not restart every count.
+      wt=$((wt + 1))
+      rows="$(ps -A -o pid=,ppid=,etime=,lstart= 2>/dev/null | awk -v n="$node" -v lim="$RT_FILE_TIMEOUT_S" \
+        -v wt="$wt" -v tick="$tick" -v seen="$seen" '
+        BEGIN { c = split(seen, kv, " "); for (i = 1; i <= c; i++) { j = index(kv[i], "="); first[substr(kv[i], 1, j - 1)] = substr(kv[i], j + 1) } }
         $2 == n { e = $3; d = 0; if (index(e, "-")) { split(e, a, "-"); d = a[1]; e = a[2] }
-                  c = split(e, t, ":"); s = 0; for (i = 1; i <= c; i++) s = s * 60 + t[i]
-                  print $1 "@" $4 "-" $5 "-" $6 "-" $7 "-" $8, d * 86400 + s }')"
-      while read -r ent age; do
-        [ -n "$ent" ] || continue
-        first="$wt"
-        case "$seen " in *" $ent="*) first="${seen#* "$ent"=}"; first="${first%% *}" ;; esac
-        newseen="$newseen $ent=$first"
-        [ "$age" -ge "$RT_FILE_TIMEOUT_S" ] 2>/dev/null && [ $(( (wt - first) * tick )) -ge "$RT_FILE_TIMEOUT_S" ] \
-          && old="$old $ent"
-      done <<EOF
-$rows
-EOF
-      seen="$newseen"
+                  k = split(e, t, ":"); s = 0; for (i = 1; i <= k; i++) s = s * 60 + t[i]
+                  ent = $1 "@" $4 "-" $5 "-" $6 "-" $7 "-" $8
+                  f = (ent in first) ? first[ent] : wt
+                  keep = keep " " ent "=" f
+                  if (d * 86400 + s >= lim && (wt - f) * tick >= lim) old = old " " ent }
+        END { if (NR == 0) keep = seen
+              print keep; print old }')"
+      seen="${rows%%$'\n'*}"
+      old="${rows#*$'\n'}"
+      [ "$old" = "$rows" ] && old=""
       # One at a time: several files over the limit on the same look are each stopped in turn, so each can wait
       # up to the 5 s TERM grace of the ones before it.
       for ent in $old; do

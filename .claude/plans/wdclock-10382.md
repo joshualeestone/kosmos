@@ -27,10 +27,12 @@ That the false age came from etime, not from a mis-named process. The file name 
 
 ## Cost
 
-A file that truly hangs is stopped up to one tick after the limit (5 s at the 30 min default), plus however much load stretched the sleeps.
+A file that truly hangs is stopped later than the limit by up to a tick before its first sighting, plus each tick's ps and awk work, plus any TERM grace spent on another file, plus however much load stretched the sleeps. Seconds at the 30 min default, never earlier.
+
+That ps's etime is still required, so the change cannot stop a file sooner, is reasoned from the code, not tested: a tick-only watchdog would pass every arm. An arm for it would need a hanging file run under a stand-in ps that reports etime 0, at the cost of a long test.
 
 ## Built
 
-- tools/run-tests.sh rt_wd_loop: `wt` ticks, a `seen` map of " pid@start=<first wt>" covering the current children only, and over the limit = etime >= limit AND (wt - first) * tick >= limit.
+- tools/run-tests.sh rt_wd_loop: `wt` ticks, all bookkeeping in one awk (no here-doc temp file; a ps that prints nothing keeps the counts), a `seen` map of " pid@start=<first wt>" covering the current children only, and over the limit = etime >= limit AND (wt - first) * tick >= limit.
 - tools.run-tests-file-timeout-6668.test.js: a stand-in ps on PATH rewrites etime to a day in the watchdog's query and logs that it was used. A file under the limit stays green. Mutation (the tick check removed) turns it red.
 - The Windows watchdog (PowerShell snapshot) is unchanged. It has no ps etime.
