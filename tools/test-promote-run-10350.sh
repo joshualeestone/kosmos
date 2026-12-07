@@ -17,6 +17,7 @@ fail=0
 pass() { printf 'PASS  %s\n' "$*"; }
 bad()  { printf 'FAIL  %s\n' "$*"; fail=1; }
 has()  { case "$1" in *"$2"*) return 0;; *) return 1;; esac; }
+starts_with() { case "$1" in "$2"*) return 0;; *) return 1;; esac; }
 sha()  { shasum -a 256 | awk '{print $1}'; }
 
 # ---- stand-ins ----
@@ -62,10 +63,10 @@ fi
 case "$mode" in
   set) printf 'OTHER_VAR\tx\t2026-12-07\nSITE_DEPLOY_HOLD\tpromoting 9.9.9\t2026-12-07\n' ;;
   unset) printf 'OTHER_VAR\tx\t2026-12-07\nSITE_DEPLOY_HOLD_OLD\tx\t2026-12-07\n' ;;
-  unreadable) echo "HTTP 403"; exit 1 ;;
+  unreadable) echo "HTTP 403: Resource not accessible"; echo "To get started with GitHub CLI, run: gh auth login"; exit 1 ;;
 esac
 EOF
-export KOSMOS_PROMOTE_RUN_CHANNEL="$CH" KOSMOS_PROMOTE_RUN_DEPLOY="$DP" KOSMOS_PROMOTE_RUN_HOLD="$HD"
+export KOSMOS_PROMOTE_RUN_TEST=1 KOSMOS_PROMOTE_RUN_CHANNEL="$CH" KOSMOS_PROMOTE_RUN_DEPLOY="$DP" KOSMOS_PROMOTE_RUN_HOLD="$HD"
 export STUB_HOLD_SEEN="$T/hold-seen" STUB_ARGS="$T/args" STUB_DEPLOYS="$T/deploys" KOSMOS_PROMOTE_RUN_LOG="$T/promote.log"
 
 V=9.9.9
@@ -117,7 +118,7 @@ export STUB_MODE=pass; go
 want="deployed KOSMOS_SITE=$(cd "$S" && pwd) KOSMOS_REPO=$(cd "$HERE/.." && pwd)"
 [ "$(cat "$STUB_DEPLOYS")" = "$want" ] && pass "pass: deployed with --site and this checkout's tools" || bad "pass: deploy record is '$(cat "$STUB_DEPLOYS")' (want '$want')"
 [ "$(git -C "$O" show main:setup | sha)" = "$(git -C "$S" show "$NC:setup-staging" | sha)" ] && pass "pass: /setup pushed as the approved installer" || bad "pass: origin's setup is not the approved installer"
-has "$(git -C "$O" log -1 --format=%B main)" "Promote-Run: $V $MS" && has "$(git -C "$O" log -1 --format=%B main)" "Approval: test GO naming $V" && pass "pass: the pointer commit carries the approval and the Promote-Run trailer" || bad "pass: commit body is '$(git -C "$O" log -1 --format=%B main)'"
+has "$(git -C "$O" log -1 --format=%B main)" "Promote-Run: $V ${MS:0:8}" && has "$(git -C "$O" log -1 --format=%B main)" "Approval: test GO naming $V" && pass "pass: the pointer commit carries the approval and the Promote-Run trailer" || bad "pass: commit body is '$(git -C "$O" log -1 --format=%B main)'"
 has "$(git -C "$O" show main:dist/latest.json)" "\"version\":\"$V\"" && has "$(git -C "$O" show main:dist/latest-linux.json)" "\"version\":\"$V\"" \
   && pass "pass: both pointers pushed to origin" || bad "pass: origin does not carry the promoted pointers"
 
@@ -145,7 +146,10 @@ newsite holdvar; export STUB_MODE=pass
 export STUB_HOLD=unset; go
 [ "$rc" = 22 ] && has "$last" "SITE_DEPLOY_HOLD is not set" && [ ! -s "$STUB_ARGS" ] && pass "no site-deploy hold: stopped before the gates" || bad "hold unset: rc $rc, last '$last'"
 export STUB_HOLD=unreadable; go
-[ "$rc" = 22 ] && has "$last" "could not read" && pass "hold unreadable: stopped" || bad "hold unreadable: rc $rc, last '$last'"
+[ "$rc" = 22 ] && starts_with "$last" "PROMOTE-STOPPED $V:" && has "$last" "could not read" && has "$last" "gh auth login" && pass "hold unreadable (two lines of gh error): stopped, verdict still one last line" || bad "hold unreadable: rc $rc, last '$last'"
+# a seam without KOSMOS_PROMOTE_RUN_TEST=1 is refused before anything runs
+: > "$STUB_ARGS"; out="$(KOSMOS_PROMOTE_RUN_TEST= bash "$RUN" --site "$S" --version "$V" --sha "$MS" --linux-sha "$LS" --setup-sha "$IS" --commit "$NC" --approval x 2>&1)"; rc=$?
+[ "$rc" = 2 ] && has "$out" "KOSMOS_PROMOTE_RUN_TEST=1 is not" && [ ! -s "$STUB_ARGS" ] && pass "a seam outside a test: refused" || bad "seam without test flag: rc $rc: $out"
 unset STUB_HOLD
 
 # ---- 6d. commits ahead of origin: a stray one stops it; one unpushed promote commit from an earlier run is pushed ----
@@ -155,17 +159,17 @@ echo x > "$S/stray.txt"; git -C "$S" add stray.txt; git -C "$S" commit -qm "a ha
 newsite recover; export STUB_MODE=pass
 cp "$S/dist/latest-staging.json" "$S/dist/latest.json"; cp "$S/dist/latest-linux-staging.json" "$S/dist/latest-linux.json"
 cp "$S/setup-staging" "$S/setup"; ( cd "$S" && shasum -a 256 setup > setup.sha256 )
-git -C "$S" commit -qam "$V: promote to prod (dist/latest.json dist/latest-linux.json setup setup.sha256)" -m "Promote-Run: $V $MS"; go
+git -C "$S" commit -qam "$V: promote to prod (dist/latest.json dist/latest-linux.json setup setup.sha256)" -m "Promote-Run: $V ${MS:0:8}"; go
 [ "$rc" = 0 ] && [ ! -s "$STUB_ARGS" ] && has "$(git -C "$O" show main:dist/latest.json)" "\"version\":\"$V\"" && pass "an unpushed promote commit: pushed, gates not rerun" || bad "recover: rc $rc, last '$last'"
 # the same shape, carrying another file: refused
 newsite recoverextra; export STUB_MODE=pass
 cp "$S/dist/latest-staging.json" "$S/dist/latest.json"; cp "$S/dist/latest-linux-staging.json" "$S/dist/latest-linux.json"; echo x > "$S/extra.txt"; git -C "$S" add extra.txt
-git -C "$S" commit -qam "$V: promote to prod (dist/latest.json dist/latest-linux.json)" -m "Promote-Run: $V $MS"; go
+git -C "$S" commit -qam "$V: promote to prod (dist/latest.json dist/latest-linux.json)" -m "Promote-Run: $V ${MS:0:8}"; go
 [ "$rc" = 22 ] && has "$last" "not on origin" && prod_untouched && pass "an unpushed promote commit carrying another file: stopped" || bad "recover extra: rc $rc, last '$last'"
 # the same shape, naming V with other bytes: not pushed
 newsite recoverbytes; export STUB_MODE=pass
 sed 's/"sha256":"[0-9a-f]*"/"sha256":"00000000000000000000"/' "$S/dist/latest-staging.json" > "$S/dist/latest.json"; cp "$S/dist/latest-linux-staging.json" "$S/dist/latest-linux.json"
-cp "$S/setup-staging" "$S/setup"; git -C "$S" commit -qam "$V: promote to prod (dist/latest.json dist/latest-linux.json)" -m "Promote-Run: $V $MS"; go
+cp "$S/setup-staging" "$S/setup"; git -C "$S" commit -qam "$V: promote to prod (dist/latest.json dist/latest-linux.json)" -m "Promote-Run: $V ${MS:0:8}"; go
 [ "$rc" = 23 ] && has "$last" "sha256 does not start $MS" && prod_untouched && [ ! -s "$STUB_DEPLOYS" ] && pass "an unpushed promote commit naming V with other bytes: not pushed" || bad "recover bytes: rc $rc, last '$last'"
 
 # the same shape made by hand (no Promote-Run trailer): not pushed
@@ -179,7 +183,7 @@ git -C "$S" commit -qam "$V: promote to prod (dist/latest.json dist/latest-linux
 newsite branch; export STUB_MODE=pass
 git -C "$S" checkout -q -b side; go
 [ "$rc" = 22 ] && has "$last" "not on main" && [ ! -s "$STUB_ARGS" ] && pass "site checkout on another branch: stopped before the gates" || bad "branch: rc $rc, last '$last'"
-newsite holdcleared; export STUB_MODE=pass STUB_HOLD=once; : ; go; unset STUB_HOLD
+newsite holdcleared; export STUB_MODE=pass STUB_HOLD=once; go; unset STUB_HOLD
 [ "$rc" = 23 ] && has "$last" "SITE_DEPLOY_HOLD is not set" && prod_untouched && [ ! -s "$STUB_DEPLOYS" ] && pass "hold cleared while the gates ran: nothing pushed" || bad "hold cleared: rc $rc, last '$last'"
 
 # ---- 7. the approved bytes are checked before any gate runs (each with the passing run above as its control) ----
