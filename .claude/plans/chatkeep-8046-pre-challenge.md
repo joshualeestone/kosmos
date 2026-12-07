@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: chatkeep-8046
-diff_hash: 824358769460e0c4261ad52477504db80eacd9ee6ed7d9548e64208f78d847c9
+diff_hash: e717ddcaac2f5c7311914a9dee38d1f4dcbaa874db7adf15a738409bd4971dee
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-07T00:25:03Z
+timestamp: 2026-12-07T01:34:50Z
 iterations: 5
 converged: true
 ---
@@ -23,6 +23,11 @@ Read-only API 35 emulator (port 5590), AgentsHostFixtureActivity at the same hea
 (recreation logged) and after rotating back; controls: Back closes to the list, a rotation then brings no chat
 back; FATAL=0. Since then: the plan's Verified section and the screenshots only.
 **Reviewer models:** opus (rounds 1, 3, 5), sonnet (rounds 2, 4).
+**Rebase after convergence:** onto origin/android-shell-8046 at 8814d92986 (#10295, room bubbles; it changes only
+RoomsLogic, RoomsPoller, RoomsHost, RoomsScreen and their tests, none of this branch's files). `git range-diff`
+shows all nine commits identical (`=`), so the reviewed change is byte-for-byte the same; the hash above is
+recomputed for the new base. Validation again at the rebased 03423cbf0e: Gradle 582 tests, 0 failures, 0 errors,
+0 skipped (582 = the `@Test` count), and the same emulator reading, FATAL=0.
 
 ### Per-Iteration Breakdown
 
