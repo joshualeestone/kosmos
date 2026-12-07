@@ -72,3 +72,10 @@ Each applied alone to `tools/print-roots.js`, file restored after, `tools.print-
 | loopback host not anchored at its end | killed (61 pass, 1 fail) |
 
 Still owed: review 3 (whole branch, Sonnet), the proof file, pre-pr, then the pull request stacked on #10181.
+
+## Review 3 (Sonnet, blind, whole branch, 2026-12-07 11:10 CST): no blocker or warning
+
+Measured by the reviewer: about 60 inputs to `winUnmapped`; the test file 69 tests, 62 pass, 0 fail, 7 skipped. Two NITs, neither taken, so no line changed after this round:
+- [NIT, reasoned] The `winUnmapped` line at the top of `trustedOwn` cannot fail on a Mac: with a platform other than the host's, `trustedOwn` returns through `trustedOwnAt`, which refuses the same paths. On Windows it only moves the refusal ahead of `landing()`. Not taken: the 7 Windows-only tests are where it would be covered; a follow-up for the Windows runner.
+- [NIT, reasoned] The comment says a path of three or more separators "is not judged at all" and the code refuses it. Both mean not trusted. Not taken here: a comment change is a changed line and would need its own round; folded into the next slice.
+- Observation, measured: a loopback administrative share is rewritten to its drive path and judged there, as the neighbouring test says. Deliberate.
