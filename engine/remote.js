@@ -1221,10 +1221,12 @@ function ensure(port) {
     // tunnel started in the retire wait would run on the key being deleted.
     const wanted = !forgetting && (read().on || cloudKeepsOn()) && enrolled() && !!RELAY() && typeof localPort === 'number';
     if (!wanted) { stopChild(); return; }
-    writeBoardV2IfReady();   // kosmos#6590 (c6): retried every tick until it is written
     // Samples the tunnel's last failure (kosmos#4277). It also means a healthy board's
     // backoff is reset every tick (status() does that on `up`), not only when a page asks.
     if (child) {
+      // kosmos#6590 (c6): retried every tick until it is written. Only while this board's own tunnel runs: with none,
+      // the capabilities it needs read as empty anyway, and asking costs a status read per tick (kosmos#10378).
+      if (!boardV2()) writeBoardV2IfReady();
       status();
       if (selfPendingInSnapshot()) allowSelfQuietly();   // #4610, Josh's ruling: the retry, off the read path
       return;
@@ -3089,20 +3091,31 @@ const BOARD_V2_FILE = 'board-v2';
    removed by it on its own (only a Forget or a register, which empty the whole folder, clear it), only when (a) Kosmos+
    is on and this computer is enrolled and not still waiting for an older computer's Allow, (b) no register or Forget is
    rewriting the folder, and (c) the connector it runs says it carries the v2 gate and every verb the typed-code Allow needs
-   (`device-proof-v2`); a connector from before that refuses nothing and the marker is never written. Retried on every
+   (`device-proof-v2`); a connector from before that refuses nothing and the marker is never written; (d) no sign-in's
+   automatic Allow of this computer's own browser is running (it started under the old rule); and (e) this is not a
+   Kosmos cloud machine (onCloudMachine). Retried on every
    ensure tick, so a registration (whose Forget or reset wipes the folder) gets it again once the capability answer is in.
    Owner-only, written whole (a temporary name, then a rename).
    THE COST, as the design states it: once the tunnel sees this file it starts enforcing (within its own few hours of
    jitter), and every phone or browser allowed before must be allowed again, by typing its code at this computer, within
-   7 days of that (its old sign-in keeps working until then). KOSMOS_BOARD_V2=0 holds the write back (a staged rollout or
-   a rollback before the marker exists), and so does any other value but 1 or on (an off switch for a one-way step
-   holds when it is mistyped, never the other way); once written, only the tunnel's own off switch undoes enforcement. */
+   7 days of that (its old sign-in keeps working until then). KOSMOS_BOARD_V2=0 holds the write back, and so does any
+   other value but 1 or on (an off switch for a one-way step holds when it is mistyped, never the other way). Nothing an
+   installed Kosmos runs sets it, so it holds back only a board started by hand with it set: a release that carries
+   this writes the marker on every computer that meets (a) to (e). Once written, only the tunnel's own off switch undoes
+   enforcement. */
 const BOARD_V2_CAPABILITY = 'device-proof-v2';
 /* `caps`: the connector's capabilities (connectorCapabilities; a test passes its own). It reads a connector's answer once
    and keeps it, so a connector updated under a running board is seen at the board's next start, which a Kosmos update
    always is. */
 /* The last failure said, so a failure that lasts (a folder that cannot be written) is said once, not every 15 s tick. */
 let boardV2Failure = null;
+/* Not on a Kosmos cloud machine (kosmos#10378): it has no browser of its own and Kosmos+ is its only way in, so a rule
+   that lets a browser in only by a code typed at the computer cannot be met there. A check that fails counts as a cloud
+   machine: a marker left unwritten costs nothing, one written on a cloud machine cannot be undone from it. The cloud
+   installer's latch holds it back on any platform, not only on Linux where isCloudMachine answers yes. */
+function onCloudMachine() {
+  try { return !!require('./cloudmachine').isCloudMachine({ platform: 'linux', stateDir: STATE_DIR() }); } catch { return true; }
+}
 function boardV2Held() {
   const v = String(process.env.KOSMOS_BOARD_V2 || '').trim().toLowerCase();
   return v !== '' && v !== '1' && v !== 'on';
@@ -3112,6 +3125,8 @@ function writeBoardV2IfReady(caps = connectorCapabilities) {
   try {
     if (boardV2Held()) return false;
     if (boardV2() || busy() || !read().on || !enrolled() || inState(HELD_FILE)) return false;
+    if (vouchState || selfAllowing) return false;
+    if (onCloudMachine()) return false;
     if (!caps().has(BOARD_V2_CAPABILITY)) return false;
     const target = path.join(STATE_DIR(), BOARD_V2_FILE);
     tmp = target + '.new-' + process.pid + '-' + crypto.randomBytes(4).toString('hex');
