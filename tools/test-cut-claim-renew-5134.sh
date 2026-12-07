@@ -242,13 +242,15 @@ if [ -n "${e59c:-}" ] && [ "${e59c:-0}" -gt "${e39c:-0}" ]; then pass "#10344 th
 else fail "#10344 the restart stopped renewing at the step's limit (expiry ${e39c:-?} -> ${e59c:-?})"; fi
 if [ -n "${e109c:-}" ] && [ "${e89c:-x}" = "${e109c:-y}" ]; then pass "#10344 CONTROL: the restart's renewer stops after its own limit (expiry held at $e109c)"
 else fail "#10344 the restart's renewer did not stop after its limit (expiry ${e89c:-?} -> ${e109c:-?})"; fi
-# A restart's number below the step's is raised to the step's (never fewer renewals than a plain step gets).
+# A restart's number below the step's is raised to the step's (never fewer renewals than a plain step gets). The reads
+# are 2.5 s apart so a late renewal still lands between them; with the 1 asked for, the expiry holds from about 1 s on.
+# A number too long to be one is read as the default, not as zero renewals.
 rm -f "$CLAIM"
 KOSMOS_CUT_RERUN_RENEW_MAX=1 RENEW_MAX=4 cut_run '
   step "== 3+3b =="
   _cut_renew_restart_if_ours
   sleep 2.5; e2=$(awk "{print \$3}" "'"$CLAIM"'")
-  sleep 1.2; e3=$(awk "{print \$3}" "'"$CLAIM"'")
+  sleep 2.5; e3=$(awk "{print \$3}" "'"$CLAIM"'")
   echo "$e2 $e3" > "'"$T"'/arm9d"
   cut_record_done 0
   kosmos_release_machine
@@ -256,6 +258,19 @@ KOSMOS_CUT_RERUN_RENEW_MAX=1 RENEW_MAX=4 cut_run '
 read -r e29d e39d < "$T/arm9d" 2>/dev/null || true
 if [ -n "${e39d:-}" ] && [ "${e39d:-0}" -gt "${e29d:-0}" ]; then pass "#10344 a restart number below the step's is raised to the step's (expiry $e29d -> $e39d)"
 else fail "#10344 a restart number below the step's cut the renewals short (expiry ${e29d:-?} -> ${e39d:-?})"; fi
+rm -f "$CLAIM"
+KOSMOS_CUT_RERUN_RENEW_MAX=99999999999999999999 RENEW_MAX=1 cut_run '
+  step "== 3+3b =="
+  _cut_renew_restart_if_ours
+  sleep 2.5; e2=$(awk "{print \$3}" "'"$CLAIM"'")
+  sleep 2.5; e3=$(awk "{print \$3}" "'"$CLAIM"'")
+  echo "$e2 $e3" > "'"$T"'/arm9e"
+  cut_record_done 0
+  kosmos_release_machine
+'
+read -r e29e e39e < "$T/arm9e" 2>/dev/null || true
+if [ -n "${e39e:-}" ] && [ "${e39e:-0}" -gt "${e29e:-0}" ]; then pass "#10344 a restart number too long to be one is read as the default and still renews (expiry $e29e -> $e39e)"
+else fail "#10344 a restart number too long to be one gave no renewals (expiry ${e29e:-?} -> ${e39e:-?})"; fi
 
 # Arm 10 (kosmos#9713): a foreign claim at the restart is left alone, and no renewer is started beside it.
 rm -f "$CLAIM"
