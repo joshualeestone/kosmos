@@ -14,9 +14,9 @@
  * read at `head`, so the diff's line numbers refer to the page they were written against; a head with
  * no page (the PR deleted or moved it) reads as an empty page.
  *
- * NOT DIFFED: test-support/, tools/browser-checks.sh, and web/ files other than index.html. The job
- * fires on them, but a change there runs the fixed allowlist only, as it did before #4119, except
- * web/sw.js (and server.js), which run the list below.
+ * NOT DIFFED: test-support/ and tools/browser-checks.sh. The job fires on them, but a change there runs
+ * the fixed allowlist only, as it did before #4119. server.js and web/sw.js run the list below; no
+ * other web/ file starts the job.
  *
  * kosmos#10327: a change to server.js or web/sw.js (or to the list itself) selects every check named in
  * docs/browser-checks/server-reads.txt, reason `server <file>`. Those files are not diffed by line: no rule connects
@@ -313,14 +313,14 @@ function namersOf(name) {
 const SERVER_FILES = ['server.js', 'web/sw.js'];
 const SERVER_LIST = path.join(CHECKS, 'server-reads.txt');
 
-/* kosmos#10327: the names in server-reads.txt, comments and blank lines out. A name the driver cannot run throws
-   (main() exits 2), because add() below drops a name it cannot run without a word, which here would read as
-   "this check ran" when it never could. */
 /* A missing or unreadable list is an error, never an empty list: an empty one would drop every check and stay green. */
 function readServerList(file = SERVER_LIST) {
   try { return fs.readFileSync(file, 'utf8'); } catch (e) { throw new Error(`server-reads.txt could not be read (${file}): ${e.code || e.message}`); }
 }
 
+/* kosmos#10327: the names in server-reads.txt, comments and blank lines out. A name the driver cannot run throws
+   (main() exits 2), because add() below drops a name it cannot run without a word, which here would read as
+   "this check ran" when it never could. */
 function serverReads(text = readServerList(), can = runnable()) {
   const names = text.split('\n').map((l) => l.replace(/#.*/, '').trim()).filter(Boolean);
   const bad = names.filter((n) => !/^[\w-]+$/.test(n) || !can.has(n));

@@ -448,7 +448,7 @@ test('#10048 replay (kosmos#8909): its server.js and web/sw.js change selects th
 
 test('server-reads.txt: every name on it can run today, none is left out as known red, and the list is not empty', () => {
   const names = sel.serverReads();
-  assert.ok(names.length >= 3, 'server-reads.txt names no checks');
+  assert.ok(names.length >= 3, 'server-reads.txt names fewer than the three checks #10048 broke');
   for (const n of names) assert.ok(!(n in sel.KNOWN_RED), `${n} is on server-reads.txt and known red, so it would never run`);
 });
 

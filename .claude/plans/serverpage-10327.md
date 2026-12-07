@@ -58,3 +58,8 @@ really reads a missing file), 3 Sonnet (nits only): converged at 3caa4f9369. Ope
 readServerList that describes serverReads; the replay's `~6` range is fixed to #10048's six commits; the header's
 "63 assertions" count is pre-existing. Still to run: the final validation pass and the proof file, then the pull
 request, after #10326 is on main.
+
+Final validation (02:07) failed on browser-checks-indexed.test.js: the README's script index reads any backticked
+`name.js` as a check, and the new README lines named `sw.js` and `server.js` that way. Fixed (0f85424dfa,
+8c102c451b); the rerun passed (575 pass, audit clean). Those fixes reopened the loop: round 4 (Opus) found that the
+README and the selector header said other web/ files start the job, which they do not (fixed), plus nits.
