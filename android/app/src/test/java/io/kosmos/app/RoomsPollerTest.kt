@@ -9,6 +9,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -1087,5 +1090,254 @@ class RoomsPollerTest {
         withTimeout(5_000) { read.await() }   // a read that no longer has Cleo needing the person
         loop.cancel()
         assertNull("so her old line is not shown if she comes back with a new question", p.failedIn("spring"))
+    }
+
+    // MARK: kosmos#10064 piece 3b, the room's own status read and who spoke
+
+    private fun status(vararg working: String) = reply(mapOf("agents" to working.map {
+        mapOf("sessionName" to it, "name" to it, "state" to "working", "stateProject" to "spring") }))
+
+    @Test fun theRoomReadsStatusItselfAndIsCurrentOnceAReadLands() = runBlocking {
+        val (send, asked) = scripted(status("dana"))
+        val p = RoomsPoller(send, { "tok" }, sleep = { yield() }, now = { 42L })
+        val job = launch { p.runStatus(mac) }
+        withTimeout(5_000) { while (asked.size < 2) yield() }   // the second read is waiting: the first was applied
+        // Cancelled, not joined: the run's end (which makes the status not current) has not run yet on this one thread,
+        // so what the read applied can still be checked. cancelAndJoin here would flip the assertion below.
+        job.cancel()
+        assertEquals(mac + "api/status", asked[0].url)
+        assertTrue(Rooms.statusCurrent(p.status.value))
+        assertEquals(42L, p.status.value.readAt)
+        assertEquals(listOf("spring"), p.status.value.agents.map { it.stateProject })
+    }
+
+    @Test fun aStatusReadIsTimedWhenItWasAsked() = runBlocking {
+        val clock = longArrayOf(100)
+        var reads = 0
+        val p = RoomsPoller({ reads++; if (reads == 1) { clock[0] = 900; status("dana") } else awaitCancellation() },
+            { "tok" }, sleep = { yield() }, now = { clock[0] })
+        val job = launch { p.runStatus(mac) }
+        withTimeout(5_000) { while (reads < 2) yield() }
+        job.cancel()
+        assertEquals("the time before the send, so a post landing while the answer travels is after it", 100L, p.status.value.readAt)
+    }
+
+    @Test fun eachRoomVisitWaitsForItsOwnFirstStatusRead() = runBlocking {
+        val gate = CompletableDeferred<BoardReply>()
+        var reads = 0
+        val p = RoomsPoller({
+            reads++
+            when (reads) {
+                1 -> status("dana")
+                // The first visit's second read, as the app's blocking send: its run's end comes only after the next
+                // visit began, so only the next run's own start can make it not current.
+                2 -> withContext(NonCancellable) { gate.await() }
+                else -> awaitCancellation()
+            }
+        }, { "tok" }, sleep = { yield() })
+        val first = launch { p.runStatus(mac) }
+        withTimeout(5_000) { while (reads < 2) yield() }
+        first.cancel()
+        assertTrue(Rooms.statusCurrent(p.status.value))
+        val again = launch { p.runStatus(mac) }   // the room opened again: its read is still out
+        withTimeout(5_000) { while (reads < 3) yield() }
+        assertFalse("an old visit's status draws no line in this one", Rooms.statusCurrent(p.status.value))
+        gate.complete(status("dana"))
+        first.join()
+        again.cancelAndJoin()
+    }
+
+    private fun stampingPoller(clock: LongArray, pages: ArrayDeque<BoardReply>, after: MutableList<Map<String, Long>>, done: CompletableDeferred<Unit>): RoomsPoller {
+        lateinit var p: RoomsPoller
+        p = RoomsPoller({ r ->
+            when {
+                r.url.endsWith("/seen") -> reply(mapOf("ok" to true))
+                r.url.endsWith("api/status") -> status("dana")
+                else -> pages.removeFirstOrNull() ?: run { done.complete(Unit); awaitCancellation() }
+            }
+        }, { "tok" }, sleep = { after += p.spokeAt.value["spring"].orEmpty(); clock[0] += 100; yield() }, now = { clock[0] })
+        return p
+    }
+
+    @Test fun anAgentsNewPostIsStampedOnceTheRoomHasABaseline() = runBlocking {
+        val clock = longArrayOf(100)
+        val after = mutableListOf<Map<String, Long>>()
+        val done = CompletableDeferred<Unit>()
+        val p = stampingPoller(clock, ArrayDeque(listOf(room(postRow("m1", 1)), room(postRow("m1", 1), postRow("m2", 2)))), after, done)
+        p.open("spring", mapOf("eli" to "Eli"))
+        val job = launch { p.runRoom(mac) }
+        withTimeout(5_000) { done.await() }
+        job.cancel()
+        assertEquals("the first read stamps nobody", emptyMap<String, Long>(), after[0])
+        assertEquals("the second stamps eli's new post, at the second read's time", mapOf("eli" to 200L), p.spokeAt.value["spring"])
+    }
+
+    @Test fun aComputerChangeForgetsTheStatusAndWhoSpoke() = runBlocking {
+        val clock = longArrayOf(100)
+        val after = mutableListOf<Map<String, Long>>()
+        val pages = ArrayDeque(listOf(room(postRow("m1", 1)), room(postRow("m1", 1), postRow("m2", 2))))
+        val done = CompletableDeferred<Unit>()
+        val p = stampingPoller(clock, pages, after, done)
+        p.open("spring", mapOf("eli" to "Eli"))
+        var job = launch { p.runRoom(mac) }
+        withTimeout(5_000) { done.await() }
+        job.cancel()
+        assertEquals("a stamp, a baseline and known ids to forget", mapOf("eli" to 200L), p.spokeAt.value["spring"])
+        val statusJob = launch { p.runStatus(mac) }
+        withTimeout(5_000) { while (!Rooms.statusCurrent(p.status.value)) yield() }
+        statusJob.cancelAndJoin()
+        assertEquals("a status to forget", listOf("dana"), p.status.value.agents.map { it.session })
+        val other = "https://other.kosmosplus.com/"
+        p.macIs(other)
+        assertEquals(Rooms.RoomStatus(), p.status.value)
+        assertTrue(p.spokeAt.value.isEmpty())
+        // The same room id on the other computer, three reads. 1: could not read the whole room, a post this computer
+        // never showed: stamps nobody unless the old baseline survived. 2: whole, makes this computer's baseline. 3: a
+        // new post whose id the OLD computer had shown (m2): stamps eli unless the old known ids survived.
+        val start = after.size
+        pages += reply(mapOf("rows" to listOf(postRow("n1", 3)), "olderCount" to 0, "olderCursor" to null, "ok" to false))
+        pages += room(postRow("n1", 3))
+        pages += room(postRow("n1", 3), postRow("m2", 5))
+        p.open("spring", mapOf("eli" to "Eli"))
+        job = launch { p.runRoom(other) }
+        withTimeout(5_000) { while (pages.isNotEmpty() || p.room.value?.rows?.any { it.id == "m2" } != true) yield() }
+        job.cancel()
+        assertEquals("read 1 stamped nobody: the old baseline went", emptyMap<String, Long>(), after[start])
+        assertEquals("read 3 stamped eli: the old known ids went", setOf("eli"), p.spokeAt.value["spring"]?.keys)
+    }
+
+    @Test fun theKnownIdsSurviveAVisitSoAReplyWhileAwayIsStamped() = runBlocking {
+        val clock = longArrayOf(100)
+        val after = mutableListOf<Map<String, Long>>()
+        val done = CompletableDeferred<Unit>()
+        val pages = ArrayDeque(listOf(room(postRow("m1", 1))))
+        val p = stampingPoller(clock, pages, after, done)
+        p.open("spring", mapOf("eli" to "Eli"))
+        var job = launch { p.runRoom(mac) }
+        withTimeout(5_000) { done.await() }
+        job.cancel()
+        p.close()                                        // Back: the room's own state goes
+        pages += room(postRow("m1", 1), postRow("m2", 2)) // eli answered while the person was away or as they came back
+        p.open("spring", mapOf("eli" to "Eli"))
+        job = launch { p.runRoom(mac) }
+        withTimeout(5_000) { while (p.room.value?.rows?.size != 2) yield() }
+        job.cancel()
+        assertEquals("the visit's first read compares against the room's last rows", setOf("eli"), p.spokeAt.value["spring"]?.keys)
+    }
+
+    @Test fun aShortPartialPageNeverMakesTheRestOfTheRoomLookNew() = runBlocking {
+        val clock = longArrayOf(100)
+        val after = mutableListOf<Map<String, Long>>()
+        val done = CompletableDeferred<Unit>()
+        val pages = ArrayDeque(listOf(room(postRow("m1", 1), postRow("m2", 2))))
+        val p = stampingPoller(clock, pages, after, done)
+        p.open("spring", mapOf("eli" to "Eli"))
+        var job = launch { p.runRoom(mac) }
+        withTimeout(5_000) { done.await() }
+        job.cancel()
+        p.close()
+        // The next visit: its first read could read only the newest post (a short page, nothing shown to merge onto),
+        // then a whole read shows both again. Neither post is news.
+        pages += reply(mapOf("rows" to listOf(postRow("m2", 2)), "olderCount" to 0, "olderCursor" to null, "ok" to false))
+        pages += room(postRow("m1", 1), postRow("m2", 2))
+        p.open("spring", mapOf("eli" to "Eli"))
+        job = launch { p.runRoom(mac) }
+        withTimeout(5_000) { while (pages.isNotEmpty() || p.room.value?.rows?.size != 2) yield() }
+        job.cancel()
+        assertEquals("no post is new after a short partial read", emptyMap<String, Long>(), p.spokeAt.value["spring"].orEmpty())
+    }
+
+    @Test fun anEarlierPageIsNeverNews() = runBlocking {
+        val clock = longArrayOf(100)
+        var reads = 0
+        // Each wait between reads lasts until the test sends a tick: a rendezvous, so a send returns only once the loop
+        // is waiting again (the read before it applied).
+        val tick = Channel<Unit>()
+        val p = RoomsPoller({ r ->
+            when {
+                r.url.endsWith("/seen") -> reply(mapOf("ok" to true))
+                r.url.contains("before=") || r.url.contains("cursor=") -> room(postRow("m0", 0))
+                else -> { reads++; if (reads <= 2) room(postRow("m1", 1), olderCount = 1, cursor = "c1") else awaitCancellation() }
+            }
+        }, { "tok" }, sleep = { clock[0] += 100; tick.receive() }, now = { clock[0] })
+        p.open("spring", mapOf("eli" to "Eli"))
+        val job = launch { p.runRoom(mac) }
+        withTimeout(5_000) { while (p.room.value?.rows == null) yield() }
+        p.loadOlder(mac)                                  // the loop waits for a tick meanwhile: no newest read yet
+        assertEquals(listOf("m0", "m1"), p.room.value!!.rows!!.map { it.id })
+        withTimeout(5_000) { tick.send(Unit); tick.send(Unit) }   // the second newest read ran and was applied
+        job.cancel()
+        assertEquals("an older post shown by scrolling up stamps nobody", emptyMap<String, Long>(), p.spokeAt.value["spring"].orEmpty())
+    }
+
+    @Test fun openingARoomDrawsNoLineBeforeItsOwnStatusRead() = runBlocking {
+        val (send, asked) = scripted(status("dana"))
+        val p = RoomsPoller(send, { "tok" }, sleep = { yield() })
+        val job = launch { p.runStatus(mac) }
+        withTimeout(5_000) { while (asked.size < 2) yield() }
+        assertTrue(Rooms.statusCurrent(p.status.value))
+        p.open("autumn", emptyMap())                     // before any status run for it starts
+        assertFalse(Rooms.statusCurrent(p.status.value))
+        job.cancelAndJoin()
+    }
+
+    @Test fun aComputerChangeMidStatusReadDropsTheOldAnswerAndAsksTheOldComputerNoMore() = runBlocking {
+        val late = CompletableDeferred<BoardReply>()
+        val asked = mutableListOf<BoardRequest>()
+        val p = RoomsPoller({ r ->
+            asked += r
+            if (asked.size == 1) late.await() else awaitCancellation()
+        }, { "tok" }, sleep = { yield() })
+        val job = launch { p.runStatus(mac) }
+        withTimeout(5_000) { while (asked.isEmpty()) yield() }
+        p.macIs("https://other.kosmosplus.com/")       // the read is still out
+        late.complete(status("dana"))
+        withTimeout(5_000) { job.join() }               // the run ends by itself: no next read
+        assertEquals("the old computer's answer never lands", Rooms.RoomStatus(), p.status.value)
+        assertEquals("and the old computer is asked no more", 1, asked.size)
+    }
+
+    @Test fun anEndedSessionDropsTheLineAtOnce() = runBlocking {
+        val (send, asked) = scripted(status("dana"), BoardReply(401, null, contentType = json))
+        val p = RoomsPoller(send, { "tok" }, sleep = { yield() })
+        val job = launch { p.runStatus(mac) }
+        withTimeout(5_000) { while (asked.size < 3) yield() }   // the 401 was applied: the third read is out
+        assertFalse("not current after one 401, unlike an ordinary miss", Rooms.statusCurrent(p.status.value))
+        job.cancelAndJoin()
+    }
+
+    @Test fun aStatusRunEndsNotCurrent() = runBlocking {
+        val (send, asked) = scripted(status("dana"))
+        val p = RoomsPoller(send, { "tok" }, sleep = { yield() })
+        val job = launch { p.runStatus(mac) }
+        withTimeout(5_000) { while (asked.size < 2) yield() }
+        assertTrue(Rooms.statusCurrent(p.status.value))
+        job.cancelAndJoin()
+        assertFalse("so coming back never draws the old line for a frame", Rooms.statusCurrent(p.status.value))
+    }
+
+    @Test fun aCancelledStatusRunThatEndsLateLeavesTheNewerRunCurrent() = runBlocking {
+        val late = CompletableDeferred<BoardReply>()
+        var calls = 0
+        val p = RoomsPoller({
+            calls++
+            when (calls) {
+                // The first run's send, as the app's: cancelling the run does not cut it short.
+                1 -> withContext(NonCancellable) { late.await() }
+                2 -> status("dana")
+                else -> awaitCancellation()
+            }
+        }, { "tok" }, sleep = { yield() })
+        val first = launch { p.runStatus(mac) }
+        withTimeout(5_000) { while (calls < 1) yield() }
+        first.cancel()                                   // the room changed: not joined, as a LaunchedEffect restart
+        val second = launch { p.runStatus(mac) }
+        withTimeout(5_000) { while (calls < 3) yield() }
+        assertTrue(Rooms.statusCurrent(p.status.value))
+        late.complete(status("eli"))
+        first.join()
+        assertTrue("the old run's late end leaves the new run's status current", Rooms.statusCurrent(p.status.value))
+        assertEquals("and never applies its own answer", listOf("dana"), p.status.value.agents.map { it.session })
+        second.cancelAndJoin()
     }
 }

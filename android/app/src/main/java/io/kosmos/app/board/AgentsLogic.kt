@@ -16,7 +16,7 @@ import java.util.Locale
  *  - the sort menu (AgentSort's other seven orders, agentSortLabel, resetOldAgentSort): only the default, Last talked
  *    to (AgentSort.talked), is ported, for the first read and for newcomers, as the iPhone opens on it;
  *  - the memory ring (contextPercent, memBand, memoryWords), Today's fields (needsReason, stateProjectName,
- *    waitingSince, stateProject), New Agent's (boardSeesIt, commitments, model), openAckDue and lastActiveAt/createdAt;
+ *    waitingSince), New Agent's (boardSeesIt, commitments, model), openAckDue and lastActiveAt/createdAt;
  *  - toneWord (Today and the DM header colour a word by tone; the list colours it by pill);
  *  - BoardClient's macRefused (a session ended twice in 30 s): Android hands an ended session back to the board page,
  *    whose gate signs in again, so the phone has no reconnect of its own to count;
@@ -64,6 +64,9 @@ object Agents {
         val profileRole: String? = null,
         /** Whether its messages are stuck (deliveryStall, #7212). */
         val deliveryStall: Boolean = false,
+        /** kosmos#7080: the project its work is attributed to (the card's stateProject), null when unattributed. Read
+         *  by a room's working line (kosmos#10064), as the iPhone's. */
+        val stateProject: String? = null,
     )
 
     private fun text(v: Any?): String? = (v as? String)?.takeIf { it.isNotEmpty() }
@@ -119,6 +122,7 @@ object Agents {
                     ?.takeUnless { s -> s.all { isSwiftWhitespace(it) } },
                 // As BoardLogic.swift's parseAgents (its deliveryStall line).
                 deliveryStall = row["deliveryStall"] is Map<*, *> || row["deliveryStall"] == true,
+                stateProject = text(row["stateProject"]),
             )
         }.distinctBy { it.session }   // one row per session, the first (review 7: the list is keyed by session)
     }

@@ -143,6 +143,8 @@ fun RoomsHost(
     val pending by poller.pending.collectAsState()
     val needsFailed by poller.needsFailed.collectAsState()
     val needsDismissing by poller.dismissing.collectAsState()
+    val roomStatus by poller.status.collectAsState()
+    val spokeAt by poller.spokeAt.collectAsState()
     // kosmos#10064: moves on whenever the room stops or starts being shown, so a dismiss answered after the person
     // left knows it (the iPhone's visible guard).
     var visit by remember { mutableIntStateOf(0) }
@@ -155,6 +157,8 @@ fun RoomsHost(
     // The room is read only while it can be on screen (the list shown): never marked seen behind the board page.
     val roomInView = reading && roomsListShown(projectsTab, mac, list, boardOver)
     LaunchedEffect(roomInView, mac, open) { if (roomInView && open != null) poller.runRoom(mac!!) }
+    // kosmos#10064 piece 3b: the room's own status read for its working line, only while the room can be on screen.
+    LaunchedEffect(roomInView, mac, open) { if (roomInView && open != null) poller.runStatus(mac!!) }
 
     // A room's ended session closes it: the list hands back to the board page as the list's own rule says. The list's
     // session ending first closes it too (its loop stops with the list hidden, before the room could see it end), so
@@ -218,6 +222,8 @@ fun RoomsHost(
             onOpenBoard = { openBoard(project.id) },
             needs = remember(project.needs) { Rooms.needsNotice(project.needs) },
             needsFailed = needsFailed[project.id],
+            // kosmos#10064 piece 3b: drawn from this room's own status read, and only while it is current.
+            working = remember(roomStatus, spokeAt, project) { Rooms.workingParts(roomStatus, spokeAt, project) },
             needsDismissing = remember(needsDismissing, project.id) {
                 needsDismissing.filter { it.first == project.id }.map { it.second }.toSet()
             },
