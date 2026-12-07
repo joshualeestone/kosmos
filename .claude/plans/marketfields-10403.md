@@ -8,6 +8,19 @@ Josh's go: 2026-12-07 14:20 CST. Claimed for April by Splinter 14:21. The slice 
 - It holds 154 roles, 77 teams, about 6.3 KB per team. JSON.parse from disk takes 0.7 ms.
 - The picker reads the stored copy, and refresh() runs in the background. Pictures already use a sha-pinned, fetched-when-shown path (512 KB cap each).
 
+
+## Change before building
+
+**CHANGE from Josh at 14:23 (card comment 7495064615, relayed by Splinter at 14:24): NO fourth tile.**
+- "Create a Team of Agents" itself opens the marketplace when the switch is on. With the switch off, the Team tile goes to today's Team step unchanged.
+- The marketplace shows all 77 catalogue teams on day one, on a Departments shelf. The designed job teams and the 3 contributed ones go on a Ready-to-run shelf as each becomes runnable.
+- A "from scratch" tile inside the marketplace leads to today's Team step, so nothing a person can do today is lost.
+- For slice A this means a shelf (kind) field per team, and a simple brand for the 77 in the current look: an icon and a colour by category.
+- "kosmos marketplace on" stays as designed.
+- Splinter's weakest premise (on the card): that the from-scratch tile is as easy to find as today's Team step.
+
+So the block below also gains a shelf (Departments or Ready-to-run), plus an icon and a colour per category (the team's group). This is to be redesigned at the start of slice A after the restart.
+
 ## The call: an optional `market` block per team
 
 The block lives in a team's source file in kosmos-catalogue (teams/<key>.json). The builder carries it into catalogue.json unchanged once it passes its checks:
