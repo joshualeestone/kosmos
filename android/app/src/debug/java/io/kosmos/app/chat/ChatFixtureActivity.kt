@@ -36,6 +36,9 @@ import io.kosmos.app.shell.AppTabs
  * as MainActivity's manifest entry declares it, so the hold's restore can be read with a declared original.
  * `--es show question` ends the rows with a live question and its buttons (slice A1), one of them lasting; `--es choice
  * <armed|pressing|answered|unsure|typing>` draws the buttons in that state, read against a fixed clock.
+ * `--es show permission` ends them with a live permission card instead (slice A2; `--es kind delete` for a delete, and
+ * the same `--es choice` states, `answered` being Allowed.), `--es show denyonly` with the deny-only card, and
+ * `--es show asking` with a permission that has no buttons while the agent waits on it ("Answer it on your computer").
  */
 class ChatFixtureActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -54,21 +57,41 @@ class ChatFixtureActivity : ComponentActivity() {
             "options" to listOf(mapOf("n" to 1, "label" to "The short one"), mapOf("n" to 2, "label" to "The long one"),
                 mapOf("n" to 3, "label" to "Always the short one from now on", "lasting" to true)),
         ))!!
+        val kind = intent.getStringExtra("kind") ?: "edit"
+        val perm = mapOf("kind" to kind, "target" to if (kind == "delete") "rm -rf build/old-drafts" else "newsletter-dec.docx",
+            "says" to if (kind == "delete") "Bash command" else "Edit file", "allow" to 1, "deny" to 3, "request" to "0123456789abcdef".repeat(4),
+            "reason" to "To apply your edits to the draft.",
+            "detail" to (1..20).joinToString("\n") { "@@ -$it,1 +$it,1 @@ line $it of the change" })
+        val permRow = mapOf("at" to "2026-12-05T15:19:00Z", "text" to "Do you want to make this edit?", "kind" to "question", "permission" to perm)
+        val permChoices = Chat.parseChoices(mapOf(
+            "asking" to true, "asked" to "Do you want to make this edit?", "messages" to listOf(permRow),
+            "question" to mapOf("text" to "Do you want to make this edit?"),
+            "options" to listOf(mapOf("n" to 1, "label" to "Yes"), mapOf("n" to 2, "label" to "Yes, and don't ask again this session", "lasting" to true),
+                mapOf("n" to 3, "label" to "No")),
+        ))!!
+        fun choiceState(base: ChatPoller.State, c: Chat.Choices, armedN: Int, answeredN: Int) = when (intent.getStringExtra("choice")) {
+            "armed" -> base.copy(armed = Chat.Armed(c.key, armedN, now))
+            "pressing" -> base.copy(pressing = true)
+            "answered" -> base.copy(answered = Chat.Answered(c.key, now, sure = true, n = answeredN))
+            "unsure" -> base.copy(answered = Chat.Answered(c.key, now, sure = false, n = answeredN), unsureKey = c.key,
+                pressLine = Chat.choiceUnsure, pressLineKey = c.key)
+            "typing" -> base.copy(pending = listOf(Chat.Pending("s1", "Actually, wait", now, Chat.PendingState.Sending)))
+            else -> base
+        }
         val state = when (show) {
-            "question" -> {
-                val thread = Chat.Thread(Chat.parseRows(rows.dropLast(1) + mapOf("at" to "2026-12-05T15:19:00Z",
-                    "text" to "Two drafts are ready.\nWhich version should go to the printer?", "kind" to "question")), 0, choices)
-                val base = ChatPoller.State(thread = thread)
-                when (intent.getStringExtra("choice")) {
-                    "armed" -> base.copy(armed = Chat.Armed(choices.key, 3, now))
-                    "pressing" -> base.copy(pressing = true)
-                    "answered" -> base.copy(answered = Chat.Answered(choices.key, now, sure = true, n = 1))
-                    "unsure" -> base.copy(answered = Chat.Answered(choices.key, now, sure = false, n = 1), unsureKey = choices.key,
-                        pressLine = Chat.choiceUnsure, pressLineKey = choices.key)
-                    "typing" -> base.copy(pending = listOf(Chat.Pending("s1", "Actually, wait", now, Chat.PendingState.Sending)))
-                    else -> base
-                }
+            "permission" -> choiceState(ChatPoller.State(thread = Chat.Thread(Chat.parseRows(rows.dropLast(1) + permRow), 0, permChoices)),
+                permChoices, armedN = 2, answeredN = 1)
+            "denyonly" -> {
+                val t = Chat.Thread(Chat.parseRows(rows.dropLast(1) + mapOf("at" to "2026-12-05T15:19:00Z", "text" to "Do you want to run this?",
+                    "kind" to "question", "denyOnly" to mapOf("n" to 3, "label" to "No", "asked" to "Do you want to run this?"))), 0)
+                choiceState(ChatPoller.State(thread = t), Chat.liveChoices(t)!!, armedN = 3, answeredN = 3)
             }
+            // A permission row with no buttons: what a read that failed leaves (withoutChoices), or a prompt whose
+            // options the Mac could not read; a plain question row reads the same way while the agent awaits approval.
+            "asking" -> ChatPoller.State(thread = Chat.Thread(Chat.parseRows(rows.dropLast(1) + permRow), 0))
+            "question" -> choiceState(ChatPoller.State(thread = Chat.Thread(Chat.parseRows(rows.dropLast(1) + mapOf("at" to "2026-12-05T15:19:00Z",
+                "text" to "Two drafts are ready.\nWhich version should go to the printer?", "kind" to "question")), 0, choices)),
+                choices, armedN = 3, answeredN = 1)
             "empty" -> ChatPoller.State(thread = Chat.Thread(emptyList(), 0))
             "loading" -> ChatPoller.State()
             "failed" -> ChatPoller.State(failures = Chat.failuresBeforeNotAnswering)
@@ -86,7 +109,7 @@ class ChatFixtureActivity : ComponentActivity() {
                     ChatScreen(
                         name = "Dana", state = state, draft = draft, onDraft = { draft = it },
                         onSend = { true }, onRetryPending = {}, onRetryRow = {}, onDelete = {}, onOpenBoard = {}, onBack = { open = false }, currentDraft = { draft },
-                        now = now, clock = { now },
+                        now = now, clock = { now }, waiting = show == "asking", approval = show == "asking",
                     )
                 }
                 // A scroll container that shows when the chat closes, as the board WebView does between the list and a

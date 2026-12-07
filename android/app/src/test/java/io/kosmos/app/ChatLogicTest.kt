@@ -5,6 +5,7 @@ import io.kosmos.app.board.BoardReply
 import io.kosmos.app.board.Chat
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -77,13 +78,13 @@ class ChatLogicTest {
     }
 
     @Test fun aDenyOnlyPermissionMustBeWellFormedLikeTheIPhones() {
-        assertTrue(Chat.denyOnly(mapOf("n" to 2, "label" to "No", "asked" to "Run it?")))
-        assertTrue(Chat.denyOnly(mapOf("n" to 2.0, "label" to "No", "asked" to "Run it?")))
-        assertFalse(Chat.denyOnly(emptyMap<String, Any>()))
-        assertFalse(Chat.denyOnly(false))
-        assertFalse(Chat.denyOnly(mapOf("n" to 10, "label" to "No", "asked" to "Run it?")))
-        assertFalse(Chat.denyOnly(mapOf("n" to 2, "label" to "", "asked" to "Run it?")))
-        assertFalse(Chat.denyOnly(mapOf("n" to 1.5, "label" to "No", "asked" to "Run it?")))
+        assertNotNull(Chat.parseDenyOnly(mapOf("n" to 2, "label" to "No", "asked" to "Run it?")))
+        assertNotNull(Chat.parseDenyOnly(mapOf("n" to 2.0, "label" to "No", "asked" to "Run it?")))
+        assertNull(Chat.parseDenyOnly(emptyMap<String, Any>()))
+        assertNull(Chat.parseDenyOnly(false))
+        assertNull(Chat.parseDenyOnly(mapOf("n" to 10, "label" to "No", "asked" to "Run it?")))
+        assertNull(Chat.parseDenyOnly(mapOf("n" to 2, "label" to "", "asked" to "Run it?")))
+        assertNull(Chat.parseDenyOnly(mapOf("n" to 1.5, "label" to "No", "asked" to "Run it?")))
     }
 
     @Test fun newestAtIsTheNewestByDateNotTheLastListed() {

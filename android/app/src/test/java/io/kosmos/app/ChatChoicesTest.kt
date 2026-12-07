@@ -77,7 +77,7 @@ class ChatChoicesTest {
         assertEquals(hex, Chat.parseChoices(asking(messages = listOf(q(hex))))!!.request)
     }
 
-    @Test fun onlyAnUnreportedQuestionRowTakesTheButtons() {
+    @Test fun onlyTheLiveUnreportedAskTakesTheButtons() {
         val read = Chat.readThread(BoardReply(200, asking(messages = listOf(
             mapOf("kind" to "question", "text" to "Which one?", "reported" to true),
             mapOf("kind" to "question", "text" to "May I?", "permission" to mapOf("allow" to 1, "deny" to 2)),
@@ -87,20 +87,24 @@ class ChatChoicesTest {
         val t = read.thread
         assertNotNull(t.choices)
         assertEquals(listOf(false, false, true, false), t.rows.map { Chat.choicesFor(it, t) != null })
-        assertEquals("A1: a permission keeps its line", Chat.WayThrough.PERMISSION, t.rows[1].wayThrough)
+        assertEquals("an older permission keeps its line", Chat.WayThrough.PERMISSION, t.rows[1].wayThrough)
         assertNull(Chat.choicesFor(t.rows[2], Chat.withoutChoices(t)))
     }
 
-    @Test fun aLivePermissionsOptionsAreNeverDrawnUnderAnOlderQuestion() {
+    @Test fun aLivePermissionsOptionsAreDrawnOnItsOwnRowAndNeverUnderAnOlderQuestion() {
         fun rows(vararg r: Map<String, Any>) = (Chat.readThread(BoardReply(200, asking(messages = r.toList()), contentType = json)) as Chat.ThreadRead.Got).thread
         val q = mapOf("kind" to "question", "text" to "Which one?")
-        // The live ask is a permission (its card is A2's): no row draws its options, the older question included.
+        // The live ask is a permission: its own row takes the card's choices; the older question takes nothing.
         val perm = rows(q, mapOf("kind" to "question", "text" to "May I?", "permission" to mapOf("allow" to 1, "deny" to 2, "request" to hex)))
         assertNotNull(perm.choices!!.request)
-        assertEquals(listOf(false, false), perm.rows.map { Chat.choicesFor(it, perm) != null })
-        // A deny-only permission row live: the same.
+        assertEquals(listOf(false, true), perm.rows.map { Chat.choicesFor(it, perm) != null })
+        // While a card is live the Mac puts `permission` on every unreported question row: still the live row alone.
+        val p = mapOf("allow" to 1, "deny" to 2, "request" to hex)
+        val every = rows(mapOf("kind" to "question", "text" to "Old?", "permission" to p), mapOf("kind" to "question", "text" to "May I?", "permission" to p))
+        assertEquals(listOf(false, true), every.rows.map { Chat.choicesFor(it, every) != null })
+        // A deny-only permission row live: its No on that row only.
         val deny = rows(q, mapOf("kind" to "question", "text" to "May I?", "denyOnly" to mapOf("n" to 2, "label" to "No", "asked" to "May I?")))
-        assertEquals(listOf(false, false), deny.rows.map { Chat.choicesFor(it, deny) != null })
+        assertEquals(listOf(false, true), deny.rows.map { Chat.choicesFor(it, deny) != null })
         // Two unreported questions: only the live (last) one draws the buttons, never the older one's words.
         val two = rows(mapOf("kind" to "question", "text" to "Old?"), q)
         assertEquals(listOf(false, true), two.rows.map { Chat.choicesFor(it, two) != null })

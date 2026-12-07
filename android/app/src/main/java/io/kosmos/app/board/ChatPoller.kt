@@ -117,7 +117,7 @@ class ChatPoller(
         // rotation recreates the activity, so it clears them too. The answered lock and a press in the air stay: they are
         // about the Mac, not the screen.
         _state.value = s.copy(signedOut = false,
-            thread = t?.let(Chat::withoutChoices), etag = if (t?.choices != null) null else s.etag,
+            thread = t?.let(Chat::withoutChoices), etag = if (t?.let(::drops) == true) null else s.etag,
             armed = null, unsureKey = null, pressLine = null, pressLineKey = null)
     }
 
@@ -183,7 +183,7 @@ class ChatPoller(
                 lastChecked = t, pending = Chat.settled(s.pending, read.thread),
             ).let { n ->
                 // A line about a question that is no longer the one up would read as a warning about the next one.
-                if (n.pressLine != null && read.thread.choices?.key != n.pressLineKey) n.copy(pressLine = null, pressLineKey = null) else n
+                if (n.pressLine != null && Chat.liveChoices(read.thread)?.key != n.pressLineKey) n.copy(pressLine = null, pressLineKey = null) else n
             }
             // A 304 says what is shown is current, so a refusal shown over it is over too.
             // A 304 keeps whatever the state holds. If buttons were dropped while this read was in the air (its ETag
@@ -196,13 +196,18 @@ class ChatPoller(
             is Chat.ThreadRead.Refused -> s.copy(
                 refused = read.why, failures = 0, lastChecked = t,
                 thread = if (s.fullRead) s.thread?.let(Chat::withoutChoices) else null,
-                etag = if (s.fullRead && s.thread?.choices == null) s.etag else null,
+                etag = if (s.fullRead && s.thread?.let(::drops) != true) s.etag else null,
             )
             Chat.ThreadRead.SignedOut -> s.copy(signedOut = true)
             Chat.ThreadRead.NoAnswer -> s.copy(failures = s.failures + 1,
-                thread = s.thread?.let(Chat::withoutChoices), etag = if (s.thread?.choices != null) null else s.etag)
+                thread = s.thread?.let(Chat::withoutChoices), etag = if (s.thread?.let(::drops) == true) null else s.etag)
         }
     }
+
+    /** Whether taking the buttons away changes [t]: then the shown window no longer matches the Mac's body and the next
+     *  read asks for it whole. Read off withoutChoices itself, so the two never disagree (a deny-only No on a row that is
+     *  not the live ask would still be dropped, and still drop the tag). */
+    private fun drops(t: Chat.Thread) = Chat.withoutChoices(t) !== t
 
     /** Whether it is settled: the Mac took it (a 2xx) or refused it outright (a 4xx, which sending again every read would
      *  not change). Only no answer or a 5xx is owed again. */
@@ -317,7 +322,7 @@ class ChatPoller(
         val s0 = _state.value
         // The question pressed must still be the one the conversation holds: a tap on a frame drawn before a drop (no
         // thread read) or a reopen sends nothing, so "no thread read, no buttons" holds here and not only on screen.
-        if (s0.thread?.choices?.key != choices.key) return null
+        if (s0.thread?.let(Chat::liveChoices)?.key != choices.key) return null
         if (s0.pressing || s0.sending || Chat.answeredNow(s0.answered, choices.key, now()) != null) return null
         when (val step = Chat.armStep(s0.armed, option, choices.key, now())) {
             Chat.ArmStep.Ignore -> return null

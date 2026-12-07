@@ -105,15 +105,6 @@ object Chat {
 
     // MARK: what can be sent
 
-    /** A deny-only permission the Mac described well enough to act on (the iPhone's parseDenyOnly): a choice 1 to 9, and
-     *  a label and the question asked, both non-empty. Anything less is not read as a permission. */
-    fun denyOnly(any: Any?): Boolean {
-        val d = any as? Map<*, *> ?: return false
-        val n = (d["n"] as? Number)?.toDouble() ?: return false
-        return n == Math.floor(n) && n in 1.0..9.0 &&
-            (d["label"] as? String)?.isNotEmpty() == true && (d["asked"] as? String)?.isNotEmpty() == true
-    }
-
     /** Every run of whitespace one space, ends trimmed: how the board counts and compares (cleanMessage). */
     fun sameWords(s: String): String = s.foldSpaces { isSpace(it) }
 
@@ -191,6 +182,9 @@ object Chat {
         val hasFiles: Boolean = false,
         /** The agent's own reported words of a question (`reported`), which never take buttons. */
         val reported: Boolean = false,
+        /** A permission prompt's card (kosmos#7016, read only on a question row), and kosmos#8952's deny-only No. */
+        val permission: Permission? = null,
+        val denyOnly: DenyOnly? = null,
     ) {
         /** Sent again only as the board does: plain words through retry_of, never a reply or a file row. The newest-only
          *  half needs the whole conversation ([failedLine]). */
@@ -242,7 +236,11 @@ object Chat {
                 retryable = d["retryable"] == true
                 retrying = d["retrying"] == true
             }
-            val permission = kind == "question" && (row["permission"] is Map<*, *> || denyOnly(row["denyOnly"]))
+            // A permission is read only on a question row (the board's m.kind === 'question' && m.permission), and marked
+            // one whenever the Mac says it is; the card itself needs Allow and Deny it can read (cardButtons).
+            val card = if (kind == "question") parsePermission(row["permission"]) else null
+            val deny = if (kind == "question") parseDenyOnly(row["denyOnly"]) else null
+            val permission = kind == "question" && (row["permission"] is Map<*, *> || deny != null)
             val files = row["attachment"] != null || (row["attachments"] as? List<*>)?.isNotEmpty() == true
             val way = when {
                 row["draft"] == true -> WayThrough.DRAFT
@@ -253,7 +251,8 @@ object Chat {
             }
             Row(id = idPrefix + base + "#" + n, atRaw = at, at = Agents.isoDate(at), text = text, who = who,
                 notSent = notSent, wayThrough = way, because = because, resendable = resendable, retryable = retryable,
-                retrying = retrying, replyTo = str(row["replyTo"]), from = from, hasFiles = files, reported = row["reported"] == true)
+                retrying = retrying, replyTo = str(row["replyTo"]), from = from, hasFiles = files, reported = row["reported"] == true,
+                permission = card, denyOnly = deny)
         }
     }
 
@@ -266,7 +265,8 @@ object Chat {
     }
 
     // MARK: answering a question (kosmos#7016; the iPhone's "Answering a question" in BoardLogic.swift, the board's
-    // dmChoicesFrom, dmChoicesHtml and dmChoicePress). Permission cards and the deny-only card are slice A2.
+    // dmChoicesFrom, dmChoicesHtml, dmPermissionHtml and dmChoicePress): a question's buttons (slice A1), a permission's
+    // card and the deny-only card (slice A2).
 
     const val choiceUnsure = "We could not confirm that it went (pressing again may answer twice)."
     const val choiceArmNote = "This one changes what the agent may do from now on. Press it again to choose it."
@@ -286,8 +286,9 @@ object Chat {
      * [asked]: the question's identity, sent back with a press; the Mac answers only the question it names. [key]: the
      * question, its header lines and its options as one value, so a question repeated word for word with other choices
      * or another header is a new question, and an armed or answered state for the old one never carries over.
-     * [request] (#7020) and [denyOnly] (#8952) are a permission's. A1 reads [request] (to draw nothing while one is live)
-     * and never sets [denyOnly]; both are in the press body already, for A2.
+     * [request] (#7020): the permission card's request, sent with a press so the Mac types it only at that same request;
+     * part of [key], since two prompts can share [asked]. [denyOnly] (#8952): the deny-only card's one choice; the press
+     * says so and the Mac types it only as the No.
      */
     data class Choices(
         val options: List<ChoiceOption>,
@@ -352,24 +353,128 @@ object Chat {
         return lines.subList(0, at + 1).joinToString("\n") { it.trim(::isLineSpace) }
     }
 
-    /** The buttons a row takes: the live ask's (the last unreported question or permission row), when it is a question
-     *  and the choices carry no permission request. The iPhone's Board.choices(for:) gives them to every unreported
-     *  question or permission row; here only the live one draws them, so a press is drawn only under the words of the
-     *  live ask. (The Mac sends one synthetic live question row at a time, engine/chat.js withQuestionRow.)
-     *  While a permission card is live the Mac puts `permission` on EVERY unreported question row (server.js, the
-     *  thread route), and `denyOnly` only on the last one; either way A1 draws nothing, as the request guard and the
-     *  row kind both say no. A2 draws the card and keeps the live-row rule, so only the live row takes it. A prompt the
-     *  Mac sends without `permission` or `denyOnly` (its card did not parse) is a plain question here, as on the iPhone. */
+    /** The buttons a row takes (Board.choices(for:)): the thread's, or else its deny-only No, and only on the live ask (the
+     *  last unreported question or permission row). The iPhone gives the thread's buttons to every unreported question or
+     *  permission row and keeps only the No to the live one; here both are the live row's alone, so a press always sits
+     *  under the words it answers. That matters for a card: while one is live the Mac puts `permission` on EVERY
+     *  unreported question row (server.js, the thread route), and `denyOnly` on the last one only. (The Mac sends one
+     *  synthetic live question row at a time, engine/chat.js withQuestionRow.) */
     fun choicesFor(row: Row, thread: Thread): Choices? {
-        val c = thread.choices ?: return null
-        if (row.wayThrough != WayThrough.QUESTION || row.reported || c.request != null) return null
-        val live = thread.rows.lastOrNull { (it.wayThrough == WayThrough.QUESTION || it.wayThrough == WayThrough.PERMISSION) && !it.reported }
-        return if (live?.id == row.id) c else null
+        if ((row.wayThrough != WayThrough.QUESTION && row.wayThrough != WayThrough.PERMISSION) || row.reported) return null
+        if (liveAsk(thread.rows)?.id != row.id) return null
+        thread.choices?.let { return it }
+        val d = row.denyOnly ?: return null
+        return Choices(listOf(ChoiceOption(d.n, d.label, false)), d.asked,
+            key = "deny\u0003" + d.asked + "\u0003" + d.n + "\u0001" + d.label, denyOnly = true)
     }
 
-    /** No thread read, no buttons (dropChoices): a question kept from an earlier read may have moved on to another with
-     *  the same words, so it cannot be pressed. */
-    fun withoutChoices(t: Thread): Thread = if (t.choices == null) t else t.copy(choices = null)
+    /** The last unreported question or permission row: the one the Mac asks about now. */
+    fun liveAsk(rows: List<Row>): Row? =
+        rows.lastOrNull { (it.wayThrough == WayThrough.QUESTION || it.wayThrough == WayThrough.PERMISSION) && !it.reported }
+
+    /** Board.liveChoices: the choices a press on this thread is for, the thread's buttons or else its live row's No. A press
+     *  line stays while these keep the pressed key; a press on any other key sends nothing. */
+    fun liveChoices(t: Thread): Choices? = t.choices ?: liveAsk(t.rows)?.let { choicesFor(it, t) }
+
+    /** No thread read, no buttons (ChatView.dropChoices): the Mac's buttons and every row's deny-only No go. The same
+     *  thread back when there is nothing to drop (the poller keeps its ETag then). */
+    fun withoutChoices(t: Thread): Thread =
+        if (t.choices == null && t.rows.none { it.denyOnly != null }) t
+        else t.copy(choices = null, rows = t.rows.map { if (it.denyOnly == null) it else it.copy(denyOnly = null) })
+
+    /** What a live ask's choices are drawn as (ChatView.choicesView's order): the deny-only card, then a permission's
+     *  card when its Allow and Deny are among the options, else the question's buttons (a permission whose card does not
+     *  fit its options too, as on the iPhone). */
+    sealed interface Shape {
+        data class DenyOnly(val deny: ChoiceOption) : Shape
+        data class Card(val perm: Permission, val buttons: CardButtons) : Shape
+        data object Question : Shape
+    }
+
+    fun shape(row: Row, choices: Choices): Shape {
+        if (choices.denyOnly) return choices.options.firstOrNull()?.let { Shape.DenyOnly(it) } ?: Shape.Question
+        val perm = row.permission ?: return Shape.Question
+        return cardButtons(choices, perm)?.let { Shape.Card(perm, it) } ?: Shape.Question
+    }
+
+    /** A permission prompt's card as the Mac sends it on a question row: what it wants to do ([kind]: delete, command,
+     *  create, edit, fetch, or other), its own words, its target, the detail and reason under Show details, and which
+     *  options are Allow and Deny. */
+    data class Permission(
+        val kind: String, val says: String?, val target: String?, val detail: String?, val reason: String?,
+        val allow: Int, val deny: Int,
+    )
+
+    /** kosmos#8952: a permission too long to show here in full: its No ([n], [label]) and the prompt's identity. */
+    data class DenyOnly(val n: Int, val label: String, val asked: String)
+
+    /** Board.parsePermission: whole-number Allow and Deny, or nothing; an empty word is none. */
+    fun parsePermission(any: Any?): Permission? {
+        val p = any as? Map<*, *> ?: return null
+        val allow = integer(p["allow"]) ?: return null
+        val deny = integer(p["deny"]) ?: return null
+        fun text(k: String) = (p[k] as? String)?.takeIf { it.isNotEmpty() }
+        return Permission((p["kind"] as? String) ?: "other", text("says"), text("target"), text("detail"), text("reason"), allow, deny)
+    }
+
+    /** Board.parseDenyOnly: a whole number 1 to 9, words, and a non-empty identity, or nothing. */
+    fun parseDenyOnly(any: Any?): DenyOnly? {
+        val d = any as? Map<*, *> ?: return null
+        val n = integer(d["n"])?.takeIf { it in 1..9 } ?: return null
+        val label = (d["label"] as? String)?.takeIf { it.isNotEmpty() } ?: return null
+        val asked = (d["asked"] as? String)?.takeIf { it.isNotEmpty() } ?: return null
+        return DenyOnly(n, label, asked)
+    }
+
+    /** Board.cardButtons: Allow then Deny (the prompt's own options by number), and every other option for Show details,
+     *  in number order. No card at all unless both are among the options and differ (dmChoicesHtml review 5). */
+    data class CardButtons(val allow: ChoiceOption, val deny: ChoiceOption, val more: List<ChoiceOption>)
+
+    fun cardButtons(c: Choices, p: Permission): CardButtons? {
+        if (p.allow == p.deny) return null
+        val allow = c.options.firstOrNull { it.n == p.allow } ?: return null
+        val deny = c.options.firstOrNull { it.n == p.deny } ?: return null
+        return CardButtons(allow, deny, c.options.filter { it.n != p.allow && it.n != p.deny }.sortedBy { it.n })
+    }
+
+    /** DM_PERM_DOES. */
+    fun permissionDoes(kind: String): String = when (kind) {
+        "delete" -> "run a command that deletes files"
+        "command" -> "run a command"
+        "create" -> "create a file"
+        "edit" -> "change a file"
+        "fetch" -> "fetch something from the web"
+        else -> "do something that needs your permission"
+    }
+
+    /** "Wants to <what>: <target>." (dmPermissionHtml); the screen draws the what-words in the danger colour for a delete. */
+    fun permissionAsk(p: Permission): String = "Wants to " + permissionDoes(p.kind) + (p.target?.let { ": $it" } ?: "") + "."
+
+    /** kosmos#8952 slice (c): the deny-only card's words (Mona Lisa's design, the card's comment 7120105744). */
+    const val denyOnlyAsk = "Wants to do something that needs your permission."
+    const val denyOnlyYesNote = "Yes needs your computer: this request is too long to show here in full."
+
+    /** Board.waitsOnAnswer: the agent's state is a wait on the person (needs_you, question, approval), and it is neither
+     *  crash looping nor failed to restart. */
+    fun waitsOnAnswer(a: Agents.Agent): Boolean =
+        a.state in setOf("needs_you", "question", "approval") && !a.crashLooping && !a.restartFailed
+
+    /** Board.askedWay (review 5): a permission prompt with neither `permission` nor `denyOnly` reaches the phone as a plain
+     *  question row, so while the agent waits on its permission prompt ([approval]) the asked row is a permission. */
+    fun askedWay(way: WayThrough, approval: Boolean): WayThrough =
+        if (way == WayThrough.QUESTION && approval) WayThrough.PERMISSION else way
+
+    /** Board.askingNow (kosmos#8952): a question or permission row with no buttons says where to answer only while it is
+     *  the newest such row and the agent waits on an answer. A question is also past once a reply from the person went
+     *  after it; a permission is not, since typed words do not answer one (#6054). */
+    fun askingNow(row: Row, rows: List<Row>, waiting: Boolean, approval: Boolean): Boolean {
+        val way = row.wayThrough
+        if (!waiting || (way != WayThrough.QUESTION && way != WayThrough.PERMISSION)) return false
+        val at = rows.indexOfLast { it.wayThrough == WayThrough.QUESTION || it.wayThrough == WayThrough.PERMISSION }
+        if (at < 0 || rows[at].id != row.id) return false
+        return askedWay(way, approval) == WayThrough.PERMISSION ||
+            rows.drop(at + 1).none { it.who == Who.PERSON && it.notSent == null }
+    }
 
     /** The option's digit is the key typed; its words are checked against the screen; `lasting` confirms a lasting
      *  choice; `request` names the permission request the card was drawn for (Board.pressRequest). */
@@ -445,13 +550,15 @@ object Chat {
         return ChoicesState(off, armedN)
     }
 
-    /** What a question's buttons show now on the screen (ChatView.choicesState): [pressing] a press in the air, [typing]
-     *  a typed send or Try again in the air, the answered lock and the armed choice read against [now]. */
+    /** What one group of buttons shows now on the screen (ChatView.choicesState): [part] which group ([among] its options:
+     *  a question's all, a card's Allow and Deny, or its Show details), [pressing] a press in the air, [typing] a typed send
+     *  or Try again in the air, the answered lock and the armed choice read against [now]. */
     fun shownChoicesState(
         c: Choices, pressing: Boolean, typing: Boolean, answered: Answered?, armed: Armed?, unsureKey: String?, now: Long,
+        part: ChoicesPart = ChoicesPart.Plain, among: List<ChoiceOption> = c.options,
     ): ChoicesState = choicesState(
-        ChoicesPart.Plain, pressing = pressing, typing = typing, answered = answeredNow(answered, c.key, now),
-        armedN = c.options.firstOrNull { isArmed(armed, it.n, c.key, now) }?.n, unsure = unsureKey == c.key,
+        part, pressing = pressing, typing = typing, answered = answeredNow(answered, c.key, now),
+        armedN = among.firstOrNull { isArmed(armed, it.n, c.key, now) }?.n, unsure = unsureKey == c.key,
     )
 
     /** When the buttons must be drawn again because an armed choice or the answered lock runs out (ChatView's

@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -67,6 +68,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -115,6 +117,8 @@ class ChatPalette(val dark: Boolean) {
     /** A choice button's fill (AgentsView.swift's Palette.card) and edge (ChatChoices.swift's optionStroke, 3:1). */
     val card = pair(0xffffff, 0x17191c)
     val optionStroke = pair(0x82878f, 0x6e7278)
+    /** A permission's detail box (ChatChoices.swift's Palette.sunk): the ink at 5% (light) or the paper at 6% (dark). */
+    val sunk = if (dark) Color(0xf5f5f4 or 0x0F000000) else Color(0x14161a or 0x0D000000)
 }
 
 @Composable
@@ -154,6 +158,10 @@ fun ChatScreen(
     now: Long,
     macName: String? = null,
     agentRunning: Boolean = true,
+    /** The agent waits on an answer from the person (Chat.waitsOnAnswer), and waits on a permission prompt
+     *  (awaitingApproval): a question or permission row with no buttons then says where to answer (Chat.askingNow). */
+    waiting: Boolean = false,
+    approval: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val p = chatPalette()
@@ -182,7 +190,8 @@ fun ChatScreen(
         Box(Modifier.weight(1f).fillMaxWidth()) {
             val thread = state.thread
             when {
-                thread != null -> Conversation(name, thread, state, p, now, time, agentRunning, onRetryPending, onRetryRow, onDelete, onPress, clock)
+                thread != null -> Conversation(name, thread, state, p, now, time, agentRunning, onRetryPending, onRetryRow, onDelete, onPress, clock,
+                    waiting, approval)
                 // A message sent before any conversation was read is still shown, with its not-sent line if it fails
                 // (ChatView's pendingBubbles under the loading and failure states).
                 else -> Column(Modifier.fillMaxSize()) {
@@ -275,6 +284,7 @@ private fun Conversation(
     name: String, thread: Chat.Thread, state: ChatPoller.State, p: ChatPalette, now: Long, time: (Long) -> String,
     agentRunning: Boolean, onRetryPending: suspend (String) -> Unit, onRetryRow: suspend (Chat.Row) -> Unit,
     onDelete: (String) -> Unit, onPress: (Chat.ChoiceOption, Chat.Choices) -> Unit, clock: () -> Long,
+    waiting: Boolean, approval: Boolean,
 ) {
     val scope = rememberCoroutineScope()
     // The buttons' own clock: read again when an armed choice or the answered lock runs out, so they come back on then
@@ -310,8 +320,10 @@ private fun Conversation(
     // And the live question's key: buttons arriving on a row already shown (a reopen, or a read after one that took them
     // away) grow that row, which follows down like a new line when the reader was at the end.
     // And the line under the buttons (Sending..., Sent., the arm note, not sure): it grows the last row, so it follows too.
+    // And waiting/approval: the agent starting to wait turns the newest ask's line into "Answer it on your computer.",
+    // which can wrap onto a second line.
     val follow = Chat.followKey(thread) + "|" + state.pending.size + "|" + state.pending.count { it.failed } + "|" +
-        (thread.choices?.key ?: "") + "|" + state.pressing + "|" + state.armed?.n + "|" + state.answered?.at + "|" + state.unsureKey
+        (Chat.liveChoices(thread)?.key ?: "") + "|" + waiting + "|" + approval + "|" + state.pressing + "|" + state.armed?.n + "|" + state.answered?.at + "|" + state.unsureKey
     var opened by remember { mutableStateOf(false) }
     var shownCount by remember { mutableStateOf(0) }
     var pendingCount by remember { mutableStateOf(state.pending.size) }
@@ -385,8 +397,9 @@ private fun Conversation(
                             textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 6.dp))
                         is Chat.Item.Message -> {
                             val choices = Chat.choicesFor(it.row, thread)
-                            if (choices != null) QuestionBubble(it.row.text, choices, choicesState(choices, state, choiceClock), p, maxWidth, onPress)
+                            if (choices != null) ChoicesView(it.row, choices, state, choiceClock, p, maxWidth, onPress)
                             else MessageRow(it, name, p, time, maxWidth, newestMine, state.flying,
+                                asking = Chat.askingNow(it.row, thread.rows, waiting, approval), approval = approval,
                                 onRetry = { r -> scope.launch { onRetryRow(r) } })
                         }
                     }
@@ -405,16 +418,143 @@ private fun Conversation(
     }
 }
 
-/** What a question's buttons show now, decided by Chat.shownChoicesState (tested). */
-private fun choicesState(c: Chat.Choices, state: ChatPoller.State, now: Long): Chat.ChoicesState =
-    Chat.shownChoicesState(c, state.pressing, state.sending, state.answered, state.armed, state.unsureKey, now)
+/** What one group of buttons shows now, decided by Chat.shownChoicesState (tested). */
+private fun choicesState(
+    c: Chat.Choices, state: ChatPoller.State, now: Long,
+    part: Chat.ChoicesPart = Chat.ChoicesPart.Plain, among: List<Chat.ChoiceOption> = c.options,
+): Chat.ChoicesState =
+    Chat.shownChoicesState(c, state.pressing, state.sending, state.answered, state.armed, state.unsureKey, now, part, among)
+
+/** ChatView.choicesView: the deny-only card, a permission's card (when its Allow and Deny are among the options), or a
+ *  question's buttons. allow -1 on the deny-only card is no option's number, so "Allowed." never shows there. */
+@Composable
+private fun ChoicesView(
+    row: Chat.Row, choices: Chat.Choices, state: ChatPoller.State, now: Long, p: ChatPalette, width: androidx.compose.ui.unit.Dp,
+    onPress: (Chat.ChoiceOption, Chat.Choices) -> Unit,
+) {
+    when (val shape = Chat.shape(row, choices)) {
+        is Chat.Shape.DenyOnly -> DenyOnlyCard(shape.deny, choicesState(choices, state, now,
+            Chat.ChoicesPart.Main(allow = -1, deny = shape.deny.n), listOf(shape.deny)), p, width) { onPress(it, choices) }
+        is Chat.Shape.Card -> PermissionCard(shape.perm, shape.buttons, choices.key,
+            mainState = choicesState(choices, state, now, Chat.ChoicesPart.Main(shape.perm.allow, shape.perm.deny),
+                listOf(shape.buttons.allow, shape.buttons.deny)),
+            moreState = choicesState(choices, state, now, Chat.ChoicesPart.More, shape.buttons.more), p = p, width = width) { onPress(it, choices) }
+        Chat.Shape.Question -> QuestionBubble(row.text, choices, choicesState(choices, state, now), p, width, onPress)
+    }
+}
+
+/** The agent's bubble a question or card sits in: no tail, the agent's colour, at most the conversation's bubble width. */
+@Composable
+private fun AgentCard(p: ChatPalette, width: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier,
+                      content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
+    Box(modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 10.dp)) {
+        Column(Modifier.widthIn(max = width).clip(RoundedCornerShape(18.dp)).background(p.agentBubble)
+            .padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp), content = content)
+    }
+}
+
+/** The line under a group of buttons: Sending…, Sent., Allowed., Denied., the arm note, or (danger) not sure or refused.
+ *  Said aloud as it changes (the board's role="status"). */
+@Composable
+private fun ChoiceNote(s: Chat.ChoicesState, p: ChatPalette) {
+    s.note?.let { Text(it, color = if (s.danger) p.danger else p.secondary, fontSize = 13.sp, lineHeight = 17.sp,
+        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
+}
+
+/**
+ * A permission prompt (ChatChoices.swift's PermissionCard): "Wants to <what>: <target>." with the what-words in the
+ * danger colour for a delete, its own words, Allow and Deny at equal weight (gone once one went), the line under them,
+ * and Show details: the reason, the detail (at most 14 lines, then it scrolls), and the other options with their own line.
+ */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+private fun PermissionCard(
+    perm: Chat.Permission, card: Chat.CardButtons, key: String, mainState: Chat.ChoicesState, moreState: Chat.ChoicesState, p: ChatPalette,
+    width: androidx.compose.ui.unit.Dp, onPress: (Chat.ChoiceOption) -> Unit,
+) {
+    // Per prompt: a new prompt on the same row starts closed (the row's list item can outlive one prompt).
+    var details by remember(key) { mutableStateOf(false) }
+    // The arm note can sit in Show details, so it opens when a choice there is armed.
+    LaunchedEffect(moreState.armedN) { if (moreState.armedN != null) details = true }
+    // Opened, the details grow the card downward, below the screen's edge when it is the newest row (the list keeps its
+    // first line where it is): the whole card scrolls itself into view, its end included, so the tap visibly does
+    // something.
+    val shown = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
+    LaunchedEffect(details) { if (details) { kotlinx.coroutines.delay(50); shown.bringIntoView() } }
+    AgentCard(p, width, Modifier.bringIntoViewRequester(shown)) {
+        val does = Chat.permissionDoes(perm.kind)
+        val ask = buildAnnotatedString {
+            append("Wants to ")
+            withStyle(SpanStyle(color = if (perm.kind == "delete") p.danger else p.primary)) { append(does) }
+            append((perm.target?.let { ": $it" } ?: "") + ".")
+        }
+        Text(ask, color = p.primary, fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.semantics { contentDescription = Chat.permissionAsk(perm) })
+        perm.says?.let { Text("It says: $it", color = p.secondary, fontSize = 16.sp, lineHeight = 21.sp) }
+        // A traversal group, not a label: a label of its own would be one more TalkBack stop before Allow and Deny (the
+        // iPhone's .contain labels the group without a stop).
+        if (!mainState.settled) Row(Modifier.fillMaxWidth().semantics { isTraversalGroup = true },
+            horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            ChoiceButton(card.allow, mainState, p, fill = true, onPress, caption = "Allow", spoken = "Allow, $does",
+                modifier = Modifier.weight(1f))
+            ChoiceButton(card.deny, mainState, p, fill = true, onPress, caption = "Deny", spoken = "Deny", modifier = Modifier.weight(1f))
+        }
+        ChoiceNote(mainState, p)
+        Row(Modifier.heightIn(min = 44.dp).clickable(role = Role.Button) { details = !details }
+            // Said as "Show details" and its state: the arrow is drawn, not read ("up-pointing small triangle").
+            .clearAndSetSemantics { contentDescription = "Show details"; role = Role.Button
+                stateDescription = if (details) "Open" else "Closed" },
+            verticalAlignment = Alignment.CenterVertically) {
+            Text("Show details " + if (details) "\u25B4" else "\u25BE", color = p.secondary, fontSize = 13.sp)
+        }
+        if (details) Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            perm.reason?.let { Text(it, color = p.secondary, fontSize = 13.sp, lineHeight = 17.sp) }
+            perm.detail?.let {
+                // At most 14 lines, then it scrolls (the spec): 14 lines of 17sp, read at the text size drawn, plus the box's
+                // own padding.
+                val most = with(LocalDensity.current) { (17.sp * 14).toDp() } + 16.dp
+                Box(Modifier.fillMaxWidth().heightIn(max = most).clip(RoundedCornerShape(8.dp)).background(p.sunk)
+                    .verticalScroll(rememberScrollState()).padding(horizontal = 10.dp, vertical = 8.dp)) {
+                    Text(it, color = p.primary, fontSize = 13.sp, lineHeight = 17.sp, fontFamily = FontFamily.Monospace)
+                }
+            }
+            if (card.more.isNotEmpty()) {
+                ChoiceButtons(card.more, moreState, p, onPress)
+                ChoiceNote(moreState, p)
+            }
+        }
+    }
+}
+
+/** kosmos#8952 slice (c): a permission too long to show here in full. Nobody approves what they cannot read, so Yes stays
+ *  on the computer; refusing is safe, so Deny works here (ChatChoices.swift's DenyOnlyCard). */
+@Composable
+private fun DenyOnlyCard(deny: Chat.ChoiceOption, s: Chat.ChoicesState, p: ChatPalette, width: androidx.compose.ui.unit.Dp,
+                         onPress: (Chat.ChoiceOption) -> Unit) {
+    AgentCard(p, width) {
+        Text(Chat.denyOnlyAsk, color = p.primary, fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold)
+        Text(Chat.denyOnlyYesNote, color = p.secondary, fontSize = 16.sp, lineHeight = 21.sp)
+        if (!s.settled) ChoiceButton(deny, s, p, fill = true, onPress, caption = "Deny", spoken = "Deny")
+        ChoiceNote(s, p)
+    }
+}
+
+/** The options, wrapping like words; one per line, full width, at large text sizes. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ChoiceButtons(options: List<Chat.ChoiceOption>, s: Chat.ChoicesState, p: ChatPalette, onPress: (Chat.ChoiceOption) -> Unit) {
+    if (LocalDensity.current.fontScale > 1.3f) Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        for (o in options) ChoiceButton(o, s, p, fill = true, onPress)
+    } else FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        for (o in options) ChoiceButton(o, s, p, fill = false, onPress)
+    }
+}
 
 /**
  * A question: its words, then its options as buttons, all in one agent bubble, and the line under them (Sending…,
  * Sent., the arm note, or not sure in the danger colour), as ChatChoices.swift's QuestionBubble. No tail: a question
  * stands alone. At large text sizes the buttons go one per line, full width.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun QuestionBubble(
     text: String, choices: Chat.Choices, s: Chat.ChoicesState, p: ChatPalette, width: androidx.compose.ui.unit.Dp,
@@ -422,57 +562,53 @@ private fun QuestionBubble(
 ) {
     val uris = LocalUriHandler.current
     val open = remember(uris) { { url: String -> try { uris.openUri(url) } catch (e: Exception) { } } }
-    val large = LocalDensity.current.fontScale > 1.3f
-    Box(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 10.dp)) {
-        Column(Modifier.widthIn(max = width).clip(RoundedCornerShape(18.dp)).background(p.agentBubble)
-            .padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(messageText(text, p, open), color = p.primary, fontSize = 16.sp, lineHeight = 21.sp)
-            val press = { o: Chat.ChoiceOption -> onPress(o, choices) }
-            if (large) Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                for (o in choices.options) ChoiceButton(o, s, p, fill = true, press)
-            } else FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                for (o in choices.options) ChoiceButton(o, s, p, fill = false, press)
-            }
-            // Said aloud as it changes (the board's role="status"): TalkBack hears the arm note, Sending… and Sent.
-            s.note?.let { Text(it, color = if (s.danger) p.danger else p.secondary, fontSize = 13.sp, lineHeight = 17.sp,
-                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
-        }
+    AgentCard(p, width) {
+        Text(messageText(text, p, open), color = p.primary, fontSize = 16.sp, lineHeight = 21.sp)
+        ChoiceButtons(choices.options, s, p) { onPress(it, choices) }
+        ChoiceNote(s, p)
     }
 }
 
-/** One option: its number in the secondary colour, then its words; a 2 dp edge while armed; off (half seen) while the
- *  buttons are off. */
+/** One option: its number in the secondary colour, then its words (or a card's [caption], Allow or Deny, in their place);
+ *  a 2 dp edge while armed; off (half seen) while the buttons are off. TalkBack hears [spoken]: the option's words, or the
+ *  card's. */
 @Composable
-private fun ChoiceButton(o: Chat.ChoiceOption, s: Chat.ChoicesState, p: ChatPalette, fill: Boolean, onPress: (Chat.ChoiceOption) -> Unit) {
+private fun ChoiceButton(
+    o: Chat.ChoiceOption, s: Chat.ChoicesState, p: ChatPalette, fill: Boolean, onPress: (Chat.ChoiceOption) -> Unit,
+    caption: String? = null, spoken: String = o.label, modifier: Modifier = Modifier,
+) {
     val armed = s.armedN == o.n
     val shape = RoundedCornerShape(10.dp)
-    val words = buildAnnotatedString { withStyle(SpanStyle(color = p.secondary)) { append("${o.n} ") }; append(o.label) }
+    val words = if (caption != null) AnnotatedString(caption)
+        else buildAnnotatedString { withStyle(SpanStyle(color = p.secondary)) { append("${o.n} ") }; append(o.label) }
     Box(
-        (if (fill) Modifier.fillMaxWidth() else Modifier).heightIn(min = 44.dp).alpha(if (s.off) 0.5f else 1f).clip(shape)
+        (if (fill) modifier.fillMaxWidth() else modifier).heightIn(min = 44.dp).alpha(if (s.off) 0.5f else 1f).clip(shape)
             .background(p.card).border(if (armed) 2.dp else 1.dp, if (armed) p.primary else p.optionStroke, shape)
             // The lasting hint is what TalkBack says after "double-tap to" (iOS's accessibilityHint), not part of the name.
             .clickable(enabled = !s.off, role = Role.Button,
                 onClickLabel = if (o.lasting) "choose. It changes what the agent may do from now on, so it needs a second double-tap within 15 seconds" else null) { onPress(o) }
             .semantics {
-                contentDescription = o.label
+                contentDescription = spoken
                 if (armed) stateDescription = "Armed"
             }
             .padding(horizontal = 14.dp, vertical = 7.dp),
-        contentAlignment = Alignment.CenterStart,
+        contentAlignment = if (caption != null) Alignment.Center else Alignment.CenterStart,
     ) { Text(words, color = p.primary, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold) }
 }
 
 @Composable
 private fun MessageRow(
     item: Chat.Item.Message, name: String, p: ChatPalette, time: (Long) -> String, maxWidth: androidx.compose.ui.unit.Dp,
-    newestMine: String?, flying: Set<String>, onRetry: (Chat.Row) -> Unit,
+    newestMine: String?, flying: Set<String>, asking: Boolean = false, approval: Boolean = false, onRetry: (Chat.Row) -> Unit,
 ) {
     val r = item.row
     val top = if (item.firstOfRun) 8.dp else 2.dp
     when {
         r.who == Chat.Who.KOSMOS && r.wayThrough == null -> Text(r.text, color = p.secondary, fontSize = 13.sp,
             textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 6.dp))
-        r.wayThrough != null -> Text(Chat.wayThroughLine(r.wayThrough, name, open = false), color = p.secondary, fontSize = 13.sp,
+        // A question or permission with no buttons says where to answer while the agent waits on it (Chat.askingNow).
+        r.wayThrough != null -> Text(Chat.wayThroughLine(if (asking) Chat.askedWay(r.wayThrough, approval) else r.wayThrough, name, open = asking),
+            color = p.secondary, fontSize = 13.sp,
             textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 6.dp))
         else -> {
             val mine = r.who == Chat.Who.PERSON
