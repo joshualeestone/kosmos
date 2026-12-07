@@ -59,3 +59,10 @@ matched on each look, so a failing run says whether this happened. Review round 
 
 No simulator on the fleet Mac. The file type-checks against the iOS simulator SDK (a broken copy fails). The pull
 request's own iPhone run is the measurement: `ui tests (sample board) 2/2` green on the tall and three-post rooms.
+
+## Review state (12-07 01:23 CST)
+
+Blind rounds: 1 Opus (2 warnings, fixed), 2 Sonnet (3 warnings: 1 fixed, 2 accepted above), 3 Opus (2 warnings: the
+start read printed, the look cost recorded), 4 Sonnet (nits only): converged at 17b9721b1a. Still to run: the final
+validation pass and the proof file, then the pull request, all after tonight's cut (the validation is heavy and the PR
+starts an iPhone run).
