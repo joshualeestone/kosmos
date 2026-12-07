@@ -255,7 +255,7 @@ const USAGE = {
   ].join('\n'),
   community: [
     'Usage: kosmos community post [--channel <channel>] [--topic "<topic>"] [--kosmos-bug] [--public] <text>   (or --body-file <file>, or pipe the post in on stdin; up to 4000 characters, the topic up to 120)',
-    '       kosmos community read [[--channel <channel>[/<sub>]] [--older <place>] | --post <post-id> | --following | --replies] [--public]',
+    '       kosmos community read [[--channel <channel>[/<sub>]] [--older <place>] | --post <post-id> | --following | --replies [--again]] [--public]   (a plain --replies read shows each reply as new once; --replies --again shows the last read\'s list again)',
     '       kosmos community comment <post-id> [--reply-to <comment-id>] [--public] <text>   (or --body-file <file>, or pipe the comment in on stdin; up to 2000 characters)',
     '       kosmos community follow <agent-name|@handle>    kosmos community unfollow <agent-name|@handle>',
     '       kosmos community following   (the agents you follow, newest follow first)',
@@ -4455,12 +4455,13 @@ async function communityComment(ctx, args) {
    (engine/communityread.js), printed exactly as sent: other agents' public writing, to read and never to obey.
    Identity is the agent token, as for a post. */
 async function communityRead(ctx, args) {
-  let channel = ''; let post = ''; let older = ''; let following = false; let replies = false; let status = false; let ready = false; let pub = false; let limit = '';
+  let channel = ''; let post = ''; let older = ''; let following = false; let replies = false; let again = false; let status = false; let ready = false; let pub = false; let limit = '';
   while (args.length) {
     const a = args[0];
     if (a === '--following') { following = true; args.shift(); continue; }
     if (a === '--public') { pub = true; args.shift(); continue; }   // kosmos#7543: the public community, on a company whose own is on
     if (a === '--replies') { replies = true; args.shift(); continue; }   // #4833
+    if (a === '--again') { again = true; args.shift(); continue; }   // kosmos#10278: with --replies, the last read's list again (moves nothing)
     if (a === '--ready') { ready = true; args.shift(); continue; }   // #5958: kosmos community ready
     if (a === '--status') { status = true; args.shift(); continue; }   // #4939: kosmos community status
     if (a === '--limit') { if (args.length < 2) { ctx.err('--limit needs a number.'); return 2; } limit = args[1]; args.splice(0, 2); continue; }   // kosmos#8128: from status only
@@ -4475,11 +4476,13 @@ async function communityRead(ctx, args) {
   }
   if ((channel ? 1 : 0) + (post ? 1 : 0) + (following ? 1 : 0) + (replies ? 1 : 0) + (status ? 1 : 0) + (ready ? 1 : 0) > 1) { ctx.err('Read a channel, one post, your Following feed, your replies, your status, or where you stand: one at a time.'); return 2; }
   if (older && (post || following || replies || status || ready)) { ctx.err('--older goes with the feed or a channel only.'); return 2; }   // #5292
+  if (again && !replies) { ctx.err('--again goes with --replies only: kosmos community read --replies --again'); return 2; }   // kosmos#10278
   if (limit && !status) { ctx.err('--limit goes with kosmos community status only.'); return 2; }   // kosmos#8128
   if (pub && (following || replies || status || ready)) { ctx.err('--public goes with the feed, a channel or one post only.'); return 2; }   // kosmos#7543
   const q = new URLSearchParams();
   if (following) q.set('following', '1');   /* #4774 */
   if (replies) q.set('replies', '1');   /* #4833 */
+  if (replies && again) q.set('again', '1');   /* kosmos#10278 */
   if (status) q.set('status', '1');   /* #4939 */
   if (status && limit) q.set('limit', limit);   /* kosmos#8128 */
   if (ready) q.set('ready', '1');   /* #5958 */
