@@ -24,8 +24,8 @@
 #
 # 🔑 CI RUNS A SUBSET, AND THE TWO SCOPINGS ARE DIFFERENT AXES (#2445, Baron option d).
 # There are TWO independent narrowings, and conflating them is the trap:
-#   - The PATHS filter below scopes WHICH PRs pay the cost (only a rendered-surface
-#     change fires this job). It does NOT change what a green covers.
+#   - The PATHS filter below scopes WHICH PRs pay the cost (a rendered-surface change fires this job, and since
+#     kosmos#10327 so does server.js or web/sw.js). It does NOT change what a green covers.
 #   - KOSMOS_BC_CI_ALLOWLIST (set on the select job's split step; each check job gets its share) scopes WHAT RUNS, and therefore
 #     WHAT A GREEN COVERS: the timing-insensitive, headless-ROBUST DOM-state subset
 #     (the #2085 gate class -- element present / hidden / clickable / labeled). The
@@ -39,6 +39,8 @@
 # #4119: the select job ALSO adds the checks this PR's page diff selects
 # (tools/bc-pr-select.js), and those can be timing or paint checks. So a green covers the
 # DOM-state gate plus the selected checks, still not full 3b coverage.
+# kosmos#10327: a server.js or web/sw.js change adds the short named set in docs/browser-checks/server-reads.txt
+# (checks that read what the server sends), not every check the server could affect.
 # #9889: and since the checks run on ubuntu-latest, a green covers the LINUX board for every check not on
 # docs/browser-checks/mac-only.txt; only the listed ones assert the Mac board in the PR. A page change that breaks
 # only the Mac board, in a check green on both, is caught by the nightly full run on macOS or at the cut, not here.
@@ -89,12 +91,15 @@
 #      data can break a check while touching NONE of the filtered paths -- and it then
 #      surfaces only at cut, the same failure mode this job exists to kill, from a
 #      different trigger surface. This is the card's own "leaky filter" open question,
-#      resolved DELIBERATELY: adding engine/** or server.js would fire this browser
+#      resolved DELIBERATELY for engine/**: adding it would fire this browser
 #      job on the MAJORITY of PRs and defeat the load-scoping that is the whole reason
 #      to run in CI rather than locally. So the narrow filter is a trade, not an
 #      oversight: it catches the DIRECT-page-change class (the measured #2085 incident,
 #      which touched web/index.html) early, and the cut's 3b stays the backstop
-#      for the server/engine-data-driven render changes this trigger cannot see. Do not
+#      for the server/engine-data-driven render changes this trigger cannot see. server.js
+#      and web/sw.js are on the trigger since kosmos#10327 (#10048 broke three checks through them
+#      alone, 67 of 369 merged PRs a week), but they run only the short server-reads.txt set, so a
+#      server change that breaks a check NOT on that list still reaches the cut. Do not
 #      read a green here as full render coverage. Precisely what IS and IS NOT covered,
 #      so this enumeration is honest rather than just "complete": the check-SHAPING
 #      inputs are in the filter (web/index.html; docs/browser-checks/; test-support/,
@@ -167,9 +172,9 @@ on:
       - 'tools/bc-mac-only.js'
       # kosmos#10327: these two decide what the page is sent (headers, policy, read answers, what the worker lets
       # through), and #10048 broke three checks through them alone. A change here runs the allowlist plus the
-      # checks in docs/browser-checks/server-reads.txt (tools/bc-pr-select.js), not the whole layer. Last week's
-      # merges: 67 of 369 pull requests touched one of them and nothing else on this list, about 67 more runs a
-      # week of this workflow's three jobs.
+      # checks in docs/browser-checks/server-reads.txt (tools/bc-pr-select.js), not the whole layer.
+      # Measured on the pull requests merged 11-30 to 12-06 (gh pr list, kosmos#10327): 67 of 369 touched one
+      # of them and nothing else on this list, so about 67 more runs a week of this workflow's three jobs.
       - 'server.js'
       - 'web/sw.js'
 

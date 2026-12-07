@@ -442,6 +442,7 @@ test('#10048 replay (kosmos#8909): its server.js and web/sw.js change selects th
   const got = rows(run('09a72eaa92~6', '09a72eaa92'));
   for (const n of ['render-otheraccounts-6178', 'render-allagents-4812', 'render-avatar-bundle-9672']) {
     assert.match(got.get(n) || '', /server server\.js/, `${n} was not selected by #10048's server.js change`);
+    assert.match(got.get(n) || '', /server web\/sw\.js/, `${n} was not selected by #10048's web/sw.js change`);
   }
 });
 
@@ -456,6 +457,7 @@ test('server-reads.txt: a name the driver cannot run stops the selection rather 
   assert.deepEqual(sel.serverReads('# a comment\nrender-a   # why\n\nrender-b\n', can), ['render-a', 'render-b']);
   assert.throws(() => sel.serverReads('render-a\nrender-gone\n', can), /render-gone/);
   assert.throws(() => sel.serverReads('render-a; rm\n', can), /render-a; rm/);
+  assert.throws(() => sel.serverReads('render-a\nrender-b\nrender-a  # again\n', can), /render-a more than once/);
 });
 
 test('through select(): server.js or web/sw.js selects the list, no server change does not, and editing the list does', () => {
