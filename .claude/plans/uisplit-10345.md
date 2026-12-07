@@ -30,7 +30,7 @@ jobs are the measurement.
   line by hand.
 - #10126 (DesignShotsUITests, only with UI_SAMPLE_SHOTS), #9983 (RoomListUITests, the UIKit list), #10062 and #9822
   (comments only) do not change the lazy halves.
-Net: still about even. If #10317 lands first, 2/2 is about 7 minutes lighter than 1/2, well inside the limit either way.
+Net: still about even. If #10317 lands first, 2/2 is about 8 minutes lighter than 1/2, well inside the limit either way.
 
 **After the open pull requests land (Splinter 05:52: even AFTER, not today).** Minutes from each pull request's own
 iPhone run: FilesSortUITests 4.0 (#10053, job 146286985494), PasteFileUITests 0.9 (#10047, job 146280382578),
