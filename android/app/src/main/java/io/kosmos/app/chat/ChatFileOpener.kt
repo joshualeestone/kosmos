@@ -129,6 +129,8 @@ object ChatFileStore {
  *
  * [scope] is the open chat's own (it ends when the chat closes, so a file is never handed over after the person left);
  * [stillCurrent] says the chat's account is still the one signed in (ChatPollers.scope), checked before the hand-over.
+ * Main thread only: [open] is called from a tap and [scope] must run on the main thread (ChatHost gives it
+ * Dispatchers.Main.immediate), since the one-at-a-time check and each card's state are read and written there unlocked.
  */
 class ChatFileOpener(
     private val context: Context,
