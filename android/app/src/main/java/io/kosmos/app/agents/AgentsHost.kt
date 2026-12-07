@@ -76,7 +76,7 @@ fun AgentsHost(
     agentsTab: Boolean,
     onEffect: (Agents.Effect) -> Unit,
     modifier: Modifier = Modifier,
-    restoreChat: Boolean = true,
+    restoreChat: Boolean,
 ) {
     var runs by remember { mutableIntStateOf(0) }   // Try again starts a new run
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -102,6 +102,8 @@ fun AgentsHost(
     var savedChat by rememberSaveable(stateSaver = Saver<Agents.OpenChat?, List<String>>(
         save = { Agents.savedChat(it) }, restore = { Agents.chatFromSaved(it) },
     )) { mutableStateOf<Agents.OpenChat?>(null) }
+    // In composition, not an effect: BoardHost's notification-tap effect (pushOpened) must run after it, so a launch
+    // from a tapped notification still closes the chat put back.
     remember(poller) { if (restoreChat) poller.restoreChat(savedChat) }
     LaunchedEffect(state.chat) { savedChat = poller.state.value.chat }
 

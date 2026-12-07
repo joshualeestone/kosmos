@@ -59,6 +59,8 @@ Found in the challenge loop and built:
 - Kept on purpose: a chat put back but not yet drawn (its Mac not answering) stays saved across further recreations,
   and shows when that Mac's list comes up, unless the board settles on another Mac, the session is found ended, or a
   board page or a notification tap closes it first.
+- Kept on purpose: the first read after a recreation has listed nothing yet, so it gets no 401 grace; one 401, or
+  no cookie, drops the chat put back (pinned in AgentsTabTest). The person lands on the list with the draft kept.
 
 - Rejected: `configChanges` on MainActivity. It would keep everything across a rotation, but changes how the whole
   app takes a configuration change (the WebView, the text size, dark mode), far more than this NIT.

@@ -216,6 +216,12 @@ class AgentsTabTest {
         gone = Agents.afterRead(gone, mac, list("dana"), 2).state
         assertNull(Agents.chatShown(gone))
         assertTrue(Agents.listShown(true, gone))
+        // Deliberate: the first read after a recreation has listed nothing this run, so it gets no grace, and one 401
+        // (or no cookie, read as one) drops the chat put back. The person lands on the list; the draft is kept.
+        for (reply in listOf(unauthorized, null)) {
+            val first = Agents.startRun(Agents.pageSettled(Agents.chatRestored(TabState(), chat), mac, false, host), 100_000)
+            assertNull(Agents.afterRead(first, mac, reply, 1).state.chat)
+        }
         // Nothing is put back over a board page, over a chat already open, for a session not an agent's, or when
         // nothing was saved.
         val board = TabState(boardOver = true)

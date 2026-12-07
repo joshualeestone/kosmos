@@ -49,7 +49,7 @@ class AgentsHostFixtureActivity : ComponentActivity() {
                 LaunchedEffect(poller) { poller.pageSettled(MAC, failed = false) }
                 if (state.listMac == null || state.boardOver) Text("Board page (fixture)")
                 AgentsHost(poller = poller, state = state, agentsTab = true,
-                    onEffect = { Log.i(TAG, "effect $it") }, modifier = Modifier.fillMaxSize())
+                    onEffect = { Log.i(TAG, "effect $it") }, modifier = Modifier.fillMaxSize(), restoreChat = true)
             }
         }
     }
