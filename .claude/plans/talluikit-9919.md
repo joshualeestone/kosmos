@@ -1,0 +1,27 @@
+# talluikit-9919: ChatTallOpenUITests moves from the lazy arm to the UIKit arm (kosmos#9919)
+
+## What the failed jobs say (pull request runs created 11-30 to 12-06, every finished "ui tests" job's log read)
+- 112 jobs ran the class. `testAChatOfTallRepliesOpensOnItsNewest` failed its first try in 13 and both tries in 6.
+  14 of those failures say the same thing with the same numbers: "tall20, first open: the newest message is not wholly
+  on screen", the 23 pt miss of kosmos#9089 on a slow simulator. The rest are "Timed out while evaluating UI query".
+- So it is the APP, on the lazy list, and only there: the class is in the lazy arm's list alone.
+- Since pull request #9930 (iPhone builds 85, 86) no person reaches the lazy list in an agent's chat.
+
+## Decision
+Do not fix the lazy list (kosmos#9864 removes it). Move the class to the UIKit arm, the list every phone draws. The
+class already switches lists (UIKitListArm.set and assertDrawn).
+Rejected: leaving it (a red about a list nobody sees, about 78 rerun Mac-minutes in the week); deleting it (the UIKit
+list would then have no check that a chat of tall replies opens on its newest).
+
+## Finished looks like
+- `ios/tools/ui-sample.sh`: the class is off the lazy arm and on the UIKit arm, in half 1/2 (the shorter half:
+  median 37 min, longest 43, limit 75; the class takes about 6).
+- The pull request's own "uikit list (sample board) 1/2" job shows the three checks run and pass on a hosted Mac.
+
+## Weakest premise
+That the UIKit list passes these on a slow hosted simulator. The runner's old comment says "the UIKit list already
+passed"; that was measured before the hosted runs existed. THE PULL REQUEST'S OWN RUN IS THE MEASUREMENT: if it is red
+there, that is a miss on the list people use, and worth more than the green.
+
+## Not measured locally
+No simulator run here: the arm takes over an hour and the hosted Mac is the machine that matters.
