@@ -49,10 +49,9 @@ object ChatEmoji {
     const val buttonHint = "Shows emoji in place of the keyboard"
     /** The same hint as TalkBack says it, after "double-tap to" (Android's click label is a verb phrase). */
     const val buttonClickLabel = "show emoji in place of the keyboard"
-    /** The panel's name (the board's aria-label); More's title, action and Done are for More in the reactions menu,
+    /** The panel's name (the board's aria-label); More's title and Done are for More in the reactions menu,
      *  which comes by a rebase once the reactions (slice C2 part 3) have landed. */
     const val panelLabel = "Pick an emoji"
     const val moreTitle = "Reactions"
-    const val moreAction = "More"
     const val done = "Done"
 }

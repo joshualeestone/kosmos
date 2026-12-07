@@ -1215,7 +1215,9 @@ private fun Composer(
     LaunchedEffect(emojiOpen) { if (!emojiOpen) kept = null }
     // Words changed from outside (a send, a restore) take over the box with the cursor at their end, and the kept place
     // goes, so a later return of the old words never brings back an old place in them.
-    LaunchedEffect(draft) { if (field.text != draft) { field = TextFieldValue(draft, TextRange(draft.length)); kept = null } }
+    // Compared with the words now, not this composition's draft: a key or a pick landing before the effect runs is the
+    // box's own and keeps its place.
+    LaunchedEffect(draft) { val now = currentDraft(); if (field.text != now) { field = TextFieldValue(now, TextRange(now.length)); kept = null } }
     // While the panel is open the box is unfocused (opening clears focus; a tap in the box closes the panel), so nothing
     // but a pick moves the place, and kept, the cursor after the last pick, cannot go stale against the box's own.
     LaunchedEffect(typeAsk) { if (typeAsk > 0) { withFrameNanos { }; runCatching { focus.requestFocus() }; keyboard?.show() } }

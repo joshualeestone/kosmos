@@ -10,10 +10,11 @@ his, wired by whichever of us rebases second.
 
 1. The face in the box opens the board's 80 (the same list and order as web/index.html's PJ_EMOJI, checked by a JVM
    test) in the keyboard's place; a pick goes in at the cursor (selection replaced, a surrogate pair never split, two
-   quick picks two; ChatEmoji.insert and pickAt tested); the keyboard symbol or a tap in the box closes it with the keyboard back; Back closes it first; seen on
-   the emulator, light, dark, 1.5x, rotated.
+   quick picks two; ChatEmoji.insert and pickAt tested); the keyboard symbol or a tap in the box closes it with the
+   keyboard back; Back closes it first; seen on the emulator, light, dark, 1.5x, rotated (also with a 3-button bar).
 2. More at the end of the reactions menu's quick row opens the same 80, the person's own marked, a pick toggling it
-   (after part 3 lands).
+   (after part 3 lands: this branch is rebased onto it and More added before its PR opens; More's label is the
+   existing Chat.moreAction).
 
 ## Decisions
 

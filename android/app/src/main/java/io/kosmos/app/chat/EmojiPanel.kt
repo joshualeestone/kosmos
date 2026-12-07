@@ -94,7 +94,7 @@ internal fun EmojiPanel(p: ChatPalette, pick: (String) -> Unit, modifier: Modifi
 internal fun EmojiGrid(p: ChatPalette, pick: (String) -> Unit, modifier: Modifier = Modifier, marked: Set<String> = emptySet(),
                        spoken: (String) -> String = { it }) {
     val glyph = with(LocalDensity.current) { 28.dp.toSp() }
-    // 4 dp at the sides, so on a 360 dp phone each of the eight is 44 dp wide.
+    // 4 dp at the sides, so at 360 dp wide and wider each of the eight is at least 44 dp wide (always 44 dp high).
     LazyVerticalGrid(GridCells.Fixed(ChatEmoji.perRow), modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp)) {
         items(ChatEmoji.all, key = { it }) { e ->
             Box(Modifier.heightIn(min = 44.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp))
