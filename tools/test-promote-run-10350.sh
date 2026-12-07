@@ -131,6 +131,9 @@ has "$(git -C "$O" show main:dist/latest.json)" "\"version\":\"$V\"" && has "$(g
 go
 [ "$rc" = 0 ] && [ ! -s "$STUB_ARGS" ] && pass "rerun: gates not run again, exit 0" || bad "rerun: rc $rc, channel args '$(cat "$STUB_ARGS")'"
 
+go --approval "another GO naming $V"
+[ "$rc" = 22 ] && has "$last" "does not carry 'Approval: another GO naming $V'" && [ ! -s "$STUB_ARGS" ] && [ ! -s "$STUB_DEPLOYS" ] && pass "rerun under another approval: stopped, gates and deploy not run" || bad "rerun other approval: rc $rc, last '$last'"
+
 export STUB_DEPLOY=live; go; unset STUB_DEPLOY
 [ "$rc" = 0 ] && has "$last" "PROMOTE-DONE $V: already live" && pass "rerun after it is live: deploy's 'already equals LIVE' is DONE" || bad "rerun live: rc $rc, last '$last'"
 
@@ -165,6 +168,9 @@ export STUB_HOLD=unreadable; go
 # a seam without KOSMOS_PROMOTE_RUN_TEST=1 is refused before anything runs
 : > "$STUB_ARGS"; out="$(KOSMOS_PROMOTE_RUN_TEST= bash "$RUN" --site "$S" --version "$V" --sha "$MS" --linux-sha "$LS" --setup-sha "$IS" --commit "$NC" --approval x 2>&1)"; rc=$?
 [ "$rc" = 2 ] && has "$out" "KOSMOS_PROMOTE_RUN_TEST=1 is not" && [ ! -s "$STUB_ARGS" ] && pass "a seam outside a test: refused" || bad "seam without test flag: rc $rc: $out"
+# the setup floor's test knobs without KOSMOS_PROMOTE_RUN_TEST=1 are refused before anything runs (no seam set here)
+: > "$STUB_ARGS"; out="$( unset KOSMOS_PROMOTE_RUN_CHANNEL KOSMOS_PROMOTE_RUN_DEPLOY KOSMOS_PROMOTE_RUN_HOLD KOSMOS_PROMOTE_RUN_LOG; KOSMOS_PROMOTE_RUN_TEST= bash "$RUN" --site "$S" --version "$V" --sha "$MS" --linux-sha "$LS" --setup-sha "$IS" --commit "$NC" --approval x 2>&1)"; rc=$?
+[ "$rc" = 2 ] && has "$out" "KOSMOS_SETUP_FLOOR_TEST is set but KOSMOS_PROMOTE_RUN_TEST=1 is not" && pass "the setup floor's test knobs outside a test: refused" || bad "floor knobs without test flag: rc $rc: $out"
 unset STUB_HOLD
 
 # ---- 6d. commits ahead of origin: a stray one stops it; one unpushed promote commit from an earlier run is pushed ----
@@ -174,17 +180,17 @@ echo x > "$S/stray.txt"; git -C "$S" add stray.txt; git -C "$S" commit -qm "a ha
 newsite recover; export STUB_MODE=pass
 cp "$S/dist/latest-staging.json" "$S/dist/latest.json"; cp "$S/dist/latest-linux-staging.json" "$S/dist/latest-linux.json"
 cp "$S/setup-staging" "$S/setup"; cp "$S/setup-staging.sha256" "$S/setup.sha256"
-git -C "$S" commit -qam "$V: promote to prod (dist/latest.json dist/latest-linux.json setup setup.sha256)" -m "Promote-Run: $V ${MS:0:8}"; go
+git -C "$S" commit -qam "$V: promote to prod (dist/latest.json dist/latest-linux.json setup setup.sha256)" -m "Approval: test GO naming $V" -m "Promote-Run: $V ${MS:0:8}"; go
 [ "$rc" = 0 ] && [ ! -s "$STUB_ARGS" ] && has "$(git -C "$O" show main:dist/latest.json)" "\"version\":\"$V\"" && pass "an unpushed promote commit: pushed, gates not rerun" || bad "recover: rc $rc, last '$last'"
 # the same shape, carrying another file: refused
 newsite recoverextra; export STUB_MODE=pass
 cp "$S/dist/latest-staging.json" "$S/dist/latest.json"; cp "$S/dist/latest-linux-staging.json" "$S/dist/latest-linux.json"; echo x > "$S/extra.txt"; git -C "$S" add extra.txt
-git -C "$S" commit -qam "$V: promote to prod (dist/latest.json dist/latest-linux.json)" -m "Promote-Run: $V ${MS:0:8}"; go
+git -C "$S" commit -qam "$V: promote to prod (dist/latest.json dist/latest-linux.json)" -m "Approval: test GO naming $V" -m "Promote-Run: $V ${MS:0:8}"; go
 [ "$rc" = 22 ] && has "$last" "not on origin" && prod_untouched && pass "an unpushed promote commit carrying another file: stopped" || bad "recover extra: rc $rc, last '$last'"
 # the same shape, naming V with other bytes: not pushed
 newsite recoverbytes; export STUB_MODE=pass
 sed 's/"sha256":"[0-9a-f]*"/"sha256":"00000000000000000000"/' "$S/dist/latest-staging.json" > "$S/dist/latest.json"; cp "$S/dist/latest-linux-staging.json" "$S/dist/latest-linux.json"
-cp "$S/setup-staging" "$S/setup"; git -C "$S" commit -qam "$V: promote to prod (dist/latest.json dist/latest-linux.json)" -m "Promote-Run: $V ${MS:0:8}"; go
+cp "$S/setup-staging" "$S/setup"; git -C "$S" commit -qam "$V: promote to prod (dist/latest.json dist/latest-linux.json)" -m "Approval: test GO naming $V" -m "Promote-Run: $V ${MS:0:8}"; go
 [ "$rc" = 23 ] && has "$last" "dist/latest.json is not byte for byte" && prod_untouched && [ ! -s "$STUB_DEPLOYS" ] && pass "an unpushed promote commit naming V with other bytes: not pushed" || bad "recover bytes: rc $rc, last '$last'"
 
 # the same shape made by hand (no Promote-Run trailer): not pushed
