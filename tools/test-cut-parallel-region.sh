@@ -236,9 +236,9 @@ run "parallel: a final red said, then the full list as before"        "$P YARN_E
 run "parallel: the early word does not make a green exit red"         "$P YARN_EXIT=0 PAGE_EXIT=0 RERUN_RC=0 PAGE_NOW=chk-a" 0 "the page layer is ALREADY RED"
 run "parallel: a green page layer says nothing early (control)"       "$P"                                  0 "" "ALREADY RED"
 run "parallel: a first-attempt FAIL is not final and is not said"     "$P PAGE_FIRST=chk-a"                 0 "" "ALREADY RED"
-# Said DURING the run, not at its end: the page layer goes on for 4 s after its final red and then marks its own end.
+# Said DURING the run, not at its end: the page layer goes on for 8 s after its final red and then marks its own end.
 WANT_REC_ORDER="page_red_now=chk-a<<page_stub_end" \
-run "parallel: the red is recorded while the page layer still runs"   "$P KOSMOS_CUT_PAGE_WATCH_SECS=1 YARN_EXIT=0 PAGE_EXIT=1 RERUN_RC=0 PAGE_NOW=chk-a PAGE_SLOW=4 PAGE_LIST=chk-a" 1 "the page layer is ALREADY RED"
+run "parallel: the red is recorded while the page layer still runs"   "$P KOSMOS_CUT_PAGE_WATCH_SECS=1 YARN_EXIT=0 PAGE_EXIT=1 RERUN_RC=0 PAGE_NOW=chk-a PAGE_SLOW=8 PAGE_LIST=chk-a" 1 "the page layer is ALREADY RED"
 # A stop file that cannot be written neither ends the cut nor hangs it.
 run "parallel: an unwritable stop file does not end a green cut"      "$P PAGE_BLOCK_STOP=1"                0 "STEP: == 3+3b."
 # The arm above is empty if the stand-in blocked nothing: a folder must be where a stop file would have gone.
