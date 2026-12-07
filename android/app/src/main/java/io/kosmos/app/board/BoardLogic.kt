@@ -216,6 +216,31 @@ object Board {
         value.isNotEmpty() && value.all { it.isLetterOrDigit() && it.code < 128 || it == '-' || it == '_' || it == '.' }
 
     /**
+     * kosmos#10064: the headers every request to a Mac with its gate session carries, for Agents, Rooms and Chat alike:
+     * [accept], Sec-Fetch-Site same-origin (so the tunnel passes the board's token on, Agents.fetchSiteHeader), and the
+     * session cookie; Content-Type JSON too when [json]. null with no usable session (isCookieToken).
+     */
+    fun macHeaders(cookie: String?, json: Boolean = false, accept: String = "application/json"): Map<String, String>? {
+        val value = cookie?.takeIf { isCookieToken(it) } ?: return null
+        val h = linkedMapOf(
+            "Accept" to accept,
+            Agents.fetchSiteHeader to "same-origin",
+            "Cookie" to "$macCookieName=$value",
+        )
+        if (json) h["Content-Type"] = "application/json"
+        return h
+    }
+
+    /** A request to [path] on [mac] with [macHeaders]; the Mac's trailing slashes are dropped. null with no session. */
+    fun macRequest(
+        mac: String, method: String, path: String, cookie: String?,
+        body: Map<String, Any>? = null, accept: String = "application/json",
+    ): BoardRequest? {
+        val headers = macHeaders(cookie, accept = accept) ?: return null
+        return BoardRequest(method, mac.trimEnd('/') + "/" + path, body = body, headers = headers)
+    }
+
+    /**
      * The gate's session from its Set-Cookie headers, as the one cookie line the WebView takes for that computer, so the
      * board page opens it already let in. Rebuilt with the gate's own attributes (gate.rs set_cookie_for), never the
      * header as sent, so nothing else in it reaches the WebView: the value, then HttpOnly, Secure, SameSite=Lax, Path=/

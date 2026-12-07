@@ -403,19 +403,11 @@ object Agents {
      * GET <mac>/api/status with the Mac's gate session. Accept JSON, or the gate answers an ended session with its
      * sign-in page at 200 instead of a 401 (kosmos-relay gate.rs is_a_script_fetch). null with no session to send.
      */
-    fun statusRequest(mac: String, cookie: String?): BoardRequest? = macRequest(mac, "api/status", cookie, "application/json")
+    fun statusRequest(mac: String, cookie: String?): BoardRequest? = Board.macRequest(mac, "GET", "api/status", cookie)
 
     /** The agent's picture on its Mac (server.js /api/agent/<name>/avatar), only for a plain agent session name. */
     fun avatarRequest(mac: String, session: String, cookie: String?): BoardRequest? =
-        if (!isAgentSession(session)) null else macRequest(mac, "api/agent/$session/avatar", cookie, "image/*")
-
-    private fun macRequest(mac: String, path: String, cookie: String?, accept: String): BoardRequest? {
-        val value = cookie?.takeIf { Board.isCookieToken(it) } ?: return null
-        return BoardRequest(
-            "GET", mac.trimEnd('/') + "/" + path,
-            headers = mapOf("Accept" to accept, fetchSiteHeader to "same-origin", "Cookie" to "${Board.macCookieName}=$value"),
-        )
-    }
+        if (!isAgentSession(session)) null else Board.macRequest(mac, "GET", "api/agent/$session/avatar", cookie, accept = "image/*")
 
     /**
      * The Mac's session ended: a 401, or the gate's sign-in page (HTML) where the board's JSON should be. A 2xx JSON body

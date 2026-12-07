@@ -14,23 +14,7 @@ object Rooms {
     fun isProjectId(s: String): Boolean =
         s.isNotEmpty() && s.length <= 80 && s.all { it in 'a'..'z' || it in '0'..'9' || it == '-' || it == '_' }
 
-    /**
-     * A request to the Mac with its gate session, as Agents.statusRequest builds one (the same three headers; a test
-     * holds the two together). null with no session to send.
-     */
-    private fun macRequest(mac: String, method: String, path: String, cookie: String?, body: Map<String, Any>? = null): BoardRequest? {
-        val value = cookie?.takeIf { Board.isCookieToken(it) } ?: return null
-        return BoardRequest(
-            method, mac.trimEnd('/') + "/" + path, body = body,
-            headers = mapOf(
-                "Accept" to "application/json",
-                Agents.fetchSiteHeader to "same-origin",
-                "Cookie" to "${Board.macCookieName}=$value",
-            ),
-        )
-    }
-
-    fun projectsRequest(mac: String, cookie: String?): BoardRequest? = macRequest(mac, "GET", "api/projects", cookie)
+    fun projectsRequest(mac: String, cookie: String?): BoardRequest? = Board.macRequest(mac, "GET", "api/projects", cookie)
 
     /** The iPhone's page (ProjectsView.pageSize). */
     const val pageSize = 50
@@ -42,7 +26,7 @@ object Rooms {
     fun roomRequest(mac: String, project: String, cookie: String?, cursor: String? = null): BoardRequest? {
         if (!isProjectId(project)) return null
         val query = "n=$pageSize&archive=0" + (cursor?.let { "&cursor=" + java.net.URLEncoder.encode(it, "UTF-8") } ?: "")
-        return macRequest(mac, "GET", "api/project/$project/room?$query", cookie)
+        return Board.macRequest(mac, "GET", "api/project/$project/room?$query", cookie)
     }
 
     /** The board box's limit (its maxlength), in UTF-16 units as the browser's maxlength and Kotlin's length count. */
@@ -52,13 +36,13 @@ object Rooms {
     fun postRequest(mac: String, project: String, text: String, cookie: String?): BoardRequest? {
         val said = text.trim()
         if (!isProjectId(project) || said.isEmpty() || said.length > postMax) return null
-        return macRequest(mac, "POST", "api/project/$project/room", cookie, mapOf("text" to said))
+        return Board.macRequest(mac, "POST", "api/project/$project/room", cookie, mapOf("text" to said))
     }
 
     /** The room read to its newest post (the iPhone's markSeen, the board's pjMarkSeen): clears its unread count. */
     fun seenRequest(mac: String, project: String, cookie: String?): BoardRequest? {
         if (!isProjectId(project)) return null
-        return macRequest(mac, "POST", "api/project/$project/seen", cookie)
+        return Board.macRequest(mac, "POST", "api/project/$project/seen", cookie)
     }
 
     /**
