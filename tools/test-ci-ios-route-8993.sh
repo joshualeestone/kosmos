@@ -23,6 +23,7 @@ if ! ruby -ryaml -e '
   raise "route outputs build_runner" unless r["outputs"]["build_runner"] == "${{ steps.decide.outputs.build_runner }}"
   d = r["steps"].find { |x| x["id"] == "decide" } or raise "a decide step"
   {"CI_RUNNER" => "${{ vars.KOSMOS_CI_RUNNER }}", "CI_IOS_JOBS" => "${{ vars.KOSMOS_CI_IOS_JOBS }}",
+   "CI_IOS_LABEL" => "${{ vars.KOSMOS_CI_IOS_LABEL }}",
    "EVENT_NAME" => "${{ github.event_name }}", "HEAD_REPO" => "${{ github.event.pull_request.head.repo.full_name }}",
    "THIS_REPO" => "${{ github.repository }}"}.each { |k, v| raise "decide reads #{k} from #{v}" unless d["env"][k] == v }
   raise "decide never pastes a variable into its script" if d["run"].include?("${{")
@@ -44,14 +45,14 @@ fi
 
 SELF='["self-hosted","macOS","arm64","kosmos-ci"]'
 HOSTED='"macos-latest"'
-route() { # <CI_RUNNER> <CI_IOS_JOBS> <EVENT_NAME> <HEAD_REPO> -> build_runner, as the REAL body wrote it
+route() { # <CI_RUNNER> <CI_IOS_JOBS> <EVENT_NAME> <HEAD_REPO> [CI_IOS_LABEL] -> build_runner, as the REAL body wrote it
   : > "$T/out"; mkdir -p "$T/cwd"
-  (cd "$T/cwd" && CI_RUNNER="$1" CI_IOS_JOBS="$2" EVENT_NAME="$3" HEAD_REPO="$4" THIS_REPO=owner/kosmos \
+  (cd "$T/cwd" && CI_RUNNER="$1" CI_IOS_JOBS="$2" CI_IOS_LABEL="${5-}" EVENT_NAME="$3" HEAD_REPO="$4" THIS_REPO=owner/kosmos \
     GITHUB_OUTPUT="$T/out" PATH="/usr/bin:/bin" bash --noprofile --norc -eo pipefail "$T/decide.sh" >/dev/null 2>&1) || echo "EXIT $?" >> "$T/out"
   sed -n 's/^build_runner=//p' "$T/out"; grep '^EXIT' "$T/out" || true
 }
-expect() { # <label> <want> <CI_RUNNER> <CI_IOS_JOBS> <EVENT_NAME> <HEAD_REPO>
-  local got; got="$(route "$3" "$4" "$5" "$6")"
+expect() { # <label> <want> <CI_RUNNER> <CI_IOS_JOBS> <EVENT_NAME> <HEAD_REPO> [CI_IOS_LABEL]
+  local got; got="$(route "$3" "$4" "$5" "$6" "${7-}")"
   if [ "$got" = "$2" ]; then pass "$1"; else fail "$1: got [$got], want [$2]"; fi
 }
 OWN=owner/kosmos
@@ -73,6 +74,26 @@ rm -f "$T/cwd/build"
 expect "another event (workflow_dispatch): macos-latest"                         "$HOSTED" on build   workflow_dispatch ""
 expect "shell syntax in the list runs nothing: macos-latest"                     "$HOSTED" on '$(touch pwned);build;x' push ""
 [ -e "$T/cwd/pwned" ] && fail "the list's text was run as a command" || pass "the list's text is never run"
+
+# One logic build at a time: KOSMOS_CI_IOS_LABEL names the label asked for instead of kosmos-ci.
+ONE='["self-hosted","macOS","arm64","kosmos-ci-ios"]'
+expect "a label named: the routed build asks for it instead of kosmos-ci"         "$ONE"    on build   push         ""      kosmos-ci-ios
+expect "a label named, this repo's own PR: the same"                              "$ONE"    on build   pull_request "$OWN"  kosmos-ci-ios
+expect "a label with digits and dashes counts"       '["self-hosted","macOS","arm64","kosmos-ci-mac-2"]' on build push ""   kosmos-ci-mac-2
+expect "a label named but build not named: macos-latest (the label routes nothing)" "$HOSTED" on ""     push         ""      kosmos-ci-ios
+expect "a label named, the kill switch off: macos-latest"                         "$HOSTED" off build  push         ""      kosmos-ci-ios
+expect "a label named, a fork's PR: macos-latest"                                 "$HOSTED" on build   pull_request someone/kosmos kosmos-ci-ios
+for bad in macos-latest kosmos-ci- kosmos-ci-IOS 'kosmos-ci-a","ubuntu-latest' 'kosmos-ci-a b' 'kosmos-ci-$(touch pwned2)' ubuntu-latest 'kosmos-ci-a
+"x'; do
+  expect "a label that is not kosmos-ci-<lower-case letters, digits, dashes> is not used: kosmos-ci" "$SELF" on build push "" "$bad"
+done
+[ -e "$T/cwd/pwned2" ] && fail "the label's text was run as a command" || pass "the label's text is never run"
+# CONTROL for the label cases: the body with its label line taken out gives kosmos-ci for a named label, so they can fail.
+cp "$T/decide.sh" "$T/decide.real"; grep -v 'label="\$CI_IOS_LABEL"' "$T/decide.real" > "$T/decide.sh"
+if cmp -s "$T/decide.sh" "$T/decide.real"; then fail "CONTROL: the label line was not found in the body, so the control changed nothing"
+elif [ "$(route on build push "" kosmos-ci-ios)" = "$SELF" ]; then pass "CONTROL: without the label line a named label is ignored (kosmos-ci), so the label cases can fail"
+else fail "CONTROL: without the label line the named label was still used"; fi
+cp "$T/decide.real" "$T/decide.sh"
 
 # CONTROL: a body that never routes makes each self-hosted case above give the wrong answer, so they can fail.
 printf 'echo "build_runner=\\"macos-latest\\"" >> "$GITHUB_OUTPUT"\n' > "$T/decide.sh"

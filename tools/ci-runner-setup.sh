@@ -1419,7 +1419,13 @@ verify() {
 $row
 EOF
     if [ "$status" = online ]; then ok "$NAME online (busy=$busy)"; else problem "$NAME is $status"; fi
-    if [ "${labels:-}" = "$want_labels" ]; then ok "labels exactly $want_labels"; else problem "labels are '${labels:-}', not $want_labels"; fi
+    # kosmos#8993: a runner may carry extra labels named kosmos-ci-<lower-case letters, digits, dashes> (the one ios.yml's
+    # KOSMOS_CI_IOS_LABEL asks for, put on ONE runner so routed iPhone builds run one at a time). They are named, not
+    # counted as a problem; the four own labels must still all be there, and any other extra label is still a problem.
+    local plain extra
+    plain="$(printf '%s\n' "${labels:-}" | tr ',' '\n' | { LC_ALL=C grep -v -x -E 'kosmos-ci-[a-z0-9-]+' || true; } | paste -sd, -)"
+    extra="$(printf '%s\n' "${labels:-}" | tr ',' '\n' | { LC_ALL=C grep -x -E 'kosmos-ci-[a-z0-9-]+' || true; } | paste -sd, -)"   # grep finding nothing is rc 1, and this script runs with pipefail and -e
+    if [ "$plain" = "$want_labels" ]; then ok "labels exactly $want_labels${extra:+, plus $extra (asked for by KOSMOS_CI_IOS_LABEL, kosmos#8993)}"; else problem "labels are '${labels:-}', not $want_labels"; fi
   fi
   say "repo variables"
   local v

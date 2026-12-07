@@ -97,12 +97,27 @@ jobs:
         env:
           CI_RUNNER: ${{ vars.KOSMOS_CI_RUNNER }}
           CI_IOS_JOBS: ${{ vars.KOSMOS_CI_IOS_JOBS }}
+          CI_IOS_LABEL: ${{ vars.KOSMOS_CI_IOS_LABEL }}
           EVENT_NAME: ${{ github.event_name }}
           HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
           THIS_REPO: ${{ github.repository }}
         run: |
           build='"macos-latest"'
           own=""
+          # kosmos#8993, one logic build at a time on our Macs: both kosmos-ci runners are on ONE Mac, and the label
+          # kosmos-ci is on both, so two routed builds can run there at once. The repo variable KOSMOS_CI_IOS_LABEL
+          # names a label to ask for INSTEAD of kosmos-ci; put that label on one runner only and the routed builds
+          # queue on that runner, in GitHub's ordinary queue. (A concurrency group was not used: it keeps one job
+          # waiting and cancels any older one that waits, a red job for no code reason.) Only kosmos-ci-<lower-case
+          # letters, digits, dashes> counts, so the value can add nothing else to the list below; unset or anything
+          # else is kosmos-ci, as before. A label NO online runner has makes the job wait in the queue, red to
+          # nobody, like any routed job with no runner: put the label on the runner BEFORE setting the variable.
+          label=kosmos-ci
+          case "$CI_IOS_LABEL" in
+            # The letters are spelled out: in most locales the range a-z also takes capitals (measured: kosmos-ci-IOS passed it).
+            kosmos-ci-*) case "${CI_IOS_LABEL#kosmos-ci-}" in ''|*[!abcdefghijklmnopqrstuvwxyz0123456789-]*) ;; *) label="$CI_IOS_LABEL" ;; esac ;;
+          esac
+          if [ -n "$CI_IOS_LABEL" ] && [ "$label" = kosmos-ci ]; then echo "KOSMOS_CI_IOS_LABEL is set but is not kosmos-ci-<lower-case letters, digits, dashes>: asking for kosmos-ci"; fi
           if [ "$EVENT_NAME" = push ] || { [ "$EVENT_NAME" = pull_request ] && [ -n "$HEAD_REPO" ] && [ "$HEAD_REPO" = "$THIS_REPO" ]; }; then
             own=1
           fi
@@ -111,7 +126,7 @@ jobs:
           set -f
           for tok in ${CI_IOS_JOBS//,/ }; do
             case "$tok" in
-              build) if [ "$CI_RUNNER" = on ] && [ -n "$own" ]; then build='["self-hosted","macOS","arm64","kosmos-ci"]'; fi ;;
+              build) if [ "$CI_RUNNER" = on ] && [ -n "$own" ]; then build='["self-hosted","macOS","arm64","'"$label"'"]'; fi ;;
             esac
           done
           echo "build_runner=$build" >> "$GITHUB_OUTPUT"
