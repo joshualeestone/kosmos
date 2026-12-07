@@ -56,3 +56,6 @@ These go into a follow-up on #8993 with the comment correction first; none chang
 ## After review 3: pre-pr went red on the pipefail guard (#8195), fixed, so a round 4 is owed
 `ios_label_check` tested the shape with `printf | grep -q` under pipefail, which shell.pipefail-ratchet-8195.test.js refuses (a pipe into a reader that can stop early). Rewritten as the same `case` the workflow uses, no pipe, letters spelled out; one rule on both sides now. Three cases added: bare `kosmos-ci-`, a newline inside the value (refused), a trailing newline (the same label). That also covers review 3's NIT about the untested newline arm.
 Measured: the pipefail guard 3 pass, 0 fail; test-ci-runner-setup-4601.sh all passed, 292 ok; test-ci-ios-route-8993.sh all passed.
+
+## Review 4 (Sonnet, blind, whole branch, newest commit first): no blocker or warning
+Measured by the reviewer: the two `case` rules give identical answers under C and a UTF-8 locale on bash 3.2 (accepted: kosmos-ci-ios, kosmos-ci-a-1, kosmos-ci--; refused: kosmos-ci-, capitals, an inner newline, a leading space, a trailing tab, an accented letter, empty, `<unset>`), and the two bodies are textually the same; the route test passes. One NIT repeated from round 3 (the literal `<unset>`), not taken. No line changed after this round.
