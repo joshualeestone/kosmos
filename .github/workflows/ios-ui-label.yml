@@ -15,6 +15,7 @@
 #   - else, if the pull request's head is still this one, it stops that run if it is still going, waits for it to
 #     end, and starts it again ("Re-run all jobs"). A head that has moved is left alone: the newer push's own run
 #     sees the label on its event.
+#     A run somebody stopped by hand counts as not tested: the label starts it again.
 #     ios.yml's route reads the label from GitHub as it is NOW (a run started again carries its first event), so
 #     this time the UI jobs run, and its record step then writes the head's ios-tested-tree over the red
 #     "UI NOT TESTED" one.
@@ -91,16 +92,18 @@ jobs:
                         --jq '[([.jobs[] | select(.name == "route")][0] | if . == null then "absent" else (.conclusion // .status) end), ([.jobs[] | select(.name == "ui build (sample board)")][0] | if . == null then "absent" else (.conclusion // .status) end)] | join(" ")' 2>/dev/null; }
           ended() { case "$1" in success|failure|cancelled|skipped|timed_out|neutral|action_required|stale) return 0 ;; esac; return 1; }
           st=$(uistate) || st=''
-          n=0; settled=0
-          while [ -n "$st" ] && [ "$status" != completed ] && [ "$n" -lt "$WAIT_TRIES" ]; do
-            if ended "${st%% *}"; then
-              # Route has ended. GitHub may take a moment more to mark the UI build skipped, so one that is still
-              # queued (or not listed) is asked about a few times more before "queued" is read as "it will run".
-              case "${st#* }" in
-                queued|waiting|pending|absent) [ "$settled" -lt "$SETTLE_TRIES" ] || break; settled=$((settled + 1)) ;;
-                *) break ;;
-              esac
-            fi
+          n=0
+          while [ -n "$st" ] && ! ended "${st%% *}" && [ "$status" != completed ] && [ "$n" -lt "$WAIT_TRIES" ]; do
+            sleep "$WAIT_SLEEP"; n=$((n + 1))
+            status=$(gh api -X GET "repos/$GITHUB_REPOSITORY/actions/runs/$id" --jq '.status // ""' 2>/dev/null) || status=''
+            st=$(uistate) || st=''
+          done
+          # Route has ended. GitHub may take a moment more to mark the UI build skipped, so one that is still queued
+          # (or not listed) is asked about a few times more before "queued" is read as "it will run". A count of
+          # its own: however long route took, these reads are always made.
+          n=0
+          while [ -n "$st" ] && ended "${st%% *}" && [ "$status" != completed ] && [ "$n" -lt "$SETTLE_TRIES" ]; do
+            case "${st#* }" in queued|waiting|pending|absent) ;; *) break ;; esac
             sleep "$WAIT_SLEEP"; n=$((n + 1))
             status=$(gh api -X GET "repos/$GITHUB_REPOSITORY/actions/runs/$id" --jq '.status // ""' 2>/dev/null) || status=''
             st=$(uistate) || st=''

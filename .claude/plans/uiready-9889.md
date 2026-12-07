@@ -110,3 +110,12 @@ already started the run. Harmless; the words are wrong for that one case.
 **NOT measured, added by this round:** whether a job whose `if` is false stays out of its job-level concurrency
 group; how long GitHub takes to mark a skipped dependant after route ends (the 30 seconds allowed is a guess);
 whether a run started again re-reads repository variables.
+
+### Label half, review 3 (Sonnet, blind, whole change): NOT CONVERGED, two warnings (one cause), fixed
+The settle reads shared the wait's count, so a route that ended on the last read the wait allowed skipped them and
+"queued" was believed at once: green with no UI jobs. Fixed: the settle reads are a loop of their own with their own
+count. New arm: route ends on the last allowed read (WAIT_TRIES 1), then the UI build is skipped: stopped and started
+again. Nits taken: the summary file is cleared per arm; the header says a run stopped by hand is started again.
+**NOT measured, added:** whether `paths` filters a `labeled` event as it does a push (if not, a ui-ready label on a
+pull request with no iPhone change ends red "no ios run for this head" after about 30 seconds); a Dependabot pull
+request's token is read-only, so there the start would be red with the by-hand words.
