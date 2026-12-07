@@ -21,3 +21,11 @@ or had crashed.
 ## Weakest premise
 That the two reds were a slow start and not a stuck one: nothing recorded which. 30 s tells the two apart on the next
 red, and whyNoBanner now prints the board's stderr either way.
+
+## Not in this change (review round 1)
+- server.you-refresh-1071, server.reports-refresh-1676 and server.projects-refresh-9466 also run on Windows and use
+  runUntilBanner without asserting the banner: they get the 30 s wait, but a real timeout there still fails on a file
+  assertion with no reason. A follow-up can give them whyNoBanner too.
+- The 8 s limit off Windows stays unscaled by KOSMOS_TEST_TIME_SCALE; connections-refresh-1649's own comment records Mac
+  crossings under full-suite load. tools/windows-tests.js never sets the scale, so a scaled value would not have
+  helped Windows, which is this card.
