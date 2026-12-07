@@ -213,6 +213,88 @@ object Rooms {
     /** Which sentence an answer to a dismiss earns: taken (2xx), or not. */
     fun needsDismissSaid(status: Int): String = if (status in 200..299) needsDismissed else needsDismissFailed
 
+    // kosmos#10064 piece 3b: the room's grouped working line (BoardRoom.swift workingNames and its helpers, the board's
+    // paintRoomBusy), from the room's own status read.
+
+    /**
+     * The members, in the room's own member order (names never reshuffle with the status order), whose card says
+     * working AND whose work is this project's: an unattributed working agent shows in no room (the board's
+     * deliberate under-claim). One whose post reached this room after the status was read ([spokeSinceStatus]) is left
+     * out until the next status read, so the line never seems to follow the answer.
+     */
+    fun workingNames(members: List<String>, agents: List<Agents.Agent>, project: String, spokeSinceStatus: Set<String>): List<String> =
+        members.mapNotNull { m ->
+            val a = agents.firstOrNull { it.session == m } ?: return@mapNotNull null
+            if (a.state != "working" || a.stateProject != project || m in spokeSinceStatus) null else a.name
+        }
+
+    /**
+     * The agents with a post in [fresh] that [before] did not have: they spoke in this read. Nobody on a room's first
+     * read (before null), so opening a room never hides everyone until the next status read.
+     */
+    fun newSpeakers(before: List<Row>?, fresh: List<Row>): Set<String> {
+        before ?: return emptySet()
+        val had = before.mapTo(HashSet()) { it.id }
+        return fresh.mapNotNullTo(HashSet()) { r -> if (r.kind == Kind.POST && !r.byPerson && r.id !in had) r.from else null }
+    }
+
+    /**
+     * One newest-page read's effect on who spoke since. [before] counts as a baseline only once the room has had a
+     * real read ([baselined]); a read that said it could not read all of the room ([partial]) never makes one, and
+     * nothing unmakes one (the board's ROOM_SPOKE_SEEDED). The room's stamps (session to when this phone learned the
+     * post), and whether it is now baselined.
+     */
+    fun stampSpeakers(spokeAt: Map<String, Long>, baselined: Boolean, before: List<Row>?, fresh: List<Row>, partial: Boolean,
+                      at: Long): Pair<Map<String, Long>, Boolean> {
+        val stamps = spokeAt.toMutableMap()
+        for (who in newSpeakers(if (baselined) before else null, fresh)) stamps[who] = at
+        return stamps to (baselined || !partial)
+    }
+
+    /** The agents whose post reached the room strictly after [statusAt] (both this phone's clock). No status: nobody. */
+    fun spokeSince(spokeAt: Map<String, Long>, statusAt: Long?): Set<String> {
+        statusAt ?: return emptySet()
+        return spokeAt.filterValues { it > statusAt }.keys
+    }
+
+    /** The one word that carries the claim (the board's WORKING_VERB): working, never typing. */
+    const val workingVerb = "working"
+
+    /** "A is working…", "A and B are working…", "A, B, and C are working…", each name marked to be set bold. null: nobody. */
+    fun workingLineParts(names: List<String>): List<Pair<String, Boolean>>? {
+        if (names.isEmpty()) return null
+        val parts = mutableListOf<Pair<String, Boolean>>()
+        names.forEachIndexed { i, n ->
+            if (i > 0) parts += (if (i == names.size - 1) (if (names.size == 2) " and " else ", and ") else ", ") to false
+            parts += n to true
+        }
+        parts += ((if (names.size == 1) " is " else " are ") + workingVerb + "\u2026") to false
+        return parts
+    }
+
+    fun workingLine(names: List<String>): String? = workingLineParts(names)?.joinToString("") { it.first }
+
+    /**
+     * The room's own status read (kosmos#10064: the Agents list is read only on its own tab). [agents]: the newest
+     * list; [readAt]: when it landed (this phone's clock); [readThisRun]: a list read while this room is open; and
+     * [failures] in a row since. The line is drawn only while [statusCurrent].
+     */
+    data class RoomStatus(
+        val agents: List<Agents.Agent> = emptyList(),
+        val readAt: Long? = null,
+        val readThisRun: Boolean = false,
+        val failures: Int = 0,
+    )
+
+    /** One status read answered: a list replaces the agents; anything else counts a miss and keeps the old list. */
+    fun statusAfterRead(state: RoomStatus, reply: BoardReply?, now: Long): RoomStatus {
+        val agents = if (reply != null && reply.status in 200..299) Agents.parseAgents(reply.body) else null
+        return if (agents != null) RoomStatus(agents, now, readThisRun = true, failures = 0) else state.copy(failures = state.failures + 1)
+    }
+
+    /** Live and fresh, as the Agents tab decides "not updating": a list read in this visit, and not three misses since. */
+    fun statusCurrent(state: RoomStatus): Boolean = state.readThisRun && state.failures < Agents.failuresBeforeNotAnswering
+
     enum class Word(val text: String) {
         QUESTION("Question"), QUESTION_HELD("Question held"), ISSUE("Issue"), PAUSED("Paused"),
         WORKING("Working"), RESTARTING("Restarting"), BUILT_WAITING("Built but waiting"),
@@ -301,6 +383,8 @@ object Rooms {
         val silent: Map<String, List<String>>? = null,
         /** How many of the room's messages are archived (the route's archivedCount; 0 when the Mac did not say). */
         val archivedCount: Int = 0,
+        /** The route said it could not read all of the room (ok false at 200): its rows are no baseline for who spoke. */
+        val partial: Boolean = false,
     )
 
     const val unverifiedLine = "Arrived while this computer was waiting to be let in, so it may not be from anyone in this project."
@@ -390,6 +474,7 @@ object Rooms {
             heldUntil = Agents.isoDate((body["held"] as? Map<*, *>)?.get("until") as? String),
             silent = silent,
             archivedCount = maxOf(0, int(body["archivedCount"]) ?: 0),
+            partial = body["ok"] == false,
         )
     }
 
@@ -626,6 +711,8 @@ object Rooms {
         val unauthorizedSince: Long? = null,
         /** How many of the room's messages are archived, as of the newest read. */
         val archivedCount: Int = 0,
+        /** The newest read said it could not read all of the room (Page.partial). */
+        val partial: Boolean = false,
     )
 
     /** Read number [read] of the newest page, answered. */
@@ -647,7 +734,8 @@ object Rooms {
         // A re-read that replaced the rows moved the earlier page's cursor: a Try again for the old one no longer holds.
         val olderFailed = state.olderFailed && older.cursor == state.older?.cursor
         return state.copy(rows = rows, older = older, held = page.held, heldUntil = page.heldUntil, failed = false, ended = false,
-            landed = read, unauthorizedSince = null, olderFailed = olderFailed, archivedCount = page.archivedCount)
+            landed = read, unauthorizedSince = null, olderFailed = olderFailed, archivedCount = page.archivedCount,
+            partial = page.partial)
     }
 
     /** Whether there is an earlier page to read now. */

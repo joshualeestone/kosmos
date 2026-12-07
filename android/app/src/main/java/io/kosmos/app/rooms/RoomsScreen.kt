@@ -50,6 +50,9 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -277,6 +280,8 @@ fun RoomScreen(
     needsFailed: Rooms.NeedsFailed? = null,
     /** The sessions in this room whose dismiss is out (their Dismiss waits). */
     needsDismissing: Set<String> = emptySet(),
+    /** kosmos#10064 piece 3b: the working line in pieces (each name marked bold), null for nobody or no current status. */
+    working: List<Pair<String, Boolean>>? = null,
     /** Answer or Open on a row: that agent's chat; false when it cannot open now (the board page opens instead). */
     onOpenAgent: (String) -> Boolean = { false },
     /**
@@ -426,6 +431,18 @@ fun RoomScreen(
             }
         }
 
+        // kosmos#10064 piece 3b: the grouped working line (the board's paintRoomBusy), above the held notice as the
+        // board's #pj-busy sits above it. Dots then words; TalkBack hears the words only, as one line.
+        working?.let { parts ->
+            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 4.dp).semantics(mergeDescendants = true) {},
+                verticalAlignment = Alignment.CenterVertically) {
+                AndroidView(factory = { SweepDots(it).apply { sizeDp = 12f } })
+                Spacer(Modifier.width(6.dp))
+                Text(buildAnnotatedString {
+                    parts.forEach { (text, name) -> if (name) withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(text) } else append(text) }
+                }, color = p.secondary, fontSize = 13.sp)
+            }
+        }
         if (state.held) Box(Modifier.padding(horizontal = 12.dp)) { Banner(p, Rooms.heldNotice(state.heldUntil) { timeFormat.format(java.util.Date(it)) }) }
         if (state.failed && state.rows != null) Text(Rooms.roomUnreadable, color = p.secondary, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
         (if (tooLong) Rooms.postLine(Rooms.PostResult.Refused(Rooms.tooLong)) else line)?.let { Text(it, color = p.secondary, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) }

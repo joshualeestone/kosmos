@@ -2,6 +2,7 @@ package io.kosmos.app
 
 import io.kosmos.app.board.Agents
 import io.kosmos.app.board.BoardJson
+import io.kosmos.app.board.BoardReply
 import io.kosmos.app.board.Rooms
 import io.kosmos.app.board.Rooms.Kind
 import io.kosmos.app.board.Rooms.PostResult
@@ -461,5 +462,62 @@ class RoomsLogicTest {
         assertEquals(emptyMap<String, Rooms.NeedsFailed>(),
             Rooms.failuresStillShown(mapOf("spring" to Rooms.NeedsFailed("nobody", Rooms.needsDismissFailed, 3)), list))
         assertEquals("no list: nothing to judge by", failed, Rooms.failuresStillShown(failed, null))
+    }
+
+    // MARK: kosmos#10064 piece 3b, the working line
+
+    private fun agent(session: String, state: String = "working", project: String? = "spring") =
+        Agents.Agent(session = session, name = session.replaceFirstChar { it.uppercase() }, role = null, state = state, stateProject = project)
+
+    @Test fun theStatusCarriesTheProjectAnAgentIsWorkingOn() {
+        val agents = Agents.parseAgents(BoardJson.parse("""{"agents":[{"sessionName":"dana","state":"working","stateProject":"spring"},
+            {"sessionName":"eli","state":"working","stateProject":""},{"sessionName":"gus","state":"idle"}]}"""))!!
+        assertEquals(listOf("spring", null, null), agents.map { it.stateProject })
+    }
+
+    @Test fun workingIsThisProjectsWorkingMembersInTheRoomsOrder() {
+        val agents = listOf(agent("eli"), agent("dana"), agent("gus", state = "idle"), agent("cleo", project = "autumn"),
+            agent("hana", project = null), agent("ivy"))
+        assertEquals("member order, working on this project only; an unattributed one shows nowhere",
+            listOf("Dana", "Eli"), Rooms.workingNames(listOf("dana", "gus", "cleo", "hana", "eli"), agents, "spring", emptySet()))
+        assertEquals("one that spoke since the status was read waits for the next one",
+            listOf("Dana"), Rooms.workingNames(listOf("dana", "eli"), agents, "spring", setOf("eli")))
+    }
+
+    @Test fun theWorkingLineReadsAsTheBoardsList() {
+        assertNull(Rooms.workingLine(emptyList()))
+        assertEquals("Dana is working\u2026", Rooms.workingLine(listOf("Dana")))
+        assertEquals("Dana and Eli are working\u2026", Rooms.workingLine(listOf("Dana", "Eli")))
+        assertEquals("Dana, Eli, and Gus are working\u2026", Rooms.workingLine(listOf("Dana", "Eli", "Gus")))
+        assertEquals("names bold, the rest not", listOf(true, false, true, false),
+            Rooms.workingLineParts(listOf("Dana", "Eli"))!!.map { it.second })
+    }
+
+    @Test fun whoSpokeIsANewAgentPostAfterARealFirstRead() {
+        val before = listOf(post("a", "2026-10-22T15:01:00Z"))
+        val fresh = before + listOf(post("b", "2026-10-22T15:02:00Z", from = "dana"), post("c", "2026-10-22T15:03:00Z", byPerson = true))
+        assertEquals("the person's own post is nobody's", setOf("dana"), Rooms.newSpeakers(before, fresh))
+        assertEquals("a room's first read hides nobody", emptySet<String>(), Rooms.newSpeakers(null, fresh))
+        val (none, base) = Rooms.stampSpeakers(emptyMap(), baselined = false, before = before, fresh = fresh, partial = true, at = 9)
+        assertEquals("a read that could not read the whole room makes no baseline and stamps nobody", emptyMap<String, Long>() to false, none to base)
+        val (first, based) = Rooms.stampSpeakers(emptyMap(), baselined = false, before = before, fresh = fresh, partial = false, at = 9)
+        assertEquals("a whole read makes the baseline, stamping nobody yet", emptyMap<String, Long>() to true, first to based)
+        val (stamped, still) = Rooms.stampSpeakers(emptyMap(), baselined = true, before = before, fresh = fresh, partial = true, at = 9)
+        assertEquals("once baselined, a later partial read still stamps and never unmakes it", mapOf("dana" to 9L) to true, stamped to still)
+        assertEquals(setOf("dana"), Rooms.spokeSince(mapOf("dana" to 10L, "eli" to 5L), statusAt = 5))
+        assertEquals("strictly after; no status read, nobody", emptySet<String>(), Rooms.spokeSince(mapOf("dana" to 10L), statusAt = null))
+    }
+
+    @Test fun theLineIsDrawnOnlyFromACurrentStatus() {
+        val ok = BoardReply(200, BoardJson.parse("""{"agents":[{"sessionName":"dana","state":"working","stateProject":"spring"}]}"""), contentType = "application/json")
+        var s = Rooms.RoomStatus()
+        assertFalse("nothing read in this visit yet", Rooms.statusCurrent(s))
+        s = Rooms.statusAfterRead(s, ok, now = 7)
+        assertTrue(Rooms.statusCurrent(s)); assertEquals(7L, s.readAt)
+        s = Rooms.statusAfterRead(Rooms.statusAfterRead(s, null, 8), BoardReply(502, null), 9)
+        assertTrue("two misses keep the list, as the Agents tab", Rooms.statusCurrent(s))
+        assertEquals("and its read time", 7L, s.readAt)
+        s = Rooms.statusAfterRead(s, BoardReply(200, mapOf("x" to 1), contentType = "application/json"), 10)
+        assertFalse("a third miss: not current, so no line", Rooms.statusCurrent(s))
     }
 }

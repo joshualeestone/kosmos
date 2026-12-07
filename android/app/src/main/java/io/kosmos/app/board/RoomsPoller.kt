@@ -244,6 +244,9 @@ class RoomsPoller(
             _kept.value = emptyMap()
             _pending.value = emptyMap()
             _needsFailed.value = emptyMap()
+            _status.value = Rooms.RoomStatus()
+            _spokeAt.value = emptyMap()
+            spokeBaseline.clear()
             _dismissing.value = emptySet()   // the old computer's dismisses say nothing about this one's rows
             // A board page over the tab stays: the WebView is the page that moved (a tapped notification for another
             // computer, or the page's own switch), as Agents.pageSettled keeps boardOver. Close then reloads the new
@@ -290,6 +293,33 @@ class RoomsPoller(
     fun openBoard() { _boardOver.value = true }
     fun closeBoard() { _boardOver.value = false }
 
+    /**
+     * kosmos#10064 piece 3b: the open room's own status read, for its working line (the Agents list is read only on its
+     * own tab, so its agents can be minutes old here). Reads now, then every [Agents.pollEveryMs], until cancelled.
+     * Each run starts not current, so the line waits for this visit's first read.
+     */
+    private val _status = MutableStateFlow(Rooms.RoomStatus())
+    val status: StateFlow<Rooms.RoomStatus> = _status
+
+    /** Per project, when this phone learned each agent's newest post in the room (the board's ROOM_SPOKE_AT). */
+    private val _spokeAt = MutableStateFlow<Map<String, Map<String, Long>>>(emptyMap())
+    val spokeAt: StateFlow<Map<String, Map<String, Long>>> = _spokeAt
+    /** The rooms that have had one whole newest-page read: only then are their rows a baseline (ROOM_SPOKE_SEEDED). */
+    private val spokeBaseline = mutableSetOf<String>()
+
+    suspend fun runStatus(mac: String) = coroutineScope {
+        macIs(mac)
+        val gen = macGen
+        _status.value = _status.value.copy(readThisRun = false, failures = 0)
+        while (isActive) {
+            val reply = guarded { Agents.statusRequest(mac, cookie(mac))?.let { send(it) } }
+            ensureActive()
+            if (gen != macGen) break
+            _status.value = Rooms.statusAfterRead(_status.value, reply, now())
+            sleep(Agents.pollEveryMs)
+        }
+    }
+
     /** Reads the open room's newest page now, then every [Rooms.pollEveryMs] (or sooner when [wake]d), until cancelled. */
     suspend fun runRoom(mac: String) = coroutineScope {
         macIs(mac)
@@ -311,7 +341,15 @@ class RoomsPoller(
             _room.value = next
             // Only a read that showed the room settles anything: a failed, ended or signed-out one keeps the old rows,
             // which say nothing of what the room holds now (a kept post never vanishes while the room cannot be read).
-            if (next.landed == read && !next.failed && !next.ended && next.unauthorizedSince == null) settle(project, next.rows, read)
+            if (next.landed == read && !next.failed && !next.ended && next.unauthorizedSince == null) {
+                settle(project, next.rows, read)
+                // Who spoke in this read, stamped before the rows are replaced in the room's own sense: `current` is what
+                // the room held until it (kosmos#10064 piece 3b, the iPhone's loadRoom).
+                val (stamps, baselined) = Rooms.stampSpeakers(_spokeAt.value[project].orEmpty(), project in spokeBaseline,
+                    current.rows, next.rows.orEmpty(), next.partial, now())
+                _spokeAt.value = _spokeAt.value + (project to stamps)
+                if (baselined) spokeBaseline += project
+            }
             if (next.landed == read && seenJob?.isActive != true && Rooms.shouldMarkSeen(next, lastSeen, seenOnce)) {
                 seenOnce = true
                 lastSeen = next.rows?.lastOrNull()?.id

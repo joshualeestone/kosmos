@@ -1088,4 +1088,62 @@ class RoomsPollerTest {
         loop.cancel()
         assertNull("so her old line is not shown if she comes back with a new question", p.failedIn("spring"))
     }
+
+    // MARK: kosmos#10064 piece 3b, the room's own status read and who spoke
+
+    private fun status(vararg working: String) = reply(mapOf("agents" to working.map {
+        mapOf("sessionName" to it, "name" to it, "state" to "working", "stateProject" to "spring") }))
+
+    @Test fun theRoomReadsStatusItselfAndIsCurrentOnceAReadLands() = runBlocking {
+        val (send, asked) = scripted(status("dana"))
+        val p = RoomsPoller(send, { "tok" }, sleep = { yield() }, now = { 42L })
+        val job = launch { p.runStatus(mac) }
+        withTimeout(5_000) { while (asked.size < 2) yield() }   // the second read is waiting: the first was applied
+        job.cancel()
+        assertEquals(mac + "api/status", asked[0].url)
+        assertTrue(Rooms.statusCurrent(p.status.value))
+        assertEquals(42L, p.status.value.readAt)
+        assertEquals(listOf("spring"), p.status.value.agents.map { it.stateProject })
+    }
+
+    @Test fun eachRoomVisitWaitsForItsOwnFirstStatusRead() = runBlocking {
+        val gate = CompletableDeferred<BoardReply>()
+        var reads = 0
+        val p = RoomsPoller({ reads++; if (reads == 1) status("dana") else gate.await() }, { "tok" }, sleep = { yield() })
+        val first = launch { p.runStatus(mac) }
+        withTimeout(5_000) { while (reads < 2) yield() }
+        first.cancel()
+        assertTrue(Rooms.statusCurrent(p.status.value))
+        val again = launch { p.runStatus(mac) }   // the room opened again: its read is still out
+        withTimeout(5_000) { while (reads < 3) yield() }
+        assertFalse("an old visit's status draws no line in this one", Rooms.statusCurrent(p.status.value))
+        again.cancel()
+    }
+
+    @Test fun anAgentsNewPostIsStampedOnceTheRoomHasABaseline() = runBlocking {
+        val pages = ArrayDeque(listOf(room(postRow("m1", 1)), room(postRow("m1", 1), postRow("m2", 2))))
+        val done = CompletableDeferred<Unit>()
+        val p = RoomsPoller({ r ->
+            when {
+                r.url.endsWith("/seen") -> reply(mapOf("ok" to true))
+                else -> pages.removeFirstOrNull() ?: run { done.complete(Unit); awaitCancellation() }
+            }
+        }, { "tok" }, sleep = { yield() }, now = { 100L })
+        p.open("spring", mapOf("eli" to "Eli"))
+        val job = launch { p.runRoom(mac) }
+        withTimeout(5_000) { done.await() }
+        job.cancel()
+        assertEquals("the first read stamps nobody; the second stamps eli's new post", mapOf("eli" to 100L), p.spokeAt.value["spring"])
+    }
+
+    @Test fun aComputerChangeForgetsTheStatusAndWhoSpoke() = runBlocking {
+        val (send, asked) = scripted(status("dana"))
+        val p = RoomsPoller(send, { "tok" }, sleep = { yield() })
+        val job = launch { p.runStatus(mac) }
+        withTimeout(5_000) { while (asked.size < 2) yield() }
+        job.cancel()
+        p.macIs("https://other.kosmosplus.com/")
+        assertEquals(Rooms.RoomStatus(), p.status.value)
+        assertTrue(p.spokeAt.value.isEmpty())
+    }
 }
