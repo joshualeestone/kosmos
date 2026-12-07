@@ -37,7 +37,8 @@ Why first (Liu Kang): #10303's needs-you Answer opens the native chat, where tod
 - **Buttons on the live question only** (challenge rounds 7 and 8). The iPhone gives the buttons to every
   unreported question or permission row; here only the live ask's row draws them, and only when it is a question with no permission
   request. So a press is always under the words it answers, and in A1 a permission's options are never drawn at all.
-  A2 revisits this when it draws the card.
+  A2 lifts the `request != null` guard and the live-row guard together when it draws the card, so older questions
+  never gain buttons.
 - **A press checks its question is still the conversation's** (challenge round 11): a tap on a frame drawn before a
   drop or a reopen sends nothing. The iPhone relies on its buttons being gone.
 - **The follow key carries the line under the buttons**, so an arm note or "Sending..." growing the last row is followed
