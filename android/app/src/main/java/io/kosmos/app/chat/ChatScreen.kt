@@ -553,7 +553,7 @@ private fun Conversation(
     // One message menu at a time in the chat, as the iPhone shows one sheet at a time (kosmos#8046 slice C); unlike its
     // sheet, a menu goes with its message (see LocalOpenMenu). A press that catches the list moving opens none.
     CompositionLocalProvider(LocalOpenMenu provides remember { mutableStateOf<Any?>(null) },
-        LocalListMoving provides { list.isScrollInProgress }) {
+        LocalListMoving provides remember(list) { { list.isScrollInProgress } }) {
     Box(Modifier.fillMaxSize()) {
         LazyColumn(state = list, modifier = Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 8.dp)) {
             items(lines, key = { it.key }) { line ->
@@ -802,24 +802,25 @@ private fun MessageRow(
  *  text element ([content] puts it there), which keeps its words and each link's own entry; nothing is merged. */
 @Composable
 private fun CopyMenu(key: String, text: String?, p: ChatPalette, content: @Composable (actions: Modifier) -> Unit) {
-    if (text == null) return content(Modifier)
+    // One shape with or without a menu, so a row whose text comes or goes keeps its bubble's state.
     val menu = rememberMenu(key)
     val clipboard = LocalClipboardManager.current
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
     val moving = LocalListMoving.current
     // Rebuilt with each composition, so a menu left open while a read changes the row copies the text shown now.
-    val copy = { clipboard.setText(AnnotatedString(text)); copied(context) }
-    // Keyed on the menu (its message), so a slot given another message never opens the old one's.
-    Box(Modifier.pointerInput(menu) {
+    val copy = { if (text != null) { clipboard.setText(AnnotatedString(text)); copied(context) } }
+    // Keyed on the menu (its message), so a slot given another message never opens the old one's. [moving] is remembered
+    // on the list's state, which lives as long as the chat, so the detector never holds a stale one.
+    Box(if (text == null) Modifier else Modifier.pointerInput(menu) {
         awaitEachGesture {
             // Opens while the finger is still down, as the iPhone's long press ends, with the system's long-press tick.
             longPressFirst(moving) { menu.show(); haptics.performHapticFeedback(HapticFeedbackType.LongPress) }
         }
     }) {
-        content(Modifier.semantics { customActions = listOf(CustomAccessibilityAction(Chat.copyTextAction) { copy(); true }) })
+        content(if (text == null) Modifier else Modifier.semantics { customActions = listOf(CustomAccessibilityAction(Chat.copyTextAction) { copy(); true }) })
         // The menu is a window of its own, so the app's text size reaches it only through AppTextSizeScope.
-        MessageMenu(menu.shown, menu::close, p) {
+        if (text != null) MessageMenu(menu.shown, menu::close, p) {
             DropdownMenuItem(text = { Text(Chat.copyTextAction, color = p.primary) }, onClick = { copy(); menu.close() })
         }
     }
@@ -870,8 +871,9 @@ private fun MessageMenu(expanded: Boolean, close: () -> Unit, p: ChatPalette, it
  *  once the first finger has stayed down, within the touch slop, for the long-press time, while it is still down. Then
  *  the rest of the press is taken until every finger is up, so the link under it does not open as well. A tap or a drag
  *  (a scroll) is left alone: the list starts a scroll only past the touch slop, where this gives up, and a press that
- *  lands while the list is still moving ([moving], a finger catching a fling) is left to the list. Before the hold time only the first finger counts: the first one lifting is a tap. The down itself is
- *  left to the link, whose tap the taken rest of the press then cancels. */
+ *  lands while the list is still moving ([moving], a finger catching a fling) is left to the list. Before the hold time
+ *  only the first finger counts: the first one lifting is a tap. The down itself is left to the link, whose tap the
+ *  taken rest of the press then cancels. */
 private suspend fun androidx.compose.ui.input.pointer.AwaitPointerEventScope.longPressFirst(moving: () -> Boolean, onLong: () -> Unit) {
     val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
     if (moving()) return
