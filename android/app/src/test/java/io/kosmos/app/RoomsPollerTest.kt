@@ -6,6 +6,7 @@ import io.kosmos.app.board.Rooms
 import io.kosmos.app.board.RoomsPoller
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
@@ -868,5 +869,50 @@ class RoomsPollerTest {
     @Test fun aKeptPostStaysThroughAReadThatEndedTheSession() = runBlocking {
         val p = keptThrough(BoardReply(200, null, contentType = "text/html")) { it.ended }
         assertEquals("the gate's sign-in page shows nothing of the room", listOf("hello"), p.pending.value["spring"]?.map { it.words })
+    }
+
+    // MARK: kosmos#10064 Dismiss on a needs-you row
+
+    private val cleoRow = Rooms.NeedsRow("cleo", "Cleo", "Waiting for your answer.", "Answer", "question:Which cover?")
+
+    @Test fun aDismissThatWentReadsTheListAgainAndSaysSoOnceItLands() = runBlocking {
+        val (send, asked) = scripted(reply(null, 204), reply(null, 502), projects("spring"))
+        val p = RoomsPoller(send, { "tok" }, sleep = { yield() })
+        assertEquals("said only once a read landed (the second, as the first failed)", Rooms.needsDismissed,
+            p.dismissNeeds(mac, "spring", cleoRow))
+        assertEquals(listOf("POST " + mac + "api/project/spring/needs-dismiss", "GET " + mac + "api/projects", "GET " + mac + "api/projects"),
+            asked.map { it.method + " " + it.url })
+        assertEquals(mapOf("agent" to "cleo", "reason" to "question:Which cover?"), asked[0].body)
+        assertEquals("the list read is the room's list", listOf("spring"), p.list.value.list?.projects?.map { it.id })
+        assertTrue(p.needsFailed.value.isEmpty())
+    }
+
+    @Test fun aDismissThatWentButNoReadLandedSaysNothing() = runBlocking {
+        val (send, asked) = scripted(reply(null, 204), reply(null, 502), reply(null, 502), projects("spring"))
+        val p = RoomsPoller(send, { "tok" }, sleep = { yield() })
+        assertNull("twice at most, then nothing said", p.dismissNeeds(mac, "spring", cleoRow))
+        assertEquals("never a third read", 3, asked.size)
+    }
+
+    @Test fun aDismissThatDidNotGoStaysUnderTheNoticeForThatRow() = runBlocking {
+        val (send, asked) = scripted(reply(mapOf("error" to "no"), 500))
+        val p = RoomsPoller(send, { "tok" }, sleep = { yield() })
+        assertEquals(Rooms.needsDismissFailed, p.dismissNeeds(mac, "spring", cleoRow))
+        assertEquals("cleo" to Rooms.needsDismissFailed, p.needsFailed.value["spring"])
+        assertEquals("no list read after a dismiss that did not go", 1, asked.size)
+        p.clearNeedsFailed("spring")
+        assertNull(p.needsFailed.value["spring"])
+    }
+
+    @Test fun aDismissAnsweredAfterTheComputerChangedSaysNothingThere() = runBlocking {
+        val gate = CompletableDeferred<BoardReply>()
+        val p = RoomsPoller({ gate.await() }, { "tok" }, sleep = { yield() })
+        p.macIs(mac)
+        val job = async { p.dismissNeeds(mac, "spring", cleoRow) }
+        yield()
+        p.macIs("https://other.kosmosplus.com/")
+        gate.complete(reply(mapOf("error" to "no"), 500))
+        assertNull(job.await())
+        assertTrue("and no failure line is left for the new computer's room", p.needsFailed.value.isEmpty())
     }
 }

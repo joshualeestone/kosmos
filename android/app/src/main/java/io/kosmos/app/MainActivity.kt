@@ -366,6 +366,13 @@ private fun BoardHost(session: String?, pushTap: PushTap? = null) {
                 RoomsHost(
                     poller = rooms, projectsTab = projectsTab, mac = Agents.target(tabState), coordinatorHost = coordinatorHost,
                     onLoadBoard = { url -> webView?.let { poller.loadStarted(); it.loadUrl(url); true } ?: false },
+                    // kosmos#10064: a needs-you row's Answer or Open, as a tapped Agents row (agreed with Sub-Zero). Not
+                    // while the Agents list has no Mac or a board page is over it: the chat would not show, so the
+                    // room opens its board page instead.
+                    onOpenAgent = { session ->
+                        if (tabState.listMac == null || tabState.boardOver) false
+                        else { selected = AppTabs.Tab.AGENTS; poller.rowTapped(session)?.let { applyEffect(it) }; true }
+                    },
                 )
             }
         }

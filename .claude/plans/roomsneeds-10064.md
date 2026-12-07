@@ -45,10 +45,20 @@ needsRow, dismiss.
   opens that agent's chat (a new `onOpenAgent(session)`), or the project's board page when the Agents list does not
   have the agent; Dismiss waits while its dismiss is in the air; the failure line under the notice. Spoken: the
   dismissed sentence through an accessibility announcement.
-- RoomsHost and MainActivity: `onOpenAgent` switches to the Agents tab and opens that agent's chat (Agents'
-  existing chatOpened step). MainActivity is shared with Sub-Zero: agreed with him before it is written.
+- RoomsHost and MainActivity: `onOpenAgent(session): Boolean`. MainActivity (agreed with Sub-Zero, m8476) returns
+  false while the Agents list has no Mac (tabState.listMac null: its chatOpened would change nothing) or a board page
+  is over the Agents tab (tabState.boardOver: the chat is set but not drawn until it closes; Sub-Zero, m8478), and
+  otherwise
+  does `selected = AppTabs.Tab.AGENTS; poller.rowTapped(session)?.let { applyEffect(it) }; true`, as AgentsHost's own
+  row tap. On false the room opens the project's page on the board (onOpenBoard), the iPhone's fallback for an agent
+  it cannot open, so a tap is never silent. Rejected: waiting for the list (a tap that does nothing visible). The new
+  argument goes last in the RoomsHost call, clear of Sub-Zero's #10290 lines (BoardApp's BoardHost call, BoardHost's
+  signature, the AgentsHost call).
 
 ## Not ported (each named in the PR)
+
+The status card's names in the rows (the iPhone prefers them over the route's): the rooms host has no Agents list,
+so the route's names are used, as the room's senders already are.
 
 The iPhone's accessibility-size fold for one row and its VoiceOver focus moves after a dismiss; the "opens on your
 computer's board" note under a row with no agent (kosmos#8957) unless the board fallback lands in this piece.

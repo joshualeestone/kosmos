@@ -27,6 +27,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.derivedStateOf
@@ -41,6 +42,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -266,6 +268,15 @@ fun RoomScreen(
     onPost: (String) -> Unit,
     /** The board's own page for this room (Reopen, reactions and the rest are there). */
     onOpenBoard: () -> Unit,
+    /** kosmos#10064: who needs the person on this project, from the projects list (null: nobody). */
+    needs: Rooms.NeedsNotice? = null,
+    /** A dismiss that did not go: the row's session and the sentence. */
+    needsFailed: Pair<String, String>? = null,
+    /** Answer or Open on a row: that agent's chat; false when it cannot open now (the board page opens instead). */
+    onOpenAgent: (String) -> Boolean = { false },
+    /** Dismiss on a row; the host runs it and calls back with the sentence to say, or null. */
+    onDismissNeeds: (Rooms.NeedsRow, (String?) -> Unit) -> Unit = { _, done -> done(null) },
+    onClearNeedsFailed: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val p = agentsPalette()
@@ -350,6 +361,10 @@ fun RoomScreen(
             }
         }
         HorizontalDivider(color = p.separator)
+        needs?.let { notice ->
+            NeedsBand(p, project.id, notice, needsFailed, onAct = { s -> if (!onOpenAgent(s)) onOpenBoard() },
+                onDismiss = onDismissNeeds, onClearFailed = onClearNeedsFailed)
+        }
 
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when {
@@ -469,6 +484,72 @@ private fun PendingBubble(p: AgentsPalette, item: Rooms.Pending, onDiscard: () -
         if (item.line != null) TextButton(onClick = onDiscard, modifier = Modifier.heightIn(min = 48.dp)) {
             Text(DELETE_WORD, color = p.primary, fontSize = 13.sp, modifier = Modifier.semantics { contentDescription = "Delete this post: " + item.words.take(DELETE_NAMES_UP_TO) })
         }
+    }
+}
+
+/**
+ * "Cleo needs you on this project." under the room's header (the iPhone's needsLine, the board's pjNeedsNotice): one
+ * member's row under its head, which already names it; several behind Show / Hide, so the band never takes the room
+ * over. Each row has its reason, its action (Answer or Open: that agent's chat) and Dismiss, which waits while its
+ * dismiss is on its way. A dismiss that went is said aloud while the room is still open; one that did not stays
+ * under the notice, its button reading Try again, until the rows change or the room opens again.
+ */
+@Composable
+private fun NeedsBand(
+    p: AgentsPalette,
+    projectId: String,
+    notice: Rooms.NeedsNotice,
+    failed: Pair<String, String>?,
+    onAct: (String) -> Unit,
+    onDismiss: (Rooms.NeedsRow, (String?) -> Unit) -> Unit,
+    onClearFailed: () -> Unit,
+) {
+    val view = LocalView.current
+    var open by remember(projectId) { mutableStateOf(false) }
+    var dismissing by remember(projectId) { mutableStateOf(setOf<String>()) }
+    // Left the room meanwhile: nothing is said over another screen, and no failure line is left for the next visit.
+    var shown by remember { mutableStateOf(true) }
+    DisposableEffect(projectId) { shown = true; onClearFailed(); onDispose { shown = false } }
+    // The rows changed: an old failure line no longer says anything about them.
+    val keys = notice.rows.map { it.key }
+    var lastKeys by remember(projectId) { mutableStateOf(keys) }
+    LaunchedEffect(keys) { if (keys != lastKeys) { lastKeys = keys; onClearFailed() } }
+    val folded = notice.rows.size > 1
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).background(p.banner, RoundedCornerShape(10.dp))
+        .padding(horizontal = 12.dp, vertical = 6.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(notice.head, color = p.primary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            if (folded) TextButton(onClick = { open = !open }, modifier = Modifier.heightIn(min = 48.dp)) {
+                Text(if (open) "Hide" else "Show", color = p.primary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.semantics { contentDescription = if (open) "Hide who needs you" else "Show who needs you" })
+            }
+        }
+        if (!folded || open) for (row in notice.rows) {
+            val named = notice.namedInHead == row.session
+            Text(if (named) row.why else "${row.name}: ${row.why}", color = p.secondary, fontSize = 13.sp)
+            Row {
+                TextButton(onClick = { onAct(row.session) }, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Text(row.act, color = p.primary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.semantics { contentDescription = "${row.act} ${row.name}" })
+                }
+                TextButton(
+                    onClick = {
+                        if (row.session in dismissing) return@TextButton
+                        dismissing = dismissing + row.session
+                        onDismiss(row) { said ->
+                            dismissing = dismissing - row.session
+                            if (!shown) onClearFailed() else if (said != null) view.announceForAccessibility(said)
+                        }
+                    },
+                    enabled = row.session !in dismissing,
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) {
+                    Text(if (failed?.first == row.session) "Try again" else "Dismiss", color = p.primary, fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold, modifier = Modifier.semantics { contentDescription = "Dismiss ${row.name}" })
+                }
+            }
+        }
+        failed?.let { Text(it.second, color = p.secondary, fontSize = 13.sp) }
     }
 }
 

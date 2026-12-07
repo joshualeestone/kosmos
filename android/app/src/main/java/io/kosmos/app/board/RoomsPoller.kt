@@ -147,6 +147,42 @@ class RoomsPoller(
         }
     }
 
+    /**
+     * kosmos#10064: a dismiss that did not go, by project: the row's session and the sentence, kept under the notice
+     * until its rows change or the room opens again (the iPhone's RoomStore.needsFailed).
+     */
+    private val _needsFailed = MutableStateFlow<Map<String, Pair<String, String>>>(emptyMap())
+    val needsFailed: StateFlow<Map<String, Pair<String, String>>> = _needsFailed
+    fun clearNeedsFailed(project: String) { _needsFailed.value = _needsFailed.value - project }
+
+    /**
+     * Dismiss on a needs-you row (the board's pjNeedsDismissClick): the Mac is told, then the list is read again (twice
+     * at most, as the board) so the row goes. The sentence to say comes back only once a read has landed; a dismiss that
+     * did not go is kept under the notice and said. null: nothing to say (another computer meanwhile, or no read landed).
+     */
+    suspend fun dismissNeeds(mac: String, project: String, row: Rooms.NeedsRow): String? {
+        val gen = macGen
+        val reply = guarded { Rooms.needsDismissRequest(mac, project, row.session, row.key, cookie(mac))?.let { send(it) } }
+        if (gen != macGen) return null
+        val said = Rooms.needsDismissSaid(reply?.status ?: 0)
+        if (said == Rooms.needsDismissFailed) {
+            _needsFailed.value = _needsFailed.value + (project to (row.session to said))
+            return said
+        }
+        clearNeedsFailed(project)
+        val landed = readListOnce(mac, gen) || readListOnce(mac, gen)
+        return if (landed && gen == macGen) said else null
+    }
+
+    /** One read of the list outside its loop; whether it landed with a list. */
+    private suspend fun readListOnce(mac: String, gen: Int): Boolean {
+        val reply = guarded { Rooms.projectsRequest(mac, cookie(mac))?.let { send(it) } }
+        if (gen != macGen) return false
+        val next = Rooms.listAfterRead(_list.value, mac, reply, now())
+        _list.value = next
+        return reply != null && reply.status in 200..299 && next.failures == 0 && next.list != null && !next.ended
+    }
+
     private var forMac: String? = null
     /** Moves on with every change of computer, so an answer for the one before never lands in this one's state. */
     private var macGen = 0
@@ -165,6 +201,7 @@ class RoomsPoller(
             _returned.value = emptyMap()
             _kept.value = emptyMap()
             _pending.value = emptyMap()
+            _needsFailed.value = emptyMap()
             // A board page over the tab stays: the WebView is the page that moved (a tapped notification for another
             // computer, or the page's own switch), as Agents.pageSettled keeps boardOver. Close then reloads the new
             // computer's Projects page under the list.

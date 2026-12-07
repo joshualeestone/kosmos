@@ -111,6 +111,8 @@ fun RoomsHost(
     coordinatorHost: String,
     /** Loads an address in the board WebView, which then shows over the tab until [RoomsPoller.closeBoard]. */
     onLoadBoard: (String) -> Boolean,
+    /** kosmos#10064: opens an agent's chat on the Agents tab; false when it cannot now (the room opens the board). */
+    onOpenAgent: (String) -> Boolean = { false },
     modifier: Modifier = Modifier,
 ) {
     // Outlives the screens (this host stays composed on every tab), so a post or an earlier page on its way when the
@@ -138,6 +140,7 @@ fun RoomsHost(
     val returned by poller.returned.collectAsState()
     val kept by poller.kept.collectAsState()
     val pending by poller.pending.collectAsState()
+    val needsFailed by poller.needsFailed.collectAsState()
     val reading = projectsTab && foreground && mac != null && !boardOver
     val open = room?.project
 
@@ -203,6 +206,11 @@ fun RoomsHost(
             onDiscard = { poller.discard(project.id, it) },
             onPost = { words -> scope.launch { poller.submit(mac!!, project.id, words) } },
             onOpenBoard = { openBoard(project.id) },
+            needs = remember(project.needs) { Rooms.needsNotice(project.needs) },
+            needsFailed = needsFailed[project.id],
+            onOpenAgent = onOpenAgent,
+            onDismissNeeds = { row, done -> scope.launch { done(poller.dismissNeeds(mac!!, project.id, row)) } },
+            onClearNeedsFailed = { poller.clearNeedsFailed(project.id) },
             modifier = modifier,
         )
     } else {
