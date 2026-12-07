@@ -21,11 +21,19 @@ on the code that lands first. Retargeted onto android-shell-8046 once A merges.
 
 ## Decisions
 
-- The reader's place is kept by the list's own keys (a LazyColumn keeps its first visible item by key when rows are
-  added above), not by an anchor step: the iPhone's anchorItem / earlierLanding hold exist for SwiftUI's list.
+- The reader's place is kept by an anchor step, as the iPhone's anchorItem: the first message on screen (never a day
+  line, which a page ending on the same day moves) is put back at its offset with `requestScrollToItem`, asked in the
+  composition that brings the rows, from the layout before them. The list's own key anchoring is not enough: at the
+  top the first item is a day line (measured on the emulator: 74 px, then 13 px from the content padding; 0 px now).
+  The iPhone's earlierLanding hold is for its UIKit list and is not ported.
   A page is asked for only from the screen, once the open has settled at the newest message and the top is on screen,
   read after a frame so a page that just landed (and pushed the top away) is not followed by another at once.
-- Earlier pages reset when the chat is opened again (as a new ChatView epoch on the iPhone). Android has no delete of a
-  Mac message, so the iPhone's delete reset does not apply.
+- Earlier pages reset when the chat is opened again (as a new ChatView on the iPhone). On Android a rotation recreates
+  the chat and is such an opening (as slice A1 already treats it): the pages go and the chat opens at the newest
+  message. Keeping them across a rotation would mean keeping the reader's scroll and follow state too, a change to the
+  whole chat's rotation behaviour; deferred. Android has no delete of a Mac message, so the iPhone's delete reset does
+  not apply.
+- The gap fill runs beside the read loop (the iPhone's fillGap is its own Task), started only by the loop's reads, so
+  a Try again's or a press's read never waits on it.
 - No search mode on Android yet: the iPhone's search guards are not ported.
 - Out of scope: the main-only iPhone work, and the iPhone's debug sample pages and trace.

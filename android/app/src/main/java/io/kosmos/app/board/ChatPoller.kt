@@ -1,5 +1,6 @@
 package io.kosmos.app.board
 
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -92,18 +93,23 @@ class ChatPoller(
         val generation = ++runGeneration
         showing = true
         seenThisOpening = false
-        try {
+        try { kotlinx.coroutines.coroutineScope {
             _state.value = _state.value.copy(signedOut = false)
             while (coroutineContext.isActive && generation == runGeneration) {
                 if (_state.value.signedOut) break   // a send found the session ended: no read with the dead cookie
                 val firstPage = readOnce(markSeen = true)
                 if (_state.value.signedOut) break
+                // Messages that left the latest window while earlier pages were open are fetched into them, beside the
+                // loop (ChatView's fillGap is its own Task): the next read is not held for it, and only the loop's reads
+                // start one, so a Try again's or a press's read never waits on it. A failed or moved fill is tried again
+                // after the next read; one already running makes this a no-op.
+                launch { fillGap() }
                 // The newest page landed: read the whole window straight away rather than after a wait (kosmos#7810).
                 // Only then: a whole-window read that fails waits like any other, never a tight loop.
                 if (firstPage) continue
                 sleep(Chat.pollEveryMs)
             }
-        } finally {
+        } } finally {
             if (generation == runGeneration) showing = false
         }
     }
@@ -177,9 +183,6 @@ class ChatPoller(
                 if (newAsk || read.thread.rows.any { it.who == Chat.Who.AGENT && newer(it) }) seenThisOpening = seen()
             }
         }
-        // Messages that left the latest window while earlier pages were open are fetched into them (a failed or moved fill
-        // is tried again after the next read).
-        if (read is Chat.ThreadRead.Got || read == Chat.ThreadRead.Unchanged) fillGap()
         return tail != null && read is Chat.ThreadRead.Got && !_state.value.fullRead
     }
 
@@ -225,8 +228,9 @@ class ChatPoller(
     }
 
     /** earlierFillGap: messages that left the latest window while the chat was open are fetched into the loaded pages, so
-     *  nothing falls between them and the latest read. Dropped if a reset came while it ran. */
-    private suspend fun fillGap() {
+     *  nothing falls between them and the latest read. Dropped if a reset came while it ran. Started by [run] after each
+     *  read (internal for tests). */
+    internal suspend fun fillGap() {
         val s = _state.value
         val t = s.thread ?: return
         val e0 = s.earlier
@@ -252,7 +256,8 @@ class ChatPoller(
                     is Chat.OlderRead.Failed -> return
                 }
             }
-            // A row carried in meanwhile (carryDropped) is not added twice, and the end never moves back.
+            // The end never moves back. The id filter is a backstop only: carryDropped never runs while a fill is in
+            // flight, and its rows keep the latest read's ids while a fill's are an earlier page's, so the two never meet.
             val e = _state.value.earlier
             val known = e.rows.mapTo(HashSet()) { it.id }
             _state.value = _state.value.copy(earlier = e.copy(rows = e.rows + got.filter { it.id !in known },

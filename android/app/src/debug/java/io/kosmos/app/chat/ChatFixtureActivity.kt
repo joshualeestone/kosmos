@@ -42,7 +42,7 @@ import kotlinx.coroutines.launch
  * the same `--es choice` states, `answered` being Allowed.), `--es show denyonly` with the deny-only card, and
  * `--es show asking` with a permission that has no buttons while the agent waits on it ("Answer it on your computer").
  * `--es show earlier` (slice B) runs a real ChatPoller against a fake Mac: a conversation of `--ei older` (400) messages
- * before the latest 30, numbered from the oldest, served 200 to an earlier page after `--el delay` ms (1500). `--ei fail
+ * before the latest 30 (a real Mac's window is the latest 200; 30 here, so the top is a few swipes away), numbered from the oldest, served 200 to an earlier page after `--el delay` ms (1500). `--ei fail
  * <k>` answers the k-th earlier page with the Mac's refusal; `--ei moved <k>` answers it as a page that is not the range
  * asked for (the conversation moved). Scrolling to the top loads the page before it, as against a real Mac.
  */
@@ -120,7 +120,7 @@ class ChatFixtureActivity : ComponentActivity() {
                         name = "Dana", state = shown, draft = draft, onDraft = { draft = it },
                         onSend = { true }, onRetryPending = {}, onRetryRow = {}, onDelete = {}, onOpenBoard = {}, onBack = { open = false }, currentDraft = { draft },
                         now = now, clock = { now }, waiting = show == "asking", approval = show == "asking",
-                        onEarlier = { settled, top -> paging?.let { pagingScope.launch { it.loadEarlier(settled, top) } } },
+                        onEarlier = { paging?.let { pagingScope.launch { it.loadEarlier(settled = true, topVisible = true) } } },
                         onRetryEarlier = { paging?.retryEarlier() },
                     )
                 }

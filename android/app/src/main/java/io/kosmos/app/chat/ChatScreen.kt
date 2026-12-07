@@ -163,9 +163,9 @@ fun ChatScreen(
      *  (awaitingApproval): a question or permission row with no buttons then says where to answer (Chat.askingNow). */
     waiting: Boolean = false,
     approval: Boolean = false,
-    /** kosmos#8046 slice B: the top of the chat is on screen ([top]) once the open has settled ([settled]): load the page
-     *  before what is shown, if one is owed (ChatPoller.loadEarlier decides). */
-    onEarlier: (settled: Boolean, top: Boolean) -> Unit = { _, _ -> },
+    /** kosmos#8046 slice B: the top of the chat is on screen once the open has settled at the newest message: load the
+     *  page before what is shown, if one is owed (ChatPoller.loadEarlier decides). */
+    onEarlier: () -> Unit = {},
     /** Try again under an earlier page that failed. */
     onRetryEarlier: () -> Unit = {},
     modifier: Modifier = Modifier,
@@ -282,9 +282,15 @@ private sealed class Line {
     abstract val key: String
     data class Item(val item: Chat.Item) : Line() { override val key get() = item.id }
     data class Sent(val pending: Chat.Pending) : Line() { override val key get() = "pending|" + pending.id }
-    /** A failed earlier page's line, at the very top (kosmos#8046 slice B). */
+    /** A failed earlier page's line, at the very top (kosmos#8046 slice B). Its coming and going moves the lines below
+     *  by one: the follow-down's count is kept in step ([Seen]). */
     data class EarlierFailed(val why: String) : Line() { override val key get() = "earlier|failed" }
 }
+
+/** What the conversation remembers between compositions without drawing from it (kosmos#8046 slice B): the first
+ *  line's key (an earlier page landing changes it), whether a failed page's line shows, and the line count at the last
+ *  follow-down, kept in step as lines come above. */
+private class Seen { var firstKey: String? = null; var failed = false; var shownCount = 0 }
 
 /** Over the top of the chat while an earlier page loads (ChatView's earlierLoadingLine): the dots and the words, on a
  *  capsule of the ground colour, said as it shows. */
@@ -317,7 +323,7 @@ private fun Conversation(
     name: String, thread: Chat.Thread, state: ChatPoller.State, p: ChatPalette, now: Long, time: (Long) -> String,
     agentRunning: Boolean, onRetryPending: suspend (String) -> Unit, onRetryRow: suspend (Chat.Row) -> Unit,
     onDelete: (String) -> Unit, onPress: (Chat.ChoiceOption, Chat.Choices) -> Unit, clock: () -> Long,
-    waiting: Boolean, approval: Boolean, onEarlier: (Boolean, Boolean) -> Unit, onRetryEarlier: () -> Unit,
+    waiting: Boolean, approval: Boolean, onEarlier: () -> Unit, onRetryEarlier: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     // The buttons' own clock: read again when an armed choice or the answered lock runs out, so they come back on then
@@ -345,11 +351,12 @@ private fun Conversation(
     // Rows landing above the reader (an earlier page) keep the reader where they were: the first message on screen stays
     // where it was (the iPhone's anchorItem: never a day line, which a page ending on the same day moves above its new
     // rows). Asked in this composition, so the next layout already places it; read from the layout before the rows came.
+    // Bookkeeping only, so plain holders: a state written in the composition that read it would compose it again.
+    val seen = remember { Seen() }
     val firstKey = lines.firstOrNull { it is Line.Item }?.key
-    var firstKeyWas by remember { mutableStateOf(firstKey) }
-    if (firstKey != firstKeyWas) {
-        val wasFirst = firstKeyWas
-        firstKeyWas = firstKey
+    if (firstKey != seen.firstKey) {
+        val wasFirst = seen.firstKey
+        seen.firstKey = firstKey
         if (wasFirst != null && firstKey != wasFirst) androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation {
             val info = list.layoutInfo
             val top = info.viewportStartOffset
@@ -360,14 +367,18 @@ private fun Conversation(
             // the list then draws what is above it in that space, so the message stays exactly where it was.
             // An item's offset counts from the start of the list's content (after its top padding), as the scroll offset
             // does: so -offset puts it back exactly (viewportStartOffset is the padding, which is not part of either).
-            if (anchor != null && at > anchor.index) list.requestScrollToItem(at, -anchor.offset)
+            if (anchor != null && at > anchor.index) {
+                list.requestScrollToItem(at, -anchor.offset)
+                // The lines counted at the last follow-down moved down by as many: its "at the end" test counts them.
+                seen.shownCount += at - anchor.index
+            }
         }
     }
     // A failed page's line comes in at the very top, above what was the first line: the list would keep that line where
     // it was and leave the failure just above the screen. A reader at the top is shown it.
-    var failedWas by remember { mutableStateOf(earlierFailed != null) }
-    if ((earlierFailed != null) != failedWas) {
-        failedWas = earlierFailed != null
+    if ((earlierFailed != null) != seen.failed) {
+        seen.failed = earlierFailed != null
+        seen.shownCount += if (earlierFailed != null) 1 else -1
         if (earlierFailed != null && androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation { list.firstVisibleItemIndex == 0 })
             list.requestScrollToItem(0)
     }
@@ -393,15 +404,14 @@ private fun Conversation(
     val follow = Chat.followKey(thread) + "|" + state.pending.size + "|" + state.pending.count { it.failed } + "|" +
         (Chat.liveChoices(thread)?.key ?: "") + "|" + waiting + "|" + approval + "|" + state.pressing + "|" + state.armed?.n + "|" + state.answered?.at + "|" + state.unsureKey
     var opened by remember { mutableStateOf(false) }
-    // The last two lines' keys at the last follow: "at the end" is the last line seen being one of them, by key, so rows
-    // landing above (an earlier page) never make a reader in the middle read as at the end.
-    var endKeys by remember { mutableStateOf(emptySet<Any>()) }
+
     var pendingCount by remember { mutableStateOf(state.pending.size) }
     var newestShown by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(follow) {
         if (lines.isEmpty()) return@LaunchedEffect
-        val lastSeen = list.layoutInfo.visibleItemsInfo.lastOrNull()?.key
-        val wasAtEnd = endKeys.isEmpty() || lastSeen in endKeys
+        val lastSeen = list.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
+        // Counted against the lines at the last follow, moved down by any earlier page that landed above since.
+        val wasAtEnd = lastSeen >= seen.shownCount - 2
         // The person's own send always follows down, wherever they had scrolled; only others' messages wait for them.
         val ownSend = state.pending.size > pendingCount
         // Only older rows added (the whole window landing under a first page): nothing new to offer.
@@ -412,7 +422,7 @@ private fun Conversation(
         val shownAt = thread.rows.indexOfFirst { it.id == newestShown }
         val agentAfter = shownAt >= 0 && thread.rows.drop(shownAt + 1).any { it.who == Chat.Who.AGENT }
         val onlyOlder = opened && !ownSend && (newest == newestShown || (newestRow?.who == Chat.Who.PERSON && !agentAfter))
-        endKeys = lines.takeLast(2).mapTo(HashSet()) { it.key }
+        seen.shownCount = lines.size
         pendingCount = state.pending.size
         newestShown = newest
         if (!opened || wasAtEnd || ownSend) {
@@ -460,7 +470,7 @@ private fun Conversation(
     LaunchedEffect(topShown, opened, state.earlier, state.lastChecked, state.fullRead) {
         if (!opened) return@LaunchedEffect
         androidx.compose.runtime.withFrameNanos { }
-        if (list.layoutInfo.visibleItemsInfo.firstOrNull()?.index == 0) onEarlier(true, true)
+        if (list.layoutInfo.visibleItemsInfo.firstOrNull()?.index == 0) onEarlier()
     }
     // Wider bubbles for large text, by the text size drawn: the app's own (LocalDensity under AppTextSize), not the
     // phone's alone.

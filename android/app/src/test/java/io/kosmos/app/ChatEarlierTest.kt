@@ -258,12 +258,14 @@ class ChatEarlierTest {
         p.loadEarlier(true, true)
         // Two new messages slide the window by two: carried from the previous read, no page asked.
         total = 452
-        p.readOnce()
+        p.readOnce(); p.fillGap()
         assertEquals((200 until 452).map { "m$it" }, shown(p))
         assertEquals(1, m.olderAsks())
         // A jump past the window (60 new messages): the reads do not overlap, so the gap is fetched.
         total = 512
         p.readOnce()
+        assertEquals("the read does not wait on a fill", (200 until 402).map { "m$it" } + (462 until 512).map { "m$it" }, shown(p))
+        p.fillGap()
         assertEquals((200 until 512).map { "m$it" }, shown(p))
         assertEquals("thread/older?before=462", m.asked.last { it.startsWith("thread/older") })
         assertFalse(p.state.value.earlier.filling)
@@ -277,12 +279,33 @@ class ChatEarlierTest {
         p.loadEarlier(true, true)
         m.answer = { BoardReply(0, null) }
         total = 512
-        p.readOnce()
+        p.readOnce(); p.fillGap()
         assertFalse(p.state.value.earlier.filling)
         assertNull("a fill's failure says nothing", p.state.value.earlier.because)
         m.answer = null
-        p.readOnce()
+        p.readOnce(); p.fillGap()
         assertEquals((200 until 512).map { "m$it" }, shown(p))
+    }
+
+    @Test fun theReadLoopFillsBesideItsReadsAndATryAgainsReadNeverWaitsOnAFill() = runBlocking {
+        val m = Mac(50) { total }
+        // A loop that waits between reads, as the app's does.
+        val p = ChatPoller(mac, "dana", m.net, { "tok" }, now = { 1L }, sleep = { kotlinx.coroutines.delay(1_000_000) })
+        p.readOnce(); p.readOnce()
+        p.loadEarlier(true, true)
+        total = 512
+        m.gate = CompletableDeferred()
+        // The loop: a read, then a fill beside it, which waits on the gated page.
+        val loop = launch { p.run() }
+        yield(); yield()
+        assertTrue(p.state.value.earlier.filling)
+        // A read that is not the loop's (a Try again's or a press's) comes back with the fill still in the air.
+        p.readOnce()
+        assertTrue(p.state.value.earlier.filling)
+        loop.cancel(); loop.join()
+        assertFalse("not left filling when the loop stops", p.state.value.earlier.filling)
+        m.gate!!.complete(Unit)
+        Unit
     }
 
     @Test fun noPageWithoutASession() = runBlocking {
