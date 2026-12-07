@@ -292,6 +292,7 @@ test('behind the wall another process\'s environment cannot be read by the raw c
       const c = spawn(words[0], words.slice(1), { detached, stdio: ['ignore', 'pipe', 'pipe'] });
       let out = '';
       // A hung or missing reader fails an assertion with a word, never hangs the file or throws past it.
+      // c.kill() stops sandbox-exec; the walled perl may outlive it, but it exits after its one call.
       const timer = setTimeout(() => { c.kill(); resolve('TIMED OUT ' + out.trim()); }, 15000);
       c.on('error', (e) => { clearTimeout(timer); resolve('NOT STARTED ' + e.code); });
       c.stdout.on('data', (d) => { out += d; });
@@ -309,6 +310,7 @@ test('behind the wall another process\'s environment cannot be read by the raw c
     assert.ok(PROFILE.includes(SYS) && PROFILE.includes(UNT), 'the profile no longer holds the rules these controls take out, so they would test nothing');
     const without = (rule) => ['/usr/bin/sandbox-exec', '-p', PROFILE.replace(rule, ''), '-D', wall[wall.length - 1]];
     assert.equal(await read(without(SYS), MARK), 'FOUND', 'CONTROL: without the procargs2 rule the read succeeds, so the refusal is that rule\'s');
+    assert.equal(await read(without(SYS), MARK, false), 'FOUND', 'CONTROL: and in the same group too');
     assert.equal(await read(without(UNT), MARK, false), 'FOUND', 'CONTROL: without the untargeted rule a same-group reader succeeds, so that rule holds the same-group refusal');
     assert.equal(await read(['/usr/bin/sandbox-exec', '-p', '(version 1)(allow default)'], MARK), 'FOUND', 'CONTROL: a sandbox without the two rules does not refuse it, so the refusal is the rules\'');
   } finally {
@@ -318,8 +320,9 @@ test('behind the wall another process\'s environment cannot be read by the raw c
 
 /* launchd answers any process with the arguments of every job it manages (Mona Lisa's review round 8, her probe's
    shape: agy-closed.test.sh). The probe asks for the job list and prints one word, never a job. It is the system
-   Python calling the system library, so no compiler is needed; a Mac where it cannot run fails the first control
-   and the arm is red, never a quiet pass. */
+   Python calling the system library, so no compiler is needed. A Mac without the developer tools SKIPS the arm with
+   its reason (the stub would open an install dialog on the person's screen); the check is a stand-in, so a Mac whose
+   developer path is set but broken still fails the first control, red, never a quiet pass. */
 test('behind the wall launchd refuses its job list; outside the wall, in the same run, it answers', { skip: sandboxUsable() }, (t) => {
   const { wordsFor, PROFILE } = require('./engine/keychainwall');
   const PROBE = [
