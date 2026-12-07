@@ -434,6 +434,13 @@ test('#10376 the board\'s install on Linux fetches the Linux shell, unpacked wit
   assert.equal(ab.shellInstalled('linux-x64'), true, 'the Linux key, not the Mac x64 one');
   assert.equal(ab.shellKey('linux', 'linux-x64'), 'linux-x64', 'a key passed back in stays the same key');
   assert.equal(ab.unzipperFor.tool('linux-x64'), 'python3');
+  const calls = [];
+  const rec = async (file, args) => { calls.push([file, args[0]]); return ''; };
+  await ab.unzipperFor('linux-x64', rec)('/z.zip', '/d');
+  await ab.unzipperFor('arm64', rec)('/z.zip', '/d');
+  assert.deepEqual(calls, [['python3', '-I'], ['/usr/bin/ditto', '-x']], 'the unpacker run, not only its name');
+  assert.equal(ab.shellDir(), ab.shellDir(ab.shellKey()), 'no key given: this computer\'s own key');
+  assert.equal(ab.shellDir().endsWith(path.sep + (process.platform === 'linux' ? 'linux-' : '') + process.arch), true);
   assert.equal(ab.unzipperFor.tool('arm64'), '/usr/bin/ditto');
   assert.equal(ab.unzipperFor.tool('x64'), '/usr/bin/ditto');
 });
