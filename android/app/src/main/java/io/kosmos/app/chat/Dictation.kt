@@ -10,6 +10,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.provider.Settings
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
@@ -70,7 +71,8 @@ class Dictation(
     private val granted: () -> Boolean,
     private val announce: (String) -> Unit,
     private val scope: CoroutineScope,
-    private val clock: () -> Long = System::currentTimeMillis,
+    /** Time since boot, not the wall clock, so a clock change cannot stretch or skip Send's 0.4 s settle. */
+    private val clock: () -> Long = SystemClock::elapsedRealtime,
     private val finishWaitMs: Long = ChatDictation.finishWaitMs,
 ) {
     /** One listening session of a speech service. */

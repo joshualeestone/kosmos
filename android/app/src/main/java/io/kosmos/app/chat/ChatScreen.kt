@@ -309,7 +309,7 @@ fun ChatScreen(
                 // Never in the moment after dictation ends (the arrow appears where Stop was). The busy check is a
                 // backstop: the arrow is not drawn while dictating.
                 if (mic.dictation.busy) { blocked = ChatDictation.sendStopDictating; return@Composer }
-                if (!ChatDictation.sendTakes(System.currentTimeMillis(), mic.dictation.endedAt)) return@Composer
+                if (!ChatDictation.sendTakes(android.os.SystemClock.elapsedRealtime(), mic.dictation.endedAt)) return@Composer
                 // Chat.submit (tested): the box as it is now, not as this composition drew it, so a second tap in the
                 // same frame finds it already emptied and one message goes once. Started undispatched, so everything up
                 // to the send itself happens inside this tap.

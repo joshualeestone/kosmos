@@ -120,6 +120,12 @@ permission** and would change my mind if the person prefers no new permission ov
 
 ## Accepted costs
 
+- Where the audio goes (review 6): the phone's own recognizer first; when it fails before a word, the default
+  service, which may use the phone maker's servers, without telling the person (the iPhone also reaches Apple's
+  servers where on-device is unsupported). Rejected: offline only, which made dictation fail outright on phones
+  without the language pack (review 1). The PR body says so, for the Play data-safety answers (Josh's call).
+- The microphone is offered only while the box is empty, as the iPhone: no dictating to add after typed words.
+
 - The caret after dictated words (review 3): today's `BasicTextField(value: String)` keeps the old caret when the
   text changes from outside, so until more-8046 lands a key typed straight after dictating can land before the
   dictated words. Sub-Zero's `typed` TextFieldValue on more-8046 already sets the caret to the end on any outside
