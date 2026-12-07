@@ -513,6 +513,17 @@ private fun PendingBubble(p: AgentsPalette, item: Rooms.Pending, onDiscard: () -
 }
 
 /**
+ * A polite live region that stays composed: empty, it takes no room; its words changing is what is announced
+ * (a node that appears from nothing is not reliably said).
+ */
+@Composable
+private fun SpokenLine(text: String, color: Color, modifier: Modifier = Modifier) {
+    Text(text, color = color, fontSize = 13.sp,
+        modifier = modifier.then(if (text.isEmpty()) Modifier.height(0.dp) else Modifier)
+            .semantics { liveRegion = LiveRegionMode.Polite })
+}
+
+/**
  * "Cleo needs you on this project." under the room's header (the iPhone's needsLine, the board's pjNeedsNotice): one
  * member's row under its head, which already names it; several behind Show / Hide, so the band never takes the room
  * over. Each row has its reason, its action (Answer or Open: that agent's chat) and Dismiss, which waits while its
@@ -532,8 +543,6 @@ private fun NeedsBand(
     onClearFailed: () -> Unit,
 ) {
     var open by remember(projectId) { mutableStateOf(false) }
-    // A failure line from an earlier visit says nothing about this one.
-    LaunchedEffect(projectId) { onClearFailed() }
     // The failure line's words. Another row failing says the same sentence, so the line goes blank for a frame first:
     // its words changing is what is announced.
     var failText by remember(projectId) { mutableStateOf("") }
@@ -583,7 +592,7 @@ private fun NeedsBand(
                 }
             }
         }
-        SpokenLine(failText, p.secondary)
+        SpokenLine(failText, p.secondary, Modifier.padding(top = if (failText.isEmpty()) 0.dp else 4.dp))
     }
 }
 
@@ -604,21 +613,10 @@ private const val BOARD_WORD = "Board"
 /** Under a post on its way (the iPhone's pendingView), and the button on one that did not go. */
 private const val SENDING_WORD = "Sending…"
 private const val DELETE_WORD = "Delete"
-/**
- * A polite live region that stays composed: empty, it takes no room; its words changing is what is announced
- * (kosmos#10064 review 5).
- */
-@Composable
-private fun SpokenLine(text: String, color: Color, modifier: Modifier = Modifier) {
-    Text(text, color = color, fontSize = 13.sp,
-        modifier = modifier.then(if (text.isEmpty()) Modifier.height(0.dp) else Modifier)
-            .semantics { liveRegion = LiveRegionMode.Polite })
-}
-
-/** How long a dismiss's sentence stays under the header once said. */
-private const val HEARD_FOR_MS = 4_000L
 /** How much of a post Delete's spoken name reads out (a post can run to Rooms.postMax). */
 private const val DELETE_NAMES_UP_TO = 80
+/** How long a dismiss's sentence stays under the header once said. */
+private const val HEARD_FOR_MS = 4_000L
 
 /** The board's unread bubble (.pj-unread), and its grey for a quiet project (iOS systemGray, as the iPhone's). */
 private val UNREAD_RED = Color(0xFFD93A2F)

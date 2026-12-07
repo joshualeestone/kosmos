@@ -155,6 +155,8 @@ class RoomsPoller(
     private val _needsFailed = MutableStateFlow<Map<String, Pair<String, String>>>(emptyMap())
     val needsFailed: StateFlow<Map<String, Pair<String, String>>> = _needsFailed
     fun clearNeedsFailed(project: String) { _needsFailed.value = _needsFailed.value - project }
+    /** Every room's failure line: the room was left or shown again, and a line from an earlier visit says nothing now. */
+    fun clearAllNeedsFailed() { _needsFailed.value = emptyMap() }
 
     /**
      * Dismiss on a needs-you row (the board's pjNeedsDismissClick): the Mac is told, then the list is read again (twice

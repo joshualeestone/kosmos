@@ -89,7 +89,10 @@ no emulator TalkBack run here.
 
 Which dismisses are out is kept by the poller, per project and row, so a room rebuilt on the way back from another
 tab still shows that row's Dismiss waiting, and a second tap sends nothing. The host's visit moves whenever the room
-stops or starts being shown (another room, another tab, a board page over it), the iPhone's visible guard.
+stops or starts being shown (another room, another tab, a board page over it), the iPhone's visible guard. The
+failure lines are cleared there too, so a room rebuilt on the way back never draws or says an old one for a frame.
+`shown` turns false only when the room really goes (another tab, a board page, the Mac's session ending:
+Rooms.listShown); a list read that misses keeps the list, so a dismiss's own read cannot move the visit.
 
 The board fallback for Answer while an Agents page is over the tabs (tabState.boardOver) is not reachable today: only
 the tab bar moves the app to Projects, and its press closes that page first (poller.closeBoard); pushOpened off the

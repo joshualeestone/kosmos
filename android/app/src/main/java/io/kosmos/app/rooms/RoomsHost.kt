@@ -176,8 +176,11 @@ fun RoomsHost(
     }
 
     val shown = roomsListShown(projectsTab, mac, list, boardOver)
-    // kosmos#10064: a room shown again (another room, or back from another tab or a board page) is a new visit.
-    LaunchedEffect(open, shown) { visit++ }
+    // kosmos#10064: a room shown again (another room, or back from another tab or a board page) is a new visit. The
+    // failure lines go here, when the room stops or starts being shown, so a room rebuilt on the way back never draws
+    // (or says) one from an earlier visit for a frame. `shown` turns false only when the room really goes: another
+    // tab, a board page over it, or the Mac's session ending (Rooms.listShown); a read that misses keeps the list.
+    LaunchedEffect(open, shown) { visit++; poller.clearAllNeedsFailed() }
     // Back closes the board page over the tab first, then the room; never a Back press swallowed with nothing to close.
     BackHandler(enabled = projectsTab && boardOver) { poller.closeBoard() }
     BackHandler(enabled = shown && open != null) { poller.back() }
