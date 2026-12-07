@@ -1,7 +1,7 @@
 ---
 method: challenge-loop
 branch: cloudversion-9909
-diff_hash: 16d7a87e00e0b0e2469825eeb2b5c50d7a6ebbb403e150e3fc64ca7b8ecd74d2
+diff_hash: 03ce5c1cac53da3436e62670a1ce6a7e4c5f2baa67865ed2acd84a88442b7f52
 date: 2026-12-04 11:51 CST
 ---
 
@@ -24,3 +24,6 @@ remote-unreadable-4308 8, remote 252, all pass.
 Converged: round 1 raised no blocker, and its only finding on this half is fixed and tested.
 
 Update 12:19 CST: CI found setCloudCheck exported, tested and reachable from nowhere (engine.reachable.test.js); excused as a test seam, as its siblings are. That file passes 8 of 8 locally.
+
+#### Rebase onto main, 2026-12-07
+One conflict: engine.reachable.test.js, where main and this branch each added one entry to the list of excused test seams. Both kept. The branch's own added and removed lines are identical to its reviewed head d436c65f14. engine/mac-standing.test.js and engine.reachable.test.js: 40 of 40.
