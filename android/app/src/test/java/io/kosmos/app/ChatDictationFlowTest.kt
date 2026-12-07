@@ -3,6 +3,7 @@ package io.kosmos.app
 import io.kosmos.app.board.ChatDictation
 import io.kosmos.app.board.ChatDictation.Mic
 import io.kosmos.app.chat.Dictation
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -12,6 +13,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.coroutines.CoroutineContext
 
 /**
  * kosmos#8046 item 8, dictation half: the Dictation class end to end over a stand-in speech service, so what reaches
@@ -34,10 +36,18 @@ class ChatDictationFlowTest {
     private var permission = true
     private var clockMs = 10_000L
 
-    private fun dictation(available: Boolean = true, finishWaitMs: Long = 60_000, onDeviceFirst: Boolean = false) = Dictation(
+    /** Holds what Dictation launches until the test runs it: the main thread's next turn, by hand. */
+    private class Turns : CoroutineDispatcher() {
+        val waiting = ArrayDeque<Runnable>()
+        override fun dispatch(context: CoroutineContext, block: Runnable) { waiting.addLast(block) }
+        fun next() { waiting.removeFirst().run() }
+    }
+
+    private fun dictation(available: Boolean = true, finishWaitMs: Long = 60_000, onDeviceFirst: Boolean = false,
+                          dispatcher: CoroutineDispatcher = Dispatchers.Unconfined) = Dictation(
         recognizerFor = { onDevice -> if (available) FakeService(onDevice && onDeviceFirst).also { services += it } else null },
         granted = { permission }, announce = { said += it },
-        scope = CoroutineScope(Dispatchers.Unconfined), clock = { clockMs }, finishWaitMs = finishWaitMs,
+        scope = CoroutineScope(dispatcher), clock = { clockMs }, finishWaitMs = finishWaitMs,
     )
 
     private fun Dictation.tap() = toggle(box, current = { box }, onText = { box = it })
@@ -178,6 +188,33 @@ class ChatDictationFlowTest {
         services[1].listener!!.error(12)          // the default service lacks it too: now it is said
         assertEquals(Mic.UNSUPPORTED, d.state)
         assertEquals(2, services.size)
+    }
+
+    @Test fun aStopByHandBeforeTheFallbackStartsMeansNoNewListening() {
+        val turns = Turns()
+        val d = dictation(onDeviceFirst = true, dispatcher = turns)
+        d.tap()
+        services[0].listener!!.error(12)          // the fallback waits for the next turn
+        assertEquals(1, services.size)
+        assertEquals(listOf("start"), services[0].calls)   // not let go inside its own callback
+        d.tap()                                   // stop by hand in that gap
+        assertTrue(d.finishing)
+        turns.next()                              // the deferred fallback runs
+        assertEquals(1, services.size)            // no new session
+        assertEquals("cancel", services[0].calls.last())
+        assertFalse(d.listening)
+    }
+
+    @Test fun theFallbackStartsOnTheNextTurn() {
+        val turns = Turns()
+        val d = dictation(onDeviceFirst = true, dispatcher = turns)
+        d.tap()
+        services[0].listener!!.error(13)
+        assertEquals(1, services.size)
+        turns.next()
+        assertEquals(2, services.size)
+        assertEquals("cancel", services[0].calls.last())
+        assertTrue(d.listening)
     }
 
     @Test fun anErrorWhileTheLastWordsLandRefusesNothingAndStillLetsGo() {

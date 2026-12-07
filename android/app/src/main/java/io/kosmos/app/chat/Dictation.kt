@@ -147,11 +147,15 @@ class Dictation(
                 if (mine != generation) return
                 if (ChatDictation.triesDefaultService(code, heard, listening = state == Mic.LISTENING, onDevice = r.onDevice)) {
                     // The phone's own recognizer lacks this language or failed before a word: the default service once.
-                    // Started on the next turn, not inside this callback: a new session while the old one is still
-                    // tearing down can come back busy (review 7). A stop meanwhile moves the generation on.
-                    recognizer?.cancel()
-                    recognizer = null
-                    scope.launch { if (mine == generation) begin(onDevice = false) }
+                    // On the next turn, not inside this callback: the old one is let go outside its own listener, and a
+                    // new session while it is still tearing down can come back busy (review 7). A stop meanwhile moves
+                    // the generation on; a stop by hand (finishing) does not, so it is checked too (review 8).
+                    scope.launch {
+                        if (mine != generation) return@launch
+                        recognizer?.cancel()
+                        recognizer = null
+                        if (!finishing) begin(onDevice = false)
+                    }
                     return
                 }
                 val m = ChatDictation.mic(ChatDictation.ending(code, heard, listening = state == Mic.LISTENING, granted = granted()))
