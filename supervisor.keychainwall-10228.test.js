@@ -50,7 +50,9 @@ fs.writeFileSync(nodePath.join(CODEX_HOME, 'auth.json'), '{"OPENAI_API_KEY":null
 const WORK = nodePath.join(SANDBOX, 'work');
 fs.mkdirSync(WORK, { recursive: true });
 
-const ENV = { PATH: process.env.PATH, AGENT_WORKFORCE_GONE_RECHECK_SECS: '0', TMPDIR: process.env.TMPDIR || '', HOME: SANDBOX, AGENT_WORKFORCE_HOME: SANDBOX, AGENT_WORKFORCE_DATA: DATA, CODEX_HOME };
+// The Gemini CLI's system settings file is pointed into the sandbox, so a machine-wide Gemini setting on the computer
+// running the test cannot change what the engine decides (keychainwall.geminiSandboxOn reads it).
+const ENV = { PATH: process.env.PATH, AGENT_WORKFORCE_GONE_RECHECK_SECS: '0', TMPDIR: process.env.TMPDIR || '', HOME: SANDBOX, AGENT_WORKFORCE_HOME: SANDBOX, AGENT_WORKFORCE_DATA: DATA, CODEX_HOME, GEMINI_CLI_SYSTEM_SETTINGS_PATH: nodePath.join(SANDBOX, 'gemini-system', 'settings.json') };
 
 /* Where the engine itself says the list lives, asked under the same environment the supervisor runs in. */
 const LIST = spawnSync(process.execPath, ['-e', 'process.stdout.write(require(process.argv[1]).wallFile())', WALL], { env: { ...process.env, ...ENV }, encoding: 'utf8' }).stdout;
@@ -62,11 +64,11 @@ function setList(value) {
 
 const TOOL = { codex: FAKE_CODEX, grok: FAKE_GROK, gemini: FAKE_GEMINI };   // kosmos#10228 slice 2a: Gemini too
 let n = 0;
-function launch(name, runner, modelArg) {
+function launch(name, runner, modelArg, extraEnv = {}) {
   const rec = nodePath.join(SANDBOX, `rec-${++n}.txt`);
   const bin = TOOL[runner];
   const model = modelArg !== undefined ? modelArg : { codex: 'gpt-5.2', grok: 'grok-4.6', gemini: 'gemini-2.5-pro' }[runner];
-  const r = spawnSync('/bin/bash', [SUP, name, WORK, bin, FAKE_TMUX, '', model, runner], { env: { ...ENV, REC: rec }, encoding: 'utf8', timeout: 30000 });
+  const r = spawnSync('/bin/bash', [SUP, name, WORK, bin, FAKE_TMUX, '', model, runner], { env: { ...ENV, ...extraEnv, REC: rec }, encoding: 'utf8', timeout: 30000 });
   // The launch-secrets file gets a fresh random name at every launch; it is the one word that differs run to run.
   const words = (fs.existsSync(rec) ? fs.readFileSync(rec, 'utf8').split('\n').filter(Boolean) : [])
     .map((w) => w.replace(/(\/launch-secrets\/agent-secrets\.)[A-Za-z0-9]+$/, '$1RANDOM'));
@@ -123,8 +125,23 @@ for (const runner of ['codex', 'grok', 'gemini']) {
     const tool = TOOL[runner];
     assert.ok(on.words.indexOf(tool) > at, 'the wall comes before the tool, so the tool runs inside it');
     assert.match(on.out, /keychain wall is on/, 'the agent\'s log says so');
+    const geminiWord = /a key or sign-in the Gemini CLI keeps in the keychain cannot be read/;
+    if (runner === 'gemini') assert.match(on.out, geminiWord, 'a Gemini agent\'s log says what it loses');
+    else assert.doesNotMatch(on.out, geminiWord, 'and only a Gemini agent\'s');
   });
 }
+
+test('gemini with its own sandbox on: the wall is not used, the launch is today\'s, and the log says why', { skip: SKIP_POSIX_SUPERVISOR }, () => {
+  const name = 'wall-gemini-sandboxed';
+  setList(null);
+  const off = launch(name, 'gemini', undefined, { GEMINI_SANDBOX: 'sandbox-exec' });
+  setList([name]);
+  const on = launch(name, 'gemini', undefined, { GEMINI_SANDBOX: 'sandbox-exec' });
+  setList(null);
+  assert.deepEqual(wallWords(on.words), [], 'no wall words');
+  assert.deepEqual(on.words, off.words, 'the launch command is the one an unlisted agent gets');
+  if (MAC) assert.match(on.out, /Gemini CLI's own sandbox is on \(GEMINI_SANDBOX=sandbox-exec\)/, 'the log names where it is on');
+});
 
 test('Codex with no model: the third Codex launch line carries the wall too', { skip: onArmSkip() }, () => {
   const name = 'wall-nomodel';
@@ -154,14 +171,14 @@ test('the name is the roster\'s: a session ending in -discord is listed without 
 });
 
 test('the engine refuses every runner but Codex, Grok and the Gemini CLI, and says so for a listed agent', () => {
-  const ask = () => JSON.parse(spawnSync(process.execPath, ['-e', 'const k=require(process.argv[1]); process.stdout.write(JSON.stringify(["antigravity","claude","muse","agy"].map((x)=>k.launchPrefix("listed",x))))', WALL], { env: { ...process.env, ...ENV }, encoding: 'utf8' }).stdout);
+  const ask = () => JSON.parse(spawnSync(process.execPath, ['-e', 'const k=require(process.argv[1]); process.stdout.write(JSON.stringify(["antigravity","claude","muse"].map((x)=>k.launchPrefix("listed",x))))', WALL], { env: { ...process.env, ...ENV }, encoding: 'utf8' }).stdout);
   setList(null);
   const unlisted = ask();
   setList(['listed']);
   const listed = ask();
   setList(null);
-  assert.deepEqual(unlisted, [0, 1, 2, 3].map(() => ({ words: [], why: '' })), 'not listed: nothing, and nothing to say');
-  assert.equal(listed.length, 4);
+  assert.deepEqual(unlisted, [0, 1, 2].map(() => ({ words: [], why: '' })), 'not listed: nothing, and nothing to say');
+  assert.equal(listed.length, 3);
   for (const x of listed) {
     assert.deepEqual(x.words, []);
     assert.match(x.why, /covers Codex, Grok and the Gemini CLI only/);
@@ -185,6 +202,9 @@ test('a listed agent whose wall cannot be built starts without it and says why',
       lineBreak: k.launchPrefix('a', 'grok', { platform: 'darwin', exists: () => true, realpath: () => '/Users/a\\nb/Library/Keychains', starts: () => '' }),
       tried: (() => { const seen = []; k.launchPrefix('a', 'codex', { platform: 'darwin', exists: () => true, realpath: () => '/k', starts: (w) => { seen.push(w); return ''; } }); return seen; })(),
       unlisted: k.launchPrefix('b', 'grok', { platform: 'darwin', exists: () => true, realpath: (p) => p }),
+      geminiSandboxed: k.launchPrefix('a', 'gemini', { platform: 'darwin', exists: () => true, realpath: (p) => '/real' + p, starts: () => '', geminiSandbox: () => 'tools.sandbox in /h/.gemini/settings.json' }),
+      geminiPlain: k.launchPrefix('a', 'gemini', { platform: 'darwin', exists: () => true, realpath: (p) => '/real' + p, starts: () => '', geminiSandbox: () => '' }),
+      grokIgnoresIt: k.launchPrefix('a', 'grok', { platform: 'darwin', exists: () => true, realpath: (p) => '/real' + p, starts: () => '', geminiSandbox: () => 'GEMINI_SANDBOX=true' }),
     };
     process.stdout.write(JSON.stringify(out));`;
   const out = JSON.parse(spawnSync(process.execPath, ['-e', code], { encoding: 'utf8' }).stdout);
@@ -198,6 +218,35 @@ test('a listed agent whose wall cannot be built starts without it and says why',
   assert.deepEqual(out.lineBreak.words, [], 'a path with a line break would be cut short by the supervisor\'s reader'); assert.match(out.lineBreak.why, /line break/);
   assert.deepEqual(out.tried, [out.built.words.slice(0, 4).concat('KEYCHAINS=/k')], 'the words that are tried are the words that are used');
   assert.deepEqual(out.unlisted, { words: [], why: '' });
+  assert.deepEqual(out.geminiSandboxed.words, [], 'Gemini with its own sandbox on is not walled');
+  assert.match(out.geminiSandboxed.why, /Gemini CLI's own sandbox is on \(tools\.sandbox in \/h\/\.gemini\/settings\.json\)/);
+  assert.equal(out.geminiPlain.words.length, 5, 'Gemini with its sandbox off is walled');
+  assert.equal(out.grokIgnoresIt.words.length, 5, 'the Gemini sandbox is asked about for Gemini only');
+});
+
+test('where the Gemini CLI\'s own sandbox is on, by the tool\'s own rule', () => {
+  const { geminiSandboxOn } = require('./engine/keychainwall');
+  const sys = '/sys/settings.json', defaults = nodePath.join('/sys', 'system-defaults.json');
+  const ask = (env, files) => geminiSandboxOn({ GEMINI_CLI_SYSTEM_SETTINGS_PATH: sys, ...env }, (f) => {
+    if (Object.prototype.hasOwnProperty.call(files, f)) return files[f];
+    throw Object.assign(new Error('no file'), { code: 'ENOENT' });
+  });
+  const userFile = (home = '/h') => nodePath.join(home, '.gemini', 'settings.json');
+  const user = (v, home = '/h') => ({ [userFile(home)]: JSON.stringify({ tools: { sandbox: v } }) });
+  assert.equal(ask({ HOME: '/h' }, {}), '', 'nothing set: off');
+  assert.equal(ask({ GEMINI_SANDBOX: 'sandbox-exec' }, {}), 'GEMINI_SANDBOX=sandbox-exec');
+  assert.equal(ask({ GEMINI_SANDBOX: ' True ' }, {}), 'GEMINI_SANDBOX=true');
+  for (const off of ['0', 'false', 'FALSE']) assert.equal(ask({ GEMINI_SANDBOX: off, HOME: '/h' }, user(true)), '', `GEMINI_SANDBOX=${off} wins over the settings`);
+  for (const on of [true, 'docker', '1', { enabled: true }]) assert.equal(ask({ HOME: '/h' }, user(on)), 'tools.sandbox in ' + userFile(), `on: ${JSON.stringify(on)}`);
+  for (const off of [false, '0', 'false', '', 0, { enabled: false }, { command: 'docker' }]) assert.equal(ask({ HOME: '/h' }, user(off)), '', `off: ${JSON.stringify(off)}`);
+  assert.equal(ask({ HOME: '/h', GEMINI_CLI_HOME: '/g' }, user(true, '/g')), 'tools.sandbox in ' + userFile('/g'), 'the home the tool uses is GEMINI_CLI_HOME when it is set');
+  assert.equal(ask({ HOME: '/h', GEMINI_CLI_HOME: '/g' }, user(true, '/h')), '', 'and then $HOME\'s settings are not the tool\'s');
+  assert.equal(ask({ HOME: '/h' }, { [sys]: JSON.stringify({ tools: { sandbox: false } }), ...user(true) }), '', 'the system file wins over the person\'s');
+  assert.equal(ask({ HOME: '/h' }, { [defaults]: JSON.stringify({ tools: { sandbox: true } }) }), 'tools.sandbox in ' + defaults, 'the system defaults count when nothing else says');
+  assert.equal(ask({ HOME: '/h' }, { [defaults]: JSON.stringify({ tools: { sandbox: true } }), ...user(false) }), '', 'and the person\'s file wins over them');
+  const commented = { [userFile()]: '{\n  // the person\'s note\n  "url": "http://a//b", /* and another */\n  "tools": { "sandbox": true }\n}' };
+  assert.equal(ask({ HOME: '/h' }, commented), 'tools.sandbox in ' + userFile(), 'comments in the settings file are read past, a // inside a value is kept');
+  assert.equal(ask({ HOME: '/h' }, { [userFile()]: '{ not json' }), '', 'a file that cannot be read is passed over');
 });
 
 // Windows refuses a line break in a folder's name, so the arm cannot be built there (the same skip as
