@@ -79,7 +79,7 @@ expect() { # <label> <want> <decide args...>
 }
 quiet() { [ ! -s "$S/calls" ] && pass "$1" || fail "$1: GitHub was asked: $(cat "$S/calls")"; }
 
-labels() { printf '{"number":41,"labels":[%s]}\n' "$(printf '{"name":"%s"},' "$@" | sed 's/,$//')" > "$S/pull.json"; }   # the labels GitHub holds NOW
+labels() { local l=''; [ $# = 0 ] || l=$(printf '{"name":"%s"},' "$@" | sed 's/,$//'); printf '{"number":41,"labels":[%s]}\n' "$l" > "$S/pull.json"; }   # the labels GitHub holds NOW
 runs 70 77   # a world where the switch, if on, WOULD skip: an earlier run exists and there is no label
 labels bug   # ...on the event or on GitHub now
 expect "switch unset: the UI runs, as before" "run=true" "" pull_request owner/kosmos false
@@ -164,10 +164,10 @@ KEY=""; st_is failure "$NOTTESTED"
   && pass "all green, no key, the head red UI NOT TESTED: the red is replaced by a green that holds no key" || fail "the red UI NOT TESTED stayed: $(cat "$S/posted" 2>/dev/null) $(cat "$T/log")"
 d=$(sed -n 's/.*-f description=\(.*\) -f target_url=.*/\1/p' "$S/posted"); [ "${#d}" -le 140 ] && [ "${d%% *}" = UI ] && pass "its words fit a status (${#d} of 140) and their first word is no key, so main matches nothing" || fail "the words: '$d'"
 : > "$S/post-fails"
-[ "$(record true "success success success success")" = 0 ] && grep -q "^::warning::this head's red UI NOT TESTED could not be replaced" "$T/log" && pass "and if that cannot be written: a warning that says to push" || fail "no warning: $(cat "$T/log")"
+[ "$(record true "success success success success")" = 0 ] && grep -q "^::warning::this head's red ios-tested-tree could not be replaced" "$T/log" && pass "and if that cannot be written: a warning that says to push" || fail "no warning: $(cat "$T/log")"
 rm -f "$S/post-fails"
 st_is failure "not recorded as tested: not all green in this run (kosmos#9889)"
-[ "$(record true "success success success success")" = 0 ] && [ ! -e "$S/posted" ] && pass "all green, no key, another red on the head: nothing written, as before" || fail "written: $(cat "$S/posted" 2>/dev/null)"
+[ "$(record true "success success success success")" = 0 ] && [ "$(state)" = success ] && grep -q -- '-f description=UI tested green on this head; no ios tree key was read' "$S/posted" && pass "all green, no key, another red on the head (a stopped attempt's): replaced the same way" || fail "that red stayed: $(cat "$S/posted" 2>/dev/null)"
 st_is success "$GOODKEY"
 [ "$(record true "success success success success")" = 0 ] && [ ! -e "$S/posted" ] && pass "all green, no key, an earlier green record on the head: nothing written over it, as before" || fail "written: $(cat "$S/posted" 2>/dev/null)"
 rm -f "$S/status.json"
