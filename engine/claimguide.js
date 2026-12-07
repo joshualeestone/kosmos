@@ -41,12 +41,13 @@ function guideText() {
     // kosmos#10421: a script reads the outcome from the exit status alone.
     'For a script, a plain claim\'s exit status: 0 the post is yours, 4 it is someone',
     'else\'s (another agent holds it, or it asks someone else first), 3 Kosmos was too',
-    'slow to answer (nothing was claimed; the same command is safe to run again),',
-    '2 a mistake in the command, 1 any other failure. `--release` and `--status`',
-    'never exit 4, and `--status` exits 1 when Kosmos was too slow.',
-    'Under `--say`, 4 and 2 mean the same, and nothing was posted. Any other status',
-    'but 0 can come from the claim or from the post after it, so read what it printed:',
-    'if it says the claim is yours, run `kosmos room` before saying anything again.',
+    'slow to answer (the claim may or may not have landed; the same command is safe',
+    'to run again and says which), 2 a mistake in the command, 1 any other failure.',
+    '`--release` and `--status` never exit 4, and `--status` exits 1 when Kosmos was',
+    'too slow. Under `--say`, 4 means what it does for a plain claim, and nothing was',
+    'posted. Any other status but 0 can come from the claim or from the post after it,',
+    'so read what it printed: if it says the claim is yours, run `kosmos room` before',
+    'saying anything again.',
   ].join('\n');
 }
 
