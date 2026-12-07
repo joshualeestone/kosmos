@@ -282,7 +282,7 @@ done
 # ONE call (the shape round the whole run, never round a shard), with the command the library builds.
 n=$(grep -c '^      \${_rt_shell_wrap\[@\]+"\${_rt_shell_wrap\[@\]}"} kosmos_shell_parallel "\$_RT_SHELL_PARALLEL" "\$_rt_ps_dir" "\${KOSMOS_SHARDS_AT_ONCE_CMD\[@\]}"$' "$HERE/run-tests.sh")
 m=$(grep -c 'kosmos_shell_parallel "\$_RT_SHELL_PARALLEL"' "$HERE/run-tests.sh")
-c=$(grep -c '^      kosmos_shell_parallel_cmd "\$REPO/tools/shell-shard.js" "\${KOSMOS_SHELL_PLATFORM:-}"$' "$HERE/run-tests.sh")
+c=$(grep -c '^      kosmos_shell_parallel_cmd "\$REPO/tools/shell-shard.js" "\${KOSMOS_SHELL_PLATFORM:-}" ' "$HERE/run-tests.sh")
 if [ "$n" = 1 ] && [ "$m" = 1 ] && [ "$c" = 1 ] && ! grep -q 'KOSMOS_SHELL_CUT_ENV=1 do not combine' "$HERE/run-tests.sh"; then
   pass "run-tests.sh: the one parallel call is wrapped in the cut's shape and given the library's command, with the platform (#9889)"
 else
@@ -291,18 +291,74 @@ fi
 # kosmos#9889: a platform share with the switch. The library's command puts "<i> <n>" BEFORE the platform, the order
 # tools/shell-shard.js reads; with no platform the command is the tool as it always was. The tool here is a stub
 # that prints its arguments.
-printf '%s\n' 'console.log(process.argv.slice(2).join(" "))' > "$T/argv.js"
+printf '%s\n' 'console.log(process.argv.slice(2).join(" ") + " home=" + (process.env.AGENT_WORKFORCE_HOME || "none"))' > "$T/argv.js"
 for plat in linux mac ""; do
   mkdir -p "$T/lp-$plat"
   kosmos_shell_parallel_cmd "$T/argv.js" "$plat"
-  kosmos_shell_parallel 2 "$T/lp-$plat" "${KOSMOS_SHARDS_AT_ONCE_CMD[@]}" > /dev/null; rc=$?
-  want1="run 1 2${plat:+ $plat}"; want2="run 2 2${plat:+ $plat}"
-  if [ "$rc" = 0 ] && [ "$(cat "$T/lp-$plat/shard-1.log")" = "$want1" ] && [ "$(cat "$T/lp-$plat/shard-2.log")" = "$want2" ]; then
-    pass "the shard command with platform '${plat}': each shard is run as '$want1' and '$want2'"
+  AGENT_WORKFORCE_HOME="$T/h0" kosmos_shell_parallel 2 "$T/lp-$plat" "${KOSMOS_SHARDS_AT_ONCE_CMD[@]}" > /dev/null; rc=$?
+  want1="run 1 2${plat:+ $plat} home=$T/h0"; want2="run 2 2${plat:+ $plat} home=$T/h0"
+  if [ "$rc" = 0 ] && [ "$(cat "$T/lp-$plat/shard-1.log")" = "$want1" ] && [ "$(cat "$T/lp-$plat/shard-2.log")" = "$want2" ] && [ ! -e "$T/h0" ]; then
+    pass "the shard command with platform '${plat}': each shard is run as 'run <i> 2${plat:+ $plat}', in the home it was given"
   else
     bad "shard command, platform '${plat}': rc=$rc(0) 1=[$(cat "$T/lp-$plat/shard-1.log" 2>&1)]($want1) 2=[$(cat "$T/lp-$plat/shard-2.log" 2>&1)]($want2)"
   fi
 done
+# A home of its own for each shard (the third argument): shard-<i> inside the one that was set, made before the tool
+# runs; with no home set there is none to divide; and the platform keeps its place either way.
+for plat in linux ""; do
+  mkdir -p "$T/lo-$plat" "$T/h1-$plat"
+  kosmos_shell_parallel_cmd "$T/argv.js" "$plat" own-home
+  AGENT_WORKFORCE_HOME="$T/h1-$plat" kosmos_shell_parallel 2 "$T/lo-$plat" "${KOSMOS_SHARDS_AT_ONCE_CMD[@]}" > /dev/null; rc=$?
+  want1="run 1 2${plat:+ $plat} home=$T/h1-$plat/shard-1"; want2="run 2 2${plat:+ $plat} home=$T/h1-$plat/shard-2"
+  if [ "$rc" = 0 ] && [ "$(cat "$T/lo-$plat/shard-1.log")" = "$want1" ] && [ "$(cat "$T/lo-$plat/shard-2.log")" = "$want2" ] && [ -d "$T/h1-$plat/shard-1" ] && [ -d "$T/h1-$plat/shard-2" ]; then
+    pass "own home, platform '${plat}': each shard runs in a folder of its own inside the home, made for it"
+  else
+    bad "own home, platform '${plat}': rc=$rc(0) 1=[$(cat "$T/lo-$plat/shard-1.log" 2>&1)]($want1) 2=[$(cat "$T/lo-$plat/shard-2.log" 2>&1)]($want2)"
+  fi
+done
+mkdir -p "$T/lo-none"
+kosmos_shell_parallel_cmd "$T/argv.js" "" own-home
+( unset AGENT_WORKFORCE_HOME; kosmos_shell_parallel 2 "$T/lo-none" "${KOSMOS_SHARDS_AT_ONCE_CMD[@]}" > /dev/null )
+if [ "$(cat "$T/lo-none/shard-1.log")" = "run 1 2 home=none" ]; then pass "own home with no home set: none is made up"
+else bad "own home, no home set: [$(cat "$T/lo-none/shard-1.log" 2>&1)](run 1 2 home=none)"; fi
+c=$(grep -c '^      kosmos_shell_parallel_cmd "\$REPO/tools/shell-shard.js" "\${KOSMOS_SHELL_PLATFORM:-}" "\${_rt_shell_wrap\[@\]+own-home}"$' "$HERE/run-tests.sh")
+[ "$c" = 1 ] && pass "run-tests.sh asks for a home per shard exactly when the cut's shape is in use (the wrap is set)" || bad "run-tests.sh: the own-home argument is not tied to the wrap ($c, want 1)"
+
+# kosmos#9889: a red shard's status comes out THROUGH the cut's shape (a shell function run in the shape's subshell),
+# by behaviour. The base is a kt<digits> folder under a tmp, where the stand-in cut is a fixture to every guard.
+. "$HERE/lib/cut-shape.sh"
+mkdir -p "$T/tmp/kt7100" "$T/lw"
+STUB_RC_2=3 kosmos_cut_shape_run --base "$T/tmp/kt7100" kosmos_shell_parallel 2 "$T/lw" "$T/stub.sh" > "$T/lw.out" 2>"$T/lw.err"; rc=$?
+if [ "$rc" = 3 ] && grep -q 'red: shard 2 ' "$T/lw.out" && grep -q "running in a cut's shape" "$T/lw.err"; then
+  pass "through the cut's shape, a red shard's status (3) is the call's status, and the red shard is named"
+else
+  bad "red shard through the cut's shape: rc=$rc(3) out=[$(cat "$T/lw.out")] err=[$(head -c 300 "$T/lw.err")]"
+fi
+mkdir -p "$T/lw0"
+kosmos_cut_shape_run --base "$T/tmp/kt7100" kosmos_shell_parallel 2 "$T/lw0" "$T/stub.sh" > /dev/null 2>&1; rc=$?
+[ "$rc" = 0 ] && pass "CONTROL: through the cut's shape, two green shards are status 0" || bad "green shards through the cut's shape: rc=$rc(0)"
+
+# kosmos#9889: KOSMOS_SHARDS_LIVE=1 prints a command's start line WHILE the shards run (before any shard's ended
+# line), once; without it no live line is printed at all.
+cat > "$T/livestub.sh" <<'LIVESTUB'
+#!/bin/bash
+echo "shell-shard $1/$2 [1/1] start: bash the-test-$1.sh"
+echo "not a start line from $1"
+sleep 3
+LIVESTUB
+chmod +x "$T/livestub.sh"
+mkdir -p "$T/ll1" "$T/ll0"
+KOSMOS_SHARDS_LIVE=1 kosmos_shell_parallel 2 "$T/ll1" "$T/livestub.sh" > "$T/ll1.out" 2>&1
+l1=$(grep -n '^live: shell-shard 1/2 \[1/1\] start: bash the-test-1.sh$' "$T/ll1.out" | cut -d: -f1 | tr '\n' ' ')
+l2=$(grep -n '^live: shell-shard 2/2 \[1/1\] start: bash the-test-2.sh$' "$T/ll1.out" | cut -d: -f1 | tr '\n' ' ')
+e1=$(grep -n '^run-tests: shell shard 1 of 2: status 0' "$T/ll1.out" | cut -d: -f1)
+if [ -n "$e1" ] && [ "$l1" != "" ] && [ "$l2" != "" ] && [ "${l1% }" -lt "$e1" ] 2>/dev/null && [ "${l2% }" -lt "$e1" ] 2>/dev/null && [ "$(grep -c '^live: ' "$T/ll1.out")" = 2 ]; then
+  pass "KOSMOS_SHARDS_LIVE=1: each shard's start line is printed once, before any shard is seen to have ended, and nothing else is"
+else
+  bad "live lines: at [$l1] and [$l2], first ended line at [$e1], out=[$(cat "$T/ll1.out")]"
+fi
+kosmos_shell_parallel 2 "$T/ll0" "$T/livestub.sh" > "$T/ll0.out" 2>&1
+[ "$(grep -c '^live: ' "$T/ll0.out")" = 0 ] && pass "CONTROL: without KOSMOS_SHARDS_LIVE no live line is printed" || bad "live lines printed without the switch: [$(cat "$T/ll0.out")]"
 # The platform's VALUE is still judged with the switch on, and a platform with neither a shard nor the switch is refused.
 rt KOSMOS_SHELL_PARALLEL=2 KOSMOS_SHELL_PLATFORM=bsd
 if [ "$RT_RC" = 2 ] && printf '%s' "$RT_OUT" | grep -q "KOSMOS_SHELL_PLATFORM must be linux or mac and only with KOSMOS_SHELL_SHARD, or with 2 or more shards at once (got platform 'bsd', shard '', at once '2')"; then

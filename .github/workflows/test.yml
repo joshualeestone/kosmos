@@ -252,8 +252,9 @@ jobs:
           # kosmos#9889: the Linux shell commands as one job running four shards at once, on a push and a pull request
           # alike (no test is moved or dropped, only run side by side). The two shell tests that hold 44 percent of the
           # two jobs' time mostly wait, and a local run has done this by default since #7100. The output is written
-          # only as `on`; the suite job reads anything else, a failed scope included, as the two jobs. It composes with
-          # the macOS shell job's skip above: each decides its own rows.
+          # only as `on`; the suite job reads anything else, a scope that wrote nothing included, as the two jobs.
+          # With it on, KOSMOS_CI_SHELL_SHARDS routes nothing: the one job has no shard name and runs on ubuntu-latest.
+          # It composes with the macOS shell job's skip above: each decides its own rows.
           shell=off
           if [ "$SHELL_AT_ONCE" = on ]; then shell=on; echo "shell_at_once=on" >> "$GITHUB_OUTPUT"; fi
           echo "shell at once: $shell (KOSMOS_CI_SHELL_AT_ONCE)"
@@ -481,6 +482,9 @@ jobs:
           KOSMOS_SHELL_PLATFORM: ${{ matrix.platform }}
           # kosmos#9889: the one Linux shell job runs its share as this many shards at once (empty is one at a time).
           KOSMOS_SHELL_PARALLEL: ${{ matrix.parallel }}
+          # Each command's start line as it happens: at once, the shards' logs are printed only when all have ended,
+          # so a job cut off at its limit would otherwise name no command.
+          KOSMOS_SHARDS_LIVE: ${{ matrix.parallel && '1' || '0' }}
           KOSMOS_SHELL_CUT_ENV: ${{ matrix.part == 'shell' && '1' || '0' }}
           # kosmos#9636: every node shard runs in a cut's home (AGENT_WORKFORCE_HOME set to one empty folder, as a cut's
           # step 3 does), on pull requests and on main alike, so main can still reuse its pull request's verdict (#9526):
@@ -514,6 +518,7 @@ jobs:
           echo "$line"
           if [ "$pct" -ge 70 ]; then
             if [ "${{ matrix.platform }}" = mac ]; then fix="give the macOS-only commands (tools/shell-macos-only.txt) a second shard, or make some pass on Linux (#6791)"
+            elif [ -n "${{ matrix.parallel }}" ]; then fix="raise SHELL_AT_ONCE in tools/ci-suite-matrix.js (and the literal in this matrix), or set KOSMOS_CI_SHELL_AT_ONCE to anything but on for the two jobs (kosmos#9889)"
             elif [ "${{ matrix.part }}" = shell ]; then fix="raise SHELL_SHARDS in tools/shell-shard.js and add the shard to this matrix"; elif [ "${{ matrix.node_platform }}" = mac ]; then fix="give the Mac share a second shard in tools/ci-suite-matrix.js, or take files off tools/node-macos-only.txt"; else fix="raise NODE_SHARDS in tools/node-shard.js and add the shard to this matrix"; fi
             echo "::warning title=suite near its limit (#4317)::$line. Past 70% of timeout-minutes: $fix before it is cancelled."
             echo "⚠️ $line: past 70% of the limit; $fix (#4317)." >> "$GITHUB_STEP_SUMMARY"

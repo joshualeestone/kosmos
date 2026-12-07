@@ -61,7 +61,7 @@ No pull request until #10326 is on main.
 
 | file | result |
 |---|---|
-| tools/test-shell-parallel-7100.sh | 33 arms pass; new: the wrapped call (tripwire), the command for linux, mac and no platform, three refusals |
+| tools/test-shell-parallel-7100.sh | 41 arms pass after round 1; new: the wrapped call (tripwire), the command for linux, mac and no platform, three refusals |
 | tools/test-cut-shape-6977.sh | all pass; W counts the parallel call's wrap |
 | tools.node-platform-10135.test.js | 10 of 10; both literals pinned to the generator, the scope lines run for real with the switch each way |
 | tools.shell-shard-4317.test.js | 26 of 26 |
@@ -73,3 +73,21 @@ before the shard (two arms); the platform dropped from the command (tripwire). N
 at a time and no shard (tools.shell-shard-4317.test.js has that refusal).
 
 Four linux shards cover the list: 75 + 81 + 83 + 78 = 317, the whole Linux share.
+
+## Review round 1 (Opus, blind): NOT CONVERGED, two warnings, both fixed
+
+1. A hung test would leave a log naming no command: at once, shard logs print only when all have ended, and under
+   the cut's shape the runner's traps hold no shard pids. Fixed: KOSMOS_SHARDS_LIVE=1 (set by CI for this job) prints
+   each command's start line as it happens. Arms: printed before any shard ends, once; off without the switch.
+2. Four shards would share the ONE home the cut's shape exports, and tests that write there could race, which no
+   cut does. Fixed: under the shape each shard gets shard-<i> inside that home. Arms: divided with and without a
+   platform; untouched without the flag; none made up when no home is set.
+3. Nits taken: a red shard's status through the shape is now tested by behaviour (it was a source grep only); the
+   near-limit advice names the right knob for this job; "a failed scope" reworded to "a scope that wrote nothing"
+   (a scope that fails after writing still gives the one job, and both shapes run everything); the log comment says
+   KOSMOS_CI_SHELL_SHARDS routes nothing with the switch on.
+4. Nit left: a LOCAL run with the switch and a platform now runs that platform's share where it was refused. It is
+   an explicit ask and says the platform in every shard's line.
+
+Mutants run after the fixes, each red: the home not divided (2 arms); live lines printed only at the end; live on
+without the switch; the shape swallowing the status. tools/test-shell-parallel-7100.sh: 41 arms pass.

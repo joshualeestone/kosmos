@@ -1418,12 +1418,15 @@ elif [ "$NODE_STATUS" -eq 0 ] && [ "$KOSMOS_TEST_PART" != node ]; then
       (exit 2)   # the status NODE_STATUS=$? reads below the fi
     else
       # tools/lib/shell-parallel.sh was loaded where the switch is read, above.
-      # kosmos#9889: the shard command, with the platform share (KOSMOS_SHELL_PLATFORM) when one is asked for.
-      kosmos_shell_parallel_cmd "$REPO/tools/shell-shard.js" "${KOSMOS_SHELL_PLATFORM:-}"
+      # kosmos#9889: the shard command, with the platform share (KOSMOS_SHELL_PLATFORM) when one is asked for, and a
+      # home of its own for each shard when the cut's shape is in use (the shape exports one home for the whole part,
+      # and tests run at once would share it, which the tests of a cut never do).
+      kosmos_shell_parallel_cmd "$REPO/tools/shell-shard.js" "${KOSMOS_SHELL_PLATFORM:-}" "${_rt_shell_wrap[@]+own-home}"
       # The cut's shape, when asked for (a hosted runner only, above), goes round the whole parallel run: the wrapper
       # runs kosmos_shell_parallel in a subshell of this shell. On an interruption this shell's EXIT trap then holds no
       # shard pids (they are the subshell's), and each shard's supervisor ends its own group when it sees its runner
-      # gone (test 4f); on a hosted runner the job's processes are ended with it.
+      # gone (test 4f); on a hosted runner the job's processes are ended with it. The trap then prints no log ends
+      # either, so CI sets KOSMOS_SHARDS_LIVE=1: each command's start line is printed as it happens.
       ${_rt_shell_wrap[@]+"${_rt_shell_wrap[@]}"} kosmos_shell_parallel "$_RT_SHELL_PARALLEL" "$_rt_ps_dir" "${KOSMOS_SHARDS_AT_ONCE_CMD[@]}"
       _rt_ps_rc=$?
       rm -rf "$_rt_ps_dir"; _rt_ps_dir=""
