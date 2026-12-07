@@ -46,8 +46,10 @@ name: browser-checks-full
 
 on:
   schedule:
-    # 09:30 UTC (04:30 CDT / 03:30 CST): done before the working day's cuts.
-    - cron: '30 9 * * *'
+    # 17:00 UTC (11:00 CST / 12:00 CDT), kosmos#10346: at 03:30 CST it held one of the five hosted
+    # Macs for about 2.6 hours inside the night's release cut. 11:00 Central is among the Macs'
+    # quietest hours (kosmos#9889, 13 days measured) and outside cut hours.
+    - cron: '0 17 * * *'
   workflow_dispatch:
 
 # Least privilege per job: the checks job (third-party npm installs, every browser
@@ -70,7 +72,7 @@ concurrency:
   group: browser-checks-full-${{ github.ref }}-${{ github.event_name }}
   # A run in progress is never superseded; let it finish. Within the schedule lane a PENDING
   # run can still be replaced, by the next night's or by a re-run of an older night (re-runs
-  # keep event_name schedule): avoid re-running old nights around 09:30 UTC.
+  # keep event_name schedule): avoid re-running old nights around 17:00 UTC.
   cancel-in-progress: false
 
 # kosmos#6742: dead-address the install "created" ping so CI never records a real
