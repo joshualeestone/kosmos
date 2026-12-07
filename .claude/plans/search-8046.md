@@ -33,8 +33,9 @@ Branch off android-shell-8046; one PR into it (Liu merges side branches).
   send: not when too long, held for a press, or the send failed).
 - Accepted, as the iPhone: while searching, a phone send that fails is hidden with its not-sent line and Try again; it
   shows again when the search ends. The magnifier is hidden until a conversation is read.
-- The list is keyed on `searching`, so starting or ending a search opens a new list at the newest message (ChatView
-  settles at the end on both). Opening the empty row does not remount.
+- The list is keyed on the matched words (ChatSearch.needle), so starting, ending or editing a search opens a new list
+  at the newest match: an edit changes which rows are newest, which the list's follow would read as a new message (a
+  false capsule). ChatView settles at the end on start and end. Opening the empty row does not remount.
 - Back puts the search away before it closes the chat (Android's own convention).
 
 ## Weakest part

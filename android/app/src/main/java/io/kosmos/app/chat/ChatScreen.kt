@@ -246,13 +246,14 @@ fun ChatScreen(
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             // While searching, the loaded rows the words match, with no earlier pages and no phone-sent bubbles
-            // (ChatSearch.view, tested). A new list each time a search starts or ends, so it opens at the newest message
-            // of what it now shows (ChatView settles at the end on both).
-            // Remembered, so typing in the box does not filter every loaded row again.
+            // (ChatSearch.view, tested). Remembered, so typing in the composer does not filter every loaded row again.
+            // A new list each time the matched words change (a search starting, ending or edited), so it opens at the
+            // newest match: editing the words changes which rows are newest, which the list's own follow would read as a
+            // new message (a false "New messages" capsule, or a jump). ChatView settles at the end on start and end too.
             val shown = remember(state, name, query, searchMode) { ChatSearch.view(state, name, query, searchMode) }
             val thread = shown.state.thread
             when {
-                thread != null -> key(searching) { Conversation(name, thread, shown.state, p, now, time, agentRunning, onRetryPending, onRetryRow, onDelete, onPress, clock,
+                thread != null -> key(ChatSearch.needle(query)) { Conversation(name, thread, shown.state, p, now, time, agentRunning, onRetryPending, onRetryRow, onDelete, onPress, clock,
                     waiting && shown.asking, approval, if (searchMode) ({}) else onEarlier, onRetryEarlier, working = header?.working == true, session = session) }
                 // A message sent before any conversation was read is still shown, with its not-sent line if it fails
                 // (ChatView's pendingBubbles under the loading and failure states).

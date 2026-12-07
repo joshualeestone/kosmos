@@ -40,6 +40,9 @@ class ChatSearchTest {
         assertEquals("the name in any case", listOf("a", "k", "q"), ids("lisa", "MONA LISA"))
         assertEquals("no name known: by text only", listOf("k"), ids("lisa", ""))
         assertEquals("Once it arrives, your message shows only if it matches the search.", ChatSearch.sentWhileSearching)
+        // The list's key: the same words in another case or with spaces round them are the same list.
+        assertEquals(ChatSearch.needle(" Fix "), ChatSearch.needle("fix"))
+        assertEquals("", ChatSearch.needle("  "))
     }
 
     // MARK: what the screen draws

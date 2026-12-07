@@ -8,12 +8,15 @@ package io.kosmos.app.board
  * loaded while searching.
  */
 object ChatSearch {
+    /** The words as matched (trimmed, any case): the screen opens a new list each time they change. */
+    fun needle(query: String): String = query.trim().lowercase()
+
     /** Searching only when words are left after trimming: a field of spaces filters nothing. */
     fun searching(query: String): Boolean = query.isNotBlank()
 
     /** The loaded [rows] the words match, in order; every row when there are no words. */
     fun filter(rows: List<Chat.Row>, agentName: String, query: String): List<Chat.Row> {
-        val needle = query.trim().lowercase()
+        val needle = needle(query)
         if (needle.isEmpty()) return rows
         val who = agentName.lowercase()
         return rows.filter { (it.who == Chat.Who.AGENT && who.contains(needle)) || it.text.lowercase().contains(needle) }
@@ -49,8 +52,10 @@ object ChatSearch {
         val live = Chat.liveAsk(loaded)
         val keepsLive = live?.id == Chat.liveAsk(t.rows)?.id && (live == null || live.id in kept)
         val last = loaded.indexOfLast(::isAsk)
-        val keepsLast = loaded.getOrNull(last)?.id == t.rows.lastOrNull(::isAsk)?.id && (last < 0 || (loaded[last].id in kept &&
-            loaded.drop(last + 1).all { it.who != Chat.Who.PERSON || it.id in kept }))
+        val lastIsLatestReads = loaded.getOrNull(last)?.id == t.rows.lastOrNull(::isAsk)?.id
+        val lastKept = last < 0 || loaded[last].id in kept
+        val repliesKept = last < 0 || loaded.drop(last + 1).all { it.who != Chat.Who.PERSON || it.id in kept }
+        val keepsLast = lastIsLatestReads && lastKept && repliesKept
         val shownRows = if (keepsLive) rows else rows.map { if (isAsk(it)) it.copy(reported = true) else it }
         return Shown(s.copy(
             thread = t.copy(rows = shownRows, choices = if (keepsLive) t.choices else null),
