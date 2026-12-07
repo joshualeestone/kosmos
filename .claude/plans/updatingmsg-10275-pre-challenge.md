@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: updatingmsg-10275
-diff_hash: 8849840d2d9a6529c34830e5aedfb0099bc3bcab7b47cc07e7942b5166845bca
+diff_hash: f18f3c0238e4b38ff479e45e928eae90b548ed58926c9d72c3c6372af1c216d4
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-07T00:13:25Z
+timestamp: 2026-12-07T00:50:30Z
 iterations: 3
 converged: true
 ---
@@ -42,3 +42,5 @@ Validation: pre-pr PASSED on e221789ed4 (65 test files and the gates, hash 5980a
 | 4 | 1 | WARNING | open waited then started | FIXED | ec653936ee |
 | 5 | 1 | WARNING | coverage | FIXED | d88b7c90b5 |
 | 6 | 2 | WARNING | open cleared pause mid-update | FIXED | ec653936ee |
+
+After the PR: Windows CI failed because every test in the new file skips there; the file is listed in ALL_SKIP_OK with its reason (tools/windows-tests.js). The Windows runner self-tests pass 43 of 43.
