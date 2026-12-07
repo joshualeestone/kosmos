@@ -68665,6 +68665,11 @@ document.getElementById('gs-back').addEventListener('click', () => {
   if (back) back(); else chooseCreatePath('team');   // nothing is made; the marketplace reopens its detail view
 });
 
+/* kosmos#10414: where Add leads someone whose computer does not have Kosmos+, for a team that comes with it (the
+   team's detail read says plus.have false): Settings, at its Kosmos+ section, which already holds Join Kosmos+ and
+   Already a member? Sign in. The marketplace screen calls it; the lock itself is the specs route's 403. */
+function plusLead() { showTab('settings'); settingsGo('plus'); }
+
 async function openTeamCreate(key, opts) {
   openCreate();
   cstep('teammake');

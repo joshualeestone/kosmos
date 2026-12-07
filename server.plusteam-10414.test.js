@@ -1,0 +1,148 @@
+'use strict';
+require('./test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
+/**
+ * kosmos#10414, driven through the real routes: a prebuilt team with a workflow comes with Kosmos+.
+ * - the list marks it (workflow.plus) so the tile needs no detail read;
+ * - its detail read says whether THIS computer has Kosmos+, and why not;
+ * - THE lock: its specs route answers 403 with the reason for a computer without Kosmos+, before any spec is built;
+ * - the free team builds on both, and the subscriber builds the workflow team (the control that the same gate opens).
+ * Kosmos+ is the board's own remote.kosmosPlus(): the test swaps engine/remote's functions, which engine/plusteam.js
+ * reads at each call. Every root is sandboxed, the same fixture discipline as server.teamseed-4557.test.js.
+ */
+const os = require('node:os');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const SANDBOX = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-plusteam-10414-'));
+const HOME = path.join(SANDBOX, 'home');
+fs.mkdirSync(HOME, { recursive: true });
+process.env.HOME = HOME;
+process.env.USERPROFILE = HOME;   // kosmos#8378: os.homedir() reads USERPROFILE on Windows, not HOME
+process.env.AGENT_WORKFORCE_HOME = HOME;
+process.env.AGENT_WORKFORCE_DATA = path.join(SANDBOX, 'data');
+process.env.AGENT_WORKFORCE_WORKERS = path.join(SANDBOX, 'workers');
+process.env.AGENT_WORKFORCE_LAUNCH = path.join(SANDBOX, 'launch');
+process.env.AGENT_WORKFORCE_PROJECTS = path.join(SANDBOX, 'kosmos-projects');
+process.env.AGENT_WORKFORCE_CLAUDE_BIN = require('./test-support/runnerstub').writeRunnerStub(path.join(SANDBOX, 'bin'), 'claude');   // kosmos#9262: runnable on Windows too
+process.env.AGENT_WORKFORCE_TMUX_BIN = path.join(__dirname, 'test-support', 'fake-tmux.sh');
+process.env.AGENT_WORKFORCE_DRY_RUN = '1';
+process.env.AGENT_WORKFORCE_CLAUDE_CONFIG = path.join(os.tmpdir(), 'aw-plusteam10414-claude-' + process.pid + '.json');
+fs.writeFileSync(path.join(HOME, '.claude.json'), JSON.stringify({ oauthAccount: { emailAddress: 'default@example.com' } }));
+fs.mkdirSync(path.join(HOME, '.claude', 'projects'), { recursive: true });
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+/* kosmos#9262: on Windows, fake tmux's reads served in process and jobfixture's stand-in Task Scheduler, so a create
+   registers its task in the sandbox (the launch folder is made everywhere; the other two do nothing off Windows).
+   After every variable above: serveOnWindows loads engine/chat, which reads AGENT_WORKFORCE_DRY_RUN once, at load. */
+require('./test-support/faketmux-win').serveOnWindows();
+fs.mkdirSync(process.env.AGENT_WORKFORCE_LAUNCH, { recursive: true });
+require('./test-support/jobfixture').useJobStore();
+const { start, server } = require('./server');
+const create = require('./engine/create');
+const teamseed = require('./engine/teamseed');
+const remote = require('./engine/remote');
+const plusteam = require('./engine/plusteam');
+
+const BODY = (who, slot) => 'You are **' + who + '**, the ' + slot + ' on this team.\n\n## Who you are\nA careful colleague.\n';
+const member = (slot, name, reportsTo) => ({ slot, role: 'copy', title: slot + ' title', name, reportsTo, avatar: { id: slot, image: null } });
+const FREE = { key: 'marketing', kind: 'business', rank: 1, label: 'Marketing Team', blurb: 'One line', purpose: 'Grow it.',
+  members: [member('lead', 'Maya', null), member('content', 'Leo', 'lead')] };
+const PAID = { key: 'payables', kind: 'business', rank: 2, label: 'Accounts Payable', blurb: 'One line', purpose: 'Pay bills.',
+  workflow: { promise: 'Bills paid on time', setup: [{ key: 'erp', ask: 'Which accounting system?' }] },
+  members: [member('lead', 'Ada', null), member('clerk', 'Bo', 'lead')] };
+const TEAMS = [FREE, PAID];
+const CATALOGUE = {
+  teams: () => TEAMS,
+  team: (k) => TEAMS.find((t) => t.key === k) || null,
+  memberInstructions: (teamKey, slot, names) => BODY(names[slot], slot),
+};
+
+const saved = {};
+function plus(o) {
+  for (const k of ['enrolled', 'kosmosPlus', 'read', 'refreshStandingIfStale']) if (!(k in saved)) saved[k] = remote[k];
+  remote.enrolled = () => o.enrolled;
+  remote.kosmosPlus = () => o.plus;
+  remote.read = () => ({ ok: true, standing: o.standing });
+  remote.refreshStandingIfStale = async () => {};
+}
+const SUBSCRIBER = { enrolled: true, plus: true, standing: 'good' };
+const NOT_A_MEMBER = { enrolled: true, plus: false, standing: 'lapsed' };
+const SIGNED_OUT = { enrolled: false, plus: false, standing: '' };
+
+let base;
+test.before(async () => {
+  create.setClaudeProbe(async () => ({ exitCode: 0, out: 'ok' }));
+  teamseed.setCatalogue(CATALOGUE);
+  await start(0);
+  base = `http://127.0.0.1:${server.address().port}`;
+});
+test.after(() => {
+  try { server.closeAllConnections(); server.close(); } catch { /* going away */ }
+  create.setClaudeProbe(null);
+  teamseed.setCatalogue(null);
+  Object.assign(remote, saved);
+  try { fs.rmSync(SANDBOX, { recursive: true, force: true }); } catch { /* best effort */ }
+});
+
+async function call(method, p, body) {
+  const res = await fetch(base + p, {
+    method, headers: { 'content-type': 'application/json' }, ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+  let json = null; try { json = await res.json(); } catch { json = null; }
+  return { status: res.status, json };
+}
+const specs = (key, names) => call('POST', '/api/teams/seeded/' + key + '/specs', { names });
+
+test('#10414: the list marks the workflow team for the tile, and only it', async () => {
+  plus(NOT_A_MEMBER);
+  const r = await call('GET', '/api/teams/seeded');
+  assert.equal(r.status, 200, JSON.stringify(r.json));
+  const by = Object.fromEntries(r.json.teams.map((t) => [t.key, t]));
+  assert.equal(by.payables.workflow.plus, true);
+  assert.equal(by.marketing.workflow, undefined, 'CONTROL: the free team carries no workflow and no mark');
+});
+
+test('#10414: the detail read says whether this computer may add it; the free team says nothing', async () => {
+  plus(NOT_A_MEMBER);
+  const no = await call('GET', '/api/teams/seeded/payables');
+  assert.equal(no.status, 200, JSON.stringify(no.json));
+  assert.deepEqual(no.json.plus, { required: true, have: false, reason: 'not-plus', because: plusteam.NOT_PLUS });
+  plus(SUBSCRIBER);
+  const yes = await call('GET', '/api/teams/seeded/payables');
+  assert.deepEqual(yes.json.plus, { required: true, have: true }, 'CONTROL: the same read opens for a subscriber');
+  const free = await call('GET', '/api/teams/seeded/marketing');
+  assert.equal(free.status, 200);
+  assert.equal(free.json.plus, undefined);
+});
+
+test('#10414: THE LOCK. Without Kosmos+ the specs route refuses the workflow team with the reason, and builds nothing', async () => {
+  for (const [who, reason, because] of [[NOT_A_MEMBER, 'not-plus', plusteam.NOT_PLUS], [SIGNED_OUT, 'signed-out', plusteam.SIGNED_OUT]]) {
+    plus(who);
+    const r = await specs('payables', { lead: 'Ada', clerk: 'Bo' });
+    assert.equal(r.status, 403, reason + ': ' + JSON.stringify(r.json));
+    assert.equal(r.json.reason, reason);
+    assert.equal(r.json.error, because);
+    assert.equal(r.json.specs, undefined, 'no member spec left the board');
+  }
+  plus({ enrolled: true, plus: false, standing: '' });
+  const unknown = await specs('payables', { lead: 'Ada', clerk: 'Bo' });
+  assert.equal(unknown.status, 403, 'a standing never read is a no, never a yes');
+  assert.equal(unknown.json.reason, 'cannot-tell');
+});
+
+test('#10414 CONTROL: a subscriber builds the workflow team through the same route', async () => {
+  plus(SUBSCRIBER);
+  const r = await specs('payables', { lead: 'Ada', clerk: 'Bo' });
+  assert.equal(r.status, 200, JSON.stringify(r.json));
+  assert.equal(r.json.specs.length, 2);
+});
+
+test('#10414: the free team builds for everyone, signed in or not', async () => {
+  for (const who of [SIGNED_OUT, NOT_A_MEMBER, SUBSCRIBER]) {
+    plus(who);
+    const r = await specs('marketing', { lead: 'Maya', content: 'Leo' });
+    assert.equal(r.status, 200, JSON.stringify(r.json));
+    assert.equal(r.json.specs.length, 2);
+  }
+});
