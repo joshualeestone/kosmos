@@ -209,6 +209,8 @@ class PressHoldTest {
         val again = PressHold.pressed(by.state, Tab.SETTINGS, owed = true)
         assertNull("a fresh press, not the second press that runs at once: it waits", again.runNow)
         assertFalse("nothing held: nothing owed by passing by", PressHold.passedBy(idle).oweReload)
+        val duringOurs = PressHold.pressed(PressHold.started(PressHold.requested(reload = true)), Tab.SETTINGS, owed = true).state
+        assertFalse("during our own reload: that reload is the one owed", PressHold.passedBy(duringOurs).oweReload)
     }
 
     @Test fun aReleasedPressAsksAgainUntilTheBoardHasItsDoor() {
@@ -227,6 +229,7 @@ class PressHoldTest {
         assertFalse("another tab selected", PressHold.stillMine(idle, Tab.AGENTS, Tab.SETTINGS))
         assertFalse("a new page on its way", PressHold.stillMine(PressHold.requested(), Tab.SETTINGS, Tab.SETTINGS))
         assertFalse("a newer press held", PressHold.stillMine(idle.copy(held = Tab.PROJECTS), Tab.SETTINGS, Tab.SETTINGS))
+        assertFalse("a front door that has yet to hand off", PressHold.stillMine(idle.copy(onFrontDoor = true), Tab.SETTINGS, Tab.SETTINGS))
     }
 
     @Test fun aPressWhosePageMovesOnByItselfIsHeldAgain() {
@@ -234,6 +237,8 @@ class PressHoldTest {
         assertEquals(Tab.SETTINGS, PressHold.reheld(loading, Tab.SETTINGS, Tab.SETTINGS)?.held)
         assertNull("another tab selected since", PressHold.reheld(loading, Tab.AGENTS, Tab.SETTINGS))
         assertNull("nothing on its way: not held", PressHold.reheld(idle, Tab.SETTINGS, Tab.SETTINGS))
+        assertEquals("a front door that came and finished between two tries", Tab.SETTINGS,
+            PressHold.reheld(idle.copy(onFrontDoor = true), Tab.SETTINGS, Tab.SETTINGS)?.held)
         assertNull("a newer press already held", PressHold.reheld(loading.copy(held = Tab.PROJECTS), Tab.SETTINGS, Tab.SETTINGS))
     }
 

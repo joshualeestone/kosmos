@@ -97,14 +97,14 @@ object PressHold {
     /**
      * A press that does not reach the board's door (a tab with none, such as Agents, or one stopped before it): a held
      * press is dropped, since its tab is no longer the one the person is on, and the reload under the list is owed in
-     * its place ([Press.oweReload]), paid when a list covers. Pressing the held tab again later is then a fresh press,
+     * its place ([Press.oweReload]), paid when a list covers; not during our own reload, which is that reload already. Pressing the held tab again later is then a fresh press,
      * never the "second press" that runs at once.
      */
-    fun passedBy(s: State): Press = Press(s.copy(held = null), null, s.held != null)
+    fun passedBy(s: State): Press = Press(s.copy(held = null), null, s.held != null && !s.reloading)
 
     /** A released press's retry may still act: its tab is still selected and no newer page or press came since. */
     fun stillMine(s: State, selected: AppTabs.Tab, tab: AppTabs.Tab): Boolean =
-        selected == tab && !s.loading && s.held == null
+        selected == tab && !s.loading && !s.onFrontDoor && s.held == null
 
     /**
      * A released press whose retries stopped because a page began loading by itself (a redirect, the board's own
@@ -112,11 +112,13 @@ object PressHold {
      * still selected and nothing newer is held. Otherwise null: the person moved on.
      */
     fun reheld(s: State, selected: AppTabs.Tab, tab: AppTabs.Tab): State? =
-        if (selected == tab && s.loading && s.held == null) s.copy(held = tab) else null
+        if (selected == tab && (s.loading || s.onFrontDoor) && s.held == null) s.copy(held = tab) else null
 
     /** How many times a released press asks the board's door, and how long apart: see [afterHeldRun]. */
     const val doorTries = 4
     const val doorRetryMs = 250L
+    /** How long a door call may go unanswered (the WebView drops the callback when the page navigates). */
+    const val doorAnswerMs = 1000L
 
     enum class HeldRun { PAID, RETRY, OWED }
 

@@ -82,6 +82,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * kosmos#8046 slice 1 (hybrid shell): the native entry point. Mirrors iOS ContentView's minimal board host: one
@@ -293,9 +294,11 @@ private fun BoardHost(session: String?, pushTap: PushTap?, restoreChat: Boolean)
                 if (attempt > 0) delay(PressHold.doorRetryMs)
                 if (!PressHold.stillMine(pressHold, selected, tab)) { rehold(tab); return@launch }
                 val w = webView ?: return@launch
-                // A callback the WebView drops (the page navigated) leaves this suspended until askedFor or a press
-                // cancels it; nothing else holds it.
-                val r = suspendCancellableCoroutine<String?> { c -> w.evaluateJavascript(js) { c.resume(it) } }
+                // The WebView drops the callback when the page navigates: unanswered in time, the check below sees the
+                // page on its way and holds the press again for it.
+                val r = withTimeoutOrNull(PressHold.doorAnswerMs) {
+                    suspendCancellableCoroutine<String?> { c -> w.evaluateJavascript(js) { c.resume(it) } }
+                }
                 // The person moved on while the board answered: a newer page or press decides now, not this answer.
                 if (!PressHold.stillMine(pressHold, selected, tab)) { rehold(tab); return@launch }
                 when (PressHold.afterHeldRun(AppTabs.answer(r?.removeSurrounding("\""), null), attempt)) {
@@ -366,7 +369,9 @@ private fun BoardHost(session: String?, pushTap: PushTap?, restoreChat: Boolean)
                     val press = PressHold.pressed(pressHold, tab, owed)
                     pressHold = press.state
                     heldJob?.cancel()   // a newer press decides what is owed; an older press's retries stop
-                    press.runNow?.let { runPress(it, owed) }
+                    // Run at once while still held (the held tab pressed again with the page on its way): its answer is the
+                    // replaced page's, so it decides nothing; the held run on the arrived page does.
+                    press.runNow?.let { runPress(it, owed && press.state.held == null) }
                     roomsWasOver = false; roomsReloadOwed = press.oweReload
                 } else if (pressHold.held != null) {
                     heldJob?.cancel()

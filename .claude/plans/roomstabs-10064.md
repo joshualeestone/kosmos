@@ -70,6 +70,11 @@ that arrives. A released press asks the board's door for one second (four tries)
 door up leaves the reload owed, and on a tab with no list over the WebView (Settings) the arrived page shows under it
 until a list covers or the tab is pressed again.
 
+A door call unanswered for a second (the WebView drops its callback when the page navigates) counts as no answer, and
+the press is held again if a page is on its way. The error pane's Retry with no page committed starts no load, so
+until the next load every owed press needs a second press. A press's door answer carries no generation, so an older
+press's late answer can owe one needless reload after a newer press paid it (as before this change).
+
 Weakest part, second: the WebView side is not unit-testable here, so the state machine is pure and every order of its events
 is tested; the wiring (which callback feeds which event) is read, not tested. A front door that hands off to the
 computer by a script holds one press until the computer's page finishes; if the hand-off never comes, or a load hangs,
