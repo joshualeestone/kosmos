@@ -35,7 +35,8 @@ final class AutomationUITests: XCTestCase {
         shot(app, "automation-top")
 
         // kosmos#8959 slice D1d1: the sample's two check-ins under the Prompter box, each a button to its agent. Checked
-        // here, near the top where the Prompter box is: reveal() swipes only down to find a row not built yet, so after the guards below they are gone.
+        // here, near the top where the Prompter box is: reveal() swipes only down to find a row not built yet, so after
+        // the guards below they are gone.
         // Each found top to bottom (the heading, dana, eli), revealed and waited for on its own: the List builds rows
         // lazily, so one reveal for three rows can leave the last unbuilt (review 3).
         let heading = app.staticTexts["Agents that may need you"]
@@ -163,25 +164,31 @@ final class AutomationUITests: XCTestCase {
        label, the whole time. So a built row is dragged toward the middle by its own distance from it, slowly and held so
        the List does not fling; only a row not built yet gets the full swipe. */
     private func reveal(_ app: XCUIApplication, _ element: XCUIElement, swipes: Int = 8, up: Bool = false) {
-        var centred = false
-        for _ in 0..<swipes {
+        // Swipes and nudges are counted apart: a nudge moves at most a third of the window, so it must not use up a
+        // caller's two or three swipes (review 2).
+        var swiped = 0, nudged = 0, centred = false
+        while swiped < swipes {
             if element.waitForExistence(timeout: 1) {
                 if element.isHittable { return }
                 let window = app.windows.firstMatch.frame
                 let frame = element.frame
-                if !window.isEmpty && !frame.isEmpty && !frame.isInfinite {
-                    // Within 40 points of the middle and not hittable: look once more (a frame can be stale), then stop
-                    // moving it. A drag that short would be a tap.
+                if nudged < 6 && !window.isEmpty && !frame.isEmpty && !frame.isInfinite {
+                    // Within 40 points of the middle and not hittable: look once more after a moment (a frame can be
+                    // stale), then stop moving it, since a drag that short would be a tap. The caller's assertion
+                    // then reports it.
                     if abs(window.midY - frame.midY) < 40 {
                         if centred { return }
                         centred = true
+                        Thread.sleep(forTimeInterval: 0.5)
                         continue
                     }
                     nudge(app, by: window.midY - frame.midY, window: window)
+                    nudged += 1
                     continue
                 }
             }
             if up { app.swipeDown() } else { app.swipeUp() }
+            swiped += 1
         }
     }
 
