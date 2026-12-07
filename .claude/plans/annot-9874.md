@@ -45,3 +45,9 @@ The clause cut listed what ENDS a clause, and leaked for the third round running
 Also taken: the kind words are cut to four (annotation, decorator, attributes, property wrapper); directive, macro, modifier and pragma are ordinary English before a colon. The line-break control and the look-back comment are fixed.
 Weakest premise now: that six plain words is the right bound, and that "attributes" before a colon is about code.
 Mutants, each alone and restored, all twelve red on a named line: signal off; colon not required; no left boundary; slice start counts; post start does not count; any word count; no words allowed; punctuation allowed in words; line break allowed; no inner full stop; directive as a kind word; line-start not a boundary. All messages test files: 203 pass, 0 fail.
+
+## Review 4 (Sonnet, blind, whole branch): no blocker or warning. Converged.
+Three NITs, deferred to the card, not taken (a change after the last round would need a round of its own):
+1. A second kind word inside the 64 characters, when the first one begins them, is not tried: the code list is then told, as on main. Fails toward the old behaviour and needs an exact 64-character alignment.
+2. One arm of the boundary test (`intro.index > 0`) is implied by the next and adds nothing.
+3. The comment says "non-letter before it"; an underscore or digit before the kind word counts as that, and a colon glued to the first @-word counts as straight before the run. Consistent with the rule, not said in the comment.
