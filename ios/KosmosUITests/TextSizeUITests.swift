@@ -206,10 +206,29 @@ final class TextSizeUITests: XCTestCase {
     private func message(_ app: XCUIApplication, _ n: Int) -> XCUIElement {
         app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Message \(n) of 260")).firstMatch
     }
+    // kosmos#10404: a swipeDown is a fling, and on a busy runner one flung about ten messages past the one looked for
+    // (#9983's run, 12-07: 253-260 to 236-243 in one swipe), after which swiping on only went further back. So: short
+    // drags held at their end (no fling), each one toward the message from the ones on screen, so an overshoot comes back.
     private func height(_ app: XCUIApplication, _ n: Int) -> CGFloat? {
         let m = message(app, n)
-        for _ in 0..<20 where !m.isHittable { app.swipeDown() }
+        for _ in 0..<24 where !m.isHittable {
+            // Older while every message on screen is newer than n; otherwise newer (n is on screen but covered, or passed).
+            let lowest = shownMessages(app).min()
+            drag(app, older: lowest.map { $0 > n } ?? true)
+        }
         return m.isHittable ? m.frame.height : nil
+    }
+    // The numbers of the sample chat's messages that can be touched now ("Message 252 of 260." reads 252).
+    private func shownMessages(_ app: XCUIApplication) -> [Int] {
+        app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Message ' AND label CONTAINS ' of 260'"))
+            .allElementsBoundByIndex.filter { $0.isHittable }
+            .compactMap { el in el.label.split(separator: " ").dropFirst().first.flatMap { Int($0) } }
+    }
+    // About a third of the screen, held at the end so the list does not coast on.
+    private func drag(_ app: XCUIApplication, older: Bool) {
+        let a = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35))
+        let b = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
+        (older ? a : b).press(forDuration: 0.05, thenDragTo: older ? b : a, withVelocity: .slow, thenHoldForDuration: 0.4)
     }
     private func leaveChat(_ app: XCUIApplication) {
         let back = app.navigationBars.buttons.matching(NSPredicate(format: "identifier == 'BackButton' OR label == 'Back'")).firstMatch
