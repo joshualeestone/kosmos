@@ -144,8 +144,11 @@ test('#7535 review 1: the bridge sends nothing for a file-changed event it canno
   try {
     await run('not json'); await run('{}'); await run(JSON.stringify({ kosmosChanged: { path: 'relative.txt', cwd: '/w' } }));
     assert.deepEqual(seen, [], 'an unreadable event reached the board (as a keep or as a state report)');
-    // CONTROL: a readable one from the same child does arrive, as a keep and nothing else.
-    await run(JSON.stringify({ kosmosChanged: { path: '/w/p/a.txt', cwd: '/w', session: 's' } }));
+    // CONTROL: a readable one from the same child does arrive, as a keep and nothing else. The path is absolute on
+    // the system the test runs on: this is the real bridge in a child, so on Windows it takes a drive path and
+    // refuses '/w/p/a.txt', and the control then sent nothing (the nightly Windows run, kosmos#9689).
+    const base = path.join(os.tmpdir(), 'kosmos-7535-control');
+    await run(JSON.stringify({ kosmosChanged: { path: path.join(base, 'p', 'a.txt'), cwd: base, session: 's' } }));
     assert.deepEqual(seen.filter((r) => !r.includes('proof')), ['POST /api/undo/keep']);
   } finally { s.closeAllConnections(); s.close(); }
 });
