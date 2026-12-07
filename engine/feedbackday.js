@@ -129,8 +129,8 @@ function taskChanges(files, readTask, names, date, dateKey) {
     const kinds = [];
     for (const r of Array.isArray(rows) ? rows : []) {
       if (!r || !names.some((n) => byAgent(r, n)) || !onDay(r.at, date, dateKey)) continue;
-      // kosmos#10424: a close as replaced says so, as the task's activity does.
-      const kind = r.kind === 'closed' && Number.isInteger(r.replacedBy) ? 'closed as replaced' : r.kind;
+      // kosmos#10424: a close as replaced, or as never run, says so, as the task's activity does.
+      const kind = r.kind !== 'closed' ? r.kind : Number.isInteger(r.replacedBy) ? 'closed as replaced' : r.notRun === true ? 'closed as not run' : r.kind;
       if (typeof kind === 'string' && !kinds.includes(kind)) kinds.push(kind);
     }
     if (kinds.length) out.push({ project, number, kinds });

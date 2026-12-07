@@ -21,16 +21,20 @@ it, so a close named nobody.
   its caller from the agent's token or its pane (processCaller), as the built route already does for `by`, so a
   part close can be credited from a pane where a task close is not.
 - The `not-run` row (a closed task marked never run later) carries the closer too.
-- engine/feedbackday.js taskChanges: a `closed` row with replacedBy is listed as "closed as replaced".
+- engine/feedbackday.js taskChanges: a `closed` row with replacedBy is listed as "closed as replaced", one with
+  notRun as "closed as not run", as the task's activity says them.
+- hadDay reads the same taskChanges, so a day whose only work was closing tasks now counts as a day: the feedback
+  nudge (engine/feedbacknudge.js) asks that agent for its report, as it should.
 
 ## Checked, unchanged
 - The task's activity text (engine/taskactphrase.js and web/index.html) ignores `by` on these rows.
 - tasks.js AGENT_ROW has no `closed` entry, so agentOnlyHistory (#7151) reads the same.
+- taskchat progressTimes and receipt.js holdsFrom read these rows by kind and part, not `by`.
 
 ## Not done
 - Closes recorded before this change name nobody, so a day before it still reads as none.
 
 ## Steps
 1. [x] Record the closer; label the replaced close.
-2. [x] engine/feedbackday-close-10424.test.js (7 tests; the first four failed on main's two files when written, the later ones cover what review added).
+2. [x] engine/feedbackday-close-10424.test.js (9 tests; the first four failed on main's two files when written, the later ones cover what review added).
 3. [ ] Review, PR.
