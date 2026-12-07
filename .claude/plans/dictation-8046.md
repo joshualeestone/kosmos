@@ -1,0 +1,123 @@
+# kosmos#8046 audit item 8, dictation half: speak a message into the Android chat's box
+
+Addresses #8046. Into `android-shell-8046`, branched off 4bc705b232. Assigned by Liu Kang (m8877, 2026-12-07): plan
+first; code and the review loop locally while the 0.8.52 cut runs; Gradle and any emulator after it. The emoji half of
+item 8 is Sub-Zero's (emoji-8046); both live in the composer, so the functions each of us touches are named below.
+
+## What finished looks like
+
+1. In a chat, the box has a microphone at its trailing end while there is nothing to send. A tap asks for the
+   microphone the first time, then types what the person says into the box live, after whatever was already there
+   (one space between). The button is a red stop while listening; a tap stops, and the last words still land.
+2. Every way it cannot listen says why under the box, in the person's words, and TalkBack hears the same line: the
+   microphone refused (once, or for good), no speech service on the phone, the language not supported, the service
+   busy or unreachable. Saying nothing is not a refusal.
+3. Typing, an emoji, Send, leaving the chat, another account or the app going to the background stops dictation at
+   once, and no late result ever writes over what the person typed. Send waits while the last words land.
+
+## What the iPhone does (ios/Kosmos on origin/main), per piece
+
+| iPhone | What it decides | Android (new) |
+|---|---|---|
+| `ComposerExtras.dictated(base:heard:)` (ComposerLogic.swift) | heard words go after the box's text at the press, one space between unless it ends in white space; nothing heard leaves it | `ChatDictation.dictated` |
+| `ComposerExtras.Mic` + `micLine` | ready, listening, denied, restricted, unavailable, unsupported, and the line for each | `ChatDictation.Mic` + `micLine` (Android words: "this phone", "Settings, Apps, Kosmos") |
+| `micLabel(listening:)`, `micHint` | "Dictate a message" / "Stop dictating"; "Types what you say into the box" | same words, as the button's `contentDescription` and `onClickLabel` |
+| `showsSend(text:files:dictating:)` | the send arrow takes the microphone's place once there is something to send, never while dictating | `ChatDictation.showsSend` |
+| `sendSettle` + `sendTakes` | a tap on Send within 0.4 s of dictation ending is refused (it appears where Stop was) | `ChatDictation.sendTakes` |
+| `dictationOverridden(current:lastWritten:)` | anyone else changing the box stops dictation | `ChatDictation.overridden` |
+| `Board.sendStopDictating`, `dmSendBlocked(... dictating, finishing)` | "Stop dictating first." while busy | `Chat` send refusal gains the same line |
+| `Dictation` class (ComposerExtras.swift) | permission, start, partial results, stop vs finish (last words up to 2 s), generation guard, interruptions, reset on leave | `chat/ChatDictation.kt` class `Dictation` over `android.speech.SpeechRecognizer` |
+| `ComposerMicButton` | grey mic / red stop / dots while finishing (not pressable) | in `Composer` |
+
+## The Android equivalent
+
+- **Recognizer.** `SpeechRecognizer` (main thread only), with `EXTRA_PARTIAL_RESULTS` and `EXTRA_PREFER_OFFLINE`
+  (the iPhone's `requiresOnDeviceRecognition`: what is said stays on the phone where the phone allows it). On Android
+  12 and later, `createOnDeviceSpeechRecognizer` when `isOnDeviceRecognitionAvailable`, else the default service.
+  `isRecognitionAvailable` false: unavailable, said. Each partial result rewrites the box as `dictated(base, heard)`,
+  but first checks the box still holds what dictation last wrote (`overridden`), and stops instead of writing if not.
+- **Stop vs finish.** A tap while listening calls `stopListening()` (the last words still arrive in `onResults`);
+  the button shows the finishing dots, not pressable, for at most 2 s, then `destroy()`. Send, leaving, another
+  account, the box changed, the background: `cancel()` + `destroy()` at once (what was heard stays in the box).
+- **Generation.** Every start takes a number; a callback from an older recognizer, or one arriving after a stop,
+  writes nothing (the iPhone's review 1).
+- **Errors** (the RecognitionListener `onError` codes):
+  - `ERROR_NO_MATCH`, `ERROR_SPEECH_TIMEOUT`: nothing was said; ends quietly (the iPhone's 1110 and 203).
+  - `ERROR_INSUFFICIENT_PERMISSIONS`: denied.
+  - `ERROR_LANGUAGE_NOT_SUPPORTED`, `ERROR_LANGUAGE_UNAVAILABLE` (Android 12+): unsupported.
+  - `ERROR_NETWORK`, `ERROR_NETWORK_TIMEOUT`, `ERROR_SERVER`, `ERROR_SERVER_DISCONNECTED`, `ERROR_RECOGNIZER_BUSY`,
+    `ERROR_TOO_MANY_REQUESTS`, `ERROR_CLIENT`, `ERROR_AUDIO`: unavailable, said, only when nothing was heard while
+    listening (the iPhone's review 3 and 4); after words were heard, or after a stop by hand, it just ends.
+- **Interruptions.** The app leaving the screen (ON_STOP, the lifecycle ChatHost already watches) stops dictation
+  and says so. A phone call or another app taking the microphone reaches the recognizer as `ERROR_AUDIO` or
+  `ERROR_RECOGNIZER_BUSY`, which end it with the unavailable line. Android has no audio session to save and put back,
+  so the iPhone's `savedSession` has no counterpart.
+- **Package visibility.** On Android 11 and later `isRecognitionAvailable` sees no service unless the manifest
+  declares `<queries><intent><action android:name="android.speech.RecognitionService"/></intent></queries>`.
+
+## The microphone permission and its refusal paths
+
+`RECORD_AUDIO` is a runtime permission. The first tap asks, through `rememberLauncherForActivityResult(RequestPermission)`:
+
+1. **Granted:** dictation starts at once from the same tap (no second tap).
+2. **Refused once:** the line "Kosmos is not allowed to use the microphone. Tap the microphone to be asked again."
+   The next tap asks again.
+3. **Refused for good** (the system no longer shows the dialog: refused twice, or "Don't allow" on Android 11 and
+   later): the request returns false at once with `shouldShowRequestPermissionRationale` false. The line then says
+   "Kosmos is not allowed to use the microphone. You can allow it in Settings, Apps, Kosmos, Permissions." and the tap
+   opens the app's settings page (`ACTION_APPLICATION_DETAILS_SETTINGS`). A rationale of false before ANY request is
+   the first-ask case, so whether we asked before is kept per phone (a saved flag), as Android itself does not say.
+4. **Back from Settings with it allowed:** the refusal line goes on ON_START when the permission now reads granted
+   (the iPhone's `.active` case); never otherwise, so the refusal just given is not wiped.
+5. **"Only this time"** (Android 11+): granted for this visit; the next visit asks again, handled as case 1 or 2.
+6. **Restricted** (a work profile or a device policy that blocks the microphone, the phone's microphone switch off on
+   Android 12+): the recognizer reports `ERROR_INSUFFICIENT_PERMISSIONS` or `ERROR_AUDIO` with permission granted;
+   the line is the restricted one, "This phone does not allow dictation here."
+
+## What TalkBack hears
+
+- The button: "Dictate a message" with hint "Types what you say into the box"; "Stop dictating" while listening;
+  "Finishing dictation" (disabled) while the last words land.
+- No spoken "Listening": TalkBack through the speaker would be heard by the open microphone and typed into the box
+  (the iPhone's review 2). The button's own changed label is what TalkBack reads.
+- "Stopped dictating" is said when it ends by itself, or when the box changed under it; not on Send or on leaving,
+  which say their own things.
+- Every refusal line is a polite live region under the box, said each time it is shown (the iPhone says a refusal
+  every time, not only when the state changes).
+- The words typed into the box are not announced as they arrive (TalkBack reads the box when the person moves to it).
+
+## Functions I touch (told to Sub-Zero and Kano)
+
+- NEW `board/ChatDictation.kt`, object `ChatDictation`: the pure decisions above (JVM-tested, as LogicTests/composer).
+- NEW `chat/Dictation.kt`, class `Dictation`: the recognizer, the permission request, the lifecycle.
+- `ChatScreen.kt`, **`Composer` only**: its trailing slot (the microphone when `showsSend` is false, the arrow when
+  true; the arrow already sits there today), its note line also showing `micLine`, and two new parameters
+  (`dictation`, and the box-changed hook). I do not touch Composer's text field itself, where Sub-Zero's cursor work
+  is, nor the inside of the box where his emoji button goes.
+- `ChatScreen.kt`, **`ChatScreen`'s body**: one `remember { Dictation(...) }`, its stop on send and its reset on
+  leave, passed to Composer. Kano's search state lives in the same body; mine is separate lines.
+- `ChatHost.kt`: none expected (ON_STOP is read in ChatScreen through `LocalLifecycleOwner`).
+- `AndroidManifest.xml`: `RECORD_AUDIO` and the `<queries>` block.
+- Not touched: TopBar, Conversation, MessageRow, ChatPoller.
+
+## Decision needed (raised with Liu Kang, not blocking the code)
+
+Adding `RECORD_AUDIO` is the app's first microphone permission. It shows in the Play listing's permissions and needs
+the Play Console's data-safety answers updated before the release that carries it (audio is processed on the device or
+by the phone's own speech service; Kosmos never stores or sends it). The alternative with no permission, handing off
+to the system's `RecognizerIntent.ACTION_RECOGNIZE_SPEECH` screen, puts a separate full-screen dialog over the chat and
+gives no live words in the box, which is not the iPhone's behaviour. **I plan the in-box recognizer with the
+permission** and would change my mind if the person prefers no new permission over parity.
+
+## Weakest part
+
+Speech services differ by phone: some have no on-device recognizer, some (without Google's app) no service at all,
+and error codes vary between services. The error mapping is reasoned from the platform's documentation until an
+emulator with a speech service has been tried; a Play image has one, and it can be run only after the cut.
+
+## Validation
+
+JVM tests for every `ChatDictation` decision (each broken once on purpose); the `Dictation` class behind an injected
+recognizer factory so its generation, override, finish and refusal paths run as JVM tests too; Gradle through
+`tools/queued-heavy.sh` after the cut; a device check on an emulator with a speech service (Raiden's or Sub-Zero's),
+test account only. The review loop stops at 8 rounds unless a BLOCKER is still open (Splinter's rule).
