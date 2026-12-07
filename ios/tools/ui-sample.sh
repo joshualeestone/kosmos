@@ -192,9 +192,9 @@ classes="$classes RoomSlowArrivalUITests:4"
 # keyboard up and an agent answering each (KOSMOS_SAMPLE_ROOM_SEND, KOSMOS_SAMPLE_ROOM_ANSWER), then a drag and a tap on the
 # box. Three checks on the old room list as build 85 has it (build 84's room changes off, RoomView.build84; since
 # kosmos#9983 the way back under Settings > Diagnostics, a person's room being the new list), one that a
-# sideways shift of the room's list is put back (KOSMOS_SAMPLE_SIDEWAYS), and three probes with build 84's changes on (one
-# without its looks), which
-# only print (UI-NOTE) what that room did: a box that will not take typing there is printed, not failed. Lazy arm only.
+# sideways shift of the room's list is put back (KOSMOS_SAMPLE_SIDEWAYS), and three probes with build 84's changes on
+# (one without its looks), which only print (UI-NOTE) what that room did: a box that will not take typing there is
+# printed, not failed. Lazy arm only.
 classes="$classes RoomQuickSendsUITests:7"
 skip=""
 arm="lazy"

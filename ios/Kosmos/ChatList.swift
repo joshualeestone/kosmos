@@ -19,7 +19,7 @@ struct ChatList: UIViewRepresentable {
     var dropped: Int = 0
     // kosmos#9644 step 2: go to this row and put it in the middle of what shows (a reply's header, a search result). Followed
     // when n changes, as newest is; an id that is not in ids moves nothing (it still replaces an ask kept for a list with
-    // no room). Nothing a person can reach passes it yet.
+    // no room). A project room passes it on the UIKit list (kosmos#9983): a reply's header and the way back from the archive.
     // Two things a caller must know: a list MADE with goTo already set does not go there (as a list made with newest set
     // does not jump: a list made again mid-chat must not replay an old ask), so the ask is a change of n on a list that
     // exists; and n starts at 0 with no ask, so the first ask is n = 1 or more.

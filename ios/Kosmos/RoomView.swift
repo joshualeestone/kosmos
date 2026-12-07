@@ -1105,9 +1105,10 @@ struct RoomView: View {
                     archiveBackFocused = true
                 } else if archiveWasShown {
                     // Back on the UIKit list: at the boundary row the reader left from, when it is still drawn, else the newest
-                    // post (the old list's rule). The list is rebuilt for the swap and a new list takes its first goToCount as
-                    // already done, so the jump is asked from the new list's onAppear (review 1: never by the order of two updates).
-                    // The boundary is row 0, so toRow clamps it to the top, as the old list put it.
+                    // post (the old list's rule). The list is rebuilt for the swap, and a list made with goTo set takes that ask as
+                    // already done (ChatList.goTo), so the jump is asked from the new list's onAppear (review 1: never by the order
+                    // of two updates). The boundary is row 0, so ChatList.go(to:) stops at the top (it goes as far as it can near
+                    // either end), as the old list put it.
                     archiveWasShown = false
                     let back = Board.Archive.boundaryShown(olderCursor: store.older[project.id]?.cursor,
                                                            archivedCount: store.archivedCount[project.id] ?? 0, searching: searchMode)
