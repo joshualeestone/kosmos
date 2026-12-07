@@ -35,3 +35,12 @@ Stacked on rotate-8046 (#10357), the newest of my stack.
 
 The iPhone's dots hiding while the end-pull's dots show (Android has no end pull). Johnny's E1 (chatfiles-8046) touches
 ChatHost's params too; told him which lines.
+
+## Verified
+
+- Gradle `:app:testDebugUnitTest :app:assembleDebug` through tools/queued-heavy.sh at 30272b0ae0 (the last code change,
+  2026-12-07 08:4x CST): TALLY 735 tests, 0 failures, 0 errors, 0 skipped.
+- Emulator, same queued turn (read-only Android 15 AVD, port 5590): every status word in light and dark, the lost chat,
+  no row, the working line only while working, the newest message unmoved by the line, a tall newest message followed
+  above the line with no capsule, the capsule above the line, large text; FATAL 0. android/evidence/header-8046.
+- Not run: TalkBack switched on, a drag starting on the dots, Reduce Motion.
