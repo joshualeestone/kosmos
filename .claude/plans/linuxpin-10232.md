@@ -42,4 +42,5 @@ That GitHub reports head_branch as the bare tag name (archive/<V>-app-commit) fo
 - [x] workflows, checker, tests (70 pass; a mutant for each refusal reds a test), doc
 - [x] round 1 (opus): a suffixed tag must name its own commit (12 hex = the start of its sha); docs, hint and comments say what is enforced (main code plus the version line, not the release pin) and that a pin cut before this change records nothing and needs --skip-linux-check; header and workflow comments updated; tests for a mismatched suffix and a commit record with no patch
 - [x] round 2 (sonnet): every refused tag run is named in the message (it kept only the last); both version lines must sit at the top level (two spaces, as this repo writes package.json), so a nested "version" key is refused; the ok line names the ref as GitHub reports it, not as refs/tags
+- [x] round 3 (opus): a tag run refused because its parent is not on main is now named with the reason; a tag on a commit already on main (a cut that made no version commit) counts, main code exactly; promote-channel.sh header names --ref for a pinned cut
 - [ ] challenge loop

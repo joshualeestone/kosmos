@@ -122,6 +122,7 @@
 # the Linux build, so GitHub's ubuntu-24.04 runners do (tools/linux-check-runs.sh says what counts). Run them first:
 #     gh workflow run linux-family-install-7281.yml -f channel=staging
 #     gh workflow run linux-promote-check-7933.yml
+# A release cut from a pin behind main: add --ref <the archive tag the cut printed> to both (kosmos#10232).
 # --skip-linux-check promotes without them, and says so in a banner when it starts and again in the closing lines. It
 # is separate from --force on purpose: --force is for the Mac gates, and passing it never skips this. Not both green
 # exits 1 (a refusal); the runs could not be read exits 2 (a HOLD). Records are kept 90 days, so a named promote or

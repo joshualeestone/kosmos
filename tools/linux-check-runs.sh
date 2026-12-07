@@ -68,7 +68,12 @@ one() {
       && [ "${wfpath%%@*}" = ".github/workflows/$file" ]; then
       case "$hsha" in *[!0-9a-f]*|'') continue ;; esac
       if [ "$arm" = tag ]; then
-        # The tag's commit: one parent on main, and one package.json line that sets "version" to this version.
+        # A tag on a commit that is itself on main (a cut whose package.json already read this version makes no
+        # version commit, so its archive tag names the pin): main's code exactly, the main arm's trust.
+        cmp="$("$GH" api "repos/$REPO/compare/$hsha...heads/main" --jq '.status' 2>/dev/null)" \
+          || { echo "linux-check-runs: GitHub did not answer whether $hsha is on main" >&2; unknown=1; continue; }
+        case "$cmp" in identical|ahead) echo "ok $file run $id (pinned cut: dispatched at $branch, on main's $hsha)"; return 0 ;; esac
+        # Otherwise the tag's commit: one parent on main, and one package.json line that sets "version" to this version.
         # The record lists each changed file with its patch; jq prints: parents, files, then for the one file its
         # name, status, additions, deletions, and every removed or added line of its patch, one per line.
         cmp="$("$GH" api "repos/$REPO/commits/$hsha" --jq '[(.parents | length), (.parents[0].sha // ""), (.files | length)] + (if (.files | length) == 1 then [.files[0].filename, .files[0].status, .files[0].additions, .files[0].deletions] + ((.files[0].patch // "") | split("\n") | map(select(startswith("+") or startswith("-")))) else [] end) | map(tostring) | join("\n")' 2>/dev/null)" \
@@ -90,10 +95,13 @@ one() {
       # heads/main, not main: with a tag called main, git resolves the bare name to the TAG, which compares identical.
       cmp="$("$GH" api "repos/$REPO/compare/$hsha...heads/main" --jq '.status' 2>/dev/null)" \
         || { echo "linux-check-runs: GitHub did not answer whether $hsha is on main" >&2; unknown=1; continue; }
-      case "$cmp" in identical|ahead)
-        if [ "$arm" = tag ]; then echo "ok $file run $id (pinned cut: dispatched at $branch, a version commit on main's $hsha)"
-        else echo "ok $file run $id"; fi
-        return 0 ;; esac
+      case "$cmp" in
+        identical|ahead)
+          if [ "$arm" = tag ]; then echo "ok $file run $id (pinned cut: dispatched at $branch, a version commit on main's $hsha)"
+          else echo "ok $file run $id"; fi
+          return 0 ;;
+        *) [ "$arm" = main ] || why="$why (run $id, at $branch: its parent $hsha is not on main: $cmp)" ;;
+      esac
     fi
   done <<< "$ids"
   [ "$unknown" = 0 ] || return 2
