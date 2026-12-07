@@ -10,7 +10,8 @@ Taken from Raiden's two NITs on #10249 (m8432), agreed with Liu Kang (m8465).
   once that Mac's list is up, instead of the list. Closing the chat, a board page, or a tapped notification still
   close it for good; a chat saved for another Mac is never shown on this one. Limit: the chat comes back only when
   the board's launch page settles on the chat's Mac; a recreation that lands the board on another Mac closes it, as
-  before.
+  before. Someone signed in through the web route has no saved session, so gets no chat back (a rotation already
+  puts the native sign-in screen back up for them).
 - Pure Agents steps for it, unit-tested; Gradle exit 0 through the heavy queue with the expected count; a device
   reading of a rotation with the chat open, if a fixture can show it without a sign-in.
 - The sign-in clear (NIT 1) has a written decision.

@@ -102,8 +102,9 @@ fun AgentsHost(
     var savedChat by rememberSaveable(stateSaver = Saver<Agents.OpenChat?, List<String>>(
         save = { Agents.savedChat(it) }, restore = { Agents.chatFromSaved(it) },
     )) { mutableStateOf<Agents.OpenChat?>(null) }
-    // In composition, not an effect: BoardHost's notification-tap effect (pushOpened) must run after it, so a launch
-    // from a tapped notification still closes the chat put back.
+    // Safe in any order with BoardHost's notification-tap effect: a recreation reads no tap, and a pushOpened that ran
+    // first leaves a board page over the tab, which chatRestored refuses. Running it twice changes nothing (it refuses
+    // over a chat already open), and the parent reads the change through collectAsState, a frame later.
     remember(poller) { if (restoreChat) poller.restoreChat(savedChat) }
     LaunchedEffect(state.chat) { savedChat = poller.state.value.chat }
 
