@@ -52,8 +52,9 @@ function withStub(answers, fn) {
 
 function cli(port, args, extraEnv = {}) {
   return new Promise((resolve, reject) => {
-    const env = { ...process.env, AGENT_WORKFORCE_DATA: DATA, KOSMOS_PORT: String(port), ...extraEnv };
-    delete env.KOSMOS_AGENT_TOKEN;
+    const env = { ...process.env, AGENT_WORKFORCE_DATA: DATA, KOSMOS_PORT: String(port) };
+    delete env.KOSMOS_AGENT_TOKEN;   // the caller's own agent token never reaches this test's stub
+    Object.assign(env, extraEnv);    // ...unless an arm sets one on purpose
     const child = spawn(CLI, args, { env, stdio: ['ignore', 'pipe', 'pipe'] });
     let out = '';
     child.stdout.on('data', (d) => { out += d; });
@@ -74,13 +75,15 @@ function cli(port, args, extraEnv = {}) {
 const ROUTE = '/api/marketplace-setting';
 
 test('#10403: on and off PUT the setting with the board token and say what changed', { skip: SKIP_POSIX_SHELL }, () => withStub({ ['PUT ' + ROUTE]: { json: { on: true, ok: true } } }, async (port, seen) => {
-  const r = await cli(port, ['marketplace', 'on']);
+  // An agent's session carries KOSMOS_AGENT_TOKEN; the person's setting must still go with the board token only.
+  const r = await cli(port, ['marketplace', 'on'], { KOSMOS_AGENT_TOKEN: 'agent-tok-10403' });
   assert.equal(r.code, 0, r.out);
   assert.match(r.out, /The marketplace is on/);
   const q = seen.find((x) => x.method === 'PUT' && x.url === ROUTE);
   assert.ok(q, 'no PUT reached the route');
   assert.equal(q.headers['x-kosmos-board-token'], 'board-tok-10403', 'the board token did not reach the route');
   assert.equal(q.headers['x-kosmos-agent-token'], undefined, 'an agent token went with the person\'s setting');
+  assert.ok(!JSON.stringify(q.headers).includes('agent-tok-10403'), 'the agent token travelled in some header');
 }));
 
 test('#10403: status reads it; an unreadable setting, a refusal and an old board each say so and exit 1', { skip: SKIP_POSIX_SHELL }, async () => {
