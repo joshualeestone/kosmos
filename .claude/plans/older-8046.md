@@ -60,3 +60,16 @@ on the code that lands first. Retargeted onto android-shell-8046 once A merges.
   a Try again's or a press's read never waits on it.
 - No search mode on Android yet: the iPhone's search guards are not ported.
 - Out of scope: the main-only iPhone work, and the iPhone's debug sample pages and trace.
+
+## Verified
+
+- Gradle `:app:testDebugUnitTest :app:assembleDebug` through tools/queued-heavy.sh at fe0da66a3a (clean tree, the last
+  code change; 2026-12-07 06:3x CST, after the 0.8.51 cut's suite step): TALLY 698 tests, 0 failures, 0 errors,
+  0 skipped; 698 is the `@Test` count under app/src/test.
+- Emulator (read-only moto-g-play-2024-api35, Android 15, port 5590, headless) in the same queued turn, at
+  fe0da66a3a: opened at the newest message in light and dark; Message 401 at [393,245][677,281] before and after a
+  page landed (light, dark) and after Try again (0 px); the failed line and Try again at the top, in view; every page
+  to Message 1; a moved answer starts the pages again; a new message followed down with pages open; one fling of
+  three swipes asks one page (`older before=400` once); large text; FATAL EXCEPTION count 0. Shots in
+  android/evidence/older-8046 (28fc7d7ac6).
+- Not run: a real Mac's earlier pages (the fixture's Mac is scripted; the rules are unit-tested against it).
