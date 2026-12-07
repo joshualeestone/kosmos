@@ -104,7 +104,7 @@ or a `web/` file other than `web/index.html` and `web/sw.js` still runs the allo
 
     node tools/bc-pr-select.js origin/main HEAD
 
-A change to `server.js` or `web/sw.js` (kosmos#10327) runs the allowlist plus every check named in
+A change to the board's server.js or the page's web/sw.js (kosmos#10327) runs the allowlist plus every check named in
 `server-reads.txt`: the checks that read what the server sends the page, which no line of either file can be
 traced to. The file's header says how a check earns a place there. A name on it that cannot run, or one listed
 twice, stops the selection, so the browser-checks job goes red after its allowlist runs.
