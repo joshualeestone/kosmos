@@ -1,0 +1,100 @@
+#!/bin/zsh
+set -u
+cd "${REPO:-$(git -C "$(dirname "$0")" rev-parse --show-toplevel)}/android" || exit 1   # the checkout this script is in, or REPO
+unset KOSMOS_AGENT_TOKEN
+echo "AT $(git rev-parse --short=10 HEAD) dirty=$(git status --porcelain | grep -v '^?? .kotlin' | wc -l | tr -d ' ')"
+SDK=/opt/homebrew/share/android-commandlinetools
+OUT=${1:?usage: run.sh <output folder>}
+mkdir -p "$OUT"
+APK=app/build/outputs/apk/debug/app-debug.apk
+ADB=($SDK/platform-tools/adb -s emulator-5590)
+FIX=io.kosmos.app/io.kosmos.app.chat.ChatFixtureActivity
+$SDK/emulator/emulator -avd moto-g-play-2024-api35 -port 5590 -read-only -no-window -no-audio -no-snapshot-save > $OUT/emu.log 2>&1 &
+EPID=$!
+echo "emulator pid $EPID"
+for i in {1..80}; do [ "$("${ADB[@]}" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break; sleep 4; done
+"${ADB[@]}" install -r $APK | tail -1
+"${ADB[@]}" logcat -c
+dump() { "${ADB[@]}" shell uiautomator dump /sdcard/ui.xml >/dev/null; "${ADB[@]}" pull /sdcard/ui.xml $OUT/$1.xml >/dev/null; }
+snap() { "${ADB[@]}" exec-out screencap -p > $OUT/$1.png; dump $1; }
+launch() { "${ADB[@]}" shell am force-stop io.kosmos.app; "${ADB[@]}" shell am start -W -n $FIX "$@" | grep -E 'Status'; sleep 4; }
+tapDesc() { dump tap; b=$(python3 -c "
+import re,sys
+import html; x=html.unescape(open('$OUT/tap.xml').read())
+m=[n for n in re.findall(r'<node [^>]*>',x) if 'content-desc=\"'+sys.argv[1]+'\"' in n]
+if not m: print('NONE'); sys.exit()
+a=list(map(int,re.findall(r'\d+',re.search(r'bounds=\"([^\"]+)\"',m[0]).group(1))))
+print((a[0]+a[2])//2,(a[1]+a[3])//2)" "$1"); echo "tap '$1' at $b"; [ "$b" = NONE ] && return 1; "${ADB[@]}" shell input tap ${=b}; sleep 1; }
+# The centre of the first node whose text (or content-desc) is exactly $2 in dump $1.
+at() { python3 - "$OUT/$1.xml" "$2" <<'PY2'
+import sys,re
+x=open(sys.argv[1]).read()
+for n in re.findall(r'<node [^>]*>',x):
+    t=re.search(r' text="([^"]*)"',n).group(1); d=re.search(r'content-desc="([^"]*)"',n).group(1)
+    if sys.argv[2] in (t,d):
+        a=list(map(int,re.findall(r'\d+',re.search(r'bounds="([^"]+)"',n).group(1)))); print((a[0]+a[2])//2,(a[1]+a[3])//2); break
+else: print('NONE')
+PY2
+}
+has() { python3 - "$OUT/$1.xml" "$2" <<'PY2'
+import sys,re
+import html; x=html.unescape(open(sys.argv[1]).read())  # the dump writes emoji past U+FFFF as &#NNN;
+hits=[n for n in re.findall(r'<node [^>]*>',x) if sys.argv[2] in (re.search(r' text="([^"]*)"',n).group(1)+'|'+re.search(r'content-desc="([^"]*)"',n).group(1)+'|'+(re.search(r'state-description="([^"]*)"',n).group(1) if 'state-description' in n else ''))]
+print("  %-50s %s" % (sys.argv[2][:50], "YES" if hits else "no"))
+PY2
+}
+tapText() { dump tap; b=$(at tap "$1"); echo "tap '$1' at $b"; [ "$b" = NONE ] && return 1; "${ADB[@]}" shell input tap ${=b}; sleep 1.5; }
+longText() { dump tap; b=$(at tap "$1"); echo "long press '$1' at $b"; [ "$b" = NONE ] && return 1; "${ADB[@]}" shell input swipe ${=b} ${=b} 900; sleep 1.5; }
+# The box's words now: the EditText's text in a fresh dump.
+box() { dump box; python3 - "$OUT/box.xml" <<'PY2'
+import sys,re,html
+x=html.unescape(open(sys.argv[1]).read())
+n=[n for n in re.findall(r'<node [^>]*>',x) if 'android.widget.EditText' in n]
+print(re.search(r' text="([^"]*)"',n[0]).group(1) if n else 'NO-BOX')
+PY2
+}
+ime() { "${ADB[@]}" shell dumpsys input_method | grep -o 'mInputShown=[a-z]*' | head -1; }
+launch; snap closed
+echo "closed:"; has closed "Add an emoji"
+tapDesc "Add an emoji"; sleep 1; snap open
+echo "open:"; has open "Back to the keyboard"; for w in "😀" "😄" "🤗"; do has open "$w"; done; echo "  $(ime) (expect false)"
+tapDesc "😀"; tapDesc "😄"; echo "box after two picks: [$(box)] (expect Thanks, that looks right😀😄)"
+snap picked
+tapDesc "Back to the keyboard"; sleep 1.5; snap typing
+echo "back to typing:"; has typing "Add an emoji"; echo "  $(ime) (expect true)"
+"${ADB[@]}" shell input text "ok"; sleep 1; echo "box after typing: [$(box)] (expect Thanks, that looks right😀😄ok)"
+"${ADB[@]}" shell input keyevent 21; "${ADB[@]}" shell input keyevent 21; sleep 0.5
+tapDesc "Add an emoji"; sleep 1; tapDesc "🤗"; echo "box after a pick with the cursor moved: [$(box)] (expect Thanks, that looks right😀😄🤗ok)"
+# A selection is replaced: back to typing, select the last two characters ("ok"), then pick.
+tapDesc "Back to the keyboard"; sleep 1.5; "${ADB[@]}" shell input keyevent 123; sleep 0.5
+"${ADB[@]}" shell input keycombination 59 21; "${ADB[@]}" shell input keycombination 59 21; sleep 0.5
+tapDesc "Add an emoji"; sleep 1; tapDesc "😎"; echo "box after a pick over a selection: [$(box)] (expect Thanks, that looks right😀😄🤗😎)"
+"${ADB[@]}" shell input keyevent 4; sleep 1; snap back
+echo "Back closes the panel, not the chat:"; has back "Add an emoji"; has back "Dana"; has back "😀"
+"${ADB[@]}" shell input keyevent 4; sleep 1
+"${ADB[@]}" shell cmd uimode night yes; sleep 2
+launch; tapDesc "Add an emoji"; sleep 1; snap dark-open
+"${ADB[@]}" shell cmd uimode night no
+"${ADB[@]}" shell settings put system font_scale 1.5; sleep 2
+launch; tapDesc "Add an emoji"; sleep 1; snap large-open
+echo "large:"; has large-open "😀"; has large-open "Back to the keyboard"
+"${ADB[@]}" shell settings put system font_scale 1.0
+"${ADB[@]}" shell settings put system user_rotation 1; "${ADB[@]}" shell settings put system accelerometer_rotation 0; sleep 3
+snap rotated; echo "rotated:"; has rotated "Back to the keyboard"
+# A 3-button bar in landscape sits at the side: the box and the panel keep clear of it.
+"${ADB[@]}" shell cmd overlay enable com.android.internal.systemui.navbar.threebutton; sleep 4
+snap rotated-3button; echo "rotated, 3-button bar:"; has rotated-3button "Back to the keyboard"
+python3 - "$OUT/rotated-3button.xml" <<'PY2'
+import re,sys,html
+x=html.unescape(open(sys.argv[1]).read())
+def b(desc):
+    n=[n for n in re.findall(r'<node [^>]*>',x) if 'content-desc="'+desc+'"' in n]
+    return list(map(int,re.findall(r'\d+',re.search(r'bounds="([^"]+)"',n[0]).group(1)))) if n else None
+k=b("Back to the keyboard"); nav=[list(map(int,re.findall(r'\d+',re.search(r'bounds="([^"]+)"',n).group(1)))) for n in re.findall(r'<node [^>]*>',x) if 'com.android.systemui' in n and 'navigation_bar' in n]
+print("  keyboard symbol bounds", k, "nav bar nodes", nav[:1])
+PY2
+"${ADB[@]}" shell cmd overlay enable com.android.internal.systemui.navbar.gestural; sleep 2
+"${ADB[@]}" shell settings put system user_rotation 0; sleep 2
+echo "FATAL=$("${ADB[@]}" logcat -d | grep -c 'FATAL EXCEPTION')"
+"${ADB[@]}" emu kill; sleep 3; kill $EPID 2>/dev/null
+echo DONE

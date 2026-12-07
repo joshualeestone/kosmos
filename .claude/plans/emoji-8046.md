@@ -51,3 +51,10 @@ note line and "blocked" clear when its words change, no longer when only the cur
 Weakest part: the keyboard coming back after the panel closes is asked a frame later; on a slow phone it may lag, and
 the panel's 216 dp is the iPhone's height, not the keyboard's, so the chat shifts as one replaces the other. Would change
 my mind: seeing the jump on a device, which would argue for sizing the panel to the last keyboard height.
+
+## Verified
+
+- Gradle `testDebugUnitTest assembleDebug` through tools/queued-heavy.sh: 770/0 at 08f01571d9 (ChatEmojiTest 9).
+- Emulator at 08f01571d9 (android/evidence/emoji-8046): every pick lands where expected (the end, a moved cursor, a
+  selection replaced), the keyboard goes when the panel opens and comes back after, Back closes the panel and not the
+  chat, light, dark, 1.5x, rotated and rotated with a 3-button bar; FATAL 0.
