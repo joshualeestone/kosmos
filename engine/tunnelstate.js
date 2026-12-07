@@ -12,7 +12,9 @@
  * those was not started from the right environment (review 1).
  *
  * Linux only, with AGENT_WORKFORCE_TUNNEL_STATE and AGENT_WORKFORCE_DATA unset (so a second Kosmos on the box, #8402,
- * or a test sandbox never shares the folder). Then, in order:
+ * or a test sandbox never shares the folder), and only for a process of the folder's owner (review 5: another user,
+ * root included, keeps its home; a folder chowned away from its owner after a join is a root's mistake to undo, and
+ * the join refuses it). Then, in order:
  *   1. The folder outside holds an identity (one of IDENTITY): it is the answer, whatever its mode or owner now
  *      (review 2: a folder that later reads 750 must not send the board to an empty home and a second identity; the
  *      tunnel and remote.js's secureStateDir set the mode back, and a folder this user cannot read fails loudly there).
@@ -23,8 +25,9 @@
  * Only state files count (review 2): a stray file, in either folder, decides nothing. State is the identity, the
  * hosted latch, and the files that must never be lost by a switch of folder (review 3): trustkeys.KEEP (the service
  * key floor, whose loss lets a forgotten key set be taken again) and orgpolicy's coordinator pin.
- * A folder outside that cannot be read (anything but "not there", review 3) counts as holding state: the answer stays
- * outside, so the read that cannot happen fails where it is made, and nothing quietly starts again in the home.
+ * A folder that cannot be read (anything but "not there", reviews 3 and 5), outside or in the home, counts as holding
+ * state: the answer stays there, so the read that cannot happen fails where it is made, and nothing quietly starts
+ * again somewhere else.
  * A "holds state" answer for the folder outside is kept for the life of the process: it is the one that cannot
  * change back by the rule, and it is the answer on every call of a Cloud box's board (server.js asks per request).
  */
@@ -68,14 +71,19 @@ function pick({ envState, dataOverride, platform, homeDir, cloudDir, uid }) {
   if (platform !== 'linux' || dataOverride) return homeDir;
   if (claimed.has(cloudDir)) return cloudDir;
   // Every Linux computer but a new Cloud box has no such folder: one lstat, and the home (server.js asks per request).
-  try { fs.lstatSync(cloudDir); } catch { return homeDir; }
+  let st;
+  try { st = fs.lstatSync(cloudDir); } catch { return homeDir; }
+  // The folder is its owner's alone (review 5): another user's Kosmos on the box, or root running the CLI, keeps its
+  // own home and never reads, or writes root-owned files into, the kosmos user's tunnel folder.
+  if (uid !== undefined && st.uid !== uid) return homeDir;
   // The identity decides first (review 4: a stray latch or floor outside must not outrank an identity in the home),
   // then the other state files, the same way.
   for (const files of [IDENTITY, stateFiles()]) {
     const outside = holdsState(cloudDir, files);
     if (outside === 'yes') { claimed.add(cloudDir); return cloudDir; }
     if (outside === 'unknown') return cloudDir;   // not kept: a later call may read it
-    if (holdsState(homeDir, files) === 'yes') return homeDir;
+    // A home that cannot be read is held too (review 5): never left for an empty folder outside and a second identity.
+    if (holdsState(homeDir, files) !== 'no') return homeDir;
   }
   // Nothing anywhere yet. Not kept for the process (review 4 named the window): a folder whose mode drifts between
   // boot and the join sends the join to the home, and cloudProblem stops the join there, which is what closes it.

@@ -40,7 +40,7 @@ test('a fresh Cloud box (folder made, no identity anywhere yet) takes the folder
   assert.equal(linux(b), b.cloudDir, 'a file in the home that is not an identity decides nothing (review 2)');
 });
 
-test('once the folder outside holds an identity it is the answer, even if its mode or owner later reads wrong', { skip: SKIP_POSIX }, () => {
+test('once the folder outside holds an identity it is the answer, even if its mode later reads wrong', { skip: SKIP_POSIX }, () => {
   assert.ok(tunnelstate.stateFiles().includes('hosted') && tunnelstate.stateFiles().includes('service-keys.floor'), 'the latch and the trust floor count');
   for (const f of tunnelstate.stateFiles()) {
     tunnelstate.forgetForTests();
@@ -51,7 +51,7 @@ test('once the folder outside holds an identity it is the answer, even if its mo
     fs.chmodSync(b.cloudDir, 0o750);
     assert.equal(linux(b), b.cloudDir, f + ', then mode 750: no fall back to an empty home and a second identity');
     tunnelstate.forgetForTests();
-    assert.equal(linux(b, { uid: uid + 1 }), b.cloudDir, f + ', seen by another uid');
+    assert.equal(linux(b, { uid: uid + 1 }), b.homeDir, f + ', seen by another uid: its own home (review 5)');
     fs.chmodSync(b.cloudDir, 0o700);
   }
 });
@@ -100,6 +100,32 @@ test('a link to a folder that holds state counts as that folder; an empty link i
   assert.equal(linux(b), b.homeDir, 'empty: refused');
   fs.writeFileSync(path.join(real, 'mac_key'), '');
   assert.equal(linux(b), b.cloudDir, 'holding state: kept, so it is never left for a second identity');
+});
+
+test('another user, root included, keeps its own home; the owner gets the folder (review 5)', { skip: SKIP_POSIX }, () => {
+  tunnelstate.forgetForTests();
+  const b = box(); fs.writeFileSync(path.join(b.cloudDir, 'mac_key'), '');
+  assert.equal(tunnelstate.pick({ platform: 'linux', homeDir: b.homeDir, cloudDir: b.cloudDir, uid: uid + 1 }), b.homeDir, 'another uid');
+  if (uid !== 0) assert.equal(tunnelstate.pick({ platform: 'linux', homeDir: b.homeDir, cloudDir: b.cloudDir, uid: 0 }), b.homeDir, 'root');
+  assert.equal(linux(b), b.cloudDir, 'CONTROL: the owner');
+});
+
+test('a home that cannot be read is held, not left for an empty folder outside (review 5)', { skip: SKIP_POSIX || (uid === 0 ? 'root reads a mode 000 folder' : false) }, () => {
+  tunnelstate.forgetForTests();
+  const b = box(); fs.mkdirSync(b.homeDir, { recursive: true }); fs.writeFileSync(path.join(b.homeDir, 'mac_id'), '');
+  fs.chmodSync(b.homeDir, 0o000);
+  try { assert.equal(linux(b), b.homeDir, 'unreadable home: stays the answer'); } finally { fs.chmodSync(b.homeDir, 0o700); }
+  fs.rmSync(path.join(b.homeDir, 'mac_id'));
+  assert.equal(linux(b), b.cloudDir, 'CONTROL: readable and empty, the folder outside');
+});
+
+test('the rule-4 answer (nothing anywhere) is not kept for the process (review 5)', { skip: SKIP_POSIX }, () => {
+  tunnelstate.forgetForTests();
+  const b = box();
+  assert.equal(linux(b), b.cloudDir, 'empty and usable: outside');
+  fs.chmodSync(b.cloudDir, 0o750);
+  fs.mkdirSync(b.homeDir, { recursive: true }); fs.writeFileSync(path.join(b.homeDir, 'mac_id'), '');
+  assert.equal(linux(b), b.homeDir, 'the same process follows the disk: nothing was kept');
 });
 
 test('the trust floor pins its folder like the identity does (review 3)', { skip: SKIP_POSIX }, () => {

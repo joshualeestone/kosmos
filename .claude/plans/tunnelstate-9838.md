@@ -7,15 +7,22 @@ On a fresh Kosmos Cloud box whose cloud-init made /var/lib/kosmos-tunnel (owner 
 identity (computer key, TLS key, allowed devices) is written there, not in the home, so a later slice can encrypt the
 home and the box can still be reached while it is locked.
 
-## Change (round 2 design; round 1 replaced)
-1. engine/tunnelstate.js: one rule for the state folder, read from the disk. On Linux, with AGENT_WORKFORCE_TUNNEL_STATE
-   and AGENT_WORKFORCE_DATA unset: the folder outside if it holds an identity file (sticky, kept for the process);
-   else the home if it does; else the folder outside if it is a plain folder of this user with mode 700; else the home.
-   Only identity files count (mac_key, mac_id, mac_identity, cloud_pending_key, hosted). Review 2.
+## Change (as of review 5; round 1 replaced)
+1. engine/tunnelstate.js: one rule for the state folder, read from the disk; its header comment is the full statement.
+   On Linux, with AGENT_WORKFORCE_TUNNEL_STATE and AGENT_WORKFORCE_DATA unset, and only for a process of the folder's
+   owner (review 5: another user, root included, keeps its home):
+   a. identity files (mac_key, mac_id, mac_identity, cloud_pending_key): the folder outside if it holds one (kept for
+      the process), else the home if it does;
+   b. the same again with the other state files: the hosted latch (cloudmachine.LATCH), trustkeys.KEEP (the service
+      key floor) and coordinator_pubkey (reviews 3 and 4: identity decides first);
+   c. nothing anywhere: the folder outside if it is a plain folder of this user with mode 700, else the home (not kept).
+   A folder that cannot be read, outside or home, counts as holding state (reviews 3 and 5).
 2. engine/remote.js STATE_DIR and engine/orgpolicy.js stateDir ask that rule.
-3. install/setup.sh uninstall: the retire (#793) asks remote.js (bounded, kosmos#8388), tagged, and takes only the
-   Cloud folder (tunnelstate.js CLOUD_DIR, one copy).
-4. install/setup.sh join: stops with the reason when the folder outside exists but would not be used (review 2).
+3. install/setup.sh uninstall: the retire (#793) asks remote.js (bounded, kosmos#8388), tagged (a "none" tag too), and
+   takes only the Cloud folder. On Linux, when it could not ask and the usual folder holds no key, it says so. An
+   engine with no tunnelstate.js answers "none" (review 5).
+4. install/setup.sh join: fails closed with the reason when the folder outside exists but would not be used or
+   cannot be read, or when the check throws or says nothing (reviews 2 to 4).
 5. remote.js clearStateDir and secureStateDir take the folder once.
 6. Guards: the #1732 inventory row (linux-only-branch) and the reachable excuse for forgetForTests.
 
@@ -33,5 +40,5 @@ folder. A disk rule gives every process the same answer.
 - The locked unit and helper (later slices).
 
 ## Status
-- [x] Round 2 fixes: 20 new tests, every mutation red, 2447 related tests (0 fail, 18 skipped).
-- [ ] Review loop.
+- [x] Review rounds 1 to 5: no BLOCKER or MAJOR open after round 2; every fix has a test whose mutation goes red.
+- [ ] Round 6, then the proof, the pre-PR validation and the PR (after Pete's ENDED for the push).
