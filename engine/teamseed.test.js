@@ -412,6 +412,7 @@ test('#10403: each malformed workflow or look is dropped alone, never refused (C
     (w) => { w.setup[0].choices = Array.from({ length: 13 }, (_, i) => 'c' + i); },
     (w) => { w.promise = 'p'.repeat(201); }, (w) => { w.setup[0].ask = 'a'.repeat(201); },
     (w) => { w.setup[0].choices = ['Xero', 'xero']; },
+    (w) => { w.promise = 'two\nlines'; }, (w) => { w.setup[0].ask = ' padded'; }, (w) => { w.setup[0].help = 'two  spaces'; },
   ];
   for (const edit of wfCases) {
     const c = withMarket(f, (ts) => edit(ts[0].workflow));

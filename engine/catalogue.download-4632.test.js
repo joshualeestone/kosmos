@@ -476,6 +476,19 @@ test('#10403: a catalogue carrying groupLooks and a per-team workflow loads, wel
     got.Money = 'edited';
     assert.deepEqual(catalogue.groupLooks(), want, 'groupLooks() handed out the stored object, not a copy');
   }
+  // The real wiring: teamseed.list(), with no catalogue injected, reads the loaded catalogue's looks.
+  const teamseed = require('./teamseed');
+  const group = 'Marketing and sales';   // the fixture's team carries no heading, so give it one
+  const key = JSON.parse(TEXT).teams[0].key;
+  for (const [looks, want] of [[{ [group]: { icon: 'coins', colour: 'green' } }, { icon: 'coins', colour: 'green' }], [undefined, undefined]]) {
+    const f = fresh();
+    const c = JSON.parse(TEXT); c.teams[0].group = group; if (looks) c.groupLooks = looks;
+    const s2 = await catalogue.refresh({ fetcher: server(f.signed(n++, JSON.stringify(c, null, 2))).fetcher, force: true });
+    assert.equal(s2.loaded, true);
+    const t = teamseed.list().teams.find((x) => x.key === key);
+    assert.ok(t, 'the fixture team is listed');
+    assert.deepEqual(t.look, want, want ? 'list() lost the loaded look' : 'CONTROL: no groupLooks, no look');
+  }
   // CONTROL: the same path still refuses what shapeProblem refuses, so a pass above is not a check that never runs.
   const { signed } = fresh();
   const bad = JSON.parse(TEXT); bad.teams[0].workflow = { promise: 'see <!-- x -->', setup: [] };
