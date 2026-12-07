@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: updatingmsg-10275
-diff_hash: f18f3c0238e4b38ff479e45e928eae90b548ed58926c9d72c3c6372af1c216d4
+diff_hash: aa1f12ac97ef1164a6db50df17cca51b9012d8f7af5950b243eb384ff4751a99
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-07T00:50:30Z
+timestamp: 2026-12-07T01:11:09Z
 iterations: 3
 converged: true
 ---
@@ -44,3 +44,4 @@ Validation: pre-pr PASSED on e221789ed4 (65 test files and the gates, hash 5980a
 | 6 | 2 | WARNING | open cleared pause mid-update | FIXED | ec653936ee |
 
 After the PR: Windows CI failed because every test in the new file skips there; the file is listed in ALL_SKIP_OK with its reason (tools/windows-tests.js). The Windows runner self-tests pass 43 of 43.
+Then engine/windows-tests-1777 (31 of 31 after) required the entry to carry the skipOnWin32 reason word for word; it does.
