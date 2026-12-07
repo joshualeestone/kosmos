@@ -2077,7 +2077,7 @@ function listFiles(folder, limit, opts) {
      file edited in place still rises as it always did. It only orders: a record it cannot use is null, and the list
      keeps the modified-time order. Only folders read in full this time can lose names from the record. */
   const seen = opts && opts.firstSeen != null
-    ? require('./firstseen').stamp(opts.firstSeen, files.map((f) => f.name), { readInFull })
+    ? require('./firstseen').stamp(opts.firstSeen, files.map((f) => f.name), { readInFull, root: state.real })
     : null;
   if (seen) {
     const key = (f) => Math.max(seen.get(f.name) || 0, f.st ? f.st.mtimeMs : 0);
