@@ -29,6 +29,8 @@ run() {
     _la_guard_dir="$T"; _la_guard_before="$T/la-before"; : > "$_la_guard_before"
     KOSMOS_RUN_TMPDIR="$T/run"; mkdir -p "$KOSMOS_RUN_TMPDIR"; TMPDIR="$KOSMOS_RUN_TMPDIR"
     _tl_labels_before=""
+    # A sixth argument takes one guard's arming away, as a run that could not make its snapshot or its temp root.
+    case "${6:-}" in la) _la_guard_before="" ;; tl) TMPDIR="$T/elsewhere" ;; esac
     launchagent_leak_check() { [ "$LA_RED" = 1 ] && { echo "$T/com.kosmos.agent.x.plist"; return 1; }; return 0; }
     launchagent_leak_origin() { echo "$T"; }
     launchagent_live_notes_report() { :; }
@@ -71,6 +73,17 @@ out="$(run 0 0 1 0 shell)"
 case "$out" in "NODE_STATUS=1
 checked
 red #4273 "*) pass "#10331 shell-only run with a #4273 leak: the exit is red and the record names it" ;; *) bad "#10331 shell-only leak: [$out]" ;; esac
+# Review round 2: in a shell-only run the record means "no leak, a second run is safe", so a run that could not arm
+# one of the guards writes none (the cut then reads it as unchecked). With a node report the #9708 meaning stays.
+out="$(run 0 0 0 0 shell la)"
+[ "$out" = "NODE_STATUS=0
+NONE" ] && pass "#10331 shell-only run that could not arm #3011: no record, so no second run" || bad "#10331 shell-only, #3011 unarmed: [$out]"
+out="$(run 0 0 0 0 shell tl)"
+[ "$out" = "NODE_STATUS=0
+NONE" ] && pass "#10331 shell-only run that could not arm #4273: no record, so no second run" || bad "#10331 shell-only, #4273 unarmed: [$out]"
+out="$(run 0 0 0 1 all tl)"
+[ "$out" = "NODE_STATUS=0
+checked" ] && pass "CONTROL: with a node report the record is still written when a guard was not armed (#9708 unchanged)" || bad "#9708 with a guard unarmed: [$out]"
 out="$(run 1 0 0 0 node)"
 [ "$out" = "NODE_STATUS=1
 NONE" ] && pass "#10331 control: a node-only run with no report still writes no record" || bad "#10331 node-only no report: [$out]"
