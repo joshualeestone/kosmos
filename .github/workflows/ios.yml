@@ -213,7 +213,7 @@ jobs:
       # start a run for every label on every pull request, switch on or off. Unset or anything but "on": every run
       # tests the UI, as before. Anything unsure tests the UI: a fork, a lookup that fails or answers oddly, this
       # step failing (an empty output is not "false"). A SKIPPED UI JOB HERE MEANS NOT TESTED ON THIS PUSH: the
-      # `tested` job then marks the head ios-tested-tree PENDING, never success, so nothing that reads that record
+      # `tested` job then marks the head ios-tested-tree FAILURE with words that say why, never success, so nothing that reads that record
       # (main's run, the merge pool) takes the head for tested. Guarded by tools/test-ci-ios-uiready-9889.sh.
       - id: ui
         name: do the UI jobs run on this push (KOSMOS_IOS_UI_WHEN_READY, kosmos#9889)
@@ -795,7 +795,7 @@ jobs:
 
   # kosmos#9889 (lever 4, C): the record main's run looks for (route's tested step). Written at the end of every
   # pull_request run of this repo's own code, whatever its result: success with the key when build, uibuild, ui and
-  # uikit all passed, failure otherwise (kosmos#9889 fix 5: or PENDING, or an existing green kept, when route skipped
+  # uikit all passed, failure otherwise (kosmos#9889 fix 5: failure with its own words, or an existing green kept, when route skipped
   # the UI jobs on purpose; see the step). GitHub keeps the latest status per context, so a later red on the same head
   # (a "Re-run all jobs" that fails) replaces an earlier green, and main then tests. A green reached by
   # "Re-run failed jobs" IS recorded: the merge is decided on that same green, and main's run is not a second sample
@@ -829,16 +829,19 @@ jobs:
           hex "$HEAD_SHA" || { echo "::warning::no pull request head to record on, so main will test this merge again (kosmos#9889)"; exit 0; }
           url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
           if [ "$UI" = false ] && [ "$RESULTS" = "success skipped skipped skipped" ]; then
-            # kosmos#9889 (fix 5): the UI jobs were skipped on purpose and the rest passed. Pending, never success:
+            # kosmos#9889 (fix 5): the UI jobs were skipped on purpose and the rest passed. A RED status, never success
+            # and never pending: dozens of watchers and reports read a pending status as "still running" and would
+            # wait on this head for ever, and every one of them already reads a red as "not mergeable, go and read
+            # it". The words on it say what to do. So no reader waits and none takes the head for tested:
             # the head is not tested until a run with the UI jobs says so. One case keeps what is there: a second
             # run on the SAME head (a pull request closed and opened again, a rerun) that already holds a green record of
             # this very key. That record is of this head's own UI run; main still asks whether its run is green now.
             had=$(gh api "repos/$GITHUB_REPOSITORY/commits/$HEAD_SHA/status" \
                     --jq '[.statuses[] | select(.context == "ios-tested-tree" and .state == "success") | .description][0] // ""' 2>/dev/null) || had=''
             if [ -n "$had" ] && [ "$had" = "$KEY" ]; then echo "this head already holds a green record of this ios tree, kept (kosmos#9889)"; exit 0; fi
-            gh api -X POST "repos/$GITHUB_REPOSITORY/statuses/$HEAD_SHA" -f state=pending -f context=ios-tested-tree \
-              -f description="UI not tested on this push: add the label ui-ready and push (kosmos#9889)" -f target_url="$url" --jq .state \
-              || { echo "::warning::the head could not be marked as waiting for its UI run (kosmos#9889)"; exit 0; }
+            gh api -X POST "repos/$GITHUB_REPOSITORY/statuses/$HEAD_SHA" -f state=failure -f context=ios-tested-tree \
+              -f description="UI NOT TESTED on this push (not a test failure): add the label ui-ready and push (kosmos#9889)" -f target_url="$url" --jq .state \
+              || { echo "::warning::the head could not be marked as not UI tested (kosmos#9889)"; exit 0; }
             echo "recorded: UI jobs skipped on this push, so the head waits for a ui-ready run (kosmos#9889)"; exit 0
           fi
           if [ "$RESULTS" != "success success success success" ]; then

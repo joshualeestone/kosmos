@@ -6,7 +6,7 @@ Ruled by Splinter 2026-12-06: build it, shipped OFF. Switching it on is a later 
 - With the repository variable KOSMOS_IOS_UI_WHEN_READY unset, ios.yml behaves exactly as on main: every run tests the UI.
 - With it "on": a pull request of this repo's own code runs uibuild, ui and uikit on its first run of ios.yml and on any
   push while it carries the label ui-ready; a push in between runs route, the logic tests and the simulator build only.
-- A head whose UI jobs were skipped on purpose is marked ios-tested-tree PENDING, never success, so main's run and the
+- A head whose UI jobs were skipped on purpose is marked ios-tested-tree FAILURE with the words UI NOT TESTED, never success and never pending, so main's run and the
   merge pool do not take it for tested.
 - tools/test-ci-ios-uiready-9889.sh runs the real step bodies and is in the shell suite (package.json test:shell).
 
@@ -24,13 +24,17 @@ Ruled by Splinter 2026-12-06: build it, shipped OFF. Switching it on is a later 
 - After a red first verdict, the fixing push gets no UI run until the label is on (review 2: by design, said in the
   workflow's comment).
 
-## Before the switch is turned on (not part of this change)
-- A head pushed without the label ends ios-tested-tree PENDING and stays so. The fleet's merge watchers and the stranded
-  report read any pending status as "still running" and would wait or flag for ever (review 1). They must learn to read
-  that one status as "needs ui-ready" first. On the card.
+## The reader question (was: before the switch is turned on)
+- DECIDED 2026-12-06 (Splinter asked for the reader question to be settled): a skipped head reports a RED status, not
+  pending. Review 1 found that merge watchers and the stranded report read any pending status as "still running"; a
+  sweep found more than thirty such readers on the fleet Mac, most of them one agent's own script. Every one already
+  reads a red as "not mergeable, read it". So no reader has to change.
+  Rejected: pending (every reader waits), no status at all (the checks read all green and an untested head could be
+  merged), a second status name (it would stay red on a head that later went green unless written on every run, switch
+  off included). Weakest premise: that a red on every in-between push is read, not rerun or "fixed".
 
 ## Weakest premise
-That builders add the label and push. A forgotten label leaves a head pending, which is visible but waits on a person.
+That builders add the label and push. A forgotten label leaves a head red with words that say what to do; it waits on a person.
 
 ## Not measured
 The step against real GitHub (the variable is off; the first live read is when it is switched on). The saving: the
