@@ -1,6 +1,7 @@
 package io.kosmos.app.chat
 
 import android.view.WindowManager
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -41,7 +42,6 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.Text
-import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -225,6 +225,9 @@ fun ChatScreen(
     val putSearchAway = { query = ""; searchOpen = false; sentWhileSearching = false }
     // Android Back puts the search away before it closes the chat.
     BackHandler(enabled = searchMode, onBack = putSearchAway)
+    // A conversation gone (a reset, the session handed back) takes the search with it, as on the iPhone.
+    val noThread = state.thread == null
+    LaunchedEffect(noThread) { if (noThread) putSearchAway() }
 
     KeyboardLeftToTheChat()
     Column(modifier.fillMaxSize().background(p.ground).statusBarsPadding().imePadding()) {
