@@ -57,9 +57,11 @@ function conversation(messages, names, date, dateKey) {
 /* Task transcript files are `<project key>.task-<number>.jsonl` (engine/taskchat.js taskChatFile). */
 const TASK_FILE = /^(.+)\.task-(\d+)\.jsonl$/;
 
-/* Whether a transcript row names this agent as the author of a CHANGE to the task. Many rows name nobody (closed,
-   hold-set, ...), so only these can count: a task it created through the CLI (`addedBy`), and a mark, run or move it
-   made (`by`). A message (`said`) names its writer since kosmos#9945, and is left out on purpose: writing on a task is
+/* Whether a transcript row names this agent as the author of a CHANGE to the task. Many rows name nobody (hold-set,
+   a close by the person or the page, ...), so only these can count: a task it created through the CLI (`addedBy`), and a mark, run or move it
+   made (`by`); since kosmos#10424 a close it made through the close route, too (closed and replaced rows carry `by`;
+   older ones name nobody, so a close before that still does not count). A message (`said`) names its writer since
+   kosmos#9945, and is left out on purpose: writing on a task is
    not changing it, and before that card a message never counted here (it named nobody). */
 function byAgent(r, name) {
   if (r.kind === 'said') return false;
@@ -126,7 +128,9 @@ function taskChanges(files, readTask, names, date, dateKey) {
     const kinds = [];
     for (const r of Array.isArray(rows) ? rows : []) {
       if (!r || !names.some((n) => byAgent(r, n)) || !onDay(r.at, date, dateKey)) continue;
-      if (typeof r.kind === 'string' && !kinds.includes(r.kind)) kinds.push(r.kind);
+      // kosmos#10424: a close as replaced says so, as the task's activity does.
+      const kind = r.kind === 'closed' && Number.isInteger(r.replacedBy) ? 'closed as replaced' : r.kind;
+      if (typeof kind === 'string' && !kinds.includes(kind)) kinds.push(kind);
     }
     if (kinds.length) out.push({ project, number, kinds });
   }

@@ -1,0 +1,73 @@
+'use strict';
+require('../test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
+
+/* kosmos#10424: a task an agent closed, or closed as replaced, through the close route counts in its `kosmos feedback day`.
+   Real closes (engine/tasks.js close) into a sandboxed store, read back by the day summary's own readers. */
+
+const os = require('node:os');
+const fs = require('node:fs');
+const path = require('node:path');
+process.env.AGENT_WORKFORCE_DATA = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-fd10424-data-'));
+process.env.AGENT_WORKFORCE_PROJECTS = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-fd10424-proj-'));
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const projects = require('./projects');
+const tasks = require('./tasks');
+const taskchat = require('./taskchat');
+const day = require('./feedbackday');
+const fb = require('./feedback');
+
+const TODAY = fb.dateKey(new Date());
+function summary(name) {
+  return day.digest({ name, date: TODAY, readLog: () => ({ ok: true, rows: [] }), readNotesFile: () => '', readThread: () => [],
+    isGuide: () => false, replyChannel: () => null }).join('\n');
+}
+function project() {
+  const p = projects.create({ name: 'Close ' + Math.random().toString(36).slice(2, 8) });
+  const make = (s) => tasks.create(p.id, { sentence: s }).number;
+  return { id: p.id, make };
+}
+
+test('#10424: a close and a close as replaced by the agent both count, each said as what it was', () => {
+  const { id, make } = project();
+  const a = make('Write the export');
+  const b = make('Write the old export');
+  tasks.close(id, a, { closedBy: 'dana' });
+  tasks.close(id, b, { replacedBy: a, closedBy: 'dana' });
+  const out = summary('dana');
+  assert.match(out, new RegExp(' #' + a + ': closed$', 'm'), out);
+  assert.match(out, new RegExp(' #' + b + ': closed as replaced$', 'm'), out);
+  assert.equal(taskchat.read(id, a).find((r) => r.kind === 'closed').by, 'dana', 'the closed row names its closer');
+});
+
+test('#10424: a task closed earlier and marked replaced later by the agent counts as replaced', () => {
+  const { id, make } = project();
+  const a = make('Keep this');
+  const b = make('Close then replace');
+  tasks.close(id, b, {});
+  tasks.close(id, b, { replacedBy: a, closedBy: 'erin' });
+  const out = summary('erin');
+  assert.match(out, new RegExp(' #' + b + ': replaced$', 'm'), out);
+});
+
+test('#10424: a close by the person (no closer), or by another agent, is not this agent\'s', () => {
+  const { id, make } = project();
+  const a = make('Closed on the screen');
+  const b = make('Closed by a colleague');
+  tasks.close(id, a, {});
+  tasks.close(id, b, { closedBy: 'eli' });
+  assert.ok(!('by' in taskchat.read(id, a).find((r) => r.kind === 'closed')), 'a close with no closer names nobody');
+  assert.match(summary('fay'), /Tasks you changed today: none\./);
+  assert.match(summary('eli'), new RegExp(' #' + b + ': closed$', 'm'), 'CONTROL: the colleague\'s own day has it');
+});
+
+test('#10424: a subtask closed with its parent names the same closer', () => {
+  const { id, make } = project();
+  const parent = make('The parent');
+  const child = tasks.create(id, { sentence: 'The child', parent }).number;
+  tasks.setBuilt(id, child, { by: 'gus', note: 'done' });
+  const r = tasks.close(id, parent, { closedBy: 'gus', withBuilt: true });
+  assert.deepEqual(r.closedWith, [child], 'the fixture closed the child with its parent');
+  assert.equal(taskchat.read(id, child).find((x) => x.kind === 'closed').by, 'gus');
+});
