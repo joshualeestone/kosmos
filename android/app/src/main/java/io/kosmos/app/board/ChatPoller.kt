@@ -109,8 +109,12 @@ class ChatPoller(
         // No thread read, no buttons: what is kept from last time is shown without them until a read brings them back,
         // and asked for whole, since the shown window no longer matches the Mac's body (ChatView.dropChoices).
         val t = s.thread
+        // A closed chat's armed choice, its unsure mark and its press line go with it (ChatView's onDisappear); a
+        // rotation recreates the activity, so it clears them too. The answered lock and a press in the air stay: they are
+        // about the Mac, not the screen.
         _state.value = s.copy(signedOut = false,
-            thread = t?.let(Chat::withoutChoices), etag = if (t?.choices != null) null else s.etag)
+            thread = t?.let(Chat::withoutChoices), etag = if (t?.choices != null) null else s.etag,
+            armed = null, unsureKey = null, pressLine = null, pressLineKey = null)
     }
 
     /** One read of the conversation, applied. true when it was the newest page only, and it landed. While the chat is
@@ -220,7 +224,7 @@ class ChatPoller(
     suspend fun send(text: String): Boolean {
         if (!Agents.isAgentSession(session) || !Chat.fitsBoard(text)) return false
         // A press in the air: the words wait in the box, and the line says why (dmChoiceBlocksSend).
-        if (_state.value.pressing) { _state.value = _state.value.copy(note = Chat.choiceWaitLine); return false }
+        if (holdForPress()) return false
         val p = Chat.Pending("p${nextId++}", text.trim(), now(), after = _state.value.thread?.let { Chat.newestAt(it.rows) })
         // The press line goes on the next send (Mona Lisa's spec, section 1).
         _state.value = _state.value.copy(pending = _state.value.pending + p, note = null, pressLine = null, pressLineKey = null)
@@ -262,6 +266,8 @@ class ChatPoller(
      * tap while this one runs does nothing.
      */
     suspend fun retryPending(id: String) {
+        // A Try again types into the same window: it waits for a press in the air (BoardClient.retry, sendWhenFree).
+        if (holdForPress()) return
         val s0 = _state.value
         val p = s0.pending.firstOrNull { it.id == id } ?: return
         if (!p.failed || id in s0.retrying) return
@@ -285,7 +291,8 @@ class ChatPoller(
     /**
      * A press on one of [choices]' buttons (ChatView.press with BoardClient.press). A lasting choice's first press only
      * arms it. Nothing is sent while a press or a typed send is in the air, or while the same question was just answered
-     * (its buttons are off then). The result: nothing sent (null), sent, may have gone, or refused with the Mac's reason,
+     * (the iPhone's BoardClient.press does not check that lock, its buttons being off then; this checks it too, so a tap
+     * that lands as they turn off cannot answer twice). The result: nothing sent (null), sent, may have gone, or refused with the Mac's reason,
      * which goes on the line above the box; then the conversation is read again. [macName] names the computer in the line
      * said when there is no gate session to press with.
      */
@@ -329,6 +336,14 @@ class ChatPoller(
         return result
     }
 
+    /** true when a press is in the air: a typed send or a Try again waits, and the line above the box says why
+     *  ("Still sending your choice. Try again in a moment."); it goes when the press has, or when the person types. */
+    fun holdForPress(): Boolean {
+        if (!_state.value.pressing) return false
+        _state.value = _state.value.copy(note = Chat.choiceWaitLine)
+        return true
+    }
+
     /** The line above the box goes once the person types again. */
     fun clearNote() { if (_state.value.note != null) _state.value = _state.value.copy(note = null) }
 
@@ -342,6 +357,8 @@ class ChatPoller(
     /** Try again on a row the Mac could not deliver (retry_of): the same row, so it stays one message. */
     suspend fun retryRow(row: Chat.Row) {
         val at = row.atRaw ?: return
+        // As retryPending: nothing types into the window while a press is in the air (BoardClient.sendAgain).
+        if (holdForPress()) return
         // Offered at all? Checked first, as the iPhone's sendAgain does, so a tap on a row not offered says nothing.
         val offered = _state.value.let { s0 -> Chat.failedLine(row, s0.thread?.let { Chat.newestMineAt(it.rows) }, flying = at in s0.flying) }
         if (offered?.canRetry != true) return

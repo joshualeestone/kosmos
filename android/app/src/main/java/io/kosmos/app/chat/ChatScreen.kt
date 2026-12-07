@@ -143,6 +143,9 @@ fun ChatScreen(
     onBack: () -> Unit,
     /** A press on a question's button (kosmos#7016). */
     onPress: (Chat.ChoiceOption, Chat.Choices) -> Unit = { _, _ -> },
+    /** true when a press is in the air, having said so above the box ("Still sending your choice"): a send then waits
+     *  with its words left in the box (ChatView.send's dmChoiceBlocksSend). */
+    onHoldForPress: () -> Boolean = { false },
     /** The box's words now (not as they were when Send was pressed). */
     currentDraft: () -> String,
     /** The clock the day lines are read against; the host ticks it each minute so "Today" rolls over at midnight. */
@@ -210,11 +213,13 @@ fun ChatScreen(
                 val text = currentDraft()
                 val why = Chat.sendBlocked(text)
                 if (why != null) blocked = why
-                else if (Chat.sameWords(text).isNotEmpty()) {
+                // A press in the air: the box is left as it is, so the line about it is not taken away by refilling it.
+                else if (Chat.sameWords(text).isNotEmpty() && !onHoldForPress()) {
                     onDraft("")
-                    // false only for words the board would never take, which sendBlocked already said; put them back
-                    // only if nothing was typed since.
-                    scope.launch { if (!onSend(text) && currentDraft().isEmpty()) onDraft(text) }
+                    // false for words the board would never take (sendBlocked already said so), or for a press that went
+                    // into the air meanwhile: put them back only if nothing was typed since, and say again why they wait
+                    // (refilling the box takes the line away, as typing does).
+                    scope.launch { if (!onSend(text) && currentDraft().isEmpty()) { onDraft(text); onHoldForPress() } }
                 }
             },
         )
@@ -447,10 +452,11 @@ private fun ChoiceButton(o: Chat.ChoiceOption, s: Chat.ChoicesState, p: ChatPale
     Box(
         (if (fill) Modifier.fillMaxWidth() else Modifier).heightIn(min = 44.dp).alpha(if (s.off) 0.5f else 1f).clip(shape)
             .background(p.card).border(if (armed) 2.dp else 1.dp, if (armed) p.primary else p.optionStroke, shape)
-            .clickable(enabled = !s.off, role = Role.Button) { onPress(o) }
+            // The lasting hint is what TalkBack says after "double-tap to" (iOS's accessibilityHint), not part of the name.
+            .clickable(enabled = !s.off, role = Role.Button,
+                onClickLabel = if (o.lasting) "choose. It changes what the agent may do from now on, so double-tap twice" else null) { onPress(o) }
             .semantics {
-                contentDescription = o.label +
-                    if (o.lasting) ". Changes what the agent may do from now on. Double-tap twice to choose." else ""
+                contentDescription = o.label
                 if (armed) stateDescription = "Armed"
             }
             .padding(horizontal = 14.dp, vertical = 7.dp),

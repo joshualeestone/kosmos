@@ -25,8 +25,17 @@ Why first (Liu Kang): #10303's needs-you Answer opens the native chat, where tod
 - **Split A** (allowed by Liu Kang): questions here, permissions in A2. A permission row keeps today's stand-in line
   in A1. The pure choicesState is ported whole (its card part included), since it is one function and A2 needs it.
 - **Where the state lives:** pressing, the answered lock, the armed choice, the press line and the unsure key are
-  in ChatPoller.State, not the screen. The iPhone keeps `armed` and the press line in the view; here the poller is
-  kept per Mac and agent for the process, so a rotation keeps them, and the JVM tests drive them with a clock.
+  in ChatPoller.State, not the screen, so the JVM tests drive them with a clock. The iPhone keeps `armed`, the unsure
+  mark and the press line in the view and clears them when the chat goes away; here `reopen()` clears them, and it
+  runs on a rotation too (the activity is recreated), so a rotation also drops them and hides the buttons until the
+  next read. Kept across both: a press in the air and the answered lock, which are about the Mac, not the screen.
+- **Try again waits for a press** too (BoardClient.retry and sendAgain refuse while pressing): it types into the same
+  window, so it gets the same wait line as a typed send.
+- **The ETag is dropped only when buttons were dropped.** The iPhone's dropChoices clears its tag on every refused or
+  unanswered read; here only when there were buttons to drop, which keeps the read loop's existing tested behaviour
+  and still stops a 304 from leaving the buttons away while the Mac asks.
+- **Deferred (NITs):** a "Choices" group label for TalkBack, and announcing the line under the buttons the first time
+  it appears (a live region announces changes reliably, a newly added node not always).
 - **No haptics:** the Android chat has none anywhere yet (audit row 44); not added for one control.
 - **Out of scope** (Liu Kang m8525): iPhone chat work on main newer than the shell (#9923, #9644, #9857); the
   "Reply here or on your computer" line for a question with no buttons (askingNow) goes with A2, which owns where

@@ -295,6 +295,62 @@ class ChatChoicesTest {
         send.join()
     }
 
+    @Test fun aTryAgainWaitsForAPressInTheAirAndSaysWhy() = runBlocking {
+        val gate = CompletableDeferred<BoardReply>()
+        val asked = mutableListOf<BoardRequest>()
+        val reads = ArrayDeque(listOf(got(asking())))
+        // A failed send to try again: the Mac refused it with a reason, so a Try again goes straight out (no read first).
+        val p = ChatPoller(mac, "dana", { r ->
+            asked.add(r)
+            when {
+                r.body?.get("chose") != null -> gate.await()
+                r.method == "POST" -> BoardReply(409, mapOf("error" to "busy"), contentType = json)
+                else -> reads.removeFirstOrNull() ?: got(asking())
+            }
+        }, { "tok" }, now = { clock }, sleep = {})
+        p.readOnce()
+        assertTrue(p.send("hello"))
+        val failed = p.state.value.pending.single()
+        assertTrue(failed.failed)
+        val c = p.state.value.thread!!.choices!!
+        val press = launch { p.press(c.options[0], c) }
+        yield()
+        val postsBefore = asked.count { it.method == "POST" }
+        p.retryPending(failed.id)
+        assertEquals("nothing typed while the press is in the air", postsBefore, asked.count { it.method == "POST" })
+        assertEquals(Chat.choiceWaitLine, p.state.value.note)
+        // A kept row's Try again waits the same way.
+        p.clearNote()
+        p.retryRow(Chat.Row("r", "2026-12-05T10:00:01Z", null, "x", Chat.Who.PERSON, notSent = Chat.failedWords,
+            resendable = true, retryable = true))
+        assertEquals(postsBefore, asked.count { it.method == "POST" })
+        assertEquals(Chat.choiceWaitLine, p.state.value.note)
+        // Control: once the press has gone, the same Try again goes out.
+        gate.complete(placed)
+        press.join()
+        assertFalse(p.holdForPress())
+        p.retryPending(failed.id)
+        assertEquals(postsBefore + 1, asked.count { it.method == "POST" })
+    }
+
+    @Test fun reopeningTakesAwayTheLastOpeningsPressLineAndArmButKeepsTheLock() {
+        val m = Mac(got(asking(options = listOf(opt(1, "Yes"), opt(2, "Always", true)))), BoardReply(0, null), got(asking()))
+        val (p, c) = shown(m)
+        runBlocking { p.press(c.options[0], c) }
+        assertEquals(Chat.choiceUnsure, p.state.value.pressLine)
+        clock += Chat.answeredLockMs
+        runBlocking { p.press(c.options[1], c) }   // arms the lasting one
+        assertNotNull(p.state.value.armed)
+        val lock = p.state.value.answered
+        p.reopen()
+        val s = p.state.value
+        assertNull(s.pressLine)
+        assertNull(s.pressLineKey)
+        assertNull(s.unsureKey)
+        assertNull(s.armed)
+        assertEquals(lock, s.answered)
+    }
+
     @Test fun noThreadReadNoButtons() {
         // An unanswered read takes the buttons away and the next read asks for the window whole (no ETag).
         val m = Mac(got(asking(), etag = "e1"), BoardReply(0, null))
