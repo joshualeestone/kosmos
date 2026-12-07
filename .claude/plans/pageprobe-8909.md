@@ -17,7 +17,7 @@ the page has no policy.
     `securitypolicyviolation` injected at document start in every frame, the board named on the delegate and its
     page loaded at once (as loadBoard does, so the #10049 rules hold for the page's loads), one refusal line each, a
     count per page, and whether the #10049 rules were on the window.
-  - `--kosmos-app-page-probe <seconds> <address> [<address> ...]`: the probe, for a throwaway board. It
+  - `--kosmos-app-page-probe-board-selftest <seconds> <address> [<address> ...]`: the probe, for a throwaway board. It
     needs AGENT_WORKFORCE_DATA set to that board's data folder, and every address on the first address's origin.
     Every address it prints is its origin and path only, never its query, fragment or user info (a token or password
     can ride there).
@@ -77,3 +77,10 @@ WebSocket; images, frames and EventSource are not in the control).
   to run without AGENT_WORKFORCE_DATA; the selftest sets a scratch one. It still shares the app's web data and log.
 - [NIT] not taken: user scripts may not reach about:blank or srcdoc frames; a refusal arriving after the next page
   starts is counted on that page; the token still appears in `ps` because it rides in the address.
+- [Found by me after the round, in the native-app tests the round did not run] three tests already failed on this
+  branch before the round (on main they pass): the #10144 rule that every flag a person runs from a shell is named
+  ...selftest (so it gets the installed-bundle warning), and two counts of selftest-only hooks (badgeOrigin and
+  browserOpenForSelftest) that the probe adds one each to. FIXED: the flag is now
+  `--kosmos-app-page-probe-board-selftest`, so it carries the #10144 warning; the two counts include the probe's
+  setter, pinned by its exact line, so a further setter still fails them. All 29 native-app test files and the tree
+  guards: 297 tests, 0 fail (run from the repo folder; four of them read main.swift relative to it).

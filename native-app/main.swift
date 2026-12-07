@@ -8714,7 +8714,7 @@ func pageProbeShown(_ url: URL) -> String {
 /// kosmos#8909 (redo): the board window's real web view (makeWebView, this app's own delegate, the #10049 content
 /// rules for `board`), offscreen, loads each address in turn, waits `seconds` on each, and prints every refusal the
 /// page's policy reports. Ends with "page-probe: done, N refusals on K pages" (exit 0), or exit 1 when a page never
-/// finished loading. Shared by --kosmos-app-page-probe and its selftest.
+/// finished loading. Shared by --kosmos-app-page-probe-board-selftest and its selftest.
 func runPageProbe(urls: [URL], seconds: Double, board: (host: String, port: Int)?,
                   done: @escaping (_ perPage: [Int], _ lines: [String]) -> Void) {
     let d = AppDelegate()
@@ -8779,17 +8779,17 @@ func runPageProbe(urls: [URL], seconds: Double, board: (host: String, port: Int)
     next(0)
 }
 
-if CommandLine.arguments.contains("--kosmos-app-page-probe") {
-    /* kosmos#8909 (redo): --kosmos-app-page-probe <seconds> <address> [<address> ...]. Loads each address of a board
+if CommandLine.arguments.contains("--kosmos-app-page-probe-board-selftest") {
+    /* kosmos#8909 (redo): --kosmos-app-page-probe-board-selftest <seconds> <address> [<address> ...]. Loads each address of a board
        (a throwaway one: never the person's own, whose session this would use) in the board window's real web view,
        offscreen, and prints each refusal its security policy reports. The board is the first address's host and
        port, as loadBoard would set it. The value of any address part named like a credential is printed as (hidden). */
     setvbuf(stdout, nil, _IONBF, 0)
     let args = CommandLine.arguments
-    let at = args.firstIndex(of: "--kosmos-app-page-probe")!
+    let at = args.firstIndex(of: "--kosmos-app-page-probe-board-selftest")!
     let rest = Array(args[(at + 1)...])
     guard rest.count >= 2, let seconds = Double(rest[0]), seconds >= 0, seconds <= 120 else {
-        print("usage: kosmos-app --kosmos-app-page-probe <seconds, 0 to 120> <address> [<address> ...]"); exit(2)
+        print("usage: kosmos-app --kosmos-app-page-probe-board-selftest <seconds, 0 to 120> <address> [<address> ...]"); exit(2)
     }
     let urls = rest.dropFirst().compactMap { URL(string: $0) }.filter { $0.scheme == "http" || $0.scheme == "https" }
     guard urls.count == rest.count - 1, let first = urls.first, let host = first.host else { print("page-probe: every address must be http or https"); exit(2) }
