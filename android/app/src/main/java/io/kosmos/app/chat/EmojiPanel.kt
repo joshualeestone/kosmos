@@ -8,7 +8,11 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -80,8 +84,9 @@ private fun KeyboardGlyph(color: Color) = Canvas(Modifier.size(22.dp, 16.dp)) {
  *  28 pt), so eight always fit a row; each is a 44 dp target that TalkBack names by the emoji itself. */
 @Composable
 internal fun EmojiPanel(p: ChatPalette, pick: (String) -> Unit, modifier: Modifier = Modifier) {
-    // The card colour runs down under the navigation bar, as the iPhone's under the home indicator (its review 8).
-    EmojiGrid(p, pick, modifier.background(p.card).navigationBarsPadding().height(216.dp).semantics { paneTitle = ChatEmoji.panelLabel })
+    // The card colour runs down under the navigation bar, as the iPhone's under the home indicator (its review 8); the
+    // composer above keeps the sideways insets, so the panel takes the bottom one only.
+    EmojiGrid(p, pick, modifier.background(p.card).windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom)).height(216.dp).semantics { paneTitle = ChatEmoji.panelLabel })
 }
 
 /** The grid shared by the panel and More (the iPhone's EmojiPanel and its sheet's picker). */
@@ -96,7 +101,7 @@ internal fun EmojiGrid(p: ChatPalette, pick: (String) -> Unit, modifier: Modifie
                 .background(if (e in marked) p.personBubble else Color.Transparent)
                 .clickable(role = Role.Button) { pick(e) }
                 .clearAndSetSemantics { contentDescription = spoken(e); role = Role.Button },
-                contentAlignment = Alignment.Center) { Text(e, fontSize = glyph) }
+                contentAlignment = Alignment.Center) { Text(e, fontSize = glyph, lineHeight = glyph) }
         }
     }
 }

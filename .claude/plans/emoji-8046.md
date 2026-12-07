@@ -41,6 +41,9 @@ after one goes at the end. Whatever closes the panel, the kept selection goes wi
 Landscape on a phone leaves little room for the conversation with the panel open (216 dp plus the box and the header),
 as on the iPhone; seen in the rotated shot.
 
+While the keyboard is still animating down after the panel opens, the screen's keyboard padding and the 216 dp panel
+both take room, so the conversation is squeezed for a moment before it settles (the same jump as below).
+
 Weakest part: the keyboard coming back after the panel closes is asked a frame later; on a slow phone it may lag, and
 the panel's 216 dp is the iPhone's height, not the keyboard's, so the chat shifts as one replaces the other. Would change
 my mind: seeing the jump on a device, which would argue for sizing the panel to the last keyboard height.

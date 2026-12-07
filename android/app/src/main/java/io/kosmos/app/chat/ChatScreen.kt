@@ -110,6 +110,11 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.compositionLocalOf
@@ -1210,7 +1215,10 @@ private fun Composer(
     LaunchedEffect(emojiOpen) { if (!emojiOpen) kept = null }
     LaunchedEffect(typeAsk) { if (typeAsk > 0) { withFrameNanos { }; runCatching { focus.requestFocus() }; keyboard?.show() } }
     // The navigation bar's room is under the box, or under the panel while it is open (which carries it in its colour).
-    Column(Modifier.fillMaxWidth().background(p.ground).then(if (emojiOpen) Modifier else Modifier.navigationBarsPadding())) {
+    // Sideways (a 3-button bar in landscape) the box always keeps clear of it.
+    Column(Modifier.fillMaxWidth().background(p.ground).then(
+        if (emojiOpen) Modifier.windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Horizontal))
+        else Modifier.navigationBarsPadding())) {
         note?.let { Text(it, color = if (noteDanger) p.danger else p.secondary, fontSize = 13.sp,
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) }
         Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.Bottom) {
