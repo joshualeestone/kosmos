@@ -185,6 +185,12 @@ case "$route" in
       rows="$rows,{\"provider\":\"anthropic\",\"dir\":\"/x/.claude-dead\",\"connection\":{\"state\":\"connected\",\"badge\":\"rejected\"}}"
       rows="$rows,{\"provider\":\"openai\",\"dir\":\"/x/.codex\",\"connection\":{\"state\":\"connected\"}}"
       emit "{\"accounts\":[$rows]}" 200
+    elif [ "$a" = claude-ok-plus-unknown ]; then
+      # kosmos#10086 review 1: a usable Claude row plus a Claude row the board does not know yet (state unknown).
+      rows='{"provider":"anthropic","dir":"/x/.claude","isDefault":true,"connection":{"state":"connected","badge":"working"}}'
+      rows="$rows,{\"provider\":\"anthropic\",\"dir\":\"/x/.claude-later\",\"connection\":{\"state\":\"unknown\"}}"
+      rows="$rows,{\"provider\":\"openai\",\"dir\":\"/x/.codex\",\"connection\":{\"state\":\"connected\"}}"
+      emit "{\"accounts\":[$rows]}" 200
     elif [ "$a" = claude-usual-out ] || [ "$a" = claude-usual-ok ]; then
       # kosmos#10086 item 3: the default row (/x/.claude) not signed in (claude-usual-out) or signed in (claude-usual-ok),
       # then two signed-in rows: the first listed, and the one the board's agents run on (MOCK_PRE_ACCOUNT).
@@ -553,11 +559,12 @@ run_case() {
 
 run_case "both agents online (positive control)"        0  MOCK_ACCOUNTS=both MOCK_AGENT_STATE=idle
 # kosmos#10086 item 3: the usual Claude account cannot be used, so the agent is made on the one the board's agents use.
-run_case "#10086: usual account out, two agents on another -> made on the agents' account (0)" 0 --expect "The Claude agent is made on /x/.claude-agents instead. It is the account 2 of this board's own agents run on" MOCK_ACCOUNTS=claude-usual-out MOCK_PREEXISTING=2 MOCK_PRE_ACCOUNT=/x/.claude-agents
+run_case "#10086: usual account out, two agents on another -> made on the agents' account (0)" 0 --expect "The Claude agent is made on /x/.claude-agents instead. It is the account that 2 of this board's own agents run on" MOCK_ACCOUNTS=claude-usual-out MOCK_PREEXISTING=2 MOCK_PRE_ACCOUNT=/x/.claude-agents
 run_case "#10086: usual account out, no agent names an account -> the first usable, as before (0)" 0 --expect "The Claude agent is made on /x/.claude-first instead." MOCK_ACCOUNTS=claude-usual-out MOCK_PREEXISTING=2
+run_case "#10086 review 1: a usable Claude account plus one the board does not know yet is read once (0)" 0 --expect "The Claude agent is made on /x/.claude." --reject "does not know yet" MOCK_ACCOUNTS=claude-ok-plus-unknown KOSMOS_AOC_ACCT_GAP=0
 run_case "#10086: usual account signed in -> it is used, whatever the agents run on (0)" 0 --expect "The Claude agent is made on /x/.claude." MOCK_ACCOUNTS=claude-usual-ok MOCK_PREEXISTING=2 MOCK_PRE_ACCOUNT=/x/.claude-agents
 run_case "#10086: agents on a vendor folder (account names a provider) do not count -> the first usable (0)" 0 --expect "The Claude agent is made on /x/.claude-first instead." MOCK_ACCOUNTS=claude-usual-out MOCK_PREEXISTING=2 MOCK_PRE_ACCOUNT=/x/.claude-agents MOCK_PRE_PROVIDER=deepseek
-run_case "#10086: agents on a dead account are not followed onto it -> the first usable (0)" 0 --expect "made on /x/.claude instead." MOCK_ACCOUNTS=claude-ended-first MOCK_PREEXISTING=2 MOCK_PRE_ACCOUNT=/x/.claude-dead
+run_case "#10086: agents on a dead account are not followed onto it, and not named (0)" 0 --expect "made on /x/.claude instead." --reject "of this board's own agents" MOCK_ACCOUNTS=claude-ended-first MOCK_PREEXISTING=2 MOCK_PRE_ACCOUNT=/x/.claude-dead
 run_case "both agents WORKING"                           0  MOCK_ACCOUNTS=both MOCK_AGENT_STATE=working
 run_case "trust wedge (#2129) -> do-not-promote"        1 --expect "WEDGED at the trust prompt" MOCK_ACCOUNTS=both MOCK_AGENT_STATE=trust-wedge
 run_case "trust wedge, MIXED CASE -> still caught (1)"   1 --expect "WEDGED at the trust prompt" MOCK_ACCOUNTS=both MOCK_AGENT_STATE=trust-wedge-caps

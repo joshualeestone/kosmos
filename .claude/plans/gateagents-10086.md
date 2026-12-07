@@ -34,4 +34,5 @@ every day), and a new account with agents on it has answered them by constructio
 back to the old choice.
 
 - [x] change and tests
+- [x] round 1 (opus): BLOCKER fixed, a usable Claude row sets seen again (#10207's re-read had read every Claude row as unusable), test with --reject; status read used only on HTTP 200; dead-account case also rejects the agents note; note wording; awk comment back beside acct_field
 - [ ] challenge loop
