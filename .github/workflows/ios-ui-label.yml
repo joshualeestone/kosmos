@@ -91,8 +91,10 @@ jobs:
           # route's job id (0: none). Until route has ENDED the UI build is listed as queued (or not listed) whether
           # or not it will run, so nothing is read from it before then: route may have read the labels a moment
           # before this one was put on.
-          uistate() { gh api -X GET "repos/$GITHUB_REPOSITORY/actions/runs/$id/jobs" -f filter=latest -F per_page=100 \
-                        --jq '([.jobs[] | select(.name == "route")][0]) as $r | ([.jobs[] | select(.name == "ui build (sample board)")][0]) as $u | [($r | if . == null then "absent" else (.conclusion // .status) end), ($u | if . == null then "absent" else (.conclusion // .status) end), (($r | if . == null then 0 else (.id // 0) end) | tostring)] | join(" ")' 2>/dev/null; }
+          # With an attempt number given, only that attempt's jobs are read, so an older attempt's list is never
+          # taken for the new one's.
+          uistate() { ATT="${1:-}" gh api -X GET "repos/$GITHUB_REPOSITORY/actions/runs/$id/jobs" -f filter=latest -F per_page=100 \
+                        --jq '[.jobs[] | select(env.ATT == "" or .run_attempt == (env.ATT | tonumber))] as $j | ([$j[] | select(.name == "route")][0]) as $r | ([$j[] | select(.name == "ui build (sample board)")][0]) as $u | [($r | if . == null then "absent" else (.conclusion // .status) end), ($u | if . == null then "absent" else (.conclusion // .status) end), (($r | if . == null then 0 else (.id // 0) end) | tostring)] | join(" ")' 2>/dev/null; }
           w1() { echo "${1%% *}"; }; w2() { local r="${1#* }"; echo "${r%% *}"; }; w3() { echo "${1##* }"; }
           ended() { case "$1" in success|failure|cancelled|skipped|timed_out|neutral|action_required|stale) return 0 ;; esac; return 1; }
           # Did route SAY it skips the UI jobs? Its own notice, read from its job's annotations: the one answer that
@@ -174,14 +176,18 @@ jobs:
             now=$(attempt) || now=''
             case "$now" in ''|*[!0-9]*) continue ;; esac
             [ "$now" -gt "$att" ] || continue
-            st=$(uistate) || st=''
+            st=$(uistate "$now") || st=''
             case "$st" in *" "*" "*) ;; *) continue ;; esac
             ended "$(w1 "$st")" || continue
             case "$(w2 "$st")" in
-              skipped) echo "::error::$again"; exit 1 ;;
-              queued|waiting|pending|absent) if skipsaid "$(w3 "$st")"; then echo "::error::$again"; exit 1; fi ;;
+              # Skipped under a route that was itself stopped (a newer push, or by hand) is no answer: no verdict.
+              skipped) [ "$(w1 "$st")" != cancelled ] || break; echo "::error::$again"; exit 1 ;;
+              # Still queued or not listed: route's notice says "skipped" at once; without it, ask again. Never
+              # "taken" from a job that has not begun.
+              queued|waiting|pending|absent) if skipsaid "$(w3 "$st")"; then echo "::error::$again"; exit 1; fi; continue ;;
+              in_progress|success|failure) say "started: the ios run for this head ($id) runs again (attempt $now), and its route took the UI jobs. kosmos#9889"; exit 0 ;;
+              *) break ;;
             esac
-            say "started: the ios run for this head ($id) runs again (attempt $now), and its route took the UI jobs. kosmos#9889"; exit 0
           done
           echo "::warning::the ios run for this head ($id) was asked to run again, but it was not seen in time whether its route took the UI jobs: look at the run (kosmos#9889)"
           say "started: the ios run for this head ($id) was asked to run again; not seen in time whether its route took the UI jobs. kosmos#9889"

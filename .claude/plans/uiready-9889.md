@@ -151,4 +151,19 @@ Nits taken: any red on the head is replaced by the no-key green when a run is al
 left before); the "no labels at all" arm now really has none; an arm for a UI build not listed after route ends.
 Tests: label 57 arms, uiready 50. The job's limit is 20 minutes (waits add up to 10).
 **NOT measured, added:** that a notice written by a step is readable at `check-runs/<job id>/annotations` with the
-job's id, and at once. If it is not, the job behaves as it did before this round (the settle reads).
+job's id, and at once. If it is not: before the start the job falls back to the settle reads; after the start it gives no verdict (a warning), never a green one.
+
+### Label half, review 6 (Opus, blind, whole change): NOT CONVERGED, one warning, fixed
+After the start, ONE read of "route ended, UI build queued or not listed, no notice" ended green with "its route took
+the UI jobs". Fixed: a job that has not begun is never called taken. Queued or not listed is asked about again
+(route's notice makes it red at once); the green verdict needs the UI build going or ended; anything unseen in time
+is the warning with no verdict. Also from its nits: only the NEW attempt's jobs are read (by each job's own attempt
+number), so an old skipped job is never "skipped again"; a run started again that was itself stopped (a newer push)
+gives no verdict instead of a red telling the builder to push; route's live label read ignores case, as GitHub's
+label names do. Label test 64 arms.
+**Said plainly, with the variable UNSET:** the record step's new write is not behind the variable. An all-green run
+that read no key, on a head holding a red ios-tested-tree, now makes one more read and writes a green with no key
+(for example a hand "Re-run all jobs" after a red, once the merge commit is no longer served). It is true, and main
+still tests. Everything else is as before when the variable is unset.
+Nits left: one failed jobs read before the wait is a red job (safe, sometimes a false alarm); a later run that skips
+the UI on a head holding the no-key green writes the red "UI NOT TESTED" back (true of that run).
