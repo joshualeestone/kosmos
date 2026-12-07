@@ -2,20 +2,20 @@
 pre_challenge: true
 method: challenge-loop
 branch: swipeback-10404
-diff_hash: f40b400aac5632f60f7c84a1cfaf68fb92d1bf60bd413999bcd7e94040da1cd3
+diff_hash: 6495e975d69cf997f88b294b6fa56689a903a1ae871ebc355b0a5254eb04c41b
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-07T21:10:14Z
-iterations: 9
+timestamp: 2026-12-07T22:05:40Z
+iterations: 12
 converged: true
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
-**Iterations:** 9
+**Iterations:** 12 (9 in the first run; 10 to 12 after commit 89f7bd5ea4 changed a comment and the plan)
 **Converged:** Yes
-**Total findings:** 20 (0 BLOCKERs, 17 WARNINGs, 3 CONVENTIONs, plus NITs)
-**Fixed:** 9 | **Deferred:** 11 | **Asked (awaiting user):** 0
+**Total findings:** 25 (0 BLOCKERs, 21 WARNINGs, 4 CONVENTIONs, plus NITs)
+**Fixed:** 12 | **Deferred:** 13 | **Asked (awaiting user):** 0
 
 Validation note: kosmos has no compile step for the iPhone tests in pre-PR (it runs `yarn test:pre-pr`), so after every iteration all 68 KosmosUITests files were also type-checked against the iOS simulator SDK in a queued-heavy turn (rc=0 each time). The test itself runs on the pull request's iPhone "ui tests (sample board) 2/2" job.
 
@@ -95,6 +95,31 @@ Validation note: kosmos has no compile step for the iPhone tests in pre-PR (it r
 **Duplicates of prior findings:** snapshot cost (iteration 5, deferred), non-hittable oscillation (iteration 7, deferred), label filter looseness (iteration 4/6 NIT; deferred: in this sample chat only message bubbles read "Message k of 260", and message() uses the same prefix)
 **Converged** - no new actionable findings.
 
+#### Iteration 10 (re-run after 89f7bd5ea4)
+**Reviewer model:** sonnet
+**New findings:** 1 WARNING, 1 CONVENTION, 3 NITs
+**Self-generated:** 1 of the above
+**Duplicates of prior findings:** drag-budget oscillation (iteration 7, deferred); type-check claim (NIT, iterations 1, 3, 5, 9)
+- [WARNING] swipeback-10404.md:16 - runner-speed figures and "a fast runner is the better fit" stated as shown, not backed in the branch --> FIXED (79a582678e: claim deleted, the unsettled cause left to #10404)
+- [CONVENTION] swipeback-10404.md:5 - finished-means does not say how the run's pass is read --> FIXED (79a582678e)
+- [NIT] TextSizeUITests.swift:209 - comment's "(a fast one)" will go stale --> FIXED (79a582678e, deleted)
+- [NIT] plan "At most 24 a message" --> FIXED (79a582678e); [NIT] type-check command not named --> FIXED (79a582678e)
+
+#### Iteration 11
+**Reviewer model:** opus
+**New findings:** 2 WARNINGs, 3 NITs
+**Self-generated:** 0 of the above
+- [WARNING] swipeback-10404.md:6 - "however far one gesture carries the list" overclaims against the 24-drag cap --> FIXED (b75b718bbc)
+- [WARNING] TextSizeUITests.swift:228 - snapshot-failure fallback compares firstMatch's number, the snapshot path the lowest drawn --> DEFERRED: the fallback runs only when a snapshot throws, the two disagree only when n sits inside the drawn range undrawn, and the next drag's snapshot steers by the main rule again
+- [NIT] plan pointer sentence --> FIXED (b75b718bbc); [NIT] duplicate label parse; [NIT] worst-case time per message
+
+#### Iteration 12
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs after deduplication (3 NITs)
+**Self-generated:** 0 of the above
+**Duplicates of prior findings:** drawn-but-unhittable oscillation (iteration 7, deferred), duplicate label parse (NIT), type-check claim (NIT)
+**Converged** - no new actionable findings.
+
 ### Final Ledger
 
 | # | Iter | Category | File:Line | Origin | Description | Status | Resolution |
@@ -116,6 +141,10 @@ Validation note: kosmos has no compile step for the iPhone tests in pre-PR (it r
 | 15 | 8 | WARNING | TextSizeUITests.swift:228 | SELF | fallback after multi-message overshoot | FIXED | 2b88deee86 |
 | 16 | 8 | WARNING | TextSizeUITests.swift:240 | BRANCH | message not its own staticText | DEFERRED | same as message() |
 | 17 | 9 | WARNING | TextSizeUITests.swift:241 | SELF | label filter looseness | DEFERRED | only messages read so here |
+| 18 | 10 | WARNING | swipeback-10404.md:16 | SELF | unbacked runner-speed claim | FIXED | 79a582678e (deleted) |
+| 19 | 10 | CONVENTION | swipeback-10404.md:5 | BRANCH | how the pass is read | FIXED | 79a582678e |
+| 20 | 11 | WARNING | swipeback-10404.md:6 | BRANCH | overclaim against the 24-drag cap | FIXED | b75b718bbc |
+| 21 | 11 | WARNING | TextSizeUITests.swift:228 | BRANCH | fallback rule differs from snapshot rule | DEFERRED | rare path, next snapshot corrects |
 
 ### NITs (non-blocking, across all iterations)
 - label parse drops unparseable labels (1); plan type-check claim (1, 3, 5, 9); provenance in comment (3); window mid vs visible mid (6, 8); suffix vs contains (6); budget per call (6); log volume (7, 9); hold unmeasured (7); other fling loops in Settings scrolling (7); duplicate drag (3, 8, 9)
