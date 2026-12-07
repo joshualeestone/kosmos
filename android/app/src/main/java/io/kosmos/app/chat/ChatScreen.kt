@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -463,6 +464,7 @@ private fun ChoiceNote(s: Chat.ChoicesState, p: ChatPalette) {
  * danger colour for a delete, its own words, Allow and Deny at equal weight (gone once one went), the line under them,
  * and Show details: the reason, the detail (at most 14 lines, then it scrolls), and the other options with their own line.
  */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun PermissionCard(
     perm: Chat.Permission, card: Chat.CardButtons, mainState: Chat.ChoicesState, moreState: Chat.ChoicesState, p: ChatPalette,
@@ -471,6 +473,10 @@ private fun PermissionCard(
     var details by remember { mutableStateOf(false) }
     // The arm note can sit in Show details, so it opens when a choice there is armed.
     LaunchedEffect(moreState.armedN) { if (moreState.armedN != null) details = true }
+    // Opened, the details grow the card downward, below the screen's edge when it is the newest row (the list keeps its
+    // first line where it is): they scroll themselves into view, so the tap visibly does something.
+    val shown = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
+    LaunchedEffect(details) { if (details) { kotlinx.coroutines.delay(50); shown.bringIntoView() } }
     AgentCard(p, width) {
         val does = Chat.permissionDoes(perm.kind)
         val ask = buildAnnotatedString {
@@ -493,11 +499,13 @@ private fun PermissionCard(
             verticalAlignment = Alignment.CenterVertically) {
             Text("Show details " + if (details) "\u25B4" else "\u25BE", color = p.secondary, fontSize = 13.sp)
         }
-        if (details) {
+        if (details) Column(Modifier.bringIntoViewRequester(shown), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             perm.reason?.let { Text(it, color = p.secondary, fontSize = 13.sp, lineHeight = 17.sp) }
             perm.detail?.let {
-                // At most 14 lines, then it scrolls (the spec): 14 lines of 17sp plus the box's own padding.
-                Box(Modifier.fillMaxWidth().heightIn(max = (17 * 14 + 16).dp).clip(RoundedCornerShape(8.dp)).background(p.sunk)
+                // At most 14 lines, then it scrolls (the spec): 14 lines of 17sp, read at the text size drawn, plus the box's
+                // own padding.
+                val most = with(LocalDensity.current) { (17.sp * 14).toDp() } + 16.dp
+                Box(Modifier.fillMaxWidth().heightIn(max = most).clip(RoundedCornerShape(8.dp)).background(p.sunk)
                     .verticalScroll(rememberScrollState()).padding(horizontal = 10.dp, vertical = 8.dp)) {
                     Text(it, color = p.primary, fontSize = 13.sp, lineHeight = 17.sp, fontFamily = FontFamily.Monospace)
                 }
