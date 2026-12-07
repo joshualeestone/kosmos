@@ -557,7 +557,9 @@ function staleBlocks(entry, changed) {
 function changedFiles(root) {
   const base = process.env.WINDOWS_TESTS_PR_BASE;
   if (!base) return null;
-  const r = cp.spawnSync('git', ['diff', '--name-only', base, 'HEAD'], { cwd: root, encoding: 'utf8' });
+  // --no-renames (kosmos#9889): the job is a partial clone, and rename detection compares file CONTENTS, which fetches
+  // the base's copies. Without it a rename is its old name gone and its new name added: both are listed.
+  const r = cp.spawnSync('git', ['diff', '--name-only', '--no-renames', base, 'HEAD'], { cwd: root, encoding: 'utf8' });
   if (r.status !== 0) return null;
   return r.stdout.split('\n').map((l) => l.trim()).filter(Boolean);
 }

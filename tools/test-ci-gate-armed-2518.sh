@@ -200,27 +200,53 @@ fi
 pass "RED-CAPABILITY: commenting out the coarse-gate call reds the coarse assertion"
 
 # 5. kosmos#9889: the suite job is a partial clone (past file contents are fetched when read), and the surface gate
-#    stands down when it cannot read the merge base's web/index.html. So a step must read that copy BEFORE the suite
-#    runs, where a failed fetch is a red job and not a gate that quietly judged nothing.
-PREFETCH_RE='^[[:space:]]*git cat-file blob "\$\{mb\}:web/index\.html" > /dev/null[[:space:]]*$'
-SUITE_STEP_RE="^[[:space:]]*- name: this job's part of the suite"
-prefetch_before_suite() {   # $1 = a workflow file; 0 when the read is there, on a live line, above the suite step
-  local pre suite
-  pre="$(grep -nE "$PREFETCH_RE" "$1" | head -1 | cut -d: -f1)"
-  suite="$(grep -nE "$SUITE_STEP_RE" "$1" | head -1 | cut -d: -f1)"
-  [ -n "$pre" ] && [ -n "$suite" ] && [ "$pre" -lt "$suite" ]
+#    stands down when it cannot read the merge base's web/index.html. So a step IN THE SUITE JOB must read that copy
+#    before the suite runs, and must be able to fail the job: a failed fetch is then a red, not a gate that quietly
+#    judged nothing. Only the suite job's own lines are judged (a read in another job protects nothing here).
+suite_job() { awk '/^  suite:[[:space:]]*$/ { on = 1; next } on && /^  [A-Za-z_-]+:[[:space:]]*$/ { on = 0 } on' "$1"; }
+prefetch_step() {   # the lines of the suite job's step that reads the page: from its "- name:" to the next step
+  suite_job "$1" | awk '/^      - / { on = 0 } /^      - name: fetch the merge base.s web\/index\.html/ { on = 1 } on'
 }
-grep -qE "$SUITE_STEP_RE" "$WF" || fail "CONTROL: the suite step was not found in test.yml, so arm 5 could not judge the order"
-if [ "$(grep -cE '^[[:space:]]*filter:[[:space:]]*blob:none[[:space:]]*$' "$WF")" -ge 2 ]; then
-  prefetch_before_suite "$WF" \
-    || fail "test.yml's suite job is a partial clone but no step reads the merge base's web/index.html before the suite: a failed fetch would leave the surface gate (#2518) judging nothing, silently (kosmos#9889)"
+# Each read below takes its text from a variable, never from a pipe: under pipefail, grep -q closing a pipe early
+# makes the writer fail, and the whole test would read "not found" for a line that is there.
+suite_is_partial() { local job; job="$(suite_job "$1")"; grep -qE '^[[:space:]]*filter:[[:space:]]*blob:none[[:space:]]*$' <<<"$job"; }
+prefetch_armed() {   # $1 = a workflow file; 0 when the suite job reads the page, fatally, above its suite step
+  local job pre suite step
+  job="$(suite_job "$1")"; step="$(prefetch_step "$1")"
+  pre="$(printf '%s\n' "$job" | grep -nE '^      - name: fetch the merge base.s web/index\.html' | head -1 | cut -d: -f1)"
+  suite="$(printf '%s\n' "$job" | grep -nE "^      - name: this job's part of the suite" | head -1 | cut -d: -f1)"
+  [ -n "$pre" ] && [ -n "$suite" ] && [ "$pre" -lt "$suite" ] || return 1
+  grep -qE '^[[:space:]]*set -euo pipefail[[:space:]]*$' <<<"$step" || return 1
+  grep -qE '^[[:space:]]*bases="\$\(git merge-base --all origin/main HEAD\)"[[:space:]]*$' <<<"$step" || return 1
+  grep -qE '^[[:space:]]*for mb in \$bases; do[[:space:]]*$' <<<"$step" || return 1
+  grep -qE '^[[:space:]]*git cat-file blob "\$\{mb\}:web/index\.html" > /dev/null[[:space:]]*$' <<<"$step" || return 1
+  if grep -qE '^[[:space:]]*(continue-on-error|if):' <<<"$step"; then return 1; fi
+  return 0
+}
+[ "$(suite_job "$WF" | grep -c .)" -gt 50 ] || fail "CONTROL: the suite job's lines were not found in test.yml, so arm 5 could not judge it"
+grep -qE '^[[:space:]]*scope:[[:space:]]*$' <<<"$(suite_job "$WF")" && fail "CONTROL: the suite job's lines include another job"
+if suite_is_partial "$WF"; then
+  prefetch_armed "$WF" \
+    || fail "test.yml's suite job is a partial clone, but it has no step that reads the merge base's web/index.html before the suite and can fail the job: a failed fetch would leave the surface gate (#2518) judging nothing, silently (kosmos#9889)"
   pass "the suite job is a partial clone and reads the merge base's web/index.html before the suite runs (kosmos#9889)"
-  grep -vE "$PREFETCH_RE" "$WF" > "$tmp/test-noprefetch.yml"
-  if prefetch_before_suite "$tmp/test-noprefetch.yml"; then fail "RED-CAPABILITY: arm 5 still passed after the read was removed"; fi
-  sed -E "s|${PREFETCH_RE#^}|            # git cat-file blob (the read, commented out)|" "$WF" > "$tmp/test-prefetch-commented.yml"
-  grep -q 'the read, commented out' "$tmp/test-prefetch-commented.yml" || fail "CONTROL: the copy with the read commented out was not made"
-  if prefetch_before_suite "$tmp/test-prefetch-commented.yml"; then fail "RED-CAPABILITY: arm 5 still passed after the read was commented out"; fi
-  pass "RED-CAPABILITY: removing the read, or commenting it out, reds arm 5"
+  mut() {   # $1 = label, $2 = a perl edit of the whole file; the edited copy must differ and must NOT be armed
+    perl -0pe "$2" "$WF" > "$tmp/test-arm5.yml"
+    cmp -s "$WF" "$tmp/test-arm5.yml" && fail "CONTROL: arm 5's '$1' edit changed nothing"
+    if prefetch_armed "$tmp/test-arm5.yml"; then fail "RED-CAPABILITY: arm 5 still passed with $1"; fi
+  }
+  mut "the read removed" 's/^ *git cat-file blob "\$\{mb\}:web\/index\.html" > \/dev\/null\n//m'
+  mut "the read commented out" 's/^( *)(git cat-file blob "\$\{mb\}:web\/index\.html")/$1# $2/m'
+  mut "the read made non-fatal" 's/(git cat-file blob "\$\{mb\}:web\/index\.html" > \/dev\/null)/$1 || true/'
+  mut "the loop emptied" 's/for mb in \$bases; do/for mb in ; do/'
+  mut "continue-on-error on the step" 's/^( *)(- name: fetch the merge base.s web\/index\.html[^\n]*\n)/$1$2$1  continue-on-error: true\n/m'
+  mut "the step moved below the suite step" 's/(      - name: fetch the merge base.s web\/index\.html.*?\n)(?=      - )(.*?)(      - name: this job.s part of the suite.*?\n)(?=      - )/$2$3$1/s'
+  mut "the step moved into the scope job" 's/(      - name: fetch the merge base.s web\/index\.html.*?\n)(?=      - )//s; s/(\n  suite:\n)/\n      - name: fetch the merge base\x27s web\/index.html (moved)\n        run: |\n          set -euo pipefail\n          bases="\$(git merge-base --all origin\/main HEAD)"\n          for mb in \$bases; do\n            git cat-file blob "\${mb}:web\/index.html" > \/dev\/null\n          done$1/'
+  pass "RED-CAPABILITY: seven ways of disarming the read each red arm 5 (removed, commented, non-fatal, empty loop, continue-on-error, below the suite, in another job)"
+  # The scope job's own filter must not decide this: drop it, and the suite job is still seen as a partial clone.
+  perl -0pe 's/(\n  scope:\n.*?)\n *filter: blob:none\n/$1\n/s' "$WF" > "$tmp/test-arm5.yml"
+  cmp -s "$WF" "$tmp/test-arm5.yml" && fail "CONTROL: the scope job's filter was not removed from the copy"
+  suite_is_partial "$tmp/test-arm5.yml" || fail "arm 5 stopped seeing the suite job's partial clone when the scope job's filter was removed"
+  pass "arm 5 reads the suite job's own filter, not the scope job's"
 else
   pass "the suite job is not a partial clone, so the gate reads the merge base from disk (arm 5 has nothing to guard)"
 fi
