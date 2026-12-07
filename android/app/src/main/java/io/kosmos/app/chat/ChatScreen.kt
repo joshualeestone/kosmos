@@ -106,6 +106,7 @@ import io.kosmos.app.board.ChatFiles
 import io.kosmos.app.board.ChatPoller
 import io.kosmos.app.board.ChatSearch
 import io.kosmos.app.shell.AppTextSizeScope
+import io.kosmos.app.board.ChatDictation
 import io.kosmos.app.sweep.SweepDots
 import io.kosmos.app.sweep.SweepRing
 import kotlinx.coroutines.flow.first
@@ -194,6 +195,8 @@ fun ChatScreen(
     agent: Agents.Agent? = null,
     /** kosmos#8046 slice C2: the chat's session, for a reply line's gist (an agent signing as its session name). */
     session: String = agent?.session.orEmpty(),
+    /** kosmos#8046 item 8: what identifies this chat (the Mac and the session), so dictation never outlives it. */
+    chatKey: Any? = session,
     /** The agent waits on an answer from the person (Chat.waitsOnAnswer), and waits on a permission prompt
      *  (awaitingApproval): a question or permission row with no buttons then says where to answer (Chat.askingNow). */
     waiting: Boolean = false,
@@ -236,7 +239,7 @@ fun ChatScreen(
     val noThread = state.thread == null
     LaunchedEffect(noThread) { if (noThread) putSearchAway() }
     // kosmos#8046 item 8: speaking into the box (Dictation); anyone else changing the box stops it.
-    val mic = rememberDictation(session, scope, currentDraft) { onDraft(it); blocked = null }
+    val mic = rememberDictation(chatKey, scope, currentDraft) { onDraft(it); blocked = null }
     LaunchedEffect(draft) { mic.dictation.boxChanged(currentDraft()) }   // the box as it is now, not this frame's
 
     KeyboardLeftToTheChat()
@@ -293,19 +296,20 @@ fun ChatScreen(
         }
         // A press line (why a press did not go, or that it may have) is in the danger colour, under any other line.
         val note = blocked ?: state.note
-        val micLine = io.kosmos.app.board.ChatDictation.micLine(mic.dictation.state)
+        // The press line (why a press did not go) outranks a microphone line, which can stay for the visit.
+        val micLine = ChatDictation.micLine(mic.dictation.state)
         Composer(
-            // The search's own line comes last, so a refusal, a microphone line or a press line is never hidden behind it
+            // The search's own line comes last, so a refusal, a press line or a microphone line is never hidden behind it
             // (ChatView).
             name = name, draft = draft, p = p,
-            note = note ?: micLine ?: state.pressLine ?: ChatSearch.sentWhileSearching.takeIf { sentWhileSearching },
-            noteDanger = note == null && micLine == null && state.pressLine != null,
+            note = note ?: state.pressLine ?: micLine ?: ChatSearch.sentWhileSearching.takeIf { sentWhileSearching },
+            noteDanger = note == null && state.pressLine != null,
             onDraft = { onDraft(it); blocked = null }, mic = mic,
             onSend = {
                 // Never in the moment after dictation ends (the arrow appears where Stop was). The busy check is a
                 // backstop: the arrow is not drawn while dictating.
-                if (mic.dictation.busy) { blocked = io.kosmos.app.board.ChatDictation.sendStopDictating; return@Composer }
-                if (!io.kosmos.app.board.ChatDictation.sendTakes(System.currentTimeMillis(), mic.dictation.endedAt)) return@Composer
+                if (mic.dictation.busy) { blocked = ChatDictation.sendStopDictating; return@Composer }
+                if (!ChatDictation.sendTakes(System.currentTimeMillis(), mic.dictation.endedAt)) return@Composer
                 // Chat.submit (tested): the box as it is now, not as this composition drew it, so a second tap in the
                 // same frame finds it already emptied and one message goes once. Started undispatched, so everything up
                 // to the send itself happens inside this tap.
@@ -1322,7 +1326,7 @@ private fun Composer(
             }
             // The arrow shows only when there is something to send (ComposerLogic); Return makes a new line. Otherwise,
             // and always while dictating, the microphone is in its place (ComposerExtras.showsSend).
-            if (io.kosmos.app.board.ChatDictation.showsSend(Chat.sameWords(draft), 0, dictating = mic?.dictation?.busy == true)) {
+            if (ChatDictation.showsSend(Chat.sameWords(draft), 0, dictating = mic?.dictation?.busy == true)) {
                 Spacer(Modifier.size(8.dp))
                 Box(Modifier.size(40.dp).clip(CircleShape).background(p.send).clickable(role = Role.Button, onClickLabel = "Send", onClick = onSend)
                     .semantics { contentDescription = "Send" }, contentAlignment = Alignment.Center) {

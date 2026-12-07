@@ -83,7 +83,7 @@ class ChatDictationTest {
     }
 
     @Test fun thePhonesOwnRecognizerFallsBackToTheDefaultServiceOnceBeforeAnyWord() {
-        for (code in listOf(4, 5, 12, 13, 14)) assertTrue("$code", ChatDictation.triesDefaultService(code, heard = false, listening = true, onDevice = true))
+        for (code in listOf(4, 5, 8, 11, 12, 13, 14)) assertTrue("$code", ChatDictation.triesDefaultService(code, heard = false, listening = true, onDevice = true))
         assertFalse(ChatDictation.triesDefaultService(12, heard = false, listening = true, onDevice = false))   // already the default
         assertFalse(ChatDictation.triesDefaultService(12, heard = true, listening = true, onDevice = true))
         assertFalse(ChatDictation.triesDefaultService(12, heard = false, listening = false, onDevice = true))

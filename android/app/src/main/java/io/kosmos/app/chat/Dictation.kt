@@ -279,7 +279,7 @@ fun rememberDictation(chat: Any?, scope: CoroutineScope, currentDraft: () -> Str
     val draft by rememberUpdatedState(currentDraft)
     val write by rememberUpdatedState(onDraft)
     val granted = { ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED }
-    val d = remember(chat) {
+    val d = remember(chat) {   // the caller keys this on the Mac and session (ChatHost passes its poller)
         @Suppress("DEPRECATION")   // a one-off line; the refusal lines are also drawn under the box
         Dictation(recognizerFor = { SpeechService.create(context, it) }, granted = granted,
             announce = { view.announceForAccessibility(it) }, scope = scope)
@@ -340,12 +340,17 @@ private fun Context.findActivity(): Activity? {
 @Composable
 fun MicButton(tap: DictationTap, rest: Color, stop: Color) {
     val d = tap.dictation
-    val label = ChatDictation.micLabel(listening = d.listening, finishing = d.finishing)
+    // The label does not change when listening starts: TalkBack speaks a focused button's changed label through the
+    // speaker just as the microphone opens, and it would be typed into the box (the reason "Listening" is never said,
+    // the iPhone's review 2). What a tap does now is in the click label, read only when the person touches it again.
+    val label = ChatDictation.micLabel(listening = false, finishing = d.finishing)
     Box(
         Modifier.size(40.dp)
-            // TalkBack says "double tap to" before the click label: the iPhone's hint at rest, the action otherwise.
+            // TalkBack says "double tap to" before the click label: the iPhone's hint at rest, "stop dictating" listening.
             .then(if (d.finishing) Modifier
-                else Modifier.clickable(role = Role.Button, onClickLabel = if (d.listening) label else ChatDictation.micAction, onClick = tap.tap))
+                else Modifier.clickable(role = Role.Button,
+                    onClickLabel = if (d.listening) ChatDictation.micLabel(listening = true).lowercase() else ChatDictation.micAction,
+                    onClick = tap.tap))
             .semantics {
                 contentDescription = label
                 if (d.finishing) disabled()

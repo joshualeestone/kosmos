@@ -12,8 +12,9 @@ item 8 is Sub-Zero's (emoji-8046); both live in the composer, so the functions e
 2. Every way it cannot listen says why under the box, in the person's words, and TalkBack hears the same line: the
    microphone refused (once, or for good), no speech service on the phone, the language not supported, the service
    busy or unreachable. Saying nothing is not a refusal.
-3. Typing, an emoji, Send, leaving the chat, another account or the app going to the background stops dictation at
-   once, and no late result ever writes over what the person typed. Send waits while the last words land.
+3. Typing, an emoji, leaving the chat, another account or the app going to the background stops dictation at once,
+   and no late result ever writes over what the person typed. Send is not offered while dictating, and is refused
+   ("Stop dictating first.") while the last words land and for 0.4 s after.
 
 ## What the iPhone does (ios/Kosmos on origin/main), per piece
 
@@ -26,7 +27,7 @@ item 8 is Sub-Zero's (emoji-8046); both live in the composer, so the functions e
 | `sendSettle` + `sendTakes` | a tap on Send within 0.4 s of dictation ending is refused (it appears where Stop was) | `ChatDictation.sendTakes` |
 | `dictationOverridden(current:lastWritten:)` | anyone else changing the box stops dictation | `ChatDictation.overridden` |
 | `Board.sendStopDictating`, `dmSendBlocked(... dictating, finishing)` | "Stop dictating first." while busy | `Chat` send refusal gains the same line |
-| `Dictation` class (ComposerExtras.swift) | permission, start, partial results, stop vs finish (last words up to 2 s), generation guard, interruptions, reset on leave | `chat/ChatDictation.kt` class `Dictation` over `android.speech.SpeechRecognizer` |
+| `Dictation` class (ComposerExtras.swift) | permission, start, partial results, stop vs finish (last words up to 2 s), generation guard, interruptions, reset on leave | `chat/Dictation.kt` class `Dictation` over `android.speech.SpeechRecognizer` |
 | `ComposerMicButton` | grey mic / red stop / dots while finishing (not pressable) | in `Composer` |
 
 ## The Android equivalent
@@ -80,8 +81,9 @@ item 8 is Sub-Zero's (emoji-8046); both live in the composer, so the functions e
 
 ## What TalkBack hears
 
-- The button: "Dictate a message" with hint "Types what you say into the box"; "Stop dictating" while listening;
-  "Finishing dictation" (disabled) while the last words land.
+- The button: "Dictate a message", double tap to "type what you say into the box"; while listening the label stays
+  and the action becomes "stop dictating" (a changed label on the focused button would be spoken into the open
+  microphone; review 3); "Finishing dictation" (disabled) while the last words land.
 - No spoken "Listening": TalkBack through the speaker would be heard by the open microphone and typed into the box
   (the iPhone's review 2). The button's own changed label is what TalkBack reads.
 - "Stopped dictating" is said when it ends by itself, or when the box changed under it; not on Send or on leaving,
@@ -100,7 +102,7 @@ item 8 is Sub-Zero's (emoji-8046); both live in the composer, so the functions e
   is, nor the inside of the box where his emoji button goes.
 - `ChatScreen.kt`, **`ChatScreen`'s body**: one `remember { Dictation(...) }`, its stop on send and its reset on
   leave, passed to Composer. Kano's search state lives in the same body; mine is separate lines.
-- `ChatHost.kt`: none expected (ON_STOP is read in ChatScreen through `LocalLifecycleOwner`).
+- `ChatHost.kt`: one argument, `chatKey = poller`, so dictation is one per Mac and session (review 3).
 - `AndroidManifest.xml`: `RECORD_AUDIO`, the microphone marked not required (`uses-feature ... required="false"`, so
   Play does not hide the app from devices with none), and the `<queries>` block.
 - Not touched: TopBar, Conversation, MessageRow, ChatPoller.
@@ -116,6 +118,13 @@ permission** and would change my mind if the person prefers no new permission ov
 
 ## Accepted costs
 
+- The caret after dictated words (review 3): the box is today's `BasicTextField(value: String)`, which keeps the old
+  caret when the text changes from outside, so a key typed straight after dictating can land before the dictated
+  words (it stops dictation, but goes in the wrong place). Fixing it means owning the field's selection, which is the
+  field Sub-Zero is converting to a `TextFieldValue` on more-8046 (his `typed`). Not done here, to keep off his lines;
+  agreed fix: whichever of us lands second moves the caret to the end on a write from outside the field. Told to
+  Sub-Zero.
+
 - Android's speech service ends a session on a pause in speech (the iPhone keeps listening until stopped). The words
   stay in the box and "Stopped dictating" is said; a tap starts again after them.
 - Back from the background, dictation does not start again by itself (as the iPhone).
@@ -127,6 +136,10 @@ permission** and would change my mind if the person prefers no new permission ov
 - With TalkBack on: whether the button's change to "Stop dictating" is spoken through the speaker as the microphone
   opens and typed into the box (review 1). If it is, hold the recognizer's start until TalkBack has finished.
 - A phone with no on-device recognizer, and one whose language model is missing (the fallback to the default service).
+- The permission launcher: granted starts from the same tap; refused once; refused for good then Settings.
+- To the background while listening and while finishing; back with the permission now granted.
+- Send while finishing ("Stop dictating first.") and a quick tap right after the arrow appears (refused).
+- Typing straight after dictating: where the caret is (the accepted cost above).
 
 ## Weakest part
 

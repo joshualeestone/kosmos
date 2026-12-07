@@ -34,7 +34,8 @@ object ChatDictation {
         Mic.UNSUPPORTED -> "Dictation is not available in this phone's language."
     }
 
-    /** ComposerExtras.micLabel and micHint: TalkBack's words for the button. */
+    /** ComposerExtras.micLabel and micHint: TalkBack's words for the button. The composer keeps the resting label
+     *  while listening (see MicButton), so TalkBack never speaks a changed label into the open microphone. */
     fun micLabel(listening: Boolean, finishing: Boolean = false): String = when {
         finishing -> "Finishing dictation"
         listening -> "Stop dictating"
@@ -104,7 +105,7 @@ object ChatDictation {
      *  not on the phone, its server or client side): try the default service once. The iPhone asks for on-device only
      *  where it is supported; Android cannot ask that before listening on every version, so it tries and falls back. */
     fun triesDefaultService(code: Int, heard: Boolean, listening: Boolean, onDevice: Boolean): Boolean =
-        onDevice && listening && !heard && code in setOf(4, 5, 12, 13, 14)
+        onDevice && listening && !heard && code in setOf(4, 5, 8, 11, 12, 13, 14)
 
     /** The iPhone's `.active` case: back on screen, a refusal line goes only once the permission now reads granted,
      *  so the refusal just given (dismissing the dialog also brings the app back) is never wiped. */
