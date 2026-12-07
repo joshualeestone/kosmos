@@ -99,7 +99,7 @@ macOS, but the commit was incomplete.
 
 Whole branch with e6e450bd2e in it, Sonnet, blind. No blocker. The rewritten test: each assertion can fail on a wrong
 product, no coverage lost, the stub and comments match the code.
-- [WARNING] deferred to kosmos#939, not a regression (main's line appends node's folder the same way): the appended
+- [WARNING] deferred (written up as a comment on pull request #10250), not a regression (main's line appends node's folder the same way): the appended
   folder is neither de-duplicated nor checked to be absolute, so a node found through a relative PATH entry would put
   a relative entry on the pane's PATH (reasoned, not run), and a node folder already on the PATH appears twice
   (measured). The test pins the append as it is, so the follow-up changes the test with it. Weakest premise of
