@@ -34733,7 +34733,8 @@ if (require.main === module) {
        fetches the pinned browser (about 100 MB, once), so a failure is logged and
        retried with backoff rather than left until the next board start; when it
        stops is listed on installWithRetry. Never fatal and never awaited. */
-    if (process.platform === 'darwin') {
+    /* kosmos#10376: Linux too (a Kosmos Cloud computer or a self-installed Linux board), the same pinned shell. */
+    if (process.platform === 'darwin' || process.platform === 'linux') {
       try { require('./engine/agentbrowser').installWithRetry(); } catch { /* agents start without a browser */ }
     }
     /* #1078: on the non-win32 (Mac, and any other launchd-shaped) path, wire the

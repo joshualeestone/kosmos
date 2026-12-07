@@ -373,6 +373,86 @@ test('a proven shell, then a Mac launch gets a flag for a file naming exactly th
   assert.equal(ab.launchConfig({ platform: 'darwin', arch: 'x64', install: false , env: {} }), null, 'the other CPU is not installed');
 });
 
+/* ── the Linux half (kosmos#10376) ─────────────────────────────────────── */
+
+test('#10376 the Linux pin: the same version, linux64, keyed linux-x64 so it is never read as a Mac build', () => {
+  const b = ab.SHELL.builds['linux-x64'];
+  assert.equal(b.url, 'https://cdn.playwright.dev/builds/cft/' + ab.SHELL.version + '/linux64/chrome-headless-shell-linux64.zip');
+  assert.equal(b.sha256, 'd98816b9928479516101a699137ef551f6d21c9aad54f3a6aa541bb1bd61e7a2');
+  assert.equal(b.bytes, 120531469);
+  assert.equal(b.folder, 'chrome-headless-shell-linux64');
+  assert.ok(Object.isFrozen(b), 'the Linux trust anchor cannot be repointed in-process');
+  assert.equal(ab.shellKey('linux', 'x64'), 'linux-x64');
+  assert.equal(ab.shellKey('darwin', 'x64'), 'x64', 'CONTROL: a Mac keeps its CPU as the key');
+  assert.equal(ab.SHELL.builds[ab.shellKey('linux', 'arm64')], undefined, 'no Linux arm64 shell is pinned');
+});
+
+test('#10376 the Linux config: the pinned shell by path, as on a Mac; never Edge', () => {
+  assert.throws(() => ab.configFor({ platform: 'linux', node: '/K/node', cli: '/R/cli.js', outputDir: '/T/out' }), /needs the shell/);
+  const cfg = ab.configFor({ platform: 'linux', node: '/K/node', cli: '/R/cli.js', outputDir: '/T/out', executablePath: '/R/shell' });
+  assert.deepEqual(cfg.mcpServers['kosmos-browser'].args,
+    ['/R/cli.js', '--browser', 'chromium', '--executable-path', '/R/shell', '--headless', '--isolated', '--output-dir', '/T/out']);
+  assert.equal(ab.launchConfig({ platform: 'freebsd', install: false, env: {} }), null, 'CONTROL: another platform still gets nothing');
+});
+
+test('#10376 a proven Linux shell, then a Linux launch gets a flag for a file naming exactly that shell', async () => {
+  await ensureTree();
+  fs.rmSync(ab.shellDir('linux-x64'), { recursive: true, force: true });
+  assert.equal(ab.launchConfig({ platform: 'linux', arch: 'x64', install: false, env: {} }), null, 'no shell, no flag');
+  await ensureShellFor('x64');
+  assert.equal(ab.launchConfig({ platform: 'linux', arch: 'x64', install: false, env: {} }), null,
+    'CONTROL: the Mac x64 shell never stands in for the Linux one');
+  assert.deepEqual(await ab.ensureShell(shellSeams('linux-x64')), { ok: true });
+  const p = ab.launchConfig({ platform: 'linux', arch: 'x64', node: '/K/node', install: false, env: {} });
+  assert.equal(p, ab.configPath());
+  assert.deepEqual(JSON.parse(fs.readFileSync(p, 'utf8')),
+    ab.configFor({ platform: 'linux', node: '/K/node', cli: ab.cliPath(), outputDir: ab.outputDir(), executablePath: ab.shellExe('linux-x64') }));
+  assert.match(ab.shellExe('linux-x64'), /chrome-headless-shell-linux64[\\/]chrome-headless-shell$/);
+});
+
+test('#10376 a Linux shell missing a system library: said once with the packages, not retried; CONTROL: another failure is retried', async () => {
+  const missing = Object.assign(new Error('Command failed: shell --version\nshell: error while loading shared libraries: libnss3.so: cannot open shared object file: No such file or directory'), {});
+  fs.rmSync(ab.shellDir('linux-x64'), { recursive: true, force: true });
+  const r = await ab.ensureShell(shellSeams('linux-x64', { proveShell: async () => { throw missing; } }));
+  assert.equal(r.ok, false);
+  assert.equal(r.terminal, true, 'a missing library will not fix itself');
+  assert.match(r.because, /needs libnss3\.so, which this computer does not have/);
+  assert.ok(r.because.includes('sudo apt-get install -y ' + ab.LINUX_SHELL_PACKAGES.join(' ')), r.because);
+  assert.equal(ab.shellInstalled('linux-x64'), false);
+  const other = await ab.ensureShell(shellSeams('linux-x64', { proveShell: async () => { throw new Error('Command failed: timed out'); } }));
+  assert.equal(other.ok, false);
+  assert.notEqual(other.terminal, true, 'CONTROL: a timeout may pass, so it is retried');
+  assert.deepEqual(fs.readdirSync(ab.homeDir()).filter((f) => f.startsWith('.shell-staging')), [], 'staging cleaned up');
+});
+
+test('#10376 the Linux unpack keeps the shell executable and refuses a member outside the folder', { skip: require('node:child_process').spawnSync('python3', ['-c', '0']).status !== 0 && 'no python3' }, (t) => {
+  const { spawnSync } = require('node:child_process');
+  const dir = fs.mkdtempSync(path.join(SANDBOX, 'unzip-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const mk = (zip, members) => spawnSync('python3', ['-I', '-c', [
+    'import sys, zipfile',
+    'z = zipfile.ZipFile(sys.argv[1], "w")',
+    'for spec in sys.argv[2:]:',
+    '    name, mode = spec.split("=")',
+    '    i = zipfile.ZipInfo(name); i.external_attr = int(mode, 8) << 16',
+    '    z.writestr(i, "x")',
+    'z.close()'].join('\n'), zip, ...members]);
+  const good = path.join(dir, 'good.zip');
+  assert.equal(mk(good, ['f/chrome-headless-shell=755', 'f/data.pak=644']).status, 0);
+  const out = path.join(dir, 'out'); fs.mkdirSync(out);
+  const r = spawnSync('python3', ['-I', '-c', ab.LINUX_UNZIP, good, out]);
+  assert.equal(r.status, 0, String(r.stderr));
+  assert.equal(fs.statSync(path.join(out, 'f', 'chrome-headless-shell')).mode & 0o777, 0o755, 'the shell stays executable');
+  assert.equal(fs.statSync(path.join(out, 'f', 'data.pak')).mode & 0o777, 0o644, 'CONTROL: a plain file keeps its own mode');
+  const bad = path.join(dir, 'bad.zip');
+  assert.equal(mk(bad, ['../escape=644']).status, 0);
+  const out2 = path.join(dir, 'out2'); fs.mkdirSync(out2);
+  const r2 = spawnSync('python3', ['-I', '-c', ab.LINUX_UNZIP, bad, out2]);
+  assert.notEqual(r2.status, 0);
+  assert.match(String(r2.stderr), /refused: \.\.\/escape is outside the folder/);
+  assert.equal(fs.existsSync(path.join(dir, 'escape')), false, 'nothing was written outside');
+});
+
 /* kosmos#8929, the path the bug took: the supervisor's shim, as a child process, with NO runners sandbox, so it falls
    back to HOME's .local/share/kosmos/runners as it does from a worktree. HOME is a sandbox holding a copy of the fake
    install, so the fallback lands on a file this test owns. */
