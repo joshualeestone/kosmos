@@ -31612,8 +31612,12 @@ const server = http.createServer(async (req, res) => {
            pane claim (from_pane, advisory); a caller that cannot be named (the screen, neither, a refused token) is
            someone else to every holder. */
         let changedBy = null;
-        if (!screen) { try { const c = processCaller(req, body, roster, false, 'the part was changed'); changedBy = !c.refusal && c.card ? c.card.sessionName : null; } catch { changedBy = null; } }
-        const out = tasks.setPartClosed(id, partAct[2], partAct[3], verb === 'close' ? new Date().toISOString() : null, { by: changedBy });
+        /* kosmos#10424: the part-closed row credits its closer in kosmos feedback day, so only a caller named by its
+           agent token is credited there, as the task close route does; a pane claim is advisory and still names the
+           notice below. */
+        let closedByToken = null;
+        if (!screen) { try { const c = processCaller(req, body, roster, false, 'the part was changed'); changedBy = !c.refusal && c.card ? c.card.sessionName : null; closedByToken = changedBy && c.byToken ? changedBy : null; } catch { changedBy = null; } }
+        const out = tasks.setPartClosed(id, partAct[2], partAct[3], verb === 'close' ? new Date().toISOString() : null, { by: changedBy, closedBy: closedByToken });
         if (!out.ok) { sendJson(res, 400, { error: out.because }); return; }
         sendJson(res, 200, { task: taskForCaller(req, body, out.task), told: tellEveryoneOn(out.task, roster, { notice: { projectId: id, by: changedBy } }), heard: undefined });
       } catch (err) {

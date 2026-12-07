@@ -93,6 +93,17 @@ test('#10424: a close by the person (no closer), or by another agent, is not thi
   assert.match(summary('eli'), new RegExp(' #' + b + ': closed$', 'm'), 'CONTROL: the colleague\'s own day has it');
 });
 
+test('#10424: a part closed by a caller only a pane claim named (by, no closedBy) credits nobody\'s day', () => {
+  const { id, make } = project();
+  const t = make('One part');
+  const ids = tasks.partsOf(tasks.byNumber(projects.readAll().find((x) => x.id === id), t)).map((p) => p.id);
+  assert.equal(tasks.setPartClosed(id, t, ids[0], new Date().toISOString(), { by: 'quin' }).ok, true);
+  const rows = taskchat.read(id, t);
+  assert.ok(rows.some((r) => r.kind === 'part-closed'), 'the fixture closed the part');
+  assert.ok(!rows.filter((r) => r.kind === 'part-closed' || r.kind === 'closed').some((r) => 'by' in r), 'a pane claim was credited with a close');
+  assert.match(summary('quin'), /Tasks you changed today: none\./, 'a pane claim was counted in its agent\'s day');
+});
+
 test('#10424: a subtask closed with its parent names the same closer', () => {
   const { id, make } = project();
   const parent = make('The parent');
@@ -109,12 +120,12 @@ test('#10424: closing a task\'s last part counts as the agent\'s close of the ta
   assert.equal(tasks.addPart(id, t, { sentence: 'the second half' }).ok, true);
   const ids = tasks.partsOf(tasks.byNumber(projects.readAll().find((x) => x.id === id), t)).map((p) => p.id);
   assert.equal(ids.length, 2, 'the fixture has two parts');
-  assert.equal(tasks.setPartClosed(id, t, ids[0], new Date().toISOString(), { by: 'hal' }).ok, true);
-  assert.equal(tasks.setPartClosed(id, t, ids[1], new Date().toISOString(), { by: 'hal' }).ok, true);
+  assert.equal(tasks.setPartClosed(id, t, ids[0], new Date().toISOString(), { by: 'hal', closedBy: 'hal' }).ok, true);
+  assert.equal(tasks.setPartClosed(id, t, ids[1], new Date().toISOString(), { by: 'hal', closedBy: 'hal' }).ok, true);
   const rows = taskchat.read(id, t);
   assert.equal(rows.find((r) => r.kind === 'closed').by, 'hal', 'the closed row from the last part names its closer');
   assert.match(summary('hal'), new RegExp(' #' + t + ': part-closed, closed$', 'm'));
-  tasks.setPartClosed(id, t, ids[1], null, { by: 'hal' });
+  tasks.setPartClosed(id, t, ids[1], null, { by: 'hal', closedBy: 'hal' });
   assert.ok(!taskchat.read(id, t).filter((r) => r.kind === 'reopened' || r.kind === 'part-reopened').some((r) => 'by' in r), 'a reopen named its agent');
 });
 
@@ -122,6 +133,7 @@ test('#10424: closing a task\'s last part counts as the agent\'s close of the ta
 test('#10424: the close route passes its token agent as closedBy, and the part route its caller as by', () => {
   const src = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
   assert.match(src, /tasks\.close\(id, taskAct\[2\], \{[^}]*closedBy: actor \}\)/, 'the close route no longer names its closer');
-  assert.match(src, /tasks\.setPartClosed\(id, partAct\[2\], partAct\[3\], [^;]*\{ by: changedBy \}\)/, 'the part route no longer names its closer');
+  assert.match(src, /tasks\.setPartClosed\(id, partAct\[2\], partAct\[3\], [^;]*\{ by: changedBy, closedBy: closedByToken \}\)/, 'the part route no longer names its closer');
+  assert.match(src, /closedByToken = changedBy && c\.byToken \? changedBy : null;/, 'the part route credits a pane claim as a closer');
   assert.match(src, /actor = who\.card \? who\.card\.sessionName : null;/, 'the close route\'s actor is no longer the token\'s card');
 });
