@@ -69,6 +69,9 @@ server.filebrowser-6724.test.js
 tools.cleanup-fixture-tokens-5418.test.js
 # lints the plist with plutil.
 tools.gap-alarm.test.js
+# listed by reading (kosmos#10228): the wall is built only on a Mac, so off one its tests compare the two arms as equal and
+# return, and the one that starts a real walled process skips.
+supervisor.keychainwall-10228.test.js
 
 # --- Listed by reading, not measured on ubuntu (arrived on main with #10112 after the measurement). Its last test
 # skips off macOS and Linux, written in the shape the guard reads as a Mac-only skip, and its other tests drive the
