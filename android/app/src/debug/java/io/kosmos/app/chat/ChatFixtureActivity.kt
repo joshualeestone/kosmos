@@ -24,8 +24,8 @@ import io.kosmos.app.board.Agents
 import io.kosmos.app.board.Chat
 import io.kosmos.app.board.ChatPoller
 import io.kosmos.app.shell.AppTabs
-import kotlinx.coroutines.launch
 import io.kosmos.app.shell.AppTextSize
+import kotlinx.coroutines.launch
 
 /**
  * Debug builds only: ChatScreen over fixed rows, so the screen can be photographed on an emulator without a Mac
@@ -42,6 +42,8 @@ import io.kosmos.app.shell.AppTextSize
  * `--es show permission` ends them with a live permission card instead (slice A2; `--es kind delete` for a delete, and
  * the same `--es choice` states, `answered` being Allowed.), `--es show denyonly` with the deny-only card, and
  * `--es show asking` with a permission that has no buttons while the agent waits on it ("Answer it on your computer").
+ * Every screen here draws at the device's saved Kosmos text size step (AppTextSize, as MainActivity), so a reshoot of any
+ * evidence set on a device with another step can differ from its shots.
  * `--es show earlier` (slice B) runs a real ChatPoller against a fake Mac: a conversation of `--ei older` (400) messages
  * before the latest 30 (a real Mac's window is the latest 200; 30 here, so the top is a few swipes away), numbered from
  * the oldest, served 200 to an earlier page after `--el delay` ms (1500). `--ei fail <k>` answers the k-th earlier page

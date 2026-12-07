@@ -108,6 +108,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -804,6 +805,8 @@ private fun MessageRow(
 private fun CopyMenu(key: String, text: String?, p: ChatPalette, content: @Composable (actions: Modifier) -> Unit) {
     // One shape with or without a menu, so a row whose text comes or goes keeps its bubble's state.
     val menu = rememberMenu(key)
+    // A row that loses its text closes its menu, so it does not come back by itself when the text does.
+    if (text == null) SideEffect { menu.close() }
     val clipboard = LocalClipboardManager.current
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
