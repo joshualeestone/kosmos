@@ -149,7 +149,11 @@ fun ChatHost(
     BackHandler(onBack = onClose)
     val state by poller.state.collectAsState()
     val view = LocalView.current   // kosmos#8046 item 10: the chat's haptics (ChatHaptics), through the phone's touch feedback setting
-    LaunchedEffect(poller) { ChatHaptics.watchFailures(view, poller.state.map { it.pending }.distinctUntilChanged()) { lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) } }
+    LaunchedEffect(poller) {
+        ChatHaptics.watchFailures(view, poller.state.map { it.pending }.distinctUntilChanged()) {
+            lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+        }
+    }
     // An ended session goes back to the board page, which signs in again (as the Agents list hands back).
     val handBack by rememberUpdatedState(onOpenBoard)   // the latest one, if the wiring passes a new lambda later
     LaunchedEffect(state.signedOut) { if (state.signedOut) handBack() }

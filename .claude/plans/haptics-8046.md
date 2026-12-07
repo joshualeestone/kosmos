@@ -8,8 +8,9 @@ iPhone's ios/Kosmos/Haptics.swift and its ChatView call sites on main (kosmos#82
 - A send past the screen's checks taps lightly; a send the app keeps back buzzes the error pattern.
 - An Allow or Deny on a permission card, or the deny-only No, taps firmly once the answer has gone (Sent), not on the
   arming press, not when not sure; a plain question's buttons and a card's "more" options do not.
-- Any press refused, a row's Try again refused, and a phone-sent message turning failed while the chat is in front buzz
-  the error pattern, once each; a retry that fails again buzzes again; one that fails in the background does not.
+- While the chat is shown, any press refused, a row's Try again refused (no answer included), and a phone-sent message
+  turning failed buzz the error pattern, once each; a retry that fails again buzzes again; one that fails in the
+  background does not, nor an answer landing after the chat was rotated or closed (see Decisions).
 - The phone's own touch feedback setting off silences all of it (measured on an emulator).
 - Gradle :app:testDebugUnitTest green through queued-heavy, ChatHapticsTest included.
 
