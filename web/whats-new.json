@@ -4,12 +4,12 @@
     {
       "icon": "spark",
       "title": "Kosmos uses far less memory",
-      "line": "Kosmos no longer keeps your agents' old conversations in memory after reading them. On one busy computer it went from 8 GB to under 400 MB."
+      "line": "Kosmos no longer keeps old agent conversations in memory after reading them. A busy computer that grew to 8 GB now stays under 400 MB."
     },
     {
       "icon": "chat",
       "title": "Messages no longer get stuck unsent",
-      "line": "A message to an agent could sit undelivered when a semicolon fell in one exact place. It now goes through."
+      "line": "A message to an agent could sit undelivered when it ended in a semicolon, or had one at certain lengths. It now goes through."
     },
     {
       "icon": "shield",
