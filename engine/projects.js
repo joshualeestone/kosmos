@@ -1967,7 +1967,8 @@ function fingerprintStampPart(rows) {
 }
 
 /**
- * The files in a project's folder, newest first.
+ * The files in a project's folder, newest first: by modified time, or with opts.firstSeen (the project tile,
+ * kosmos#10274) by the later of when Kosmos first saw a file and its modified time.
  *
  * ⚠️ FILES ONLY, AND SUBFOLDERS WALKED WITH BOUNDS (#2245; this was top-level only
  * until then, which hid the agent work #2245 was filed about). A project folder is

@@ -186,7 +186,8 @@ test('#10274: a project pointed at another folder starts again as a first look',
   // The same project id, now on another folder: every name there is new to the record, but none came in since a look.
   const r = projects.listFiles(other.dir, 10, { firstSeen: p.id });
   assert.deepEqual(names(r), names(projects.listFiles(other.dir, 10)), 'the modified-time order, as a first look');
-  assert.equal(JSON.parse(fs.readFileSync(firstseen.fileFor(p.id), 'utf8')).root, other.dir);
+  // the native realpath, as listFiles takes it (on Windows the temp dir can be an 8.3 short name that this expands)
+  assert.equal(JSON.parse(fs.readFileSync(firstseen.fileFor(p.id), 'utf8')).root, fs.realpathSync.native(other.dir));
 });
 
 // The stamp hashes the walk's rows after the sort, so an order change alone already moves it; this pins that.
