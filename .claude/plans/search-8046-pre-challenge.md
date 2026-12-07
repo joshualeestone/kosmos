@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: search-8046
-diff_hash: b2283325bc3dbe98fea23c0f2a0f0f25a62f0aff17114bb9b90c260844485018
+diff_hash: 91419c8f35d141843d5cac76cb6ceb715e23b677d8ba9a8938a25e87a28189b3
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-07T17:57:43Z
+timestamp: 2026-12-07T18:33:28Z
 iterations: 6
 converged: true
 ---
@@ -19,6 +19,13 @@ converged: true
 
 Scope: the PR base is the side branch android-shell-8046; reviewers diffed against origin/android-shell-8046. The
 diff_hash above is taken against origin/main, the gate's default branch (as on every android-shell-8046 PR).
+
+Rebase: after the loop, the branch was rebased from 96b4de158e onto origin/android-shell-8046 3bb6dddbbf (#10373,
+slice F, merged; it touches ChatHost and push files, none of this branch's). No conflict; `git range-diff` shows every
+commit's patch identical (`=`). Rerun on the rebased code head cf8b98d727 through queued-heavy: Gradle rc 0, 56 suites,
+775 tests, 0 failures, 0 errors (ChatSearchTest included); `validation_log_run_or_skip` PASSED, hash=91419c8f35d1 (the
+diff_hash above; it moved only because the base did), SCOPED pre-pr 497 tests, 496 pass, 0 fail, 1 skipped; subdir
+audit exit 0. The figures under "Final validation" below are from before the rebase.
 
 Final validation (6j), on head 0d65d3b6e6:
 - Gradle `:app:testDebugUnitTest` through queued-heavy: rc 0, 55 suites, 767 tests, 0 failures, 0 errors;
