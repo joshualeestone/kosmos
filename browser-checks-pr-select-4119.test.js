@@ -435,3 +435,37 @@ test('through select(): a head without the page (pageAt gave "") selects every d
     '@@ -2,1 +2,1 @@', '-<html lang="en">', '+<html lang="en" >'].join('\n');
   assert.match((sel.select(diff, [], '').get('render-assistant-hosted-3660') || []).join(';'), /function asbAvatar \(not on the page\)/);
 });
+
+// kosmos#10327: a change to server.js or web/sw.js runs the checks named in docs/browser-checks/server-reads.txt.
+test('#10048 replay (kosmos#8909): its server.js and web/sw.js change selects the three checks it broke', () => {
+  needCommit('09a72eaa92');
+  const got = rows(run('09a72eaa92~6', '09a72eaa92'));
+  for (const n of ['render-otheraccounts-6178', 'render-allagents-4812', 'render-avatar-bundle-9672']) {
+    assert.match(got.get(n) || '', /server server\.js/, `${n} was not selected by #10048's server.js change`);
+  }
+});
+
+test('server-reads.txt: every name on it can run today, none is left out as known red, and the list is not empty', () => {
+  const names = sel.serverReads();
+  assert.ok(names.length >= 3, 'server-reads.txt names no checks');
+  for (const n of names) assert.ok(!(n in sel.KNOWN_RED), `${n} is on server-reads.txt and known red, so it would never run`);
+});
+
+test('server-reads.txt: a name the driver cannot run stops the selection rather than being dropped', () => {
+  const can = new Set(['render-a', 'render-b']);
+  assert.deepEqual(sel.serverReads('# a comment\nrender-a   # why\n\nrender-b\n', can), ['render-a', 'render-b']);
+  assert.throws(() => sel.serverReads('render-a\nrender-gone\n', can), /render-gone/);
+  assert.throws(() => sel.serverReads('render-a; rm\n', can), /render-a; rm/);
+});
+
+test('through select(): server.js or web/sw.js selects the list, no server change does not, and editing the list does', () => {
+  const listed = sel.serverReads();
+  const none = sel.select('', [], '', []);
+  for (const n of listed) assert.ok(!none.has(n), `${n} selected with no server change`);
+  for (const f of sel.SERVER_FILES) {
+    const got = sel.select('', [], '', [f]);
+    for (const n of listed) assert.match((got.get(n) || []).join(';'), new RegExp(`server ${f.replace('.', '\\.')}`), `${f} did not select ${n}`);
+  }
+  const edited = sel.select('', ['server-reads.txt'], '', []);
+  for (const n of listed) assert.ok(edited.has(n), `editing server-reads.txt did not run ${n}`);
+});
