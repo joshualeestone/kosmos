@@ -206,7 +206,7 @@ final class TextSizeUITests: XCTestCase {
     private func message(_ app: XCUIApplication, _ n: Int) -> XCUIElement {
         app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Message \(n) of 260")).firstMatch
     }
-    // kosmos#10404: a swipeDown is a fling, and on one runner (a fast one) it flung about ten messages past the one looked for
+    // kosmos#10404: a swipeDown is a fling, and on one runner it flung about ten messages past the one looked for
     // (#9983's run, 12-07: 253-260 to 236-243 in one swipe), after which swiping on only went further back. So: short
     // drags held at their end (no fling), each one steered by where the message is.
     private func height(_ app: XCUIApplication, _ n: Int) -> CGFloat? {
