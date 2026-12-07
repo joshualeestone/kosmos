@@ -1784,7 +1784,8 @@ function sendWithDelivery({ fromPane, sender: resolvedSender, to, text, inReplyT
   let toName = String(to == null ? '' : to).trim();
   if (!toName) return refuse('(nobody named)', 'say which agent this is for');
   /* kosmos#10423: an agent's display name ("Ice Cream Kitty") is sent to that agent when it names exactly one of ours;
-     a name that is neither gets the closest agent name in its refusal. */
+     a name that is neither gets the closest agent name in its refusal. Only when the router finds no card for the name:
+     a sessionName always wins, and a session that is not ours under that name is refused as before, with no hint. */
   if (!chat.resolveCard(roster, toName)) {
     const meant = displayNameTarget(toName, roster);
     if (meant.to) toName = meant.to;
@@ -2128,10 +2129,8 @@ function displayNameTarget(name, roster) {
   if (!close.length && key.length >= 3) {
     close = [...new Set(ours.filter((c) => keys(c).some((k) => k.includes(key) || (k.length >= 3 && key.includes(k)))).map((c) => c.sessionName))];
   }
-  if (close.length && close.length <= 3) {
-    out.hint = close.length === 1 ? '; did you mean ' + close[0] + '? (kosmos msg ' + close[0] + ' ...)'
-      : '; did you mean one of ' + close.join(', ') + '?';
-  }
+  if (close.length === 1) out.hint = '; did you mean ' + close[0] + '? (kosmos msg ' + close[0] + ' ...)';
+  else if (close.length) out.hint = '; did you mean one of ' + close.slice(0, 3).join(', ') + (close.length > 3 ? ' (and ' + (close.length - 3) + ' more)' : '') + '?';
   return out;
 }
 
