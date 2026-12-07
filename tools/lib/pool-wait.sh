@@ -40,7 +40,8 @@ kosmos_pool_waiting() {
 
 # kosmos_pool_wait_applies <only> <part> <class> <repo> <argv0> <pid>: succeeds when a run of tools/run-tests.sh is one
 # the pool check is for: a whole suite (not --only, not a CI part or shard, not a CI job), not started by a test, and
-# not the main canary. The canary counts only when it was started by absolute path on a commit already on origin/main (the queue's
+# not the main canary. The canary counts only when it was started by absolute path on a commit already on
+# origin/main (the queue's
 # _kosmos_canary_genuine in cut-guard.sh also requires "bash" in front; a run cannot see that, so this is a little
 # wider). A run that only names itself canary is asked. Known residual: the canary is a whole suite too, and it waits
 # first in the queue (#5272), so while it runs the probe still waits behind it; it is kept because main's own canary
@@ -58,34 +59,46 @@ kosmos_pool_wait_applies() {
   return 0
 }
 
-# _kosmos_pool_wait_cut_holds: succeeds when this run holds the machine claim AND the claim is a release cut's. An
-# ordinary queued turn (queued-heavy.sh) holds a claim too, labelled "queued run (not a cut): ...", and is asked.
+# _kosmos_pool_wait_cut_holds: succeeds when this run belongs to a release cut: it holds a claim labelled release, or
+# tools/release.sh is one of its ancestors (a cut whose claim did not land, or whose rerun found another cookie on
+# it, is still a cut; refusing its suite would abort the cut after the version bump). An ordinary queued turn
+# (queued-heavy.sh) holds a claim too, labelled "queued run (not a cut): ...", and is asked.
 _kosmos_pool_wait_cut_holds() {
-  local active label
-  command -v kosmos_holds_machine_claim >/dev/null 2>&1 && kosmos_holds_machine_claim || return 1
-  command -v _kosmos_machine_claim_active >/dev/null 2>&1 || return 1
-  active="$(_kosmos_machine_claim_active)"
-  label="$(printf '%s' "$active" | awk '{$1=$2=$3=$4=""; sub(/^ +/,""); print}')"
-  case "$label" in
-    "release (not a cut)"*) return 1 ;;   # the pre-#4911 label of an ordinary queued turn
-    release*) return 0 ;;
-  esac
+  local active label p cmd hops=0
+  if command -v kosmos_holds_machine_claim >/dev/null 2>&1 && kosmos_holds_machine_claim \
+    && command -v _kosmos_machine_claim_active >/dev/null 2>&1; then
+    active="$(_kosmos_machine_claim_active)"
+    label="$(printf '%s' "$active" | awk '{$1=$2=$3=$4=""; sub(/^ +/,""); print}')"
+    case "$label" in
+      "release (not a cut)"*) ;;   # the pre-#4911 label of an ordinary queued turn
+      release*) return 0 ;;
+    esac
+  fi
+  p=$$
+  # KOSMOS_POOL_WAIT_WALK_STOP (a pid, not inspected) is a test seam: this file's tests run inside a cut's own suite,
+  # so their walk must end at the test before it reaches the real release.sh above it.
+  while [ "$hops" -lt 40 ] && [ "${p:-0}" -gt 1 ] 2>/dev/null && [ "$p" != "${KOSMOS_POOL_WAIT_WALK_STOP:-}" ]; do
+    cmd="$(ps -o command= -p "$p" 2>/dev/null)" || break
+    case "$cmd" in */tools/release.sh*|"bash tools/release.sh"*|tools/release.sh*) return 0 ;; esac
+    p="$(ps -o ppid= -p "$p" 2>/dev/null | tr -d ' ')"
+    hops=$((hops + 1))
+  done
   return 1
 }
 
 # kosmos_refuse_whole_suite_if_pool_waiting <when>: returns 1 with the refusal on stderr when the pool is waiting,
 # 0 otherwise. A suite refuses rather than waits: a waiting suite stays in the queue ahead of a probe queued after it,
 # so the probe would wait behind it. KOSMOS_FULL_SUITE_DESPITE_POOL=1 runs anyway and says so. A release cut's own
-# suite is not refused while its claim is on disk. That claim is best-effort (kosmos_claim_machine); a cut whose claim
-# did not land is already treated as an ordinary suite by the queue above, and is asked here too.
+# suite is not refused (see _kosmos_pool_wait_cut_holds).
 kosmos_refuse_whole_suite_if_pool_waiting() {
   local n
+  n="$(kosmos_pool_waiting)" || return 0   # the cheap read first: no marker, nothing more to ask
   _kosmos_pool_wait_cut_holds && return 0
-  n="$(kosmos_pool_waiting)" || return 0
   if [ "${KOSMOS_FULL_SUITE_DESPITE_POOL:-0}" = 1 ]; then
     [ -n "${_kosmos_pool_override_said:-}" ] && return 0   # said once per run, not at both checks
     _kosmos_pool_override_said=1
-    echo "run-tests: the merge pool has $n head(s) waiting, and KOSMOS_FULL_SUITE_DESPITE_POOL=1 runs the whole suite anyway (kosmos#10368)" >&2
+    echo "run-tests: the merge pool has $n head(s) waiting, and KOSMOS_FULL_SUITE_DESPITE_POOL=1 runs the whole" \
+      "suite anyway (kosmos#10368)" >&2
     return 0
   fi
   echo "run-tests: refusing the whole suite ${1:-now}: the merge pool has $n head(s) waiting, and its probe would wait behind this run for about 50 minutes (kosmos#10368). CI runs the whole suite on every pull request. Run yarn test:pre-pr, or tools/run-tests.sh --only <file>..., instead; KOSMOS_FULL_SUITE_DESPITE_POOL=1 runs it anyway." >&2

@@ -6,7 +6,7 @@ Plan (April). Building ask 1, because ask 2 would not have helped either time (n
 
 **How the pool says it is waiting:** one marker file the pool writes, `<marker dir>/merge-pool-waiting` (the same dir as the suite waiters, `~/.cache/kosmos-run-markers`): line 1 the epoch it was written, line 2 the pool process's pid, line 3 the number of heads waiting. A suite treats it as live only when the pid is alive and the write is under 15 minutes old, so a pool that died or stopped never blocks anyone. The writer is the merge pool's own tooling, outside this repo (Baron's; live since 09:40, rewritten every 60 s, deleted when the pool ends).
 
-**Not refused:** the genuine main canary (#5272: absolute path, HEAD on origin/main; a run that only names itself canary is asked), `--only`, a CI part or shard, a run with no marker present, a release cut's own suite (it holds a claim labelled release), and anyone who sets `KOSMOS_FULL_SUITE_DESPITE_POOL=1` (it says so on stderr). An ordinary queued-heavy turn holds a claim too and IS asked.
+**Not refused:** the genuine main canary (#5272: absolute path, HEAD on origin/main; a run that only names itself canary is asked), `--only`, a CI part or shard, a run with no marker present, a release cut's own suite (it holds a claim labelled release, or tools/release.sh is an ancestor, so a cut whose claim did not land is not aborted), and anyone who sets `KOSMOS_FULL_SUITE_DESPITE_POOL=1` (it says so on stderr). An ordinary queued-heavy turn holds a claim too and IS asked.
 
 **Rejected:** reading Baron's pool.spec directly (a repo tool depending on one agent's private folder); refusing every local full suite always (the canary and a real need would have no way through); a probe class (ask 2: it changes the order among waiters, and both stalls had no waiter ahead).
 
@@ -20,3 +20,5 @@ Plan (April). Building ask 1, because ask 2 would not have helped either time (n
 - tools/run-tests.sh: asks at its start and again right after either wait, for whole suites only (kosmos_pool_wait_applies: not --only, CI parts, the genuine canary, or suites inside tests); exits 2 on refusal; fail-open if the lib does not load.
 - tools.pool-wait-10368.test.js: each refusal case with its control, the claim labels through the real cut-guard.sh, which runs are asked, and the wiring in run-tests.sh.
 - package.json test:shell: bash -n tools/lib/pool-wait.sh.
+- CI jobs (GITHUB_ACTIONS=true) are never asked. Known residual: the genuine canary is still a whole suite that goes first in the queue.
+- CLAUDE.md Test section names the refusal and the override.
