@@ -131,6 +131,8 @@ jobs:
           CI_RUNNER: ${{ vars.KOSMOS_CI_RUNNER }}
           # kosmos#10135: `on` runs a pull request's Mac-free node files on hosted ubuntu (see the end of this step).
           NODE_SPLIT: ${{ vars.KOSMOS_CI_NODE_SPLIT }}
+          # kosmos#9889: `off` keeps `suite (shell macOS)` on every pull request (see the end of this step).
+          NO_MAC_SHELL: ${{ vars.KOSMOS_CI_NO_MAC_SHELL }}
           # #4601: leave KOSMOS_CI_SHELL_SHARDS UNSET until (1) a second kosmos-ci runner exists on ANOTHER Mac, or at
           # least another user (one Mac cannot carry a shard at peak, numbers on #4601; two runners under one user
           # would run tests side by side, sharing tmux, ports and launchd), and (2) someone has read what each shell
@@ -206,18 +208,38 @@ jobs:
           # the release cut runs the whole suite on a Mac itself. The variable is the kill switch: anything but `on`,
           # unset included, is the full Mac shape. That shape is never read from the generator: nothing is written, and
           # the suite job uses its own copy of it, so a wrong generator cannot make main's run a part of the suite. A
-          # split matrix that is not one line, or has not exactly the split's seven rows, is not written either.
+          # matrix that is not one line, or has not exactly the rows its shape has, is not written either.
           split=off
           if [ "$EVENT_NAME" = pull_request ] && [ "$NODE_SPLIT" = on ]; then split=on; fi
+          # kosmos#9889: a pull request whose every changed file is one tools/ci-no-mac-shell.sh NAMES (a plan, list or
+          # data file that no macOS shell test reads) leaves out `suite (shell macOS)`, the one suite job that always
+          # takes a hosted Mac. Measured 2026-12-06: a job waited a median of 126 minutes for a hosted Mac, and a
+          # two-file What's New pull request waited 4 h 54 min for this one job. Like the reuse decider above, the
+          # decider is the BASE branch's copy; no copy, any doubt, or the repo variable KOSMOS_CI_NO_MAC_SHELL set to
+          # `off`, and the job runs. Never on a push: main's run keeps the job. The `test` job needs no change: the job
+          # is absent from the matrix, not skipped, so `suite` still succeeds when every job it has passed.
+          macshell=run
+          if [ "$EVENT_NAME" = pull_request ] && [ "$NO_MAC_SHELL" != off ] &&
+             git show "origin/$BASE_REF:tools/ci-no-mac-shell.sh" > "$RUNNER_TEMP/no-mac-shell.sh" 2>/dev/null &&
+             [ -s "$RUNNER_TEMP/no-mac-shell.sh" ]; then
+            if [ "$(bash "$RUNNER_TEMP/no-mac-shell.sh" "origin/$BASE_REF" "$HEAD_SHA")" = skip ]; then macshell=skip; fi
+          fi
           m=""
-          if [ "$split" = on ]; then m="$(node tools/ci-suite-matrix.js on 2>/dev/null)" || m=""; fi
+          if [ "$split" = on ] || [ "$macshell" = skip ]; then m="$(node tools/ci-suite-matrix.js "$split" "$macshell" 2>/dev/null)" || m=""; fi
           rows() { printf '%s' "$m" | grep -o "$1" | wc -l | tr -d ' '; }
-          # The split's rows, counted: three ubuntu node jobs, one Mac node job, three shell jobs, and nothing else.
-          if [ "$(rows '"node_platform":"linux"')" != 3 ] || [ "$(rows '"node_platform":"mac"')" != 1 ] || [ "$(rows '"part":"shell"')" != 3 ] || [ "$(rows '"part":')" != 7 ]; then m=""; fi
+          # The rows, counted, and nothing else. Split: three ubuntu node jobs and one Mac node job; not split (only
+          # written to leave the macOS shell job out): three node jobs with no platform. Shell: two ubuntu jobs, and
+          # the macOS one unless it is left out.
+          want_linux=0; want_mac=0; want_node=3; want_macshell=1
+          if [ "$split" = on ]; then want_linux=3; want_mac=1; want_node=4; fi
+          if [ "$macshell" = skip ]; then want_macshell=0; fi
+          if [ "$(rows '"node_platform":"linux"')" != "$want_linux" ] || [ "$(rows '"node_platform":"mac"')" != "$want_mac" ] || [ "$(rows '"part":"node"')" != "$want_node" ] ||
+             [ "$(rows '"part":"shell","shard":"[12]/2","platform":"linux"')" != 2 ] || [ "$(rows '"part":"shell","shard":"1/1","platform":"mac"')" != "$want_macshell" ] ||
+             [ "$(rows '"part":')" != "$((want_node + 2 + want_macshell))" ]; then m=""; fi
           # One line only: it is written to GITHUB_OUTPUT as name=value, where a second line would be an output of its own.
           [ "$(printf '%s\n' "$m" | wc -l)" -eq 1 ] || m=""
           case "$m" in
-            '['*']') echo "suite_matrix=$m" >> "$GITHUB_OUTPUT"; echo "node split: on" ;;
+            '['*']') echo "suite_matrix=$m" >> "$GITHUB_OUTPUT"; echo "node split: $split; macOS shell job: $macshell" ;;
             *) echo "node split: $split, no matrix written, so the suite takes its full Mac shape" ;;
           esac
 

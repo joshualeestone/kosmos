@@ -154,7 +154,7 @@ test('test.yml: the split is asked for only on a pull request with the variable 
   const lit = WF.match(/\n        include: \$\{\{ fromJSON\(needs\.scope\.outputs\.suite_matrix \|\| '(\[.*\])'\) \}\}\n/);
   assert.ok(lit, 'the suite matrix is scope\'s, with a literal beside it');
   assert.deepEqual(JSON.parse(lit[1]), matrix('off'), 'the literal used when scope gave no matrix must be the full Mac shape');
-  assert.match(WF, /\n          split=off\n          if \[ "\$EVENT_NAME" = pull_request \] && \[ "\$NODE_SPLIT" = on \]; then split=on; fi\n          m=""\n          if \[ "\$split" = on \]; then m="\$\(node tools\/ci-suite-matrix\.js on 2>\/dev\/null\)" \|\| m=""; fi\n/);
+  assert.match(WF, /\n          split=off\n          if \[ "\$EVENT_NAME" = pull_request \] && \[ "\$NODE_SPLIT" = on \]; then split=on; fi\n[\s\S]*?\n          m=""\n          if \[ "\$split" = on \] \|\| \[ "\$macshell" = skip \]; then m="\$\(node tools\/ci-suite-matrix\.js "\$split" "\$macshell" 2>\/dev\/null\)" \|\| m=""; fi\n/);
   // The lines that decide and write the matrix, run for real: split only for a pull request with the variable on, a
   // matrix of more than one line or of another shape is not written, and nothing written is the full Mac shape.
   const from = WF.indexOf('\n          split=off\n');

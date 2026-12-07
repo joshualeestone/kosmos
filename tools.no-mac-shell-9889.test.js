@@ -1,0 +1,199 @@
+'use strict';
+require('./test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
+/**
+ * kosmos#9889: a pull request whose every changed file is one tools/ci-no-mac-shell.sh names leaves out
+ * `suite (shell macOS)`. This proves the decider says `skip` for exactly those files and nothing on every doubt, that
+ * the matrix loses only that one job, that test.yml's scope step asks only on a pull request, from the base branch's
+ * copy, with a kill switch, and that a push to main and the fallback literal keep the job.
+ */
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const cp = require('node:child_process');
+const { matrix } = require('./tools/ci-suite-matrix');
+
+const ROOT = __dirname;
+const DECIDER = path.join(ROOT, 'tools', 'ci-no-mac-shell.sh');
+const WF = fs.readFileSync(path.join(ROOT, '.github', 'workflows', 'test.yml'), 'utf8');
+const MAC_SHELL = { part: 'shell', shard: '1/1', platform: 'mac' };
+
+// A real git repo with a base commit; change(fn) makes a branch from it, and decide() runs the decider on that head.
+function repo() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nomac-9889-'));
+  const git = (...a) => {
+    const r = cp.spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=/dev/null', ...a], { cwd: dir, encoding: 'utf8' });
+    assert.equal(r.status, 0, a.join(' ') + ': ' + r.stderr);
+    return r.stdout.trim();
+  };
+  const write = (rel, text) => { fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true }); fs.writeFileSync(path.join(dir, rel), text); };
+  git('init', '-q', '-b', 'main');
+  write('.claude/plans/a.md', 'plan\n'); write('release/whats-new-pool.json', '{}\n'); write('web/whats-new.json', '{}\n');
+  write('tools/node-macos-only.txt', 'a.test.js\n'); write('tools/x.sh', 'echo x\n'); write('docs/d.md', 'd\n');
+  git('add', '-A'); git('commit', '-qm', 'base');
+  const base = git('rev-parse', 'HEAD');
+  let n = 0;
+  const change = (fn) => {
+    git('checkout', '-q', '-B', 'c' + (n += 1), base);
+    fn({ write, git, dir });
+    git('add', '-A'); git('commit', '-qm', 'change', '--allow-empty');
+    return git('rev-parse', 'HEAD');
+  };
+  const decide = (head, baseRef = base) => {
+    const r = cp.spawnSync('bash', [DECIDER, baseRef, head], { cwd: dir, encoding: 'utf8' });
+    assert.equal(r.status, 0, 'the decider always exits 0: ' + r.stderr);
+    return { out: r.stdout, why: r.stderr };
+  };
+  return { dir, base, git, write, change, decide };
+}
+
+test('the decider: skip for the named files, each alone and all together', () => {
+  const R = repo();
+  for (const f of ['.claude/plans/a.md', '.claude/plans/new-plan_2.pre-challenge.md', 'release/whats-new-pool.json', 'web/whats-new.json', 'tools/node-macos-only.txt']) {
+    const r = R.decide(R.change(({ write }) => write(f, 'changed\n')));
+    assert.equal(r.out, 'skip\n', f + ': ' + r.why);
+    assert.match(r.why, /every changed file is a named plan, list or data file/);
+  }
+  const all = R.change(({ write }) => { for (const f of ['.claude/plans/b.md', 'release/whats-new-pool.json', 'web/whats-new.json', 'tools/node-macos-only.txt']) write(f, 'changed\n'); });
+  assert.equal(R.decide(all).out, 'skip\n');
+  // A named file deleted is still only a named file.
+  assert.equal(R.decide(R.change(({ git }) => git('rm', '-q', '.claude/plans/a.md'))).out, 'skip\n');
+  // The base moved on after the branch was cut: only the branch's own changes count (the merge base, not the base tip).
+  const head = R.change(({ write }) => write('web/whats-new.json', '{"a":1}\n'));
+  R.git('checkout', '-q', 'main'); R.write('tools/x.sh', 'echo moved\n'); R.git('add', '-A'); R.git('commit', '-qm', 'main moved');
+  assert.equal(R.decide(head, 'main').out, 'skip\n', 'a change on the base since the branch was cut is not the pull request\'s');
+});
+
+test('the decider: nothing (the job runs) for any other file, any other mode, and every doubt', () => {
+  const R = repo();
+  const runs = (why, fn, re) => {
+    const r = R.decide(R.change(fn));
+    assert.equal(r.out, '', why + ' must print nothing: ' + r.out);
+    assert.match(r.why, re, why);
+  };
+  // CONTROL: the same repo does say skip, so a nothing below is the rule and not a broken fixture.
+  assert.equal(R.decide(R.change(({ write }) => write('web/whats-new.json', 'x\n'))).out, 'skip\n');
+  runs('a shell file', ({ write }) => write('tools/x.sh', 'echo y\n'), /tools\/x\.sh is not one of the named files/);
+  runs('a named file beside a shell file', ({ write }) => { write('web/whats-new.json', 'x\n'); write('tools/x.sh', 'echo y\n'); }, /tools\/x\.sh is not one of the named files/);
+  runs('docs', ({ write }) => write('docs/d.md', 'e\n'), /docs\/d\.md is not one of the named files/);
+  runs('another json beside the pool (named, not by extension)', ({ write }) => write('release/other.json', '{}\n'), /release\/other\.json is not one of the named files/);
+  runs('another list in tools (named, not by extension)', ({ write }) => write('tools/shell-macos-only.txt', 'x\n'), /tools\/shell-macos-only\.txt is not one of the named files/);
+  runs('a workflow file', ({ write }) => write('.github/workflows/test.yml', 'x\n'), /is not one of the named files/);
+  runs('a plan in a subfolder', ({ write }) => write('.claude/plans/sub/a.md', 'x\n'), /is not a plain plan file/);
+  runs('a plan folder file that is not markdown', ({ write }) => write('.claude/plans/run.sh', 'x\n'), /is not a plain plan file/);
+  runs('a plan with a space in its name', ({ write }) => write('.claude/plans/a b.md', 'x\n'), /is not a plain plan file/);
+  runs('a named file made executable', ({ dir }) => fs.chmodSync(path.join(dir, 'web/whats-new.json'), 0o755), /web\/whats-new\.json changed mode \(100644 to 100755\)/);
+  runs('a named file replaced by a link', ({ dir }) => { fs.rmSync(path.join(dir, 'web/whats-new.json')); fs.symlinkSync('../tools/x.sh', path.join(dir, 'web/whats-new.json')); }, /changed mode \(100644 to 120000\)/);
+  runs('a rename out of the named set (both sides count)', ({ git }) => git('mv', 'web/whats-new.json', 'web/other.json'), /web\/other\.json is not one of the named files/);
+  runs('a rename into the named set', ({ git }) => git('mv', '-f', 'tools/x.sh', 'web/whats-new.json'), /tools\/x\.sh is not one of the named files/);
+  runs('a data file holding the word the LaunchAgents guard reserves', ({ write }) => write('release/whats-new-pool.json', '{"t":"zz-livecheck"}\n'), /holds the word the LaunchAgents guard reserves/);
+  runs('nothing changed', () => {}, /changes nothing/);
+  // The word in a plan is fine: the guard's own search leaves .claude/plans/ out.
+  assert.equal(R.decide(R.change(({ write }) => write('.claude/plans/a.md', 'zz-livecheck\n'))).out, 'skip\n');
+  // Arguments and revisions it cannot use.
+  const head = R.change(({ write }) => write('web/whats-new.json', 'y\n'));
+  for (const [args, re] of [[[], /no base ref or head sha/], [[R.base], /no base ref or head sha/], [[R.base, 'deadbeefdeadbeefdeadbeefdeadbeefdeadbeef'], /is not a commit in this clone/], [['origin/nope', head], /is not a commit in this clone/]]) {
+    const r = cp.spawnSync('bash', [DECIDER, ...args], { cwd: R.dir, encoding: 'utf8' });
+    assert.equal(r.status, 0); assert.equal(r.stdout, '', JSON.stringify(args)); assert.match(r.stderr, re);
+  }
+  // Two histories with no common commit.
+  R.git('checkout', '-q', '--orphan', 'lonely'); R.git('commit', '-qm', 'lonely', '--allow-empty');
+  const lone = R.decide(R.git('rev-parse', 'HEAD'));
+  assert.equal(lone.out, ''); assert.match(lone.why, /no merge base/);
+  // Outside a git repo at all.
+  const bare = fs.mkdtempSync(path.join(os.tmpdir(), 'nomac-9889-norepo-'));
+  const r = cp.spawnSync('bash', [DECIDER, 'main', 'HEAD'], { cwd: bare, encoding: 'utf8', env: { PATH: process.env.PATH, GIT_CEILING_DIRECTORIES: path.dirname(bare) } });
+  assert.equal(r.status, 0); assert.equal(r.stdout, '');
+});
+
+test('the matrix: skip removes the macOS shell job and nothing else, in both shapes', () => {
+  for (const split of ['on', 'off']) {
+    const full = matrix(split); const less = matrix(split, 'skip');
+    assert.ok(full.some((x) => x.part === 'shell' && x.platform === 'mac'), 'CONTROL: the ' + split + ' shape has the job');
+    assert.deepEqual(less, full.filter((x) => !(x.part === 'shell' && x.platform === 'mac')), split);
+    assert.equal(less.length, full.length - 1);
+    for (const other of [undefined, '', 'run', 'SKIP', 'skip ', 'yes', 'true']) assert.deepEqual(matrix(split, other), full, 'anything but exactly skip keeps the job (' + String(other) + ')');
+  }
+  const cli = cp.spawnSync(process.execPath, [path.join(ROOT, 'tools', 'ci-suite-matrix.js'), 'off', 'skip'], { encoding: 'utf8' });
+  assert.deepEqual(JSON.parse(cli.stdout), matrix('off', 'skip'));
+  assert.equal(cli.stdout.trim().split('\n').length, 1, 'one line: it is written to GITHUB_OUTPUT as name=value');
+});
+
+test('test.yml: the scope step leaves the job out only for a pull request the base copy of the decider clears', () => {
+  // The lines that decide and write the matrix, run for real. `git show` is a stub: it stands for the base branch's
+  // copy of the decider, and records what it was asked for.
+  const from = WF.indexOf('\n          split=off\n');
+  const block = WF.slice(from, WF.indexOf('\n          esac\n', from) + 16).split('\n').map((l) => l.replace(/^ {10}/, '')).join('\n');
+  const decide = (env, { decider = 'echo skip', fake } = {}) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nomac-9889-step-'));
+    const out = path.join(dir, 'out'); const bin = path.join(dir, 'bin'); const asked = path.join(dir, 'asked');
+    fs.writeFileSync(out, ''); fs.writeFileSync(asked, ''); fs.mkdirSync(bin); fs.mkdirSync(path.join(dir, 'tools')); fs.mkdirSync(path.join(dir, 'tmp'));
+    fs.writeFileSync(path.join(bin, 'git'), `#!/bin/bash\nprintf '%s\\n' "$*" >> ${JSON.stringify(asked)}\n[ "$1" = show ] || exit 3\n${decider === null ? 'exit 128' : `cat <<'D_END'\nprintf '%s\\n' "args: $*" >> ${JSON.stringify(asked)}\n${decider}\nD_END`}\n`, { mode: 0o755 });
+    fs.writeFileSync(path.join(dir, 'tools', 'ci-suite-matrix.js'), fake === undefined ? fs.readFileSync(path.join(ROOT, 'tools', 'ci-suite-matrix.js'), 'utf8').replace("require('./node-shard')", `require(${JSON.stringify(path.join(ROOT, 'tools', 'node-shard'))})`) : fake);
+    const r = cp.spawnSync('bash', ['-e', '-c', block], { cwd: dir, encoding: 'utf8', env: { PATH: bin + path.delimiter + process.env.PATH, GITHUB_OUTPUT: out, RUNNER_TEMP: path.join(dir, 'tmp'), BASE_REF: 'main', HEAD_SHA: 'abc123', ...env } });
+    assert.equal(r.status, 0, r.stderr);
+    const written = fs.readFileSync(out, 'utf8'); const m = written.match(/^suite_matrix=(.*)\n$/);
+    return { written, matrix: m ? JSON.parse(m[1]) : null, said: r.stdout, asked: fs.readFileSync(asked, 'utf8') };
+  };
+  const PR = { EVENT_NAME: 'pull_request' };
+  // Cleared: the job is gone, in the split shape and in the full Mac shape.
+  let r = decide({ ...PR, NODE_SPLIT: 'on' });
+  assert.deepEqual(r.matrix, matrix('on', 'skip'));
+  assert.match(r.said, /node split: on; macOS shell job: skip/);
+  assert.match(r.asked, /^show origin\/main:tools\/ci-no-mac-shell\.sh\n/, 'the decider is the BASE branch\'s copy');
+  assert.match(r.asked, /\nargs: origin\/main abc123\n/, 'it is given the base ref and the head sha');
+  r = decide({ ...PR });
+  assert.deepEqual(r.matrix, matrix('off', 'skip'));
+  assert.ok(!r.matrix.some((x) => x.platform === 'mac'), 'no hosted Mac shell job');
+  assert.equal(r.matrix.filter((x) => x.part === 'node').length, 3, 'the node jobs stay');
+  // Not cleared: with the split the matrix keeps the job; without it nothing is written and the literal is used.
+  for (const decider of ['true', 'echo no', 'echo skip; echo more', 'echo SKIP', 'exit 1', null]) {
+    assert.deepEqual(decide({ ...PR, NODE_SPLIT: 'on' }, { decider }).matrix, matrix('on'), 'decider: ' + decider);
+    assert.equal(decide({ ...PR }, { decider }).written, '', 'decider: ' + decider);
+  }
+  // Never on a push or any other event, and never with the kill switch off: the decider is not even read.
+  for (const env of [{ EVENT_NAME: 'push' }, { EVENT_NAME: 'push', NODE_SPLIT: 'on' }, { EVENT_NAME: 'workflow_dispatch' }, { ...PR, NO_MAC_SHELL: 'off' }]) {
+    const x = decide(env);
+    assert.equal(x.written, '', JSON.stringify(env)); assert.equal(x.asked, '', JSON.stringify(env) + ' read the decider');
+  }
+  assert.deepEqual(decide({ ...PR, NODE_SPLIT: 'on', NO_MAC_SHELL: 'off' }).matrix, matrix('on'));
+  assert.deepEqual(decide({ ...PR, NO_MAC_SHELL: 'OFF' }).matrix, matrix('off', 'skip'), 'only exactly `off` is the kill switch');
+  // A generator whose answer is not the shape asked for is not written: the job would be lost or kept by accident.
+  const J = (rows) => `console.log(${JSON.stringify(JSON.stringify(rows))})`;
+  for (const rows of [matrix('off'), matrix('on', 'skip'), matrix('off', 'skip').slice(1), matrix('off', 'skip').filter((x) => x.part !== 'shell'), [...matrix('off', 'skip'), MAC_SHELL, MAC_SHELL].slice(1)]) {
+    assert.equal(decide({ ...PR }, { fake: J(rows) }).written, '', JSON.stringify(rows));
+  }
+  for (const rows of [matrix('on'), matrix('off', 'skip'), matrix('on', 'skip').slice(0, 5)]) {
+    assert.equal(decide({ ...PR, NODE_SPLIT: 'on' }, { fake: J(rows) }).written, '', JSON.stringify(rows));
+  }
+  // The wiring around the step.
+  assert.match(WF, /\n          NO_MAC_SHELL: \$\{\{ vars\.KOSMOS_CI_NO_MAC_SHELL \}\}\n/);
+  assert.match(WF, /\n             git show "origin\/\$BASE_REF:tools\/ci-no-mac-shell\.sh" > "\$RUNNER_TEMP\/no-mac-shell\.sh" 2>\/dev\/null &&\n/);
+  const lit = WF.match(/\n        include: \$\{\{ fromJSON\(needs\.scope\.outputs\.suite_matrix \|\| '(\[.*\])'\) \}\}\n/);
+  assert.ok(JSON.parse(lit[1]).some((x) => x.part === 'shell' && x.platform === 'mac'), 'the literal used when scope gave nothing keeps the macOS shell job');
+  // The required check: `test` passes on suite success, and an absent matrix job leaves suite a success.
+  assert.match(WF, /\n          \[ "\$SUITE_RESULT" = success \]\n/);
+});
+
+test('the named files are what the decider says, and no macOS shell test names one of them', () => {
+  const src = fs.readFileSync(DECIDER, 'utf8');
+  const named = src.match(/\n    (release\/[^)]+)\) ;;\n/);
+  assert.ok(named, 'the named files are one case arm');
+  assert.deepEqual(named[1].split('|').sort(), ['release/whats-new-pool.json', 'tools/node-macos-only.txt', 'web/whats-new.json']);
+  // Every command of the macOS shell job that is a test file: none may name a named file, or the job would be
+  // left out for a change it judges. tools/test-release-detached.sh writes a pool of its own in a temp tree.
+  const sh = require('./tools/shell-shard');
+  const cmds = sh.forPlatform(sh.commands(), 'mac');
+  assert.ok(cmds.length > 30, 'CONTROL: the macOS shell job has commands');
+  const tests = cmds.filter((c) => !sh.SYNTAX_ONLY.test(c)).map((c) => c.split(' ').pop());
+  assert.ok(tests.length >= 30, 'CONTROL: and at least the 30 listed tests');
+  const OWN_FIXTURE = { 'tools/test-release-detached.sh': /> "\$BUILD\/release\/whats-new-pool\.json"/ };
+  for (const f of tests) {
+    const text = fs.readFileSync(path.join(ROOT, f), 'utf8');
+    for (const n of ['whats-new-pool.json', 'whats-new.json', 'node-macos-only.txt']) {
+      if (!text.includes(n)) continue;
+      assert.ok(OWN_FIXTURE[f] && OWN_FIXTURE[f].test(text), f + ' names ' + n + ': read it, then either take the file out of tools/ci-no-mac-shell.sh or record here that the test builds its own');
+    }
+  }
+});
