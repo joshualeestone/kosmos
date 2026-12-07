@@ -61,25 +61,32 @@ test('#3953 CONTROL: the same session crashed back to a shell is still killed an
 });
 
 /* #3953 (second half): the Grok and Gemini report hooks run `node "<bridge>"`, and Codex runs its bridge through
-   `#!/usr/bin/env node`. A pane inherits the tmux server's PATH, which on a Mac whose server launchd started (and on
-   any Kosmos-only Mac) has no node, so those agents' self-reports failed silently. The supervisor now APPENDS the
-   node it resolved (NODE_BIN) to the server's PATH for those runners: a person's own node still comes first. */
+   `#!/usr/bin/env node`. The PATH a pane gets can have no node on it (a Mac whose board launchd started, and any
+   Kosmos-only Mac), so those agents' self-reports failed silently. The supervisor APPENDS the node it resolved
+   (NODE_BIN) to the pane's PATH for those runners: a person's own node still comes first. Which PATH that is changed
+   with kosmos#10250: see the test below. */
 const LAUNCH_TMUX = nodePath.join(SANDBOX, 'launch-tmux.sh');
 fs.writeFileSync(LAUNCH_TMUX, [
   '#!/bin/bash',
   'case "$1" in',
   '  has-session) exit 1 ;;',
-  // Answers ONLY `show-environment -g PATH`, and only when SERVER_PATH is set, so a wrong lookup reads as no PATH.
+  // Answers `show-environment -g PATH` when SERVER_PATH is set. The supervisor no longer asks (kosmos#10250); the
+  // answer stays so that a supervisor which asked again, and used it, would be caught by the test below.
   '  show-environment) if [ "$2" = -g ] && [ "$3" = PATH ] && [ -n "${SERVER_PATH:-}" ]; then printf "%s\\n" "$SERVER_PATH"; exit 0; fi; exit 1 ;;',
   '  new-session) printf "%s\\n" "$*" >> "$REC"; exit 0 ;;',
   '  *) exit 0 ;;',
   'esac',
 ].join('\n') + '\n', { mode: 0o755 });
 
-function launch(runner, serverPath = 'PATH=/usr/bin:/bin') {
+/* SERVER_ONLY is a folder no machine has, so a pane handed the server's PATH is told apart on every machine. DIRTY_PATH
+   is this job's PATH with a relative entry before it and an empty one after it, so the test does not depend on the
+   machine's PATH being clean (a trailing colon is common) and shows the two kinds of entry being removed. */
+const SERVER_ONLY = '/srv-3953-not-a-folder/bin';
+const DIRTY_PATH = `rel-3953:${process.env.PATH || ''}:`;
+function launch(runner, serverPath = `PATH=${SERVER_ONLY}`, jobPath = process.env.PATH) {
   const rec = nodePath.join(SANDBOX, `launch-${runner}-${Math.random().toString(36).slice(2)}.txt`);
   const r = spawnSync('/bin/bash', [SUP, `a-${runner}`, SANDBOX, '/usr/bin/true', LAUNCH_TMUX, '', runner === 'claude' ? '' : 'm', runner], {
-    env: { PATH: process.env.PATH, AGENT_WORKFORCE_GONE_RECHECK_SECS: '0', HOME: SANDBOX, AGENT_WORKFORCE_HOME: SANDBOX, AGENT_WORKFORCE_DATA: nodePath.join(SANDBOX, 'data'), REC: rec, SERVER_PATH: serverPath },
+    env: { PATH: jobPath, AGENT_WORKFORCE_GONE_RECHECK_SECS: '0', HOME: SANDBOX, AGENT_WORKFORCE_HOME: SANDBOX, AGENT_WORKFORCE_DATA: nodePath.join(SANDBOX, 'data'), REC: rec, SERVER_PATH: serverPath },
     encoding: 'utf8', timeout: 20000,
   });
   return { r, rec: fs.existsSync(rec) ? fs.readFileSync(rec, 'utf8') : '' };
@@ -87,28 +94,23 @@ function launch(runner, serverPath = 'PATH=/usr/bin:/bin') {
 
 /* kosmos#10250: a new session gets the PATH of the client that makes it (this job), never the tmux server's, so node
    goes after THIS JOB's PATH, with its empty and relative entries removed (they would mean the pane's own folder).
-   The stub's server PATH (/usr/bin:/bin) is the control: a pane handed that one would not match what it really gets. */
-test('#3953: a Grok, Gemini or Codex pane gets node on its PATH, after this job\'s own PATH (not the tmux server\'s)', { skip: SKIP_POSIX_SUPERVISOR }, () => {
+   Whatever the server says about its PATH (a value, nothing, or unset with -PATH) changes nothing: it is not asked. */
+test('#3953: a Grok, Gemini or Codex pane gets node on its PATH, after this job\'s own PATH (not the tmux server\'s), whatever the server holds', { skip: SKIP_POSIX_SUPERVISOR }, () => {
   const nodeDir = nodePath.dirname(spawnSync('/bin/bash', ['-c', 'command -v node'], { encoding: 'utf8' }).stdout.trim());
   assert.ok(nodeDir && nodeDir !== '.', 'this machine has no node on PATH, so the supervisor resolves none and the test proves nothing');
-  const jobPath = String(process.env.PATH || '').split(':').filter((e) => e.startsWith('/')).join(':');
-  assert.notStrictEqual(jobPath, '/usr/bin:/bin', 'this job\'s PATH equals the stub server\'s, so the two cannot be told apart here');
+  const want = DIRTY_PATH.split(':').filter((e) => e.startsWith('/')).join(':');
+  assert.notStrictEqual(want, DIRTY_PATH, 'CONTROL: the job PATH given holds entries that must be removed');
   for (const runner of ['grok', 'gemini', 'codex']) {
-    const out = launch(runner);
-    assert.ok(/new-session/.test(out.rec), `the ${runner} arm did not launch: ${out.r.stderr}`);
-    assert.ok(out.rec.includes(`-e PATH=${jobPath}:${nodeDir} `),
-      `a ${runner} pane's report bridge cannot find node after this job's PATH: ${out.rec}`);
-    assert.ok(!out.rec.includes(`-e PATH=/usr/bin:/bin:${nodeDir} `),
-      `a ${runner} pane was handed the tmux server's PATH, which a new session never gets: ${out.rec}`);
-  }
-});
-
-test('#3953: with no PATH on the server (none set, unset with -PATH, or no server), the pane gets this script\'s PATH plus node', { skip: SKIP_POSIX_SUPERVISOR }, () => {
-  const nodeDir = nodePath.dirname(spawnSync('/bin/bash', ['-c', 'command -v node'], { encoding: 'utf8' }).stdout.trim());
-  for (const serverPath of ['', '-PATH']) {
-    const out = launch('grok', serverPath);
-    assert.ok(out.rec.includes(`-e PATH=${process.env.PATH}:${nodeDir} `),
-      `server PATH ${JSON.stringify(serverPath)}: the pane did not fall back to the supervisor's PATH plus node: ${out.rec}`);
+    for (const serverPath of [`PATH=${SERVER_ONLY}`, '', '-PATH']) {
+      const out = launch(runner, serverPath, DIRTY_PATH);
+      const at = `${runner}, server PATH ${JSON.stringify(serverPath)}`;
+      assert.ok(/new-session/.test(out.rec), `${at}: the arm did not launch: ${out.r.stderr}`);
+      assert.ok(out.rec.includes(`-e PATH=${want}:${nodeDir} `),
+        `${at}: the pane's report bridge cannot find node after this job's PATH, its empty and relative entries removed: ${out.rec}`);
+      assert.ok(!out.rec.includes(SERVER_ONLY),
+        `${at}: the pane was handed the tmux server's PATH, which a new session never gets: ${out.rec}`);
+      assert.ok(!out.rec.includes('rel-3953'), `${at}: a relative entry reached the pane: ${out.rec}`);
+    }
   }
 });
 
