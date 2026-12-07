@@ -31,3 +31,10 @@
 ## Weakest premise
 Measured only on macOS with tmux 3.5a and 3.6a. On a tmux that honours `-e PATH=`, both routes carry the same value, so the change is safe there too; the CONTROL test reports it.
 A side effect, measured by a review on a private server: when this `new-session` starts the tmux server, the server keeps that pane's PATH as its global PATH, and `run-shell` hooks run with it. Before, it kept this job's raw PATH. Nothing in the supervisor or the engine reads the server's PATH (only its CLAUDE_CONFIG_DIR), and the hooks call tmux by path.
+
+## After the rebase over kosmos#10231 (2026-12-06)
+
+Main gained `with_tool_dirs` (a claude pane gets `~/.bun/bin`) while this was open. Both are kept: the token-only arm is now
+`abs_path_only "$(with_tool_dirs "$PATH")" "$WORKDIR"`, handed to the pane by `tmux_new_session`. A new test reads a real
+guarded pane: the tool folder is there once, last, with no empty or relative entry; an unguarded pane inherits it.
+One blind round on the merged result (Sonnet): no blocker, no warning in the code; the missing test it named is that one.

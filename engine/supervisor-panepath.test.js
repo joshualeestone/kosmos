@@ -130,3 +130,34 @@ test('on a fresh tmux server (this new-session starts it), the pane gets the PAT
   assert.notEqual(priv(['list-sessions']).status, 0, 'fixture: the private server is still running');
   assert.equal(paneReads('tmux_new_session', ['-e', 'PATH=/fresh:/usr/bin:/bin']), '/fresh:/usr/bin:/bin');
 });
+
+// kosmos#10231 met this change: a claude pane also needs the tool folder (~/.bun/bin), and under the token-only guard its
+// PATH is the cleaned list handed over by tmux_new_session. The supervisor's own three lines are run here, taken from
+// its text, and the PATH is read from a real pane.
+test('a guarded claude pane really gets the tool folder, once, last, and only absolute entries', { skip: SKIP }, () => {
+  const own = SUP.match(/\nif \[ "\$RUNNER" = claude \]; then (PATH="\$\(with_tool_dirs "\$PATH"\)"; export PATH); fi\n/);
+  const guard = SUP.match(/\n\s+(_guard_path="\$PATH")\n\s+(_guard_path="\$\(abs_path_only "\$\(with_tool_dirs "\$_guard_path"\)" "\$WORKDIR"\)")\n/);
+  assert.ok(own && guard, 'the supervisor no longer builds the guarded pane PATH with the lines this test runs');
+  const home = fs.mkdtempSync(path.join(SANDBOX, 'home-')); const bun = path.join(home, '.bun', 'bin'); fs.mkdirSync(bun, { recursive: true });
+  const work = fs.mkdtempSync(path.join(SANDBOX, 'work-'));
+  const reads = (lines, clientPath) => {
+    const name = `g${++n}`; const out = path.join(SANDBOX, `${name}.out`);
+    const script = `set -u\n${FNS}${grab('with_tool_dirs')}\nTMUX_BIN=${JSON.stringify(TMUX)}\nWORKDIR=${JSON.stringify(work)}\nPANE_ENV=()\n${lines.join('\n')}\n`
+      + `tmux_new_session -d -s ${name} \${PANE_ENV[@]+"\${PANE_ENV[@]}"} /bin/sh -c 'printf %s "$PATH" > "$1"' x ${JSON.stringify(out)}\n`;
+    execFileSync('/bin/bash', ['-c', script], { encoding: 'utf8', env: { PATH: clientPath, HOME: home } });
+    const until = Date.now() + 5000;
+    while (Date.now() < until) { try { const t = fs.readFileSync(out, 'utf8'); if (t) return t; } catch { /* not yet */ } spawnSync('/bin/sleep', ['0.1']); }
+    assert.fail(`the pane ${name} never wrote its PATH`);
+  };
+  const DIRTY = '/usr/bin::rel/bin:/bin:.';   // an empty entry, a relative one and "."
+  const hand = 'PANE_ENV+=(-e "PATH=$_guard_path")';
+  const got = reads([own[1], guard[1], guard[2], hand], DIRTY).split(':');
+  assert.deepEqual(got, ['/usr/bin', '/bin', bun], 'the person\'s folders first, the tool folder last and once, nothing empty or relative');
+  // Unguarded: no -e PATH=, so the pane inherits this job's PATH, tool folder included (and its other entries as they were).
+  assert.equal(reads([own[1]], DIRTY), DIRTY + ':' + bun);
+  // CONTROL: without the supervisor's own with_tool_dirs line and the one inside the guard's, the folder is not there.
+  assert.deepEqual(reads([guard[1], guard[2].replace('$(with_tool_dirs "$_guard_path")', '$_guard_path'), hand], DIRTY).split(':'), ['/usr/bin', '/bin']);
+  // CONTROL: handed over by -e alone (plain new-session), the cleaned list never reaches the pane.
+  const plain = reads([own[1], guard[1], guard[2], hand, 'tmux_new_session() { "$TMUX_BIN" new-session "$@"; }'], DIRTY);
+  assert.equal(plain, DIRTY + ':' + bun);
+});
