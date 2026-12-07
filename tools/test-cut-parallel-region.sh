@@ -106,7 +106,9 @@ run() {
   # the page gate stub: print a PASS line the region greps for, then (kosmos#9785) the runner's FAILED-LIST line when
   # PAGE_LIST is set, then exit PAGE_EXIT.
   # PAGE_REFUSE prints a 🛑 refusal and stops before any check or summary, as the runner does with no Playwright.
-  printf '%s\n' '[ -z "${PAGE_REFUSE:-}" ] || { echo "🛑 stub refusal: no Playwright"; exit 2; }; echo "PASS stub-page-check"; [ -z "${PAGE_LIST:-}" ] || echo "FAILED-LIST:  $PAGE_LIST"; exit "${PAGE_EXIT:-0}"' > "$repo/tools/browser-checks.sh"
+  printf '%s\n' '[ -z "${PAGE_REFUSE:-}" ] || { echo "🛑 stub refusal: no Playwright"; exit 2; }; echo "PASS stub-page-check"; [ -z "${PAGE_FIRST:-}" ] || echo "FAIL  $PAGE_FIRST (first attempt)"; [ -z "${PAGE_NOW:-}" ] || printf "%s\n" "$PAGE_NOW" | tr "|" "\n" | sed "s/^/FAILED-NOW:  /"; [ -z "${PAGE_LIST:-}" ] || echo "FAILED-LIST:  $PAGE_LIST"; exit "${PAGE_EXIT:-0}"' > "$repo/tools/browser-checks.sh"
+  # kosmos#10327: PAGE_NOW (a|b) prints the runner's "FAILED-NOW:  <entry>" line per final failure; PAGE_FIRST prints a
+  # first-attempt FAIL line only, which is not final and must not be said.
   # the suite stub: print the tally lines the region greps for, then exit YARN_EXIT.
   {
     printf '%s\n' '#!/usr/bin/env bash'
@@ -148,6 +150,15 @@ run() {
   if [ -n "$notwant" ]; then
     # A case match, not a pipe into grep -q: under pipefail an early reader can make the pipe fail (#8195).
     case "$out" in *"$notwant"*) bad "  ^ printed what it must not: [$notwant]" ;; *) ok "  ^ and did not print [$notwant]" ;; esac
+  fi
+  # kosmos#10327: WANT_REC, a line the cut's record must hold after this run; WANT_ORDER="a<<b", a must print before b.
+  if [ -n "${WANT_REC:-}" ]; then
+    if grep -qF -- "$WANT_REC" "$fhome/.claude/logs/cut-suite-runs.log" 2>/dev/null; then ok "  ^ the record of cuts holds [$WANT_REC]"; else bad "  ^ the record of cuts does not hold [$WANT_REC]"; fi
+  fi
+  if [ -n "${WANT_ORDER:-}" ]; then
+    local a="${WANT_ORDER%%<<*}" b="${WANT_ORDER#*<<}" la lb
+    la="$(printf '%s\n' "$out" | grep -nF -- "$a" | head -1 | cut -d: -f1)"; lb="$(printf '%s\n' "$out" | grep -nF -- "$b" | head -1 | cut -d: -f1)"
+    if [ -n "$la" ] && [ -n "$lb" ] && [ "$la" -lt "$lb" ]; then ok "  ^ [$a] is printed before [$b]"; else bad "  ^ order: [$a] at line ${la:-none}, [$b] at line ${lb:-none}"; fi
   fi
   rm -rf "$repo" "$bin" "$fhome"
 }
@@ -194,6 +205,21 @@ run "parallel: RED page names every check in its FAILED-LIST"       "$P YARN_EXI
 run "parallel: RED page with no FAILED-LIST says it cannot read it" "$P YARN_EXIT=0 PAGE_EXIT=1 RERUN_RC=0" 1 "WHICH checks failed cannot be read"
 run "parallel: the shell part's count is in the cut log"             "$P"                                  0 "shell part: all 3 of 3 test:shell commands passed (1 shard)"
 run "parallel: node red dismissed, the shell part's own run is counted" "$P YARN_EXIT=1 RERUN_RC=0 PAGE_EXIT=0 SHELL_NONE=1 SHELL_RERUN=1" 0 "(isolation rerun) shell part: all 3 of 3 test:shell commands passed (1 shard)"
+
+# kosmos#10327: while the suite runs beside it, a page check that has failed for good is said at once and recorded,
+# before the suite's own tally is read; the verdict is unchanged. Controls: a green page layer says nothing, a
+# first-attempt FAIL line says nothing, and the serial path (page layer after the suite) has no early word to give.
+echo "--- kosmos#10327: the early word on a red page layer ---"
+grep -qF 'kosmos_page_red_watch "$_page_log" "$V" "$_page_watch_stop"' "$REGION" && ok "region starts the page-red watch beside the page layer" || bad "region does not start kosmos_page_red_watch"
+WANT_REC="version=9.9.9 page_red_now=chk-a" WANT_ORDER="ALREADY RED<<ℹ tests 1" \
+run "parallel: a final red is said at once, and the cut still ABORTS"  "$P YARN_EXIT=0 PAGE_EXIT=1 RERUN_RC=0 PAGE_NOW=chk-a|chk-b PAGE_LIST=chk-a|chk-b" 1 "the page layer is ALREADY RED"
+WANT_REC="version=9.9.9 page_red_now=chk-b" \
+run "parallel: every final red is said, the second too"               "$P YARN_EXIT=0 PAGE_EXIT=1 RERUN_RC=0 PAGE_NOW=chk-a|chk-b PAGE_LIST=chk-a|chk-b" 1 "): chk-b. It failed for good"
+run "parallel: a final red said, then the full list as before"        "$P YARN_EXIT=0 PAGE_EXIT=1 RERUN_RC=0 PAGE_NOW=chk-a|chk-b PAGE_LIST=chk-a|chk-b" 1 "2 failed, from the runner's FAILED-LIST"
+run "parallel: the early word does not make a green exit red"         "$P YARN_EXIT=0 PAGE_EXIT=0 RERUN_RC=0 PAGE_NOW=chk-a" 0 "the page layer is ALREADY RED"
+run "parallel: a green page layer says nothing early (control)"       "$P"                                  0 "" "ALREADY RED"
+run "parallel: a first-attempt FAIL is not final and is not said"     "$P PAGE_FIRST=chk-a"                 0 "" "ALREADY RED"
+run "serial: no watch, so no early word (the page layer runs last)"   "YARN_EXIT=0 PAGE_EXIT=1 PAGE_NOW=chk-a PAGE_LIST=chk-a" 1 "" "ALREADY RED"
 
 echo
 # kosmos#9878 CONTROL: step 3 reads two strings that tools/lib/cut-rerun-guard.sh writes, and the stubs above copy
