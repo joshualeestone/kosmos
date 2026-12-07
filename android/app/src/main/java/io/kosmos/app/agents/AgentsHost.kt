@@ -164,6 +164,7 @@ fun AgentsHost(
             onClose = { poller.closeChat() },
             // A session gone from the list is not running as far as the app knows: a failed send says so.
             agentRunning = Agents.runningForChat(agent),
+            agent = agent,
             // kosmos#8952: whether it waits on the person, and on a permission prompt, so a question or permission with no
             // buttons says where to answer (Chat.askingNow). A session gone from the list waits on nothing.
             waiting = agent?.let(Chat::waitsOnAnswer) == true,

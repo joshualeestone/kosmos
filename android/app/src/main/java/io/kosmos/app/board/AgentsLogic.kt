@@ -17,7 +17,7 @@ import java.util.Locale
  *    to (AgentSort.talked), is ported, for the first read and for newcomers, as the iPhone opens on it;
  *  - the memory ring (contextPercent, memBand, memoryWords), Today's fields (needsReason, stateProjectName,
  *    waitingSince), New Agent's (boardSeesIt, commitments, model), openAckDue and lastActiveAt/createdAt;
- *  - toneWord (Today and the DM header colour a word by tone; the list colours it by pill);
+ *  - Today's use of toneWord (the chat header's is ported, as chatHeader, kosmos#8046 slice D);
  *  - BoardClient's macRefused (a session ended twice in 30 s): Android hands an ended session back to the board page,
  *    whose gate signs in again, so the phone has no reconnect of its own to count;
  *  - the "last heard" clock in the not-updating line (Board.heardWhen): Android has no Mac list here to read it from.
@@ -237,6 +237,30 @@ object Agents {
         if (word in needsYouWords || agent.needsYou) return Tone.NEEDS_YOU
         if (word == "Working") return Tone.WORKING
         return Tone.QUIET
+    }
+
+    /**
+     * Where the word is coloured by the tone instead of a pill (the chat header): the same word, except that a needs-you
+     * tone never says Idle or Working (Board.toneWord), so the word and its colour never disagree.
+     */
+    fun toneWord(agent: Agent): String {
+        val word = statusWord(agent)
+        return if (tone(agent) == Tone.NEEDS_YOU && (word == "Idle" || word == "Working")) "Issue" else word
+    }
+
+    /** kosmos#8046 slice D: the chat header's second line and whether the "is working" line shows (ChatView's title). */
+    data class ChatHeader(val word: String, val tone: Tone, val strong: Boolean, val working: Boolean)
+
+    /**
+     * ChatView's title and `working`: the tone's word in the tone's colour, strong when it asks for the person. When the
+     * chat has stopped answering ([lost]) the plain status word, quiet and grey, since it is no longer current, and no
+     * working line. An agent gone from the list (null) has no second line.
+     */
+    fun chatHeader(agent: Agent?, lost: Boolean): ChatHeader? {
+        agent ?: return null
+        if (lost) return ChatHeader(statusWord(agent), Tone.QUIET, strong = false, working = false)
+        val t = tone(agent)
+        return ChatHeader(toneWord(agent), t, strong = t == Tone.ASKED || t == Tone.NEEDS_YOU, working = t == Tone.WORKING)
     }
 
     // MARK: the pill (kosmos#7342)

@@ -96,10 +96,12 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import io.kosmos.app.board.Agents
 import io.kosmos.app.board.Chat
 import io.kosmos.app.board.ChatPoller
 import io.kosmos.app.shell.AppTextSizeScope
 import io.kosmos.app.sweep.SweepDots
+import io.kosmos.app.sweep.SweepRing
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -126,6 +128,15 @@ class ChatPalette(val dark: Boolean) {
     val link = pair(0x2457c5, 0x9db8ff)
     val banner = pair(0xf3efe6, 0x1c1f23)
     val danger = pair(0xc62828, 0xff6961)
+    /** The chat header's word for an agent that asks (amber) or needs the person (red): AgentsView.swift's Palette
+     *  askedWord and dangerWord, which Palette.word(tone) draws the DM header's status in. */
+    val askedWord = pair(0x7a5200, 0xffca55)
+    val dangerWord = pair(0xb3261e, 0xff6b5e)
+    fun word(tone: Agents.Tone): Color = when (tone) {
+        Agents.Tone.ASKED -> askedWord
+        Agents.Tone.NEEDS_YOU -> dangerWord
+        Agents.Tone.WORKING, Agents.Tone.QUIET -> secondary
+    }
     val field = pair(0xf2f2f7, 0x1c1c1e)
     val send = pair(0x2457c5, 0x9db8ff)
     /** A choice button's fill (AgentsView.swift's Palette.card) and edge (ChatChoices.swift's optionStroke, 3:1). */
@@ -172,6 +183,9 @@ fun ChatScreen(
     now: Long,
     macName: String? = null,
     agentRunning: Boolean = true,
+    /** kosmos#8046 slice D: the agent's row in the Agents list, kept current by its reads, for the header's status line
+     *  and the working line (Agents.chatHeader); null (a session gone from the list) shows the name only. */
+    agent: Agents.Agent? = null,
     /** The agent waits on an answer from the person (Chat.waitsOnAnswer), and waits on a permission prompt
      *  (awaitingApproval): a question or permission row with no buttons then says where to answer (Chat.askingNow). */
     waiting: Boolean = false,
@@ -196,7 +210,8 @@ fun ChatScreen(
 
     KeyboardLeftToTheChat()
     Column(modifier.fillMaxSize().background(p.ground).statusBarsPadding().imePadding()) {
-        TopBar(name, p, onBack)
+        val header = Agents.chatHeader(agent, lost = state.notAnswering)
+        TopBar(name, header, p, onBack)
         HorizontalDivider(color = p.separator, thickness = 0.5.dp)
         if (state.thread != null && (state.notAnswering || state.refused != null)) {
             Text(
@@ -210,7 +225,7 @@ fun ChatScreen(
             val thread = state.thread
             when {
                 thread != null -> Conversation(name, thread, state, p, now, time, agentRunning, onRetryPending, onRetryRow, onDelete, onPress, clock,
-                    waiting, approval, onEarlier, onRetryEarlier)
+                    waiting, approval, onEarlier, onRetryEarlier, working = header?.working == true)
                 // A message sent before any conversation was read is still shown, with its not-sent line if it fails
                 // (ChatView's pendingBubbles under the loading and failure states).
                 else -> Column(Modifier.fillMaxSize()) {
@@ -250,15 +265,23 @@ fun ChatScreen(
 }
 
 @Composable
-private fun TopBar(name: String, p: ChatPalette, onBack: () -> Unit) {
-    Row(Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+private fun TopBar(name: String, header: Agents.ChatHeader?, p: ChatPalette, onBack: () -> Unit) {
+    // At least 52 dp, and taller when large text needs it for the name and the status under it (measured: at 1.5x the
+    // word reached the divider in a fixed 52 dp).
+    Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 4.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(
             Modifier.size(44.dp).clip(CircleShape).clickable(role = Role.Button, onClickLabel = "Back", onClick = onBack)
                 .semantics { contentDescription = "Back" },
             contentAlignment = Alignment.Center,
         ) { Text("‹", color = p.link, fontSize = 30.sp) }
-        Text(name, color = p.primary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.semantics { heading() })
+        // kosmos#8046 slice D: the status under the name, as ChatView's title (one heading for TalkBack, name then word).
+        Column(Modifier.weight(1f).padding(end = 12.dp).semantics(mergeDescendants = true) { heading() }) {
+            Text(name, color = p.primary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            if (header != null) Text(header.word, color = p.word(header.tone), fontSize = 12.sp, lineHeight = 15.sp,
+                fontWeight = if (header.strong) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        }
     }
 }
 
@@ -406,7 +429,7 @@ private fun Conversation(
     name: String, thread: Chat.Thread, state: ChatPoller.State, p: ChatPalette, now: Long, time: (Long) -> String,
     agentRunning: Boolean, onRetryPending: suspend (String) -> Unit, onRetryRow: suspend (Chat.Row) -> Unit,
     onDelete: (String) -> Unit, onPress: (Chat.ChoiceOption, Chat.Choices) -> Unit, clock: () -> Long,
-    waiting: Boolean, approval: Boolean, onEarlier: () -> Unit, onRetryEarlier: () -> Unit,
+    waiting: Boolean, approval: Boolean, onEarlier: () -> Unit, onRetryEarlier: () -> Unit, working: Boolean = false,
 ) {
     val scope = rememberCoroutineScope()
     // The buttons' own clock: read again when an armed choice or the answered lock runs out, so they come back on then
@@ -528,7 +551,7 @@ private fun Conversation(
     // scroll took over, where the loose test above would miss a single new line.
     val lastShown by remember { derivedStateOf {
         val info = list.layoutInfo
-        info.visibleItemsInfo.lastOrNull()?.let { it.index == info.totalItemsCount - 1 && it.offset + it.size <= info.viewportEndOffset + 1 } ?: true
+        info.visibleItemsInfo.lastOrNull()?.let { it.index == info.totalItemsCount - 1 && it.offset + it.size <= info.viewportEndOffset - info.afterContentPadding + 1 } ?: true
     } }
     // Saved per opening of the chat (kosmos#10334): a rotation keeps them, with the list's own saved place; a new
     // opening, or the process started again, has another id, so nothing saved from before applies.
@@ -652,12 +675,16 @@ private fun Conversation(
     // phone's alone.
     val maxWidth = (LocalConfiguration.current.screenWidthDp * if (LocalDensity.current.fontScale > 1.3f) 0.85f else 0.78f).dp
 
+    // kosmos#8046 slice D: the working line's room, kept under the newest message whether or not it shows, so its coming
+    // and going moves nothing (ChatView's endRoom: the line plus 10). One line of 13 sp at the drawn text size.
+    val workingRoom = with(LocalDensity.current) { 18.sp.toDp() } + 10.dp
     // One message menu at a time in the chat, as the iPhone shows one sheet at a time (kosmos#8046 slice C); unlike its
     // sheet, a menu goes with its message (see LocalOpenMenu). A press that catches the list moving opens none.
     CompositionLocalProvider(LocalOpenMenu provides remember { mutableStateOf<Any?>(null) },
         LocalListMoving provides remember(list) { { list.isScrollInProgress } }) {
     Box(Modifier.fillMaxSize()) {
-        LazyColumn(state = list, modifier = Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 8.dp)) {
+        LazyColumn(state = list, modifier = Modifier.fillMaxSize(),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(top = 8.dp, bottom = workingRoom)) {
             items(lines, key = { it.key }) { line ->
                 when (line) {
                     is Line.Item -> when (val it = line.item) {
@@ -678,14 +705,35 @@ private fun Conversation(
             }
         }
         if (state.earlier.loading) EarlierLoadingLine(p, Modifier.align(Alignment.TopCenter))
+        if (working) WorkingLine(name, p, Modifier.align(Alignment.BottomStart))
         if (unseen) {
             // The ground colour on the link colour, as the send arrow: readable in dark mode too (white on the light blue is not).
             Text(Chat.newMessagesLine, color = p.ground, fontSize = 14.sp, fontWeight = FontWeight.Medium,
-                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp).clip(RoundedCornerShape(50))
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 4.dp + workingRoom).clip(RoundedCornerShape(50))
                     .background(p.link).clickable(role = Role.Button) { scope.launch { list.animateScrollToItem(lines.size - 1) } }
                     .padding(horizontal = 14.dp, vertical = 7.dp))
         }
     }
+    }
+}
+
+/**
+ * kosmos#8046 slice D: "<dots> <name> is working" at the conversation's foot (ChatView's WorkingStrip), over the room
+ * the list keeps there, on a ground that fades in above it so messages behind it fade out, never its words over theirs.
+ * TalkBack hears the words only (the dots carry no label). Drawn only while the agent works.
+ */
+@Composable
+private fun WorkingLine(name: String, p: ChatPalette, modifier: Modifier = Modifier) {
+    Row(
+        modifier.fillMaxWidth().semantics(mergeDescendants = true) {}
+            .background(androidx.compose.ui.graphics.Brush.verticalGradient(0f to p.ground.copy(alpha = 0f), 0.45f to p.ground))
+            .padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        // Sized by the app's text size, as the words are, so it never outgrows the room kept for the line.
+        SweepRing(with(LocalDensity.current) { 12.sp.toDp() }, p.secondary)
+        Text("$name is working", color = p.secondary, fontSize = 13.sp, lineHeight = 18.sp, maxLines = 1,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
     }
 }
 
@@ -1232,7 +1280,7 @@ private suspend fun androidx.compose.foundation.lazy.LazyListState.toTheEnd(last
     try {
         scrollToItem(last)
         val info = layoutInfo
-        val over = info.visibleItemsInfo.lastOrNull()?.let { it.offset + it.size - info.viewportEndOffset } ?: 0
+        val over = info.visibleItemsInfo.lastOrNull()?.let { it.offset + it.size - (info.viewportEndOffset - info.afterContentPadding) } ?: 0
         if (over > 0) scrollBy(over.toFloat())
     } catch (e: kotlinx.coroutines.CancellationException) {
         if (!kotlin.coroutines.coroutineContext.isActive) throw e

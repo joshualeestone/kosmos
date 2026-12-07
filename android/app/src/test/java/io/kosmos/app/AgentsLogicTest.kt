@@ -424,4 +424,40 @@ class AgentsLogicTest {
         assertEquals("still open (a recreation)", null, io.kosmos.app.agents.chatLeft(a, a))
         assertEquals("none was open", null, io.kosmos.app.agents.chatLeft(null, b))
     }
+
+    // MARK: the chat header (kosmos#8046 slice D)
+
+    @Test fun theChatHeaderSaysTheTonesWordInItsColour() {
+        fun h(agent: Agent?, lost: Boolean = false) = Agents.chatHeader(agent, lost)
+        assertEquals(Agents.ChatHeader("Working", Agents.Tone.WORKING, strong = false, working = true), h(a("working")))
+        assertEquals(Agents.ChatHeader("Idle", Agents.Tone.QUIET, strong = false, working = false), h(a("idle")))
+        assertEquals("a question asks, strong", Agents.ChatHeader("Question", Agents.Tone.ASKED, strong = true, working = false),
+            h(a("needs_you").copy(reportedByAgent = true)))
+        assertEquals("not running needs the person, strong", Agents.ChatHeader("Not running", Agents.Tone.NEEDS_YOU, strong = true, working = false),
+            h(a("stopped", running = false)))
+        assertEquals("gone from the list: the name only", null, h(null))
+        assertEquals("the Mac's own tone wins", Agents.Tone.ASKED, h(a("working").copy(macTone = Agents.Tone.ASKED))!!.tone)
+        assertEquals("a blocked agent that does not need the person is quiet", Agents.ChatHeader("Waiting", Agents.Tone.QUIET, strong = false, working = false),
+            h(a("blocked")))
+    }
+
+    @Test fun aNeedsYouToneNeverSaysIdleOrWorking() {
+        // The board counts it as needing the person while its state still says working or idle.
+        assertEquals("Issue", Agents.toneWord(a("working", needs = true)))
+        assertEquals("Issue", Agents.toneWord(a("idle", needs = true)))
+        assertEquals("Working", Agents.toneWord(a("working")))
+        assertEquals("the list's own word is unchanged", "Working", Agents.statusWord(a("working", needs = true)))
+        val red = Agents.chatHeader(a("working", needs = true), lost = false)!!
+        assertEquals(Agents.Tone.NEEDS_YOU, red.tone)
+        assertEquals("a red agent shows no working line", false, red.working)
+    }
+
+    @Test fun aChatNotAnsweringSaysThePlainWordQuietlyAndNoWorkingLine() {
+        val h = Agents.chatHeader(a("working", needs = true), lost = true)!!
+        assertEquals("the plain status word, not the tone's", "Working", h.word)
+        assertEquals(Agents.Tone.QUIET, h.tone)
+        assertEquals(false, h.strong)
+        assertEquals(false, h.working)
+        assertEquals(false, Agents.chatHeader(a("working"), lost = true)!!.working)
+    }
 }
