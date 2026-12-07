@@ -37,7 +37,7 @@ if ! ruby -ryaml -e '
   raise "only this repo'"'"'s own code" unless i.include?("github.event.pull_request.head.repo.full_name == github.repository")
   raise "the three conditions are all required" unless i.scan("&&").size == 2 && !i.include?("||")
   raise "it may stop and start runs, and nothing more" unless j["permissions"] == { "contents" => "read", "actions" => "write", "pull-requests" => "read" }
-  raise "a Linux job with a short limit" unless j["runs-on"] == "ubuntu-latest" && j["timeout-minutes"] == 10
+  raise "a Linux job with a short limit" unless j["runs-on"] == "ubuntu-latest" && j["timeout-minutes"] == 15
   raise "one step" unless j["steps"].size == 1
   s = j["steps"][0]
   raise "the step never pastes a value into its script" if s["run"].include?("${{")
@@ -91,7 +91,7 @@ uibuild() { # <UI build word> [file suffix] [route word]: the jobs as GitHub lis
   esac
   printf '{"jobs":[{"name":"route x","status":"completed","conclusion":"success"},%s%s]}\n' "$rj" "$uj" > "$f"
 }
-head_is() { local n=0 h; for h in "$@"; do n=$((n + 1)); printf '{"number":41,"head":{"sha":"%s"}}\n' "$h" > "$S/pull.json.$n"; done; printf '{"number":41,"head":{"sha":"%s"}}\n' "$h" > "$S/pull.json"; }   # the pull request's head, call by call
+head_is() { local n=0 h; for h in "$@"; do n=$((n + 1)); printf '{"number":41,"state":"open","head":{"sha":"%s"}}\n' "$h" > "$S/pull.json.$n"; done; printf '{"number":41,"state":"open","head":{"sha":"%s"}}\n' "$h" > "$S/pull.json"; }   # the pull request's head, call by call
 status_then() { local n=0 s; for s in "$@"; do n=$((n + 1)); printf '{"id":501,"status":"%s"}\n' "$s" > "$S/run.json.$n"; done; }   # the run's status, call by call
 start() { # [head] -> exit code; log in $T/log
   (cd "$T/cwd" && STUB="$S" HEAD_SHA="${1-$HEAD}" PR_NUMBER="${PRN-41}" WAIT_TRIES="${WT-5}" SETTLE_TRIES=2 NONE_TRIES=2 WAIT_SLEEP=0 GITHUB_REPOSITORY=owner/kosmos GH_TOKEN=x GITHUB_STEP_SUMMARY="$T/summary" \
@@ -160,6 +160,12 @@ world; run_is completed; uibuild skipped; head_is "$OTHER"
 is "the pull request's head has moved on: nothing is started, green, and it says the newer push sees the label" 0 "" "^nothing to start: the pull request's head has moved on"
 world; run_is in_progress; uibuild skipped; status_then in_progress completed; head_is "$HEAD" "$OTHER"
 is "the head moves while the stopped run is waited for: stopped, but NOT started again" 0 "$CANCEL" "^nothing to start: the pull request's head has moved on"
+world; run_is completed; uibuild skipped; printf '{"number":41,"state":"closed","head":{"sha":"%s"}}\n' "$HEAD" > "$S/pull.json"; rm -f "$S/pull.json.1"
+is "the pull request is closed or merged: nothing is started, green" 0 "" "^nothing to start: the pull request is not open"
+world; run_is completed; uibuild in_progress
+is "a FINISHED run that lists its UI build as still going is not a list to act on: red" 1 "" "^::error::UI JOBS NOT STARTED: the jobs of the ios run"
+world; run_is completed; uibuild skipped "" in_progress
+is "a finished run whose route is listed as still going, UI build skipped: the run has ended, so it is started again" 0 "$RERUN" "^started: "
 world; run_is completed; uibuild skipped; rm -f "$S"/pull.json "$S"/pull.json.1
 is "the pull request's head cannot be read: red, nothing stopped or started" 1 "" "^::error::UI JOBS NOT STARTED: the pull request's head could not be read"
 grep -q -- '-X GET repos/owner/kosmos/pulls/41 ' "$S/calls" && pass "the head is asked for this pull request" || fail "the head was not asked for: $(cat "$S/calls")"

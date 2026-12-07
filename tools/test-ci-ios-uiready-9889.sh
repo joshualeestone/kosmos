@@ -155,6 +155,26 @@ grep -q -- '-f state=pending' "$S/posted" && fail "a pending status was written:
 [ "$(record "" "success skipped skipped skipped")" = 0 ] && [ "$(state)" = failure ] && pass "UI jobs skipped with no word from route (the switch off, or uibuild never ran): failure, as before" || fail "an unexplained skip was not a failure: $(state)"
 [ "$(record true "success success success success")" = 0 ] && [ "$(state)" = success ] && grep -q "description=$KEY " "$S/posted" && pass "the UI ran and all is green: success with the key, as before" || fail "a green run was not recorded: $(cat "$S/posted" 2>/dev/null)"
 [ "$(record false "success success success success")" = 0 ] && [ "$(state)" = success ] && pass "all four green whatever route said: success (the results decide)" || fail "four greens were not success: $(state)"
+# kosmos#9889, the label half: a run the label started again goes all green, but route read no key (its merge commit is
+# no longer served). The head's red "UI NOT TESTED" must not stay: only a push could clear it.
+GOODKEY="$KEY"; NOTTESTED='UI NOT TESTED on this push (not a test failure): put the label ui-ready on (or off and on again), no push needed (kosmos#9889)'
+st_is() { printf '{"statuses":[{"context":"other","state":"failure","description":"UI NOT TESTED x"},{"context":"ios-tested-tree","state":"%s","description":"%s"}]}\n' "$1" "$2" > "$S/status.json"; }
+KEY=""; st_is failure "$NOTTESTED"
+[ "$(record true "success success success success")" = 0 ] && [ "$(state)" = success ] && grep -q -- '-f description=UI tested green on this head; no ios tree key was read' "$S/posted" \
+  && pass "all green, no key, the head red UI NOT TESTED: the red is replaced by a green that holds no key" || fail "the red UI NOT TESTED stayed: $(cat "$S/posted" 2>/dev/null) $(cat "$T/log")"
+d=$(sed -n 's/.*-f description=\(.*\) -f target_url=.*/\1/p' "$S/posted"); [ "${#d}" -le 140 ] && [ "${d%% *}" = UI ] && pass "its words fit a status (${#d} of 140) and their first word is no key, so main matches nothing" || fail "the words: '$d'"
+: > "$S/post-fails"
+[ "$(record true "success success success success")" = 0 ] && grep -q "^::warning::this head's red UI NOT TESTED could not be replaced" "$T/log" && pass "and if that cannot be written: a warning that says to push" || fail "no warning: $(cat "$T/log")"
+rm -f "$S/post-fails"
+st_is failure "not recorded as tested: not all green in this run (kosmos#9889)"
+[ "$(record true "success success success success")" = 0 ] && [ ! -e "$S/posted" ] && pass "all green, no key, another red on the head: nothing written, as before" || fail "written: $(cat "$S/posted" 2>/dev/null)"
+st_is success "$GOODKEY"
+[ "$(record true "success success success success")" = 0 ] && [ ! -e "$S/posted" ] && pass "all green, no key, an earlier green record on the head: nothing written over it, as before" || fail "written: $(cat "$S/posted" 2>/dev/null)"
+rm -f "$S/status.json"
+[ "$(record true "success success success success")" = 0 ] && [ ! -e "$S/posted" ] && pass "all green, no key, the head's status unreadable: nothing written" || fail "written: $(cat "$S/posted" 2>/dev/null)"
+st_is failure "$NOTTESTED"; KEY="$GOODKEY"
+[ "$(record true "success success success success")" = 0 ] && [ "$(state)" = success ] && grep -q "description=$KEY " "$S/posted" && pass "all green WITH a key over a red UI NOT TESTED: the key is recorded, as before" || fail "not the key: $(cat "$S/posted" 2>/dev/null)"
+rm -f "$S/status.json"
 : > "$S/post-fails"
 [ "$(record false "success skipped skipped skipped")" = 0 ] && grep -q '^::warning::' "$T/log" && pass "the mark cannot be written: a warning, and the job still ends green" || fail "a failed post was not a warning: $(cat "$T/log")"
 rm -f "$S/post-fails"
