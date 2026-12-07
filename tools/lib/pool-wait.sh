@@ -9,7 +9,7 @@
 #   line 2: the merge pool's pid
 #   line 3: the number of heads waiting (listed, and not red on the listed head)
 # It counts only while all three hold: the pid is alive, the write is at most KOSMOS_POOL_WAIT_FRESH_S seconds old
-# (default 900), and the count is above 0. Anything else (no file, junk, a dead pid, an old write) reads as no pool,
+# (default 300, five of the writer's 60 s rewrites), and the count is above 0. Anything else (no file, junk, a dead pid, an old write) reads as no pool,
 # so a pool that stopped or crashed never holds anyone back. A write stamped more than 60 s in the future reads as no
 # pool too, so a skewed clock or a corrupt line cannot keep it live. Limits: "alive" is kill -0, so a recycled pid
 # reads as alive (bounded by the freshness window), and a pool running as another user reads as dead (fail-open).
@@ -17,9 +17,9 @@
 
 # kosmos_pool_waiting: prints the number of heads waiting and succeeds when the pool's marker is live.
 kosmos_pool_waiting() {
-  local f now ts pid n fresh="${KOSMOS_POOL_WAIT_FRESH_S:-900}"
-  case "$fresh" in ''|*[!0-9]*) fresh=900 ;; esac
-  [ "${#fresh}" -le 7 ] || fresh=900
+  local f now ts pid n fresh="${KOSMOS_POOL_WAIT_FRESH_S:-300}"
+  case "$fresh" in ''|*[!0-9]*) fresh=300 ;; esac
+  [ "${#fresh}" -le 7 ] || fresh=300
   # The same dir as _kosmos_marker_dir in cut-guard.sh (keep the two identical); written here so this lib stands alone.
   f="${KOSMOS_RUN_MARKER_DIR:-${HOME:-/tmp}/.cache/kosmos-run-markers}/merge-pool-waiting"
   [ -f "$f" ] || return 1
@@ -63,6 +63,24 @@ kosmos_pool_wait_applies() {
 # tools/release.sh is one of its ancestors (a cut whose claim did not land, or whose rerun found another cookie on
 # it, is still a cut; refusing its suite would abort the cut after the version bump). An ordinary queued turn
 # (queued-heavy.sh) holds a claim too, labelled "queued run (not a cut): ...", and is asked.
+# _kosmos_pool_wait_is_release_cmd <command line>: succeeds when the command RUNS tools/release.sh: its first word is
+# that script, or the first word after a shell (and that shell's options) is. A command that only names the path
+# among its arguments (an agent prompt, a tmux string) is not a cut.
+_kosmos_pool_wait_is_release_cmd() {
+  local -a w
+  local i=0
+  read -r -a w <<<"$1"
+  case "${w[0]##*/}" in
+    bash|sh|zsh|dash)
+      i=1
+      while [ "$i" -lt "${#w[@]}" ]; do
+        case "${w[$i]}" in -*) i=$((i + 1)) ;; *) break ;; esac
+      done ;;
+  esac
+  case "${w[$i]:-}" in tools/release.sh|*/tools/release.sh) return 0 ;; esac
+  return 1
+}
+
 _kosmos_pool_wait_cut_holds() {
   local active label p cmd hops=0
   if command -v kosmos_holds_machine_claim >/dev/null 2>&1 && kosmos_holds_machine_claim \
@@ -79,7 +97,7 @@ _kosmos_pool_wait_cut_holds() {
   # so their walk must end at the test before it reaches the real release.sh above it.
   while [ "$hops" -lt 40 ] && [ "${p:-0}" -gt 1 ] 2>/dev/null && [ "$p" != "${KOSMOS_POOL_WAIT_WALK_STOP:-}" ]; do
     cmd="$(ps -o command= -p "$p" 2>/dev/null)" || break
-    case "$cmd" in */tools/release.sh*|"bash tools/release.sh"*|tools/release.sh*) return 0 ;; esac
+    _kosmos_pool_wait_is_release_cmd "$cmd" && return 0
     p="$(ps -o ppid= -p "$p" 2>/dev/null | tr -d ' ')"
     hops=$((hops + 1))
   done

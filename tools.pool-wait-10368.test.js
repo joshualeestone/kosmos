@@ -53,8 +53,8 @@ test('kosmos#10368 CONTROLS: no marker, a dead pid, an old write, a count of 0 o
   assert.equal(ask({ marker: false }).rc, '0', 'no marker refused');
   assert.equal(ask({ pid: 'dead' }).rc, '0', 'a dead pool pid refused');
   assert.equal(ask({ pid: 'zero' }).rc, '0', 'a pid of 0 (kill -0 0 always succeeds) refused');
-  assert.equal(ask({ age: 901 }).rc, '0', 'a write 901 s old refused (the default freshness is 900 s)');
-  assert.equal(ask({ age: 890 }).rc, '1', 'CONTROL: a write 890 s old is fresh and refuses');
+  assert.equal(ask({ age: 301 }).rc, '0', 'a write 301 s old refused (the default freshness is 300 s)');
+  assert.equal(ask({ age: 290 }).rc, '1', 'CONTROL: a write 290 s old is fresh and refuses');
   assert.equal(ask({ age: -3600 }).rc, '0', 'a write stamped an hour in the future refused');
   assert.equal(ask({ age: -30 }).rc, '1', 'CONTROL: a write 30 s ahead (within the clock allowance) refuses');
   assert.equal(ask({ count: '0' }).rc, '0', 'a pool with 0 heads waiting refused');
@@ -190,10 +190,10 @@ test('kosmos#10368: a suite under tools/release.sh is a cut even with no claim o
 printf '%s\\n%s\\n3\\n' "$(date +%s)" "$$" > "$KOSMOS_RUN_MARKER_DIR/merge-pool-waiting"
 bash -c '. "$1"; kosmos_refuse_whole_suite_if_pool_waiting x; echo "rc=$?"' _ ${JSON.stringify(LIB)}
 `;
-  const run = (name) => {
+  const run = (name, pre = [], post = []) => {
     const script = path.join(dir, 'tools', name);
     fs.writeFileSync(script, body);
-    const r = spawnSync('bash', [script], { encoding: 'utf8', env: { ...process.env, KOSMOS_RUN_MARKER_DIR: dir,
+    const r = spawnSync('bash', [...pre, script, ...post], { encoding: 'utf8', env: { ...process.env, KOSMOS_RUN_MARKER_DIR: dir,
       KOSMOS_FULL_SUITE_DESPITE_POOL: '', KOSMOS_MACHINE_CLAIM_COOKIE: '', KOSMOS_POOL_WAIT_WALK_STOP: String(process.pid) } });
     return { rc: (/rc=(\d+)\s*$/.exec(r.stdout) || [])[1], err: r.stderr };
   };
@@ -201,6 +201,10 @@ bash -c '. "$1"; kosmos_refuse_whole_suite_if_pool_waiting x; echo "rc=$?"' _ ${
   assert.equal(cut.rc, '0', 'a suite started under tools/release.sh was refused: ' + cut.err);
   const other = run('other.sh');
   assert.equal(other.rc, '1', 'CONTROL: under tools/other.sh the live pool did not refuse: ' + other.err);
+  const opt = run('release.sh', ['-e']);
+  assert.equal(opt.rc, '0', 'bash -e tools/release.sh was not read as a cut: ' + opt.err);
+  const named = run('other.sh', [], ['tools/release.sh', '/x/tools/release.sh']);
+  assert.equal(named.rc, '1', 'a command that only NAMES tools/release.sh as an argument was read as a cut: ' + named.err);
 });
 
 test('kosmos#10368: the override is said once per run, not at both checks', () => {

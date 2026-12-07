@@ -16,7 +16,7 @@ Plan (April). Building ask 1, because ask 2 would not have helped either time (n
 
 ## Built
 
-- tools/lib/pool-wait.sh: reads <marker dir>/merge-pool-waiting (epoch, pid, heads); live only while the pid is alive, the write is at most 900 s old and the count is above 0; refuses with what to run instead; KOSMOS_FULL_SUITE_DESPITE_POOL=1 overrides; a release cut's claim is never refused; a queued-heavy turn's claim is.
+- tools/lib/pool-wait.sh: reads <marker dir>/merge-pool-waiting (epoch, pid, heads); live only while the pid is alive, the write is at most 300 s old (follow-up slice; was 900) and the count is above 0; refuses with what to run instead; KOSMOS_FULL_SUITE_DESPITE_POOL=1 overrides; a release cut's claim is never refused; a queued-heavy turn's claim is.
 - tools/run-tests.sh: asks at its start and again right after either wait, for whole suites only (kosmos_pool_wait_applies: not --only, CI parts, the genuine canary, or suites inside tests); exits 2 on refusal; fail-open if the lib does not load.
 - tools.pool-wait-10368.test.js: each refusal case with its control, the claim labels through the real cut-guard.sh, which runs are asked, and the wiring in run-tests.sh.
 - package.json test:shell: bash -n tools/lib/pool-wait.sh.
