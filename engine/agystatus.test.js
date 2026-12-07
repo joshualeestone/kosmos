@@ -217,7 +217,9 @@ test('kosmos#9796 review 2: a check that cannot confirm after a yes takes the gr
     assert.equal(c.checkedLive, false);
     assert.equal(c.lastCheckUnconfirmedAt, doubted.unconfirmedAt, 'the row cannot say its last check failed');
     // Review 3: written whole (a rename), private, with no temp file left beside it.
-    assert.equal(fs.statSync(path.join(dir, 'last.json')).mode & 0o777, 0o600);
+    // kosmos#9689: Windows has no owner-only mode bits (a file reads 0o666 there whatever it was written with), so
+    // the private-mode line is checked where the mode exists; the whole-write and no-temp-file line below runs everywhere.
+    if (process.platform !== 'win32') assert.equal(fs.statSync(path.join(dir, 'last.json')).mode & 0o777, 0o600);
     assert.deepEqual(fs.readdirSync(dir), ['last.json']);
     // "Not offered here" is no evidence either way, and leaves the note and the green alone.
     agystatus.remember({ installed: true, signedIn: true });
