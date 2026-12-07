@@ -1,0 +1,66 @@
+# roomsneeds-10064: the room's needs-you notice (kosmos#10064 piece 3a of 4)
+
+Card: kosmos#10064 (claimed:scorpion). Stacked on roomspending-10064 (#10295, piece 2); rebased onto
+android-shell-8046 once that merges, and opened as its own PR only then (one PR at a time).
+
+## Finished looks like
+
+A room whose members the Mac counts as needing the person on THIS project shows a notice under its header: "Cleo
+needs you on this project." with the reason ("Waiting for your answer.") and two buttons, Answer or Open (to that
+agent's chat) and Dismiss. Several members: "3 agents need you on this project." with Show / Hide over one row per
+member. Dismiss tells the Mac, reads the list again so the row goes, and says "Dismissed. It comes back if something
+changes." aloud; a dismiss that did not go leaves "Kosmos could not dismiss that. Try again in a moment." under the
+notice and its button reads Try again, until the rows change or the room opens again. RoomsLogicTest and
+RoomsPollerTest pin each rule; Gradle green through the queue.
+
+## The split of piece 3 (decided, reversible)
+
+The card's item 3 is two lines with different sources:
+- 3a, this: the needs-you notice. Its source is the projects list the room already reads (each member's
+  needsYouHere, needsYouKey, because, stateHeld), so it stays in the rooms files.
+- 3b, next: the "is working…" line. Its source is the Agents list (each agent's state and stateProject), plus who
+  spoke in the room since that status was read, so it changes AgentsLogic, which Sub-Zero shares.
+Rejected: one PR for both. 3b needs Sub-Zero's agreement on AgentsLogic and 3a does not; together, 3a would wait on
+it. What would change my mind: Liu Kang asking for one PR.
+
+## Parity source
+
+ios/Kosmos/BoardRoom.swift: ProjectMember.needsYouHere/needsYouKey/because/stateHeld, needsWhy, NeedsRow,
+NeedsNotice, needsNotice (held question, the key built when absent, utf16Prefix 300), needsDismissRequest,
+needsDismissSaid. ios/Kosmos/ProjectsView.swift: RoomStore.needsNotice, dismissNeeds (the list read again, twice at
+most; the sentence only once a read lands), needsFailed, clearNeedsFailed. ios/Kosmos/RoomView.swift needsLine,
+needsRow, dismiss.
+
+## Design
+
+- RoomsLogic: Project.members stays the name map; a new `needs: List<NeedsMember>` on Project carries each member's
+  needsYouHere, needsYouKey, because and stateHeld from the same parse. `needsWhy`, `NeedsRow`, `NeedsNotice`,
+  `needsNotice(project, names)`, `needsDismissRequest(mac, project, agent, reason, cookie)` (POST
+  api/project/<id>/needs-dismiss with {agent, reason}, through Board.macRequest), `needsDismissSaid(status)`, and the
+  two sentences. A JavaScript-style UTF-16 prefix of 300 for the built key.
+- RoomsPoller: `needsFailed: StateFlow<Map<String, Pair<String, String>>>` (project to session and sentence);
+  `dismissNeeds(mac, project, row): String?` sends, then reads the list again (twice at most) and returns the
+  sentence only once a read landed; null on another computer meanwhile. `clearNeedsFailed(project)`.
+- RoomsScreen: the notice under the header (one row under its head; several behind Show / Hide); the row's action
+  opens that agent's chat (a new `onOpenAgent(session)`), or the project's board page when the Agents list does not
+  have the agent; Dismiss waits while its dismiss is in the air; the failure line under the notice. Spoken: the
+  dismissed sentence through an accessibility announcement.
+- RoomsHost and MainActivity: `onOpenAgent` switches to the Agents tab and opens that agent's chat (Agents'
+  existing chatOpened step). MainActivity is shared with Sub-Zero: agreed with him before it is written.
+
+## Not ported (each named in the PR)
+
+The iPhone's accessibility-size fold for one row and its VoiceOver focus moves after a dismiss; the "opens on your
+computer's board" note under a row with no agent (kosmos#8957) unless the board fallback lands in this piece.
+
+## Tests
+
+- RoomsLogicTest: the parse of the four member fields; needsNotice (one, several, held question, unknown reason to
+  other, the built key and its 300-unit cut, the status card's name preferred); the dismiss request (method, path,
+  body, headers, a bad id or session refused); needsDismissSaid for 2xx and the rest.
+- RoomsPollerTest: a dismiss that went reads the list again and returns the sentence once it lands; one that did
+  not sets needsFailed for that row; a computer change meanwhile returns null and sets nothing.
+
+## Not in this piece
+
+The working line (3b); the tab bar and the mid-load Projects press (piece 4).
