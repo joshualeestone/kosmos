@@ -41,3 +41,14 @@ Measured after: test-ci-ios-route-8993.sh all passed; test-ci-runner-setup-4601.
 - [NIT] the refused-value warning was said on builds that are not routed. Taken: only when the build is routed; three route cases read the step's log.
 Measured after: test-ci-ios-route-8993.sh all passed; test-ci-runner-setup-4601.sh all passed, 289 ok.
 The reviewer left a copy of the setup test running after it reported; stopped before these edits.
+
+## Review 3 (Opus, blind, whole branch): no blocker or warning
+Measured by the reviewer: the real decide body under bash 3.2 with -eo pipefail in two locales, 26 values (leading dashes, percent signs, a 0xff byte, CR, inner and leading newlines, globs, a 200,000-character label): every run exit 0, one build_runner line, `refused` always defined, the warning only when routed. Seven NITs, none taken, so no line changed after this round:
+- the literal value `<unset>` reads as unset to verify and is refused by the workflow (the reader gives one string for both);
+- no script-side case for an inner or trailing newline, so the `wc -l` arm has no mutant-killing test;
+- the two "says nothing" checks would also pass if the step crashed; "not routed" is checked for the kill switch only;
+- the decide comment says a refused value "says so with a warning on the run": true only when routed, and unset never warns;
+- "one at a time" counts online runners only; an offline second carrier would change it when it returns;
+- with the variable unset an extra kosmos-ci-<name> label on a runner is now fine where it was a problem (intended);
+- no length bound on the label.
+These go into a follow-up on #8993 with the comment correction first; none changes a verdict on a real value.
