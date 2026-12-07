@@ -49,3 +49,15 @@ chat stops being the open one (refused on restore, closed before it was drawn, o
 cannot match it either. A recreation keeps the chat open and reopens nothing.
 Out of scope: a chat left open under another tab (a board page clears the chat) is not drawn, so a rotation there saves no opening and
 it opens at the newest message when drawn again, as before this change (the card is about the chat on screen).
+
+## Verified
+
+- Gradle `:app:testDebugUnitTest :app:assembleDebug` through tools/queued-heavy.sh at 805a0550cf (the last code change,
+  on older-8046's converged code; 2026-12-07 08:0x CST): TALLY 702 tests, 0 failures, 0 errors, 0 skipped.
+- Emulator (read-only moto-g-play-2024-api35, Android 15, port 5590, headless), same queued turn: with a page loaded,
+  Message 405 first on screen before, in landscape and back (pages still loaded); a page in the air across a rotation
+  landed once (one ask) with Message 401 kept; at the newest message, still there in landscape and new messages
+  followed; a message arriving across a rotation kept Message 356 first and raised the capsule; FATAL 0. Shots in
+  android/evidence/rotate-8046.
+- Not run: closing and opening the chat in the fixture (unit-tested: reopen, isRecreation, chatLeft), a restored chat
+  refused under a board page (reasoned), dark mode as the recreation (the same path as a rotation).
