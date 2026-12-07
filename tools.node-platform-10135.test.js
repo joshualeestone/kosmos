@@ -23,6 +23,20 @@ const ROOT = __dirname;
 const LIMIT = { timeout: 60000, killSignal: 'SIGKILL' };
 // What a child that did not end as expected said: its spawn error, how it ended, and its stderr.
 const said = (r) => [r.error ? r.error.message : '', 'status ' + r.status + ', signal ' + r.signal, r.stderr || ''].filter(Boolean).join('; ');
+/* kosmos#10173: tools/node-shard.js reads its file list on stdin until it ends. Handed as `input`, that stdin is a
+   unix socket whose end arrives only when this process has written it all and closed it; the one hang (16 minutes, the
+   child at 0 percent CPU on fd 0, a socket) came while a full suite held the Mac, and 500 runs here without that load
+   never hung. So the list goes in a file and the child's stdin IS that file: a regular file always has an end, and no
+   socket is involved. */
+const shardRun = (args, list) => {
+  const dir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'platform-10135-list-'));
+  const f = path.join(dir, 'list.txt');
+  fs.writeFileSync(f, list.join('\n') + '\n');
+  const fd = fs.openSync(f, 'r');
+  try {
+    return cp.spawnSync(process.execPath, [path.join(ROOT, 'tools', 'node-shard.js'), ...args], { stdio: [fd, 'pipe', 'pipe'], encoding: 'utf8', ...LIMIT });
+  } finally { fs.closeSync(fd); fs.rmSync(dir, { recursive: true, force: true }); }
+};
 const WF = fs.readFileSync(path.join(ROOT, '.github', 'workflows', 'test.yml'), 'utf8');
 
 // The files run-tests.sh counts: engine/*.test.js and *.test.js at the root, as it names them (relative).
@@ -113,13 +127,13 @@ test('forPlatform: absolute and relative paths, order kept, and the refusals', (
 
 test('the command line: a platform narrows the shard, a stale entry exits 2 with the reason', () => {
   const files = suiteFiles();
-  const run = (args) => cp.spawnSync(process.execPath, [path.join(ROOT, 'tools', 'node-shard.js'), ...args], { input: files.join('\n') + '\n', encoding: 'utf8', ...LIMIT });
+  const run = (args) => shardRun(args, files);
   const mac = run(['1', '1', 'mac']);
   assert.equal(mac.status, 0, said(mac));
   assert.deepEqual(mac.stdout.split('\n').filter(Boolean), ns.forPlatform(files, 'mac'));
   const bsd = run(['1', '1', 'bsd']);
   assert.equal(bsd.status, 2, said(bsd));
-  const part = cp.spawnSync(process.execPath, [path.join(ROOT, 'tools', 'node-shard.js'), '1', '1', 'mac'], { input: files.slice(0, 5).join('\n') + '\n', encoding: 'utf8', ...LIMIT });
+  const part = shardRun(['1', '1', 'mac'], files.slice(0, 5));
   assert.equal(part.status, 2, 'a list that is not the whole suite must not pass as one: ' + said(part));
   assert.match(part.stderr, /names files the suite does not have/);
 });
