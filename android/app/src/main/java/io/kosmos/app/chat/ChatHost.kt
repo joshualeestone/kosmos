@@ -15,11 +15,11 @@ import androidx.compose.ui.Modifier
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import io.kosmos.app.push.PushLogic
-import io.kosmos.app.push.PushNotices
 import io.kosmos.app.board.Agents
 import io.kosmos.app.board.ChatPoller
 import io.kosmos.app.board.UrlBoardNet
+import io.kosmos.app.push.PushLogic
+import io.kosmos.app.push.PushNotices
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
