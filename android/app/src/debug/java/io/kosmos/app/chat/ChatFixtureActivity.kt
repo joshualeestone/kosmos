@@ -60,6 +60,15 @@ class ChatFixtureActivity : ComponentActivity() {
         val consume = intent.getBooleanExtra("consume", true)
         val board = intent.getBooleanExtra("board", false)
         val bar = intent.getBooleanExtra("bar", true)
+        // kosmos#8046 slice D: `--es status working|asked|needs|idle|stopped` gives Dana a list row for the header's status
+        // and the working line; `--ez lost true` reads the chat as not answering (three failed reads).
+        val status = intent.getStringExtra("status")
+        val lost = intent.getBooleanExtra("lost", false)
+        val agent = status?.let { st ->
+            Agents.Agent(session = "dana", name = "Dana", role = null,
+                state = when (st) { "asked", "needs" -> "needs_you"; "stopped" -> "stopped"; else -> st },
+                needsYou = st == "needs", reportedByAgent = st == "asked", running = st != "stopped")
+        }
         @Suppress("DEPRECATION")
         if (intent.getBooleanExtra("resize", false)) window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         val now = Agents.isoDate("2026-12-05T15:20:00Z")!!
@@ -126,7 +135,7 @@ class ChatFixtureActivity : ComponentActivity() {
                 // The app's own opening rule: reopened at the fixture's launch, kept on a rotation (it never reopens a closed chat).
                 if (paging != null) rememberChatOpening("earlier", poller = paging)
                 if (paging != null) androidx.compose.runtime.LaunchedEffect(paging) { paging.run() }
-                val shown = paging?.state?.collectAsState()?.value ?: state
+                val shown = (paging?.state?.collectAsState()?.value ?: state).let { if (lost) it.copy(failures = 3) else it }
                 // The back arrow closes the chat and leaves the activity up, as AgentsHost does, so the window's keyboard
                 // mode can be read after the chat has gone.
                 var open by remember { mutableStateOf(!intent.getBooleanExtra("closed", false)) }
@@ -135,7 +144,7 @@ class ChatFixtureActivity : ComponentActivity() {
                     ChatScreen(
                         name = "Dana", state = shown, draft = draft, onDraft = { draft = it },
                         onSend = { true }, onRetryPending = {}, onRetryRow = {}, onDelete = {}, onOpenBoard = {}, onBack = { open = false }, currentDraft = { draft },
-                        now = now, clock = { now }, waiting = show == "asking", approval = show == "asking",
+                        now = now, clock = { now }, waiting = show == "asking", approval = show == "asking", agent = agent,
                         onEarlier = { paging?.let { (keptScope ?: pagingScope).launch { it.loadEarlier(settled = true, topVisible = true) } } },
                         onRetryEarlier = { paging?.retryEarlier() },
                     )

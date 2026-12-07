@@ -120,6 +120,8 @@ fun ChatHost(
     onClose: () -> Unit,
     macName: String? = null,
     agentRunning: Boolean = true,
+    /** kosmos#8046 slice D: the agent's list row, for the header's status and the working line. */
+    agent: io.kosmos.app.board.Agents.Agent? = null,
     waiting: Boolean = false,
     approval: Boolean = false,
     modifier: Modifier = Modifier,
@@ -173,6 +175,6 @@ fun ChatHost(
         onPress = { option, choices -> ChatPollers.scope(poller).launch { poller.press(option, choices, macName) } },
         onHoldForPress = { poller.holdForPress() }, clock = poller::clock,
         onOpenBoard = onOpenBoard, onBack = onClose, currentDraft = { draft }, now = now,
-        macName = macName, agentRunning = agentRunning, waiting = waiting, approval = approval, modifier = modifier,
+        macName = macName, agentRunning = agentRunning, agent = agent, waiting = waiting, approval = approval, modifier = modifier,
     )
 }
