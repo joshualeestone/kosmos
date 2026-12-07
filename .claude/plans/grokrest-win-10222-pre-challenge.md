@@ -2,13 +2,18 @@
 pre_challenge: true
 method: challenge-loop
 branch: grokrest-win-10222
-diff_hash: 622b3696436f7331fb777fde3f3969f7877e0f7f94f17327dd61bfe87aa4a578
+diff_hash: 0cb8ccbfc41c558d60a43353764ecc23b3a29ed7aeee26eb5423dba6364c374b
 validation: failed (helper unavailable on this box: no npm/yarn on PATH for the repo type-check step, a stub for plain JavaScript; validated instead by engine/win32keyed.grokrest-10222.test.js 3/3 (control: on main's win32keyed.js the turn-env test fails), win32keyed 27/27, win32keyed.signedout-5948 26/26, create.test 136 pass / 116 skipped, and the policy tests fixture-discipline, no-name-refs-3071, engine.reachable, windows-tests-1777, win32-separator-guard, windows-coupling-audit-1732, tmpscope-first-9104 all green; once with an 8.3 TEMP)
 subdir_audit: passed
 timestamp: 2026-12-07T17:15:26Z
 iterations: 3
 converged: true
 ---
+
+**Proof CARRIED, not a new review round (2026-12-07 14:42 CST):** the branch was rebased onto current main on
+Splinter's word (its CI runs were born startup_failure in the GitHub Actions outage). `git range-diff` shows all four
+commits unchanged (`=`); old head 272036d821ef, the diff_hash recomputed from 622b3696... because main moved under
+the diff's context, not because any line of this change did.
 
 ## [CHALLENGE-LOOP] Summary
 
