@@ -438,8 +438,8 @@ class AgentsTabTest {
         // The session ends under the chat: nothing on screen changes here, no board page and no load. A 401 (or no
         // cookie, read as one) ends it only after the listed run's grace, so it is read twice, the grace apart.
         for (ended in listOf(gatePage, unauthorized, null)) {
-            val first = Agents.afterRead(read.state, mac, ended, 3)
-            val before = if (ended == gatePage) read.state else first.state.also { assertNotNull(it.feed.unauthorizedSince) }
+            val before = if (ended == gatePage) read.state
+            else Agents.afterRead(read.state, mac, ended, 3).state.also { assertNotNull("in its grace", it.feed.unauthorizedSince) }
             val step = Agents.afterRead(before, mac, ended, 3 + Agents.unauthorizedGraceMs)
             assertNull("ended, so its grace is over", step.state.feed.unauthorizedSince)
             assertNull(step.effect)
@@ -452,6 +452,18 @@ class AgentsTabTest {
         val listOnly = Agents.afterRead(Agents.chatClosed(read.state), mac, gatePage, 4 + Agents.unauthorizedGraceMs)
         assertEquals(Effect.LoadBoard(mac), listOnly.effect)
         assertTrue(listOnly.state.handBack)
+        // Closed after the session ended under it, before the chat's own hand-back: the run goes on (polls does not
+        // change), so the next 401 starts a fresh grace and the board comes up once it is over, at most
+        // unauthorizedGraceMs later than a fresh run would (the plan's accepted cost).
+        val endedUnder = Agents.afterRead(read.state, mac, gatePage, 5).state
+        val closed = Agents.chatClosed(endedUnder)
+        assertTrue(Agents.polls(true, closed, true))
+        val graced = Agents.afterRead(closed, mac, unauthorized, 6)
+        assertNull("in a fresh grace", graced.effect)
+        assertFalse(graced.state.boardOver)
+        val over = Agents.afterRead(graced.state, mac, unauthorized, 6 + Agents.unauthorizedGraceMs)
+        assertEquals(Effect.LoadBoard(mac), over.effect)
+        assertTrue(over.state.handBack)
     }
 
     @Test fun aGoodReadNeverClosesAChatThePersonOpened() {

@@ -27,7 +27,10 @@ list read there as anywhere. No new request: the loop's own status read is the o
 `Board.macRequest` caller is added (Liu Kang's condition applies only to a new read).
 
 - An ended session under the chat changes nothing on screen: the chat's own reads (ChatPoller) find the same ended
-  session and hand back to the agent's web chat. A second hand-back from the list, to the Mac's home, would race it.
+  session and hand back to the agent's web chat. Measured: `Chat.readThread` maps a 401 or a gate page to SignedOut
+  at once (ChatLogic.kt:261, ChatLogicTest:170-171), and ChatPoller marks signedOut on it (ChatPollerTest); a failed
+  read (no answer) does not stop the chat's reads, and with no answer the list's reads cannot see an ended session
+  either. A second hand-back from the list, to the Mac's home, would race it.
   Rejected: closing the chat from the list read, as the iPhone's chatEpoch does on sign-out; Android's chat already
   has its own hand-back, which is where the person should land.
 - Pictures load under the chat too (the loop starts them for the list's Mac). The iPhone does the same.
@@ -53,3 +56,6 @@ savedAtStart)`, so a test pins it: the web route shows the board with `restoreCh
 ## Follow-up (not this PR)
 
 - The native chat against the iPhone's ChatView: an audit of what is still missing (Liu Kang m8503: the next piece).
+  It reads ChatView.swift, ChatChoices.swift and ChatFiles.swift against ChatScreen, ChatHost, ChatLogic and
+  ChatPoller, and lists each iPhone behaviour as ported, deliberately not ported (with the reason), or missing, so
+  the next slices can be cut from the missing list.
