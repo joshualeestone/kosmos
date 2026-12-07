@@ -22,8 +22,11 @@ move of ROOT into previous-* is not this setup rename.
 
 1. `renameWhenFree(from, to)`: the setup rename retries on EPERM / EACCES / EBUSY every 200 ms, up to 15 s; any other
    error, or the deadline, throws as before.
-2. `sweepUntilRemoved(work, opts, name)`: after the program ends, sweep every 250 ms until `name` is removed, up to 15 s,
-   then the same assertion as before. A build that never becomes removable still fails the test, with the same message.
+2. `sweepUntilRemoved(work, opts, name)`: after the program ends, sweep every 250 ms until the build is gone from the
+   update folder, both as `name` and as a `removing-<name>-<ms>` set-aside (a delete a brief hold interrupts is set aside
+   and a later sweep removes it under that name), up to 15 s. The assertions: the build is gone, some sweep reported
+   removing it (under either name), and no sweep removed anything else. A build that never becomes removable still fails
+   the test; the message now carries the last sweep's whole result (held file, reason) for the next CI red.
 
 Nothing outside the test file changes. The arms' own assertions (held while running, whole, named) are unchanged.
 
