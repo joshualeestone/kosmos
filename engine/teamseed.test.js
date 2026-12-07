@@ -368,7 +368,7 @@ test('#5021 list: a team carries its catalogue group when it has one, and no gro
 
 /* #10403: the marketplace. list() adds a tile's look (from the heading) and a workflow summary; detail() adds the setup
    questions. Each is kept only when well formed, and dropped otherwise, never a reason to refuse. */
-const WF = () => ({ promise: 'Your books closed every month.', featured: true,
+const WF = () => ({ promise: 'A month of posts planned and drafted.', featured: true,
   setup: [{ key: 'ledger', ask: 'Which system do you use?', help: 'Pick the closest.', choices: ['Xero', 'Other'] }, { key: 'size', ask: 'How many staff?' }] });
 const withMarket = (f, edit) => {
   const ts = f.teams().map((t) => (t.key === 'marketing' ? { ...t, group: 'Marketing and sales', workflow: WF() } : t));
@@ -381,7 +381,7 @@ test('#10403 list: a team with a well formed workflow and a heading with a look 
   const r = teamseed.list(withMarket(fixture()));
   const by = Object.fromEntries(r.teams.map((t) => [t.key, t]));
   assert.deepEqual(by.marketing.look, { icon: 'megaphone', colour: 'orange' });
-  assert.deepEqual(by.marketing.workflow, { promise: 'Your books closed every month.', featured: true, questions: 2 });
+  assert.deepEqual(by.marketing.workflow, { promise: 'A month of posts planned and drafted.', featured: true, questions: 2 });
   assert.equal('look' in by.home, false);
   assert.equal('workflow' in by.home, false);
   // A catalogue object with no groupLooks (every board's catalogue before 10403) lists as before.
@@ -394,7 +394,7 @@ test('#10403 detail: the setup questions come through with only their known fiel
   const c = withMarket(fixture(), (ts) => { ts[0].workflow.setup[1].run = 'x'; });
   const d = teamseed.detail('marketing', c);
   assert.equal(d.ok, true);
-  assert.deepEqual(d.team.workflow, { promise: 'Your books closed every month.', featured: true,
+  assert.deepEqual(d.team.workflow, { promise: 'A month of posts planned and drafted.', featured: true,
     setup: [{ key: 'ledger', ask: 'Which system do you use?', help: 'Pick the closest.', choices: ['Xero', 'Other'] }, { key: 'size', ask: 'How many staff?' }] });
   assert.equal(teamseed.detail('home', c).team.workflow, null);
 });
@@ -408,19 +408,30 @@ test('#10403: each malformed workflow or look is dropped alone, never refused (C
     (w) => { w.setup = Array.from({ length: 41 }, (_, i) => ({ key: 'k' + i, ask: 'A?' })); },
     (w) => { w.setup[0].key = 'Bad Key'; }, (w) => { w.setup[1].key = 'ledger'; }, (w) => { w.setup[0].ask = 5; },
     (w) => { w.setup[0].help = ''; }, (w) => { w.setup[0].choices = ['only']; }, (w) => { w.setup[0].choices = ['a', 7]; },
-    (w) => { w.setup[0] = null; },
+    (w) => { w.setup[0] = null; }, (w) => { w.setup[0].help = 7; },
+    (w) => { w.setup[0].choices = Array.from({ length: 13 }, (_, i) => 'c' + i); },
   ];
   for (const edit of wfCases) {
     const c = withMarket(f, (ts) => edit(ts[0].workflow));
     const t = teamseed.list(c).teams.find((x) => x.key === 'marketing');
     assert.equal('workflow' in t, false, String(edit));
+    assert.deepEqual(t.look, { icon: 'megaphone', colour: 'orange' }, 'the look went with the workflow: ' + String(edit));
     assert.equal(teamseed.detail('marketing', c).team.workflow, null, String(edit));
   }
   for (const looks of [{ 'Marketing and sales': { icon: 'https://x', colour: 'orange' } }, { 'Marketing and sales': { icon: 'megaphone' } },
-    { 'Marketing and sales': 'megaphone' }, null, [], { __proto__: { 'Marketing and sales': { icon: 'megaphone', colour: 'orange' } } }]) {
+    { 'Marketing and sales': 'megaphone' }, { 'Marketing and sales': { icon: 'megaphone', colour: '#ff0000' } }, null, [], { __proto__: { 'Marketing and sales': { icon: 'megaphone', colour: 'orange' } } }]) {
     const c = withMarket(f, (ts, cat) => { cat.groupLooks = () => looks; });
     const r = teamseed.list(c);
     assert.equal(r.ok, true);
-    assert.equal('look' in r.teams.find((x) => x.key === 'marketing'), false, JSON.stringify(looks));
+    const t = r.teams.find((x) => x.key === 'marketing');
+    assert.equal('look' in t, false, JSON.stringify(looks));
+    assert.ok(t.workflow, 'the workflow went with the look: ' + JSON.stringify(looks));
+  }
+  // A workflow that is a list is not one; a featured that is not true reads as false, never refused.
+  const arr = withMarket(f, (ts) => { ts[0].workflow = [WF()]; });
+  assert.equal('workflow' in teamseed.list(arr).teams.find((x) => x.key === 'marketing'), false);
+  for (const featured of ['yes', 1, null]) {
+    const odd = withMarket(f, (ts) => { ts[0].workflow.featured = featured; });
+    assert.equal(teamseed.list(odd).teams.find((x) => x.key === 'marketing').workflow.featured, false, JSON.stringify(featured));
   }
 });
