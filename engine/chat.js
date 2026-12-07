@@ -981,9 +981,12 @@ function chunkUtf8(str, maxBytes) {
  * ⚠️ THE CHUNK IS PASSED AS ARGV AFTER `--`, never through a shell (execFileSync
  * takes no shell) and never as send-keys keystrokes. So message content of any
  * bytes — a leading `-`, a `;`, `$(…)`, unicode — is data, never a command and
- * never a tmux flag. A paste also delivers a trailing `;` literally, so the
- * raw `wire` is pasted with no escaping (the old send-keys path's trailing-`;`
- * escape, and its measured tmux table, were removed in #5582: git history).
+ * never a tmux flag, WITH ONE EXCEPTION (kosmos#10395): tmux drops a `;` that
+ * ENDS an argument, after `--` and in an argv too, so a chunk's final `;` is
+ * written `\;` (bufferArg below, with the measured table). This comment used to
+ * say a paste delivers a trailing `;` literally and needs no escaping; that was
+ * wrong, and it is why the old send-keys path's trailing-`;` escape, removed in
+ * #5582, had to come back here.
  */
 /* kosmos#9486 slice 15: the paste as steps, each a tmux call yielded and answered, so pasteWire (synchronous) and
    pasteWireAsync (deliverAsync's, off the board's thread) send the same calls in the same order and decide the same. */
@@ -3066,8 +3069,9 @@ function deliverWithGap(sessionName, raw, roster, envelope, trailer, asynchronou
   // note and the size-adaptive delay below).
   // ⚠️ THE TEXT IS PASTED, not typed with `send-keys -l`. A raw keystroke stream
   // is silently shredded into a busy pane (kosmos#3419); `pasteWire` delivers it
-  // atomically in UTF-8-safe chunks. The raw `wire` is pasted unescaped: a paste
-  // delivers a trailing `;` literally, so no escaping is needed.
+  // atomically in UTF-8-safe chunks. The `wire` is handed over as it is but for one
+  // byte: tmux drops a `;` that ends a chunk, so pasteWire escapes that one
+  // (bufferArg, kosmos#10395; this comment said no escaping was needed, which was wrong).
   /* kosmos#9486 slice 15: everything from the paste on is `afterPaste`, so deliverAsync's line can paste off the
      board's thread (pasteWireAsync) and go on from there (the end of this function). Not re-indented, to keep the
      diff to the split. */

@@ -29,3 +29,8 @@ engine/chat.semipaste-10395.test.js: the escape rule; a line with a semicolon at
 Measured by the reviewer on its own private tmux 3.6a server: the claim holds for ten shapes of final semicolon; through the fix 62 inputs were stored byte for byte; nothing else is special after `--` ({ } # #{pane_id} #(date) ~ $ ${HOME} %1, quotes, escapes). Chunk boundaries are safe: a chunk is never empty, and a cut between a backslash and a semicolon loses nothing.
 NITs taken: the older comment "literal data of any bytes" now says "but one"; ten more chunks in the real-tmux test (four semicolon shapes and six of the other bytes); the test no longer swallows a failed server end before removing its folder; the model helper is marked as a model.
 NIT recorded, not built here: `send-keys -l -- <text>` has the same loss (engine/connect.js:1526, engine/agysignin.js:750). Neither can end in a semicolon today because each is gated by a character set that has none; widening either would bring the loss back. For the card.
+
+## Review 2 (Sonnet, blind, whole branch): one warning, taken
+Two older comments in chat.js still said a paste delivers a trailing semicolon literally and needs no escaping (above pasteWire and at the delivery's paste step). Both now say the opposite and why. They also record the history: the old send-keys path had this escape, and #5582 removed it on that belief.
+No other finding: the escape is applied on the only path to set-buffer, nothing downstream compares the argument's length, the export breaks no test, the real-tmux test never reaches the machine's server and removes its folder only after its server is ended.
+NIT not taken: the fixture writes 256 instead of reading the constant; it fails loudly either way.
