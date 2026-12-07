@@ -71,12 +71,12 @@ test('c6: the marker turns on what is built for it, and nothing in the board rem
   const writer = src.slice(src.indexOf('function writeBoardV2IfReady('), src.indexOf('function boardV2()'));
   assert.ok(writer.length > 0 && !/(unlink|rm)Sync\(\s*target\b/.test(writer), 'the writer removes its own target');
   // ...and no other board file names the marker as a quoted string (comments may mention it).
-  for (const f of ['server.js', path.join('engine', 'enrolment.js')]) {
+  for (const f of ['server.js', path.join('engine', 'enrolment.js'), path.join('engine', 'linuxboard.js'), path.join('engine', 'cloudnightly.js'), path.join('engine', 'win32uninstall.js'), path.join('install', 'kosmos')].filter((f) => fs.existsSync(path.join(__dirname, '..', f)))) {
     assert.doesNotMatch(fs.readFileSync(path.join(__dirname, '..', f), 'utf8'), /['"`]board-v2['"`]/, f + ' names the marker');
   }
   // The tick writes it: ensure() calls the writer (review 1: deleting the call kept every test green).
   const ensure = src.slice(src.indexOf('function ensure(port)'), src.indexOf('function ensure(port)') + 1200);
-  assert.ok(/\n\s*writeBoardV2IfReady\(\);/.test(ensure), 'ensure() no longer writes the marker');
+  assert.ok(/\n\s*if \(!boardV2\(\)\) writeBoardV2IfReady\(\);/.test(ensure), 'ensure() no longer writes the marker');
 });
 
 test('c6 review 1: any KOSMOS_BOARD_V2 but unset, 1 or on holds the write back (a mistyped off is still off)', () => {
@@ -104,9 +104,11 @@ test('c6 review 1: not while this computer still waits for an older computer\'s 
   assert.equal(remote.writeBoardV2IfReadyForTests(WITH), true, 'control: once joined it is written');
 });
 
-test('c6 review 1: the default capabilities are the connector\'s own (a connector that lists nothing writes nothing)', () => {
+test('c6 review 1: the default capabilities are the connector\'s own (no tunnel started here lists nothing, so nothing is written)', () => {
   setup();
-  // AGENT_WORKFORCE_TUNNEL_BIN is /usr/bin/false here: it lists no capability.
+  // No tunnel was started by this board, so connectorCapabilities answers an empty set before it asks the binary.
+  // This catches a default that always says yes; the narrowing to what the running tunnel lists is
+  // connectorCapabilities' own property, tested in server.capask-8728.test.js (kosmos#10378 review 1).
   assert.equal(remote.writeBoardV2IfReadyForTests(), false);
   assert.ok(!fs.existsSync(MARKER));
   assert.equal(remote.writeBoardV2IfReadyForTests(WITH), true, 'control: the same state with the capability');
@@ -125,4 +127,32 @@ test('c6 review 1: a failed write leaves no temporary file, and a failure that l
   assert.deepEqual(fs.readdirSync(STATE).filter((f) => f.startsWith('board-v2')), [], 'a temporary file was left');
   assert.equal(said.length, 1, 'said ' + said.length + ' times');
   assert.equal(remote.writeBoardV2IfReadyForTests(WITH), true, 'control: once the folder takes it, it is written');
+});
+
+test('#10378: never on a Kosmos cloud machine (its latch in the state folder), on any platform', () => {
+  setup();
+  fs.writeFileSync(path.join(STATE, 'hosted'), '');
+  assert.equal(remote.writeBoardV2IfReadyForTests(WITH), false, 'written on a cloud machine');
+  assert.ok(!fs.existsSync(MARKER));
+  fs.rmSync(path.join(STATE, 'hosted'));
+  assert.equal(remote.writeBoardV2IfReadyForTests(WITH), true, 'control: the same computer without the latch');
+});
+
+test('#10378: not while a sign-in\'s automatic Allow of this computer\'s own browser runs (it began under the old rule)', () => {
+  setup();
+  assert.ok(remote.startVouchForTests(), 'the automatic Allow did not start');
+  assert.equal(remote.writeBoardV2IfReadyForTests(WITH), false, 'written mid-way through the automatic Allow');
+  assert.ok(!fs.existsSync(MARKER));
+  remote.resetForTests();
+  assert.equal(remote.writeBoardV2IfReadyForTests(WITH), true, 'control: once it is over');
+});
+
+test('#10378: not while a Forget runs (it empties the folder the marker goes in)', async () => {
+  setup();
+  const forgetting = remote.forget({ anyway: true });
+  assert.equal(remote.writeBoardV2IfReadyForTests(WITH), false, 'written during a Forget');
+  assert.ok(!fs.existsSync(MARKER));
+  await Promise.resolve(forgetting).catch(() => {});
+  setup();
+  assert.equal(remote.writeBoardV2IfReadyForTests(WITH), true, 'control: with no Forget running');
 });
