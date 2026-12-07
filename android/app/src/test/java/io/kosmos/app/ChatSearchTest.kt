@@ -201,4 +201,46 @@ class ChatSearchTest {
         assertEquals(choices, Chat.liveChoices(v.state.thread!!))
         assertEquals("l", Chat.liveAsk(v.state.thread!!.rows)!!.id)
     }
+
+    // MARK: reply lines while searching (ChatView's headFor and hiddenHeads)
+
+    private fun at(id: String, t: String, text: String, who: Chat.Who, replyTo: String? = null) =
+        Chat.Row(id, t, null, text, who, replyTo = replyTo)
+    private val talk = listOf(
+        at("o", "2026-12-05T10:00:00Z", "Deploy plan v2 is ready", Chat.Who.AGENT),
+        at("x", "2026-12-05T10:01:00Z", "unrelated", Chat.Who.PERSON),
+        at("r", "2026-12-05T10:02:00Z", "ship it", Chat.Who.PERSON, replyTo = "2026-12-05T10:00:00Z"),
+    )
+
+    @Test fun aMatchWhoseOriginalIsFilteredOutStillNamesIt() {
+        val v = ChatSearch.view(state(Chat.Thread(talk, 0)), "Dana", "ship", open = true)
+        assertEquals(listOf("r"), v.state.thread!!.rows.map { it.id })
+        val l = v.loaded!!
+        assertTrue(l.searching)
+        assertEquals(Chat.ReplyHead.Answers("Dana", "Deploy plan v2 is ready"), Chat.replyHead("2026-12-05T10:00:00Z", l.rows, "Dana", "", l.olderLeft))
+        // Control: the filtered rows alone would say the original is unavailable.
+        assertEquals(Chat.ReplyHead.Unavailable, Chat.replyHead("2026-12-05T10:00:00Z", v.state.thread!!.rows, "Dana", "", 0))
+    }
+
+    @Test fun whileSearchingNoReplyLineIsHiddenAndTheEmptyRowHidesAsBefore() {
+        // "i" keeps the original and the reply and drops the row between: now next to each other, the filtered list alone
+        // would hide the reply's line, which the whole conversation shows.
+        val v = ChatSearch.view(state(Chat.Thread(talk, 0)), "Dana", "i", open = true)
+        assertEquals(listOf("o", "r"), v.state.thread!!.rows.map { it.id })
+        assertEquals("the control: hidden by the filtered list", setOf("r"), Chat.repliesUnderOriginal(v.state.thread!!.rows))
+        assertEquals("not hidden in the whole conversation", emptySet<String>(), Chat.repliesUnderOriginal(talk))
+        assertTrue("searching: the screen hides none", v.loaded!!.searching)
+        val open = ChatSearch.view(state(Chat.Thread(talk, 0)), "Dana", " ", open = true).loaded!!
+        assertFalse("the empty row filters nothing, so lines hide as in the normal view", open.searching)
+        assertNull("not in search mode: nothing passed", ChatSearch.view(state(Chat.Thread(talk, 0)), "Dana", "", open = false).loaded)
+    }
+
+    @Test fun theLoadedRowsCountOlderMessagesAsTheNormalViewDoes() {
+        val e = Chat.Earlier(open = true, before = 7, rows = listOf(at("older|0|e", "2026-12-04T10:00:00Z", "older", Chat.Who.AGENT)))
+        val l = ChatSearch.view(state(Chat.Thread(talk, 40), e), "Dana", "ship", open = true).loaded!!
+        assertEquals(7, l.olderLeft)
+        assertEquals(listOf("older|0|e", "o", "x", "r"), l.rows.map { it.id })
+        assertEquals(40, ChatSearch.view(state(Chat.Thread(talk, 40)), "Dana", "ship", open = true).loaded!!.olderLeft)
+    }
+
 }

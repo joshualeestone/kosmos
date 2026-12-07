@@ -254,7 +254,8 @@ fun ChatScreen(
             val thread = shown.state.thread
             when {
                 thread != null -> key(ChatSearch.needle(query)) { Conversation(name, thread, shown.state, p, now, time, agentRunning, onRetryPending, onRetryRow, onDelete, onPress, clock,
-                    waiting && shown.asking, approval, if (searchMode) ({}) else onEarlier, onRetryEarlier, working = header?.working == true, session = session) }
+                    waiting && shown.asking, approval, if (searchMode) ({}) else onEarlier, onRetryEarlier, working = header?.working == true, session = session,
+                    loaded = shown.loaded) }
                 // A message sent before any conversation was read is still shown, with its not-sent line if it fails
                 // (ChatView's pendingBubbles under the loading and failure states).
                 else -> Column(Modifier.fillMaxSize()) {
@@ -475,6 +476,8 @@ private fun Conversation(
     onDelete: (String) -> Unit, onPress: (Chat.ChoiceOption, Chat.Choices) -> Unit, clock: () -> Long,
     waiting: Boolean, approval: Boolean, onEarlier: () -> Unit, onRetryEarlier: () -> Unit, working: Boolean = false,
     session: String = "",
+    /** While the search row is open: the whole conversation as loaded, for reply lines (ChatSearch.Loaded). */
+    loaded: ChatSearch.Loaded? = null,
 ) {
     val scope = rememberCoroutineScope()
     // The buttons' own clock: read again when an armed choice or the answered lock runs out, so they come back on then
@@ -501,11 +504,15 @@ private fun Conversation(
     // kosmos#8046 slice C2: what a reply answers, read against the rows shown (earlier pages included), and which replies
     // sit right under their original so their line is left out on screen (ChatView's headFor and hiddenHeads).
     val shownRows = remember(thread, state.earlier.open, state.earlier.rows) { Chat.shownRows(state.earlier, thread) }
-    val headsHidden = remember(shownRows) { Chat.repliesUnderOriginal(shownRows) }
-    val olderLeft = if (state.earlier.open) state.earlier.before else thread.olderCount
+    val underOriginal = remember(shownRows) { Chat.repliesUnderOriginal(shownRows) }
+    // While searching, no reply line is hidden: a filtered list puts rows next to each other that are not (ChatView).
+    val headsHidden = if (loaded?.searching == true) emptySet() else underOriginal
+    // Reply lines look their original up in the whole conversation as loaded, also while searching (ChatSearch.Loaded).
+    val headRows = loaded?.rows ?: shownRows
+    val olderLeft = loaded?.olderLeft ?: if (state.earlier.open) state.earlier.before else thread.olderCount
     // Each reply's line, by row id, worked out once when what it reads changes (not per row on every composition).
-    val heads = remember(shownRows, olderLeft, name, session) {
-        shownRows.mapNotNull { r -> r.replyTo?.let { to -> Chat.replyHead(to, shownRows, name, session, olderLeft)?.let { r.id to it } } }.toMap()
+    val heads = remember(shownRows, headRows, olderLeft, name, session) {
+        shownRows.mapNotNull { r -> r.replyTo?.let { to -> Chat.replyHead(to, headRows, name, session, olderLeft)?.let { r.id to it } } }.toMap()
     }
     val list = rememberLazyListState()
     // Rows landing above the reader (an earlier page) keep the reader where they were: the first message on screen stays

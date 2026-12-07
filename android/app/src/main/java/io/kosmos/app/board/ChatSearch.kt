@@ -22,9 +22,18 @@ object ChatSearch {
         return rows.filter { (it.who == Chat.Who.AGENT && who.contains(needle)) || it.text.lowercase().contains(needle) }
     }
 
-    /** What the conversation draws while searching: [state] for Conversation, and whether the "answer here" line may
-     *  still be drawn ([asking]); see [view]. */
-    data class Shown(val state: ChatPoller.State, val asking: Boolean)
+    /** What the conversation draws while searching: [state] for Conversation, whether the "answer here" line may still
+     *  be drawn ([asking], see [view]), and [loaded] (null when not in search mode). */
+    data class Shown(val state: ChatPoller.State, val asking: Boolean, val loaded: Loaded? = null)
+
+    /**
+     * The whole conversation as loaded, for reply lines while the search row is open (ChatView's headFor and
+     * hiddenHeads): a reply's line looks its original up in every loaded row ([rows], with [olderLeft] as the normal view
+     * counts it), so a match whose original did not match still names it rather than saying it is unavailable; and while
+     * [searching], no reply line is hidden under its original, since a filtered list puts rows next to each other that
+     * are not.
+     */
+    data class Loaded(val rows: List<Chat.Row>, val olderLeft: Int, val searching: Boolean)
 
     /**
      * What the conversation draws while the search row is open ([open]) or holds words: the loaded rows (the earlier
@@ -61,7 +70,8 @@ object ChatSearch {
             thread = t.copy(rows = shownRows, choices = if (keepsLive) t.choices else null),
             earlier = Chat.Earlier(),
             pending = if (searching(query)) emptyList() else s.pending,
-        ), asking = keepsLive && keepsLast)
+        ), asking = keepsLive && keepsLast,
+            loaded = Loaded(loaded, if (s.earlier.open) s.earlier.before else t.olderCount, searching(query)))
     }
 
     private fun isAsk(r: Chat.Row) = r.wayThrough == Chat.WayThrough.QUESTION || r.wayThrough == Chat.WayThrough.PERMISSION
