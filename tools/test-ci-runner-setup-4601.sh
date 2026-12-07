@@ -1118,6 +1118,12 @@ cp "$T/vci-cleanup.cur" "$VCI/.kosmos-ci/job-cleanup.sh"
 vcase badbyte 0 "no tmux or node left" LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8 'FX_PS_ESC=zz\0377job-leftover --x'
 vcase badbyte-node 1 "still runs: " LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8 'FX_PS_ESC=node --x\0377'
 vcase labels 1 "labels are 'arm64,macos,self-hosted'" "FX_RUNNER_ROW=online false arm64,macos,self-hosted"
+# kosmos#8993: an extra kosmos-ci-<name> label (one iPhone build at a time) is named and is no problem; any other extra
+# label still is, and so is the extra one WITHOUT kosmos-ci itself.
+vcase labels-ios 0 "plus kosmos-ci-ios (asked for by KOSMOS_CI_IOS_LABEL" "FX_RUNNER_ROW=online false arm64,kosmos-ci,kosmos-ci-ios,macos,self-hosted"
+vcase labels-other 1 "labels are 'arm64,gpu,kosmos-ci,macos,self-hosted'" "FX_RUNNER_ROW=online false arm64,gpu,kosmos-ci,macos,self-hosted"
+vcase labels-ios-only 1 "labels are 'arm64,kosmos-ci-ios,macos,self-hosted'" "FX_RUNNER_ROW=online false arm64,kosmos-ci-ios,macos,self-hosted"
+vcase labels-caps 1 "labels are 'arm64,kosmos-ci,kosmos-ci-x_y,macos,self-hosted'" "FX_RUNNER_ROW=online false arm64,kosmos-ci,kosmos-ci-x_y,macos,self-hosted"
 vcase offline 1 "kosmos-ci-agent1s is offline" "FX_RUNNER_ROW=offline false arm64,kosmos-ci,macos,self-hosted"
 vcase missing 1 "no runner named kosmos-ci-agent1s" FX_RUNNER_ROW=
 vcase switchoff 1 "KOSMOS_CI_RUNNER is 'off'" FX_RUNNER_VAR=off
