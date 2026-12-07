@@ -30,27 +30,39 @@ class ChatOnScreenTest {
     @Test fun aChatInFrontIsOnScreenUntilItGoes() {
         PushNotices.chatOnScreen = null
         var shown by mutableStateOf(true)
-        var front by mutableStateOf(true)
-        val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
-        activity.setContent { if (shown) ChatOnScreen("https://studio.kosmosplus.com/", "mona", front) }
+        val c = Robolectric.buildActivity(ComponentActivity::class.java).setup()
+        c.get().setContent { if (shown) ChatOnScreen("https://studio.kosmosplus.com/", "mona") }
         frames()
         assertEquals(mona, PushNotices.chatOnScreen)
-        front = false; frames()
-        assertNull("in the background it is not on screen", PushNotices.chatOnScreen)
-        front = true; frames()
-        assertEquals(mona, PushNotices.chatOnScreen)
+        c.pause().stop(); frames()
+        assertNull("the app in the background: not on screen (a data push arrives there too)", PushNotices.chatOnScreen)
+        c.start().resume(); frames()
+        assertEquals("back in front", mona, PushNotices.chatOnScreen)
         shown = false; frames()
         assertNull("closed", PushNotices.chatOnScreen)
     }
 
-    @Test fun aChatOpenedSinceKeepsItsOwn() {
+    @Test fun aChatSwitchLeavesTheNewChats() {
         val dana = PushLogic.OpenChat("studio.kosmosplus.com", "dana")
         var session by mutableStateOf("mona")
         val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
-        activity.setContent { ChatOnScreen("https://studio.kosmosplus.com/", session, true) }
+        activity.setContent { ChatOnScreen("https://studio.kosmosplus.com/", session) }
         frames()
         assertEquals(mona, PushNotices.chatOnScreen)
         session = "dana"; frames()
         assertEquals(dana, PushNotices.chatOnScreen)
+    }
+
+    /** The clear is only its own: a value set by anything else while the chat shows survives the chat going. */
+    @Test fun aClosingChatLeavesAnotherChatsValue() {
+        val other = PushLogic.OpenChat("home.kosmosplus.com", "dana")
+        var shown by mutableStateOf(true)
+        val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
+        activity.setContent { if (shown) ChatOnScreen("https://studio.kosmosplus.com/", "mona") }
+        frames()
+        assertEquals(mona, PushNotices.chatOnScreen)
+        PushNotices.chatOnScreen = other
+        shown = false; frames()
+        assertEquals(other, PushNotices.chatOnScreen)
     }
 }

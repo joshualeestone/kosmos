@@ -7,8 +7,8 @@ say plainly it was never seen against a real push (no google-services.json yet, 
 
 1. A native push that is the open chat's own reply or needs-you, from its own Mac, draws nothing while the chat shows with
    the app in front; every other notice still draws (PushLogicTest, PushNoticesTest through the service).
-2. The chat sets the value while it is composed and in front, and clears only its own when it goes or goes to the
-   background (ChatOnScreenTest, the composable under Robolectric).
+2. The chat sets the value while it is composed and its activity started, clears it when the activity stops (the
+   activity's real lifecycle, driven by ChatOnScreenTest), when it closes, and leaves a value it did not set.
 3. The PR and README say it was never seen against a real push.
 
 ## Decisions
@@ -22,7 +22,11 @@ say plainly it was never seen against a real push (no google-services.json yet, 
 - The value lives in PushNotices (@Volatile: FCM calls the service off the main thread). A closing chat clears it only if
   it is still its own (PushLogic.afterClose), so the next chat's is never cleared by the last; the iPhone clears by
   session alone (review 3 there: a computer switch must not leave a stale value); here the effect is keyed on Mac and
-  session, so a switch disposes the old one first.
+  session, so a switch disposes the old one first; for one host the "only its own" clear is defensive (Compose
+  disposes the old effect before running the new one), and ChatOnScreenTest checks it by setting another value by hand.
+- ChatOnScreen reads the lifecycle itself rather than taking ChatHost's foreground flag, so the background case is
+  tested through a real activity's stop and start: on Android a data push arrives in the background too (the iPhone's
+  willPresent runs only in front), so this link is what keeps a backgrounded chat from swallowing its notices.
 - Rejected: dropping the notice in PushNotices.show (it also serves other paths); suppressing `ready` and `posted` too
   (the iPhone shows them; a ready is news the open chat does not carry, a room post is another screen).
 - One call line in ChatHost (after the foreground effect), clear of Kano's haptics lines (#10369).

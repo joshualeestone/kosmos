@@ -222,7 +222,10 @@ object PushLogic {
      */
     data class OpenChat(val host: String, val session: String)
 
-    /** The chat on screen for a poller's Mac ("https://<mac>/") and session; null when the Mac is not an https origin. */
+    /**
+     * The chat on screen for a poller's Mac ("https://<mac>/") and session; null when the Mac is not an https origin, on
+     * purpose: the coordinator addresses only its https relay hosts, so a plain-http board suppresses nothing.
+     */
     fun openChat(mac: String, session: String): OpenChat? {
         val u = try { java.net.URI(mac) } catch (_: Exception) { return null }
         if (u.scheme?.lowercase() != "https") return null
