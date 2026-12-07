@@ -89,6 +89,18 @@ Rejected:
   round 3). N3 fixed: wording (100 to 120 MB, ensureShell doc, the shell test header). N4: python3 from PATH, kept
   (same user; the zip is pinned by sha256 before it is unpacked).
 
+## Review round 6 (sonnet): 0 BLOCKER, 3 WARNING, 6 NIT/CONVENTION
+- W1 fixed: an installed shell is never re-judged by the library cache (the check moved after shellInstalled), and
+  with LD_LIBRARY_PATH set the cache is not consulted (the proof decides). Both tested; a mutant turns it red.
+- W2 fixed: the apt line also names libglib2.0-0t64, libdbus-1-3, libexpat1 and libudev1, so it covers every library
+  the check can name.
+- W3 fixed: the supervisor shell test's fake install passes an ldconfig seam, so on a Linux runner it never depends on
+  the runner's own libraries.
+- NITs fixed: CLAUDE.md's browser row and the shell test's wording name Linux; "dry run" is "does nothing".
+- NIT not changed: a caller passing a bare CPU on Linux gets the Mac key. The helpers take a key (shellKey), every
+  caller passes one, and with no key they now default to this computer's own.
+- NIT not changed: the pin's sha256 was taken from the downloaded zip with shasum -a 256 (120531469 bytes).
+
 ## Tests
 `engine/agentbrowser.test.js`, five new tests: the pin, the config, an install then a launch (a Mac shell never
 stands in), a missing library (terminal) against another failure (retried), and the real python3 unpack (mode kept,

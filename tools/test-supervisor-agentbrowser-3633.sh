@@ -6,8 +6,7 @@
 # drives the real supervisor against a stub tmux that records the `new-session`
 # argv (the test-supervisor-model-2140.sh harness), with the real engine through
 # `engine-path` (test-supervisor-env.sh arm 2) and a sandboxed runners folder, in
-# five states (arms 1 and 5 need a Mac with a pinned build, the host every run of
-# this script has):
+# five states (arms 1 and 5 need a computer with a pinned build: a Mac, or Linux x64):
 #   - installed  -> `--mcp-config <existing file>` right before --dangerously-skip-permissions
 #   - not installed -> no --mcp-config at all (a flag naming a missing file stops claude)
 #   - KOSMOS_AGENT_BROWSER=off -> no --mcp-config
@@ -47,7 +46,7 @@ STUB
   chmod 755 "$dir/tmux"
 }
 
-# Mark the pinned server and this Mac's shell as installed, through the real code.
+# Mark the pinned server and this computer's shell as installed, through the real code.
 fake_install() {
   AGENT_WORKFORCE_RUNNERS_DIR="$1/runners" node -e '
     const fs = require("fs"), path = require("path");
@@ -66,6 +65,7 @@ fake_install() {
         sha256Of: async () => build.sha256,
         unzip: async (zip, dest) => { fs.mkdirSync(path.join(dest, build.folder), { recursive: true }); fs.writeFileSync(path.join(dest, build.folder, "chrome-headless-shell"), ""); },
         proveShell: async () => "Google Chrome for Testing " + ab.SHELL.version,
+        ldconfig: async () => ab.LINUX_SHELL_LIBS.map((l) => l + " (libc6) => /x/" + l).join("\n"),   /* kosmos#10376: not the host library cache */
       });
       if (!a.ok || !b.ok) { console.error(JSON.stringify({ a, b })); process.exit(1); }
     })();'
@@ -87,14 +87,14 @@ run_claude() {
 
 # --- Arm 1: installed -> --mcp-config <file>, before the permissions flag ------
 SB1="$(mktemp -d "${TMPDIR:-/tmp}/test-supervisor-agentbrowser-3633.XXXXXXXXXX")"; make_sandbox "$SB1"
-if fake_install "$SB1"; then ok "the fake install marked the server and this Mac's shell installed"; else bad "the fake install failed"; fi
+if fake_install "$SB1"; then ok "the fake install marked the server and this computer's shell installed"; else bad "the fake install failed"; fi
 run_claude "$SB1"
 A="$SB1/new-session.args"
 if [ -s "$A" ]; then ok "installed: the supervisor reached new-session"; else bad "installed: new-session never reached: $(tail -3 "$SB1/out.log")"; fi
 cfg="$(grep -A1 -x -- '--mcp-config' "$A" | sed -n 2p)"
 if [ -n "$cfg" ]; then ok "installed: the claude launch carries --mcp-config"; else bad "installed: no --mcp-config in the launch: $(tr '\n' ' ' < "$A")"; fi
 if [ -n "$cfg" ] && [ -f "$cfg" ] && grep -q '"kosmos-browser"' "$cfg" && grep -q -- '--executable-path' "$cfg"; then
-  ok "installed: the flag names a file that exists and holds the Mac browser config"
+  ok "installed: the flag names a file that exists and holds the shell-by-path browser config"
 else
   bad "installed: the --mcp-config file is missing or wrong: $cfg"
 fi
