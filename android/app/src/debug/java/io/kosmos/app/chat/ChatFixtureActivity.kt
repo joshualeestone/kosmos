@@ -110,6 +110,7 @@ class ChatFixtureActivity : ComponentActivity() {
         val paging = if (show == "earlier") earlierPoller(now) else null
         setContent {
             // Under the app's own text size, as MainActivity draws: a menu's own window takes the size only through it.
+            // Every screen here now draws at the device's saved Kosmos text size step too (a reshoot can differ by it).
             io.kosmos.app.shell.AppTextSize { MaterialTheme {
                 val pagingScope = androidx.compose.runtime.rememberCoroutineScope()
                 if (paging != null) androidx.compose.runtime.LaunchedEffect(paging) { paging.run() }
