@@ -110,6 +110,13 @@ Rejected:
   python3 skip probe is the round-1 N3 (test Macs have the developer tools); a 32-bit-only library costs one download,
   then the proof says it once; the pin's values were measured from the real download.
 
+## Review round 8 (sonnet): 0 BLOCKER, 1 WARNING, 3 NIT
+- W1 fixed: the per-account folder uses process.getuid() (os.userInfo() throws for a uid with no passwd entry, as in
+  a container started with --user).
+- N1 fixed: the shell-macos-only.txt header counts the second `both:` line.
+- N2 fixed: the unpack refuses a link member (tested; mutant red).
+- N3 fixed: a table test maps every library the check can name to a package in the apt line (or the C library's own).
+
 ## Tests
 `engine/agentbrowser.test.js`, five new tests: the pin, the config, an install then a launch (a Mac shell never
 stands in), a missing library (terminal) against another failure (retried), and the real python3 unpack (mode kept,
@@ -121,4 +128,4 @@ the same build family, but it has not been run on Linux here.
 
 ## Progress
 - [x] build + tests + mutants
-- [ ] challenge loop
+- [x] challenge loop: 8 rounds, stopped at the 8-round cap (no BLOCKER open)

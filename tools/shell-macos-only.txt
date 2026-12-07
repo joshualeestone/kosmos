@@ -8,7 +8,7 @@
 # three of the 26 to Linux (measured there, probe run 39551438303), and a BSD-only `sed -i ''` one more (probe run
 # 39553501883), and a core count and load read only from macOS sysctl (`hw.ncpu`, `vm.loadavg`) two more (probe run
 # 39558291451), and `pgrep -fl`, which prints only the process name on Linux, three more (probe run 39559795454).
-# #6756 added one `both:` line, for a test that passed on Linux by skipping its lock arms. kosmos#7001 added
+# #6756 added a `both:` line, for a test that passed on Linux by skipping its lock arms (kosmos#10376 added a second). kosmos#7001 added
 # tools/test-ci-runner-daemon-7001.sh (it reads plists with plutil), kosmos#8761 tools/test-ci-runner-claim-pause-8761.sh (plutil,
 # launchd, ps of pid 1), and kosmos#7116 tools/test-kosmos-se-bundle-7116.sh (it signs with codesign). That is 30 here.
 # (The Linux share is every other test:shell command, so its size moves with package.json:

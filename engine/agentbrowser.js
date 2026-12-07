@@ -150,7 +150,7 @@ function configPath(agent) {
 let outputRefusedSaid = false;   // the one console line when the output folder is refused
 /* kosmos#10376: on Linux the temp folder is usually the one /tmp every account shares, so the folder carries the
    account's uid there: another account's folder of the same name would otherwise refuse this one's browser for good. */
-function outputName() { return process.platform === 'linux' ? 'kosmos-agent-browser-' + os.userInfo().uid : 'kosmos-agent-browser'; }
+function outputName() { return process.platform === 'linux' ? 'kosmos-agent-browser-' + process.getuid() : 'kosmos-agent-browser'; }   // getuid never throws (os.userInfo does with no passwd entry)
 function outputRoot() { return path.join(os.tmpdir(), outputName()); }
 function outputDir(agent) {
   const k = agentKey(agent);
@@ -721,7 +721,7 @@ const noBuildBecause = (key) => (String(key).startsWith('linux-')
   ? 'no pinned browser for this computer: the agents\' browser on Linux needs an x64 (Intel or AMD) processor, and this one is ' + String(key).slice(6)
   : 'no pinned browser for this Mac CPU (' + key + ')');
 /* kosmos#10376: the Linux shell's zip: every member stays inside dest, and each keeps its Unix mode bits, so the shell
-   stays executable. The zip holds no symlinks (measured 2026-12-07: 287 plain files). */
+   stays executable. A link member is refused (the pinned zip has none: 287 plain files, measured 2026-12-07). */
 const LINUX_UNZIP = [
   'import os, sys, zipfile',
   'zp, dest = sys.argv[1], os.path.realpath(sys.argv[2])',
@@ -729,6 +729,7 @@ const LINUX_UNZIP = [
   '    for m in z.infolist():',
   '        out = os.path.realpath(os.path.join(dest, m.filename))',
   '        if out != dest and not out.startswith(dest + os.sep): sys.exit("refused: " + m.filename + " is outside the folder")',
+  '        if ((m.external_attr >> 16) & 0o170000) == 0o120000: sys.exit("refused: " + m.filename + " is a link")',
   '        got = z.extract(m, dest)',
   '        mode = (m.external_attr >> 16) & 0o777',
   '        if mode and not m.is_dir(): os.chmod(got, mode)',
