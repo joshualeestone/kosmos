@@ -291,7 +291,7 @@ const SAID_LEFT_OUT = new Set();
 const SAID_PLUGINS = new Map();
 /* engine/grokplugins.js's NOT_NAMED and UNREAD, for the lines grokPluginsStep and claudeHomesOf say before that
    module is loaded (it is loaded lazily, so one that will not load is said in the log and never stops a turn).
-   win32keyed.grokplugins-shared-9933.test.js pins both equal to grokplugins.js's, so the wording has one source. */
+   win32keyed.grokplugins-shared-9933.test.js pins both copies equal to grokplugins.js's, so they cannot drift apart. */
 const NOT_NAMED = 'kosmos#9897: the Claude plugins were not named as off for Grok: ';
 const UNREAD = 'kosmos#9897: a Claude settings file could not be read, so plugins named only there are NOT off for Grok: ';
 
@@ -308,9 +308,9 @@ const UNREAD = 'kosmos#9897: a Claude settings file could not be read, so plugin
  * Windows (the card's live check 1), so BOTH are read: os.homedir() (USERPROFILE) and the turn env's own HOME when it
  * differs (a Git Bash parent may set one). Naming a plugin Grok would not have loaded costs nothing.
  * The step itself is engine/grokplugins.js's namePluginsOff, the one the Mac CLI runs, so the steps and the wording
- * cannot drift apart (the kosmos#9933 follow-up). It states the work-folder check again synchronously on purpose:
- * grokPluginsStep asks the folder asynchronously FIRST (folderAnswers), so on a dead drive that check is never
- * reached; do not drop the asynchronous one.
+ * cannot drift apart (the kosmos#9933 follow-up). grokplugins.namePluginsOff states the work-folder check again,
+ * synchronously, on purpose: grokPluginsStep asks the folder asynchronously FIRST (folderAnswers), so on a dead drive
+ * that check is never reached; do not drop the asynchronous one.
  * Returns { lines: what to say (unread settings files, names left out, or why nothing was written), read: whether the
  * Claude settings were read }; writes nothing to stderr itself. Never throws.
  *

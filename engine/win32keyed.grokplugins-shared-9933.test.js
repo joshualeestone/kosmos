@@ -39,29 +39,34 @@ function breakLocal(c) {
   fs.writeFileSync(bad, '{ not json');
   return bad;
 }
+/* Only the lines about THIS test's folders. claudePlugins also reads the host's own files (the walk up from the
+   sandbox reaches the real home's .claude, and the CLI reads the real managed settings), so a broken settings file on
+   the machine running the test would add an unread line that is not this change's doing (review 1). */
+const ours = (lines) => lines.filter((l) => !l.startsWith(gp.UNREAD) || l.slice(gp.UNREAD.length).startsWith(SANDBOX));
+const own = (r) => Object.assign({}, r, { lines: ours(r.lines) });
 function cli(args) {
   const r = spawnSync(process.execPath, [CLI, ...args], { encoding: 'utf8' });
-  return { code: r.status, lines: r.stderr.split(/\r?\n/).filter(Boolean) };
+  return { code: r.status, lines: ours(r.stderr.split(/\r?\n/).filter(Boolean)) };
 }
 async function windowsLines(c) {
   const orig = process.stderr.write; const lines = [];
   process.stderr.write = (s) => { lines.push(String(s).replace(/\n$/, '')); return true; };
   try { await keyed.grokPluginsStep({ cwd: c.workdir, homeDir: c.home, managed: [] }); } finally { process.stderr.write = orig; }
-  return lines.filter((l) => l.startsWith('kosmos#9897'));
+  return ours(lines.filter((l) => l.startsWith('kosmos#9897')));
 }
 
 test('namePluginsOff: a good case writes the list and has nothing to say', () => {
   const c = setup();
   const r = gp.namePluginsOff(c.workdir, [c.claude], []);
-  assert.deepEqual(r, { lines: [], read: true, written: true });
+  assert.deepEqual(own(r), { lines: [], read: true, written: true });
   assert.match(fs.readFileSync(c.config, 'utf8'), /"discord"/);
 });
 
 test('namePluginsOff: no work folder, or one that is not there, is said and nothing is read or written', () => {
   const c = setup();
-  assert.deepEqual(gp.namePluginsOff('', [c.claude], []), { lines: [gp.NOT_NAMED + 'no work folder given'], read: false, written: false });
+  assert.deepEqual(own(gp.namePluginsOff('', [c.claude], [])), { lines: [gp.NOT_NAMED + 'no work folder given'], read: false, written: false });
   const gone = path.join(c.root, 'gone');
-  assert.deepEqual(gp.namePluginsOff(gone, [c.claude], []), { lines: [gp.NOT_NAMED + 'the work folder is not there'], read: false, written: false });
+  assert.deepEqual(own(gp.namePluginsOff(gone, [c.claude], [])), { lines: [gp.NOT_NAMED + 'the work folder is not there'], read: false, written: false });
   assert.equal(fs.existsSync(path.join(gone, '.grok')), false);
 });
 
@@ -69,7 +74,7 @@ test('namePluginsOff: an unreadable settings file is said and the list is still 
   const c = setup();
   const bad = breakLocal(c);
   const r = gp.namePluginsOff(c.workdir, [c.claude], []);
-  assert.deepEqual(r, { lines: [gp.UNREAD + bad], read: true, written: true });
+  assert.deepEqual(own(r), { lines: [gp.UNREAD + bad], read: true, written: true });
   assert.match(fs.readFileSync(c.config, 'utf8'), /"discord"/);
 });
 
@@ -77,7 +82,7 @@ test('namePluginsOff: a list that cannot be written is said with the reason, aft
   const c = setup();
   fs.mkdirSync(c.config, { recursive: true });   // the config path is a folder
   const r = gp.namePluginsOff(c.workdir, [c.claude], []);
-  assert.deepEqual(r, { lines: [gp.NOT_NAMED + 'the config path is not a file'], read: true, written: false });
+  assert.deepEqual(own(r), { lines: [gp.NOT_NAMED + 'the config path is not a file'], read: true, written: false });
 });
 
 test('the Mac CLI: exit 0 and silent when all is well; exit 0 with the unread line; exit 1 with the reason', () => {
