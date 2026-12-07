@@ -113,12 +113,15 @@ jobs:
           # else is kosmos-ci, as before, and says so with a warning on the run. A label NO online runner has makes
           # the job wait in the queue, pending, like any routed job with no runner (see above): put the label on the
           # runner BEFORE setting the variable; `tools/ci-runner-setup.sh verify` reports that state as a problem.
-          label=kosmos-ci
+          # Trailing newlines are dropped first (review round 2): a variable saved with one is the same label, and
+          # ci-runner-setup.sh verify reads the variable the same way, so the two never disagree about a value.
+          CI_IOS_LABEL="$(printf '%s' "$CI_IOS_LABEL")"
+          label=kosmos-ci; refused=""
           case "$CI_IOS_LABEL" in
             # The letters are spelled out: in most locales the range a-z also takes capitals (measured: kosmos-ci-IOS passed it).
             kosmos-ci-*) case "${CI_IOS_LABEL#kosmos-ci-}" in ''|*[!abcdefghijklmnopqrstuvwxyz0123456789-]*) ;; *) label="$CI_IOS_LABEL" ;; esac ;;
           esac
-          if [ -n "$CI_IOS_LABEL" ] && [ "$label" = kosmos-ci ]; then echo "::warning::KOSMOS_CI_IOS_LABEL is set but is not kosmos-ci-<lower-case letters, digits, dashes>: asking for kosmos-ci, so two routed builds can run at once"; fi
+          if [ -n "$CI_IOS_LABEL" ] && [ "$label" = kosmos-ci ]; then refused=1; fi
           if [ "$EVENT_NAME" = push ] || { [ "$EVENT_NAME" = pull_request ] && [ -n "$HEAD_REPO" ] && [ "$HEAD_REPO" = "$THIS_REPO" ]; }; then
             own=1
           fi
@@ -130,6 +133,8 @@ jobs:
               build) if [ "$CI_RUNNER" = on ] && [ -n "$own" ]; then build='["self-hosted","macOS","arm64","'"$label"'"]'; fi ;;
             esac
           done
+          # Said only when this build IS routed: on a fork's pull request or with a switch off the label changes nothing.
+          if [ -n "$refused" ] && [ "$build" != '"macos-latest"' ]; then echo "::warning::KOSMOS_CI_IOS_LABEL is set but is not kosmos-ci-<lower-case letters, digits, dashes>: asking for kosmos-ci, so two routed builds can run at once"; fi
           echo "build_runner=$build" >> "$GITHUB_OUTPUT"
           echo "logic build runs on: $build"
 

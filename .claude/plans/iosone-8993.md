@@ -33,3 +33,11 @@ To undo: delete the variable (both runners again), then the label.
 - [NIT, measured] the route test's capitals case could only fail outside the C locale: `route()` now pins a UTF-8 locale.
 - Found by me while fixing: `repo_variable` answers `<unset>` for a missing variable, not nothing; handled, and `ioslabel-unset` covers it.
 Measured after: test-ci-ios-route-8993.sh all passed; test-ci-runner-setup-4601.sh all passed, 287 ok.
+
+## Review 2 (Sonnet, blind, whole branch): one warning, three NITs, all taken
+- [WARNING, reasoned by the reviewer] A variable saved with a trailing newline: `verify` read it through `$( )`, which drops the newline, and accepted it; the workflow saw the newline and refused it, so verify would have said "one at a time" while two builds could run. Fixed in the workflow: trailing newlines are dropped first, so both read one value. Two route cases (one and two trailing newlines).
+- [NIT, measured by the reviewer] the fake gh answered the carriers count without running the real jq program. Taken: `jq-programs` prints it and the test runs it against canned runners (an online carrier in mixed case counts; an offline one and a longer label do not; none is 0).
+- [NIT] the comment said the capitals case can fail on any machine. Corrected: wherever that locale is installed.
+- [NIT] the refused-value warning was said on builds that are not routed. Taken: only when the build is routed; three route cases read the step's log.
+Measured after: test-ci-ios-route-8993.sh all passed; test-ci-runner-setup-4601.sh all passed, 289 ok.
+The reviewer left a copy of the setup test running after it reported; stopped before these edits.

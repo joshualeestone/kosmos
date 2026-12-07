@@ -46,11 +46,12 @@ fi
 SELF='["self-hosted","macOS","arm64","kosmos-ci"]'
 HOSTED='"macos-latest"'
 route() { # <CI_RUNNER> <CI_IOS_JOBS> <EVENT_NAME> <HEAD_REPO> [CI_IOS_LABEL] -> build_runner, as the REAL body wrote it
-  : > "$T/out"; mkdir -p "$T/cwd"
+  : > "$T/out"; : > "$T/log"; mkdir -p "$T/cwd"
   # LC_ALL is pinned to a UTF-8 locale (review round 1): there the range a-z also takes capitals, so the kosmos-ci-IOS
-  # case below can fail on any machine; under C it could not. Where the locale is not installed bash falls back to C.
+  # case below can fail wherever that locale is installed (every Mac; measured in review rounds 1 and 2). Where it is
+  # not, bash falls back to C and that one case cannot fail there.
   (cd "$T/cwd" && LC_ALL=en_US.UTF-8 CI_RUNNER="$1" CI_IOS_JOBS="$2" CI_IOS_LABEL="${5-}" EVENT_NAME="$3" HEAD_REPO="$4" THIS_REPO=owner/kosmos \
-    GITHUB_OUTPUT="$T/out" PATH="/usr/bin:/bin" bash --noprofile --norc -eo pipefail "$T/decide.sh" >/dev/null 2>&1) || echo "EXIT $?" >> "$T/out"
+    GITHUB_OUTPUT="$T/out" PATH="/usr/bin:/bin" bash --noprofile --norc -eo pipefail "$T/decide.sh" >"$T/log" 2>&1) || echo "EXIT $?" >> "$T/out"
   sed -n 's/^build_runner=//p' "$T/out"; grep '^EXIT' "$T/out" || true
 }
 expect() { # <label> <want> <CI_RUNNER> <CI_IOS_JOBS> <EVENT_NAME> <HEAD_REPO> [CI_IOS_LABEL]
@@ -90,6 +91,16 @@ for bad in macos-latest kosmos-ci- kosmos-ci-IOS 'kosmos-ci-a","ubuntu-latest' '
   expect "a label that is not kosmos-ci-<lower-case letters, digits, dashes> is not used: kosmos-ci" "$SELF" on build push "" "$bad"
 done
 [ -e "$T/cwd/pwned2" ] && fail "the label's text was run as a command" || pass "the label's text is never run"
+# Review round 2: a value saved with a trailing newline is the same label (the runner check reads it that way too).
+expect "a label with a trailing newline is that label"                             "$ONE"    on build   push         ""      "kosmos-ci-ios
+"
+expect "a label with two trailing newlines is that label"                          "$ONE"    on build   push         ""      "kosmos-ci-ios
+
+"
+# The warning is said when a refused value matters (the build is routed) and not otherwise.
+route on build push "" macos-latest >/dev/null; grep -q '^::warning::KOSMOS_CI_IOS_LABEL is set but is not' "$T/log" && pass "a refused label on a routed build is a warning on the run" || fail "no warning for a refused label on a routed build: $(head -3 "$T/log")"
+route off build push "" macos-latest >/dev/null; grep -q '::warning::' "$T/log" && fail "a refused label warned on a build that is not routed (kill switch off)" || pass "a refused label on a build that is not routed says nothing"
+route on build push "" kosmos-ci-ios >/dev/null; grep -q '::warning::' "$T/log" && fail "an accepted label warned" || pass "an accepted label says nothing"
 # CONTROL for the label cases: the body with its label line taken out gives kosmos-ci for a named label, so they can fail.
 cp "$T/decide.sh" "$T/decide.real"; grep -v 'label="\$CI_IOS_LABEL"' "$T/decide.real" > "$T/decide.sh"
 if cmp -s "$T/decide.sh" "$T/decide.real"; then fail "CONTROL: the label line was not found in the body, so the control changed nothing"
