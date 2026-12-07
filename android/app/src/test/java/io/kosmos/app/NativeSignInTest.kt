@@ -19,7 +19,7 @@ class NativeSignInTest {
         assertEquals(NativeSignIn.AppScreen.SignIn, NativeSignIn.appScreen(null, webRoute = false, savedAtStart = false))
         // The web route: the board, with no chat brought back. After a rotation the new activity finds no saved session
         // either (the web route never saves one), so these are its arguments then too. Keeping the choice itself across
-        // the rotation (skipNative saveable) is wiring, read on the emulator.
+        // the rotation (skipNative saveable) is wiring; nothing reaches the web route today (onWeb is not called).
         assertEquals(boardNoRestore, NativeSignIn.appScreen(null, webRoute = true, savedAtStart = false))
         // A native sign-in in this activity: the board, no chat brought back (it may be another account).
         assertEquals(boardNoRestore, NativeSignIn.appScreen("t", webRoute = false, savedAtStart = false))

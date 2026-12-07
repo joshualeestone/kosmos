@@ -5,14 +5,14 @@ android-shell-8046. Agreed with Liu Kang (m8502, m8503).
 
 ## Finished looks like
 
-- (1) A person who chose the web sign-in page stays on it across a rotation (today the native sign-in screen comes
-  back), and a chat is still never brought back for them: `restoreChat` stays false on the web route, rotation
-  included. The rule is pinned by a unit test (NativeSignInTest); keeping the choice across a rotation is wiring
-  (skipNative saveable), read on the emulator (Liu Kang m8503, Raiden's condition on #10290).
+- (1) The web sign-in route, if it is reachable, survives a rotation, and a chat is still never brought back on it:
+  `restoreChat` stays false on the web route, rotation included. The rule is pinned by a unit test (NativeSignInTest)
+  (Liu Kang m8503, Raiden's condition on #10290). Found during the loop: the route is not reachable today (below), so
+  this is defensive.
 - (2) An agent's running state is current while its native chat is open, as on the iPhone. Today the Agents list
   stops reading under the chat, so the chat's "not sent" line can say an agent runs when it has stopped, until Close.
-- Pure steps unit-tested; Gradle exit 0 through the heavy queue with the expected count; an emulator reading of (1)
-  after Liu Kang's "cut ended" line (port 5590, no sign-in).
+- Pure steps unit-tested; Gradle exit 0 through the heavy queue with the expected count. No emulator reading: (1)
+  cannot be reached on a device (below), and (2) changes only what a failed send's line says, which needs a real Mac.
 - The ChatView audit (what the native chat still lacks against the iPhone's) is written down as the next follow-up.
 
 ## Decisions
@@ -44,6 +44,14 @@ list read there as anywhere. No new request: the loop's own status read is the o
 
 ### (1) The web route kept across a rotation
 
+Measured during the loop, after Raiden's NIT and the plan had both assumed otherwise: `NativeSignInScreen` takes
+`onWeb` but never calls it (`@Suppress("UNUSED_PARAMETER")`, since 2237ee456a, which built the screens with no web
+page step, Josh 12-02). So `skipNative` is never set and nobody reaches the web route today; the rotation bug Raiden
+described cannot happen now. Kept anyway, as defensive: the change is small, the rule it pins is the one that must
+hold if a web step comes back, and dropping it leaves the latent bug for whoever wires `onWeb` again. Rejected:
+dropping (1) from this PR. What would change my mind: Liu Kang preferring no dormant code; then (1) comes out and the
+NIT is closed as not reachable.
+
 `skipNative` becomes `rememberSaveable`. The rule moves into a pure step, `NativeSignIn.appScreen(token, webRoute,
 savedAtStart)`, so a test pins it: the web route shows the board with `restoreChat = false`, after a rotation too.
 
@@ -51,8 +59,7 @@ savedAtStart)`, so a test pins it: the web route shows the board with `restoreCh
   and it would be wrong: `savedAtStart` is read from the Keystore by each new activity, and the web route never saves
   a session, so it is false for every web-route activity. A saved "started at sign-in" flag would also stay true
   after a native sign-in and a rotation, refusing a restore that is right (the saved session is then this account's).
-- Weakest part: a web-route person who later gets a saved session some other way. No path saves one but the native
-  sign-in today.
+- Weakest part: nothing reachable exercises (1), so no device reading can show it; only the pure rule is tested.
 
 ## Follow-up (not this PR)
 
