@@ -28,3 +28,4 @@ Would change my mind: TalkBack skipping the links, in which case the label moves
 The device read checks, on a bubble with a link: the links are offered, Copy text is offered, the label is spoken once.
 Known cost of a label: TalkBack's word-by-word reading walks the label ("Dana, 8:05 AM: ...") rather than the bare text,
 as on the iPhone, whose bubble is one labelled element.
+The label is plain text, so a link's words in it carry no "link" cue; TalkBack names the link at its own stop.
