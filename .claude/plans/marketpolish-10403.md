@@ -12,8 +12,8 @@ Source: Mona Lisa's design review of slice B (12-07 16:55), five items, none blo
    and shown again for the next team); "Who is on it" uses the marketplace's section-label style.
 3. **Question count.** "After you add it, N questions set the team up for how you work." ("1 question sets" for one.)
 4. **Button sizes.** "Add this team" drops `big`, the same size as "Create this team".
-5. **Desktop columns.** No change: the grid is already three across; the sample groups held one or two teams, and a
-   real catalogue fills the rows.
+5. **Desktop columns.** No change: the sample groups held one or two teams each, so a row looked part-empty; a real
+   catalogue (77 teams in 12 groups) fills more of each row. (Not measured on this branch; the shots show it.)
 
 **Rejected:** removing the list from the from-scratch step (Josh kept it); a CSS `order` swap (focus order would not
 follow); a narrower single column on desktop (item 5).
