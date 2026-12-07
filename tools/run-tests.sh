@@ -1402,7 +1402,9 @@ fi
 # clean. The record is one small printf, so a cut between "checked" and a red line is not a case it guards. "checked" means the guards
 # that were armed ran (a guard this run could not arm reds nothing, here or in the exit). Only when node wrote its
 # report: the guard reads the two together.
-if [ -n "$_RT_FAILURES_REPORT" ] && [ -f "$_RT_FAILURES_REPORT" ]; then
+# kosmos#10331: a shell-only run writes it too (node never ran there, so there is no report to pair it with): the
+# cut reads it before it gives a red shell part a second run.
+if [ -n "$_RT_FAILURES_REPORT" ] && { [ -f "$_RT_FAILURES_REPORT" ] || [ "$KOSMOS_TEST_PART" = shell ]; }; then
   printf 'checked\n%s' "$_rt_red_gates" > "$_RT_FAILURES_REPORT.gates" || true
 fi
 # --- #1720: the repo-local browser-check gate ---------------------------------

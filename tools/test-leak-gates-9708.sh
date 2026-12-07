@@ -19,10 +19,11 @@ n="$(grep -c . "$T/block.sh")"
   && grep -q '\.gates' "$T/block.sh" && ! grep -q 'browser-check-gate\|exit "\$NODE_STATUS"' "$T/block.sh"; } && pass "CONTROL: the block holds both guards and the record ($n lines)" \
   || { bad "could not cut the leak-guard block out of run-tests.sh ($n lines)"; echo "test-leak-gates-9708: $fails FAILED"; exit 1; }
 
-# run <node status> <3011 red: 0|1> <4273 red: 0|1> <report exists: 0|1>: prints NODE_STATUS=<n>, then the record or NONE.
+# run <node status> <3011 red: 0|1> <4273 red: 0|1> <report exists: 0|1> [part: all|node|shell, default all]: prints
+# NODE_STATUS=<n>, then the record or NONE.
 run() {
   ( cd "$T" || exit 9
-    NODE_STATUS="$1"; LA_RED="$2"; TL_RED="$3"
+    NODE_STATUS="$1"; LA_RED="$2"; TL_RED="$3"; KOSMOS_TEST_PART="${5:-all}"   # run-tests.sh always sets the part
     _RT_FAILURES_REPORT="$T/log.failures.json"; rm -f "$_RT_FAILURES_REPORT" "$_RT_FAILURES_REPORT.gates"
     [ "$4" = 1 ] && echo '{}' > "$_RT_FAILURES_REPORT"
     _la_guard_dir="$T"; _la_guard_before="$T/la-before"; : > "$_la_guard_before"
@@ -60,6 +61,19 @@ out="$(run 1 1 0 0)"
 [ "$out" = "NODE_STATUS=1
 NONE" ] && pass "no failures report (node did not finish): no record is written, so the guard reads it as unchecked" \
   || bad "no report: [$out]"
+
+# kosmos#10331: a shell-only run has no node report to pair the record with, and writes it all the same: the cut reads
+# it before it gives a red shell part a second run. A run of the node part alone with no report still writes none.
+out="$(run 0 0 0 0 shell)"
+[ "$out" = "NODE_STATUS=0
+checked" ] && pass "#10331 shell-only run, no report, guards clean: the record is written (checked)" || bad "#10331 shell-only clean: [$out]"
+out="$(run 0 0 1 0 shell)"
+case "$out" in "NODE_STATUS=1
+checked
+red #4273 "*) pass "#10331 shell-only run with a #4273 leak: the exit is red and the record names it" ;; *) bad "#10331 shell-only leak: [$out]" ;; esac
+out="$(run 1 0 0 0 node)"
+[ "$out" = "NODE_STATUS=1
+NONE" ] && pass "#10331 control: a node-only run with no report still writes no record" || bad "#10331 node-only no report: [$out]"
 
 # The record a red writes is the one the cut's guard reads as red (the two sides agree on the format).
 . "$REPO/tools/lib/cut-rerun-guard.sh"

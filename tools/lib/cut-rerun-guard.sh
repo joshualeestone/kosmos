@@ -285,9 +285,16 @@ kosmos_isolation_rerun_verdict() {
 # without this a cut whose node red was dismissed shipped with its shell tests never run. Only the shell part, not the
 # whole gate: the whole gate re-runs node with its file parallelism intact, which is the self-contention the
 # file-by-file path exists to take away, so it would abort cuts the node rerun just proved clean.
-# This is the shell part's FIRST run in the cut, not a rerun of something seen red, so a red here aborts like any red.
-# Attempts: KOSMOS_SUITE_RERUN_MAX (default 1; 1 to 5 is read, more than 2 is held to 2), the same operator setting as
-# the whole-gate rerun. A cut runs
+# This is the shell part's FIRST run in the cut, not a rerun of something seen red. kosmos#10331: a red here still
+# gets ONE second run, the same single extra run a shell red gets when node was green (the whole-gate rerun). Without
+# it a cut had a way through a node red under load and a way through a shell red under load, but not through both in
+# one cut, and that pair cost a whole redo. A red on the second run aborts.
+# A LEAK IS NEVER GIVEN A SECOND RUN. The suite's leak guards (#3011, #4273) judge state left on the machine, not
+# load, and the node path above refuses to dismiss them (kosmos#9708). Each run here is given its own failures-report
+# path, run-tests.sh writes its leak record beside it (<path>.gates, in a shell-only run too), and after a red run
+# that record is read: a red guard, or a record that is missing or cut short, ends it there.
+# Attempts: always 2 at most. KOSMOS_SUITE_RERUN_MAX (1 to 5 is read) no longer changes that: 1 is raised to 2 and
+# more than 2 is held to 2. A cut runs
 # the shell part one command at a time (release.sh exports KOSMOS_SHELL_PARALLEL=1), so one attempt costs at most a cut
 # suite's length: measured 2952 s (49 min) for one real attempt on this Mac on 12-02, longer than #5907's 30 to 36
 # min for a whole suite, because the shell commands run one at a time. release.sh restarts the #5134 renewer before
@@ -304,13 +311,15 @@ kosmos_isolation_rerun_verdict() {
 # Environment: the run inherits KOSMOS_TEST_PART=shell and KOSMOS_TEST_PART_LOCAL=1 (run-tests.sh does not unset them),
 # which neither a local whole run nor CI exports; every nested run-tests.sh in the shell tests pins its own part.
 kosmos_shell_part_rerun_verdict() {
-  local repo="$1" max="${2:-1}" out_log="${3:-}" made_log=0 attempt rc why need_proof=0 want="" before
+  local repo="$1" max="${2:-1}" out_log="${3:-}" made_log=0 attempt rc why need_proof=0 want="" before started gates rep
   case "$max" in
     [1-5]) ;;
     *) echo "isolation-rerun: shell-part budget '$max' is not a whole number from 1 to 5; running the shell part once."; max=1 ;;
   esac
   # At most 2: one attempt took 49 min on 12-02, and the cut's renewals for this stretch last about 2 h (#5134).
   if [ "$max" -gt 2 ]; then echo "isolation-rerun: shell-part budget $max is more than 2, which would outlast the cut's claim renewals; running it at most 2 times."; max=2; fi
+  # kosmos#10331: one second run by default (see the header): a budget of 1 is 2 here.
+  if [ "$max" -lt 2 ]; then max=2; fi
   echo "isolation-rerun: node was red, so the suite never ran its shell part (test:shell and the gates after it). Running that part now, alone; the cut goes on only if it is green (kosmos#9713)."
   # The log must be a real file: the proof below is read from it.
   if [ -z "$out_log" ]; then
@@ -342,7 +351,10 @@ kosmos_shell_part_rerun_verdict() {
     echo "=== shell part, attempt $attempt/$max ===" >> "$out_log"
     before="$(wc -c < "$out_log" | tr -d ' ')"
     # Written straight into the log, so it grows while the part runs and survives an interrupted cut.
-    if ( cd "$repo" && eval "$cmd" ) >> "$out_log" 2>&1; then rc=0; else rc=$?; fi
+    # kosmos#10331: this run's own leak record, read below before a second run is allowed.
+    rep="$out_log.attempt$attempt.failures.json"
+    rm -f "${rep:?}" "${rep:?}.gates"
+    if ( cd "$repo" && export KOSMOS_TEST_FAILURES_REPORT="$rep" && eval "$cmd" ) >> "$out_log" 2>&1; then rc=0; else rc=$?; fi
     # Exit status first: a red leak guard or browser-check gate after a green shell-shard still makes this red.
     if [ "$rc" -eq 0 ] && [ "$need_proof" = 1 ] && ! grep -Eqx "shell-shard 1/1: all $want passed" < <(tail -c "+$((before + 1))" "$out_log"); then
       echo "  shell part: exited 0, but this attempt's output has no 'shell-shard 1/1: all $want passed' line, so the whole part cannot be shown to have run. Treated as red."
@@ -351,6 +363,7 @@ kosmos_shell_part_rerun_verdict() {
     if [ "$rc" -eq 0 ]; then
       echo "  shell part: green on attempt $attempt/$max."
       echo "isolation-rerun: the node red was contention and the shell part is green. The cut proceeds (#2006, #9713)."
+      rm -f "${rep:?}" "${rep:?}.gates"
       if [ "$made_log" = 1 ]; then rm -f "${out_log:?}"; fi
       return 0
     fi
@@ -359,11 +372,30 @@ kosmos_shell_part_rerun_verdict() {
     # The real command's shell-shard prints "shell-shard 1/1: N of N test:shell commands" the moment it starts, so an
     # attempt without it never ran a shell test: run-tests.sh refused (its queue wait gave up behind someone else's
     # claim, say) or failed before the part. That is not a red verdict on the part, and saying so is the only record.
+    started=1
     if [ "$need_proof" = 1 ] && ! grep -Eq '^shell-shard 1/1: ' < <(tail -c "+$((before + 1))" "$out_log"); then
+      started=0
       echo "  shell part: did not start on attempt $attempt/$max (exit $rc$why): run-tests.sh stopped before any shell test, so no shell test ran. Read its log for why."
     else
       echo "  shell part: red on attempt $attempt/$max (exit $rc$why)."
     fi
+    # kosmos#10331: a second run only when this run's leak guards were clean. A run that never reached a shell test
+    # left no state to judge, so it may be tried again as before.
+    if [ "$started" = 1 ] && [ "$attempt" -lt "$max" ]; then
+      gates="$(kosmos_red_gates_read "$out_log.attempt$attempt")"
+      case "$gates" in
+        clean) echo "  shell part: its leak guards were clean, so this red may be the load of the cut. Running it once more; a red there aborts (kosmos#10331)." ;;
+        "red "*)
+          echo "  shell part: a leak guard was red in that run (${gates#red }). A leak is state left on the machine, not load, so it gets no second run, and the cut aborts. Its output: $out_log"
+          rm -f "${rep:?}" "${rep:?}.gates"
+          return 1 ;;
+        *)
+          echo "  shell part: ${gates#unchecked }, so a leak cannot be ruled out: it gets no second run, and the cut aborts. Its output: $out_log"
+          rm -f "${rep:?}" "${rep:?}.gates"
+          return 1 ;;
+      esac
+    fi
+    rm -f "${rep:?}" "${rep:?}.gates"
     attempt=$((attempt + 1))
     if [ "$attempt" -le "$max" ] && [ "$sleep_s" -gt 0 ]; then sleep "$sleep_s"; fi
   done
@@ -375,14 +407,19 @@ kosmos_shell_part_rerun_verdict() {
 # kosmos#9713: which route decided a verdict, for release.sh's cut-suite-runs audit line (the shell part's own log is
 # removed on a green, so this is the lasting record of whether it ran). Reads the fixed opening line each rerun function
 # prints (after at most a budget correction, before any run), matched anywhere in the output. $1 = the verdict's output,
-# $2 = its exit status. Prints one of: files_then_shell, shell_part_red (a shell test ran and something was red),
+# $2 = its exit status. Prints one of: files_then_shell, files_then_shell_second_run (green only on the second run
+# kosmos#10331 allows), shell_part_red (a shell test ran and something was red),
 # shell_part_not_started (no attempt reached a shell test: refused, or it could not count or log), whole_gate,
 # node_files (stopped at the node files or the report, before any shell-part or whole-gate run).
 kosmos_isolation_rerun_route() {
   local out="$1" rc="$2"
   case "$out" in
     *"isolation-rerun: node was red, so the suite never ran its shell part"*)
-      if [ "$rc" -eq 0 ]; then echo files_then_shell
+      if [ "$rc" -eq 0 ]; then
+        case "$out" in
+          *"  shell part: green on attempt 2/"*) echo files_then_shell_second_run ;;
+          *) echo files_then_shell ;;
+        esac
       else
         case "$out" in
           *"  shell part: red on attempt"*) echo shell_part_red ;;
