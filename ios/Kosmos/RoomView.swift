@@ -990,10 +990,10 @@ struct RoomView: View {
     // archive (sendOpenCount excuses it too), or while the person's own sends fill the screen at the end. roomDrawn counts hosted cells' onAppear, which
     // prefetching can keep set off screen, so this can miss a blank, as the chat's can.
     private func roomDiagCheckUIKit() {
+        guard archiveShown == nil else { return }   // slice 3: the archive is on this list now; it is not looked at, as before
         let posts = items.count
         let settled = (roomArrivedAt.map { Date().timeIntervalSince($0) } ?? 0) > Board.endNeverShownAfter
         let sendShowing = endShown && !(store.pending[project.id] ?? []).isEmpty
-        guard archiveShown == nil else { return }   // slice 3: the archive is on this list now; it is not looked at, as before
         if roomDrawn.isEmpty, visible, uikitShowing, !searching, !roomDiagDone, roomUnderFinger {
             guard !roomDiagRetrying else { return }
             roomDiagRetrying = true
@@ -1002,9 +1002,9 @@ struct RoomView: View {
         }
         guard visible, uikitShowing, !searching, scenePhase == .active, !roomDiagDone, roomDrawn.isEmpty, !sendShowing, posts > 0,
               roomEverDrew || settled else { return }
-        let at = roomListEpoch
+        let at = uikitListKey
         DispatchQueue.main.asyncAfter(deadline: .now() + ChatView.blankConfirm) {
-            guard at == roomListEpoch, visible, uikitShowing, !searching, scenePhase == .active, !roomDiagDone, roomDrawn.isEmpty, !items.isEmpty,
+            guard at == uikitListKey, visible, uikitShowing, !searching, scenePhase == .active, !roomDiagDone, roomDrawn.isEmpty, !items.isEmpty,
                   !(endShown && !(store.pending[project.id] ?? []).isEmpty), !roomUnderFinger else { return }
             roomDiagDone = true
             ChatView.trace("room: no post drawn (uikit), reported, not repaired")   // before the report, so it carries it
@@ -1079,22 +1079,23 @@ struct RoomView: View {
 
     // kosmos#9644: which list draws the room. With the new list chosen (Settings > Diagnostics can choose the old one) the
     // UIKit list draws the live room, its search (slice 2: the filtered posts are its ids, the no-match line a cell) and,
-    // since slice 3, the archive. Opening or closing the archive makes a new list (roomListEpoch, in the handler below), as
+    // since slice 3, the archive. Opening or closing the archive makes a new list (uikitListKey), as
     // the swap to the old list did. Opening the magnifier alone keeps the reader's place (review 2).
     private var uikitShowing: Bool { roomUIKit }
+    // Slice 3: the UIKit list's identity. The archive's part is in it, so the update that opens or closes the archive already
+    // makes a new list: never the other part's rows applied to the list going away, not even for one update (a handler's
+    // epoch bump runs an update late). roomListEpoch still counts rebuilds.
+    private var uikitListKey: Int { roomListEpoch &* 2 &+ (archiveShown != nil ? 1 : 0) }
+    // The key the last UIKit list to appear was made for; a different one is a new list, and its state starts afresh.
+    @State private var uikitListSeen = -1
 
     // With the Diagnostics row on (rooms on the earlier list) roomUIKit is false: the old list draws the room and the archive,
     // and the handlers below stand down. roomUIKit is read once, so the room never changes lists while it shows.
     private var roomList: some View {
         Group { if uikitShowing { threadUIKit } else { thread } }
             .onChange(of: archiveShown != nil) { shown in
-                // Slice 3: each way is a new list, as the swap to the old list was: the archive opens at its newest post (a new
-                // list opens at its end), and a drawn row or a look from the list going away never counts for the one coming in.
-                // Before the search guard: a search started in the archive closes it, and the live rows must not replace the
-                // archive's in the same list (the list would hold a place in rows that are gone).
-                // A page still loading belongs to the part going away: its landing is dropped (loadOlderUIKit), so the part
-                // coming in can ask for its own pages at once.
-                if roomUIKit { roomListEpoch &+= 1; roomDrawn = []; olderShowing = false; roomOlderLoading = false; roomLandingHold = false; pendingCount = (store.pending[project.id] ?? []).count }
+                // Slice 3: each way is a new list (uikitListKey), also when a search started in the archive closes it; its state
+                // starts afresh when it appears (threadUIKit's onAppear).
                 // Only when this list was (or will be) the one showing. Not while searching: a search closes the archive and hides
                 // the boundary row, so the archive cannot open or close under one (review 9; the search is on this list since slice 2).
                 guard roomUIKit, !searching else { return }
@@ -1209,7 +1210,7 @@ struct RoomView: View {
         // Each id once: the list's diffable source throws on a repeat.
         var seen = Set<String>()
         let ids = (top + shown.map(\.id) + sends.map { "pending:" + $0.id } + tail + ["end"]).filter { seen.insert($0).inserted }
-        let listAt = roomListEpoch
+        let listAt = uikitListKey
         // The cells read these only inside the hosted cell, which the list builds outside this body, so SwiftUI would not see
         // them change: read here, a change re-runs this body and the list redraws its visible cells (the flash clearing after
         // a reply jump, an Add in flight or refused, a file card's state; review 8).
@@ -1220,8 +1221,8 @@ struct RoomView: View {
                 // .id as the chat's row, so a reused cell is a new row to SwiftUI (its appear, its thumbnails, its state).
                 return AnyView(itemView(item).id(item.id).accessibilityFocused($focusedPost, equals: item.id)
                     .padding(.vertical, 3)
-                    .onAppear { if listAt == roomListEpoch { roomDrawn.insert(item.id); roomEverDrew = true; openCount.rows(empty: false) } }
-                    .onDisappear { if listAt == roomListEpoch { roomDrawn.remove(item.id); if roomDrawn.isEmpty { openCount.rows(empty: true); roomDiagTick &+= 1 } } })
+                    .onAppear { if listAt == uikitListKey { freshUIKitList(listAt); roomDrawn.insert(item.id); roomEverDrew = true; openCount.rows(empty: false) } }
+                    .onDisappear { if listAt == uikitListKey { roomDrawn.remove(item.id); if roomDrawn.isEmpty { openCount.rows(empty: true); roomDiagTick &+= 1 } } })
             }
             if let p = sends.first(where: { "pending:" + $0.id == id }) { return AnyView(pendingView(p).id(id).padding(.vertical, 3)) }
             switch id {
@@ -1271,18 +1272,20 @@ struct RoomView: View {
         listId: "room-list-uikit",
                  keyboardDismiss: RoomView.build84("drag") ? .interactive : .onDrag, bouncesWhenShort: true)
         .onAppear {
+            // Slice 3: a new list starts afresh (freshUIKitList), here or at its first cell, whichever comes first.
+            if listAt == uikitListKey { freshUIKitList(listAt) }
             // Review 2: only the list made for the current epoch (listAt is this body's), so the list being replaced, appearing
             // in the same commit, never takes the flag before the new one is made.
-            guard archiveBackPending, listAt == roomListEpoch else { return }
+            guard archiveBackPending, listAt == uikitListKey else { return }
             archiveBackPending = false
-            DispatchQueue.main.async { guard listAt == roomListEpoch, uikitShowing else { return }; roomGoTo = "archiveBoundary"; roomGoToCount &+= 1 }
+            DispatchQueue.main.async { guard listAt == uikitListKey, uikitShowing else { return }; roomGoTo = "archiveBoundary"; roomGoToCount &+= 1 }
         }
         .kosmosTopFade(ground: Palette.chatGround)
         // While a page loads the dots float over the top and take no room, as the chat's earlier-messages line.
         .overlay(alignment: .top) {
             if roomOlderLoading { HStack { Spacer(); SweepDots(label: "Loading", framesPerSecond: 15, stillWhenReduced: true); Spacer() }.padding(.top, 8) }
         }
-        .id(roomListEpoch)
+        .id(uikitListKey)
         // The person's own post always shows: pressing Post is asking to see it.
         // The live room's sends, not the list's (none in the archive): opening or closing the archive changes no count here,
         // so it never asks for the newest post over the way back to the boundary (slice 3).
@@ -1320,9 +1323,9 @@ struct RoomView: View {
         // kosmos#9644 slice 2: a list that never draws has no post leave, so it is looked at once the never-drew clock has passed,
         // and again later, as the chat's (ChatView, build 79). Only for this list: a swap is a new epoch.
         .onAppear {
-            let at = roomListEpoch
+            let at = uikitListKey
             for wait in [Board.endNeverShownCheck, Board.endNeverShownCheck + 4] {
-                DispatchQueue.main.asyncAfter(deadline: .now() + wait) { if at == roomListEpoch, visible { roomDiagTick &+= 1 } }
+                DispatchQueue.main.asyncAfter(deadline: .now() + wait) { if at == uikitListKey, visible { roomDiagTick &+= 1 } }
             }
         }
         .onChange(of: roomDiagTick) { _ in
@@ -1337,6 +1340,15 @@ struct RoomView: View {
     // land above; one page at a time.
     // A page that changed nothing (the store was already loading, or it merged to the same rows) tells the list nothing, so a
     // reader still at the top is asked once more a second later, as the chat's one-second backstop; never more than once.
+    // Slice 3: a list made for another key (the archive opened or closed, or a rebuild) starts afresh: a drawn row, the top's
+    // reading or a page still loading from the list going away never counts for this one (that page's landing is dropped,
+    // loadOlderUIKit). Called by the list and by its cells, whichever appears first; a list that only appears again is not new.
+    private func freshUIKitList(_ key: Int) {
+        guard uikitListSeen != key else { return }
+        uikitListSeen = key
+        roomDrawn = []; olderShowing = false; roomOlderLoading = false; roomLandingHold = false
+    }
+
     // Slice 3: in the archive, the archive's earlier pages (RoomStore.loadArchiveOlder), the same way.
     private var olderFailedUIKit: Bool { archiveShown.map(\.olderFailed) ?? store.olderFailed.contains(project.id) }
     private func loadOlderUIKit(again: Bool = true) {
@@ -1345,10 +1357,10 @@ struct RoomView: View {
         guard visible, uikitShowing, !searchMode, !roomOlderLoading, cursor != nil else { return }
         roomOlderLoading = true
         roomLandingHold = true
-        let at = roomListEpoch
+        let at = uikitListKey
         Task {
             if archive { await store.loadArchiveOlder(project.id) } else { await store.loadOlder(project.id) }
-            guard at == roomListEpoch else { return }   // slice 3: the archive opened or closed meanwhile; that list is gone
+            guard at == uikitListKey else { return }   // slice 3: the archive opened or closed meanwhile; that list is gone
             roomOlderLoading = false
             roomLandings &+= 1
             let mine = roomLandings

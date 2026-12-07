@@ -324,6 +324,7 @@ final class RoomListUITests: XCTestCase {
         XCTAssertTrue(archList.waitForExistence(timeout: 10), "no UIKit list while the archive shows")
         let archived = archList.staticTexts.matching(NSPredicate(format: "label CONTAINS 'spring catalogue goes to print'")).firstMatch
         XCTAssertTrue(archived.waitForExistence(timeout: 10), "the archive's posts are not drawn on the UIKit list")
+        Thread.sleep(forTimeInterval: 1)   // a boundary drawn a moment late would still be caught
         XCTAssertFalse(archList.staticTexts["Older messages are archived."].exists, "the live room's boundary row is on the archive's list")
         back.tap()
         let list2 = app.collectionViews["room-list-uikit"]

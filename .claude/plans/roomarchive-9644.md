@@ -19,8 +19,12 @@ old list draws a room only when Settings > Diagnostics chooses it. This is step 
 - The new list is made again on every archive change, before the search guard: a search started in the archive closes
   it, and the live rows must not replace the archive's in the same list.
 - roomDiagCheckUIKit stays off in the archive, as before (the archive is excused from the count).
-- A page still loading when the archive opens or closes belongs to the list going away: the swap clears the loading
-  flag and the hold, and the landing is dropped (loadOlderUIKit compares roomListEpoch).
+- The list's identity is `uikitListKey` (the rebuild count and whether the archive shows), so the update that opens or
+  closes the archive already makes a new list; the other part's rows are never applied to the list going away.
+- A new list starts afresh (`freshUIKitList`, at the list's or its first cell's appearing): drawn rows, the top's
+  reading, the loading flag and the hold. A page still loading from the list going away has its landing dropped
+  (loadOlderUIKit compares the key). After a quick round trip (archive and back) the key repeats; a live page landing
+  then applies to the live list again, which is where it belongs.
 - The "own post shows" rule reads the live room's send count, which the archive toggle does not change, so it never
   asks for the newest post over the way back to the boundary.
 - `loadOlderUIKit` loads the archive's earlier pages (`RoomStore.loadArchiveOlder`) in the archive; `olderFailedUIKit`
@@ -37,6 +41,8 @@ UIKit list is gone under the archive.
 SDK; room logic tests 1295 of 1295. The UI check runs on the pull request's own iPhone run.
 
 **Not covered by the UI check:** the archive's earlier pages (the sample archive has none).
+
+**Weakest premise (2):** that a cell's or the list's onAppear runs before anything on the new list reads roomDrawn; both call freshUIKitList, so either order works, but it is not seen on a screen.
 
 **Weakest premise:** that ChatList's earlier-page hold (landing, topRead) behaves for the archive's pages as for the
 room's; the store calls differ only in which page they read. Not seen on a screen.
