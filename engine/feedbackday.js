@@ -58,11 +58,12 @@ function conversation(messages, names, date, dateKey) {
 const TASK_FILE = /^(.+)\.task-(\d+)\.jsonl$/;
 
 /* Whether a transcript row names this agent as the author of a CHANGE to the task. Many rows name nobody (hold-set,
-   a close by the person or the page, ...), so only these can count: a task it created through the CLI (`addedBy`), and a mark, run or move it
-   made (`by`); since kosmos#10424 a close it made, too: through the close route (closed and replaced rows) or by
-   closing a part (part-closed, and the task's closed row when that was its last part). Older rows name nobody, so a
-   close before that still does not count. A message (`said`) names its writer since kosmos#9945, and is left out on
-   purpose: writing on a task is not changing it, and before that card a message never counted here (it named nobody). */
+   a close by the person or the page, ...), so only these can count: a task it created through the CLI (`addedBy`),
+   and a mark, run or move it made (`by`). Since kosmos#10424 that includes a close it made: through the close route
+   (closed, replaced and not-run rows) or by closing a part (part-closed, and the task's closed row when that was its
+   last part). Older rows name nobody, so a close before that still does not count. A message (`said`) names its
+   writer since kosmos#9945, and is left out on purpose: writing on a task is not changing it, and before that card a
+   message never counted here (it named nobody). */
 function byAgent(r, name) {
   if (r.kind === 'said') return false;
   if (r.kind === 'created') return r.addedVia === 'process' && r.addedBy === name;   // as tasks.js AGENT_ROW.created

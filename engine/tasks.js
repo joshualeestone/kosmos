@@ -961,7 +961,9 @@ function setPartClosed(projectId, n, partId, closedAt, { by = null } = {}) {
     return next;
   }, { dropBuilt: () => partTransition && !closedAt, by });   // #3951 (review round 1): a part put back is new work
   if (!found) return { ok: false, because: 'there is no part by that number on this task' };
-  // kosmos#10424: a close by an agent names it (the part route's caller), so its day summary counts it; never a reopen.
+  /* kosmos#10424: a close by an agent names it (the part route's caller), so its day summary counts it; never a reopen.
+     The route names its caller by token or by pane (processCaller), as `by` on the built mark already is; a wrong pane
+     claim could credit a part close to the wrong agent's day summary, which is all this row feeds. */
   const closer = closedAt && typeof by === 'string' && by ? { by } : {};
   if (partTransition) taskchat.record(projectId, Number(n), { kind: closedAt ? 'part-closed' : 'part-reopened', partId: Number(partId), ...closer });
   if (taskTransition) taskchat.record(projectId, Number(n), { kind: taskTransition > 0 ? 'closed' : 'reopened', ...closer });
