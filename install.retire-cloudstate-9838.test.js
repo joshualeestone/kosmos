@@ -24,7 +24,7 @@ const WAIT = (() => {
 })();
 
 /* answer: what the stand-in remote.stateDir() gives, or 'throws' / 'hangs'. before: shell lines run first. */
-function run(answer, before = '') {
+function run(answer, before = '', osName = 'Linux') {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-retire9838-'));
   const home = path.join(root, 'kosmos');
   fs.mkdirSync(path.join(home, 'runtime', 'bin'), { recursive: true });
@@ -38,10 +38,12 @@ function run(answer, before = '') {
       : answer === 'hangs' ? 'exports.stateDir = () => { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 60000); return "/var/lib/kosmos-tunnel"; };\n'
         : `exports.stateDir = () => ${JSON.stringify(answer)};\n`);
   const support = path.join(root, 'support');
+  const bin = path.join(root, 'fakebin'); fs.mkdirSync(bin);
+  fs.writeFileSync(path.join(bin, 'uname'), `#!/bin/sh\nprintf '%s\\n' ${osName}\n`, { mode: 0o755 });
   const script = `set -eu\ninfo() { printf 'INFO %s\\n' "$*"; }\n${WAIT}${before}_support=${JSON.stringify(support)}\n${LINES}printf 'STATE=%s\\n' "$_remote_state"\n`;
   const t0 = Date.now();
   const r = spawnSync('/bin/sh', ['-c', script], { encoding: 'utf8', timeout: 90000,
-    env: { PATH: '/usr/bin:/bin', KOSMOS_HOME: home, KOSMOS_UNINSTALL_NODE_SECONDS: '1', TMPDIR: root } });
+    env: { PATH: `${bin}:/usr/bin:/bin`, KOSMOS_HOME: home, KOSMOS_UNINSTALL_NODE_SECONDS: '1', TMPDIR: root } });
   return { r, took: Date.now() - t0, state: (r.stdout.match(/^STATE=(.*)$/m) || [])[1], support, said: /^INFO note: could not check whether this computer keeps its Plus key/m.test(r.stdout) };
 }
 
@@ -74,6 +76,7 @@ test('#9838 anything else keeps the folder the uninstall always used', { skip: S
   const failed = run('throws');
   assert.equal(failed.state, path.join(failed.support, 'remote'));
   assert.equal(failed.said, true, 'the engine could not be asked and the usual folder has no key: said (review 3)');
+  assert.equal(run('throws', '', 'Darwin').said, false, 'a Mac has nothing outside to miss: not said (review 4)');
 });
 
 test('#9838 a node that never answers is stopped at the limit, and the usual folder kept', { skip: SKIP_POSIX_SETUP }, () => {

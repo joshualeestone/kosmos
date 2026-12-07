@@ -82,6 +82,26 @@ test('a folder outside that cannot be read keeps the answer outside, and is not 
   assert.equal(linux(b), b.homeDir, 'CONTROL: readable again and empty, the home identity decides (nothing was kept)');
 });
 
+test('an identity in the home outranks a latch or floor outside; an identity outside outranks the home (review 4)', { skip: SKIP_POSIX }, () => {
+  tunnelstate.forgetForTests();
+  const b = box();
+  fs.mkdirSync(b.homeDir, { recursive: true }); fs.writeFileSync(path.join(b.homeDir, 'mac_id'), '');
+  for (const f of ['hosted', 'service-keys.floor', 'coordinator_pubkey']) fs.writeFileSync(path.join(b.cloudDir, f), '');
+  assert.equal(linux(b), b.homeDir, 'the identity decides first');
+  tunnelstate.forgetForTests();
+  fs.writeFileSync(path.join(b.cloudDir, 'mac_key'), '');
+  assert.equal(linux(b), b.cloudDir, 'CONTROL: an identity outside wins');
+});
+
+test('a link to a folder that holds state counts as that folder; an empty link is refused (rule 4)', { skip: SKIP_POSIX }, () => {
+  tunnelstate.forgetForTests();
+  const b = box(); const real = path.join(b.root, 'real'); fs.mkdirSync(real); fs.chmodSync(real, 0o700);
+  fs.rmdirSync(b.cloudDir); fs.symlinkSync(real, b.cloudDir);
+  assert.equal(linux(b), b.homeDir, 'empty: refused');
+  fs.writeFileSync(path.join(real, 'mac_key'), '');
+  assert.equal(linux(b), b.cloudDir, 'holding state: kept, so it is never left for a second identity');
+});
+
 test('the trust floor pins its folder like the identity does (review 3)', { skip: SKIP_POSIX }, () => {
   tunnelstate.forgetForTests();
   const b = box();
@@ -145,6 +165,15 @@ test('cloudProblem: said when the folder is there and would not be used, so the 
   fs.mkdirSync(joined.homeDir, { recursive: true }); fs.writeFileSync(path.join(joined.homeDir, 'mac_id'), '');
   assert.equal(tunnelstate.cloudProblem('/unused', inputs(joined)), '', 'joined in the home before: kept there on purpose');
   assert.equal(tunnelstate.cloudProblem('/unused', inputs(loose, { platform: 'darwin' })), '', 'not Linux');
+  if (uid !== 0) {
+    const shut = box(); fs.chmodSync(shut.cloudDir, 0o000);
+    try {
+      assert.match(tunnelstate.cloudProblem('/unused', inputs(shut)), /its files cannot be read/, 'unreadable: said (review 4)');
+    } finally { fs.chmodSync(shut.cloudDir, 0o700); }
+    const filled = box(); fs.writeFileSync(path.join(filled.cloudDir, 'mac_key'), ''); fs.chmodSync(filled.cloudDir, 0o750);
+    tunnelstate.forgetForTests();
+    assert.equal(tunnelstate.cloudProblem('/unused', inputs(filled)), '', 'holding this box\'s state (a rerun): fine, even at 750');
+  }
 });
 
 test('stateDir() is pick() with this process\'s values: here the data root is overridden, so the home folder', () => {

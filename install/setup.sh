@@ -3052,8 +3052,9 @@ UNWIREEOF
         fi
       fi
       # Review 3: when the engine could not be asked (skipped after a stall, stopped, failed) and the usual folder holds
-      # no key, a Cloud box's key may be outside it and is not retired here: said, never silent (#793's rule).
-      if [ -z "${_remote_asked:-}" ] && [ ! -f "$_remote_state/mac_key" ]; then
+      # no key, a Cloud box's key may be outside it and is not retired here: said, never silent (#793's rule). Linux
+      # only (review 4): a Kosmos Cloud computer is one, and a Mac has nothing outside to miss.
+      if [ -z "${_remote_asked:-}" ] && [ ! -f "$_remote_state/mac_key" ] && [ "$(uname -s)" = Linux ]; then
         info "note: could not check whether this computer keeps its Plus key outside the Kosmos folder; if it is a Kosmos Cloud computer, its address may still show on your account page until you remove it there"
       fi
       _tunnel="$KOSMOS_HOME/app/bin/kosmos-tunnel"
