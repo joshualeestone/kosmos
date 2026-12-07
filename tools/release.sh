@@ -190,7 +190,17 @@ _cut_renew_restart_if_ours() {
     return 0
   fi
   KOSMOS_CLAIM_KEEP_LABEL=1 kosmos_claim_machine >/dev/null 2>&1 || true
-  _cut_renew_start || true
+  # kosmos#10344: this stretch holds the node file reruns AND up to two runs of the shell part (49 min each on a quiet
+  # night, more under the load that caused the red), so a step's 12 renewals (2 h, then the 30 min claim) can run out
+  # while the second run still works, and the cut then carries on unclaimed. It gets KOSMOS_CUT_RERUN_RENEW_MAX
+  # renewals (default 24: 4 h, then the claim), or the step's own number when that is larger. The cost: a rerun that
+  # hangs frees the machine after about 4 h 30 min, not 2 h 30 min. Set here, in the cut's own shell, because the rerun
+  # runs in a command substitution, where a renewer could not be stopped by the next step or at exit.
+  local _rr_max="${KOSMOS_CUT_RERUN_RENEW_MAX:-24}" _rr_step="${KOSMOS_CUT_RENEW_MAX:-12}"
+  case "$_rr_max" in ''|*[!0-9]*) _rr_max=24 ;; esac
+  case "$_rr_step" in ''|*[!0-9]*) _rr_step=12 ;; esac
+  [ "$((10#$_rr_max))" -ge "$((10#$_rr_step))" ] || _rr_max=$_rr_step
+  KOSMOS_CUT_RENEW_MAX="$_rr_max" _cut_renew_start || true
 }
 cut_record_done() {
   _cut_renew_stop   # #5134: before the guard, and before the EXIT traps that call this go on to release the claim
