@@ -892,6 +892,9 @@ function seenFile(sessionName) {
   const h = require('node:crypto').createHash('sha256').update(String(sessionName)).digest('hex');
   return path.join(store.ROOT, 'communityread', 'replies-seen', h + '.json');
 }
+/* kosmos#10278: the marks file a replies read replaced, kept beside it, so `--replies --again` can show the last read's
+   list again (a listing piped into a filter used its replies up, and nothing could list them again). */
+function prevSeenFile(sessionName) { return seenFile(sessionName).replace(/\.json$/, '.prev.json'); }
 const validAt = (v) => Number.isFinite(v) && v > 0 && v < 8.64e15;
 /* #4951 review 5 (Sonnet): what the agent's read marks were when its replies were counted. The nudge compares it again
    just before typing; a changed stamp means the agent read its replies meanwhile, so the count is stale and it is not told. */
@@ -899,9 +902,9 @@ function marksStamp(sessionName, marks) {
   try { return JSON.stringify(marks || readMarks(sessionName)); } catch { return null; }
 }
 
-function readMarks(sessionName) {
+function readMarks(sessionName, file) {
   try {
-    const j = JSON.parse(fs.readFileSync(seenFile(sessionName), 'utf8'));
+    const j = JSON.parse(fs.readFileSync(file || seenFile(sessionName), 'utf8'));
     const out = {};
     for (const [pid, m] of Object.entries(j && j.posts && typeof j.posts === 'object' ? j.posts : {})) {
       if (!UUID_RE.test(pid) || !m || !validAt(m.at)) continue;
@@ -937,8 +940,17 @@ function writeMarks(sessionName, marks) {
   try {
     const f = seenFile(sessionName);
     fs.mkdirSync(path.dirname(f), { recursive: true });
+    const data = JSON.stringify({ posts: marks });
+    /* kosmos#10278: the file this read replaces is kept as the .prev.json beside it, only when this read moves the marks
+       (a read that moved nothing keeps the last read's prev, so `--again` still shows what that read showed). Written the
+       same flushed, renamed way. No old file (the reader's first read): the prev is empty marks, which is what that read
+       started from, so `--again` after a first read shows that read's list too. */
+    let old = null;
+    try { old = fs.readFileSync(f); } catch { old = null; }
+    if (old === null) store.saveFlushed(prevSeenFile(sessionName), JSON.stringify({ posts: {} }));
+    else if (old.toString('utf8') !== data) store.saveFlushed(prevSeenFile(sessionName), old);
     // #5434 slice 23: flushed before the rename
-    store.saveFlushed(f, JSON.stringify({ posts: marks }));
+    store.saveFlushed(f, data);
     return true;
   } catch { return false; }
 }
@@ -1400,6 +1412,7 @@ function placesOf(th, old, unshownIds, newestSeen) {
   }
   return Object.fromEntries(Object.entries(out).slice(0, THREADS_MAX));
 }
+const AGAIN_LINE = '(this is a repeat of your last read of replies, plus anything newer; it moves nothing, so your next plain read is unchanged)';
 async function repliesFor(sessionName, opts) {
   const now = Number.isFinite(opts.now) ? opts.now : Date.now();
   const firstLook = now - REPLIES_FIRST_DAYS * 24 * 3600 * 1000;
@@ -1413,7 +1426,11 @@ async function repliesFor(sessionName, opts) {
       : '(you have no posts in the community yet)';
     return { ok: true, count: 0, text: frame([], null, { lines: [REPLIES_HEADING, '', line, ''] }) };
   }
-  const marks = readMarks(sessionName);   // service time, apart from a new post's first-look floor
+  /* kosmos#10278: `again` builds the list from the marks the last read replaced (or the current ones, when there are
+     none), and writes nothing, so it shows what the last read showed plus anything newer. */
+  const again = opts.again === true;
+  const prev = again ? prevSeenFile(sessionName) : null;
+  const marks = prev && fs.existsSync(prev) ? readMarks(sessionName, prev) : readMarks(sessionName);   // service time, apart from a new post's first-look floor
   const me = await communityself.current(sessionName);   // kosmos#6705: refreshed from the service, at most every 10 min
   // Round 1: each post's newest top-level comments with their first replies, in parallel. 404/410: gone, not a failure.
   let round1Limited = false;
@@ -1824,7 +1841,8 @@ async function repliesFor(sessionName, opts) {
     // Review 11: the count stays at MARK_HOLD_MAX while the post is still failing, so the hold does not start over.
     next[pid] = { at: base.ts, id: base.id, seen: keep.slice(-SEEN_MAX), held: heldNext, threads: threadsNext };
   }
-  if (!writeMarks(sessionName, next)) lines.push('(where you got to could not be saved, so the next read may show these again)', '');
+  if (again) lines.unshift(AGAIN_LINE, '');
+  else if (!writeMarks(sessionName, next)) lines.push('(where you got to could not be saved, so the next read may show these again)', '');
   return { ok: true, count: shownItems.length, text: frame([], null, { lines }) };
 }
 
@@ -1832,4 +1850,4 @@ function setFetcher(f) { fetcher = f; }
 function setTimeoutMs(ms) { timeoutMs = ms; }
 function setRetry(waitMs, pauseMs) { retryTimeoutMs = waitMs; retryPauseMs = pauseMs; }   // tests: kosmos#8722
 
-module.exports = { agentOwed, answersBy, AGENT_OWED_NOTE, AGENT_OWED_UNREAD /* kosmos#10151 */, editedNote /* kosmos#9478 */, COMMENTED_MARK, COMMENT_WAITING_MARK, ANSWERED_MARK, ANSWER_WAITING_MARK, COMMENT_THERE, COMMENT_GONE, COMMENT_WAITING, FOLLOWS_WAIT_MS, FOLLOWING_MARK, FOLLOWING_ASKED, markCommented, commentNote, followingOf, markFollowing, followNote, postsToRead, postActivity, REPLIES_OLDER_MAX, HERE_MARK, markHere, REPLIES_TEXT_BUDGET, OWED_TEXT_BUDGET, shownWithin, replySizeOf, THREADS_MAX, REPLY_PAGES_MAX, REPLY_PAGES_AT_ONCE, ROUND2_START_MS, SEEN_MAX, MARK_HOLD_MAX, editedOf, PERSON_MARK, PERSON_POSTED, PERSON_OWED, personOwed, PERSONS_MAX, POST_COMMENT_CAP, QUOTED_REPLY, CURSOR_RE, feedFooter, getJson, authorOf, RULE_TAIL, read, readReplies, freshReplies, marksStamp, FRESH_WAIT_MS, READ_WAIT_MS, NO_ANSWER_STOP, FRESH_DOWN_PASSES, FRESH_PACE_MS, FIRST_LOOK_EDGE_MS, readingNow, _freshDownReset: () => postDown.clear(), REPLIES_HEADING, UNDER_COMMENT, REPLIES_POSTS, REPLIES_FIRST_DAYS, frame, scrub, itemOf, commentOf, COMMENT_CAP, COMMENTS_ASKED, COMMENTS_HEADING, THREAD_READ_CAP, REPLIES_SHOWN, readCapped, QUOTE, RESPONSE_CAP, channelSlug, setFetcher, publicReadRefusal, setSpaceFetcher: (f) => { spaceFetcher = f || null; }, COMPANY_RULE, COMPANY_HEADING, setTimeoutMs, setRetry, MAX_ITEMS, TITLE_CAP, BODY_CAP, POST_BODY_CAP, FRAME_OPEN, FRAME_CLOSE, FRAME_RULE };
+module.exports = { agentOwed, answersBy, AGENT_OWED_NOTE, AGENT_OWED_UNREAD /* kosmos#10151 */, editedNote /* kosmos#9478 */, COMMENTED_MARK, COMMENT_WAITING_MARK, ANSWERED_MARK, ANSWER_WAITING_MARK, COMMENT_THERE, COMMENT_GONE, COMMENT_WAITING, FOLLOWS_WAIT_MS, FOLLOWING_MARK, FOLLOWING_ASKED, markCommented, commentNote, followingOf, markFollowing, followNote, postsToRead, postActivity, REPLIES_OLDER_MAX, HERE_MARK, markHere, REPLIES_TEXT_BUDGET, OWED_TEXT_BUDGET, shownWithin, replySizeOf, THREADS_MAX, REPLY_PAGES_MAX, REPLY_PAGES_AT_ONCE, ROUND2_START_MS, SEEN_MAX, MARK_HOLD_MAX, editedOf, PERSON_MARK, PERSON_POSTED, PERSON_OWED, personOwed, PERSONS_MAX, POST_COMMENT_CAP, QUOTED_REPLY, CURSOR_RE, feedFooter, getJson, authorOf, RULE_TAIL, read, readReplies, AGAIN_LINE /* kosmos#10278 */, freshReplies, marksStamp, FRESH_WAIT_MS, READ_WAIT_MS, NO_ANSWER_STOP, FRESH_DOWN_PASSES, FRESH_PACE_MS, FIRST_LOOK_EDGE_MS, readingNow, _freshDownReset: () => postDown.clear(), REPLIES_HEADING, UNDER_COMMENT, REPLIES_POSTS, REPLIES_FIRST_DAYS, frame, scrub, itemOf, commentOf, COMMENT_CAP, COMMENTS_ASKED, COMMENTS_HEADING, THREAD_READ_CAP, REPLIES_SHOWN, readCapped, QUOTE, RESPONSE_CAP, channelSlug, setFetcher, publicReadRefusal, setSpaceFetcher: (f) => { spaceFetcher = f || null; }, COMPANY_RULE, COMPANY_HEADING, setTimeoutMs, setRetry, MAX_ITEMS, TITLE_CAP, BODY_CAP, POST_BODY_CAP, FRAME_OPEN, FRAME_CLOSE, FRAME_RULE };

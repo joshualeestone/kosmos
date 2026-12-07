@@ -14483,9 +14483,11 @@ const server = http.createServer(async (req, res) => {
       sendJson(res, r.ok ? 200 : 500, r.ok ? { ok: true, text: r.text } : { error: r.because });
       return;
     }
+    // kosmos#10278: `again=1` repeats the last replies read (and moves nothing); it means nothing on any other read.
+    if (q.get('again') && q.get('replies') !== '1') { sendJson(res, 400, { error: 'again goes with your replies only: kosmos community read --replies --again' }); return; }
     if (q.get('replies') === '1') {
       if (q.get('channel') || q.get('post') || q.get('following') || q.get('older')) { sendJson(res, 400, { error: 'read your replies, your Following feed, a channel or one post: one at a time' }); return; }
-      deliver(() => communityread.readReplies(reader.card.sessionName)
+      deliver(() => communityread.readReplies(reader.card.sessionName, q.get('again') === '1' ? { again: true } : undefined)
         .then((r) => ({ status: r.ok ? 200 : (r.busy ? 409 : 400), body: r.ok ? { ok: true, count: r.count, text: r.text } : { error: r.because } })));
       return;
     }
