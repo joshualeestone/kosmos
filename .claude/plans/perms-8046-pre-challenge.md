@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: perms-8046
-diff_hash: 3699314b6e139874ef3b2afb7ef6b2f0504c113d62e0432c2cf14171bf641ac1
+diff_hash: 602a03f7e575b4bf040ad4c199302e917711357c896f476dd1ad8065b168c922
 validation: passed
 subdir_audit: passed
 timestamp: 2026-12-07T07:54:02Z
@@ -22,6 +22,10 @@ tools/queued-heavy.sh: 665 tests, 0 failures, 0 errors, 0 skipped, 665 = the `@T
 then: the evidence folder (f7f1baa915) and the plan's Verified section (66200b5946) only. Fixture screenshots on a
 read-only Android 15 emulator (port 5590) at 247b9943da, no crash. No live-Mac press: no Mac on the test account can
 raise a permission prompt (named in the PR, Liu Kang m8525).
+**Rebased 2026-12-07 07:3x CST** onto origin/android-shell-8046 at 5b6a27a6dd (#10325 merged; #10324 also on the
+shell), off choices-8046: A2's own patch (`git diff <base>...HEAD`) is byte-identical before and after, so the review
+stands; diff_hash above is recomputed for the new base. The recorded Gradle run (247b9943da) was on the old base: the
+rebased tree is re-checked by CI on the push and by a queued Gradle run.
 **Reviewer models:** opus (rounds 1 and 3), sonnet (round 2).
 
 ### Per-Iteration Breakdown
