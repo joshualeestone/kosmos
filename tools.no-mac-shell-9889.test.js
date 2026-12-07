@@ -186,12 +186,15 @@ test('test.yml: the scope step leaves the job out only for a pull request the ba
     assert.equal(decide({ ...PR }, { decider }).written, '', 'decider: ' + decider);
   }
   // Never on a push or any other event, and never with the kill switch off: the decider is not even read.
-  for (const env of [{ EVENT_NAME: 'push' }, { EVENT_NAME: 'push', NODE_SPLIT: 'on' }, { EVENT_NAME: 'workflow_dispatch' }, { ...PR, NO_MAC_SHELL: 'off' }]) {
+  // The switch fails safe: any value but `on` keeps the job, so a mistyped `OFF`, `false` or `0` in an incident still turns it off.
+  for (const env of [{ EVENT_NAME: 'push' }, { EVENT_NAME: 'push', NODE_SPLIT: 'on' }, { EVENT_NAME: 'workflow_dispatch' }, ...['off', 'OFF', 'Off', 'false', '0', ' on', 'no'].map((v) => ({ ...PR, NO_MAC_SHELL: v }))]) {
     const x = decide(env);
     assert.equal(x.written, '', JSON.stringify(env)); assert.equal(x.asked, '', JSON.stringify(env) + ' read the decider');
   }
   assert.deepEqual(decide({ ...PR, NODE_SPLIT: 'on', NO_MAC_SHELL: 'off' }).matrix, matrix('on'));
-  assert.deepEqual(decide({ ...PR, NO_MAC_SHELL: 'OFF' }).matrix, matrix('off', 'skip'), 'only exactly `off` is the kill switch');
+  // CONTROL: unset (every case above this block) and exactly `on` are the two values that let the job be dropped.
+  assert.deepEqual(decide({ ...PR, NO_MAC_SHELL: 'on' }).matrix, matrix('off', 'skip'), 'exactly `on` is the same as unset');
+  assert.deepEqual(decide({ ...PR, NO_MAC_SHELL: '' }).matrix, matrix('off', 'skip'), 'an empty value is the same as unset');
   // A generator whose answer is not the shape asked for is not written: the job would be lost or kept by accident.
   const J = (rows) => `console.log(${JSON.stringify(JSON.stringify(rows))})`;
   for (const rows of [matrix('off'), matrix('on', 'skip'), matrix('off', 'skip').slice(1), matrix('off', 'skip').filter((x) => x.part !== 'shell'), [...matrix('off', 'skip'), MAC_SHELL, MAC_SHELL].slice(1), [...matrix('off', 'skip'), { part: 'x' }]]) {

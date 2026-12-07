@@ -20,7 +20,7 @@ Measured 2026-12-06, 14:00 to 20:35 CST, from the Actions API:
   - `tools/node-macos-only.txt`
 - `tools/ci-suite-matrix.js`: a second argument of exactly `skip` leaves the macOS shell entry out, in either shape.
 - `.github/workflows/test.yml`, scope job: on a pull request, runs the BASE branch's copy of the decider; on `skip`
-  the matrix it writes has no macOS shell entry. Repo variable `KOSMOS_CI_NO_MAC_SHELL=off` turns it off. A push to
+  the matrix it writes has no macOS shell entry. Repo variable `KOSMOS_CI_NO_MAC_SHELL=off` turns it off, and so does any value but `on` (review after the rebase of 12-07: a mistyped `OFF` must not leave it on). A push to
   main never asks. The row counts that refuse a wrong matrix now depend on the shape asked for.
 - `tools/ci-tree-reuse.sh`: main's push run never reuses the verdict of a run that had no `suite (shell macOS)` job,
   so main still runs that job on the merged tree (review round 1 found that it would have reused one).

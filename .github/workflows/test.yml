@@ -216,10 +216,10 @@ jobs:
           # takes a hosted Mac. Measured 2026-12-06: a job waited a median of 126 minutes for a hosted Mac, and a
           # two-file What's New pull request waited 4 h 54 min for this one job. Like the reuse decider above, the
           # decider is the BASE branch's copy; no copy, any doubt, or the repo variable KOSMOS_CI_NO_MAC_SHELL set to
-          # `off`, and the job runs. Never on a push: main's run keeps the job. The `test` job needs no change: the job
+          # anything but `on` (`off`, and a mistyped `OFF`, `false` or `0` too: the switch fails safe), and the job runs. Never on a push: main's run keeps the job. The `test` job needs no change: the job
           # is absent from the matrix, not skipped, so `suite` still succeeds when every job it has passed.
           macshell=run
-          if [ "$EVENT_NAME" = pull_request ] && [ "$NO_MAC_SHELL" != off ] &&
+          if [ "$EVENT_NAME" = pull_request ] && { [ -z "$NO_MAC_SHELL" ] || [ "$NO_MAC_SHELL" = on ]; } &&
              git show "origin/$BASE_REF:tools/ci-no-mac-shell.sh" > "$RUNNER_TEMP/no-mac-shell.sh" 2>/dev/null &&
              [ -s "$RUNNER_TEMP/no-mac-shell.sh" ]; then
             if [ "$(bash "$RUNNER_TEMP/no-mac-shell.sh" "origin/$BASE_REF" "$HEAD_SHA")" = skip ]; then macshell=skip; fi
