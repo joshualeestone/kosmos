@@ -5,19 +5,19 @@ branch: pageword-10327
 diff_hash: a666485a161412c83b4b8d58782d1a0858569bccc279ccd8daea9acff36509b3
 validation: local only (tools/test-page-red-watch-10327.sh 24 arms and tools/test-cut-parallel-region.sh, both exit 0 on 7c69a41ba2, rebased on main bb80bfb0f2); no browser was started and no cut was run; the full suite and the page job run on the PR's CI
 subdir_audit: not run (no CLAUDE.md in the diff)
-timestamp: 2026-12-07T10:25:00Z
-iterations: 4
-converged: false
+timestamp: 2026-12-07T10:42:00Z
+iterations: 5
+converged: true
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
-**Iterations:** 4
-**Converged:** No. Round 4 found one WARNING, which is fixed in 7c69a41ba2 with its own arm, and that fix has not had a round of its own. Stopped there because pushes close at 05:15 for the 0.8.51 promote (the PM's rule tonight), not because a round came back empty. No BLOCKER was raised in any round.
+**Iterations:** 5
+**Converged:** Yes. Round 5 ran on 7c69a41ba2, the head that holds round 4's fix, and found nothing actionable (two NITs, neither asking for a change). No code changed after it. No BLOCKER was raised in any round. (The pull request was opened after round 4 with this file saying converged: false; round 5 ran afterwards.)
 **Total actionable findings:** 0 BLOCKERs, 7 WARNINGs
-**Fixed:** 7 WARNINGs | **Named as residuals:** 2 NITs about what two arms prove | **Asked:** 0
+**Fixed:** 7 WARNINGs | **Named as residuals:** 4 NITs | **Asked:** 0
 
-Rounds 1 to 3 ran before the rebase onto bb80bfb0f2 (old heads ab153d1c02, 78abec6fb7, 3cfb35a88d); round 4 ran on the rebased head a0a1012f07. One reviewer at a time.
+Rounds 1 to 3 ran before the rebase onto bb80bfb0f2 (old heads ab153d1c02, 78abec6fb7, 3cfb35a88d); round 4 ran on the rebased head a0a1012f07 and round 5 on 7c69a41ba2. One reviewer at a time.
 
 ### Per-Iteration Breakdown
 
@@ -51,6 +51,15 @@ Rounds 1 to 3 ran before the rebase onto bb80bfb0f2 (old heads ab153d1c02, 78abe
 - [NIT] tools/test-cut-parallel-region.sh - the order arm is forced by the wait; the slow-page arm is the one that proves the line comes early --> RESIDUAL, named here
 - [STRENGTH] tools/release.sh:1275-1286 - the cut's verdict and exit are untouched; no parser of the cut's output or of the record of cuts matches the new lines (the reviewer checked the scanners by name)
 
+#### Iteration 5
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 2 NITs
+**Self-generated:** 0
+- [NIT] tools/release.sh:1278-1281 - a cut that dies between starting the watch and the rm leaves the stop file behind if it was already written; the page log beside it is a temp file that is left the same way --> NO CHANGE, named here
+- [NIT] tools/test-page-red-watch-10327.sh - the uncollected-owner arm would pass without the fix if the perl holder (12 s) ended before the arm's 5 s wait did, which needs a machine stalled for more than about 4 s; the control line is not affected --> NO CHANGE, named here
+- [STRENGTH] tools/lib/page-failed-list.sh _kosmos_page_watch_owner_gone - right on macOS and procps (Z, Zs, Z+); no other state letter starts with Z, so a live owner cannot read as gone; a ps that is missing or errors prints nothing and decides nothing; its output cannot reach the cut's output (reasoned)
+- [STRENGTH] the owner is the cut's own pid under a pipe, script, tmux or ssh; the cut's exit cannot be changed by the watch's lines in tools/release.sh (reasoned)
+
 ### Final Ledger
 
 | finding | round | severity | status |
@@ -61,8 +70,10 @@ Rounds 1 to 3 ran before the rebase onto bb80bfb0f2 (old heads ab153d1c02, 78abe
 | shell complaint from the record write | 3 | WARNING | fixed a0a1012f07 |
 | shell complaint from stop file and reap | 3 | WARNING | fixed a0a1012f07 |
 | thin timing margin in one arm | 3 | WARNING | fixed a0a1012f07 |
-| exited, uncollected owner | 4 | WARNING | fixed 7c69a41ba2, not re-reviewed |
+| exited, uncollected owner | 4 | WARNING | fixed 7c69a41ba2, reviewed in round 5 |
 | two arms prove less than their names | 4 | NIT | residual |
+| stop file left by a cut that dies mid-step | 5 | NIT | residual |
+| the new arm's holder could end early on a stalled machine | 5 | NIT | residual |
 
 ### Outstanding questions
 
