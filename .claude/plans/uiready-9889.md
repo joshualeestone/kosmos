@@ -80,3 +80,16 @@ an in-between push's logic build that was still going is stopped and run again, 
 **Weakest premise:** `pulls/<number>` is readable with the `pull-requests: read` that route already holds. If it is
 not, every in-between push reads "labels could not be read" and tests the UI: safe, and the lever then saves nothing.
 The whole-path test's first step shows which.
+
+### Label half, review 1 (Sonnet, blind): NOT CONVERGED, three warnings, all fixed
+1. Before route has ended GitHub lists the UI build as queued whether or not it will run, so "queued" was taken for
+   "the UI jobs are there" and the job went green while route went on to skip them. Fixed: the job reads route's own
+   job and waits until it has ENDED before reading the UI build at all. (The reviewer reasoned this from how GitHub
+   lists jobs; it is not measured. The fix is right either way: it reads nothing until route has answered.)
+2. A run started again joins ios.yml's group and would cancel a NEWER push's run if the head moved while the job
+   waited. Fixed: the pull request's head is asked before the stop and again before the start; a moved head is left
+   alone (the newer push's event carries the label), an unreadable one is red.
+3. The concurrency group sat on the workflow, where every label takes a place and GitHub keeps one waiting run per
+   group: another label could push a waiting ui-ready run out with no red line. Fixed: the group is on the job.
+Nits taken: the helper no longer shadows a shell builtin; the two messages say "on (or off and on again)", for a
+label that is already on. `tools/test-ci-ios-uilabel-9889.sh` is 35 arms; eight more mutants, each red.
