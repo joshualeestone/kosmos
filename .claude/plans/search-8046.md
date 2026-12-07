@@ -32,8 +32,9 @@ Branch off android-shell-8046; one PR into it (Liu merges side branches).
   asking line are drawn only on the row the normal view (the latest read alone) would draw them on.
 - The asking line ("answer here") is drawn while searching only when the words keep the live ask, the newest ask of
   any kind, and every person row after it; otherwise it could sit under a question already answered.
-- The "sent while searching" line is set only for a message that really went (ChatSearch.sending inside Chat.submit's
-  send: not when too long, held for a press, or the send failed).
+- The "sent while searching" line shows once the words go out (ChatSearch.sending inside Chat.submit's send: never when
+  too long or held for a press) and goes again if the send fails, throws, or this screen's wait is cancelled. Accepted:
+  after a rotation it can stay for a send that later fails (the saved value outlives the cancelled wait).
 - Accepted, as the iPhone: while searching, a phone send that fails is hidden with its not-sent line and Try again; it
   shows again when the search ends. The magnifier is hidden until a conversation is read.
 - The list is keyed on the matched words (ChatSearch.needle), so starting, ending or editing a search opens a new list

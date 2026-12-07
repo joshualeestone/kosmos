@@ -70,11 +70,17 @@ object ChatSearch {
         val shownRows = if (keepsLive) rows else rows.map { if (isAsk(it)) it.copy(reported = true) else it }
         return Shown(s.copy(
             thread = t.copy(rows = shownRows, choices = if (keepsLive) t.choices else null),
+            // Every earlier-page field to its default (none open, loading, failed or moving): Conversation reads only
+            // open, before, loading and because today; a new reader of the others sees defaults while searching.
             earlier = Chat.Earlier(),
             pending = if (searching(query)) emptyList() else s.pending,
         ), asking = keepsLive && keepsLast,
-            loaded = Loaded(loaded, if (s.earlier.open) s.earlier.before else t.olderCount, searching(query), Chat.newestMineAt(t.rows)))
+            loaded = Loaded(loaded, olderLeft(s.earlier, t), searching(query), Chat.newestMineAt(t.rows)))
     }
+
+    /** How many older messages are not loaded, as the conversation counts them for reply lines: one rule, read by the
+     *  normal view (Conversation) and by [view], so the two cannot drift. */
+    fun olderLeft(e: Chat.Earlier, t: Chat.Thread): Int = if (e.open) e.before else t.olderCount
 
     private fun isAsk(r: Chat.Row) = r.wayThrough == Chat.WayThrough.QUESTION || r.wayThrough == Chat.WayThrough.PERMISSION
 
@@ -86,8 +92,13 @@ object ChatSearch {
         return Chat.shownRows(s.earlier, t).isNotEmpty() && shown.state.thread?.rows?.isEmpty() == true
     }
 
-    /** The composer's send while [searching]: [mark] true once the words really go (Chat.submit calls the send only after
-     *  they left the box, never when too long or held for a press), false again if the send did not go. */
+    /**
+     * The composer's send while [searching]: [mark] true as the words go out (Chat.submit calls the send only once they
+     * left the box, never when too long or held for a press), so the line shows while the send is out; false again when
+     * the send did not go, threw, or this screen's wait was cancelled while the screen lives on. Accepted: a rotation
+     * saves the line before the old screen's wait is cancelled, so it stays on the new one while the poller finishes the
+     * send; if that send then fails, the line says it shows once it arrives for a message that did not go.
+     */
     suspend fun sending(searching: Boolean, mark: (Boolean) -> Unit, send: suspend () -> Boolean): Boolean {
         if (searching) mark(true)
         var went = false
@@ -95,8 +106,6 @@ object ChatSearch {
             went = send()
             return went
         } finally {
-            // Kept only after a confirmed send: a send that did not go, threw, or whose wait was cancelled (the screen
-            // closed or rotated) takes the line away; losing it is the better failure than claiming a message went.
             if (searching && !went) mark(false)
         }
     }

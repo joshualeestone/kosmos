@@ -516,7 +516,7 @@ private fun Conversation(
     val headsHidden = if (loaded?.searching == true) emptySet() else underOriginal
     // Reply lines look their original up in the whole conversation as loaded, also while searching (ChatSearch.Loaded).
     val headRows = loaded?.rows ?: shownRows
-    val olderLeft = loaded?.olderLeft ?: if (state.earlier.open) state.earlier.before else thread.olderCount
+    val olderLeft = loaded?.olderLeft ?: ChatSearch.olderLeft(state.earlier, thread)
     // Each reply's line, by row id, worked out once when what it reads changes (not per row on every composition).
     val heads = remember(shownRows, headRows, olderLeft, name, session) {
         shownRows.mapNotNull { r -> r.replyTo?.let { to -> Chat.replyHead(to, headRows, name, session, olderLeft)?.let { r.id to it } } }.toMap()
