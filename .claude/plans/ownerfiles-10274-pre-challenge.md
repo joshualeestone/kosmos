@@ -2,17 +2,17 @@
 pre_challenge: true
 method: challenge-loop
 branch: ownerfiles-10274
-diff_hash: 218d7de64490313806721f84a09323e36d7d3985e0465c30e2c6523a79059420
+diff_hash: bd9a91474279c3c6a4b71c96ddc0b9dce627db8273c4aa0ef4de6f86df8846b2
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-07T00:24:46Z
-iterations: 4
+timestamp: 2026-12-07T00:38:39Z
+iterations: 6
 converged: true
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
-**Iterations:** 4
+**Iterations:** 6
 **Converged:** Yes
 **Total findings:** 16 (1 BLOCKER, 4 WARNINGs, 0 CONVENTIONs, 11 NITs)
 **Fixed:** 8 | **Deferred:** 1 | **Asked (awaiting user):** 0
@@ -52,7 +52,24 @@ converged: true
 **Self-generated:** 0
 - [NIT] assertion order gives a hash message for a listing regression (still red) --> DEFERRED: the test fails either way; reordering only changes the message
 - [NIT] plan's route claim is reasoned (already said so)
-**Converged** - no new actionable findings.
+
+#### Iteration 5 (after an arrival-order fix was added to the branch)
+**Reviewer model:** opus
+**New findings:** 1 BLOCKER, 2 WARNINGs, 0 CONVENTIONs, 2 NITs
+**Self-generated:** 5 (all on the added arrival order, d6362097e)
+- [BLOCKER] engine/projects.js arrivedMs: change time moves in bulk on macOS (129 of 177 project files share one 10-16 change time) and likely on Open --> FIXED b7c6843ed: the arrival order is reverted; creation time measured unable to stand in (cp -p, ditto, unzip, clone, touch -t pull it back). Plan records the retraction.
+- [WARNING] View All re-sorts an arrival cut by modified --> FIXED by the revert
+- [WARNING] the room valve's 200-row cut reads modified --> FIXED by the revert
+- [NIT] x2 on the reverted test and plan --> gone with the revert
+
+#### Iteration 6
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 0 WARNINGs, 1 CONVENTION, 2 NITs
+**Self-generated:** 0
+- [CONVENTION] the proof file is a fourth file in the diff --> expected (this file)
+- [NIT] tests 1 and 3 do not skip under root (they still pass, and cannot red on a readability filter there; test 2, the one that targets readability, skips) --> DEFERRED: the suite does not run as root
+- [NIT] perturbation figures are not re-runnable from the branch (they were run in a copy, as the plan says)
+**Converged** - no new actionable findings; the final diff carries no product change.
 
 ### Final Ledger
 
@@ -64,6 +81,8 @@ converged: true
 | 4 | 2 | WARNING | test 2 | BRANCH | hash attempt unproven | FIXED | 017e32e14 |
 | 5 | 3 | WARNING | test 2 | BRANCH | vacuous under root | FIXED | 284e900b4 |
 | 6 | 4 | NIT | test 2 | BRANCH | assertion order | DEFERRED | message only |
+| 7 | 5 | BLOCKER | engine/projects.js | BRANCH | arrival order on change time is false on macOS | FIXED | reverted b7c6843ed |
+| 8 | 6 | NIT | tests 1, 3 | BRANCH | no root skip | DEFERRED | suite not run as root |
 
 ### Strengths (across all iterations)
 - Each test has a 644 control in the same folder; test 2's control proves the hash queue really ran.
@@ -74,3 +93,4 @@ converged: true
 - The file: 3 pass, 0 fail; with windows-tests-1777: 34 pass, 0 fail.
 - Mutants, each on a copy, never the worktree: a mode filter in listFiles reds all three; an R_OK filter reds test 2; dropping an unhashable row reds test 2; a want() that skips unreadable files reds test 2.
 - pre-pr at 284e900b4 (turn 18:22:16 CST, after the commit): PASSED, 1091 pass, 0 fail, 50 skipped over 97 test files and the gates.
+- The final head's engine/, tools/ and test files are byte-identical to 284e900b4 (git diff --quiet 284e900b4e HEAD); since then only the plan changed.
