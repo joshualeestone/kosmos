@@ -15,9 +15,10 @@
  *   - A name not yet recorded, in a folder read in full on the last saved look (`dirs`), came in since that look, so
  *     it is stamped with the time of the look that found it (Splinter's ruling on the card: "stamped when a listing
  *     runs"). When nobody looked for a while, that is later than it arrived, so it sits above files edited in the gap;
- *     the other choice, the earlier look's time, would hide it again behind ten edits, which is the card's bug. Anywhere else (a project's first look, a folder reached for the first time because
- *     the walk's budget or depth now reaches it, a folder that could not be read before) it is stamped 0, so files
- *     that were simply never looked at do not crowd the tile as new.
+ *     the other choice, the earlier look's time, would hide it again behind ten edits, which is the card's bug.
+ *     Anywhere else (a project's first look, a folder reached for the first time because the walk's budget or depth
+ *     now reaches it, a folder that could not be read before) it is stamped 0, so files that were simply never looked
+ *     at do not crowd the tile as new.
  *   - A recorded name is dropped when its folder was read in full this time and the name was not in it, or when a
  *     folder above it was read in full and the subfolder on its path was not there (deleted, renamed, or made a
  *     scratch name), or when it is stamped 0 and was not listed this time (it would be stamped 0 again if it came

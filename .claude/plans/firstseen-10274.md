@@ -14,7 +14,7 @@ ditto, unzip, clone, touch -t). So Kosmos keeps its own record.
   where `root` is the folder's real path: a project repointed at another folder, or its folder renamed, starts again
   as a first look (modified-time order) rather than stamping the whole folder as new.
   owner-only, atomic and flushed (securewrite, as filewriters; listed in records.fsync-5434's writers).
-  `stamp(id, names, { readInFull, dirsSeen, root })` returns each name's first-seen time. A new name is stamped with
+  `stamp(id, names, { readInFull, dirsSeen, root, now })` (now taken before the walk) returns each name's first-seen time. A new name is stamped with
   the time of the look that found it (Splinter: "stamped when a listing runs") only when its folder was read in full
   on the last saved look (`dirs`); otherwise 0, meaning "its modified time" (a project's first
   look, a folder first reached because the walk now gets there, a folder that was unreadable). A recorded name absent this time is

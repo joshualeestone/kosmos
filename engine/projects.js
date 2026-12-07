@@ -2080,7 +2080,7 @@ function listFiles(folder, limit, opts) {
      file and its modified time, so a file copied in with an old modified time is on the tile at the next look, and a
      file edited in place still rises as it always did. It only orders: a record it cannot use is null, and the list
      keeps the modified-time order. Names leave the record only by firstseen's rules (a folder read in full without
-     them, a folder above them gone, or a 0 stamp), never because a walk was cut short. */
+     them, a folder above them gone, or a 0 stamp); a cut-short walk never drops a stamped (non-zero) name. */
   const seen = opts && opts.firstSeen != null
     ? require('./firstseen').stamp(opts.firstSeen, files.map((f) => f.name), { readInFull, dirsSeen, root: state.real, now: lookedAt })
     : null;
