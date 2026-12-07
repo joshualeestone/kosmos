@@ -22,7 +22,7 @@
 # version's tag, only when a suffixed tag's 12 hex are the start of the commit it ran, and only when that commit is a
 # version commit of this version on a main commit: one parent, the parent on main, and the whole change against it
 # one line of package.json setting "version" to this version (GitHub's commit record). So the code the run used is
-# main's at that parent, plus the version line: the same trust as the main arm. It does NOT prove the parent is the
+# a main commit's (that parent, perhaps behind main's tip, as on the main arm), plus the version line: the same trust as the main arm. It does NOT prove the parent is the
 # pin the served build was cut from (after a re-cut of one version, the bare tag name can still name the earlier
 # cut's commit), only that no code outside main ran. A pin cut before #10232 has the old workflows, whose record
 # needs refs/heads/main: such a run goes green and records nothing, so that release still needs --skip-linux-check.
@@ -68,6 +68,9 @@ one() {
       && [ "${wfpath%%@*}" = ".github/workflows/$file" ]; then
       case "$hsha" in *[!0-9a-f]*|'') continue ;; esac
       if [ "$arm" = tag ]; then
+        # The -<12 hex> name is the cut's own (tools/release.sh: ${_BUMP_SHA:0:12}): it must name this commit.
+        case "$branch" in "archive/$V-app-commit-"*) [ "${branch##*-}" = "${hsha:0:12}" ] \
+          || { why="$why (run $id, at $branch: the tag's 12 hex are not the start of its commit $hsha)"; continue; } ;; esac
         # A tag on a commit that is itself on main (a cut whose package.json already read this version makes no
         # version commit, so its archive tag names the pin): main's code exactly, the main arm's trust.
         cmp="$("$GH" api "repos/$REPO/compare/$hsha...heads/main" --jq '.status' 2>/dev/null)" \
@@ -85,9 +88,6 @@ one() {
           && [[ "${rec[8]}" =~ ^\+\ \ \"version\":\ \"${V//./\\.}\",?$ ]] \
           && [ "${rec[7]}" != "-${rec[8]#+}" ] \
           || { why="$why (run $id, at $branch: its commit $hsha is not one package.json line setting version $V on one parent)"; continue; }
-        # The -<12 hex> name is the cut's own (tools/release.sh: ${_BUMP_SHA:0:12}): it must name this commit.
-        case "$branch" in "archive/$V-app-commit-"*) [ "${branch##*-}" = "${hsha:0:12}" ] \
-          || { why="$why (run $id, at $branch: the tag's 12 hex are not the start of its commit $hsha)"; continue; } ;; esac
         hsha="${rec[1]}"   # from here on, the question is whether the PARENT is on main
       fi
       # A TAG can be named main, and a dispatch on it reports head_branch main too. So the commit the run ran (for a

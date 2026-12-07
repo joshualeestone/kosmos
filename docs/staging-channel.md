@@ -111,7 +111,7 @@ same: flip the pointer back (and, #5032, put back the installer that pointer nam
    cut printed, `archive/<version>-app-commit` or `archive/<version>-app-commit-<12 hex>`. Dispatch both workflows at
    that tag, `gh workflow run <file> --ref <that tag>` (with `-f channel=staging` for the install one). Such a run
    counts only for that version's tag, and only when the tag's commit is one package.json line setting the version
-   on a commit that is on main: main's code plus the version line, the same trust as a run on main. This needs a pin
+   on a commit that is on main: a main commit's code plus the version line, the same trust as a run on main. This needs a pin
    cut after kosmos#10232 merged: an older pin's workflows record only on main, so the run goes green and records
    nothing, and that release still needs `--skip-linux-check` with the reason in the promote report.
    Then `tools/promote-channel.sh <site-checkout> <that-board's-port>` points `latest.json`
