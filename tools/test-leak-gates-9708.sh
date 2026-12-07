@@ -32,7 +32,10 @@ run() {
     LAUNCHAGENT_LEAK_UNCHECKED='launchagent-leak-guard: UNCHECKED:'   # the lib's own line start, pinned below
     # A sixth argument takes one guard's arming away, as a run that could not make its snapshot, its temp root or
     # its launchd label snapshot (tlb); "blind" is a #3011 check that returned 0 without looking and said so.
-    case "${6:-}" in la) _la_guard_before="" ;; tl) TMPDIR="$T/elsewhere" ;; tlb) _tl_labels_before="" ;; esac
+    # tlgone: the label snapshot was made and is gone by the end. ladir: the #3011 folder is there and cannot be listed.
+    case "${6:-}" in la) _la_guard_before="" ;; tl) TMPDIR="$T/elsewhere" ;; tlb) _tl_labels_before="" ;;
+      tlgone) rm -f "$_tl_labels_before" ;;
+      ladir) _la_guard_dir="$T/locked"; mkdir -p "$_la_guard_dir"; chmod 000 "$_la_guard_dir" ;; esac
     BLIND="${6:-}"
     launchagent_leak_check() {
       [ "$LA_RED" = 1 ] && { echo "$T/com.kosmos.agent.x.plist"; return 1; }
@@ -43,6 +46,7 @@ run() {
     launchagent_live_notes_report() { :; }
     leak_guard_after_suite() { [ "$TL_RED" = 1 ] && { echo "a process"; return 1; }; return 0; }
     . "$T/block.sh" 2>/dev/null
+    [ "${6:-}" != ladir ] || chmod 700 "$T/locked"
     echo "NODE_STATUS=$NODE_STATUS"
     if [ -f "$_RT_FAILURES_REPORT.gates" ]; then cat "$_RT_FAILURES_REPORT.gates"; else echo NONE; fi )
 }
@@ -96,6 +100,15 @@ NONE" ] && pass "#10331 shell-only run with no launchd label snapshot: no record
 out="$(run 0 0 0 0 shell blind)"
 [ "$out" = "NODE_STATUS=0
 NONE" ] && pass "#10331 shell-only run whose #3011 check did not look: no record, so no second run" || bad "#10331 shell-only, #3011 unchecked: [$out]"
+# Review round 4: two more ways a guard reports nothing without looking, seen from outside it.
+out="$(run 0 0 0 0 shell tlgone)"
+[ "$out" = "NODE_STATUS=0
+NONE" ] && pass "#10331 shell-only run whose launchd label snapshot is gone by the end: no record" || bad "#10331 shell-only, label snapshot gone: [$out]"
+if [ "$(id -u)" = 0 ]; then echo "  SKIP  running as root: a folder cannot be made unlistable"; else
+out="$(run 0 0 0 0 shell ladir)"
+[ "$out" = "NODE_STATUS=0
+NONE" ] && pass "#10331 shell-only run whose #3011 folder cannot be listed: no record" || bad "#10331 shell-only, folder not listable: [$out]"
+fi
 # The line the stub prints is the lib's own, and the lib prints it on both of its no-look paths, returning 0.
 . "$REPO/tools/lib/launchagent-leak-guard.sh"
 [ "$LAUNCHAGENT_LEAK_UNCHECKED" = 'launchagent-leak-guard: UNCHECKED:' ] && pass "the lib's unchecked line starts as the block expects" || bad "the lib's unchecked line start changed: [$LAUNCHAGENT_LEAK_UNCHECKED]"
