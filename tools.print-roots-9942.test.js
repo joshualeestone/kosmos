@@ -1459,13 +1459,17 @@ test('kosmos#10128: on Windows a long-path or admin-share spelling of a folder i
   assert.equal(roots.winLocalForm('\\??\\C:\\Temp'), 'C:\\Temp', 'review 4: the NT spelling');
   // review 4: a SystemRoot in the long-path form still names its Temp folder
   assert.ok(roots.realAnchors({ USERPROFILE: 'D:\\zz10128\\home', SystemRoot: '\\\\?\\E:\\Win' }, 'win32').temps.some((x) => roots.samePath(x, 'E:\\Win\\Temp', 'win32')), 'SystemRoot \\\\?\\E:\\Win: no E:\\Win\\Temp');
-  // kosmos#10018: a drive's admin share on ANY host is never the sandbox's own, because this computer's own name
-  // (\\MYPC\C$) cannot be told from another computer's. The long UNC spelling of it goes the same way.
-  for (const s of ['\\\\MYPC\\C$\\Temp\\mine', '\\\\mypc\\c$\\Temp\\mine', '\\\\MYPC\\C$', '\\\\localhost2\\C$\\Temp\\mine', '\\\\127host\\C$\\Temp\\mine', '\\\\?\\UNC\\MYPC\\C$\\Temp\\mine', '//MYPC/C$/Temp/mine', '\\\\2130706433\\D$\\zz10128\\data']) {
-    assert.equal(roots.trustedOwn(s, real, 'win32'), false, JSON.stringify(s) + ' (a drive admin share) passed as the sandbox\'s own');
+  // kosmos#10018: a share whose name ends in $ (a drive's admin share, ADMIN$), on ANY host, is never the sandbox's
+  // own, because this computer's own name (\\MYPC\C$) cannot be told from another computer's. The long UNC spelling
+  // goes the same way. The second list (review 1) is the same share as Windows reads it: a doubled or mixed
+  // separator, a dot or a space ending the share's name, a doubled separator after the long UNC prefix, a bare root.
+  for (const s of ['\\\\MYPC\\C$\\Temp\\mine', '\\\\mypc\\c$\\Temp\\mine', '\\\\MYPC\\C$', '\\\\localhost2\\C$\\Temp\\mine', '\\\\127host\\C$\\Temp\\mine', '\\\\?\\UNC\\MYPC\\C$\\Temp\\mine', '//MYPC/C$/Temp/mine', '\\\\2130706433\\D$\\zz10128\\data',
+    '\\\\MYPC\\\\C$\\Temp\\mine', '\\\\MYPC//C$/Temp/mine', '\\\\MYPC\\C$.\\Temp\\mine', '\\\\MYPC\\C$ \\Temp\\mine', '\\\\?\\UNC\\\\MYPC\\C$\\Temp\\mine', '\\\\MYPC\\ADMIN$\\Temp\\mine', '\\\\MYPC\\D$. .\\zz10128\\data', '\\\\MYPC\\C$\\']) {
+    assert.equal(roots.trustedOwn(s, real, 'win32'), false, JSON.stringify(s) + ' (a $ share) passed as the sandbox\'s own');
   }
-  // CONTROL: a share that is not a drive's admin share, on another computer, and a plain sandbox, still pass
-  for (const s of ['\\\\server\\share\\mine', '\\\\server\\C$x\\mine', '\\\\server\\share\\C$\\mine', 'D:\\zz10128\\data', '\\\\?\\D:\\zz10128\\data']) assert.equal(roots.trustedOwn(s, real, 'win32'), true, 'CONTROL: ' + JSON.stringify(s));
+  // CONTROL: a share whose name does not end in $, on another computer, however its separators are written; a $ only
+  // deeper in the path or inside a name; and a plain sandbox. All still pass.
+  for (const s of ['\\\\server\\share\\mine', '\\\\server\\C$x\\mine', '\\\\server\\share\\C$\\mine', '\\\\server\\\\share\\C$\\mine', '\\\\server\\share.\\mine', 'D:\\zz10128\\data', 'D:\\C$\\data', '\\\\?\\D:\\zz10128\\data']) assert.equal(roots.trustedOwn(s, real, 'win32'), true, 'CONTROL: ' + JSON.stringify(s));
   // Left as written: a share on another computer, a share that is not a drive's admin share, a volume path.
   for (const s of ['\\\\server\\C$\\Temp', '\\\\localhost\\share\\Temp', '\\\\?\\Volume{0}\\Temp']) assert.equal(roots.winLocalForm(s), s);
 });
