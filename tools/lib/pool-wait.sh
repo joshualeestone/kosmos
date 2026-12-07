@@ -59,7 +59,10 @@ kosmos_pool_wait_applies() {
   return 0
 }
 
-# _kosmos_pool_wait_is_release_cmd <command line>: succeeds when the command RUNS tools/release.sh: the command starts
+# _kosmos_pool_wait_is_release_cmd <command line>: the fallback for a cut started by a release.sh older than
+# KOSMOS_RELEASE_CUT_PID (see _kosmos_pool_wait_cut_holds). It reads ps text, which joins argv with spaces, so it is a
+# best effort with known limits: the wrapper option letters are one list for all six wrappers, and a first word that
+# is no file on disk lets the next words join it. It succeeds when the command RUNS tools/release.sh: the command starts
 # with that script, or a shell does with the script as its first word after the shell's options (the word after -o,
 # -O, --rcfile or --init-file is that option's value; a -c string counts by its first word). Before either, a few
 # wrappers are skipped with their options and VAR=value words: caffeinate, nice, nohup, time, env, taskpolicy.
@@ -91,7 +94,7 @@ _kosmos_pool_wait_is_release_cmd() {
       i=$((i + 1))
       while [ "$i" -lt "${#w[@]}" ]; do
         case "${w[$i]}" in
-          -o|-O|+o|+O|--rcfile|--init-file) i=$((i + 2)) ;;
+          --rcfile|--init-file|-*o|-*O|+*o|+*O) i=$((i + 2)) ;;
           -*|+*) i=$((i + 1)) ;;
           *) break ;;
         esac
@@ -126,6 +129,8 @@ _kosmos_pool_wait_cut_holds() {
       release*) return 0 ;;
     esac
   fi
+  # tools/release.sh exports its own pid to everything it starts, so a live one means this run is inside a cut.
+  if [ -n "${KOSMOS_RELEASE_CUT_PID:-}" ] && kill -0 "$KOSMOS_RELEASE_CUT_PID" 2>/dev/null; then return 0; fi
   p=$$
   # KOSMOS_POOL_WAIT_WALK_STOP (a pid, not inspected) is a test seam: this file's tests run inside a cut's own suite,
   # so their walk must end at the test before it reaches the real release.sh above it.

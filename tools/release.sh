@@ -17,6 +17,9 @@
 set -euo pipefail
 V="${1:-}"
 [ -n "$V" ] || { echo "usage: bash tools/release.sh <version>   e.g. 0.2.12"; exit 1; }
+# kosmos#10368: everything this cut starts knows it belongs to a cut (tools/lib/pool-wait.sh reads it), so the cut's
+# own suite is not refused while the merge pool waits.
+export KOSMOS_RELEASE_CUT_PID=$$
 # #2036: which channel this cut publishes to.
 #   staging -> writes the STAGING pointer (dist/latest-staging.json), leaves prod
 #              (dist/latest.json) untouched; a build reaches users only via an explicit

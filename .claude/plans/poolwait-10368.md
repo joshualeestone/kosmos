@@ -8,6 +8,8 @@ Plan (April). Building ask 1, because ask 2 would not have helped either time (n
 
 **Not refused:** the genuine main canary (#5272: absolute path, HEAD on origin/main; a run that only names itself canary is asked), `--only`, a CI part or shard, a run with no marker present, a release cut's own suite (it holds a claim labelled release, or tools/release.sh is an ancestor, so a cut whose claim did not land is not aborted), and anyone who sets `KOSMOS_FULL_SUITE_DESPITE_POOL=1` (it says so on stderr). An ordinary queued-heavy turn holds a claim too and IS asked.
 
+**How a cut is recognised** (review round 3): tools/release.sh exports `KOSMOS_RELEASE_CUT_PID=$$` to everything it starts, and a live pid there means the run belongs to a cut. This is decided where the cut starts, instead of guessed from ps text, which three review rounds each found a new gap in. The command-line reading below stays only as the fallback for a cut whose release.sh predates the export.
+
 **How a cut is recognised by its command line** (review rounds 1 and 2): the command runs tools/release.sh as its script, directly or through bash/sh/zsh/dash after their options, optionally behind caffeinate, nice, nohup, time, env or taskpolicy. Every documented launch is `bash tools/release.sh` or `/bin/bash tools/release.sh` (an inline `VAR=x` prefix is not in ps). Weakest premise: a wrapper outside that list is missed, and then only the claim label can say it is a cut.
 
 **Rejected:** reading Baron's pool.spec directly (a repo tool depending on one agent's private folder); refusing every local full suite always (the canary and a real need would have no way through); a probe class (ask 2: it changes the order among waiters, and both stalls had no waiter ahead).
