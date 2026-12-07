@@ -459,7 +459,7 @@ private fun ChoiceButton(o: Chat.ChoiceOption, s: Chat.ChoicesState, p: ChatPale
             }
             .padding(horizontal = 14.dp, vertical = 7.dp),
         contentAlignment = Alignment.CenterStart,
-    ) { Text(words, color = p.primary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
+    ) { Text(words, color = p.primary, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold) }
 }
 
 @Composable
