@@ -15,11 +15,11 @@ shows only "asked for your permission", with nothing to press and no word on whe
   other options as buttons with their own line). Once settled (Allowed. or Denied.), Allow and Deny go.
 - A permission too long to show (`denyOnly` on the live row) draws the DenyOnlyCard: the two fixed sentences and
   Deny only; the press says `denyOnly: true`.
-- A permission row with no buttons says where to answer while the agent waits on it (askingNow, askedWay,
-  askedLine): "needs your permission. Answer it on your computer."; a question "Reply here or on your computer."
+- A permission row with no buttons says where to answer while the agent waits on it (askingNow, askedWay, and the
+  base branch's wayThroughLine, which already holds the iPhone's askedLine words): "needs your permission. Answer it on your computer."; a question "Reply here or on your computer."
   until the person has replied after it.
 - Rules ported as pure steps in ChatLogic, unit-tested: parsePermission, parseDenyOnly, cardButtons, choicesFor (with
-  denyOnly), liveChoices, withoutChoices (drops denyOnly), askingNow, askedWay, waitsOnAnswer, askedLine,
+  denyOnly), liveChoices, withoutChoices (drops denyOnly), askingNow, askedWay, waitsOnAnswer,
   permissionDoes, permissionAsk; the press line and the stale-press guard read liveChoices.
 - The debug fixture draws a permission card (with details open and a delete), and the deny-only card; screenshots
   in android/evidence/perms-8046.
@@ -31,3 +31,8 @@ shows only "asked for your permission", with nothing to press and no word on whe
   so the card is drawn on the live row alone, as the deny-only card already is on the iPhone.
 - **No haptics** (A1's decision: the Android chat has none yet).
 - **Out of scope:** the main-only iPhone work (#9923, #9644, #9857), as in A1.
+- **TalkBack groups:** Allow and Deny sit in a traversal group with no label of its own (a label would add a stop the
+  iPhone's `.contain` group does not have); the iPhone's "Choices" / "Other choices" group labels are not ported, for
+  the same reason.
+- **Show details open state** lives with the row on screen (keyed by the row's id), as SwiftUI's @State lives with the
+  view: a card scrolled away and back, or a new prompt on the same synthetic row id, starts closed or keeps its state.

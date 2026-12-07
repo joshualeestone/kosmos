@@ -68,6 +68,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -319,8 +320,10 @@ private fun Conversation(
     // And the live question's key: buttons arriving on a row already shown (a reopen, or a read after one that took them
     // away) grow that row, which follows down like a new line when the reader was at the end.
     // And the line under the buttons (Sending..., Sent., the arm note, not sure): it grows the last row, so it follows too.
+    // And waiting/approval: the agent starting to wait turns the newest ask's line into "Answer it on your computer.",
+    // which can wrap onto a second line.
     val follow = Chat.followKey(thread) + "|" + state.pending.size + "|" + state.pending.count { it.failed } + "|" +
-        (Chat.liveChoices(thread)?.key ?: "") + "|" + state.pressing + "|" + state.armed?.n + "|" + state.answered?.at + "|" + state.unsureKey
+        (Chat.liveChoices(thread)?.key ?: "") + "|" + waiting + "|" + approval + "|" + state.pressing + "|" + state.armed?.n + "|" + state.answered?.at + "|" + state.unsureKey
     var opened by remember { mutableStateOf(false) }
     var shownCount by remember { mutableStateOf(0) }
     var pendingCount by remember { mutableStateOf(state.pending.size) }
@@ -444,8 +447,9 @@ private fun ChoicesView(
 
 /** The agent's bubble a question or card sits in: no tail, the agent's colour, at most the conversation's bubble width. */
 @Composable
-private fun AgentCard(p: ChatPalette, width: androidx.compose.ui.unit.Dp, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
-    Box(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 10.dp)) {
+private fun AgentCard(p: ChatPalette, width: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier,
+                      content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
+    Box(modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 10.dp)) {
         Column(Modifier.widthIn(max = width).clip(RoundedCornerShape(18.dp)).background(p.agentBubble)
             .padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp), content = content)
     }
@@ -474,10 +478,11 @@ private fun PermissionCard(
     // The arm note can sit in Show details, so it opens when a choice there is armed.
     LaunchedEffect(moreState.armedN) { if (moreState.armedN != null) details = true }
     // Opened, the details grow the card downward, below the screen's edge when it is the newest row (the list keeps its
-    // first line where it is): they scroll themselves into view, so the tap visibly does something.
+    // first line where it is): the whole card scrolls itself into view, its end included, so the tap visibly does
+    // something.
     val shown = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
     LaunchedEffect(details) { if (details) { kotlinx.coroutines.delay(50); shown.bringIntoView() } }
-    AgentCard(p, width) {
+    AgentCard(p, width, Modifier.bringIntoViewRequester(shown)) {
         val does = Chat.permissionDoes(perm.kind)
         val ask = buildAnnotatedString {
             append("Wants to ")
@@ -487,7 +492,9 @@ private fun PermissionCard(
         Text(ask, color = p.primary, fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold,
             modifier = Modifier.semantics { contentDescription = Chat.permissionAsk(perm) })
         perm.says?.let { Text("It says: $it", color = p.secondary, fontSize = 16.sp, lineHeight = 21.sp) }
-        if (!mainState.settled) Row(Modifier.fillMaxWidth().semantics { contentDescription = "Allow or deny" },
+        // A traversal group, not a label: a label of its own would be one more TalkBack stop before Allow and Deny (the
+        // iPhone's .contain labels the group without a stop).
+        if (!mainState.settled) Row(Modifier.fillMaxWidth().semantics { isTraversalGroup = true },
             horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             ChoiceButton(card.allow, mainState, p, fill = true, onPress, caption = "Allow", spoken = "Allow, $does",
                 modifier = Modifier.weight(1f))
@@ -495,11 +502,13 @@ private fun PermissionCard(
         }
         ChoiceNote(mainState, p)
         Row(Modifier.heightIn(min = 44.dp).clickable(role = Role.Button) { details = !details }
-            .semantics { stateDescription = if (details) "Open" else "Closed" },
+            // Said as "Show details" and its state: the arrow is drawn, not read ("up-pointing small triangle").
+            .clearAndSetSemantics { contentDescription = "Show details"; role = Role.Button
+                stateDescription = if (details) "Open" else "Closed" },
             verticalAlignment = Alignment.CenterVertically) {
             Text("Show details " + if (details) "\u25B4" else "\u25BE", color = p.secondary, fontSize = 13.sp)
         }
-        if (details) Column(Modifier.bringIntoViewRequester(shown), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (details) Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             perm.reason?.let { Text(it, color = p.secondary, fontSize = 13.sp, lineHeight = 17.sp) }
             perm.detail?.let {
                 // At most 14 lines, then it scrolls (the spec): 14 lines of 17sp, read at the text size drawn, plus the box's

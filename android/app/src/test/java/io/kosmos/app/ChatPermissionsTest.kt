@@ -211,6 +211,26 @@ class ChatPermissionsTest {
         assertEquals(0, m.posts().size)
     }
 
+    @Test fun aDenyOnlyNoDroppedByAReopenOrARefusedReadDropsTheTagToo() {
+        val m = Mac(got(body(listOf(denyRow), options = null), etag = "d1"))
+        val p = poller(m)
+        runBlocking { p.readOnce() }
+        p.reopen()
+        assertNull(p.state.value.thread!!.rows[0].denyOnly)
+        assertNull("a reopen asks whole", p.state.value.etag)
+        val m2 = Mac(got(body(listOf(denyRow), options = null), etag = "d1"), BoardReply(403, mapOf("error" to "no"), contentType = json))
+        val p2 = poller(m2)
+        runBlocking { p2.readOnce(); p2.readOnce() }
+        assertNull(Chat.liveChoices(p2.state.value.thread!!))
+        assertNull("a refused read asks whole", p2.state.value.etag)
+        // Control: nothing to drop keeps the tag.
+        val m3 = Mac(got(body(listOf(mapOf("from" to "dana", "text" to "hi")), options = null), etag = "k1"))
+        val p3 = poller(m3)
+        runBlocking { p3.readOnce() }
+        p3.reopen()
+        assertEquals("k1", p3.state.value.etag)
+    }
+
     @Test fun aRefusalLineStaysWhileTheSameNoIsLiveAndGoesWhenItIsNot() {
         val refused = BoardReply(200, mapOf("delivery" to mapOf("state" to "could_not", "because" to "the prompt moved on")), contentType = json)
         val m = Mac(got(body(listOf(denyRow), options = null)), refused, got(body(listOf(denyRow), options = null)),

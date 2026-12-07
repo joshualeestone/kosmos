@@ -105,10 +105,6 @@ object Chat {
 
     // MARK: what can be sent
 
-    /** A deny-only permission the Mac described well enough to act on (the iPhone's parseDenyOnly): a choice 1 to 9, and
-     *  a label and the question asked, both non-empty. Anything less is not read as a permission. */
-    fun denyOnly(any: Any?): Boolean = parseDenyOnly(any) != null
-
     /** Every run of whitespace one space, ends trimmed: how the board counts and compares (cleanMessage). */
     fun sameWords(s: String): String = s.foldSpaces { isSpace(it) }
 
@@ -381,6 +377,8 @@ object Chat {
     fun liveChoices(t: Thread): Choices? = t.choices ?: liveAsk(t.rows)?.let { choicesFor(it, t) }
 
     /** No thread read, no buttons (dropChoices): the thread without its buttons and without any row's No. */
+    /** No thread read, no buttons (ChatView.dropChoices): the Mac's buttons and every row's deny-only No go. The same
+     *  thread back when there is nothing to drop (the poller keeps its ETag then). */
     fun withoutChoices(t: Thread): Thread =
         if (t.choices == null && t.rows.none { it.denyOnly != null }) t
         else t.copy(choices = null, rows = t.rows.map { if (it.denyOnly == null) it else it.copy(denyOnly = null) })
