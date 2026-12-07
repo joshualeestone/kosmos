@@ -5049,8 +5049,8 @@ function react({ project, of, emoji, from, operator, members, claim }) {
       ...(holder ? { claimedBy: holder.by, claimedAt: holder.at, claimedAge: claimAge(holder.at) } : {}),
       ...(askedNow ? { askedOf: askedNow.asked, askedMinutes: askedNow.mins, askedWho: askedNow.who } : {}) };
   }
-  /* kosmos#10421: both CLIs exit 4 (the post is someone else's) on a claim refusal that carries claimedBy or askedOf, and 1
-     on any other: give a refusal for another reason neither field. */
+  /* kosmos#10421: both CLIs exit 4 (the post is someone else's) on a claim refusal that carries claimedBy or askedOf (this
+     one, and the asked-first refusal below), and 1 on any other: a refusal for any other reason must carry neither field. */
   const refuse = () => ({ ok: false, claimedBy: holder.by, claimedAt: holder.at,
     because: holder.by + ' claimed that post ' + claimAge(holder.at)
       + ', so do not post that you are taking it: read the room, and ask ' + holder.by + ' if you can help' });

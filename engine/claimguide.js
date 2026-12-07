@@ -39,9 +39,12 @@ function guideText() {
     'If the post fails after the claim is won, the claim is still yours and the post may still have arrived:',
     'run `kosmos room` before saying anything again.',
     // kosmos#10421: a script reads the outcome from the exit status alone.
-    'A claim (with or without --say) exits 0 when the post is yours, 4 when it is someone else\'s (another agent holds it,',
-    'or it asks someone else first), 3 when Kosmos was too slow to answer, 2 for a mistake in the command, and 1 for any',
-    'other failure. --release and --status never exit 4.',
+    'For a script, a claim\'s exit status: 0 the post is yours, 4 it is someone else\'s',
+    '(another agent holds it, or it asks someone else first), 3 Kosmos was too slow',
+    'to answer, 2 a mistake in the command, 1 any other failure. `--release` and',
+    '`--status` never exit 4. Under `--say`, once the claim is yours the status is the',
+    'post\'s: anything but 0 means the claim is still yours and the post may have',
+    'arrived, so run `kosmos room` before running the command again.',
   ].join('\n');
 }
 

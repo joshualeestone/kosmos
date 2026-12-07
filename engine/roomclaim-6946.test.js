@@ -56,6 +56,20 @@ test('the race: the second agent to claim is refused with the first one\'s name;
   assert.equal(control.op, 'add');
 });
 
+/* kosmos#10421: both CLIs read claimedBy or askedOf on a refusal as "taken" (exit 4), so a refusal for another reason
+   must carry neither. */
+test('kosmos#10421: a claim refused for another reason carries neither claimedBy nor askedOf; control: a taken one does', () => {
+  seedPost('m1', 'p');
+  assert.equal(claim('ann').ok, true);
+  const taken = claim('bob');
+  assert.equal(taken.ok, false);
+  assert.equal(taken.claimedBy, 'ann', 'CONTROL: a taken post names its holder');
+  for (const [why, r] of [['not a member', claim('zed')], ['no such post', claim('bob', 'm99')]]) {
+    assert.equal(r.ok, false, why + ' was not refused');
+    assert.ok(!('claimedBy' in r) && !('askedOf' in r), why + ': a refusal for another reason reads as taken: ' + JSON.stringify(r));
+  }
+});
+
 test('a plain 🙋 react is held to the same rule, any skin tone included; other emoji are not', () => {
   seedPost('m1', 'p');
   assert.equal(claim('ann').ok, true);
