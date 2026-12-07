@@ -70116,7 +70116,11 @@ function chooseCreatePath(path, how) {
   const kind = document.querySelector('input[name="create-kind"][value="' + (path === 'swarm' ? 'swarm' : 'agent') + '"]');
   if (kind) kind.checked = true;
   swarmCreatePaint();
-  if (path === 'team' && MARKET_ON && how !== 'scratch') { openMarketplace(); return; }   // kosmos#10403
+  if (path === 'team' && MARKET_ON && how !== 'scratch') {   // kosmos#10403
+    // A fresh open from the Team card starts with every team shown; Back from a team or from scratch keeps the filter.
+    document.getElementById('mk-wf-only').checked = false;
+    openMarketplace(); return;
+  }
   if (path === 'team') TEAM_VIA_MARKET = how === 'scratch';
   if (path === 'team') {
     cstep('team'); loadSeededTeams(); document.getElementById('cstep-team-title').focus();
@@ -70142,7 +70146,10 @@ let MARKET_GEN = 0;
 let MARKET_KEY = null;   // the team whose detail is open, so Back returns to its tile
 /* Where each Back goes is decided when the step is entered, never from MARKET_ON when Back is pressed: the switch is
    read again on every open, so it can change between the two. TEAM_VIA_MARKET: the Team step was reached from the
-   marketplace's from-scratch tile. TEAM_BACK: where the team step (#tc-back) returns, set by whoever opened it here. */
+   marketplace's from-scratch tile. TEAM_BACK: where the team step (#tc-back) returns, set by whoever opened it here.
+   One exception, in teamStepBack: a team step opened from outside this sheet (the Team screen, the org chart) has no
+   TEAM_BACK, and its Back reads MARKET_ON once, only to keep going where it went before the marketplace (the Team
+   step, which with the switch on is reached as "from scratch") rather than into the marketplace. */
 let TEAM_VIA_MARKET = false;
 let TEAM_BACK = null;
 function marketRead() {

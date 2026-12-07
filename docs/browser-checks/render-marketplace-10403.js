@@ -72,7 +72,9 @@ async function run(engine, setting, viewport) {
       const fr = document.getElementById('firstrun');
       if (fr) { fr.hidden = true; fr.style.display = 'none'; }
       for (const el of document.querySelectorAll('[inert]')) el.inert = false;
-      window.openTeamCreate = (key) => { window.__calls.push(['openTeamCreate', key]); };
+      // Recorded, then the page's own: the team step really opens, so its Back is pressed where a person presses it.
+      const realTeamCreate = window.openTeamCreate;
+      window.openTeamCreate = (key) => { window.__calls.push(['openTeamCreate', key]); return realTeamCreate(key); };
       openCreate();
       await new Promise((r) => setTimeout(r, 150));
     });
@@ -126,7 +128,12 @@ const screen = (page) => page.evaluate(() => {
     const f = await screen(page);
     const fNames = f.sections.slice(1).flatMap((x) => x.tiles.map((t) => t.name)).sort().join();
     chk(fNames === '<img src=x onerror="window.__xss=1">Tag Team,Bookkeeping Team,Marketing Team' && !f.sections.some((x) => x.head === 'Featured'), `${name}: the filter shows only workflow teams, no Featured row`, fNames);
-    await page.uncheck('#mk-wf-only');
+    // Opened afresh from the Team card, the marketplace starts with every team shown again.
+    await page.click('#create-path-back');
+    await page.waitForTimeout(100);
+    await page.click('#cstep-kind [data-path="team"]');
+    await page.waitForTimeout(200);
+    chk(!(await page.evaluate(() => document.getElementById('mk-wf-only').checked)) && (await page.$$('#mk-list .mk-tile[data-key="sales"]')).length > 0, `${name}: a fresh open clears the filter`);
 
     await page.click('#mk-list .mk-section:not(:first-child) .mk-tile[data-key="books"]');
     await page.waitForTimeout(250);
@@ -149,7 +156,9 @@ const screen = (page) => page.evaluate(() => {
     chk(JSON.stringify(await page.evaluate(() => window.__calls)) === JSON.stringify([['openTeamCreate', 'sales']]), `${name}: Add on any other team goes to the team step`, JSON.stringify(await page.evaluate(() => window.__calls)));
 
     // The team step's Back (#tc-back) returns to the team's detail when Add came from it.
-    await page.evaluate(() => document.getElementById('tc-back').click());
+    await page.waitForTimeout(250);
+    chk(await shown(page, 'cstep-teammake'), `${name}: Add opened the real team step`);
+    await page.click('#tc-back');
     await page.waitForTimeout(250);
     chk((await shown(page, 'cstep-marketteam')) && (await page.evaluate(() => document.getElementById('mk-team-title').textContent)) === 'Sales Team', `${name}: the team step's Back returns to the team's detail`);
 
@@ -184,7 +193,9 @@ const screen = (page) => page.evaluate(() => {
     await page.waitForTimeout(200);
     await page.evaluate(() => { window.__calls = []; const sel = document.getElementById('team-seeded'); sel.value = 'sales'; sel.dispatchEvent(new Event('change')); document.getElementById('team-seeded-go').click(); });
     chk(JSON.stringify(await page.evaluate(() => window.__calls)) === JSON.stringify([['openTeamCreate', 'sales']]), `${name}: from scratch, Create still opens the team step`, JSON.stringify(await page.evaluate(() => window.__calls)));
-    await page.evaluate(() => document.getElementById('tc-back').click());
+    await page.waitForTimeout(250);
+    chk(await shown(page, 'cstep-teammake'), `${name}: from scratch, the real team step is on screen`);
+    await page.click('#tc-back');
     await page.waitForTimeout(200);
     chk(await shown(page, 'cstep-team'), `${name}: the team step's Back returns to the Team step it came from`);
     await page.click('#create-path-back');
