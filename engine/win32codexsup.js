@@ -749,7 +749,7 @@ function superviseCodexStreaming(spec, opts) {
     /* gemini/grok: the account's key (or none, for a Grok subscription), see win32keyed. */
     if (!o.env && runner === 'antigravity') turnEnv = require('./win32agy').turnEnv(turnEnv);
     else if (!o.env && runner === 'muse') turnEnv = require('./win32muse').turnEnv(turnEnv);   // kosmos#5953
-    else if (!o.env && runner !== 'codex') turnEnv = win32keyed.turnEnv(runner, turnEnv, s.configDir || null);
+    else if (!o.env && runner !== 'codex') turnEnv = win32keyed.turnEnv(runner, turnEnv, s.configDir || null, { workdir: s.cwd || null });   // kosmos#9933: grok names the Claude plugins as off there
     /* Idle until it is told something -- measured true of a streaming claude agent,
        and true here: nothing runs until a message arrives. Presence is stamped now
        (pid + id), which is what makes `win32codexlive` see this agent as up. */
