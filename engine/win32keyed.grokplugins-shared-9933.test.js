@@ -44,6 +44,8 @@ function breakLocal(c) {
    the machine running the test would add an unread line, and a plugin name there that cannot be written a "left out"
    line, neither of them this change's doing (reviews 1 and 2). So only two kinds are kept: a NOT_NAMED line (about
    the work folder or its config file, always the sandbox's) and a line naming a sandbox path. */
+/* The "left out" line names no path, so it is always dropped here; both platforms make it from grokplugins.js's one
+   skippedLine, so it cannot drift apart. */
 const ours = (lines) => lines.filter((l) => l.startsWith(gp.NOT_NAMED) || l.includes(SANDBOX));
 const own = (r) => Object.assign({}, r, { lines: ours(r.lines) });
 function cli(args) {
@@ -108,6 +110,7 @@ test('one wording: the Mac CLI and the Windows step say the SAME lines for the s
   fs.mkdirSync(b.config, { recursive: true });
   const macFail = cli([b.workdir, b.claude]);
   assert.equal(macFail.code, 1);
+  assert.deepEqual(macFail.lines, [gp.NOT_NAMED + 'the config path is not a file']);   // the same control as case a
   assert.deepEqual(await windowsLines(b), macFail.lines);
 });
 
