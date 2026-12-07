@@ -29,6 +29,8 @@
  *   AfterAgent   {prompt,prompt_response}        -> idle      (turn complete;
  *       prompt_response is the last words, so the card can say what it finished
  *       with -- the analog of codex's last-assistant-message)
+ *       ... UNLESS the session file's newest message is an error record: then blocked on
+ *       "provider api (api_error)", owner provider (kosmos#9880, see FAILED_TURN_ON below)
  *   SessionEnd   {reason}                        -> stopped
  * The one hook this script is wired for but does NOT map is any event outside
  * that list: an unknown hook_event_name is ignored, not guessed at -- the same
@@ -94,11 +96,126 @@ function readStdin() {
   });
 }
 
+/* kosmos#9880: a turn the provider REFUSED. Measured on gemini-cli 0.72.0 in a pane (2026-12-06; the tool updated
+   itself from 0.61.0 that afternoon, and the headless reading below is from 0.61.0, a made-up key, so the
+   API answered 400): the turn still ends with AfterAgent, its prompt_response "[no response text]", so the card read
+   idle, as if the agent had answered, and nothing said the provider refused. No hook event carries the error. The
+   session file the hook is handed (transcript_path, one JSON record a line) does: a record of type "error" holding
+   the API's words, written 36 ms BEFORE AfterAgent fired, then one of type "info" ("This request failed..."). So when
+   a turn ends, the end of that file is read; an error record after the person's message makes the report the same
+   automatic provider block the Claude and Grok bridges file, not idle.
+   Review 1, read in the 0.72.0 bundle: the tool writes EVERY error its screen shows to that file as an "error" record
+   (an unknown slash command, a failed extension, a shell-mode error), so only a record whose text starts "[API Error:"
+   (the measured shape) is taken as the provider's. The record is appended before the turn returns and AfterAgent fires
+   after it, so the order is the tool's structure, not timing.
+   A stated residual, the same one the Claude and Grok bridges carry (#6209 review 7): this automatic block can replace
+   a wait the agent filed on purpose in the same turn.
+   NOT driven against the API: a refused conversation, a rate limit or a 5xx. What the tool writes for them was READ
+   in the 0.72.0 bundle (the two tables below). Not covered: any other version, a turn that THROWS inside the tool
+   (no AfterAgent), the tool's experimental agent-session screen (off by default; it records other words), and a
+   HEADLESS run (Windows per-turn agents), where a refused turn fires no AfterAgent at all, so nothing here runs.
+   `on` is one of the kinds a later completed turn clears (selfreport TRANSIENT_PROVIDER_BLOCK). */
+const FAILED_TURN_ON = 'provider api (api_error)';
+const FAILED_TURN_OWNER = 'provider';
+const FAILED_WORDS = 'Its last turn failed, so it is not answering';
+const TRANSCRIPT_TAIL_BYTES = 256 * 1024;   // the end of the file only: a long conversation is never read whole
+const TRANSCRIPT_MAX_RECORDS = 40;          // records looked at, newest first, before giving up
+/* What the card says the failure was: the HTTP status number and Google's upper-case status code only (measured:
+   "400 INVALID_ARGUMENT"). Never the API's sentence: nothing on the board masks a report's words, and a provider's
+   sentence can carry an account id, a URL or part of a key (the Grok bridge's rule). The record nests the API's own
+   JSON as text, so its quotes arrive with backslashes; both spellings are read. */
+const GOOGLE_STATUS = new Set(['CANCELLED', 'UNKNOWN', 'INVALID_ARGUMENT', 'DEADLINE_EXCEEDED', 'NOT_FOUND', 'ALREADY_EXISTS', 'PERMISSION_DENIED',
+  'RESOURCE_EXHAUSTED', 'FAILED_PRECONDITION', 'ABORTED', 'OUT_OF_RANGE', 'UNIMPLEMENTED', 'INTERNAL', 'UNAVAILABLE', 'DATA_LOSS', 'UNAUTHENTICATED']);
+function failedTurnCode(content) {
+  if (typeof content !== 'string') return '';
+  const s = content.slice(0, 4000);
+  const num = /"code\\*"\s*:\s*([1-5]\d\d)(?!\d)/.exec(s);          // the key whole: "zipcode" is not a code
+  const word = /"status\\*"\s*:\s*\\*"([A-Z][A-Z_]{0,39})\\*"/.exec(s);
+  /* Review 2: the word must be one of Google's own status names. The API's sentence can quote request text, and a
+     "status" key inside it would otherwise put a word of the person's on the card. */
+  /* Review 3 and 4: the tool's other API error shape has no JSON, only "(Status: UNAVAILABLE)]", and on a 429 a
+     hint follows the "]". Read in 0.72.0: that shape is built only where a turn throws, which fires no AfterAgent,
+     so this covers nothing today. The "]" must end the text or be followed by a line break. */
+  const tail = /\(Status: ([A-Z][A-Z_]{0,39})\)\](?=\s*$|\s*\n)/.exec(s);
+  const name = (word && word[1]) || (tail && tail[1]);
+  return [num && num[1], name && GOOGLE_STATUS.has(name) && name].filter(Boolean).join(' ');
+}
+const API_ERROR_RECORD = /^\s*\[API Error:/;   // how the tool's own text for a provider failure starts (measured)
+/* Review 2, READ in the 0.72.0 bundle and NOT driven: when the model's answer is blocked, empty or cut, the tool writes
+   an "error" record holding one of its own fixed sentences (handleInvalidStreamEvent), and the turn still ends with
+   AfterAgent. Each is a turn that did not answer, so each blocks the card, with a short code of OURS (the sentence is
+   never printed). A later version that rewords one reads idle again, as before this change. */
+const TOOL_REFUSALS = [
+  ['The model response was blocked due to safety settings', 'blocked_safety'],
+  ['The model response was blocked due to recitation', 'blocked_recitation'],
+  ['The model response was blocked due to other policy settings', 'blocked_policy'],
+  ['The model returned an empty response with no text or thoughts', 'empty_response'],
+  /* Review 3: the three endings round 2 missed. The tool records the stream error's own sentence for them. */
+  ['Model stream ended without a finish reason', 'no_finish_reason'],
+  ['Model stream ended with malformed function call', 'malformed_tool_call'],
+  ['Model stream ended with unexpected tool call', 'unexpected_tool_call'],
+  /* Two rows below are in the 0.72.0 bundle and written by nothing there (review 3 measured it): "The model returned
+     an empty text response" is defined and unused, and "Invalid stream received from model" is the fallback for a
+     stream error with no sentence, and every one has a sentence. Kept because they are the tool's own words for a
+     turn that did not answer; they cover nothing today. */
+  ['The model returned an empty text response', 'empty_response'],
+  ['The model returned reasoning thoughts but no final response text', 'no_final_text'],
+  ['Model response was truncated because it exceeded the token limit', 'token_limit'],
+  ['Invalid stream received from model', 'invalid_stream'],
+];
+/* The short code for an error record's text, '' for a provider failure with nothing printable, null when the record
+   is not a failed turn at all (the tool writes every error its screen shows as an "error" record). */
+function failureOf(content) {
+  if (typeof content !== 'string') return null;
+  if (API_ERROR_RECORD.test(content)) return failedTurnCode(content);
+  const text = content.trim();
+  for (const [starts, code] of TOOL_REFUSALS) if (text.startsWith(starts)) return code;
+  return null;
+}
+/* The last turn's error, read from the end of the session file: { code } when the newest record that is a message
+   is an API error, null when it is anything else (the person's message, the model's answer), when the file cannot be
+   read, or when nothing decides within the tail. Records that are not messages are stepped over: the file's own
+   bookkeeping lines (their keys start with "$") and "info" and "warning" lines (the tool's hint printed after an
+   error, and its notices; review 2: the tool records three kinds of screen line, info, warning and error). Never
+   throws: a missed read must never become a failed turn. `fsImpl` is a seam for the test. */
+function turnError(transcriptPath, fsImpl) {
+  const fs = fsImpl || require('node:fs');
+  if (typeof transcriptPath !== 'string' || !transcriptPath) return null;
+  let text = '';
+  let fd = null;
+  try {
+    /* Review 1, measured: opening a FIFO never returns, and gemini waits for this hook. Only a regular file is opened.
+       Review 2 opened without waiting instead (an open flag that differs by platform), and the full suite's Windows
+       audit (#1732) refused that flag. So the check comes first again. Known and left: between the check and the open
+       the path could be swapped for a FIFO, by someone who can already write in the agent's own session folder. */
+    if (!fs.statSync(transcriptPath).isFile()) return null;
+    fd = fs.openSync(transcriptPath, 'r');
+    const size = fs.fstatSync(fd).size;
+    const start = Math.max(0, size - TRANSCRIPT_TAIL_BYTES);
+    const buf = Buffer.alloc(size - start);
+    const got = fs.readSync(fd, buf, 0, buf.length, start);
+    text = buf.toString('utf8', 0, got);   // a first line cut by the tail does not parse and is stepped over below
+  } catch { return null; } finally { if (fd !== null) { try { fs.closeSync(fd); } catch { /* nothing to do */ } } }
+  const lines = text.split('\n');
+  let seen = 0;
+  for (let i = lines.length - 1; i >= 0 && seen < TRANSCRIPT_MAX_RECORDS; i--) {
+    if (!lines[i].trim()) continue;
+    seen += 1;
+    let rec;
+    try { rec = JSON.parse(lines[i]); } catch { continue; }
+    if (!rec || typeof rec !== 'object' || typeof rec.type !== 'string' || rec.type === 'info' || rec.type === 'warning') continue;
+    const code = rec.type === 'error' ? failureOf(rec.content) : null;
+    return code === null ? null : { code };
+  }
+  return null;
+}
+
 /* The event -> report translation, exported for tests (`env`: the environment the hook
    runs in, read only for PER_TURN_ENV). Returns { state, text } (kosmos#9496: and `turn` at a turn's two edges)
    or null for an event we do not map. It writes nothing and sends nothing, so the mapping (the
    thing most likely to drift) is testable without a live board; its one read is the agent's own session file, for
-   an AfterAgent that carries no words (cameBack; `seams`: { fs, now } for the test). */
+   an AfterAgent that carries no words (cameBack; `seams`: { fs, now } for the test), and for a turn that ended
+   in an error (kosmos#9880, turnError; `seams.turnError` for the test). */
 function reportFor(event, env, seams) {
   if (!event || typeof event !== 'object') return null;
   const state = STATE_FOR_EVENT[event.hook_event_name];
@@ -124,6 +241,9 @@ function reportFor(event, env, seams) {
      dropped -- fall back to a plain, honest sentence so the red still lands. */
   let text = '';
   if (state === 'idle') {
+    /* kosmos#9880: a turn that ended in an error is not a turn that completed (see FAILED_TURN_ON above). */
+    const failed = ((seams && seams.turnError) || turnError)(event.transcript_path);
+    if (failed) return { state: 'blocked', text: FAILED_WORDS + (failed.code ? ': ' + failed.code : ''), on: FAILED_TURN_ON, owner: FAILED_TURN_OWNER };
     text = typeof event.prompt_response === 'string' ? event.prompt_response : '';
   } else if (state === 'needs_you') {
     text = (typeof event.message === 'string' && event.message.trim())
@@ -258,14 +378,14 @@ function keepRequestFor(event, platform) {
    deliberate blocked), and dropping it here would pass green with no coverage, so it
    is asserted directly. `env` is injectable for the test; production passes
    process.env. */
-function buildBody(state, text, env, turn) {
+function buildBody(state, text, env, turn, on, owner) {
   const e = env || process.env;
   return {
     state,
     // The engine caps this; the words stay on this Mac (selfreport.js's note).
     text,
-    on: '',
-    owner: '',
+    on: typeof on === 'string' ? on : '',         // kosmos#9880: set for a failed turn only
+    owner: typeof owner === 'string' ? owner : '',
     until: '',
     auto: true,
     from_pane: e.TMUX_PANE || '',
@@ -368,10 +488,10 @@ async function main(io) {
     return;
   }
 
-  const mapped = reportFor(event, env);
+  const mapped = reportFor(event, env, o.readTurnError ? { turnError: o.readTurnError } : undefined);
   if (!mapped) return;
   const { state, text } = mapped;
-  const body = JSON.stringify(buildBody(state, text, env, mapped.turn));
+  const body = JSON.stringify(buildBody(state, text, env, mapped.turn, mapped.on, mapped.owner));
   await post(port, '/api/report', headersFor(env, o.readBoardToken), body, TIMEOUT_MS, o.fetchImpl);
 }
 
@@ -382,4 +502,4 @@ if (require.main === module) {
   main().catch(() => { /* same rule as the top: never break the agent */ });
 }
 
-module.exports = { STATE_FOR_EVENT, PER_TURN_ENV, reportFor, buildBody, engineDir, keepRequestFor, headersFor, main, KEEP_TIMEOUT_MS };
+module.exports = { STATE_FOR_EVENT, PER_TURN_ENV, FAILED_TURN_ON, FAILED_TURN_OWNER, FAILED_WORDS, failedTurnCode, failureOf, turnError, reportFor, buildBody, engineDir, keepRequestFor, headersFor, main, KEEP_TIMEOUT_MS };

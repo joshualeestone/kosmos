@@ -380,3 +380,172 @@ test('#9496: an AfterAgent with no words is a turn\'s end only when the session 
   assert.deepEqual(reportFor({ hook_event_name: 'AfterAgent', prompt_response: '', transcript_path: silent }, {}, { fs: boom, now: NOW }), { state: 'idle', text: '' });
   fs.rmSync(dir, { recursive: true, force: true });
 });
+
+/* kosmos#9880: a turn the provider refused. The records below are the SHAPE gemini-cli 0.72.0 wrote in a pane on
+   2026-12-06 when the API answered 400 to a made-up key (ids shortened; the error text is the API's, about that key). */
+const MEASURED_ERROR = '[API Error: {"error":{"message":"{\\n  \\"error\\": {\\n    \\"code\\": 400,\\n    \\"message\\": \\"API key not valid. Please pass a valid API key.\\",\\n    \\"status\\": \\"INVALID_ARGUMENT\\",\\n    \\"details\\": []\\n  }\\n}\\n","code":400,"status":"Bad Request"}}]';
+const REC = {
+  head: { sessionId: 's-1', startTime: '2026-12-06T21:42:14.582Z', kind: 'main' },
+  user: { id: 'u-1', timestamp: '2026-12-06T21:42:26.889Z', type: 'user', content: [{ text: 'Say the word hello.' }] },
+  set: { $set: { lastUpdated: '2026-12-06T21:42:27.003Z' } },
+  rewind: { $rewindTo: 'u-1' },
+  error: { id: 'e-1', timestamp: '2026-12-06T21:42:27.003Z', type: 'error', content: MEASURED_ERROR },
+  info: { id: 'i-1', timestamp: '2026-12-06T21:42:27.003Z', type: 'info', content: 'This request failed. Press F12 for diagnostics.' },
+  answer: { id: 'g-1', timestamp: '2026-12-06T21:43:00.000Z', type: 'gemini', content: 'hello' },
+};
+const DIR9880 = fsB.mkdtempSync(nodePath.join(osB.tmpdir(), 'kosmos-gemini-bridge-9880-'));
+process.on('exit', () => { try { fsB.rmSync(DIR9880, { recursive: true, force: true }); } catch { /* best effort */ } });
+let n9880 = 0;
+function sessionFile(records, raw) {
+  const f = nodePath.join(DIR9880, `session-${++n9880}.jsonl`);
+  fsB.writeFileSync(f, raw !== undefined ? raw : records.map((r) => JSON.stringify(r)).join('\n') + '\n');
+  return f;
+}
+const refusedTurn = () => [REC.head, REC.user, REC.set, REC.rewind, REC.set, REC.error, REC.set, REC.info, REC.set];
+const after = (file, response) => ({ hook_event_name: 'AfterAgent', prompt: 'Say the word hello.', prompt_response: response === undefined ? '[no response text]' : response, transcript_path: file });
+
+test('#9880: a turn that ended in an API error is blocked on the provider with the short code, not idle', () => {
+  const bridge = require('./bin/gemini-report-bridge.js');
+  const r = bridge.reportFor(after(sessionFile(refusedTurn())), {});
+  assert.deepEqual(r, { state: 'blocked', text: 'Its last turn failed, so it is not answering: 400 INVALID_ARGUMENT', on: 'provider api (api_error)', owner: 'provider' });
+  // The kind is one a later completed turn clears, or the block would stand for ever.
+  // Review 1: read from the engine's own list, not a copy of it (engine/selfreport.autoclear-2456.test.js drives the clearing).
+  const kinds = /const TRANSIENT_PROVIDER_BLOCK = \/(.+)\/i;/.exec(fsB.readFileSync(nodePath.join(__dirname, 'engine', 'selfreport.js'), 'utf8'));
+  assert.ok(kinds, 'engine/selfreport.js no longer has a TRANSIENT_PROVIDER_BLOCK line; this check would test nothing');
+  assert.match(bridge.FAILED_TURN_ON, new RegExp(kinds[1], 'i'), 'the engine no longer clears this kind after a completed turn');
+  // CONTROL, same file shape with the turn answered: idle, with the answer's words.
+  const ok = bridge.reportFor(after(sessionFile([REC.head, REC.user, REC.set, REC.answer, REC.set]), 'hello'), {});
+  assert.deepEqual(ok, { state: 'idle', text: 'hello', turn: 'end' });   // kosmos#9496: an answered turn is marked as ended
+});
+
+test('#9880: only the NEWEST message decides: an error from an earlier turn does not block a later one', () => {
+  const bridge = require('./bin/gemini-report-bridge.js');
+  const later = { ...REC.user, id: 'u-2', timestamp: '2026-12-06T21:50:00.000Z' };
+  // The earlier turn failed; the person wrote again and this turn is ending (its answer may not be in the file yet).
+  assert.equal(bridge.reportFor(after(sessionFile([...refusedTurn(), later, REC.set]), 'hello'), {}).state, 'idle');
+  assert.equal(bridge.reportFor(after(sessionFile([...refusedTurn(), later, REC.set, { ...REC.answer }, REC.set]), 'hello'), {}).state, 'idle');
+  // ... and a second failure after it is a block again.
+  assert.equal(bridge.reportFor(after(sessionFile([...refusedTurn(), later, REC.set, { ...REC.error, id: 'e-2' }, REC.info])), {}).state, 'blocked');
+});
+
+test('#9880: the card gets the status number and the upper-case code only, never the provider\'s sentence', () => {
+  const bridge = require('./bin/gemini-report-bridge.js');
+  assert.equal(bridge.failedTurnCode(MEASURED_ERROR), '400 INVALID_ARGUMENT');
+  const text = bridge.reportFor(after(sessionFile(refusedTurn())), {}).text;
+  assert.doesNotMatch(text, /API key|valid|googleapis|Bad Request/, 'the provider\'s own words reached the card');
+  // Plain (not nested) JSON, a number alone, a code alone.
+  assert.equal(bridge.failedTurnCode('{"error":{"code":429,"status":"RESOURCE_EXHAUSTED","message":"quota for project my-secret-project"}}'), '429 RESOURCE_EXHAUSTED');
+  assert.equal(bridge.failedTurnCode('{"code": 503}'), '503');
+  // Review 1: the key whole, a status from 100 to 599, a word of 40 letters at most, and only the first 4000 characters.
+  assert.equal(bridge.failedTurnCode('{"zipcode": 123, "mystatus":"OK"}'), '');
+  assert.equal(bridge.failedTurnCode('{"code": 600}') + bridge.failedTurnCode('{"code": 099}'), '');
+  assert.equal(bridge.failedTurnCode('{"status":"' + 'A'.repeat(41) + '"}'), '');
+  assert.equal(bridge.failedTurnCode(' '.repeat(4000) + '{"code": 503}'), '');
+  assert.equal(bridge.failedTurnCode('"status": "UNAVAILABLE"'), 'UNAVAILABLE');
+  // Review 2: only Google's own status names. A "status" key quoted inside the API's sentence prints no word.
+  assert.equal(bridge.failedTurnCode('{"code": 404, "message": "no such thing: \\"status\\": \\"SECRET_TOKEN_ABC\\""}'), '404');
+  assert.equal(bridge.failedTurnCode('{"status":"MY_OWN_WORD"}'), '');
+  // Review 3: the tool's other shape, with no JSON: the status name sits at the very end, and only a real one prints.
+  assert.equal(bridge.failedTurnCode('[API Error: You have exhausted your capacity. (Status: RESOURCE_EXHAUSTED)]'), 'RESOURCE_EXHAUSTED');
+  assert.equal(bridge.failedTurnCode('[API Error: no (Status: MY_OWN_WORD)]'), '');
+  // Review 4: the "]" must end the text or the line (a 429 has a hint after it, on new lines).
+  assert.equal(bridge.failedTurnCode('[API Error: he wrote (Status: INTERNAL)] in his prompt, and more]'), '', 'not in the middle of a line');
+  assert.equal(bridge.failedTurnCode('[API Error: Quota exceeded. (Status: RESOURCE_EXHAUSTED)]\nPossible quota limitations in place or slow response times detected.'), 'RESOURCE_EXHAUSTED');
+  // Anything that is not that shape prints nothing: no sentence, no long number, no lower-case words.
+  for (const odd of ['network down at https://internal.example/x?key=abc', '{"code": 4001234}', '{"status":"Bad Request"}', '', null, 42, { code: 400 }]) {
+    assert.equal(bridge.failedTurnCode(odd), '', `printed something for ${JSON.stringify(odd)}`);
+  }
+  const bare = bridge.reportFor(after(sessionFile([REC.head, REC.user, { ...REC.error, content: '[API Error: Something went wrong talking to sk-live-123]' }])), {});
+  assert.deepEqual(bare, { state: 'blocked', text: 'Its last turn failed, so it is not answering', on: 'provider api (api_error)', owner: 'provider' });
+});
+
+test('#9880: a session file that cannot be read, or says nothing, leaves the turn idle as before', () => {
+  const bridge = require('./bin/gemini-report-bridge.js');
+  const idle = { state: 'idle', text: 'hi', turn: 'end' };   // kosmos#9496: an answered turn is marked as ended
+  assert.deepEqual(bridge.reportFor({ hook_event_name: 'AfterAgent', prompt_response: 'hi' }, {}), idle, 'no path at all');
+  assert.deepEqual(bridge.reportFor(after(nodePath.join(DIR9880, 'no-such-file.jsonl'), 'hi'), {}), idle);
+  assert.deepEqual(bridge.reportFor(after(DIR9880, 'hi'), {}), idle, 'a folder, not a file');
+  assert.deepEqual(bridge.reportFor(after(sessionFile(null, ''), 'hi'), {}), idle, 'an empty file');
+  assert.deepEqual(bridge.reportFor(after(sessionFile(null, 'not json\n{"half":\n'), 'hi'), {}), idle, 'lines that do not parse');
+  assert.deepEqual(bridge.reportFor(after(sessionFile([REC.head, REC.set, REC.info]), 'hi'), {}), idle, 'no message at all');
+  assert.deepEqual(bridge.reportFor(after('a\u0000b', 'hi'), {}), idle, 'a path the system refuses to open');
+  // Review 1: the tool writes every error its screen shows as an "error" record; only the provider's blocks the card.
+  for (const local of ['Unknown command: /foo', 'Error refreshing memory', 'An unexpected error occurred', 'note: [API Error: quoted later]', '', 42, null]) {
+    assert.deepEqual(bridge.reportFor(after(sessionFile([REC.head, REC.user, REC.answer, { ...REC.error, content: local }, REC.info]), 'hi'), {}), idle, `blocked on ${JSON.stringify(local)}`);
+  }
+  // Review 1: a FIFO is never read (opening one the plain way never returns). Review 2: where a FIFO can exist, one
+  // that cannot be made is a failure, not a quiet pass.
+  const fifo = nodePath.join(DIR9880, 'a-fifo.jsonl');
+  if (process.platform !== 'win32') {
+    assert.equal(spawnSync('mkfifo', [fifo]).status, 0, 'could not make a FIFO, so the check below would test nothing');
+    const r = spawnSync(process.execPath, ['-e', 'process.stdout.write(JSON.stringify(require(process.argv[1]).turnError(process.argv[2])))', BRIDGE, fifo], { encoding: 'utf8', timeout: 10000 });
+    assert.equal(r.error, undefined, 'reading a FIFO did not return within 10 seconds');
+    assert.equal(r.stdout, 'null');
+  }
+  // Review 2: a notice (a "warning" record) after the error does not hide it, and one after an answer changes nothing.
+  const warning = { id: 'w-1', type: 'warning', content: 'Agent execution blocked: a notice' };
+  assert.equal(bridge.reportFor(after(sessionFile([REC.head, REC.user, REC.error, warning, REC.info])), {}).state, 'blocked');
+  assert.deepEqual(bridge.reportFor(after(sessionFile([REC.head, REC.user, REC.answer, warning]), 'hi'), {}), idle);
+  // Only a turn ending reads the file: the other events never do.
+  let reads = 0;
+  for (const ev of ['SessionStart', 'BeforeAgent', 'Notification', 'SessionEnd']) bridge.reportFor({ hook_event_name: ev, transcript_path: sessionFile(refusedTurn()) }, {}, () => { reads += 1; return { code: '400' }; });
+  assert.equal(reads, 0);
+});
+
+test('#9880: only the end of a long session file is read, and an error there is still found', () => {
+  const bridge = require('./bin/gemini-report-bridge.js');
+  const filler = JSON.stringify({ ...REC.answer, content: 'x'.repeat(2000) }) + '\n';
+  const big = filler.repeat(400);   // about 800 KB before the last turn
+  const f = sessionFile(null, big + [REC.user, REC.set, REC.error, REC.info].map((r) => JSON.stringify(r)).join('\n') + '\n');
+  let asked = 0;
+  const fsSpy = { ...fsB, readSync: (fd, buf, off, len, pos) => { asked += len; return fsB.readSync(fd, buf, off, len, pos); } };
+  assert.deepEqual(bridge.turnError(f, fsSpy), { code: '400 INVALID_ARGUMENT' });
+  assert.ok(asked <= 256 * 1024, `read ${asked} bytes of a ${fsB.statSync(f).size} byte file`);
+  // An error further back than the records looked at does not decide: forty bookkeeping lines after it, then nothing.
+  const buried = sessionFile([REC.user, REC.error, ...Array.from({ length: 45 }, () => REC.set)]);
+  assert.equal(bridge.turnError(buried), null);
+});
+
+test('#9880: the report that reaches the board carries the provider block, and an answered turn carries none', async () => {
+  const bridge = require('./bin/gemini-report-bridge.js');
+  assert.deepEqual([bridge.buildBody('idle', 'x', {}).on, bridge.buildBody('idle', 'x', {}).owner], ['', '']);
+  const refused = await drive(JSON.stringify(after(sessionFile(refusedTurn()))));
+  assert.equal(refused.length, 1);
+  const body = JSON.parse(refused[0].body);
+  assert.equal('turn' in body, false, 'a refused turn is not a finished one: no end mark (kosmos#9496)');
+  assert.deepEqual([body.state, body.on, body.owner, body.auto], ['blocked', 'provider api (api_error)', 'provider', true]);
+  assert.equal(body.text, 'Its last turn failed, so it is not answering: 400 INVALID_ARGUMENT');
+  const answered = await drive(JSON.stringify(after(sessionFile([REC.head, REC.user, REC.answer]), 'hello')));
+  const ok = JSON.parse(answered[0].body);
+  assert.deepEqual([ok.state, ok.text, ok.on, ok.owner], ['idle', 'hello', '', '']);
+});
+
+test('#9880: an answer the provider blocked, emptied or cut is a failed turn too, with a code of ours and never the sentence', () => {
+  const bridge = require('./bin/gemini-report-bridge.js');
+  // The tool's own fixed sentences (read in the 0.72.0 bundle, handleInvalidStreamEvent; not driven against the API).
+  const cases = [
+    ['The model response was blocked due to safety settings.', 'blocked_safety'],
+    ['The model response was blocked due to recitation/copyright filters.', 'blocked_recitation'],
+    ['The model response was blocked due to other policy settings.', 'blocked_policy'],
+    ['The model returned an empty response with no text or thoughts. This may be a transient API issue; please try again.', 'empty_response'],
+    ['The model returned an empty text response. If your context window is near capacity, try using /compress.', 'empty_response'],
+    ['The model returned reasoning thoughts but no final response text. If your context window is near capacity, try using /compress.', 'no_final_text'],
+    ['Model response was truncated because it exceeded the token limit. Try using /compress to free up context space.', 'token_limit'],
+    ['Invalid stream received from model', 'invalid_stream'],
+    // Review 3: the three stream endings whose own sentence is what the tool records.
+    ['Model stream ended without a finish reason.', 'no_finish_reason'],
+    ['Model stream ended with malformed function call.', 'malformed_tool_call'],
+    ['Model stream ended with unexpected tool call.', 'unexpected_tool_call'],
+  ];
+  for (const [sentence, code] of cases) {
+    const r = bridge.reportFor(after(sessionFile([REC.head, REC.user, { ...REC.error, content: sentence }])), {});
+    assert.deepEqual(r, { state: 'blocked', text: 'Its last turn failed, so it is not answering: ' + code, on: 'provider api (api_error)', owner: 'provider' }, sentence);
+  }
+  // CONTROL: a sentence that only CONTAINS one of them, or is close to one, is the tool's ordinary screen error: idle.
+  for (const near of ['Note: The model response was blocked due to safety settings.', 'The model response was fine.', 'the model response was blocked due to safety settings.']) {
+    assert.equal(bridge.reportFor(after(sessionFile([REC.head, REC.user, { ...REC.error, content: near }]), 'hi'), {}).state, 'idle', near);
+  }
+  assert.equal(bridge.failureOf(MEASURED_ERROR), '400 INVALID_ARGUMENT');
+  assert.equal(bridge.failureOf('[API Error: nothing printable here]'), '', 'a provider failure with no code is still a failure');
+  assert.equal(bridge.failureOf('Unknown command: /foo'), null);
+});
