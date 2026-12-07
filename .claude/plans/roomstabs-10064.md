@@ -26,8 +26,10 @@ RoomsPollerTest pins both rules; Gradle green through the queue.
   board page, a tapped notification, the reload under the list) drops a held press, since the page it waited for
   will not arrive; `started`; `finished` (ignored before our own newer load has started: the replaced load's finish
   arriving late, which Android delivers, as BoardTextSizeScript guards); `failed`; `pressed` (an owed press waits while
-  a load is on its way or the coordinator's front door has yet to send the WebView on to the computer; a second press
-  on a front door that never moves on runs at once); `release` (once nothing is on its way: run the held press if
+  a load is on its way or the coordinator's front door (its host with an `open` parameter, and not failed) has yet to
+  send the WebView on to the computer; pressing the held tab again runs it at once, so a hung load or a hand-off that
+  never comes is ended by the person's second press; a different tab replaces the held one; a press made while our own
+  reload under the list is on its way is owed too); `release` (once nothing is on its way: run the held press if
   its tab is still selected, otherwise owe the reload under the list).
 - MainActivity: `pressHold` fed by the WebView client's start, finish (with whether the page is the front door) and
   failure, and by our own loadUrl calls; one effect runs the release; the press handler goes through `pressed`. A
@@ -41,8 +43,8 @@ neither stays held.
 
 Weakest part: the WebView side is not unit-testable here, so the state machine is pure and every order of its events
 is tested; the wiring (which callback feeds which event) is read, not tested. A front door that hands off to the
-computer by a script holds one press until the computer's page finishes; if the hand-off never comes, that press waits
-until the next press (which runs at once) or the next load.
+computer by a script holds one press until the computer's page finishes; if the hand-off never comes, or a load hangs,
+the tab opens on its second press, not by itself (no timer, by choice: see Rejected).
 
 ## Tests
 

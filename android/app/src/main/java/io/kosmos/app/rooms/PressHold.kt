@@ -24,14 +24,18 @@ object PressHold {
         val onFrontDoor: Boolean = false,
         /** The press waiting for the page, if any. */
         val held: AppTabs.Tab? = null,
+        /** The load on its way is our own reload under the list: a press made before it lands owes the move too. */
+        val reloading: Boolean = false,
     )
 
     /**
      * Our own loadUrl (a board page, a tapped notification, the reload under the list). The page the person or the
      * app asked for replaces whatever a held press was waiting for, so the held press is dropped: it was for a page
-     * that will not arrive.
+     * that will not arrive. Dropped silently on purpose: the press's debt was cleared when it was made, and the new
+     * page is the one the person or the app wants shown. [reload]: this load is the reload under the list.
      */
-    fun requested(s: State): State = State(loading = true, awaitingStart = true)
+    @Suppress("UNUSED_PARAMETER")
+    fun requested(s: State, reload: Boolean = false): State = State(loading = true, awaitingStart = true, reloading = reload)
 
     /** The WebView's onPageStarted for a main frame (ours, or the page's own navigation such as the front door's). */
     fun started(s: State): State = s.copy(loading = true, awaitingStart = false, onFrontDoor = false)
@@ -40,27 +44,35 @@ object PressHold {
      * A main frame finished. Before our own newer load has started, it is the replaced load's finish arriving late
      * (Android delivers these; BoardTextSizeScript guards the same way), so nothing changes.
      */
-    fun finished(s: State, onFrontDoor: Boolean): State =
-        if (s.awaitingStart) s else s.copy(loading = false, onFrontDoor = onFrontDoor)
+    fun finished(s: State, onFrontDoor: Boolean, failed: Boolean = false): State =
+        if (s.awaitingStart) s
+        // A failed page never moves on by itself, front door or not (Android sends onPageFinished after the error).
+        else s.copy(loading = false, onFrontDoor = onFrontDoor && !failed, reloading = false)
 
     /** A main-frame load failed: nothing more is on its way, so a held press runs on what is shown (an error page). */
-    fun failed(s: State): State = s.copy(loading = false, awaitingStart = false, onFrontDoor = false)
+    fun failed(s: State): State = s.copy(loading = false, awaitingStart = false, onFrontDoor = false, reloading = false)
 
     /**
      * Whether a press waits: only one that is [owed], while a load is on its way or the front door has yet to move on.
-     * A second press while the front door still shows runs at once, so a front door that never moves on (its hand-off
-     * failed) never keeps every press waiting.
+     * Pressing the held tab again runs it at once, so a load that hangs, or a front door whose hand-off never comes,
+     * never keeps a tab from opening: the person's second press is the timeout. A different tab replaces the held one.
      */
-    fun waits(s: State, owed: Boolean): Boolean = owed && (s.loading || (s.onFrontDoor && s.held == null))
+    fun waits(s: State, tab: AppTabs.Tab, owed: Boolean): Boolean =
+        owed && (s.loading || s.onFrontDoor) && s.held != tab
 
     /** A tab press that reaches the board's door: held (the state to keep) or run now (the tab to run). */
     fun pressed(s: State, tab: AppTabs.Tab, owed: Boolean): Pair<State, AppTabs.Tab?> =
-        if (waits(s, owed)) s.copy(held = tab) to null else s.copy(held = null) to tab
+        if (waits(s, tab, owed)) s.copy(held = tab) to null else s.copy(held = null) to tab
 
-    /** Whether [url] is the coordinator's front door (a tapped notification's first hop, PushLogic.frontDoorUrl). */
+    /**
+     * Whether [url] is the coordinator's front door (a tapped notification's first hop, PushLogic.frontDoorUrl): the
+     * coordinator's host with an `open` parameter. Its other pages (the sign-in step, an offline page) do not move on
+     * by themselves, so they are not counted.
+     */
     fun isFrontDoor(url: String?, coordinatorHost: String): Boolean {
-        val host = url?.let { runCatching { java.net.URI(it).host }.getOrNull() } ?: return false
-        return host.equals(coordinatorHost, ignoreCase = true)
+        val uri = url?.let { runCatching { java.net.URI(it) }.getOrNull() } ?: return false
+        if (!uri.host.equals(coordinatorHost, ignoreCase = true)) return false
+        return uri.rawQuery?.split('&')?.any { it.substringBefore('=') == "open" } == true
     }
 
     sealed class Release {

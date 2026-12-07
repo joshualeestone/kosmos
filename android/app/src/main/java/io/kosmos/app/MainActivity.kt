@@ -50,6 +50,7 @@ import io.kosmos.app.chat.ChatDrafts
 import io.kosmos.app.chat.ChatPollers
 import io.kosmos.app.push.FirebasePush
 import io.kosmos.app.push.PushNotices
+import io.kosmos.app.rooms.PressHold
 import io.kosmos.app.rooms.RoomsHost
 import io.kosmos.app.rooms.rememberRoomsPoller
 import io.kosmos.app.rooms.roomsListShown
@@ -58,7 +59,6 @@ import io.kosmos.app.rooms.roomsPressReachesBoard
 import io.kosmos.app.rooms.roomsPressStillOwes
 import io.kosmos.app.rooms.roomsPushOpensBoard
 import io.kosmos.app.rooms.roomsReloadUnderList
-import io.kosmos.app.rooms.PressHold
 import io.kosmos.app.rooms.roomsShownOwesReload
 import io.kosmos.app.rooms.roomsTabBarShown
 import io.kosmos.app.shell.AppTabs
@@ -257,7 +257,7 @@ private fun BoardHost(session: String?, pushTap: PushTap?, restoreChat: Boolean)
         roomsWasOver = roomsBoardOver
         if (roomsReloadUnderList(roomsReloadOwed, roomsBoardOver, covered = nativeShown)) {
             val url = Agents.target(tabState)?.let { Rooms.boardPage(it, coordinatorHost) }
-            webView?.let { w -> url?.let { poller.loadStarted(); pressHold = PressHold.requested(pressHold); w.loadUrl(it); roomsReloadOwed = false } }
+            webView?.let { w -> url?.let { poller.loadStarted(); pressHold = PressHold.requested(pressHold, reload = true); w.loadUrl(it); roomsReloadOwed = false } }
         }
     }
 
@@ -319,8 +319,9 @@ private fun BoardHost(session: String?, pushTap: PushTap?, restoreChat: Boolean)
                 // is a no-op here. The full native-screen + PressTracker lifecycle is a following increment.
                 // Not into the gate's sign-in page the Projects hand-back put there (roomsPressReachesBoard).
                 if (reachesBoard && roomsPressReachesBoard(tab, roomsList) && AppTabs.pressScript(tab) != null && webView != null) {
-                    // A press already held is owed too: a second press while the page is on its way waits in its place.
-                    val owed = roomsReloadOwed || roomsWasOver || pressHold.held != null
+                    // A press already held is owed too, and so is one made while our own reload under the list is on
+                    // its way (it would otherwise run on the page that reload replaces).
+                    val owed = roomsReloadOwed || roomsWasOver || pressHold.held != null || pressHold.reloading
                     // The press moves the board off the page it closed, if the door opens; otherwise the reload is owed.
                     // With the page still on its way it waits for the page that arrives (kosmos#10064 piece 4).
                     val (next, now) = PressHold.pressed(pressHold, tab, owed)
@@ -361,7 +362,7 @@ private fun BoardHost(session: String?, pushTap: PushTap?, restoreChat: Boolean)
                                 // Before onMainFrameFinished, in the same onPageFinished: the address the page settled on.
                                 onPageUrl = { url, failed ->
                                     poller.pageSettled(url, failed)
-                                    pressHold = PressHold.finished(pressHold, onFrontDoor = PressHold.isFrontDoor(url, coordinatorHost))
+                                    pressHold = PressHold.finished(pressHold, PressHold.isFrontDoor(url, coordinatorHost), failed)
                                 },
                                 onMainFrameStarted = { url -> pressHold = PressHold.started(pressHold); textSizeScript?.started(url, currentTextSize) },
                                 onMainFrameNotOk = { url -> textSizeScript?.mainFrameNotOk(url) },

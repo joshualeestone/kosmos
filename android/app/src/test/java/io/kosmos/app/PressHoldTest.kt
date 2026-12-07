@@ -91,10 +91,38 @@ class PressHoldTest {
         assertNull(after.held)
     }
 
-    @Test fun aLaterPressReplacesTheHeldOne() {
+    @Test fun aLaterPressOfAnotherTabReplacesTheHeldOne() {
         var s = PressHold.pressed(PressHold.started(PressHold.requested(idle)), Tab.PROJECTS, owed = true).first
         s = PressHold.pressed(s, Tab.SETTINGS, owed = true).first
         assertEquals(Tab.SETTINGS, s.held)
+    }
+
+    @Test fun pressingTheHeldTabAgainDuringAHungLoadRunsItAtOnce() {
+        var s = PressHold.pressed(PressHold.started(PressHold.requested(idle)), Tab.SETTINGS, owed = true).first
+        val (after, now) = PressHold.pressed(s, Tab.SETTINGS, owed = true)
+        assertEquals("the second press is the timeout", Tab.SETTINGS, now)
+        assertNull(after.held)
+        assertTrue("the load is still on its way", after.loading)
+    }
+
+    @Test fun aFailedFrontDoorDoesNotHoldThePress() {
+        // Android: onReceivedError, then onPageFinished for the same (front door) address.
+        var s = PressHold.pressed(PressHold.started(PressHold.requested(idle)), Tab.SETTINGS, owed = true).first
+        s = PressHold.failed(s)
+        s = PressHold.finished(s, onFrontDoor = true, failed = true)
+        assertFalse(s.onFrontDoor)
+        assertEquals(Release.Run(Tab.SETTINGS), PressHold.release(s, Tab.SETTINGS)!!.second)
+    }
+
+    @Test fun ourReloadUnderTheListIsMarkedUntilItLands() {
+        var s = PressHold.requested(idle, reload = true)
+        assertTrue(s.reloading)
+        s = PressHold.started(s)
+        assertTrue("still on its way after its start", s.reloading)
+        assertNull("a press made now waits for the reload's page", PressHold.pressed(s, Tab.SETTINGS, owed = true).second)
+        assertFalse(PressHold.finished(s, onFrontDoor = false).reloading)
+        assertFalse(PressHold.failed(s).reloading)
+        assertFalse("a page asked for otherwise is not the reload", PressHold.requested(s).reloading)
     }
 
     @Test fun anotherTabChosenMeanwhileOwesTheReloadInstead() {
@@ -121,7 +149,9 @@ class PressHoldTest {
 
     @Test fun theFrontDoorIsTheCoordinatorsOwnHost() {
         assertTrue(PressHold.isFrontDoor("https://kosmosplus.com/?open=studio.kosmosplus.com", host))
-        assertTrue(PressHold.isFrontDoor("https://KosmosPlus.com/", host))
+        assertTrue(PressHold.isFrontDoor("https://KosmosPlus.com/?open=a.kosmosplus.com&agent=x", host))
+        assertFalse("the coordinator's sign-in step does not move on", PressHold.isFrontDoor("https://kosmosplus.com/", host))
+        assertFalse(PressHold.isFrontDoor("https://kosmosplus.com/?opened=1", host))
         assertFalse("a computer's own page", PressHold.isFrontDoor("https://studio.kosmosplus.com/?tab=projects", host))
         assertFalse(PressHold.isFrontDoor(null, host))
         assertFalse(PressHold.isFrontDoor("not a url", host))
