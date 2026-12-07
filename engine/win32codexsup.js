@@ -367,10 +367,15 @@ function superviseCodexStreaming(spec, opts) {
       : runner === 'antigravity' ? (t) => require('./win32agy').runAgyTurn(Object.assign({ name: s.name }, t))
         : runner === 'muse' ? (t) => require('./win32muse').runMuseTurn(t)
         : (t) => win32keyed.runKeyedTurn(Object.assign({ runner, name: s.name }, t));
-  /* kosmos#9933: the per-turn Grok plugin step (win32keyed.grokPluginsStep). A test that gives `env` (as it does for
-     turnEnv below) gets none unless it passes its own; `grokPluginsStep: false` turns it off. */
+  /* kosmos#9933: the per-turn Grok plugin step (win32keyed.grokPluginsStep). `grokPluginsStep` replaces it (a function)
+     or turns it off (false). `grokPluginsDeps` ({ homeDir, managed, workdirAnswerMs }) runs the REAL step on test
+     folders. Otherwise, in a test run (live-execution.inTestRun, as swapWait and installCodexHook above), none: a suite
+     that drives this loop without the seam must not read a real ~\.claude or write into a fixture cwd. */
   const grokPluginsStep = typeof o.grokPluginsStep === 'function' ? o.grokPluginsStep
-    : (o.grokPluginsStep === false || o.env) ? null : (w) => win32keyed.grokPluginsStep(w);
+    : o.grokPluginsStep === false ? null
+      : o.grokPluginsDeps ? (w) => win32keyed.grokPluginsStep(Object.assign({}, o.grokPluginsDeps, w))
+        : require('./live-execution').inTestRun() ? null
+          : (w) => win32keyed.grokPluginsStep(w);
   const prepare = typeof o.prepare === 'function' ? o.prepare : (meta) => win32create.prepareSession(meta);
   const retireRun = typeof o.retireRun === 'function' ? o.retireRun
     : (name, instance) => win32create.retireRun(name, instance);

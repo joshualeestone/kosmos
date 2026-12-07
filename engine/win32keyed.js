@@ -281,6 +281,8 @@ const LOST_SESSION = /no previous sessions found|invalid session identifier|sess
 const SAID_LEFT_OUT = new Set();
 /* kosmos#9933: the Claude-plugin lines already written to stderr by this process (said once per supervisor). */
 const SAID_PLUGINS = new Set();
+const NOT_NAMED = 'kosmos#9897: the Claude plugins were not named as off for Grok: ';
+const UNREAD = 'kosmos#9897: a Claude settings file could not be read, so plugins named only there are NOT off for Grok: ';
 
 /**
  * kosmos#9933, the Windows half of #9897: a Grok agent never gets the person's Claude Code plugins (Splinter,
@@ -291,19 +293,19 @@ const SAID_PLUGINS = new Set();
  * for the same reason, and a once-per-supervisor list would let a plugin enabled mid-run reach every later turn.
  * The work folder, never the Grok home (a default-account agent's home is the person's own ~\.grok).
  * Only the person's ~\.claude is read: turnEnv deletes CLAUDE_CONFIG_DIR, so that is the one Claude folder the grok
- * child can see (and for a named Grok account that variable names the Grok home, not a Claude folder).
- * Returns the lines to say (unread settings files, names left out, or why nothing was written); writes nothing to
- * stderr itself. Never throws.
+ * child can see (and for a named Grok account that variable names the Grok home, not a Claude folder). "The person's
+ * home" is os.homedir() (USERPROFILE). That Grok for Windows reads that one, and not a HOME a Git Bash parent may set,
+ * is the card's live check 1, not yet run.
+ * Returns { lines: what to say (unread settings files, names left out, or why nothing was written), read: whether the
+ * Claude settings were read }; writes nothing to stderr itself. Never throws.
  *
  * @param {string} workdir
  * @param {object} [o]  seams: { homeDir (default os.homedir()), managed (Claude Code's managed-settings files) }
  */
-const NOT_NAMED = 'kosmos#9897: the Claude plugins were not named as off for Grok: ';
-const UNREAD = 'kosmos#9897: a Claude settings file could not be read, so plugins named only there are NOT off for Grok: ';
-
 function namePluginsOff(workdir, o = {}) {
   const lines = [];
-  const fail = (why) => { lines.push(NOT_NAMED + why); return lines; };
+  let read = false;
+  const fail = (why) => { lines.push(NOT_NAMED + why); return { lines, read }; };
   try {
     /* Stated again here, synchronously, on purpose: this function stands alone. grokPluginsStep asks the folder
        asynchronously FIRST (folderAnswers), so on a dead drive this line is never reached; do not drop that one. */
@@ -313,6 +315,7 @@ function namePluginsOff(workdir, o = {}) {
     const gp = require('./grokplugins');
     const homes = [path.join(o.homeDir || os.homedir(), '.claude')];
     const found = gp.claudePlugins(homes, workdir, o.managed);   // undefined: claudePlugins' own default, the real files
+    read = true;
     for (const file of found.unread) lines.push(UNREAD + file);
     if (found.skipped) lines.push('kosmos#9897: ' + found.skipped + ' plugin name(s) were left out as not writable');
     const w = gp.ensureDisabled(path.join(workdir, '.grok', 'config.toml'), found.names);
@@ -320,7 +323,7 @@ function namePluginsOff(workdir, o = {}) {
   } catch {
     fail('the list could not be made');
   }
-  return lines;
+  return { lines, read };
 }
 
 /* How long the work folder may take to answer before this turn goes ahead without the list. */
@@ -363,17 +366,20 @@ function folderAnswers(dir, ms) {
 async function grokPluginsStep(o) {
   const w = o || {};
   let lines;
-  let read = false;   // whether the Claude settings were read this turn (only then can an unread-file line be cleared)
+  let read = false;   // whether the Claude settings were read this turn (namePluginsOff says)
   if (!w.cwd) lines = [NOT_NAMED + 'no work folder given'];
   else {
     const answer = await folderAnswers(String(w.cwd), w.workdirAnswerMs || WORKDIR_ANSWER_MS);
     if (answer === 'slow') lines = [NOT_NAMED + 'the work folder did not answer in time'];
     else if (answer === 'no') lines = [NOT_NAMED + 'the work folder is not there'];
-    else { lines = namePluginsOff(String(w.cwd), { homeDir: w.homeDir, managed: w.managed }); read = true; }
+    else { const r = namePluginsOff(String(w.cwd), { homeDir: w.homeDir, managed: w.managed }); lines = r.lines; read = r.read; }
   }
+  /* Forget a line whose cause is gone, so a cause that comes back is said again. When the settings were read this
+     turn, every earlier line not said now is gone (unread files, names left out, a reason the list was not written).
+     When they were not, only the "not named" lines can be judged, and only if nothing failed. */
   const failed = lines.some((l) => l.startsWith(NOT_NAMED));
   for (const said of [...SAID_PLUGINS]) {
-    if ((!failed && said.startsWith(NOT_NAMED)) || (read && said.startsWith(UNREAD) && !lines.includes(said))) SAID_PLUGINS.delete(said);
+    if (read ? !lines.includes(said) : (!failed && said.startsWith(NOT_NAMED))) SAID_PLUGINS.delete(said);
   }
   for (const line of lines) {
     if (!SAID_PLUGINS.has(line)) { SAID_PLUGINS.add(line); process.stderr.write(line + '\n'); }

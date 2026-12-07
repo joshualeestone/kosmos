@@ -23,14 +23,18 @@ one headless grok process per turn, driven by `engine/win32codexsup.js`; nothing
    - otherwise `namePluginsOff`: the Mac CLI's steps in-process (the Mac's `grokplugins.claudePlugins` from the person's
      `~\.claude`, then `grokplugins.ensureDisabled` into `<workdir>\.grok\config.toml`);
    - says each line once per supervisor (`SAID_PLUGINS`, the pattern #5812's left-out project folders use), and forgets
-     a line once its cause is gone (a "not named" line once a list is written again; an unread-file line once that file
-     reads again), so a cause that comes back is said again and the log never reads as protected while it is not.
+     a line once its cause is gone (on a turn where the settings were read, every earlier line not said now, including
+     an unread file and names left out; otherwise a "not named" line once nothing failed; `namePluginsOff` reports
+     whether it read them, round 4), so a cause that comes back is said again and the log never reads as protected
+     while it is not.
 
 `engine/win32codexsup.js`: the step runs in the supervisor's PRE-TURN CHAIN for Grok (beside Codex's and Muse's swap
 waits), before EVERY turn. So the chain's existing `!running` check also covers a stop that lands while the step runs
-(it can wait up to 3 s): no grok is spawned for an agent that was stopped. Seam `grokPluginsStep` (a function, or
-false); a test that passes `env` gets no step unless it passes its own (the convention `turnEnv` already follows), so
-every existing supervisor test is unchanged.
+(it can wait up to 3 s): no grok is spawned for an agent that was stopped. Seams: `grokPluginsStep` (a function, or
+false), and `grokPluginsDeps` ({ homeDir, managed, workdirAnswerMs }: the REAL step on test folders). Otherwise, in a
+test run (`live-execution.inTestRun`, as `swapWait` and `installCodexHook` beside it) no step runs, so a suite that
+drives this loop without the seam never reads a real `~\.claude` or writes into a fixture cwd (round 4). Every existing
+supervisor test is unchanged.
 
 Design decisions, with the review round that settled each:
 - **Per turn, not once per supervisor** (round 1): every Windows turn is a new grok process, and a supervisor can live
@@ -61,15 +65,18 @@ The card's sketch named `claudePluginNames`; the merged Mac module exports `clau
 
 ## Checks
 
-- `engine/win32keyed.grokplugins-9933.test.js`, 10 tests. The step: the list is written; a Grok home with Claude-shaped
+- `engine/win32keyed.grokplugins-9933.test.js`, 12 tests. The step: the list is written; a Grok home with Claude-shaped
   settings is not read; an existing config keeps its lines and `\r\n` and is not rewritten when unchanged; no / missing
   work folder is said; an unwritable list is said once, and again after a recovery; an unreadable settings file is said
-  once, and again after a repair and a new break; a work folder whose stat never answers: no read, timers tick, one
-  stat out at a time. The supervisor: the list is in place when each turn starts and a plugin enabled between turns is
-  named at the next; a stop during the step means no turn; controls (a throwing step still runs the turn, `env` without
-  a step writes nothing, Gemini runs no step).
-- Measured controls: against main's code 9 of 10 fail (the controls test passes, as it should); with the chain's
+  once, and again after a repair and a new break; a name left out as not writable likewise; a work folder whose stat
+  never answers: no read, timers tick, one stat out at a time. The supervisor: the list is in place when each turn
+  starts and a plugin enabled between turns is named at the next; the supervisor's own default step (through
+  `grokPluginsDeps`) runs before the turn; a stop during the step means no turn; controls (a throwing step still runs
+  the turn, a test run with no step or deps writes nothing, Gemini runs no step).
+- Measured controls: against main's code 11 of 12 fail (the controls test passes, as it should); with the chain's
   `!running` check removed, the stop test fails.
+- Left, with reason: the first commit's subject (`grokplugins-win-9933: ...`) does not use the `<branch> -- <message>`
+  form the later ones do (round 4, a NIT); it is not rewritten, since the branch is squashed on merge.
 - Existing: win32keyed (27), win32keyed.signedout-5948 (26), grokplugins (40), geminidirs-5812 (24), win32codexsup and
   its 7 sibling files, all green, 3 runs of the new file in a row; policy tests green (fixture-discipline,
   no-name-refs, engine.reachable, windows-tests-1777, separator guard, coupling audit, tmpscope-first); once with an
