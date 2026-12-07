@@ -18,3 +18,9 @@ The name is its own TalkBack stop, read once before the options. VoiceOver's `.c
 TalkBack has no such group label in Compose 1.7, and the alternatives (folding "Other choices" into the first option's
 spoken words) would make one option read differently from the rest and repeat on every visit. Weakest part: one extra
 swipe. Would change my mind: a TalkBack user preferring the folded form.
+
+The stop is a one-pixel leaf that only speaks, before the options, inside a traversal group: Compose 1.7.3's
+isScreenReaderFocusable is true for an unmerged leaf with words, false for a labelled container holding buttons (read
+from the bytecode in review). Not done: the iPhone also names a question's buttons "Choices"; Android leaves them
+unnamed, as before, since a question's words already say they are choices and a stop there would be one more swipe on
+every question.
