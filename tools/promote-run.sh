@@ -60,19 +60,25 @@ CHANNEL=(bash "${KOSMOS_PROMOTE_RUN_CHANNEL:-$HERE/promote-channel.sh}")
 DEPLOY=(sh "${KOSMOS_PROMOTE_RUN_DEPLOY:-$HERE/deploy-site.sh}" --promote)
 if [ -n "${KOSMOS_PROMOTE_RUN_HOLD:-}" ]; then HOLD=(bash "$KOSMOS_PROMOTE_RUN_HOLD"); else HOLD=(gh variable list --repo joshualeestone/chaoskosmos-site); fi
 for _seam in KOSMOS_PROMOTE_RUN_CHANNEL KOSMOS_PROMOTE_RUN_DEPLOY KOSMOS_PROMOTE_RUN_HOLD KOSMOS_PROMOTE_RUN_LOG; do
-  [ -z "${!_seam:-}" ] || echo "promote-run: TEST SEAM $_seam is set (${!_seam}): this is not a real promote" >&2
+  [ -z "${!_seam:-}" ] && continue
+  [ "${KOSMOS_PROMOTE_RUN_TEST:-}" = 1 ] || usage "$_seam is set but KOSMOS_PROMOTE_RUN_TEST=1 is not: a test seam in a real promote would replace a gate, the hold check or the deploy. Unset it."
+  echo "promote-run: TEST SEAM $_seam is set (${!_seam}): this is not a real promote"
 done
 STAMP="$(date '+%Y%m%d-%H%M%S')"
 LOG="${KOSMOS_PROMOTE_RUN_LOG:-$HOME/promote-$V-$STAMP.log}"
 DLOG="$LOG.deploy"
 
-stop()  { echo "PROMOTE-STOPPED $V: $*"; exit 22; }
+one_line() { printf '%s' "$1" | LC_ALL=C tr -d '[:cntrl:]' | cut -c1-400; }   # a verdict is ONE line, whatever it quotes
+VERDICT=0
+verdict() { VERDICT=1; echo "$1"; }
+trap '_rc=$?; [ "$VERDICT" = 1 ] || echo "PROMOTE-UNFINISHED $V: the run ended without a verdict (exit $_rc); read the output above and the site checkout before running it again"' EXIT
+stop()  { verdict "PROMOTE-STOPPED $V: $(one_line "$*")"; exit 22; }
 sha_of() { shasum -a 256 | awk '{print $1}'; }
 ptr_field() { local x; x="$(sed -n "s/.*\"$1\": *\"\\([^\"]*\\)\".*/\\1/p")"; printf "%s" "${x%%$'\n'*}"; }   # first match; no early reader under pipefail (#8195)
 starts() { case "$1" in "$2"*) return 0 ;; *) return 1 ;; esac; }
 tree_names_v() { [ "$(ptr_field version < "$SITE/dist/$1" 2>/dev/null)" = "$V" ]; }
 promote_subject="$V: promote to prod"
-promote_trailer="Promote-Run: $V $MSHA"   # marks a pointer commit this script made (a hand-made one has the same subject)
+promote_trailer="Promote-Run: $V ${MSHA:0:8}"   # marks a pointer commit this script made (a hand-made one has the same subject)
 REPO="$(cd "$HERE/.." && pwd)"
 
 echo "promote-run $V start $(date '+%Y-%m-%d %H:%M:%S %Z'); approval: $APPROVAL"
@@ -129,7 +135,7 @@ starts "$(sha_of < "$LT")" "$LSHA" || stop "$LT does not hash to $LSHA"
 echo "approved bytes on disk and in $NC: Mac $MSHA, Linux $LSHA, installer $SSHA"
 
 # ---- the promote, with its gates ----
-unfinished() { echo "PROMOTE-UNFINISHED $V: $* (dist/latest.json names $V in $SITE; finish by hand, docs/releasing.md)"; exit 23; }
+unfinished() { verdict "PROMOTE-UNFINISHED $V: $(one_line "$*") (dist/latest.json names $V in $SITE; finish by hand, docs/releasing.md)"; exit 23; }
 if tree_names_v latest.json; then
   echo "dist/latest.json already names $V (an earlier run promoted it): not running the gates again" > "$LOG"; rc=0
 else
@@ -141,19 +147,18 @@ else
   tail -n 6 "$LOG"
 fi
 echo "PROMOTE-GATES rc=$rc"
-one_line() { printf '%s' "$1" | LC_ALL=C tr -d '[:cntrl:]' | cut -c1-400; }
 last_line() { one_line "$(grep -v '^[[:space:]]*$' "$LOG" | tail -n 1)"; }
 hold_line() { local l; l="$(grep -E "HOLD|PARTIAL" "$LOG" | tail -n 1)"; [ -n "$l" ] && one_line "$l" || last_line; }
 case "$rc" in
   0) ;;
   2|3) tree_names_v latest.json && unfinished "promote-channel exited $rc after writing the pointer: $(last_line)"
-       echo "PROMOTE-HELD $V: $(hold_line)"; exit 20 ;;
+       verdict "PROMOTE-HELD $V: $(hold_line)"; exit 20 ;;
   *)   tree_names_v latest.json && unfinished "promote-channel exited $rc after writing the pointer: $(last_line)"
-       echo "PROMOTE-REFUSED $V (promote-channel rc=$rc): $(last_line)"; exit 21 ;;
+       verdict "PROMOTE-REFUSED $V (promote-channel rc=$rc): $(last_line)"; exit 21 ;;
 esac
 
 # ---- commit the pointers, push, deploy ----
-tree_names_v latest.json || { echo "PROMOTE-REFUSED $V: promote-channel exited 0 but dist/latest.json does not name $V"; exit 21; }
+tree_names_v latest.json || { verdict "PROMOTE-REFUSED $V: promote-channel exited 0 but dist/latest.json does not name $V"; exit 21; }
 [ -f "$HERE/lib/setup-floor.sh" ] || unfinished "tools/lib/setup-floor.sh is missing beside this script, so the setup floor cannot be checked"
 ( . "$HERE/lib/setup-floor.sh" && kosmos_setup_floor_tree_ok "the committed site after the $V promote" "$SITE" ) \
   || unfinished "the setup floor refuses the promoted site"
@@ -184,7 +189,7 @@ echo "DEPLOY rc=$drc (full output: $DLOG)"
 if [ "$drc" != 0 ]; then
   # deploy-site.sh refuses when the committed latest.json already equals what is live: an earlier run deployed it.
   grep -c 'already equals LIVE' "$DLOG" >/dev/null \
-    && { echo "PROMOTE-DONE $V: already live (deploy-site.sh found the committed pointer live). Verify the served bytes (/verify-release), then clear SITE_DEPLOY_HOLD."; exit 0; }
+    && { verdict "PROMOTE-DONE $V: already live (deploy-site.sh found the committed pointer live). Verify the served bytes (/verify-release), then clear SITE_DEPLOY_HOLD."; exit 0; }
   unfinished "deploy-site.sh --promote exited $drc (an rc 1 on the alias .sha256 line can be a stale read: measure from outside before redoing it)"
 fi
-echo "PROMOTE-DONE $V: promoted, committed $(git -C "$SITE" rev-parse --short HEAD), deployed. Verify the served bytes (/verify-release) before saying so, then clear SITE_DEPLOY_HOLD."
+verdict "PROMOTE-DONE $V: promoted, committed $(git -C "$SITE" rev-parse --short HEAD), deployed. Verify the served bytes (/verify-release) before saying so, then clear SITE_DEPLOY_HOLD."
