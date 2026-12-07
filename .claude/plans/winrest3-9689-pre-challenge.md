@@ -2,11 +2,11 @@
 pre_challenge: true
 method: challenge-loop
 branch: winrest3-9689
-diff_hash: 54131d5a962927b3562f6ad64efc38aba38c4d9bb6ab5af35ea2c98a175ad846
+diff_hash: 7f8ef4d54871a501ef01beb54ff2a10c6f875f00ce7ed2469a98332feb746b33
 validation: passed (the two files, the Windows selection guards and the platform guard: 46 of 46 on this Mac; the Windows results are the branch's windows-rest run 47752166870 and this pull request's own Windows job)
 subdir_audit: passed
 timestamp: 2026-12-07T04:54:11Z
-iterations: 1
+iterations: 2
 converged: true
 ---
 
@@ -33,3 +33,14 @@ kosmos#9689: two test lines that are red only on Windows. One blind round (opus)
 - The pull request's Windows job (shard 4) went red on another test in the same file: Angel's "#9809 review 4", which never reached its runner on Windows. The review's MINOR above predicted this kind of red.
 - Cause, found by Angel (the test's owner): the test's fake program was not named agy.exe, which the Windows resolver requires. Her fix, commit e4c2811b0b from branch agywin-9809, is cherry-picked here: one file, test only.
 - Checked on this Mac: the two files 21 of 21. NOT measured on Windows: this pull request's next Windows job is the measurement.
+
+#### Iteration 2
+- Scope: two more test-only changes, read from this branch's own Windows logs (blind round, sonnet, on the board-test change; Ship: yes).
+- engine.boardauth.win32-928.test.js: EPERM removing the temp folder straight after stopBoard (shard 2, once). The four removes go through rmBox with maxRetries 10, retryDelay 100, the numbers kosmos#8378 uses. Reviewer: diagnosis fits; worst wait 5.5 s; all four calls replaced; no test pattern-matches this file.
+- [WARNING] stopBoard guarantees only the direct child exited, so the EPERM could be a short-lived grandchild; a retry would hide one that ends within 5.5 s, not a lasting leak. ACCEPTED, and the comment now says the holder was not measured.
+- [WARNING] a throw in the finally replaces an assertion already in flight. Predates this change; the retry makes it rarer. LEFT.
+- [NIT] the comment asserted the cause. FIXED: "can free", "not measured which holder it was".
+- test-support.file-summary-reporter-10135.test.js: ERR_UNSUPPORTED_ESM_URL_SCHEME on both tries in windows-rest run 47752166870 (protocol 'd:'). The reporter is now passed as pathToFileURL(...).href. No blind round on this one line: the error names its own remedy, and the same test passes here with the file: address.
+- Checked on this Mac: both files, 9 passed, 2 skipped (Windows-only), 0 failed.
+- Measured on Windows before this iteration: engine/agystatus.test.js PASS, 11 tests, 0 skipped (shard 4 at 3aa9bc86d8); server.export-10088.test.js PASS (windows rest 2 at 140a58ff26).
+- NOT measured on Windows: these two changes. The next pull request Windows job and a new windows-rest run on the branch are the measurement.
