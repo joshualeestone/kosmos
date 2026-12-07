@@ -4751,8 +4751,9 @@ struct SideScrollLock: UIViewRepresentable {
 struct PositionById: ViewModifier {
     let on: Bool
     @Binding var id: String?
+    var anchor: UnitPoint = .bottom   // kosmos#10294: the room passes a leading one; the chat keeps .bottom
     @ViewBuilder func body(content: Content) -> some View {
-        if #available(iOS 17.0, *), on { content.scrollPosition(id: $id, anchor: .bottom) } else { content }
+        if #available(iOS 17.0, *), on { content.scrollPosition(id: $id, anchor: anchor) } else { content }
     }
 }
 

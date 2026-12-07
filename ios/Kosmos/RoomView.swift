@@ -651,7 +651,7 @@ struct RoomView: View {
         Task {
             let before = store.archive[project.id]?.older.cursor
             await store.loadArchiveOlder(project.id)
-            if let anchor { toRow(proxy, anchor, anchor: .top, animated: false) }
+            if let anchor { toRow(proxy, anchor, anchor: RoomView.leadTop, animated: false) }
             let after = store.archive[project.id]?.older.cursor
             if olderShowing, after != nil, after != before, store.archive[project.id]?.olderFailed == false {
                 DispatchQueue.main.async { if olderShowing { loadArchiveOlder(proxy) } }
@@ -671,8 +671,8 @@ struct RoomView: View {
             let before = store.older[project.id]?.cursor
             await store.loadOlder(project.id)
             // kosmos#7101 review 1: a post a reply's header just went to stays centred while it flashes.
-            if let jumped = flashed, rows.contains(where: { $0.id == jumped }) { toRow(proxy, jumped, anchor: .center, animated: false) }
-            else if let anchor { toRow(proxy, anchor, anchor: .top, animated: false) }
+            if let jumped = flashed, rows.contains(where: { $0.id == jumped }) { toRow(proxy, jumped, anchor: RoomView.leadCenter, animated: false) }
+            else if let anchor { toRow(proxy, anchor, anchor: RoomView.leadTop, animated: false) }
             // Still at the top with more to read (the page did not fill the screen): the next one, once per new cursor.
             let after = store.older[project.id]?.cursor
             if olderShowing, after != nil, after != before, !store.olderFailed.contains(project.id) {
@@ -1023,6 +1023,11 @@ struct RoomView: View {
     // work is untouched (the count a room sends when it is left, the text size setting). The code stays, each part behind
     // its name: KOSMOS_SAMPLE_ROOM_84=looks,drag,pull,report (a Debug build, sample rows only) turns the named parts on.
     // KOSMOS_SAMPLE_NOLOCK=1 (a Debug build): the room's list without its sideways lock, the control, as the chat's.
+    // kosmos#10294: the room's scroll targets are anchored at the leading edge (x 0), not the middle across (.bottom,
+    // .top and .center are x 0.5). Why is on the card.
+    static let leadTop = UnitPoint(x: 0, y: 0)
+    static let leadCenter = UnitPoint(x: 0, y: 0.5)
+    static let leadBottom = UnitPoint(x: 0, y: 1)
     static let sampleNoSideLock: Bool = {
         #if DEBUG
         return ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_NOLOCK"] == "1"
@@ -1137,13 +1142,13 @@ struct RoomView: View {
                 } onRowLost: { id, f in
                     // kosmos#7654 part 2: the anchor let go first, so the scroll position does not pull it elsewhere.
                     if RoomView.idAnchor { roomPosition = nil }
-                    DispatchQueue.main.async { proxy.scrollTo(id, anchor: UnitPoint(x: 0.5, y: f)); ChatView.trace("room keyboard hold: placed by id"); roomBlankLook(proxy, own: true) }   // review 3: own, so it never waits (as on main). The limit of two is shared with the added looks on purpose: a reset here could loop if a rebuild lost the row again
+                    DispatchQueue.main.async { proxy.scrollTo(id, anchor: UnitPoint(x: 0, y: f)); ChatView.trace("room keyboard hold: placed by id"); roomBlankLook(proxy, own: true) }   // review 3: own, so it never waits (as on main). The limit of two is shared with the added looks on purpose: a reset here could loop if a rebuild lost the row again
                 })
                 .modifier(PositionTargets(on: RoomView.idAnchor))   // kosmos#7654 part 2
                 .modifier(ContentSpace())   // kosmos#7654 part 2
             }
             .kosmosTopFade(ground: Palette.chatGround)   // kosmos#7346: rows fade under the solid top bar; the lines above the room stay clear
-            .modifier(PositionById(on: RoomView.idAnchor, id: $roomPosition))   // kosmos#7654 part 2
+            .modifier(PositionById(on: RoomView.idAnchor, id: $roomPosition, anchor: RoomView.leadBottom))   // kosmos#7654 part 2
             .id(roomListEpoch)   // kosmos#7957: a new epoch is a new list (roomBlankLook)
             // kosmos#9964: a drag on the posts takes the keyboard down, as in a chat with one agent. The drag is the person's
             // own scroll, so it can leave them off the newest; new posts follow again once they are back at the end, as after any scroll.
@@ -1165,7 +1170,7 @@ struct RoomView: View {
                 guard RoomStore.sample, let up = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_ROOM_SCROLLUP"].flatMap(Int.init), up > 0 else { return }
                 DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
                     // kosmos#7654: as a person's scroll would, it ends goEnd's retries (a programmatic scroll reports no scroll phase).
-                    if items.count > up { endJumps &+= 1; if RoomView.idAnchor { roomPosition = items[items.count - up].id } else { proxy.scrollTo(items[items.count - up].id, anchor: .top) } }   // kosmos#7654 part 2: with the id anchor a scrollTo alone would not move it (as the DM sample)
+                    if items.count > up { endJumps &+= 1; if RoomView.idAnchor { roomPosition = items[items.count - up].id } else { proxy.scrollTo(items[items.count - up].id, anchor: RoomView.leadTop) } }   // kosmos#7654 part 2: with the id anchor a scrollTo alone would not move it (as the DM sample)
                 }
                 DispatchQueue.main.asyncAfter(deadline: .now() + 3.6) { sampleScrollRested = true }
             }
@@ -1251,7 +1256,7 @@ struct RoomView: View {
                     Self.say(Board.roomHiddenBySearch)
                     return
                 }
-                toRow(proxy, id, anchor: .center, animated: !reduceMotion)
+                toRow(proxy, id, anchor: RoomView.leadCenter, animated: !reduceMotion)
                 // A repeat jump to the post still flashing starts the flash over, as the board's class removed and added
                 // again (review 4): only the latest jump's timer clears it.
                 flashToken += 1
@@ -1308,14 +1313,14 @@ struct RoomView: View {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
                     // Read before the list shrank (as the keyboard's keepNewestOnKeyboard): the shrink itself can take the end marker off.
                     guard trayOpen, visible, !roomScrolling else { return }   // a reader's scroll is never moved
-                    if RoomView.idAnchor { appMoves &+= 1; proxy.scrollTo("bottom", anchor: .bottom); roomPosition = "bottom" } else { toEnd(proxy) }
+                    if RoomView.idAnchor { appMoves &+= 1; proxy.scrollTo("bottom", anchor: RoomView.leadBottom); roomPosition = "bottom" } else { toEnd(proxy) }
                 }
             }
             .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification)) { _ in
                 guard keepNewestOnKeyboard, visible else { return }
                 keepNewestOnKeyboard = false
                 ChatView.trace("room: keyboard shown, to the newest")
-                if RoomView.idAnchor { appMoves &+= 1; proxy.scrollTo("bottom", anchor: .bottom); roomPosition = "bottom" } else { toEnd(proxy) }
+                if RoomView.idAnchor { appMoves &+= 1; proxy.scrollTo("bottom", anchor: RoomView.leadBottom); roomPosition = "bottom" } else { toEnd(proxy) }
             }
             // The magnifier opened the row over a reader at the newest post: back there once the keyboard is up too (the
             // chat's keepNewestInView does this there).
@@ -1371,7 +1376,7 @@ struct RoomView: View {
                     // The boundary row, when it is still drawn; else the newest post (an Undo on the computer took it).
                     let back = Board.Archive.boundaryShown(olderCursor: store.older[project.id]?.cursor,
                                                            archivedCount: store.archivedCount[project.id] ?? 0, searching: searchMode)
-                    DispatchQueue.main.async { if back { toRow(proxy, "archiveBoundary", anchor: .top, animated: false) } else { toEnd(proxy, animated: false) } }
+                    DispatchQueue.main.async { if back { toRow(proxy, "archiveBoundary", anchor: RoomView.leadTop, animated: false) } else { toEnd(proxy, animated: false) } }
                 }
             }
             .onAppear {
@@ -1404,13 +1409,13 @@ struct RoomView: View {
             if roomPosition == "bottom" { roomPosition = nil; let m = appMoves; DispatchQueue.main.async { if roomPosition == nil && appMoves == m { roomPosition = "bottom" } } } else { roomPosition = "bottom" }
             return
         }
-        proxy.scrollTo("bottom", anchor: .bottom)
+        proxy.scrollTo("bottom", anchor: RoomView.leadBottom)
         // A person already scrolling gets the one jump, as before this change, and no retries (no new touch would cancel them).
         if roomScrolling { return }
         let jump = endJumps
         for at in Self.endRetries {
             DispatchQueue.main.asyncAfter(deadline: .now() + at * Self.sampleRetryScale) {
-                if jump == endJumps && visible && !searchMode && archiveShown == nil && !roomScrolling { proxy.scrollTo("bottom", anchor: .bottom) }
+                if jump == endJumps && visible && !searchMode && archiveShown == nil && !roomScrolling { proxy.scrollTo("bottom", anchor: RoomView.leadBottom) }
             }
         }
     }
@@ -1423,7 +1428,7 @@ struct RoomView: View {
             if roomPosition == "bottom" { roomPosition = nil; let m = appMoves; DispatchQueue.main.async { if roomPosition == nil && appMoves == m { roomPosition = "bottom" } } } else { roomPosition = "bottom" }
             return
         }
-        if animated { withAnimation { proxy.scrollTo("bottom", anchor: .bottom) } } else { proxy.scrollTo("bottom", anchor: .bottom) }
+        if animated { withAnimation { proxy.scrollTo("bottom", anchor: RoomView.leadBottom) } } else { proxy.scrollTo("bottom", anchor: RoomView.leadBottom) }
     }
     // To one row: the anchor let go first, so the scroll position does not pull the list back to the row it held.
     private func toRow(_ proxy: ScrollViewProxy, _ id: String, anchor: UnitPoint, animated: Bool) {
