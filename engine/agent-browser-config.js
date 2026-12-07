@@ -5,7 +5,7 @@
  * nothing. bin/agent-supervisor.sh runs this with Kosmos's own node on the Claude
  * arm and adds `--mcp-config <path>` only when a path comes back.
  *
- * Never installs from here (install:false): the install is about 100 MB and this
+ * Never installs from here (install:false): the install is about 100 to 120 MB and this
  * sits in front of an agent's start. The board starts the install at boot; a launch
  * before it lands starts without a browser, and the next (re)launch picks it up.
  *

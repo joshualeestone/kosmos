@@ -730,6 +730,24 @@ const LINUX_UNZIP = [
   '        mode = (m.external_attr >> 16) & 0o777',
   '        if mode and not m.is_dir(): os.chmod(got, mode)',
 ].join('\n');
+/* The sonames the pinned Linux shell names in its ELF NEEDED list (read with llvm-objdump -p on 2026-12-07), less
+   the C library's own loader. linuxMissingLibs checks them against `ldconfig -p` before any download. */
+const LINUX_SHELL_LIBS = Object.freeze(['libdl.so.2', 'libpthread.so.0', 'libglib-2.0.so.0', 'libgobject-2.0.so.0',
+  'libnspr4.so', 'libnss3.so', 'libnssutil3.so', 'libgio-2.0.so.0', 'libatk-1.0.so.0', 'libatk-bridge-2.0.so.0',
+  'libdbus-1.so.3', 'libm.so.6', 'libX11.so.6', 'libXcomposite.so.1', 'libXdamage.so.1', 'libXext.so.6',
+  'libXfixes.so.3', 'libXrandr.so.2', 'libgbm.so.1', 'libexpat.so.1', 'libxcb.so.1', 'libxkbcommon.so.0',
+  'libudev.so.1', 'libasound.so.2', 'libatspi.so.0', 'libgcc_s.so.1', 'libc.so.6']);
+/* The listed sonames `ldconfig -p` does not name, or null when it cannot be read (then nothing is decided here).
+   `read` is a seam for the tests. */
+async function linuxMissingLibs(read) {
+  let text = null;
+  const tries = read ? [read] : ['/sbin/ldconfig', '/usr/sbin/ldconfig'].map((f) => () => execP(f, ['-p'], { timeout: 30000 }));
+  for (const t of tries) { try { text = String(await t()); break; } catch { /* the next, or none */ } }
+  if (text === null || !/=>/.test(text)) return null;
+  const have = new Set(text.split('\n').map((l) => l.trim().split(/\s/)[0]).filter(Boolean));
+  return LINUX_SHELL_LIBS.filter((l) => !have.has(l));
+}
+const missingLibBecause = (libs) => 'the agents\' browser needs ' + libs + ', which this computer does not have. On Ubuntu 24.04 (a Kosmos Cloud computer), add what it needs with: sudo apt-get install -y ' + LINUX_SHELL_PACKAGES.join(' ') + '; on another system, install the packages that provide them. Then restart Kosmos';
 /* The Ubuntu 24.04 packages for the shared libraries the pinned Linux shell names (read from its ELF NEEDED list on
    2026-12-07; libc, libm, libgcc, glib, dbus, udev and expat are in every Ubuntu server image). */
 const LINUX_SHELL_PACKAGES = Object.freeze(['libnss3', 'libnspr4', 'libatk1.0-0t64', 'libatk-bridge2.0-0t64', 'libatspi2.0-0t64',
@@ -744,8 +762,8 @@ const sha256Of = (file) => new Promise((resolve, reject) => {
 /**
  * Install this computer's pinned `chrome-headless-shell` once (a Mac, or Linux x64). Resolves { ok, already?,
  * because? }; never throws. The same order as ensureInstalled: download -> check
- * the pinned sha256 -> unpack into private staging (`ditto`, which keeps the
- * bundle's symlinks and modes) -> PROVE (the shell answers `--version` with the
+ * the pinned sha256 -> unpack into private staging (`ditto` on a Mac, which keeps the
+ * bundle's symlinks and modes; python3 on Linux, unzipperFor) -> PROVE (the shell answers `--version` with the
  * pinned version) -> marker -> swap in whole.
  */
 async function ensureShell(opts) {
@@ -753,13 +771,20 @@ async function ensureShell(opts) {
   const arch = o.arch || shellKey();
   const build = shellBuild(arch);
   if (!build) return { ok: false, terminal: true, because: noBuildBecause(arch) };
+  /* kosmos#10376: on Linux, the system libraries the shell needs are checked BEFORE the 120 MB download, so a computer
+     without them is told what to add and does not fetch (and throw away) the browser at every board start. A computer
+     whose library list cannot be read goes ahead, and the proof below still names a missing one. */
+  if (arch.startsWith('linux-')) {
+    const missing = await linuxMissingLibs(o.ldconfig);
+    if (missing && missing.length) return { ok: false, terminal: true, because: missingLibBecause(missing.join(', ')) };
+  }
   if (shellInstalled(arch)) return { ok: true, already: true };
   if (!takeLock()) return { ok: false, because: lockError };
   /* Another installer may have finished between the check above and the lock. */
   if (shellInstalled(arch)) { dropLock(); return { ok: true, already: true }; }
   const doDownload = o.download || ((url, file) => runners.download(url, file, { receivedBytes: 0 }));
   const hashOf = o.sha256Of || sha256Of;
-  const unzip = o.unzip || unzipperFor(arch);
+  const unzip = o.unzip || unzipperFor(arch, o.run);
   const prove = o.proveShell || ((exe) => execP(exe, ['--version'], { timeout: 60000 }));
 
   const staging = path.join(homeDir(), '.shell-staging-' + process.pid + '-' + Date.now());
@@ -793,10 +818,11 @@ async function ensureShell(opts) {
       /* kosmos#10376: on Linux the shell needs system libraries a minimal install may lack. That will not fix itself,
          so it is said once, with the packages to add, and not retried. */
       const lib = (String((e && e.message) || e).match(/error while loading shared libraries: (\S+?):/) || [])[1];
-      if (lib) return { ok: false, terminal: true, afterDownload: true, because: 'the agents\' browser needs ' + lib + ', which this computer does not have. On Ubuntu 24.04 (a Kosmos Cloud computer), add what it needs with: sudo apt-get install -y ' + LINUX_SHELL_PACKAGES.join(' ') + '; on another system, install the package that provides ' + lib + '. Then restart Kosmos' };
+      if (lib) return { ok: false, terminal: true, afterDownload: true, because: missingLibBecause(lib) };
       /* A Linux computer that cannot start the shell at all (no glibc x64 loader, as on Alpine) will not fix itself
          either. On a Mac a missing file here is left to the retry, as before. */
-      if (e && e.code === 'ENOENT' && arch.startsWith('linux-')) return { ok: false, terminal: true, afterDownload: true, because: 'this computer cannot start the agents\' browser: it needs a 64-bit Intel or AMD Linux with glibc, such as Ubuntu' };
+      const exe = path.join(tree, build.folder, 'chrome-headless-shell');
+      if (e && e.code === 'ENOENT' && arch.startsWith('linux-') && fs.existsSync(exe)) return { ok: false, terminal: true, afterDownload: true, because: 'this computer cannot start the agents\' browser: it needs a 64-bit Intel or AMD Linux with glibc, such as Ubuntu' };
       throw e;
     }
     if (!said.includes(SHELL.version)) throw new Error('the browser did not answer with its version');
@@ -892,7 +918,7 @@ function installWithRetry(opts) {
 
 module.exports = {
   inKtRunRoot,   // kosmos#8929
-  PIN, SHELL, SERVER_NAME, shellKey, LINUX_UNZIP, LINUX_SHELL_PACKAGES, unzipperFor, configFor, launchConfig, ensureInstalled, ensureShell, kickInstall, isInstalled,
+  PIN, SHELL, SERVER_NAME, shellKey, LINUX_UNZIP, LINUX_SHELL_PACKAGES, LINUX_SHELL_LIBS, unzipperFor, configFor, launchConfig, ensureInstalled, ensureShell, kickInstall, isInstalled,
   installWithRetry, hostArch, shellInstalled, shellExe, shellDir, homeDir, treeDir, cliPath, configPath, outputDir, agentKey, orphanedServers, endingOrder, endOrphanedServers, defaultEnd, endablePid, parseTable, WIN_END, WIN_TABLE, psArgs,
   optOutPath, lockPath, disabled,
 };

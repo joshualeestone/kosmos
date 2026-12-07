@@ -77,6 +77,18 @@ Rejected:
   still retried (tested both).
 - N4 not changed: the NEEDED list was read with llvm-objdump on the downloaded shell; the commit message names it.
 
+## Review round 5 (opus): 0 BLOCKER, 4 WARNING (2 repeats), 1 CONVENTION, 4 NIT
+- W1 fixed: tools/shell-macos-only.txt now lists the supervisor test as `both:`, so the Linux shards run it too.
+- W2 fixed in part: a Linux computer missing the shell's libraries is now told BEFORE the 120 MB download (its
+  `ldconfig -p` list against the shell's NEEDED sonames), so it no longer fetches and throws away the browser at every
+  start. An unreadable list goes ahead and the proof still decides. Installing the packages on a Cloud computer is the
+  relay's cloud-init (card follow-up), and showing the reason to the person (not only the board log) is a later card.
+- W3 (sandbox) and W4 (orphan sweep on Linux) repeat round 3; decided there.
+- C1 fixed: a test runs ensureShell with no unzip seam on a Linux key and sees python3 run.
+- N1 fixed: ENOENT at the proof is "a wrong Linux" only when the shell file is there. N2: deliberate (named in
+  round 3). N3 fixed: wording (100 to 120 MB, ensureShell doc, the shell test header). N4: python3 from PATH, kept
+  (same user; the zip is pinned by sha256 before it is unpacked).
+
 ## Tests
 `engine/agentbrowser.test.js`, five new tests: the pin, the config, an install then a launch (a Mac shell never
 stands in), a missing library (terminal) against another failure (retried), and the real python3 unpack (mode kept,

@@ -1,5 +1,5 @@
 #!/bin/bash
-# #3633: the Mac launch hands a Claude agent its own private browser.
+# #3633: the Mac launch (and Linux x64, kosmos#10376) hands a Claude agent its own private browser.
 #
 # bin/agent-supervisor.sh asks engine/agent-browser-config.js for a config path on
 # the Claude arm and adds `--mcp-config <path>` only when one comes back. This
