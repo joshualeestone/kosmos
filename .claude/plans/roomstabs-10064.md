@@ -32,7 +32,8 @@ RoomsPollerTest pins the first rule and PressHoldTest the second; Gradle green t
   reload under the list is on its way is owed too); `release` (once nothing is on its way: run the held press if
   its tab is still selected, otherwise owe the reload under the list). A released press asks the door up to four times, 250 ms apart,
   while the arrived board has yet to set it up; "opened" pays the reload owed at the press, anything else leaves it
-  owed. A Projects press while our own reload is on its way owes no second one.
+  owed. A press while our own reload is on its way owes no second one, and a
+  refusal on the page that reload brought owes none either (reloading it would bring the same page).
 - MainActivity: `pressHold` fed by the WebView client's start, finish (with whether the page is the front door) and
   failure, and by our own loadUrl calls; one effect runs the release; the press handler goes through `pressed`. A
   press is owed when a Projects page was over, the reload is owed, a press is already held, or our own reload is on
@@ -66,7 +67,7 @@ reload under the list has no page to load (no computer chosen), nothing is asked
 runs on whatever arrives next.
 
 The held tab pressed again runs at once and stays held while the page is on its way, so it runs again on the page
-that arrives. A released press asks the board's door four times, 250 ms apart (about 750 ms, more if a call goes unanswered); a board slower than that to answer, or
+that arrives. A released press asks the board's door four times, 250 ms apart (about 750 ms; a call unanswered for a second ends the asking); a board slower than that to answer, or
 one that refuses (not ready), leaves the reload owed, and on a tab with no list over the WebView (Settings) the arrived page shows under it
 until a list covers or the tab is pressed again.
 

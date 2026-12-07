@@ -190,7 +190,8 @@ class PressHoldTest {
         assertEquals(Tab.SETTINGS, again.runNow)
         assertEquals("still held: run now, it answered on the page being replaced", Tab.SETTINGS, again.state.held)
         val (_, release) = PressHold.release(PressHold.finished(again.state, onFrontDoor = false), Tab.SETTINGS)!!
-        assertEquals("so it runs on the Projects page the reload brought", Release.Run(Tab.SETTINGS), release)
+        assertEquals("so it runs on the Projects page the reload brought; a refusal there owes no second reload",
+            Release.Run(Tab.SETTINGS, owesOnRefusal = false), release)
     }
 
     @Test fun aSecondPressWithNothingOnItsWayHoldsNothing() {
@@ -250,6 +251,19 @@ class PressHoldTest {
         assertTrue("a press already held", PressHold.owed(idle.copy(held = Tab.SETTINGS), reloadOwed = false, wasOver = false))
         assertTrue("our own reload on its way", PressHold.owed(PressHold.requested(reload = true), reloadOwed = false, wasOver = false))
         assertFalse("another load on its way is not itself a debt", PressHold.owed(PressHold.requested(), reloadOwed = false, wasOver = false))
+    }
+
+    @Test fun aRefusalOnThePageOurReloadBroughtOwesNoSecondOne() {
+        var s = PressHold.pressed(PressHold.started(PressHold.requested(reload = true)), Tab.PROJECTS, owed = true).state
+        s = PressHold.finished(s, onFrontDoor = false)
+        assertEquals(Release.Run(Tab.PROJECTS, owesOnRefusal = false), PressHold.release(s, Tab.PROJECTS)!!.second)
+        // Any other page: a refusal owes it, as before.
+        var t = PressHold.pressed(PressHold.started(PressHold.requested()), Tab.PROJECTS, owed = true).state
+        t = PressHold.finished(t, onFrontDoor = false)
+        assertEquals(Release.Run(Tab.PROJECTS, owesOnRefusal = true), PressHold.release(t, Tab.PROJECTS)!!.second)
+        assertFalse("a failed reload is not the page it meant to bring",
+            PressHold.finished(PressHold.started(PressHold.requested(reload = true)), onFrontDoor = false, failed = true).reloaded)
+        assertFalse("the next page started is not it either", PressHold.started(s).reloaded)
     }
 
     @Test fun theFrontDoorIsTheCoordinatorsOwnHost() {

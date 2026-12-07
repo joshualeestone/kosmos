@@ -286,7 +286,7 @@ private fun BoardHost(session: String?, pushTap: PushTap?, restoreChat: Boolean)
     val heldScope = rememberCoroutineScope()
     /** The page moved on by itself while a released press was asking its door: hold the press for the page coming. */
     fun rehold(tab: AppTabs.Tab) { PressHold.reheld(pressHold, selected, tab)?.let { pressHold = it } }
-    fun runHeldPress(tab: AppTabs.Tab) {
+    fun runHeldPress(tab: AppTabs.Tab, owesOnRefusal: Boolean) {
         val js = AppTabs.pressScript(tab) ?: return
         heldJob?.cancel()
         heldJob = heldScope.launch {
@@ -307,7 +307,7 @@ private fun BoardHost(session: String?, pushTap: PushTap?, restoreChat: Boolean)
                 when (PressHold.afterHeldRun(answer, attempt)) {
                     PressHold.HeldRun.PAID -> { roomsReloadOwed = false; return@launch }
                     PressHold.HeldRun.RETRY -> Unit
-                    PressHold.HeldRun.OWED -> { roomsReloadOwed = true; return@launch }
+                    PressHold.HeldRun.OWED -> { if (owesOnRefusal) roomsReloadOwed = true; return@launch }
                 }
             }
         }
@@ -340,7 +340,7 @@ private fun BoardHost(session: String?, pushTap: PushTap?, restoreChat: Boolean)
         val (next, release) = PressHold.release(pressHold, selected) ?: return@LaunchedEffect
         pressHold = next
         when (release) {
-            is PressHold.Release.Run -> runHeldPress(release.tab)
+            is PressHold.Release.Run -> runHeldPress(release.tab, release.owesOnRefusal)
             PressHold.Release.OweReload -> roomsReloadOwed = true
         }
     }

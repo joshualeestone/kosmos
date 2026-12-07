@@ -26,6 +26,8 @@ object PressHold {
         val held: AppTabs.Tab? = null,
         /** The load on its way is our own reload under the list: a press made before it lands owes the move too. */
         val reloading: Boolean = false,
+        /** The page that finished last is the one our own reload brought (the board's Projects page). */
+        val reloaded: Boolean = false,
     )
 
     /**
@@ -38,7 +40,7 @@ object PressHold {
     fun requested(reload: Boolean = false): State = State(loading = true, awaitingStart = true, reloading = reload)
 
     /** The WebView's onPageStarted for a main frame (ours, or the page's own navigation such as the front door's). */
-    fun started(s: State): State = s.copy(loading = true, awaitingStart = false, onFrontDoor = false)
+    fun started(s: State): State = s.copy(loading = true, awaitingStart = false, onFrontDoor = false, reloaded = false)
 
     /**
      * A main frame finished. Before our own newer load has started, it is the replaced load's finish arriving late
@@ -47,7 +49,7 @@ object PressHold {
     fun finished(s: State, onFrontDoor: Boolean, failed: Boolean = false): State =
         if (s.awaitingStart) s
         // A failed page never moves on by itself, front door or not (Android sends onPageFinished after the error).
-        else s.copy(loading = false, onFrontDoor = onFrontDoor && !failed, reloading = false)
+        else s.copy(loading = false, onFrontDoor = onFrontDoor && !failed, reloading = false, reloaded = s.reloading && !failed)
 
     /** A main-frame load failed: nothing more is on its way, so a held press runs on what is shown (an error page). */
     fun failed(s: State): State = s.copy(loading = false, awaitingStart = false, onFrontDoor = false, reloading = false)
@@ -75,9 +77,10 @@ object PressHold {
      * A tab press that reaches the board's door. An owed press made while the page is still on its way always owes the
      * reload under the list, whether it waits or runs: run now (the held tab pressed again), the door answers on the
      * page being replaced, and its answer says nothing about the page arriving; held, the page may never arrive (a
-     * front door that opens nothing, a load that hangs). On Projects, once its list is read, the list covers the WebView at once, so the reload
-     * runs at once and replaces whatever was on its way (dropping the held press, [requested]); on a tab with no list
-     * over the WebView the held press still runs on the page that arrives, and the reload waits for a list to cover.
+     * front door that opens nothing, a load that hangs). On Projects, once its list is read, the list covers the
+     * WebView at once, so the reload runs at once and replaces whatever was on its way (dropping the held press,
+     * [requested]); on a tab with no list over the WebView the held press still runs on the page that arrives, and the
+     * reload waits for a list to cover.
      */
     fun pressed(s: State, tab: AppTabs.Tab, owed: Boolean): Press {
         // While our own reload (to the board's Projects page) is on its way, that reload is the one owed: owing another
@@ -121,8 +124,8 @@ object PressHold {
     fun reheld(s: State, selected: AppTabs.Tab, tab: AppTabs.Tab): State? =
         if (selected == tab && (s.loading || s.onFrontDoor) && s.held == null) s.copy(held = tab) else null
 
-    /** How many times a released press asks the board's door, and the pause between tries (three pauses: 750 ms, plus
-     *  up to [doorAnswerMs] for each call left unanswered): see [afterHeldRun]. */
+    /** How many times a released press asks the board's door, and the pause between tries (three pauses, 750 ms; a
+     *  call left unanswered for [doorAnswerMs] ends the asking): see [afterHeldRun]. */
     const val doorTries = 4
     const val doorRetryMs = 250L
     /** How long a door call may go unanswered (the WebView drops the callback when the page navigates). */
@@ -145,8 +148,11 @@ object PressHold {
     }
 
     sealed class Release {
-        /** The held press runs on the page that arrived, as owed (a refusal owes the reload). */
-        data class Run(val tab: AppTabs.Tab) : Release()
+        /**
+         * The held press runs on the page that arrived. A refusal owes the reload under the list ([owesOnRefusal]),
+         * unless that page is the one our own reload brought: reloading it again would bring the same page.
+         */
+        data class Run(val tab: AppTabs.Tab, val owesOnRefusal: Boolean = true) : Release()
         /** Another tab was chosen meanwhile, one the door was not run for: the reload under the list is owed instead. */
         object OweReload : Release()
     }
@@ -155,6 +161,6 @@ object PressHold {
     fun release(s: State, selected: AppTabs.Tab): Pair<State, Release>? {
         val held = s.held ?: return null
         if (s.loading || s.onFrontDoor) return null
-        return s.copy(held = null) to (if (held == selected) Release.Run(held) else Release.OweReload)
+        return s.copy(held = null) to (if (held == selected) Release.Run(held, owesOnRefusal = !s.reloaded) else Release.OweReload)
     }
 }
