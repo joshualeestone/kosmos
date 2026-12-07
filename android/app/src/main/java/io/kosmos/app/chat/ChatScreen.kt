@@ -348,7 +348,10 @@ private fun EarlierFailedLine(why: String, p: ChatPalette, onRetry: () -> Unit) 
     // Space below only, as the iPhone's (.padding(.bottom, 10)): it sits at the very top.
     Column(Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, bottom = 10.dp), horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(why, color = p.secondary, fontSize = 13.sp, lineHeight = 17.sp, textAlign = TextAlign.Center)
+        // Said as it shows, as the loading line is (the iPhone's says nothing; TalkBack would otherwise miss a failure at
+        // the top of a list the reader is not on).
+        Text(why, color = p.secondary, fontSize = 13.sp, lineHeight = 17.sp, textAlign = TextAlign.Center,
+            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
         Text("Try again", color = p.primary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
             modifier = Modifier.heightIn(min = 48.dp).clickable(role = Role.Button, onClick = onRetry).padding(horizontal = 12.dp)
                 .wrapContentHeight())
@@ -391,6 +394,9 @@ private fun Conversation(
     // rows). Asked once this composition is applied (a SideEffect runs before the frame's layout), so that layout already
     // places it; read from the layout before the rows came. A composition that is dropped asks nothing and moves no
     // bookkeeping, so the next one asks again. Bookkeeping only, so plain holders (a state would compose again).
+    // Set once the open has settled at the newest message (the follow-down below). Until then that scroll owns the place:
+    // the anchor step asks nothing, so it cannot cancel it (a request cancels a scroll in progress).
+    var opened by remember { mutableStateOf(false) }
     val seen = remember { Seen() }
     // Any change of the lines, not only of the first: a gap fill inserts rows in the middle, which can change the key of
     // the day line the reader is on (the list would then fall back to its index). A new line below moves nothing above.
@@ -411,7 +417,7 @@ private fun Conversation(
             val failedShows = failedNew && info.visibleItemsInfo.firstOrNull()?.index == 0
             seen.failed = earlierFailed != null
             seen.askedFrom = null; seen.askedShift = 0; seen.askedTop = false
-            if (had != null) when (val move = anchorMove(info.visibleItemsInfo.map { AnchorItem(it.key, it.index, it.offset, it.size) },
+            if (had != null && opened) when (val move = anchorMove(info.visibleItemsInfo.map { AnchorItem(it.key, it.index, it.offset, it.size) },
                     info.viewportStartOffset, lines.map { it.key }, replace = stale)) {
                 // Only when lines came or went above it (its index moved): a send or a new message below changes nothing.
                 // Went: earlier pages dropped (the conversation moved under them), and the reader is kept where they were.
@@ -455,7 +461,6 @@ private fun Conversation(
     // which can wrap onto a second line.
     val follow = Chat.followKey(thread) + "|" + state.pending.size + "|" + state.pending.count { it.failed } + "|" +
         (Chat.liveChoices(thread)?.key ?: "") + "|" + waiting + "|" + approval + "|" + state.pressing + "|" + state.armed?.n + "|" + state.answered?.at + "|" + state.unsureKey
-    var opened by remember { mutableStateOf(false) }
     var pendingCount by remember { mutableStateOf(state.pending.size) }
     var newestShown by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(follow) {

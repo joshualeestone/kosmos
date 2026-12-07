@@ -98,14 +98,16 @@ class ChatPoller(
             _state.value = _state.value.copy(signedOut = false)
             while (coroutineContext.isActive && generation == runGeneration) {
                 if (_state.value.signedOut) break   // a send found the session ended: no read with the dead cookie
-                val firstPage = readOnce(markSeen = true)
+                // Whether this read got an answer, from the read itself: a press's read overlapping it cannot change it.
+                var answered = false
+                val firstPage = readOnce(markSeen = true) { answered = it }
                 if (_state.value.signedOut) break
                 // Messages that left the latest window while earlier pages were open are fetched into them, beside the
                 // loop (ChatView's fillGap is its own Task): the next read is not held for it, and only the loop's reads
                 // start one, so a Try again's or a press's read never waits on it. A failed or moved fill is tried again
                 // after the next read; one already running makes this a no-op.
                 // Only after an answered read, as the iPhone's (a read that got no answer says the Mac is not there either).
-                if (_state.value.earlier.open && lastReadAnswered) launch {
+                if (_state.value.earlier.open && answered) launch {
                     // A fill's failure says nothing (the next read tries again), and never ends the read loop beside it.
                     try { fillGap() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { }
                 }
@@ -147,7 +149,7 @@ class ChatPoller(
      *  unread on the board (the iPhone marks seen on each read while open, kosmos#7354).
      *  [markSeen]: the read loop's own reads only. A Try again's read never waits on a /seen, so a slow one cannot hold
      *  its message on "sending" for the request's whole timeout. */
-    suspend fun readOnce(markSeen: Boolean = false): Boolean {
+    suspend fun readOnce(markSeen: Boolean = false, answered: (Boolean) -> Unit = {}): Boolean {
         val n = ++readsStarted
         val s = _state.value
         val openedAt = chatOpenings
@@ -158,7 +160,7 @@ class ChatPoller(
         val read = if (c === CookieFailed) Chat.ThreadRead.NoAnswer
             else if (request == null) Chat.ThreadRead.SignedOut else Chat.readThread(ask(request))
         coroutineContext.ensureActive()
-        lastReadAnswered = read is Chat.ThreadRead.Got || read == Chat.ThreadRead.Unchanged
+        answered(read is Chat.ThreadRead.Got || read == Chat.ThreadRead.Unchanged)
         // Dropped as older than one already applied: still a first page only while no whole window has landed, so the
         // loop reads the whole window at once (kosmos#7810) whichever read it was that landed.
         if (n < readApplied) return tail != null && _state.value.thread != null && !_state.value.fullRead
@@ -211,8 +213,6 @@ class ChatPoller(
      *  window a carry may compare with. Kept from a closed chat, it is not, and rows it slid out would open earlier rows
      *  in a chat that opens with none. */
     private var windowThisOpening = false
-    /** Whether the last read got an answer (the thread, or unchanged): the loop starts a gap fill only then. */
-    private var lastReadAnswered = false
     /** Counts the chat's openings ([reopen]); the earlier pages' own opening number also moves on a page or a reset. */
     private var chatOpenings = 0
 
@@ -224,7 +224,8 @@ class ChatPoller(
      * check and marking it loading, so two calls never ask for the same page.
      */
     suspend fun loadEarlier(settled: Boolean, topVisible: Boolean) {
-        earlierWaitsFor?.let { if (windowReadShown > it) earlierWaitsFor = null else return }
+        val waitsFor = earlierWaitsFor
+        if (waitsFor != null) { if (windowReadShown > waitsFor) earlierWaitsFor = null else return }
         val s = _state.value
         val t = s.thread ?: return
         if (!s.fullRead || !Chat.shouldAsk(settled, topVisible, s.earlier, t.olderCount)) return
