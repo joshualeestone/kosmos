@@ -7,8 +7,9 @@ this session") straight after the detail text, with nothing saying they are choi
 
 ## Finished means
 
-1. With Show details open on a permission card, the other options sit in one group TalkBack names "Other choices";
-   closed, nothing new is there. Seen in the emulator's layout dump (content-desc on the group, its buttons inside).
+1. With Show details open on a permission card, a line TalkBack reads as "Other choices" (a leaf with only words, so
+   its own stop) sits just before the other options, inside one traversal group with them; closed, it is not there, and
+   a question has none. Seen in the emulator's layout dump: the label node is a leaf, the next spoken node is the option.
 2. A question's own buttons and the Allow/Deny row are unchanged (no label, no extra stop).
 3. Gradle tests and build pass through the queue; challenge loop converges.
 
