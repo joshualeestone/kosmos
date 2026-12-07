@@ -41,6 +41,21 @@ test('#10424: a close and a close as replaced by the agent both count, each said
   assert.equal(taskchat.read(id, a).find((r) => r.kind === 'closed').by, 'dana', 'the closed row names its closer');
 });
 
+test('#10424: a closed task marked never run later by the agent counts as not-run', () => {
+  const { id, make } = project();
+  const t = make('Closed, then marked never run');
+  tasks.close(id, t, {});
+  tasks.close(id, t, { notRun: true, closedBy: 'ivy' });
+  assert.match(summary('ivy'), new RegExp(' #' + t + ': not-run$', 'm'));
+});
+
+test('#10424: a close with no options (the bulk route and the Assigner call it so) names nobody', () => {
+  const { id, make } = project();
+  const t = make('Closed in bulk');
+  tasks.close(id, t);
+  assert.ok(!('by' in taskchat.read(id, t).find((r) => r.kind === 'closed')));
+});
+
 test('#10424: a task closed earlier and marked replaced later by the agent counts as replaced', () => {
   const { id, make } = project();
   const a = make('Keep this');
