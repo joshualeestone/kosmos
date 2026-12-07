@@ -2066,7 +2066,15 @@ function listFiles(folder, limit, opts) {
   }
   // kosmos#8627: newest first BEFORE the cap below; the project Files screen says "showing the newest N" on that basis
   // (web.files-sort-8627.test.js reds if the cut keeps any other files).
-  files.sort((a, b) => (a.modified < b.modified ? 1 : a.modified > b.modified ? -1 : 0));
+  const byModified = (a, b) => (a.modified < b.modified ? 1 : a.modified > b.modified ? -1 : 0);
+  /* kosmos#10274: the project tile (opts.firstSeen, its project id) cuts on when Kosmos first saw each file, so a file
+     copied in with an old modified time is on the tile at the next look. It only orders: a record it cannot use is
+     null, and the list keeps the modified-time order. A walk cut short, or one that left a folder unread, is not
+     complete, so it never drops names from the record. */
+  const seen = opts && opts.firstSeen != null
+    ? require('./firstseen').stamp(opts.firstSeen, files.map((f) => f.name), { complete: !truncated && notWalked === 0 })
+    : null;
+  files.sort(seen ? (a, b) => ((seen.get(b.name) || 0) - (seen.get(a.name) || 0)) || byModified(a, b) : byModified);
   /* #761: a stamp that changes whenever the list would, so a page can ask every
      few seconds and repaint only on change (Josh had to hard-refresh to see a
      file arrive). Names, sizes and times of every file, not only the capped
