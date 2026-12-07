@@ -208,10 +208,27 @@ function carriedEnv() {
     ? process.env.AGENT_WORKFORCE_TMUX_BIN : '';
   const rawBeacon = process.env.AGENT_WORKFORCE_CREATED_URL;
   const beaconUrl = typeof rawBeacon === 'string' && /^https?:\/\/[^\s"'\\%]+$/.test(rawBeacon) ? rawBeacon : '';
-  return { sysTmux, beaconUrl };
+  return { sysTmux, beaconUrl, tunnelState: tunnelStateToCarry(process.env.AGENT_WORKFORCE_TUNNEL_STATE) };
 }
-function carriedEnvLines({ sysTmux, beaconUrl }) {
-  return `${sysTmux ? `Environment="AGENT_WORKFORCE_TMUX_BIN=${sysTmux}"\n` : ''}${beaconUrl ? `Environment="AGENT_WORKFORCE_CREATED_URL=${beaconUrl}"\n` : ''}`;
+/* kosmos#9838 slice 2a: a Kosmos Cloud box keeps the tunnel's identity (computer key, TLS key, allowed devices) in a
+   folder outside the kosmos user's home, so the home can later be encrypted and the box still reached while it is
+   locked. setup.sh exports AGENT_WORKFORCE_TUNNEL_STATE for that folder on a Cloud box whose cloud-init made it; the
+   board's unit must carry it too, or the board would look for its identity in the home and start a second one. Carried
+   only when it is safe to hand to systemd and to the tunnel: an absolute path of plain characters (no space, quote,
+   backslash, % or newline, all of which systemd would read), naming a real directory (not a link) that the installing
+   user owns with mode 700. Anything else is left out, and the board then uses its default folder in the home, which is
+   today's layout. A Mac or an ordinary Linux install never sets it, so their units are unchanged. */
+function tunnelStateToCarry(raw) {
+  if (typeof raw !== 'string' || !path.isAbsolute(raw) || !/^\/[A-Za-z0-9._/-]+$/.test(raw)) return '';
+  let st;
+  try { st = fs.lstatSync(raw); } catch { return ''; }
+  if (!st.isDirectory()) return '';
+  if (typeof process.getuid === 'function' && st.uid !== process.getuid()) return '';
+  if ((st.mode & 0o777) !== 0o700) return '';
+  return raw;
+}
+function carriedEnvLines({ sysTmux, beaconUrl, tunnelState }) {
+  return `${sysTmux ? `Environment="AGENT_WORKFORCE_TMUX_BIN=${sysTmux}"\n` : ''}${beaconUrl ? `Environment="AGENT_WORKFORCE_CREATED_URL=${beaconUrl}"\n` : ''}${tunnelState ? `Environment="AGENT_WORKFORCE_TUNNEL_STATE=${tunnelState}"\n` : ''}`;
 }
 function unitPathValue(home, sysTmux) {
   return `${path.join(home, 'tmux', 'bin')}:${sysTmux ? path.dirname(sysTmux) + ':' : ''}/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin`;
@@ -426,6 +443,7 @@ module.exports = {
   cloudUpdateUnitsFor,
   setCloudForTests,
   setLatchGoneForTests,
+  tunnelStateToCarry,
   installBoard,
   removeBoard,
   loadedBoardJob,

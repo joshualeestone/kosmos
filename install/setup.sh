@@ -5991,8 +5991,49 @@ _kosmos_cloud_join() {
   info "This cloud machine joined its Kosmos+ account."
   return 0
 }
+# kosmos#9838 slice 2a: on a Kosmos Cloud box whose cloud-init (running as root, before this installer) made the
+# folder given ($1, /var/lib/kosmos-tunnel) for this user with mode 700, the tunnel's identity (computer key, TLS key,
+# allowed devices) is kept there, outside the home, so the home can later be encrypted and the box still reached while
+# it is locked. Exported before the join writes the identity and before the board's unit is written
+# (engine/linuxboard.js carries it into the unit, and the nightly update re-runs this installer from that unit's
+# environment). Never on a box that already has an identity in the home's default folder: switching would hand the
+# board an empty folder and a second identity. Anything that is not exactly a plain folder of this user's with mode 700
+# keeps today's layout, and says so. Checked by node (lstat), not stat(1), whose flags differ between systems.
+_kosmos_cloud_tunnel_state() {
+  [ "$(uname -s)" = Linux ] || return 0
+  [ "${KOSMOS_CLOUD:-}" = 1 ] || return 0
+  [ -z "${AGENT_WORKFORCE_TUNNEL_STATE:-}" ] || return 0
+  _kts_dir="$1"
+  [ -e "$_kts_dir" ] || [ -L "$_kts_dir" ] || return 0
+  _kts_node="$KOSMOS_HOME/runtime/bin/node"
+  _kts_why="$("$_kts_node" -e '
+const fs = require("fs");
+let st; try { st = fs.lstatSync(process.argv[1]); } catch (e) { process.stdout.write("it cannot be read"); process.exit(0); }
+if (!st.isDirectory()) process.stdout.write("it is not a plain folder");
+else if (st.uid !== process.getuid()) process.stdout.write("another user owns it");
+else if ((st.mode & 0o777) !== 0o700) process.stdout.write("its mode is " + (st.mode & 0o777).toString(8) + ", not 700");
+else process.stdout.write("ok");' "$_kts_dir" 2>/dev/null)" || _kts_why=""
+  if [ "$_kts_why" != ok ]; then
+    info "note: ${_kts_dir}: ${_kts_why:-it could not be checked}, so this computer keeps its remote-access files in its home."
+    return 0
+  fi
+  _kts_default="$("$_kts_node" -e 'process.stdout.write(String(require(process.argv[1]).stateDir()))' "$KOSMOS_HOME/app/engine/remote.js" 2>/dev/null)" || _kts_default=""
+  if [ -z "$_kts_default" ]; then
+    info "note: could not read where Kosmos keeps its remote-access files, so the layout is left as it is."
+    return 0
+  fi
+  if [ -d "$_kts_default" ] && [ -n "$(ls -A "$_kts_default" 2>/dev/null)" ]; then
+    info "note: this computer already has remote-access files in $_kts_default; they stay there."
+    return 0
+  fi
+  AGENT_WORKFORCE_TUNNEL_STATE="$_kts_dir"
+  export AGENT_WORKFORCE_TUNNEL_STATE
+  info "This cloud machine keeps its remote-access files in $_kts_dir, outside the home."
+  return 0
+}
 # END kosmos-cloud-join
 if [ "$(uname -s)" = Linux ] && [ "${KOSMOS_CLOUD:-}" = 1 ]; then
+  _kosmos_cloud_tunnel_state /var/lib/kosmos-tunnel
   step "Joining this cloud machine to its Kosmos+ account."
   _kosmos_cloud_join || die "This cloud machine could not join its Kosmos+ account, so Kosmos was not started on it."
 fi
