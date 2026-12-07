@@ -1142,6 +1142,11 @@ vcase ioslabel-none 1 "names kosmos-ci-ios and no online runner carries it" FX_I
 vcase ioslabel-two 0 "2 routed iPhone logic builds can run at once" "$IOSROW" FX_IOS_LABEL=kosmos-ci-ios FX_IOS_CARRIERS=2
 vcase ioslabel-bad 1 "KOSMOS_CI_IOS_LABEL is set but is not kosmos-ci-" FX_IOS_LABEL=kosmos-ci-IOS
 vcase ioslabel-plain 1 "KOSMOS_CI_IOS_LABEL is set but is not kosmos-ci-" FX_IOS_LABEL=macos-latest
+vcase ioslabel-bare 1 "KOSMOS_CI_IOS_LABEL is set but is not kosmos-ci-" FX_IOS_LABEL=kosmos-ci-
+vcase ioslabel-inner-newline 1 "KOSMOS_CI_IOS_LABEL is set but is not kosmos-ci-" "FX_IOS_LABEL=kosmos-ci-a
+kosmos-ci-b"
+vcase ioslabel-trailing-newline 0 "names kosmos-ci-ios and one online runner carries it" "$IOSROW" "FX_IOS_LABEL=kosmos-ci-ios
+"
 vcase ioslabel-apifail 1 "could not read the runners API for KOSMOS_CI_IOS_LABEL" FX_IOS_LABEL=kosmos-ci-ios FX_CARRIERS_FAIL=1
 vcase offline 1 "kosmos-ci-agent1s is offline" "FX_RUNNER_ROW=offline false arm64,kosmos-ci,macos,self-hosted"
 vcase missing 1 "no runner named kosmos-ci-agent1s" FX_RUNNER_ROW=

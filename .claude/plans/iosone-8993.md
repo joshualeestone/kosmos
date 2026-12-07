@@ -52,3 +52,7 @@ Measured by the reviewer: the real decide body under bash 3.2 with -eo pipefail 
 - with the variable unset an extra kosmos-ci-<name> label on a runner is now fine where it was a problem (intended);
 - no length bound on the label.
 These go into a follow-up on #8993 with the comment correction first; none changes a verdict on a real value.
+
+## After review 3: pre-pr went red on the pipefail guard (#8195), fixed, so a round 4 is owed
+`ios_label_check` tested the shape with `printf | grep -q` under pipefail, which shell.pipefail-ratchet-8195.test.js refuses (a pipe into a reader that can stop early). Rewritten as the same `case` the workflow uses, no pipe, letters spelled out; one rule on both sides now. Three cases added: bare `kosmos-ci-`, a newline inside the value (refused), a trailing newline (the same label). That also covers review 3's NIT about the untested newline arm.
+Measured: the pipefail guard 3 pass, 0 fail; test-ci-runner-setup-4601.sh all passed, 292 ok; test-ci-ios-route-8993.sh all passed.
