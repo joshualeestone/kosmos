@@ -157,11 +157,36 @@ final class AutomationUITests: XCTestCase {
     /* kosmos#8959 review: a swipe's scroll is still settling (and a lazy List still building the row) when the next look
        happens, so each look waits up to a second for the row before the next swipe. That, not only the swipe count, is
        what the held posts' flake on #9356 and #9359 needed. */
+    /* kosmos#10309: a row that EXISTS but is not hittable is under a bar, not unbuilt. A full swipe moves the List about
+       700 points, so the stopped post went from under the tab bar (y 778) to under the navigation bar (y 55 to 80) in one
+       swipe and off the top in the next: both kept bundles (runs 47595380261 and 47572151659) show it built, with the right
+       label, the whole time. So a built row is dragged toward the middle by its own distance from it, slowly and held so
+       the List does not fling; only a row not built yet gets the full swipe. */
     private func reveal(_ app: XCUIApplication, _ element: XCUIElement, swipes: Int = 8, up: Bool = false) {
         for _ in 0..<swipes {
-            if element.waitForExistence(timeout: 1) && element.isHittable { return }
+            if element.waitForExistence(timeout: 1) {
+                if element.isHittable { return }
+                let window = app.windows.firstMatch.frame
+                let frame = element.frame
+                if !window.isEmpty && !frame.isEmpty && frame.minY.isFinite {
+                    // Near the middle and still not hittable: something else covers it, and moving it cannot help.
+                    if abs(window.midY - frame.midY) < 40 { return }
+                    nudge(app, by: window.midY - frame.midY, window: window)
+                    continue
+                }
+            }
             if up { app.swipeDown() } else { app.swipeUp() }
         }
+    }
+
+    // Drags the List by dy points (negative scrolls the content up), capped at a third of the window so a drag never
+    // reaches a bar and never flings. It starts at the left edge of the rows, away from the switches on the right, so
+    // the drag never slides a switch.
+    private func nudge(_ app: XCUIApplication, by dy: CGFloat, window: CGRect) {
+        let cap = window.height / 3
+        let move = max(-cap, min(cap, dy))
+        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.12, dy: 0.5))
+        start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: move)), withVelocity: .slow, thenHoldForDuration: 0.3)
     }
 
     private func shot(_ app: XCUIApplication, _ name: String) {
