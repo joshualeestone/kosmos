@@ -231,6 +231,16 @@ kosmos_refuse_whole_suite_if_pool_waiting x; echo "rc=$?"`;
   }
 });
 
+test('kosmos#10368: a cut pid counts for a release.sh started from inside tools/; the fallback walk stays strict', () => {
+  const run = (line, mode) => spawnSync('bash', ['-c', `. ${JSON.stringify(LIB)}; _kosmos_pool_wait_is_release_cmd "$1" ${mode}; echo "rc=$?"`, 'x', line],
+    { encoding: 'utf8', env: { ...process.env, KOSMOS_RELEASE_CUT_PID: '' } }).stdout.trim();
+  for (const line of ['bash release.sh 0.8.52', '/bin/bash ./release.sh 0.8.52', 'bash -e /x/tools/release.sh']) {
+    assert.equal(run(line, 'any-folder'), 'rc=0', `${line}: a pid release.sh exported was not read as a cut`);
+  }
+  assert.equal(run('bash release.sh 0.8.52', ''), 'rc=1', 'CONTROL: the ancestor walk read a bare release.sh, which any repo may have, as a Kosmos cut');
+  assert.equal(run('vim release.sh', 'any-folder'), 'rc=1', 'CONTROL: an editor on release.sh was read as a cut');
+});
+
 test('kosmos#10368: tools/release.sh exports KOSMOS_RELEASE_CUT_PID before the step-3 suite, under a name the suite keeps', () => {
   const src = fs.readFileSync(path.join(__dirname, 'tools', 'release.sh'), 'utf8');
   const m = /^export KOSMOS_RELEASE_CUT_PID=\$\$$/m.exec(src);
@@ -240,11 +250,14 @@ test('kosmos#10368: tools/release.sh exports KOSMOS_RELEASE_CUT_PID before the s
   assert.notEqual(suiteAt, -1, 'the step-3 suite line no longer matches, so this ordering check stopped measuring anything');
   assert.ok(exportAt < suiteAt, 'the export sits after the step-3 suite, which then never sees it');
   // cut_suite_env strips every KOSMOS_CUT_* name from the suite's environment; this name must not be one of them.
-  const strip = /case "\$v" in (\S+)\) strip\+=/.exec(src);
-  assert.ok(strip, 'cut_suite_env\'s strip pattern no longer matches, so this check stopped measuring anything');
-  const glob = new RegExp('^' + strip[1].replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*') + '$');
-  assert.ok(!glob.test('KOSMOS_RELEASE_CUT_PID'), `cut_suite_env strips ${strip[1]}, which now removes KOSMOS_RELEASE_CUT_PID from the suite`);
-  assert.ok(glob.test('KOSMOS_CUT_HOME'), 'CONTROL: the strip pattern read from release.sh does not match a KOSMOS_CUT_ name');
+  // cut_suite_env (env -u) and cut_suite_unset (unset) each carry their own copy of the pattern; check both.
+  const strips = [...src.matchAll(/case "\$v" in (\S+)\) (?:strip\+=|unset )/g)].map((x) => x[1]);
+  assert.equal(strips.length, 2, `expected the two cut_suite strip loops, found ${strips.length}, so this check stopped measuring them`);
+  for (const pat of strips) {
+    const glob = new RegExp('^' + pat.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*') + '$');
+    assert.ok(!glob.test('KOSMOS_RELEASE_CUT_PID'), `a cut_suite loop strips ${pat}, which now removes KOSMOS_RELEASE_CUT_PID from the suite`);
+    assert.ok(glob.test('KOSMOS_CUT_HOME'), `CONTROL: the strip pattern ${pat} read from release.sh does not match a KOSMOS_CUT_ name`);
+  }
 });
 
 test('kosmos#10368: a release cut is read from how its command line runs the script', () => {
