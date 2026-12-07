@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: linuxfive-10142
-diff_hash: 3ac31adb7f0dc2ef8bd10a77231fdc271c8d7a743dfd96f1920123e325d427f1
+diff_hash: cf1eae1bdcf6e15fd83700c826ebaddb684e279e265b1a38b4390ef340bc642a
 validation: passed (the repo's pre-PR set on e21cfd3e80: 103 test files and the gates, 1,327 tests, 0 fail; the five files green on a Mac and on hosted ubuntu, run 47590747353)
 subdir_audit: passed
 timestamp: 2026-12-06T01:42:01Z
@@ -74,3 +74,5 @@ None.
 - Each test now writes what the arm under test reads, on every host
 - The fixture that hid a refused install now fails loudly
 - The file that still skips a test on ubuntu stays listed
+
+Rebased onto main after #10163 merged; the hash is retaken and the four changed test files were run again (149 pass).
