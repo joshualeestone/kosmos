@@ -97,6 +97,8 @@ fun ChatHost(
     onClose: () -> Unit,
     macName: String? = null,
     agentRunning: Boolean = true,
+    waiting: Boolean = false,
+    approval: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -144,6 +146,6 @@ fun ChatHost(
         onPress = { option, choices -> ChatPollers.scope(poller).launch { poller.press(option, choices, macName) } },
         onHoldForPress = { poller.holdForPress() }, clock = poller::clock,
         onOpenBoard = onOpenBoard, onBack = onClose, currentDraft = { draft }, now = now,
-        macName = macName, agentRunning = agentRunning, modifier = modifier,
+        macName = macName, agentRunning = agentRunning, waiting = waiting, approval = approval, modifier = modifier,
     )
 }
