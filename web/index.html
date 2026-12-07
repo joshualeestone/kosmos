@@ -70102,6 +70102,8 @@ function cstep(which) {
   });
   /* #4556: Back to the three-way choice, only from a path's second screen. */
   document.getElementById('create-path-back').hidden = !(which === 'role' || which === 'team' || which === 'market');
+  // kosmos#10403: from scratch in the marketplace, this Back returns to the marketplace, so it says so.
+  document.getElementById('create-path-back').textContent = (which === 'team' && TEAM_VIA_MARKET) ? '\u2190 All teams' : '\u2190 Choose another kind';
   /* Mona's review: one back link on a second screen, "Choose another kind"; All agents is one step further back.
      #4557 round 30: the same on the team step, whose own Back (#tc-back) returns to the Team screen. */
   document.getElementById('create-back').hidden = (which === 'role' || which === 'team' || which === 'teammake' || which === 'guided' || which === 'market' || which === 'marketteam');

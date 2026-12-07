@@ -105,6 +105,7 @@ const screen = (page) => page.evaluate(() => {
       const { page, browser, errs } = await run(engine, setting);
       chk(await shown(page, 'cstep-team'), `${name}: switch ${setting}: the Team card opens the Team step as before`);
       chk(!(await shown(page, 'cstep-market')), `${name}: switch ${setting}: no marketplace`);
+      chk((await page.textContent('#create-path-back')).trim() === '\u2190 Choose another kind', `${name}: switch ${setting}: the Team step's Back still says Choose another kind`);
       // The Team step as before: its menu, Create, the real team step and that step's Back. 'off-slow' picks after
       // the switch answer arrives, which must not cost the menu the list it is showing.
       await page.waitForTimeout(setting === 'off-slow' ? 1100 : 100);
@@ -252,6 +253,11 @@ const screen = (page) => page.evaluate(() => {
     await page.click('#create-path-back');
     await page.waitForTimeout(150);
     chk(await shown(page, 'cstep-market'), `${name}: and that Team step's Back still returns to the marketplace`);
+    await page.click('#mk-list .mk-scratch');
+    await page.waitForTimeout(200);
+    chk((await page.textContent('#create-path-back')).trim() === '\u2190 All teams', `${name}: from scratch, the Team step's Back says All teams`, await page.textContent('#create-path-back'));
+    await page.click('#create-path-back');
+    await page.waitForTimeout(150);
     // A workflow team picked on that Team step goes through guided setup too, and its Back returns to the Team step.
     await page.click('#mk-list .mk-scratch');
     await page.waitForTimeout(200);
