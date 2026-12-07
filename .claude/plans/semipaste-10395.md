@@ -34,3 +34,9 @@ NIT recorded, not built here: `send-keys -l -- <text>` has the same loss (engine
 Two older comments in chat.js still said a paste delivers a trailing semicolon literally and needs no escaping (above pasteWire and at the delivery's paste step). Both now say the opposite and why. They also record the history: the old send-keys path had this escape, and #5582 removed it on that belief.
 No other finding: the escape is applied on the only path to set-buffer, nothing downstream compares the argument's length, the export breaks no test, the real-tmux test never reaches the machine's server and removes its folder only after its server is ended.
 NIT not taken: the fixture writes 256 instead of reading the constant; it fails loudly either way.
+
+## Review 3 (Opus, blind, whole branch): one BLOCKER, mine, taken
+Two existing tests in engine/chat.test.js asserted that a trailing semicolon reaches tmux unescaped, and failed on this branch. I had run the new file and two neighbours but had not searched the tests for the behaviour I changed. Those two tests are the reason the bug lived: written with the paste in #3419, they asserted the belief on the ARGV (where the bare semicolon was present) and never on what tmux stores. Now the file's helper `pastedText()` reads each argument the way tmux does (measured rule), both tests assert the escaped argument and the stored text, and their comments say what happened. With the old paste restored, both go red (measured).
+Wider than the card said: a message that simply ENDS in a semicolon ("const total = 0;") lost it too, on every delivery, since the last chunk ends there; and a message of exactly ";" was refused by tmux.
+Also taken: the #5582 dating (the loss dates from #3419, the code was deleted in #5582, confirmed by the reviewer from commit 9a17c4251e); a pointer in the file header.
+Then run: every engine test file that mentions set-buffer, pastedText or setBuffers, one at a time: 33 files, 1067 pass, 0 fail.

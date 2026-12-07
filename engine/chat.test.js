@@ -118,9 +118,12 @@ function fakeTmux(answers, opts) {
   // way `sends()` sees the Enter.
   fn.setBuffers = () => calls.filter((args) => args[0] === 'set-buffer');
   fn.pastes = () => calls.filter((args) => args[0] === 'paste-buffer');
-  // The full message as it was pasted: each set-buffer carries one chunk as its
-  // last argv (after `--`); concatenated in call order they are the wire.
-  fn.pastedText = () => fn.setBuffers().map((args) => args[args.length - 1]).join('');
+  // The full message as tmux STORES it: each set-buffer carries one chunk as its last argv (after `--`), and tmux
+  // reads a semicolon that ends an argument as its command separator: a final `\;` is stored as `;` and a final bare
+  // `;` is DROPPED (kosmos#10395; measured on a real tmux in chat.semipaste-10395.test.js). This helper used to join
+  // the arguments as they were, which is how two tests below could say "the semicolon arrives" while it did not.
+  fn.storedChunk = (arg) => (arg.endsWith('\\;') ? arg.slice(0, -2) + ';' : arg.endsWith(';') ? arg.slice(0, -1) : arg);
+  fn.pastedText = () => fn.setBuffers().map((args) => fn.storedChunk(args[args.length - 1])).join('');
   // A "was anything put into the pane?" check that spans BOTH the paste path and
   // the Enter — the #3419 successor to asserting `sends().length` alone.
   fn.typedInto = () => calls.filter((args) => args[0] === 'set-buffer' || args[0] === 'paste-buffer' || args[0] === 'send-keys');
@@ -1986,37 +1989,37 @@ test('an existing conversation is not re-stamped by a read that happened to know
   assert.equal(back.projectBornAt, '2026-01-01T00:00:00.000Z');
 });
 
-test('a message ending in a semicolon arrives WITH it — a paste delivers the literal character (#3419)', () => {
+test('a message ending in a semicolon arrives WITH it: the chunk\'s final semicolon is escaped for tmux (#3419, #10395)', () => {
   /**
-   * ⚠️ THE HAZARD THIS USED TO GUARD IS GONE WITH THE PASTE TRANSPORT. When the
-   * body went in with `send-keys -l`, tmux split argv into a command LIST first
-   * and ate a trailing `;` as the separator, so the send path escaped it to `\;`
-   * (an escape removed in #5582). A paste-buffer carries its content verbatim, with no command
-   * list and no separator, so the literal `;` is delivered and no escaping is
-   * needed. Asserted on the ARGV handed to set-buffer (the half this module
-   * controls); the paste round-trip's fidelity is claude-msg's measured basis.
+   * ⚠️ THIS TEST SAID THE HAZARD WAS GONE WITH THE PASTE TRANSPORT, AND IT WAS NOT (kosmos#10395). tmux reads a
+   * semicolon that ENDS an argument as its command separator, for set-buffer after `--` as it did for `send-keys -l`.
+   * The send-keys path escaped it to `\;`; that escape was dropped when the body moved to a paste (#3419; its code
+   * and table were deleted in #5582), on the belief that a paste carries its content verbatim. This test then
+   * asserted that belief on the ARGV, where the bare `;` was indeed present, and never on what tmux stored. Now the
+   * argv carries `\;`, and pastedText() reads the arguments the way tmux does.
    */
   withFleet([fleet.agent('casey', { state: 'idle' })], (board) => {
     const tmux = arm([ok(), ok()]);
     const verdict = chat.deliver('casey', 'const total = 0;', board.agents);
     assert.equal(verdict.state, chat.DELIVERY.PLACED);
-    assert.equal(tmux.pastedText(), 'const total = 0;',
-      'the trailing semicolon is pasted literally, so the agent receives the whole message');
+    assert.equal(tmux.setBuffers()[0].slice(-1)[0], 'const total = 0\\;', 'the argument tmux is given ends in an escaped semicolon');
+    assert.equal(tmux.pastedText(), 'const total = 0;', 'so what tmux stores is the whole message');
+    // CONTROL: the argument as it used to be sent is stored one character short, by the same reading.
+    assert.equal(tmux.storedChunk('const total = 0;'), 'const total = 0');
   });
 });
 
-test('a message of exactly ";" pastes the character, so the Enter is not a bare submit (#3419)', () => {
+test('a message of exactly ";" pastes the character, so the Enter is not a bare submit (#3419, #10395)', () => {
   /**
-   * ⚠️ THE DANGEROUS HALF the old send-keys path had: `;` typed NOTHING (tmux ate
-   * it) and the separate Enter still fired, so a bare submit landed on the
-   * permission prompt this feature exists for and took the highlighted default.
-   * With the paste transport the `;` is delivered as an actual character before
-   * the Enter, so the Enter submits the person's `;` rather than answering a
-   * question they never read.
+   * ⚠️ THE DANGEROUS HALF the old send-keys path had: `;` typed NOTHING (tmux ate it) and the separate Enter still
+   * fired, so a bare submit landed on the permission prompt this feature exists for and took the highlighted default.
+   * With the paste, a bare `;` argument is refused by tmux ("no data specified", measured), so nothing was pasted;
+   * escaped as `\;` it is stored as the character, and the Enter submits the person's `;`.
    */
   withFleet([fleet.agent('casey', { state: 'needs_you' })], (board) => {
     const tmux = arm([ok(), ok()]);
     chat.deliver('casey', ';', board.agents);
+    assert.equal(tmux.setBuffers()[0].slice(-1)[0], '\\;', 'the argument is the escaped semicolon');
     assert.equal(tmux.pastedText(), ';', 'the semicolon is actually pasted, not eaten');
     assert.equal(tmux.setBuffers().length, 1, 'one chunk carrying the ;');
     assert.deepEqual(tmux.sends()[0].slice(-1), ['Enter'], 'the control: the Enter still fires, now submitting the ;');
@@ -2024,8 +2027,8 @@ test('a message of exactly ";" pastes the character, so the Enter is not a bare 
 });
 
 test('the record and the screen keep the person’s own text, semicolon and all', () => {
-  // The paste path delivers the literal `;` (no escaping anywhere now), and the
-  // stored/shown copy must equally be the person's own text — a stray backslash
+  // The paste escapes a chunk's final `;` for tmux only (kosmos#10395), and the
+  // stored/shown copy must stay the person's own text — a stray backslash
   // in their history, thread or length check would be the same defect.
   assert.equal(chat.cleanMessage('const total = 0;'), 'const total = 0;');
   assert.equal(chat.messageProblem(';'), null, 'a semicolon is a message somebody may legitimately send');

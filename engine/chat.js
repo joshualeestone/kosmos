@@ -51,6 +51,7 @@
  *     stream. It is PASTED now: `pasteWire` does `set-buffer -b <buf> -- <chunk>`
  *     then `paste-buffer -d -t <target>`, in UTF-8-safe chunks, atomically. The
  *     `--`/leading-`-` fact above carries over to set-buffer; `-l` is history.
+ *     So does tmux dropping a `;` that ENDS an argument: see bufferArg (kosmos#10395).
  *   - A second, separate `send-keys -t <same> Enter` submits it — still true, and
  *     now after the paste plus a size-adaptive delay. The two are never one call:
  *     `-l` would type the word "Enter", and an Enter sent before the pasted bytes
@@ -985,8 +986,9 @@ function chunkUtf8(str, maxBytes) {
  * ENDS an argument, after `--` and in an argv too, so a chunk's final `;` is
  * written `\;` (bufferArg below, with the measured table). This comment used to
  * say a paste delivers a trailing `;` literally and needs no escaping; that was
- * wrong, and it is why the old send-keys path's trailing-`;` escape, removed in
- * #5582, had to come back here.
+ * wrong. The send-keys path escaped a trailing `;`; the escape went off the send
+ * path when the body moved to a paste (#3419) and its code was deleted in #5582,
+ * so the loss dates from #3419, and the escape is back here.
  */
 /* kosmos#9486 slice 15: the paste as steps, each a tmux call yielded and answered, so pasteWire (synchronous) and
    pasteWireAsync (deliverAsync's, off the board's thread) send the same calls in the same order and decide the same. */
