@@ -98,6 +98,7 @@ class ChatFilesTest {
         assertFalse(ChatFiles.isBoardPath("/api//x"))
         assertFalse(ChatFiles.isBoardPath("/api/a\\b"))
         assertFalse(ChatFiles.isBoardPath("/apix"))
+        assertFalse(ChatFiles.isBoardPath("/api/attachment/x:y"))   // stricter than the iPhone: any colon
         assertTrue(ChatFiles.isBoardPath(route))
     }
 
@@ -222,6 +223,11 @@ class ChatFilesTest {
     @Test fun anAppPackageOrAWebPageIsNeverOpenedHere() {
         fun a(name: String, type: String = "") = ChatFiles.parse(mapOf("attachment" to file(name = name, type = type)))[0]
         assertFalse(ChatFiles.opensHere(a("tool.apk"), lookup))
+        // Certificates, credentials and Wi-Fi setups go to a system installer (round 7).
+        for (n in listOf("ca.crt", "ca.CER", "id.der", "id.pem", "me.p12", "me.pfx", "chain.p7b"))
+            assertFalse(n, ChatFiles.opensHere(a(n), lookup))
+        for (t in listOf("application/x-x509-ca-cert", "application/x-pkcs12", "application/x-wifi-config; x=1"))
+            assertFalse(t, ChatFiles.opensHere(a("thing", t), lookup))
         assertFalse(ChatFiles.opensHere(a("tool.APKS"), lookup))
         assertFalse(ChatFiles.opensHere(a("x.dat", "application/vnd.android.package-archive"), lookup))
         assertFalse(ChatFiles.opensHere(a("page.html"), lookup))

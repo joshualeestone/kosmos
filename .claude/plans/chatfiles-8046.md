@@ -51,6 +51,9 @@ ACTION_VIEW through a FileProvider (read grant only).
   it would go over as plain bytes, which an app could sniff into a page. Its card says to open it on the computer.
 - XML-based types the iPhone treats as XML through UTType (a property list, say) are not all named here; that matters
   less on Android, which hands a file to another app rather than drawing it, and the rule above catches most.
+- Certificates, credentials and Wi-Fi setups (crt, cer, der, pem, p12, pfx, p7b and their types): Android offers to
+  install them, as it does an app package (round 7). A calendar (.ics) or contact card (.vcf) is still opened: the app
+  that takes it shows it and asks before adding anything.
 - App packages (apk and its kin): nothing on the iPhone can install a file, and Android would hand one to its
   installer. Their card says "Open it on your computer's board".
 - Web pages and markup files (html, svg, xml, web archives): the iPhone draws them in its own locked viewer
@@ -65,6 +68,8 @@ ACTION_VIEW through a FileProvider (read grant only).
   an app still showing it may lose it; a fetch that fails removes nothing (it writes into a staging folder first).
 - Turning the phone mid-download starts the screen again, which ends the download: the card is back to tappable with
   nothing said, and the person taps again.
+- A kept file sits in the app's cache under Android's default storage encryption; the iPhone writes it with complete
+  file protection, which also locks it while the phone is locked after the first unlock.
 - A kept file's extension is lowercased (the iPhone keeps its case), so the type the app offers and the type the
   FileProvider reports always agree, on Android 7 to 9 too.
 

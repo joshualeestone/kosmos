@@ -227,11 +227,18 @@ object ChatFiles {
         return out
     }
 
-    /** An app package, which Android hands to its installer: nothing on the iPhone can install a file, so the phone
-     *  never opens one here (review round 1). By the saved name's extension or the sender's type. */
+    /** A file Android hands to one of its installers: an app package (review round 1), or a certificate, a credential
+     *  or a Wi-Fi setup, which the system offers to install (round 7). Nothing on the iPhone installs a file from a
+     *  chat, so the phone never opens one here. By the saved name's extension or the sender's type. */
     fun isInstaller(savedName: String, type: String): Boolean =
-        extensionOf(savedName) in setOf("apk", "apks", "xapk", "apkm", "aab") ||
-            bareType(type) == "application/vnd.android.package-archive"
+        extensionOf(savedName) in installerExtensions || bareType(type) in installerTypes
+
+    private val installerExtensions = setOf("apk", "apks", "xapk", "apkm", "aab", "crt", "cer", "der", "pem", "p12", "pfx", "p7b", "p7c")
+    private val installerTypes = setOf(
+        "application/vnd.android.package-archive", "application/x-x509-ca-cert", "application/x-x509-user-cert",
+        "application/x-x509-server-cert", "application/pkix-cert", "application/x-pem-file", "application/x-pkcs12",
+        "application/x-pkcs7-certificates", "application/x-wifi-config",
+    )
 
     /** Whether the phone opens [a] here: never a web page or markup file (isWebDocument), never an app package, and
      *  never a file whose saved name the phone has no type for (round 3): it would go over as plain bytes, and an app

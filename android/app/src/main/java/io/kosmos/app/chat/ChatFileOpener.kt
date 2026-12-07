@@ -10,6 +10,7 @@ import io.kosmos.app.R
 import io.kosmos.app.board.ChatFiles
 import io.kosmos.app.board.ChatFiles.CardState
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -42,18 +43,46 @@ object ChatFileStore {
 
     /** Every kept file and every download in flight (a sign-in). Never anything outside chatfiles/. One folder at most,
      *  so it is removed where it is asked. */
-    fun forgetAll(context: Context) {
-        folder(context).listFiles()?.forEach { it.deleteRecursively() }
+    fun forgetAll(context: Context) = forgetAll(folder(context))
+
+    /** [forgetAll] on the folder itself, so the JVM tests pin it (ChatFileStoreTest). */
+    fun forgetAll(dir: File) {
+        dir.listFiles()?.forEach { it.deleteRecursively() }
     }
 
+    /** Where a download is written until it is whole. */
+    fun staging(dir: File, id: String): File = File(dir, ".incoming-$id")
+
+    /** How long a staging folder may sit before a sweep takes it for one the app was ended in the middle of. */
+    const val staleStagingMs = 60 * 60 * 1000L
+
     /** Every kept file but [keep]'s, leaving any download still being written (`.incoming-*`), which may be another
-     *  chat's (round 5), unless it is an hour old: a download the app was ended in the middle of (round 6). */
-    fun forgetKeptBut(context: Context, keep: String) {
-        val stale = System.currentTimeMillis() - 60 * 60 * 1000L
-        folder(context).listFiles()?.forEach {
-            val inFlight = it.name.startsWith(".incoming-") && it.lastModified() > stale
+     *  chat's (round 5), unless it is [staleStagingMs] old: a download the app was ended in the middle of (round 6). */
+    fun forgetKeptBut(dir: File, keep: String, now: Long = System.currentTimeMillis()) {
+        dir.listFiles()?.forEach {
+            val inFlight = it.name.startsWith(".incoming-") && it.lastModified() > now - staleStagingMs
             if (it.name != keep && !inFlight) it.deleteRecursively()
         }
+    }
+
+    /**
+     * Moves a whole download from its staging folder into [id]'s place and returns the file [name] there. The earlier
+     * copy of this same file is moved aside, not deleted, until the new one is in place, and put back if the move fails
+     * (round 6), so a download that does not land never costs the copy already kept. Then every other kept file goes
+     * (only the file opened last is kept, round 3; the accepted cost: an app still showing the earlier one loses it).
+     */
+    fun place(dir: File, id: String, name: String): File {
+        val folder = File(dir, id)
+        val aside = File(dir, ".replaced-$id")
+        aside.deleteRecursively()
+        if (folder.exists() && !folder.renameTo(aside)) throw IOException("could not move the earlier copy aside")
+        if (!staging(dir, id).renameTo(folder)) {
+            aside.renameTo(folder)
+            throw IOException("could not move the file into place")
+        }
+        aside.deleteRecursively()
+        forgetKeptBut(dir, keep = id)
+        return File(folder, name)
     }
 }
 
@@ -118,8 +147,7 @@ class ChatFileOpener(
         // Written into its own staging folder and moved into place only once whole (round 4), so a fetch that fails
         // never touches a file already kept, the same file's earlier copy included.
         val name = ChatFiles.savedName(a.name, a.type, PhoneMime)
-        val staging = File(dir, ".incoming-" + a.id)
-        val folder = File(dir, a.id)
+        val staging = ChatFileStore.staging(dir, a.id)
         return try {
             val c = (URL(request.url).openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
@@ -133,7 +161,10 @@ class ChatFileOpener(
             // child of this fetch is cancelled the moment the chat's scope is, and its finally disconnects. (A completion
             // handler would wait for this blocking read to end first.)
             val stop = job?.let { parent ->
-                CoroutineScope(parent + Dispatchers.IO).launch { try { awaitCancellation() } finally { c.disconnect() } }
+                // UNDISPATCHED (round 7): it is waiting before this returns, so a chat closed even now still disconnects.
+                CoroutineScope(parent + Dispatchers.IO).launch(start = CoroutineStart.UNDISPATCHED) {
+                    try { awaitCancellation() } finally { c.disconnect() }
+                }
             }
             try {
                 if (c.responseCode !in 200..299) return null
@@ -157,20 +188,7 @@ class ChatFileOpener(
                         }
                     }
                 }
-                // Only the file opened last is kept, and only once this one is whole (round 3). The cost, accepted: an app
-                // still reading the earlier file loses it now, when the person has opened another (round 4).
-                // The earlier copy of this same file is moved aside, not deleted, until the new one is in place, and put
-                // back if the move fails (round 6).
-                val aside = File(dir, ".replaced-" + a.id)
-                aside.deleteRecursively()
-                if (folder.exists() && !folder.renameTo(aside)) throw IOException("could not move the earlier copy aside")
-                if (!staging.renameTo(folder)) {
-                    aside.renameTo(folder)
-                    throw IOException("could not move the file into place")
-                }
-                aside.deleteRecursively()
-                ChatFileStore.forgetKeptBut(context, keep = a.id)
-                File(folder, name)
+                ChatFileStore.place(dir, a.id, name)
             } finally {
                 stop?.cancel()
                 c.disconnect()
