@@ -2,6 +2,7 @@ package io.kosmos.app
 
 import io.kosmos.app.rooms.PressHold
 import io.kosmos.app.rooms.PressHold.Release
+import io.kosmos.app.shell.AppTabs.DoorAnswer
 import io.kosmos.app.shell.AppTabs.Tab
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -171,21 +172,34 @@ class PressHoldTest {
         assertNull("the reload drops the held press", PressHold.requested(reload = true).held)
     }
 
-    @Test fun aProjectsPressDuringOurReloadOwesNoSecondReload() {
+    @Test fun aPressDuringOurReloadOwesNoSecondReload() {
         val s = PressHold.started(PressHold.requested(reload = true))
         assertFalse("the reload on its way is the one owed", PressHold.pressed(s, Tab.PROJECTS, owed = true).oweReload)
-        assertTrue("another tab still owes it", PressHold.pressed(s, Tab.SETTINGS, owed = true).oweReload)
+        val settings = PressHold.pressed(s, Tab.SETTINGS, owed = true)
+        assertFalse("nor for another tab: it would only restart that reload", settings.oweReload)
+        assertNull("which still waits for the page the reload brings", settings.runNow)
+    }
+
+    @Test fun aTabWithNoDoorEndsTheHoldAndOwesTheReload() {
+        // Settings held during a load; Agents pressed (no door); then Settings again, still during the load.
+        var s = PressHold.pressed(PressHold.started(PressHold.requested()), Tab.SETTINGS, owed = true).state
+        val by = PressHold.passedBy(s)
+        assertNull(by.state.held)
+        assertTrue("the reload is owed in its place", by.oweReload)
+        val again = PressHold.pressed(by.state, Tab.SETTINGS, owed = true)
+        assertNull("a fresh press, not the second press that runs at once: it waits", again.runNow)
+        assertFalse("nothing held: nothing owed by passing by", PressHold.passedBy(idle).oweReload)
     }
 
     @Test fun aReleasedPressAsksAgainUntilTheBoardHasItsDoor() {
-        val d = io.kosmos.app.shell.AppTabs.DoorAnswer.NO_DOOR
+        val d = DoorAnswer.NO_DOOR
         assertEquals(PressHold.HeldRun.RETRY, PressHold.afterHeldRun(d, 0))
         assertEquals(PressHold.HeldRun.RETRY, PressHold.afterHeldRun(d, PressHold.doorTries - 2))
         assertEquals("then gives up, the reload still owed", PressHold.HeldRun.OWED, PressHold.afterHeldRun(d, PressHold.doorTries - 1))
         assertEquals("opened pays the reload", PressHold.HeldRun.PAID,
-            PressHold.afterHeldRun(io.kosmos.app.shell.AppTabs.DoorAnswer.OPENED, 0))
+            PressHold.afterHeldRun(DoorAnswer.OPENED, 0))
         assertEquals("a refusal is not asked again", PressHold.HeldRun.OWED,
-            PressHold.afterHeldRun(io.kosmos.app.shell.AppTabs.DoorAnswer.REFUSED, 0))
+            PressHold.afterHeldRun(DoorAnswer.REFUSED, 0))
     }
 
     @Test fun theFrontDoorIsTheCoordinatorsOwnHost() {

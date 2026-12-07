@@ -77,6 +77,7 @@ import io.kosmos.app.signin.KeystoreSessionStore
 import io.kosmos.app.signin.NativeSignIn
 import io.kosmos.app.signin.NativeSignInScreen
 import io.kosmos.app.sweep.SweepDots
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -255,8 +256,9 @@ private fun BoardHost(session: String?, pushTap: PushTap?, restoreChat: Boolean)
     }
     // kosmos#10064 piece 4: a tab press that owes the move off a Projects page waits while the page it would act on is
     // on its way, and runs on the page that arrives (PressHold, whose orders of events are tested there; a late event
-    // from a page's own navigation is not told apart). The error pane's Retry (reload()) is not a new page asked for,
-    // so a held press survives it and runs on the retried page.
+    // from a page's own navigation is not told apart). A held press is released by the failure itself (it runs on the
+    // error page, where there is no door, so the reload stays owed); the error pane's Retry (reload()) goes through
+    // onPageStarted like any other load, so a press made during it waits for the retried page.
     var pressHold by remember { mutableStateOf(PressHold.State()) }
     // Keyed on roomsReloadOwed too: a tab press the board refused owes it again from its answer (roomsPressStillOwes).
     LaunchedEffect(roomsBoardOver, nativeShown, roomsReloadOwed) {
@@ -277,14 +279,18 @@ private fun BoardHost(session: String?, pushTap: PushTap?, restoreChat: Boolean)
     // A released press asks the door again while the arrived board has yet to set it up (PressHold.afterHeldRun), in a
     // scope of its own: the release effect restarts as it clears the hold. It gives up once the person has moved on.
     val heldScope = rememberCoroutineScope()
+    var heldJob by remember { mutableStateOf<Job?>(null) }
     fun runHeldPress(tab: AppTabs.Tab) {
         val js = AppTabs.pressScript(tab) ?: return
-        heldScope.launch {
+        heldJob?.cancel()
+        heldJob = heldScope.launch {
             for (attempt in 0 until PressHold.doorTries) {
                 if (attempt > 0) delay(PressHold.doorRetryMs)
                 if (selected != tab || pressHold.loading || pressHold.held != null) return@launch
                 val w = webView ?: return@launch
                 val r = suspendCancellableCoroutine<String?> { c -> w.evaluateJavascript(js) { c.resume(it) } }
+                // The person moved on while the board answered: a newer page or press decides now, not this answer.
+                if (selected != tab || pressHold.loading || pressHold.held != null) return@launch
                 when (PressHold.afterHeldRun(AppTabs.answer(r?.removeSurrounding("\""), null), attempt)) {
                     PressHold.HeldRun.PAID -> { roomsReloadOwed = false; return@launch }
                     PressHold.HeldRun.RETRY -> Unit
@@ -352,8 +358,14 @@ private fun BoardHost(session: String?, pushTap: PushTap?, restoreChat: Boolean)
                     // With the page still on its way it waits for the page that arrives (kosmos#10064 piece 4).
                     val press = PressHold.pressed(pressHold, tab, owed)
                     pressHold = press.state
+                    heldJob?.cancel()   // a newer press decides what is owed; an older press's retries stop
                     press.runNow?.let { runPress(it, owed) }
                     roomsWasOver = false; roomsReloadOwed = press.oweReload
+                } else if (pressHold.held != null) {
+                    heldJob?.cancel()
+                    val press = PressHold.passedBy(pressHold)
+                    pressHold = press.state
+                    if (press.oweReload) roomsReloadOwed = true
                 }
             }
         },

@@ -71,9 +71,9 @@ object PressHold {
      * over the WebView the held press still runs on the page that arrives, and the reload waits for a list to cover.
      */
     fun pressed(s: State, tab: AppTabs.Tab, owed: Boolean): Press {
-        // A Projects press while our own reload (to the board's Projects page) is on its way: that reload is the one
-        // owed, so owing another would only restart it.
-        val onItsWay = owed && (s.loading || s.onFrontDoor) && !(s.reloading && tab == AppTabs.Tab.PROJECTS)
+        // While our own reload (to the board's Projects page) is on its way, that reload is the one owed: owing another
+        // would only restart it. A press held for it runs on the Projects page it brings, and owes again if refused.
+        val onItsWay = owed && (s.loading || s.onFrontDoor) && !s.reloading
         return if (waits(s, tab, owed)) Press(s.copy(held = tab), null, onItsWay)
         else Press(s.copy(held = null), tab, onItsWay)
     }
@@ -88,6 +88,14 @@ object PressHold {
         if (!uri.host.equals(coordinatorHost, ignoreCase = true)) return false
         return uri.rawQuery?.split('&')?.any { it.substringBefore('=') == "open" } == true
     }
+
+    /**
+     * A press that does not reach the board's door (a tab with none, such as Agents, or one stopped before it): a held
+     * press is dropped, since its tab is no longer the one the person is on, and the reload under the list is owed in
+     * its place ([Press.oweReload]), paid when a list covers. Pressing the held tab again later is then a fresh press,
+     * never the "second press" that runs at once.
+     */
+    fun passedBy(s: State): Press = Press(s.copy(held = null), null, s.held != null)
 
     /** How many times a released press asks the board's door, and how long apart: see [afterHeldRun]. */
     const val doorTries = 4

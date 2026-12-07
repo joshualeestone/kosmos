@@ -13,7 +13,7 @@ android-shell-8046 once that merges, and opened as its own PR only then (one PR 
    the page that arrived. Its answer decides whether the reload under the list is owed, so the arriving page never
    sits hidden under the list with nothing owed (the gap rooms-8046's plan deferred to this card).
 
-RoomsPollerTest pins both rules; Gradle green through the queue.
+RoomsPollerTest pins the first rule and PressHoldTest the second; Gradle green through the queue.
 
 ## Design
 
@@ -51,6 +51,10 @@ page's own navigation (the front door's hand-off, the board navigating itself) c
 being replaced. On Projects the reload owed at the press covers it; on another tab the arriving page can show under that
 tab until the next press. Telling those apart would need the WebView to say which navigation an event belongs to.
 
+Also not told apart: a late error (onReceivedError) from the replaced load, which clears the wait the way a finish
+from our own load would not; and a front door answered with an HTTP error, which Android reports as a finished page,
+so it counts as still handing off until a second press. Both are narrow; both end at the next press.
+
 Weakest part, second: the WebView side is not unit-testable here, so the state machine is pure and every order of its events
 is tested; the wiring (which callback feeds which event) is read, not tested. A front door that hands off to the
 computer by a script holds one press until the computer's page finishes; if the hand-off never comes, or a load hangs,
@@ -60,9 +64,11 @@ the tab opens on its second press, not by itself (no timer, by choice: see Rejec
 
 - RoomsPollerTest: anOpenRoomHidesTheTabBarAsTheIPhone (drawn room, no room, board page over, another tab, another
   computer, never read, a project gone, an archived project).
-- PressHoldTest: every order of events: nothing owed, nothing on its way, a load, before the start, a late finish, a
-  page asked for after the press, the front door, a front door that never moves on, a later press, another tab, a
-  failure, a failure before the start, and the front door's host.
+- PressHoldTest: nothing owed, nothing on its way, a load, before the start, a late finish, a page asked for after
+  the press, the front door (with and without a hand-off, failed, by its address), a later press of another tab, the
+  held tab pressed again during a hung load, another tab chosen meanwhile, a tab with no door passing by, a failure
+  and a failure before the start, the reload owed by a press on its way (held, run, a front door that opens nothing),
+  none during our own reload, and the door asked again until the board has it.
 
 ## Not checked
 
