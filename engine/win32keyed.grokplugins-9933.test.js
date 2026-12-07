@@ -100,6 +100,25 @@ test('a HOME\\.claude that does not answer (a dead mapped share) is left out and
   assert.equal(syncReadsOfDead, 0, 'nothing under the dead home was read synchronously');
 });
 
+test('NEVER a Grok home: a work folder whose .grok is the turn\'s GROK_HOME, or the person\'s own ~\\.grok, is refused and said', async () => {
+  const c = setup(['discord@claude-plugins-official']);
+  /* The person's home used as a work folder: its .grok is their own ~\.grok. */
+  fs.mkdirSync(path.join(c.home, '.grok'), { recursive: true });
+  fs.writeFileSync(path.join(c.home, '.grok', 'config.toml'), 'model = "theirs"\n');
+  const own = await step(c, { cwd: c.home });
+  assert.equal(fs.readFileSync(path.join(c.home, '.grok', 'config.toml'), 'utf8'), 'model = "theirs"\n', 'the person\'s own Grok config is untouched');
+  assert.ok(own.lines.includes(NOT + "the work folder's .grok is a Grok home, which this never changes"), own.lines.join('|'));
+  /* A work folder whose .grok is the account's GROK_HOME (any spelling). */
+  const acctParent = path.join(c.root, 'acct-parent');
+  fs.mkdirSync(path.join(acctParent, '.grok'), { recursive: true });
+  const acct = await step(c, { cwd: acctParent, env: { grok_home: path.join(acctParent, '.grok') } });
+  assert.equal(fs.existsSync(path.join(acctParent, '.grok', 'config.toml')), false, 'nothing written into the Grok home');
+  assert.ok(acct.lines.includes(NOT + "the work folder's .grok is a Grok home, which this never changes"), acct.lines.join('|'));
+  /* The control: an ordinary work folder is still written. */
+  await step(c);
+  assert.match(fs.readFileSync(c.config, 'utf8'), /"discord"/);
+});
+
 test('a work folder path that is a file is said as such', async () => {
   const c = setup();
   const f = path.join(c.root, 'a-file');
