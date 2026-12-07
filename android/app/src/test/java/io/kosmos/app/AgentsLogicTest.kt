@@ -415,4 +415,13 @@ class AgentsLogicTest {
         assertFalse("no agents", Agents.agentsCurrent(Agents.Feed(agents = emptyList(), fresh = true)))
         assertFalse("not answering, nothing to show", Agents.agentsCurrent(Agents.Feed(unreachable = true)))
     }
+
+    // kosmos#10334: the chat whose poller the Agents host opens anew when it stops being the open one.
+    @Test fun aChatThatStopsBeingTheOpenOneIsOpenedAnew() {
+        val a = Agents.OpenChat("mac", "a"); val b = Agents.OpenChat("mac", "b")
+        assertEquals("closed", a, io.kosmos.app.agents.chatLeft(a, null))
+        assertEquals("another opened", a, io.kosmos.app.agents.chatLeft(a, b))
+        assertEquals("still open (a recreation)", null, io.kosmos.app.agents.chatLeft(a, a))
+        assertEquals("none was open", null, io.kosmos.app.agents.chatLeft(null, b))
+    }
 }

@@ -42,17 +42,38 @@ object ChatDrafts {
 /** kosmos#8046 slice 3: the chat's poller, wired to the network and to the WebView's cookie jar (the Mac's gate session,
  *  put there by the sign-in's letBoardIn), as rememberAgentsPoller. */
 @Composable
-fun rememberChatPoller(mac: String, session: String): ChatPoller =
-    // reopen() is in the remember block on purpose: it must clear a flag left from last time BEFORE the host first reads
-    // the state, or the hand-back below fires on it. It runs once per opening, not on every recomposition. A chat
-    // brought back after a recreation (AgentsHost's saved chat, Agents.chatRestored) is composed afresh, so it runs
-    // then too; the poller is the same one (ChatPollers outlives the activity). A session it found ended has normally
-    // handed back and closed the chat before the recreation. If the recreation lands between the flag and its
-    // hand-back, the flag is cleared here and the chat shows until its next read finds the session ended again and
-    // hands back.
-    remember(mac, session) { ChatPollers.get(mac, session).also { it.reopen() } }
+fun rememberChatPoller(mac: String, session: String): ChatPoller {
+    // reopen() runs in composition on purpose: it must clear a flag left from last time BEFORE the host first reads the
+    // state, or the hand-back below fires on it. It runs once per opening, not on every recomposition, and not on a
+    // recreation of the activity with the chat still open (a rotation, dark mode: kosmos#10334), which keeps the earlier
+    // pages, the reader's place and an armed choice, as the iPhone's view outlives a rotation. A signed-out flag is kept
+    // too: the hand-back follows from it, or, if the read loop has cleared it first, at the next read that finds the
+    // session ended. After the process ended in the background the poller is a new one (ChatPollers starts empty),
+    // whose opening is not the one saved, so it is opened as new.
+    val poller = remember(mac, session) { ChatPollers.get(mac, session) }
+    rememberChatOpening(mac, session, poller = poller)
+    return poller
+}
 
-/** One poller per Mac and agent for the app's process, so a reopening, after a rotation included, keeps the conversation and
+/** Whether a restored opening id is this poller's current one: only then is the screen a recreation of it. */
+internal fun isRecreation(saved: String, current: String): Boolean = saved.isNotEmpty() && saved == current
+
+/** kosmos#10334: [poller] is opened ([ChatPoller.reopen]) unless the activity was recreated with this same opening on
+ *  screen: the opening's id ([ChatPoller.State.chatOpening]) is saved with the screen, and only a restore that brings back
+ *  the poller's own current id is a recreation. So a saved value left unused (a restored chat that was not drawn) never
+ *  passes for another chat's, nor for a poller made again after the process ended; and the Agents host opens a
+ *  chat's poller anew whenever that chat stops being the open one (AgentsHost), so the leftover cannot match it either. */
+@Composable
+internal fun rememberChatOpening(vararg keys: Any?, poller: ChatPoller) {
+    val saved = androidx.compose.runtime.saveable.rememberSaveable(*keys,
+        saver = androidx.compose.runtime.saveable.Saver<Array<String>, String>(save = { it[0] }, restore = { arrayOf(it) })) { arrayOf("") }
+    remember(poller) {
+        if (!isRecreation(saved[0], poller.state.value.chatOpening)) poller.reopen()
+        saved[0] = poller.state.value.chatOpening
+    }
+}
+
+/** One poller per Mac and agent for the app's process, so a reopening, or a rotation, keeps the conversation and
  *  the phone-sent messages, a failed one included, as BoardClient keeps them on the iPhone. [clear] goes with drafts. */
 object ChatPollers {
     private val pollers = HashMap<String, ChatPoller>()
@@ -61,6 +82,8 @@ object ChatPollers {
     private val scopes = java.util.IdentityHashMap<ChatPoller, kotlinx.coroutines.CoroutineScope>()
     private val dead = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Job().apply { cancel() })
     fun get(mac: String, session: String): ChatPoller = pollers.getOrPut(chatKey(mac, session)) { makeChatPoller(mac, session) }
+    /** The chat's poller if one is kept, without making one. */
+    fun existing(mac: String, session: String): ChatPoller? = pollers[chatKey(mac, session)]
     /** Where a poller's sends and retries run: lives as the poller does, so leaving the chat or rotating never cancels a
      *  send in flight (BoardClient owns them on the iPhone, not the view). */
     fun scope(poller: ChatPoller): kotlinx.coroutines.CoroutineScope =

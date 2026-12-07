@@ -107,7 +107,21 @@ fun AgentsHost(
     // first leaves a board page over the tab, which chatRestored refuses. Running it twice changes nothing (it refuses
     // over a chat already open), and the parent reads the change through collectAsState, a frame later.
     remember(poller) { if (restoreChat) poller.restoreChat(savedChat) }
-    LaunchedEffect(state.chat) { savedChat = poller.state.value.chat }
+    // kosmos#10334: the chat that was open (the restored one, after a recreation), whose poller is opened anew when it
+    // stops being the open chat: refused on restore, closed by a notification tap or another Mac's list before it was
+    // drawn, or closed by the person. Its opening id, saved with the screen, may be left unused in the saved state, and
+    // must never pass for a recreation when that chat is opened again. A recreation keeps the chat open, so it reopens
+    // nothing. Only a poller already kept is opened anew (a chat with none starts as an opening anyway). A chat left open
+    // under another tab (a board page clears the chat, so not under one) is not drawn, so a rotation there saves no
+    // opening and it opens at the newest message when drawn again: as before kosmos#10334, about the chat on screen.
+    // Seeded with the saved chat even when it is not put back (a sign-in), so its kept poller is opened anew too.
+    val chatWas = remember(poller) { arrayOf(savedChat) }
+    LaunchedEffect(state.chat) {
+        val now = poller.state.value.chat
+        chatLeft(chatWas[0], now)?.let { io.kosmos.app.chat.ChatPollers.existing(it.mac, it.session)?.reopen() }
+        chatWas[0] = now
+        savedChat = now
+    }
 
     LaunchedEffect(Agents.target(state), polls, runs) {
         if (polls) poller.run(onEffect)
@@ -277,3 +291,6 @@ private fun notificationsGranted(context: Context): Boolean = PushLogic.granted(
 /** POST_NOTIFICATIONS as Android reads it; false below API 33, where it does not exist (PushLogic.granted skips it). */
 private fun permissionGranted(context: Context): Boolean =
     Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+
+/** kosmos#10334: the chat that stopped being the open one between [was] and [now], whose poller is to be opened anew. */
+internal fun chatLeft(was: Agents.OpenChat?, now: Agents.OpenChat?): Agents.OpenChat? = was?.takeIf { it != now }
