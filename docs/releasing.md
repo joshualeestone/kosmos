@@ -327,11 +327,13 @@ cut's sha before it starts waiting:
   it, exit 20,** and its last line reads `PROMOTE-HELD <V>: <the gate's line>`. It never waits for a go-file: a
   forced promote is a second run with `--force --hand-check "<what you checked on V, and how>"`. Once its arguments
   are accepted, a run's last line starts `PROMOTE-DONE`, `PROMOTE-HELD`, `PROMOTE-REFUSED`, `PROMOTE-STOPPED` or
-  `PROMOTE-UNFINISHED` (exit 0, 20, 21, 22, 23), so a watcher reads one line. After an UNFINISHED from the push or
-  the deploy, run it again: it does not rerun the gates once `dist/latest.json` names V, and it pushes its own
-  unpushed pointer commit (one it marked `Promote-Run:`). If the push was refused because origin moved, rebase that
-  one commit onto origin/main by hand first. After any other UNFINISHED the checkout is left as it is, and the next
-  run stops on it until it is finished by hand. Run it from a current checkout of main: it uses the tools beside it
+  `PROMOTE-UNFINISHED` (exit 0, 20, 21, 22, 23), so a watcher reads one line. After an UNFINISHED from the push, the deploy, or
+  a hold cleared while the gates ran (each comes after its pointer commit), set the hold if it is off and run it
+  again: it does not rerun the gates for a pointer its own commit (marked `Promote-Run:`) wrote, and it pushes that
+  commit if it is still unpushed. If the push was refused because origin moved, rebase that one commit onto
+  origin/main by hand first. After any other UNFINISHED the checkout is left as it is, and the next run stops on it
+  until it is finished by hand. A run that ends without a verdict of its own still ends on a `PROMOTE-UNFINISHED`
+  line, exit 23. It stops if origin's pointer already names V and no run of it wrote that pointer. Run it from a current checkout of main: it uses the tools beside it
   and does not update itself. On 0.8.51 the copied phase A exited 0 on a hold and phase B waited for a file; the
   hold was found 16 minutes later by reading the log.
 
