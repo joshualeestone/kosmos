@@ -15,7 +15,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { spawnSync } = require('node:child_process');
+const { spawn, spawnSync } = require('node:child_process');
 
 const LIB = path.join(__dirname, 'tools', 'lib', 'pool-wait.sh');
 const CUT = path.join(__dirname, 'tools', 'lib', 'cut-guard.sh');
@@ -209,15 +209,24 @@ bash -c '. "$1"; kosmos_refuse_whole_suite_if_pool_waiting x; echo "rc=$?"' _ ${
 
 test('kosmos#10368: a run started by a live release.sh (KOSMOS_RELEASE_CUT_PID) is a cut, under any command line', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'poolwait-'));
-  const script = `. ${JSON.stringify(LIB)}; printf '%s\\n%s\\n3\\n' "$(date +%s)" "$$" > "$KOSMOS_RUN_MARKER_DIR/merge-pool-waiting"
+  fs.mkdirSync(path.join(dir, 'tools'));
+  const rel = path.join(dir, 'tools', 'release.sh');
+  fs.writeFileSync(rel, 'sleep 30\n');
+  const cutProc = spawn('bash', [rel], { stdio: 'ignore' });
+  try {
+    const script = `. ${JSON.stringify(LIB)}; printf '%s\\n%s\\n3\\n' "$(date +%s)" "$$" > "$KOSMOS_RUN_MARKER_DIR/merge-pool-waiting"
 kosmos_refuse_whole_suite_if_pool_waiting x; echo "rc=$?"`;
-  const go = (cut) => spawnSync('bash', ['-c', script], { encoding: 'utf8', env: { ...process.env, KOSMOS_RUN_MARKER_DIR: dir,
-    KOSMOS_FULL_SUITE_DESPITE_POOL: '', KOSMOS_MACHINE_CLAIM_COOKIE: '', KOSMOS_POOL_WAIT_WALK_STOP: String(process.pid), KOSMOS_RELEASE_CUT_PID: cut } });
-  const rc = (r) => (/rc=(\d+)\s*$/.exec(r.stdout) || [])[1];
-  assert.equal(rc(go(String(process.pid))), '0', 'a live cut pid in the environment was refused');
-  const dead = spawnSync('bash', ['-c', 'echo $$'], { encoding: 'utf8' }).stdout.trim();
-  assert.equal(rc(go(dead)), '1', 'CONTROL: a dead cut pid was read as a cut');
-  assert.equal(rc(go('')), '1', 'CONTROL: no cut pid and no cut ancestor was read as a cut');
+    const go = (cut) => spawnSync('bash', ['-c', script], { encoding: 'utf8', env: { ...process.env, KOSMOS_RUN_MARKER_DIR: dir,
+      KOSMOS_FULL_SUITE_DESPITE_POOL: '', KOSMOS_MACHINE_CLAIM_COOKIE: '', KOSMOS_POOL_WAIT_WALK_STOP: String(process.pid), KOSMOS_RELEASE_CUT_PID: cut } });
+    const rc = (r) => (/rc=(\d+)\s*$/.exec(r.stdout) || [])[1];
+    assert.equal(rc(go(String(cutProc.pid))), '0', 'a live release.sh pid in the environment was refused');
+    assert.equal(rc(go(String(process.pid))), '1', 'CONTROL: a live pid that is not release.sh (recycled, or a child that outlived its cut) was read as a cut');
+    const dead = spawnSync('bash', ['-c', 'echo $$'], { encoding: 'utf8' }).stdout.trim();
+    assert.equal(rc(go(dead)), '1', 'CONTROL: a dead cut pid was read as a cut');
+    assert.equal(rc(go('')), '1', 'CONTROL: no cut pid and no cut ancestor was read as a cut');
+  } finally {
+    cutProc.kill();
+  }
 });
 
 test('kosmos#10368: a release cut is read from how its command line runs the script', () => {
@@ -232,6 +241,9 @@ test('kosmos#10368: a release cut is read from how its command line runs the scr
     './tools/release.sh': 0,
     'bash ../kosmos/tools/release.sh 0.8.52': 0,
     'caffeinate -i bash tools/release.sh 0.8.52': 0,
+    'caffeinate -u bash -o pipefail tools/release.sh 0.8.52': 0,
+    'caffeinate -t 3600 /bin/bash tools/release.sh 0.8.52': 0,
+    '/usr/bin/time -l bash tools/release.sh 0.8.52': 0,
     'nice -n 5 /bin/bash -e tools/release.sh': 0,
     'env KOSMOS_CUT_CHANNEL=staging bash tools/release.sh': 0,
     'taskpolicy -c utility /bin/bash tools/release.sh': 0,

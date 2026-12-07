@@ -10,10 +10,12 @@
 #   line 3: the number of heads waiting (listed, and not red on the listed head)
 # It counts only while all three hold: the pid is alive, the write is at most KOSMOS_POOL_WAIT_FRESH_S seconds old
 # (default 300, five of the writer's 60 s rewrites), and the count is above 0. Anything else (no file, junk, a dead
-# pid, an old write) reads as no pool, so a pool that stopped or crashed never holds anyone back. A write stamped more than 60 s in the future reads as no
-# pool too, so a skewed clock or a corrupt line cannot keep it live. Limits: "alive" is kill -0, so a recycled pid
+# pid, an old write) reads as no pool, so a pool that stopped or crashed never holds anyone back. A write stamped
+# more than 60 s in the future reads as no pool too, so a skewed clock or a corrupt line cannot keep it live. Limits: "alive" is kill -0, so a recycled pid
 # reads as alive (bounded by the freshness window), and a pool running as another user reads as dead (fail-open).
 # Until the writer runs there is no file and nothing is refused.
+# A release cut's own suite is never refused: tools/release.sh exports KOSMOS_RELEASE_CUT_PID, and that pid counts
+# while its process still runs tools/release.sh (so a recycled pid, or a child that outlived its cut, does not).
 
 # kosmos_pool_waiting: prints the number of heads waiting and succeeds when the pool's marker is live.
 kosmos_pool_waiting() {
@@ -61,8 +63,8 @@ kosmos_pool_wait_applies() {
 
 # _kosmos_pool_wait_is_release_cmd <command line>: the fallback for a cut started by a release.sh older than
 # KOSMOS_RELEASE_CUT_PID (see _kosmos_pool_wait_cut_holds). It reads ps text, which joins argv with spaces, so it is a
-# best effort with known limits: the wrapper option letters are one list for all six wrappers, and a first word that
-# is no file on disk lets the next words join it. It succeeds when the command RUNS tools/release.sh: the command starts
+# best effort with known limits: only six wrappers are known, and a first word that is no file on disk lets the next
+# words join it. It succeeds when the command RUNS tools/release.sh: the command starts
 # with that script, or a shell does with the script as its first word after the shell's options (the word after -o,
 # -O, --rcfile or --init-file is that option's value; a -c string counts by its first word). Before either, a few
 # wrappers are skipped with their options and VAR=value words: caffeinate, nice, nohup, time, env, taskpolicy.
@@ -71,17 +73,22 @@ kosmos_pool_wait_applies() {
 # folder, not the inspected process's). A command that only names the path among its arguments is not a cut.
 _kosmos_pool_wait_is_release_cmd() {
   local -a w
-  local i=0 cand
+  local i=0 cand vals
   read -r -a w <<<"$1"
   [ "${#w[@]}" -gt 0 ] || return 1
   while [ "$i" -lt "${#w[@]}" ]; do
     case "${w[$i]##*/}" in
       caffeinate|nice|nohup|time|env|taskpolicy)
+        # The options that take a value, per wrapper; every other option, and a VAR=value word, is one word.
+        case "${w[$i]##*/}" in
+          caffeinate) vals=" -t -w " ;; nice) vals=" -n " ;; env) vals=" -u -C -S -P " ;;
+          taskpolicy) vals=" -c -t -l -p -d -g " ;; *) vals=" " ;;
+        esac
         i=$((i + 1))
         while [ "$i" -lt "${#w[@]}" ]; do
           case "${w[$i]}" in
-            -n|-u|-c|-d|-g|-t|-l|-w) i=$((i + 2)) ;;
-            -*|*=*) i=$((i + 1)) ;;
+            -*) case "$vals" in *" ${w[$i]} "*) i=$((i + 2)) ;; *) i=$((i + 1)) ;; esac ;;
+            *=*) i=$((i + 1)) ;;
             *) break ;;
           esac
         done ;;
@@ -129,8 +136,11 @@ _kosmos_pool_wait_cut_holds() {
       release*) return 0 ;;
     esac
   fi
-  # tools/release.sh exports its own pid to everything it starts, so a live one means this run is inside a cut.
-  if [ -n "${KOSMOS_RELEASE_CUT_PID:-}" ] && kill -0 "$KOSMOS_RELEASE_CUT_PID" 2>/dev/null; then return 0; fi
+  # tools/release.sh exports its own pid to everything it starts: a run is inside a cut while that pid still runs it.
+  if [ -n "${KOSMOS_RELEASE_CUT_PID:-}" ] && kill -0 "$KOSMOS_RELEASE_CUT_PID" 2>/dev/null \
+    && _kosmos_pool_wait_is_release_cmd "$(ps -o command= -p "$KOSMOS_RELEASE_CUT_PID" 2>/dev/null)"; then
+    return 0
+  fi
   p=$$
   # KOSMOS_POOL_WAIT_WALK_STOP (a pid, not inspected) is a test seam: this file's tests run inside a cut's own suite,
   # so their walk must end at the test before it reaches the real release.sh above it.
