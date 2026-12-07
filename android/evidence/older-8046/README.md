@@ -1,6 +1,6 @@
 # kosmos#8046 slice B: earlier messages in the native chat
 
-Taken 2026-12-07 at 53f83f7038 (challenge 8: the anchor step in a SideEffect) on a read-only boot of the `moto-g-play-2024-api35` AVD (Android 15; port 5590, never
+Taken 2026-12-07 at 1f22b4080a (challenge 9) on a read-only boot of the `moto-g-play-2024-api35` AVD (Android 15; port 5590, never
 kosmos718), through tools/queued-heavy.sh, from the debug-only `ChatFixtureActivity --es show earlier`: a real
 ChatPoller against a fake Mac (no sign-in, no real Mac) whose conversation is 430 messages numbered from the oldest,
 the latest 30 read as the window (a real Mac reads 200; 30 puts the top a few swipes away) and earlier pages served 200 at a time after a delay. Scrolled by swipes, stopped as
