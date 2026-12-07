@@ -62,11 +62,13 @@ ACTION_VIEW through a FileProvider (read grant only).
   "Open it on your computer's board" until a locked viewer is ported.
 - Thumbnails (the picture on an image or PDF card): a symbol stands in. Follow-up.
 - Sending a file: E2.
+- Device check: ChatFixtureActivity `--es show files` (debug build only) runs the real opener, store, FileProvider and
+  viewer intent with only the fetch stood in for; ChatFileOpener's `fetchInstead` exists for it alone (default null,
+  never set by the app). Raiden runs it on his test-account emulator.
 - Copy on the words of a message that also carries files: Chat.copyText offers none for such a row today, as before
   this slice; the iPhone offers Copy on any message. Follow-up.
-- The reply line's gist for a message with files (Sub-Zero's Chat.replyGist in answers-8046, m8738) says "a file";
-  the iPhone says the first file's name (Board.replyGist). Once both are on the shell branch, one line there can use
-  `row.files.firstOrNull()?.name`, with ChatReplyHeadTest.theGist updated. Follow-up after both merge.
+- Done here after Sub-Zero's #10388 landed (m8738): the reply line's gist for a message with only files names the first
+  file, as the iPhone's Board.replyGist; "a file" only when none of a row's files could be read.
 
 ## Stricter than the iPhone, on purpose
 
