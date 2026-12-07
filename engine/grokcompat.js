@@ -1,10 +1,10 @@
 'use strict';
 
 /**
- * What the Mac launcher sets for a Grok agent ON TOP OF the ten compatibility cells in win32keyed.js GROK_COMPAT_OFF
- * (kosmos#9897, 2026-12-06). Kept in its own file because win32keyed.js is the Windows launch and is not changed from
- * a Mac branch: the Windows turn env still sets only the ten, and adding these there is the Windows owner's change
- * (the loop over GROK_COMPAT_OFF in turnEnv). create.test.js pins the launcher to the ten plus everything here.
+ * What a Grok agent's launch sets ON TOP OF the ten compatibility cells in win32keyed.js GROK_COMPAT_OFF
+ * (kosmos#9897, 2026-12-06), on the Mac (bin/agent-supervisor.sh) and on Windows (win32keyed.js turnEnv, kosmos#10222),
+ * both from these objects. create.test.js pins the Mac launcher to the ten plus everything here, and
+ * win32keyed.grokrest-10222.test.js pins the Windows turn env to the same.
  *
  * GROK_COMPAT_OFF_REST: grok's binary names EIGHTEEN cells, three families (CLAUDE, CURSOR, CODEX) times six (SKILLS,
  * RULES, AGENTS, MCPS, HOOKS, SESSIONS). These are the eight the ten leave out: the two SESSIONS cells and the Codex
