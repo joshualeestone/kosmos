@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -47,6 +48,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.key
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
@@ -162,6 +164,11 @@ fun ChatScreen(
      *  (awaitingApproval): a question or permission row with no buttons then says where to answer (Chat.askingNow). */
     waiting: Boolean = false,
     approval: Boolean = false,
+    /** kosmos#8046 slice B: the top of the chat is on screen once the open has settled at the newest message: load the
+     *  page before what is shown, if one is owed (ChatPoller.loadEarlier decides). */
+    onEarlier: () -> Unit = {},
+    /** Try again under an earlier page that failed. */
+    onRetryEarlier: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val p = chatPalette()
@@ -191,7 +198,7 @@ fun ChatScreen(
             val thread = state.thread
             when {
                 thread != null -> Conversation(name, thread, state, p, now, time, agentRunning, onRetryPending, onRetryRow, onDelete, onPress, clock,
-                    waiting, approval)
+                    waiting, approval, onEarlier, onRetryEarlier)
                 // A message sent before any conversation was read is still shown, with its not-sent line if it fails
                 // (ChatView's pendingBubbles under the loading and failure states).
                 else -> Column(Modifier.fillMaxSize()) {
@@ -276,6 +283,79 @@ private sealed class Line {
     abstract val key: String
     data class Item(val item: Chat.Item) : Line() { override val key get() = item.id }
     data class Sent(val pending: Chat.Pending) : Line() { override val key get() = "pending|" + pending.id }
+    /** A failed earlier page's line, at the very top (kosmos#8046 slice B). Its coming and going moves the lines below
+     *  by one, which the anchor step counts ([Seen]). */
+    data class EarlierFailed(val why: String) : Line() { override val key get() = "earlier|failed" }
+}
+
+/** A list item as the anchor step reads it from the layout. */
+internal data class AnchorItem(val key: Any, val index: Int, val offset: Int, val size: Int)
+
+/** What the anchor step does with the reader's place (kosmos#8046 slice B). */
+internal sealed interface AnchorMove {
+    /** Lines came or went above the anchor: put it back at [index], scrolled by [offset]; the lines moved by [shift]. */
+    data class To(val index: Int, val offset: Int, val shift: Int) : AnchorMove
+    /** The anchor's own line went (earlier pages dropped under it). */
+    data object Gone : AnchorMove
+    /** Nothing above it changed, or nothing is on screen to keep. */
+    data object Stay : AnchorMove
+}
+
+/** The anchor step's rule, apart from the list so it is tested (ChatAnchorTest): the anchor is the first item on screen
+ *  below [top] that is a message (never a day line, which a page ending on the same day moves above its new rows, nor the
+ *  failed line); it moves only when its index in [keys] changed. Its offset counts from the start of the list's content,
+ *  as the scroll offset does, so -offset puts it back exactly. [replace]: an ask made from this same layout is still
+ *  waiting (the list has not been laid out since), so the anchor is asked for again even where its index is unchanged,
+ *  to replace an ask aimed at lines that are no longer there. */
+internal fun anchorMove(visible: List<AnchorItem>, top: Int, keys: List<Any>, replace: Boolean = false): AnchorMove {
+    val anchor = visible.firstOrNull { v -> (v.key as? String)?.let { it.startsWith("day|") || it.startsWith("earlier|") } == false && v.offset + v.size > top }
+        ?: return AnchorMove.Stay
+    val at = keys.indexOf(anchor.key)
+    return when {
+        at < 0 -> AnchorMove.Gone
+        at != anchor.index || replace -> AnchorMove.To(at, -anchor.offset, at - anchor.index)
+        else -> AnchorMove.Stay
+    }
+}
+
+/** What the conversation remembers between compositions without drawing from it (kosmos#8046 slice B): the lines last
+ *  laid out (any change runs the anchor step), whether a failed page's line shows, and the line count and last line's key
+ *  at the last follow-down, kept in step as lines come above, and the scroll ask still waiting for a layout. */
+private class Seen {
+    var lines: List<Any>? = null; var failed = false; var shownCount = 0; var endKey: Any? = null
+    /** The layout the last scroll ask was made from, the count it added and whether it was to the top: an ask waits for
+     *  the next layout, so a step that still sees this layout replaces it. */
+    var askedFrom: Any? = null; var askedShift = 0; var askedTop = false
+}
+
+/** Over the top of the chat while an earlier page loads (ChatView's earlierLoadingLine): the dots and the words, on a
+ *  capsule of the ground colour, said as it shows. */
+@Composable
+private fun EarlierLoadingLine(p: ChatPalette, modifier: Modifier) {
+    Row(modifier.padding(top = 6.dp).clip(RoundedCornerShape(50)).background(p.ground.copy(alpha = 0.92f))
+        .padding(horizontal = 12.dp, vertical = 6.dp).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        // The iPhone's SweepDots(size: 16, framesPerSecond: 15, stillWhenReduced: true), as the rooms' own line draws it.
+        AndroidView(factory = { ctx -> SweepDots(ctx).apply { sizeDp = 16f; framesPerSecond = 15.0; stillWhenReduced = true } })
+        Text(Chat.earlierLoadingLine, color = p.secondary, fontSize = 13.sp)
+    }
+}
+
+/** A failed earlier page stands until Try again, in a line of its own so it lies over nothing (ChatView's
+ *  earlierFailedLine). */
+@Composable
+private fun EarlierFailedLine(why: String, p: ChatPalette, onRetry: () -> Unit) {
+    // Space below only, as the iPhone's (.padding(.bottom, 10)): it sits at the very top.
+    Column(Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, bottom = 10.dp), horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        // Said as it shows, as the loading line is (the iPhone's says nothing; TalkBack would otherwise miss a failure at
+        // the top of a list the reader is not on).
+        Text(why, color = p.secondary, fontSize = 13.sp, lineHeight = 17.sp, textAlign = TextAlign.Center,
+            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+        Text("Try again", color = p.primary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.heightIn(min = 48.dp).clickable(role = Role.Button, onClick = onRetry).padding(horizontal = 12.dp)
+                .wrapContentHeight())
+    }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -284,7 +364,7 @@ private fun Conversation(
     name: String, thread: Chat.Thread, state: ChatPoller.State, p: ChatPalette, now: Long, time: (Long) -> String,
     agentRunning: Boolean, onRetryPending: suspend (String) -> Unit, onRetryRow: suspend (Chat.Row) -> Unit,
     onDelete: (String) -> Unit, onPress: (Chat.ChoiceOption, Chat.Choices) -> Unit, clock: () -> Long,
-    waiting: Boolean, approval: Boolean,
+    waiting: Boolean, approval: Boolean, onEarlier: () -> Unit, onRetryEarlier: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     // The buttons' own clock: read again when an armed choice or the answered lock runs out, so they come back on then
@@ -300,11 +380,72 @@ private fun Conversation(
             choiceClock = clock()
         }
     }
-    val lines = remember(thread, state.pending, now) {
-        Chat.items(thread.rows, now).map { Line.Item(it) } + state.pending.map { Line.Sent(it) }
+    // The earlier pages loaded, then the latest read (kosmos#8046 slice B), then the sends not yet in it. A failed earlier
+    // page says so in a line of its own at the very top, with Try again.
+    val earlierFailed = state.earlier.because?.takeIf { !state.earlier.loading }
+    val lines = remember(thread, state.earlier.open, state.earlier.rows, earlierFailed, state.pending, now) {
+        listOfNotNull(earlierFailed?.let { Line.EarlierFailed(it) }) +
+            Chat.items(Chat.shownRows(state.earlier, thread), now).map { Line.Item(it) } + state.pending.map { Line.Sent(it) }
     }
     val newestMine = remember(thread) { Chat.newestMineAt(thread.rows) }
     val list = rememberLazyListState()
+    // Rows landing above the reader (an earlier page) keep the reader where they were: the first message on screen stays
+    // where it was (the iPhone's anchorItem: never a day line, which a page ending on the same day moves above its new
+    // rows). Asked once this composition is applied (a SideEffect runs before the frame's layout), so that layout already
+    // places it; read from the layout before the rows came. A composition that is dropped asks nothing and moves no
+    // bookkeeping, so the next one asks again. Bookkeeping only, so plain holders (a state would compose again).
+    // Set once the open has settled at the newest message (the follow-down below). Until then that scroll owns the place:
+    // the anchor step asks nothing, so it cannot cancel it (a request cancels a scroll in progress).
+    var opened by remember { mutableStateOf(false) }
+    val seen = remember { Seen() }
+    // Any change of the lines, not only of the first: a gap fill inserts rows in the middle, which can change the key of
+    // the day line the reader is on (the list would then fall back to its index). A new line below moves nothing above.
+    SideEffect {
+        if (lines !== seen.lines) androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation {
+            val had = seen.lines
+            seen.lines = lines
+            val info = list.layoutInfo
+            // requestScrollToItem moves the list at the next layout, not at once. So two compositions before one layout
+            // both read the layout from before the first: the second replaces the first one's ask (and undoes its count)
+            // rather than adding to it.
+            val stale = info === seen.askedFrom
+            val wasShift = seen.askedShift
+            val keepAsk = { s: Seen, i: Any -> s.shownCount += wasShift; s.askedFrom = i; s.askedShift = wasShift }
+            if (stale) seen.shownCount -= seen.askedShift
+            // A failed page's line comes in at the very top, above what was the first line: the list would keep that line
+            // where it was and leave the failure just above the screen. A reader at the top (in the layout they see) is
+            // shown it, in place of the anchor step.
+            val failedNew = earlierFailed != null && (!seen.failed || (stale && seen.askedTop))
+            val failedShows = failedNew && info.visibleItemsInfo.firstOrNull()?.index == 0
+            seen.failed = earlierFailed != null
+            seen.askedFrom = null; seen.askedShift = 0; seen.askedTop = false
+            if (had != null && opened) when (val move = anchorMove(info.visibleItemsInfo.map { AnchorItem(it.key, it.index, it.offset, it.size) },
+                    info.viewportStartOffset, lines.map { it.key }, replace = stale)) {
+                // Only when lines came or went above it (its index moved): a send or a new message below changes nothing.
+                // Went: earlier pages dropped (the conversation moved under them), and the reader is kept where they were.
+                // The offset is negative when the message sat below the top (a day line above it, as at the top of a chat):
+                // the list then draws what is above it in that space, so the message stays exactly where it was.
+                // An item's offset counts from the start of the list's content (after its top padding), as the scroll
+                // offset does: so -offset puts it back exactly (viewportStartOffset is the padding, part of neither).
+                is AnchorMove.To -> {
+                    if (!failedShows) list.requestScrollToItem(move.index, move.offset)
+                    // The lines counted at the last follow-down moved by as many: its "at the end" test counts them.
+                    seen.shownCount += move.shift
+                    seen.askedFrom = info; seen.askedShift = move.shift
+                }
+                // The reader's message itself went (they were reading earlier pages that were dropped): they are not at the
+                // end, and the count is kept no higher than the lines there are.
+                // A replaced ask (stale) is not replaced here: it still moves the list at the next layout, so its count is
+                // kept (put back), and so is the layout it waits for.
+                AnchorMove.Gone -> { if (stale) keepAsk(seen, info); seen.shownCount = minOf(seen.shownCount, lines.size) }
+                AnchorMove.Stay -> if (stale) keepAsk(seen, info)
+            }
+            // Its coming or going moves the lines below by one: counted by the anchor step above, as any line above.
+            if (failedShows) { list.requestScrollToItem(0); seen.askedFrom = info; seen.askedTop = true }
+        }
+    }
+    // The top of the chat on screen: the page before it is owed, once the open has settled at the newest message.
+    val topShown by remember { derivedStateOf { list.layoutInfo.visibleItemsInfo.firstOrNull()?.index == 0 } }
     val lineCount by rememberUpdatedState(lines.size)   // the newest count, for the effects below
     // Follow a new message down only when the reader was at the end before it came; otherwise offer the capsule. "At
     // the end" is measured against the count BEFORE the change: the layout may not be measured yet for the new count.
@@ -324,14 +465,15 @@ private fun Conversation(
     // which can wrap onto a second line.
     val follow = Chat.followKey(thread) + "|" + state.pending.size + "|" + state.pending.count { it.failed } + "|" +
         (Chat.liveChoices(thread)?.key ?: "") + "|" + waiting + "|" + approval + "|" + state.pressing + "|" + state.armed?.n + "|" + state.answered?.at + "|" + state.unsureKey
-    var opened by remember { mutableStateOf(false) }
-    var shownCount by remember { mutableStateOf(0) }
     var pendingCount by remember { mutableStateOf(state.pending.size) }
     var newestShown by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(follow) {
         if (lines.isEmpty()) return@LaunchedEffect
         val lastSeen = list.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
-        val wasAtEnd = lastSeen >= shownCount - 2
+        // Where the last line at the last follow is now: rows that came or went above it since (a page, a gap fill, a
+        // reset) move it. If that line itself is gone (a re-read renumbered it), the count kept at the follow, as moved.
+        val endAt = lines.indexOfFirst { it.key == seen.endKey }
+        val wasAtEnd = lastSeen >= (if (endAt >= 0) endAt + 1 else seen.shownCount) - 2
         // The person's own send always follows down, wherever they had scrolled; only others' messages wait for them.
         val ownSend = state.pending.size > pendingCount
         // Only older rows added (the whole window landing under a first page): nothing new to offer.
@@ -342,7 +484,8 @@ private fun Conversation(
         val shownAt = thread.rows.indexOfFirst { it.id == newestShown }
         val agentAfter = shownAt >= 0 && thread.rows.drop(shownAt + 1).any { it.who == Chat.Who.AGENT }
         val onlyOlder = opened && !ownSend && (newest == newestShown || (newestRow?.who == Chat.Who.PERSON && !agentAfter))
-        shownCount = lines.size
+        seen.shownCount = lines.size
+        seen.endKey = lines.last().key
         pendingCount = state.pending.size
         newestShown = newest
         if (!opened || wasAtEnd || ownSend) {
@@ -384,6 +527,14 @@ private fun Conversation(
     // a capsule it set after a taken-over follow (which the loose one may already read as at the end).
     LaunchedEffect(atEnd) { if (atEnd) unseen = false }
     LaunchedEffect(lastShown) { if (lastShown) unseen = false }
+    // kosmos#8046 slice B: the page before what is shown, when the top shows and after each answered read (a page owed
+    // after a moved answer or a reopen waits for one), and after Try again. One frame first, so a page that just landed
+    // (which moves the top away) is read from the layout that has it; the poller decides whether one is owed.
+    LaunchedEffect(topShown, opened, state.earlier, state.lastChecked, state.fullRead) {
+        if (!opened) return@LaunchedEffect
+        androidx.compose.runtime.withFrameNanos { }
+        if (list.layoutInfo.visibleItemsInfo.firstOrNull()?.index == 0) onEarlier()
+    }
     // Wider bubbles for large text, by the text size drawn: the app's own (LocalDensity under AppTextSize), not the
     // phone's alone.
     val maxWidth = (LocalConfiguration.current.screenWidthDp * if (LocalDensity.current.fontScale > 1.3f) 0.85f else 0.78f).dp
@@ -405,9 +556,11 @@ private fun Conversation(
                     }
                     is Line.Sent -> SentRow(line.pending, name, p, time, maxWidth, agentRunning, line.pending.id in state.retrying,
                         onRetry = { id -> scope.launch { onRetryPending(id) } }, onDelete = onDelete)
+                    is Line.EarlierFailed -> EarlierFailedLine(line.why, p, onRetryEarlier)
                 }
             }
         }
+        if (state.earlier.loading) EarlierLoadingLine(p, Modifier.align(Alignment.TopCenter))
         if (unseen) {
             // The ground colour on the link colour, as the send arrow: readable in dark mode too (white on the light blue is not).
             Text(Chat.newMessagesLine, color = p.ground, fontSize = 14.sp, fontWeight = FontWeight.Medium,

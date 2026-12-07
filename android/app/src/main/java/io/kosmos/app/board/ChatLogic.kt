@@ -619,6 +619,150 @@ object Chat {
         return ThreadRead.NoAnswer
     }
 
+    // MARK: earlier messages (kosmos#8046 slice B; the iPhone's BoardLogic "Earlier messages", the board's EARLIER)
+
+    /** Rows per earlier page the Mac serves (server.js DM_OLDER_PAGE); for the debug fixture to reason with. */
+    const val olderPage = 200
+
+    /** A page of up to 200 messages ending just before [before], which counts from the OLDEST message, so a send
+     *  cannot shift a page. */
+    fun olderRequest(mac: String, session: String, cookie: String?, before: Int): BoardRequest? {
+        if (!Agents.isAgentSession(session) || before <= 0 || before >= 1_000_000_000) return null
+        val headers = macHeaders(cookie) ?: return null
+        return BoardRequest("GET", macBase(mac) + "/api/agent/$session/thread/older?before=$before", headers = headers)
+    }
+
+    sealed interface OlderRead {
+        /** The rows asked for, oldest first, each one's position counted from the oldest message, and the count still
+         *  before them. Positions come from the Mac's rows, so a row the phone cannot draw (no text) shifts nothing. */
+        data class Page(val rows: List<Row>, val positions: List<Int>, val olderCount: Int) : OlderRead
+        /** The answer was not the range asked for: the conversation changed under the page. */
+        data object Moved : OlderRead
+        /** The Mac's own words, or the board's sentence when it gave none. */
+        data class Failed(val why: String) : OlderRead
+    }
+
+    const val olderFailed = "We could not read the earlier messages."
+    const val earlierLoadingLine = "Loading earlier messages\u2026"
+
+    /** earlierFetch: the answer must be exactly the range asked for (a page ending at [before]); a thread that shrank in
+     *  between answers a clamped range, which prepended here would be wrong or doubled rows. */
+    fun readOlder(reply: BoardReply, before: Int): OlderRead {
+        val obj = reply.body
+        val rows = obj?.get("messages") as? List<*>
+        // Every entry a message object, or the answer is not read (the iPhone's [[String: Any]]).
+        if (reply.status !in 200..299 || rows == null || rows.any { it !is Map<*, *> }) {
+            val said = str(obj?.get("error"))?.let(::sentence)?.takeIf { it.isNotBlank() }
+            return OlderRead.Failed(if (reply.status == 0) olderFailed else said ?: olderFailed)
+        }
+        val olderCount = integer(obj["olderCount"]) ?: 0
+        if (olderCount < 0 || olderCount + rows.size != before) return OlderRead.Moved
+        // An empty page would make no progress and be asked again on every read.
+        if (rows.isEmpty()) return OlderRead.Failed(olderFailed)
+        // Ids by position from the oldest message: stable across pages and reads, never shared with the latest read.
+        val parsed = parseRows(rows, idPrefix = "older|$olderCount|")
+        // The position of each row kept, by the same rule parseRows keeps it (a map with text).
+        val positions = rows.indices.filter { (rows[it] as? Map<*, *>)?.get("text") is String }.map { olderCount + it }
+        return OlderRead.Page(parsed, positions, olderCount)
+    }
+
+    /** The earlier messages shown in one open chat, and where they reach. */
+    data class Earlier(
+        val open: Boolean = false,
+        /** The position of the oldest row loaded (0: the first message is loaded). */
+        val before: Int = 0,
+        /** The position just after the newest earlier row. */
+        val end: Int = 0,
+        val rows: List<Row> = emptyList(),
+        val loading: Boolean = false,
+        val filling: Boolean = false,
+        /** A failed load: the line says so until Try again, and nothing loads by itself meanwhile. */
+        val because: String? = null,
+        /** "The thread changed under the page" answers in a row. */
+        val moved: Int = 0,
+        /** The failure is that the thread kept moving, so Try again starts from the latest read (the board's handler). */
+        val movedOut: Boolean = false,
+        /** Bumped by every reset (the board's EARLIER.opening): an answer that comes back for an older one is dropped. */
+        val opening: Int = 0,
+    )
+
+    /** earlierNearTop: whether reaching the top should load the page before it. */
+    fun shouldLoadEarlier(e: Earlier, olderCount: Int): Boolean = when {
+        e.loading -> false
+        e.open -> e.before > 0 && e.because == null
+        else -> olderCount > 0
+    }
+
+    /** The chat's gate: only once the first scroll to the newest message has settled (or the chat is too short to
+     *  scroll), only with the top on screen, and only when [shouldLoadEarlier] allows. */
+    fun shouldAsk(settled: Boolean, topVisible: Boolean, e: Earlier, olderCount: Int): Boolean =
+        settled && topVisible && shouldLoadEarlier(e, olderCount)
+
+    /** The state as a load starts (opening it at the read's olderCount the first time). */
+    fun startLoad(e: Earlier, olderCount: Int): Earlier =
+        (if (e.open) e else Earlier(open = true, before = olderCount, end = olderCount, moved = e.moved, opening = e.opening + 1))
+            .copy(loading = true, because = null)
+
+    /** earlierMore's outcome: rows prepended; the thread moved (start again once, then a failure); or failed. An answer
+     *  for an older opening than the state's is dropped: null. */
+    fun finishLoad(e: Earlier, read: OlderRead, opening: Int): Earlier? {
+        if (opening != e.opening || !e.loading) return null
+        val next = e.copy(loading = false)
+        return when (read) {
+            is OlderRead.Page -> next.copy(rows = read.rows + e.rows, before = read.olderCount, moved = 0)
+            OlderRead.Moved -> {
+                val moved = e.moved + 1
+                if (moved < 2) Earlier(moved = moved, opening = e.opening + 1)
+                else next.copy(moved = moved, because = olderFailed, movedOut = true)
+            }
+            is OlderRead.Failed -> next.copy(because = read.why)
+        }
+    }
+
+    /** Try again: the failure is cleared and the moved count starts over. After a thread that kept moving, it starts again
+     *  from the latest read (closed, so the next load opens at its olderCount), as the board's Try again does. */
+    fun retryEarlier(e: Earlier): Earlier =
+        if (e.movedOut) Earlier(opening = e.opening + 1) else e.copy(because = null, moved = 0)
+
+    /** A moved answer during a gap fill: start again, as earlierFillGap does. */
+    fun resetEarlier(e: Earlier): Earlier = Earlier(moved = e.moved, opening = e.opening + 1)
+
+    /** earlierFillGap: messages that left the latest 200 while the chat was open sit at [end, olderCount). */
+    fun hasGap(end: Int, olderCount: Int): Boolean = olderCount > end
+
+    /** The rows a gap page brings: only those at or after [end] (the page may reach further back than the gap), by their
+     *  positions, so a row the phone dropped shifts nothing. */
+    fun gapRows(rows: List<Row>, positions: List<Int>, end: Int): List<Row> =
+        rows.zip(positions).filter { it.second >= end }.map { it.first }
+
+    /** What the chat draws: the earlier rows, then the latest read's. */
+    fun shownRows(e: Earlier, t: Thread): List<Row> = if (e.open) e.rows + t.rows else t.rows
+
+    /** kosmos#7265: a read that slid the latest window (a new message pushes the oldest out) would take those rows off the
+     *  top of an open chat. The rows that left are kept in the loaded earlier rows from the previous read itself: only
+     *  when the two reads overlap by id (the fresh window's first row is the previous one's row at the same position),
+     *  and not while a page or a gap fill is in flight (they write the same rows). Otherwise unchanged: with pages open the
+     *  gap fill fetches them; with none open they are not kept (they leave the top, as on the iPhone). */
+    fun carryDropped(e: Earlier, previous: Thread?, fresh: Thread): Earlier {
+        // The shift counts the Mac's rows and indexes the parsed ones, as on the iPhone: a row the phone cannot draw in the
+        // window misaligns them, and the id check below then keeps nothing, leaving the rows to the gap fill.
+        if (previous == null || e.loading || e.filling) return e
+        val shift = fresh.olderCount - previous.olderCount
+        val first = fresh.rows.firstOrNull() ?: return e
+        if (shift <= 0 || shift >= previous.rows.size || previous.rows[shift].id != first.id) return e
+        // Positions previous.olderCount until fresh.olderCount. Their ids are by position, as a page's are: a read's id (at,
+        // from, kind and its number in that read) can come back on another row in a later read, and the list keys its
+        // lines by id (a key twice is a crash on Android, where the iPhone only misdraws). Never shared with a page's
+        // either: a page's id is its start and the Mac's id.
+        val dropped = previous.rows.subList(0, shift).mapIndexed { i, r -> r.copy(id = "carried|${previous.olderCount + i}|${r.id}") }
+        if (!e.open) return e.copy(open = true, rows = dropped, before = previous.olderCount, end = fresh.olderCount)
+        // Open: only what lies at or after the loaded rows' end, and only when they reach the previous window.
+        if (e.end < previous.olderCount || e.end >= fresh.olderCount) return e
+        // A backstop only: carried ids are by position, so none can already be loaded.
+        val known = e.rows.mapTo(HashSet()) { it.id }
+        return e.copy(rows = e.rows + dropped.drop(e.end - previous.olderCount).filter { it.id !in known }, end = fresh.olderCount)
+    }
+
     // MARK: layout (runs, times, day lines)
 
     sealed class Item {
