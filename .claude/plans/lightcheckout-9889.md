@@ -1,4 +1,7 @@
-# kosmos#9889: the nine shard jobs check out as a partial clone
+# kosmos#9889: every suite job and the Windows shards check out as a partial clone
+
+(Nine hosted shard jobs a head are the saving; the node macOS job changes too, on our own runners, where the
+checkout already took 1 to 10 s.)
 
 ## Measured (2026-12-07, successful pull request jobs from 22:00 CST; steps from a random 14 jobs of each kind)
 | job kind | whole job (median s) | checkout | tests |
@@ -40,7 +43,7 @@ So the reason lever 5 gave is real but small: about 7 s, against about 80 s save
   This also closes the same hole lever 5 opened on the shell macOS job.
 - windows.yml: `filter: blob:none`.
 - tools/test-ci-gate-armed-2518.sh arm 5: a partial-clone suite job must have that read, on a live line, above the
-  suite step. Shown red with the read removed and with it commented out.
+  suite step. Shown red ten ways (see Review).
 - fetch-depth stays 0 everywhere. A SHALLOW clone would be wrong: browser-checks-pr-select-4119 fails first
   (needCommit), and the whats-new and light-side tests would skip.
 
@@ -59,7 +62,10 @@ All 6 node test files and 10 of the 11 shell tests that read either workflow pas
 
 ## Weakest premise
 The Windows checkout time on a partial clone is not measured anywhere yet; and a test that runs git with the network
-closed off would fail on a fetch (none found by reading; the run shows it as a red, not a silent pass).
+closed off would fail on a fetch (none found by reading). A failed fetch is a red for the gate (the new step), for
+browser-checks-pr-select-4119 (needCommit) and, since review 3, for test-light-side-4911. It is still a quiet exit in
+web.change-dialog's control, which its own comment calls retired; on a pull request that file is the merge base's copy,
+which the new step has already read.
 
 ## Review
 - Round 1 (Opus, whole branch): no blocker, two warnings, both fixed.
@@ -77,3 +83,11 @@ closed off would fail on a fetch (none found by reading; the run shows it as a r
   stopped at "unexpected EOF" and the script still EXITED 0, without its last line. A reader of this test's exit code
   alone would have called that green. The construct is gone; the test's last line is its verdict.
 - The new step is stricter than the gate on purpose: with no merge base the gate stands down, the step is a red job.
+- Round 3 (Opus, whole branch): no blocker, two warnings.
+  1. test-light-side-4911 read a failed fetch as "this clone does not hold the commit" and skipped. It now asks whether
+     the commit is here first: absent skips, here-but-unreadable FAILS. Tried on a real partial clone: fetching
+     forbidden fails, fetching allowed reads (the control), an absent commit skips. The test passes here, 96 lines.
+  2. A reused self-hosted folder stays partial for later branches. NOT NEW: main's shell macOS job has been a partial
+     clone on those runners since lever 5 (2026-12-04), so the folder already is one. A branch with this change gets
+     the new step; a branch without it is as main is today. Arm 5's stand-down line no longer says "from disk".
+     Not checked: whether checkout clears the filter on a later unfiltered run.
