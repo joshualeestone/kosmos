@@ -82,9 +82,7 @@ test('#10274: a broken record falls back to the modified-time order and is left 
   pause();
   write(p.dir, 'finished-report.pdf', OLD);
   // CONTROL: with the record intact the newcomer is first, so the fallback below is a real change of order.
-  const good = fs.readFileSync(firstseen.fileFor(p.id), 'utf8');
   assert.equal(names(tile(p))[0], 'finished-report.pdf');
-  fs.writeFileSync(firstseen.fileFor(p.id), good);   // as before the newcomer was stamped
   fs.writeFileSync(firstseen.fileFor(p.id), '{not json');
   firstseen._resetForTest();
   const r = tile(p);
@@ -145,7 +143,7 @@ test('#10274: a walk cut short by its budget keeps the names it did not reach', 
   assert.ok(!rec().dirs.includes('bulk'), 'bulk/ is not recorded as read in full');
 });
 
-test('#10274: a walk cut short keeps the names it did not reach; a complete walk drops what is gone', () => {
+test('#10274: a flat look keeps the subfolder names it did not read; a full look drops what is gone', () => {
   const p = folder();
   write(p.dir, 'top.txt', new Date(RECENT));
   write(p.dir, 'sub/deep.txt', new Date(RECENT));
@@ -158,6 +156,34 @@ test('#10274: a walk cut short keeps the names it did not reach; a complete walk
   fs.rmSync(path.join(p.dir, 'top.txt'));
   projects.listFiles(p.dir, 10, { firstSeen: p.id });
   assert.deepEqual(rec(), ['sub/deep.txt'], 'a complete walk drops a file that is gone');
+});
+
+test('#10274: a project pointed at another folder starts again as a first look', () => {
+  const p = folder();
+  eleven(p.dir);
+  tile(p);
+  const other = folder();
+  eleven(other.dir);
+  write(other.dir, 'old.pdf', OLD);
+  // The same project id, now on another folder: every name there is new to the record, but none came in since a look.
+  const r = projects.listFiles(other.dir, 10, { firstSeen: p.id });
+  assert.deepEqual(names(r), names(projects.listFiles(other.dir, 10)), 'the modified-time order, as a first look');
+  assert.equal(JSON.parse(fs.readFileSync(firstseen.fileFor(p.id), 'utf8')).root, other.dir);
+});
+
+// The stamp hashes the walk's rows after the sort, so an order change alone already moves it; this pins that.
+test('#10274: the tile\'s stamp moves when only its order does', () => {
+  const p = folder();
+  eleven(p.dir);
+  tile(p);
+  pause();
+  write(p.dir, 'finished-report.pdf', OLD);
+  const a = tile(p);
+  fs.writeFileSync(firstseen.fileFor(p.id), '{not json');   // the record lost: same files, the modified-time order
+  firstseen._resetForTest();
+  const b = tile(p);
+  assert.notDeepEqual(names(a), names(b), 'CONTROL: the order changed');
+  assert.notEqual(a.stamp, b.stamp);
 });
 
 test('#10274: the record is owner-only and under the store, one per project', { skip: NO_POSIX_MODES }, () => {

@@ -8,7 +8,8 @@
  * (its door reads "View All" with no count, #3306). No file time on a Mac tells that copy from an old file (measured on
  * the card: change times move in bulk sweeps and on Open; creation time is pulled back with the modified time).
  *
- * How: one small JSON file per project, { v, dirs, seen: { name: ms } }. The tile sorts on the later of a file's
+ * How: one small JSON file per project, { v, root, dirs, seen: { name: ms } }. `root` is the folder's real path: a
+ * project pointed at another folder (or its folder renamed) starts again as a first look, since its names are new. The tile sorts on the later of a file's
  * first-seen time and its modified time (projects.listFiles), so a stamp of 0 means "its modified time, as before".
  *   - A name not yet recorded is stamped NOW only when its folder was read in full on an earlier look (`dirs`): that is
  *     a file that came in since. Anywhere else (a project's first look, a folder reached for the first time because
@@ -47,13 +48,13 @@ function readRecord(projectId) {
   let rec = null;
   try {
     const got = JSON.parse(fs.readFileSync(file, 'utf8'));
-    const ok = got && typeof got === 'object' && got.v === VERSION && Array.isArray(got.dirs)
+    const ok = got && typeof got === 'object' && got.v === VERSION && typeof got.root === 'string' && Array.isArray(got.dirs)
       && got.seen && typeof got.seen === 'object' && !Array.isArray(got.seen);
     if (ok) {
       const seen = new Map();
       for (const [name, t] of Object.entries(got.seen)) if (Number.isFinite(t)) seen.set(name, t);
       const dirs = new Set(got.dirs.filter((d) => typeof d === 'string'));
-      if (seen.size <= MAX_NAMES) rec = { dirs, seen };
+      if (seen.size <= MAX_NAMES) rec = { root: got.root, dirs, seen };
     }
   } catch { rec = null; }
   cache.set(projectId, { key, rec });
@@ -62,7 +63,7 @@ function readRecord(projectId) {
 
 function save(projectId, rec) {
   const file = fileFor(projectId);
-  const body = JSON.stringify({ v: VERSION, dirs: [...rec.dirs], seen: Object.fromEntries(rec.seen) });
+  const body = JSON.stringify({ v: VERSION, root: rec.root, dirs: [...rec.dirs], seen: Object.fromEntries(rec.seen) });
   fs.mkdirSync(dir(), { recursive: true });
   require('./securewrite').writeSecret(file, body, 0o600, { atomicOnly: true });
   cache.delete(projectId);   // the next read takes the file as written
@@ -72,14 +73,17 @@ function save(projectId, rec) {
  * Each of `names`' first-seen time (a Map name -> ms, 0 for "not seen arrive"), or null when the record cannot be
  * used. `readInFull` lists the folders (listFiles' rel names, '' for the top) whose every entry this walk read.
  */
-function stamp(projectId, names, { readInFull = [], now = Date.now() } = {}) {
+function stamp(projectId, names, { readInFull = [], root = '', now = Date.now() } = {}) {
   try {
     if (projectId == null || projectId === '') return null;
     const read = readRecord(projectId);
     if (!read) return null;   // present but not trustworthy: the old order, and the file is left for a person to see
     // A copy, so a save that fails leaves the cached record as it is on disk.
-    const rec = read.missing ? { dirs: new Set(), seen: new Map() } : { dirs: new Set(read.dirs), seen: new Map(read.seen) };
-    let changed = Boolean(read.missing);
+    // Another folder (repointed, or renamed) is a first look: the old names say nothing about this one.
+    const fresh = read.missing || read.root !== String(root);
+    const rec = fresh ? { root: String(root), dirs: new Set(), seen: new Map() }
+      : { root: read.root, dirs: new Set(read.dirs), seen: new Map(read.seen) };
+    let changed = fresh;
     const here = new Set(names);
     for (const name of here) {
       if (rec.seen.has(name)) continue;
