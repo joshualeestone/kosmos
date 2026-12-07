@@ -3,7 +3,8 @@
 Side branch into android-shell-8046. Rebases last after the 0.8.52 cut (Liu m8880: #10392, #10396, then Sub-Zero's parts).
 
 ## Done when
-1. TalkBack on a kept message says who wrote it ("You" or the agent's name), the time when the row has one, then the words (Markdown marks not read), as the iPhone's ChatView `spoken(who:at:text:)` does.
+1. TalkBack on a kept message says who wrote it ("You" or the agent's name), the time when the row has one, then the words (Markdown marks not read), in the shape of the iPhone's ChatView `spoken(who:at:text:)`. Deliberate difference: the iPhone reads Markdown marks
+   aloud (Board.messageSpoken passes text with no table through), Android reads the text as drawn.
 2. The bubble's TalkBack actions (Copy text now; Reply and reactions from parts 2 and 3) and each link's own stop are still there.
 3. The time line under the bubble is not read a second time.
 
@@ -17,6 +18,7 @@ Side branch into android-shell-8046. Rebases last after the 0.8.52 cut (Liu m888
 - Pending bubbles keep their own labels (outside this change).
 
 ## Weakest part
-That Compose keeps each link as its own TalkBack stop once the Text node has a contentDescription. Reasoned from Compose
-1.7's LinkAnnotation children, not heard. Needs a TalkBack-on read on the AVD (the same read #10364 and D still owe).
+That TalkBack still offers each link once the Text node has a contentDescription. Narrowed from Compose 1.7.3's
+bytecode: TextLinkScope draws each link as a child Box with combinedClickable, and a parent contentDescription removes
+no children (only clearAndSetSemantics or a merge would). Not heard. Needs a TalkBack-on read on the AVD (the same read #10364 and D still owe).
 Would change my mind: TalkBack skipping the links, in which case the label moves to a leaf before the bubble.

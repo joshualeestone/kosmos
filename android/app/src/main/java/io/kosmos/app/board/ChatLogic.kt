@@ -1072,10 +1072,11 @@ object Chat {
     /** The links a message shows, in order (the iPhone's messageLinks; TalkBack actions for them are not wired yet). */
     fun links(text: String): List<String> = spans(text).filterIsInstance<Span.Link>().map { it.url }
 
-    /** kosmos#8046 (TalkBack bubble read): what TalkBack says for a bubble, the iPhone's ChatView `spoken(who:at:text:)`:
-     *  who wrote it, the time when the row has one, then the words as drawn (Markdown marks not read, a link by its
-     *  words). [who] is "You" for the person's own. Only the label: the bubble keeps its own node, so its actions and
-     *  each link's stop stay where they are. */
+    /** kosmos#8046 (TalkBack bubble read): what TalkBack says for a bubble, shaped as the iPhone's ChatView
+     *  `spoken(who:at:text:)`: who wrote it, the time when the row has one, then the words. Unlike the iPhone (whose
+     *  Board.messageSpoken passes text with no table through unchanged, marks and all), the words are read as the bubble
+     *  draws them: no Markdown marks, a link by its words. [who] is "You" for the person's own. Only the label: the bubble
+     *  keeps its own node, so its actions and each link's stop stay where they are. */
     fun bubbleSpoken(who: String, at: String?, text: String): String =
         who + (at?.let { ", $it" } ?: "") + ": " + spans(text).joinToString("") { when (it) { is Span.Text -> it.text; is Span.Link -> it.text } }
 

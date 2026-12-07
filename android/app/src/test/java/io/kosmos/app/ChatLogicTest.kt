@@ -5,7 +5,6 @@ import io.kosmos.app.board.BoardReply
 import io.kosmos.app.board.Chat
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -342,13 +341,14 @@ class ChatLogicTest {
         assertEquals("\uD83D\uDE00 done.", Chat.sentence("\uD83D\uDE00 done"))
     }
 
-    // kosmos#8046 TalkBack bubble read: the iPhone's spoken(who:at:text:) vectors, Markdown marks not read.
+    // kosmos#8046 TalkBack bubble read: the iPhone's spoken(who:at:text:) shape; the words as drawn (the iPhone reads marks).
     @Test fun bubbleSpokenNamesTheSpeakerAndTime() {
         assertEquals("Dana, 8:05 AM: Noted.", Chat.bubbleSpoken("Dana", "8:05 AM", "Noted."))
         assertEquals("You: Thanks", Chat.bubbleSpoken("You", null, "Thanks"))
         assertEquals("Dana, 9:00 AM: bold and code, see the docs",
             Chat.bubbleSpoken("Dana", "9:00 AM", "**bold** and `code`, see [the docs](https://example.com/d)"))
-        // Control: the raw text would read the marks out.
-        assertNotEquals("Dana, 9:00 AM: **bold**", Chat.bubbleSpoken("Dana", "9:00 AM", "**bold**"))
+        // Control: a text with no marks is read unchanged, so the stripping above is the marks' doing.
+        assertEquals("Dana, 9:00 AM: bold and code, see the docs", Chat.bubbleSpoken("Dana", "9:00 AM", "bold and code, see the docs"))
+        assertEquals("Dana, 9:00 AM: bold", Chat.bubbleSpoken("Dana", "9:00 AM", "**bold**"))
     }
 }
