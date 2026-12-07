@@ -14,3 +14,11 @@ would not exercise the in-flight path. Test only; no product code.
 
 **Weakest premise:** that the fake's name and the forced platform are the whole Windows difference. Not measured on
 Windows; Mona Lisa's next Windows run is the measurement.
+
+## 12-07, the pull request's own Windows job (shard 4)
+
+It ran the file's other tests on Windows for the first time past the #9809 one, and one more was red: the #9796
+review 2 test asserts the remembered file's mode is 0o600, and Windows reports 0o666 (438). Windows has no POSIX
+mode bits, so the assertion is made off Windows only, the form five other private-file tests in engine/ already use.
+What the file guards on Windows is unchanged: the rename and no temp file left beside it are still asserted.
+

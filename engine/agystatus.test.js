@@ -217,8 +217,9 @@ test('kosmos#9796 review 2: a check that cannot confirm after a yes takes the gr
     assert.equal(c.checkedAt, at);
     assert.equal(c.checkedLive, false);
     assert.equal(c.lastCheckUnconfirmedAt, doubted.unconfirmedAt, 'the row cannot say its last check failed');
-    // Review 3: written whole (a rename), private, with no temp file left beside it.
-    assert.equal(fs.statSync(path.join(dir, 'last.json')).mode & 0o777, 0o600);
+    // Review 3: written whole (a rename), private, with no temp file left beside it. Windows has no POSIX mode bits (it
+    // reports 0o666), so the mode is checked off Windows only, as the other private-file tests do (kosmos#9809).
+    if (process.platform !== 'win32') assert.equal(fs.statSync(path.join(dir, 'last.json')).mode & 0o777, 0o600);
     assert.deepEqual(fs.readdirSync(dir), ['last.json']);
     // "Not offered here" is no evidence either way, and leaves the note and the green alone.
     agystatus.remember({ installed: true, signedIn: true });
