@@ -28,6 +28,7 @@ const { pasteWire, bufferArg } = chat._pasteForTest;
 const TMUX_BIN = process.env.AGENT_WORKFORCE_TMUX_BIN || 'tmux';
 
 // What tmux stores for an argument, by the rule measured on 3.6a: a final `\;` is a semicolon, a final bare `;` is dropped.
+// A MODEL, not tmux: the steps tests use it, and only the real-tmux test at the end shows the model is tmux's rule.
 const stored = (arg) => (arg.endsWith('\\;') ? arg.slice(0, -2) + ';' : arg.endsWith(';') ? arg.slice(0, -1) : arg);
 
 // The set-buffer data arguments of one paste, in order, through the scripted runner.
@@ -74,7 +75,9 @@ test('kosmos#10395: a real tmux stores every chunk whole when it is written thro
   delete env.TMUX;   // a run from inside tmux must never reach the caller's server
   delete env.TMUX_TMPDIR;
   const tmux = (...args) => execFileSync(TMUX_BIN, ['-S', sock, ...args], { env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
-  t.after(() => { try { killServerAt(TMUX_BIN, sock, { env, stdio: 'ignore' }); } catch { /* already gone */ } fs.rmSync(dir, { recursive: true, force: true }); });
+  // The folder is removed only after the server is ended: a kill that is refused or fails reaches the run as an error,
+  // and the socket stays where it can be found. (No socket there: killServerAt does nothing and answers null.)
+  t.after(() => { killServerAt(TMUX_BIN, sock, { env, stdio: 'ignore' }); fs.rmSync(dir, { recursive: true, force: true }); });
   try { tmux('-f', '/dev/null', 'new-session', '-d', '-s', 'semi10395', 'sleep 600'); } catch (e) {
     if (e && e.code === 'ENOENT') assert.fail('this test needs tmux installed (' + TMUX_BIN + ' was not found)');
     throw e;
@@ -82,7 +85,9 @@ test('kosmos#10395: a real tmux stores every chunk whole when it is written thro
   const keep = (arg) => { tmux('set-buffer', '-b', 'k', '--', arg); const out = tmux('show-buffer', '-b', 'k'); tmux('delete-buffer', '-b', 'k'); return out; };
   // CONTROL: the loss is real on this tmux. If a later tmux stops dropping it, this says so and the escape can go.
   assert.equal(keep('abc;'), 'abc', 'CONTROL: tmux drops a semicolon that ends an argument');
-  for (const chunk of ['abc;', 'a\\;', 'a;;', ';', 'abc', 'a;b', 'abc; ', 'a\\', 'a\\\\', '-n x', '·;', 'x'.repeat(255) + ';']) {
+  for (const chunk of ['abc;', 'a\\;', 'a\\\\;', 'a\\;;', 'a;;', ';', 'abc', 'a;b', 'abc; ', 'a\\', 'a\\\\', '-n x', '-n x;', 'a\nb;', '·;', 'x'.repeat(255) + ';',
+    // Review 1, measured there too: nothing else is special after `--`.
+    '{', '}', '#{pane_id}', '~', '${HOME}', '%1']) {
     assert.equal(keep(bufferArg(chunk)), chunk, 'stored whole: ' + JSON.stringify(chunk.slice(0, 12)));
   }
 });

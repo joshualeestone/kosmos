@@ -1036,8 +1036,8 @@ function* pasteWireSteps(target, wire) {
     const buf = `${tag}-${idx}`;
     // `--` is load-bearing: without it a chunk that begins with `-` is parsed as
     // set-buffer flags (measured on tmux 3.6a: `set-buffer -b b '-n x'` errors
-    // "unknown buffer"). After `--`, the chunk is literal data of any bytes.
-    // kosmos#10395: and a chunk that ENDS in a semicolon is written with that one escaped (bufferArg).
+    // "unknown buffer"). After `--`, the chunk is literal data of any bytes BUT ONE:
+    // kosmos#10395: tmux still drops a semicolon that ends it, so that one is written escaped (bufferArg).
     const set = yield ['set-buffer', '-b', buf, '--', bufferArg(chunks[idx])];
     if (!set.ran || set.status !== 0) {
       yield ['delete-buffer', '-b', buf]; // best-effort; the buffer may not exist

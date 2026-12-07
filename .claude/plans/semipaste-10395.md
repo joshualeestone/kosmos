@@ -24,3 +24,8 @@ That the final-semicolon rule is all of tmux's argument parsing that touches dat
 
 ## Tests
 engine/chat.semipaste-10395.test.js: the escape rule; a line with a semicolon at byte 256 through the real paste steps (with a control line and the one-character-short control); a real private tmux server (`tmux -S <own socket>`, TMUX removed from the environment, ended by test-support/tmux-kill.js killServerAt) storing twelve chunks whole. Mutants, each alone and restored, all red: no escape (the old code; also seen for real when my first edit wrote the escape with one backslash, a no-op, and all three tests failed); escape every semicolon; escape a leading one too; double the backslash; not wired into the paste.
+
+## Review 1 (Opus, blind): no blocker or warning
+Measured by the reviewer on its own private tmux 3.6a server: the claim holds for ten shapes of final semicolon; through the fix 62 inputs were stored byte for byte; nothing else is special after `--` ({ } # #{pane_id} #(date) ~ $ ${HOME} %1, quotes, escapes). Chunk boundaries are safe: a chunk is never empty, and a cut between a backslash and a semicolon loses nothing.
+NITs taken: the older comment "literal data of any bytes" now says "but one"; ten more chunks in the real-tmux test (four semicolon shapes and six of the other bytes); the test no longer swallows a failed server end before removing its folder; the model helper is marked as a model.
+NIT recorded, not built here: `send-keys -l -- <text>` has the same loss (engine/connect.js:1526, engine/agysignin.js:750). Neither can end in a semicolon today because each is gated by a character set that has none; widening either would bring the loss back. For the card.
