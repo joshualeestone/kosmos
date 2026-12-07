@@ -16,6 +16,13 @@ const { select } = require('./tools/shell-shard');
 const { matrix } = require('./tools/ci-suite-matrix');
 
 const ROOT = __dirname;
+/* kosmos#10173: every child this file starts has a time limit. One run on a loaded Mac found tools/node-shard.js still
+   running 16 minutes after it was started, holding the whole merge probe; it normally ends in milliseconds. With a
+   limit the child is killed and its test fails within 60 s with a reason, instead of holding the run. Not scaled by
+   KOSMOS_TEST_TIME_SCALE: each of these children does milliseconds of work, so 60 s is already a wide margin. */
+const LIMIT = { timeout: 60000, killSignal: 'SIGKILL' };
+// What a child that did not end as expected said: its spawn error, how it ended, and its stderr.
+const said = (r) => [r.error ? r.error.message : '', 'status ' + r.status + ', signal ' + r.signal, r.stderr || ''].filter(Boolean).join('; ');
 const WF = fs.readFileSync(path.join(ROOT, '.github', 'workflows', 'test.yml'), 'utf8');
 
 // The files run-tests.sh counts: engine/*.test.js and *.test.js at the root, as it names them (relative).
@@ -106,11 +113,6 @@ test('forPlatform: absolute and relative paths, order kept, and the refusals', (
 
 test('the command line: a platform narrows the shard, a stale entry exits 2 with the reason', () => {
   const files = suiteFiles();
-  /* kosmos#10173: a time limit on each child. One run of this file on a loaded Mac left node-shard.js waiting on its
-     input for 16 minutes with nothing to say why; it reads its input to the end in a few milliseconds. With a limit
-     the child is killed and the test fails at once, naming the signal, instead of holding the whole run. */
-  const LIMIT = { timeout: 60000, killSignal: 'SIGKILL' };
-  const said = (r) => (r.error ? r.error.message + ' (signal ' + r.signal + ')' : r.stderr);
   const run = (args) => cp.spawnSync(process.execPath, [path.join(ROOT, 'tools', 'node-shard.js'), ...args], { input: files.join('\n') + '\n', encoding: 'utf8', ...LIMIT });
   const mac = run(['1', '1', 'mac']);
   assert.equal(mac.status, 0, said(mac));
@@ -133,10 +135,10 @@ test('run-tests.sh: the platform is read once, unset, refused without a node sha
   const realNode = process.execPath.replace(/\\/g, '/');
   fs.writeFileSync(path.join(stub, 'node'), `#!/bin/sh\ncase "$1" in -e) exec "${realNode}" "$@" ;; esac\nexit 97\n`, { mode: 0o755 });
   fs.writeFileSync(path.join(stub, 'yarn'), '#!/bin/sh\nexit 97\n', { mode: 0o755 });
-  const go = (env) => cp.spawnSync('bash', [path.join(ROOT, 'tools', 'run-tests.sh')], { encoding: 'utf8', env: { PATH: stub + path.delimiter + process.env.PATH, HOME: process.env.HOME, KOSMOS_NO_WAIT: '1', KOSMOS_TEST_PART_LOCAL: '1', ...env } });
+  const go = (env) => cp.spawnSync('bash', [path.join(ROOT, 'tools', 'run-tests.sh')], { encoding: 'utf8', env: { PATH: stub + path.delimiter + process.env.PATH, HOME: process.env.HOME, KOSMOS_NO_WAIT: '1', KOSMOS_TEST_PART_LOCAL: '1', ...env }, ...LIMIT });
   for (const env of [{ KOSMOS_NODE_PLATFORM: 'linux' }, { KOSMOS_TEST_PART: 'node', KOSMOS_NODE_PLATFORM: 'mac' }, { KOSMOS_TEST_PART: 'node', KOSMOS_NODE_SHARD: '1/3', KOSMOS_NODE_PLATFORM: 'windows' }]) {
     const r = go(env);
-    assert.equal(r.status, 2, JSON.stringify(env) + ' was not refused: ' + r.stderr.slice(0, 300));
+    assert.equal(r.status, 2, JSON.stringify(env) + ' was not refused: ' + said(r).slice(0, 300));
     assert.match(r.stderr, /KOSMOS_NODE_PLATFORM must be linux or mac and only with KOSMOS_NODE_SHARD/);
   }
 });
@@ -151,7 +153,8 @@ test('the matrix: main and the kill switch get every node file on a Mac; the spl
   assert.deepEqual(on.filter((x) => x.node_platform === 'linux').map((x) => x.node_shard), Array.from({ length: ns.NODE_SHARDS }, (_, k) => `${k + 1}/${ns.NODE_SHARDS}`));
   assert.deepEqual(on.filter((x) => x.node_platform === 'mac').map((x) => x.node_shard), ['1/1']);
   assert.deepEqual(matrix('on').filter((x) => x.part === 'shell'), matrix('off').filter((x) => x.part === 'shell'), 'the shell jobs are the same in both shapes');
-  const cli = cp.spawnSync(process.execPath, [path.join(ROOT, 'tools', 'ci-suite-matrix.js'), 'on'], { encoding: 'utf8' });
+  const cli = cp.spawnSync(process.execPath, [path.join(ROOT, 'tools', 'ci-suite-matrix.js'), 'on'], { encoding: 'utf8', ...LIMIT });
+  assert.equal(cli.status, 0, said(cli));
   assert.deepEqual(JSON.parse(cli.stdout), matrix('on'));
   assert.equal(cli.stdout.trim().split('\n').length, 1, 'one line: it is written to GITHUB_OUTPUT as name=value');
 });
@@ -172,8 +175,8 @@ test('test.yml: the split is asked for only on a pull request with the variable 
       fs.writeFileSync(out, '');
       fs.mkdirSync(path.join(dir, 'tools'));
       fs.writeFileSync(path.join(dir, 'tools', 'ci-suite-matrix.js'), fake === undefined ? fs.readFileSync(path.join(ROOT, 'tools', 'ci-suite-matrix.js'), 'utf8').replace("require('./node-shard')", `require(${JSON.stringify(path.join(ROOT, 'tools', 'node-shard.js'))})`) : fake);
-      const r = cp.spawnSync('bash', ['-e', '-c', block], { cwd: dir, encoding: 'utf8', env: { PATH: process.env.PATH, GITHUB_OUTPUT: out, ...env } });
-      assert.equal(r.status, 0, r.stderr);
+      const r = cp.spawnSync('bash', ['-e', '-c', block], { cwd: dir, encoding: 'utf8', env: { PATH: process.env.PATH, GITHUB_OUTPUT: out, ...env }, ...LIMIT });
+      assert.equal(r.status, 0, said(r));
       const m = fs.readFileSync(out, 'utf8').match(/^suite_matrix=(.*)\n$/);
       return { written: fs.readFileSync(out, 'utf8'), matrix: m ? JSON.parse(m[1]) : null, said: r.stdout };
     } finally { fs.rmSync(dir, { recursive: true, force: true }); }
