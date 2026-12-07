@@ -1377,7 +1377,7 @@ if [ "$_suite_exit" -ne 0 ]; then
     printf '%s version=%s isolation_rerun=%s suite_exit=%s route=%s\n' "$(date -u +%FT%TZ)" "$V" "$_rr_word" "$_suite_exit" "$_rr_route"
   } >> "$HOME/.claude/logs/cut-suite-runs.log" 2>/dev/null || true
   if [ "$_rr_rc" -ne 0 ]; then
-    echo "the suite is genuinely red: a failing file (or the whole gate) stayed red when re-run alone, the shell part, run after the node files were dismissed, was red twice or red with a leak (#9713, #10331; its output, if it ran: $_suite_log.shell-part.log), or the failure could not be isolated. Aborting the cut. Full output: $_suite_log"
+    echo "the suite is genuinely red: a failing file (or the whole gate) stayed red when re-run alone, the shell part, run after the node files were dismissed, was red twice, red with a leak or with a leak record that could not be read, or never started (#9713, #10331; its output, if it ran: $_suite_log.shell-part.log), or the failure could not be isolated. Aborting the cut. Full output: $_suite_log"
     exit 1
   fi
   # kosmos#9878: when the shell part ran here for the first time (#9713), its count is in its own log; read its last

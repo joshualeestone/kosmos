@@ -455,8 +455,18 @@ if out="$(env -u KOSMOS_SHELL_RERUN_CMD bash -c '. "$1/tools/lib/cut-rerun-guard
 printf '%s\n' "if (process.argv[2] === 'list') console.log('a\\nb\\nc');" > "$stub/tools/shell-shard.js"
 printf '%s\n' 'echo "run-tests: refusing: the machine is held by someone else"; exit 1' > "$stub/tools/run-tests.sh"
 if out="$(env -u KOSMOS_SHELL_RERUN_CMD KOSMOS_SUITE_RERUN_SLEEP=0 bash -c '. "$1/tools/lib/cut-rerun-guard.sh"; kosmos_isolation_rerun_verdict "$2" "$3" 1' _ "$REPO" "$log_stub" "$stub")"; then rc=0; else rc=$?; fi
-[ "$rc" -eq 1 ] && [ "$(route_of "$out" "$rc")" = shell_part_not_started ] && case "$out" in *"did not start on attempt 1/2"*"did not start on attempt 2/2"*) true ;; *) false ;; esac \
-  && ok "#9713 a run-tests.sh that refuses before shell-shard starts -> 'did not start' (tried twice, #10331), route shell_part_not_started" || bad "#9713 refusal (rc=$rc, route $(route_of "$out" "$rc")): $out"
+[ "$rc" -eq 1 ] && [ "$(route_of "$out" "$rc")" = shell_part_not_started ] && case "$out" in *"did not start on attempt 1/2"*"tried again only with KOSMOS_SUITE_RERUN_MAX=2"*) true ;; *) false ;; esac && case "$out" in *"attempt 2/2"*) false ;; *) true ;; esac \
+  && ok "#9713 a run-tests.sh that refuses before shell-shard starts -> 'did not start', NOT tried again by default (#10331), route shell_part_not_started" || bad "#9713 refusal (rc=$rc, route $(route_of "$out" "$rc")): $out"
+# kosmos#10331: with 2 asked for, a run that did not start is tried again, and a green then is the plain route: the
+# second-run route is only for a red with clean leak guards.
+: > "$stub/tries"
+printf '%s\n' 'echo x >> "$(dirname "$0")/../tries"; if [ "$(wc -l < "$(dirname "$0")/../tries" | tr -d " ")" -lt 2 ]; then echo "run-tests: refusing: the machine is held by someone else"; exit 1; fi; echo "shell-shard 1/1: 3 of 3 test:shell commands"; echo "shell-shard 1/1: all 3 passed"' > "$stub/tools/run-tests.sh"
+if out="$(env -u KOSMOS_SHELL_RERUN_CMD KOSMOS_SUITE_RERUN_SLEEP=0 KOSMOS_SUITE_RERUN_MAX=2 bash -c '. "$1/tools/lib/cut-rerun-guard.sh"; kosmos_isolation_rerun_verdict "$2" "$3" 1' _ "$REPO" "$log_stub" "$stub")"; then rc=0; else rc=$?; fi
+[ "$rc" -eq 0 ] && [ "$(route_of "$out" "$rc")" = files_then_shell ] && case "$out" in *"did not start on attempt 1/2"*"green on attempt 2/2"*) true ;; *) false ;; esac \
+  && ok "#10331 with 2 asked, a run that did not start is tried again; green then is route files_then_shell, not the second-run route" || bad "#10331 not-started retry (rc=$rc, route $(route_of "$out" "$rc")): $out"
+# A budget that cannot be read says what it is read as, and no longer says "once".
+if out="$(KOSMOS_SUITE_RERUN_SLEEP=0 KOSMOS_SUITE_RERUN_MAX=abc KOSMOS_SHELL_RERUN_CMD=true kosmos_isolation_rerun_verdict "$log_pass" "$WORK" 1)"; then rc=0; else rc=$?; fi
+if has "$out" "it is read as 1" && ! has "$out" "running the shell part once"; then ok "#10331 an unreadable budget is said truthfully"; else bad "#10331 unreadable budget wording: $out"; fi
 printf '%s\n' 'echo "shell-shard 1/1: 3 of 3 test:shell commands"; exit 1' > "$stub/tools/run-tests.sh"
 if out="$(env -u KOSMOS_SHELL_RERUN_CMD bash -c '. "$1/tools/lib/cut-rerun-guard.sh"; kosmos_isolation_rerun_verdict "$2" "$3" 1' _ "$REPO" "$log_stub" "$stub")"; then rc=0; else rc=$?; fi
 [ "$rc" -eq 1 ] && [ "$(route_of "$out" "$rc")" = shell_part_red ] && ok "#9713 a shell-shard that started and failed -> red, route shell_part_red" || bad "#9713 started red (rc=$rc, route $(route_of "$out" "$rc")): $out"

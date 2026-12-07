@@ -292,7 +292,8 @@ kosmos_isolation_rerun_verdict() {
 # A LEAK IS NEVER GIVEN A SECOND RUN. The suite's leak guards (#3011, #4273) judge state left on the machine, not
 # load, and the node path above refuses to dismiss them (kosmos#9708). Each run here is given its own failures-report
 # path, run-tests.sh writes its leak record beside it (<path>.gates, in a shell-only run too), and after a red run
-# that record is read: a red guard, or a record that is missing or cut short, ends it there.
+# that record is read: a red guard, or a record that is missing or cut short, ends it there. "Clean" means the guards
+# that were armed in that run found nothing; a guard the run could not arm reds nothing in either run.
 # Attempts: always 2 at most. KOSMOS_SUITE_RERUN_MAX (1 to 5 is read) no longer changes that: 1 is raised to 2 and
 # more than 2 is held to 2. A cut runs
 # the shell part one command at a time (release.sh exports KOSMOS_SHELL_PARALLEL=1), so one attempt costs at most a cut
@@ -311,14 +312,17 @@ kosmos_isolation_rerun_verdict() {
 # Environment: the run inherits KOSMOS_TEST_PART=shell and KOSMOS_TEST_PART_LOCAL=1 (run-tests.sh does not unset them),
 # which neither a local whole run nor CI exports; every nested run-tests.sh in the shell tests pins its own part.
 kosmos_shell_part_rerun_verdict() {
-  local repo="$1" max="${2:-1}" out_log="${3:-}" made_log=0 attempt rc why need_proof=0 want="" before started gates rep
+  local repo="$1" max="${2:-1}" out_log="${3:-}" made_log=0 attempt rc why need_proof=0 want="" before started gates rep asked
   case "$max" in
     [1-5]) ;;
-    *) echo "isolation-rerun: shell-part budget '$max' is not a whole number from 1 to 5; running the shell part once."; max=1 ;;
+    *) echo "isolation-rerun: shell-part budget '$max' is not a whole number from 1 to 5; it is read as 1 (a red with clean leak guards still gets its one second run)."; max=1 ;;
   esac
   # At most 2: one attempt took 49 min on 12-02, and the cut's renewals for this stretch last about 2 h (#5134).
   if [ "$max" -gt 2 ]; then echo "isolation-rerun: shell-part budget $max is more than 2, which would outlast the cut's claim renewals; running it at most 2 times."; max=2; fi
-  # kosmos#10331: one second run by default (see the header): a budget of 1 is 2 here.
+  # kosmos#10331: one second run by default (see the header): a budget of 1 is 2 here. What was asked for is kept:
+  # a run that never started is tried again only when 2 or more was asked, as before (each such try can be a whole
+  # queue wait, over an hour and a half).
+  asked="$max"
   if [ "$max" -lt 2 ]; then max=2; fi
   echo "isolation-rerun: node was red, so the suite never ran its shell part (test:shell and the gates after it). Running that part now, alone; the cut goes on only if it is green (kosmos#9713)."
   # The log must be a real file: the proof below is read from it.
@@ -396,6 +400,11 @@ kosmos_shell_part_rerun_verdict() {
       esac
     fi
     rm -f "${rep:?}" "${rep:?}.gates"
+    if [ "$started" = 0 ] && [ "$asked" -lt 2 ]; then
+      echo "  shell part: it did not start, so no shell test ran in this cut. It is unverified, and the cut aborts. Its output: $out_log"
+      echo "  (A run that does not start is tried again only with KOSMOS_SUITE_RERUN_MAX=2 set before the cut.)"
+      return 1
+    fi
     attempt=$((attempt + 1))
     if [ "$attempt" -le "$max" ] && [ "$sleep_s" -gt 0 ]; then sleep "$sleep_s"; fi
   done
@@ -407,8 +416,8 @@ kosmos_shell_part_rerun_verdict() {
 # kosmos#9713: which route decided a verdict, for release.sh's cut-suite-runs audit line (the shell part's own log is
 # removed on a green, so this is the lasting record of whether it ran). Reads the fixed opening line each rerun function
 # prints (after at most a budget correction, before any run), matched anywhere in the output. $1 = the verdict's output,
-# $2 = its exit status. Prints one of: files_then_shell, files_then_shell_second_run (green only on the second run
-# kosmos#10331 allows), shell_part_red (a shell test ran and something was red),
+# $2 = its exit status. Prints one of: files_then_shell, files_then_shell_second_run (red with clean leak guards,
+# then green on the second run kosmos#10331 allows; a first try that never started is not this), shell_part_red (a shell test ran and something was red),
 # shell_part_not_started (no attempt reached a shell test: refused, or it could not count or log), whole_gate,
 # node_files (stopped at the node files or the report, before any shell-part or whole-gate run).
 kosmos_isolation_rerun_route() {
@@ -417,7 +426,7 @@ kosmos_isolation_rerun_route() {
     *"isolation-rerun: node was red, so the suite never ran its shell part"*)
       if [ "$rc" -eq 0 ]; then
         case "$out" in
-          *"  shell part: green on attempt 2/"*) echo files_then_shell_second_run ;;
+          *"  shell part: its leak guards were clean"*"  shell part: green on attempt 2/"*) echo files_then_shell_second_run ;;
           *) echo files_then_shell ;;
         esac
       else
