@@ -50,7 +50,8 @@ needsRow, dismiss.
   sentence is a polite live region under the header (as the app's other spoken lines), kept by the room, not the
   notice, so it is still said when the last row went; it shows for four seconds, numbered, so a second dismiss in
   that time is said again. A dismiss that did not go is drawn and said once, by the failure line in the notice (a
-  live region too). The host numbers each room visit,
+  live region too). The line goes when a dismiss starts, so a retry that fails again is a fresh change, drawn and
+  said again. The host numbers each room visit,
   and a dismiss answered in another visit says nothing and leaves no failure line (the iPhone's visible guard).
 - RoomsHost and MainActivity: `onOpenAgent(session): Boolean`. MainActivity (agreed with Sub-Zero, m8476) returns
   false for an agent the Agents list does not have (the iPhone's store.agent(session) == nil), while that list has no Mac (tabState.listMac null: its chatOpened would change nothing) or a board page

@@ -942,14 +942,16 @@ class RoomsPollerTest {
 
     @Test fun aComputerChangeBetweenTheDismissAndItsReadSaysNothing() = runBlocking {
         val read = CompletableDeferred<BoardReply>()
-        val p = RoomsPoller({ r -> if (r.method == "POST") reply(null, 204) else read.await() }, { "tok" }, sleep = { yield() })
+        var gets = 0
+        val p = RoomsPoller({ r -> if (r.method == "POST") reply(null, 204) else { gets++; read.await() } }, { "tok" }, sleep = { yield() })
         p.macIs(mac)
         val job = async { p.dismissNeeds(mac, "spring", cleoRow) }
-        yield(); yield()
+        withTimeout(5_000) { while (gets < 1) yield() }
         p.macIs("https://other.kosmosplus.com/")
         read.complete(springNeeds())
         assertNull(job.await())
         assertNull("and the old computer's list is not the new one's", p.list.value.list)
+        assertEquals("and no second read of a computer nobody is looking at", 1, gets)
     }
 
     @Test fun noSessionMeansTheDismissDidNotGo() = runBlocking {
@@ -984,5 +986,20 @@ class RoomsPollerTest {
         assertEquals("so it read a second time", 3, gets)
         assertTrue("and the list on screen is the one without the row",
             p.list.value.list!!.projects.single().needs.none { it.needsYouHere != null })
+    }
+
+    @Test fun aRetryThatFailsAgainIsAFreshFailure() = runBlocking {
+        val answer = CompletableDeferred<BoardReply>()
+        var posts = 0
+        val p = RoomsPoller({ r -> if (r.method == "POST") { posts++; if (posts == 1) reply(null, 500) else answer.await() } else springNeeds("cleo") },
+            { "tok" }, sleep = { yield() })
+        assertEquals(Rooms.needsDismissFailed, p.dismissNeeds(mac, "spring", cleoRow))
+        assertEquals("cleo" to Rooms.needsDismissFailed, p.needsFailed.value["spring"])
+        val retry = async { p.dismissNeeds(mac, "spring", cleoRow) }
+        withTimeout(5_000) { while (posts < 2) yield() }
+        assertNull("the line goes while the retry is out", p.needsFailed.value["spring"])
+        answer.complete(reply(null, 500))
+        assertEquals(Rooms.needsDismissFailed, retry.await())
+        assertEquals("and comes back, a change the room draws and says", "cleo" to Rooms.needsDismissFailed, p.needsFailed.value["spring"])
     }
 }

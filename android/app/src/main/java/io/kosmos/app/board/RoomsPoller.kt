@@ -163,6 +163,9 @@ class RoomsPoller(
      */
     suspend fun dismissNeeds(mac: String, project: String, row: Rooms.NeedsRow): String? {
         val gen = macGen
+        // A retry that fails again is a fresh failure, said again: the line goes while the dismiss is out, so its
+        // return is a change the room draws and speaks (an equal value would be dropped and heard by nobody).
+        clearNeedsFailed(project)
         val reply = guarded { Rooms.needsDismissRequest(mac, project, row.session, row.key, cookie(mac))?.let { send(it) } }
         if (gen != macGen) return null
         val said = Rooms.needsDismissSaid(reply?.status ?: 0)
@@ -170,8 +173,7 @@ class RoomsPoller(
             _needsFailed.value = _needsFailed.value + (project to (row.session to said))
             return said
         }
-        clearNeedsFailed(project)
-        val landed = readListOnce(mac, gen) || readListOnce(mac, gen)
+        val landed = readListOnce(mac, gen) || (gen == macGen && readListOnce(mac, gen))
         return if (landed && gen == macGen) said else null
     }
 

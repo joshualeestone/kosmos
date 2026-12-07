@@ -168,8 +168,9 @@ object Rooms {
 
     /**
      * The notice for [members], or null when none needs the person here. [names]: names by session to use over the
-     * route's (the iPhone passes the status card's; the room has no Agents list yet, so it passes none). The key is the engine's needsYouKey, built as the
-     * engine builds it when absent (a question carries its first 300 UTF-16 units of words).
+     * route's (the iPhone passes the status card's; the room has no Agents list yet, so it passes none). The key is
+     * the engine's needsYouKey, built as the engine builds it when absent (a question carries its first 300 UTF-16
+     * units of words).
      */
     fun needsNotice(members: List<NeedsMember>, names: Map<String, String> = emptyMap()): NeedsNotice? {
         val rows = members.mapNotNull { m ->

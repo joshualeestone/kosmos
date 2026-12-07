@@ -32,6 +32,7 @@ import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -288,7 +289,7 @@ fun RoomScreen(
     val context = LocalContext.current
     // Numbered, so a second dismiss within the moment is said and timed again although its sentence is the same.
     var heard by remember(project.id) { mutableStateOf<Pair<Int, String>?>(null) }
-    var heardCount by remember(project.id) { mutableStateOf(0) }
+    var heardCount by remember(project.id) { mutableIntStateOf(0) }
     LaunchedEffect(heard?.first) { if (heard != null) { delay(HEARD_FOR_MS); heard = null } }
     val rows = remember(state.rows) { Rooms.drawn(state) }   // not folded again on every key press
     val sending = box.sending
