@@ -12544,7 +12544,10 @@ const server = http.createServer(async (req, res) => {
         try { body = JSON.parse(buf.toString('utf8') || '{}') || {}; } catch { sendJson(res, 400, { error: 'we could not read that request' }); return; }
         // kosmos#10414: THE lock. A team that comes with Kosmos+ is built for nobody without it, before any member
         // spec is made or any file written; a hidden button on the page is not a lock. Free teams never read it.
-        { const p = plusteam.forTeam(key, teamseed.catalogue()); if (p && !p.have) { sendJson(res, 403, { reason: p.reason, error: p.because }); return; } }
+        // The page reads { reason, error }: reason is not-plus, signed-out or cannot-tell; error is the sentence.
+        // This read and specs() below run in one synchronous stretch, so a catalogue refresh cannot land between them.
+        const plus = plusteam.forTeam(key, teamseed.catalogue());
+        if (plus && !plus.have) { sendJson(res, 403, { reason: plus.reason, error: plus.because }); return; }
         const r = teamseed.specs({ team: key, names: body.names, project: body.project, checkTaken: body.check === true,
           provider: body.provider, account: body.account, model: body.model,   // #4719/#4935: one choice for the whole team
           setup: body.setup,   // kosmos#10405: a workflow team's setup answers, checked against its questions

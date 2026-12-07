@@ -2,7 +2,7 @@
 require('./test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
 /**
  * kosmos#10414, driven through the real routes: a prebuilt team with a workflow comes with Kosmos+.
- * - the list marks it (workflow.plus) so the tile needs no detail read;
+ * - the list marks it (the team's own plus) so the tile needs no detail read;
  * - its detail read says whether THIS computer has Kosmos+, and why not;
  * - THE lock: its specs route answers 403 with the reason for a computer without Kosmos+, before any spec is built;
  * - the free team builds on both, and the subscriber builds the workflow team (the control that the same gate opens).

@@ -15,6 +15,7 @@
  * that opening the screen is what downloads it.
  */
 const create = require('./create');
+const plusteam = require('./plusteam');   // kosmos#10414: which teams come with Kosmos+
 
 let injected = null;
 
@@ -266,8 +267,6 @@ function workflowOf(team) {
 }
 
 /** For the Team dropdown: every seeded team, business then personal, each by rank. */
-const plusteam = require('./plusteam');   // kosmos#10414
-
 function list(cat) {
   const c = cat === undefined ? catalogue() : cat;
   const gone = notHeld(c);
