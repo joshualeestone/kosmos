@@ -5,7 +5,8 @@ require('../test-support/tmpscope'); // this file's temp dirs, removed when it e
  * engine/grokplugins.js namePluginsOff, run by the Mac CLI (node grokplugins.js <workdir> <claude home> ...) and by
  * the Windows turn step (engine/win32keyed.js grokPluginsStep). This file pins that: the shared function's results,
  * the CLI's exit codes and stderr from it, and that the Mac CLI and the Windows step say the SAME lines for the same
- * folders. Every folder is in this file's sandbox; no real grok runs.
+ * folders. Every folder this file writes is in its sandbox; the host's own settings files are read too, and their
+ * lines filtered out (see `ours`). No real grok runs.
  *
  *   node --test engine/win32keyed.grokplugins-shared-9933.test.js
  */
