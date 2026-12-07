@@ -12,7 +12,7 @@
 #
 #   tools/promote-run.sh --site <site checkout> --version <V> --sha <Mac sha256, 8+> --linux-sha <8+> \
 #       --setup-sha <installer sha256, 8+> --commit <site commit that published V on staging> \
-#       --approval "<who said GO, when, naming what>" [--port 16180] [--force --hand-check "<text>"]
+#       --approval "<who said GO, when, naming what>" [--port N] [--force --hand-check "<text>"]
 #
 # Exit: 0  PROMOTE-DONE        promoted, committed, pushed and deployed (or already live)
 #       20 PROMOTE-HELD        a gate could not tell; dist/latest.json was not written
@@ -26,11 +26,13 @@
 # Before running it: set the site-deploy hold (docs/releasing.md, kosmos#6305). It stops if the hold is not set.
 # It does not bring its own checkout up to date: it runs the promote-channel.sh beside it, so run it from a current
 # checkout of main (#10232 is the card for reading the tools from the shipped commit). It posts nothing to a room;
-# the deploy step (deploy-site.sh --promote) publishes the release notes on a forward promote, as it always has.
+# the deploy step (deploy-site.sh --promote) publishes the release notes on a forward promote when it runs to the end
+# (a rerun that finds the pointer already live publishes nothing, and says so). --port N names the fresh staging
+# board for the gates; without it promote-channel.sh uses KOSMOS_PORT, else 16180.
 set -uo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
-SITE="" V="" MSHA="" LSHA="" SSHA="" NC="" APPROVAL="" PORT=16180 FORCE=0 HAND=""
+SITE="" V="" MSHA="" LSHA="" SSHA="" NC="" APPROVAL="" PORT="" FORCE=0 HAND=""
 usage() { echo "promote-run: $*" >&2; echo "usage: promote-run.sh --site <dir> --version <V> --sha <8+> --linux-sha <8+> --setup-sha <8+> --commit <site commit> --approval \"<words>\" [--port N] [--force --hand-check \"<text>\"]" >&2; exit 2; }
 while [ $# -gt 0 ]; do
   a="$1"; shift
@@ -50,7 +52,7 @@ done
 [[ "$V" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || usage "--version must look like 0.8.51 (got '$V')"
 for h in "$MSHA" "$LSHA" "$SSHA"; do [[ "$h" =~ ^[0-9a-f]{8,64}$ ]] || usage "a sha must be 8 to 64 lowercase hex characters (got '$h')"; done
 [[ "$NC" =~ ^[0-9a-f]{7,40}$ ]] || usage "--commit must be 7 to 40 lowercase hex characters (got '$NC')"
-[[ "$PORT" =~ ^[0-9]+$ ]] || usage "--port must be a number (got '$PORT')"
+[ -z "$PORT" ] || [[ "$PORT" =~ ^[0-9]+$ ]] || usage "--port must be a number (got '$PORT')"
 [ "$FORCE" = 0 ] || [ "${#HAND}" -ge 20 ] || usage "--force needs --hand-check \"<what you checked on $V, and how>\" (20 or more characters; promote-channel.sh then applies its own check)"
 [ "$FORCE" = 1 ] || [ -z "$HAND" ] || usage "--hand-check goes with --force"
 SITE="$(cd "$SITE" 2>/dev/null && pwd)" || usage "--site is not a folder"
@@ -73,7 +75,7 @@ STAMP="$(date '+%Y%m%d-%H%M%S')"
 LOG="${KOSMOS_PROMOTE_RUN_LOG:-$HOME/promote-$V-$STAMP.log}"
 DLOG="$LOG.deploy"
 
-one_line() { printf '%s' "$1" | LC_ALL=C tr -d '[:cntrl:]' | cut -c1-400; }   # a verdict is ONE line, whatever it quotes
+one_line() { printf '%s' "$1" | LC_ALL=C tr '\n\t' '  ' | LC_ALL=C tr -d '[:cntrl:]' | cut -c1-400; }   # a verdict is ONE line, whatever it quotes
 VERDICT=0
 verdict() { VERDICT=1; echo "$1"; }
 trap '_rc=$?; [ "$VERDICT" = 1 ] || { echo "PROMOTE-UNFINISHED $V: the run ended without a verdict (exit $_rc); read the output above and the site checkout before running it again"; exit 23; }' EXIT
@@ -93,7 +95,7 @@ echo "tools: $HERE ($(git -C "$HERE" rev-parse --short HEAD 2>/dev/null || echo 
 hold_is_set() {   # prints why not, returns 1, when the hold cannot be read or is not set
   local holds; holds="$("${HOLD[@]}" 2>&1)" || { echo "could not read the variables of the site's GitHub repo (${SITE_REPO:-its origin is not a github.com URL}) to see SITE_DEPLOY_HOLD: $holds"; return 1; }
   # Set, and naming this version: a hold left over from an earlier promote does not count.
-  [ "$(printf '%s\n' "$holds" | awk -F'\t' -v v="$V" '$1 == "SITE_DEPLOY_HOLD" && index($2, v) { n++ } END { print n + 0 }')" != 0 ] \
+  [ "$(printf '%s\n' "$holds" | awk -F'\t' -v vre="${V//./\\.}" '$1 == "SITE_DEPLOY_HOLD" && (" " $2 " ") ~ ("[^0-9.]" vre "[^0-9.]") { n++ } END { print n + 0 }')" != 0 ] \
     || { echo "SITE_DEPLOY_HOLD is not set for $V. Set it first: gh variable set SITE_DEPLOY_HOLD --repo $SITE_REPO --body \"promoting $V\" (docs/releasing.md)"; return 1; }
 }
 why="$(hold_is_set)" || stop "$why"
@@ -138,7 +140,7 @@ LP="$(git -C "$SITE" show "$NC:dist/latest-linux-staging.json" 2>/dev/null)" || 
 [ "$(printf '%s' "$LP" | ptr_field version)" = "$V" ] || stop "$NC's Linux staging pointer does not name $V"
 starts "$(printf '%s' "$LP" | ptr_field sha256)" "$LSHA" || stop "$NC's Linux staging pointer sha256 does not start $LSHA"
 LT="$SITE/dist/kosmos-$V-linux-x64.tar.gz"
-[ -f "$LT" ] || stop "$LT is missing"
+[ -f "$LT" ] || stop "$LT is missing (gitignored: fetch the approved Linux tarball from the served host, as for the Mac one, docs/releasing.md)"
 starts "$(sha_of < "$LT")" "$LSHA" || stop "$LT does not hash to $LSHA"
 echo "approved bytes on disk and in $NC: Mac $MSHA, Linux $LSHA, installer $SSHA"
 
@@ -152,7 +154,7 @@ fi
 if tree_names_v latest.json; then
   echo "dist/latest.json already names $V (an earlier run promoted it): not running the gates again" > "$LOG"; rc=0
 else
-  args=("$SITE" "$PORT" --version "$V" --sha "$MSHA" --commit "$NC")
+  args=("$SITE" ${PORT:+"$PORT"} --version "$V" --sha "$MSHA" --commit "$NC")
   [ "$FORCE" = 0 ] || args+=(--force --hand-check "$HAND")
   echo "== promote-channel.sh ${args[*]}: the gates can take 30 minutes or more and print nothing here until they end (full output: $LOG) =="
   "${CHANNEL[@]}" "${args[@]}" > "$LOG" 2>&1; rc=$?
@@ -201,7 +203,7 @@ echo "DEPLOY rc=$drc (full output: $DLOG)"
 if [ "$drc" != 0 ]; then
   # deploy-site.sh refuses when the committed latest.json already equals what is live: an earlier run deployed it.
   grep -c 'already equals LIVE' "$DLOG" >/dev/null \
-    && { verdict "PROMOTE-DONE $V: already live (deploy-site.sh found the committed pointer live). Verify the served bytes (/verify-release), then clear SITE_DEPLOY_HOLD."; exit 0; }
+    && { verdict "PROMOTE-DONE $V: already live (deploy-site.sh found the committed pointer live, so this run checked no served bytes and published no release notes). Verify the served bytes (/verify-release); if an earlier deploy failed after uploading, its release notes were not published (tools/post-release-notes.sh $V --publish, docs/releasing.md). Then clear SITE_DEPLOY_HOLD."; exit 0; }
   unfinished "deploy-site.sh --promote exited $drc (an rc 1 on the alias .sha256 line can be a stale read, and an rc 75 means a live pointer changed while it ran, often the site's own deploy of this push: measure from outside, then run this again, which reports DONE if it is live)"
 fi
 verdict "PROMOTE-DONE $V: promoted, committed $(git -C "$SITE" rev-parse --short HEAD), deployed. Verify the served bytes (/verify-release) before saying so, then clear SITE_DEPLOY_HOLD."
