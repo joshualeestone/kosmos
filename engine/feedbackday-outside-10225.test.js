@@ -44,3 +44,33 @@ test('#10225: the line says what is not counted and names the command that recor
   assert.ok(!/person/.test(day.OUTSIDE_CHANNELS), day.OUTSIDE_CHANNELS);
   assert.ok(!/[\u2013\u2014]/.test(day.OUTSIDE_CHANNELS), 'no en or em dash');
 });
+
+/* The other side of the same finding: a script that forwards an outside chat writes on the person's side of the
+   conversation, so the day read as the person writing many times and being ignored. */
+const FWD = '  "From them" counts every message that arrived here in their name. Kosmos cannot tell one they typed from one a script forwarded from another channel, so a forwarded message counts as theirs.';
+const talk = (readThread, replyChannel) => day.digest({ name: 'Dana', date: DATE, ...quiet, readLog: () => ({ ok: true, rows: [] }), readThread, replyChannel: replyChannel || (() => null) });
+const them = (h) => ({ text: 'x', at: at(h, 0) });
+const me = (h) => ({ from: 'Dana', text: 'y', at: at(h, 0) });
+
+test('#10225: messages only from them, none answered here: the count says a forwarded message counts as theirs', () => {
+  const out = talk(() => [them(9), them(10)]);
+  const count = out.findIndex((l) => l.includes('2 from them, 0 from you'));
+  assert.ok(count >= 0, 'CONTROL: the count line is there:\n' + out.join('\n'));
+  assert.equal(out.filter((l) => l === FWD).length, 1, out.join('\n'));
+  assert.ok(out.indexOf(FWD) > count && out.indexOf(FWD) < out.findIndex((l) => l.includes('them: x')), 'between the count and the messages');
+});
+
+test('#10225: an agent that answers elsewhere sees it too, even when it also wrote here', () => {
+  const out = talk(() => [them(9), me(10)], () => 'a chat app');
+  assert.ok(out.some((l) => l.includes('You told Kosmos you answer your person on a chat app')), 'CONTROL: the reply channel was read:\n' + out.join('\n'));
+  assert.ok(out.includes(FWD), out.join('\n'));
+});
+
+test('#10225: not said when the agent answered here and names no other channel, nor when they wrote nothing', () => {
+  assert.ok(!talk(() => [them(9), me(10)]).includes(FWD), 'answered here');
+  assert.ok(!talk(() => []).includes(FWD), 'an empty day');
+  assert.ok(!talk(() => [me(10)], () => 'a chat app').includes(FWD), 'only the agent wrote');
+  // A line the script marked (#8864) is not counted at all, so with nothing else there is nothing to explain.
+  assert.ok(!talk(() => [{ ...them(9), automatic: true }]).includes(FWD), 'a marked line');
+  assert.ok(!/[–—]/.test(FWD), 'no en or em dash');
+});
