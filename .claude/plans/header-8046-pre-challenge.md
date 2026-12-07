@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: header-8046
-diff_hash: f46f0ad630f785ee6bf1558240ad8a77e005708b6612f4291fb80d1ed0162615
+diff_hash: f1a9bf84e3ca327c523d06aceda925edb7fb6675768b0258b4a45d71d6e7ca51
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-07T14:44:38Z
+timestamp: 2026-12-07T15:28:22Z
 iterations: 4
 converged: true
 ---
@@ -23,6 +23,13 @@ converged: true
 tools/queued-heavy.sh: 735 tests, 0 failures, 0 errors, 0 skipped; emulator checks in the same turn passed, FATAL 0.
 After it: the evidence folder, the plan's Verified section and this proof only. The validation helper is not used in
 this repo's Android lane: the full suite must go through the shared heavy queue.
+**Rebased 2026-12-07** onto rotate-8046 at ebd17e94cd (itself on android-shell-8046 with #10347 and #10356 merged), so
+D now meets C. Conflicts: ChatScreen.kt (D's workingRoom val and C's one-menu CompositionLocalProvider at the same
+spot, both kept) and android/README.md (C's Copy text bullet and D's bullet, both kept). Every line D adds or removes
+is identical to 74b0b87832 (Raiden reviewed); C adds no read of the list's end, so D's end tests still cover all.
+Re-run at 2b2c4d444f through tools/queued-heavy.sh: Gradle 737 tests, 0 failures; the header and working-line checks
+as before (each status light and dark, the newest message's bounds identical with and without the line, the tall
+message above the line, the capsule above the line), FATAL 0. The hash moved with the base.
 **Reviewer models:** opus (iterations 1, 3), sonnet (iterations 2, 4).
 
 ### Per-Iteration Breakdown
