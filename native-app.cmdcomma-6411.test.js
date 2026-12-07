@@ -53,5 +53,20 @@ test('#6411: isOwnBoardPage is the own-board half of isBoardPage, and its rows a
   assert.match(reader, /return ownPlusHostFrom\(/, 'the file\'s text no longer goes through ownPlusHostFrom (its selftest rows)');
   const remote = fs.readFileSync(path.join(__dirname, 'engine', 'remote.js'), 'utf8');
   assert.match(remote, /fs\.readFileSync\(path\.join\(STATE_DIR\(\), 'address'\), 'utf8'\)\.trim\(\)/, 'the board keeps its address somewhere else now');
-  assert.match(remote, /const STATE_DIR = \(\) => process\.env\.AGENT_WORKFORCE_TUNNEL_STATE \|\| path\.join\(BASE, 'remote'\);/);
+  // remote.js asks engine/tunnelstate.js (kosmos#9838), whose rule off Linux is exactly the one mirrored above: the
+  // override when set, else <data root>/remote. (On Linux a Kosmos Cloud box may use a folder outside the home; the
+  // Mac app never runs there.)
+  assert.match(remote, /const STATE_DIR = \(\) => require\('\.\/tunnelstate'\)\.stateDir\(BASE\);/);
+  const tunnelstate = require('./engine/tunnelstate');
+  // A folder outside that exists, is this user's with mode 700 and holds an identity: only the platform keeps it out.
+  const os = require('os');
+  const cloudDir = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-6411-cloud-'));
+  fs.chmodSync(cloudDir, 0o700); fs.writeFileSync(path.join(cloudDir, 'mac_key'), '');
+  const uid = typeof process.getuid === 'function' ? process.getuid() : undefined;
+  const mac = { platform: 'darwin', homeDir: '/data/remote', cloudDir, uid };
+  if (uid !== undefined) assert.equal(tunnelstate.pick({ ...mac, platform: 'linux' }), cloudDir, 'CONTROL: the same folder on Linux is taken');
+  tunnelstate.forgetForTests();
+  assert.equal(tunnelstate.pick({ ...mac, envState: '/given' }), '/given', 'the override first');
+  assert.equal(tunnelstate.pick({ ...mac, envState: '' }), '/data/remote', 'an empty override falls through to the store\'s remote');
+  assert.equal(tunnelstate.pick(mac), '/data/remote');
 });
