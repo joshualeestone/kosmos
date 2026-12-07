@@ -9,6 +9,7 @@ import androidx.core.content.FileProvider
 import io.kosmos.app.R
 import io.kosmos.app.board.ChatFiles
 import io.kosmos.app.board.ChatFiles.CardState
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -137,6 +138,13 @@ class ChatFileOpener(
             var landed: File? = null
             val file = try {
                 withContext(Dispatchers.IO) { fetch(a).also { landed = it } }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Anything fetch did not catch itself (its setup, the session's cookie) ends as a failed card, never
+                // a crash or a card left on Opening, which would keep every other card from opening (round 10).
+                Log.w(TAG, "a chat file could not be fetched", e)
+                null
             } finally {
                 if (!isActive || !stillCurrent()) landed?.parentFile?.let(ChatFileStore::discard)
             }

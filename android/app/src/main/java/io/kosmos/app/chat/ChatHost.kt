@@ -138,7 +138,8 @@ fun ChatHost(
     val files = remember(poller) {
         ChatFileOpener(
             context, mac,
-            cookie = { withContext(Dispatchers.IO) { try { Agents.macCookie(CookieManager.getInstance().getCookie(mac)) } catch (_: Exception) { null } } },
+            // Only the blocking cookie read is in the try, so cancellation is never what it catches (round 10).
+            cookie = { withContext(Dispatchers.IO) { runCatching { Agents.macCookie(CookieManager.getInstance().getCookie(mac)) }.getOrNull() } },
             scope = openScope,
             stillCurrent = { ChatPollers.scope(poller).coroutineContext[kotlinx.coroutines.Job]?.isActive != false },
         )
