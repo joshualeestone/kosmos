@@ -27,19 +27,25 @@
  * OTHER PROCESSES' ENVIRONMENTS (found by Mona Lisa's review of her own launcher, 2026-12-06; this slice shipped
  * its first reviews without it). With only the folder rule, a walled program could still read the arguments and the
  * ENVIRONMENT of any other process of the person with one system call (sysctl kern.procargs2: the raw call, not
- * `ps`), and other processes' environments hold tokens. Two more rules refuse that, and only TOGETHER, and only
- * when the reader is in another process group than the process it reads (measured on macOS 27.0.1 by Mona Lisa and
- * again here; neither of us can say why the group matters, so treat it as this macOS version's behaviour). The
- * supervisor starts the tool as its own tmux pane, which is its own session and group, so every process outside
- * the pane is refused. STILL READABLE from inside the wall: the tool's own processes (its children share its
- * group); the NAMES and ids of all processes (`pgrep` lists them); and the environment of an Apple system program
+ * `ps`), and other processes' environments hold tokens. The profile refuses that. What each rule does, measured on
+ * macOS 27.0.1 (2026-12-07, a reader in the SAME process group as its target and one in its own group, each with one
+ * rule taken out): the `kern.procargs2` sysctl rule is the one that refuses the read (without it the read succeeds
+ * in both groups); the untargeted `(deny process-info*)` is what makes the refusal hold in the same group too
+ * (without it, a reader in its target's group reads the environment); `(deny process-info* (target others))`
+ * changes nothing measured and is kept only as defence. (An earlier note said the rules refused only across process
+ * groups and only together; that was measured on a profile without the untargeted rule, and is no longer true.)
+ * STILL READABLE from inside the wall: the tool's own processes (they run in the same sandbox, which the last rule
+ * allows); the NAMES and ids of all processes (`pgrep` lists them); and the environment of an Apple system program
  * was never returned to anyone. A walled process can still signal the person's other processes.
  *
  * LAUNCHD'S JOB LIST (Mona Lisa again, the same day). launchd answered any process with the arguments of every job
  * it manages (637 jobs on the Mac this was measured on, 428 with arguments; no environments on that call). Behind
  * the four process-information rules it refuses. Measured by hand with her probe, and pinned by a test (the same
- * question asked from the system Python, so no compiler). Measured cost of the four rules: none found. Node, Python, git, Codex, Grok and the
- * Gemini CLI start; a walled process still reads its own child and lists its own open files. Not probed: the newer
+ * question asked from the system Python, so no compiler). Behind the four rules Node, Python, git, Codex, Grok and the
+ * Gemini CLI START, and a walled process lists its own open files. NOT measured behind the four rules: a whole Codex
+ * or Grok turn, and a Playwright browser (the Playwright run above was behind the folder rule alone). That a walled
+ * process reads its own child's environment was said in an earlier round and not confirmed in the 2026-12-07 one
+ * (its probe's child was an Apple program, which returns no environment anyway). Not probed: the newer
  * launchd interface that `launchctl print` uses, which can show a job's environment.
  *
  * WHAT IT DOES NOT DO. It refuses the read to the tool and to every command the tool starts. It does not stop a
@@ -73,7 +79,9 @@ const SANDBOX_EXEC = '/usr/bin/sandbox-exec';
 const PROFILE = '(version 1)(allow default)(deny file-read* file-write* (subpath (param "KEYCHAINS")))'
   /* The two rules for other processes' environments, as Mona Lisa measured them (her closed launcher, review round
      7): the PREFIX form with its trailing dot (the plain name does nothing), and the process-information rule aimed
-     at others. Either one alone refuses nothing. */
+     at others. On the shipped profile (measured 2026-12-07) this sysctl rule is the one that refuses the read, the
+     untargeted process-information rule below holds it in the reader's own process group, and the rule aimed at
+     others changes nothing measured (kept as defence). */
   + '(deny sysctl-read (sysctl-name-prefix "kern.procargs2."))'
   /* Four process-information rules, in Mona Lisa's order (her review round 8). The first, with no target, is what
      makes launchd refuse the walled tool the ARGUMENTS of every job it manages (an old call over the port every
