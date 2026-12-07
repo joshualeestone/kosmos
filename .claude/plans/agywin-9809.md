@@ -4,10 +4,11 @@
 PR #10319, job 146408265146) and still passes on a Mac and Linux.
 
 **Cause:** on win32 `runners.resolveBin` finds the agy binary only under the name agy.exe, so the test's fake binary
-named `agy` was never found; and the test forced the platform to darwin, which made the Windows run take Mac paths.
+named `agy` was never found.
 
-**Change:** the fake is named agy.exe on win32, and the test sets the darwin platform only when not on Windows.
-Test only; no product code.
+**Change:** the fake is named agy.exe on win32. The review-4 test also now sets the darwin platform when not on
+Windows: the check is offered only on a Mac and on Windows, so on Linux it is answered before any run and the test
+would not exercise the in-flight path. Test only; no product code.
 
 **Rejected:** skipping the test on Windows (the in-flight logic it guards runs there too).
 
