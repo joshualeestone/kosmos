@@ -469,6 +469,12 @@ test('#10403: a catalogue carrying groupLooks and a per-team workflow loads, wel
     const { signed } = fresh();
     const st = await catalogue.refresh({ fetcher: server(signed(n++, shaped(looks, wf))).fetcher, force: true });
     assert.equal(st.loaded, true, 'refused with groupLooks ' + JSON.stringify(looks) + ' and workflow ' + JSON.stringify(wf));
+    // The real accessor: the object as given when it is one, {} otherwise, and a copy either way.
+    const got = catalogue.groupLooks();
+    const want = looks && typeof looks === 'object' && !Array.isArray(looks) ? looks : {};
+    assert.deepEqual(got, want, 'groupLooks() for ' + JSON.stringify(looks));
+    got.Money = 'edited';
+    assert.deepEqual(catalogue.groupLooks(), want, 'groupLooks() handed out the stored object, not a copy');
   }
   // CONTROL: the same path still refuses what shapeProblem refuses, so a pass above is not a check that never runs.
   const { signed } = fresh();

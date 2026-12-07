@@ -148,7 +148,8 @@ const LOOK_NAME = /^[a-z]+(-[a-z]+)*$/;
 const SETUP_KEY = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const line = (v) => typeof v === 'string' && v.trim().length > 0;
 
-/** The look for a heading: { icon, colour }, two names the page maps to its own art, or null. */
+/** The look for a heading: { icon, colour }, two names the page maps to its own art, or null. Looked up by the
+ *  trimmed heading; the catalogue's builder refuses a heading with spaces around it, so the keys match. */
 function lookFor(looks, group) {
   if (!looks || typeof looks !== 'object' || typeof group !== 'string') return null;
   const l = Object.prototype.hasOwnProperty.call(looks, group) ? looks[group] : null;
