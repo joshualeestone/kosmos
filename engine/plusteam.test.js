@@ -62,11 +62,11 @@ test('#10414: every read that throws answers no, never yes', () => {
   const p = plusteam.forTeam('payables', cat([WF]), { remote: r });
   assert.equal(p.have, false);
   assert.equal(p.reason, 'cannot-tell');
-  assert.equal(plusteam.forTeam('payables', { team: boom }, { remote: r }), null, 'an unreadable catalogue is the caller\'s 503, not a lock');
+  assert.throws(() => plusteam.forTeam('payables', { team: boom }, { remote: r }), /unreadable/, 'an unreadable catalogue is thrown to the caller (its 503), never read as a free team');
   assert.equal(plusteam.access({ remote: { enrolled: boom } }).reason, 'signed-out');
 });
 
 test('#10414: the sentences a person reads carry no em dash and say where to go', () => {
   for (const s of [plusteam.NOT_PLUS, plusteam.SIGNED_OUT, plusteam.CANNOT_TELL]) assert.ok(!/\u2014/.test(s), s);
-  assert.match(plusteam.SIGNED_OUT, /Settings, under Kosmos\+/);
+  assert.match(plusteam.SIGNED_OUT, /Kosmos Settings on your computer, under Kosmos\+/);
 });

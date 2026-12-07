@@ -12532,7 +12532,7 @@ const server = http.createServer(async (req, res) => {
             const r = teamseed.detail(key);
             if (!r.ok) { sendJson(res, r.unavailable ? 503 : (r.notFound ? 404 : 400), { error: r.because }); return; }
             // kosmos#10414: on a team that comes with Kosmos+ only, whether this computer may add it, and why not.
-            const p = plusteam.forTeam(key, teamseed.catalogue());
+            const p = plusteam.forTeam(key, teamseed.catalogue());   // a throw here is the catch below's 500, never free
             sendJson(res, 200, { team: r.team, members: r.members, ...(p ? { plus: p } : {}) });
           } catch { if (!res.headersSent) sendJson(res, 500, { error: 'we could not load that team' }); }
         };
@@ -12546,7 +12546,8 @@ const server = http.createServer(async (req, res) => {
         // spec is made or any file written; a hidden button on the page is not a lock. Free teams never read it.
         // The page reads { reason, error }: reason is not-plus, signed-out or cannot-tell; error is the sentence.
         // This read and specs() below run in one synchronous stretch, so a catalogue refresh cannot land between them.
-        const plus = plusteam.forTeam(key, teamseed.catalogue());
+        let plus;
+        try { plus = plusteam.forTeam(key, teamseed.catalogue()); } catch { sendJson(res, 503, { error: teamseed.BROKEN }); return; }
         if (plus && !plus.have) { sendJson(res, 403, { reason: plus.reason, error: plus.because }); return; }
         const r = teamseed.specs({ team: key, names: body.names, project: body.project, checkTaken: body.check === true,
           provider: body.provider, account: body.account, model: body.model,   // #4719/#4935: one choice for the whole team
