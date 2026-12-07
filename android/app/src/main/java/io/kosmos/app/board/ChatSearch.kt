@@ -29,12 +29,16 @@ object ChatSearch {
      * them off, so editing the words never loads one under the reader) and, while searching, no phone-sent bubbles (they
      * show once they arrive, if they match). [s] unchanged when neither.
      *
-     * Two guards, because filtering can change which ask is the last one:
-     * - Buttons: kept only when the words keep the live ask (Chat.liveAsk, the last unreported one). When they drop it,
-     *   every ask left is drawn as answered: an older question must never take the Mac's buttons for words it did not ask.
-     * - The asking line ([Shown.asking]): Chat.askingNow reads the last ask of any kind and the person's rows after it, so
-     *   it may be drawn only when the words keep the live ask, the newest ask of any kind, and every person row after
-     *   that ask. Otherwise it could say "answer here" under a question already answered, or under the wrong one.
+     * Two guards, because filtering, and folding the earlier pages into the rows, can change which ask is the last one.
+     * The normal view reads its asks from the latest read alone ([t].rows); the search view may draw buttons or the
+     * asking line only where the normal view would, never on an older row:
+     * - Buttons: kept only when the live ask (Chat.liveAsk, the last unreported one) of all the loaded rows is the latest
+     *   read's own, and the words keep it. Otherwise every ask left is drawn as answered: an older question must never
+     *   take the Mac's buttons for words it did not ask.
+     * - The asking line ([Shown.asking]): Chat.askingNow reads the last ask of any kind and the person's rows after it,
+     *   so it may be drawn only when the buttons stay, the newest ask of any kind is the latest read's own and kept, and
+     *   so is every person row after it (stricter than askingNow, which skips a not-sent reply: on the safe side).
+     *   Otherwise it could say "answer here" under a question already answered, or under the wrong one.
      */
     fun view(s: ChatPoller.State, agentName: String, query: String, open: Boolean): Shown {
         val t = s.thread ?: return Shown(s, true)
@@ -43,10 +47,10 @@ object ChatSearch {
         val rows = filter(loaded, agentName, query)
         val kept = rows.map { it.id }.toSet()
         val live = Chat.liveAsk(loaded)
-        val keepsLive = live == null || live.id in kept
+        val keepsLive = live?.id == Chat.liveAsk(t.rows)?.id && (live == null || live.id in kept)
         val last = loaded.indexOfLast(::isAsk)
-        val keepsLast = last < 0 || (loaded[last].id in kept &&
-            loaded.drop(last + 1).all { it.who != Chat.Who.PERSON || it.id in kept })
+        val keepsLast = loaded.getOrNull(last)?.id == t.rows.lastOrNull(::isAsk)?.id && (last < 0 || (loaded[last].id in kept &&
+            loaded.drop(last + 1).all { it.who != Chat.Who.PERSON || it.id in kept }))
         val shownRows = if (keepsLive) rows else rows.map { if (isAsk(it)) it.copy(reported = true) else it }
         return Shown(s.copy(
             thread = t.copy(rows = shownRows, choices = if (keepsLive) t.choices else null),
@@ -57,12 +61,12 @@ object ChatSearch {
 
     private fun isAsk(r: Chat.Row) = r.wayThrough == Chat.WayThrough.QUESTION || r.wayThrough == Chat.WayThrough.PERMISSION
 
-    /** Whether the search turns up nothing: rows are loaded and none match. */
-    fun nothingMatches(s: ChatPoller.State, agentName: String, query: String): Boolean {
+    /** Whether the search turns up nothing: rows are loaded ([s], the state before [view]) and none match ([shown], what
+     *  [view] made of it). */
+    fun nothingMatches(s: ChatPoller.State, shown: Shown, query: String): Boolean {
         val t = s.thread ?: return false
         if (!searching(query)) return false
-        val loaded = Chat.shownRows(s.earlier, t)
-        return loaded.isNotEmpty() && filter(loaded, agentName, query).isEmpty()
+        return Chat.shownRows(s.earlier, t).isNotEmpty() && shown.state.thread?.rows?.isEmpty() == true
     }
 
     /** The composer's send while [searching]: [mark] true once the words really go (Chat.submit calls the send only after

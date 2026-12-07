@@ -95,6 +95,13 @@ internal fun ChatSearchBar(
             Modifier.size(44.dp).clip(CircleShape).clickable(role = Role.Button, onClickLabel = ChatSearch.closeAction, onClick = onPutAway)
                 .semantics { contentDescription = ChatSearch.closeAction },
             contentAlignment = Alignment.Center,
-        ) { Text("✕", color = p.secondary, fontSize = 18.sp) }
+        ) {
+            // Drawn, as the magnifier is.
+            Canvas(Modifier.size(12.dp)) {
+                val stroke = 2.dp.toPx()
+                drawLine(p.secondary, Offset(0f, 0f), Offset(size.width, size.height), strokeWidth = stroke, cap = StrokeCap.Round)
+                drawLine(p.secondary, Offset(size.width, 0f), Offset(0f, size.height), strokeWidth = stroke, cap = StrokeCap.Round)
+            }
+        }
     }
 }

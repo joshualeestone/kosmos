@@ -25,6 +25,8 @@ Branch off android-shell-8046; one PR into it (Liu merges side branches).
   Mac's buttons and "answer here" under the wrong words. When the words drop it, every ask left is drawn as answered and
   `waiting` is passed false. The iPhone does not guard this; Android's choicesFor gives buttons to the last ask only,
   so without the guard it would be wrong here.
+- An ask on an earlier page is never made the live one: search folds the pages into the rows, so buttons and the
+  asking line are drawn only on the row the normal view (the latest read alone) would draw them on.
 - The asking line ("answer here") is drawn while searching only when the words keep the live ask, the newest ask of
   any kind, and every person row after it; otherwise it could sit under a question already answered.
 - The "sent while searching" line is set only for a message that really went (ChatSearch.sending inside Chat.submit's

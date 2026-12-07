@@ -163,12 +163,39 @@ class ChatSearchTest {
     // MARK: nothing matches
 
     @Test fun nothingMatchesOnlyWhenRowsAreLoadedAndNoneMatch() {
-        assertTrue(ChatSearch.nothingMatches(state(Chat.Thread(rows, 0)), "Mona Lisa", "zebra"))
-        assertFalse(ChatSearch.nothingMatches(state(Chat.Thread(rows, 0)), "Mona Lisa", "fix"))
-        assertFalse("no words", ChatSearch.nothingMatches(state(Chat.Thread(rows, 0)), "Mona Lisa", " "))
-        assertFalse("an empty conversation says it is empty instead", ChatSearch.nothingMatches(state(Chat.Thread(emptyList(), 0)), "x", "zebra"))
-        assertFalse("no thread read", ChatSearch.nothingMatches(state(null), "x", "zebra"))
+        fun nothing(s: ChatPoller.State, name: String, q: String) = ChatSearch.nothingMatches(s, ChatSearch.view(s, name, q, open = true), q)
+        assertTrue(nothing(state(Chat.Thread(rows, 0)), "Mona Lisa", "zebra"))
+        assertFalse(nothing(state(Chat.Thread(rows, 0)), "Mona Lisa", "fix"))
+        assertFalse("no words", nothing(state(Chat.Thread(rows, 0)), "Mona Lisa", " "))
+        assertFalse("an empty conversation says it is empty instead", nothing(state(Chat.Thread(emptyList(), 0)), "x", "zebra"))
+        assertFalse("no thread read", nothing(state(null), "x", "zebra"))
         val e = Chat.Earlier(open = true, rows = listOf(row("e1", "zebra crossing", Chat.Who.AGENT)))
-        assertFalse("an earlier page counts", ChatSearch.nothingMatches(state(Chat.Thread(rows, 1), e), "Mona Lisa", "zebra"))
+        assertFalse("an earlier page counts", nothing(state(Chat.Thread(rows, 1), e), "Mona Lisa", "zebra"))
+    }
+
+    // MARK: an ask on an earlier page is never made the live one
+
+    @Test fun anOldPermissionOnAnEarlierPageTakesNoAskingLineOrButtons() {
+        val old = row("older|0|p", "May I edit?", Chat.Who.AGENT, Chat.WayThrough.PERMISSION)
+            .copy(denyOnly = Chat.DenyOnly(3, "No", "May I edit?"))
+        val e = Chat.Earlier(open = true, rows = listOf(old))
+        val s = state(Chat.Thread(rows, 1), e)
+        for (q in listOf("", "edit")) {
+            val v = ChatSearch.view(s, "dana", q, open = true)
+            assertFalse("words '$q': the normal view draws no asking line here", v.asking)
+            assertNull("words '$q': no buttons on the old row", Chat.liveChoices(v.state.thread!!))
+        }
+        // Controls: the rows alone, folded and unguarded, would draw both.
+        val naive = Chat.Thread(Chat.shownRows(e, Chat.Thread(rows, 1)), 1)
+        assertTrue(Chat.askingNow(old, naive.rows, waiting = true, approval = true))
+        assertEquals("May I edit?", Chat.liveChoices(naive)!!.asked)
+    }
+
+    @Test fun theLatestReadsOwnAskStaysLiveWithAnEarlierPageOpen() {
+        val e = Chat.Earlier(open = true, rows = listOf(row("older|0|o", "Old question?", Chat.Who.AGENT, Chat.WayThrough.QUESTION)))
+        val v = ChatSearch.view(state(Chat.Thread(asks, 1, choices), e), "dana", "", open = true)
+        assertTrue(v.asking)
+        assertEquals(choices, Chat.liveChoices(v.state.thread!!))
+        assertEquals("l", Chat.liveAsk(v.state.thread!!.rows)!!.id)
     }
 }

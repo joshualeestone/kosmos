@@ -271,7 +271,7 @@ fun ChatScreen(
                 }
             }
             if (state.thread != null && state.thread.rows.isEmpty() && state.pending.isEmpty()) Empty(name, p)
-            else if (ChatSearch.nothingMatches(state, name, query)) NoMatch(ChatSearch.noMatch(query), p)
+            else if (ChatSearch.nothingMatches(state, shown, query)) NoMatch(ChatSearch.noMatch(query), p)
         }
         // A press line (why a press did not go, or that it may have) is in the danger colour, under any other line.
         val note = blocked ?: state.note
