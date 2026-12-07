@@ -2,11 +2,11 @@
 pre_challenge: true
 method: challenge-loop
 branch: winrest3-9689
-diff_hash: ead7c93cad914c9eb9d64d2ddfdf4bbad5a005c77e603b48b7c8bdc3836c6de7
+diff_hash: 581c5b73fcc0a670a82d1787a3918e523d3fccdd07138e0590f68eb11a724632
 validation: passed (the two files, the Windows selection guards and the platform guard: 46 of 46 on this Mac; the Windows results are the branch's windows-rest run 47752166870 and this pull request's own Windows job)
 subdir_audit: passed
-timestamp: 2026-12-07T04:54:11Z
-iterations: 2
+timestamp: 2026-12-07T17:42:02Z
+iterations: 3
 converged: true
 ---
 
@@ -49,3 +49,11 @@ kosmos#9689: two test lines that are red only on Windows. One blind round (opus)
 - server.musewriter-7535.test.js: its owner's fix, commit f24484ce2c from branch winmuse-7535, cherry-picked: one file, test only. The control sent '/w/p/a.txt', which the bridge refuses on Windows where it takes a drive path; the path is now made from the temp folder. Measured by the owner with the bridge's own function on both systems; not run on a Windows machine.
 - Checked on this Mac: the file, 5 of 5.
 - NOT measured on Windows: the next windows-rest run on this branch is the measurement.
+
+#### Iteration (rebase onto main, 12-07)
+The pool parked the head on a conflict. Rebased on origin/main: engine.boardauth.win32-928.test.js conflicted with Angel's #10269, which retries the same removal through test-support's removeTree; resolved by taking main's file whole, so the branch no longer touches it. server.musewriter-7535.test.js dropped cleanly (main has the fix). One blind round (sonnet) on the whole branch against main:
+- No blocker. The three remaining changes are correct on Windows and unchanged elsewhere; no duplicate or half-merged hunk; main makes none of them another way.
+- [SHOULD-FIX] the plan did not explain the agy.exe and reporter-URL changes. FIXED: the plan's rebase section names both and why.
+- [NIT] no stated Windows proof for those two beyond the pull request's Windows job. Left: that job is the proof, as the plan says.
+- Tests on the rebased head: engine/agystatus 11, server.export-10088 10, test-support.file-summary-reporter-10135 5, engine.boardauth.win32-928 6 (main's file), all passing on this Mac.
+
