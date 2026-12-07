@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: exportbutton-10088
-diff_hash: 3ca020224577e3a3ff67606fc7e39b3455bcd0eff9d704a794efe40eae362ffa
+diff_hash: 2a09229548e52a83cb7a7d569abf7e7273ec57b5e44582830d3830fc01b69fb7
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-06T10:07:23Z
+timestamp: 2026-12-07T14:23:28Z
 iterations: 8
 converged: false
 ---
@@ -78,3 +78,6 @@ converged: false
 
 ### Rebase after #10136 merged (12-06 04:0x CST)
 The base half (#10136) merged into main, so the branch was rebased onto main. `git range-diff` shows all 15 commits patch-identical (`=`); no code changed. The hash was ce1883d84b491c15 against the stacked base and is now 3ca020224577e3a3 against main.
+
+#### Iteration (post-review change, Splinter 12-07 08:20 rule)
+A change made after the review at 06d14ad5ca, reviewed by one blind round (Sonnet, read-only): 06d14ad5ca adds noServiceWorker: true to the two export screens that stub with page.route (the #6206 guard requires it). Reviewer: consumed as the commit says (mobile-shots.js newContext serviceWorkers block), the same as the other stubbing screens; the unstubbed export shot keeps the worker on. [NIT] these two shots no longer exercise the worker-controlled path. Ship: yes.
