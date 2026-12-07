@@ -21,8 +21,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -90,7 +90,8 @@ private fun FileCard(
             .border(0.5.dp, p.separator, shape)
             .alpha(if (dimmed) 0.5f else 1f)
             .then(if (tappable) Modifier.clickable(role = Role.Button, onClickLabel = "Open", onClick = open) else Modifier)
-            .semantics {
+            // Cleared and set, so TalkBack reads the card once as one item, tappable or not (round 11).
+            .clearAndSetSemantics {
                 contentDescription = file.name + ", " + meta
                 under?.let { stateDescription = it }
             }

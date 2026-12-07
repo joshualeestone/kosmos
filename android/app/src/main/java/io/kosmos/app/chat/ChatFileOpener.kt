@@ -210,6 +210,9 @@ class ChatFileOpener(
                             // The chat closed: the read stops here rather than finishing a file nobody will see.
                             if (job?.isActive == false) throw IOException("the chat closed")
                             out.write(buf, 0, n)
+                            // Writing inside a folder does not touch its own time, which is what a sweep reads to tell
+                            // a live download from one the app was ended in the middle of: keep it fresh (round 11).
+                            if (total / (4L shl 20) != (total - n) / (4L shl 20)) staging.setLastModified(System.currentTimeMillis())
                         }
                     }
                 }

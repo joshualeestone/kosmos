@@ -245,11 +245,17 @@ object ChatFiles {
      *  that judges such bytes by their content could draw a page from them. */
     fun opensHere(a: Attachment, lookup: MimeLookup): Boolean {
         val saved = savedName(a.name, a.type, lookup)
-        return !isWebDocument(a.name, a.type, lookup) && !isInstaller(saved, a.type) && knownType(saved, lookup) != null
+        val known = knownType(saved, lookup)
+        // The phone's own type for the extension is checked too (round 11): it is what picks the app, so an extension
+        // missing from the list above that the phone takes for an installer's type still never goes to one.
+        return !isWebDocument(a.name, a.type, lookup) && !isInstaller(saved, a.type) && known != null && known !in installerTypes
     }
 
+    /** The phone's type for the saved name's extension; plain bytes (octet-stream, which the phone answers for
+     *  ".bin" and the like) counts as not known, since an app could sniff it into a page (round 11). */
     private fun knownType(savedName: String, lookup: MimeLookup): String? =
         extensionOf(savedName).takeIf { it.isNotEmpty() }?.let { lookup.typeFor(it) }
+            ?.takeIf { bareType(it) != "application/octet-stream" }
 
     /** The type the file is handed over as: by its saved name's extension, as the iPhone's viewer picks by the saved
      *  name and as the FileProvider reports it, never the sender's own type, which could pick another kind of app

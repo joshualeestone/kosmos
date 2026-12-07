@@ -21,6 +21,7 @@ class ChatFilesTest {
         val types = mapOf(
             "pdf" to "application/pdf", "png" to "image/png", "jpg" to "image/jpeg", "txt" to "text/plain",
             "html" to "text/html", "svg" to "image/svg+xml", "xml" to "text/xml",
+            "bin" to "application/octet-stream", "crtx" to "application/x-x509-ca-cert",
             "docx" to "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
         )
         override fun typeFor(ext: String) = types[ext]
@@ -223,6 +224,11 @@ class ChatFilesTest {
     @Test fun anAppPackageOrAWebPageIsNeverOpenedHere() {
         fun a(name: String, type: String = "") = ChatFiles.parse(mapOf("attachment" to file(name = name, type = type)))[0]
         assertFalse(ChatFiles.opensHere(a("tool.apk"), lookup))
+        // An extension not on the list that the phone takes for an installer's type (round 11).
+        assertFalse(ChatFiles.opensHere(a("ca.crtx"), lookup))
+        // Plain bytes by the phone's own answer is not a known type (round 11).
+        assertFalse(ChatFiles.opensHere(a("blob.bin"), lookup))
+        assertEquals("application/octet-stream", ChatFiles.intentType("blob.bin", lookup))
         // Certificates, credentials and Wi-Fi setups go to a system installer (round 7).
         for (n in listOf("ca.crt", "ca.CER", "id.der", "id.pem", "me.p12", "me.pfx", "chain.p7b"))
             assertFalse(n, ChatFiles.opensHere(a(n), lookup))

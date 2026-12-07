@@ -82,3 +82,6 @@ so; measured only on an emulator image, not on a spread of phones.
 
 Unit tests for every ChatFiles function (each broken once on purpose to see its test fail); Gradle through
 `tools/queued-heavy.sh`; a device check of the open path needs an emulator, which is Sub-Zero's and Raiden's to run.
+Until it runs, the network and hand-over wiring (redirects not followed, the sign-in page refused on a live answer, the
+cap mid-stream, the FileProvider resolving `chatfiles/<id>/<name>`) is reasoned from the code, not measured; the PR
+says so.
