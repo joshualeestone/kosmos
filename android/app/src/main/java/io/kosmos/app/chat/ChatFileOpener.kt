@@ -62,8 +62,9 @@ object ChatFileStore {
     fun discard(f: File) {
         if (!f.exists()) return
         val gone = File(f.parentFile, ".gone-" + System.nanoTime() + "-" + f.name)
-        val target = if (f.renameTo(gone)) gone else f
-        sweeper.launch { target.deleteRecursively() }
+        // If it cannot be moved it is left for the next sweep, never deleted late under a name a new fetch may reuse
+        // (round 13).
+        if (f.renameTo(gone)) sweeper.launch { gone.deleteRecursively() }
     }
 
     /** Where one download of [id] is written until it is whole: its own folder per fetch (round 9), so two fetches of
@@ -225,14 +226,19 @@ class ChatFileOpener(
                         }
                     }
                 }
+                // The account is checked before the file is put in place (round 13), as the iPhone checks its epoch
+                // before it writes: placing clears every other kept file, which after a sign-in is the new account's.
+                if (!withContext(Dispatchers.Main) { stillCurrent() }) throw IOException("the account changed")
                 ChatFileStore.place(dir, a.id, name, staging)
             } finally {
                 stop?.cancel()
                 c.disconnect()
             }
+        } catch (e: CancellationException) {
+            // The account check above suspends, so cancellation can arrive here: rethrown, its staging still cleared.
+            staging.deleteRecursively()
+            throw e
         } catch (e: Exception) {
-            // Only blocking calls are in the try, so no CancellationException can be caught here: a closed chat reaches
-            // it as the IOException its disconnect causes. A suspending call added inside would need it rethrown.
             Log.w(TAG, "a chat file could not be fetched", e)
             staging.deleteRecursively()
             null

@@ -73,6 +73,8 @@ ACTION_VIEW through a FileProvider (read grant only).
 - The kept file stays in the app's cache after the chat closes, until the next file is opened or the next sign-in
   (the iPhone removes its copy when Quick Look closes; Android does not say when the other app is done). The shell has
   no sign-out of its own yet: leaving an account is a new sign-in, which clears every kept file.
+- The phone learns that no app opens a type only once the file has arrived (Android 11 and later hide which apps
+  are installed), so the "no app" card downloads it again on a tap and says the same.
 - A kept file's extension is lowercased (the iPhone keeps its case), so the type the app offers and the type the
   FileProvider reports always agree, on Android 7 to 9 too.
 

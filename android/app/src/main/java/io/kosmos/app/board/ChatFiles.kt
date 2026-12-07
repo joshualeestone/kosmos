@@ -248,6 +248,9 @@ object ChatFiles {
         val known = knownType(saved, lookup)
         // The phone's own type for the extension is checked too (round 11): it is what picks the app, so an extension
         // missing from the list above that the phone takes for an installer's type still never goes to one.
+        // A file the row says is over the cap keeps the computer line rather than a tap that downloads 100 MB to fail
+        // every time (round 13).
+        if ((a.size ?: 0L) > maxFileBytes) return false
         return !isWebDocument(a.name, a.type, lookup) && !isInstaller(saved, a.type) && known != null && known !in installerTypes
     }
 

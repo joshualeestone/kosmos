@@ -240,6 +240,10 @@ class ChatFilesTest {
         assertFalse(ChatFiles.opensHere(a("ca.crtx"), lookup))
         // Plain bytes by the phone's own answer is not a known type (round 11).
         assertFalse(ChatFiles.opensHere(a("blob.bin"), lookup))
+        // Over the cap by the row's own size (round 13); at the cap it still opens.
+        fun sized(n: Long) = ChatFiles.parse(mapOf("attachment" to file(name = "big.pdf", type = "", size = n)))[0]
+        assertFalse(ChatFiles.opensHere(sized(ChatFiles.maxFileBytes + 1), lookup))
+        assertTrue(ChatFiles.opensHere(sized(ChatFiles.maxFileBytes), lookup))
         assertEquals("application/octet-stream", ChatFiles.intentType("blob.bin", lookup))
         // Certificates, credentials and Wi-Fi setups go to a system installer (round 7).
         for (n in listOf("ca.crt", "ca.CER", "id.der", "id.pem", "me.p12", "me.pfx", "chain.p7b"))
