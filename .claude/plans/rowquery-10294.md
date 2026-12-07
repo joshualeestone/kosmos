@@ -27,6 +27,14 @@ another match dropped (a row around words), then the narrowest. Used for the sta
 reads in the watch. `words()` stays for existence checks and the trace line. The sideways test
 (`testASidewaysShiftOfTheRoomIsPutBack`) is unchanged: it stages a real shift and measures it.
 
+## Accepted, not changed
+
+- The sideways test reads `words(...).firstMatch` at its start and end, so the same row-or-words flip could reach it.
+  It passed on every run read for this card, no answer arrives during it, and it measures a staged shift; changing a
+  passing test without a failure to read is not this card. (Review round 2.)
+- The starting read sits outside the watch's expected-failure block, so a row leaving the list at that instant records
+  a failure; it did so before this change too (it read `agentPost.frame` there).
+
 ## Rejected
 
 - Uncombining the row in the app: the combined element is what VoiceOver reads as one post; the test must not change
