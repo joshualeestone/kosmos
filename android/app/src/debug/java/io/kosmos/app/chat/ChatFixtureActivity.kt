@@ -123,7 +123,7 @@ class ChatFixtureActivity : ComponentActivity() {
             AppTextSize {
             MaterialTheme {
                 val pagingScope = androidx.compose.runtime.rememberCoroutineScope()
-                // The app's own opening rule: reopened when the chat opens, kept on a rotation.
+                // The app's own opening rule: reopened at the fixture's launch, kept on a rotation (it never reopens a closed chat).
                 if (paging != null) rememberChatOpening("earlier", poller = paging)
                 if (paging != null) androidx.compose.runtime.LaunchedEffect(paging) { paging.run() }
                 val shown = paging?.state?.collectAsState()?.value ?: state

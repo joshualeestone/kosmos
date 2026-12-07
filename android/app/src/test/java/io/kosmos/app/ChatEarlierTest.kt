@@ -310,8 +310,6 @@ class ChatEarlierTest {
         assertEquals(900, p.state.value.earlier.end)
     }
 
-    // kosmos#10334: the screen keys its saved place on the opening, so a rotation (no reopen) keeps it and an opening,
-    // or a new poller (the process started again), does not.
     @Test fun aMessageThatCameDuringARestoreIsOfferedByTheFollowDownsRule() {
         fun row(id: String, who: Chat.Who) = Chat.Row(id, "2026-12-07T10:00:00Z", null, id, who)
         val came = io.kosmos.app.chat.cameMeanwhile(listOf(row("a", Chat.Who.AGENT), row("b", Chat.Who.AGENT)), "a")
@@ -329,6 +327,8 @@ class ChatEarlierTest {
         assertFalse("nothing saved: an opening", io.kosmos.app.chat.isRecreation("", ""))
     }
 
+    // kosmos#10334: the screen keys its saved place on the opening, so a rotation (no reopen) keeps it and an opening,
+    // or a new poller (the process started again), does not.
     @Test fun eachOpeningHasItsOwnIdAndPagesStayUntilOne() = runBlocking {
         val m = Mac(50) { total }
         val p = poller(m)

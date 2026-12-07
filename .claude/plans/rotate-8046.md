@@ -28,10 +28,9 @@ Stacked on older-8046 (#8046 slice B). Addresses #10334.
   put back on the first composition after a restore: an earlier page goes on across a rotation (the poller's scope) and
   can land meanwhile, which would move the list's saved index under the reader.
 - A reader at the newest message (by the follow-down's own loose test) when the state is saved is followed back to it
-  after the restore (the other shape can
-  cut the lines differently); a message that came during the rotation is offered with the capsule (the newest shown is
-  saved too). Rejected: the first message's place alone, which leaves a reader who was at the end above the newest
-  lines with nothing saying so.
+  after the restore (the other shape can cut the lines differently); a message that came during the rotation is offered
+  with the capsule (the newest shown is saved too). Rejected: the first message's place alone, which leaves a reader who
+  was at the end above the newest lines with nothing saying so.
 - The capsule's clearing waits for a layout: before the first one after a restore, the list reads as "at the end" for
   want of lines and would clear a saved capsule.
 - The debug fixture runs its pages in a scope kept with its poller, as the app's run in `ChatPollers.scope`, so a

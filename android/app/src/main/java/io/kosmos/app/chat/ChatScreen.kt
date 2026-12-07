@@ -535,11 +535,14 @@ private fun Conversation(
             val newest = thread.rows.lastOrNull { it.atRaw != null }?.id
             val came = cameMeanwhile(thread.rows, place[3] as? String)
             newestShown = newest; place[3] = newest
-            if (place[2] == true && !list.toTheEnd(lines.size - 1)) {
-                snapshotFlow { list.layoutInfo.totalItemsCount >= lines.size }.first { it }
-                unseen = !lastShown
-            }
-            else if (came) unseen = true
+            // Followed back: what came is on screen, so no capsule unless the follow was taken over. Not followed: what
+            // came is offered with it.
+            if (place[2] == true) {
+                if (!list.toTheEnd(lines.size - 1)) {
+                    snapshotFlow { list.layoutInfo.totalItemsCount >= lines.size }.first { it }
+                    unseen = !lastShown
+                }
+            } else if (came) unseen = true
             return@LaunchedEffect
         }
         val lastSeen = list.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
@@ -597,8 +600,6 @@ private fun Conversation(
             if (shrank && endBefore && opened && list.toTheEnd(last)) atEndWas = true
         }
     }
-    // Either test reaching the end clears the capsule: the loose one as the follow-down always has, the strict one for
-    // a capsule it set after a taken-over follow (which the loose one may already read as at the end).
     // The capsule clears when either test turns true, each on its own (the strict one after a follow that a scroll took
     // over, while the loose one already reads true), and only from a layout: before the first one (as after a rotation)
     // both read "at the end" for want of any line. The loose one also skips the first layout after a restore, so a
