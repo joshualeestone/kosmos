@@ -65,13 +65,13 @@ kosmos_pool_wait_applies() {
 # _kosmos_pool_wait_is_release_cmd <command line>: the fallback for a cut started by a release.sh older than
 # KOSMOS_RELEASE_CUT_PID (see _kosmos_pool_wait_cut_holds). It reads ps text, which joins argv with spaces, so it is a
 # best effort with known limits: only six wrappers are known, and a first word that is no file on disk lets the next
-# words join it. It succeeds when the command RUNS tools/release.sh: the command starts
-# with that script, or a shell does with the script as its first word after the shell's options (the word after -o,
-# -O, --rcfile or --init-file is that option's value; a -c string counts by its first word). Before either, a few
-# wrappers are skipped with their options and VAR=value words: caffeinate, nice, nohup, time, env, taskpolicy.
-# ps joins argv with spaces, so an absolute path holding a space is read by joining words until they name the
-# script, stopping at the first words that name a file on disk (a relative word is tested against this shell's
-# folder, not the inspected process's). A command that only names the path among its arguments is not a cut.
+# words join it. It succeeds when the command RUNS tools/release.sh: the command starts with that script, or a shell
+# does with the script as its first word after the shell's options (the word after -o, -O, --rcfile or --init-file is
+# that option's value; a -c string counts by its first word). Before either, a few wrappers are skipped with their
+# options and VAR=value words: caffeinate, nice, nohup, time, env, taskpolicy. ps joins argv with spaces, so an
+# absolute path holding a space is read by joining words until they name the script, stopping at the first words that
+# name a file on disk (a relative word is tested against this shell's folder, not the inspected process's). A command
+# that only names the path among its arguments is not a cut.
 _kosmos_pool_wait_is_release_cmd() {
   local -a w
   local i=0 cand vals
@@ -125,9 +125,10 @@ _kosmos_pool_wait_is_release_cmd() {
 }
 
 # _kosmos_pool_wait_cut_holds: succeeds when this run belongs to a release cut: it holds a claim labelled release,
-# KOSMOS_RELEASE_CUT_PID names a live process running tools/release.sh, or tools/release.sh is one of its ancestors (a cut whose claim did not land, or whose rerun found another cookie on
-# it, is still a cut; refusing its suite would abort the cut after the version bump). An ordinary queued turn
-# (queued-heavy.sh) holds a claim too, labelled "queued run (not a cut): ...", and is asked.
+# KOSMOS_RELEASE_CUT_PID names a live process running tools/release.sh, or tools/release.sh is one of its ancestors (a
+# cut whose claim did not land, or whose rerun found another cookie on it, is still a cut; refusing its suite would
+# abort the cut after the version bump). An ordinary queued turn (queued-heavy.sh) holds a claim too, labelled "queued
+# run (not a cut): ...", and is asked.
 _kosmos_pool_wait_cut_holds() {
   local active label p cmd hops=0
   if command -v kosmos_holds_machine_claim >/dev/null 2>&1 && kosmos_holds_machine_claim \
@@ -140,11 +141,13 @@ _kosmos_pool_wait_cut_holds() {
     esac
   fi
   # tools/release.sh exports its own pid to everything it starts: a run is inside a cut while that pid still runs it.
-  case "${KOSMOS_RELEASE_CUT_PID:-}" in ''|*[!0-9]*|??????????*) ;; *)
-  if [ "$KOSMOS_RELEASE_CUT_PID" -gt 1 ] && kill -0 "$KOSMOS_RELEASE_CUT_PID" 2>/dev/null \
-    && _kosmos_pool_wait_is_release_cmd "$(ps -o command= -p "$KOSMOS_RELEASE_CUT_PID" 2>/dev/null)"; then
-    return 0
-  fi ;;
+  case "${KOSMOS_RELEASE_CUT_PID:-}" in
+    ''|*[!0-9]*|??????????*) ;;   # unset, not a number, or too long: not a cut pid
+    *)
+      if [ "$KOSMOS_RELEASE_CUT_PID" -gt 1 ] && kill -0 "$KOSMOS_RELEASE_CUT_PID" 2>/dev/null \
+        && _kosmos_pool_wait_is_release_cmd "$(ps -o command= -p "$KOSMOS_RELEASE_CUT_PID" 2>/dev/null)"; then
+        return 0
+      fi ;;
   esac
   p=$$
   # KOSMOS_POOL_WAIT_WALK_STOP (a pid, not inspected) is a test seam: this file's tests run inside a cut's own suite,
