@@ -53,6 +53,8 @@
  * process that asks a helper OUTSIDE the wall to do the read for it (measured: `tmux run-shell` from inside the
  * wall still read the entry, because the tmux server is outside). So this is a wall against a tool's own habits
  * and an agent's ordinary commands, not against an agent that sets out to go round it. Do not describe it as more.
+ * Besides the Keychains folder it refuses the system's log store and power log (kosmos#10260): what other
+ * programs printed is not the tool's to read either.
  * It is a wall against READING. It does not stop a walled tool from interfering with the person's background jobs,
  * the programs the computer keeps running for them (an unwalled tool can do the same). Never promise that a walled
  * tool cannot disturb other programs.
@@ -90,7 +92,18 @@ const PROFILE = '(version 1)(allow default)(deny file-read* file-write* (subpath
   + '(deny process-info*)'
   + '(allow process-info-listpids)'
   + '(deny process-info* (target others))'
-  + '(allow process-info* (target same-sandbox))';
+  + '(allow process-info* (target same-sandbox))'
+  /* kosmos#10260: the system's own log store and the power log. They are plain files outside the Keychains
+     folder that an admin user's programs can open, and they hold what every process on the computer logged
+     (names, paths, whatever a program chose to print). `log show` already refuses to run behind a sandbox; this
+     refuses the files it reads. Literal paths, not parameters: they are the system's, the same on every Mac, and
+     hold no character a profile could misread. Measured cost (2026-12-06): Codex and the Gemini CLI start and
+     run a turn as far as the API's answer the same with these refused; Grok and agy start the same. NOT
+     measured: a signed-in Grok turn, and which of these files any tool opens (this system's log records no
+     sandbox refusal, so that cannot be watched without root). */
+  + '(deny file-read* file-write* (subpath "/private/var/db/diagnostics") (subpath "/private/var/db/powerlog"))';
+/* The folders the rule above names, for the test that pins it. */
+const LOG_FOLDERS = ['/private/var/db/diagnostics', '/private/var/db/powerlog'];
 const RUNNERS = ['codex', 'grok'];
 
 function wallFile() { return path.join(store.ROOT, 'agent-keychain-wall.json'); }
@@ -184,4 +197,4 @@ function decide(name, runner, { platform = process.platform, exists = fs.existsS
   return { words, why: 'the keychain wall is on: this agent\'s tool cannot read ' + dir };
 }
 
-module.exports = { wallFile, wallFor, wordsFor, launchPrefix, PROFILE };
+module.exports = { wallFile, wallFor, wordsFor, launchPrefix, PROFILE, LOG_FOLDERS };

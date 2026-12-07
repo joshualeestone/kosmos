@@ -277,6 +277,55 @@ test('behind the wall a file in the walled folder cannot be read by its path; ou
    environment even with no wall, so a control aimed at one reads as closed when it is not. The reader is tried both
    detached (its own process group, as a tmux pane has) and in its target's group, because the untargeted
    process-information rule is what holds the refusal in the same group (measured 2026-12-07; see the module). */
+/* kosmos#10260. The folders are the system's own, so the arm uses a real file in one of them, takes ONE byte and
+   never shows it. Outside the wall an admin user can open it (the control); where no file there can be opened
+   outside the wall (a user who is not an admin, a runner without the folder) the arm is skipped and says so,
+   since a refusal inside would then prove nothing. */
+function logFileOutsideTheWall() {
+  const { LOG_FOLDERS } = require('./engine/keychainwall');
+  for (const folder of LOG_FOLDERS) {
+    let names = [];
+    try { names = fs.readdirSync(folder).sort(); } catch { continue; }
+    for (const name of names) {
+      const file = nodePath.join(folder, name);
+      try {
+        if (!fs.statSync(file).isFile() || fs.statSync(file).size === 0) continue;
+        const fd = fs.openSync(file, 'r'); fs.closeSync(fd);
+        return file;
+      } catch { /* not this one */ }
+    }
+  }
+  return null;
+}
+function logArmSkip() {
+  const why = sandboxUsable();
+  if (why) return why;
+  return logFileOutsideTheWall() ? false : 'no file in the system log folders can be opened outside the wall here, so a refusal inside would prove nothing';
+}
+test('#10260: behind the wall a file in the system log folders cannot be opened or listed; outside the wall, in the same run, it can', { skip: logArmSkip() }, () => {
+  const { wordsFor, LOG_FOLDERS, PROFILE } = require('./engine/keychainwall');
+  for (const folder of LOG_FOLDERS) assert.ok(PROFILE.includes(`(subpath "${folder}")`), `the profile names ${folder}`);
+  const file = logFileOutsideTheWall();
+  const walled = fs.mkdtempSync(nodePath.join(SANDBOX, 'Keychains-'));
+  const [exe, ...args] = wordsFor(walled);
+  // CONTROL first: the same read, in a sandbox that refuses nothing, takes its one byte.
+  const control = spawnSync('/usr/bin/sandbox-exec', ['-p', '(version 1)(allow default)', '/usr/bin/head', '-c', '1', file], { encoding: 'buffer' });
+  assert.equal(control.status, 0, 'CONTROL: outside the wall the file opens');
+  assert.equal(control.stdout.length, 1, 'CONTROL: and gives its one byte');
+  const inside = spawnSync(exe, [...args, '/usr/bin/head', '-c', '1', file], { encoding: 'buffer' });
+  assert.notEqual(inside.status, 0, 'ON: the open is refused');
+  assert.equal(inside.stdout.length, 0, 'ON: and not one byte comes back');
+  assert.match(String(inside.stderr), /Operation not permitted/);
+  // The folder itself cannot be listed either.
+  const folder = LOG_FOLDERS.find((f) => file.startsWith(f + '/'));
+  const list = spawnSync(exe, [...args, '/bin/ls', folder], { encoding: 'utf8' });
+  assert.notEqual(list.status, 0, 'ON: the folder is not listed');
+  assert.equal(list.stdout.length, 0);
+  // And the wall is no wider than it says: a file beside the store, in the same parent folder, still opens.
+  const beside = spawnSync(exe, [...args, '/bin/ls', '/private/var/db'], { encoding: 'utf8' });
+  assert.equal(beside.status, 0, 'ON: the folder above the log store still lists');
+});
+
 test('behind the wall another process\'s environment cannot be read by the raw call; outside the wall, in the same run, it can', { skip: sandboxUsable() }, async () => {
   const { spawn } = require('node:child_process');
   const { wordsFor } = require('./engine/keychainwall');
