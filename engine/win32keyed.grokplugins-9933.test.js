@@ -73,6 +73,25 @@ test('only the person\'s ~\\.claude is read: a Grok home holding Claude-shaped s
   assert.equal(fs.existsSync(path.join(grokHome, 'config.toml')), false, 'and nothing is written there');
 });
 
+test('the turn env\'s own HOME is read too (any spelling), beside the person\'s home: the grok child may call either ~', async () => {
+  const c = setup(['discord@claude-plugins-official']);
+  const otherHome = path.join(c.root, 'bash-home');
+  fs.mkdirSync(path.join(otherHome, '.claude'), { recursive: true });
+  enable(otherHome, ['only-in-home@x']);
+  await step(c, { env: { home: otherHome } });
+  const text = fs.readFileSync(c.config, 'utf8');
+  assert.match(text, /"discord"/, 'the person\'s home');
+  assert.match(text, /"only-in-home"/, 'and the HOME the turn runs with');
+});
+
+test('two agents (two work folders) with the same failure in one process are EACH said: one never hides the other', async () => {
+  const a = setup(); const b = setup();
+  for (const c of [a, b]) fs.writeFileSync(path.join(c.workdir, '.grok'), 'a file where the folder would go');
+  const ra = await step(a); const rb = await step(b);
+  assert.equal(said(ra.lines, NOT).length, 1, ra.lines.join('|'));
+  assert.equal(said(rb.lines, NOT).length, 1, 'the second agent\'s identical line is still said: ' + rb.lines.join('|'));
+});
+
 test('an existing config.toml keeps its own lines and \\r\\n; an unchanged list is not rewritten', async () => {
   const c = setup(['discord@claude-plugins-official']);
   fs.mkdirSync(path.dirname(c.config), { recursive: true });
@@ -244,4 +263,10 @@ test('the controls: a step that throws still lets the turn run; in a test run wi
   h3.send('three', () => {});
   await waitFor(() => turns === 3);
   assert.equal(gemSteps, 0, 'a Gemini turn runs no Grok step');
+  const h4 = supervise(c, { grokPluginsStep: false, grokPluginsDeps: { homeDir: c.home, managed: [] }, runTurn });
+  t.after(() => h4.stop());
+  h4.send('four', () => {});
+  await waitFor(() => turns === 4);
+  assert.equal(turns, 4, 'the turn ran');
+  assert.equal(fs.existsSync(path.join(c.workdir, '.grok')), false, 'grokPluginsStep: false turns it off, even with deps');
 });

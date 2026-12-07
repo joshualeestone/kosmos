@@ -279,8 +279,9 @@ const LOST_SESSION = /no previous sessions found|invalid session identifier|sess
 
 /* #5812: the left-out project folders already written to stderr by this process. */
 const SAID_LEFT_OUT = new Set();
-/* kosmos#9933: the Claude-plugin lines already written to stderr by this process (said once per supervisor). */
-const SAID_PLUGINS = new Set();
+/* kosmos#9933: the Claude-plugin lines already written to stderr by this process, per work folder (a Map from the work
+   folder to its Set of lines), so two agents served by one process never hide each other's lines. */
+const SAID_PLUGINS = new Map();
 const NOT_NAMED = 'kosmos#9897: the Claude plugins were not named as off for Grok: ';
 const UNREAD = 'kosmos#9897: a Claude settings file could not be read, so plugins named only there are NOT off for Grok: ';
 
@@ -292,15 +293,16 @@ const UNREAD = 'kosmos#9897: a Claude settings file could not be read, so plugin
  * Called before EVERY Grok turn, because every Windows turn is a new grok process: the Mac writes before every launch
  * for the same reason, and a once-per-supervisor list would let a plugin enabled mid-run reach every later turn.
  * The work folder, never the Grok home (a default-account agent's home is the person's own ~\.grok).
- * Only the person's ~\.claude is read: turnEnv deletes CLAUDE_CONFIG_DIR, so that is the one Claude folder the grok
- * child can see (and for a named Grok account that variable names the Grok home, not a Claude folder). "The person's
- * home" is os.homedir() (USERPROFILE). That Grok for Windows reads that one, and not a HOME a Git Bash parent may set,
- * is the card's live check 1, not yet run.
+ * Only the person's own Claude folder is read, never CLAUDE_CONFIG_DIR: turnEnv deletes it, and for a named Grok
+ * account it names the Grok home, not a Claude folder. Which home the grok child calls `~` is not yet measured on
+ * Windows (the card's live check 1), so BOTH are read: os.homedir() (USERPROFILE) and the turn env's own HOME when it
+ * differs (a Git Bash parent may set one). Naming a plugin Grok would not have loaded costs nothing.
  * Returns { lines: what to say (unread settings files, names left out, or why nothing was written), read: whether the
  * Claude settings were read }; writes nothing to stderr itself. Never throws.
  *
  * @param {string} workdir
- * @param {object} [o]  seams: { homeDir (default os.homedir()), managed (Claude Code's managed-settings files) }
+ * @param {object} [o]  { env (the turn's env, for its HOME); seams: homeDir (default os.homedir()), managed (Claude
+ *                      Code's managed-settings files) }
  */
 function namePluginsOff(workdir, o = {}) {
   const lines = [];
@@ -313,7 +315,12 @@ function namePluginsOff(workdir, o = {}) {
     try { isDir = fs.statSync(workdir).isDirectory(); } catch { /* not there */ }
     if (!isDir) return fail('the work folder is not there');
     const gp = require('./grokplugins');
-    const homes = [path.join(o.homeDir || os.homedir(), '.claude')];
+    const envHome = (() => {   // the turn env's HOME, in any spelling (#5358)
+      const env = o.env && typeof o.env === 'object' ? o.env : {};
+      const k = Object.keys(env).find((n) => n.toUpperCase() === 'HOME');
+      return k && env[k] ? String(env[k]) : null;
+    })();
+    const homes = [...new Set([o.homeDir || os.homedir(), envHome].filter(Boolean).map((h) => path.join(path.resolve(h), '.claude')))];
     const found = gp.claudePlugins(homes, workdir, o.managed);   // undefined: claudePlugins' own default, the real files
     read = true;
     for (const file of found.unread) lines.push(UNREAD + file);
@@ -357,11 +364,10 @@ function folderAnswers(dir, ms) {
 /**
  * kosmos#9933: the step the Windows supervisor runs before EVERY Grok turn (engine/win32codexsup.js, in its pre-turn
  * chain, so its `!running` check also covers a stop that lands while this runs): say why the list was not made, or
- * make it. Each line is said once per supervisor; a line is forgotten once its cause is gone (a "not named" line once a
- * list is written again, an unread-file line once that file reads again), so a cause that comes back is said again and
- * a long-lived supervisor's log never reads as protected while it is not. Never rejects.
+ * make it. Each line is said once per work folder; a line is forgotten once its cause is gone, so a cause that comes
+ * back is said again and a long-lived supervisor's log never reads as protected while it is not. Never rejects.
  *
- * @param {object} o  { cwd (the agent's work folder), homeDir, managed, workdirAnswerMs: seams }
+ * @param {object} o  { cwd (the agent's work folder), env (the turn's env); seams: homeDir, managed, workdirAnswerMs }
  */
 async function grokPluginsStep(o) {
   const w = o || {};
@@ -372,17 +378,17 @@ async function grokPluginsStep(o) {
     const answer = await folderAnswers(String(w.cwd), w.workdirAnswerMs || WORKDIR_ANSWER_MS);
     if (answer === 'slow') lines = [NOT_NAMED + 'the work folder did not answer in time'];
     else if (answer === 'no') lines = [NOT_NAMED + 'the work folder is not there'];
-    else { const r = namePluginsOff(String(w.cwd), { homeDir: w.homeDir, managed: w.managed }); lines = r.lines; read = r.read; }
+    else { const r = namePluginsOff(String(w.cwd), { env: w.env, homeDir: w.homeDir, managed: w.managed }); lines = r.lines; read = r.read; }
   }
-  /* Forget a line whose cause is gone, so a cause that comes back is said again. When the settings were read this
-     turn, every earlier line not said now is gone (unread files, names left out, a reason the list was not written).
-     When they were not, only the "not named" lines can be judged, and only if nothing failed. */
-  const failed = lines.some((l) => l.startsWith(NOT_NAMED));
-  for (const said of [...SAID_PLUGINS]) {
-    if (read ? !lines.includes(said) : (!failed && said.startsWith(NOT_NAMED))) SAID_PLUGINS.delete(said);
-  }
+  const key = String(w.cwd || '');
+  if (!SAID_PLUGINS.has(key)) SAID_PLUGINS.set(key, new Set());
+  const said = SAID_PLUGINS.get(key);
+  /* Forget a line whose cause is gone. Only a turn that read the Claude settings can tell: then every earlier line not
+     said now is gone (unread files, names left out, a reason the list was not written). A turn that did not read them
+     has always said why (no folder, slow, not there), so it forgets nothing. */
+  if (read) for (const l of [...said]) if (!lines.includes(l)) said.delete(l);
   for (const line of lines) {
-    if (!SAID_PLUGINS.has(line)) { SAID_PLUGINS.add(line); process.stderr.write(line + '\n'); }
+    if (!said.has(line)) { said.add(line); process.stderr.write(line + '\n'); }
   }
 }
 

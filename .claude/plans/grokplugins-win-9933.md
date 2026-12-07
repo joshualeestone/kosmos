@@ -20,13 +20,14 @@ one headless grok process per turn, driven by `engine/win32codexsup.js`; nothing
      supervisor's event loop. Not answering in time: says so, and the turn goes ahead without the list. While one stat
      is still out for a folder, no second is started (`STAT_OUT`): a stat that never answers holds one of libuv's four
      threads, so a folder that stays dead cannot use them all up. The timer is unref'd;
-   - otherwise `namePluginsOff`: the Mac CLI's steps in-process (the Mac's `grokplugins.claudePlugins` from the person's
-     `~\.claude`, then `grokplugins.ensureDisabled` into `<workdir>\.grok\config.toml`);
-   - says each line once per supervisor (`SAID_PLUGINS`, the pattern #5812's left-out project folders use), and forgets
-     a line once its cause is gone (on a turn where the settings were read, every earlier line not said now, including
-     an unread file and names left out; otherwise a "not named" line once nothing failed; `namePluginsOff` reports
-     whether it read them, round 4), so a cause that comes back is said again and the log never reads as protected
-     while it is not.
+   - otherwise `namePluginsOff`: the Mac CLI's steps in-process (the Mac's `grokplugins.claudePlugins` from the
+     person's `.claude` folders, then `grokplugins.ensureDisabled` into `<workdir>\.grok\config.toml`). The folders:
+     `os.homedir()` (USERPROFILE) AND the turn env's own `HOME` when it differs (round 5): which one the grok child
+     calls `~` is live check 1, not yet run, and naming a plugin Grok would not have loaded costs nothing;
+   - says each line once PER WORK FOLDER (`SAID_PLUGINS`, a Map, round 5: one process serving two agents never hides
+     one agent's line behind the other's), and forgets a line once its cause is gone: only a turn that read the Claude
+     settings can tell, and then every earlier line not said now is forgotten (`namePluginsOff` reports whether it read
+     them, round 4). So a cause that comes back is said again and the log never reads as protected while it is not.
 
 `engine/win32codexsup.js`: the step runs in the supervisor's PRE-TURN CHAIN for Grok (beside Codex's and Muse's swap
 waits), before EVERY turn. So the chain's existing `!running` check also covers a stop that lands while the step runs
@@ -65,16 +66,19 @@ The card's sketch named `claudePluginNames`; the merged Mac module exports `clau
 
 ## Checks
 
-- `engine/win32keyed.grokplugins-9933.test.js`, 12 tests. The step: the list is written; a Grok home with Claude-shaped
-  settings is not read; an existing config keeps its lines and `\r\n` and is not rewritten when unchanged; no / missing
+- `engine/win32keyed.grokplugins-9933.test.js`, 14 tests, each passing alone too. The step: the list is written; a Grok
+  home with Claude-shaped settings is not read; the turn env's HOME is read too; two work folders with the same failure
+  are each said; an existing config keeps its lines and `\r\n` and is not rewritten when unchanged; no / missing
   work folder is said; an unwritable list is said once, and again after a recovery; an unreadable settings file is said
   once, and again after a repair and a new break; a name left out as not writable likewise; a work folder whose stat
   never answers: no read, timers tick, one stat out at a time. The supervisor: the list is in place when each turn
   starts and a plugin enabled between turns is named at the next; the supervisor's own default step (through
   `grokPluginsDeps`) runs before the turn; a stop during the step means no turn; controls (a throwing step still runs
-  the turn, a test run with no step or deps writes nothing, Gemini runs no step).
-- Measured controls: against main's code 11 of 12 fail (the controls test passes, as it should); with the chain's
-  `!running` check removed, the stop test fails.
+  the turn, a test run with no step or deps writes nothing, Gemini runs no step, `grokPluginsStep: false` writes
+  nothing even with deps).
+- Measured controls: against main's code 13 of 14 fail (the controls test passes, as it should); with the chain's
+  `!running` check removed, the stop test fails; against the round-4 commit, the HOME and two-agents tests fail. (An
+  earlier commit message counts "8 of 8" for an earlier, smaller test file; this line is the current measurement.)
 - Left, with reason: the first commit's subject (`grokplugins-win-9933: ...`) does not use the `<branch> -- <message>`
   form the later ones do (round 4, a NIT); it is not rewritten, since the branch is squashed on merge.
 - Existing: win32keyed (27), win32keyed.signedout-5948 (26), grokplugins (40), geminidirs-5812 (24), win32codexsup and

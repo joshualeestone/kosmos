@@ -982,7 +982,7 @@ function superviseCodexStreaming(spec, opts) {
          pre-turn chain, so the `!running` check below also covers a stop that lands while it runs (it can wait up to
          3 s on a work folder that does not answer). Best effort: it never rejects, and a failure costs the list, never
          the turn. */
-      : runner === 'grok' && grokPluginsStep ? Promise.resolve().then(() => grokPluginsStep({ cwd: s.cwd || null })).catch(() => {})
+      : runner === 'grok' && grokPluginsStep ? Promise.resolve().then(() => grokPluginsStep({ cwd: s.cwd || null, env: turnEnv })).catch(() => {})
       : true).then(() => (!running ? { ok: false, stopped: true } : runTurn({
       bin: binNow(),
       message: msg,
