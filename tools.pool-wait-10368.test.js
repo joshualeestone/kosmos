@@ -207,6 +207,29 @@ bash -c '. "$1"; kosmos_refuse_whole_suite_if_pool_waiting x; echo "rc=$?"' _ ${
   assert.equal(named.rc, '1', 'a command that only NAMES tools/release.sh as an argument was read as a cut: ' + named.err);
 });
 
+test('kosmos#10368: a release cut is read from how its command line runs the script', () => {
+  const lines = {
+    'bash tools/release.sh 0.8.52': 0,
+    '/bin/bash -e /Users/x/work/kosmos/tools/release.sh 0.8.52': 0,
+    'bash -o pipefail tools/release.sh 0.8.52': 0,
+    'bash --rcfile /tmp/rc tools/release.sh': 0,
+    '/bin/bash /Users/x/My Repo/tools/release.sh 0.8.52': 0,
+    '/Users/x/My Repo/tools/release.sh 0.8.52': 0,
+    './tools/release.sh': 0,
+    // CONTROLS: these only NAME the script, or run nothing.
+    'bash -c echo /x/tools/release.sh': 1,
+    'claude -p run /x/tools/release.sh for me': 1,
+    'bash tools/other.sh tools/release.sh': 1,
+    'bash -o pipefail': 1,
+    '': 1,
+    'bash': 1,
+  };
+  for (const [line, want] of Object.entries(lines)) {
+    const r = spawnSync('bash', ['-uc', '. "$1"; _kosmos_pool_wait_is_release_cmd "$2"; echo "rc=$?"', '_', LIB, line], { encoding: 'utf8' });
+    assert.equal((/rc=(\d+)\s*$/.exec(r.stdout) || [])[1], String(want), JSON.stringify(line) + ': ' + r.stderr);
+  }
+});
+
 test('kosmos#10368: the override is said once per run, not at both checks', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'poolwait-'));
   const script = `. ${JSON.stringify(LIB)}; printf '%s\\n%s\\n3\\n' "$(date +%s)" "$$" > "$KOSMOS_RUN_MARKER_DIR/merge-pool-waiting"
