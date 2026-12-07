@@ -1102,6 +1102,8 @@ class RoomsPollerTest {
         val p = RoomsPoller(send, { "tok" }, sleep = { yield() }, now = { 42L })
         val job = launch { p.runStatus(mac) }
         withTimeout(5_000) { while (asked.size < 2) yield() }   // the second read is waiting: the first was applied
+        // Cancelled, not joined: the run's end (which makes the status not current) has not run yet on this one thread,
+        // so what the read applied can still be checked. cancelAndJoin here would flip the assertion below.
         job.cancel()
         assertEquals(mac + "api/status", asked[0].url)
         assertTrue(Rooms.statusCurrent(p.status.value))
@@ -1185,7 +1187,7 @@ class RoomsPollerTest {
         assertEquals(emptyMap<String, Long>(), p.spokeAt.value["spring"].orEmpty())
     }
 
-    @Test fun aReplyBetweenTheStatusAskAndAVisitsFirstReadIsStamped() = runBlocking {
+    @Test fun theKnownIdsSurviveAVisitSoAReplyWhileAwayIsStamped() = runBlocking {
         val clock = longArrayOf(100)
         val after = mutableListOf<Map<String, Long>>()
         val done = CompletableDeferred<Unit>()

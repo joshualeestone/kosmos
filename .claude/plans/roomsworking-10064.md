@@ -25,7 +25,9 @@ tab is up, so from a room it can be minutes old or never read. So the room reads
 Agents.parseAgents. Rejected: Agents.polls reading under Projects (AgentsLogic knock-ons: pictures, the hand-back, an
 ended session closing a board page over Projects; Sub-Zero's code). What would change my mind: Sub-Zero or Liu Kang
 wanting one status poll shared by both tabs. Weakest part: one more request to the Mac every 5 s while a room is
-open.
+open. Second weakest: each room's known row ids and stamps grow for the app's life on one computer (cleared on a
+computer change), bounded by what the person has opened and scrolled through. Not capped, because a cap could let an
+old post look new again and hide its agent; a cap to the newest N ids per room would be the fix if memory ever shows.
 
 ## Design
 
