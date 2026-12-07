@@ -122,7 +122,8 @@ not starting behind the wall read as "the process list is closed".
 - Still open, said in the module and the pull request: process NAMES and ids are listed (`pgrep`); a walled process
   can signal outside processes; the tmux server will still do any read for it (`tmux run-shell`), this one included.
 - **Weakest premise:** nobody can say why the process group matters or why neither rule works alone. It is this macOS
-  version's measured behaviour, and the test arm is what would show a change.
+  version's measured behaviour, and the test arm is what would show a change. (Superseded 2026-12-07 for the shipped
+  profile: see "Re-review after the proof" below.)
 - Not measured: `lsof` and `top` behind the new profile; a real Codex or Grok turn behind it.
 
 ## A second route, the same afternoon: launchd's job list (2026-12-06, 14:55 CST)
@@ -149,8 +150,11 @@ program; this test asks the same question (`launch_msg` "GetJobs") from the syst
 - Mutation: `(deny process-info*)` turned into an allow in `engine/keychainwall.js` reds the arm at "ON: behind the
   wall launchd refuses" (14 of 15 pass); restored, 15 of 15.
 - Not reviewed by a blind reviewer: a test and a comment only, no change to the profile.
-- Weakest premise: a Mac whose `/usr/bin/python3` cannot run (no developer tools) reds this arm at its first
-  control. That is chosen: a wall nobody could test must not read as tested.
+- Weakest premise: a Mac whose `/usr/bin/python3` cannot run (no developer tools). This first said such a Mac reds
+  the arm, chosen so a wall nobody could test does not read as tested. Changed 2026-12-07: the arm now SKIPS with its
+  reason there, because running the stub opens an install dialog on the person's screen. A skip is reported as
+  skipped, not passed. The check (`xcode-select -p`) is a stand-in: a broken developer path still reaches the first
+  control and reds it.
 
 ## Re-review after the proof (2026-12-07, Splinter's 08:20 rule)
 
