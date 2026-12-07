@@ -18,7 +18,11 @@ After a dismissed node red, `tools/release.sh` restarts the machine-claim renewe
 
 ## Cost
 
-A rerun that hangs frees the machine after about 4 h 30 min, not 2 h 30 min.
+A hang anywhere from the restart to the next step (the rerun, then the short verdict handling) frees the machine after about 4 h 30 min, not 2 h 30 min.
+
+## Left for after kosmos#10331 lands
+
+`tools/lib/cut-rerun-guard.sh` still says the renewals for this stretch last "about 2 h", in two comments and one printed line, as the reason the shell part is held to 2 runs. With this change that is 4 h. The pull request for kosmos#10331 rewrites those same lines, so they are corrected in this branch after a rebase on it, not twice. The hold to 2 runs stays on purpose: it is what the 4 h is sized for.
 
 ## Tests
 
