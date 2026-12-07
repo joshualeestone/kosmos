@@ -4713,6 +4713,7 @@ module.exports = {
   deviceAckSelfForTests: deviceAckSelf, allowSelfQuietlyForTests: allowSelfQuietly,   // kosmos#6590 c2
   startVouchForTests: () => { startVouch(); return vouchState ? vouchState.secret : null; },   // kosmos#6590 c3
   writeBoardV2IfReadyForTests: writeBoardV2IfReady,   // kosmos#6590 c6
+  registerInFlightForTests: (p) => { registerInFlight = p || null; },   // kosmos#10378: a sign-in's register in flight
   setManagedReaderForTests: (fn) => { managedReader = fn; managedCache = null; },
   setCompanyOpenCommandForTests: (argv) => { companyOpenCommandForTests = argv || null; },
   setCompanyOpenSourceForTests: (src) => { companyOpenSourceForTests = src || null; },

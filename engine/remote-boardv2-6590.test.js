@@ -147,12 +147,14 @@ test('#10378: not while a sign-in\'s automatic Allow of this computer\'s own bro
   assert.equal(remote.writeBoardV2IfReadyForTests(WITH), true, 'control: once it is over');
 });
 
-test('#10378: not while a Forget runs (it empties the folder the marker goes in)', async () => {
+test('#10378: not while a Forget or a sign-in is rewriting the folder the marker goes in', async () => {
+  // A sign-in's register in flight (busy()). A Forget is not used here: it also turns the switch off at once, so it
+  // would be refused by that and say nothing about busy() (measured: removing busy() kept a Forget test green).
   setup();
-  const forgetting = remote.forget({ anyway: true });
-  assert.equal(remote.writeBoardV2IfReadyForTests(WITH), false, 'written during a Forget');
-  assert.ok(!fs.existsSync(MARKER));
-  await Promise.resolve(forgetting).catch(() => {});
-  setup();
-  assert.equal(remote.writeBoardV2IfReadyForTests(WITH), true, 'control: with no Forget running');
+  remote.registerInFlightForTests(new Promise(() => {}));
+  try {
+    assert.equal(remote.writeBoardV2IfReadyForTests(WITH), false, 'written while a sign-in is registering');
+    assert.ok(!fs.existsSync(MARKER));
+  } finally { remote.registerInFlightForTests(null); }
+  assert.equal(remote.writeBoardV2IfReadyForTests(WITH), true, 'control: once no register is in flight');
 });
