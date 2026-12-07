@@ -8550,6 +8550,146 @@ if CommandLine.arguments.contains("--kosmos-app-localload-selftest") {
     app.run()
 }
 
+/* kosmos#8909 (redo): what a page's own security policy refuses INSIDE THE APP'S WINDOW. The page checks run in a
+   plain browser and cannot see the board window, whose content rules (#10049) and web view differ from a browser's,
+   so a policy measured only there ships unmeasured here. The app hands each refusal the page reports
+   (securitypolicyviolation, from document start, in every frame) to this proxy. */
+final class PageProbeMessageProxy: NSObject, WKScriptMessageHandler {
+    private let onRefusal: (String) -> Void
+    init(_ onRefusal: @escaping (String) -> Void) { self.onRefusal = onRefusal }
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+        let parts = (message.body as? [Any])?.map { "\($0)" } ?? ["\(message.body)"]
+        onRefusal(parts.joined(separator: " | "))
+    }
+}
+/// The listener the probe puts on every page and frame: one message per refusal, naming the directive, what was
+/// refused, where in the page's code, and on which page.
+let pageProbeScript = "(function(){if(window.__kosmosPageProbe)return;window.__kosmosPageProbe=1;"
+    + "document.addEventListener('securitypolicyviolation',function(e){try{window.webkit.messageHandlers.kosmosPageProbe.postMessage("
+    + "[e.effectiveDirective||e.violatedDirective||'',e.blockedURI||'',(e.sourceFile||'')+':'+(e.lineNumber||0),location.href])}catch(_){}},true)})();"
+
+/// kosmos#8909 (redo): the board window's real web view (makeWebView, this app's own delegate, the #10049 content
+/// rules for `board`), offscreen, loads each address in turn, waits `seconds` on each, and prints every refusal the
+/// page's policy reports. Ends with "page-probe: done, N refusals on K pages" (exit 0), or exit 1 when a page never
+/// finished loading. Shared by --kosmos-app-page-probe and its selftest.
+func runPageProbe(urls: [URL], seconds: Double, board: (host: String, port: Int)?,
+                  done: @escaping (_ perPage: [Int], _ lines: [String]) -> Void) {
+    let d = AppDelegate()
+    let frame = NSRect(x: 0, y: 0, width: 1200, height: 800)
+    let web = AppDelegate.makeWebView(frame: frame, delegate: d)
+    d.webView = web
+    var current: [String] = [], all: [String] = []
+    let proxy = PageProbeMessageProxy { line in current.append(line); all.append(line); print("REFUSED " + line) }
+    web.configuration.userContentController.add(proxy, name: "kosmosPageProbe")
+    web.configuration.userContentController.addUserScript(WKUserScript(source: pageProbeScript, injectionTime: .atDocumentStart, forMainFrameOnly: false))
+    AppDelegate.browserOpenForSelftest = { print("page-probe: would open in the browser (not opened): \($0.absoluteString)") }
+    d.runModeForSelftest()   // a computer that runs agents: the board window's main-frame policy applies
+    let win = NSWindow(contentRect: NSRect(x: -20000, y: -20000, width: frame.width, height: frame.height),
+                       styleMask: [.titled], backing: .buffered, defer: false)
+    win.contentView = web
+    win.orderFrontRegardless()
+    var perPage: [Int] = []
+    func next(_ i: Int) {
+        guard i < urls.count else {
+            print("page-probe: the #10049 rules were on the window: \(d.localLoadRulesApplied > 0 ? "yes" : "NO, so this window was not the app's")")
+            done(perPage, all); return
+        }
+        current = []
+        web.load(URLRequest(url: urls[i]))
+        func poll(_ tries: Int) {
+            web.evaluateJavaScript("document.readyState === 'complete' && window.__kosmosPageProbe === 1") { r, _ in
+                if (r as? Bool) == true {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + seconds) {
+                        perPage.append(current.count)
+                        print("page-probe: \(current.count) refusals on \(urls[i].absoluteString.components(separatedBy: "?").first ?? "")")
+                        next(i + 1)
+                    }
+                    return
+                }
+                if tries == 0 {
+                    web.evaluateJavaScript("location.href.split('?')[0] + ' ' + document.readyState + ' ' + (window.__kosmosPageProbe === 1)") { r, e in
+                        print("page-probe: the page never finished loading: \(urls[i].absoluteString.components(separatedBy: "?").first ?? "") (the window shows: \(r.map { "\($0)" } ?? e.map { "\($0)" } ?? "nothing"))")
+                        exit(1)
+                    }
+                    return
+                }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { poll(tries - 1) }
+            }
+        }
+        poll(200)
+    }
+    /* As loadBoard does: the board is named (which starts compiling the #10049 rules for it) and its page is loaded
+       at once. The rules then hold for every load the page makes; waiting for them first would refuse the board its
+       own first page, because the window's top address is still about:blank then. */
+    d.badgeOrigin = board
+    next(0)
+}
+
+if CommandLine.arguments.contains("--kosmos-app-page-probe") {
+    /* kosmos#8909 (redo): --kosmos-app-page-probe <seconds> <address> [<address> ...]. Loads each address of a board
+       (a throwaway one: never the person's own, whose session this would use) in the board window's real web view,
+       offscreen, and prints each refusal its security policy reports. The board is the first address's host and
+       port, as loadBoard would set it. Addresses after a ? are never printed (a token may ride there). */
+    setvbuf(stdout, nil, _IONBF, 0)
+    let args = CommandLine.arguments
+    let at = args.firstIndex(of: "--kosmos-app-page-probe")!
+    let rest = Array(args[(at + 1)...])
+    guard rest.count >= 2, let seconds = Double(rest[0]), seconds >= 0, seconds <= 120 else {
+        print("usage: kosmos-app --kosmos-app-page-probe <seconds, 0 to 120> <address> [<address> ...]"); exit(2)
+    }
+    let urls = rest.dropFirst().compactMap { URL(string: $0) }.filter { $0.scheme == "http" || $0.scheme == "https" }
+    guard urls.count == rest.count - 1, let first = urls.first, let host = first.host else { print("page-probe: every address must be http or https"); exit(2) }
+    DispatchQueue.main.asyncAfter(deadline: .now() + 60 + Double(urls.count) * (seconds + 20)) { print("page-probe TIMED OUT"); exit(1) }
+    let app = NSApplication.shared
+    app.setActivationPolicy(.accessory)
+    runPageProbe(urls: urls, seconds: seconds, board: (host, first.port ?? (first.scheme == "https" ? 443 : 80))) { perPage, _ in
+        print("page-probe: done, \(perPage.reduce(0, +)) refusals on \(perPage.count) pages"); exit(0)
+    }
+    app.run()
+}
+
+if CommandLine.arguments.contains("--kosmos-app-page-probe-selftest") {
+    /* kosmos#8909 (redo): the probe's own control. A local listener serves one page twice, the same script both
+       times (a fetch and a WebSocket to another site), once under a policy of connect-src 'self' and once with no
+       policy. Under the policy the probe must print refusals naming that site; with none it must print none, or a
+       refusal line would mean nothing. */
+    setvbuf(stdout, nil, _IONBF, 0)
+    DispatchQueue.main.asyncAfter(deadline: .now() + 90) { print("page-probe selftest TIMED OUT"); exit(1) }
+    let app = NSApplication.shared
+    app.setActivationPolicy(.accessory)
+    let params = NWParameters.tcp
+    params.requiredInterfaceType = .loopback
+    params.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: .any)
+    guard let listener = try? NWListener(using: params, on: .any) else { print("page-probe selftest: no listener"); exit(1) }
+    let script = "<!doctype html><meta charset=utf-8><script>fetch('https://probe-elsewhere.invalid/f').catch(function(){});"
+        + "try{new WebSocket('wss://probe-elsewhere.invalid/w')}catch(e){}</script>"
+    listener.newConnectionHandler = { conn in
+        conn.start(queue: .main)
+        conn.receive(minimumIncompleteLength: 1, maximumLength: 65536) { data, _, _, _ in
+            let head = data.flatMap { String(data: $0, encoding: .utf8) } ?? ""
+            let target = head.split(separator: " ").dropFirst().first.map(String.init) ?? "/"
+            let policy = target.hasPrefix("/policy") ? "Content-Security-Policy: connect-src 'self'\r\n" : ""
+            let reply = "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\n\(policy)Content-Length: \(script.utf8.count)\r\nConnection: close\r\n\r\n" + script
+            conn.send(content: reply.data(using: .utf8), completion: .contentProcessed { _ in conn.cancel() })
+        }
+    }
+    listener.stateUpdateHandler = { state in
+        guard case .ready = state, let port = listener.port?.rawValue else { return }
+        let base = "http://127.0.0.1:\(port)"
+        runPageProbe(urls: [URL(string: base + "/policy")!, URL(string: base + "/plain")!], seconds: 1.5, board: ("127.0.0.1", Int(port))) { perPage, lines in
+            var bad = 0
+            func row(_ ok: Bool, _ why: String) { if !ok { bad += 1 }; print((ok ? "PASS  " : "FAIL  ") + why) }
+            row(perPage.count == 2, "both pages ran (\(perPage.count))")
+            row(perPage.first ?? 0 >= 1, "under connect-src 'self' the page's connects elsewhere are reported (\(perPage.first ?? 0))")
+            row(lines.contains { $0.contains("probe-elsewhere.invalid") }, "a reported refusal names what was refused")
+            row(perPage.count == 2 && perPage[1] == 0, "CONTROL: with no policy nothing is reported (\(perPage.count == 2 ? perPage[1] : -1))")
+            print(bad == 0 ? "page-probe-check: all good" : "page-probe-check: \(bad) wrong"); exit(bad == 0 ? 0 : 1)
+        }
+    }
+    listener.start(queue: .main)
+    app.run()
+}
+
 if CommandLine.arguments.contains("--kosmos-app-download-selftest") {
     /* #5167: MEASURES the download path in a real WKWebView driven by this app's own delegate, which the
        mode selftest's pure rows and the source-reading test cannot: that WebKit actually calls the pinned
