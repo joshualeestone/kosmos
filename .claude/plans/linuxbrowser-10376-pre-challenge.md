@@ -3,7 +3,7 @@ pre_challenge: true
 method: challenge-loop
 branch: linuxbrowser-10376
 diff_hash: 141e52b3eca4d81f46e654286e8d882645d3e2ef5bb0e03be564e0880b5ca693
-validation: pending
+validation: passed
 subdir_audit: passed
 timestamp: 2026-12-07T21:37:25Z
 iterations: 9
@@ -122,5 +122,5 @@ the output folder without the uid that outputName() adds on Linux) and two engin
 no Unix file modes). Fixed: the shell test computes the expected name the way outputName() does; the two arms skip on
 Windows with the reason. Controls, each able to fail: getuid deleted and the skip removed throws "process.getuid is not
 a function"; uname faked to Linux x86_64 on a Mac reds the shell check. The blind round on that commit found no
-BLOCKER, WARNING or CONVENTION; one [NIT] (two skip expressions in different styles), left as is. The round-8 cap was
+BLOCKER, WARNING or CONVENTION; one [NIT] (two skip expressions in different styles), left as is. Final validation on 28f76c5ab4 (clean tree): PASSED, hash 141e52b3eca4. The round-8 cap was
 exceeded by one round because a CI red on the branch's own tests is a blocker on the PR.
