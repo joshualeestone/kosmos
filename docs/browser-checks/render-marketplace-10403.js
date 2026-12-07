@@ -106,6 +106,12 @@ const screen = (page) => page.evaluate(() => {
       chk(await shown(page, 'cstep-team'), `${name}: switch ${setting}: the Team card opens the Team step as before`);
       chk(!(await shown(page, 'cstep-market')), `${name}: switch ${setting}: no marketplace`);
       chk((await page.textContent('#create-path-back')).trim() === '\u2190 Choose another kind', `${name}: switch ${setting}: the Team step's Back still says Choose another kind`);
+      const lay = await page.evaluate(() => ({
+        title: document.getElementById('cstep-team-title').textContent,
+        label: document.querySelector('label[for="team-seeded"]').textContent,
+        pickFirst: Boolean(document.getElementById('team-seeded-pick').compareDocumentPosition(document.getElementById('team-orgchart-opt')) & Node.DOCUMENT_POSITION_FOLLOWING),
+      }));
+      chk(lay.title === 'Create a Team of Agents' && lay.label === 'Pick a ready-made team' && lay.pickFirst, `${name}: switch ${setting}: the Team step is laid out as before`, JSON.stringify(lay));
       // The Team step as before: its menu, Create, the real team step and that step's Back. 'off-slow' picks after
       // the switch answer arrives, which must not cost the menu the list it is showing.
       await page.waitForTimeout(setting === 'off-slow' ? 1100 : 100);
@@ -191,7 +197,7 @@ const screen = (page) => page.evaluate(() => {
     await page.waitForTimeout(250);
     chk(await shown(page, 'cstep-marketteam'), `${name}: a tile opens its detail`);
     const det = await page.evaluate(() => ({ title: document.getElementById('mk-team-title').textContent, members: document.querySelectorAll('#mk-team-members li').length, wf: document.getElementById('mk-team-wf').hidden ? '' : document.getElementById('mk-team-wf').textContent }));
-    chk(det.title === 'Bookkeeping Team' && det.members === 3 && /Keeps your books/.test(det.wf) && /3 in all/.test(det.wf), `${name}: detail shows members and the workflow`, JSON.stringify(det));
+    chk(det.title === 'Bookkeeping Team' && det.members === 3 && /Keeps your books/.test(det.wf) && /3 questions set the team up/.test(det.wf), `${name}: detail shows members and the workflow`, JSON.stringify(det));
     await page.evaluate(() => { window.guidedSetupOpen = (key, onBack) => { window.__calls.push(['guidedSetupOpen', key, typeof onBack]); window.__mkGsBack = onBack; }; });
     await page.click('#mk-add');
     chk(JSON.stringify(await page.evaluate(() => window.__calls)) === JSON.stringify([['guidedSetupOpen', 'books', 'function']]), `${name}: Add on a workflow team opens guided setup with a Back`, JSON.stringify(await page.evaluate(() => window.__calls)));
@@ -262,6 +268,12 @@ const screen = (page) => page.evaluate(() => {
     await page.click('#mk-list .mk-scratch');
     await page.waitForTimeout(200);
     chk((await page.textContent('#create-path-back')).trim() === '\u2190 All teams', `${name}: from scratch, the Team step's Back says All teams`, await page.textContent('#create-path-back'));
+    const lay = await page.evaluate(() => ({
+      title: document.getElementById('cstep-team-title').textContent,
+      label: document.querySelector('label[for="team-seeded"]').textContent,
+      chartFirst: Boolean(document.getElementById('team-orgchart-opt').compareDocumentPosition(document.getElementById('team-seeded-pick')) & Node.DOCUMENT_POSITION_FOLLOWING),
+    }));
+    chk(lay.title === 'Start from scratch' && lay.label === 'Or pick a team from a list' && lay.chartFirst, `${name}: from scratch, the step leads with the org chart and lists the teams second`, JSON.stringify(lay));
     await page.click('#create-path-back');
     await page.waitForTimeout(150);
     // A workflow team picked on that Team step goes through guided setup too, and its Back returns to the Team step.

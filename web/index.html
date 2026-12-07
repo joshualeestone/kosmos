@@ -10697,7 +10697,7 @@ html:has(> body > #fr-choice:not([hidden])) { overflow: hidden; scrollbar-gutter
 .mk-bar[hidden] { display: none; }
 .mk-filter { display: inline-flex; align-items: center; gap: 8px; font-size: .9375rem; color: var(--label-2); cursor: pointer; }
 .mk-section { margin-top: 22px; }
-.mk-section h3 { font: 600 .8125rem/1.2 var(--font-ui); text-transform: uppercase; letter-spacing: .04em; color: var(--label-2); margin: 0 0 10px; }
+.mk-section h3, .mk-label { font: 600 .8125rem/1.2 var(--font-ui); text-transform: uppercase; letter-spacing: .04em; color: var(--label-2); margin: 0 0 10px; }
 .mk-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: 12px; }
 .mk-tile { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; text-align: left; padding: 14px;
            border-radius: 14px; border: 1px solid var(--separator); background: var(--bg-elevated); color: var(--k-ink);
@@ -17489,7 +17489,7 @@ window.kosmosMeasureScrollbarWidth();
     <div id="mk-team-members"></div>
     <div class="mk-wf" id="mk-team-wf" hidden></div>
     <p class="rolelimit" id="mk-team-msg" role="status" aria-live="polite" hidden></p>
-    <div class="sfoot"><button class="btn uprime big" id="mk-add" type="button">Add this team</button></div>
+    <div class="sfoot"><button class="btn uprime" id="mk-add" type="button">Add this team</button></div>
   </div>
 
   <!-- #4556: the Team path's second screen. A ready-made team from the seeded catalogue (#4555, created by
@@ -70206,6 +70206,7 @@ function cstep(which) {
   document.getElementById('create-path-back').hidden = !(which === 'role' || which === 'team' || which === 'market');
   // kosmos#10403: from scratch in the marketplace, this Back returns to the marketplace, so it says so.
   document.getElementById('create-path-back').textContent = (which === 'team' && TEAM_VIA_MARKET) ? '\u2190 All teams' : '\u2190 Choose another kind';
+  if (which === 'team') teamStepScratchLayout(TEAM_VIA_MARKET);
   /* Mona's review: one back link on a second screen, "Choose another kind"; All agents is one step further back.
      #4557 round 30: the same on the team step, whose own Back (#tc-back) returns to the Team screen. */
   document.getElementById('create-back').hidden = (which === 'role' || which === 'team' || which === 'teammake' || which === 'guided' || which === 'market' || which === 'marketteam');
@@ -70255,6 +70256,18 @@ let MARKET_KEY = null;   // the team whose detail is open, so Back returns to it
    TEAM_BACK, and its Back reads MARKET_ON once, only to keep going where it went before the marketplace (the Team
    step, which with the switch on is reached as "from scratch") rather than into the marketplace. */
 let TEAM_VIA_MARKET = false;
+/* Mona's design review of #10403: reached from the marketplace's Start from scratch, the Team step leads with the org
+   chart and offers the ready-made teams second, as a list, since the person has just left them. Josh (14:23) keeps
+   the list on this step. Reached any other way, the step is as before. */
+function teamStepScratchLayout(scratch) {
+  const pickOpt = document.getElementById('team-seeded-pick').parentElement;
+  const chartMsg = document.getElementById('team-orgchart-msg');
+  const chartOpt = document.getElementById('team-orgchart-opt');
+  if (scratch) pickOpt.before(chartMsg, chartOpt); else pickOpt.after(chartMsg, chartOpt);
+  document.getElementById('cstep-team-title').textContent = scratch ? 'Start from scratch' : 'Create a Team of Agents';
+  document.querySelector('label[for="team-seeded"]').textContent = scratch ? 'Or pick a team from a list' : 'Pick a ready-made team';
+  document.getElementById('team-orgchart-label').textContent = scratch ? 'Upload an org chart of your own people' : 'Or upload an org chart';
+}
 let TEAM_BACK = null;
 /* The board lists workflow teams only while the switch is on (engine/catalogue.js), so a team list read under the
    other position is marked stale when the answer changes (or cannot be read), and the next screen that opens asks
@@ -70378,17 +70391,19 @@ async function openMarketTeam(key) {
     if (gen !== SEEDED_GEN) return;
     if (!res.ok || !d || !d.team) { msg.textContent = (d && d.error) || 'Kosmos could not read this team just now.'; msg.hidden = false; return; }
     document.getElementById('mk-team-purpose').textContent = d.team.purpose || '';
+    // Mona's design review: the team's own description replaces its tile line, so the page says it once.
+    if (d.team.purpose) document.getElementById('mk-team-blurb').textContent = '';
     add.disabled = !(typeof window.openTeamCreate === 'function' || (t.workflow && typeof window.guidedSetupOpen === 'function'));
     const ms = Array.isArray(d.members) ? d.members : [];
     if (ms.length) {
-      document.getElementById('mk-team-members').innerHTML = '<p class="flabel">Who is on it</p><ul class="mk-members">'
+      document.getElementById('mk-team-members').innerHTML = '<h3 class="mk-label">Who is on it</h3><ul class="mk-members">'
         + ms.map((m) => '<li>' + esc(m.title || m.role || '') + '</li>').join('') + '</ul>';
     }
     const w = d.team.workflow;
     if (w && typeof w.promise === 'string') {
       const n = Array.isArray(w.setup) ? w.setup.length : 0;
       wf.innerHTML = '<span class="mk-tag">Workflow included</span><p style="margin:8px 0 0;">' + esc(w.promise) + '</p>'
-        + (n ? '<p class="dhint" style="margin:4px 0 0;">After you add it, a few setup questions (' + n + ' in all) tell the team how you work.</p>' : '');
+        + (n ? '<p class="dhint" style="margin:4px 0 0;">After you add it, ' + (n === 1 ? '1 question sets' : n + ' questions set') + ' the team up for how you work.</p>' : '');
       wf.hidden = false;
     }
   } catch {
