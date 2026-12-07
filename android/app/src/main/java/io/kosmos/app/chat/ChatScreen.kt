@@ -440,7 +440,8 @@ private fun Conversation(
             seen.lines = lines
             val info = list.layoutInfo
             // Back after a rotation: the reader's message, by key, wherever lines that came meanwhile have put it. Asked
-            // again at each new lines until a layout exists (a page landing before it moves the key's index).
+            // again at each new lines until lines change after a layout exists (a page landing before it moves the key's
+            // index).
             if (had == null && opened && place[2] != true) seen.restoreKey = place[0] as? String
             seen.restoreKey?.let { key ->
                 if (had != null && info.totalItemsCount > 0) seen.restoreKey = null
@@ -525,7 +526,10 @@ private fun Conversation(
             val agentAfter = shownAt >= 0 && thread.rows.drop(shownAt + 1).any { it.who == Chat.Who.AGENT }
             val came = place[3] != null && newest != place[3] && !(newestRow?.who == Chat.Who.PERSON && !agentAfter)
             newestShown = newest; place[3] = newest
-            if (place[2] == true) { if (!list.toTheEnd(lines.size - 1)) unseen = !lastShown }
+            if (place[2] == true && !list.toTheEnd(lines.size - 1)) {
+                snapshotFlow { list.layoutInfo.totalItemsCount >= lines.size }.first { it }
+                unseen = !lastShown
+            }
             else if (came) unseen = true
             return@LaunchedEffect
         }

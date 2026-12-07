@@ -82,6 +82,8 @@ object ChatPollers {
     private val scopes = java.util.IdentityHashMap<ChatPoller, kotlinx.coroutines.CoroutineScope>()
     private val dead = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Job().apply { cancel() })
     fun get(mac: String, session: String): ChatPoller = pollers.getOrPut(chatKey(mac, session)) { makeChatPoller(mac, session) }
+    /** The chat's poller if one is kept, without making one. */
+    fun existing(mac: String, session: String): ChatPoller? = pollers[chatKey(mac, session)]
     /** Where a poller's sends and retries run: lives as the poller does, so leaving the chat or rotating never cancels a
      *  send in flight (BoardClient owns them on the iPhone, not the view). */
     fun scope(poller: ChatPoller): kotlinx.coroutines.CoroutineScope =
