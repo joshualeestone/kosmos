@@ -1403,8 +1403,13 @@ fi
 # that were armed ran (a guard this run could not arm reds nothing, here or in the exit). Only when node wrote its
 # report: the guard reads the two together.
 # kosmos#10331: a shell-only run writes it too (node never ran there, so there is no report to pair it with): the
-# cut reads it before it gives a red shell part a second run.
-if [ -n "$_RT_FAILURES_REPORT" ] && { [ -f "$_RT_FAILURES_REPORT" ] || [ "$KOSMOS_TEST_PART" = shell ]; }; then
+# cut reads it before it gives a red shell part a second run. There, and only there, it is written only when BOTH
+# guards were armed (review round 2): the cut reads "checked" with no red line as "no leak, a second run is safe",
+# and a run that could not arm a guard cannot say that. With no record the cut reads it as unchecked and stops.
+# The node path keeps its #9708 meaning (the guards that were armed ran).
+_rt_shell_gates_armed=0
+if [ "$KOSMOS_TEST_PART" = shell ] && [ -n "$_la_guard_before" ] && [ "${TMPDIR:-}" = "$KOSMOS_RUN_TMPDIR" ]; then _rt_shell_gates_armed=1; fi
+if [ -n "$_RT_FAILURES_REPORT" ] && { [ -f "$_RT_FAILURES_REPORT" ] || [ "$_rt_shell_gates_armed" = 1 ]; }; then
   printf 'checked\n%s' "$_rt_red_gates" > "$_RT_FAILURES_REPORT.gates" || true
 fi
 # --- #1720: the repo-local browser-check gate ---------------------------------

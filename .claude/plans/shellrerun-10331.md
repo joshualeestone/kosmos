@@ -16,7 +16,7 @@ The shell part in that position gets one second run by default. A leak never doe
 
 1. `tools/lib/cut-rerun-guard.sh`, `kosmos_shell_part_rerun_verdict`: always 2 runs at most. `KOSMOS_SUITE_RERUN_MAX` of 1 is raised to 2; more than 2 is held to 2, as before. Each run gets its own failures-report path. After a red run the leak record beside it is read with `kosmos_red_gates_read`: `clean` allows the second run; a red guard, or a record that is missing or cut short, ends it there with the cut aborted.
 2. A run that never reached a shell test is tried again only when 2 or more was asked for, as before (review round 1): each such try can be a whole queue wait.
-3. `tools/run-tests.sh`: a shell-only run writes the leak record (`<report>.gates`) when `KOSMOS_TEST_FAILURES_REPORT` is set. Before, it was written only beside node's report.
+3. `tools/run-tests.sh`: a shell-only run writes the leak record (`<report>.gates`) when `KOSMOS_TEST_FAILURES_REPORT` is set and both leak guards were armed in that run (review round 2: a run that could not arm a guard cannot say "no leak", so it writes none and the cut stops). Before, it was written only beside node's report; that path is unchanged.
 4. `kosmos_isolation_rerun_route`: a new route name, `files_then_shell_second_run`, for the record of cuts.
 5. `tools/release.sh`: wording of the two lines that describe this stretch. No logic change.
 

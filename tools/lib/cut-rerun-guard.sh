@@ -292,8 +292,9 @@ kosmos_isolation_rerun_verdict() {
 # A LEAK IS NEVER GIVEN A SECOND RUN. The suite's leak guards (#3011, #4273) judge state left on the machine, not
 # load, and the node path above refuses to dismiss them (kosmos#9708). Each run here is given its own failures-report
 # path, run-tests.sh writes its leak record beside it (<path>.gates, in a shell-only run too), and after a red run
-# that record is read: a red guard, or a record that is missing or cut short, ends it there. "Clean" means the guards
-# that were armed in that run found nothing; a guard the run could not arm reds nothing in either run.
+# that record is read: a red guard, or a record that is missing or cut short, ends it there. "Clean" means both guards
+# were armed in that run and found nothing: a shell-only run that could not arm one writes no record (review round
+# 2), which reads here as "cannot be ruled out" and ends it.
 # Attempts: always 2 at most. KOSMOS_SUITE_RERUN_MAX (1 to 5 is read) no longer changes that: 1 is raised to 2 and
 # more than 2 is held to 2. A cut runs
 # the shell part one command at a time (release.sh exports KOSMOS_SHELL_PARALLEL=1), so one attempt costs at most a cut

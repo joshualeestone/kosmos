@@ -388,7 +388,8 @@ left="$(ls "$WORK" | grep -c 'attempt[0-9]*\.failures\.json' || true)"
 [ "$left" = 0 ] && ok "#10331 no per-run report or leak record is left behind" || bad "#10331 $left per-run report files left in $WORK"
 # The record the second run depends on is written by run-tests.sh in a shell-only run (pinned in source: a real
 # shell-only run is a suite's length, so it is not run here).
-grep -qF 'if [ -n "$_RT_FAILURES_REPORT" ] && { [ -f "$_RT_FAILURES_REPORT" ] || [ "$KOSMOS_TEST_PART" = shell ]; }; then' "$REPO/tools/run-tests.sh" \
+{ grep -qF 'if [ "$KOSMOS_TEST_PART" = shell ] && [ -n "$_la_guard_before" ] && [ "${TMPDIR:-}" = "$KOSMOS_RUN_TMPDIR" ]; then _rt_shell_gates_armed=1; fi' "$REPO/tools/run-tests.sh" \
+  && grep -qF 'if [ -n "$_RT_FAILURES_REPORT" ] && { [ -f "$_RT_FAILURES_REPORT" ] || [ "$_rt_shell_gates_armed" = 1 ]; }; then' "$REPO/tools/run-tests.sh"; } \
   && ok "#10331 run-tests.sh writes its leak record in a shell-only run too" || bad "#10331 run-tests.sh no longer writes the leak record in a shell-only run: every red shell part would then read as 'cannot be ruled out'"
 # The DEFAULT command (no seam) runs run-tests.sh in the repo with only the shell part asked for, said on purpose.
 stub="$WORK/stub"; mkdir -p "$stub/tools"; cp "$WORK/pass.test.js" "$stub/pass.test.js"
