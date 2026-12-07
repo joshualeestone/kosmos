@@ -266,6 +266,23 @@ class PressHoldTest {
         assertFalse("the next page started is not it either", PressHold.started(s).reloaded)
     }
 
+    @Test fun anOpenedAnswerPaysEvenAsThePageMovesOn() {
+        val moving = PressHold.started(idle)   // the door's own click started a load before its answer came back
+        assertEquals(PressHold.HeldRun.PAID, PressHold.afterAnswer(moving, Tab.SETTINGS, Tab.SETTINGS, DoorAnswer.OPENED, 0))
+        assertEquals("not opened, the page moving: held again for it", PressHold.HeldRun.REHOLD,
+            PressHold.afterAnswer(moving, Tab.SETTINGS, Tab.SETTINGS, DoorAnswer.NO_DOOR, 0))
+        assertEquals("unanswered, the page moving: held again", PressHold.HeldRun.REHOLD,
+            PressHold.afterAnswer(moving, Tab.SETTINGS, Tab.SETTINGS, null, 0))
+        assertEquals("another tab chosen since: even opened decides nothing", PressHold.HeldRun.DROP,
+            PressHold.afterAnswer(idle, Tab.AGENTS, Tab.SETTINGS, DoorAnswer.OPENED, 0))
+        assertEquals("a newer press held: dropped", PressHold.HeldRun.DROP,
+            PressHold.afterAnswer(idle.copy(held = Tab.PROJECTS), Tab.SETTINGS, Tab.SETTINGS, DoorAnswer.OPENED, 0))
+        assertEquals("unanswered, nothing on its way: owed, never sent again", PressHold.HeldRun.OWED,
+            PressHold.afterAnswer(idle, Tab.SETTINGS, Tab.SETTINGS, null, 0))
+        assertEquals("no door yet: asked again", PressHold.HeldRun.RETRY,
+            PressHold.afterAnswer(idle, Tab.SETTINGS, Tab.SETTINGS, DoorAnswer.NO_DOOR, 0))
+    }
+
     @Test fun theFrontDoorIsTheCoordinatorsOwnHost() {
         assertTrue(PressHold.isFrontDoor("https://kosmosplus.com/?open=studio.kosmosplus.com", host))
         assertTrue(PressHold.isFrontDoor("https://KosmosPlus.com/?open=a.kosmosplus.com&agent=x", host))

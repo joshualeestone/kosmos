@@ -131,7 +131,7 @@ object PressHold {
     /** How long a door call may go unanswered (the WebView drops the callback when the page navigates). */
     const val doorAnswerMs = 1000L
 
-    enum class HeldRun { PAID, RETRY, OWED }
+    enum class HeldRun { PAID, RETRY, OWED, REHOLD, DROP }
 
     /**
      * A released press's door answer. The board sets its door up in its top-level script, so "no door" at the finish
@@ -145,6 +145,20 @@ object PressHold {
         answer == AppTabs.DoorAnswer.OPENED -> HeldRun.PAID
         answer == AppTabs.DoorAnswer.NO_DOOR && attempt < doorTries - 1 -> HeldRun.RETRY
         else -> HeldRun.OWED
+    }
+
+    /**
+     * A released press's door call came back ([answer]; null: unanswered in time). The order matters: an "opened" is
+     * the board having moved, so it pays the reload even if a page started loading as the door ran (the door's own
+     * click navigating), as long as the person is still on that tab with no newer press. Otherwise a person who moved
+     * on drops it ([DROP]), and a page that moved on by itself holds the press again for it ([REHOLD], [reheld]). An
+     * unanswered call with nothing on its way is never sent again (it stays queued in the page), so the reload stays
+     * owed rather than the door pressed twice when the board wakes.
+     */
+    fun afterAnswer(s: State, selected: AppTabs.Tab, tab: AppTabs.Tab, answer: AppTabs.DoorAnswer?, attempt: Int): HeldRun {
+        if (answer == AppTabs.DoorAnswer.OPENED && selected == tab && s.held == null) return HeldRun.PAID
+        if (!stillMine(s, selected, tab)) return if (reheld(s, selected, tab) != null) HeldRun.REHOLD else HeldRun.DROP
+        return afterHeldRun(answer ?: AppTabs.DoorAnswer.ABSENT, attempt)
     }
 
     sealed class Release {
