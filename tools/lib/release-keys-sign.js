@@ -31,7 +31,11 @@ function main(argv, stdin) {
   // A list already in the folder with this seq or a higher one is not replaced: publishing it would roll copies back.
   // One that is there but unreadable is not replaced either: its number cannot be compared.
   let prevRaw = null;
-  try { prevRaw = fs.readFileSync(path.join(outDir, 'release-keys.json'), 'utf8'); } catch { /* no list there yet */ }
+  // kosmos#10358 review: only "no such file" means no list there yet. A list that is there and cannot be read (no
+  // permission, a folder of that name) used to read as absent, so a lower number could replace it.
+  try { prevRaw = fs.readFileSync(path.join(outDir, 'release-keys.json'), 'utf8'); } catch (e) {
+    if (!e || e.code !== 'ENOENT') { console.error('the folder holds a release-keys.json that cannot be read (' + (e && e.code || 'error') + '); look at it, then move it aside'); return 1; }
+  }
   if (prevRaw !== null) {
     let prev;
     try { prev = JSON.parse(prevRaw); } catch { console.error('the folder holds a release-keys.json that cannot be read; move it aside first'); return 1; }

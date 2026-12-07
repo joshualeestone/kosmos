@@ -64,30 +64,126 @@ test('without --issued the set carries today (UTC)', () => {
   assert.equal(JSON.parse(fs.readFileSync(path.join(out, 'service-keys.json'), 'utf8')).issued, new Date().toISOString().slice(0, 10));
 });
 
-test('refusals write nothing', () => {
+test('refusals write nothing, and each says its own reason', () => {
   const out = dir();
+  const rsa = crypto.generateKeyPairSync('rsa', { modulusLength: 1024 }).privateKey.export({ format: 'pem', type: 'pkcs8' });
+  const locked = ROOT.export({ format: 'pem', type: 'pkcs8', cipher: 'aes-256-cbc', passphrase: 'x' });
   const cases = [
-    [['1', out, 'current=' + spki(CUR)], 'not a key', 2, 'stdin is not a private key'],
-    [['1', out, 'current=' + spki(CUR)], pem(CUR), 2, 'the signing key is a listed service key'],
-    [['0', out, 'current=' + spki(CUR)], undefined, 1, 'seq 0'],
-    [['2147483648', out, 'current=' + spki(CUR)], undefined, 1, 'seq over the max'],
-    [['1', path.join(out, 'missing'), 'current=' + spki(CUR)], undefined, 1, 'no such folder'],
-    [['1', out], undefined, 1, 'no key'],
-    [['1', out, 'next=' + spki(CUR)], undefined, 1, 'no current key'],
-    [['1', out, 'current=' + spki(CUR), 'current=' + spki(NEXT)], undefined, 1, 'two current keys'],
-    [['1', out, 'primary=' + spki(CUR)], undefined, 1, 'a role that is not one'],
-    [['1', out, spki(CUR)], undefined, 1, 'a key with no role'],
-    [['1', out, 'current=' + spki(CUR), 'next=' + spki(CUR)], undefined, 1, 'a key named twice'],
-    [['1', out, 'current=' + spki(CUR), 'next=' + spki(NEXT), 'retiring=' + spki(OTHER), 'next=' + spki(keyFromSeed(0x0b))], undefined, 1, 'four keys'],
-    [['1', out, 'current=' + spki(CUR).replace(/=$/, '')], undefined, 1, 'a key without its padding'],
-    [['1', out, 'current=' + spki(CUR), '--issued', '2025-02-30'], undefined, 1, 'a date that is not one'],
-    [['1', out, 'current=' + spki(CUR), '--issued'], undefined, 1, '--issued with no date'],
+    [['1', out, 'current=' + spki(CUR)], 'not a key', 2, /does not hold a private key/],
+    [['1', out, 'current=' + spki(CUR)], locked, 2, /passphrase-protected/],
+    [['1', out, 'current=' + spki(CUR)], rsa, 2, /not an Ed25519 key/],
+    [['1', out, 'current=' + spki(CUR)], pem(CUR), 2, /one of the service keys named/],
+    [['0', out, 'current=' + spki(CUR)], undefined, 1, /sequence number/],
+    [['2147483648', out, 'current=' + spki(CUR)], undefined, 1, /sequence number/],
+    [['1', path.join(out, 'missing'), 'current=' + spki(CUR)], undefined, 1, /folder to write to does not exist/],
+    [['1', out], undefined, 1, /name at least one key/],
+    [['1', out, 'next=' + spki(CUR)], undefined, 1, /exactly one current key/],
+    [['1', out, 'current=' + spki(CUR), 'current=' + spki(NEXT)], undefined, 1, /exactly one current key/],
+    [['1', out, 'primary=' + spki(CUR)], undefined, 1, /the role one of/],
+    [['1', out, spki(CUR)], undefined, 1, /the role one of/],
+    [['1', out, 'current=' + spki(CUR), 'next=' + spki(CUR)], undefined, 1, /named twice/],
+    [['1', out, 'current=' + spki(CUR), 'next=' + spki(NEXT), 'retiring=' + spki(OTHER), 'next=' + spki(keyFromSeed(0x0b))], undefined, 1, /at most 3 keys/],
+    [['1', out, 'current=' + spki(CUR).replace(/=$/, '')], undefined, 1, /not an Ed25519 public key/],
+    [['1', out, 'current=' + spki(CUR), '--issued', '2025-02-30'], undefined, 1, /real date/],
+    [['1', out, 'current=' + spki(CUR), '--issued', '0000-01-01'], undefined, 1, /real date/],
+    [['1', out, 'current=' + spki(CUR), '--issued'], undefined, 1, /real date/],
+    [['1', out, 'current=' + spki(CUR), '--issued', '2025-08-24', '--issued', '2025-08-25'], undefined, 1, /given twice/],
   ];
   for (const [args, input, code, why] of cases) {
     const r = run(args, input);
     assert.equal(r.status, code, why + ': ' + r.stderr);
+    assert.match(r.stderr, why);
     assert.deepEqual(fs.readdirSync(out), [], why + ': nothing written');
   }
+  // CONTROL: the same arguments with the fault removed are written, so each refusal above is the fault's.
+  assert.equal(run(['1', out, 'current=' + spki(CUR), '--issued', '2025-08-24']).status, 0);
+});
+
+test('a set that is there but cannot be read is refused and left alone (the rollback guard is not bypassed)', { skip: process.platform === 'win32' || process.getuid?.() === 0 ? 'needs file modes that bind this user' : false }, () => {
+  const out = dir();
+  assert.equal(run(['99', out, 'current=' + spki(CUR)]).status, 0);
+  const f = path.join(out, 'service-keys.json');
+  const before = fs.readFileSync(f);
+  fs.chmodSync(f, 0o000);
+  try {
+    const r = run(['1', out, 'current=' + spki(NEXT)]);
+    assert.equal(r.status, 1, r.stderr);
+    assert.match(r.stderr, /cannot be read \(EACCES\)/);
+  } finally { fs.chmodSync(f, 0o644); }
+  assert.ok(fs.readFileSync(f).equals(before), 'set 99 is untouched');
+  // The same for a folder where the set would be: refused before anything is signed or renamed.
+  const out2 = dir();
+  fs.mkdirSync(path.join(out2, 'service-keys.json'));
+  const r2 = run(['1', out2, 'current=' + spki(CUR)]);
+  assert.equal(r2.status, 1, r2.stderr);
+  assert.match(r2.stderr, /cannot be read \(EISDIR\)/);
+  assert.deepEqual(fs.readdirSync(out2), ['service-keys.json']);
+  // And its sibling, the release key list signer, which had the same gap.
+  const out3 = dir();
+  const rk = path.join(out3, 'release-keys.json');
+  fs.writeFileSync(rk, '{"seq": 99}');
+  fs.chmodSync(rk, 0o000);
+  try {
+    const r3 = spawnSync(process.execPath, [path.join(__dirname, 'tools', 'lib', 'release-keys-sign.js'), '1', out3, spki(CUR)], { input: pem(ROOT), encoding: 'utf8' });
+    assert.equal(r3.status, 1, r3.stderr);
+    assert.match(r3.stderr, /cannot be read \(EACCES\)/);
+  } finally { fs.chmodSync(rk, 0o644); }
+  assert.deepEqual(fs.readdirSync(out3), ['release-keys.json']);
+});
+
+/* In-process, through the test-only seams, for the branches no command line can reach. */
+const tool = require('./tools/lib/service-keys-sign');
+function inproc(args, seams, input = pem(ROOT)) {
+  const said = []; const was = console.error; const wasLog = console.log;
+  console.error = (m) => said.push(String(m)); console.log = () => {};
+  try { return { code: tool.main(args, input, seams), said: said.join('\n') }; } finally { console.error = was; console.log = wasLog; }
+}
+
+test('the bytes signed are the bytes this run wrote: a swap in between is refused, nothing signed or moved', () => {
+  const out = dir();
+  const real = fs.readFileSync;
+  let swapped = false;
+  fs.readFileSync = function (p, ...rest) {
+    if (!swapped && String(p).endsWith('service-keys.json.tmp')) { swapped = true; return Buffer.from(real.call(fs, p, 'utf8').replace(spki(CUR), spki(OTHER))); }
+    return real.call(fs, p, ...rest);
+  };
+  let r;
+  try { r = inproc(['1', out, 'current=' + spki(CUR)], {}); } finally { fs.readFileSync = real; }
+  assert.ok(swapped, 'CONTROL: the swap happened');
+  assert.equal(r.code, 1);
+  assert.match(r.said, /changed .* between writing and signing/);
+  assert.deepEqual(fs.readdirSync(out), [], 'no pair, no temporary file');
+});
+
+test('a check that fails before the move removes this run\'s files; one that names other keys is refused too', () => {
+  const out = dir();
+  let r = inproc(['1', out, 'current=' + spki(CUR)], { verify: () => ({ ok: false, why: 'made to fail' }) });
+  assert.equal(r.code, 1); assert.match(r.said, /did not check out: made to fail/);
+  assert.deepEqual(fs.readdirSync(out), []);
+  r = inproc(['1', out, 'current=' + spki(CUR)], { verify: (o) => ({ ...sk.verifyServiceKeySet(o), keys: [{ kid: 'x', pub: spki(OTHER), role: 'current' }] }) });
+  assert.equal(r.code, 1); assert.match(r.said, /does not name the keys given/);
+  assert.deepEqual(fs.readdirSync(out), []);
+});
+
+test('a check that fails AFTER the move leaves the pair and says not to publish it', () => {
+  const out = dir();
+  let n = 0;
+  const r = inproc(['1', out, 'current=' + spki(CUR)], { verify: (o) => (++n === 1 ? sk.verifyServiceKeySet(o) : { ok: false, why: 'made to fail' }) });
+  assert.equal(n, 2, 'CONTROL: the second check ran');
+  assert.equal(r.code, 1); assert.match(r.said, /do not publish it/);
+  assert.deepEqual(fs.readdirSync(out).sort(), ['service-keys.json', 'service-keys.json.sig']);
+});
+
+test('with a recovery key built in: another signing key is refused (exit 2), and the built-in key named as a service key is refused (exit 1)', () => {
+  const out = dir();
+  let r = inproc(['1', out, 'current=' + spki(CUR)], { RECOVERY_KEYS: [spki(OTHER)] });
+  assert.equal(r.code, 2); assert.match(r.said, /not the Kosmos recovery key/);
+  r = inproc(['1', out, 'current=' + spki(CUR), 'next=' + spki(OTHER)], { RECOVERY_KEYS: [spki(OTHER)] }, pem(OTHER));
+  assert.equal(r.code, 1); assert.match(r.said, /built-in recovery key/);
+  assert.deepEqual(fs.readdirSync(out), []);
+  // CONTROL: the right key with it built in signs.
+  r = inproc(['1', out, 'current=' + spki(CUR)], { RECOVERY_KEYS: [ROOT_PUB] });
+  assert.equal(r.code, 0, r.said);
 });
 
 test('a set already in the folder: same or lower number refused, higher written, unreadable left alone', () => {
