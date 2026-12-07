@@ -19,6 +19,9 @@
  * the end. --strict exits 1 when anything overflows. --list prints the screens.
  * --keep leaves the throwaway board running afterwards (address printed) so you
  * can explore it by hand; Ctrl-C stops it and deletes its data.
+ * MSHOTS_CSP_SWEEP=<file> (kosmos#8909) also writes, as JSON lines, every request a page's content security policy
+ * refused on each screen visited; the format, its control and what it cannot see are at CSP_SWEEP below. The team
+ * rail's pictures are only fetched when there are pictures: pass --faces, or the sweep is blind to them.
  * --remote opens the board as the phone apps do, over Kosmos+ (kosmos#5510): at an address that is not this
  * computer's, so the board takes its remote phone layout (html.kremote: the Kosmos+ bar and its menu, agents
  * as a list of cards). The Android app ALWAYS shows that layout (it opens <computer>.kosmosplus.com), so
@@ -149,9 +152,13 @@ function fetchBoard(route) {
   const headers = { ...route.request().headers() };
   if (headers.origin) headers.origin = REMOTE.board;
   if (headers.referer) headers.referer = boardUrl(headers.referer);
-  /* kosmos#8909: asked as the tunnel asks. A real request through Kosmos+ carries a forwarded header, and the board
-     keeps its on-this-computer policy (connect to itself only) off those answers; without one, every --remote
-     screen was a page the board believed was open on the computer itself. */
+  /* kosmos#8909: asked as the tunnel asks. The Kosmos+ tunnel puts a forwarded header on EVERY request it passes on
+     (server.js, cameThroughForwarder), so this goes on the page and on each of its reads and writes, not on the page
+     alone. Without it, every --remote screen was a page the board believed was open on the computer itself, and got
+     the on-this-computer policy (connect to itself only). With it, the board treats a --remote run as a remote
+     session in EVERY respect, as it does a real phone: the same header also arms the extra check on guarded writes,
+     the waiting-browsers refusal, and the remote limits on search and attaching files. No screen writes to a guarded
+     route today (40 --remote screens measured 12-07); one that starts to will be refused here as on a phone. */
   headers['x-forwarded-host'] = new URL(REMOTE_BASE).host;
   return route.fetch({ url: boardUrl(route.request().url()), headers });
 }
@@ -4222,7 +4229,7 @@ const SCREENS = [
            header, and the board keeps its on-this-computer policy (connect to itself only) off those answers; asked
            without one, the board sent that policy to this stand-in page and its reads of the other computers were
            refused (the screen timed out on a tree with the policy, measured 12-07). */
-        const resp = await r.fetch({ url: board + u.pathname + u.search, headers: { ...r.request().headers(), 'x-forwarded-host': 'laptop.kosmosplus.com' } });
+        const resp = await r.fetch({ url: board + u.pathname + u.search, headers: { ...r.request().headers(), 'x-forwarded-host': new URL(HOME).host } });
         return await r.fulfill({ response: resp });
       } catch { await r.abort().catch(() => {}); }
     });
@@ -4842,6 +4849,67 @@ const LEAK_CONTROL = process.env.MSHOTS_LEAK_CONTROL || '';
 const COVER_CONTROL = process.env.MSHOTS_COVER_CONTROL || '';
 const PLANTED_EMAIL = 'planted.leak@leak-control.test';
 const { hitsIn } = require('./lib-leak-guard.js');
+/* kosmos#8909 sweep: MSHOTS_CSP_SWEEP=<file> records every request a page's content security policy refused, on every
+   screen this run visits, as JSON lines. The board sends `connect-src 'self'` on this computer, so a fetch of a data:
+   or blob: address, or of another address, is refused there and nowhere else.
+   The file, in order: one {run} line (the tree and the start time; the file is emptied first, so it holds one run),
+   one {control} line per engine, then per screen one {visited} line followed by its refusals. A refusal is usually
+   written TWICE, once `via: event` (the page's securitypolicyviolation event) and once `via: console` (the browser's
+   own refusal line): count one `via`, not lines. `directive` says which rule refused it; a file preview's page has a
+   stricter policy of its own by design, so its refusals are not the board page's.
+   Reading a zero: it counts only when the file has the {run} line, the engine's {control} line and the screen's
+   {visited} line. The control (cspControl) is a page of this tool's own with a policy that refuses one planted
+   request; the run stops unless the event listener reports it, so "no refusals" is never a blind listener.
+   What it sees: every frame of every page in the screen's context (the init script runs in each frame; the console
+   listener is on the context, so a popup is covered too). What it does NOT see: a refusal raised inside a worker
+   unless the engine prints it on the page's console (not measured); anything after the screen's context closes; a
+   screen that is skipped or times out before the request is made; the Mac app's own window.
+   Nothing but the kind of address is kept: an address is cut to its origin on both paths, and a console line the leak
+   guard objects to is withheld. With the variable unset none of this runs. */
+const CSP_SWEEP = process.env.MSHOTS_CSP_SWEEP || '';
+function cspPut(o) { fs.appendFileSync(CSP_SWEEP, JSON.stringify(o) + '\n'); }
+function cspInitScript() {
+  document.addEventListener('securitypolicyviolation', (e) => {
+    const u = String(e.blockedURI || '');
+    const kind = /^data/.test(u) ? 'data:' : /^blob/.test(u) ? 'blob:' : /^wss?:/.test(u) ? 'websocket to ' + u.split('/').slice(0, 3).join('/') : /^https?:/.test(u) ? 'address ' + u.split('/').slice(0, 3).join('/') : u.slice(0, 40);
+    console.log('MSHOTS-CSP ' + JSON.stringify({ kind, directive: e.violatedDirective, source: String(e.sourceFile || '').split(/[?#]/)[0].split('/').pop() + ':' + e.lineNumber + ':' + e.columnNumber }));
+  });
+}
+function cspConsoleText(t) {
+  const cut = t.replace(/(data:[^;,'" ]*)[^'" ]{24,}/g, '$1,(cut)').replace(/\b((?:https?|wss?):\/\/[^\/\s'"]+)[^\s'"]*/g, '$1').slice(0, 400);
+  return hitsIn(cut).length ? '(withheld by the leak guard)' : cut;
+}
+/* Both listeners on one context. `tag` is written on every line; `seen` (optional) collects them for the control. */
+async function cspListen(ctx, tag, seen) {
+  const put = (o) => { const line = { ...tag, ...o }; if (seen) seen.push(line); cspPut(line); };
+  await ctx.addInitScript(cspInitScript);
+  ctx.on('console', (m) => {
+    const t = m.text();
+    if (t.startsWith('MSHOTS-CSP ')) { try { put({ via: 'event', ...JSON.parse(t.slice(11)) }); } catch { put({ via: 'event', raw: cspConsoleText(t).slice(0, 300) }); } }
+    else if (/Content Security Policy|Refused to (connect|load|frame|execute|apply|create)/i.test(t)) put({ via: 'console', text: cspConsoleText(t), source: (m.location().url || '').split(/[?#]/)[0].split('/').pop() + ':' + m.location().lineNumber });
+  });
+  return put;
+}
+/* The control, once per engine: a made-up page (answered by the router, nothing leaves this computer) whose policy
+   refuses the one request it makes. No event line means the listener is blind on this engine: stop. The console
+   witness is reported, not required, since an engine may not print the line. */
+async function cspControl(browser, en) {
+  // Bounded like every other context here (#6205): a wedged engine fails the run, it does not hang it.
+  const ctx = await withTimeout(browser.newContext(), CTX_CLOSE_MS, 'browser.newContext()');
+  try {
+    const seen = [];
+    await cspListen(ctx, { screen: '(control)', engine: en }, seen);
+    const page = await ctx.newPage();
+    await page.route('**/*', (r) => r.fulfill({ status: 200, contentType: 'text/html', headers: { 'content-security-policy': "connect-src 'none'" },
+      body: '<!doctype html><title>control</title><script>fetch("data:,x").catch(function(){})</script>' }));
+    await page.goto('http://csp-control.test/');
+    const has = (via) => seen.some((l) => l.via === via);
+    for (let i = 0; i < 30 && !(has('event') && has('console')); i++) await page.waitForTimeout(100);
+    cspPut({ control: true, engine: en, event: has('event'), console: has('console') });
+    if (!has('event')) throw new Error('MSHOTS_CSP_SWEEP: the control page refused a request and the ' + en + ' listener did not report it; a zero from this run would mean nothing');
+    if (!has('console')) console.log('FLAG  mobile-shots: ' + en + ' gives no console line for a refused request; the sweep has the event witness only');
+  } finally { await closeContextBounded(ctx); }
+}
 async function leaksOn(page) {
   const text = await page.evaluate(() => {
     if (!document.body) return '';
@@ -5068,6 +5136,12 @@ async function run() {
   if (!planned) throw new Error('no shot would be taken: every requested screen is skipped at these sizes (phone-only at desktop, bar a narrowDesktop screen at the narrow size, or a tablet over 56rem; desktop-only under 960px) or needs another --data set (needsData, #6542)');
   // Test hook (tools.mobile-shots-desktop.test.js): report the plan and stop, before any browser or board.
   if (process.env.MSHOTS_PLAN_ONLY === '1') { console.log(`planned ${planned} screen(s) per theme and engine`); return 0; }
+  if (CSP_SWEEP) {
+    // Emptied and written once before anything else: a path that cannot be written stops the run here, not silently.
+    let tree = 'unknown';
+    try { tree = String(execFileSync('git', ['-C', REPO, 'rev-parse', 'HEAD'], { stdio: ['ignore', 'pipe', 'ignore'] })).trim(); } catch { /* not a checkout */ }
+    fs.writeFileSync(CSP_SWEEP, JSON.stringify({ run: true, tree, started: new Date().toISOString(), remote: !!args.remote, data: args.data }) + '\n');
+  }
   const { chromium, webkit } = require('playwright');
   const engines = { chromium, webkit };
   const out = args.out || fs.mkdtempSync(path.join(os.tmpdir(), 'mobile-shots-'));
@@ -5120,6 +5194,7 @@ async function run() {
       };
       let { b: browser, pids: enginePids } = await launchEngine();
       let contextsOnEngine = 0;   // kosmos#6543: see CONTEXTS_PER_ENGINE
+      if (CSP_SWEEP) { await cspControl(browser, en); contextsOnEngine++; }
       // #6205 (review): once a close times out, this browser is wedged; stop using it and let the finally force-kill
       // the engine, rather than opening another context on it (an unbounded newContext would reintroduce the hang).
       let wedged = false;
@@ -5207,31 +5282,11 @@ async function run() {
               // wants the tip clears the key after load and then drives a one-computer read followed by a two-computer
               // read (the tip shows on the first change to two computers in a page, which the boot read has already made).
               await ctx.addInitScript(() => { try { localStorage.setItem('kosmos.switcherTipSeen', '1'); } catch { /* no storage */ } });
-              /* kosmos#8909 sweep: MSHOTS_CSP_SWEEP=<file> records every request the page's content security policy
-                 refused, on every screen this run visits, one JSON line each (screen, what was blocked, by which rule,
-                 the script line). The board sends `connect-src 'self'` on this computer, so a fetch of a data: or blob:
-                 address, or of another address, is refused there and nowhere else. Two listeners: the page's own
-                 securitypolicyviolation event (set before any script runs), and the console's refusal line as a second
-                 witness, since an event raised in a worker or a frame does not reach this document. */
-              if (process.env.MSHOTS_CSP_SWEEP) await ctx.addInitScript(() => {
-                document.addEventListener('securitypolicyviolation', (e) => {
-                  const u = String(e.blockedURI || '');
-                  const kind = /^data/.test(u) ? 'data:' : /^blob/.test(u) ? 'blob:' : /^wss?:/.test(u) ? 'websocket to ' + u.split('/').slice(0, 3).join('/') : /^https?:/.test(u) ? 'address ' + u.split('/').slice(0, 3).join('/') : u.slice(0, 40);
-                  console.log('MSHOTS-CSP ' + JSON.stringify({ kind, directive: e.violatedDirective, source: String(e.sourceFile || '').split('/').pop() + ':' + e.lineNumber + ':' + e.columnNumber }));
-                });
-              });
+              // kosmos#8909 sweep (see CSP_SWEEP above): listeners first, then the line that says this screen was reached.
+              if (CSP_SWEEP) { const put = await cspListen(ctx, { screen: sc.name, size: sz, theme, engine: en }); put({ visited: true }); }
               const page = await ctx.newPage();
               const pageErrors = [];
               page.on('pageerror', (e) => pageErrors.push(String(e)));
-              if (process.env.MSHOTS_CSP_SWEEP) {
-                const put = (o) => { try { fs.appendFileSync(process.env.MSHOTS_CSP_SWEEP, JSON.stringify({ screen: sc.name, size: sz, theme, engine: en, ...o }) + '\n'); } catch { /* the log is best effort */ } };
-                put({ visited: true });
-                page.on('console', (m) => {
-                  const t = m.text();
-                  if (t.startsWith('MSHOTS-CSP ')) { try { put({ via: 'event', ...JSON.parse(t.slice(11)) }); } catch { put({ via: 'event', raw: t.slice(0, 300) }); } }
-                  else if (/Content Security Policy|Refused to (connect|load|frame|execute|apply|create)/i.test(t)) put({ via: 'console', text: t.replace(/(data:[^;,'" ]*)[^'" ]{24,}/g, '$1,(cut)').slice(0, 400), source: (m.location().url || '').split('/').pop() + ':' + m.location().lineNumber });
-                });
-              }
               const file = `${sc.name}--${sz}--${theme}--${en}.png`;
               let note = '';
               let fit = { taps: [], fields: [], covers: [] };
