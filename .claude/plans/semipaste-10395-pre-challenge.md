@@ -24,24 +24,24 @@ Measured: engine/chat.semipaste-10395.test.js 3 pass (the real-tmux test not ski
 
 ## Findings by round
 
-### Round 1 (Opus)
-- No blocker or warning.
-- NIT, taken: the comment at the call site still said the chunk is literal data of any bytes; it now names the one exception.
-- NIT, taken: the real-tmux test removed its folder inside a try, hiding a failed kill; the folder is now removed only after the server is ended.
-- NIT, taken: the test did not cover `{`, `}`, `#{pane_id}`, `~`, `${HOME}`, `%1`; added to the real-tmux loop.
+### Iteration 1 (Opus)
+- No issues found above NIT: no [BLOCKER], no [WARNING].
+- [NIT] taken: the comment at the call site still said the chunk is literal data of any bytes; it now names the one exception.
+- [NIT] taken: the real-tmux test removed its folder inside a try, hiding a failed kill; the folder is now removed only after the server is ended.
+- [NIT] taken: the test did not cover `{`, `}`, `#{pane_id}`, `~`, `${HOME}`, `%1`; added to the real-tmux loop.
 
-### Round 2 (Sonnet)
-- WARNING, taken: the doc comment above pasteWire and the comment at the delivery's paste step still said a paste delivers a trailing semicolon literally and needs no escaping. Both corrected.
-- NIT, not taken: the fixture writes 256 instead of reading the chunk constant.
+### Iteration 2 (Sonnet)
+- [WARNING] taken: the doc comment above pasteWire and the comment at the delivery's paste step still said a paste delivers a trailing semicolon literally and needs no escaping. Both corrected.
+- [NIT] not taken: the fixture writes 256 instead of reading the chunk constant.
 
-### Round 3 (Opus)
-- BLOCKER, taken: engine/chat.test.js had two tests asserting a bare trailing semicolon in the set-buffer argument; both failed on the branch. The helper pastedText() now reads arguments as tmux stores them and both tests assert the escaped argument and the stored text.
-- WARNING, taken: those tests' comments still said the hazard was gone with the paste; rewritten.
-- NIT, taken: the comment misdated the loss to #5582; it dates from #3419, the code was deleted in #5582.
-- NIT, taken: the file header's paste note had no pointer to bufferArg.
+### Iteration 3 (Opus)
+- [BLOCKER] taken: engine/chat.test.js had two tests asserting a bare trailing semicolon in the set-buffer argument; both failed on the branch. The helper pastedText() now reads arguments as tmux stores them and both tests assert the escaped argument and the stored text.
+- [WARNING] taken: those tests' comments still said the hazard was gone with the paste; rewritten.
+- [NIT] taken: the comment misdated the loss to #5582; it dates from #3419, the code was deleted in #5582.
+- [NIT] taken: the file header's paste note had no pointer to bufferArg.
 
-### Round 4 (Sonnet)
-- No blocker or warning.
-- NIT, deferred to the card: about 40 other scripted-tmux helpers still join the raw argument; no fixture ends a chunk in a semicolon.
-- NIT, deferred: the rewritten test's in-file control tests the helper against itself; the real-tmux test is the real control.
-- NIT, deferred: three backslashes before a final semicolon are not in the real-tmux loop.
+### Iteration 4 (Sonnet)
+- No issues found above NIT: no [BLOCKER], no [WARNING].
+- [NIT] deferred to the card: about 40 other scripted-tmux helpers still join the raw argument; no fixture ends a chunk in a semicolon.
+- [NIT] deferred: the rewritten test's in-file control tests the helper against itself; the real-tmux test is the real control.
+- [NIT] deferred: three backslashes before a final semicolon are not in the real-tmux loop.
