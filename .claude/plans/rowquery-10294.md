@@ -35,6 +35,13 @@ reads in the watch. `words()` stays for existence checks and the trace line. The
 - The starting read sits outside the watch's expected-failure block, so a row leaving the list at that instant records
   a failure; it did so before this change too (it read `agentPost.frame` there).
 
+- Each look now reads every match's frame (up to about 8 for "Answer to" once four answers are drawn), so the 14 s
+  watch takes fewer looks than before and a very short real move is likelier to fall between two. The trace's look
+  count shows it. (Review round 3.)
+- A start read that met the row alone (x12) would make the check unable to fail, a false green, as `firstMatch` could
+  before. Not guarded; the start read's x and match count are printed (`the start read took x.. of .. matches`), so
+  a green run says which it met. (Review round 3.)
+
 ## Rejected
 
 - Uncombining the row in the app: the combined element is what VoiceOver reads as one post; the test must not change

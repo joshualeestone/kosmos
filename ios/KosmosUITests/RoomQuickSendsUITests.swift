@@ -93,7 +93,11 @@ final class RoomQuickSendsUITests: XCTestCase {
         let agentPost = words(app, anchorWords)
         guard agentPost.waitForExistence(timeout: 15) else { XCTFail("no sample posts"); return }
         Thread.sleep(forTimeInterval: 3)   // the opening's own moves are over
-        guard let x0 = wordsX(app, anchorWords) else { XCTFail("the anchor post's words are not drawn after the opening"); return }
+        let start = wordsRead(app, anchorWords)
+        guard let x0 = start.x else { XCTFail("the anchor post's words are not drawn after the opening"); return }
+        // A start read that met only the row (1 match, at the list's edge) would make the left-move check unable to fail;
+        // printed so a green run says which it met.
+        print("UI-NOTE \(name): the start read took x\(n(x0)) of \(start.count) matches")
         box.tap()
         guard app.keyboards.firstMatch.waitForExistence(timeout: 10) else { XCTFail("no on-screen keyboard"); return }
         Thread.sleep(forTimeInterval: 1.5)
@@ -129,9 +133,9 @@ final class RoomQuickSendsUITests: XCTestCase {
             let drawn = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Quick ' OR label CONTAINS 'Answer to'")).allElementsBoundByIndex.filter { $0.exists }
             let newest = drawn.max(by: { $0.frame.maxY < $1.frame.maxY })
             let answer = words(app, "Answer to")
-            let ar = wordsRead(app, "Answer to"), pr = wordsRead(app, anchorWords)
-            if let x = ar.x { minX = min(minX, x) }
-            if let x = pr.x { minX = min(minX, x) }
+            let answerRead = wordsRead(app, "Answer to"), postRead = wordsRead(app, anchorWords)
+            if let x = answerRead.x { minX = min(minX, x) }
+            if let x = postRead.x { minX = min(minX, x) }
             if rebuilt.exists { sawRebuilt = true }
             if loading.exists { sawLoading = true }
             if failed.exists { sawFailed = true }
@@ -145,7 +149,7 @@ final class RoomQuickSendsUITests: XCTestCase {
             }
             if y >= 0 { lastY = y; gap = n(box.frame.minY) - y }
             // Not a UI-NOTE: the runner prints those, and this is a line per look.
-            print(String(format: "UI-TRACE \(name) %.1fs newest bottom %d, box top %d, answer %@ (words x%d of %d matches, post words x%d of %d)%@%@%@", Date().timeIntervalSince(t0), y, n(box.frame.minY), f(answer), ar.x.map { n($0) } ?? -1, ar.count, pr.x.map { n($0) } ?? -1, pr.count,
+            print(String(format: "UI-TRACE \(name) %.1fs newest bottom %d, box top %d, answer first match %@ (its words x%d of %d matches, post words x%d of %d)%@%@%@", Date().timeIntervalSince(t0), y, n(box.frame.minY), f(answer), answerRead.x.map { n($0) } ?? -1, answerRead.count, postRead.x.map { n($0) } ?? -1, postRead.count,
                          rebuilt.exists ? " REBUILT" : "", loading.exists ? " LOADING" : "", failed.exists ? " DID-NOT-LOAD" : ""))
             Thread.sleep(forTimeInterval: 0.15)
         }
