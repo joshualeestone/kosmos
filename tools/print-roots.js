@@ -90,7 +90,10 @@ const SETTING_FOLDERS = [
   [['AWS_SHARED_CREDENTIALS_FILE', 'AWS_CONFIG_FILE'], 'the AWS sign-in files (Claude Code on Bedrock reads them)', 'the programs the board starts'],
   [['KUBECONFIG', 'DOCKER_CONFIG', 'NETRC', 'NPM_CONFIG_USERCONFIG', 'GNUPGHOME', 'CLOUDSDK_CONFIG'], 'a sign-in file or folder a tool an agent runs reads', 'the programs the board starts'],
   // kosmos#10018 review 2: the variables that move the sign-in places this file walks (SIGNIN_PLACES) somewhere else
-  [['HF_HOME', 'HF_TOKEN_PATH', 'CARGO_HOME', 'GEM_HOME', 'AZURE_CONFIG_DIR', 'PASSWORD_STORE_DIR', 'PGPASSFILE'], 'a folder or file that moves a sign-in place', 'the programs the board starts'],
+  // kosmos#10018: TUNNEL_ORIGIN_CERT (cloudflared's sign-in certificate) and TF_CLI_CONFIG_FILE (Terraform's settings,
+  // which hold its credentials blocks) move the two places added with .cloudflared and .terraform.d. Not every such
+  // variable of every tool: the file header's limit ("a file a tool reads by a name not listed") still stands.
+  [['HF_HOME', 'HF_TOKEN_PATH', 'CARGO_HOME', 'GEM_HOME', 'AZURE_CONFIG_DIR', 'PASSWORD_STORE_DIR', 'PGPASSFILE', 'TUNNEL_ORIGIN_CERT', 'TF_CLI_CONFIG_FILE'], 'a folder or file that moves a sign-in place', 'the programs the board starts'],
   [['XDG_CACHE_HOME', 'XDG_STATE_HOME', 'XDG_RUNTIME_DIR'], 'a per-user folder the programs it starts write to', 'engine/childenv.js passes it on'],
   [['AGENT_WORKFORCE_VERCEL_CONFIG_DIR'], 'the Vercel sign-in folder', 'engine/signedin.js, engine/vercel.js'],
   [['AGENT_WORKFORCE_TRASH'], 'where the board moves deleted agent folders', 'engine/delete-leftover.js'],
@@ -288,10 +291,15 @@ function winLocalForm(s) {
 }
 /* kosmos#10128 review 2: a spelling winLocalForm leaves as written that still names this computer (another of its own
    shares such as ADMIN$, a volume or device path) cannot be judged against the real folders, so a sandbox folder
-   written that way is never the sandbox's own. A share on another computer is not this: it is judged as written. */
+   written that way is never the sandbox's own. A share on another computer is not this: it is judged as written.
+   kosmos#10018: except a drive's admin share (\\host\C$), whatever the host. This computer's own name reaches its own
+   drives that way (\\MYPC\C$\Temp is C:\Temp), and the name cannot be told from another computer's here, so such a
+   folder is never taken as the sandbox's own either. The cost is on the safe side: a sandbox kept on another
+   computer's C$ reads as not its own. */
 function winUnmapped(s) {
   const v = winLocalForm(String(s).replace(/\//g, '\\'));
-  return /^\\\\[?.]\\/.test(v) || new RegExp('^\\\\\\\\' + WIN_LOOPBACK + '(\\\\|$)', 'i').test(v);
+  return /^\\\\[?.]\\/.test(v) || new RegExp('^\\\\\\\\' + WIN_LOOPBACK + '(\\\\|$)', 'i').test(v)
+    || /^\\\\[^\\]+\\[a-z]\$(\\|$)/i.test(v);
 }
 
 /* one folder however it is spelled: separators, a trailing separator, "." and "..", and on Windows the case. */
