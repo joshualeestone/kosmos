@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: keychainread-10210
-diff_hash: 37689f0e0231faefa058fd2feff8a4f4ae2ae2b60317a0b684ce6bfe05c59dc0
+diff_hash: bbeb7611d015dd6dd873399e0f0e4dbf70091f3b0bfa8944d538117bdb09256b
 validation: passed (tools.print-roots-9942.test.js on the final head: 65 tests, 58 pass, 0 fail, 7 skipped; the repo's pre-PR check on 26fa48d44c: 65 test files and the gates, 552 tests, 0 fail; the real tool run with --read-keychain in a sandbox environment on this Mac: the note with its control, no Keychain dialog, nothing written under the sandbox home)
 subdir_audit: passed
 timestamp: 2026-12-06T11:29:45Z
