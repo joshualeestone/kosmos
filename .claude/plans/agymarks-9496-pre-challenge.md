@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: agymarks-9496
-diff_hash: 18d8e9715ffa52c18a49f10f9d753941cd3a5578fa072537977b9d4b8e09a7ae
+diff_hash: 5ddf84de498520504e3a094b9e77bb449596b8b76730da3eb21b12a0d46384a1
 validation: passed (the repo's pre-PR set on db63fecbb7: 114 test files and the gates, 1,546 tests, 0 fail, 7 skipped; plus engine.reachable, the tree guards and the slice's server test with AGENT_WORKFORCE_CLAUDE_BIN=/nonexistent/claude, 498 tests, 0 fail, 1 skipped)
 subdir_audit: passed
 timestamp: 2026-12-06T23:58:31Z
@@ -47,3 +47,5 @@ One blind reviewer. No blocker, no major. Four mutations that survived got a tes
 #### Iteration 5
 One blind reviewer, the whole branch. No blocker, no major. One minor (the Windows rule for the gated runner is now
 held by a test) and nits; two nits left on purpose and stated in the plan.
+
+Rebased onto main after #10224 merged; the hash is retaken and the slice's five test files were run again (89 pass).
