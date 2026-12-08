@@ -174,6 +174,25 @@ test('kosmos#10452: on a Mac the real sips -g answer is read as the size (review
   assert.equal(await small.probe(path.join(dir, 'missing.heic')), null);
 });
 
+test('kosmos#10452: past MAX_QUEUED copies waiting, an upload gets none at once; the queue drains and takes more (review 5)', async () => {
+  let release;
+  const gate = new Promise((r) => { release = r; });
+  const backstop = setTimeout(() => release(), 3000);
+  let ran = 0;
+  try {
+    small.setResizer(async (file, out) => { ran += 1; await gate; fs.writeFileSync(out, TINY_JPEG); });
+    const recs = Array.from({ length: small.MAX_QUEUED + 1 }, (_, i) => attachments.save('project', 'p1', { name: 'burst' + i + '.png', type: 'image/png', bytes: png(3000, 2000) }));
+    const jobs = recs.slice(0, small.MAX_QUEUED).map((r) => small.make(r));
+    const t0 = Date.now();
+    assert.equal(await small.make(recs[small.MAX_QUEUED]), null, 'the extra upload was queued');
+    assert.ok(Date.now() - t0 < 1000);
+    release();
+    await Promise.all(jobs); await small.settled();
+    assert.equal(ran, small.MAX_QUEUED, 'the extra upload ran sips');
+    assert.ok(await small.make(recs[small.MAX_QUEUED]), 'the drained queue took no more');   // CONTROL
+  } finally { clearTimeout(backstop); release(); await small.settled(); }
+});
+
 test('kosmos#10452: a non-image never gets a copy', async () => {
   useStandIn();
   const pdf = attachments.save('project', 'p1', { name: 'doc.pdf', type: 'application/pdf', bytes: Buffer.alloc(small.SMALLER_OVER_BYTES + 1, 0x41) });

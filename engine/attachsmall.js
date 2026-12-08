@@ -11,7 +11,8 @@
  *     TIFF or RAW only named .png must not reach it), nor an animated PNG; GIF and WebP, which can be animated, are
  *     not on the list (review 1);
  *   - a copy that comes out no smaller on disk than the original (an image with no readable size, such as HEIC);
- *   - one whose header claims over MAX_PIXELS (review 2: a few KB that claim 30000x30000 would have sips allocate
+ *   - one whose header claims over MAX_PIXELS (the size sips will decode, for JPEG and PNG, whose decoder reads the
+ *     same header fields; review 5) (review 2: a few KB that claim 30000x30000 would have sips allocate
  *     gigabytes; sips has a time limit here but no memory limit). An image whose size is not read here (HEIC, or a
  *     JPEG whose frame header sits past the first 256 KB) is asked its size first by `sips -g`, which reads only its
  *     header; one whose size cannot be learned that way gets no copy (review 3);
@@ -131,11 +132,17 @@ function runSips(file, out) {
 }
 
 let queue = Promise.resolve();
+/* Review 5: at most this many copies wait or run at once; past it an upload gets no copy (its original is still
+   named), so a burst of large or slow images cannot build a backlog that outlives every upload's wait. */
+const MAX_QUEUED = 4;
+let pending = 0;
 /** Resolves when every copy queued so far is done (tests). */
 function settled() { return queue; }
 /** Make the smaller copy when the image wants one. Resolves to its path, or null. Never rejects. */
 function make(rec) {
   if (!wanted(rec)) return Promise.resolve(null);   // checked again in the queue: the file can change while it waits
+  if (pending >= MAX_QUEUED) return Promise.resolve(null);
+  pending += 1;
   const job = queue.then(async () => {
     if (!wanted(rec)) return null;
     const out = path.join(rec.dir, SMALLER_NAME);
@@ -161,10 +168,10 @@ function make(rec) {
       try { fs.rmSync(tmp, { force: true }); } catch { /* best effort */ }
     }
   });
-  queue = job.catch(() => null);
+  queue = job.catch(() => null).finally(() => { pending -= 1; });
   let timer = null;
   const late = new Promise((resolve) => { timer = setTimeout(() => resolve(null), WAIT_MS); if (timer.unref) timer.unref(); });
   return Promise.race([job.catch(() => null), late]).finally(() => clearTimeout(timer));
 }
 
-module.exports = { SMALLER_NAME, SMALLER_OVER_BYTES, SMALLER_OVER_SIDE, SMALLER_SIDE, MAX_PIXELS, wanted, smallerOf, make, settled, probe, formatOf, setResizer, setProber, setWaitMs };
+module.exports = { SMALLER_NAME, SMALLER_OVER_BYTES, SMALLER_OVER_SIDE, SMALLER_SIDE, MAX_PIXELS, wanted, smallerOf, MAX_QUEUED, make, settled, probe, formatOf, setResizer, setProber, setWaitMs };
