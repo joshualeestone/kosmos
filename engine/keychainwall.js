@@ -96,13 +96,15 @@ const PROFILE = '(version 1)(allow default)(deny file-read* file-write* (subpath
   + '(allow process-info* (target same-sandbox))'
   /* kosmos#10260: the system's own log store and the power log. They are plain files outside the Keychains
      folder that an admin user's programs can open, and they hold what every process on the computer logged
-     (names, paths, whatever a program chose to print). This refuses the stored files only. The live stream comes
-     from a system service this profile allows; `log stream` and `log show` refuse to run behind a sandbox by
-     their own check (exit 64), which is the program's choice, not this wall's. Literal paths, not parameters: they are the system's, the same on every Mac, and
-     hold no character a profile could misread. Measured cost (2026-12-06): Codex and the Gemini CLI start and
-     run a turn as far as the API's answer the same with these refused; Grok and agy start the same. NOT
-     measured: a signed-in Grok turn, and which of these files any tool opens (this system's log records no
-     sandbox refusal, so that cannot be watched without root). */
+     (names, paths, whatever a program chose to print). This refuses the stored files only (reads and listing
+     tested; writes refused too but not testable, since the folders' own permissions already refuse them). The
+     live stream comes from a system service this profile allows; `log stream` and `log show` refuse to run
+     behind a sandbox by their own check (exit 64), which is the program's choice, not this wall's.
+     Literal paths, not parameters: they are the system's, the same on every Mac, and hold no character a profile
+     could misread. Measured cost (2026-12-06): Codex and the Gemini CLI start and run a turn as far as the API's
+     answer the same with these refused; Grok and agy start the same. NOT measured: a signed-in Grok turn, and
+     which of these files any tool opens (this system's log records no sandbox refusal, so that cannot be watched
+     without root). */
   + '(deny file-read* file-write* (subpath "/private/var/db/diagnostics") (subpath "/private/var/db/powerlog"))';
 /* The folders the rule above names, for the test that pins it. */
 const LOG_FOLDERS = ['/private/var/db/diagnostics', '/private/var/db/powerlog'];
