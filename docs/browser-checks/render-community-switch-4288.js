@@ -117,6 +117,9 @@ function readRow(pg) {
       restoreHead: (document.getElementById('community-restore-head') || {}).textContent || '',
       restore: [(document.getElementById('community-restore-head') || {}).textContent || '', (document.getElementById('community-restore-body') || {}).textContent || ''].filter(Boolean).join(' '),
       restoreAfterSwitch: (() => { const n = document.getElementById('community-restore'); return Boolean(n && row && row.nextElementSibling === n); })(),
+      // #10523 design review: the notice's words are the section's own size, never larger than the text above them.
+      restoreSizes: (() => { const px = (el) => (el ? getComputedStyle(el).fontSize : ''); const row = document.getElementById('community-row');
+        return { section: px(row && row.querySelector('.dhint')), head: px(document.getElementById('community-restore-head')), body: px(document.getElementById('community-restore-body')) }; })(),
       restoreHeadBold: (() => { const h = document.getElementById('community-restore-head'); return Boolean(h && h.tagName === 'B' && Number(getComputedStyle(h).fontWeight) >= 600); })(),
     };
   });
@@ -255,6 +258,7 @@ async function run() {
     const r0 = await readRow(p10);
     check('RESTORE: the sentence shows in its own notice, directly under the switch (#10523)', r0.restoreShown && r0.restore === RESTORE && r0.restoreAfterSwitch, JSON.stringify(r0));
     check('RESTORE: its first sentence is the bold head (#10523)', r0.restoreHead === RESTORE_HEAD && r0.restoreHeadBold, JSON.stringify(r0.restoreHead));
+    check('RESTORE: the head and the body are the section text size, not larger (#10523)', Boolean(r0.restoreSizes.section) && r0.restoreSizes.head === r0.restoreSizes.section && r0.restoreSizes.body === r0.restoreSizes.section, JSON.stringify(r0.restoreSizes));
     check('RESTORE: the status line under the settings does not repeat it (#10523)', r0.msg === '', JSON.stringify(r0.msg));
     check('RESTORE: Start again is shown and visible', rb.rowHidden === false && rb.seen && rb.label === 'Start again', JSON.stringify(rb));
     check('RESTORE: the knob still reads ON (the hold is not the switch)', r0.checked === 'true', JSON.stringify(r0));
