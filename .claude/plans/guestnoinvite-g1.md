@@ -12,3 +12,9 @@
 - Guest adding agents: unchanged and named in the comment as not this change's question.
 - Tests FIXED: ok:false arm now carries a refusal-shaped body; recorder elements test aria and the stale close, each with an owner control. getClientRects is always truthy in the stub (the off-screen branch is main's, untouched).
 - Comments FIXED: "Gap G1" reads as closed.
+### Iteration 2 (Opus, blind)
+- W1 FIXED: fedInviteOpen refuses a refused project from any caller (the step-up return too); pjAddMenuSync closes an asking step opened before the refusing answer (a code on screen stays).
+- N2 FIXED: pjAddMenuSync's comment names all four callers.
+- N3 FIXED: the source-regex arm is now behavioural (stubbed fetch, a real fedMembersLoad, owner control). Found while doing it: the stub's body.classList read as "consolidated", whose rail repaint runs the sync anyway, so the arm passed with the call removed; the stub is now the tab layout and the mutant reds it.
+- N4 FIXED: fedMembersReset runs pjAddMenuSync, so the next project's "+" is a menu at once (arm + mutant).
+- Mutants (6, each red): pjAddPlus check, sync close, aria `on`, fedMembersLoad sync, sheet close, reset sync, plus the fedInviteOpen guard.
