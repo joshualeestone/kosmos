@@ -46,3 +46,13 @@ on this board from the relay's stamp) to an outside post. Nothing on the page re
 - [WARNING] copying an outside message (msgCopyText reads it from the DOM) would carry "invited as <label>" into the
   paste, the owner's private label included --> FIXED: .msg-ext-as is in the removal list; a test pins it (mutant: red).
 - [NIT] the block toast line is not exercised by a test (an async route answer); left, stated here.
+
+## Review round 4 (opus): no blocker
+- [WARNING] a label standing in for the fallback looked exactly like a name an outsider typed ("Dana" labelled vs an
+  unlabelled account calling itself "Dana") --> FIXED: whenever there is a label the row says so: "your label" where
+  the label is the name, "invited as <label>" beside a typed name (also when equal), and for an agent's post "on the
+  Kosmos you invited as <label>". Mutant (no mark on a stand-in): 3 of 9 red.
+- [NIT] search did not find the line the row shows --> FIXED: who + line; tested ("invited as pal", "your label").
+- [NIT] agent posts read as if the agent was invited --> FIXED (the agent wording above).
+- [WARNING] the copy test is a source pin, not behaviour --> ACCEPTED as stated: msgCopyText needs a DOM the harness
+  does not have; the pin fails if the class leaves the removal list, and the row test pins the class name.
