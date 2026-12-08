@@ -62,14 +62,16 @@ test('#10454 review 4: a real roster row reaches the sweep, the record and the p
   const projects = require('./engine/projects');
   try {
     const card = fleet.install([fleet.agent('s-kr', { state: 'working' })]).card('s-kr');
-    const agents = kr.agentsOf([card]);
+    const shown = { ...card, name: 'Shown Name' };   // review 5: a board row's name is the SHOWN name, not the folder's
+    const agents = kr.agentsOf([shown]);
     assert.deepEqual(agents.map((a) => a.key), [card.sessionName], 'the board row is read by its session name');
     const dir = fs.mkdtempSync(path.join(SANDBOX, 'tx-'));
     const file = path.join(dir, 's.jsonl');
     fs.writeFileSync(file, '');
     const book = { swept: false, files: new Map(), agents: new Map() };
     const now = Date.parse('2026-12-08T06:00:00.000Z');
-    const deps = { platform: 'darwin', book, transcriptDirsOf: () => [dir], transcriptsIn: async () => [file],
+    const asked = [];
+    const deps = { platform: 'darwin', book, transcriptDirsOf: (n) => { asked.push(n); return [dir]; }, transcriptsIn: async () => [file],
       stat: (f) => fs.promises.stat(f).then((st) => ({ size: st.size, mtimeMs: now })),
       note: (k, c, e) => ownbounds.note(k, c, e, now - ownbounds.GRACE_MS - 1000), recovered: (k, c) => ownbounds.recovered(k, c) };
     await kr.sweep({ agents, now, deps });
@@ -79,7 +81,8 @@ test('#10454 review 4: a real roster row reaches the sweep, the record and the p
     fs.appendFileSync(file, JSON.stringify({ type: 'assistant', timestamp: t, message: { content: [{ type: 'tool_use', id: 'u1', name: 'Bash', input: { command: 'kosmos post fleet hi' } }] } }) + '\n'
       + JSON.stringify({ type: 'user', timestamp: t, message: { content: [{ type: 'tool_result', tool_use_id: 'u1', is_error: true, content: 'Permission to use Bash with command kosmos post fleet hi has been denied.' }] } }) + '\n');
     const out = await kr.sweep({ agents, now, deps });
-    assert.deepEqual(out.refused, [card.name]);
+    assert.deepEqual(out.refused, ['Shown Name']);
+    assert.deepEqual([...new Set(asked)], [card.sessionName], 'the worker folder is asked for by session name, never the shown name');
     const ob = ownbounds.peek(card.sessionName, 'idle', now);   // idle: when an idle nudge's give-up stands
     assert.equal(ob.raised, true, 'the record was raised for the card');
     assert.equal(ob.items[0].cls, 'nudge', 'the older give-up is first');

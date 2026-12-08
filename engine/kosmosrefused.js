@@ -51,6 +51,21 @@ function commandPart(cmd) {
   return last === m[2] ? first : cmd;
 }
 
+/* The command with every heredoc body taken out (the line that opens one is kept; its body, up to the line that is
+   only its tag, is dropped). An unclosed heredoc drops everything after its opening line. */
+function withoutHeredocBodies(cmd) {
+  const lines = cmd.split('\n');
+  const out = [];
+  for (let i = 0; i < lines.length; i++) {
+    out.push(lines[i]);
+    const m = /<<-?\s*(['"]?)([A-Za-z_][A-Za-z0-9_]*)\1/.exec(lines[i]);
+    if (!m) continue;
+    while (i + 1 < lines.length && lines[i + 1].replace(/^\t+/, '') !== m[2]) i++;
+    i++;   // the tag line itself
+  }
+  return out.join('\n');
+}
+
 /* The subcommand of a Bash command that is one simple command whose program is kosmos (its first word after the
    program that is not an option, lowercased; '' for none or for anything that is not a plain word), or null when it
    is not such a command. Quoting is honoured (a quoted ; or && is part
@@ -108,6 +123,7 @@ function kosmosCallOf(cmd) {
 function kosmosSubsAnywhere(cmd) {
   const out = new Set();
   if (typeof cmd !== 'string' || cmd.length > 100000) return out;
+  cmd = withoutHeredocBodies(cmd);   // review 5: a card body quoting `kosmos post ...` is text, not a call
   const re = /(?:^|[;&|(\n`]|\$\()\s*(?:[A-Za-z_][A-Za-z0-9_]*=\S*\s+)*(?:\S*\/)?kosmos\s+(?:-\S+\s+)*([a-z][a-z-]{0,30})\b/gi;
   let m;
   while ((m = re.exec(cmd)) !== null) out.add(m[1].toLowerCase());
@@ -132,7 +148,8 @@ function scanText(text, calls) {
         if (b.name === 'Bash') {
           const cmd = b.input && b.input.command;
           const one = kosmosCallOf(cmd);
-          calls.set(b.id, one !== null ? one : (kosmosSubsAnywhere(cmd).size ? { anywhere: kosmosSubsAnywhere(cmd) } : null));
+          const anywhere = one === null ? kosmosSubsAnywhere(cmd) : null;
+          calls.set(b.id, one !== null ? one : (anywhere.size ? { anywhere } : null));
         }
         if (calls.size > 5000) calls.delete(calls.keys().next().value);   // a call never answered is not kept forever
         continue;
@@ -247,12 +264,14 @@ async function sweep({ agents, now, deps = {} }) {
        each minute grows with the agent's age). A session that starts meanwhile is found within that time, which is
        inside FRESH_MS, so its refusal is still raised. */
     if (!book.lists) book.lists = new Map();
-    let listed = book.lists.get(a.name);
+    /* Review 5: the worker folder is found by the SESSION name, as everywhere else in server.js (a.name is the shown
+       name, "Ice Cream Kitty", whose folder does not exist). */
+    let listed = book.lists.get(a.key);
     if (!listed || at - listed.at >= LIST_EVERY_MS) {
       const files = [];
-      try { for (const d of dirsOf(a.name)) files.push(...await filesIn(d)); } catch { continue; }
+      try { for (const d of dirsOf(a.key)) files.push(...await filesIn(d)); } catch { continue; }
       listed = { at, files: [...new Set(files)] };
-      book.lists.set(a.name, listed);
+      book.lists.set(a.key, listed);
     }
     const files = listed.files;
     const refused = [];
@@ -291,6 +310,10 @@ async function sweep({ agents, now, deps = {} }) {
   }
   for (const [f, e] of [...book.files]) if (at - e.listed > KEEP_FILE_MS) book.files.delete(f);
   book.swept = true;
+  /* Review 5: an agent no longer on the roster leaves both maps (its record, if any, is ownbounds' to drop). */
+  const here = new Set(agents.filter((a) => a && a.key).map((a) => a.key));
+  for (const k of [...book.agents.keys()]) if (!here.has(k)) book.agents.delete(k);
+  if (book.lists) for (const k of [...book.lists.keys()]) if (!here.has(k)) book.lists.delete(k);
   return out;
 }
 
