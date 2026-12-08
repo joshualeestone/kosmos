@@ -16,8 +16,9 @@
  * that cannot be read, and the agent's log says so when the wall is on. Measured 2026-12-06 on Gemini CLI 0.72.0
  * with a made-up key, one headless turn under the real home folder: outside the wall and behind it the tool started,
  * read its settings and got the same "API key not valid" from the API. Not measured: a real answer with a real key
- * behind the wall, and a pane started by the supervisor. When the Gemini CLI's own sandbox is on, the tool does not
- * start behind the wall at all (measured, exit code 71), so then the wall is not used (geminiSandboxOn). A tool that
+ * behind the wall, and a pane started by the supervisor. With the Gemini CLI's own sandbox-exec sandbox on, the tool
+ * does not start behind the wall at all (measured, exit code 71); its docker sandbox is unmeasured either way. With
+ * either on, the wall is not used (geminiSandboxOn). A tool that
  * needs the keychain to sign in (Antigravity) would lose its sign-in behind this wall; it needs a keychain of its own
  * first, which is slice 2b. Listing such an agent does nothing.
  * Read from the Gemini CLI 0.72.0 bundle, not measured: the key it saves itself and its Google sign-in are kept in
@@ -170,7 +171,7 @@ function wordsFor(keychainsDir) {
    .gemini/settings.json below it), then the system file (GEMINI_CLI_SYSTEM_SETTINGS_PATH, else
    /Library/Application Support/GeminiCli/settings.json). Two objects merge key by key, any other value replaces.
    In the merged value false, "0" and "false" are off, an object is on when its `enabled` is, anything else is on.
-   On the Mac "on" means sandbox-exec. NOT mirrored: a project's own .gemini/settings.json in the agent's folder,
+   NOT mirrored: a project's own .gemini/settings.json in the agent's folder,
    the .env files the tool loads, $VAR references inside settings values, the tool's refusal of a system file it
    finds unsafe, and a GEMINI_SANDBOX set only in the tmux server's environment (the pane has it, this process does
    not). */
