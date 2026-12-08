@@ -333,6 +333,8 @@ test('#4731, #4743: with the switch OFF an enrolled computer is still heard from
 });
 
 test('kosmos#10493: with the switch OFF the body also carries how the app last ran, when there is a record; nothing else is added', async () => {
+  await settleStanding();
+  remote.resetForTests();   // the flip and in-flight flags start clear, whatever ran before
   const rec = { exit: 'unclean', main: 'stalled-30s', page: 'ok', window: 'own', sinceWake: 'none', at: 1796736000 };
   enroll(false);
   macStanding.setAppLastSource(() => rec);
@@ -362,6 +364,8 @@ test('kosmos#10493: with the switch OFF the body also carries how the app last r
 });
 
 test('kosmos#10493: with no seam set, the off body reads remote-report.js\'s own appLast export', async () => {
+  await settleStanding();
+  remote.resetForTests();   // the flip and in-flight flags start clear, whatever ran before
   const rr = require('../engine/remote-report');
   assert.equal(typeof rr.appLast, 'function', 'remote-report.js must export appLast: the off body calls it');
   const rec = { exit: 'clean', main: 'ok', page: 'ok', window: 'own', sinceWake: 'later', at: 1796736000 };
