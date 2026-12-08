@@ -3064,14 +3064,24 @@ function personNote(word, wokeNone) {
    agent can read whether the post was the answer.
    - Only a question the agent REPORTED and that waits on a person: never a permission wait a hook filed (answered on
      its screen), never one whose run start is not known (askedAt), and never one with no words.
-   - Only in the question's own room. A question that names ANOTHER project is asked nothing here. One that names no
-     project is asked in whichever room the person posts in: it has no room of its own, and missing it is the stale
-     marker this card is about.
+   - Only in the question's own room. A question whose report NAMED another project the member is on is asked nothing
+     here. Every other question is asked in whichever room the person posts in, because it has no room of its own and
+     missing it is the stale marker this card is about: one that names no project; one whose project was only carried
+     from an earlier report (projectInferred, which server.js clearLeftovers and the recommender also read as not
+     named); and one that names something that is no project the member is on (the route keeps the agent's own words,
+     so it may be a project's name, or a project it has left).
    - Not when the post is a reply to that member's own post: the person answered the agent directly, as before.
    - ONCE per question, shared with the direct conversation's note (chat.dmQuestionTold: the agent and when it asked,
      and again after six hours), so a busy room does not ask at every post, and a question already asked about in the
      direct conversation is not asked about again here.
    Returns { <member>: { askedAt, note } }. Never throws: a report that cannot be read asks nothing. */
+function memberOfProject(projectId, name) {
+  try {
+    const p = require('./projects').get(projectId);   // lazy: projects requires this module
+    // get() describes each member as a card; a raw record keeps the session names.
+    return Boolean(p && Array.isArray(p.agents) && p.agents.some((m) => m === name || (m && m.sessionName === name)));
+  } catch { return false; }
+}
 function standingQuestionAsks({ projectId, to, answered, nowMs }) {
   const out = {};
   let selfreport;
@@ -3081,7 +3091,8 @@ function standingQuestionAsks({ projectId, to, answered, nowMs }) {
       if (answered && answered.operator !== true && answered.from === name) continue;
       const r = selfreport.read(name);
       if (!r || r.found !== true || r.state !== 'needs_you' || selfreport.isAutoPermissionWait(r) || !r.askedAt) continue;
-      if (typeof r.project === 'string' && r.project && r.project !== projectId) continue;
+      if (typeof r.project === 'string' && r.project && r.project !== projectId && r.projectInferred !== true
+        && memberOfProject(r.project, name)) continue;
       if (chat.dmQuestionTold(name, r.askedAt, nowMs)) continue;
       const words = r.because || (r.held === true ? (r.on || (r.owner ? 'a question for ' + r.owner : null)) : null);
       const note = chat.dmStandingQuestionNote(words, { held: r.held === true, room: true });
@@ -3834,8 +3845,8 @@ function sendPostWithDelivery({ fromPane, sender: resolvedSender, senderByToken,
      clause never goes stale in a queue; that member's answer just stays open. */
   const holdAnswered = operator === true ? require('./holdtold').noteAnswered({ via: 'room', projectId, text: stored, to: recipients }) : [];
   /* kosmos#10453: and whether it answers a member's open reported question (standingQuestionAsks), on the same trailer,
-     marked told once the post is recorded and only for a member it was typed to now. A post held for a member loses
-     the trailer, as above, so that member is asked at the person's next post instead. */
+     marked told once the post is recorded and only for a member it was typed to now. A member the post did not reach
+     (its session not answering) is not marked, so it is asked at the person's next post. */
   const questionAsks = operator === true ? standingQuestionAsks({ projectId, to: recipients, answered }) : {};
   const trailerFor = (name) => {
     const extra = (holdAnswered.length ? require('./holdtold').clauseFor(holdAnswered, name) : '')
