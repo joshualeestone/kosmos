@@ -35105,6 +35105,22 @@ if (require.main === module) {
   } catch (err) {
     process.stderr.write(`Kosmos could not refresh what agents are told about their projects: ${String(err && err.message)}\n`);
   }
+  /* kosmos#10451: when the bare `kosmos` stops being safe for an agent (another kosmos on its PATH, an alias in the
+     person's profile), its projects section and colleagues block go back to the full path at once, and each agent whose
+     copy changed is owed a re-read. Coalesced: several PATHs can flip in one moment. */
+  {
+    let respellQueued = false;
+    require('./engine/clipath').onBareWithdrawn(() => {
+      if (respellQueued) return;
+      respellQueued = true;
+      setImmediate(() => {
+        respellQueued = false;
+        try { projects.respellEveryone(safeRoster(), instructionRereadOweEach); } catch (err) {
+          process.stderr.write(`Kosmos could not rewrite agents' kosmos command after it stopped being safe: ${String(err && err.message)}\n`);
+        }
+      });
+    });
+  }
   /* kosmos#5297: the re-read lines owed (engine/instructionreread.js), a pass every INSTRUCTION_REREAD_MS from boot (it
      returns at once when nothing is owed). A line goes only to an agent idle at two passes running, so the first lands
      two intervals after boot at the earliest. */

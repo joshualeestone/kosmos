@@ -478,7 +478,7 @@ test('kosmos#8416: the board pass is handed trueSections (read as source)', () =
 
 test('kosmos#8416: every section Kosmos can owe has its own block markers, so none can read as missing for a renamed heading', () => {
   const P2 = require('./projects');
-  const names = { projects: 'BLOCK', you: 'YOU', reports: 'REPORTS', connections: 'CONNECTIONS', dmfiles: 'DMFILES', policy: 'POLICY', rules: 'DOCTRINE', community: 'COMMUNITY', language: 'LANGUAGE' };
+  const names = { colleagues: 'COLLEAGUES', projects: 'BLOCK', you: 'YOU', reports: 'REPORTS', connections: 'CONNECTIONS', dmfiles: 'DMFILES', policy: 'POLICY', rules: 'DOCTRINE', community: 'COMMUNITY', language: 'LANGUAGE' };
   for (const sec of Object.keys(ir.SECTIONS)) {
     assert.ok(names[sec], 'a section with no marker pair named here: ' + sec);
     const file = P2[names[sec] + '_START'] + '\nx\n' + P2[names[sec] + '_END'] + '\n';

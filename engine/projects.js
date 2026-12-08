@@ -4520,9 +4520,10 @@ function tellWriteBecause(raw) {
  * undo).
  */
 /* kosmos#10451: true when the only change from a to b is the kosmos command respelled from its full path to the bare
-   word (where the agent runs the same file). Such a write is quiet and owes no re-read: the agent's copy still runs the
-   same program. ONE WAY ONLY: a change back to the full path is made because the bare word stopped being safe (another
-   kosmos on that agent's PATH), so the running agent must re-read it, and this answers false. */
+   word (where the agent runs the same file), in some or all of the places it is taught (a writer heals only its own
+   block). Such a write is quiet and owes no re-read: the agent's copy still runs the same program. ONE WAY ONLY: a
+   change back to the full path is made because the bare word stopped being safe (another kosmos on that agent's PATH),
+   so the running agent must re-read it, and this answers false: b must have FEWER full spellings than a. */
 function spellingOnly(a, b) {
   const before = String(a == null ? '' : a);
   const after = String(b == null ? '' : b);
@@ -4530,8 +4531,47 @@ function spellingOnly(a, b) {
   const full = kosmosCliShown();
   if (full === 'kosmos') return false;
   // Only where the path stands as the command (a verb follows it): a folder or name that merely holds it is content.
-  // Toward the bare word only: the old text is respelled and must then BE the new one, so a change back cannot match.
-  return before.split(full + ' ').join('kosmos ') === after;
+  const fulls = (t) => t.split(full + ' ').length - 1;
+  if (fulls(after) >= fulls(before)) return false;   // toward the bare word only
+  return before.split(full + ' ').join('kosmos ') === after.split(full + ' ').join('kosmos ');
+}
+
+/* kosmos#10451: the colleagues block of one agent's file, healed and written (quiet when only respelled toward the bare
+   word). For respellEveryone; the writers that heal it on their own way (tellAgent, you, policy) keep doing so. */
+function healColleaguesFile(sessionName, roster) {
+  try {
+    if (!heldExactly(sessionName, roster)) return { state: TOLD.COULD_NOT, because: 'we could not find an agent with exactly this name on this computer', changed: false };
+    const current = instructions.read(sessionName);
+    if (!current.exists) return { state: TOLD.TOLD, because: null, changed: false };
+    const next = healColleagues(current.text || '', sessionName);
+    if (next === current.text) return { state: TOLD.TOLD, because: null, changed: false };
+    const respelled = spellingOnly(current.text, next);
+    instructions.write(sessionName, next, current.version, undefined, { who: 'kosmos', because: WROTE_WHY.colleagues, ...(respelled ? { quiet: true } : {}) });
+    return { state: TOLD.TOLD, because: null, changed: !respelled };
+  } catch (err) {
+    return { state: TOLD.COULD_NOT, because: String((err && err.message) || 'we could not write to its instructions'), changed: false };
+  }
+}
+
+/* kosmos#10451: the bare `kosmos` stopped being safe for some agent (clipath.onBareWithdrawn), so every agent's projects
+   section and colleagues block are rewritten now, not at the next unrelated sync, and each agent whose copy changed is
+   owed a re-read of that section through `owe(verdicts, section)` (the board passes instructionRereadOweEach). Never
+   throws. */
+function respellEveryone(roster, owe) {
+  let projectsDone = [];
+  try { projectsDone = refreshBlocks(roster); } catch { projectsDone = []; }
+  const colleagues = [];
+  if (Array.isArray(roster)) {
+    for (const a of roster) {
+      if (!a || !a.sessionName || a.isNamedOurs !== true) continue;
+      colleagues.push({ agent: a.sessionName, ...healColleaguesFile(a.sessionName, roster) });
+    }
+  }
+  if (typeof owe === 'function') {
+    try { owe(projectsDone, 'projects'); } catch { /* the files are right; only the line is lost */ }
+    try { owe(colleagues, 'colleagues'); } catch { /* likewise */ }
+  }
+  return { projects: projectsDone, colleagues };
 }
 
 function healColleagues(text, sessionName) {
@@ -4722,9 +4762,14 @@ module.exports = { heldOwnQuestion /* #7916 */, exactPathStat, windowsProjectFol
   WELCOME_NAME, WELCOME_DESCRIPTION, WELCOME_ROOM_NOTE, welcomeSeeded, markWelcomeSeeded, seedWelcomeHome, homeForFirstAgent,
   BRIEF_STUB_FILENAME, BRIEF_GOAL_PLACEHOLDER, briefStubContent, seedBriefStub, briefIsPending, BRIEF_PENDING_NOTE, BRIEF_PENDING_NOTES_BEFORE_AUDIENCE,
   BRIEF_DONE_PLACEHOLDER, BRIEF_DONE_PLACEHOLDERS, doneIsPending, doneWrittenIn, doneHeadingIsOwn, doneNotWrittenNote, doneMarkdown, DONE_PENDING_NOTE, BRIEF_AND_DONE_PENDING_NOTE, cleanDone, fillDone, WELCOME_DONE,
-  findBlock, spliceBlock, removeBlock, blockBody, ourCard, heldExactly, tellAgent, syncAgent, groupBecause, healColleagues, spellingOnly, membershipLine, speakOfMembership, speakOfMembershipAsync,
+  findBlock, spliceBlock, removeBlock, blockBody, ourCard, heldExactly, tellAgent, syncAgent, groupBecause, healColleagues, spellingOnly, respellEveryone, membershipLine, speakOfMembership, speakOfMembershipAsync,
   projectsRoot, folderNameProblem, folderNameFor, folderPathFor,
   folderPathPreview, makeFolder, revealFolder, revealFile, setRevealRunner, setRevealPlatform, setRevealEnv, setFsWorldForTests, listFiles, openFile, resolveListedFile, isScratchName /* kosmos#9836: replyfile's refusal */, LIST_SKIP_DIRS, LIST_MAX_DEPTH /* kosmos#10157: the export keeps what these pages hand out */, sameOpenedFile, sameListedPath,
   resolveListedDir, listDir, walkListedDir, BROWSE_MAX_ENTRIES,
   isUnderTmpDir, tmpFolderRefused,
 };
+
+// kosmos#10451: the colleagues pair, for the re-read sections (engine/instructionreread.js). Getters: messages.js requires
+// this file, so the pair cannot be read at load (see ALL_MARKERS).
+Object.defineProperty(module.exports, 'COLLEAGUES_START', { get: () => require('./messages').START, enumerable: true });
+Object.defineProperty(module.exports, 'COLLEAGUES_END', { get: () => require('./messages').END, enumerable: true });

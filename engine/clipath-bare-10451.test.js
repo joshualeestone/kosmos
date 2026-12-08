@@ -23,7 +23,7 @@ process.env.AGENT_WORKFORCE_WORKERS = path.join(SANDBOX, 'workers');
 process.env.AGENT_WORKFORCE_PROJECTS = path.join(SANDBOX, 'projects');
 process.env.AGENT_WORKFORCE_DRY_RUN = '1';
 
-const { kosmosCliShown, kosmosCliShownFor, _bareForTest } = require('./clipath');
+const { kosmosCliShown, kosmosCliShownFor, onBareWithdrawn, _bareForTest } = require('./clipath');
 const projects = require('./projects');
 const messages = require('./messages');
 const fleet = require('../test-support/fleet');
@@ -358,26 +358,83 @@ test('the real lookup: a daemon in its own session that holds the output open do
   }
 });
 
-test('a lookup that failed is asked again after a minute, not after the long refresh', () => {
+test('a lookup that failed is asked again sooner, backing off: 1, 5, 30 minutes, then the long refresh', () => {
   const m = machine();
   const jobPath = m.local + ':/usr/bin';
   let calls = 0;
   const realNow = Date.now;
   let now = realNow();
   Date.now = () => now;
+  const MIN = 60 * 1000;
   try {
     stand({ cli: m.cli, platform: 'darwin', plist: () => plistWith(jobPath), lookup: (_p, done) => { calls += 1; done(new Error('timed out'), ''); }, answersFile: null });
     kosmosCliShownFor('ada');
     assert.strictEqual(calls, 1);
-    now += 30 * 1000;
-    kosmosCliShownFor('ada');
-    assert.strictEqual(calls, 1, 'asked again too soon');
-    now += 31 * 1000;
-    kosmosCliShownFor('ada');
-    assert.strictEqual(calls, 2, 'not asked again after a minute');
-  } finally { Date.now = realNow; _bareForTest(null); }
+    for (const [wait, expect] of [[0.5, 1], [0.6, 2], [4, 2], [1.1, 3], [29, 3], [1.1, 4], [60, 4], [6 * 60, 5]]) {
+      now += wait * MIN;
+      kosmosCliShownFor('ada');
+      assert.strictEqual(calls, expect, 'after ' + wait + ' more minutes');
+    }
+  } finally { Date.now = realNow; stand(null); }
 });
 
+test('a safe answer that no lookup has confirmed for two long refreshes is not kept, and the board is told', async () => {
+  const m = machine();
+  const jobPath = m.local + ':/usr/bin';
+  const realNow = Date.now;
+  let now = realNow();
+  Date.now = () => now;
+  let ok = true;
+  const told = [];
+  const off = onBareWithdrawn((p) => told.push(p));
+  try {
+    stand({ cli: m.cli, platform: 'darwin', plist: () => plistWith(jobPath), lookup: (_p, done) => (ok ? done(null, said(m.cli, jobPath)) : done(new Error('timed out'), '')), answersFile: null });
+    kosmosCliShownFor('ada');
+    assert.strictEqual(kosmosCliShownFor('ada'), 'kosmos');
+    ok = false;
+    now += 6 * 60 * 60 * 1000 + 1000;   // due; the ask fails, but one missed refresh keeps the answer
+    kosmosCliShownFor('ada');
+    assert.strictEqual(kosmosCliShownFor('ada'), 'kosmos', 'one failed refresh withdrew the answer');
+    await new Promise((r) => setImmediate(r));
+    assert.deepStrictEqual(told, []);
+    now += 6 * 60 * 60 * 1000;           // twelve hours unconfirmed: withdrawn
+    kosmosCliShownFor('ada');
+    assert.strictEqual(kosmosCliShownFor('ada'), FULL);
+    await new Promise((r) => setImmediate(r));
+    assert.deepStrictEqual(told, [jobPath]);
+  } finally { off(); Date.now = realNow; stand(null); }
+});
+
+test('the board is told when an answer flips from safe to not safe, and not when it stays or turns safe', async () => {
+  const m = machine();
+  const jobPath = m.local + ':/usr/bin';
+  let answer = null;
+  const told = [];
+  const off = onBareWithdrawn((p) => told.push(p));
+  try {
+    const answersFile = path.join(tmp(), 'answers.json');
+    stand({ cli: m.cli, platform: 'darwin', plist: () => plistWith(jobPath), lookup: (_p, done) => { answer = done; }, answersFile });
+    kosmosCliShownFor('ada');
+    answer(null, said(m.cli, jobPath));   // nothing to safe: no notice
+    await new Promise((r) => setImmediate(r));
+    assert.deepStrictEqual(told, []);
+    ageAnswers(answersFile);
+    stand({ cli: m.cli, platform: 'darwin', plist: () => plistWith(jobPath), lookup: (_p, done) => { answer = done; }, answersFile });
+    kosmosCliShownFor('ada');
+    answer(null, said('alias kosmos=/elsewhere', jobPath));   // safe to not safe
+    await new Promise((r) => setImmediate(r));
+    assert.deepStrictEqual(told, [jobPath]);
+  } finally { off(); stand(null); }
+});
+
+test('the installed CLI must be the one this code would name: an installed CLI elsewhere keeps the full path', () => {
+  const m = machine();
+  const jobPath = m.local + ':/usr/bin';
+  stand({ installed: m.cli, platform: 'darwin', plist: () => plistWith(jobPath), lookup: (_p, d) => d(null, said(m.cli, jobPath)), answersFile: null });
+  kosmosCliShownFor('ada');
+  assert.strictEqual(kosmosCliShownFor('ada'), FULL);
+  stand(null);
+});
 test('spellingOnly: true only when the texts differ in how the command is spelled', () => {
   const a = 'run ' + FULL + ' post p1 "hi"\nand ' + FULL + ' msg ada';
   const b = 'run kosmos post p1 "hi"\nand kosmos msg ada';
@@ -385,72 +442,113 @@ test('spellingOnly: true only when the texts differ in how the command is spelle
   assert.strictEqual(projects.spellingOnly(b, a), false, 'back to the full path is not a quiet respelling');
   assert.strictEqual(projects.spellingOnly(a, a), false, 'no change at all is not a respelling');
   assert.strictEqual(projects.spellingOnly(a, b + '\nmore'), false, 'a respelling plus another change');
+  // A writer heals only its own block: one place respelled, the other still the path, is still only a respelling.
+  const half = 'run kosmos post p1 "hi"\nand ' + FULL + ' msg ada';
+  assert.strictEqual(projects.spellingOnly(a, half), true, 'a partial respelling toward the bare word');
+  assert.strictEqual(projects.spellingOnly(half, a), false, 'a partial respelling back to the path');
 });
 
-test("full-path arm: a tmux folder the supervisor may put first holds a different kosmos", () => {
+test('full-path arm: a tmux folder the supervisor may put first holds a different kosmos', () => {
   const m = machine();
-  const jobPath = m.local + ":/usr/bin";
-  const brew = path.join(m.root, "brew");
-  exe(path.join(brew, "kosmos"));
-  stand({ cli: m.cli, platform: "darwin", plist: () => plistWith(jobPath), lookup: (_p, d) => d(null, said(m.cli, jobPath)), answersFile: null, tmuxDirs: [brew] });
-  kosmosCliShownFor("ada");
-  assert.strictEqual(kosmosCliShownFor("ada"), FULL);
+  const jobPath = m.local + ':/usr/bin';
+  const brew = path.join(m.root, 'brew');
+  exe(path.join(brew, 'kosmos'));
+  stand({ cli: m.cli, platform: 'darwin', plist: () => plistWith(jobPath), lookup: (_p, d) => d(null, said(m.cli, jobPath)), answersFile: null, tmuxDirs: [brew] });
+  kosmosCliShownFor('ada');
+  assert.strictEqual(kosmosCliShownFor('ada'), FULL);
   stand(null);
 });
 
-test("a kept answer: the folders the shell PATH named are walked again, so a kosmos put there since keeps the full path", () => {
+test('a kept answer: the folders the shell PATH named are walked again, so a kosmos put there since keeps the full path', () => {
   const m = machine();
-  const jobPath = m.local + ":/usr/bin";
-  const extra = path.join(m.root, "profile-bin");
+  const jobPath = m.local + ':/usr/bin';
+  const extra = path.join(m.root, 'profile-bin');
   fs.mkdirSync(extra);
-  stand({ cli: m.cli, platform: "darwin", plist: () => plistWith(jobPath), lookup: (_p, d) => d(null, said(m.cli, jobPath + ":" + extra)), answersFile: null });
-  kosmosCliShownFor("ada");
-  assert.strictEqual(kosmosCliShownFor("ada"), "kosmos");
-  exe(path.join(extra, "kosmos"));
-  assert.strictEqual(kosmosCliShownFor("ada"), FULL);
+  stand({ cli: m.cli, platform: 'darwin', plist: () => plistWith(jobPath), lookup: (_p, d) => d(null, said(m.cli, jobPath + ':' + extra)), answersFile: null });
+  kosmosCliShownFor('ada');
+  assert.strictEqual(kosmosCliShownFor('ada'), 'kosmos');
+  exe(path.join(extra, 'kosmos'));
+  assert.strictEqual(kosmosCliShownFor('ada'), FULL);
   stand(null);
 });
 
-test("only zsh is asked: a login shell that is bash keeps the full path, even when it would agree", { skip: process.platform === "win32" }, async () => {
+test('only zsh is asked: a login shell that is bash keeps the full path, even when it would agree', { skip: process.platform === 'win32' }, async () => {
   const m = machine();
-  const jobPath = m.local + ":/usr/bin:/bin";
-  const shell = standIn(m.root, "shift 3\nexec /bin/sh -c \"$1\"", "bash");
-  stand({ cli: m.cli, platform: "darwin", plist: () => plistWith(jobPath), shell, answersFile: null });
+  const jobPath = m.local + ':/usr/bin:/bin';
+  const shell = standIn(m.root, 'shift 3\nexec /bin/sh -c "$1"', 'bash');
+  stand({ cli: m.cli, platform: 'darwin', plist: () => plistWith(jobPath), shell, answersFile: null });
   try {
-    kosmosCliShownFor("ada");
+    kosmosCliShownFor('ada');
     await new Promise((r) => setTimeout(r, 300));
-    assert.strictEqual(kosmosCliShownFor("ada"), FULL);
+    assert.strictEqual(kosmosCliShownFor('ada'), FULL);
   } finally { stand(null); }
 });
 
 /* The two other writers that heal the colleagues block: a respelling alone is quiet and owes no re-read. */
-for (const [label, mod] of [["you.tellAgent", require("./you")], ["policy.tellAgent", require("./policy")]]) {
-  test(label + ": a respelling alone is a quiet write with changed: false; with a real change, changed: true", () => {
-    const dir = path.join(process.env.AGENT_WORKFORCE_WORKERS, "otto");
+for (const [label, mod] of [['you.tellAgent', require('./you')], ['policy.tellAgent', require('./policy')]]) {
+  test(label + ': a respelling alone is a quiet write with changed: false; with a real change, changed: true', () => {
+    const dir = path.join(process.env.AGENT_WORKFORCE_WORKERS, 'otto');
     fs.mkdirSync(dir, { recursive: true });
-    const file = path.join(dir, "CLAUDE.md");
+    const file = path.join(dir, 'CLAUDE.md');
     stand(null);
-    const fullBlock = messages.START + "\n" + messages.blockBody("otto") + "\n" + messages.END;
-    assert.ok(fullBlock.includes(FULL + " msg "), "fixture: the full path first");
-    fs.writeFileSync(file, "# otto\n\nYou work here.\n\n" + fullBlock + "\n");
+    const fullBlock = messages.START + '\n' + messages.blockBody('otto') + '\n' + messages.END;
+    assert.ok(fullBlock.includes(FULL + ' msg '), 'fixture: the full path first');
+    fs.writeFileSync(file, '# otto\n\nYou work here.\n\n' + fullBlock + '\n');
     const m = machine();
-    bareFor(m, "otto");
+    bareFor(m, 'otto');
     try {
-      const r = mod.tellAgent("otto", board.roster);
-      assert.equal(r.changed, false, label + " reported a respelling as a change: " + JSON.stringify(r));
-      assert.match(fs.readFileSync(file, "utf8"), /^ {4}kosmos msg /m, "fixture: it was respelled");
-      const w = require("./instructions").wroteBy("otto", fs.statSync(file).mtimeMs);
-      assert.ok(w && w.quiet === true, label + ": not a quiet write: " + JSON.stringify(w));
+      const r = mod.tellAgent('otto', board.roster);
+      assert.equal(r.changed, false, label + ' reported a respelling as a change: ' + JSON.stringify(r));
+      assert.match(fs.readFileSync(file, 'utf8'), /^ {4}kosmos msg /m, 'fixture: it was respelled');
+      const w = require('./instructions').wroteBy('otto', fs.statSync(file).mtimeMs);
+      assert.ok(w && w.quiet === true, label + ': not a quiet write: ' + JSON.stringify(w));
       // CONTROL: a respelling plus a real change (a stale block of this writer, which it takes out) is a change.
-      const stale = (label.startsWith("you") ? projects.YOU_START : projects.POLICY_START) + "\nold\n" + (label.startsWith("you") ? projects.YOU_END : projects.POLICY_END);
-      fs.writeFileSync(file, "# otto\n\nYou work here.\n\n" + stale + "\n\n" + fullBlock + "\n");
-      const r2 = mod.tellAgent("otto", board.roster);
-      assert.equal(r2.changed, true, label + ": a real change was not reported: " + JSON.stringify(r2));
+      const stale = (label.startsWith('you') ? projects.YOU_START : projects.POLICY_START) + '\nold\n' + (label.startsWith('you') ? projects.YOU_END : projects.POLICY_END);
+      fs.writeFileSync(file, '# otto\n\nYou work here.\n\n' + stale + '\n\n' + fullBlock + '\n');
+      const r2 = mod.tellAgent('otto', board.roster);
+      assert.equal(r2.changed, true, label + ': a real change was not reported: ' + JSON.stringify(r2));
       // Back to the full path: a change the running agent is owed.
       stand(null);
-      const r3 = mod.tellAgent("otto", board.roster);
-      assert.ok(fs.readFileSync(file, "utf8").includes(FULL + " msg "), "fixture: back to the full path");
-      assert.equal(r3.changed, true, label + ": a change back to the full path was not reported: " + JSON.stringify(r3));
+      const r3 = mod.tellAgent('otto', board.roster);
+      assert.ok(fs.readFileSync(file, 'utf8').includes(FULL + ' msg '), 'fixture: back to the full path');
+      assert.equal(r3.changed, true, label + ': a change back to the full path was not reported: ' + JSON.stringify(r3));
     } finally { stand(null); }
   });
 }
+
+test('respellEveryone: when the bare word is withdrawn, the projects section and the colleagues block go back to the path, each owing a re-read', () => {
+  const dir = path.join(process.env.AGENT_WORKFORCE_WORKERS, 'otto');
+  fs.mkdirSync(dir, { recursive: true });
+  const file = path.join(dir, 'CLAUDE.md');
+  const folder = path.join(SANDBOX, 'work', 'Withdraw');
+  fs.mkdirSync(folder, { recursive: true });
+  const m = machine();
+  bareFor(m, 'otto');
+  let p;
+  try {
+    fs.writeFileSync(file, '# otto\n\nYou work here.\n\n' + messages.START + '\n' + messages.blockBody('otto') + '\n' + messages.END + '\n');
+    p = projects.create({ name: 'Withdraw', folder, agents: ['otto'] });
+    projects.syncAgent('otto', board.roster);
+    const bare = fs.readFileSync(file, 'utf8');
+    assert.ok(bare.includes('`kosmos post ' + p.id) && /^ {4}kosmos msg /m.test(bare), 'fixture: both taught bare');
+  } finally { stand(null); }
+  const owed = [];
+  const r = projects.respellEveryone(board.roster, (verdicts, section) => owed.push([section, verdicts.filter((v) => v.changed).map((v) => v.agent)]));
+  const now = fs.readFileSync(file, 'utf8');
+  assert.ok(now.includes(FULL + ' post ' + p.id), 'the projects section is back to the path');
+  assert.ok(now.includes(FULL + ' msg '), 'the colleagues block is back to the path');
+  assert.deepStrictEqual(owed, [['projects', ['otto']], ['colleagues', ['otto']]]);
+  assert.ok(r.colleagues.some((c) => c.agent === 'otto' && c.changed === true));
+  // CONTROL: nothing left to respell owes nothing.
+  const again = [];
+  projects.respellEveryone(board.roster, (verdicts, section) => again.push([section, verdicts.filter((v) => v.changed).length]));
+  assert.deepStrictEqual(again, [['projects', 0], ['colleagues', 0]]);
+});
+
+test('the board listens: server.js hands a withdrawal to respellEveryone with the re-read debt', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
+  const at = src.indexOf("require('./engine/clipath').onBareWithdrawn(");
+  assert.ok(at > 0, 'server.js does not listen for a withdrawn bare word');
+  const body = src.slice(at, at + 600);
+  assert.match(body, /projects\.respellEveryone\(safeRoster\(\), instructionRereadOweEach\)/);
+});

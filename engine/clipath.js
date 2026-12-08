@@ -99,7 +99,12 @@ function kosmosCliShown(probeRoot) {
    alias or a PATH line may live), so for any other shell the full path is kept. */
 const LOOKUP_MS = 5000;
 const REFRESH_MS = 6 * 60 * 60 * 1000;   // a profile seldom changes, and each ask runs it
-const RETRY_MS = 60 * 1000;               // a lookup that failed is asked again sooner
+// A lookup that failed is asked again sooner, backing off (each ask runs the person's profile, which may show a dialog).
+const BACKOFF_MS = [60 * 1000, 5 * 60 * 1000, 30 * 60 * 1000];
+// A safe answer survives failed asks this long after it was last confirmed: one missed refresh is a slow profile, two
+// is a profile that no longer answers, and the bare word is withdrawn.
+const KEEP_MS = 2 * REFRESH_MS;
+const withdrawnListeners = [];
 const EXIT_GRACE_MS = 200;                // after the shell exits, its output is read this long before it is used
 const MARK = '@@kosmos-cli-10451@@';
 const TMUX_DIRS = ['/opt/homebrew/bin', '/usr/local/bin'];
@@ -125,11 +130,13 @@ function loadAnswers() {
   try {
     const saved = JSON.parse(fs.readFileSync(file, 'utf8'));
     for (const [jobPath, a] of Object.entries(saved || {})) {
-      // Kept as what was last known, and due for asking again at once (at 0).
+      // Kept as what was last known, with its times, so a fresh answer is not asked again at once.
       if (a && typeof a.real === 'string' && typeof a.same === 'boolean' && Array.isArray(a.entries) && a.entries.every((e) => typeof e === 'string')) {
         // Its time is kept, so a process that starts while the answer is fresh does not run the profile again.
         const at = Number.isFinite(a.at) && a.at <= Date.now() ? a.at : 0;
-        shellAnswers.set(jobPath, { real: a.real, same: a.same, entries: a.entries, at, ...(a.failed === true ? { failed: true } : {}) });
+        const okAt = Number.isFinite(a.okAt) && a.okAt <= at ? a.okAt : at;
+        const fails = Number.isInteger(a.fails) && a.fails > 0 ? a.fails : 0;
+        shellAnswers.set(jobPath, { real: a.real, same: a.same, entries: a.entries, at, okAt, fails });
       }
     }
   } catch { /* none yet, or unreadable: start from nothing */ }
@@ -139,7 +146,7 @@ function saveAnswers() {
   const file = answersPath();
   if (!file) return;
   const out = {};
-  for (const [jobPath, a] of shellAnswers) out[jobPath] = { real: a.real, same: a.same, entries: a.entries || [], at: a.at, ...(a.failed ? { failed: true } : {}) };
+  for (const [jobPath, a] of shellAnswers) out[jobPath] = { real: a.real, same: a.same, entries: a.entries || [], at: a.at, okAt: a.okAt, fails: a.fails || 0 };
   const tmp = file + '.' + process.pid + '.tmp';
   try { fs.writeFileSync(tmp, JSON.stringify(out), { mode: 0o600 }); fs.renameSync(tmp, file); } catch { try { fs.unlinkSync(tmp); } catch { /* not made */ } }
 }
@@ -233,9 +240,9 @@ function askShell(jobPath, done) {
   // A daemon the profile started may hold the pipe open, even from its own session where the group kill cannot reach
   // it: so the answer is used a moment after the shell exits, whether or not 'close' has come.
   child.on('exit', (code) => {
-    if (code !== 0) return finish(new Error('exit ' + code));
     killGroup();
     exited = true;
+    if (code !== 0) return finish(new Error('exit ' + code));
     const grace = setTimeout(() => finish(null), EXIT_GRACE_MS);
     if (grace.unref) grace.unref();
   });
@@ -243,23 +250,39 @@ function askShell(jobPath, done) {
   child.unref();
 }
 
+/* When the next ask is due: REFRESH_MS after an answer, sooner (backing off) after a failure. */
+function dueAfter(had) {
+  return had.fails && had.fails <= BACKOFF_MS.length ? BACKOFF_MS[had.fails - 1] : REFRESH_MS;
+}
+
 function shellSays(jobPath, real) {
   loadAnswers();
   const now = Date.now();
   const had = shellAnswers.get(jobPath);
-  if ((!had || now - had.at >= (had.failed ? RETRY_MS : REFRESH_MS) || had.real !== real) && !asking.has(jobPath)) {
+  if ((!had || now - had.at >= dueAfter(had) || had.real !== real) && !asking.has(jobPath)) {
     asking.add(jobPath);
     try {
       askShell(jobPath, (err, stdout) => {
         asking.delete(jobPath);
         const answer = err ? null : shellAnswer(stdout);
         const prev = shellAnswers.get(jobPath);
-        // No answer: keep what was known (a slow profile must not flip the spelling back and forth).
+        const at = Date.now();
         const kept = Boolean(prev && prev.real === real);
-        const same = answer ? shellSaysSame(answer, real) : kept && prev.same;
-        const entries = answer ? shellEntries(answer) : (kept && prev.entries) || [];
-        shellAnswers.set(jobPath, { real, same, entries, at: Date.now(), ...(answer ? {} : { failed: true }) });
-        if (!prev || prev.same !== same || prev.real !== real || String(prev.entries) !== String(entries)) saveAnswers();
+        let next;
+        if (answer) {
+          next = { real, same: shellSaysSame(answer, real), entries: shellEntries(answer), at, okAt: at, fails: 0 };
+        } else {
+          // No answer: keep what was known (a slow profile must not flip the spelling back and forth), but a safe answer
+          // nobody has confirmed for KEEP_MS is not kept: a profile that stopped answering no longer vouches for it.
+          const okAt = kept ? prev.okAt || prev.at : 0;
+          const same = kept && prev.same && at - okAt < KEEP_MS;
+          next = { real, same, entries: (kept && prev.entries) || [], at, okAt, fails: ((kept && prev.fails) || 0) + 1 };
+        }
+        shellAnswers.set(jobPath, next);
+        saveAnswers();
+        // The bare word stopped being safe for whoever runs with this PATH: their files must be rewritten now, not at
+        // the next unrelated sync (the board listens: onBareWithdrawn).
+        if (prev && prev.same && !next.same) tellWithdrawn(jobPath);
       });
     } catch { asking.delete(jobPath); }
   }
@@ -274,7 +297,7 @@ function shellSays(jobPath, real) {
 function kosmosCliShownFor(sessionName) {
   const shown = kosmosCliShown();
   if (!sessionName || (seams.platform || process.platform) !== 'darwin') return shown;
-  const cli = seams.cli || installedKosmosCli();
+  const cli = seams.cli || (seams.installed !== undefined ? seams.installed : installedKosmosCli());
   if (!cli || (!seams.cli && cli !== kosmosCli())) return shown;
   let real;
   try { real = fs.realpathSync(cli); } catch { return shown; }
@@ -285,6 +308,20 @@ function kosmosCliShownFor(sessionName) {
   const inJob = kosmosesIn(jobPath.split(':').filter((e) => path.isAbsolute(e)));
   if (!inJob.length || !inJob.concat(kosmosesIn(tmuxDirs())).every((f) => f === real)) return shown;
   return shellSays(jobPath, real) ? 'kosmos' : shown;
+}
+
+function tellWithdrawn(jobPath) {
+  for (const fn of withdrawnListeners.slice()) {
+    setImmediate(() => { try { fn(jobPath); } catch { /* a listener's failure is its own */ } });
+  }
+}
+
+/** kosmos#10451: call `fn` when the bare word stops being safe for some agent, so its instructions are rewritten at once.
+    Returns a function that removes it. */
+function onBareWithdrawn(fn) {
+  if (typeof fn !== 'function') return () => {};
+  withdrawnListeners.push(fn);
+  return () => { const i = withdrawnListeners.indexOf(fn); if (i >= 0) withdrawnListeners.splice(i, 1); };
 }
 
 /** Tests only: stand in parts of the machine, and forget every answer. */
@@ -317,4 +354,4 @@ function installedKosmosCli(probeRoot) {
   return null;
 }
 
-module.exports = { kosmosCli, kosmosCliShown, kosmosCliShownFor, installedKosmosCli, _bareForTest };
+module.exports = { kosmosCli, kosmosCliShown, kosmosCliShownFor, onBareWithdrawn, installedKosmosCli, _bareForTest };
