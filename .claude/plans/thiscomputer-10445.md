@@ -31,7 +31,7 @@ labels that board's own row (`c.this`), so in any window showing another compute
   from the switch, which always carries it.
 
 ## Tests
-- `web.computers-home-10445.test.js` (7), on the shipped functions: Josh's menu (home not connected, Showing, tick
+- `web.computers-home-10445.test.js` (13), on the shipped functions: Josh's menu (home not connected, Showing, tick
   kept); CONTROL with no home; an online home is a link back, an updating one says so; a browser, a home that is this
   board, an unlisted home and a malformed kept value change nothing; the load block keeps the home in the app only, of
   the right shape, and takes kpt and kfrom out; the switch carries the kept home, else this board, with or without a
@@ -86,3 +86,15 @@ labels that board's own row (`c.this`), so in any window showing another compute
   not the state words, so it still passes; a later assertion on the state text there must expect "Showing".
 - Mutants, each red: the home link dropped; the home link on Windows too; the button needing a list; the instant mark
   kept on the home row.
+
+## Round 4 changes
+- **The no-home rule is the Mac app's only.** The Windows app has no #6585: a click on the person's own row there opens
+  their own board through Kosmos+, and the gate drops kfrom (kosmos-relay#949), so the rule would call their own board
+  "Showing". On Windows a board says "Showing" only when the window's home is known (COMPUTERS_ON_FAR, which now
+  decides there); with none, as before. So connect mode on Windows keeps the old mislabel: it needs the app to hand the
+  page its own address, a native change.
+- On the Mac, #6585 runs in run and both mode. A window that switched to connect mode while keeping a home could offer
+  an offline home row that does not go home: noted in the comment, not handled (connect mode starts on Kosmos+, with no
+  home).
+- The failed-read test now runs on Windows, where the kept flag decides, so it can fail (mutant red).
+- Mutants, each red: failed read resets; the far rule on Windows in the menu and in the button; the Mac rule dropped.

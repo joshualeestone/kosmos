@@ -28,7 +28,7 @@ function line(start) {
 }
 const DECLS = line('const COMPUTERS_HOME_KEY = ') + line('const COMPUTERS_HOST_SHAPE = ') + line('var COMPUTERS_THIS_ADDRESS = ') + line('var COMPUTERS_ON_FAR = ');
 const HELPERS = slice('computerAddressOk') + slice('computersInApp') + slice('computersLinkTarget') + slice('computersHomeHost')
-  + slice('computersServedHere') + slice('computersFromPart') + slice('computersOpens') + slice('computersHereWord') + slice('computersHomeAlwaysOpens');
+  + slice('computersServedHere') + slice('computersFromPart') + slice('computersOpens') + slice('computersHereWord') + slice('computersMacGoesHome');
 const RENDER = slice('computersRender');
 // The page's load-time block that takes the ticket (and now the home) out of the address.
 const STRIP = (() => {
@@ -37,7 +37,8 @@ const STRIP = (() => {
   return PAGE.slice(at, PAGE.indexOf('\n} catch {}\n', at) + 11);
 })();
 
-const APP = { webkit: { messageHandlers: { kosmosBadge: {} } } };
+const APP = { webkit: { messageHandlers: { kosmosBadge: {} } } };   // the Mac app
+const WINAPP = { chrome: { webview: {} } };   // the Windows app
 function store(initial) {
   const m = new Map(Object.entries(initial || {}));
   return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => { m.set(k, String(v)); }, m };
@@ -80,6 +81,16 @@ test('kosmos#10445: with no home known (connect mode: the window started on Kosm
   assert.equal(t.here, 'Showing', 'and the top-left button says Showing');
 });
 
+test('kosmos#10445: the Windows app (no #6585) says Showing only with a known home; its own board seen through Kosmos+ reads as before', () => {
+  const known = render(FLEET, WINAPP, store({ [HOME]: 'laptop.kosmosplus.com' }));
+  assert.deepEqual(known.rows, { laptop: 'This computer, not connected', agent1s: 'Showing', mortals: 'Online' });
+  assert.equal(known.here, 'Showing');
+  const unknown = render(FLEET, WINAPP, store());
+  assert.deepEqual(unknown.rows, { laptop: 'Not connected', agent1s: 'This computer', mortals: 'Online' },
+    'a Windows window with no home called its own board, opened through Kosmos+, "Showing"');
+  assert.equal(unknown.here, 'This computer');
+});
+
 test('kosmos#10445 CONTROL: the app on its own board (served here) reads as before, and a kept home never overrides it', () => {
   const t = render(FLEET, APP, store({ [HOME]: 'laptop.kosmosplus.com' }), '127.0.0.1');
   assert.deepEqual(t.rows, { laptop: 'Not connected', agent1s: 'This computer', mortals: 'Online' });
@@ -87,7 +98,8 @@ test('kosmos#10445 CONTROL: the app on its own board (served here) reads as befo
 });
 
 test('kosmos#10445: a failed read on a far window keeps "Showing" (only an answer changes the button)', () => {
-  const failed = render(FLEET, APP, store({ [HOME]: 'laptop.kosmosplus.com' }), FAR, { ok: false });
+  // On Windows, where only a known home says the board is another (no #6585 there), so the kept flag is what decides.
+  const failed = render(FLEET, WINAPP, store({ [HOME]: 'laptop.kosmosplus.com' }), FAR, { ok: false });
   assert.equal(failed.here, 'Showing', 'a failed read turned the button back to "This computer: agent1s"');
   const answered = render(FLEET, APP, store(), '127.0.0.1', { ok: true, domain: 'kosmosplus.com', computers: [] });
   assert.equal(answered.here, 'This computer', 'CONTROL: an answer with one computer does');
@@ -101,8 +113,7 @@ test('kosmos#10445: in the Mac app an offline home row is still the way home (th
   const row = mac.list.children.find((r) => r.children[1].textContent === 'laptop');
   assert.equal(row.href, 'https://laptop.kosmosplus.com/', 'the Mac app\'s own computer, measured offline, offered no way home');
   assert.equal(row.getAttribute('data-computer-instant'), null, 'never refused as an older Kosmos: going home is the app\'s step');
-  const WIN = { chrome: { webview: {} } };
-  const win = render(FLEET, WIN, store({ [HOME]: 'laptop.kosmosplus.com' }));
+  const win = render(FLEET, WINAPP, store({ [HOME]: 'laptop.kosmosplus.com' }));
   assert.equal(win.rows.laptop, 'This computer, not connected');
   const wrow = win.list.children.find((r) => r.children[1].textContent === 'laptop');
   assert.ok(!wrow.href, 'CONTROL: on Windows an offline home stays a plain row (no step there takes it home)');
@@ -115,6 +126,7 @@ test('kosmos#10445: the top-left button says Showing on a far board before any l
   assert.equal(word(APP, FAR), 'Showing');
   assert.equal(word(APP, '127.0.0.1'), 'This computer', 'CONTROL: the app on its own board');
   assert.equal(word({}, FAR), 'This computer', 'CONTROL: a browser tab, as before');
+  assert.equal(word(WINAPP, FAR), 'This computer', 'the Windows app with no home known, as before');
 });
 
 test('kosmos#10445: an online home row is a link back and says only "This computer"; an updating one says so', () => {
