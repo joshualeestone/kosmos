@@ -49,7 +49,7 @@ test('Join: Josh\'s sentence unchanged, and the account line under it', () => {
   assert.equal(els['plus-gate-msg'].textContent, "It's a Kosmos+ feature and you must be logged in to access it.");
   assert.equal(els['plus-gate-note'].hidden, false);
   assert.equal(els['plus-gate-note'].textContent,
-    'Joining a project needs a Kosmos+ account. If someone invited you and you do not have one, ask them for a sign-up code before you sign up.');
+    'Joining a project needs a Kosmos+ account. If someone invited you and you do not have one, ask them whether they have a sign-up code for you before you sign up.');
   assert.ok(!/\$|\d/.test(els['plus-gate-note'].textContent), 'no price and no code in the words');
 });
 

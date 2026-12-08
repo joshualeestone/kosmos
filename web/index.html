@@ -15218,8 +15218,8 @@ window.kosmosMeasureScrollbarWidth();
   <div class="rm-box" role="dialog" aria-modal="true" aria-labelledby="plus-gate-t" aria-describedby="plus-gate-msg plus-gate-note">
     <h2 class="rm-title" id="plus-gate-t">Kosmos+</h2>
     <p class="rm-small" id="plus-gate-msg"></p>
-    <!-- kosmos#10538: Josh's sentence above stays as it is; for Join, a person with no account learns the plan is
-         paid here, before the sign-up's checkout, and who to ask (showPlusGate fills it). -->
+    <!-- kosmos#10538: Josh's sentence above stays as it is; for Join, a person with no account learns an account is
+         needed here, before the sign-up's checkout, and who to ask (showPlusGate fills it). -->
     <p class="rm-small" id="plus-gate-note" hidden></p>
     <div class="rm-acts">
       <button class="btn" type="button" id="plus-gate-close">Not now</button>
@@ -45620,7 +45620,7 @@ const PLUS_GATE_COPY = {
 };
 // kosmos#10538: the line under Josh's for Join only, so a person with no account learns it before the sign-up's
 // checkout and knows who to ask. No price and no code in product text (the code is the inviter's to hand out).
-const PLUS_GATE_JOIN_NOTE = 'Joining a project needs a Kosmos+ account. If someone invited you and you do not have one, ask them for a sign-up code before you sign up.';
+const PLUS_GATE_JOIN_NOTE = 'Joining a project needs a Kosmos+ account. If someone invited you and you do not have one, ask them whether they have a sign-up code for you before you sign up.';
 /* The element that opened the gate, so closing returns the keyboard to it. The caller passes it
    EXPLICITLY: WebKit (the production WKWebView) does not focus a <button> on click, so
    document.activeElement is <body> for the grayed-button 'connect' case and cannot be trusted;
@@ -94256,11 +94256,12 @@ function fedInviteText(made) {
   return who + ' invited you to ' + (project ? 'the project "' + project + '"' : 'a project') + ' on Kosmos.\n'
     + '\n'
     // kosmos#10538: so a person with no account learns it here, not at the checkout. No price and no code.
-    + '1. Open Kosmos on your computer. If you do not have it yet, get it at installkosmos.com.'
+    + '1. Open Kosmos on your computer. If you do not have it yet, get it at installkosmos.com.\n'
     // Who to ask is a person's name, never an address (review 2: "ask maya.kosmosplus.com" reads oddly).
-    + ' Joining needs a Kosmos+ account: sign in to Kosmos+, or, if you do not have one, ask ' + (name || 'whoever sent you this')
+    + '   Joining needs a Kosmos+ account. If you have one, sign in to Kosmos+. If not, ask ' + (name || 'whoever sent you this')
     + ' whether they have a sign-up code for you before you sign up.\n'
-    + '   Signing up asks for a code sent to your email, then a phone number or an authenticator app, then the sign-up code on the payment page.\n'
+    // The steps of the Kosmos+ sign-up as walked on 2026-12-08; that flow lives in the kosmos-relay repo (signin.html).
+    + '   Signing up asks for a code sent to your email, then a phone number or an authenticator app, then the payment page, where a sign-up code goes if you were given one.\n'
     + '2. Go to Projects, press + Add Project, then Join a project.\n'
     + '3. Paste this code and press Verify:\n'
     + '\n'
