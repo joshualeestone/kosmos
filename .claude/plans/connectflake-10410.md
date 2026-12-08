@@ -6,21 +6,26 @@ later, expecting not-stuck because the 2500 ms clock was re-armed at the submiss
 correct answer, and the fixed checkpoint read it as a broken reset. Renet's re-run of the same job at the same head
 passed (12-07 16:42).
 
-**Call.** Keep real time (connect.js has no clock seam, and adding one only for a test widens production code). Each
-attempt records when it reached the paste prompt, when the code went in and when the state was read, and is judged
-only when its timing can tell a reset from none: the code went in inside the original window, the read came inside
-the reset window (measured from the submission, which is no later than the re-arm), and the read came after the
-original window ended. An attempt that misses any of these, or whose start() could not reach the paste prompt before
-until()'s 3000 ms deadline, is run again; three in a row skip with the timings. A second test makes the first attempt
-land late on purpose (submitting 2700 ms after the paste prompt, so the code is refused) and asserts the second attempt is the judged one.
-A start() that misses until()'s 3000 ms deadline is given 10 s more: if it then reaches the paste prompt, or went
-STUCK there by the abandoned sign-in expiry (the paste screen, "so it expired"), it was a stall and the attempt runs
-again; anything else, STUCK for another reason included, is thrown with the phase and reason (a real failure, red). An expiry is accepted as a stall only after the window has passed, so a clock that expires
-too soon is red. A judged attempt that reads not-STUCK also needs a tick that read the pane after the original window ended, so a stall
-over exactly that stretch cannot hide a missing reset. A start() that becomes slow (over 3 s to the prompt every
-time) would skip rather than fail; the skip message carries the timings.
-The retry test covers only the late-submit arm; the start-stall arm is reasoned, not exercised. A
-broken reset reads red on any attempt that is judged.
+**Call.** Keep real time (connect.js has no clock seam, and adding one only for a test widens production code). The
+test's runner wrapper times what the flow did: its first read of the paste screen (the original clock is armed on
+that tick or later), its last read of the pane, and the session kill that going STUCK sends. An attempt is judged
+only when its timing can tell a reset from none:
+- the code went in inside the original window, measured from the first paste read (so a slow start() is still judged);
+- the read came inside the reset window, measured from the submission (no later than the re-arm);
+- the read came after the original window ended, measured from reaching the prompt (no earlier than the arm);
+- a not-STUCK read also needs a tick that read the pane after the original window ended (a STUCK read needs none:
+  STUCK stops the ticks), so a stall over exactly that stretch cannot hide a missing reset.
+An attempt that misses any of these is run again; three in a row skip with every attempt's timings.
+
+A start() that misses until()'s 3000 ms deadline gets 10 s more. Reaching the paste prompt, or going STUCK there by the
+abandoned sign-in expiry ("so it expired", the kill a whole window or more after the first paste read), is a stall and
+the attempt runs again. Anything else is thrown with the phase and reason (red), and so is an expiry sooner than the
+window (a broken clock). The worst case, three stalled attempts, is about 40 s against Windows' 60 s per-test limit.
+
+A second test makes the first attempt land late on purpose (submitting 2700 ms after the prompt) and asserts its code
+was refused (the CONTROL) and a later attempt was judged. It covers the late-submit arm; the start-stall arm is
+reasoned from the code, not exercised. A broken reset reads red on any attempt that is judged (measured: the reset
+removed from connect.js, both tests red).
 
 **Rejected:** widening the margins again (the run stalled by about 4 s; any fixed margin loses to a larger stall);
 a clock seam in connect.js (production change for a test); retrying on failure (would hide a real broken reset).
