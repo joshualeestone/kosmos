@@ -6,7 +6,7 @@ diff_hash: 88b2138261c4055ffc7b909bee81fc0ceb2f9db839d4f3d28fc8bc416aca6af5
 validation: passed (the four workflow tests: uilabel 65, uiready 51, treeskip 72, route 19, all ok; pre-pr passed on the first commit of the label half, 64 test files and the gates; 60 mutants of the label half, each red, bar one unbounded loop that hangs and is said in the plan. The full suite was not run locally: two workflow files, two shell tests and one package.json line, and CI runs the rest)
 subdir_audit: passed
 timestamp: 2026-12-08T04:36:26Z
-iterations: 11
+iterations: 12
 converged: true
 ---
 
@@ -86,3 +86,7 @@ kosmos#9889 fix 5, the middle form, shipped off. Three blind rounds (opus, sonne
 this branch's two parts appended (`bash tools/test-ci-ios-uiready-9889.sh`, `bash tools/test-ci-ios-uilabel-9889.sh`).
 Measured: with `package.json` set aside, the branch's diff against its base has the same sha256 before and
 after the rebase; main did not change either iPhone workflow file in between; the three shell tests pass.
+
+Review of the resolution (Sonnet 5.5, blind, one round): no blocker or warning. It measured the same five
+things independently: the non-package diff is identical before and after, the `test:shell` value is main's
+plus exactly the two parts, main moved none of the files the two tests read, no duplicate part, no merge commit.
