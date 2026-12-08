@@ -72,3 +72,11 @@ Not checked on a Windows box (none on this Mac); the source path above has no st
   (a restart at a safe moment) is what makes it quiet.
 - The dead-supervisor test uses a pid that has just exited (a finished child) rather than an id that never existed,
   which on Windows can answer with an error pidAlive counts as alive.
+
+## Round 5 changes
+- The note hides while the CARD carries linkLost or conversationRefused (read from the card, not from their notices,
+  so the lost-link notice's two-poll wait never swaps one note for the other, and paint order no longer matters).
+- **Scope, stated plainly:** this slice says it on each agent's own page. Nothing on the board's grid marks it yet, so
+  finding every affected agent means opening each. A grid mark is a design question (Mona Lisa's) and is listed on
+  the card for a later slice; slice 2's restart would make most of it moot.
+- The test's dash check is written as a unicode escape, no literal character.

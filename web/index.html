@@ -7887,7 +7887,7 @@ body:not(.consolidated) .pjmidhead:has(.pjhead) .tsearch:focus-within { flex-bas
    focus keeps the bar's 2px ink ring below) and it is the owner's call, as with #4051's gold edge. */
 .rxn-reply:hover, .rxn-reply:focus-visible { color: var(--k-ink); border-color: var(--gold-bright); }
 /* #4631 and #5312: Copy message and Copy message id left the bar for the "..." menu (kosmos#7614). */
-#d-linklost, #d-newconv, #d-oldcode { color: var(--label-2); }   /* #5333: a state that means "your messages will not be answered", not helper text */
+#d-linklost, #d-newconv, #d-oldcode { color: var(--label-2); }   /* #5333: a state with its own one remedy, not helper text */
 #d-replychan { color: var(--label-2); }   /* #5820: the agent's declared reply channel, with Clear */
 #d-replychan-clear { margin-left: .4em; }
 #d-tokenguard { color: var(--label-2); }   /* #5668: the agent's token protection is not complete, or its shell may not run */
@@ -50611,11 +50611,11 @@ function paintDetailState(card) {
      it changes (this runs every poll). */
   const oldCode = document.getElementById('d-oldcode');
   if (oldCode) {
-    /* #5333's lost-link notice and kosmos#9817's new-conversation notice (both painted above) each already offer a restart. */
-    const shown = (id) => { const el = document.getElementById(id); return !!(el && el.hidden === false); };
-    const lostShown = shown('d-linklost') || shown('d-newconv');
-    const on = !!(card && typeof card === 'object' && 'olderCode' in card && card.olderCode === true)
-      && a.state !== 'stopped' && a.state !== 'auth_failed' && a.state !== 'restarting' && !lostShown;
+    /* Not while #5333's lost link or kosmos#9817's refused conversation is on the card: each has its own notice with a
+       restart. Read from the card, not their notices, so the lost-link one's two-poll wait never swaps one note for the other. */
+    const has = (k) => !!(card && typeof card === 'object' && k in card && card[k] === true);
+    const on = has('olderCode') && !has('linkLost') && !has('conversationRefused')
+      && a.state !== 'stopped' && a.state !== 'auth_failed' && a.state !== 'restarting';
     if (oldCode.hidden === on) oldCode.hidden = !on;
     if (on) {
       const words = a.name + ' is still running the version of Kosmos it started with, not the one Kosmos runs now,'
