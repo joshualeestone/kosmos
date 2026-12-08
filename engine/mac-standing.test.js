@@ -314,7 +314,8 @@ async function settleStanding() {
 
 test('#4731, #4743: with the switch OFF an enrolled computer is still heard from: one signed standing call whose body says only that remote access is off', async () => {
   enroll(false);
-  // kosmos#10493: no app record, pinned, so this one-bit body does not depend on what files the machine holds.
+  // kosmos#10493: no app record, pinned here as belt and braces (under test installRoot() is null for a checkout, so
+  // the real reader finds none, which is what the other #4743 tests rely on).
   macStanding.setAppLastSource(() => null);
   let r;
   try { r = await run('ok:{"standing":"good"}', () => macStanding.fetchStanding()); } finally { macStanding.setAppLastSource(null); }
