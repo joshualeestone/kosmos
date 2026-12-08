@@ -1690,6 +1690,23 @@ function stateReadFields(note, status, scraped) {
   return screen;
 }
 
+/* kosmos#10422: { reportsOff: true } on a Windows Claude card whose current run has had no report recorded, else {}.
+   Its hook told the session reporting is off when the board could not be reached at startup; until a report arrives,
+   the board decides the card from the screen. The current run is the newest token minted for the agent
+   (sendertoken.newestMint). A report counts when it was recorded no earlier than REPORTS_OFF_SLACK_MS before that mint
+   (two clocks on one machine) and names no other run's instance. A run younger than REPORTS_OFF_GRACE_MS is not
+   marked: its startup report is still on its way. A WORD, never a sentence: the page says it in its own words (#3729).
+   Absent on every other card, so those rows are byte-identical. */
+const REPORTS_OFF_SLACK_MS = 5000;
+const REPORTS_OFF_GRACE_MS = 60 * 1000;
+function reportsOffFields(name, report, now) {
+  const launch = sendertoken.newestMint(name);
+  if (!launch || now - launch.ms < REPORTS_OFF_GRACE_MS) return {};
+  const at = report && report.found === true && typeof report.at === 'string' ? Date.parse(report.at) : NaN;
+  const ours = !report || !report.instance || report.instance === launch.instance;
+  return (Number.isFinite(at) && at >= launch.ms - REPORTS_OFF_SLACK_MS && ours) ? {} : { reportsOff: true };
+}
+
 /**
  * #5949: does this card carry a HELD screen reading (stateReadFields' screenRead), not one seen this tick? For the code
  * that ACTS because an agent reads idle (the Assigner handing it work, a limit backlog released to it, the failover
@@ -11085,6 +11102,8 @@ function snapshot() {
       /* #5949: only on a Windows card whose state did not come from a fresh look (see
          stateReadFields); absent everywhere else, so a Mac card is byte-identical. */
       ...stateReadFields(readNote, status, scrapedStatus),
+      // kosmos#10422: only on a Windows Claude card (see reportsOffFields).
+      ...((isNamedOurs(pane) && require('./win32roster').isWin32Pane(pane) && cardRunnerOf(pane) === 'claude') ? reportsOffFields(pane.name, reportNow, now) : {}),
       /* Which runner this pane RECORDED at launch (#245/#246): 'codex',
          'gemini', 'grok', 'antigravity' or 'claude', with empty meaning claude the way it does
          everywhere the option is absent. The switch screen keys on this, and it is
@@ -11623,7 +11642,7 @@ function channelCardFor(name, runner) {
   };
 }
 
-module.exports = { identityOverride: (name) => (Object.hasOwn(IDENTITY_OVERRIDES, name) ? IDENTITY_OVERRIDES[name] : null) /* kosmos#9874 */, _loginAdvCacheForTests: () => loginAdvCache /* kosmos#9486 */, setPaneLoginReaderForTests, importsLeftOutOf /* kosmos#8142 */, channelCardFor /* kosmos#9087 */, readPaneLogin /* kosmos#9038 */, panesWithCommands /* kosmos#8719 */, boardTmux /* kosmos#8719 */, isClaudeCommand /* kosmos#8719 */, paneLook /* kosmos#8640 */, paneFolders /* kosmos#8640 */, paneFoldersAsync /* kosmos#8644 */, setPaneFolderSource /* kosmos#8640, tests */, setWin32FolderSource /* kosmos#8640 Windows */, readWin32ProcessFolders, win32PathsIn, win32ReadText, win32LongForm, win32Powershell, twinSessions /* #8321 */, tailBytes /* #8293 */, oneStepOf /* kosmos#8286 */, neverTurnedOf /* #7786 */, reportsMissingOf /* kosmos#9422 */, lostReportsCard /* kosmos#9539 */, cmdFromPsComm, logLoginAdvReads, modelInEarlierSession, splitModelReading,
+module.exports = { identityOverride: (name) => (Object.hasOwn(IDENTITY_OVERRIDES, name) ? IDENTITY_OVERRIDES[name] : null) /* kosmos#9874 */, _loginAdvCacheForTests: () => loginAdvCache /* kosmos#9486 */, setPaneLoginReaderForTests, importsLeftOutOf /* kosmos#8142 */, channelCardFor /* kosmos#9087 */, readPaneLogin /* kosmos#9038 */, panesWithCommands /* kosmos#8719 */, boardTmux /* kosmos#8719 */, isClaudeCommand /* kosmos#8719 */, paneLook /* kosmos#8640 */, paneFolders /* kosmos#8640 */, paneFoldersAsync /* kosmos#8644 */, setPaneFolderSource /* kosmos#8640, tests */, setWin32FolderSource /* kosmos#8640 Windows */, readWin32ProcessFolders, win32PathsIn, win32ReadText, win32LongForm, win32Powershell, twinSessions /* #8321 */, tailBytes /* #8293 */, oneStepOf /* kosmos#8286 */, neverTurnedOf /* #7786 */, reportsMissingOf /* kosmos#9422 */, reportsOffFields /* kosmos#10422 */, lostReportsCard /* kosmos#9539 */, cmdFromPsComm, logLoginAdvReads, modelInEarlierSession, splitModelReading,
   backgroundShellsIn, backgroundShellsOf /* kosmos#8846 */, composerText, unsentInputOf, deliveryStallOf, restartedOf /* kosmos#8979 */, unsentSweep, setAnsiCapture, resetUnsentForTests, UNSENT_SHOW_MS,   // #6249
   limitFor,   // kosmos#6051: the product shots read a Claude model's memory limit from here, not a typed copy
   waitingSinceFrom,   // kosmos#5942: the card's waitingSince, from the self-report's askedAt (#5943)
