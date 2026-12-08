@@ -1,4 +1,4 @@
-// Browser-check-surface: pj-room d-dmthread rxns rxn-quick rxn-dots rxn-div msg-menu msg-menu-copy msg-menu-text msg-toast pj-one-name
+// Browser-check-surface: pj-room d-dmthread rxns rxn-quick rxn-dots rxn-div msg-menu msg-menu-copy msg-menu-text msg-toast pj-one-name msg-ext-as
 'use strict';
 /* #4631 (Josh, 2026-09-29 14:42): "would be even cooler if i could like ctrl + click and get a message ID from any
  * message to then reference it to an agent later on". In the real page (web/index.html from disk, fetch stubbed):
@@ -318,11 +318,14 @@ async function paintRoom(page) {
         tag + 'C4 an outside guest\'s row offers Copy message alone, its words without the name, tag or time', JSON.stringify(c4));
       /* kosmos#10515: the owner's label is drawn in the row (the control) and copied in neither shape: beside a name the
          guest gave, and standing in for the joining side's fallback. */
-      const c7 = await page.evaluate(() => ['Dana Ruiz', 'someone who joined'].map((from) => { const box = document.createElement('div');
+      const c7 = await page.evaluate(() => ['Dana Ruiz', X_JOINED_FALLBACK].map((from) => { const box = document.createElement('div');
         box.innerHTML = pjRoomRow({ kind: 'external', id: 'x-1b2d', from, fromKind: 'person', invited_as: 'Scout', at: new Date().toISOString(), text: 'Hi there\nsecond line' }, { id: 'p1', name: 'Kosmos Growth', agents: [] }, false);
         const d = box.firstElementChild; document.getElementById('pj-room').appendChild(d);
-        const out = { shown: d.textContent, text: msgCopyText(d) }; d.remove(); return out; }));
-      chk(c7.every((r) => /Scout/.test(r.shown)) && c7.every((r) => r.text === 'Hi there\nsecond line'),
+        const t = (sel) => { const n = d.querySelector(sel); return n ? n.textContent : null; };
+        const out = { name: t('.msg-nm'), as: t('.msg-ext-as'), text: msgCopyText(d) }; d.remove(); return out; }));
+      /* The control, per shape: the guest's own name with the label on its line, and the label standing in for the fallback. */
+      chk(c7[0].name === 'Dana Ruiz' && c7[0].as === 'invited as Scout' && c7[1].name === 'Scout' && c7[1].as === 'the name you gave them'
+        && c7.every((r) => r.text === 'Hi there\nsecond line'),
         tag + 'C7 a guest row showing the owner\'s label copies its words alone, never the label', JSON.stringify(c7));
       await page.keyboard.press('Escape');
 
