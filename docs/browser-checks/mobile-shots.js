@@ -2923,6 +2923,17 @@ const SCREENS = [
     await page.waitForFunction(() => /For now/.test((document.getElementById('export-note') || {}).textContent || ''), null, { timeout: 8000 });
     await page.$eval('#export-row', (el) => el.scrollIntoView({ block: 'center' }));
   } },
+  /* kosmos#10157 item 2: the same row naming the code folders whose history is only on this computer, under the button
+     (the summary stubbed in the route's own shape: one with no remote, one with branches its remote may not have). */
+  { name: 'settings-export-repos-10157', owner: 'Angel', noServiceWorker: true, go: async (page) => {
+    await page.route('**/api/export/summary', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({
+      ok: true, roots: [], files: 3412, bytes: 1.2 * 1024 ** 3, left: [], skipped: 0, tooBigFiles: 0, tooLarge: null,
+      repos: { repos: [{ stored: 'workers/ada/recipe-app', remote: false, total: 42, branches: [{ name: 'main', commits: 42 }] },
+        { stored: 'projects/garden/site', remote: true, total: 0, branches: [{ name: 'new-menu', commits: 3 }] }], incomplete: false, why: [] } }) }).catch(() => {}));
+    await at(page, '?tab=settings&sec=advanced');
+    await page.waitForFunction(() => { const el = document.getElementById('export-repos'); return el && !el.hidden && el.textContent.length > 0; }, null, { timeout: 8000 });
+    await page.$eval('#export-row', (el) => el.scrollIntoView({ block: 'center' }));
+  } },
   { name: 'settings-export-wait-10088', owner: 'Ice Cream Kitty', noServiceWorker: true, go: async (page) => {
     await page.route('**/api/export/download**', (r) => {
       const look = new URL(r.request().url()).searchParams.get('check') === '1';
