@@ -116,6 +116,9 @@ test('the engine: off for every agent not listed and every runner but agy; liste
     out.linux = k.ownHomeFor('a', 'antigravity', base(ok, { platform: 'linux' }));
     fs.writeFileSync(k.wallFile(), '{ not json');
     out.damaged = k.ownHomeFor('a', 'antigravity', base(ok));
+    fs.writeFileSync(k.wallFile(), JSON.stringify({ agents: ['a', 5] }));
+    out.damagedNamed = k.ownHomeFor('a', 'antigravity', base(ok));
+    out.damagedOther = k.ownHomeFor('b', 'antigravity', base(ok));
     fs.writeFileSync(k.wallFile(), JSON.stringify({ agents: ['a', 'bad/name'] }));
     calls.length = 0;
     out.ready = k.ownHomeFor('a', 'antigravity', base(ok));
@@ -129,6 +132,10 @@ test('the engine: off for every agent not listed and every runner but agy; liste
   assert.equal(out.linux.home, ''); assert.equal(out.linux.stop, false); assert.match(out.linux.why, /Mac only/);
   assert.equal(out.damaged.home, ''); assert.equal(out.damaged.stop, false, 'a damaged list lists nobody, as for the wall');
   assert.match(out.damaged.why, /could not be read as a list of names/, 'and it says so');
+  assert.equal(out.damagedNamed.stop, true, 'a damaged list that still names this agent stops it, as the fallbacks do');
+  assert.equal(out.damagedNamed.home, '');
+  assert.match(out.damagedNamed.why, /it mentions this agent; it does not start/);
+  assert.equal(out.damagedOther.stop, false, 'and an agent it does not mention starts as before');
   assert.equal(out.ready.home, '/store/agent-homes/a'); assert.equal(out.ready.stop, false);
   assert.match(out.ready.why, /kept there and not in your keychain \(it still runs as you, so it is not a wall\)/);
   // First start: the keychain is made with an empty password under the own home, set to stay unlocked, then checked.
@@ -155,7 +162,9 @@ test('the engine: a listed agy agent whose own keychain is not ready does not st
     out.raced = k.ownHomeFor('a', 'antigravity', base({ ...ok, raced: true, 'security create-keychain': { status: 48, out: '', err: 'already exists' } }));
     out.notDefault = stopFor({ ...ok, 'security default-keychain': { status: 0, out: '    "/Users/x/Library/Keychains/login.keychain-db"\\n' } });
     out.noDefault = stopFor({ ...ok, 'security default-keychain': { status: 50, out: '', err: 'could not be found' } });
+    calls.length = 0;
     out.noHelper = stopFor(ok, { helperOk: () => false });
+    out.noHelperCalls = calls.map((c) => c[1][0]);
     out.noSettings = stopFor({ ...ok, 'security set-keychain-settings': { status: 1, out: '', err: 'denied' } });
     calls.length = 0;
     out.lockedFirst = stopFor({ ...ok, 'kosmos-kc status': { status: 0, out: 'locked\\n' } });
@@ -165,7 +174,7 @@ test('the engine: a listed agy agent whose own keychain is not ready does not st
     out.oddAnswer = stopFor({ ...ok, 'kosmos-kc status': { status: 0, out: 'unlocked maybe\\n' } });
     out.lineBreak = k.ownHomeFor('a', 'antigravity', base(ok, { dirFor: () => '/store/a\\nb' }));`);
   for (const [k, v] of Object.entries(out)) {
-    if (k === 'calls' || k === 'lockedCalls' || k === 'raced') continue;
+    if (['calls', 'lockedCalls', 'noHelperCalls', 'raced', 'damagedNamed', 'damagedOther'].includes(k)) continue;
     assert.equal(v.home, '', k + ': no home is handed over');
     assert.equal(v.stop, true, k + ': the agent does not start');
     assert.match(v.why, /does not start, so that it never runs with your own keychain/, k);
@@ -177,7 +186,8 @@ test('the engine: a listed agy agent whose own keychain is not ready does not st
   assert.match(out.raced.home, /agent-homes\/a$/);
   assert.match(out.notDefault.why, /not the one the system would use/);
   assert.match(out.locked.why, /locked, and a locked keychain would ask you for a password in a dialog/);
-  assert.match(out.noHelper.why, /is not on this computer/);
+  assert.match(out.noHelper.why, /is not in this Kosmos build yet/);
+  assert.deepEqual(out.noHelperCalls, [], 'with no lock check, no keychain is made or asked about');
   assert.match(out.noSettings.why, /could not be set to stay unlocked \(denied\)/);
   assert.ok(!out.lockedCalls.includes('set-keychain-settings'), 'a locked keychain\'s settings are never touched');
 });
@@ -268,24 +278,35 @@ test(`the supervisor (${label}): a listed agy agent whose keychain is ready star
 });
 }
 
-test('the supervisor: when the engine ends without a word, a listed agy agent does not start, and an unlisted one does', { skip: SKIP_POSIX_SUPERVISOR }, () => {
-  // A copy of the app whose keychainwall.js exits at once with nothing printed, as a node that was killed would.
-  const app = nodePath.join(SANDBOX, 'app-silent');
+/* A copy of the app whose keychainwall.js is replaced by `body`. */
+function brokenApp(dirName, body) {
+  const app = nodePath.join(SANDBOX, dirName);
   fs.cpSync(nodePath.join(__dirname, 'bin'), nodePath.join(app, 'bin'), { recursive: true });
   fs.cpSync(nodePath.join(__dirname, 'engine'), nodePath.join(app, 'engine'), { recursive: true, filter: (f) => !f.endsWith('.test.js') });
-  fs.writeFileSync(nodePath.join(app, 'engine', 'keychainwall.js'), 'process.exit(0);\n');
-  const sup = nodePath.join(app, 'bin', 'agent-supervisor.sh');
-  setList(['agyfive']);
+  fs.writeFileSync(nodePath.join(app, 'engine', 'keychainwall.js'), body);
+  return nodePath.join(app, 'bin', 'agent-supervisor.sh');
+}
+const SILENT = brokenApp('app-silent', 'process.exit(0);\n');      // as a node that was killed would
+const THROWS = brokenApp('app-throws', "throw new Error('broken engine');\n");   // an engine that cannot load
+for (const [label, env, sup, expect] of [
+  ['the engine ends without a word (store folder set)', ENV, SILENT, /the check ended without an answer\), and the list names it/],
+  ['the engine ends without a word (store derived from HOME)', ENV_NO_DATA, SILENT, /the check ended without an answer\), and the list names it/],
+  ['the engine cannot load', ENV, THROWS, /could not make or check the home of its own for this agent \(broken engine\)/],
+]) {
+test(`the supervisor, when ${label}: a listed agy agent does not start, and an unlisted one does`, { skip: SKIP_POSIX_SUPERVISOR }, () => {
+  const list = ask('require(process.argv[1]).wallFile()', env);
+  setList(['agyfive'], list);
   try {
-    const listed = launch('agyfive', sup);
+    const listed = launch('agyfive', sup, env);
     assert.notEqual(listed.code, 0, 'a listed agent does not start');
     assert.equal(listed.words.length, 0, 'nothing was launched');
-    assert.match(listed.out, /the check ended without an answer\), and the list names it/);
-    const other = launch('agysix', sup);
+    assert.match(listed.out, expect);
+    const other = launch('agysix', sup, env);
     assert.equal(other.code, 0, other.out);
     assert.ok(other.words.length > 0, 'an agent the list does not name still starts');
-  } finally { setList(null); }
+  } finally { setList(null, list); }
 });
+}
 
 test('kosmos-kc compiles, and refuses a missing file and bad usage without touching a keychain', { skip: MAC ? (spawnSync('/usr/bin/xcrun', ['--find', 'swiftc'], { encoding: 'utf8' }).status === 0 ? false : 'no swiftc here') : 'the helper is for the Mac' }, () => {
   const out = nodePath.join(SANDBOX, 'kosmos-kc');

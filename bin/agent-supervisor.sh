@@ -1808,7 +1808,8 @@ if [ -z "$adopt" ]; then
         ' "$_eng/keychainwall.js" "$(token_roster_name)" 2>/dev/null || true)
       # E is the engine's last line. Without it node died before answering (killed, out of memory), so nothing
       # said who is listed. The list is then read here, at the store's default place (engine/store.js dataRootFor:
-      # AGENT_WORKFORCE_DATA/Kosmos, else <home>/Library/Application Support/Kosmos), and any mention of this
+      # AGENT_WORKFORCE_DATA/Kosmos, else <home>/Library/Application Support/Kosmos; Kosmos is store.APP, and a test
+      # asserts this path is the engine's wallFile() in both layouts), and any mention of this
       # agent's name stops it: wrong only toward not starting.
       if [ -z "$_own_done" ]; then
         _own_list="${AGENT_WORKFORCE_DATA:+$AGENT_WORKFORCE_DATA/Kosmos}"
@@ -1822,6 +1823,10 @@ if [ -z "$adopt" ]; then
       [ -n "$_own_why" ] && say "$_own_why"
       if [ -n "$_own_stop" ]; then
         say "cannot start $SESSION: it is listed for a home and keychain of its own, and those are not ready (above)"
+        exit 1
+      fi
+      if [ -n "$_OWN_HOME" ] && [ ${#_own_pins[@]} -ne 3 ]; then
+        say "cannot start $SESSION: its own home is ready, but where your Kosmos keeps its board could not be worked out, and from a home of its own it could not post"
         exit 1
       fi
       if [ -n "$_OWN_HOME" ]; then
@@ -1845,10 +1850,6 @@ if [ -z "$adopt" ]; then
         # trust step only, not exported: nothing else in this supervisor should read another agy folder.
         _OWN_AGY_HOME="$_OWN_HOME/.gemini/antigravity-cli"
         unset _own_env _i
-      fi
-      if [ -n "$_OWN_HOME" ] && [ ${#_own_pins[@]} -ne 3 ]; then
-        say "cannot start $SESSION: its own home is ready, but where your Kosmos keeps its board could not be worked out, and from a home of its own it could not post"
-        exit 1
       fi
     fi
     unset _own_stop _own_why _own_line _own_pins _p _own_done
