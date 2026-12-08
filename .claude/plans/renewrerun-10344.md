@@ -39,3 +39,17 @@ That 4 h is enough. It is 49 min times two with room for a machine running at le
 ## What would change the call
 
 A measured rerun stretch over 4 h: then the cut should check its own claim.
+
+## 12-08: rebase past #10343, round 2
+
+Rebased onto main past #10343 (shellrerun-10331) with no conflict. Read by content: the one call to
+_cut_renew_restart_if_ours still comes before kosmos_isolation_rerun_verdict, so the rerun stretch's renewals cover the
+node reruns and both shell attempts #10343 added. On the rebased tree: test-cut-claim-renew-5134, test-cut-rerun-guard
+and test-leak-gates-9708 all pass.
+
+Round 2 (Sonnet), blind, on the rebased branch: no BLOCKER or MAJOR. The reviewer proved three mutations in a copy:
+dropping the raise to the step's number reds arm 9d, dropping the long-number guard reds 9e, and dropping the
+KOSMOS_CUT_RENEW_MAX prefix reds 9c (2 fails). I reran the last one myself, and it also gave 2 fails.
+- MINOR, taken: the numbers are made plain decimals before use ("0024" is 24), not passed on zero-padded.
+- NIT, taken: the comment's "49 min" had no source in the file; now "most of an hour each".
+The figures 2 h 30 per step and about 4 h 30 here match the renewer's 600 s interval and the 30 min claim.

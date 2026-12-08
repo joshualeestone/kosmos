@@ -190,8 +190,8 @@ _cut_renew_restart_if_ours() {
     return 0
   fi
   KOSMOS_CLAIM_KEEP_LABEL=1 kosmos_claim_machine >/dev/null 2>&1 || true
-  # kosmos#10344: this stretch holds the node file reruns AND up to two runs of the shell part (49 min each on a quiet
-  # night, more under the load that caused the red), so a step's 12 renewals (2 h, then the 30 min claim) can run out
+  # kosmos#10344: this stretch holds the node file reruns AND up to two runs of the shell part (most of an hour each on a
+  # quiet night, more under the load that caused the red), so a step's 12 renewals (2 h, then the 30 min claim) can run out
   # while the second run still works, and the cut then carries on unclaimed. It gets KOSMOS_CUT_RERUN_RENEW_MAX
   # renewals (default 24: 4 h, then the claim), or the step's own number when that is larger. The cost: a hang anywhere
   # from here to the next step() (the rerun, then the short verdict handling) frees the machine after about 4 h 30 min,
@@ -201,7 +201,8 @@ _cut_renew_restart_if_ours() {
   # More than 4 digits is read as the default: a number too long for the shell's arithmetic would give NO renewals.
   case "$_rr_max" in ''|*[!0-9]*|?????*) _rr_max=24 ;; esac
   case "$_rr_step" in ''|*[!0-9]*|?????*) _rr_step=12 ;; esac
-  [ "$((10#$_rr_max))" -ge "$((10#$_rr_step))" ] || _rr_max=$_rr_step
+  _rr_max=$((10#$_rr_max)); _rr_step=$((10#$_rr_step))   # plain decimals from here: "0024" is 24
+  [ "$_rr_max" -ge "$_rr_step" ] || _rr_max=$_rr_step
   KOSMOS_CUT_RENEW_MAX="$_rr_max" _cut_renew_start || true
 }
 cut_record_done() {
