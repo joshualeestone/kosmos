@@ -31,11 +31,11 @@
  *             ensure()/scheduleRestart, which already relaunches a dead tunnel
  *   appLast   kosmos#10493: how the Mac app's LAST run ended, from the record it keeps in the Kosmos
  *             home (app-last.json, which native-app is to write at launch from the run before,
- *             kosmos#10493 slice 3). Only
- *             fixed values: exit clean | unclean; main ok | stalled-5s | stalled-30s | stalled-120s;
- *             page ok | stalled; window own | other; sinceWake under-1m | under-10m | later | none;
- *             at, a whole minute, or null when it is missing or out of bounds. A field off
- *             its list reads `unknown`; no file, or no valid exit, sends no appLast at all.
+ *             kosmos#10493 slice 3). Only fixed values: exit clean | unclean; main ok | stalled-5s |
+ *             stalled-30s | stalled-120s; page ok | stalled; window own | other; sinceWake under-1m |
+ *             under-10m | later | none; at, a whole minute, or null when it is missing or out of
+ *             bounds. A field off its list reads `unknown`; no file, or no valid exit, sends no
+ *             appLast at all.
  */
 const fs = require('node:fs');
 const path = require('node:path');
@@ -232,7 +232,7 @@ const STUCK_DIALLING_MS = 5 * 60 * 1000;
    coordinator's whitelist (kosmos-relay coordinator/src/macremote.rs). Read at most
    APP_LAST_MAX_BYTES, opened without blocking (a FIFO there would otherwise hold the board's open
    forever). Test seams in `deps`: appLastText (the file's text), appLastRoot (a folder to read),
-   platform and installRoot. */
+   platform, installRoot and now. */
 const APP_LAST_FILE = 'app-last.json';
 const APP_LAST_MAX_BYTES = 4096;
 const APP_LAST_VALUES = Object.freeze({

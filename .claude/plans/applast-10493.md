@@ -40,6 +40,6 @@ That the app's record will use these exact values. They are pinned here first, s
 - a folder, a FIFO or a symlink at the path is not read (the FIFO in a child process with a timeout, so a lost O_NONBLOCK fails by name instead of hanging the run);
 - with no seams, the read goes through installroot.installRoot(), as the real callers' does;
 - the value lists are frozen, so no caller can widen them;
-- the platform is injected, so every arm runs on the Mac, Linux and Windows (the FIFO arm skips on Windows, which has no named pipe file).
+- the platform is injected, so every arm runs on the Mac, Linux and Windows (the FIFO and symlink arms skip on Windows, which has no named pipe file and grants runners no symlinks).
 
 Mutants, each run and each red: dropping the size cap, the list check, O_NONBLOCK, O_NOFOLLOW, and the installRoot wiring.
