@@ -112,6 +112,20 @@ test('kosmos#10375: a supervisor on a NEWER version than the board (a rollback) 
   try { assert.deepEqual(status.olderCodeFields('oc-newer'), { olderCode: true }); } finally { h.stop(); }
 });
 
+test('kosmos#10375: a supervisor that could not read its own version (app: \'\') is unknown, never marked; the board and the supervisor share one read', async () => {
+  const h = await started('oc-unread', '');
+  try {
+    assert.equal(JSON.parse(fs.readFileSync(presence.presencePath('oc-unread'), 'utf8')).app, '', 'premise: the record says it could not read one');
+    assert.equal(presence.startedOnVersion('oc-unread'), undefined);
+    assert.deepEqual(status.olderCodeFields('oc-unread'), {});
+  } finally { h.stop(); }
+  assert.equal(presence.installedVersion(), BOARD, 'the one read is this install\'s package.json');
+  const src = fs.readFileSync(path.join(__dirname, 'status.js'), 'utf8');
+  const fn = src.slice(src.indexOf('function olderCodeFields('), src.indexOf('\n}\n', src.indexOf('function olderCodeFields(')));
+  assert.match(fn, /installedVersion\(\)/, 'the board reads the version through the shared reader');
+  assert.doesNotMatch(fn, /package\.json/, 'the board keeps no read of its own');
+});
+
 test('kosmos#10375: a reader that throws leaves the card as it was', () => {
   assert.deepEqual(status.olderCodeFields('x', () => { throw new Error('boom'); }), {});
 });

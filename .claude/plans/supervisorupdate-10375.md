@@ -80,3 +80,18 @@ Not checked on a Windows box (none on this Mac); the source path above has no st
   finding every affected agent means opening each. A grid mark is a design question (Mona Lisa's) and is listed on
   the card for a later slice; slice 2's restart would make most of it moot.
 - The test's dash check is written as a unicode escape, no literal character.
+
+## Final validation and round 7
+- Focused pre-PR (22:45) was red on two tests, one mine: the page test built a card by hand (fixture-discipline), so it
+  now takes Raph from test-support/fleet and sandboxes its launch jobs (#10167). The other,
+  engine/status.clientupdate-9977.test.js, fails the same way on plain main (it reads this Mac's real "held" launch
+  job); reported on #10167, not changed here.
+- **One read of the version.** `win32presence.installedVersion()` is the only read of package.json for this: the
+  supervisor's record and the board's comparison both go through it. A record whose `app` is '' (a supervisor that
+  could not read its own version) is unknown and never marked, where before it read as older and no restart could
+  clear it. A record with no `app` key is still older (written before records carried it).
+- **The note seen in a page.** New browser check `docs/browser-checks/render-oldcode-10375.js` (gated, hermetic): the
+  real paintDetailState with fixture cards and controls, the note measured laid out (a real size, the Restart under the
+  sentence, nothing clipped), and the real button opening the ordinary restart confirm. It is also the browser-check
+  change the #1720 gate asks for.
+- The seven checks the surface gate named were run on this branch through queued-heavy (see the commit trailers).

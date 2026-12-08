@@ -49,7 +49,8 @@ function readPresence(name) {
 
 /* kosmos#10375: the Kosmos version `name`'s supervisor started on: a string; null when its record names none (written
    before records carried it, so by a different version than this code); undefined when there is no record, it is not
-   one, or its process is gone (a supervisor that died without removing it). Only the process is asked, never the pipe
+   one, its process is gone (a supervisor that died without removing it), or it names '' (its version could not be
+   read, so nothing is known). Only the process is asked, never the pipe
    (a look at the pipe opens a connection, and this runs on every poll); a pid taken by another process reads as alive.
    `isAlive` is a test seam. */
 function startedOnVersion(name, isAlive) {
@@ -58,7 +59,8 @@ function startedOnVersion(name, isAlive) {
   let alive = true;
   try { alive = (isAlive || require('./win32orphan').pidAlive)(rec.pid) === true; } catch { alive = true; }   // could not tell: as presenceByName
   if (!alive) return undefined;
-  return typeof rec.app === 'string' && rec.app ? rec.app : null;
+  if (!('app' in rec)) return null;   // written before records carried it: older than this code
+  return typeof rec.app === 'string' && rec.app ? rec.app : undefined;   // '' (a version it could not read): unknown, not older
 }
 
 /* Removes `name`'s record only if it names `ownerPid`: during a restart the new supervisor may already have written
@@ -93,7 +95,11 @@ function clearPresence(name, ownerPid) {
 /* kosmos#10375: the version this process loaded (read once, at the top of start(), before its pipe opens). opts.appVersion is a
    test seam. */
 function appVersionOf(o) {
-  if (typeof o.appVersion === 'string') return o.appVersion;
+  return typeof o.appVersion === 'string' ? o.appVersion : installedVersion();
+}
+/* kosmos#10375: the one read of this install's Kosmos version, for the supervisor's record and the board's comparison
+   (status.olderCodeFields) alike; '' when it cannot be read. */
+function installedVersion() {
   try { return String(require('../package.json').version || ''); } catch { return ''; }
 }
 
@@ -228,4 +234,4 @@ function presenceByName(opts) {
   return out;
 }
 
-module.exports = { PRESENCE_VERSION, PRESENCE_EXT, PIPE_PREFIX, presencePath, readPresence, clearPresence, start, presenceByName, startedOnVersion /* kosmos#10375 */ };
+module.exports = { PRESENCE_VERSION, PRESENCE_EXT, PIPE_PREFIX, presencePath, readPresence, clearPresence, start, presenceByName, startedOnVersion, installedVersion /* kosmos#10375 */ };
