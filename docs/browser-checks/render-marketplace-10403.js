@@ -69,6 +69,7 @@ async function run(engine, setting, viewport) {
         }
         const m = u.match(/\/api\/teams\/seeded\/([^?]+)/);
         if (m) { const d = detail[decodeURIComponent(m[1])]; return d ? enc({ ok: true, ...d }) : enc({ error: 'no such team' }, 404); }
+        if (u.includes('/api/teams/seeded') && window.__holdTeams) await window.__holdTeams;   // an arm reads the screen mid-load
         if (u.includes('/api/teams/seeded')) { window.__listReads = (window.__listReads || 0) + 1; return enc({ teams }); }
         // The roles answer carries the own entry, so the Team step shows its org chart option by the page's own path.
         if (u.includes('/api/roles')) {
@@ -312,14 +313,22 @@ const screen = (page) => page.evaluate(() => {
     });
     chk(noChart.hid.label === 'Pick a team from a list' && noChart.hid.border === '0px', `${name}: from scratch with the org chart hidden, the list has no "Or" and no divider above it`, JSON.stringify(noChart));
     chk(noChart.shown.label === 'Or pick a team from a list' && noChart.shown.border === '1px', `${name}: CONTROL: with the org chart shown above it, the list says "Or" under a divider`, JSON.stringify(noChart));
-    // While the team list loads, its block under the org chart is empty: no divider and no gap there.
+    // While the team list loads, its block under the org chart is empty: no divider and no gap there. The page's own
+    // load is held open: no list yet, the request answered only after the screen is read.
+    await page.click('#create-path-back');
+    await page.waitForTimeout(150);
+    await page.evaluate(() => { SEEDED_TEAMS = null; window.__holdTeams = new Promise((r) => { window.__releaseTeams = r; }); });
+    await page.click('#mk-list .mk-scratch');
+    await page.waitForTimeout(200);
     const loading = await page.evaluate(() => {
-      const pick = document.getElementById('team-seeded-pick'), msg = document.getElementById('team-seeded-msg');
-      const chart = document.getElementById('team-orgchart-opt');
-      const was = [pick.hidden, msg.hidden, chart.hidden]; pick.hidden = true; msg.hidden = true; chart.hidden = false;
-      const cs = getComputedStyle(pick.parentElement); const r = { border: cs.borderTopWidth, pad: cs.paddingTop };
-      [pick.hidden, msg.hidden, chart.hidden] = was; return r;
+      const pick = document.getElementById('team-seeded-pick');
+      const cs = getComputedStyle(pick.parentElement);
+      return { pickHidden: pick.hidden, msgHidden: document.getElementById('team-seeded-msg').hidden,
+        chartShown: !document.getElementById('team-orgchart-opt').hidden, border: cs.borderTopWidth, pad: cs.paddingTop };
     });
+    await page.evaluate(() => { window.__releaseTeams(); window.__holdTeams = null; });
+    await page.waitForTimeout(250);
+    chk(loading.pickHidden && loading.msgHidden && loading.chartShown, `${name}: CONTROL: mid-load the list's block is empty under a shown org chart`, JSON.stringify(loading));
     chk(loading.border === '0px' && loading.pad === '0px', `${name}: from scratch while the team list loads, no empty divider under the org chart`, JSON.stringify(loading));
     await page.click('#create-path-back');
     await page.waitForTimeout(150);
