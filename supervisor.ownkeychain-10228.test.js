@@ -57,7 +57,8 @@ function launch(name, sup = SUP, env = ENV) {
   return { code: r.status, out: (r.stdout || '') + (r.stderr || ''), words };
 }
 const homes = (words) => words.filter((w) => w.startsWith('HOME='));
-/* The launch words with every `-e HOME=...` pair taken out, so two launches can be compared apart from HOME. */
+/* The launch words with every `-e` pair for HOME and the three pinned Kosmos paths taken out, so two launches can be
+   compared apart from those. */
 const MOVED = /^(HOME|AGENT_WORKFORCE_DATA|AGENT_WORKFORCE_WORKERS|AGENT_WORKFORCE_PROJECTS)=/;
 const withoutHome = (words) => words.filter((w, i) => !MOVED.test(w) && !(w === '-e' && MOVED.test(String(words[i + 1]))));
 /* Where the kosmos CLI in a pane with these launch words would find the board's store, the workers folder and the
@@ -119,6 +120,10 @@ test('the engine: off for every agent not listed and every runner but agy; liste
     fs.writeFileSync(k.wallFile(), JSON.stringify({ agents: ['a', 5] }));
     out.damagedNamed = k.ownHomeFor('a', 'antigravity', base(ok));
     out.damagedOther = k.ownHomeFor('b', 'antigravity', base(ok));
+    out.damagedNamedLinux = k.ownHomeFor('a', 'antigravity', base(ok, { platform: 'linux' }));
+    fs.rmSync(k.wallFile()); fs.mkdirSync(k.wallFile());
+    out.unreadable = k.ownHomeFor('a', 'antigravity', base(ok));
+    fs.rmSync(k.wallFile(), { recursive: true });
     fs.writeFileSync(k.wallFile(), JSON.stringify({ agents: ['a', 'bad/name'] }));
     calls.length = 0;
     out.ready = k.ownHomeFor('a', 'antigravity', base(ok));
@@ -136,6 +141,8 @@ test('the engine: off for every agent not listed and every runner but agy; liste
   assert.equal(out.damagedNamed.home, '');
   assert.match(out.damagedNamed.why, /it mentions this agent; it does not start/);
   assert.equal(out.damagedOther.stop, false, 'and an agent it does not mention starts as before');
+  assert.equal(out.damagedNamedLinux.stop, false, 'off the Mac a damaged list stops nobody, as a valid one does not');
+  assert.equal(out.unreadable.stop, true, 'a list that is there and cannot be read at all stops a listed agent on the Mac');
   assert.equal(out.ready.home, '/store/agent-homes/a'); assert.equal(out.ready.stop, false);
   assert.match(out.ready.why, /kept there and not in your keychain \(it still runs as you, so it is not a wall\)/);
   // First start: the keychain is made with an empty password under the own home, set to stay unlocked, then checked.
@@ -294,15 +301,18 @@ function brokenApp(dirName, body) {
 }
 const SILENT = brokenApp('app-silent', 'process.exit(0);\n');      // as a node that was killed would
 const THROWS = brokenApp('app-throws', "throw new Error('broken engine');\n");   // an engine that cannot load
-const MISSING = brokenApp('app-missing', null);
+const MISSING = brokenApp('app-missing', null);                                      // no engine file at all
 // The engine loads, then throws part-way through the decision.
-const MIDWAY = brokenApp('app-midway', fs.readFileSync(WALL, 'utf8') + "\nmodule.exports.ownHomeFor = () => { throw new Error('mid-way'); };\n");                                      // no engine file at all
+// The engine and the store both cannot load: nothing in node can read the list, so the shell reads it.
+const NOSTORE = (() => { const sup = brokenApp('app-nostore', "throw new Error('broken engine');\n"); fs.writeFileSync(nodePath.join(nodePath.dirname(sup), '..', 'engine', 'store.js'), "throw new Error('broken store');\n"); return sup; })();
+const MIDWAY = brokenApp('app-midway', fs.readFileSync(WALL, 'utf8') + "\nmodule.exports.ownHomeFor = () => { throw new Error('mid-way'); };\n");
 for (const [label, env, sup, expect, list0 = ['agyfive']] of [
   ['the engine ends without a word (store folder set)', ENV, SILENT, /the check could not run, or ended without an answer\), and the list names it/],
   ['the engine ends without a word (store derived from HOME)', ENV_NO_DATA, SILENT, /the check could not run, or ended without an answer\), and the list names it/],
   ['the engine cannot load', ENV, THROWS, /could not make or check the home of its own for this agent \(broken engine\)/],
   ['the engine cannot load and the list is damaged but names the agent', ENV, THROWS, /could not make or check the home of its own for this agent \(broken engine\)/, '{"agents": ["agyfive", 5'],
   ['the engine throws part-way and the list cannot be parsed but names the agent', ENV, MIDWAY, /could not make or check the home of its own for this agent \(mid-way\)/, '{"agents": ["agyfive", '],
+  ['neither the engine nor the store can load', ENV, NOSTORE, /the check could not run, or ended without an answer\), and the list names it/],
   ['there is no engine file to ask', ENV, MISSING, /the check could not run, or ended without an answer\), and the list names it/],
 ]) {
 test(`the supervisor, when ${label}: a listed agy agent does not start, and an unlisted one does`, { skip: SKIP_POSIX_SUPERVISOR || (!MAC && 'a home of its own is built for the Mac only') }, () => {

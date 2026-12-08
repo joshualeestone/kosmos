@@ -99,6 +99,15 @@ run (Ruling 3, 12-06 15:29).
 - If keychainwall.js itself cannot load, the supervisor reads the list by its own path beside the store, so a listed
   agent still stops. Only a store that cannot be read either leaves it unknown.
 
+## Costs said plainly (review 9)
+
+- On a person's Mac the store is `~/Library/Application Support/Kosmos`, so the own home has a space in its path.
+  A tool or hook that expands $HOME without quotes breaks on that. Not measured: the signed-in agy run has not
+  happened (Ruling 3), and every test here uses a stand-in agy. If it bites, the fix is a home outside the store,
+  which is a new folder for Kosmos to own; not chosen now.
+- If neither the engine nor its store can load, node cannot read the list, says nothing final (no E), and the shell
+  reads the list at its default path and stops an agent it names.
+
 ## Not done here
 
 - The signed-in agy run: it waits for a throwaway computer (Ruling 3).
