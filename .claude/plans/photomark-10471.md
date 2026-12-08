@@ -41,3 +41,19 @@ That freehand marks at fit-to-screen size are precise enough to say "this part";
 - The marked copy is drawn on the composer's own 1600 px copy (the phone's original is gone once the Mac has it), so
   it is never larger than that.
 - Simulator build green; all 30 LogicTests runners green.
+
+## Decided in review 1 (Opus)
+- BLOCKER fixed: Mark is offered on every waiting picture, a marked copy included, and a copy of a copy hid the real
+  photo from the agent's note (C1 called "unmarked"). `marksFor` now links a copy of a copy to the photo itself, and
+  `wireNote` never takes a copy as an original (a record that links copy to copy still names the photo once).
+- Two copies of one photo name it once: the second says "another marked copy of the original named above".
+- Turning the phone (or the line under the canvas appearing) resized the canvas and left the marks in old
+  coordinates: `MarkCanvasView` scales its drawing with its size.
+- The Mark sheet no longer dismisses its presenter in the same step: the preview closes in the cover's onDismiss.
+- VoiceOver: the canvas allows direct interaction. Clear is one undoable step; the canvas's undo actions are removed
+  when the sheet goes.
+- Tests added: agent scope; the same owner name in the other scope; another agent; the chain in three orders; a
+  legacy copy-to-copy record; `marks` absent from the row; `Board.withMarks(URLRequest?, String?)` (the chat and the
+  room share it); `Board.markFit`; the chat's attach sending the header (a mutant dropping it is red).
+- Not tested here: the room's call site (RoomStore is compiled only into the sweep runner; it calls the same tested
+  helper), the PencilKit coordinate mapping (needs a device or a UI test), the rotation scaling.
