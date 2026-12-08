@@ -24,8 +24,8 @@ function lift(name) {
 const pjNoAgentsLine = new Function(lift('pjNoAgentsLine') + '\nreturn pjNoAgentsLine;')();
 
 test('on a project joined from another account, the empty line speaks of your own agents', () => {
-  assert.equal(pjNoAgentsLine({ id: 'p1', shared: { owner: 'dana-ruiz', description: '' } }), 'None of your agents are on it yet.');
-  assert.equal(pjNoAgentsLine({ id: 'p1', shared: { owner: null } }), 'None of your agents are on it yet.');
+  assert.equal(pjNoAgentsLine({ id: 'p1', shared: { owner: 'dana-ruiz', description: '' } }), 'None of your agents are on this project yet.');
+  assert.equal(pjNoAgentsLine({ id: 'p1', shared: { owner: null } }), 'None of your agents are on this project yet.');
 });
 
 test('CONTROL: your own project, an own-computer share (sharedRoom only) and no project keep the old line', () => {

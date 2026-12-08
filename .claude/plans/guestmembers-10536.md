@@ -10,7 +10,7 @@ the room is empty.
 
 ## Change (web/index.html, plus tests and a shot screen)
 
-1. `pjNoAgentsLine(p)`: "None of your agents are on it yet." when `p.shared` is set, else "No agents on this
+1. `pjNoAgentsLine(p)`: "None of your agents are on this project yet." when `p.shared` is set, else "No agents on this
    project yet.". server.js sets `shared` on a project only for a member link (role 'member'), never for this
    account's own other computer (role 'self'), so no text match and no wait for the async members answer.
 2. The three places that write the empty line call it: `paintSettingsMembers`, `paintOneProject`, and the rail's

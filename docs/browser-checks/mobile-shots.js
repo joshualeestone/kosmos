@@ -1648,21 +1648,12 @@ const SCREENS = [
   /* kosmos#10536: a project this board JOINED from another account, with none of this board's agents on it. The
      throwaway board joined nothing, so the projects answer is edited in this screen's own context. */
   { name: 'fed-guest-members', owner: 'Mona Lisa', noServiceWorker: true, go: async (page, data) => {
-    // The projects answer marks this project as joined from another account (server.js sets shared only for a member
-    // link) with nobody of this board's on it, which is what a guest sees right after Join.
-    await page.route((u) => new URL(u).pathname === '/api/projects', async (r) => {
-      if (r.request().method() !== 'GET') return r.continue();
-      const res = await r.fetch();
-      const body = await res.json();
-      const list = Array.isArray(body) ? body : (body.projects || []);
-      for (const p of list) if (p.id === data.projectId) { p.shared = { owner: 'dana-ruiz', description: 'Planning the spring catalogue together.' }; p.agents = []; }
-      return r.fulfill({ response: res, json: body });
-    });
+    await editProjects(page, data.projectId, (p) => Object.assign(p, { shared: { owner: 'dana-ruiz', description: 'Planning the spring catalogue together.' }, agents: [] }));
     await openTab(page, 'projects');
     await page.click(`#pj-list .pj-row[data-project="${data.projectId}"]`);
     await page.waitForSelector('#pj-one-view', { state: 'visible', timeout: 8000 });
-    await page.waitForFunction(() => /None of your agents are on it yet/.test((document.getElementById('pj-one-view') || {}).textContent || '')
-      || /None of your agents are on it yet/.test((document.getElementById('alist') || {}).textContent || ''), null, { timeout: 8000 });
+    await page.waitForFunction(() => /None of your agents are on this project yet/.test((document.getElementById('pj-one-view') || {}).textContent || '')
+      || /None of your agents are on this project yet/.test((document.getElementById('alist') || {}).textContent || ''), null, { timeout: 8000 });
   } },
   /* kosmos#6708: the done step for a code the coordinator bound to one address. The throwaway board has no coordinator,
      so the invite answer is stubbed in this screen's own context with the echo a binding coordinator gives. */
