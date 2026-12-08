@@ -4061,6 +4061,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     /// (reclaimStuckBoard), behind the wake path's gate, read again after the dialog: a board stopped on purpose, an
     /// update, or a start already under way is left alone.
     private func offerOwnBoardRestart(home: String, port: Int) {
+        // Became a connect computer during the asks: its board is being stopped, and there is nothing to offer.
+        guard computerMode != .connect else {
+            logLine("backToThisComputer: this is a connect computer now; no restart offered")
+            return
+        }
         logLine("backToThisComputer: this computer's board held its port and answered neither ask; offering a restart")
         let alert = NSAlert()
         alert.messageText = ownBoardNotAnsweringTitle
