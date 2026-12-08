@@ -753,9 +753,7 @@ async function main(io) {
   if (event === 'SessionEnd' || (event === 'SessionStart' && ['startup', 'clear', 'resume', ''].includes(String(field(evt, 'source') || '')))) {
     try { fs.unlinkSync(awayMissFile(ctx, throttleKey(env, ppid))); } catch { /* none */ }
   }
-  /* kosmos#10422: a startup's "reporting is OFF" belongs to its conversation, which a resume or a compaction carries on with
-     the notice still in it, and which a session end does not take away (a later resume brings it back). Only a new
-     conversation (startup, clear, or no source) drops the mark; a failing startup below marks it again. */
+  /* kosmos#10422: the "reporting is OFF" mark; a failing startup below writes it again. */
   if (event === 'SessionStart' && ['startup', 'clear', ''].includes(String(field(evt, 'source') || ''))) {
     try { fs.unlinkSync(reportOffFile(ctx, throttleKey(env, ppid))); } catch { /* none */ }
   }
@@ -970,7 +968,7 @@ async function main(io) {
     /* kosmos#10422: the session is told OFF just below, so mark it, and the first later prompt whose report the board takes says it is
        on again. Not for a cut-off answer: that said "could not confirm", not off. */
     if (event === 'SessionStart' && !verdict.cutOff) {
-      try { fs.mkdirSync(ctx.throttleDir, { recursive: true }); fs.writeFileSync(reportOffFile(ctx, throttleKey(env, ppid)), String(field(evt, 'session_id') || '')); }
+      try { fs.mkdirSync(ctx.throttleDir, { recursive: true }); fs.writeFileSync(reportOffFile(ctx, throttleKey(env, ppid)), String(field(evt, 'session_id') || '').trim()); }
       catch { /* best effort */ }
     }
     stdout(JSON.stringify({ systemMessage: said, hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: REPORT_OFF_NOTICE + said } }) + '\n');
@@ -1009,17 +1007,15 @@ async function main(io) {
      context. Claude Code adds a UserPromptSubmit hook's additionalContext to the model and types nothing into the
      session. Only the board's hook JSON is printed, and only when there is a notice. */
   if (event === 'UserPromptSubmit') {
-    /* kosmos#10422: this session was told at its start that reporting was off; the board took this prompt's report, so it
-       is on again. The mark goes only where the sentence is printed (tellBackOn), so a branch that prints something else
-       and returns leaves it for the next prompt. */
+    /* kosmos#10422: this session was told at its start that reporting was off, and the board recorded this prompt's report. */
     const off = reportOffFile(ctx, throttleKey(env, ppid));
     let backOn = '';
     if (verdict.ok) {
       let offSession = null;
-      try { offSession = fs.readFileSync(off, 'utf8').trim(); } catch { offSession = null; }
+      try { offSession = String(fs.readFileSync(off, 'utf8')).trim(); } catch { offSession = null; }
       /* The key is the same for every conversation of an agent with a token, so the mark names the conversation that was
          told OFF: another one (a resume of a different conversation) drops it unsaid. An unnamed side is told. */
-      const here = String(field(evt, 'session_id') || '');
+      const here = String(field(evt, 'session_id') || '').trim();
       if (offSession !== null && offSession && here && offSession !== here) {
         try { fs.unlinkSync(off); } catch { /* none */ }
       } else if (offSession !== null) {

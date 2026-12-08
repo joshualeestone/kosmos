@@ -4,9 +4,9 @@
 reporting is OFF" (`<key>.reportoff` in its throttle folder, beside `.reportlost` and `.awaymissed`). The first later
 prompt whose report the board takes deletes the mark and tells the session, as that prompt's additionalContext labelled
 with REPORT_OFF_NOTICE: "Kosmos reporting is ON again for this session ...". Said once. A lost turn end due at the same
-prompt goes in the same one object, after it (the hook prints one object). Only a new conversation (startup, clear, no
-source) drops the mark. A resume, a compaction and a session end keep it, because the conversation still holds the OFF
-notice (review round 1: resume sends no report, so nothing would mark it again). A cut-off startup answer is not marked:
+prompt goes in the same one object, after it (the hook prints one object). A startup, a clear or no source drops the
+mark at the session event. A resume, a compaction and a session end keep it (review round 1: resume sends no report, so
+nothing would mark it again). A cut-off startup answer is not marked:
 it said "could not confirm", not OFF.
 
 **Rejected:**
