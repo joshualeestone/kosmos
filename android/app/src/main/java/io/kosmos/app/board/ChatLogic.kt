@@ -199,6 +199,8 @@ object Chat {
         /** A permission prompt's card (kosmos#7016, read only on a question row), and kosmos#8952's deny-only No. */
         val permission: Permission? = null,
         val denyOnly: DenyOnly? = null,
+        /** kosmos#8046 slice E1: the row's files, each the board's own route (ChatFiles.parse). */
+        val files: List<ChatFiles.Attachment> = emptyList(),
     ) {
         /** Sent again only as the board does: plain words through retry_of, never a reply or a file row. The newest-only
          *  half needs the whole conversation ([failedLine]). */
@@ -266,7 +268,7 @@ object Chat {
             Row(id = idPrefix + base + "#" + n, atRaw = at, at = Agents.isoDate(at), text = text, who = who,
                 notSent = notSent, wayThrough = way, because = because, resendable = resendable, retryable = retryable,
                 retrying = retrying, replyTo = str(row["replyTo"]), from = from, hasFiles = files, reported = row["reported"] == true,
-                permission = card, denyOnly = deny)
+                permission = card, denyOnly = deny, files = ChatFiles.parse(row))
         }
     }
 
@@ -1088,14 +1090,14 @@ object Chat {
 
     /**
      * pjReplyGist: what the line says of the original: its first line (an agent's own leading name dropped), else "a file"
-     * for a message with files, else "a message". The iPhone names the first file; Android's rows keep no file names until
-     * the files slice (E) parses them, so it says "a file" until then.
+     * for a message with files, else "a message". The first file's name, as the iPhone (kosmos#8046 E1 parses them);
+     * "a file" only for a row marked as carrying files none of which could be read.
      */
     fun replyGist(row: Row, agentName: String = "", session: String = ""): String {
         val raw = if (row.who == Who.AGENT) dropSelfName(row.text, listOf(agentName, session)) else row.text
         val words = replyWords(raw)
         if (words.isNotEmpty()) return words
-        return if (row.hasFiles) "a file" else "a message"
+        return row.files.firstOrNull()?.name ?: if (row.hasFiles) "a file" else "a message"
     }
 
     /** pjReplyWords: the first non-empty line, at most two marks on a letter, cut to 80 code points with an ellipsis. */

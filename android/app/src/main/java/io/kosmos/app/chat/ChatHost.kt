@@ -12,6 +12,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -193,6 +194,23 @@ fun ChatHost(
         now = System.currentTimeMillis()
         while (foreground) { kotlinx.coroutines.delay(60_000L - now % 60_000L); now = System.currentTimeMillis() }
     }
+    // kosmos#8046 slice E1: a file card's tap, in this open chat's own scope (closing the chat stops a fetch, so nothing is
+    // handed over after the person left), and only while the chat's account is still the one signed in.
+    val context = LocalContext.current.applicationContext
+    // Its own scope per chat, ended when the chat closes or another agent's chat takes its place, so a fetch
+    // for one chat is never handed over in the next.
+    val openScope = remember(poller, mac) { kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.Main.immediate) }
+    DisposableEffect(openScope) { onDispose { openScope.cancel() } }
+    val files = remember(poller, mac) {
+        ChatFileOpener(
+            context, mac,
+            // Only the blocking cookie read is in the try, so cancellation is never what it catches.
+            cookie = { withContext(Dispatchers.IO) { runCatching { Agents.macCookie(CookieManager.getInstance().getCookie(mac)) }.getOrNull() } },
+            scope = openScope,
+            stillCurrent = { ChatPollers.scope(poller).coroutineContext[kotlinx.coroutines.Job]?.isActive != false },
+            foreground = { lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) },
+        )
+    }
     ChatScreen(
         name = name, state = state, draft = draft,
         onDraft = { draft = it; ChatDrafts.put(mac, poller.session, it); poller.clearNote() },
@@ -216,6 +234,7 @@ fun ChatHost(
         onPress = { option, choices -> ChatPollers.scope(poller).launch { ChatHaptics.press(view, poller, option, choices, macName) } },
         onHoldForPress = { poller.holdForPress() }, clock = poller::clock,
         onOpenBoard = onOpenBoard, onBack = onClose, currentDraft = { draft }, now = now,
-        macName = macName, agentRunning = agentRunning, agent = agent, session = poller.session, waiting = waiting, approval = approval, modifier = modifier,
+        macName = macName, agentRunning = agentRunning, agent = agent, session = poller.session, waiting = waiting, approval = approval,
+        files = files, modifier = modifier,
     )
 }

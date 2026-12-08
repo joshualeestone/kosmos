@@ -71,7 +71,11 @@ class ChatReplyHeadTest {
     @Test fun theGist() {
         assertEquals("a message", Chat.replyGist(row("e", "T", "  ", Chat.Who.AGENT)))
         assertEquals("two", Chat.replyGist(row("w", "T", "\n  two\nlines", Chat.Who.AGENT)))
-        assertEquals("Android keeps no file names yet", "a file", Chat.replyGist(row("f", "T", " ", Chat.Who.AGENT, files = true)))
+        // The first file's name, as the iPhone; "a file" only when none of the files could be read.
+        val pdf = io.kosmos.app.board.ChatFiles.Attachment(id = "0123456789abcdef01234567", name = "Q3 report.pdf",
+            type = "application/pdf", size = 10, kind = "pdf", url = "/api/attachment/0123456789abcdef01234567")
+        assertEquals("Q3 report.pdf", Chat.replyGist(row("f", "T", " ", Chat.Who.AGENT, files = true).copy(files = listOf(pdf, pdf.copy(name = "b.png")))))
+        assertEquals("a file", Chat.replyGist(row("g", "T", " ", Chat.Who.AGENT, files = true)))
         assertEquals("pages are in", Chat.replyGist(row("n", "T", "Dana: pages are in", Chat.Who.AGENT), "Dana", "dana"))
         assertEquals("the person's own words keep a leading name", "Dana: pages are in",
             Chat.replyGist(row("p", "T", "Dana: pages are in", Chat.Who.PERSON), "Dana", "dana"))
