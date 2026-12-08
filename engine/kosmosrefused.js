@@ -44,7 +44,9 @@ function commandPart(cmd) {
   if (nl < 0) return cmd;
   const first = cmd.slice(0, nl);
   /* The tag may be followed by redirections only (<<'E' >/dev/null, <<E 2>&1), measured on this Mac's own refusals. */
-  const m = /<<-?\s*(['"]?)([A-Za-z_][A-Za-z0-9_]*)\1((?:\s+[0-9]*(?:>>?|<|&>>?)&?\S+)*)\s*$/.exec(first);
+  /* A redirection's target holds no < > & (#10464 review 3): with \S+, ">>x" splits two ways and a failing line
+     backtracks exponentially (435 ms at 24 redirections, unbounded past it), on the board's own tick. */
+  const m = /<<-?\s*(['"]?)([A-Za-z_][A-Za-z0-9_]*)\1((?:\s+[0-9]*(?:>>?|<|&>>?)&?[^\s<>&]+)*)\s*$/.exec(first);
   if (!m) return cmd;
   const lines = cmd.slice(nl + 1).replace(/\n+$/, '').split('\n');
   const last = lines[lines.length - 1].replace(/^\t+/, '');
