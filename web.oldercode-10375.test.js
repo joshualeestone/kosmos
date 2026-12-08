@@ -18,10 +18,8 @@ const at = RAW.indexOf(START);
 assert.ok(at > -1, 'the kosmos#10375 block vanished from paintDetailState');
 const BLOCK = RAW.slice(at, RAW.indexOf(END, at));
 
-function stubDoc(lostShown, newConvShown) {
+function stubDoc() {
   const els = {
-    'd-linklost': { hidden: !lostShown },
-    'd-newconv': { hidden: !newConvShown },
     'd-oldcode': { hidden: true },
     'd-oldcode-text': { textContent: '' },
     'd-oldcode-restart': { dataset: { restartAgent: '' } },
@@ -30,7 +28,7 @@ function stubDoc(lostShown, newConvShown) {
 }
 /* eslint-disable-next-line no-new-func */
 const paint = new Function('document', 'card', 'a', BLOCK);
-const run = (card, a, lostShown, newConvShown) => { const d = stubDoc(lostShown, newConvShown); paint(d, card, a); return d.els; };
+const run = (card, a) => { const d = stubDoc(); paint(d, card, a); return d.els; };
 const A = { name: 'Raph', sessionName: 'raph', state: 'idle' };
 const SAY = 'Raph is still running the version of Kosmos it started with, not the one Kosmos runs now, so recent fixes may not reach it. Restart it to bring it in step.';
 
@@ -50,10 +48,10 @@ test('kosmos#10375: not on a stopped, signed-out or restarting agent (each has i
   assert.equal(run({ olderCode: true }, { ...A, state: 'working' })['d-oldcode'].hidden, false, 'CONTROL: a working agent shows it');
 });
 
-test('kosmos#10375: not while the lost-link or new-conversation notice shows (each offers a restart)', () => {
-  assert.equal(run({ olderCode: true }, A, true)['d-oldcode'].hidden, true);
-  assert.equal(run({ olderCode: true }, A, false, true)['d-oldcode'].hidden, true);
-  assert.equal(run({ olderCode: true }, A, false)['d-oldcode'].hidden, false, 'CONTROL: shown without it');
+test('kosmos#10375: not while the card has a lost link or a refused conversation (each has its own notice and restart)', () => {
+  assert.equal(run({ olderCode: true, linkLost: true }, A)['d-oldcode'].hidden, true);
+  assert.equal(run({ olderCode: true, conversationRefused: true }, A)['d-oldcode'].hidden, true);
+  assert.equal(run({ olderCode: true, linkLost: false, conversationRefused: false }, A)['d-oldcode'].hidden, false, 'CONTROL: shown without them');
 });
 
 test('kosmos#10375: the field is read with `in` first (a strict card object throws on a blind read)', () => {
@@ -69,5 +67,5 @@ test('kosmos#10375: markup, empty-message rule, clear on open and the detail rai
   assert.match(RAW, /#d-linklost, #d-newconv, #d-oldcode \{ color:/);
   assert.match(RAW, /const om = document\.getElementById\('d-oldcode-msg'\); if \(om\) om\.textContent = '';/);
   assert.match(RAW, /const DRAIL_NEEDS = \[[^\]]*'d-oldcode'/);
-  assert.doesNotMatch(BLOCK, /—/);
+  assert.doesNotMatch(BLOCK, /\u2014/);
 });
