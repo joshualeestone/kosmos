@@ -17,9 +17,10 @@ Card: joshualeestone/kosmos#10425 (Splinter routed, 2026-12-07; from the 0.8.51 
 - One `builtTag(x)` in engine/tasklist.js; install/kosmos's inline list and the Windows CLI call it, and keep their own
   tag when the module cannot be loaded. The time is builtSinceWords (the latest mark), nothing when unreadable, so a
   row with no readable time prints as before.
-- Only the one-project --mine line names the count (the card's ask). The --all --mine line is left as it is.
+- Both empty --mine open lines name the count: one project's (the card's ask) and every project's (`kosmos task list
+  --mine`, the form agents are told to use; review 2), each with the command that lists them.
 
 ## Steps
-1. [ ] server.js builtMine; tasklist.js acrossLines line; builtTag.
-2. [ ] install/kosmos and tools/windows/kosmos-cli.js call builtTag.
-3. [ ] Tests; review; PR.
+1. [x] server.js builtMine; tasklist.js acrossLines line; builtTag.
+2. [x] install/kosmos and tools/windows/kosmos-cli.js call builtTag.
+3. [x] Tests. [ ] Review; validation; PR.

@@ -182,13 +182,13 @@ test.before(() => {
   projects.edit(parkedId, { paused: true });
 });
 const parked = async (q) => (await (await fetch(`${base}/api/tasks?project=${encodeURIComponent(parkedId)}${q}`)).json()).tasks;
-const parkedMarks = (out) => {
+const parkedMarks = (out, since = ' since [^\\]]+') => {
   const l = (k) => out.split('\n').find((x) => x.includes('Task ' + k)) || '';
   // kosmos#10425: the Mac arm runs with no engine folder (the fallback tag, no time); the time is pinned in tasklist-mine-10425.
-  assert.match(l('pbuilt'), /^\[\d+\] \[built( since [^\]]+)?\] \[project paused\] /, out);
+  assert.match(l('pbuilt'), new RegExp('^\\[\\d+\\] \\[built' + since + '\\] \\[project paused\\] '), out);
   assert.doesNotMatch(l('pbuilt'), /\[on hold\]/, out);
   assert.match(l('popen'), /^\[\d+\] \[on hold\] /, out);
-  assert.match(l('pheld'), /^\[\d+\] \[on hold\] \[built( since [^\]]+)?\] /, out);
+  assert.match(l('pheld'), new RegExp('^\\[\\d+\\] \\[on hold\\] \\[built' + since + '\\] '), out);
   assert.doesNotMatch(l('pheld'), /\[project paused\]/, out);
 };
 test('#5864 route: in a paused project the built task is in built, not held; the unbuilt one is held', async () => {
@@ -244,5 +244,5 @@ test('Mac: task list prints open first, then built, on hold, done; --state keeps
 test('#5864 Mac: a built task in a paused project prints [built] [project paused]', { skip: SKIP_POSIX_SHELL }, async () => {
   const r = await mac(['task', 'list', parkedId]);
   assert.equal(r.code, 0, r.out);
-  parkedMarks(r.out);
+  parkedMarks(r.out, '( since [^\\]]+)?');   // kosmos#10425: no engine folder here, so the fallback tag may print
 });
