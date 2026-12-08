@@ -4006,7 +4006,7 @@ cmd_post() {
         if [ -n "$_cwake" ]; then say "Nothing was posted. Going by the names in it, this post would wake: $_cwake."
         else case "$body" in
           *'"paused":true'*) say "Nothing was posted. This post would wake no agent on this computer: the project's room is paused." ;;
-          *) say "Nothing was posted. Going by the names in it, this post would wake no agent on this computer. To reach someone, start with 'YourName -> Their Name:', @-name them, or use @all." ;;
+          *) say "Nothing was posted. Going by the names in it, this post would wake no agent on this computer. To wake an agent, start with 'YourName -> Their Name:', @-name them, or use @all; to answer the person, write plainly." ;;
         esac; fi
         if [ -n "$_cnote" ]; then say "Kosmos would also answer: $_cnote"; fi
         exit 0

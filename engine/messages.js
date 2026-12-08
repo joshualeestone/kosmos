@@ -2723,7 +2723,7 @@ function outsiderNamed(word, outside, roster) {
    this project, so it reached them nowhere. It finds addressees as addressedMembers does, more strictly, and speaks only of someone it can
    identify on this computer: a real agent's card here (not a stray terminal session, which `kosmos msg` refuses), named in a header that
    is this poster's own, or by a whole-word @-mention. A name it cannot identify says nothing: that could be the person,
-   a member on another computer, or not a name at all, and a false "did not reach them" is worse than none. Never throws;
+   a member on another computer, or not a name at all, and a false "did not reach that agent" is worse than none. Never throws;
    '' when there is nothing to say. */
 function outsidersNote(cleaned, recipients, roster, from, raw) {
   try {
