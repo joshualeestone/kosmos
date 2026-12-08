@@ -259,6 +259,8 @@ const HOST_BRANCH_EXCLUDED = {
 // Selected files whose every test may skip on the runner, each with why. Any OTHER selected file
 // that runs and skips all of its tests is a red: this job is the only place those arms run.
 const ALL_SKIP_OK = {
+  // kosmos#10228: a home and keychain of its own is built for the Mac only; every test skips on Windows (PR #10509).
+  'supervisor.ownkeychain-10228.test.js': 'a home and keychain of its own is built for the Mac only, and every test skips: it runs the Mac and Linux supervisor (bin/agent-supervisor.sh) through /bin/bash by an absolute POSIX path; the arms fake the Mac with POSIX paths, and the engine joins them with path.join, which writes backslashes on Windows; and the helper is for the Mac',
   // kosmos#10086: step 1h of the cut (tools/release.sh, bash on a Mac); all 45 tests skip on Windows (run 47989549048, PR #10446).
   'tools.cut-step1h-10086.test.js': 'it runs lines of tools/release.sh, the bash cut script that runs only on a Mac; Windows never cuts',
   'cli.updating-health-10275.test.js': 'it runs install/kosmos (the Mac and Linux CLI, a bash script) directly by its shebang line, which Windows cannot do',   // kosmos#10275: the Windows CLI does not read the board pause
