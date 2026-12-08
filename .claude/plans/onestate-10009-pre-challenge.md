@@ -2,13 +2,28 @@
 pre_challenge: true
 method: challenge-loop
 branch: onestate-10009
-diff_hash: bba99f310ec378af108c87ac45b98a652567c311f6524a5f93867ae8ad661f80
-validation: failed (helper unavailable on this box: no npm/yarn on PATH for the repo type-check step; validated instead by the page, engine projects and policy test files with the no-schtasks preload, the gated browser check through a Playwright stand-in driving headless Edge, and both browser-check gates, listed below)
+diff_hash: 2638328cf2f1ecb0a00d15bce3363f4254b50645b45758e0f2fe3a69d9426544
+validation: failed (helper unavailable on this box: no npm/yarn on PATH for the repo type-check step; validated instead, after the rebase, by engine/projects-stall-10009.test.js 7/7, web.onestate-10009.test.js 14/14, web.project-needs-you-5688 13/13, web.project-notice-3923 16/16, web.samewait-8215 15/15, web.heldcount-7916 4/4, web.project-question-6483 9/9, web.pill-remembered-3958 11/11, web.tasks-look-3559 16/16, engine/projects.test.js 164 pass / 5 skipped, engine/projects-needsquiet-6341 21 pass / 1 skipped, engine/kosmosrefused-10454 23/23, engine/tasks-waitingon-6157 6/6, both browser-check gates rc 0 locally; server.todayreason-7030 fails 7 of 10 on plain main on this box too; server.test.js hung on this box and is left to CI, where it is in the Windows selection)
 subdir_audit: passed
-timestamp: 2026-12-05T12:11:22Z
-iterations: 8
+timestamp: 2026-12-08T18:06:21Z
+iterations: 13
 converged: false
 ---
+
+## Rebased onto main 2026-12-08 (rounds 9-13)
+
+The 13 reviewed commits were applied to current main as one commit (2,067 commits behind; six conflicts, all main's
+kos_refused (#10454) beside delivery_stall, both kept). Against the reviewed diff, one content line changed:
+NEEDS_REASONS lists kos_refused before delivery_stall. Five more blind rounds ran on the rebased branch:
+
+- Round 9 (rebase 1): WARNING memberInStep had no kos_refused arm -> FIXED (test over every reason, control); WARNING Today stays "other" -> DECIDED (plan, #10057); WARNING needsYouQuiet on an absent member -> comment and test made exact.
+- Round 10 (rebase 2): WARNING every-reason test one-way -> FIXED both ways (control: a new engine reason fails it); WARNING stall under a raised ownBound worded by the ownBound -> DECIDED and said in needsYouReason.
+- Round 11 (rebase 3): WARNING Dismiss offered for a member off the live roster -> FIXED (no Dismiss there; test with control).
+- Round 12 (rebase 4): WARNING an old "elsewhere" dismissal quieted a member off the roster -> FIXED (holds only while present; test with control).
+- Round 13 (rebase 5): BLOCKER the squash lost the Browser-check-surface trailers -> FIXED (restored, plus render-phone-taps-5218.js; both gates rc 0); WARNING main's reportsOff (#10422) not laid over -> FIXED (field-drift test, control); two WARNINGs (a dismissed higher reason hides a later stall; a stopped red member has no Dismiss) -> stopped here under the fleet's review cap (13 rounds in all) and carded as kosmos#10519, not built.
+
+**Converged:** No (stopped at the cap with two WARNINGs carded, #10519). No BLOCKER is open.
+
 
 ## [CHALLENGE-LOOP] Summary
 
