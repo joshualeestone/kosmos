@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: guidedsetup-10405
-diff_hash: 1d40832f7172a64920fa5d77407965092516962688dd03aa86a410a1fbff9595
+diff_hash: f8161b32fac0f9014f55ff0472f8f9076fac7d069584893ae354e624051415db
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-07T21:30:25Z
+timestamp: 2026-12-08T06:23:24Z
 iterations: 6
 converged: true
 ---
@@ -131,3 +131,15 @@ checks that pass unchanged). Fixed in 5092ba0919 with per-check trailers; the se
 - No answers sent leaves specs byte for byte as before, proven by deepEqual (iterations 1, 3, 5)
 - The answers file is written with 'wx' under a strict name pattern, only on the making call, never logged (iterations 1, 4, 5)
 - The browser check runs on chromium and webkit, refuses agent creation, and covers Back both ways, retries and phone width (iteration 3, 6)
+
+#### Rebase after kosmos#10412 merged: resolution review 1
+**Reviewer model:** opus
+Rebased this branch's own commits onto origin/main. engine/teamseed.js and its test conflicted with April's merged, stricter rules (line, case-only duplicate choices). Resolved by hand: main's rules kept, this branch's setup fields beside them.
+- [WARNING] after the rebase the normalLine test cases were all refused by line too, so the test passed with normalLine reduced to line --> FIXED: tab, no-break space and carriage return cases; mutation shows one test red without normalLine
+- [NIT] normalLine's comment described what line already guarantees --> FIXED
+- [NIT] normalLine is stricter than the catalogue builder (a tab in a choice drops the workflow) --> DEFERRED: the board drops, never refuses, by design; noted for the catalogue's owner
+
+#### Rebase after kosmos#10412 merged: resolution review 2
+**Reviewer model:** sonnet
+- No finding above NIT. Checked that nothing outside the two files depends on the old looser line rule (server.js forwards only setup, project and check). Mutations on copies: normalLine reduced to line fails a test; the default-in-choices check removed fails a test.
+- [NIT] the normalLine cases sit inside a larger test --> DEFERRED: diagnostic only, the mutation shows they fire
