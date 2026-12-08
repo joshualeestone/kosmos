@@ -121,31 +121,24 @@ object LinkPreview {
     /** The longest side a picture is decoded at (the card's width at a phone's highest density). */
     const val pictureMaxSidePx = 900
 
-    /** The smallest power of two that brings the longer side to at most [pictureMaxSidePx], counted as BitmapFactory
-     *  rounds (up: 1801 at 2 is 901). */
+    /** The BitmapFactory sample for a picture: the largest power of two that still leaves the longer side at least
+     *  [pictureMaxSidePx] (counted as BitmapFactory rounds, up), so the decode is never smaller than the card needs;
+     *  [fitted] then brings it down to exactly that, as the iPhone's thumbnail decode does. */
     fun sampleSize(width: Int, height: Int): Int {
         if (width <= 0 || height <= 0) return 1
         val long = maxOf(width, height)
         var size = 1
-        while ((long + size - 1) / size > pictureMaxSidePx) size *= 2
+        while ((long + size * 2 - 1) / (size * 2) >= pictureMaxSidePx) size *= 2
         return size
     }
 
-    /** What a picture answer comes to (BoardClient.loadPreviewImage): a picture to decode; [RETRY], asked again when the
-     *  card is drawn again (no answer, a server error, or an answer that is not a picture); [SETTLED], not asked again
-     *  until the pictures are dropped (a 404 or other refusal, an answer over the cap, a picture with no bytes or one
-     *  that will not decode). */
-    enum class Answer { TAKE, RETRY, SETTLED }
-
-    fun pictureAnswer(status: Int, contentType: String?, bytes: ByteArray?, oversize: Boolean): Answer {
-        val ok = status in 200..299
-        val image = (contentType ?: "").lowercase(Locale.ROOT).startsWith("image/")
-        return when {
-            ok && oversize -> Answer.SETTLED
-            ok && image -> if (bytes != null && bytes.isNotEmpty()) Answer.TAKE else Answer.SETTLED   // as a picture that will not decode
-            status == 0 || status >= 500 || ok -> Answer.RETRY
-            else -> Answer.SETTLED
-        }
+    /** A decoded picture's size with its longer side at most [pictureMaxSidePx], keeping its shape (as is when it
+     *  already fits). */
+    fun fitted(width: Int, height: Int): Pair<Int, Int> {
+        val long = maxOf(width, height)
+        if (long <= pictureMaxSidePx || width <= 0 || height <= 0) return width to height
+        val k = pictureMaxSidePx.toDouble() / long
+        return maxOf(1, Math.round(width * k).toInt()) to maxOf(1, Math.round(height * k).toInt())
     }
 
     /** Whether a trim-memory level drops the pictures (DropPicturesOnLowMemory): RUNNING_LOW (10) and RUNNING_CRITICAL
@@ -215,6 +208,10 @@ object LinkPreview {
 
         /** How long to wait before a retry is asked for: longer each time. */
         fun retryAfterMs(path: String): Long = 3_000L * ((tries[path] ?: 0) + 1)
+
+        /** A fetch that found no card on screen for [path] by the time its turn came: not fetched, and asked again when
+         *  a card is drawn again (not counted as a retry). */
+        fun skipped(path: String, since: Int): Pictures<T> = if (since != generation) this else copy(asked = asked - path)
 
         /** A card showing [path] came on screen, or went. */
         fun onScreen(path: String): Pictures<T> = copy(shown = shown + (path to (shown[path] ?: 0) + 1))

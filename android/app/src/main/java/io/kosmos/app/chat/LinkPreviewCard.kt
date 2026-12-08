@@ -192,7 +192,10 @@ class LinkPreviewPictures<T>(
             // TAKE with the picture, or what the answer came to (LinkPreview.pictureAnswer). Cancelled with the chat: the
             // store is then not written at all.
             val (answer, pic) = withContext(io) {
-                gate.withPermit { try {
+                gate.withPermit {
+                // The card may have left the screen while this waited its turn (a fast scroll): no fetch for it then.
+                if ((_store.value.shown[path] ?: 0) == 0) return@withContext null to null
+                try {
                     val c = cookie()
                     val request = LinkPreview.imageRequest(mac, path, c)
                         ?: return@withContext (if (LinkPreview.noSessionYet(mac, path, c)) LinkPreview.Answer.RETRY else LinkPreview.Answer.SETTLED) to null
@@ -213,6 +216,7 @@ class LinkPreviewPictures<T>(
                 } }
             }
             if (pic != null) { _store.value = _store.value.keep(path, pic, since); return@launch }
+            if (answer == null) { _store.value = _store.value.skipped(path, since); return@launch }
             val retry = answer == LinkPreview.Answer.RETRY
             // A retry waits, longer each time, then the store says to ask again; after the last one it settles at once.
             if (retry && _store.value.retriesLeft(path)) pause(_store.value.retryAfterMs(path))
@@ -228,14 +232,18 @@ class LinkPreviewPictures<T>(
     companion object {
         private const val TAG = "LinkPreviewPictures"
 
-        /** BitmapFactory, at [LinkPreview.sampleSize] (never decoded at full size), then turned upright by its EXIF
+        /** BitmapFactory, at [LinkPreview.sampleSize] (never decoded at full size), brought to at most 900 px on the
+         *  longer side ([LinkPreview.fitted]), then turned upright by its EXIF
          *  orientation ([LinkPreview.turnFor]), as the iPhone's decoder does. The framework's ExifInterface reads it
          *  (API 24, the app's minimum: no library added). */
         fun decodeBitmap(bytes: ByteArray): ImageBitmap? {
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
             val opts = BitmapFactory.Options().apply { inSampleSize = LinkPreview.sampleSize(bounds.outWidth, bounds.outHeight) }
-            val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts) ?: return null
+            val sampled = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts) ?: return null
+            val (fw, fh) = LinkPreview.fitted(sampled.width, sampled.height)
+            val bitmap = if (fw == sampled.width && fh == sampled.height) sampled
+                else Bitmap.createScaledBitmap(sampled, fw, fh, true).also { if (it !== sampled) sampled.recycle() }
             val orientation = try {
                 ExifInterface(ByteArrayInputStream(bytes)).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
             } catch (_: Exception) { ExifInterface.ORIENTATION_NORMAL }

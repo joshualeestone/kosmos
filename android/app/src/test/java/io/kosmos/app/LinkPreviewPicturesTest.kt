@@ -31,10 +31,13 @@ class LinkPreviewPicturesTest {
         fun fetch(r: BoardRequest, cap: Int): BoardBytes { asked += r; assertEquals(LinkPreview.pictureMaxBytes, cap); return answer }
     }
 
+    /** A loader whose card for [pic] is on screen ([onScreen] true), as a drawn card registers itself (LinkPreviewUnder):
+     *  a fetch is only made for a picture some card on screen still shows. */
     private fun loader(fake: Fake, mac: String = this.mac, cookie: suspend () -> String? = { "abc" },
-                       decode: (ByteArray) -> String? = { String(it) }, waits: MutableList<Long> = mutableListOf()): LinkPreviewPictures<String> =
+                       decode: (ByteArray) -> String? = { String(it) }, waits: MutableList<Long> = mutableListOf(),
+                       onScreen: Boolean = true): LinkPreviewPictures<String> =
         LinkPreviewPictures(mac, cookie, CoroutineScope(Job() + Dispatchers.Unconfined), fake::fetch, decode,
-            io = Dispatchers.Unconfined, pause = { waits += it }, warn = { _, _ -> })
+            io = Dispatchers.Unconfined, pause = { waits += it }, warn = { _, _ -> }).also { if (onScreen) it.onScreen(pic) }
 
     private fun image(text: String) = BoardBytes(200, "image/jpeg", text.toByteArray())
 
@@ -125,9 +128,10 @@ class LinkPreviewPicturesTest {
         var warned = false
         val l = LinkPreviewPictures(mac, { gate.await() }, scope, fake::fetch, { String(it) }, io = Dispatchers.Unconfined,
             pause = { paused = true }, warn = { _, _ -> warned = true })
+        l.onScreen(pic)
         l.want(pic)
         val asking = l.store.value
-        assertEquals(LinkPreview.Pictures<String>().asking(pic), asking)
+        assertEquals(LinkPreview.Pictures<String>().onScreen(pic).asking(pic), asking)
         scope.cancel()   // the chat closed
         gate.complete("abc")
         assertTrue(fake.asked.isEmpty())
@@ -136,6 +140,17 @@ class LinkPreviewPicturesTest {
         assertEquals(asking, l.store.value)
         assertFalse(paused)
         assertFalse(warned)
+    }
+
+    @Test fun aCardNoLongerOnScreenIsNotFetched() {
+        val fake = Fake(image("PIC"))
+        val l = loader(fake, onScreen = false)
+        l.want(pic)
+        assertTrue(fake.asked.isEmpty())
+        assertTrue("asked again when a card is drawn", l.store.value.wants(pic))
+        assertEquals(0, l.store.value.tick)
+        l.onScreen(pic); l.want(pic)
+        assertEquals("PIC", l.store.value.kept[pic])
     }
 
     @Test fun onlyRealMemoryPressureDrops() {

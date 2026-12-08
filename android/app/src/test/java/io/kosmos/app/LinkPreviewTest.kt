@@ -148,14 +148,27 @@ class LinkPreviewTest {
         assertNull(LinkPreview.imageRequest("https://studio.kosmosplus.com/", pic, null))
     }
 
-    @Test fun pictureDecodedAtMost900OnTheLongerSide() {
-        assertEquals(1, LinkPreview.sampleSize(800, 600))
+    @Test fun theDecodeIsNeverSmallerThanTheCardNeeds() {
+        assertEquals(1, LinkPreview.sampleSize(800, 600))     // already under: as is
         assertEquals(1, LinkPreview.sampleSize(900, 900))
-        assertEquals(2, LinkPreview.sampleSize(1200, 800))
-        assertEquals(4, LinkPreview.sampleSize(600, 3000))
-        assertEquals(4, LinkPreview.sampleSize(1801, 10))   // BitmapFactory rounds up: 1801 at 2 would be 901
+        assertEquals(1, LinkPreview.sampleSize(1200, 800))    // halving would leave 600: decoded whole, then fitted
+        assertEquals(2, LinkPreview.sampleSize(600, 3000))    // 1500, then fitted to 900
+        assertEquals(2, LinkPreview.sampleSize(1801, 10))     // 901 (BitmapFactory rounds up)
+        assertEquals(2, LinkPreview.sampleSize(1799, 10))     // 1799 at 2 is 900 (rounded up): exactly enough
         assertEquals(1, LinkPreview.sampleSize(0, 100))
-        for ((w, h) in listOf(4032 to 3024, 901 to 10, 10 to 7200)) assertTrue(maxOf(w, h) / LinkPreview.sampleSize(w, h) <= 900)
+        for ((w, h) in listOf(4032 to 3024, 1000 to 10, 10 to 7200, 1800 to 1800)) {
+            val n = LinkPreview.sampleSize(w, h)
+            val long = (maxOf(w, h) + n - 1) / n
+            assertTrue("never under the card's need", long >= LinkPreview.pictureMaxSidePx)
+            assertTrue("never more than twice it", long < 2 * LinkPreview.pictureMaxSidePx)
+        }
+    }
+
+    @Test fun aDecodedPictureIsFittedTo900KeepingItsShape() {
+        assertEquals(900 to 675, LinkPreview.fitted(1200, 900))
+        assertEquals(450 to 900, LinkPreview.fitted(1000, 2000))
+        assertEquals(800 to 600, LinkPreview.fitted(800, 600))     // fits: as is
+        assertEquals(900 to 1, LinkPreview.fitted(5000, 2))        // never a zero side
     }
 
     // MARK: the picture store
@@ -314,6 +327,14 @@ class LinkPreviewTest {
         assertEquals(listOf(0, -1, -1, 0), m(LinkPreview.turnFor(7)))   // transverse: swap and negate
         assertEquals(listOf(-1, 0, 0, 1), m(LinkPreview.turnFor(2)))    // mirror left-right
         assertEquals(listOf(1, 0, 0, -1), m(LinkPreview.turnFor(4)))    // mirror top-bottom
+    }
+
+    @Test fun aFetchForACardGoneFromTheScreenIsSkippedNotCounted() {
+        val s = LinkPreview.Pictures<Int>().asking("a").skipped("a", since = 0)
+        assertTrue(s.wants("a"))
+        assertEquals(0, s.tick)
+        assertTrue(s.tries.isEmpty())
+        assertFalse(LinkPreview.Pictures<Int>().asking("a").dropped().asking("a").skipped("a", since = 0).wants("a"))   // stale: nothing
     }
 
     // MARK: the rows that carry it
