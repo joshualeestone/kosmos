@@ -68933,6 +68933,10 @@ async function guidedSetupOpen(key, onBack, answers) {
     go.textContent = 'Try again'; go.disabled = false;   // the submit handler reloads while there are no questions
     return;
   }
+  /* kosmos#10414: a team that comes with Kosmos+, on a computer without it, goes to Settings' Kosmos+ section before
+     a single question, from every way in (the Team step's Create, the marketplace's Add). The specs route refuses it
+     anyway and keeps nothing; this saves the person answering questions for a team they cannot add yet. */
+  if (body.plus && body.plus.have === false) { GS = null; plusLead(); return; }
   document.getElementById('gs-go').textContent = 'Continue';
   const wf = body.team.workflow;
   // No questions to ask now (or none at all): straight on to the Team step, as a team without a workflow goes.
