@@ -28,7 +28,8 @@
  *   - for a caller that takes the day's hold (never one that asks FRESH_MS: letting in a device, what outlives the window);
  *   - never on a time-bounded route (server.js asks for none of those here).
  * The cookie's own life is longer than the trust (COOKIE_MAX_AGE_S), so the server's record is what ends it. What ends it
- * early: thirty days unused; resetting the second step; the Remove button on this computer's Devices list, forgetting this computer, or signing
+ * early: thirty days unused; resetting the second step FROM THIS COMPUTER (a reset made on another of the account's
+ * computers does not reach this one: kosmos#9852 plan, accepted limit); the Remove button on this computer's Devices list, forgetting this computer, or signing
  * it in to an account, each of which forgets every trusted browser (forgetTrusted; windows that already typed a code
  * keep their own day, as before); a new code typed in a trusted browser, which ends its previous cookie's trust;
  * and, at the gate, Sign out everywhere or removing the laptop, after which no window from it is let in until it signs in
@@ -126,7 +127,8 @@ function trustedNow(cookie, now) {
   if (now - v.saved >= TRUSTED_SAVE_EVERY_MS) { v.saved = now; saveTrusted(); }
   return true;
 }
-/* Forget every trusted browser: removing a device on this computer ends them all (server.js). */
+/* Forget every trusted browser. Callers: the Remove button, Forget, signin-register, setup-complete and second-reset
+   (server.js), and every change of this computer's identity (engine/remote.js forgetPendingSnapshot). */
 function forgetTrusted() {
   forgets += 1;
   trusted = new Map();
