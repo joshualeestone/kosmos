@@ -93,11 +93,12 @@ test('#10432: the agent\'s instruction file is the skill with its name filled in
   assert.equal(catalogue.moduleInstructions('no-such', 'Matilda'), null);
 });
 
-test('#10432: the list shows a module after every team, as one agent that comes with Kosmos+ (CONTROL: teams unchanged)', () => {
+test('#10432: asked for modules (the marketplace), the list shows each after every team, as one agent that comes with Kosmos+ (CONTROL: teams unchanged)', () => {
   hold(undefined);
-  const before = teamseed.list();
+  const before = teamseed.list(undefined, { modules: true });
   hold([mod({})]);
-  const r = teamseed.list();
+  assert.deepEqual(teamseed.list(), before, 'not asked (the Team step dropdown): teams alone, exactly as before');
+  const r = teamseed.list(undefined, { modules: true });
   assert.equal(r.ok, true);
   assert.deepEqual(r.teams.slice(0, before.teams.length), before.teams, 'the teams, in their order, are what they were');
   const last = r.teams[r.teams.length - 1];
@@ -108,7 +109,7 @@ test('#10432: the list shows a module after every team, as one agent that comes 
 test('#10432: a module whose key is a team\'s is left out, so a key always means one thing', () => {
   const teamKey = BASE.teams[0].key;
   hold([mod({ key: teamKey })]);
-  assert.equal(teamseed.list().teams.filter((t) => t.key === teamKey).length, 1);
+  assert.equal(teamseed.list(undefined, { modules: true }).teams.filter((t) => t.key === teamKey).length, 1);
   assert.notEqual(teamseed.detail(teamKey).team.module, true, 'the key opens the team');
 });
 

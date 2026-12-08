@@ -166,6 +166,23 @@ test('list and detail read the catalogue; an unknown team is a 404', async () =>
   assert.equal((await call('POST', '/api/teams/seeded/nope/specs', { names: {} })).status, 404);
 });
 
+/* kosmos#10432: the catalogue's modules reach the list only when the marketplace asks (?modules=1); the Team step's
+   dropdown asks without it and gets the teams alone, as before. */
+test('#10432: ?modules=1 adds the modules after the teams; without it the list is the teams alone', async () => {
+  const MOD = { key: 'tidy-up', rank: 1, label: 'Tidy Up', blurb: 'Tidies an export', purpose: 'p', project: { name: 'Tidy', goal: 'g' },
+    agent: { slot: 'module', title: 'Data Tidier', name: 'Matilda', focus: [] }, workflow: { promise: 'Tidy copies', setup: [] } };
+  teamseed.setCatalogue({ ...CATALOGUE, modules: () => [MOD], moduleEntry: (k) => (k === MOD.key ? MOD : null) });
+  try {
+    const plain = await call('GET', '/api/teams/seeded');
+    assert.equal(plain.status, 200);
+    assert.deepEqual(plain.json.teams.map((t) => t.key), ['marketing']);
+    const asked = await call('GET', '/api/teams/seeded?modules=1');
+    assert.equal(asked.status, 200);
+    assert.deepEqual(asked.json.teams.map((t) => t.key + ':' + t.kind), ['marketing:business', 'tidy-up:module']);
+    assert.equal(asked.json.teams[1].plus, true, 'a module comes with Kosmos+');
+  } finally { teamseed.setCatalogue(CATALOGUE); }
+});
+
 test('specs refuses a bad name with a 400 and creates nothing', async () => {
   teamseed.setCatalogue(CATALOGUE);
   const before = create.createdCount();
