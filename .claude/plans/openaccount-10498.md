@@ -33,3 +33,8 @@ A real Remove for unsealed own rooms. Lifting the refusal to seal such a room mu
 engine/fedseats.openaccount-10498 (6, mutation-checked: dropping selfShared reds one), server.ownremove-7028 (+1, with
 the old-shape control), web.ownopen-10498 (5, the real fedOwnHtml/fedOwnSig/fedOwnOpenKept). Every test naming fedseats, fedOwn or
 own-allowed: 447/447 across 16 files.
+
+## Review 2 (Sonnet)
+No BLOCKER or MAJOR. Fixed: the grace citation (kosmos#6636), and a pin that fedOwnLoad passes (allowedAns, prev,
+allowedMissed) in that order and stores the flag. Left as named: ownOpenToAccount on an unreadable room is not tested
+(ownerClearRoom answers false when the room state cannot be read, so the line is not shown, the safe side).
