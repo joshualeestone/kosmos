@@ -121,12 +121,25 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.MutableState
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.TextRange
+import io.kosmos.app.board.ChatEmoji
 
 /** The chat's colours: the board's tokens, as ChatView.swift and AgentsView.swift's Palette list them. */
 class ChatPalette(val dark: Boolean) {
@@ -285,13 +298,22 @@ fun ChatScreen(
         @Suppress("DEPRECATION") view.announceForAccessibility(Chat.replyingLine(row, name, session))
         focusAsk++
     }
+    // kosmos#8046 audit item 8: the emoji panel, in the keyboard's place while open (ChatView's emojiOpen). Kept through a
+    // rotation; a new opening of the chat starts with it closed (ChatView's onDisappear). Back closes it first: this is
+    // composed after ChatHost's own Back, which closes the chat.
+    var emojiOpen by rememberSaveable(state.chatOpening, key = "chat-emoji-" + state.chatOpening) { mutableStateOf(false) }
+    BackHandler(enabled = emojiOpen) { emojiOpen = false }
 
     KeyboardLeftToTheChat()
     Column(modifier.fillMaxSize().background(p.ground).statusBarsPadding().imePadding()) {
         val header = Agents.chatHeader(agent, lost = state.notAnswering)
         // Nothing to search before a conversation is read.
         TopBar(name, header, p, onBack, onSearch = if (state.thread != null) ({ searchOpen = true; searchFocus++ }) else null)
-        if (searchMode) ChatSearchBar(query, p, searchFocus, onQuery = { query = it; sentWhileSearching = false }, onPutAway = putSearchAway)
+        // The search field taking the keyboard closes the emoji panel, as the box does (agreed with Kano: wired by whichever
+        // of the two rebased second).
+        if (searchMode) Box(Modifier.onFocusChanged { if (it.hasFocus && emojiOpen) emojiOpen = false }) {
+            ChatSearchBar(query, p, searchFocus, onQuery = { query = it; sentWhileSearching = false }, onPutAway = putSearchAway)
+        }
         HorizontalDivider(color = p.separator, thickness = 0.5.dp)
         if (state.thread != null && (state.notAnswering || state.refused != null)) {
             Text(
@@ -345,6 +367,7 @@ fun ChatScreen(
             name = name, draft = draft, p = p, note = note ?: state.pressLine ?: ChatSearch.sentWhileSearching.takeIf { sentWhileSearching },
             noteDanger = note == null && state.pressLine != null,
             replying = replying?.let { Chat.replyingLine(it, name, session) }, onStopReplying = { replyingAt = null }, field = field,
+            emojiOpen = emojiOpen, onEmojiOpen = { emojiOpen = it }, currentDraft = currentDraft,
             onDraft = { onDraft(it); blocked = null },
             onSend = {
                 // Chat.submit (tested): the box as it is now, not as this composition drew it, so a second tap in the
@@ -816,10 +839,14 @@ private fun Conversation(
     // kosmos#8046 slice D: the working line's room, kept under the newest message whether or not it shows, so its coming
     // and going moves nothing (ChatView's endRoom: the line plus 10). One line of 13 sp at the drawn text size.
     val workingRoom = with(LocalDensity.current) { 18.sp.toDp() } + 10.dp
+    // More's one sheet in this chat, held here (as the iPhone's MessageActionsHost holds its target), so a new message
+    // moving its message off the screen, or a read replacing the row, cannot take it away mid-choice.
+    val moreSheet = remember { mutableStateOf<MoreTarget?>(null) }
     // One message menu at a time in the chat, as the iPhone shows one sheet at a time (kosmos#8046 slice C); unlike its
     // sheet, a menu goes with its message (see LocalOpenMenu). A press that catches the list moving opens none.
     CompositionLocalProvider(LocalOpenMenu provides remember { mutableStateOf<Any?>(null) },
-        LocalListMoving provides remember(list) { { list.isScrollInProgress } }) {
+        LocalListMoving provides remember(list) { { list.isScrollInProgress } }, LocalOpenMore provides moreSheet) {
+    moreSheet.value?.let { t -> key(t) { MoreReactions(t.mine, p, close = { moreSheet.value = null }, pick = t.react) } }
     Box(Modifier.fillMaxSize()) {
         LazyColumn(state = list, modifier = Modifier.fillMaxSize(),
             contentPadding = androidx.compose.foundation.layout.PaddingValues(top = 8.dp, bottom = workingRoom)) {
@@ -1162,7 +1189,8 @@ private fun ReplyHeadLine(head: Chat.ReplyHead, hidden: Boolean, p: ChatPalette,
 
 /** kosmos#8046 slice C: a kept message's long press offers Copy text ([Chat.copyText]: the text as the Mac holds it), as
  *  the iPhone's sheet does for any message, and on the agent's own messages the quick reactions ([react], slice C2 part
- *  3) and Reply ([reply], part 2); Delete is a later slice. Only a long press: a tap does nothing, so the bubble is not
+ *  3) with More after them (the chat's sheet of the 80, audit item 8) and Reply ([reply], part 2); Delete is a later
+ *  slice. Only a long press: a tap does nothing, so the bubble is not
  *  announced as a button. For TalkBack, all are actions on the bubble's own text element ([content] puts them there),
  *  which keeps its words and each link's own entry; nothing is merged. */
 @Composable
@@ -1174,11 +1202,23 @@ private fun CopyMenu(
 ) {
     // One shape with or without a menu, so a row whose text comes or goes keeps its bubble's state.
     val menu = rememberMenu(key)
+    // More's sheet (the iPhone's sheet at full height): opened from the menu's quick row, or by TalkBack's action, and
+    // held by the chat (LocalOpenMore). Not kept through a rotation, as the long-press menu is not either.
+    val moreSheet = LocalOpenMore.current
     // A row that loses its text closes its menu, so it does not come back by itself when the text does.
     if (text == null) SideEffect { menu.close() }
     val clipboard = LocalClipboardManager.current
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
+    // More needs the room, so it lowers the keyboard first, as the iPhone's does (MessageActionsHost).
+    val keyboard = LocalSoftwareKeyboardController.current
+    val focusManager = LocalFocusManager.current
+    val openMore = {
+        if (react != null && moreSheet != null) {
+            keyboard?.hide(); focusManager.clearFocus()
+            moreSheet.value = MoreTarget(pills.filter { it.mine }.map { it.emoji }.toSet(), react)
+        }
+    }
     val moving = LocalListMoving.current
     // Rebuilt with each composition, so a menu left open while a read changes the row copies the text shown now.
     val copy = { if (text != null) { clipboard.setText(AnnotatedString(text)); copied(context) } }
@@ -1191,18 +1231,66 @@ private fun CopyMenu(
         }
     }) {
         content(if (text == null) Modifier else Modifier.semantics {
-            // Reply, then each reaction, then Copy text (ChatView's replyActions, then the bubble's copy).
+            // Reply, then each reaction and More, then Copy text (ChatView's replyActions, then the bubble's copy).
             customActions = listOfNotNull(reply?.let { r -> CustomAccessibilityAction(Chat.replyAction) { r(); true } }) +
-                (if (react == null) emptyList() else Chat.reactActions(pills).map { (label, e) -> CustomAccessibilityAction(label) { react(e); true } }) +
+                (if (react == null) emptyList() else Chat.reactActions(pills).map { (label, e) -> CustomAccessibilityAction(label) { react(e); true } } +
+                    listOfNotNull(moreSheet?.let { CustomAccessibilityAction(ChatEmoji.moreLabel) { openMore(); true } })) +
                 CustomAccessibilityAction(Chat.copyTextAction) { copy(); true }
         })
         // The menu is a window of its own, so the app's text size reaches it only through AppTextSizeScope.
         if (text != null) MessageMenu(menu.shown, menu::close, p) {
             // The quick reactions first, as the iPhone's sheet; a tap toggles one and closes the menu.
-            if (react != null) QuickReactions(pills, p) { e -> menu.close(); react(e) }
+            if (react != null) QuickReactions(pills, p, onMore = { menu.close(); openMore() }) { e -> menu.close(); react(e) }
             // Reply next, as the iPhone's sheet puts it above Copy.
             if (reply != null) DropdownMenuItem(text = { Text(Chat.replyAction, color = p.primary) }, onClick = { menu.close(); reply() })
             DropdownMenuItem(text = { Text(Chat.copyTextAction, color = p.primary) }, onClick = { copy(); menu.close() })
+        }
+    }
+}
+
+/** kosmos#8046 audit item 8: More (the iPhone's sheet at full height): "Reactions" and Done over the board's 80, eight to a
+ *  row, the person's own marked; a pick toggles that reaction at once and then closes the sheet, as the iPhone's pick
+ *  does (react, then dismiss). */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun MoreReactions(mine: Set<String>, p: ChatPalette, close: () -> Unit, pick: (String) -> Unit) {
+    val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val scope = rememberCoroutineScope()
+    // The marks as they stand: a pick here toggles its own, so a sheet that settles back open shows what went. A change
+    // from elsewhere while it is open (the Mac's answer, a refusal included) is not followed, as the iPhone's sheet holds
+    // what it opened on.
+    var marked by remember { mutableStateOf(mine) }
+    // Done and a pick act at once, then slide the sheet away as a swipe does and close it. Only the first tap acts (a
+    // second, or a pick racing Done, would toggle a reaction twice), and the sheet closes once the slide ends, however it
+    // ends: a second touch can cut the slide short and settle the sheet back open, and it still closes then (without the
+    // rest of its slide), since the pick has already gone.
+    var leaving by remember { mutableStateOf(false) }
+    val act: (() -> Unit) -> Unit = { now ->
+        if (!leaving) {
+            leaving = true; now()
+            // Also run when the hide is cancelled (the chat leaving mid-slide, or a touch cutting it short): close() then
+            // only clears the chat's holder, which is what ends the sheet.
+            scope.launch { sheet.hide() }.invokeOnCompletion { close() }
+        }
+    }
+    ModalBottomSheet(onDismissRequest = close, sheetState = sheet, containerColor = p.ground) {
+        // The sheet is a window of its own, so the app's text size reaches it only through AppTextSizeScope.
+        AppTextSizeScope {
+            // ModalBottomSheet keeps its content clear of the navigation bar itself.
+            Column(Modifier.fillMaxWidth()) {
+                Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(ChatEmoji.moreTitle, color = p.primary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.weight(1f).semantics { heading() })
+                    // Done only closes, as the iPhone's; in the link colour, the app's colour for a text button (the
+                    // iPhone's is its gold).
+                    Box(Modifier.sizeIn(minWidth = 64.dp, minHeight = 44.dp).clickable(role = Role.Button) { act {} },
+                        contentAlignment = Alignment.Center) {
+                        Text(ChatEmoji.done, color = p.link, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+                EmojiGrid(p, { e -> act { pick(e); marked = if (e in marked) marked - e else marked + e } }, marked = marked,
+                    spoken = { e -> ChatEmoji.reactSpoken(e, e in marked) })
+            }
         }
     }
 }
@@ -1214,16 +1302,20 @@ private fun CopyMenu(
  *  count, so the person's own is marked selected, where here the words already say it. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun QuickReactions(pills: List<Chat.Reaction>, p: ChatPalette, onPick: (String) -> Unit) {
+private fun QuickReactions(pills: List<Chat.Reaction>, p: ChatPalette, onMore: () -> Unit, onPick: (String) -> Unit) {
     FlowRow(Modifier.padding(horizontal = 6.dp, vertical = 2.dp)) {
         for (e in Chat.quickReactions) {
             val mine = pills.any { it.emoji == e && it.mine }
             Box(Modifier.sizeIn(minWidth = 44.dp, minHeight = 44.dp).clip(CircleShape)
                 .background(if (mine) p.personBubble else Color.Transparent)
                 .clickable(role = Role.Button) { onPick(e) }
-                .clearAndSetSemantics { contentDescription = if (mine) "Remove your $e" else "React with $e" },
+                .clearAndSetSemantics { contentDescription = ChatEmoji.reactSpoken(e, mine) },
                 contentAlignment = Alignment.Center) { Text(e, fontSize = 22.sp) }
         }
+        // More last, as the iPhone's: the board's whole list in a sheet.
+        Box(Modifier.sizeIn(minWidth = 44.dp, minHeight = 44.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onMore)
+            .clearAndSetSemantics { contentDescription = ChatEmoji.moreLabel },
+            contentAlignment = Alignment.Center) { FaceGlyph(p.secondary, plus = true) }
     }
 }
 
@@ -1266,6 +1358,13 @@ private fun ReactionPills(pills: List<Chat.Reaction>, p: ChatPalette, toggle: ((
  *  one on a phone-sent message when the next read turns it into the Mac's kept one. This differs from the iPhone, whose
  *  one sheet holds what it was opened on so a replaced row cannot take it away; Copy text here copies the text shown. */
 private val LocalOpenMenu = compositionLocalOf<MutableState<Any?>?> { null }
+
+/** What More's sheet was opened on: the reactions already the person's (marked) and how to toggle one on that message. */
+private class MoreTarget(val mine: Set<String>, val react: (String) -> Unit)
+
+/** The chat's one More sheet (kosmos#8046 audit item 8); unlike a message's menu, it stays when its message leaves the
+ *  screen, as the iPhone's sheet does. */
+private val LocalOpenMore = compositionLocalOf<MutableState<MoreTarget?>?> { null }
 
 /** Whether the chat's list is moving (a fling, a drag): a press that lands on a moving list is the reader catching it. */
 private val LocalListMoving = compositionLocalOf<() -> Boolean> { { false } }
@@ -1444,26 +1543,73 @@ private fun Composer(
     name: String, draft: String, p: ChatPalette, note: String?, onDraft: (String) -> Unit, onSend: () -> Unit, noteDanger: Boolean = false,
     /** kosmos#8046 slice C2: "Replying to Dana: ..." while the next send answers a message, with its x. */
     replying: String? = null, onStopReplying: () -> Unit = {}, field: FocusRequester = remember { FocusRequester() },
+    /** kosmos#8046 audit item 8: the emoji panel open, in the keyboard's place (the caller keeps it). */
+    emojiOpen: Boolean = false, onEmojiOpen: (Boolean) -> Unit = {},
+    /** The box's words now, not as this composition drew them: two picks in one frame are two picks (the iPhone's
+     *  kosmos#7268 review 3). */
+    currentDraft: () -> String = { draft },
 ) {
-    Column(Modifier.fillMaxWidth().background(p.ground).navigationBarsPadding()) {
+    // The box's words with their cursor, so an emoji goes in at the cursor (ChatEmoji.insert, the board's pjEmojiInsert).
+    // The words themselves are the caller's [draft]: when it changes from outside (a send empties it, a restore), the
+    // cursor goes to its end. That needs the draft to come back exactly as given (ChatHost keeps the string as it is): a
+    // store that trimmed or lagged would put the cursor at the end on every key.
+    var typed by remember { mutableStateOf(TextFieldValue(draft, TextRange(draft.length))) }
+    val value = if (typed.text == draft) typed else TextFieldValue(draft, TextRange(draft.length))
+    val keyboard = LocalSoftwareKeyboardController.current
+    val focusManager = LocalFocusManager.current
+    // The face opens the panel and lets the keyboard go; the keyboard symbol closes it and brings the keyboard back
+    // (ChatView's ComposerEmojiButton action). Asked a frame later, once the panel has gone from the layout.
+    var typeAsk by remember { mutableIntStateOf(0) }
+    // The selection as it was when the panel opened: the box losing focus collapses it to a cursor (foundation 1.7.3's
+    // deselect), but a pick replaces it, as on the iPhone and the board. After a pick it is the cursor after the glyph.
+    // Not kept through a rotation, nor is the box's cursor (both go to the end of the words), as before this change.
+    var kept by remember { mutableStateOf<TextRange?>(null) }
+    // However the panel closes (the keyboard symbol, a tap in the box, Back, a new opening), the kept place goes with it.
+    LaunchedEffect(emojiOpen) { if (!emojiOpen) kept = null }
+    // Words changed from outside (a send, a restore) take over the box with the cursor at their end, and the kept place
+    // goes, so a later return of the old words never brings back an old place in them.
+    // Compared with the words now, not this composition's draft: a key or a pick landing before the effect runs is the
+    // box's own and keeps its place.
+    LaunchedEffect(draft) { val now = currentDraft(); if (typed.text != now) { typed = TextFieldValue(now, TextRange(now.length)); kept = null } }
+    // While the panel is open the box is unfocused (opening clears focus; a tap in the box closes the panel), so nothing
+    // but a pick moves the place, and kept, the cursor after the last pick, cannot go stale against the box's own.
+    LaunchedEffect(typeAsk) { if (typeAsk > 0) { withFrameNanos { }; runCatching { field.requestFocus() }; keyboard?.show() } }
+    // The navigation bar's room is under the box, or under the panel while it is open (which carries it in its colour).
+    // Sideways (a 3-button bar in landscape) the box always keeps clear of it.
+    Column(Modifier.fillMaxWidth().background(p.ground).then(
+        if (emojiOpen) Modifier.windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Horizontal))
+        else Modifier.navigationBarsPadding())) {
         note?.let { Text(it, color = if (noteDanger) p.danger else p.secondary, fontSize = 13.sp,
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) }
         replying?.let { ReplyStrip(it, p, onStopReplying) }
         Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.Bottom) {
-            Box(Modifier.weight(1f).clip(RoundedCornerShape(20.dp)).background(p.field).padding(horizontal = 14.dp, vertical = 10.dp)) {
-                if (draft.isEmpty()) Text(Chat.placeholder(name), color = p.secondary, fontSize = 16.sp)
-                BasicTextField(
-                    value = draft, onValueChange = onDraft, minLines = 1, maxLines = 6,
-                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
-                        capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Sentences),
-                    textStyle = TextStyle(color = p.primary, fontSize = 16.sp),
-                    cursorBrush = SolidColor(p.link),
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 21.dp).focusRequester(field)
-                        // Named only while empty, so TalkBack reads the typed words, not the placeholder, once there are some.
-                        .then(if (draft.isEmpty()) Modifier.semantics { contentDescription = Chat.placeholder(name) } else Modifier)
-                        // As the board's aria-describedby: the reply is heard whenever the box is reached, not only when chosen.
-                        .then(if (replying != null) Modifier.semantics { stateDescription = replying } else Modifier),
-                )
+            Row(Modifier.weight(1f).clip(RoundedCornerShape(20.dp)).background(p.field).padding(start = 14.dp, end = 2.dp),
+                verticalAlignment = Alignment.Bottom) {
+                // At least the face's 44 dp, the one line centred in it (taller text grows the box as before).
+                Box(Modifier.weight(1f).heightIn(min = 44.dp).padding(vertical = 10.dp), contentAlignment = Alignment.CenterStart) {
+                    if (draft.isEmpty()) Text(Chat.placeholder(name), color = p.secondary, fontSize = 16.sp)
+                    BasicTextField(
+                        value = value, onValueChange = { v -> typed = v; if (v.text != currentDraft()) onDraft(v.text) }, minLines = 1, maxLines = 6,
+                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                            capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Sentences),
+                        textStyle = TextStyle(color = p.primary, fontSize = 16.sp),
+                        cursorBrush = SolidColor(p.link),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 21.dp).focusRequester(field)
+                            // Typing in the box closes the panel (ChatView: composerFocused closes emojiOpen).
+                            .onFocusChanged { if (it.isFocused && emojiOpen) onEmojiOpen(false) }
+                            // Named only while empty, so TalkBack reads the typed words, not the placeholder, once there are some.
+                            .then(if (draft.isEmpty()) Modifier.semantics { contentDescription = Chat.placeholder(name) } else Modifier)
+                            // As the board's aria-describedby: the reply is heard whenever the box is reached, not only when chosen.
+                            .then(if (replying != null) Modifier.semantics { stateDescription = replying } else Modifier),
+                    )
+                }
+                EmojiButton(emojiOpen, p) {
+                    if (emojiOpen) { onEmojiOpen(false); typeAsk++ }
+                    else {
+                        kept = if (typed.text == currentDraft()) typed.selection else null
+                        keyboard?.hide(); focusManager.clearFocus(); onEmojiOpen(true)
+                    }
+                }
             }
             // The arrow shows only when there is something to send (ComposerLogic); Return makes a new line.
             if (Chat.sameWords(draft).isNotEmpty()) {
@@ -1474,6 +1620,14 @@ private fun Composer(
                 }
             }
         }
+        // In the keyboard's place while open: the keyboard has gone, so the panel sits where it was.
+        if (emojiOpen) EmojiPanel(p, pick = { g ->
+            val now = currentDraft()
+            val (a, b) = ChatEmoji.pickAt(now, typed.text, typed.selection.start, typed.selection.end, kept?.let { Pair(it.start, it.end) })
+            val (t, c) = ChatEmoji.insert(g, now, a, b)
+            typed = TextFieldValue(t, TextRange(c)); kept = TextRange(c)
+            onDraft(t)
+        })
     }
 }
 

@@ -202,6 +202,8 @@ class ChatFixtureActivity : ComponentActivity() {
                         files = if (show == "files" || show == "reactfiles") fileOpener else null,
                         // Logged, so a device check that taps Send as a new message can see that it went.
                         onSendAsNew = { id -> android.util.Log.i("KosmosFixture", "send as new id=$id") },
+                        // Not applied (the fixture's rows are fixed); logged, so a run can count what a pick sent.
+                        onReact = { e, at -> android.util.Log.i("KosmosFixture", "react emoji=$e at=$at") },
                     )
                 }
                 // A scroll container that shows when the chat closes, as the board WebView does between the list and a
