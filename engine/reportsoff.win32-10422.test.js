@@ -1,8 +1,9 @@
 'use strict';
-require('../test-support/tmpscope');   // this process's temp folders, removed when it exits
+require('../test-support/tmpscope');   // this process's temp folders, removed when it exits (os.tmpdir() is ours)
 /**
- * kosmos#10422 slice 2: a Windows Claude card whose current run has had no report recorded carries reportsOff, so the
- * page can say the board is reading it from the screen. The current run is the newest token minted for the agent.
+ * kosmos#10422 slice 2: a Windows Claude card carries reportsOff while one of the agent's live runs holds the report
+ * hook's reporting-off mark (written when the hook tells a session at its start that reporting is off, removed when it
+ * tells it reporting is on again). The board finds the mark from the run's agent token, which it holds.
  *   node --test engine/reportsoff.win32-10422.test.js
  */
 const fs = require('node:fs');
@@ -15,98 +16,91 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const sendertoken = require('./sendertoken');
 const status = require('./status');
+const hook = require('./kosmos-report-hook');
 
-const MIN = 60 * 1000;
 let n = 0;
-/* A fresh agent name with one minted token; returns its name and the mint's { instance, ms }. */
 function launched() {
   const name = 'zz-reportsoff-' + (++n);
   const m = sendertoken.mint(name);
   assert.ok(m && m.ok, 'premise: the mint worked: ' + JSON.stringify(m));
-  const launch = sendertoken.newestMint(name);
-  assert.ok(launch && launch.instance === m.instance && Number.isFinite(launch.ms), 'premise: newestMint names the mint');
-  return { name, launch, instance: m.instance };
+  return { name, token: m.token, instance: m.instance };
 }
-const report = (ms, instance) => ({ found: true, state: 'idle', at: new Date(ms).toISOString(), instance: instance === undefined ? null : instance });
+const markIn = (dir, token) => { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(hook.reportOffMarkFor(token, dir), 's'); };
 
-test('kosmos#10422: a run with no report recorded is marked, once its startup has had its time', () => {
-  const { name, launch } = launched();
-  assert.deepEqual(status.reportsOffFields(name, { found: false }, launch.ms + 2 * MIN), { reportsOff: true });
+test('kosmos#10422: a live run holding the hook\'s reporting-off mark marks the card; CONTROL: no mark, no field', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'thr-'));
+  const { name, token } = launched();
+  assert.deepEqual(status.reportsOffFields(name, dir), {});
+  markIn(dir, token);
+  assert.deepEqual(status.reportsOffFields(name, dir), { reportsOff: true });
 });
 
-test('kosmos#10422: a run younger than the grace is not marked (its startup report is still on its way)', () => {
-  const { name, launch } = launched();
-  assert.deepEqual(status.reportsOffFields(name, { found: false }, launch.ms + 10 * 1000), {});
+test('kosmos#10422: another agent\'s mark, or a retired run\'s, does not mark this card', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'thr-'));
+  const a = launched();
+  const b = launched();
+  markIn(dir, b.token);
+  assert.deepEqual(status.reportsOffFields(a.name, dir), {}, 'b\'s mark marked a');
+  assert.deepEqual(status.reportsOffFields(b.name, dir), { reportsOff: true }, 'premise: b is marked');
+  sendertoken.retire(b.name, b.instance);
+  assert.deepEqual(sendertoken.heldTokensOf(b.name), [], 'premise: the run\'s token was retired');
+  assert.deepEqual(status.reportsOffFields(b.name, dir), {}, 'a run that ended still marks its card');
 });
 
-test('kosmos#10422 CONTROL: a report recorded after this run started clears the mark', () => {
-  const { name, launch, instance } = launched();
-  assert.deepEqual(status.reportsOffFields(name, report(launch.ms + 1000, instance), launch.ms + 2 * MIN), {});
-  // A report with no instance (written before the field existed) counts by its time.
-  assert.deepEqual(status.reportsOffFields(name, report(launch.ms + 1000), launch.ms + 2 * MIN), {});
+test('kosmos#10422: an agent holding no token is never marked', () => {
+  assert.deepEqual(sendertoken.heldTokensOf('zz-reportsoff-none'), []);
+  assert.deepEqual(status.reportsOffFields('zz-reportsoff-none', os.tmpdir()), {});
 });
 
-test('kosmos#10422: a report from before this run, or naming another run, does not count', () => {
-  const { name, launch, instance } = launched();
-  assert.deepEqual(status.reportsOffFields(name, report(launch.ms - 10 * MIN, instance), launch.ms + 2 * MIN), { reportsOff: true });
-  assert.deepEqual(status.reportsOffFields(name, report(launch.ms + 1000, 'an-older-run'), launch.ms + 2 * MIN), { reportsOff: true });
-});
-
-test('kosmos#10422: a report a few seconds before the mint counts (two clocks on one machine)', () => {
-  const { name, launch, instance } = launched();
-  assert.deepEqual(status.reportsOffFields(name, report(launch.ms - 3000, instance), launch.ms + 2 * MIN), {});
-});
-
-test('kosmos#10422: an agent with no token held is never marked', () => {
-  assert.equal(sendertoken.newestMint('zz-reportsoff-none'), null);
-  assert.deepEqual(status.reportsOffFields('zz-reportsoff-none', { found: false }, Date.now() + 10 * MIN), {});
-});
-
-test('kosmos#10422: the newest of several tokens is the current run', () => {
-  const { name } = launched();
-  const second = sendertoken.mint(name);
-  assert.ok(second && second.ok);
-  const launch = sendertoken.newestMint(name);
-  assert.equal(launch.instance, second.instance);
+test('kosmos#10422: the mark the board looks for is the one the hook writes (same key, same default folder)', () => {
+  const tok = 'ab'.repeat(16);
+  assert.equal(hook.reportOffMarkFor(tok), path.join(hook.defaultThrottlePath(), hook.throttleKey({ KOSMOS_AGENT_TOKEN: tok }) + '.reportoff'));
+  assert.ok(hook.defaultThrottlePath().startsWith(os.tmpdir()), 'premise: the default folder is under this process\'s temp dir');
 });
 
 test('kosmos#10422: the card carries it only for a Windows Claude agent of ours (source pin: the card needs a whole board)', () => {
   const src = fs.readFileSync(path.join(__dirname, 'status.js'), 'utf8');
-  assert.match(src, /\.\.\.\(\(isNamedOurs\(pane\) && require\('\.\/win32roster'\)\.isWin32Pane\(pane\) && cardRunnerOf\(pane\) === 'claude'\) \? reportsOffFields\(pane\.name, reportNow, now\) : \{\}\),/);
+  assert.match(src, /\.\.\.\(\(isNamedOurs\(pane\) && require\('\.\/win32roster'\)\.isWin32Pane\(pane\) && cardRunnerOf\(pane\) === 'claude'\) \? reportsOffFields\(pane\.name\) : \{\}\),/);
 });
 
-/* END TO END through snapshot(), with the Windows roster and capture the #5949 tests use. The mint is moved back in the
-   sandbox's token file, since snapshot() reads the real clock and a fresh mint is inside the grace. */
-test('kosmos#10422 END TO END: a Windows Claude card carries reportsOff until a report from its run is recorded', () => {
+/* END TO END: the real hook, run as a Windows agent with the board down, then up; the real snapshot() between, with the
+   Windows roster and capture the #5949 tests use. */
+test('kosmos#10422 END TO END: the card shows the fallback from the hook\'s OFF until it tells the session reporting is on', async () => {
   const win32roster = require('./win32roster');
   const win32capture = require('./win32capture');
-  const selfreport = require('./selfreport');
-  const store = require('./store');
   const name = 'zz-reportsoff-e2e';
   const m = sendertoken.mint(name);
-  assert.ok(m && m.ok);
-  const dir = path.join(store.ROOT, 'sendertokens');
-  const files = fs.readdirSync(dir).filter((f) => fs.readFileSync(path.join(dir, f), 'utf8').includes(m.instance));
-  assert.equal(files.length, 1, 'premise: one token file holds this mint');
-  const file = path.join(dir, files[0]);
-  const kept = JSON.parse(fs.readFileSync(file, 'utf8'));
-  for (const t of kept.tokens) if (t.instance === m.instance) t.mintedAt = new Date(Date.now() - 5 * MIN).toISOString();
-  fs.writeFileSync(file, JSON.stringify(kept));
+  const gem = sendertoken.mint('zz-reportsoff-gem');
+  assert.ok(m && m.ok && gem && gem.ok);
+  const reply = (body) => ({ ok: true, status: 200, text: async () => body });
+  const DOWN = async () => { throw Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED' }); };
+  const UP = async (u) => (String(u).includes('/api/report') ? reply('{"recorded":true}') : reply(''));
+  const hookRun = async (event, source, fetchImpl, token) => {
+    let out = '';
+    await hook.main({
+      input: JSON.stringify({ hook_event_name: event, session_id: 's-e2e', ...(source ? { source } : {}) }),
+      env: { KOSMOS_AGENT_TOKEN: token }, uid: -1, url: 'http://127.0.0.1:1', boardToken: 'B_10422_' + 'f'.repeat(32),
+      platform: 'win32', ppid: 10422, now: () => 1000, stdout: (x) => { out += x; }, retryPauseMs: 5, sleep: async () => {},
+      proveBoard: async () => true, fetchImpl,
+    });
+    return out;
+  };
   const RECORD = { 'sid-e': { name, runner: 'claude' }, 'sid-g': { name: 'zz-reportsoff-gem', runner: 'gemini' } };
   const rec = { read: () => RECORD };
   const live = (sessionId) => ({ pid: 1, cwd: '/w', kind: 'interactive', startedAt: 1, sessionId, name: 'cwd-' + sessionId, status: 'idle' });
   const agents = [live('sid-e'), live('sid-g')];
-  sendertoken.mint('zz-reportsoff-gem');
   status.setPaneSource(win32roster.make({ run: () => agents, record: rec }));
   status.setPaneCapture(win32capture.make({ run: () => agents, record: rec, log: () => {} }));
   try {
-    const card = () => status.snapshot().agents.find((x) => x.sessionName === name);
-    assert.ok(card(), 'premise: the Windows agent has a card');
-    assert.equal(card().reportsOff, true, 'no report from this run, and the card did not say so');
-    assert.equal('reportsOff' in status.snapshot().agents.find((x) => x.sessionName === 'zz-reportsoff-gem'), false, 'a Gemini card was marked');
-    const r = selfreport.record(name, { state: 'idle', auto: true, instance: m.instance });
-    assert.ok(r && r.ok !== false, 'premise: the report was recorded: ' + JSON.stringify(r));
-    assert.equal('reportsOff' in card(), false, 'a report from this run did not clear it');
+    const card = (who) => status.snapshot().agents.find((x) => x.sessionName === who);
+    assert.ok(card(name), 'premise: the Windows agent has a card');
+    assert.equal('reportsOff' in card(name), false, 'marked before the hook said anything');
+    assert.match(await hookRun('SessionStart', 'startup', DOWN, m.token), /reporting is OFF/, 'premise: the hook said OFF');
+    await hookRun('SessionStart', 'startup', DOWN, gem.token);   // the same mark under a Gemini agent's token
+    assert.equal(card(name).reportsOff, true, 'the hook said OFF and the card did not show it');
+    assert.equal('reportsOff' in card('zz-reportsoff-gem'), false, 'a Gemini card was marked');
+    assert.match(await hookRun('UserPromptSubmit', '', UP, m.token), /reporting is ON again/, 'premise: the hook said ON');
+    assert.equal('reportsOff' in card(name), false, 'the hook said ON and the card still shows the fallback');
   } finally {
     status.setPaneSource(null);
     status.setPaneCapture(null);

@@ -128,19 +128,6 @@ function keyHoldsOthers(sessionName) {
  * a #1000 token keeps working. It is given the instance `legacy` so a reader
  * can see what it is instead of guessing at a null.
  */
-/* kosmos#10422: the newest token minted for this agent, as { instance, ms }, or null when none is held or its time
-   cannot be read. One token is minted per launch (win32create.mintForRun on Windows) and retired when that run ends,
-   so the newest held one is the current run's. Read only; never throws. */
-function newestMint(sessionName) {
-  let best = null;
-  try {
-    for (const t of readTokens(sessionName)) {
-      const ms = typeof t.mintedAt === 'string' ? Date.parse(t.mintedAt) : NaN;
-      if (Number.isFinite(ms) && (!best || ms > best.ms)) best = { instance: typeof t.instance === 'string' ? t.instance : '', ms };
-    }
-  } catch { return null; }
-  return best;
-}
 function readTokens(sessionName) {
   let raw;
   try { raw = fs.readFileSync(fileFor(sessionName), 'utf8'); } catch { return []; }
@@ -150,6 +137,11 @@ function readTokens(sessionName) {
   if (Array.isArray(kept.tokens)) return kept.tokens.filter((t) => t && typeof t.token === 'string');
   if (typeof kept.token === 'string') return [{ token: kept.token, instance: 'legacy', mintedAt: kept.mintedAt || null }];
   return [];
+}
+/* kosmos#10422 slice 2: the token values this agent holds now, one per live run (each run retires its own at its end).
+   Read only; never throws. The caller hashes them (the report hook's throttle key) and never shows one. */
+function heldTokensOf(sessionName) {
+  try { return readTokens(sessionName).map((t) => t.token).filter((v) => typeof v === 'string' && v); } catch { return []; }
 }
 
 /* #1787: the temp-then-rename writer, the symlink refusal and the directory
@@ -1019,6 +1011,6 @@ function tokenOnlyFor(name) {
 }
 
 module.exports = {
-  mint, newestMint, revoke, revokeIfUnchanged, retire, endedSince, endedLogFile, endedDir, compactEnded, newestPerName, resetCompactNotesForTests,
+  mint, heldTokensOf, revoke, revokeIfUnchanged, retire, endedSince, endedLogFile, endedDir, compactEnded, newestPerName, resetCompactNotesForTests,
   ENDED_DIRNAME, ENDED_COMPACT_AT_BYTES, SEALED_KEEP_MS, holdsTokens, heldValues, keyHoldsOthers, retireLauncher, live, instanceState, keys, resolve, resolveName, tokenOnlyFor, tokenOnlyList, tokenOnlyFile, CLASH, DIR, MAX_LIVE,
   NO_MATCH };   // #5333: exported so the CLIs' recovery hint is pinned to the one sentence (cli.token-refused-5333.test.js)
