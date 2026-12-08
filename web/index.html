@@ -29216,7 +29216,8 @@ function paintAgentListNow() {
       // Josh hit) vs one with no members at all.
       : (inProj && inProj.size
         ? '<div class="alist-emptymembers">This project’s agents are not on this board right now. Use + above to add one.</div>'
-        : '<div class="alist-emptymembers">No agents on this project yet. Use + above to add one.</div>');
+        // kosmos#10536: on a board that joined from outside, the line is about this person's own agents (typeof: tests lift this alone).
+        : '<div class="alist-emptymembers">' + esc(typeof pjNoAgentsLine === 'function' ? pjNoAgentsLine(openProj) : 'No agents on this project yet.') + ' Use + above to add one.</div>');
     /* kosmos#4649 slice B: the owner's "From outside" rows sit under the project's own members here,
        as they do in the tab view's Members card (fedOutsideHtml; typeof-guarded, tests lift this alone).
        Only when there is something to say: an empty wrapper would shift the list's children, which
@@ -81656,7 +81657,7 @@ function paintSettingsMembers(p) {
   const rows = (p.agents || []);
   setIfChanged(box, rows.length
     ? rows.map((m) => pjMember(m, false, true)).join('')
-    : '<p class="fhint">No agents on this project yet.</p>');
+    : '<p class="fhint">' + esc(pjNoAgentsLine(p)) + '</p>');
   // No btn passed: unlike the tab view's persistent "Put it on this
   // project" Go button, "+ Add an agent" is a door (#750's pattern) and
   // stays clickable even with nobody free, so the select can say why.
@@ -82339,7 +82340,7 @@ function paintOneProject() {
     if (said && said.dataset.pj && said.dataset.pj !== String(p.id)) { said.textContent = ''; said.dataset.pj = ''; } }
   setIfChanged(document.getElementById('pj-one-agents'), roster.length
     ? roster.map((m) => pjMember(m, true, true, true)).join('')
-    : '<p class="fhint">No agents on this project yet.</p>');
+    : '<p class="fhint">' + esc(pjNoAgentsLine(p)) + '</p>');
 
   paintFreeAgentPicker(p, document.getElementById('pj-one-add'), document.getElementById('pj-one-add-go'));
   // kosmos#4649 slice B: the "From outside" section, from the last members answer (typeof: tests lift this alone).
@@ -94411,6 +94412,31 @@ function fedOutsideRowHtml(r, unchecked) {
     + btn + '</div>'
     + (said ? '<p class="fmsg fedout-rowmsg">' + esc(said) + '</p>' : '');   // spoken once, by fedSay
 }
+/* kosmos#10536 (guest walk 12-08): a board that JOINED a project from outside showed nobody on it, only "No agents on
+   this project yet.", so the first screen after Join said the project was empty. It names the owner instead, from the
+   members answer's owner_name (the handle the coordinator gave at Verify, memberView in engine/fedmembers.js), in the
+   words Verify used ("Shared by"). Not for a project shared by this account's own other computer (its own section
+   says that), and not once the connection ended (the room says so). Pure over its input. */
+function fedIsGuestOf(body) {
+  return !!(body && body.owner === false && !body.ended && typeof body.owner_name === 'string' && body.owner_name
+    && body.owner_name !== 'your other computer');
+}
+/* kosmos#10536: the empty agent list's line. On a board that joined from outside it is about this person's own agents,
+   since the owner and theirs are on the project; anywhere else it is the line it always was. */
+function pjNoAgentsLine(p) {
+  const fm = typeof FED_MEMBERS !== 'undefined' ? FED_MEMBERS : null;
+  const guest = !!(p && fm && fm.ok && fm.project === p.id && fedIsGuestOf(fm.body));
+  return guest ? 'None of your agents are on it yet.' : 'No agents on this project yet.';
+}
+function fedSharedByHtml(body) {
+  if (!fedIsGuestOf(body)) return '';
+  const who = body.owner_name + '.kosmosplus.com';
+  return '<h4 class="fedout-h">Shared by</h4>'
+    + '<div class="fedout-row" data-fed-state="owner">'
+    + '<span class="msg-av ext-av" aria-hidden="true">' + esc(fedDiscLetters(body.owner_name)) + '</span>'
+    + '<span class="fedout-b"><b class="fedout-nm" title="' + esc(who) + '">' + esc(who) + '</b>'
+    + '<span class="fedout-sub">Owner · invited you</span></span></div>';
+}
 function fedOutsideHtml() {
   const fm = FED_MEMBERS;
   if (!fm || fm.project !== PJ_CURRENT || !PJ_CURRENT || !fedShow()) return '';
@@ -94419,7 +94445,7 @@ function fedOutsideHtml() {
     // Not the owner's list (any more): no section. A sentence a Remove or Withdraw left (its not-owner or
     // self-shared refusal, which asked the list again) is still shown, alone, rather than vanishing with it.
     const left = Object.values(FED_MSGS).filter(Boolean);
-    return left.length ? '<p class="fmsg fedout-msg">' + esc(left.join(' ')) + '</p>' : '';
+    return fedSharedByHtml(body) + (left.length ? '<p class="fmsg fedout-msg">' + esc(left.join(' ')) + '</p>' : '');
   }
   const rows = fm.ok ? fedOutsideRows(body) : [];
   // A failed REFRESH that kept an answer with no rows says nothing (unless that answer had shared:true, below): there
