@@ -465,6 +465,12 @@ function noteTurnEnd(ctx, key, report, verdict, how, opts = {}) {
 function lostMarkFile(ctx, key) { return path.join(ctx.throttleDir, key + '.reportlost'); }
 /* kosmos#9601: where a startup's away read that the board never answered is marked for this agent's next prompt. */
 function awayMissFile(ctx, key) { return path.join(ctx.throttleDir, key + '.awaymissed'); }
+/* kosmos#10422: where a startup that told the session "reporting is OFF" is marked, so the first later prompt whose report
+   the board takes can say it is on again. */
+function reportOffFile(ctx, key) { return path.join(ctx.throttleDir, key + '.reportoff'); }
+/* kosmos#10422: the sentence that prompt carries, after REPORT_OFF_NOTICE. */
+const BACK_ON_SENTENCE = 'Kosmos reporting is ON again for this session: the board took this prompt\'s report, so it no longer reads '
+  + 'the screen for you. The notice at the start of this session that reporting was off no longer applies.';
 const AWAY_RETRY_TIMEOUT_MS = 3000;   // the next prompt's own budget: once, so a slow board is waited for one time only
 /* kosmos#9422: the sentence that prompt carries, after REPORT_OFF_NOTICE (install/kosmos-report-hook.sh says the same). */
 function lostSentence(reason) {
@@ -746,6 +752,8 @@ async function main(io) {
   // the mark waits through turns for the next prompt whose report the board took.
   if (event === 'SessionEnd' || (event === 'SessionStart' && ['startup', 'clear', 'resume', ''].includes(String(field(evt, 'source') || '')))) {
     try { fs.unlinkSync(awayMissFile(ctx, throttleKey(env, ppid))); } catch { /* none */ }
+    // kosmos#10422: so is a startup's "reporting is OFF" (a failing startup below marks it again).
+    try { fs.unlinkSync(reportOffFile(ctx, throttleKey(env, ppid))); } catch { /* none */ }
   }
   if (!event) return 0;
 
@@ -956,6 +964,12 @@ async function main(io) {
     // kosmos#9422: the systemMessage is shown to the person; additionalContext is what reaches the agent itself, labelled,
     // since it carries the board's or the CLI's own words (status, not instructions). install/kosmos-report-hook.sh says the same.
     stdout(JSON.stringify({ systemMessage: said, hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: REPORT_OFF_NOTICE + said } }) + '\n');
+    /* kosmos#10422: the session was told OFF, so mark it, and the first later prompt whose report the board takes says it is
+       on again. Not for a cut-off answer: that said "could not confirm", not off. */
+    if (event === 'SessionStart' && !verdict.cutOff) {
+      try { fs.mkdirSync(ctx.throttleDir, { recursive: true }); fs.writeFileSync(reportOffFile(ctx, throttleKey(env, ppid)), String(Date.now())); }
+      catch { /* best effort */ }
+    }
   }
 
   /* kosmos#8548: at a real startup, once `started` was recorded, ask what could not reach this agent since the board last
@@ -991,13 +1005,25 @@ async function main(io) {
      context. Claude Code adds a UserPromptSubmit hook's additionalContext to the model and types nothing into the
      session. Only the board's hook JSON is printed, and only when there is a notice. */
   if (event === 'UserPromptSubmit') {
+    /* kosmos#10422: this session was told at its start that reporting was off; the board took this prompt's report, so it
+       is on again. Said once, in the same one object as anything else this prompt says. */
+    let backOn = '';
+    if (verdict.ok) {
+      const off = reportOffFile(ctx, throttleKey(env, ppid));
+      let wasOff = false;
+      try { wasOff = fs.existsSync(off); } catch { wasOff = false; }
+      if (wasOff) {
+        try { fs.unlinkSync(off); } catch { /* told anyway */ }
+        backOn = BACK_ON_SENTENCE;
+      }
+    }
     // kosmos#9422: a lost turn-end report is told once, before the file-owner notices, which then wait a prompt (one object).
     const lost = lostMarkFile(ctx, throttleKey(env, ppid));
     let lostWhy = null;
     try { lostWhy = fs.readFileSync(lost, 'utf8'); } catch { lostWhy = null; }
     try { if (lostWhy !== null) fs.unlinkSync(lost); } catch { /* told anyway, as the Mac hook's rm -f */ }
     if (lostWhy !== null) {
-      stdout(JSON.stringify({ hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext: REPORT_OFF_NOTICE + lostSentence(lostWhy.trim()) } }) + '\n');
+      stdout(JSON.stringify({ hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext: REPORT_OFF_NOTICE + (backOn ? backOn + ' ' : '') + lostSentence(lostWhy.trim()) } }) + '\n');
       return 0;
     }
     /* kosmos#9601: the startup's away read was not answered (marked above): ask once more, with a budget of its own, at
@@ -1023,11 +1049,16 @@ async function main(io) {
         catch { ctxText = ''; }
         if (ctxText) {
           stdout(JSON.stringify({ hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext:
-            'The startup summary Kosmos could not give at the start of this session, counted as of now, so a message from '
+            (backOn ? REPORT_OFF_NOTICE + backOn + '\n\n' : '') + 'The startup summary Kosmos could not give at the start of this session, counted as of now, so a message from '
             + 'the person that came with this prompt may be counted in it:\n\n' + ctxText } }) + '\n');
           return 0;
         }
       }
+    }
+    // kosmos#10422: said alone; the file-owner notices wait a prompt, as they do after a lost report (one object).
+    if (backOn) {
+      stdout(JSON.stringify({ hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext: REPORT_OFF_NOTICE + backOn } }) + '\n');
+      return 0;
     }
     const fnMark = fileNoticesDue(ctx);
     if (fnMark) {
@@ -1071,6 +1102,7 @@ function attachStdin(stream, onDone) {
 module.exports = {
   REPORT_OFF_NOTICE,   // kosmos#9422
   lostSentence,   // kosmos#9422 slice 2
+  BACK_ON_SENTENCE,   // kosmos#10422
   parseInput, field, reportFor, buildBody, resolvePort, resolveUrl,
   readBoardToken, agentToken, deliver, timeoutFor, throttleKey, heartbeatDue,
   attachStdin, main, takeAway, AWAY_TIMEOUT_MS, kosmosAllows, proverFor, proofRefusalReason, keepRequestFor, keepCopy, KEEP_TIMEOUT_MS, keepHookLine, readBounded, KEEP_BODY_MS, failureRequestFor, toolFailed,
