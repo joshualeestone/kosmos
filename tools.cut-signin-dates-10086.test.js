@@ -44,7 +44,7 @@ function runLib(script, env) {
   return spawnSync(BASH, ['-c', `set -euo pipefail; . "${LIB}"; ${script}`], { encoding: 'utf8', env: env || realEnv(), timeout: 30000 });
 }
 
-for (const [rc, says] of [[0, 'every Claude sign-in here has more than two days left'], [3, 'ends within two days or has ended'], [2, 'could not be read'], [7, 'the reader exited 7']]) {
+for (const [rc, says] of [[0, 'no Claude sign-in here ends within two days'], [3, 'ends within two days or has ended'], [2, 'could not be read'], [7, 'the reader exited 7']]) {
   test(`condition 2: a reader exiting ${rc} prints its lines and the meaning, and the step returns 0`, { skip: SKIP }, () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'csd-'));
     const reader = stubReader(dir, `echo "${LABEL}  ends 2026-12-09"; exit ${rc}`);
@@ -63,13 +63,15 @@ test('condition 2: a hanging reader is stopped at the bound, the step returns 0,
   const t0 = Date.now();
   const r = runLib(`cut_signin_dates 1 "${reader}"; echo "AFTER rc=$?"`);
   const took = Date.now() - t0;
+  // Look at the reader first and kill it if it outlived the bound, so a red run leaves no sleep behind (review 7).
+  const pid = Number(fs.readFileSync(pidFile, 'utf8').trim());
+  let alive = true;
+  try { process.kill(pid, 0); } catch { alive = false; }
+  if (alive) process.kill(pid, 'SIGKILL');
   assert.strictEqual(r.status, 0, r.stderr);
   assert.ok(took < 10000, `returned in ${took} ms, not at the bound`);
   assert.ok(r.stdout.includes('not read within 1s, so the reader was stopped'), r.stdout);
   assert.match(r.stdout, /AFTER rc=0\n$/);
-  const pid = Number(fs.readFileSync(pidFile, 'utf8').trim());
-  let alive = true;
-  try { process.kill(pid, 0); } catch { alive = false; }
   assert.strictEqual(alive, false, `the reader (pid ${pid}) still runs after the bound`);
 });
 
@@ -96,7 +98,7 @@ test('condition 2: a bad bound falls back to the default instead of failing', { 
   const reader = stubReader(dir, 'sleep 2; echo DONE-ROW; exit 0');
   const r = runLib(`cut_signin_dates x1 "${reader}"; echo "AFTER rc=$?"`);
   assert.match(r.stdout, /AFTER rc=0\n$/, r.stdout + r.stderr);
-  assert.ok(r.stdout.includes('DONE-ROW') && r.stdout.includes('more than two days left'), r.stdout);
+  assert.ok(r.stdout.includes('DONE-ROW') && r.stdout.includes('no Claude sign-in here ends within two days'), r.stdout);
   assert.ok(!r.stdout.includes('so the reader was stopped'), r.stdout);
 });
 
@@ -269,7 +271,21 @@ test('review 6: a TERM to the cut during the read stops the reader and removes i
   let alive = true;
   for (let i = 0; i < 20 && alive; i++) { try { process.kill(rpid, 0); spawnSync('sleep', ['0.1']); } catch { alive = false; } }
   if (alive) process.kill(rpid, 'SIGKILL');
-  assert.match(r.stdout, /SUB rc=130\n$/, r.stdout + r.stderr);
+  assert.match(r.stdout, /SUB rc=143\n$/, r.stdout + r.stderr);   // TERM ends it 143 (review 7)
   assert.strictEqual(alive, false, 'the reader outlived the TERM');
   assert.deepStrictEqual(fs.readdirSync(tmp).filter((n) => n.startsWith('cut-signin.')), [], 'the temp file stayed');
+});
+
+test('review 7: called outside a subshell, the step puts back the caller\'s own INT and TERM traps', { skip: SKIP }, () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'csd-'));
+  const reader = stubReader(dir, 'exit 0');
+  const r = runLib(`trap 'exit 130' INT; trap 'exit 143' TERM; cut_signin_dates 5 "${reader}"; trap -p INT; trap -p TERM`);
+  assert.match(r.stdout, /trap -- 'exit 130' SIGINT\ntrap -- 'exit 143' SIGTERM\n$/, r.stdout + r.stderr);
+});
+
+test('review 7: with no traps before, none are left after', { skip: SKIP }, () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'csd-'));
+  const reader = stubReader(dir, 'exit 0');
+  const r = runLib(`cut_signin_dates 5 "${reader}"; echo "INT=[$(trap -p INT)] TERM=[$(trap -p TERM)]"`);
+  assert.match(r.stdout, /INT=\[\] TERM=\[\]\n$/, r.stdout + r.stderr);
 });

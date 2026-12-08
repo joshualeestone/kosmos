@@ -217,7 +217,7 @@ function filesNaming(root, pattern) {
   return found;
 }
 
-test('privacy (Splinter 12-05): no file in the repository but the reader, its wrapper, tests and plan notes names it', () => {
+test('privacy (Splinter 12-05): no file in the repository but the reader, its wrapper, tests and plan notes names it (and tools/release.sh, for the cut step 1h)', () => {
   const others = filesNaming(__dirname, /signin-?dates/i).filter((f) => !MAY_NAME_IT(f));
   assert.deepStrictEqual(others, []);
   // control: the same walk finds the files that do name it, so an empty list above is a search that ran
