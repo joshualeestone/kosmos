@@ -27,7 +27,7 @@ reason to know).
 
 ## Tests
 
-`web.frinvited-10540.test.js` (6 tests); a control (frFinish swapped for a plain close, Join not selected) turns 2
+`web.frinvited-10540.test.js` (8 tests); a control (frFinish swapped for a plain close, Join not selected) turns 2
 red. 30 first-run and Projects test files pass (238). Design shots: ~/work/design-shots/kosmos-10540/.
 
 ## Review iteration 1 (decisions)
@@ -47,3 +47,9 @@ red. 30 first-run and Projects test files pass (238). Design shots: ~/work/desig
   prompt leaves the Create form showing (the same as pressing Join); the PR says so as the main case's known outcome,
   with the way back after sign-in proposed on the card. First-visit tips are not suppressed after this landing; they
   never take focus, left as they are.
+- Review iteration 5: could the link read Kosmos+ before the first status tick stamps data-fed-ui? Kept as is: the first
+  tick() starts at script load (web/index.html, the top-level tick() call), before firstRunBoot shows the Welcome
+  screen, and frInvitedJoin runs only after frFinish's POST round trip; an unknown stamp fails safe to the Kosmos+
+  prompt, from which a member can still sign in. What would change my mind: a measured case of the prompt showing to a
+  member on this path. The way back to Join after sign-in is built with #10537 (the same prompt's sign-in action),
+  as said on the card.
