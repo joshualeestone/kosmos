@@ -245,3 +245,36 @@ test('kosmos#6708: invite passes the coordinator\'s bound address through, and o
     assert.equal(out.body.email, good, 'an address within the limit was dropped');
   }
 });
+
+// kosmos#10502: the coordinator now gives a spent code back to the account that spent it (its own edge). A project on
+// this computer already on that edge is the one the guest has, so verify says so and keeps no snapshot to join twice.
+test('#10502: verify of an edge already joined on this computer says so and offers no second join', async () => {
+  const linksFile = path.join(store.ROOT, federation.FILE);
+  fs.rmSync(linksFile, { force: true });   // an earlier test leaves the record unreadable on purpose
+  federation.recordLink('proj-joined-10502', { role: 'member', edge_id: 'edge-10502' });
+  try {
+    const remote = stubRemote({ ok: true, data: { edge_id: 'edge-10502', project_name: 'Book Club', project_desc: null, owner_handle: 'reader' } });
+    const out = await federation.verify(remote, { code: 'SPENT10502' });
+    assert.deepStrictEqual(out, { status: 409, body: { reason: 'already_joined', error: 'This project is already on this computer.' } });
+    assert.strictEqual(federation.joinSnapshot('edge-10502'), null, 'no snapshot is kept for a second Join');
+    // Control: the same answer for an edge no project here is on is a normal verify (the lost-verify case the card fixes).
+    const other = stubRemote({ ok: true, data: { edge_id: 'edge-10502-new', project_name: 'Book Club', project_desc: null, owner_handle: 'reader' } });
+    const ok = await federation.verify(other, { code: 'SPENT10502' });
+    assert.strictEqual(ok.status, 200);
+    assert.ok(federation.joinSnapshot('edge-10502-new'), 'a verify for an edge not joined here is kept for the join');
+    federation.forgetSnapshot('edge-10502-new');
+    // An owner link with that id is not a member end: it does not count.
+    federation.forgetLink('proj-joined-10502');
+    federation.recordLink('proj-owner-10502', { role: 'owner', ref: 'edge-10502', edge_id: 'edge-10502' });
+    assert.strictEqual((await federation.verify(remote, { code: 'SPENT10502' })).status, 200, 'an owner link is not this guest\'s join');
+    federation.forgetSnapshot('edge-10502');
+    // An unreadable record says nothing either way: verify goes on (the code is already spent), as before #10502.
+    fs.writeFileSync(linksFile, '{ not json');
+    assert.strictEqual((await federation.verify(remote, { code: 'SPENT10502' })).status, 200, 'an unreadable record refused the verify');
+    federation.forgetSnapshot('edge-10502');
+    fs.rmSync(linksFile, { force: true });
+  } finally {
+    federation.forgetLink('proj-joined-10502');
+    federation.forgetLink('proj-owner-10502');
+  }
+});

@@ -29607,6 +29607,12 @@ const server = http.createServer(async (req, res) => {
             return;
           }
           if (here) { sendJson(res, 409, { reason: 'already_joined', error: 'This project is already on this computer.' }); return; }
+        } else {
+          /* kosmos#10502: a spent code is given back to the account that spent it, so two windows can each hold a verify
+             for the same edge; the second Join must not make a second copy. Open on an unreadable record, as verify is. */
+          let joined = false;
+          try { joined = federation.memberEdgeHere(snap.edge_id); } catch { joined = false; }
+          if (joined) { federation.forgetSnapshot(snap.edge_id); sendJson(res, 409, { reason: 'already_joined', error: 'This project is already on this computer.' }); return; }
         }
         const roster = safeRoster();
         const agents = Array.isArray(body.agents) ? body.agents.filter((a) => typeof a === 'string') : [];
