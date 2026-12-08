@@ -32,3 +32,23 @@ under "Who is on it" (the label's margin plus the list's).
 roles answer, moving the list down. The roles start loading when New Agent opens (openCreate), and the person then
 picks Team and browses the marketplace before choosing from scratch, so the shift needs a click faster than a local
 roles request. Reserving the chart's space would show an empty gap in the failed and loading states instead.
+
+## Kosmos+ (#10414, Mona 03:41 on #10403; stacked on #10457 and #10458, both merged)
+
+**The call.** A team that comes with Kosmos+ says so on its tile ("Comes with Kosmos+", from the list's `plus: true`,
+so no detail read is needed). Its detail carries `plus { required, have, reason, because }`. Without Kosmos+
+(`have === false`) the team's page says why (the server's `because`, escaped), with or without a workflow box the
+board can read, and Add calls `plusLead()` (Settings, at its Kosmos+ section) before any setup question, so nobody
+answers questions that the specs route then refuses at Go. A page without `plusLead` shows the reason under Add and
+starts nothing.
+
+**Rejected.** Disabling Add without Kosmos+: it hides the way to get it. Gating Create from scratch's
+team-seeded-go here: Mona owns that gate inside guidedSetupOpen (m12108), noted on #10414. Showing the lock only after
+the detail read: the tile tag costs nothing, since the list already says which teams the lock covers.
+
+**Weakest premise.** That `have === false` is the only answer to act on. A `plus` that is missing, malformed or
+`have: true` falls through to setup, and the server's 403 at Go stays the lock; the page only spares the questions.
+
+**Left open.** The "After you add it, N questions..." line still shows beside the Kosmos+ reason (copy, Mona's
+call). Add stays disabled on a page with plusLead but no setup function (no such page ships).
+
