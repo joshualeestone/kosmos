@@ -129,7 +129,6 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.rememberModalBottomSheetState
-import androidx.compose.material3.SheetValue
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.CompositionLocalProvider
@@ -1261,24 +1260,17 @@ private fun MoreReactions(mine: Set<String>, p: ChatPalette, close: () -> Unit, 
     // from elsewhere while it is open (the Mac's answer, a refusal included) is not followed, as the iPhone's sheet holds
     // what it opened on.
     var marked by remember { mutableStateOf(mine) }
-    // Done and a pick act at once, then slide the sheet away as a swipe does and close it. Only the first tap acts while
-    // it slides (a second, or a pick racing Done, would toggle a reaction twice). A slide cut short by Back or the dim
-    // (which hide the sheet their own way) stays guarded while it slides shut; one cut short by a touch that settles it
-    // back open works again once its target is open again (a finger may still be on it; a second pick then needs a
-    // second finger). The pick has already gone either way.
+    // Done and a pick act at once, then slide the sheet away as a swipe does and close it. Only the first tap acts (a
+    // second, or a pick racing Done, would toggle a reaction twice), and the sheet closes once the slide ends, however it
+    // ends: a second touch can cut the slide short and settle the sheet back open, and it still closes then (without the
+    // rest of its slide), since the pick has already gone.
     var leaving by remember { mutableStateOf(false) }
     val act: (() -> Unit) -> Unit = { now ->
         if (!leaving) {
             leaving = true; now()
-            // Also run when the chat leaves mid-slide (the scope cancelled): the launch below then does nothing and close()
-            // is not called, which is fine, because the holder of the sheet goes with the chat.
-            scope.launch { sheet.hide() }.invokeOnCompletion {
-                if (!sheet.isVisible) close()
-                else scope.launch {
-                    snapshotFlow { sheet.currentValue == sheet.targetValue }.first { it }
-                    if (sheet.currentValue != SheetValue.Hidden) leaving = false
-                }
-            }
+            // Also run when the hide is cancelled (the chat leaving mid-slide, or a touch cutting it short): close() then
+            // only clears the chat's holder, which is what ends the sheet.
+            scope.launch { sheet.hide() }.invokeOnCompletion { close() }
         }
     }
     ModalBottomSheet(onDismissRequest = close, sheetState = sheet, containerColor = p.ground) {

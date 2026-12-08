@@ -20,9 +20,11 @@ script counts those lines.
 Counted from the fixture's log: a pick sends one reaction; two quick taps on one emoji send one (not on and off); a pick
 then Back sends one. FATAL EXCEPTION in logcat: 0.
 
-One run in two (the full run at 087b6913b1) found no message to long-press at the pick-then-Back step, though it still
-counted one reaction; the step was then not testing what it says. The check after the double tap (the sheet gone) was
-added for it, and the rerun (out7, same build) passed every step. Not explained beyond that.
+At 087b6913b1 one run in two found no message to long-press at the pick-then-Back step, though it still counted one
+reaction: the sheet was most likely still up after the double tap (a second touch cutting its slide short, after which
+that version let it settle open), so the 😎 tap landed in it. The sheet now closes when its slide ends, however it ends.
+The script checks the sheet is gone after the double tap, and a step that cannot find what it taps is counted
+(STEPS_FAILED) instead of carrying on.
 
 A tap in the box closing the panel, and search opening over it, are run in emoji-8046.
 
