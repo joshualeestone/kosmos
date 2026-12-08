@@ -2304,6 +2304,9 @@ function pendingFile() { return path.join(STATE_DIR(), 'pending.json'); }
 function forgetPendingSnapshot() {
   try { fs.rmSync(pendingFile(), { force: true }); } catch { /* the next poll rewrites it */ }
   resetSelfGrant();   // round 2: every identity change also starts the self-grant over (all four call sites)
+  // kosmos#9852: and trusts no browser trusted under the identity before (engine/stepup.js), whatever route changed it
+  // (company sign-in, a sign-in cancelled after it succeeded, as well as the routes that also forget themselves).
+  try { require('./stepup').forgetTrusted(); } catch (e) { process.stderr.write('remote: could not forget the trusted browsers: ' + String(e && e.message) + '\n'); }
   stopVouch();   // kosmos#5786 (b): and ends the open-browser secret now, not on the next tick
   // kosmos#5786 (b): the "on this computer" notes belong to the identity they were made under.
   lastVouched = null;

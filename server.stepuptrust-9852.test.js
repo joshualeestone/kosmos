@@ -3,7 +3,8 @@ require('./test-support/tmpscope'); // this file's temp dirs, removed when it ex
 /* kosmos#9852 (Josh's ruling of 11-19, Splinter 12-08 09:28): a code typed in a window from another of the person's
    computers also trusts that BROWSER for thirty days from its last use, kept on disk, so a new window from it (a new gate
    session) and a restart do not ask again. Only with a gate session of its own, never for a caller asking a recent code,
-   never on a time-bounded route; forgotten when a device is removed. engine/stepup.js, read through server.js's rule. */
+   never on a time-bounded route; forgotten by Remove, Forget, a new account here, a second-step reset made here, and
+   any change of this computer's identity. engine/stepup.js, read through server.js's rule. */
 const os = require('node:os');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -194,4 +195,17 @@ test('kosmos#9852: a forget during a code check leaves the browser untrusted', a
   await stepup.start(w2, { macRequest });
   const pair2 = (await stepup.verify(w2, '123456', { macRequest })).cookie.split(';')[0];
   assert.equal(stepup.passes({ ...win('d'), cookie: pair2 }, Date.now()), true);
+});
+
+/* Review 3: every change of this computer's identity forgets the trusted browsers, from the engine, whatever route made
+   it (company sign-in and a sign-in cancelled after it succeeded have no forget of their own). forgetPendingSnapshot is
+   the one function all four identity changes call. */
+test('kosmos#9852: an identity change in the engine forgets the trusted browsers', () => {
+  const src = fs.readFileSync(path.join(__dirname, 'engine', 'remote.js'), 'utf8');
+  const start = src.indexOf('function forgetPendingSnapshot()');
+  assert.ok(start > 0, 'CONTROL: the function was found');
+  const body = src.slice(start, src.indexOf('\n}\n', start));
+  assert.match(body, /require\('\.\/stepup'\)\.forgetTrusted\(\)/, 'an identity change no longer forgets trusted browsers');
+  const calls = src.split('forgetPendingSnapshot();').length - 1;
+  assert.ok(calls >= 4, 'fewer identity changes call it than the four this relies on: ' + calls);
 });
