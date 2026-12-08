@@ -329,8 +329,8 @@ function list(cat, opts) {
       ...(plusteam.requires(t) ? { plus: true } : {}) });
   }
   // The catalogue's own order (business, then personal, each by rank): ranks restart per kind, so rank
-  // alone would interleave the two. Modules come last (kindOrder 2). Sorted here too, since a catalogue handed in may not be in order.
-  const kindOrder = (k) => { const i = ['business', 'personal'].indexOf(k); return i === -1 ? 2 : i; };
+  // alone would interleave the two. Modules come last (kindOrder 3, after a team of a kind this board does not know). Sorted here too, since a catalogue handed in may not be in order.
+  const kindOrder = (k) => { if (k === 'module') return 3; const i = ['business', 'personal'].indexOf(k); return i === -1 ? 2 : i; };
   teams.sort((a, b) => kindOrder(a.kind) - kindOrder(b.kind) || (a.rank || 0) - (b.rank || 0) || String(a.label).localeCompare(String(b.label)));
   return { ok: true, teams };
 }
@@ -524,5 +524,5 @@ function specs(req, cat, deps) {
 
 module.exports = {
   list: guarded(list), detail: guarded(detail), specs: guarded(specs),
-  refresh, setCatalogue, catalogue, setupFileFor, MAX_SETUP, REMOVED_WORDS, NOT_INSTALLED, NOT_DOWNLOADED, REFUSED, CHANGED, BROKEN,
+  refresh, setCatalogue, catalogue, setupFileFor, workflowOf, MAX_SETUP, REMOVED_WORDS, NOT_INSTALLED, NOT_DOWNLOADED, REFUSED, CHANGED, BROKEN,
 };

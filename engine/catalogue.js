@@ -381,8 +381,9 @@ function team(key) {
    skill, added to a project as an ordinary member. The catalogue publishes them under a top-level `modules` list,
    which boards before this one never read, so released boards list exactly what they listed. shapeProblem() does
    NOT check them, as it does not check group (#5021): one malformed module costs that module, never the board its
-   catalogue. Each entry is checked here instead and dropped alone when it fails. Its workflow (the setup questions)
-   is checked by engine/teamseed.js workflowOf, the same rule a team's goes through. */
+   catalogue. Each entry is checked here instead and dropped alone when it fails, its workflow (the setup questions)
+   included, by engine/teamseed.js workflowOf, the same rule a team's goes through. Like a workflow team, a module is
+   held back while the marketplace switch is off (marketplaceOn): with it off, the board lists and makes none. */
 const MODULE_SLOT = 'module';
 const MODULE_SKILL_MAX = 128 * 1024;
 const MODULE_TEXT = (v) => typeof v === 'string' && v.trim().length > 0 && v.length <= 400;
@@ -401,6 +402,7 @@ function moduleProblem(m) {
   if (!k || typeof k !== 'object' || !MODULE_TEXT(k.label) || !MODULE_TEXT(k.blurb) || !isText(k.firstAction)
     || !Array.isArray(k.instructions) || k.instructions.length < 1 || !k.instructions.every((l) => typeof l === 'string')) return 'its skill is incomplete';
   if (!m.workflow || typeof m.workflow !== 'object' || Array.isArray(m.workflow)) return 'it has no setup';
+  if (!require('./teamseed').workflowOf(m)) return 'its setup is malformed';
   // An agent's instruction file has a ceiling (workerfile MAX_BYTES), which create refuses past. Refused here, before
   // the list shows it or specs writes a setup-answers file for an agent that could never be made. Half the ceiling
   // leaves room for the running record, the messaging block and the projects block added on top.
@@ -417,6 +419,7 @@ function moduleProblem(m) {
  *  be told, and the Kosmos+ lock (rawModule) must never read one copy while the board makes another. [] for a
  *  catalogue without the list (every one before #10431). */
 function modules() {
+  if (!marketplaceOn()) return [];
   const raw = readTeams().modules;
   if (!Array.isArray(raw)) return [];
   const count = new Map();
@@ -436,6 +439,7 @@ function modules() {
 /** The catalogue's module entry for `key` as published, checked or not (a copy), or null: for the Kosmos+ lock
  *  (plusteam.forTeam), which must lock a module this board cannot read rather than treat it as free. */
 function rawModule(key) {
+  if (!marketplaceOn()) return null;   // no module is made with the switch off (modules() is [] too), so none is locked
   const raw = readTeams().modules;
   if (!Array.isArray(raw)) return null;
   const all = raw.filter((x) => x && typeof x === 'object' && !Array.isArray(x) && x.key === String(key || ''));
