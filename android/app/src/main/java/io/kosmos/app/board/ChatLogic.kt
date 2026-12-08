@@ -1069,10 +1069,11 @@ object Chat {
         return out
     }
 
-    /** The links a message shows, in order (the iPhone's messageLinks; TalkBack actions for them are not wired yet). */
+    /** The links a message shows, in order (the iPhone's messageLinks). TalkBack offers each in its Links menu, from the
+     *  bubble's link annotations; nothing here wires that. */
     fun links(text: String): List<String> = spans(text).filterIsInstance<Span.Link>().map { it.url }
 
-    /** The person, as TalkBack names them on their own messages. */
+    /** The person, as TalkBack names them on their own messages. English, as every word the chat speaks is today. */
     const val selfName = "You"
 
     /** kosmos#8046 (TalkBack bubble read): what TalkBack says for a bubble, shaped as the iPhone's ChatView
