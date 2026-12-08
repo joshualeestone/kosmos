@@ -43,7 +43,7 @@ const sendertoken = require('./engine/sendertoken');
 const cli = require('./tools/windows/kosmos-cli');
 const SKIP_POSIX_SHELL = require('./test-support/skip-on-win32').skipOnWin32('it runs install/kosmos (the Mac and Linux CLI, a bash script) directly by its shebang line, which Windows cannot do');
 
-let A;
+let A; let P;
 const N = {};
 const TOK = {};
 test.before(async () => {
@@ -58,6 +58,13 @@ test.before(async () => {
   // mara: both built, none open. otto: one built, one open.
   for (const k of ['m1', 'm2']) assert.ok(tasks.setBuilt(A, N[k], { by: 'mara' }).ok);
   assert.ok(tasks.setBuilt(A, N.o1, { by: 'otto' }).ok);
+  // review 3: a built task on its own hold, and one in a paused project, print the time too.
+  P = projects.create({ name: 'Parked' }).id;
+  projects.mutate(P, (p) => ({ ...p, agents: ['mara'] }));
+  for (const k of ['ph', 'pp']) N[k] = tasks.create(P, { sentence: 'Task ' + k, who: 'mara' }).number;
+  for (const k of ['ph', 'pp']) assert.ok(tasks.setBuilt(P, N[k], { by: 'mara' }).ok);
+  tasks.setOnHold(P, N.ph, true);
+  projects.edit(P, { paused: true });
   for (const who of ['mara', 'otto']) {
     const m = sendertoken.mint(who);
     assert.ok(m.ok, 'could not mint ' + who + "'s token");
@@ -149,9 +156,12 @@ for (const [name, run, skip] of [['Windows', win, false], ['Mac', mac, SKIP_POSI
     const named = await run(['task', 'list', A, '--mine', '--built'], 'mara');
     assert.equal(named.code, 0, named.out + (named.err || ''));
     assert.equal((named.out.match(/^#\d+ {2}built /gm) || []).length, 2, named.out);
-    // And the bare --mine, every project: the same count and the command for every project.
+    // And the bare --mine, every project: 3, the two in Alpha and the paused project's built one (a pause does not hide
+    // finished work, #5864); the one on its own hold is held, not built and waiting. And the command for every project.
     const every = await run(['task', 'list', '--mine'], 'mara');
-    assert.match(every.out, /No open tasks of yours in any project\. 2 of yours are built and waiting: kosmos task list --mine --built/, every.out);
+    assert.match(every.out, /No open tasks of yours in any project\. 3 of yours are built and waiting: kosmos task list --mine --built/, every.out);
+    const everyNamed = await run(['task', 'list', '--mine', '--built'], 'mara');
+    assert.equal((everyNamed.out.match(/ {2}built /g) || []).length, 3, everyNamed.out);
     // Control: otto has an open task, so its list is a list, with no empty line to add to.
     const otto = await run(['task', 'list', A, '--mine'], 'otto');
     assert.doesNotMatch(otto.out, /built and waiting:/, otto.out);
@@ -159,5 +169,9 @@ for (const [name, run, skip] of [['Windows', win, false], ['Mac', mac, SKIP_POSI
     assert.equal(plain.code, 0, plain.out + (plain.err || ''));
     for (const k of ['m1', 'm2', 'o1']) assert.match(plain.out, new RegExp('\\[' + N[k] + '\\] ' + SINCE + 'Task ' + k), plain.out);
     assert.match(plain.out, new RegExp('\\[' + N.o2 + '\\] Task o2'), 'an open row has no tag: ' + plain.out);
+    const parked = await run(['task', 'list', P], null);
+    assert.equal(parked.code, 0, parked.out + (parked.err || ''));
+    assert.match(parked.out, new RegExp('\\[' + N.ph + '\\] \\[on hold\\] ' + SINCE + 'Task ph'), parked.out);
+    assert.match(parked.out, new RegExp('\\[' + N.pp + '\\] ' + SINCE + '\\[project paused\\] Task pp'), parked.out);
   });
 }
