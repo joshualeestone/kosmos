@@ -49,10 +49,14 @@ test('the board\'s polls ask tmux with no server and write nothing of its answer
     permgrow.sweepOnce({ roster: () => [], memory: permgrow.newMemory() });
     messages.paneSession('%1');
     messages.paneClaim('%1');
+    require(E + '/sessionccd').globalClaudeDir();
+    require(E + '/runningas')._sh(process.env.AGENT_WORKFORCE_TMUX_BIN, ['list-panes', '-a']);   // its own 'tmux' is the real one: never here
     return { said: status.tmuxSaidNoServer(require(E + '/chat').tmuxCall(['list-panes', '-a'])) };`);
   assert.equal(got.status, 0, got.stderr);
   // The premise: each poll really asked the fake tmux (a fix that stopped asking would pass the next line for nothing).
-  assert.ok(got.calls.some((c) => c.startsWith('list-panes')), 'status never asked: ' + JSON.stringify(got.calls));
+  // status's own look, beside the two list-panes calls below it (runningas, and the closing chat.tmuxCall).
+  assert.ok(got.calls.filter((c) => c.startsWith('list-panes')).length >= 3, 'status never asked: ' + JSON.stringify(got.calls));
+  assert.ok(got.calls.some((c) => c.startsWith('show-environment')), 'sessionccd never asked: ' + JSON.stringify(got.calls));
   assert.ok(got.calls.some((c) => c.startsWith('list-windows')), 'permgrow never asked: ' + JSON.stringify(got.calls));
   assert.ok(got.calls.filter((c) => c.startsWith('display-message')).length >= 2, 'messages never asked: ' + JSON.stringify(got.calls));
   assert.equal(got.stderr.includes('no server running'), false, 'tmux\'s answer reached the board\'s log:\n' + got.stderr);

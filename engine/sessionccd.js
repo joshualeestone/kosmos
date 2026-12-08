@@ -45,7 +45,7 @@ function tmuxBin() {
 function runTmux(args, opts) {
   const o = opts || {};
   try {
-    return { ran: true, status: 0, out: execFileSync(o.bin || tmuxBin(), [...(o.prefixArgs || []), ...args], { encoding: 'utf8', timeout: o.timeoutMs || 5000, ...(o.env ? { env: o.env } : {}) }) };
+    return { ran: true, status: 0, out: execFileSync(o.bin || tmuxBin(), [...(o.prefixArgs || []), ...args], { encoding: 'utf8', timeout: o.timeoutMs || 5000, stdio: ['ignore', 'pipe', 'pipe'], ...(o.env ? { env: o.env } : {}) }) };   // kosmos#10529: stderr never echoed to the board's log
   } catch (e) {
     const status = e && typeof e.status === 'number' ? e.status : null;
     return { ran: status !== null, status, out: (e && e.stdout && e.stdout.toString()) || '' };
