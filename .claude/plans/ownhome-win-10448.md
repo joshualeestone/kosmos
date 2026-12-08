@@ -15,7 +15,7 @@ are on main.
 
 ## What changes (tools/windows/KosmosLauncher.cs)
 1. `HomeComputerScript(page, ownHost)` (pure): the script, or null. Told only when the page is a Kosmos Plus computer
-   (IsKosmosPlusAddress), not the Kosmos Plus site (IsKosmosPlusSiteAddress), and not this computer; the own address
+   (IsKosmosPlusComputer: no service label, see review 1), and not this computer; the own address
    must be a Kosmos Plus computer's host (so it cannot end the script's quotes). No kosmos-home-stays mark: the page
    reads it only in the Mac app, and on Windows an offline home is already a plain row.
 2. `OwnKosmosPlusHost(env, profile)`: this computer's host from the board's tunnel state folder (`address`):
@@ -39,9 +39,16 @@ are on main.
 ## Not done, and why
 - Not seen in the app: this account has one Kosmos Plus computer (this box), so no far board can be shown here. The
   card's "seen in the app" needs a second computer on the same account, in connect mode on Windows.
-- No copy of the Mac's reserved-label list (kosmosPlusReservedLabels): the Windows launcher has none today; the own
-  address comes from the coordinator, which never hands out a reserved name, and a page under one would only be told a
-  host name. Refused here: the site itself (login, the apex).
+- The exe: rebuilt, signed and verified as the LAST commit, after review converges (verify-launcher.ps1 and
+  tools.win-launcher-native.test.js #7492 fail until then, by design).
+
+## Review 1 (fixed)
+- WARNING: Kosmos Plus service sites (community, docs, api, checkout...) were told this computer's host, which the Mac
+  refuses. Now IsKosmosPlusComputer refuses every label in KosmosPlusReservedLabels, a copy of the Mac's list (one
+  spaced string: an array initializer would break verify-launcher), pinned name for name against native-app/main.swift.
+  Controls: the old site-only check fails 2 tests; one name dropped from the list fails 1.
+- NITs taken: the "every mode" comment made exact; ExecuteScript's own HRESULT noted; get_Source explained; the
+  test's TOLD written as a literal.
 
 ## Weakest premise
 That a Windows computer in connect mode has a Kosmos Plus address on disk at all: it does only if this install once

@@ -64,6 +64,19 @@ test('#10448: ExecuteScript is a real ICoreWebView2 slot with WebView2.h\'s comp
   assert.match(SOURCE, /public class ExecuteScriptDone : ICoreWebView2ExecuteScriptCompletedHandler/);
 });
 
+test('#10448 (review 1): the reserved Kosmos Plus labels are the Mac\'s list, name for name', () => {
+  const mac = fs.readFileSync(path.join(REPO, 'native-app', 'main.swift'), 'utf8');
+  const macList = (mac.match(/let kosmosPlusReservedLabels: Set<String> = \[([\s\S]*?)\]/) || [])[1];
+  assert.ok(macList, 'the Mac\'s kosmosPlusReservedLabels is gone from native-app/main.swift');
+  const macNames = [...macList.matchAll(/"([a-z0-9-]+)"/g)].map((m) => m[1]).sort();
+  const decl = block('internal const string KosmosPlusReservedLabels =', ';');
+  const winText = [...decl.matchAll(/"([^"]*)"/g)].map((m) => m[1]).join('');
+  assert.ok(winText.startsWith(' ') && winText.endsWith(' '), 'the spaced list must start and end with a space, or its first and last names never match');
+  const winNames = winText.trim().split(/ +/).sort();
+  assert.deepEqual(winNames, macNames, 'the Windows list and the Mac\'s list differ');
+  assert.ok(macNames.length >= 40, 'the Mac\'s list came back short: the match read the wrong text');
+});
+
 /* ---- the probe ----------------------------------------------------------- */
 
 const PROBE = `
@@ -99,7 +112,7 @@ test('#10448: the probe compiles beside the launcher', WINDOWS_ONLY, (t) => {
   probeExe = out;
 });
 
-const TOLD = "try{sessionStorage.setItem('kosmos-home-computer','home')}catch(e){}".replace("'home'", "'home.kosmosplus.com'");
+const TOLD = "try{sessionStorage.setItem('kosmos-home-computer','home.kosmosplus.com')}catch(e){}";
 
 test('#10448: another computer\'s page is told this computer\'s address (and the control: the same page with no address is not)', WINDOWS_ONLY, (t) => {
   if (!needsProbe(t)) return;
@@ -113,7 +126,10 @@ test('#10448: never a page that is not another Kosmos Plus computer', WINDOWS_ON
   if (!needsProbe(t)) return;
   for (const page of ['https://home.kosmosplus.com/', 'https://HOME.kosmosplus.com/x', 'https://login.kosmosplus.com/', 'https://kosmosplus.com/',
     'http://127.0.0.1:16180/', 'http://far.kosmosplus.com/', 'https://far.kosmosplus.com:8443/', 'https://a.far.kosmosplus.com/',
-    'https://far.kosmosplus.com.evil.com/', 'https://evil.com/', 'about:blank', 'null']) {
+    'https://far.kosmosplus.com.evil.com/', 'https://evil.com/', 'about:blank', 'null',
+    // Review 1: Kosmos Plus's own service sites are not computers (the Mac's kosmosPlusReservedLabels).
+    'https://community.kosmosplus.com/', 'https://docs.kosmosplus.com/x', 'https://api.kosmosplus.com/', 'https://checkout.kosmosplus.com/',
+    'https://www.kosmosplus.com/', 'https://sign-in.kosmosplus.com/', 'https://verify.kosmosplus.com/']) {
     assert.equal(probe(['script', page, 'home.kosmosplus.com']), 'null', page + ' was told');
   }
 });
@@ -121,7 +137,8 @@ test('#10448: never a page that is not another Kosmos Plus computer', WINDOWS_ON
 test('#10448: never an own address that could end the quotes or is not a Kosmos Plus computer', WINDOWS_ONLY, (t) => {
   if (!needsProbe(t)) return;
   for (const own of ["home.kosmosplus.com')+alert(1)+('", "home'.kosmosplus.com", 'home.kosmosplus.com/x', 'home.kosmosplus.com:444',
-    'login.kosmosplus.com', 'kosmosplus.com', 'a.home.kosmosplus.com', 'evil.com', 'xn--hme-0na.kosmosplus.com', 'hóme.kosmosplus.com', '', 'null']) {
+    'login.kosmosplus.com', 'kosmosplus.com', 'a.home.kosmosplus.com', 'evil.com', 'xn--hme-0na.kosmosplus.com', 'hóme.kosmosplus.com', '', 'null',
+    'community.kosmosplus.com', 'api.kosmosplus.com', 'www.kosmosplus.com']) {
     assert.equal(probe(['script', 'https://far.kosmosplus.com/', own]), 'null', JSON.stringify(own) + ' was written');
   }
 });
