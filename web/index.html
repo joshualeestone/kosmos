@@ -15215,9 +15215,12 @@ window.kosmosMeasureScrollbarWidth();
      Add-external person/agent buttons (one modal, two messages: #3495 items 3-5). The behaviour
      (fed-gate state, when to gate) lives in fedGateMode; this modal only shows the prompt. -->
 <div class="rm-back" id="plus-gate-modal" hidden>
-  <div class="rm-box" role="dialog" aria-modal="true" aria-labelledby="plus-gate-t" aria-describedby="plus-gate-msg">
+  <div class="rm-box" role="dialog" aria-modal="true" aria-labelledby="plus-gate-t" aria-describedby="plus-gate-msg plus-gate-note">
     <h2 class="rm-title" id="plus-gate-t">Kosmos+</h2>
     <p class="rm-small" id="plus-gate-msg"></p>
+    <!-- kosmos#10538: Josh's sentence above stays as it is; for Join, a person with no account learns the plan is
+         paid here, before the sign-up's checkout, and who to ask (showPlusGate fills it). -->
+    <p class="rm-small" id="plus-gate-note" hidden></p>
     <div class="rm-acts">
       <button class="btn" type="button" id="plus-gate-close">Not now</button>
       <button class="btn uprime" type="button" id="plus-gate-go">Sign up for Kosmos+</button>
@@ -45615,6 +45618,9 @@ const PLUS_GATE_COPY = {
   connect: 'To connect external people or agents, you must be signed in as a Kosmos+ user.',
   soon: 'This is coming to Kosmos+ soon. You are already a member, so there is nothing to do.',
 };
+// kosmos#10538: the line under Josh's for Join only, so a person with no account learns it before the sign-up's
+// checkout and knows who to ask. No price and no code in product text (the code is the inviter's to hand out).
+const PLUS_GATE_JOIN_NOTE = 'Joining a project needs a Kosmos+ account. If someone invited you and you do not have one, ask them before you sign up.';
 /* The element that opened the gate, so closing returns the keyboard to it. The caller passes it
    EXPLICITLY: WebKit (the production WKWebView) does not focus a <button> on click, so
    document.activeElement is <body> for the grayed-button 'connect' case and cannot be trusted;
@@ -45631,6 +45637,12 @@ function showPlusGate(kind, opener) {
   // "soon" and no Sign up button: telling a paying member to sign up is false.
   const member = document.documentElement.hasAttribute('data-fed-member');
   msgEl.textContent = member ? PLUS_GATE_COPY.soon : (PLUS_GATE_COPY[kind] || PLUS_GATE_COPY.join);
+  const note = document.getElementById('plus-gate-note');
+  if (note) {
+    const joining = !member && (kind === 'join' || !PLUS_GATE_COPY[kind]);
+    note.textContent = joining ? PLUS_GATE_JOIN_NOTE : '';
+    note.hidden = !joining;
+  }
   const go = document.getElementById('plus-gate-go');
   if (go) go.hidden = member;
   back.hidden = false;
@@ -94243,7 +94255,9 @@ function fedInviteText(made) {
   const project = line(made.project).replace(/"/g, "'");
   return who + ' invited you to ' + (project ? 'the project "' + project + '"' : 'a project') + ' on Kosmos.\n'
     + '\n'
-    + '1. Open Kosmos on your computer. If you do not have it yet, get it at installkosmos.com and sign in to Kosmos+.\n'
+    // kosmos#10538: so a person with no account learns it here, not at the checkout. No price and no code.
+    + '1. Open Kosmos on your computer. If you do not have it yet, get it at installkosmos.com and sign in to Kosmos+.'
+    + ' Joining needs a Kosmos+ account. If you do not have one, ask ' + (name || addr || 'whoever sent you this') + ' for a code before you sign up. Signing up asks for an email code, then a phone number or an authenticator app, then that code on the payment page.\n'
     + '2. Go to Projects, press + Add Project, then Join a project.\n'
     + '3. Paste this code and press Verify:\n'
     + '\n'
