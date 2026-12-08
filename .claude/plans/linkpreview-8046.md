@@ -30,9 +30,12 @@ no parse, no card, no picture, no spoken words. Liu Kang assigned it (m9079): ow
 3. chat/LinkPreviewCard.kt: the card, drawn under the bubble in the chat and under a post in the room; opens the address
    with the same opener the bubble's links use; its own TalkBack stop with the spoken words, Button role.
 4. A picture loader per open chat (as ChatFileOpener: the Mac, its cookie, the chat's scope, so its pictures go when
-   the chat closes) and one per Mac for the rooms (kept behind another tab or room, as the iPhone's room keeps them,
-   capped at 12), using UrlBoardNet.fetchBytes with a size cap, decoding off the main thread; both dropped on a
-   low-memory signal.
+   the chat closes) and one per Mac for the rooms, dropped whenever the room on screen changes, closes or goes out of
+   view (unlike the iPhone's room, which keeps them behind another tab: so a room and a chat never hold two stores),
+   using UrlBoardNet.fetchBytes with a size cap, decoding off the main thread; both dropped on the phone's memory
+   signal (LinkPreview.dropsOnTrim: from Android 14 only BACKGROUND and UI_HIDDEN are sent, and UI_HIDDEN alone keeps
+   them). The newest 12 are kept, never one whose card is on screen; a passing failure is retried at most 3 times,
+   3, 6 and 9 s apart, while the card stays on screen; a refusal, an oversize or undecodable picture settles.
 5. TalkBack: the card is its own stop, one button named in the iPhone's spoken words (as Android's file cards are their
    own stops); the bubble's words stay who, when and the text, so nothing is read twice. In a room the post stays one
    stop and the card sits outside it.

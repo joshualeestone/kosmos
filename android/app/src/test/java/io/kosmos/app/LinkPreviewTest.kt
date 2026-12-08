@@ -235,6 +235,22 @@ class LinkPreviewTest {
         assertFalse(LinkPreview.noSessionYet("https://studio.kosmosplus.com/", "/api/attachment/0123456789abcdef01234567", null))
     }
 
+    @Test fun theCardsTapSurvivesItsClearedSemantics() {
+        // As ChatFileCards: the tap is set inside clearAndSetSemantics too, so TalkBack can double-tap the card.
+        var dir: java.io.File? = java.io.File(System.getProperty("user.dir") ?: ".").absoluteFile
+        var src: String? = null
+        while (dir != null && src == null) {
+            for (f in listOf("src/main/java/io/kosmos/app/chat/LinkPreviewCard.kt", "android/app/src/main/java/io/kosmos/app/chat/LinkPreviewCard.kt",
+                "app/src/main/java/io/kosmos/app/chat/LinkPreviewCard.kt").map { java.io.File(dir, it) }) if (f.isFile) src = f.readText()
+            dir = dir.parentFile
+        }
+        val card = src!!.substringAfter("fun LinkPreviewCard(").substringBefore("\n}\n")
+        val sem = card.substringAfter(".clearAndSetSemantics {").substringBefore("},")
+        assertTrue(sem.contains("contentDescription = LinkPreview.spoken(preview)"))
+        assertTrue(sem.contains("role = Role.Button"))
+        assertTrue(sem.contains("onClick(label = \"Open\") { open(preview.url); true }"))
+    }
+
     // MARK: the rows that carry it
 
     @Test fun aChatRowCarriesItsPreview() {

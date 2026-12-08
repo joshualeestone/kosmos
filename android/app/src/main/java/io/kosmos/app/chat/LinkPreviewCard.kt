@@ -33,6 +33,7 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -70,8 +71,14 @@ fun LinkPreviewCard(preview: LinkPreview.Preview, picture: ImageBitmap?, width: 
     val shape = RoundedCornerShape(14.dp)
     Column(
         modifier.width(width).clip(shape).background(colors.fill).border(Dp.Hairline, colors.edge, shape)
-            .clickable(role = Role.Button) { open(preview.url) }
-            .clearAndSetSemantics { contentDescription = LinkPreview.spoken(preview); role = Role.Button },
+            .clickable(role = Role.Button, onClickLabel = "Open") { open(preview.url) }
+            // Cleared and set, so TalkBack reads the card once; the tap is set here as well, as the file cards do, so
+            // clearing the card's semantics never drops it.
+            .clearAndSetSemantics {
+                contentDescription = LinkPreview.spoken(preview)
+                role = Role.Button
+                onClick(label = "Open") { open(preview.url); true }
+            },
     ) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp)) {
             Text(LinkPreview.siteLine(preview), color = colors.secondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -164,7 +171,7 @@ class LinkPreviewPictures<T>(
     private val pause: suspend (Long) -> Unit = { delay(it) },
     private val warn: (String, Throwable) -> Unit = { m, e -> Log.w(TAG, m, e) },
 ) {
-    private val _store = MutableStateFlow(LinkPreview.Pictures<T>())
+    private val _store = MutableStateFlow(LinkPreview.Pictures<T>())   // written only on [scope]'s thread (see the class note)
     val store: StateFlow<LinkPreview.Pictures<T>> = _store
 
     fun want(path: String) {
@@ -194,8 +201,8 @@ class LinkPreviewPictures<T>(
             }
             if (pic != null) { _store.value = _store.value.keep(path, pic, since); return@launch }
             val retry = answer == LinkPreview.Answer.RETRY
-            // A retry waits, longer each time; the store then says to ask again (or that it is settled).
-            if (retry) pause(_store.value.retryAfterMs(path))
+            // A retry waits, longer each time, then the store says to ask again; after the last one it settles at once.
+            if (retry && _store.value.retriesLeft(path)) pause(_store.value.retryAfterMs(path))
             _store.value = _store.value.failed(path, since, retry)
         }
     }

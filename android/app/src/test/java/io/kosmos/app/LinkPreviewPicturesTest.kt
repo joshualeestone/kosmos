@@ -64,7 +64,7 @@ class LinkPreviewPicturesTest {
         val l = loader(fake, waits = waits)
         repeat(6) { l.want(pic) }   // the card asking again each time the store says to
         assertEquals("the first ask and three retries", 4, fake.asked.size)
-        assertEquals(listOf(3_000L, 6_000L, 9_000L, 12_000L), waits)
+        assertEquals("no wait after the last retry: it settles at once", listOf(3_000L, 6_000L, 9_000L), waits)
         assertEquals(3, l.store.value.tick)
         assertFalse(l.store.value.wants(pic))
     }
@@ -112,13 +112,21 @@ class LinkPreviewPicturesTest {
         val fake = Fake(image("PIC"))
         val gate = CompletableDeferred<String?>()
         val scope = CoroutineScope(Job() + Dispatchers.Unconfined)
+        var paused = false
+        var warned = false
         val l = LinkPreviewPictures(mac, { gate.await() }, scope, fake::fetch, { String(it) }, io = Dispatchers.Unconfined,
-            pause = {}, warn = { _, _ -> })
+            pause = { paused = true }, warn = { _, _ -> warned = true })
         l.want(pic)
+        val asking = l.store.value
+        assertEquals(LinkPreview.Pictures<String>().asking(pic), asking)
         scope.cancel()   // the chat closed
         gate.complete("abc")
         assertTrue(fake.asked.isEmpty())
-        assertNull(l.store.value.kept[pic])
+        // Nothing written after the ask: not kept, not retried, not counted, not warned about (a swallowed cancellation
+        // would come back as a retry and change the store).
+        assertEquals(asking, l.store.value)
+        assertFalse(paused)
+        assertFalse(warned)
     }
 
     @Test fun onlyRealMemoryPressureDrops() {
