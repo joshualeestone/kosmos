@@ -402,5 +402,8 @@ class ChatLogicTest {
         assertEquals("Dana: see the notes, 1 file", Chat.filesRowSpoken(false, "Dana", null, "see [the notes](https://example.com/n)", 1, null))
         // A row that did not send says so, lowercased, as the iPhone.
         assertEquals("You, 9:00 AM: 1 file, not sent", Chat.filesRowSpoken(true, "Dana", "9:00 AM", "", 1, "Not sent"))
+        // Words and not sent together, with the reason after it (the line under the cards is then not read).
+        assertEquals("You: hi, 1 file, message failed to deliver. The agent is offline",
+            Chat.filesRowSpoken(true, "Dana", null, "hi", 1, Chat.failedWords, "The agent is offline"))
     }
 }

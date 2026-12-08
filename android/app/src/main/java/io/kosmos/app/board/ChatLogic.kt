@@ -1164,7 +1164,7 @@ object Chat {
      *  "You" for the person's own ([mine]), else [name]. A blank message says only who and when (the iPhone keeps the
      *  colon). Only the label: the bubble keeps its own node, so its actions and each link's entry stay where they are. */
     fun bubbleSpoken(mine: Boolean, name: String, at: String?, text: String): String {
-        val words = ChatMarkdown.messageSpoken(text)
+        val words = spokenWords(text)
         val said = (if (mine) selfName else name) + (at?.let { ", $it" } ?: "")
         return if (words.isBlank()) said else "$said: $words"
     }
@@ -1178,16 +1178,21 @@ object Chat {
 
     /** kosmos#8046 (the bubble read's follow-up): what TalkBack says for a message with files, the iPhone's
      *  Board.filesRowSpoken (BoardLogic.swift): who, the time when it has one, the words shown (as [bubbleSpoken] reads
-     *  them) and how many files, then the not-sent words, lowercased. "You" for the person's own. The names are each
-     *  card's own to say. */
-    fun filesRowSpoken(mine: Boolean, name: String, at: String?, text: String, count: Int, notSent: String?): String {
-        val words = spans(text).joinToString("") { when (it) { is Span.Text -> it.text; is Span.Link -> it.text } }
+     *  them) and how many files, then the not-sent words, lowercased, and why ([because], as the iPhone's filesSpoken
+     *  adds the failed line's reason). "You" for the person's own. The names are each card's own to say. */
+    fun filesRowSpoken(mine: Boolean, name: String, at: String?, text: String, count: Int, notSent: String?,
+                       because: String? = null): String {
+        val words = spokenWords(text)
         var said = (if (mine) selfName else name) + (at?.let { ", $it" } ?: "") + ": "
         if (words.isNotBlank()) said += "$words, "
         said += if (count == 1) "1 file" else "$count files"
-        notSent?.let { said += ", " + it.lowercase(java.util.Locale.ROOT) }
+        notSent?.let { said += ", " + it.lowercase(java.util.Locale.ROOT) + (because?.let { b -> ". $b" } ?: "") }
         return said
     }
+
+    /** A message's words as its bubble draws them, for TalkBack: no Markdown marks, a link by its words, a table by its
+     *  rows ([ChatMarkdown.messageSpoken]). One place, so a bubble and a files row read the same words the same way. */
+    private fun spokenWords(text: String): String = ChatMarkdown.messageSpoken(text)
 
     // MARK: kosmos#8046 slice C2 part 1: the line over a message that answers another (the board's dmReplyHead, the
     // iPhone's Board.replyHead and ReplyHeadLine, BoardLogic.swift and ChatView.swift).
