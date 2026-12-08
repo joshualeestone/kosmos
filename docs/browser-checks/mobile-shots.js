@@ -1633,6 +1633,20 @@ const SCREENS = [
   /* kosmos#6681: the invite sheet (Members "+", Invite someone outside), ask step, with its optional email field. The
      throwaway board has no Kosmos+, so the federation gate is stamped "show" here and kept so: a later poll's own stamp
      would hide the sheet mid-shot. */
+  /* kosmos#10537 and #10538: the Kosmos+ prompt on Join a project for a computer without Kosmos+: Josh's sentence and
+     button, the account line under them (#10538), and "I already have Kosmos+, sign in" (#10537). The gate is held at
+     "signup" so the next status poll cannot reopen the form behind it. */
+  { name: 'plus-gate-join', owner: 'Mona Lisa', go: async (page) => {
+    await openTab(page, 'projects');
+    await page.evaluate(() => {
+      document.documentElement.setAttribute('data-fed-ui', 'signup');
+      document.documentElement.removeAttribute('data-fed-member');
+      window.fedGateStamp = () => document.documentElement.setAttribute('data-fed-ui', 'signup');   // eslint-disable-line no-undef
+      openAddProject();   // eslint-disable-line no-undef
+      showPlusGate('join', document.getElementById('pj-mode-create'));   // eslint-disable-line no-undef
+    });
+    await page.waitForFunction(() => { const s = document.getElementById('plus-gate-signin'); return !!s && s.offsetParent !== null; }, null, { timeout: 8000 });
+  } },
   { name: 'fed-invite', owner: 'Mona Lisa', go: async (page, data) => {
     await openTab(page, 'projects');
     await page.click(`#pj-list .pj-row[data-project="${data.projectId}"]`);
