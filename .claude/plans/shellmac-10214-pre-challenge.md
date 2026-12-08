@@ -2,17 +2,17 @@
 pre_challenge: true
 method: challenge-loop
 branch: shellmac-10214
-diff_hash: 5832dc884cba7ccb19d4ca0cf8a7b3796f75fedf1c5d4927becc82d2d8768110
+diff_hash: 0f63ce9e2c5189019b1c681c4dceacea31135030ab5b294048e97e37c73ea02a
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-07T04:53:47Z
-iterations: 8
+timestamp: 2026-12-08T09:59:17Z
+iterations: 10
 converged: true
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
-**Iterations:** 6
+**Iterations:** 10 (6 before the first rebase, 2 after it on 12-06, 2 after the rebase of 12-08)
 **Converged:** Yes
 **Total findings:** 24 (0 BLOCKERs, 8 WARNINGs, 0 CONVENTIONs, 16 NITs)
 **Fixed:** 7 | **Deferred:** 1 | **Asked (awaiting user):** 0
@@ -116,3 +116,34 @@ hosted condition, and `mac` from shards_check each turned its guard red.
 - The preflight and test.yml agree, proven by running both on the same values
 - The checkout filter fails safe on a self-hosted runner, pinned by text
 - The plan names the weakest premise, the accepted limits, and what must happen before `mac` is set
+
+## Re-review after the rebase of 2026-12-08 (03:15 to 03:59 CST)
+
+Main had moved under the branch, and `.github/workflows/test.yml` conflicted: main's #9889 now checks out every suite
+job as a partial clone (`filter: blob:none`) and fetches the merge base's web/index.html in its own step. This branch's
+review-1 rule (the filter only on a GitHub-hosted runner, so a reused self-hosted workspace would not turn partial under
+the node jobs) no longer protects anything, since the node jobs are partial on main by design. Resolved by taking main's
+checkout block as it is, removing the guard line in tools/test-ci-runner-route-5488.sh that pinned the hosted-only
+filter (3ae3e39df2), and marking the plan's entry superseded (dac5636fc8). Validation after the rebase: 708 pass, 0 fail,
+audit clean; both route guards pass.
+
+#### Iteration 9
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 1 WARNING, 0 CONVENTIONs, 3 NITs
+**Self-generated:** 0 of the above
+- [WARNING] .github/workflows/test.yml:303 - the suite comment named only the `mac` token as the condition for the self-hosted route, not that the node part must go there too --> FIXED (395983682d), stated as the decide step's lines 207 to 210 do
+- [NIT] test.yml:187 - a comment line over 120 characters --> rewrapped in 395983682d
+- [NIT] this file - frontmatter said 8 iterations and the body 6 --> both say 10 now
+- [NIT] test-ci-runner-setup-4601.sh:320 - a negative `has` check leans on the preceding refuse call's output name (a positive assertion sits beside it)
+
+Validation after iteration 9 (queued-heavy turn ending 03:55 CST, head 395983682d): 708 pass, 0 fail, audit clean.
+
+#### Iteration 10
+**Reviewer model:** opus
+**New findings:** 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 3 NITs
+**Self-generated:** 0 of the above
+- [NIT] test.yml:196 - the kill switch does not move a job already queued on the self-hosted labels (the node comment near line 180 says the same)
+- [NIT] test.yml:307 - the suite comment could name the macOS-only job sharing the Mac with that run's node job (the plan's weakest premise covers it)
+- [NIT] ci-runner-setup.sh:416 - "names no shard" could read "names no shell job"
+**Converged** - no new actionable findings. Final validation is the iteration-9 run above, at this same head.
+
