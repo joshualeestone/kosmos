@@ -138,6 +138,8 @@ class ChatFixtureActivity : ComponentActivity() {
             // kosmos#8046 slice C2 part 3: Dana's message with files, with the person's rocket on it: its pill under the cards.
             "reactfiles" -> ChatPoller.State(thread = Chat.Thread(Chat.parseRows(rows + (filesRow + ("reactions" to listOf(
                 mapOf("emoji" to "\uD83D\uDE80", "count" to 1, "mine" to true))))), 0))
+            // Dana's message with files answering the person's first message: the replying-to line above its words and cards.
+            "replyfiles" -> ChatPoller.State(thread = Chat.Thread(Chat.parseRows(rows + (filesRow + ("replyTo" to "2026-12-04T17:02:00Z"))), 0))
             "empty" -> ChatPoller.State(thread = Chat.Thread(emptyList(), 0))
             "loading" -> ChatPoller.State()
             "failed" -> ChatPoller.State(failures = Chat.failuresBeforeNotAnswering)
@@ -199,7 +201,7 @@ class ChatFixtureActivity : ComponentActivity() {
                         now = now, clock = { now }, waiting = show == "asking", approval = show == "asking", agent = agent, session = "dana",
                         onEarlier = { paging?.let { (keptScope ?: pagingScope).launch { it.loadEarlier(settled = true, topVisible = true) } } },
                         onRetryEarlier = { paging?.retryEarlier() },
-                        files = if (show == "files" || show == "reactfiles") fileOpener else null,
+                        files = if (show == "files" || show == "reactfiles" || show == "replyfiles") fileOpener else null,
                         // Logged, so a device check that taps Send as a new message can see that it went.
                         onSendAsNew = { id -> android.util.Log.i("KosmosFixture", "send as new id=$id") },
                         // Not applied (the fixture's rows are fixed); logged, so a run can count what a pick sent.
