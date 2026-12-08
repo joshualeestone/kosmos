@@ -34525,6 +34525,16 @@ function start(port = PORT) {
              WRITTEN by the helper sweeps below (agy-quota / agent-nudge / firstreply-nudge, via ownbounds.note
              /recovered in their log callbacks); this sweep only raises and prunes them. Lifecycle-forget of a
              removed agent is ownbounds.forget (wired into create/remove/delete-leftover beside stuckterminal.forget). */
+          /* kosmos#10454: a permission rule that refuses an agent's own kosmos command is read from its transcript (engine/
+             kosmosrefused.js) and noted as the 'kosrefused' own-bounds class, so the sweep below says it once on the card and
+             to the phone, over the SAME roster read. Read-only on the transcripts; it never touches the person's rules. */
+          if (Array.isArray(roster)) {
+            try {
+              const kr = await require('./engine/kosmosrefused').sweep({ roster, now: Date.now(),
+                deps: { note: (k, c, e) => ownbounds.note(k, c, e), recovered: (k, c) => ownbounds.recovered(k, c) } });
+              for (const n of kr.refused) process.stdout.write(`kosmos-refused: ${n}: a permission rule refused its kosmos command\n`);
+            } catch { /* never breaks the board */ }
+          }
           ownbounds.sweepRoster({
             roster: roster, told: OWNBOUNDS_TOLD, now: Date.now(),
             /* kosmos#7633: counted, and not twice for a stall that still stands on the card (the same roster read). */
