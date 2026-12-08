@@ -1,5 +1,6 @@
 'use strict';
 require('../test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
+process.env.AGENT_WORKFORCE_LAUNCH = require('node:path').join(require('node:os').tmpdir(), 'launch-jobs');   // kosmos#10469: the plain nightly arm has no cut home, so without this the reads reach this computer's real launch jobs (kosmos#10167)
 /**
  * kosmos#8669 follow-up: a task wake reaches a holder who reported being blocked. Measured on a real board (0.8.47): a
  * PR-merge wake was met within a minute of the merge, but its holder had reported `kosmos report blocked` on another
