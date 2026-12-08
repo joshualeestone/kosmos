@@ -150,7 +150,8 @@ const SETUP_KEY = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 // whitespace characters in a row. The board is otherwise more lenient than the builder (an unknown field is dropped,
 // not refused; a non-true featured reads as false); this rule is repeated because the page renders these strings.
 const line = (v) => typeof v === 'string' && v.length >= 1 && v.length <= 200 && v.trim() === v && !/\s{2}|\n/.test(v);
-/** A choice or default as the page sends it back (trimmed, one space between words), or the page could never match it. */
+/** A choice or default as the page sends it back (trimmed, one plain space between words), or the page could never
+ *  match it. Beyond line, this refuses a lone tab, carriage return or no-break space between words. */
 const normalLine = (v) => line(v) && v === v.trim().replace(/\s+/g, ' ');
 /** The most questions a team's setup may hold (the catalogue builder's MAX_SETUP, kosmos#10405: 40 became 60). */
 const MAX_SETUP = 60;
