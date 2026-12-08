@@ -76,3 +76,9 @@ test('#10540: on a "both" computer the link ends at the Kosmos+ sign-in; otherwi
     assert.deepEqual(calls, both ? ['close', 'plus sign-in'] : ['close', 'join']);
   }
 });
+
+test('#10540: frFinish hands the link\'s action to frEnd, when the flag is saved and on "Carry on anyway"', () => {
+  const src = lift('frFinish');
+  assert.match(src, /if \(ok \|\| FR_FORGOT\) \{ frEnd\(then\); return; \}/);
+  assert.match(src, /frActions\(\{ label: 'Carry on anyway', go: \(\) => frEnd\(then\) \}\);/);
+});
