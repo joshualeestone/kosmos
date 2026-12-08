@@ -272,7 +272,6 @@ function workflowOf(team) {
   return { promise: w.promise, featured: w.featured === true, setup };
 }
 
-/** For the Team dropdown: every seeded team, business then personal, each by rank. */
 /* kosmos#10432: a catalogue module (shape decided on #10431) read as a ONE-member team, so list, detail and specs take
    it on the paths a team already uses, the Kosmos+ lock and the setup answers included. Its one agent is the member
    (slot "module", reporting to nobody), and its skill is that member's WHOLE instructions (catalogue
@@ -292,7 +291,8 @@ function moduleAsTeam(key, c) {
     members: [{ slot: m.agent.slot, role, title: m.agent.title, name: m.agent.name, focus: m.agent.focus, reportsTo: null, avatar: m.agent.avatar }] };
 }
 
-/** `opts.modules`: add the catalogue's modules after the teams (kosmos#10432). Only the marketplace asks: the Team
+/** For the Team dropdown: every seeded team, business then personal, each by rank.
+ *  `opts.modules`: add the catalogue's modules after the teams (kosmos#10432). Only the marketplace asks: the Team
  *  step's dropdown, which has no place for a single agent, lists teams alone, as before. */
 function list(cat, opts) {
   const c = cat === undefined ? catalogue() : cat;
