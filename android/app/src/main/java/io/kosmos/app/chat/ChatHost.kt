@@ -215,7 +215,7 @@ fun ChatHost(
     // the iPhone's releasePreviewImages), dropped on a low-memory signal (its memory warning).
     val previews = remember(poller, mac) {
         val net = UrlBoardNet()
-        LinkPreviewPictures(
+        linkPreviewPictures(
             mac,
             cookie = { withContext(Dispatchers.IO) { runCatching { Agents.macCookie(CookieManager.getInstance().getCookie(mac)) }.getOrNull() } },
             scope = openScope,

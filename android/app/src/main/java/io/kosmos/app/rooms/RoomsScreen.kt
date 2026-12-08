@@ -43,6 +43,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -295,7 +296,7 @@ fun RoomScreen(
     onDismissNeeds: (Rooms.NeedsRow, (String?) -> Unit) -> Unit = { _, done -> done(null) },
     onClearNeedsFailed: () -> Unit = {},
     /** kosmos#8046 (audit item 1): the pictures of the room's link preview cards; null draws cards without them. */
-    previews: LinkPreviewPictures? = null,
+    previews: LinkPreviewPictures<ImageBitmap>? = null,
     modifier: Modifier = Modifier,
 ) {
     val p = agentsPalette()
@@ -483,7 +484,7 @@ fun RoomScreen(
 
 @Composable
 private fun RoomRow(p: AgentsPalette, row: Rooms.Row, first: Boolean, last: Boolean, name: String, time: String?,
-                    previews: LinkPreviewPictures? = null) {
+                    previews: LinkPreviewPictures<ImageBitmap>? = null) {
     if (row.kind == Rooms.Kind.KOSMOS) {
         // Kosmos's own lines (notes, valve bands, refusals): centred, quiet, no bubble.
         Text(row.text, color = p.secondary, fontSize = 13.sp, textAlign = TextAlign.Center,
