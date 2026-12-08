@@ -2,11 +2,11 @@
 pre_challenge: true
 method: challenge-loop
 branch: plusunlock-10414
-diff_hash: a131cc4867ffbf55663c235cec4d1617aa6bd123135ad9a13b5e089453fdfc69
+diff_hash: b40b577021a00ad284befcdca9e37de62c56706f1f82ad4b1f83e8de173567d2
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-08T09:42:15Z
-iterations: 6
+timestamp: 2026-12-08T10:03:48Z
+iterations: 7
 converged: true
 ---
 
@@ -108,3 +108,10 @@ Moved only this branch's own commits onto origin/main (April's slice B landed as
 #### Iteration 6
 **Reviewer model:** sonnet (the new test alone)
 - No finding above NIT (two NITs on how the test builds the file path; a drift turns its control red) --> converged.
+
+#### Iteration 7
+**Reviewer model:** opus (a093d48e8b: #10405's setup-step browser check runs as a Kosmos+ subscriber; on this branch it failed 10 checks, on main 61 of 61 pass)
+- Checked: plusteam.js reads engine/remote through the module object at call time, so the stub reaches the lock; set before any request; no other browser check makes a workflow team through the specs route; ALL PASSED.
+- [NIT] remote.read stub never reached; [NIT] four statements on one line --> NO CHANGE (matches server.teamseed-4557.test.js)
+- Noted: no page check of a computer WITHOUT Kosmos+ on this branch --> covered by the stacked follow-up setupplus-10414 (guidedSetupOpen sends it to Settings; its browser arm fails without the fix)
+
