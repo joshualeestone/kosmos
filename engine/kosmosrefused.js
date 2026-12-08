@@ -118,7 +118,8 @@ const FILTERS = new Set(['head', 'tail', 'wc']);
 /* #10464: a redirection to a file descriptor or to /dev/null inside a filter stage (`| head -n 5 2>&1`, `| wc -l
    >/dev/null`) changes where output goes, not what runs, so it is taken out before the check. A redirection to a file
    is still not read. */
-const FD_REDIRECT = /(^|\s)(?:[0-9]*>>?&[0-9]+|[0-9]*>>?\/dev\/null|&>>?\/dev\/null|[0-9]*<\/dev\/null)(?=\s|$)/g;
+/* Review 6: bounded by space or tab only, never a newline, so taking a redirection out cannot join two lines. */
+const FD_REDIRECT = /(^|[ \t])(?:[0-9]*>>?&[0-9]+|[0-9]*>>?\/dev\/null|&>>?\/dev\/null|[0-9]*<\/dev\/null)(?=[ \t]|$)/g;
 function pipedToFilters(rest) {
   rest = rest.replace(FD_REDIRECT, ' ');
   /* Review 3 (#10464): a quote or backslash after the pipe can carry the line on past a newline, so bash reads lines
@@ -137,7 +138,9 @@ function pipedToFilters(rest) {
     return true;
   });
 }
-const RUNS_FIRST = /^(?:BASH_ENV|ENV|PATH|IFS|SHELLOPTS|BASHOPTS|PS4|PROMPT_COMMAND|CDPATH|GLOBIGNORE|NODE_OPTIONS|NODE_PATH|NODE_REPL_EXTERNAL_MODULE|LD_[A-Z_]*|DYLD_[A-Z_]*|BASH_FUNC_[^=]*)=/;
+/* Review 6 (#10464): an allowlist, not a list of the dangerous ones (which kept leaking: NODE_V8_COVERAGE writes files,
+   NODE_EXTRA_CA_CERTS reads one). Only kosmos's own settings and a few that change only how text looks are read. */
+const SAFE_ASSIGN = /^(?:KOSMOS_[A-Z0-9_]*|LANG|LC_[A-Z]+|TZ|NO_COLOR|FORCE_COLOR|COLUMNS|LINES)=/;
 function kosmosCallOf(cmd) {
   if (typeof cmd !== 'string' || !cmd.trim() || cmd.length > 100000) return null;
   /* Review 2 (#10464): with a carriage return a heredoc's tag is "E\r" to bash and "E" here, so the two would end the
@@ -152,9 +155,13 @@ function kosmosCallOf(cmd) {
   const words = [];
   let cur = '';
   let any = false;
+  const raws = [];   // review 6: each word as written, so a quoted "A=1" is not taken for an assignment
+  let start = -1;
+  let end = part.length;
   let q = null;
   for (let i = 0; i < part.length; i++) {
     const ch = part[i];
+    if (start < 0 && (q || (ch !== ' ' && ch !== '\t'))) start = i;
     if (q) {
       if (ch === q) q = null;
       else if (ch === '\\' && q === '"' && i + 1 < part.length) cur += part[++i];
@@ -170,24 +177,27 @@ function kosmosCallOf(cmd) {
       if (ch === '&' && (/[<>]$/.test(part.slice(0, i)) || part[i + 1] === '>')) continue;
       /* Review 4: `kosmos task list p | head` is a common shape. When every later stage is a read-only filter that no
          permission rule here refuses, the refused piece can only be kosmos, so it counts; anything else is not read. */
-      if (ch === '|' && part[i + 1] !== '|' && pipedToFilters(part.slice(i + 1))) break;
+      if (ch === '|' && part[i + 1] !== '|' && pipedToFilters(part.slice(i + 1))) { end = i; break; }
       return null;
     } else if (/\s/.test(ch)) {
       /* Review 3: bash splits words on space and tab only; another space-like character is part of a word to bash. */
       if (ch !== ' ' && ch !== '\t') return null;
-      if (cur || any) words.push(cur); cur = ''; any = false;
+      if (cur || any) { words.push(cur); raws.push(part.slice(start, i)); }
+      cur = ''; any = false; start = -1;
     }
     else { cur += ch; any = true; }
   }
   if (q) return null;   // an unclosed quote: not a command we can read
-  if (cur || any) words.push(cur);
+  if (cur || any) { words.push(cur); raws.push(part.slice(start, end).replace(/[ \t]+$/, '')); }
   let i = 0;
-  while (i < words.length && /^[A-Za-z_][A-Za-z0-9_]*=/.test(words[i])) {
-    /* Review 5 (#10464): an assignment that makes the shell or node run something first (BASH_ENV, NODE_OPTIONS, a
-       PATH that picks another kosmos) is not read. */
-    if (RUNS_FIRST.test(words[i])) return null;
+  while (i < words.length && /^[A-Za-z_][A-Za-z0-9_]*=/.test(raws[i])) {
+    /* Review 5/6 (#10464): an assignment can make the shell or node run or open something first (BASH_ENV,
+       NODE_OPTIONS, NODE_V8_COVERAGE, a PATH that picks another kosmos); only SAFE_ASSIGN names are read. */
+    if (!SAFE_ASSIGN.test(raws[i])) return null;
     i++;
   }
+  /* A word that only LOOKS like an assignment once its quotes are gone ("A=1", \A=1) is the command to bash; the
+     program check below refuses it, as it is not kosmos. */
   const prog = words[i];
   if (typeof prog !== 'string' || !prog || !(prog === 'kosmos' || /\/kosmos$/.test(prog))) return null;
   return subOf(words.slice(i + 1));

@@ -100,5 +100,17 @@ test('#10464 review 5: filter file arguments, file redirections and run-first as
   assert.equal(kr.kosmosCallOf('kosmos task list p 2>&1 >/dev/null'), 'task list');
   assert.equal(kr.kosmosCallOf("kosmos post --stdin r <<'E' >/dev/null 2>&1\nx\nE"), 'post');
   assert.equal(kr.kosmosCallOf('kosmos post r "a > b and c < d"'), 'post', 'a quoted > is text');
-  assert.equal(kr.kosmosCallOf('X=1 kosmos accounts'), 'accounts');
+  assert.equal(kr.kosmosCallOf('KOSMOS_X=1 kosmos accounts'), 'accounts');
+  assert.equal(kr.kosmosCallOf('X=1 kosmos accounts'), null, 'review 6: only allowlisted assignments');
+});
+
+test('#10464 review 6: a redirection never joins two lines; quoted assignments and unlisted names are not read', () => {
+  for (const c of ['kosmos post a\n>&2 echo RAN', 'kosmos post a\n2>&1 echo RAN', 'kosmos post a\n>/dev/null echo X',
+    '"A=1" kosmos post a', 'A"=1" kosmos post a', '\\A=1 kosmos post a', 'NODE_V8_COVERAGE=/tmp/x kosmos post a',
+    'NODE_EXTRA_CA_CERTS=/f kosmos post a', 'HOME=/x kosmos post a', '"KOSMOS_X=1" kosmos post a']) {
+    assert.equal(kr.kosmosCallOf(c), null, JSON.stringify(c));
+  }
+  assert.equal(kr.kosmosCallOf('KOSMOS_ROOM="a b" kosmos post a'), 'post', 'a quoted VALUE is still an assignment');
+  assert.equal(kr.kosmosCallOf('LANG=C TZ=UTC kosmos post a 2>&1'), 'post');
+  assert.equal(kr.kosmosCallOf('kosmos task list p | head -n 20'), 'task list');
 });
