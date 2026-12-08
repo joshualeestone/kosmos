@@ -35,8 +35,7 @@
  *             page ok | stalled; window own | other; sinceWake under-1m | under-10m | later | none;
  *             at, a whole minute, or null when it is missing or out of bounds. A field off its
  *             list reads `unknown`; no file, or no valid exit,
- *             sends no appLast at all. It is what tells a stuck app from a window with no way home
- *             (#10445), which neither the board's check-ins nor anything else we hold can
+ *             sends no appLast at all.
  */
 const fs = require('node:fs');
 const path = require('node:path');
