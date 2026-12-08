@@ -247,6 +247,13 @@ test('where the Gemini CLI\'s own sandbox is on, by the tool\'s own rule', () =>
   const commented = { [userFile()]: '{\n  // the person\'s note\n  "url": "http://a//b", /* and another */\n  "tools": { "sandbox": true }\n}' };
   assert.equal(ask({ HOME: '/h' }, commented), 'tools.sandbox in ' + userFile(), 'comments in the settings file are read past, a // inside a value is kept');
   assert.equal(ask({ HOME: '/h' }, { [userFile()]: '{ not json' }), '', 'a file that cannot be read is passed over');
+  // The tool merges the files before it reads tools.sandbox: two objects merge key by key, other values replace.
+  const split = { [sys]: JSON.stringify({ tools: { sandbox: { networkAccess: false } } }), ...user({ enabled: true }) };
+  assert.equal(ask({ HOME: '/h' }, split), 'tools.sandbox in ' + sys + ' and ' + userFile(), 'a system object without enabled keeps the person\'s enabled: on');
+  assert.equal(ask({ HOME: '/h' }, { [sys]: JSON.stringify({ tools: { sandbox: { enabled: false } } }), ...user({ enabled: true }) }), '', 'a system enabled: false wins over the person\'s');
+  assert.equal(ask({ HOME: '/h' }, { [sys]: JSON.stringify({ tools: { sandbox: true } }), ...user({ enabled: false }) }), 'tools.sandbox in ' + sys, 'a plain value replaces an object below it');
+  assert.equal(ask({ HOME: '/h', SANDBOX: 'sandbox-exec' }, user(true)), '', 'SANDBOX set: the tool is already inside one and starts none');
+  assert.equal(ask({ SANDBOX: '1', GEMINI_SANDBOX: 'sandbox-exec' }, {}), '', 'SANDBOX comes before GEMINI_SANDBOX');
 });
 
 // Windows refuses a line break in a folder's name, so the arm cannot be built there (the same skip as

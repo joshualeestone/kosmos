@@ -163,31 +163,40 @@ function wordsFor(keychainsDir) {
    and a sandbox cannot be applied from inside another one: measured on Gemini CLI 0.72.0 (Renet Tilley, kosmos#10228),
    GEMINI_SANDBOX=sandbox-exec behind the wall ends the tool at once, exit code 71, "sandbox_apply: Operation not
    permitted". Returns where it is switched on, or '' when it is off. The rule is the tool's own (0.72.0,
-   getSandboxCommand and loadSandboxConfig): GEMINI_SANDBOX decides when it is set ("0", "false" or blank is off,
-   anything else is on); otherwise tools.sandbox in its settings, where false, "0" and "false" are off, an object is
-   on when its `enabled` is, and any other value is on. On the Mac "on" means sandbox-exec. Settings files read: the
-   system file (GEMINI_CLI_SYSTEM_SETTINGS_PATH, else /Library/Application Support/GeminiCli/settings.json), which
-   wins, then the home the tool will use (GEMINI_CLI_HOME, else $HOME, with .gemini/settings.json below it), then the
-   system defaults file beside the system file. NOT read: a project's own .gemini/settings.json in the agent's
-   folder, and the .env files the tool also loads, so a sandbox switched on only there is not seen. */
+   getSandboxCommand and loadSandboxConfig): SANDBOX set means the tool is already inside a sandbox and starts none;
+   then GEMINI_SANDBOX decides when it is set ("0", "false" or blank is off, anything else is on); otherwise
+   tools.sandbox in its settings. The tool merges its settings files before reading it, lowest first: the system
+   defaults file (beside the system file), the home the tool will use (GEMINI_CLI_HOME, else $HOME, with
+   .gemini/settings.json below it), then the system file (GEMINI_CLI_SYSTEM_SETTINGS_PATH, else
+   /Library/Application Support/GeminiCli/settings.json). Two objects merge key by key, any other value replaces.
+   In the merged value false, "0" and "false" are off, an object is on when its `enabled` is, anything else is on.
+   On the Mac "on" means sandbox-exec. NOT mirrored: a project's own .gemini/settings.json in the agent's folder,
+   the .env files the tool loads, $VAR references inside settings values, the tool's refusal of a system file it
+   finds unsafe, and a GEMINI_SANDBOX set only in the tmux server's environment (the pane has it, this process does
+   not). */
 function geminiSandboxOn(env = process.env, read = (f) => fs.readFileSync(f, 'utf8')) {
+  if (env.SANDBOX) return '';
   const fromEnv = String(env.GEMINI_SANDBOX || '').toLowerCase().trim();
   if (fromEnv) return fromEnv === '0' || fromEnv === 'false' ? '' : 'GEMINI_SANDBOX=' + fromEnv;
   const system = env.GEMINI_CLI_SYSTEM_SETTINGS_PATH || '/Library/Application Support/GeminiCli/settings.json';
   const files = [
-    system,
-    path.join(env.GEMINI_CLI_HOME || env.HOME || os.homedir(), '.gemini', 'settings.json'),
     env.GEMINI_CLI_SYSTEM_DEFAULTS_PATH || path.join(path.dirname(system), 'system-defaults.json'),
+    path.join(env.GEMINI_CLI_HOME || env.HOME || os.homedir(), '.gemini', 'settings.json'),
+    system,
   ];
+  const plain = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
+  let v;
+  const from = [];
   for (const file of files) {
     let j;
     try { j = JSON.parse(stripJsonComments(read(file))); } catch { continue; }
-    const v = j && typeof j === 'object' && j.tools && typeof j.tools === 'object' ? j.tools.sandbox : undefined;
-    if (v === undefined || v === null) continue;
-    const on = typeof v === 'object' ? Boolean(v.enabled) : !(v === false || v === '' || v === 0 || v === '0' || v === 'false');
-    return on ? 'tools.sandbox in ' + file : '';
+    const here = plain(j) && plain(j.tools) ? j.tools.sandbox : undefined;
+    if (here === undefined || here === null) continue;
+    if (plain(here) && plain(v)) { v = { ...v, ...here }; from.unshift(file); } else { v = here; from.length = 0; from.push(file); }
   }
-  return '';
+  if (v === undefined) return '';
+  const on = plain(v) ? Boolean(v.enabled) : !(v === false || v === '' || v === 0 || v === '0' || v === 'false');
+  return on ? 'tools.sandbox in ' + from.join(' and ') : '';
 }
 /* The tool's settings files may carry // and /* *\/ comments. Strings are kept whole, so a "//" inside a value stays. */
 function stripJsonComments(text) {
