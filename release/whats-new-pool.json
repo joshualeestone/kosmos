@@ -4974,7 +4974,7 @@
     },
     {
       "title": "Invite or join from a laptop window",
-      "line": "Inviting someone from outside, or joining with a code, works from a laptop window without signing in again.",
+      "line": "Inviting someone from outside, or joining with a code, works from a laptop window: you confirm with a code instead of signing in again.",
       "icon": "chat",
       "rank": 190,
       "since": "0.8.53",
