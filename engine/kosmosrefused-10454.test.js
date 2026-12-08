@@ -275,3 +275,21 @@ test('#10454 review 4: a kosmos call piped into read-only filters is still one k
   for (const c of ['kosmos task list p | sh', 'kosmos task list p | head; rm -f x', 'kosmos task list p | tee out.txt', 'kosmos post r hi || echo no',
     'kosmos task list p | head > out.txt', 'kosmos task list p | $(echo head)', 'echo hi | kosmos post --stdin r']) assert.equal(kr.kosmosCallOf(c), null, c);
 });
+
+test('#10454 review 5: a heredoc body that quotes a kosmos command is text, not a call that went through', () => {
+  const card = "gh issue comment 1 --body-file - <<'E'\nkosmos post fleetbuilders hi\nE";
+  assert.deepEqual([...kr.kosmosSubsAnywhere(card)], []);
+  assert.deepEqual([...kr.kosmosSubsAnywhere("cd d && kosmos post r x <<'E'\nkosmos task list p\nE")], ['post'], 'the real call outside the body still counts');
+});
+
+test('#10454 review 5: an agent that leaves the roster leaves the sweep book', async () => {
+  const { file, deps } = setup();
+  const now = Date.parse('2026-12-08T05:10:00.000Z');
+  await kr.sweep({ agents: ROSTER, now, deps });
+  fs.appendFileSync(file, use('a', 'kosmos post x hi', '2026-12-08T05:09:00.000Z') + '\n' + result('a', DENIED('kosmos post x hi'), true, '2026-12-08T05:09:00.000Z') + '\n');
+  await kr.sweep({ agents: ROSTER, now, deps });
+  assert.equal(deps.book.agents.has('ada-s'), true);
+  await kr.sweep({ agents: [], now: now + 60000, deps });
+  assert.equal(deps.book.agents.has('ada-s'), false);
+  assert.equal(deps.book.lists.has('ada-s'), false);
+});

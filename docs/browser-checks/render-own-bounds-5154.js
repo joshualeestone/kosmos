@@ -39,6 +39,11 @@ const { chromium } = require('playwright');
       const nudge = raised('nudge', 15, { sessionName: 'n', name: 'Mia', state: 'idle' });
       const first = raised('firstreply', 10, { sessionName: 'f', name: 'Ray', state: 'idle' });
       const oneMin = raised('nudge', 1, { sessionName: 'm', name: 'Una', state: 'idle' });
+      // kosmos#10454: a refused kosmos command (a permission rule), alone and beside an older nudge give-up, which it beats.
+      const kosRef = raised('kosrefused', 5, { sessionName: 'k', name: 'Kit', state: 'working' });
+      const kosMixed = base({ sessionName: 'x', name: 'Max', state: 'idle', isNamedOurs: true, ownBound: { raised: true, stale: [], items: [
+        { cls: 'nudge', sinceAt: now - 60 * 60000, forMs: 60 * 60000, evidence: 'gave up after 3 tries that reached nothing' },
+        { cls: 'kosrefused', sinceAt: now - 5 * 60000, forMs: 5 * 60000, evidence: 'a permission rule refused its kosmos command' }] } });
       // CONTROL: an ownBound that is NOT raised (within grace, or recovered) shows no give-up sentence, no Issue.
       const notRaised = base({ sessionName: 'c', name: 'Sam', state: 'idle', isNamedOurs: true, ownBound: { raised: false, items: [{ cls: 'quota', sinceAt: now - 60000, forMs: 60000, evidence: 'gave up after 3 tries that reached nothing' }], stale: [] } });
       // CONTROL: a healthy agent with no ownBound field value at all.
@@ -50,7 +55,7 @@ const { chromium } = require('playwright');
         because: 'Which launch date should I use, the 14th or the 21st?', isNamedOurs: true,
         ownBound: { raised: true, items: [{ cls: 'quota', sinceAt: now - 20 * 60000, forMs: 20 * 60000, evidence: 'gave up after 3 tries that reached nothing' }], stale: [] } });
       const cardHtml = {};
-      try { for (const a of [quota, nudge, first, oneMin, notRaised, healthy, ownQuestion]) cardHtml[a.sessionName] = card(a); }
+      try { for (const a of [quota, nudge, first, oneMin, notRaised, healthy, ownQuestion, kosRef, kosMixed]) cardHtml[a.sessionName] = card(a); }
       catch (e) { return { error: 'card() threw: ' + e.message }; }
       // The grid card shows the STATE LABEL (cardStOf), never the reported sentence: card() renders taskLine
       // with card:true, and no surface renders a quoted reported sentence at all (#6118 removed stateReason's
@@ -58,7 +63,7 @@ const { chromium } = require('playwright');
       // the CARD: a needs_you own-question agent reads as its own calm "Question" (st-question), and the Kosmos
       // give-up sentence must not sit on that card.
       return {
-        quotaText: cardHtml.q, nudgeText: cardHtml.n, oneMinText: cardHtml.m, firstText: cardHtml.f, notRaisedText: cardHtml.c, ownQuestionText: cardHtml.o,
+        quotaText: cardHtml.q, nudgeText: cardHtml.n, oneMinText: cardHtml.m, firstText: cardHtml.f, notRaisedText: cardHtml.c, ownQuestionText: cardHtml.o, kosText: cardHtml.k, kosMixedText: cardHtml.x, attnKos: agentNeedsAttention(kosRef),
         attnQuota: agentNeedsAttention(quota), attnNudge: agentNeedsAttention(nudge), attnFirst: agentNeedsAttention(first),
         attnNotRaised: agentNeedsAttention(notRaised), attnHealthy: agentNeedsAttention(healthy),
       };
@@ -80,6 +85,10 @@ const { chromium } = require('playwright');
       say(out.attnQuota === true, 'a raised quota give-up counts as an Issue (agentNeedsAttention)');
       say(out.attnNudge === true, 'a raised nudge give-up counts as an Issue');
       say(out.attnFirst === true, 'a raised first-reply give-up counts as an Issue');
+      say(/A permission rule refused one of its kosmos commands/.test(out.kosText) && /If the rule is yours/.test(out.kosText), 'kosmos#10454: a refused kosmos command says it is a permission rule, and not whose');
+      say(!/stopped about|gave up|stopped trying/i.test(out.kosText), 'kosmos#10454: and does not call it a give-up');
+      say(/A permission rule refused one of its kosmos commands/.test(out.kosMixedText) && !/sat idle with an open task/.test(out.kosMixedText), 'kosmos#10454 review 4: beside an older nudge give-up, the refusal wins the card');
+      say(out.attnKos === true, 'kosmos#10454: a refused kosmos command counts as an Issue');
       say(out.attnNotRaised === false, 'a NOT-raised ownBound is NOT an Issue (CONTROL)');
       say(out.attnHealthy === false, 'a healthy agent (no ownBound) is NOT an Issue (CONTROL)');
     }
