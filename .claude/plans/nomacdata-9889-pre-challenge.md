@@ -2,11 +2,11 @@
 pre_challenge: true
 method: challenge-loop
 branch: nomacdata-9889
-diff_hash: 44da4e93aee54cf121a607928b9a1a3f8a5837ee6d3a0d736ec76d7d68a2a2a6
+diff_hash: 178a1e00f5112b0d34cac0d03b5affc8fbacdddd549dfb6db6a11afdc13e6a60
 validation: tools/pre-pr.sh through tools/queued-heavy.sh on the head rebased over main e39086a6cb (8fbc6428fd): 72 test files and the gates, passed; after the two review fixes tools.no-mac-shell-9889.test.js and tools.node-platform-10135.test.js 16 of 16; tools/test-ci-tree-reuse-9526.sh 0 failures
 subdir_audit: not run (no CLAUDE.md in the diff)
-timestamp: 2026-12-07T15:45:09Z
-iterations: 7
+timestamp: 2026-12-08T01:10:07Z
+iterations: 8
 converged: true
 ---
 
@@ -90,3 +90,12 @@ check or main's reuse.
 - [NIT] fixed: an over-long comment line, and a test comment that called every case above it "unset".
 - Not reviewed by a further round: that last comment-only commit. No line of code changed in it (measured: the
   commit's changed lines outside comments number 0), the two test files pass (16 of 16) and test.yml parses.
+
+### Iteration 8 (sonnet, the rebase onto main 9a81572c6d and its one resolution)
+Rebased over main; one conflict, package.json's test:shell line (main added tools/lib/pool-wait.sh to the list,
+this branch adds tools/ci-no-mac-shell.sh). Resolved by taking main's list and adding this branch's one entry.
+- MEASURED: 348 entries at the new head, 347 on main, 347 at the old head; the only difference from main is this
+  branch's one entry; nothing of main's dropped, doubled or reordered.
+- MEASURED: range-diff of the 11 commits: 10 identical, the first differs only in that line. Same set of files.
+- MEASURED: the two tests that read the list, and this branch's own two, 45 of 45; pre-pr passed (72 test files).
+- No blocker, no warning. Verdict: the same reviewed change on the new base.
