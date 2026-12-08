@@ -1,7 +1,7 @@
 # more-8046: More in the reactions menu (kosmos#8046 audit item 8)
 
 Read-only emulator (moto-g-play-2024-api35, API 35, port 5590, headless, no sign-in), the debug chat fixture
-(`--es show reactions`), the app built at 087b6913b1 (Gradle 876/0). `run.sh <output folder>` retakes every shot and
+(`--es show reactions`), the app built at bcf997a1c0 (Gradle 876/0). `run.sh <output folder>` retakes every shot and
 prints each check with its expected answer. The fixture does not apply a reaction; it logs what each one sends, and the
 script counts those lines.
 
@@ -24,7 +24,7 @@ At 087b6913b1 one run in two found no message to long-press at the pick-then-Bac
 reaction: the sheet was most likely still up after the double tap (a second touch cutting its slide short, after which
 that version let it settle open), so the 😎 tap landed in it. The sheet now closes when its slide ends, however it ends.
 The script checks the sheet is gone after the double tap, and a step that cannot find what it taps is counted
-(STEPS_FAILED) instead of carrying on.
+(STEPS_FAILED) instead of carrying on. At bcf997a1c0: every check as expected, STEPS_FAILED 0, FATAL 0.
 
 A tap in the box closing the panel, and search opening over it, are run in emoji-8046.
 

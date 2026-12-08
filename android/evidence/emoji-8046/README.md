@@ -1,7 +1,7 @@
 # emoji-8046: the emoji button and panel (kosmos#8046 audit item 8)
 
 Read-only emulator (moto-g-play-2024-api35, API 35, port 5590, headless, no sign-in), the debug chat fixture, the app
-built at 087b6913b1 (with More, on the reactions; Gradle 876/0). `run.sh <output folder>` retakes every shot and prints each check.
+built at bcf997a1c0 (with More, on the reactions; Gradle 876/0). `run.sh <output folder>` retakes every shot and prints each check.
 
 | Shot | What it shows |
 |---|---|
