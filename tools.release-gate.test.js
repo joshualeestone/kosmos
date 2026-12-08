@@ -497,7 +497,7 @@ function versions_entry(version, minutesStale = 0) {
   return `<article id="v${version.replace(/\./g, '-')}"><span class="rel-d">${when}</span></article>\n`;
 }
 
-function git_sandbox(version, { diverge = 'none', whatsNewFor = null, whatsNewPoolExtra = null, whatsNewAlso = null, serviceKeys = null, breakGuardLoad = false } = {}) {
+function git_sandbox(version, { diverge = 'none', whatsNewFor = null, whatsNewPoolExtra = null, whatsNewAlso = null, serviceKeys = null, breakGuardLoad = false, engineNamesBin = null } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kosmos-gitgate-'));
   const git = (...a) => {
     const r = spawnSync('git', ['-C', dir, ...a], { encoding: 'utf8' });
@@ -558,6 +558,10 @@ function git_sandbox(version, { diverge = 'none', whatsNewFor = null, whatsNewPo
      real installer and the arms past step 1 exercise that check in place rather than refusing on a missing file. */
   fs.mkdirSync(path.join(dir, 'install'), { recursive: true });
   fs.copyFileSync(path.join(__dirname, 'install', 'setup.sh'), path.join(dir, 'install', 'setup.sh'));
+  /* kosmos#10534: step 1g-ii asks whether a build line makes every file the bundle must carry, so the sandbox carries
+     the real check and the real build script (tools/lib is copied whole above) and the arms past step 1 exercise it
+     in place: green, since the real build names everything this small tree demands. */
+  for (const f of ['check-bundle-names.sh', 'build-kosmos-bundle.sh']) fs.copyFileSync(path.join(__dirname, 'tools', f), path.join(dir, 'tools', f));
   fs.mkdirSync(path.join(dir, 'web'), { recursive: true });
   // For the version the arms CUT: the next patch of `version` (0.6.02 -> 0.6.03), padding kept.
   const parts = String(version).split('.');
@@ -605,6 +609,9 @@ function git_sandbox(version, { diverge = 'none', whatsNewFor = null, whatsNewPo
   fs.writeFileSync(path.join(dir, '.gitignore'), '.release-entry.html\n');
   git('config', 'user.email', 'gate@example.invalid');
   git('config', 'user.name', 'gate');
+  /* kosmos#10534: engineNamesBin commits an engine file that resolves bin/<name> by path, as engine/keychainwall.js
+     named kosmos-kc on the day 0.8.53's cut was refused at step 4b. */
+  if (engineNamesBin) fs.writeFileSync(path.join(dir, 'engine', 'names-bin.js'), `module.exports = require('path').join(__dirname, '..', 'bin', '${engineNamesBin}');\n`);
   git('add', '-A');
   git('commit', '-q', '-m', 'base');
 
@@ -1013,6 +1020,27 @@ for (const listed of [false, true]) {
       assert.equal(r.touched, false, 'it edited the version before refusing');
     }
     for (const d of [dir, site, coord]) fs.rmSync(d, { recursive: true, force: true });
+  });
+}
+
+/* kosmos#10534: step 1g-ii refuses a cut whose engine names a bin file no build line makes, before the bump and long
+   before step 4b would. The control is the same cut naming a file the build does make. The check's own arms:
+   tools/test-bundle-names-10534.sh. */
+for (const made of [false, true]) {
+  test(`#10534: a cut whose engine names a bin file the build ${made ? 'makes gets past step 1g-ii' : 'does not make is refused at step 1g-ii, before the bump'}`, { skip: SKIP_MAC_RELEASE_CUT }, () => {
+    const { dir, home, site } = git_sandbox('0.6.02', { engineNamesBin: made ? 'agent-supervisor.sh' : 'no-such-helper-10534' });
+    const r = run_git(dir, '0.6.03', home, site);
+    assert.match(r.said, /== 1g-ii\. every file the bundle must carry is made by a build line/, 'it never reached step 1g-ii:\n' + r.said.slice(-600));
+    if (made) {
+      assert.match(r.said, /check-bundle-names: all \d+ files the bundle must carry are made/, r.said.slice(-600));
+      assert.match(r.said, /== 2\. the version, in one place ==/, 'it did not get past step 1g-ii');
+    } else {
+      assert.equal(r.status, 1, 'a bin file no build makes was not refused');
+      assert.match(r.said, /no build line makes it \(the tree and the app need it\): app\/bin\/no-such-helper-10534/);
+      assert.ok(!/== 2\. the version, in one place ==/.test(r.said), 'it reached step 2 before refusing');
+      assert.equal(r.touched, false, 'it edited the version before refusing');
+    }
+    for (const d of [dir, site]) fs.rmSync(d, { recursive: true, force: true });
   });
 }
 
