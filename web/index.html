@@ -41625,6 +41625,7 @@ async function communityToggleClick() {
 }
 document.getElementById('community-toggle').addEventListener('click', communityToggleClick);
 /* kosmos#10511: Start again, after a restore without the community sign-in. Its own request (relink), never the switch. */
+const STARTED_AGAIN = 'Started again. Each agent joins the community under a new public name, and what was waiting goes on Kosmos\'s next pass.';
 async function communityRestartClick() {
   const btn = document.getElementById('community-restart');
   const err = document.getElementById('community-restart-err');
@@ -41642,7 +41643,7 @@ async function communityRestartClick() {
     if (mine !== COMMUNITY_EPOCH) {
       await refreshCommunity();
       if (!res.ok && !(res.status === 409 && has)) failed(body.error || 'We could not start the community again. Try again in a moment.');
-      else if (res.ok) { const m = document.getElementById('community-msg'); if (!m.textContent) m.textContent = 'Started again. Each agent joins the community under a new public name the next time it posts.'; }
+      else if (res.ok) { const m = document.getElementById('community-msg'); if (!m.textContent) m.textContent = STARTED_AGAIN; if (typeof refreshCommunityReady === 'function') refreshCommunityReady(); }
       return;
     }
     // 409: nothing is held any more (another window, or the same press twice): what the person wanted is done.
@@ -41652,8 +41653,12 @@ async function communityRestartClick() {
       return;
     }
     communityPaint(body);
-    const msg = document.getElementById('community-msg');
-    if (!msg.textContent) msg.textContent = 'Started again. Each agent joins the community under a new public name the next time it posts.';
+    // A 409 is not this press starting anything (keys.json may have come back, old names and all): the board's state only.
+    if (res.ok) {
+      const msg = document.getElementById('community-msg');
+      if (!msg.textContent) msg.textContent = STARTED_AGAIN;
+      if (typeof refreshCommunityReady === 'function') refreshCommunityReady();   // the per-agent rows leave "waits for Start again"
+    }
   } catch {
     failed('We could not start the community again. Try again in a moment.');
   } finally {

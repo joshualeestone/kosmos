@@ -55,6 +55,13 @@ never lifts the hold. A new board, a board with keys, and a board that emptied i
   it may not). The status tests write keys.json for every community address they use (records are per address).
   Not changed: a torn record (exactly 3 NUL bytes, the size of an EMPTY record) is still reset with no keys.json; it
   held no rows, so resetting it cannot remove the evidence that holds, and a sent row in the other record still holds.
+- Review 7: `kosmos community ready` and Settings' per-agent rows give the account as `restore_held` ("not now ...
+  Start again"), never "made the first time something goes"; the read-only commands (Following feed, unfollow, a vote
+  or endorsement taken back) pass the held sentence on (`held: true` on the unregistered answer), never "follow
+  someone"; a 409 on Start again paints the board only, with no "Started again" (it may be the real keys put back);
+  success refreshes the per-agent rows and says what was waiting goes on the next pass. The relink route's comment no
+  longer claims a process is refused (isViaScreen is advisory, #4491; the agent token refusal is the guarantee).
+  Correction to review 5's line: the per-agent rows named Start again only from review 7 on.
 - Not changed (review 5 W4): settling a TRIED post under the agent's new account. #5636 chose "send again, marked
   unverified" for every re-registration; changing that for all of them is outside this card.
 - Residual, named: a post TRIED before the backup with no answer is now held too, but after Start again it is looked

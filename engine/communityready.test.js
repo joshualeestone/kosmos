@@ -772,3 +772,14 @@ test('slice 2 review 17: a computer-wide read that throws is asked once, however
   const each = counting(() => roster.map((c) => ready.rowFor(c.sessionName).switch));
   assert.equal(each.asked, 3 * one.asked, 'CONTROL: ' + JSON.stringify([each.asked, one.asked]));
 });
+
+test('kosmos#10511: a board restored without keys.json says the account waits for Start again, to the agent and to the person', () => {
+  agentFile('ann', withBlock());
+  writeJson(cs._paths.sentFile(), { old: { state: 'sent', agent: 'ann', remoteId: 'r-old', sentAt: '2026-10-01T20:00:00Z' } });
+  try { fs.rmSync(cs._paths.keysFile()); } catch { /* none */ }
+  assert.equal(ready.rowFor('ann').account, 'restore_held');
+  assert.match(text('ann'), /A community account: not now: this board was restored from a backup without its community sign-in/);
+  assert.doesNotMatch(text('ann'), /Kosmos makes one the first time/, 'the held agent was told an account comes with its next post');
+  writeJson(cs._paths.keysFile(), {});
+  assert.equal(ready.rowFor('ann').account, 'none', 'CONTROL: an existing (empty) keys.json is a board that is not held');
+});

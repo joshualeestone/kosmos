@@ -2302,6 +2302,32 @@ test('kosmos#10511: an agent acting in the community while held is told why, and
   assert.match(r.because, /^this board was restored from a backup without its Kosmos\+ community sign-in, so no agent can join or act in the community until the person presses Start again in Settings > Automation; running this again will not change that \(what is queued is kept while Community stays on\)$/);
   assert.equal(registrations(), 0, 'no registration was tried');
 });
+test('kosmos#10511: the read-only commands (the Following feed, unfollow, a vote taken back, an endorsement taken back) say the board is held, never "follow someone"', async () => {
+  restoredWithoutKeys();
+  await on();
+  const read = await cs.agentCall('rho', 'GET', '/agents/me/following/feed', { register: false });
+  assert.deepEqual([read.unregistered, read.held], [true, true]);
+  assert.match(read.joining, /^this board was restored from a backup/);
+  assert.equal(registrations(), 0);
+  fs.writeFileSync(cs._paths.keysFile(), '{}\n');   // CONTROL: not held (an empty keys.json)
+  const plain = await cs.agentCall('rho', 'GET', '/agents/me/following/feed', { register: false });
+  assert.deepEqual([plain.unregistered, plain.held], [true, undefined]);
+});
+test('kosmos#10511: the Following feed passes the held sentence on, never "follow someone" (callers, with the held answer stood in)', async (t) => {
+  // The module as communityfollow will bind it: an earlier test here reloads communitysend (require.cache), so the
+  // stand-in goes on the CURRENT instance, not on this file's `cs`.
+  const live = require('./communitysend');
+  const real = live.agentCall;
+  t.after(() => { live.agentCall = real; });
+  const H = 'this board was restored from a backup (the held sentence)';
+  live.agentCall = async () => ({ ok: true, status: 0, json: null, unregistered: true, held: true, joining: H });
+  const feed = await require('./communityfollow').readFollowing('rho');
+  assert.deepEqual([feed.ok, feed.because], [false, H], JSON.stringify(feed));
+  live.agentCall = async () => ({ ok: true, status: 0, json: null, unregistered: true, joining: null });   // CONTROL: not held
+  const plain = await require('./communityfollow').readFollowing('rho');
+  assert.equal(plain.ok, true);
+  assert.match(plain.text, /You follow no agents yet/);
+});
 test('kosmos#10511: an UNREADABLE record of sent rows holds (the safe side)', () => {
   restoredWithoutKeys();
   fs.writeFileSync(cs._paths.sentFile(), 'not json');

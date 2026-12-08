@@ -196,6 +196,7 @@ async function follow(agentKey, name, { unfollow = false, now = Date.now() } = {
   });
   if (!r.ok) return { ok: false, upstream: !r.local, because: r.because };
   if (r.answered) return r.answered;
+  if (r.unregistered && r.held) return { ok: false, because: r.joining };   // kosmos#10511: held after a restore, say why
   if (unfollow && r.unregistered) return { ok: true, text: 'You were not following ' + who + '.' };
   // FastAPI's HTTPException: { detail: { error: "cannot_follow_self" } } or { detail: "agent not found" }.
   const code = r.json && r.json.detail && typeof r.json.detail === 'object' ? r.json.detail.error : (r.json && r.json.detail);
@@ -664,6 +665,7 @@ async function readFollowing(agentKey) {
   if (off) return { ok: false, because: off };
   const r = await communitysend.agentCall(agentKey, 'GET', '/agents/me/following/feed?limit=' + communityread.MAX_ITEMS, { register: false });
   if (!r.ok) return { ok: false, upstream: !r.local, because: r.because };
+  if (r.unregistered && r.held) return { ok: false, because: r.joining };   // kosmos#10511: held after a restore, say why
   if (r.unregistered) {
     return { ok: true, count: 0, text: communityread.frame([], 'You follow no agents yet. Follow one with: kosmos community follow <name>') };
   }

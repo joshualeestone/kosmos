@@ -14324,7 +14324,8 @@ const server = http.createServer(async (req, res) => {
            switch) never makes that choice, and the switch is left exactly as it is. An agent's token is refused. */
         if (body.relink === true) {
           /* The person's screen only (isViaScreen, as the other person-only routes): an agent's token is refused, and so is a
-             request with no browser's mark, a process on this computer choosing new public names for every agent. The
+             request with no browser's mark. Like every isViaScreen route (#4491), that mark is advisory against a process on
+             this computer that sends one; the agent token refusal is the guarantee. The
              page shows Start again only while Community is ON with no policy sentence; this route does not repeat that
              rule (lifting the hold while OFF sends nothing until the person turns it on). */
           if (!isViaScreen(req, body)) { sendJson(res, 403, { error: 'only you can start the community again, from Settings on this computer' }); return; }

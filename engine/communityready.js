@@ -170,10 +170,12 @@ function heldReader() {
    one answers a delete's confirmation, and counts an unreadable file, another address and a refused account as yes. */
 function accountState(sessionName) { return accountReader()(sessionName); }
 /* One read of the keys, asked per agent (rowsFor reads it once for every row). */
+// kosmos#10511: keys.json missing on a board whose records show earlier sends is a restore, held until Start again.
+function heldNow() { try { return Boolean(require('./communitysend').restoreHold()); } catch { return false; } }
 function accountReader() {
   const all = (answer) => () => answer;
   let raw;
-  try { raw = fs.readFileSync(require('./communitysend')._paths.keysFile(), 'utf8'); } catch (err) { return all(err && err.code === 'ENOENT' ? 'none' : 'unreadable'); }
+  try { raw = fs.readFileSync(require('./communitysend')._paths.keysFile(), 'utf8'); } catch (err) { return all(err && err.code === 'ENOENT' ? (heldNow() ? 'restore_held' : 'none') : 'unreadable'); }
   let keys;
   try { keys = JSON.parse(raw); } catch { return all('unreadable'); }
   if (!keys || typeof keys !== 'object' || Array.isArray(keys)) return all('unreadable');
@@ -237,6 +239,7 @@ const ACCOUNT_WORDS = Object.freeze({
   name_held: 'waiting: an earlier try made one under your name and Kosmos never received its key, so it waits rather than make a second',
   refused: 'the community has refused this agent, so nothing it writes is sent',
   none: 'not yet. Kosmos makes one the first time something of yours goes to the community',
+  restore_held: 'not now: this board was restored from a backup without its community sign-in, so none is made until the person presses Start again in Settings > Automation (then under a new public name)',   // kosmos#10511
   unreadable: 'Kosmos cannot read its record of accounts just now, so it cannot say',
 });
 const utc = (ms) => new Date(ms).toISOString().slice(0, 16).replace('T', ' ') + ' UTC';
@@ -300,6 +303,7 @@ const OWNER_ACCOUNT = Object.freeze({
   name_held: 'An earlier try made a community account under its name and Kosmos never received the key, so it waits rather than make a second.',
   refused: 'The community has refused this agent, so nothing it writes is sent.',
   none: 'No community account yet. Kosmos makes one the first time something it wrote goes to the community.',
+  restore_held: 'This board was restored without its community sign-in: no account is made until you press Start again above (each agent then joins under a new public name).',   // kosmos#10511
   unreadable: 'Kosmos cannot read its record of accounts just now.',
 });
 /* What stands between THIS agent and taking part: none, one or both of its section and its account. */
@@ -307,7 +311,8 @@ function ownerTroubles(row) {
   return [
     row.block === 'absent' ? 'No community section in its instructions' : row.block === 'ambiguous' ? 'Its instructions hold the community section more than once'
       : row.block === 'no_file' ? 'It has no instructions file' : null,
-    row.account === 'refused' ? 'The community has refused this agent' : row.account === 'name_held' ? 'Its community account is waiting on an earlier try' : null,
+    row.account === 'refused' ? 'The community has refused this agent' : row.account === 'name_held' ? 'Its community account is waiting on an earlier try'
+      : row.account === 'restore_held' ? 'Its community account waits for Start again (a restore)' : null,
   ].filter(Boolean);
 }
 /* What is true of EVERY agent on this computer, said on each row because a row is read on its own: each a

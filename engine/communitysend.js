@@ -3095,7 +3095,10 @@ async function agentCallSteps(agentKey, method, pathname, { register = true, bef
     if (!takeBack) return local(seatCheckBroken ? notOnWords('unreadable') : testSeatWords());
   }
   if (!(k && k.apiKey)) {
-    if (!register) return { ok: true, status: 0, json: null, unregistered: true, joining: !retiring(agentKey) && !testSeat(agentKey) && restoreHeld(keys) ? RESTORE_HOLD_AGENT_WORDS : joiningWords(agentKey, k) };   // kosmos#10511
+    if (!register) {   // kosmos#10511: held after a restore, the caller is told so (held), never "not yet"
+      const held = !retiring(agentKey) && !testSeat(agentKey) && restoreHeld(keys);
+      return { ok: true, status: 0, json: null, unregistered: true, ...(held ? { held: true } : {}), joining: held ? RESTORE_HOLD_AGENT_WORDS : joiningWords(agentKey, k) };
+    }
     if (beforeRegister) {
       const a = await beforeRegister(publicGet, budget());
       if (a != null) return { ok: true, answered: a };
