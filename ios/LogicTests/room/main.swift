@@ -2802,7 +2802,7 @@ do {
         return r
     }
     func who(_ r: Board.RoomRow, _ fallback: String? = nil) -> [String] { let w = Board.externalWho(r, fallback: fallback); return [w.who, w.line] }
-    // The board's own cases (web.invitedas-guestwalk.test.js, "xWho: the one rule the row and the Block dialog share").
+    // The board's cases (web.invitedas-guestwalk.test.js, its xWho and row tests; the board's non-string from is nil here).
     check(who(ext("someone who joined", "Scout"), "this person") == ["Scout", "the name you gave them"], "kosmos#10515: the label stands in for the joining fallback")
     check(who(ext("  ", "Scout")) == ["Scout", "the name you gave them"], "kosmos#10515: the label stands in for a blank name")
     check(who(ext(nil, "Scout")) == ["Scout", "the name you gave them"], "kosmos#10515: the label stands in for no name")
@@ -2836,7 +2836,14 @@ do {
     check(ids("pal") == ["x2"], "kosmos#10515: found by the label beside a name")
     check(ids("dana") == ["x2"], "kosmos#10515: found by the name the guest gave")
     check(ids("someone who joined") == [], "kosmos#10515: not by words the row no longer shows")
-    check(ids("invited") == [] && ids("kosmos") == [] && ids("gave") == [], "kosmos#10515: not by the words of the explanation line")
+    check(ids("invited") == [] && ids("gave") == [], "kosmos#10515: not by the words of the explanation line")
+    // An agent's line names a Kosmos; the person's own post is "you" (CONTROL: "you" still finds it, so the outside
+    // rows staying out is the line not being searched, not a search that finds nothing), as the board's test.
+    let withAgent = rows + [ext("an agent", "Scout", agent: true, id: "x3"), Board.RoomRow(id: "p1", atRaw: nil, at: nil, kind: .post, from: nil, byPerson: true, text: "mine")]
+    func idsA(_ q: String) -> [String] { Board.roomFilter(withAgent, name: { _ in nil }, query: q).map(\.id) }
+    check(idsA("kosmos") == [], "kosmos#10515: not by an agent's line naming a Kosmos")
+    check(idsA("you") == ["p1"], "kosmos#10515: \"you\" finds only the person's own post, never a line that explains a label")
+    check(idsA("agent") == ["x3"], "kosmos#10515: CONTROL: the agent row is searchable by its own name")
     check(Board.roomFilter([ext("zoe@elsewhere", "Pal")], name: { _ in "" }, query: "zoe").count == 1,
           "kosmos#10515: an empty name from the lookup falls through to the sender's own, as the board's ||")
     check(Board.roomFilter([ext("zoe@elsewhere", "Pal")], name: { $0 == "zoe@elsewhere" ? "Zoe Park" : nil }, query: "park").count == 1,
