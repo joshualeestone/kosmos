@@ -70253,6 +70253,9 @@ function chooseCreatePath(path, how) {
 let MARKET_ON = false;
 let MARKET_GEN = 0;
 let MARKET_KEY = null;   // the team whose detail is open, so Back returns to its tile
+/* kosmos#10414 (Mona, 03:41 on #10403): the open team's Kosmos+ answer from its detail ({ required, have, reason?, because? },
+   on a workflow team only), so Add leads someone without Kosmos+ to it before any setup question, not to a 403 at Go. */
+let MARKET_PLUS = null;
 /* Where each Back goes is decided when the step is entered, never from MARKET_ON when Back is pressed: the switch is
    read again on every open, so it can change between the two. TEAM_VIA_MARKET: the Team step was reached from the
    marketplace's from-scratch tile. TEAM_BACK: where the team step (#tc-back) returns, set by whoever opened it here.
@@ -70347,7 +70350,7 @@ function marketTile(t) {
   return '<button type="button" class="mk-tile" data-key="' + esc(t.key) + '">' + marketIcon(t.look)
     + '<span class="mk-name">' + esc(t.label) + '</span>'
     + (blurb ? '<span class="mk-desc">' + esc(blurb) + '</span>' : '')
-    + '<span class="mk-meta">' + esc(marketCount(t)) + (t.workflow ? '<span class="mk-tag">Workflow included</span>' : '') + '</span>'
+    + '<span class="mk-meta">' + esc(marketCount(t)) + (t.workflow ? '<span class="mk-tag">Workflow included</span>' : '') + (t.plus === true ? '<span class="mk-tag">Comes with Kosmos+</span>' : '') + '</span>'
     + '</button>';
 }
 function marketSay(text) { const m = document.getElementById('mk-msg'); m.textContent = text; m.hidden = !text; }
@@ -70397,6 +70400,7 @@ async function openMarketTeam(key) {
   const t = (SEEDED_TEAMS || []).find((x) => x.key === key);
   if (!t) { openMarketplace(); return; }   // the list was read again without it: the marketplace, not a dead Back
   MARKET_KEY = key;
+  MARKET_PLUS = null;
   cstep('marketteam');
   const gen = ++SEEDED_GEN;
   document.getElementById('mk-team-icon').innerHTML = marketIcon(t.look);
@@ -70419,6 +70423,7 @@ async function openMarketTeam(key) {
     // Mona's design review: the team's own description replaces its tile line, so the page says it once.
     document.getElementById('mk-team-blurb').hidden = Boolean(String(d.team.purpose || '').trim());
     add.disabled = !(typeof window.openTeamCreate === 'function' || (t.workflow && typeof window.guidedSetupOpen === 'function'));
+    MARKET_PLUS = d.plus && typeof d.plus === 'object' ? d.plus : null;
     const ms = Array.isArray(d.members) ? d.members : [];
     if (ms.length) {
       document.getElementById('mk-team-members').innerHTML = '<h3 class="mk-label">Who is on it</h3><ul class="mk-members">'
@@ -70428,7 +70433,8 @@ async function openMarketTeam(key) {
     if (w && typeof w.promise === 'string') {
       const n = Array.isArray(w.setup) ? w.setup.length : 0;
       wf.innerHTML = '<span class="mk-tag">Workflow included</span><p style="margin:8px 0 0;">' + esc(w.promise) + '</p>'
-        + (n ? '<p class="dhint" style="margin:4px 0 0;">After you add it, ' + (n === 1 ? '1 question sets' : n + ' questions set') + ' the team up for how you work.</p>' : '');
+        + (n ? '<p class="dhint" style="margin:4px 0 0;">After you add it, ' + (n === 1 ? '1 question sets' : n + ' questions set') + ' the team up for how you work.</p>' : '')
+        + (MARKET_PLUS && MARKET_PLUS.have === false ? '<p class="dhint" style="margin:4px 0 0;">' + esc(MARKET_PLUS.because || 'This team comes with Kosmos+.') + '</p>' : '');
       wf.hidden = false;
     }
   } catch {
@@ -70451,6 +70457,14 @@ document.getElementById('mk-add').addEventListener('click', () => {
   const key = MARKET_KEY;
   const t = (SEEDED_TEAMS || []).find((x) => x.key === key);
   if (!t) return;
+  /* Without Kosmos+ for a team that comes with it: to Kosmos+ in Settings (plusLead, #10414), before any setup question.
+     A page without plusLead says why on the team's page instead; it never starts a setup the server will refuse at Go. */
+  if (MARKET_PLUS && MARKET_PLUS.have === false) {
+    if (typeof window.plusLead === 'function') { window.plusLead(); return; }
+    const msg = document.getElementById('mk-team-msg');
+    msg.textContent = MARKET_PLUS.because || 'This team comes with Kosmos+.'; msg.hidden = false;
+    return;
+  }
   /* guidedSetupOpen opens New Agent afresh (CREATE_PATH null), so its Back puts the Team path back, as teamStepBack does. */
   if (t.workflow && typeof window.guidedSetupOpen === 'function') { window.guidedSetupOpen(key, () => { CREATE_PATH = 'team'; openMarketTeam(key); }); return; }
   if (typeof window.openTeamCreate === 'function') { window.openTeamCreate(key); TEAM_BACK = { to: 'detail', key }; }

@@ -16,6 +16,9 @@
  *     Add or Create was pressed; the marketplace's Back returns to the choice on the Team card;
  *   - markup in a team's label, blurb or heading shows as text (catalogue text is untrusted);
  *   - a workflow team on a page without guided setup still adds through the team step;
+ *   - a team that comes with Kosmos+ (#10414) says so on its tile; without Kosmos+, Add calls plusLead() and never
+ *     guided setup, or, on a page without plusLead, shows the detail's reason and starts nothing; with it (CONTROL),
+ *     Add is guided setup;
  *   - at phone width nothing is wider than the screen.
  * Controls: the stub's teams all reach the screen (count), and the OFF arm proves the card still reaches the Team step.
  *
@@ -35,7 +38,7 @@ const WF = (featured) => ({ promise: 'Keeps your books up to date every week.', 
 const TEAMS = [
   { key: 'sales', label: 'Sales Team', kind: 'business', group: 'Marketing and sales', blurb: 'Sells.', count: 4, look: { icon: 'megaphone', colour: 'orange' } },
   { key: 'books', label: 'Bookkeeping Team', kind: 'business', group: 'Money', blurb: 'Keeps the books.', count: 3, look: { icon: 'coins', colour: 'green' }, workflow: WF(true) },
-  { key: 'mkt', label: 'Marketing Team', kind: 'business', group: 'Marketing and sales', blurb: 'Markets.', count: 5, look: { icon: 'megaphone', colour: 'orange' }, workflow: WF(false) },
+  { key: 'mkt', label: 'Marketing Team', kind: 'business', group: 'Marketing and sales', blurb: 'Markets.', count: 5, look: { icon: 'megaphone', colour: 'orange' }, workflow: WF(false), plus: true },   // #10414: comes with Kosmos+
   { key: 'odd', label: 'Odd Team', kind: 'business', group: 'Strange', blurb: 'Unknown art.', count: 2, look: { icon: 'zzzz', colour: 'nope' } },
   { key: 'home', label: 'Household Team', kind: 'personal', group: 'Home and family', blurb: 'Runs the house.', count: 3 },
   // Catalogue text is untrusted: markup in a label, a blurb or a heading must show as text.
@@ -68,7 +71,11 @@ async function run(engine, setting, viewport) {
           return now === 'broken' ? enc({ error: 'x' }, 500) : enc({ on: now === 'on', ok: true });
         }
         const m = u.match(/\/api\/teams\/seeded\/([^?]+)/);
-        if (m) { const d = detail[decodeURIComponent(m[1])]; return d ? enc({ ok: true, ...d }) : enc({ error: 'no such team' }, 404); }
+        if (m) {
+          const k = decodeURIComponent(m[1]), d = detail[k];
+          // #10414: an arm sets the Kosmos+ answer the detail carries for the Marketing Team.
+          return d ? enc({ ok: true, ...d, ...(k === 'mkt' && window.__plusDetail ? { plus: window.__plusDetail } : {}) }) : enc({ error: 'no such team' }, 404);
+        }
         if (u.includes('/api/teams/seeded') && window.__noTeams) return enc({ teams: [] });   // one arm: no teams yet
         if (u.includes('/api/teams/seeded') && window.__holdTeams) await window.__holdTeams;   // an arm reads the screen mid-load
         if (u.includes('/api/teams/seeded')) { window.__listReads = (window.__listReads || 0) + 1; return enc({ teams }); }
@@ -262,6 +269,41 @@ const screen = (page) => page.evaluate(() => {
     chk(await page.evaluate(() => document.getElementById("mk-team-blurb").hidden), `${name}: a team whose description arrives hides its tile line (second team)`);
     await page.click('#mk-add');
     chk(JSON.stringify(await page.evaluate(() => window.__calls)) === JSON.stringify([['openTeamCreate', 'mkt']]), `${name}: a workflow team without guided setup goes to the team step`, JSON.stringify(await page.evaluate(() => window.__calls)));
+
+    // #10414 (Mona, 03:41): a team that comes with Kosmos+. Its tile says so; without Kosmos+, Add leads to Kosmos+
+    // (plusLead) before any setup question, or says why on a page without plusLead; with it, Add is guided setup as before.
+    const plusTags = await page.evaluate(() => {
+      const tagsOf = (k) => [...document.querySelectorAll('#mk-list .mk-section:not(:first-child) .mk-tile[data-key="' + k + '"] .mk-tag')].map((e) => e.textContent);
+      return { mkt: tagsOf('mkt'), books: tagsOf('books') };
+    });
+    chk(plusTags.mkt.includes('Comes with Kosmos+') && !plusTags.books.includes('Comes with Kosmos+'), `${name}: a team that comes with Kosmos+ says so on its tile, and only that team`, JSON.stringify(plusTags));
+    const openMkt = async () => {
+      await page.click('#tc-back').catch(() => {});
+      await page.waitForTimeout(200);
+      await page.click('#mk-back');
+      await page.waitForTimeout(150);
+      await page.click('#mk-list .mk-section:not(:first-child) .mk-tile[data-key="mkt"]');
+      await page.waitForTimeout(250);
+    };
+    const BECAUSE = 'Workflow teams come with Kosmos+.';
+    await page.evaluate((b) => { window.__plusDetail = { required: true, have: false, reason: 'no-plus', because: b }; window.__calls = [];
+      window.guidedSetupOpen = (key) => { window.__calls.push(['guidedSetupOpen', key]); };
+      window.plusLead = () => { window.__calls.push(['plusLead']); }; }, BECAUSE);
+    await openMkt();
+    chk((await page.textContent('#mk-team-wf')).includes(BECAUSE), `${name}: without Kosmos+, the team's page says why`, await page.textContent('#mk-team-wf'));
+    await page.click('#mk-add');
+    chk(JSON.stringify(await page.evaluate(() => window.__calls)) === JSON.stringify([['plusLead']]), `${name}: without Kosmos+, Add leads to Kosmos+, never into setup`, JSON.stringify(await page.evaluate(() => window.__calls)));
+    await page.evaluate(() => { delete window.plusLead; window.__calls = []; });
+    await page.click('#mk-add');
+    const noLead = await page.evaluate(() => ({ calls: window.__calls, msg: document.getElementById('mk-team-msg').hidden ? '' : document.getElementById('mk-team-msg').textContent }));
+    chk(noLead.calls.length === 0 && noLead.msg === BECAUSE, `${name}: without Kosmos+ on a page without plusLead, Add says why and starts nothing`, JSON.stringify(noLead));
+    // CONTROL: with Kosmos+, the same team's Add is guided setup, so the arms above are the answer's doing.
+    await page.evaluate(() => { window.__plusDetail = { required: true, have: true }; window.__calls = []; window.plusLead = () => { window.__calls.push(['plusLead']); }; });
+    await openMkt();
+    chk(!(await page.textContent('#mk-team-wf')).includes(BECAUSE), `${name}: with Kosmos+, the team's page does not say it is missing`);
+    await page.click('#mk-add');
+    chk(JSON.stringify(await page.evaluate(() => window.__calls)) === JSON.stringify([['guidedSetupOpen', 'mkt']]), `${name}: with Kosmos+, Add opens guided setup (control)`, JSON.stringify(await page.evaluate(() => window.__calls)));
+    await page.evaluate(() => { delete window.__plusDetail; delete window.plusLead; delete window.guidedSetupOpen; window.__calls = []; });
 
     // Back on the marketplace itself: the three-way choice, on the Team card.
     await page.evaluate(() => { openCreate(); });
