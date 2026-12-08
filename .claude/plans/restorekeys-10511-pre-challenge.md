@@ -2,11 +2,11 @@
 pre_challenge: true
 method: challenge-loop
 branch: restorekeys-10511
-diff_hash: 67e079446bfc110d93ce26c4b6d51fb5de84e4d8382179c814ff44380544a487
+diff_hash: 3400118898538a8fd1b5883b773e964867954cebc02e7d5575323e69caa67805
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-08T18:15:00Z
-iterations: 8
+timestamp: 2026-12-08T18:50:46Z
+iterations: 9
 converged: true
 ---
 
@@ -94,6 +94,13 @@ OFF sentence), fixed by deleting the false claim rather than writing a better on
 - [WARNING] web/index.html: Start again has no confirm step --> DEFERRED: the sentence directly above the button names the consequence (new public names), and Start again is the only way forward from the hold, so a confirm adds a step to the one path the person must take.
 - [WARNING] engine/communitysend.js restoreHeld re-reads the records while held --> DEFERRED: only while keys.json is absent (a rare, temporary state), and the records are small.
 - [NIT] wording for non-restore causes, toggle stale refresh, relink while OFF test arm, nudge counts while held --> DEFERRED: no false words found (the nudge only counts, it promises nothing).
+**Converged** - no new actionable findings.
+
+#### Iteration 9 (re-review of 734a431268, the CI fix after CI went red)
+**Reviewer model:** sonnet (Sonnet 5.5), blind, scoped to commit 734a431268 and the route it tests
+**New findings:** 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 0 NITs
+**Self-generated:** 0 of the above
+- [STRENGTH] The whole-answer deepEquals stay exact with restore: null added, so a later extra or missing field is still caught. The reviewer confirmed restore is null in every case the tests set up (sandboxed community dir, no sent rows), and found no other test that compares the whole answer. Focused run: 2 tests, 2 pass.
 **Converged** - no new actionable findings.
 
 ### Final Ledger (deferred items)
