@@ -1,0 +1,278 @@
+'use strict';
+/**
+ * kosmos#10517 slice 1: the board's rooms and direct messages are in a backup, and come back on a second computer.
+ *
+ * Computer A's board is made by the board's own modules in a child process (a room through projects.create, a post
+ * through the real room path with a stub typer, a direct message, a room attachment), and A's data root also holds the
+ * files a backup must never take. A real snapshot is taken of the roots backuptick.rootsFor builds from A, and restored
+ * here (computer B) through the real fetcher, run, sink and finish (engine/personalrestore.js; only Kosmos+ and the
+ * store are stand-ins, as in personalrestore-7404.test.js). A second child, started in the restored Kosmos's own roots,
+ * then reads the rooms back through the same modules the board reads them with.
+ *
+ * Controls: the same backup without the `board` root brings no room back (so the reader can see an absence); every
+ * credential planted in A's data root is absent from the restored Kosmos; and a snapshot that plants a credential
+ * under `board/` has it held back, never written where the board reads it.
+ *
+ *   node --test engine/backupboard-10517.test.js
+ */
+require('../test-support/tmpscope'); // this file's temp dirs, removed when it exits (#4273)
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const childProcess = require('node:child_process');
+const crypto = require('node:crypto');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+
+const SANDBOX = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-board-10517-'));
+process.env.AGENT_WORKFORCE_DATA = path.join(SANDBOX, 'data');
+process.env.HOME = SANDBOX;
+fs.mkdirSync(process.env.AGENT_WORKFORCE_DATA, { recursive: true });
+const backupkeys = require('./backupkeys');
+const fmt = require('./backupformat');
+const memberkeys = require('./backupmemberkey');
+const snap = require('./backupsnapshot');
+const worlds = require('./worlds');
+const pk = require('./personalbackupkey');
+const pr = require('./personalrestore');
+const tick = require('./backuptick');
+const board = require('./backupboard');
+const restoreworld = require('./restoreworld');
+
+const ENGINE = __dirname;
+const NOW = Date.parse('2026-12-08T12:00:00Z');
+const GRANTED = Math.floor(NOW / 1000);
+const PERIOD = snap.periodOf(NOW);
+const SNAP_ID = '20261208T115500Z-0a1b2c3d';
+const b64 = (b) => Buffer.from(b).toString('base64url');
+const SECRETS = ['board.token', 'remote.json', 'sendertokens/ann', 'backupkeys/porg.json', 'service-keys.json', 'federation.json'];
+
+/* Runs `code` in a child whose board roots are `roots` (AGENT_WORKFORCE_DATA, _WORKERS, _PROJECTS), and returns what it
+   prints as JSON. A child, because store.ROOT is fixed when a module is first required. */
+function inBoard(roots, code) {
+  const env = { PATH: process.env.PATH, HOME: roots.HOME || SANDBOX, ...roots,
+    AGENT_WORKFORCE_CLAUDE_CONFIG: path.join(roots.AGENT_WORKFORCE_DATA, 'claude.json'),
+    AGENT_WORKFORCE_LAUNCH: path.join(roots.AGENT_WORKFORCE_DATA, 'launch'),
+    AGENT_WORKFORCE_CLAUDE_BIN: '/nonexistent/claude' };
+  const out = childProcess.execFileSync(process.execPath, ['-e', `const E=${JSON.stringify(ENGINE)};(async()=>{${code}})().then((r)=>process.stdout.write('\\n@@'+JSON.stringify(r)),(e)=>{process.stdout.write('\\n@@'+JSON.stringify({error:String(e&&e.stack||e)}));})`], { env, encoding: 'utf8', timeout: 60000 });
+  const r = JSON.parse(out.slice(out.lastIndexOf('\n@@') + 3));
+  if (r && r.error) throw new Error('child: ' + r.error);
+  return r;
+}
+
+/* Computer A: a room with a post, a direct message and an attachment, made by the board's own modules; and the
+   credentials a backup must never take, beside them. */
+function makeA() {
+  const home = fs.mkdtempSync(path.join(SANDBOX, 'a-'));
+  const roots = { HOME: home, AGENT_WORKFORCE_DATA: path.join(home, 'data'), AGENT_WORKFORCE_WORKERS: path.join(home, 'workers'), AGENT_WORKFORCE_PROJECTS: path.join(home, 'Projects') };
+  for (const d of Object.values(roots)) fs.mkdirSync(d, { recursive: true });
+  fs.mkdirSync(path.join(roots.AGENT_WORKFORCE_WORKERS, 'ann'), { recursive: true });
+  fs.writeFileSync(path.join(roots.AGENT_WORKFORCE_WORKERS, 'ann', 'notes.md'), 'ann\'s work\n');
+  const made = inBoard(roots, `
+    const store = require(E + '/store'), projects = require(E + '/projects'), messages = require(E + '/messages');
+    const chat = require(E + '/chat'), attachments = require(E + '/attachments'), fleet = require(E + '/../test-support/fleet');
+    const room = projects.create({ name: 'Spring Catalogue', agents: ['ann'] });
+    const b = fleet.install([fleet.agent('ann', { state: 'idle' })]);
+    try {
+      const typer = () => ({ state: chat.DELIVERY.PLACED, because: null });
+      const sent = await messages._sendPostWithDelivery({ operator: true, project: room.id, text: 'The proofs go to the printer on Friday.' }, b.agents, ['ann'], typer, true);
+      if (sent.state === chat.DELIVERY.COULD_NOT) throw new Error('the post was not kept: ' + JSON.stringify(sent));
+    } finally { b.restore(); }
+    chat.appendMessage(chat.DIRECT, 'ann', { text: 'Can you send me the cover sizes?', at: '2026-12-08T11:00:00.000Z' });
+    chat.appendMessage(chat.DIRECT, 'ann', { text: 'Six by nine, bleed included.', from: 'ann', at: '2026-12-08T11:01:00.000Z' });
+    const att = attachments.save('project', room.id, { name: 'cover.txt', type: 'text/plain', bytes: Buffer.from('the cover, version 3') });
+    return { root: store.ROOT, room: room.id, folder: projects.get(room.id).folder, attachment: att.id };`);
+  for (const s of SECRETS) {
+    const p = path.join(made.root, ...s.split('/'));
+    fs.mkdirSync(path.dirname(p), { recursive: true });
+    fs.writeFileSync(p, 'SECRET-' + s);
+  }
+  return { roots, ...made };
+}
+
+/* A real snapshot of A's roots as rootsFor builds them, and a Kosmos+ and a store that answer for it (the pattern of
+   personalrestore-7404.test.js). withBoard false: the control, the backup as it was before #10517. */
+let seq = 0;
+async function backUp(a, { withBoard = true } = {}) {
+  seq += 1;
+  const pair = { org: 'borg' + seq, member: 'bacct' + seq };
+  const member = backupkeys.newMemberKey();
+  memberkeys.writeKeys(pair.org, pair.member, { 1: { sk: member.sk, pk: member.pk, registered: true } });
+  const built = tick.rootsFor({ workersDir: a.roots.AGENT_WORKFORCE_WORKERS, projectsDir: a.roots.AGENT_WORKFORCE_PROJECTS, agents: [], projects: [],
+    protect: [a.root], board: withBoard ? board.rootFor(a.root) : null });
+  const nk = crypto.randomBytes(32), dev = crypto.generateKeyPairSync('ed25519');
+  const ctx = { ...pair, epoch: '1', period: PERIOD, snapshot: SNAP_ID };
+  const objects = new Map();
+  let n = 0, mkey = null;
+  const r = await snap.takeSnapshot({ roots: built.roots, memberPk: member.pk, namingKey: nk, namingKeyId: backupkeys.namingKeyId(nk), deviceKey: dev.privateKey, ctx, proofKey: fmt.memberProofKey(member.sk) }, {
+    now: () => NOW,
+    uploadChunks: async (d, batch) => {
+      const keys = new Map(), lockedUntil = new Map();
+      for (const { name, object } of batch) { n += 1; const k = `${pair.org}/${pair.member}/1/${PERIOD}/${String(n).padStart(64, '0')}`; objects.set(k, Buffer.from(object)); keys.set(name, k); lockedUntil.set(name, NOW + 40 * 86400000); }
+      return { ok: true, keys, lockedUntil, bucket: 'bucket/' };
+    },
+    uploadManifest: async (d, bytes) => { mkey = `${pair.org}/${pair.member}/1/${PERIOD}/${'f'.repeat(64)}`; objects.set(mkey, Buffer.from(bytes)); return { ok: true, key: mkey, lockedUntilMs: NOW + 40 * 86400000 }; },
+  });
+  assert.equal(r.ok, true, r.because);
+  const bytes = objects.get(mkey);
+  const row = { key: mkey, period: PERIOD, sha256: crypto.createHash('sha256').update(bytes).digest('hex'), size: bytes.length, granted_at: GRANTED, snapshot: SNAP_ID, readable: true };
+  const url = (k) => `https://store.example/bucket/${k}?sig=x`;
+  const macRequest = async (m, route, body) => {
+    if (route === pk.MINE_ROUTE) return { ok: true, data: { ...pair, keys: [{ epoch: 1, member_public: b64(member.pk), wrap: b64(Buffer.from('w')), recovery_public: b64(Buffer.alloc(32, 1)), recovery_tag: 'ab'.repeat(32) }] } };
+    if (route === '/v1/org/backup/mine/manifests') return { ok: true, data: { member: pair.member, epoch: 1, more: false, manifests: [row] } };
+    if (route === '/v1/org/backup/mine/read') return { ok: true, data: { member: pair.member, epoch: 1, expires_at: GRANTED + 300, manifest: { key: row.key, sha256: row.sha256, size: row.size, snapshot: SNAP_ID, url: url(row.key) }, objects: body.keys.map((k) => ({ key: k, url: url(k) })) } };
+    throw new Error('unexpected route ' + route);
+  };
+  const fetch = async (u) => {
+    const k = decodeURIComponent(new URL(u).pathname).slice('/bucket/'.length);
+    const b = objects.get(k);
+    return b ? new Response(b, { status: 200 }) : new Response('', { status: 404 });
+  };
+  const personalbackup = { restoreRecord: () => ({ state: 'on', rec: { org: { id: pair.org }, world: 'w' } }) };
+  return { built, row, opts: { macRequest, fetch, personalbackup, base: worlds.baseRoot(process.env), maxTotalBytes: 2 ** 30 } };
+}
+
+/* Computer B: the snapshot restored into a new Kosmos, and that Kosmos's rooms read back by the board's own modules. */
+async function restoreOnB(b, a) {
+  const r = await pr.restoreFiles({ key: b.row.key }, { ...b.opts, memberName: 'Ann' });
+  assert.equal(r.ok, true, JSON.stringify(r));
+  const base = worlds.baseRoot(process.env);
+  const roots = worlds.envOverridesFor(base, r.world);
+  const dataDir = path.join(roots.AGENT_WORKFORCE_DATA, 'Kosmos');
+  const seen = inBoard(roots, `
+    const store = require(E + '/store'), projects = require(E + '/projects'), messages = require(E + '/messages');
+    const chat = require(E + '/chat'), attachments = require(E + '/attachments'), fs = require('node:fs');
+    const room = projects.readAll().find((p) => p.id === ${JSON.stringify(a.room)});
+    const posts = messages.readLog().filter((m) => m.project === ${JSON.stringify(a.room)}).map((m) => m.text);
+    const dm = (chat.readThread(chat.DIRECT, 'ann') || {}).messages || [];
+    const att = attachments.read(${JSON.stringify(a.attachment)});
+    return { root: store.ROOT, room: room ? { name: room.name, folder: room.folder, folderThere: fs.existsSync(room.folder) } : null,
+      posts, dm: dm.map((m) => m.text), attachment: att ? fs.readFileSync(att.file, 'utf8') : null };`);
+  return { r, roots, dataDir, seen };
+}
+
+test('a room, its post, a direct message and an attachment come back on a second computer, and no credential does', async () => {
+  const a = makeA();
+  const b = await backUp(a);
+  const named = b.built.roots.find((x) => x.name === 'board');
+  assert.ok(named, 'premise: rootsFor gave a board root: ' + JSON.stringify(b.built));
+  for (const s of SECRETS) assert.ok(!named.only.includes(s), `${s} was chosen for the backup`);
+  assert.ok(named.only.includes('projects.json') && named.only.includes('messages.jsonl'), JSON.stringify(named.only));
+  const { r, roots, dataDir, seen } = await restoreOnB(b, a);
+  assert.equal(seen.root, dataDir, 'premise: the reader read the restored Kosmos, not computer A');
+  assert.ok(r.board && r.board.restored > 0 && r.board.left === 0, JSON.stringify(r.board));
+  assert.equal(seen.room && seen.room.name, 'Spring Catalogue');
+  assert.deepEqual(seen.posts.filter((t) => t.includes('printer')), ['The proofs go to the printer on Friday.']);
+  assert.deepEqual(seen.dm, ['Can you send me the cover sizes?', 'Six by nine, bleed included.']);
+  assert.equal(seen.attachment, 'the cover, version 3');
+  // The room's folder is its restored copy, not computer A's path.
+  assert.equal(seen.room.folder, path.join(roots.AGENT_WORKFORCE_PROJECTS, path.basename(a.folder)));
+  assert.equal(seen.room.folderThere, true);
+  for (const s of SECRETS) assert.equal(fs.existsSync(path.join(dataDir, ...s.split('/'))), false, `${s} came back`);
+});
+
+test('control: the same backup without the board root brings the agents\' work back and no room', async () => {
+  const a = makeA();
+  const b = await backUp(a, { withBoard: false });
+  const { r, seen } = await restoreOnB(b, a);
+  assert.equal(r.board, undefined);
+  assert.equal(seen.room, null, 'a room came back with no board root: the first test could not have failed');
+  assert.deepEqual(seen.posts, []);
+  assert.deepEqual(seen.dm, []);
+  assert.equal(seen.attachment, null);
+});
+
+test('the restore checks every path again: a credential planted under board/ is held back, never written', () => {
+  const world = fs.mkdtempSync(path.join(SANDBOX, 'w-'));
+  const restoreDir = path.join(world, 'restored'), dataDir = path.join(world, 'Kosmos'), projectsDir = path.join(world, 'projects');
+  for (const d of [restoreDir, dataDir, projectsDir]) fs.mkdirSync(d, { recursive: true });
+  const put = (rel, text) => { const p = path.join(restoreDir, 'board', ...rel.split('/')); fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, text); };
+  put('messages.jsonl', '{}\n');
+  put('chats/direct..ann.json', '{}');
+  put('board.token', 'planted');
+  put('remote/keys.json', 'planted');
+  put('attachments/secret.bin', 'planted');   // attachments/ itself is not on the list, only its two folders
+  const got = restoreworld.finishBoard(restoreDir, dataDir, projectsDir);
+  assert.deepEqual(got, { restored: 2, left: 3 });
+  assert.equal(fs.readFileSync(path.join(dataDir, 'messages.jsonl'), 'utf8'), '{}\n');
+  assert.ok(fs.existsSync(path.join(dataDir, 'chats', 'direct..ann.json')));
+  for (const rel of ['board.token', 'remote/keys.json', 'attachments/secret.bin']) {
+    assert.equal(fs.existsSync(path.join(dataDir, ...rel.split('/'))), false, `${rel} was written where the board reads it`);
+    assert.ok(fs.existsSync(path.join(restoreDir, 'board', ...rel.split('/'))), `${rel} should stay in the restore folder, shown as kept`);
+  }
+});
+
+test('a Kosmos that already has rooms keeps them: the restored ones are not put over them', () => {
+  const world = fs.mkdtempSync(path.join(SANDBOX, 'w-'));
+  const restoreDir = path.join(world, 'restored'), dataDir = path.join(world, 'Kosmos');
+  fs.mkdirSync(path.join(restoreDir, 'board'), { recursive: true });
+  fs.mkdirSync(dataDir);
+  fs.writeFileSync(path.join(restoreDir, 'board', 'projects.json'), '[]');
+  fs.writeFileSync(path.join(dataDir, 'projects.json'), '[{"id":"mine"}]');
+  const got = restoreworld.finishBoard(restoreDir, dataDir, null);
+  assert.equal(got.restored, 0);
+  assert.match(got.because, /already has rooms/);
+  assert.equal(fs.readFileSync(path.join(dataDir, 'projects.json'), 'utf8'), '[{"id":"mine"}]');
+});
+
+test('the allowlist: content in, every other name out, and no way out of the root', () => {
+  for (const rel of ['projects.json', 'messages.jsonl', 'chats/direct..ann.json', 'task-chats/p.task-1.jsonl', 'attachments/project/p/0123/file.png', 'attachments/agent/ann/x']) {
+    assert.equal(board.allowed(rel), true, rel);
+  }
+  for (const rel of ['board.token', 'remote.json', 'settings.json', 'federation.json', 'backupkeys/x', 'chats', 'attachments/x', 'chats/../board.token', '/etc/passwd', 'chats\\x', '', 'codex-homes/a/sessions/x.jsonl']) {
+    assert.equal(board.allowed(rel), false, rel);
+  }
+});
+
+test('a link in the data root is never followed', () => {
+  const root = fs.mkdtempSync(path.join(SANDBOX, 'l-'));
+  const outside = fs.mkdtempSync(path.join(SANDBOX, 'o-'));
+  fs.writeFileSync(path.join(outside, 'secret'), 'x');
+  fs.mkdirSync(path.join(root, 'chats'));
+  fs.writeFileSync(path.join(root, 'chats', 'direct..ann.json'), '{}');
+  fs.symlinkSync(path.join(outside, 'secret'), path.join(root, 'chats', 'link.json'));
+  fs.symlinkSync(outside, path.join(root, 'task-chats'));
+  fs.symlinkSync(path.join(outside, 'secret'), path.join(root, 'messages.jsonl'));
+  assert.deepEqual(board.rootFor(root).only, ['chats/direct..ann.json']);
+});
+
+test('the board root may hold an agent\'s runtime transcripts, and a root naming a file inside one still conflicts', async () => {
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(SANDBOX, 'n-')));
+  const work = fs.mkdtempSync(path.join(SANDBOX, 'nw-'));
+  fs.writeFileSync(path.join(work, 'a.md'), 'a');
+  fs.writeFileSync(path.join(root, 'messages.jsonl'), '{}\n');
+  const sess = path.join(root, 'codex-homes', 'k', 'sessions');
+  fs.mkdirSync(sess, { recursive: true });
+  fs.writeFileSync(path.join(sess, 'r.jsonl'), '{}');
+  let keyN = 0;
+  const plan = async (boardOnly) => {
+    const member = backupkeys.newMemberKey(), nk = crypto.randomBytes(32), dev = crypto.generateKeyPairSync('ed25519');
+    const roots = [{ name: 'workers', path: work }, { name: 'board', path: root, optional: true, only: boardOnly },
+      { name: 'sessions/ann/codex-runtime', path: sess, optional: true, only: ['r.jsonl'] }];
+    const r = await snap.takeSnapshot({ roots, memberPk: member.pk, namingKey: nk, namingKeyId: backupkeys.namingKeyId(nk), deviceKey: dev.privateKey,
+      ctx: { org: 'o', member: 'm', epoch: '1', period: PERIOD, snapshot: SNAP_ID } }, {
+      now: () => NOW,
+      uploadChunks: async (d, batch) => ({ ok: true, keys: new Map(batch.map((x) => [x.name, `o/m/1/${PERIOD}/${String(++keyN).padStart(64, '0')}`])), lockedUntil: new Map(batch.map((x) => [x.name, NOW + 40 * 86400000])), bucket: 'b/' }),
+      uploadManifest: async () => ({ ok: true, key: `o/m/1/${PERIOD}/${'f'.repeat(64)}`, lockedUntilMs: NOW + 40 * 86400000 }),
+    });
+    assert.equal(r.ok, true, r.because);
+    return { files: r.files, left: (r.skippedList || []).map((x) => x.path) };
+  };
+  const clean = await plan(['messages.jsonl']);
+  assert.deepEqual(clean, { files: 3, left: [] }, 'both roots kept: the work, the board\'s messages and the runtime transcript');
+  const twice = await plan(['messages.jsonl', 'codex-homes/k/sessions/r.jsonl']);
+  assert.deepEqual(twice.left.sort(), ['board', 'sessions/ann/codex-runtime'], 'a board root naming a transcript inside the runtime root was not left out');
+  assert.equal(twice.files, 1);
+});
+
+test('rootsFor takes only allowlisted names from the board root it is given, however that list was made', () => {
+  const work = fs.mkdtempSync(path.join(SANDBOX, 'rw-'));
+  const data = fs.mkdtempSync(path.join(SANDBOX, 'rd-'));
+  const got = tick.rootsFor({ workersDir: work, agents: [], projects: [], protect: [data],
+    board: { name: 'board', path: data, only: ['messages.jsonl', 'board.token', 'backupkeys/x.json'] } });
+  assert.deepEqual(got.roots.find((r) => r.name === 'board').only, ['messages.jsonl']);
+  const none = tick.rootsFor({ workersDir: work, agents: [], projects: [], protect: [data], board: { name: 'board', path: data, only: ['board.token'] } });
+  assert.equal(none.roots.some((r) => r.name === 'board'), false);
+  const renamed = tick.rootsFor({ workersDir: work, agents: [], projects: [], protect: [data], board: { name: 'workers2', path: data, only: ['messages.jsonl'] } });
+  assert.equal(renamed.roots.some((r) => r.path === data), false, 'a root under another name took the data root');
+});

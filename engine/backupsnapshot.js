@@ -351,6 +351,14 @@ const UNNAMED_ROOT = 'a session folder';   // how an optional root with an unusa
    A name restore refuses (a Windows device name such as con or aux) would store files that can never come back; a name
    the deny-list refuses as a folder (secrets) would have every file read and then dropped; every stored path starts
    with the name, and every other name in a manifest is masked when it is secret-shaped. */
+/* Whether any of `only` (paths relative to an outer root) is the folder `rel` (relative to the same root) or inside it.
+   Folded to lower case, so it errs toward a conflict on a case-sensitive volume, never toward a file stored twice. */
+function namesInside(only, rel) {
+  if (typeof rel !== 'string' || !rel || rel.startsWith('..') || path.isAbsolute(rel)) return true;
+  const r = rel.split(path.sep).join('/').toLowerCase();
+  return only.some((x) => { const k = String(x).toLowerCase(); return k === r || k.startsWith(r + '/'); });
+}
+
 function rootNameProblem(name) {
   if (typeof name !== 'string' || !ROOT_NAME.test(name)) return 'each root needs a name of lowercase letters, digits and hyphens, up to four parts joined by /';
   if (pathProblem(`${name}/x`)) return `the root name ${name} is not one every system accepts`;
@@ -461,6 +469,10 @@ async function listRoots(roots, fs, budgets, opts) {
         if (o === e || o.id !== id || o.out || e.out) continue;
         // The same folder (by identity, whatever its spelling) for two roots that each keep only named files.
         if (at === e.real && e.r.only && o.r.only) continue;
+        // kosmos#10517: a root that keeps only named files may hold another root (the board's data root holds each Codex
+        // agent's runtime sessions), when none of its named files is inside that root, so no file is stored twice.
+        // Compared folded: on a case-insensitive volume a name differing only in case is the same file.
+        if (at !== e.real && o.r.only && !namesInside(o.r.only, path.relative(at, e.real))) continue;
         const f = conflict(e, o, at === e.real ? 'is the same folder as' : 'is inside');
         if (f) return `${f}, so its files would be stored twice`;
       }

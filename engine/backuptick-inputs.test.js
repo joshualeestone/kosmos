@@ -48,7 +48,9 @@ test('inputsHere reads profiles, workers folders and projects, and every root it
   // Review 1: the data root and every provider config home are protected.
   for (const d of [store.ROOT, process.env.AGENT_WORKFORCE_CONFIG_ROOT, process.env.AGENT_WORKFORCE_GEMINI_HOME, process.env.AGENT_WORKFORCE_CODEX_HOME]) assert.ok(input.protect.includes(d), d);
   const { roots } = tick.rootsFor(input);
-  assert.deepEqual(roots.map((r) => r.name), ['workers', 'projects', 'elsewhere/beta']);
+  // kosmos#10517: the rooms (projects.json here) are taken too, file by file from the data root, and nothing else of it.
+  assert.deepEqual(roots.map((r) => r.name), ['workers', 'projects', 'elsewhere/beta', 'board']);
+  assert.deepEqual(roots.find((r) => r.name === 'board').only, ['projects.json']);
   const snap = require('./backupsnapshot');
   for (const r of roots) assert.equal(snap.rootNameProblem(r.name), null, r.name);
 });
