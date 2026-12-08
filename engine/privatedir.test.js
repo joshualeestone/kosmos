@@ -75,8 +75,13 @@ test('nothing can be made or written under a file, the place a refused folder po
 const HOOK = path.join(__dirname, '..', 'install', 'kosmos-report-hook.sh');
 function runHook(tmp, name = 'PreToolUse') {
   const cli = path.join(tmp, 'kosmos');
-  fs.writeFileSync(cli, '#!/bin/bash\n[ "$1" = report ] && [ -z "${2:-}" ] && { echo "started working idle needs_you blocked stopped"; exit 0; }\nexit 0\n');
-  fs.chmodSync(cli, 0o755);
+  /* kosmos#10476: a hook from the run before can still be executing this file (a Stop's marks run in the background),
+     and on Linux opening a running file for writing fails with ETXTBSY. Write a new file and rename it over the path:
+     the rename never opens the running one, and the hook always finds a whole file. */
+  const next = cli + '.' + process.pid + '.' + Date.now() + '.next';
+  fs.writeFileSync(next, '#!/bin/bash\n[ "$1" = report ] && [ -z "${2:-}" ] && { echo "started working idle needs_you blocked stopped"; exit 0; }\nexit 0\n');
+  fs.chmodSync(next, 0o755);
+  fs.renameSync(next, cli);
   const event = { hook_event_name: name, tool_name: 'Bash', session_id: 's', cwd: '/w' };
   const r = cp.spawnSync('bash', [HOOK], { input: JSON.stringify(event), encoding: 'utf8', timeout: 20000,
     env: { ...process.env, KOSMOS_REPORT_CLI: cli, TMPDIR: tmp, KOSMOS_KILL_GUARD: 'off', TMUX_PANE: '%pd1', KOSMOS_AGENT_TOKEN: '', KOSMOS_WAIT_RETRY_S: '0' } });
