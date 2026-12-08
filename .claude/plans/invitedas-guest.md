@@ -56,3 +56,9 @@ on this board from the relay's stamp) to an outside post. Nothing on the page re
 - [NIT] agent posts read as if the agent was invited --> FIXED (the agent wording above).
 - [WARNING] the copy test is a source pin, not behaviour --> ACCEPTED as stated: msgCopyText needs a DOM the harness
   does not have; the pin fails if the class leaves the removal list, and the row test pins the class name.
+
+## Review round 5 (sonnet): no blocker
+- [WARNING] "your label" did not say what was labelled --> FIXED: "the name you gave them" (the invite sheet's own
+  idea: "Their name, so you can tell your invitations apart").
+- [NIT] an inverted assertion message in the search test --> FIXED. [NIT] Block dialog names a typed name without the
+  label, and an agent row under a stand-in label: left (the row beside it says it; rare).
