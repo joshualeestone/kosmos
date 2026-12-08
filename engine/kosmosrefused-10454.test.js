@@ -36,7 +36,7 @@ test('#10454: a chained, substituted or other command does not count (which piec
   for (const c of [
     'cd /tmp && kosmos post x hi',
     'kosmos post x hi; echo done',
-    'kosmos task list x | head',
+    'kosmos task list x | head | sh',   // review 4: a pipe into filters only is read; this one runs a shell
     'env X=1 kosmos accounts',
     'echo kosmos',
     'kosmosctl run',
@@ -177,7 +177,8 @@ test('#10454: the board says it on the card and on the project, without calling 
   assert.match(card[1], /never changes them/);
   assert.doesNotMatch(card[1], /stopped|gave up/);
   assert.match(html, /kos_refused: \['A permission rule refused one of its kosmos commands\. If the rule is yours/);
-  assert.match(html, /first\.cls === 'kosrefused'\) return \[PJ_NEEDS_WHY\.kos_refused\[0\]/);
+  assert.match(html, /items\.some\(\(it\) => it && it\.cls === 'kosrefused'\)\) return \[PJ_NEEDS_WHY\.kos_refused\[0\]/);
+  assert.match(html, /a\.ownBound\.items\.find\(\(x\) => x && x\.cls === 'kosrefused'\) \|\| a\.ownBound\.items\[0\]/);   // review 4: the card too
 });
 
 test("#10454: the agent's own project and its tasks word it as a refusal, not a give-up (review 1 blocker)", () => {
@@ -266,4 +267,11 @@ test('#10454: a refused kosmos call with no subcommand counts (measured: Claude 
   const t = '2026-12-08T06:20:00.000Z';
   const s = kr.scanText(use('toolu_01', 'kosmos --version', t) + '\n' + result('toolu_01', 'Permission to use Bash with command kosmos --version has been denied.', true, t), new Map());
   assert.deepEqual(s.refused.map((r) => [r.toolUseId, r.sub]), [['toolu_01', '']]);
+});
+
+test('#10454 review 4: a kosmos call piped into read-only filters is still one kosmos call; anything else is not', () => {
+  assert.equal(kr.kosmosCallOf('kosmos task list fleetbuilders | head -20'), 'task');
+  assert.equal(kr.kosmosCallOf('/Users/u/.local/share/kosmos/bin/kosmos task list p --mine | grep -i open | wc -l'), 'task');
+  for (const c of ['kosmos task list p | sh', 'kosmos task list p | head; rm -f x', 'kosmos task list p | tee out.txt', 'kosmos post r hi || echo no',
+    'kosmos task list p | head > out.txt', 'kosmos task list p | $(echo head)', 'echo hi | kosmos post --stdin r']) assert.equal(kr.kosmosCallOf(c), null, c);
 });
