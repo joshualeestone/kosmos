@@ -75560,7 +75560,8 @@ function pjNotice(roster, projectId) {
 const ONE_STATE_STALE_MS = 15000;   // three board polls
 const ONE_STATE_FIELDS = ['state', 'stateEvidence', 'stateRead', 'stateHeld', 'stateReportedBy', 'stateProject', 'because',
   'disruption', 'timedOut', 'deliveryStall', 'neverTurned', 'reportsMissing', 'awaitingApproval', 'running', 'needsTrust',
-  'isNamedOurs', 'crashLoop', 'stuckError', 'ownBound', 'reconnect', 'modelName' /* review 3: a model switch is worded from it */];
+  'isNamedOurs', 'crashLoop', 'stuckError', 'ownBound', 'reconnect', 'modelName' /* review 3: a model switch is worded from it */,
+  'reportsOff' /* kosmos#10422 (main): "Not reporting" on a Windows agent, read by stateCopyOf */];
 /* Review 2: whether the projects poll read the same thing the board poll did, for every field that decides a red. Only
    then are its project-only flags (needsYouHere, needsYouQuiet, and the dismiss key they carry) laid beside the state. */
 function memberInStep(m, one) {
