@@ -39,8 +39,8 @@ roles request. Reserving the chart's space would show an empty gap in the failed
 so no detail read is needed). Its detail carries `plus { required, have, reason, because }`. Without Kosmos+
 (`have === false`) the team's page says why (the server's `because`, escaped), with or without a workflow box the
 board can read, and Add calls `plusLead()` (Settings, at its Kosmos+ section) before any setup question, so nobody
-answers questions that the specs route then refuses at Go. A page without `plusLead` shows the reason under Add and
-starts nothing.
+answers questions that the specs route then refuses at Go. A page without `plusLead` shows the reason in the status line
+above Add (role=status, so it is announced on the press, though the team's page already shows it) and starts nothing.
 
 **Rejected.** Disabling Add without Kosmos+: it hides the way to get it. Gating Create from scratch's
 team-seeded-go here: Mona owns that gate inside guidedSetupOpen (m12108), noted on #10414. Showing the lock only after
