@@ -51,3 +51,21 @@ labels that board's own row (`c.this`), so in any window showing another compute
   (`COMPUTERS_ON_FAR`, set by computersRender; a var so an early paint reads false).
 - A comment says a kfrom is unsigned: it can only choose which listed computer the menu calls the person's own.
 - Mutants, each red: served-here dropped; the reopen not noting the address; the button word never Showing.
+
+## Round 2 changes
+- **Connect mode is covered for the reported symptom.** A comment in native-app/main.swift says Josh's app usually
+  shows another computer's board in connect mode, where the window starts on Kosmos+ and no switch of ours carries a
+  home. So a page in the app that was not loaded from this computer's own board (not 127.0.0.1) never calls its own row
+  "This computer": it says "Showing", and so does the top-left button, home known or not. The premise: the app sends
+  a trip to its own Kosmos+ address back to its own board (#6585, on another computer's page), so a non-loopback page
+  in the app is another computer's. Weakest premise: an app in run mode that reaches its own Kosmos+ address from the
+  Kosmos+ service site (not another computer's page) would call its own board "Showing".
+- In connect mode the home row is still unnamed: the window has no home. The Mac app knows its own address
+  (ownKosmosPlusHost) and could hand it to the page; that is a native change, not this slice.
+- **The relay gate drops the fragment, for certain.** gate.html clears the whole fragment when it takes `kpt`, so the
+  first ticketed switch into an untrusted window loses `kfrom`. Filed as kosmos-relay#949. With the rule above the far
+  row is still right; only the home row goes unnamed.
+- A failed read no longer resets the top-left button to "This computer" on a far window (only an answer changes it).
+- A page served here ignores any kept home, so an unsigned link cannot rename the person's own board.
+- Mutants, each red: failed read resets; the far rule dropped; a kept home overriding served-here, in the switch and in
+  the menu.

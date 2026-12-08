@@ -36432,7 +36432,8 @@ function computersHomeHost() {
    name which of the person's own listed computers the menu calls theirs, never where a link goes. */
 function computersFromPart() {
   if (!computersInApp()) return '';
-  const h = computersHomeHost() || (computersServedHere() ? String(COMPUTERS_THIS_ADDRESS || '').toLowerCase() : '');
+  /* Served here, this board IS the home: a kept value (from an unsigned link) never overrides it. */
+  const h = computersServedHere() ? String(COMPUTERS_THIS_ADDRESS || '').toLowerCase() : computersHomeHost();
   return COMPUTERS_HOST_SHAPE.test(h) ? 'kfrom=' + encodeURIComponent(h) : '';
 }
 /* kosmos#6406 (Josh 12:04): every link to another of the person's computers. In the Kosmos app, no target: the app keeps
@@ -36682,15 +36683,21 @@ function computersRender(data) {
      one-Kosmos helpers do not exist; a lifted copy behaves as before. */
   const good = !!data && (data.ok === true || data.signedIn === false);
   // Only this computer (or nothing): there is nowhere else to go, so the section stays hidden.
-  if (rows.length < 2) { list.textContent = ''; box.hidden = true; if (typeof COMPUTERS_ON_FAR === 'boolean') COMPUTERS_ON_FAR = false; if (typeof worldswComputersSeen === 'function') worldswComputersSeen(rows, good, !!data && data.signedIn === false); if (typeof pnavRefresh === 'function') pnavRefresh(); return; }
+  if (rows.length < 2) { list.textContent = ''; box.hidden = true; if (good && typeof COMPUTERS_ON_FAR === 'boolean') COMPUTERS_ON_FAR = false; if (typeof worldswComputersSeen === 'function') worldswComputersSeen(rows, good, !!data && data.signedIn === false); if (typeof pnavRefresh === 'function') pnavRefresh(); return; }
   list.textContent = '';
-  /* kosmos#10445: in the app, on another computer's board, the person's own computer is the window's home row: it
-     says "This computer", and the board on screen, still ticked, says "Showing". With no home row listed, as before. */
+  /* kosmos#10445: in the app, on another computer's board, the board on screen (still ticked) says "Showing", never
+     "This computer", and the person's own computer, when known (the window's home row), says "This computer". A page
+     the app shows that it did not load from this computer's own board is another computer's: the app takes a trip to
+     its own Kosmos+ address back to its own board (#6585). So that holds with no home known too, as in connect mode,
+     where the window starts on Kosmos+ and no switch of ours carries one. A browser tab, as before. */
   const me = rows.find((c) => c.this === true);
   if (me && typeof me.address === 'string' && typeof COMPUTERS_THIS_ADDRESS === 'string') COMPUTERS_THIS_ADDRESS = me.address;   // typeof: tests lift this function alone
-  const homeHost = typeof computersHomeHost === 'function' ? computersHomeHost() : '';
+  // Served here, this board is the home: a kept value never names another row (see computersFromPart).
+  const servedHere = typeof computersServedHere === 'function' && computersServedHere();
+  const homeHost = !servedHere && typeof computersHomeHost === 'function' ? computersHomeHost() : '';
   const home = homeHost ? rows.find((c) => c.this !== true && typeof c.address === 'string' && c.address.toLowerCase() === homeHost) : null;
-  if (typeof COMPUTERS_ON_FAR === 'boolean') COMPUTERS_ON_FAR = !!home;   // typeof: tests lift this function alone
+  const far = !!home || (typeof computersInApp === 'function' && typeof computersServedHere === 'function' && computersInApp() && !servedHere);
+  if (typeof COMPUTERS_ON_FAR === 'boolean') COMPUTERS_ON_FAR = far;   // typeof: tests lift this function alone
   for (const c of rows) {
     /* Only an ONLINE computer is a link. An offline one would open a browser error page (the
        relay closes a computer that is not connected at the TLS handshake, and HSTS keeps it https),
@@ -36709,7 +36716,7 @@ function computersRender(data) {
     st.className = 'worldsw-state';
     if (c.this === true) {
       row.setAttribute('aria-current', 'true');
-      st.textContent = home ? 'Showing' : 'This computer';
+      st.textContent = far ? 'Showing' : 'This computer';
     } else {
       const state = c === home
         ? 'This computer' + (c.updating === true ? ', updating' : (c.online === true ? '' : ', not connected'))
