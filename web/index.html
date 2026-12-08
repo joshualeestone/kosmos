@@ -36507,6 +36507,14 @@ function computersHereWord() {
 function computersMacGoesHome() {
   try { return !!(window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.kosmosBadge); } catch { return false; }
 }
+/* kosmos#10448: whether a click on the window's home row comes home. In the Mac app it does (#6585), except on a
+   computer in connect mode, which runs no board to come home to: there the app marks the window (kosmos-home-stays,
+   native-app/main.swift homeComputerScript) when it tells the page which computer the person sits at, and an offline
+   home stays a plain row, as on Windows. */
+function computersHomeReturns() {
+  if (!computersMacGoesHome()) return false;
+  try { return sessionStorage.getItem('kosmos-home-stays') !== '1'; } catch { return true; }
+}
 function computersHomeHost() {
   if (!computersInApp()) return '';
   let h = '';
@@ -36791,7 +36799,7 @@ function computersRender(data) {
     /* Only an ONLINE computer is a link. An offline one would open a browser error page (the
        relay closes a computer that is not connected at the TLS handshake, and HSTS keeps it https),
        and an updating one is restarting; each is a plain row that says so instead. */
-    const opens = computersOpens(c) || (c === home && typeof computersMacGoesHome === 'function' && computersMacGoesHome());
+    const opens = computersOpens(c) || (c === home && typeof computersHomeReturns === 'function' && computersHomeReturns());
     const row = document.createElement(opens ? 'a' : 'div');
     row.className = (opens || c.this === true) ? 'worldsw-row' : 'worldsw-row worldsw-row-off';
     const check = document.createElement('span');
@@ -36823,7 +36831,7 @@ function computersRender(data) {
         row.setAttribute('data-computer-name', c.name);
         /* kosmos#10445: in the Mac app a click on the home row goes home through the app's own step (#6585), so it is
            never refused; the Windows app has no such step, so there the home row keeps the mark like any other. */
-        const macHome = c === home && typeof computersMacGoesHome === 'function' && computersMacGoesHome();
+        const macHome = c === home && typeof computersHomeReturns === 'function' && computersHomeReturns();
         if (c.instant === false && !macHome) row.setAttribute('data-computer-instant', '0');
       }
     }

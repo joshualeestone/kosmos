@@ -602,6 +602,27 @@ func showsAnotherComputer(_ page: URL?, board: (host: String, port: Int)?, ownPl
     return isBoardPage(page, board: board) && !isOwnSettingsPage(page, board: board, ownPlusHost: ownPlusHost)
 }
 
+/// kosmos#10448: PURE, for --kosmos-app-mode-selftest. What the app tells another computer's page about the computer
+/// the person is sitting at, as a script run when that page commits; nil when there is nothing to tell. The page
+/// (web/index.html computersHomeHost) reads the window's home from sessionStorage under kosmos-home-computer, which
+/// until now only a switch from this computer's own board filled in (#kfrom=). A window in connect mode starts on
+/// Kosmos+ and never passes its own board, so there the far board could not say which row is the person's own.
+/// - Only on another computer's page (showsAnotherComputer): never on this computer's own board, a Kosmos+ service
+///   page or a foreign site, so this computer's address is told to the person's own computers only.
+/// - Only an address of the shape a Kosmos+ computer has (isKosmosPlusURL: a-z, 0-9, "-" and dots), so the text put
+///   between the quotes cannot end them. The page checks the shape again and only ever compares it with listed rows.
+/// - The app's word replaces one a link carried (a kfrom is unsigned): the app knows where the person sits.
+/// - `connect`: this computer runs no board now, so a click on its own row does NOT come home (#6585 applies to run
+///   and both only) and would open an error page. kosmos-home-stays tells the page to leave an offline home a plain
+///   row (computersHomeReturns); in run and both the mark is taken away again.
+func homeComputerScript(page: URL?, board: (host: String, port: Int)?, ownPlusHost: String?, connect: Bool) -> String? {
+    guard let own = ownPlusHost?.lowercased(), let ownURL = URL(string: "https://\(own)/"), ownURL.host == own,
+          isKosmosPlusURL(ownURL), showsAnotherComputer(page, board: board, ownPlusHost: own)
+    else { return nil }
+    let stays = connect ? "sessionStorage.setItem('kosmos-home-stays','1')" : "sessionStorage.removeItem('kosmos-home-stays')"
+    return "try{sessionStorage.setItem('kosmos-home-computer','\(own)');\(stays)}catch(e){}"
+}
+
 /// kosmos#6585: PURE, for --kosmos-app-mode-selftest. Whether a navigation on another computer's page goes HOME
 /// instead: the window is on another computer and the navigation leads to this computer's own Kosmos+ address. That
 /// address is a sign-in in this window (Josh 2026-10-19 09:25: "when I tried to flip back to mine, I got the blue
@@ -7818,6 +7839,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         voice?.hostCancel("new page loaded")
         committedPageURL = webView.backForwardList.currentItem?.url   // #5167: the origin a download must share (moves only at a commit)
         updateBackHomeItem()   // #6411: shown only while the window is on another computer
+        // kosmos#10448: another computer's page is told which computer the person sits at (homeComputerScript). Run at
+        // the commit, so before or soon after the page's first list; the page reads it again at every list.
+        if let tell = homeComputerScript(page: committedPageURL, board: badgeOrigin, ownPlusHost: ownKosmosPlusHost(), connect: computerMode == .connect) {
+            webView.evaluateJavaScript(tell, completionHandler: nil)
+        }
         pageCommits += 1   // #5167: an Allow asked before this commit does not count for the new page
     }
 
@@ -11021,6 +11047,25 @@ if CommandLine.arguments.contains("--kosmos-app-mode-selftest") {
     away("http://127.0.0.1:16180/?tab=agents", "home.kosmosplus.com", false, "this computer's own board is home")
     away("https://login.kosmosplus.com/", "home.kosmosplus.com", false, "Kosmos+ sign-in is not a computer")
     away("https://example.com/", "home.kosmosplus.com", false, "a foreign site is not another computer")
+    // kosmos#10448: what another computer's page is told about the computer the person sits at.
+    func tell(_ s: String?, _ ownPlus: String?, _ connect: Bool, _ want: String?, _ why: String) {
+        ran += 1
+        let got = homeComputerScript(page: s.flatMap { URL(string: $0) }, board: here, ownPlusHost: ownPlus, connect: connect)
+        if got != want { bad += 1 }
+        print((got == want ? "PASS  " : "FAIL  ") + (got == nil ? "untold" : "told").padding(toLength: 11, withPad: " ", startingAt: 0) + why)
+    }
+    let toldRun = "try{sessionStorage.setItem('kosmos-home-computer','home.kosmosplus.com');sessionStorage.removeItem('kosmos-home-stays')}catch(e){}"
+    let toldConnect = "try{sessionStorage.setItem('kosmos-home-computer','home.kosmosplus.com');sessionStorage.setItem('kosmos-home-stays','1')}catch(e){}"
+    tell("https://amy.kosmosplus.com/", "home.kosmosplus.com", false, toldRun, "ANOTHER COMPUTER'S PAGE IS TOLD the person's own address (run or both: the row comes home)")
+    tell("https://amy.kosmosplus.com/", "home.kosmosplus.com", true, toldConnect, "CONNECT: told too, and that its own row does not come home")
+    tell("https://amy.kosmosplus.com/", "HOME.kosmosplus.com", false, toldRun, "the file's host in any case is told lowercased")
+    tell("https://amy.kosmosplus.com/", nil, true, nil, "no address of its own: nothing to tell")
+    tell("https://home.kosmosplus.com/", "home.kosmosplus.com", false, nil, "this computer's own Kosmos+ page is not told")
+    tell("http://127.0.0.1:16180/", "home.kosmosplus.com", false, nil, "this computer's own board is not told (it starts the window's home itself)")
+    tell("https://login.kosmosplus.com/", "home.kosmosplus.com", true, nil, "KOSMOS+ SIGN-IN IS NOT TOLD this computer's address")
+    tell("https://example.com/", "home.kosmosplus.com", true, nil, "A FOREIGN SITE IS NOT TOLD this computer's address")
+    tell("https://amy.kosmosplus.com/", "home.kosmosplus.com');alert(1);('", true, nil, "AN ADDRESS THAT COULD END THE QUOTES is never put in a script")
+    tell("https://amy.kosmosplus.com/", "home.example.com", true, nil, "an address that is not a Kosmos+ computer's is not told")
     away(nil, "home.kosmosplus.com", false, "no page yet")
     // kosmos#8118: the computer kept for the next launch: only another computer's HOST, never a path or a ticket.
     func keep(_ s: String?, _ ownPlus: String?, _ want: String?, _ why: String) {
