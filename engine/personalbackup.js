@@ -239,8 +239,8 @@ async function preview(opts = {}) {
   if (!served || !plans) return { ok: false, because: 'Kosmos+ answered in a form this Kosmos does not read. Nothing was turned on.' };
   // #7681 item 1: the ticket carries the price Kosmos+ confirmed, so switchOn can refuse one the screen no longer shows.
   // Review: the request above already made the (unbound) membership, so a price_unconfirmed press leaves one, as a
-  // decline does; #7658 ends it at a later join. While Kosmos+ sends no price, every press on a priced board does this, and every press on a
-  // no-charge board that Kosmos+ answers without complimentary.
+  // decline does; #7658 ends it at a later join. The same is true of every price_unconfirmed press: on a priced board
+  // while Kosmos+ sends no price, and on a no-charge board when Kosmos+ does not answer complimentary.
   const shown = shownPrice(opts);
   /* kosmos#7404 (Josh first): a no-charge screen goes on only when Kosmos+ says this account is complimentary and offers
      no plan; a priced screen never goes on under a complimentary answer (the screen would have shown a charge). */

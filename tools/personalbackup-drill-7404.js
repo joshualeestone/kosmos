@@ -151,7 +151,8 @@ const T0 = Date.now();
 const results = [];
 let halted = false;   // a signal or the watchdog is tearing the run down: main's late checks are not reported
 // kosmos#6287: the helpers and module state named in tools.fedproof-helpers-in-sync-6287.test.js are kept identical in
-// tools/fed-own-e2e.js and tools/family-e2e-6239.js (whole-line // comments may differ). A fix to one is made to both, or that test fails.
+// tools/fed-own-e2e.js and every copy that test lists (family, companybackup, fed-two, this drill; whole-line // comments
+// may differ). A fix to one is made to all, or that test fails.
 function chk(ok, label, extra) {
   if (halted) return !!ok;
   results.push({ ok: !!ok, label });
@@ -801,10 +802,10 @@ async function main() {
   try { await main(); } catch (err) { crashed = err; }
   clearTimeout(dog);
   if (stopping) return;   // the watchdog or a signal is already finishing the run
-  if (crashed) chk(false, 'harness stopped early: ' + (crashed && crashed.message ? crashed.message.split('\n')[0] : crashed));
+  if (crashed) chk(false, 'harness stopped early: ' + redact(crashed && crashed.message ? crashed.message.split('\n')[0] : crashed));
   const failed = results.filter((x) => !x.ok).length;
   if (failed || crashed) {
-    if (crashed && crashed.message && crashed.message.includes('\n')) console.log(crashed.message);
+    if (crashed && crashed.message && crashed.message.includes('\n')) console.log(redact(crashed.message));   // review 8: a failed listing's curl error carries S3's error XML
     for (const e of started) { console.log('---- tail of ' + e.name + ' ----'); console.log(redact(stripAnsi(fedproofReadLog(e.log)).split('\n').slice(-25).join('\n'))); }
   }
   await fedproofFinish(failed ? 1 : 0);
@@ -824,7 +825,7 @@ async function fedproofFinish(code) {
 for (const st of [process.stdout, process.stderr]) st.on('error', () => { /* terminal gone */ });
 // Anything thrown outside main's own try (an event handler, a stray rejection) still tears down.
 for (const ev of ['uncaughtException', 'unhandledRejection']) process.on(ev, (err) => {
-  console.log('FAIL  harness error (' + ev + '): ' + (err && err.message ? err.message : err));
+  console.log('FAIL  harness error (' + ev + '): ' + redact(err && err.message ? err.message : err));
   results.push({ ok: false, label: 'harness error (' + ev + ')' }); halted = true; fedproofFinish(1);
 });
 for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP', 'SIGQUIT']) process.on(sig, () => { if (!halted) console.log('interrupted (' + sig + ')'); results.push({ ok: false, label: 'interrupted (' + sig + ')' }); halted = true; fedproofFinish(1); });
