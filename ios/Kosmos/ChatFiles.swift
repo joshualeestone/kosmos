@@ -330,10 +330,11 @@ struct MarkSheet: View {
                 }
                 // Review 3: always laid out (shown by opacity), so its appearing never resizes the canvas.
                 Text("We could not make the marked copy. Try again.").font(.footnote).foregroundColor(Palette.secondary)
+                    .lineLimit(1).minimumScaleFactor(0.6)   // review 4: one line at any text size, so its height never changes
                     .opacity(failed ? 1 : 0).accessibilityHidden(!failed)
                 HStack(spacing: 24) {
-                    Button { canvas.undos.undo(); refresh() } label: { Label("Undo", systemImage: "arrow.uturn.backward") }
-                        .disabled(!canUndo).accessibilityIdentifier("mark-undo")
+                    Button { canvas.undoStep(); refresh() } label: { Label("Undo", systemImage: "arrow.uturn.backward") }
+                        .disabled(!canUndo && !hasMarks).accessibilityIdentifier("mark-undo")
                     Button { canvas.clearMarks(); refresh() } label: { Label("Clear", systemImage: "xmark.circle") }
                         .disabled(!hasMarks).accessibilityIdentifier("mark-clear")
                 }
@@ -359,6 +360,8 @@ struct MarkSheet: View {
     private func refresh() {
         hasMarks = !canvas.drawing.strokes.isEmpty
         canUndo = canvas.undos.canUndo
+        // Review 4: PencilKit may close its undo group after telling the delegate, so it is read once more next turn.
+        DispatchQueue.main.async { canUndo = canvas.undos.canUndo; hasMarks = !canvas.drawing.strokes.isEmpty }
     }
 
     private func finish() {
@@ -405,11 +408,19 @@ final class MarkCanvasView: PKCanvasView {
             undos.removeAllActions()
         }
     }
-    /// Clear, as one step Undo can take back.
-    func clearMarks() {
+    /// Clear, as one step Undo can take back (and Redo put again).
+    func clearMarks() { replaceDrawing(with: PKDrawing()) }
+    private func replaceDrawing(with next: PKDrawing) {
         let was = drawing
-        undos.registerUndo(withTarget: self) { $0.drawing = was }
-        drawing = PKDrawing()
+        undos.registerUndo(withTarget: self) { $0.replaceDrawing(with: was) }
+        drawing = next
+    }
+    /// Review 4: Undo takes the canvas's own last step; if PencilKit kept its strokes' steps anywhere else (to be seen on
+    /// a device), it takes back the last stroke instead, so Undo always does what it says.
+    func undoStep() {
+        if undos.canUndo { undos.undo(); return }
+        guard !drawing.strokes.isEmpty else { return }
+        drawing = PKDrawing(strokes: Array(drawing.strokes.dropLast()))
     }
 }
 
