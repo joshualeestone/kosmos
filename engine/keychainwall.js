@@ -53,8 +53,9 @@
  * process that asks a helper OUTSIDE the wall to do the read for it (measured: `tmux run-shell` from inside the
  * wall still read the entry, because the tmux server is outside). So this is a wall against a tool's own habits
  * and an agent's ordinary commands, not against an agent that sets out to go round it. Do not describe it as more.
- * Besides the Keychains folder it refuses the system's log store and power log (kosmos#10260): what other
- * programs printed is not the tool's to read either.
+ * Besides the Keychains folder it refuses the FILES of the system's log store and power log (kosmos#10260). The
+ * live log stream is a system service the profile does not refuse: `log stream` and `log show` stop behind any
+ * sandbox by their own check, and a program that asks that service directly was not measured.
  * It is a wall against READING. It does not stop a walled tool from interfering with the person's background jobs,
  * the programs the computer keeps running for them (an unwalled tool can do the same). Never promise that a walled
  * tool cannot disturb other programs.
@@ -95,8 +96,9 @@ const PROFILE = '(version 1)(allow default)(deny file-read* file-write* (subpath
   + '(allow process-info* (target same-sandbox))'
   /* kosmos#10260: the system's own log store and the power log. They are plain files outside the Keychains
      folder that an admin user's programs can open, and they hold what every process on the computer logged
-     (names, paths, whatever a program chose to print). `log show` already refuses to run behind a sandbox; this
-     refuses the files it reads. Literal paths, not parameters: they are the system's, the same on every Mac, and
+     (names, paths, whatever a program chose to print). This refuses the stored files only. The live stream comes
+     from a system service this profile allows; `log stream` and `log show` refuse to run behind a sandbox by
+     their own check (exit 64), which is the program's choice, not this wall's. Literal paths, not parameters: they are the system's, the same on every Mac, and
      hold no character a profile could misread. Measured cost (2026-12-06): Codex and the Gemini CLI start and
      run a turn as far as the API's answer the same with these refused; Grok and agy start the same. NOT
      measured: a signed-in Grok turn, and which of these files any tool opens (this system's log records no
