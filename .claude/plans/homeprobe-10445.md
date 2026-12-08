@@ -37,7 +37,7 @@ offered no way home at all. That is the page's rule (`computersOpens`), in April
 
 ## Tests
 
-- `native-app.homeprobe-10445.test.js`: the wiring, read from source, with controls. 11 mutants of the Swift, one at
+- `native-app.homeprobe-10445.test.js`: the wiring, read from source, with controls. 15 mutants of the Swift, one at
   a time, each turned the suite red (list in the proof).
 - The decision table, run from the compiled app: appended to `tools/test-scan-hatch-symlink-2125b.sh`, the one
   place a pull request's CI compiles the app (the macOS shell job), so it costs no second compile; and in the build
@@ -58,3 +58,15 @@ offered no way home at all. That is the page's rule (`computersOpens`), in April
 That a load of the own board's page failing is rare enough for an alert. It is one alert per `loadBoard` attempt,
 never for a cancelled load; but a board that restarts during an update window could now produce it where there was
 silence before.
+
+## Review round 1 (Opus), fixed
+
+- BLOCKER: my block appended to the compile test made the script's exit status mine, hiding a failed refusal arm
+  (the script runs under set -u only). Both python arms now end in `|| exit 1`; the first was already hidden on
+  main by the arm after it. A node pin reads that every python arm carries it.
+- WARNING: a press could end in a log line only (the gate refusing after Restart Kosmos; a start beginning during the
+  asks). Both are now said (`ownBoardBusySaid`). Left quiet on purpose: being home already, and a switch to connect.
+  Left as it was: the reclaim's own stale-generation return after its 300 s re-arm.
+- WARNING: the update hold was read only before the asks. `goHomeNow` reads it again.
+- NIT taken: no notice under KOSMOS_URL, whose address is not this computer's board.
+- NIT not taken: a failure of the board load after its page committed also says could not be opened.

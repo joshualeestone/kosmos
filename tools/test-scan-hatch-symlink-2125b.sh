@@ -50,7 +50,7 @@ RES="$AW/scan-result.json"
 [ -f "$RES" ] || { echo "scan-hatch-symlink: hatch wrote no scan-result.json"; exit 1; }
 
 # Assert with python3 (JSON parse): no evil paths, no /etc leak, real content present.
-python3 - "$RES" <<'PY'
+python3 - "$RES" <<'PY' || exit 1
 import json, sys
 d = json.load(open(sys.argv[1]))
 files = [x.get('file','') for x in d.get('loose',[])] + [x.get('instr',{}).get('file','') for x in d.get('dirs',[])]
@@ -75,7 +75,7 @@ cat > "$AW/scan-request.inflight" <<EOF
 EOF
 AGENT_WORKFORCE_DATA="$STORE" AGENT_WORKFORCE_SCAN_ALLOW_ROOTS="$DECOY" "$BIN" --kosmos-app-scan
 [ -f "$RES" ] || { echo "scan-hatch-symlink: refusal arm wrote no result"; exit 1; }
-python3 - "$RES" "$FIX" <<'PY'
+python3 - "$RES" "$FIX" <<'PY' || exit 1
 import json, sys
 d = json.load(open(sys.argv[1])); fix = sys.argv[2]
 rows = d.get('dirs',[]) + d.get('loose',[])
@@ -104,4 +104,6 @@ printf '%s\n' "$_home_all" | grep '^load failed, on another computer=false: ' | 
   && { echo "home-probe: FAIL, at home the failed-load words name an item that is hidden there"; exit 1; }
 printf '%s\n' "$_home_all" | grep -q '^offer: Kosmos on this computer is not answering | .*Nothing is restarted unless you choose Restart Kosmos\.' \
   || { echo "home-probe: FAIL, the offer no longer says the restart is the person's choice"; exit 1; }
+printf '%s\n' "$_home_all" | grep -q '^busy: .*View > Back to This Computer (Cmd-Shift-H)' \
+  || { echo "home-probe: FAIL, the busy words no longer name the way to try again"; exit 1; }
 echo "home-probe: PASS (an answer goes home, a down board is started, only two silences offer a restart)"

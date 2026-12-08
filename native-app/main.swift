@@ -1169,6 +1169,13 @@ func ownBoardRestartOfferSaid() -> String {
     "Kosmos on this computer is running but did not answer, so its page cannot be shown. Restarting it can interrupt agents that are working there. Nothing is restarted unless you choose Restart Kosmos. You can stay on the other computer and try again later with View > Back to This Computer (Cmd-Shift-H)."
 }
 
+/// kosmos#10445: PURE. Said when the person asked to go home, or pressed Restart Kosmos, and by the time the asks
+/// were done this computer's Kosmos was being started or updated (or had been stopped on purpose), so nothing was
+/// done. Without it the press would end in a log line only.
+func ownBoardBusySaid() -> String {
+    "Kosmos on this computer is being started or updated right now, or was stopped on purpose, so nothing was changed. The window stays on the other computer. Try View > Back to This Computer (Cmd-Shift-H) again in a minute."
+}
+
 /// kosmos#10445: PURE. What is said when the page of this computer's own board did not load on a computer that runs
 /// agents (a connect computer has its own sentence, about Kosmos+). The way to try again is the one that is on
 /// screen: Back to This Computer while the window still shows another computer, Reload otherwise.
@@ -4065,7 +4072,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
             logLine("backToThisComputer: restart not chosen; the window stays where it is")
             return
         }
-        guard computerMode != .connect, wakeRecoveryGateOpen(home: home) else { return }   // the gate logs its reason
+        guard computerMode != .connect else { return }   // switched to connect while the offer was up: nothing here to restart
+        guard wakeRecoveryGateOpen(home: home) else {   // the gate logs its reason; the person pressed, so it is said
+            showStartupFailureAlert(detail: ownBoardBusySaid(), title: "One moment")
+            return
+        }
         logLine("backToThisComputer: restart chosen; restarting this computer's board")
         reclaimStuckBoard(home: home, port: port, thenGoHome: true)
     }
@@ -4074,8 +4085,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     /// first). Checked again, quietly: the asks take time, and the window can have gone home, a start can have
     /// begun, or the computer can have become a connect one meanwhile.
     private func goHomeNow() {
-        guard isOnAnotherComputer(), !boardStartInFlight else {
-            logLine("backToThisComputer: no longer on another computer, or a start is in flight; nothing to do")
+        guard isOnAnotherComputer() else {
+            logLine("backToThisComputer: no longer on another computer; nothing to do")
+            return
+        }
+        // The asks (and the offer) take time: a start (the wake path's restart, say) or an update can have begun
+        // since the action's own checks. No board start then (#4382), and the person is told, since they asked.
+        let updatingNow = updateLookInFlight || (modeHome.map { Self.installUnderWay(kosmosHome: $0) } ?? false)
+        guard !boardStartInFlight, !updatingNow else {
+            logLine("backToThisComputer: a start or an update began meanwhile; not going home now")
+            showStartupFailureAlert(detail: ownBoardBusySaid(), title: "One moment")
             return
         }
         logLine("backToThisComputer: loading this computer's board")
@@ -7823,7 +7842,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         // kosmos#10445: on a computer that runs agents, a failed load of ITS OWN board's page said nothing, so a
         // window left on another computer looked as if the click had done nothing. Only the load loadBoard itself
         // began (isBoardLoadNav), once per attempt; a cancelled or superseded load returned above.
-        if computerMode != .connect && !policyCancel && isBoardLoadNav {
+        // Not under KOSMOS_URL (the test path): that address is whatever was given, not this computer's board.
+        let testAddress = ProcessInfo.processInfo.environment["KOSMOS_URL"] != nil
+        if computerMode != .connect && !policyCancel && isBoardLoadNav && !testAddress {
             logLine("this computer's own board page did not load; saying so (kosmos#10445)")
             showStartupFailureAlert(detail: ownBoardLoadFailedSaid(onAnotherComputer: isOnAnotherComputer()), title: ownBoardNotAnsweringTitle)
             return
@@ -8480,6 +8501,7 @@ if CommandLine.arguments.contains("--kosmos-app-home-probe-selftest") {
         print("first=wedged confirm=\(second.rawValue) -> \(homeProbeStep(first: .wedged, confirm: second).rawValue)")
     }
     print("offer: \(ownBoardNotAnsweringTitle) | \(ownBoardRestartOfferSaid())")
+    print("busy: \(ownBoardBusySaid())")
     for away in [true, false] {
         print("load failed, on another computer=\(away): \(ownBoardLoadFailedSaid(onAnotherComputer: away))")
     }
