@@ -214,6 +214,7 @@ test('#9811: the block sits where the script needs it', () => {
   // The first simulator and the retry's are made by the same function.
   assert.ok(/\nmake_simulator\n/.test(SCRIPT) && block().includes('make_simulator "-again"'));
   // A pass after a second try says so on the PASS line itself.
-  assert.ok(/echo "PASS  ui-sample: .*\$note\$retried"/.test(SCRIPT), 'the PASS line does not carry the retry note');
+  // kosmos#10478's relaunch note may follow it.
+  assert.ok(/echo "PASS  ui-sample: .*\$note\$retried(\$relaunched)?"/.test(SCRIPT), 'the PASS line does not carry the retry note');
   assert.ok(/echo "FAIL  ui-sample: \$ran of \$want ran, .*\(xcodebuild exited \$rc\)\$retried/.test(SCRIPT), 'the FAIL line does not carry the retry note');
 });
