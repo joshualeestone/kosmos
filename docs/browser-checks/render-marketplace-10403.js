@@ -69,6 +69,7 @@ async function run(engine, setting, viewport) {
         }
         const m = u.match(/\/api\/teams\/seeded\/([^?]+)/);
         if (m) { const d = detail[decodeURIComponent(m[1])]; return d ? enc({ ok: true, ...d }) : enc({ error: 'no such team' }, 404); }
+        if (u.includes('/api/teams/seeded') && window.__noTeams) return enc({ teams: [] });   // one arm: no teams yet
         if (u.includes('/api/teams/seeded') && window.__holdTeams) await window.__holdTeams;   // an arm reads the screen mid-load
         if (u.includes('/api/teams/seeded')) { window.__listReads = (window.__listReads || 0) + 1; return enc({ teams }); }
         // The roles answer carries the own entry, so the Team step shows its org chart option by the page's own path.
@@ -327,12 +328,28 @@ const screen = (page) => page.evaluate(() => {
       const pick = document.getElementById('team-seeded-pick');
       const cs = getComputedStyle(pick.parentElement);
       return { pickHidden: pick.hidden, msgHidden: document.getElementById('team-seeded-msg').hidden,
+        hint: document.getElementById('cstep-team-hint').textContent,
         chartShown: !document.getElementById('team-orgchart-opt').hidden, border: cs.borderTopWidth, pad: cs.paddingTop };
     });
     await page.evaluate(() => { window.__releaseTeams(); window.__holdTeams = null; });
     await page.waitForTimeout(250);
+    const loadedHint = await page.textContent('#cstep-team-hint');
     chk(loading.pickHidden && loading.msgHidden && loading.chartShown, `${name}: CONTROL: mid-load the list's block is empty under a shown org chart`, JSON.stringify(loading));
     chk(loading.border === '0px' && loading.pad === '0px', `${name}: from scratch while the team list loads, no empty divider under the org chart`, JSON.stringify(loading));
+    chk(loading.hint === 'Upload an org chart of your own people.', `${name}: from scratch while the list loads, the line under the title offers only the org chart`, JSON.stringify(loading));
+    chk(loadedHint === 'Upload an org chart of your own people, or pick a team from the list.', `${name}: once the held list arrives, the line under the title offers it too`, loadedHint);
+    // No teams yet: the list says coming soon, and the line under the title does not offer it.
+    await page.click('#create-path-back');
+    await page.waitForTimeout(150);
+    await page.evaluate(() => { SEEDED_TEAMS = null; window.__noTeams = true; });
+    await page.click('#mk-list .mk-scratch');
+    await page.waitForTimeout(300);
+    const none = await page.evaluate(() => ({ hint: document.getElementById('cstep-team-hint').textContent,
+      msg: document.getElementById('team-seeded-msg').hidden ? '' : document.getElementById('team-seeded-msg').textContent,
+      chartShown: !document.getElementById('team-orgchart-opt').hidden }));
+    await page.evaluate(() => { window.__noTeams = false; SEEDED_TEAMS = null; });
+    chk(none.chartShown && /coming soon/.test(none.msg) && none.hint === 'Upload an org chart of your own people.',
+      `${name}: from scratch with no teams yet, the line under the title offers only the org chart`, JSON.stringify(none));
     // The roles really fail (the page's own loadRoles, asked again): from scratch the chart is gone, the list has no
     // "Or" and no divider, and the note above it says how to try again.
     await page.click('#create-path-back');
@@ -349,7 +366,7 @@ const screen = (page) => page.evaluate(() => {
     await page.evaluate(() => { window.__rolesFail = false; ROLES = null; ROLES_FETCH = null; });
     chk(!failed.chartShown && failed.label === 'Pick a team from a list' && failed.border === '0px' && /Go back and try again\./.test(failed.note),
       `${name}: from scratch when the roles fail, no org chart, no "Or", no divider, and the note says try again`, JSON.stringify(failed));
-    chk(failed.hint === 'Pick a team from the list.', `${name}: from scratch with the roles failed, the line under the title offers only the list`, JSON.stringify(failed));
+    chk(failed.hint === '', `${name}: from scratch with the roles failed, no line under the title repeating the list's label`, JSON.stringify(failed));
     await page.click('#create-path-back');
     await page.waitForTimeout(150);
     // A workflow team picked on that Team step goes through guided setup too, and its Back returns to the Team step.
