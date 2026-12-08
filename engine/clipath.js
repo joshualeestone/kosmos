@@ -288,6 +288,8 @@ function shellSays(jobPath, real) {
   }
   const got = shellAnswers.get(jobPath);
   if (!got || got.real !== real || !got.same) return false;
+  // Read time too: a kept safe answer past KEEP_MS (a board that was off for days) is not used while it is asked again.
+  if (!(Date.now() - (got.okAt || got.at || 0) < KEEP_MS)) return false;
   // The folders the shell's PATH named, walked again now: a kosmos put in one since the answer keeps the full path.
   return kosmosesIn(got.entries || []).every((f) => f === real);
 }

@@ -507,11 +507,16 @@ for (const [label, mod] of [['you.tellAgent', require('./you')], ['policy.tellAg
       fs.writeFileSync(file, '# otto\n\nYou work here.\n\n' + stale + '\n\n' + fullBlock + '\n');
       const r2 = mod.tellAgent('otto', board.roster);
       assert.equal(r2.changed, true, label + ': a real change was not reported: ' + JSON.stringify(r2));
-      // Back to the full path: a change the running agent is owed.
+      // Back to the full path is not this writer's: it leaves the block bare (its own re-read debt would name its own
+      // section and be dropped), and respellEveryone, which owes the colleagues section, does it.
       stand(null);
       const r3 = mod.tellAgent('otto', board.roster);
-      assert.ok(fs.readFileSync(file, 'utf8').includes(FULL + ' msg '), 'fixture: back to the full path');
-      assert.equal(r3.changed, true, label + ': a change back to the full path was not reported: ' + JSON.stringify(r3));
+      assert.match(fs.readFileSync(file, 'utf8'), /^ {4}kosmos msg /m, label + ' respelled the block back itself');
+      assert.ok(!r3.changed, label + ': ' + JSON.stringify(r3));
+      const owed = [];
+      projects.respellEveryone(board.roster, (v, section) => owed.push([section, v.filter((x) => x.changed).map((x) => x.agent)]));
+      assert.ok(fs.readFileSync(file, 'utf8').includes(FULL + ' msg '), 'respellEveryone did not take it back to the path');
+      assert.deepStrictEqual(owed.find((o) => o[0] === 'colleagues'), ['colleagues', ['otto']]);
     } finally { stand(null); }
   });
 }
@@ -545,10 +550,26 @@ test('respellEveryone: when the bare word is withdrawn, the projects section and
   assert.deepStrictEqual(again, [['projects', 0], ['colleagues', 0]]);
 });
 
-test('the board listens: server.js hands a withdrawal to respellEveryone with the re-read debt', () => {
+test('the board runs respellEveryone with the re-read debt: on a withdrawal, at start, and on a timer', () => {
   const src = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
-  const at = src.indexOf("require('./engine/clipath').onBareWithdrawn(");
-  assert.ok(at > 0, 'server.js does not listen for a withdrawn bare word');
-  const body = src.slice(at, at + 600);
+  const at = src.indexOf('const respellNow = () => {');
+  assert.ok(at > 0, 'server.js has no respell step');
+  const body = src.slice(at, at + 1200);
   assert.match(body, /projects\.respellEveryone\(safeRoster\(\), instructionRereadOweEach\)/);
+  assert.match(body, /onBareWithdrawn\(respellNow\)/, 'not on a withdrawal');
+  assert.match(body, /\n    respellNow\(\);\n/, 'not at start');
+  assert.match(body, /setInterval\(respellNow, RESPELL_MS\)/, 'not on a timer');
+});
+
+test('a kept safe answer past the keep window is not used while it is asked again', () => {
+  const m = machine();
+  const jobPath = m.local + ':/usr/bin';
+  const answersFile = path.join(tmp(), 'answers.json');
+  assert.strictEqual(shown(m, { jobPath, shell: said(m.cli, jobPath), answersFile }), 'kosmos');
+  const saved = JSON.parse(fs.readFileSync(answersFile, 'utf8'));
+  for (const k of Object.keys(saved)) { saved[k].at = Date.now() - 3 * 24 * 60 * 60 * 1000; saved[k].okAt = saved[k].at; }
+  fs.writeFileSync(answersFile, JSON.stringify(saved));
+  stand({ cli: m.cli, platform: 'darwin', plist: () => plistWith(jobPath), lookup: () => {}, answersFile });
+  assert.strictEqual(kosmosCliShownFor('ada'), FULL);
+  stand(null);
 });

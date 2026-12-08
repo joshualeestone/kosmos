@@ -4435,7 +4435,7 @@ function tellAgent(sessionName, projects, roster, { refresh = false } = {}) {
     // a corrected command (the PATH fix) would otherwise reach only
     // newborn agents. The heal itself is in healColleagues below.
     // A refresh writes the section and nothing else: a heal is never quiet (#6180), and a refresh can be.
-    const next = refresh ? withProjects : healColleagues(withProjects, sessionName);
+    const next = refresh ? withProjects : healColleagues(withProjects, sessionName, { towardBareOnly: true });
     if (next === current.text) return { state: TOLD.TOLD, because: null, changed: false, added: [] };
     /* Why, in the reader's words, for the stale marker (#323): the projects
        changed, or only the colleagues list was healed. Never the two fused. */
@@ -4538,6 +4538,17 @@ function spellingOnly(a, b) {
 
 /* kosmos#10451: the colleagues block of one agent's file, healed and written (quiet when only respelled toward the bare
    word). For respellEveryone; the writers that heal it on their own way (tellAgent, you, policy) keep doing so. */
+/* True when b differs from a only by the command respelled BACK to its full path (spellingOnly's other direction). */
+function respelledBack(a, b) {
+  const before = String(a == null ? '' : a);
+  const after = String(b == null ? '' : b);
+  const full = kosmosCliShown();
+  if (before === after || full === 'kosmos') return false;
+  const fulls = (t) => t.split(full + ' ').length - 1;
+  if (fulls(after) <= fulls(before)) return false;
+  return before.split(full + ' ').join('kosmos ') === after.split(full + ' ').join('kosmos ');
+}
+
 function healColleaguesFile(sessionName, roster) {
   try {
     if (!heldExactly(sessionName, roster)) return { state: TOLD.COULD_NOT, because: 'we could not find an agent with exactly this name on this computer', changed: false };
@@ -4574,11 +4585,16 @@ function respellEveryone(roster, owe) {
   return { projects: projectsDone, colleagues };
 }
 
-function healColleagues(text, sessionName) {
+/* kosmos#10451 { towardBareOnly }: the ordinary writers (tellAgent, you, policy) never respell the command BACK to its
+   full path; that is respellEveryone's alone, which owes the colleagues re-read their own section names would lose
+   (their debt is for their section, whose fingerprint did not move). Every other heal goes through as before. */
+function healColleagues(text, sessionName, opts) {
   const mm = messagesBlock();
   const at = findBlock(String(text == null ? '' : text), mm.START, mm.END);
   if (!at || at.ambiguous) return text;
-  return spliceBlock(text, mm.blockBody(sessionName), mm.START, mm.END);
+  const healed = spliceBlock(text, mm.blockBody(sessionName), mm.START, mm.END);
+  if (opts && opts.towardBareOnly && respelledBack(text, healed)) return text;
+  return healed;
 }
 
 /**
