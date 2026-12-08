@@ -502,7 +502,7 @@ launch_only() {   # $1 a test (Class.test): true when it has failure lines in $l
   ! grep -q -F "Test Case '-[KosmosUITests.${1%%.*} ${1##*.}]' exceeded execution time allowance" "$log" 2>/dev/null
 }
 still_red() { "$here/ui-sample-tally.sh" "$log" | sed -n 's/ failed$//p'; }
-relaunched=""; relaunched_tests=""
+relaunched=""; relaunched_tests=""; relaunch_mark="ui-sample: kosmos#10478 relaunch run starts here"
 if [ "$rc" -ne 0 ]; then
   red="$(still_red)"
   nred="$(printf '%s' "$red" | grep -c .)"
@@ -538,7 +538,9 @@ EOF
     fi
     relaunched=" (the app never launched for $nred test(s); they ran once more on a new simulator)"
     make_simulator "-relaunch"
-    printf '\n' >> "$log"
+    # A line of its own before the relaunch run (the tally and the follower read only Test Case lines), so the report can
+    # tell what happened on the new simulator from what happened before it.
+    printf '\n%s\n' "$relaunch_mark" >> "$log"
     only_all="$only"; only=""; allow_all="$allow"
     [ -n "$allow" ] || allow="-test-timeouts-enabled YES -default-test-execution-time-allowance 420 -maximum-test-execution-time-allowance 420"
     while IFS= read -r t; do only="$only -only-testing:KosmosUITests/${t%%.*}/${t##*.}"; done <<EOF
@@ -572,9 +574,23 @@ flaky="$(printf '%s\n' "$tally" | grep ' flaky$' | sed 's/ flaky$//')"
 # kosmos#10478 review 1: a test that passed only after a new simulator was a launch timeout, not a flaky check, so it is
 # kept out of the FLAKY lines (which ui-flaky-count.sh counts per test) and named RELAUNCHED instead.
 relaunch_passed=""
+# Review 3: only when it failed no try on the new simulator. One that failed a real check there and then passed on
+# xcodebuild's retry is a real flake, and stays FLAKY.
 if [ -n "$relaunched_tests" ] && [ -n "$flaky" ]; then
-  relaunch_passed="$(printf '%s\n' "$flaky" | grep -F -x -f <(printf '%s\n' "$relaunched_tests"))"
-  flaky="$(printf '%s\n' "$flaky" | grep -v -F -x -f <(printf '%s\n' "$relaunched_tests"))"
+  after="$(sed -n "/^$relaunch_mark\$/,\$p" "$log")"
+  clean=""
+  while IFS= read -r t; do
+    printf '%s\n' "$after" | grep -q -F "Test Case '-[KosmosUITests.${t%%.*} ${t##*.}]' failed" || clean="$clean$t
+"
+  done <<EOF
+$relaunched_tests
+EOF
+  clean="${clean%
+}"
+  if [ -n "$clean" ]; then
+    relaunch_passed="$(printf '%s\n' "$flaky" | grep -F -x -f <(printf '%s\n' "$clean"))"
+    flaky="$(printf '%s\n' "$flaky" | grep -v -F -x -f <(printf '%s\n' "$clean"))"
+  fi
 fi
 # kosmos#7609: on a red run too: each flake's first-try words, a warning on the run, and a test's own UI-NOTE lines (the log is deleted with the run).
 flaky_report() {

@@ -77,6 +77,7 @@ function run(runs, { env = {}, seconds = 0, keepFor = false, allow = '', oldUdid
   return { out, last, sim, kept, err: r.stderr, status: r.status, log: fs.existsSync(log) ? fs.readFileSync(log, 'utf8') : '', tally: spawnSync('/bin/bash', [path.join(TOOLS, 'ui-sample-tally.sh'), log], { encoding: 'utf8' }).stdout };
 }
 
+const MARK = 'ui-sample: kosmos#10478 relaunch run starts here';
 const A = 'A11yActionsUITests.testMessageActionsOnAnAgentsMessageOpensCopyWithoutDelete';
 const B = 'AutomationUITests.testAutomationRowOpensTheNativeScreen';
 const C = 'ChatDragUITests.testADragDown';
@@ -104,6 +105,9 @@ test('#10478: the app never launched for the only red test: a new simulator, onl
   assert.ok(r.out.includes('RELAUNCHED= (the app never launched for 1 test(s); they ran once more on a new simulator)'), r.out.join('\n'));
   // The result bundle is moved aside before the second run (xcodebuild refuses one that is there), and kept.
   assert.deepEqual(r.out.filter((l) => l.startsWith('BUNDLE-THERE')), ['BUNDLE-THERE-AT-RUN-1']);
+  // The relaunch run's lines come after the mark, on their own line (the report reads what follows it).
+  assert.ok(r.log.includes('\n' + MARK + '\n' + ok(A)), JSON.stringify(r.log.slice(-400)));
+  assert.ok(block().includes('relaunch_mark="' + MARK + '"'), 'the test\'s mark is not the script\'s');
   assert.deepEqual(r.kept, ['result-launch1.xcresult']);
   assert.deepEqual(run([[neverLaunched(A), 65], [ok(A), 0]], { keepFor: true }).kept, ['kept-launch1.xcresult', 'result-launch1.xcresult']);
   // The tally counts it once, by its last result, and names it as failed once and then not.
@@ -240,17 +244,21 @@ test('#10478 review 1: a test that passed only on the new simulator is named REL
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'uirf-'));
     const log = path.join(dir, 'xcodebuild.log');
     fs.writeFileSync(log, logText);
-    const sh = ['set -u', 'here=' + JSON.stringify(TOOLS), 'log=' + JSON.stringify(log), 'relaunched_tests=' + JSON.stringify(relaunchedTests),
+    const sh = ['set -u', 'here=' + JSON.stringify(TOOLS), 'log=' + JSON.stringify(log), 'relaunched_tests=' + JSON.stringify(relaunchedTests), 'relaunch_mark=' + JSON.stringify(MARK),
       'tally="$("$here/ui-sample-tally.sh" "$log")"', SCRIPT.slice(a, b), 'flaky_report'].join('\n');
     const r = spawnSync('/bin/bash', ['-c', sh], { encoding: 'utf8', timeout: 30000, env: Object.assign({}, CLEAN_ENV, { GITHUB_ACTIONS: 'true' }) });
     return r.stdout.split('\n').filter(Boolean);
   };
   const flakyB = tc(B, 'started') + '\n' + err(B, CHECK) + '\n' + tc(B, 'failed', '1') + '\n' + ok(B);
-  const out = go(neverLaunched(A) + ok(A) + flakyB, A);
+  const out = go(neverLaunched(A) + '\n' + MARK + '\n' + ok(A) + flakyB, A);
   assert.ok(out.some((l) => l.startsWith('RELAUNCHED ' + A + ': the app did not launch, then it passed on a new simulator')), out.join('\n'));
   assert.ok(!out.some((l) => l.startsWith('FLAKY ' + A)) && !out.some((l) => l.startsWith('::warning') && l.includes(A)), out.join('\n'));
   // A real flaky test beside it is still FLAKY (the control).
   assert.ok(out.some((l) => l.startsWith('FLAKY ' + B + ':')), out.join('\n'));
+  // Review 3: a test that failed a real check on the new simulator and then passed on xcodebuild's retry is a real
+  // flake: FLAKY, never RELAUNCHED.
+  const realFlake = go(neverLaunched(A) + '\n' + MARK + '\n' + [tc(A, 'started'), err(A, CHECK), tc(A, 'failed', '3'), tc(A, 'started'), tc(A, 'passed', '3')].join('\n') + '\n', A);
+  assert.ok(realFlake.some((l) => l.startsWith('FLAKY ' + A + ':')) && !realFlake.some((l) => l.startsWith('RELAUNCHED')), realFlake.join('\n'));
   // With no relaunch, the same log names A as FLAKY, as before.
   assert.ok(go(neverLaunched(A) + ok(A), '').some((l) => l.startsWith('FLAKY ' + A + ':')));
 });
