@@ -18,9 +18,10 @@
 # call); that file says exactly what counts and why a pattern over the text was not enough.
 #
 # What this cannot see, so nobody reads it as the whole of 4b: a command that writes the file but never runs (a
-# branch not taken), a file the build makes wrongly, and a file the demanded set leaves out on purpose (the
-# connector and the native app, which 4b checks by checksum; and app/bin/kosmos-kc, which since #10535 is demanded
-# only once the build script names it). Step 4b still judges the real bundle.
+# branch not taken), a file the build makes wrongly, and a file the demanded set leaves out on purpose: the
+# connector and the native app, which 4b checks by checksum, and app/bin/kosmos-kc, which since the 0.8.53 cut's
+# fix (pull request #10535, for card #10228) is demanded only once the build script names it. Step 4b still judges
+# the real bundle.
 # A command the reader does not recognise reads as "not made", which is the loud side: write the copy as a plain
 # cp to "$STAGE/...", or teach tools/bundle-build-writes.js the new shape, with an arm in the test.
 # Nothing is written in the tree (by this branch's tools/lib/release-freeze.sh; the tree's own copy is what is sourced).

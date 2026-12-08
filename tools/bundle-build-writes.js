@@ -31,7 +31,8 @@
  *
  * What it cannot see: whether a command runs (a branch not taken, a function never called), a later command that
  * removes or moves away what an earlier one wrote, whether a cp's source is a file or a folder, and what a command
- * it does not know writes (install, rsync, ln, tee, a loop over names, a command kept in a variable or an array).
+ * it does not know writes (install, rsync, ln, tee, a loop over names, a command kept in a variable or an array, a
+ * command inside backticks).
  * Everything it does not recognise is NOT written, which makes the check refuse: the loud side.
  */
 const fs = require('fs');
@@ -66,6 +67,20 @@ function lex(src) {
     }
     return Math.min(j + 1, n);
   };
+  /* The index after the bracket that closes the one before `from`, minding quotes and backslashes on the way
+     (a quote inside ${x:-"}"} or arr=( "a)" ) must not end it, nor leave a quote open for the rest of the script). */
+  const balanced = (from, open, close) => {
+    let j = from; let depth = 1;
+    while (j < n && depth > 0) {
+      const ch = text[j];
+      if (ch === '\\') { j += 2; continue; }
+      if (ch === "'") { const e = text.indexOf("'", j + 1); j = e < 0 ? n : e + 1; continue; }
+      if (ch === '"') { j++; while (j < n && text[j] !== '"') j += text[j] === '\\' ? 2 : 1; j++; continue; }
+      if (ch === open) depth++; else if (ch === close) depth--;
+      j++;
+    }
+    return Math.min(j, n);
+  };
   /* A list of commands, up to the end of the text or, inside $( ), its closing parenthesis (consumed). */
   function list(inSubst) {
     let words = []; let cur = null; let curLine = 0; let redirect = ''; let startLine = 0;
@@ -78,12 +93,12 @@ function lex(src) {
       if (c === '\\') { if (text[i + 1] === '\n') { line++; i += 2; continue; } add(text.slice(i, i + 2)); i += 2; continue; }
       if (c === "'" || c === '"' || (c === '$' && text[i + 1] === "'")) { const e = quoted(); add(text.slice(i, e)); count(text.slice(i, e)); i = e; continue; }
       if (c === '$' && text[i + 1] === '(' && text[i + 2] === '(') {            // $(( arithmetic )): text
-        let j = i + 3; let depth = 2; while (j < n && depth > 0) { if (text[j] === '(') depth++; else if (text[j] === ')') depth--; j++; }
+        const j = balanced(balanced(i + 3, '(', ')'), '(', ')');
         add(text.slice(i, j)); count(text.slice(i, j)); i = j; continue;
       }
       if (c === '$' && text[i + 1] === '(') { const from = i; if (cur === null) { cur = ''; curLine = line; } i += 2; list(true); cur += text.slice(from, i); continue; }
       if (c === '$' && text[i + 1] === '{') {
-        let j = i + 2; let depth = 1; while (j < n && depth > 0) { if (text[j] === '\\') { j += 2; continue; } if (text[j] === '{') depth++; else if (text[j] === '}') depth--; j++; }
+        const j = balanced(i + 2, '{', '}');
         add(text.slice(i, j)); count(text.slice(i, j)); i = j; continue;
       }
       if (c === '#' && cur === null) { while (i < n && text[i] !== '\n') i++; continue; }
@@ -100,12 +115,12 @@ function lex(src) {
         continue;
       }
       if (c === ' ' || c === '\t') { endWord(); i++; continue; }
-      if (c === '(' && text[i + 1] === '(' && cur === null && !words.length) {   // (( arithmetic )): not a command
-        let j = i + 2; let depth = 2; while (j < n && depth > 0) { if (text[j] === '(') depth++; else if (text[j] === ')') depth--; j++; }
+      if (c === '(' && text[i + 1] === '(' && cur === null) {     // (( arithmetic )), also after `if` or `while`: not a command
+        const j = balanced(balanced(i + 2, '(', ')'), '(', ')');
         count(text.slice(i, j)); i = j; continue;
       }
       if (c === '(' && cur !== null && /=$/.test(cur)) {          // name=( an array ): text, never a command
-        let j = i + 1; let depth = 1; while (j < n && depth > 0) { if (text[j] === '(') depth++; else if (text[j] === ')') depth--; j++; }
+        const j = balanced(i + 1, '(', ')');
         add(text.slice(i, j)); count(text.slice(i, j)); i = j; continue;
       }
       if (c === ')' && inSubst && !inTest()) { endCommand(); i++; return; }
@@ -122,7 +137,11 @@ function lex(src) {
       if (c === '<' && text[i + 1] === '<') {                     // a here-document: its closing word, quotes removed
         endWord(); i += 2; const tabs = text[i] === '-'; if (tabs) i++;
         while (text[i] === ' ' || text[i] === '\t') i++;
-        let j = i; while (j < n && !/[\s;&|()<>]/.test(text[j])) j++;
+        let j = i;                                                // the word may be quoted, and then may hold spaces
+        while (j < n && !/[\s;&|()<>]/.test(text[j])) {
+          if (text[j] === "'" || text[j] === '"') { const e = text.indexOf(text[j], j + 1); j = e < 0 || text.slice(j, e).includes('\n') ? j + 1 : e + 1; continue; }
+          j++;
+        }
         const end = text.slice(i, j).replace(/['"\\]/g, '');
         if (end) heredocs.push({ end, tabs });
         i = j; continue;

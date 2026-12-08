@@ -157,9 +157,14 @@ multi "a single-quoted string over three lines" "echo 'not built yet; by hand:" 
 multi "a double-quoted string over three lines" 'echo "not built yet; by hand:' '  cp x \"\$STAGE/app/bin/newtool\"' '" >&2'
 multi "a node program in quotes over three lines" "node -e '" '  if (a > "$STAGE/app/bin/newtool") process.exit(1)' "'"
 # And what follows such text is still read: a here-string and a shift are not here-documents.
-for line in 'read -r _y <<<hello' 'tr a b <<< hello' '(( n = 1 << 3 ))' 'cat <<EOF' ; do
+for line in 'read -r _y <<<hello' 'tr a b <<< hello' '(( n = 1 << 3 ))' 'if (( 1 << n )); then echo; fi' 'echo ${x:-"}"}' 'echo ${x:-"{"}' 'arr=( "a)" b )' 'cat <<"E F"' 'cat <<EOF' ; do
   d="$(tree after)"; engine_names "$d" newtool
-  if [ "$line" = 'cat <<EOF' ]; then printf '%s\n' "$line" 'some text' 'EOF' >> "$d/tools/build-kosmos-bundle.sh"; else printf '%s\n' "$line" >> "$d/tools/build-kosmos-bundle.sh"; fi
+  case "$line" in
+    'cat <<EOF') printf '%s\n' "$line" 'some text' 'EOF' >> "$d/tools/build-kosmos-bundle.sh" ;;
+    'cat <<"E F"') printf '%s\n' "$line" 'some text' 'E F' >> "$d/tools/build-kosmos-bundle.sh" ;;
+    *) printf '%s\n' "$line" >> "$d/tools/build-kosmos-bundle.sh" ;;
+  esac
+  bash -n "$d/tools/build-kosmos-bundle.sh" 2>/dev/null || bad "the fixture for '$line' is not valid shell"
   printf '%s\n' 'cp "$REPO/bin/newtool" "$STAGE/app/bin/"' >> "$d/tools/build-kosmos-bundle.sh"; run "$d"
   [ "$RC" = 0 ] && ok "the copy after '$line' is read" || bad "the lines after '$line' were not read (rc=$RC): $OUT"
 done
