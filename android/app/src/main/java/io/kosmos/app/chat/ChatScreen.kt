@@ -1333,8 +1333,8 @@ private fun QuickReactions(pills: List<Chat.Reaction>, p: ChatPalette, onMore: (
  *  only past one), the person's own in their bubble colour, with a link-coloured edge where tappable. Tappable (a 44 dp
  *  target, toggling it) only where [toggle] is given; elsewhere plain words, never a button that does nothing. Wrapped
  *  onto more lines, never one wide row. Each pill is its own TalkBack stop, the person's own selected: the iPhone instead
- *  reads the pills inside the bubble's one element (". Reactions: ..."), which Android's bubble, with its links as
- *  their own stops, does not have. */
+ *  reads the pills inside the bubble's one element (". Reactions: ..."), which Android's bubble, whose text node keeps
+ *  its own actions and its links' entries (TalkBack's Links menu), does not have. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ReactionPills(pills: List<Chat.Reaction>, p: ChatPalette, toggle: ((String) -> Unit)?, trailing: Boolean) {

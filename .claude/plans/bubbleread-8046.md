@@ -7,18 +7,25 @@ Side branch into android-shell-8046. Rebases last after the 0.8.52 cut (Liu m888
    aloud (Board.messageSpoken passes text with no table through), Android reads the text as drawn.
    A table is also read as drawn (pipes), since Android draws no tables yet (audit item 10); reading by rows goes with
    that slice.
-2. The bubble's TalkBack actions (Copy text now; Reply and reactions from parts 2 and 3) and each link's own stop are still there.
+2. The bubble's TalkBack actions (Copy text; Reply and reactions from parts 2 and 3) and each link's entry in TalkBack's
+   Links menu are still there. Copy text and the link were heard on the device; Reply and the reactions, added by the
+   rebase onto 818e29cd41, are checked from the code (one semantics node carries the label and all of CopyMenu's actions).
 3. The time line under the bubble is not read a second time.
 
 ## Decisions
 - **A label on the bubble's own text node, not a merge.** The iPhone makes the whole row one element; here the bubble's
-  text node carries CopyMenu's customActions and Compose's per-link stops, and the reply line (#10388) and reaction pills
+  text node carries CopyMenu's customActions and Compose's per-link entries, and the reply line (#10388) and reaction pills
   (part 3) are their own stops by design. Merging or clearing would drop those (Sub-Zero m8881). Rejected: mergeDescendants
   on the row; a 1 dp speaking leaf before the bubble (two stops per message).
 - Reactions, link previews and failed state are not folded into the label: pills and the failed line are their own stops
   today. Folding Reactions in can follow part 3.
-- Pending bubbles keep their own labels (outside this change), so a message in flight is read without "You" until the
+- Pending bubbles have no label yet (outside this change), so a message in flight is read without "You" until the
   Mac keeps it. Follow-up: give PendingBubble the same label once this lands.
+- A message with files (the FilesBubble branch of MessageRow, slice E1) is not labelled here: its words bubble, its
+  cards and its time line stay as the base reads them. The who and when there need a home that also serves a
+  file-only message, which has no words bubble to carry them (the cards are their own stops). Rejected: the label on
+  the words bubble only, which would say who and when for some file messages and not others. Follow-up, with
+  PendingBubble's. Would change my mind: a design for file rows that puts who and when on the first card.
 
 ## Weakest part
 That TalkBack still offers each link once the Text node has a contentDescription. Narrowed from Compose 1.7.3's
