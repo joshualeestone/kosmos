@@ -1099,11 +1099,13 @@ step "== 1h. when each Claude sign-in on this machine ends, for the promote's ag
 # GITHUB_ACTIONS (kosmos's Actions logs are public), a node --test run, or a sandbox HOME, where it prints only why.
 # Its lines stay in this terminal and the local cut log (Splinter's ruling on #10086, 12-07 21:37). This file is the one
 # place outside the reader and its tests allowed to name the reader (tools.signin-dates-9977.test.js).
-. "$REPO/tools/lib/cut-signin-dates.sh"
+. "$REPO/tools/lib/cut-signin-ends.sh"
 if _sd_skip="$(cut_signin_dates_skip_reason)"; then
   echo "sign-in dates: not read here ($_sd_skip). They are read only in a real cut, so they never reach a CI log."
 else
-  cut_signin_dates 90 node "$REPO/tools/signin-dates.js" --warn-days 1
+  # Without the cut's own AGENT_WORKFORCE_HOME (an empty cut-only home, above), as step 3b's browser checks run: the
+  # reader lists the accounts AI Models knows from the person's real home, and the cut's home knows none.
+  cut_signin_dates 90 env -u AGENT_WORKFORCE_HOME node "$REPO/tools/signin-dates.js" --warn-days 1
 fi
 
 step "== 2. the version, in one place =="

@@ -53,26 +53,35 @@ cut_signin_dates_skip_reason() {
 cut_signin_dates() {
   local bound="$1"; shift
   case "$bound" in ''|*[!0-9]*) bound=90 ;; esac
-  local out pid rc i=0 msg
+  local out pid rc start msg grp=0
   out="$(mktemp "${TMPDIR:-/tmp}/cut-signin.XXXXXX" 2>/dev/null)" || { echo "sign-in dates: not read (no temp file). Informational only: the cut goes on."; return 0; }
-  # The command itself is the background job (no subshell around it), so $! is its pid and a kill reaches it.
-  "$@" >"$out" 2>&1 </dev/null &
+  # The reader is started in a process group of its own (perl's setpgrp, then exec, so $! is the reader itself and
+  # the group id is its pid). A kill at the bound then reaches what the reader started too (`security`, `tmux`), not
+  # only node: their own 5 s bounds live in node and die with it. Without perl it runs plainly and only it is killed.
+  if command -v perl >/dev/null 2>&1; then
+    perl -e 'setpgrp(0, 0); exec @ARGV or exit 127' "$@" >"$out" 2>&1 </dev/null &
+    grp=1
+  else
+    "$@" >"$out" 2>&1 </dev/null &
+  fi
   pid=$!
-  while kill -0 "$pid" 2>/dev/null; do
-    [ "$i" -lt $((bound * 10)) ] || break
-    sleep 0.1; i=$((i + 1))
-  done
+  start=$SECONDS
+  while kill -0 "$pid" 2>/dev/null && [ $((SECONDS - start)) -lt "$bound" ]; do sleep 0.2; done
   if kill -0 "$pid" 2>/dev/null; then
-    kill "$pid" 2>/dev/null || true
+    if [ "$grp" = 1 ]; then kill -TERM -- "-$pid" 2>/dev/null || true; else kill "$pid" 2>/dev/null || true; fi
     sleep 0.5
-    kill -9 "$pid" 2>/dev/null || true
+    if [ "$grp" = 1 ]; then kill -KILL -- "-$pid" 2>/dev/null || true; fi
+    kill -KILL "$pid" 2>/dev/null || true
     wait "$pid" 2>/dev/null || true
     rc=timeout
   else
     wait "$pid" 2>/dev/null && rc=0 || rc=$?
   fi
+  # Known residual (review 1): a ^C to the cut during this step does not reach the reader, which is in its own group
+  # (and a background job of a script ignores SIGINT anyway). It then ends on its own bounds, about 5 s per account,
+  # and its temp file (mode 600, in this account's TMPDIR) stays. Not trapped here: release.sh owns the traps.
   awk 'NR <= 40 { print "  " $0 }' "$out" 2>/dev/null || true   # at most 40 lines, read to the end (kosmos#8195)
-  rm -f "$out"
+  rm -f "$out" 2>/dev/null || true
   case "$rc" in
     0) msg="every Claude sign-in here has more than a day left" ;;
     3) msg="a Claude sign-in here ends within a day or has ended, so the promote's agent gate may hold on it: sign in again before the promote, or plan the hand check (#10086)" ;;
