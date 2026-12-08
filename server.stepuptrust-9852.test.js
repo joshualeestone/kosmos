@@ -28,7 +28,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const S = require('./server');
 const stepup = require('./engine/stepup');
-const { remoteStepUpRefusal, REMOTE_STEP_UP_HERE, REMOTE_STEP_UP_ELSEWHERE } = S;
+const { remoteStepUpRefusal, REMOTE_STEP_UP, REMOTE_STEP_UP_HERE, REMOTE_STEP_UP_ELSEWHERE } = S;
 
 test.after(() => fs.rmSync(SANDBOX, { recursive: true, force: true }));
 test.beforeEach(() => { stepup.resetForTests(); stepup.forgetTrusted(); stepup.resetForTests(); });
@@ -219,9 +219,9 @@ test('kosmos#9852: the trust is honoured only inside a gate session', async () =
   restart();
   const route = '/api/agents';
   assert.equal(remoteStepUpRefusal(req({ ...win('b'), cookie: pair }), route, now(), CAPS), null, 'CONTROL: inside a gate session it passes');
-  assert.notEqual(remoteStepUpRefusal(req({ cookie: pair }), route, now(), CAPS), null, 'honoured with no session');
+  assert.equal(remoteStepUpRefusal(req({ cookie: pair }), route, now(), CAPS), REMOTE_STEP_UP, 'honoured with no session');
   for (const bad of ['', 'short', 'x'.repeat(200), 'has spaces in it and is long enough to pass a length check'])
-    assert.notEqual(remoteStepUpRefusal(req({ [stepup.SESSION_HEADER]: bad, cookie: pair }), route, now(), CAPS), null, 'honoured with a malformed session: ' + JSON.stringify(bad));
-  assert.notEqual(remoteStepUpRefusal(req({ ...win('b'), cookie: pair }), route, now(), new Set(['session-headers'])), null, 'honoured through a connector that does not vouch for session ids');
+    assert.equal(remoteStepUpRefusal(req({ [stepup.SESSION_HEADER]: bad, cookie: pair }), route, now(), CAPS), REMOTE_STEP_UP, 'honoured with a malformed session: ' + JSON.stringify(bad));
+  assert.equal(remoteStepUpRefusal(req({ ...win('b'), cookie: pair }), route, now(), new Set(['session-headers'])), REMOTE_STEP_UP, 'honoured through a connector that does not vouch for session ids');
   assert.equal(stepup.passes({ cookie: pair }, Date.now()), false, 'engine: honoured with no session');
 });
