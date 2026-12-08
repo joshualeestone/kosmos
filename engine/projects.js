@@ -4443,12 +4443,14 @@ function tellAgent(sessionName, projects, roster, { refresh = false } = {}) {
       : WROTE_WHY.colleagues;
     /* #6180 (Josh, 10-14): an agent need not be on a project, so being taken off its last one is never a warning: the
        write is marked quiet and the board draws no stale triangle for it (it still re-reads at its next restart). */
-    let quiet = false;
+    // kosmos#10451: a write that only respells the command is quiet (no warning mark, no re-read owed).
+    const respelled = spellingOnly(current.text, next);
+    let quiet = respelled;
     const rulesChanged = rulesChangedIn(current.text, withProjects, sessionName);
-    if (refresh) {
+    if (refresh && !respelled) {
       try { quiet = !failed && refreshIsQuiet(rulesChanged, toldOverride(instructions.staleness(sessionName, undefined, (module.exports.ourCard(sessionName, roster) || {}).session), sessionName)); } catch { quiet = false; }   // cannot tell: not quiet
     }
-    if (why === WROTE_WHY.off) {
+    if (why === WROTE_WHY.off && !respelled) {
       try { quiet = offWriteIsQuiet(why, toldOverride(instructions.staleness(sessionName), sessionName)); } catch { quiet = false; }   // cannot tell: not quiet
     }
     instructions.write(sessionName, next, current.version, undefined, { who: 'kosmos', because: why, ...(quiet ? { quiet: true } : {}) });
@@ -4463,7 +4465,7 @@ function tellAgent(sessionName, projects, roster, { refresh = false } = {}) {
     // An older-format block whose projects cannot be read: nothing is claimed as new (announcing a
     // project the agent has been on for weeks is worse than saying nothing).
     const added = blockUnreadable(current.text, ids) ? [] : projectsInBlock(next, ids).filter((id) => !had.includes(id));
-    return { state: TOLD.TOLD, because: null, changed: withProjects !== (current.text || ''), added,
+    return { state: TOLD.TOLD, because: null, changed: withProjects !== (current.text || '') && !spellingOnly(current.text, withProjects), added,
       rulesChanged };
   } catch (err) {
     // ⚠️ A length refusal is OUR doing here, not the person's. Taking our block
@@ -4514,6 +4516,18 @@ function tellWriteBecause(raw) {
  * a no-drift file is never rewritten (protecting the one-deep .previous
  * undo).
  */
+/* kosmos#10451: true when two instruction texts differ only in how the kosmos command is spelled (its full path, or
+   the bare word where the agent runs the same file). Such a write is quiet, and nobody is owed a re-read for it: the
+   agent's copy runs the same program either way. */
+function spellingOnly(a, b) {
+  const before = String(a == null ? '' : a);
+  const after = String(b == null ? '' : b);
+  if (before === after) return false;
+  const full = kosmosCliShown();
+  if (full === 'kosmos') return false;
+  return before.split(full).join('kosmos') === after.split(full).join('kosmos');
+}
+
 function healColleagues(text, sessionName) {
   const mm = messagesBlock();
   const at = findBlock(String(text == null ? '' : text), mm.START, mm.END);
@@ -4702,7 +4716,7 @@ module.exports = { heldOwnQuestion /* #7916 */, exactPathStat, windowsProjectFol
   WELCOME_NAME, WELCOME_DESCRIPTION, WELCOME_ROOM_NOTE, welcomeSeeded, markWelcomeSeeded, seedWelcomeHome, homeForFirstAgent,
   BRIEF_STUB_FILENAME, BRIEF_GOAL_PLACEHOLDER, briefStubContent, seedBriefStub, briefIsPending, BRIEF_PENDING_NOTE, BRIEF_PENDING_NOTES_BEFORE_AUDIENCE,
   BRIEF_DONE_PLACEHOLDER, BRIEF_DONE_PLACEHOLDERS, doneIsPending, doneWrittenIn, doneHeadingIsOwn, doneNotWrittenNote, doneMarkdown, DONE_PENDING_NOTE, BRIEF_AND_DONE_PENDING_NOTE, cleanDone, fillDone, WELCOME_DONE,
-  findBlock, spliceBlock, removeBlock, blockBody, ourCard, heldExactly, tellAgent, syncAgent, groupBecause, healColleagues, membershipLine, speakOfMembership, speakOfMembershipAsync,
+  findBlock, spliceBlock, removeBlock, blockBody, ourCard, heldExactly, tellAgent, syncAgent, groupBecause, healColleagues, spellingOnly, membershipLine, speakOfMembership, speakOfMembershipAsync,
   projectsRoot, folderNameProblem, folderNameFor, folderPathFor,
   folderPathPreview, makeFolder, revealFolder, revealFile, setRevealRunner, setRevealPlatform, setRevealEnv, setFsWorldForTests, listFiles, openFile, resolveListedFile, isScratchName /* kosmos#9836: replyfile's refusal */, LIST_SKIP_DIRS, LIST_MAX_DEPTH /* kosmos#10157: the export keeps what these pages hand out */, sameOpenedFile, sameListedPath,
   resolveListedDir, listDir, walkListedDir, BROWSE_MAX_ENTRIES,

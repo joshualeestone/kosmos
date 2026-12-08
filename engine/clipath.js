@@ -84,14 +84,21 @@ function kosmosCliShown(probeRoot) {
    taught. A lookup that fails or times out keeps the last answer instead of flipping it. Answers are kept in a small
    file (ANSWERS_FILE under the data root) so a board that starts again teaches what it last knew while it asks again,
    instead of the full path for a few seconds and then the bare word (each flip rewrites every agent's file). Only on a Mac, only for the
-   installed CLI (a source checkout keeps its path), and never as a real shell under a test run. */
+   installed CLI (a source checkout keeps its path), and never as a real shell under a test run.
+
+   Known limit: the shell is asked from the home folder, with the board's environment and no terminal. A profile hook that
+   changes PATH only inside a certain folder (direnv, mise, a chpwd hook) or only in a terminal is not seen, so a
+   `kosmos` such a hook puts first in an agent's project folder would not be noticed. Asking costs a run of the person's
+   profile, so it is asked rarely (REFRESH_MS); the job-file PATH, which is what changes, is read on every call. */
 const LOOKUP_MS = 5000;
-const REFRESH_MS = 10 * 60 * 1000;
+const REFRESH_MS = 6 * 60 * 60 * 1000;   // a profile seldom changes, and each ask runs it
+const RETRY_MS = 60 * 1000;               // a lookup that failed is asked again sooner
+const EXIT_GRACE_MS = 200;                // after the shell exits, its output is read this long before it is used
 const MARK = '@@kosmos-cli-10451@@';
 const TMUX_DIRS = ['/opt/homebrew/bin', '/usr/local/bin'];
 const shellAnswers = new Map();   // job PATH -> { real, same, at }
 const asking = new Set();
-let seams = {};                   // tests: { platform, cli, plist(sessionName), lookup(jobPath, done), answersFile }
+let seams = {};                   // tests: { platform, cli, plist(sessionName), lookup(jobPath, done), answersFile, shell, lookupMs }
 const ANSWERS_FILE = 'cli-bare-10451.json';
 let answersLoaded = false;
 
@@ -126,6 +133,7 @@ function saveAnswers() {
 }
 
 function loginShell() {
+  if (seams.shell) return seams.shell;
   const fromEnv = process.env.SHELL;
   if (fromEnv && path.isAbsolute(fromEnv)) return fromEnv;
   try { const s = require('node:os').userInfo().shell; if (s && path.isAbsolute(s)) return s; } catch { /* none recorded */ }
@@ -180,14 +188,15 @@ function shellSaysSame(answer, real) {
 
 function askShell(jobPath, done) {
   if (seams.lookup) return seams.lookup(jobPath, done);
-  if (process.env.NODE_TEST_CONTEXT || process.env.KOSMOS_TEST_RUN) return done(new Error('test run'), '');
+  // A test run never starts the person's shell; a test that means to run a stand-in shell names it (seams.shell).
+  if (!seams.shell && (process.env.NODE_TEST_CONTEXT || process.env.KOSMOS_TEST_RUN)) return done(new Error('test run'), '');
   const { spawn } = require('node:child_process');
   let out = '';
   let finished = false;
   let child = null;
   const killGroup = () => { try { if (child && child.pid) process.kill(-child.pid, 'SIGKILL'); } catch { /* already gone */ } };
   const finish = (err) => { if (finished) return; finished = true; clearTimeout(timer); killGroup(); done(err, out); };
-  const timer = setTimeout(() => finish(new Error('timed out')), LOOKUP_MS);
+  const timer = setTimeout(() => finish(new Error('timed out')), seams.lookupMs || LOOKUP_MS);
   if (timer.unref) timer.unref();
   try {
     child = spawn(loginShell(), ['-i', '-l', '-c', "printf '\\n%s\\n%s\\n%s\\n' '" + MARK + "' \"$(command -v kosmos)\" \"$PATH\""],
@@ -196,8 +205,14 @@ function askShell(jobPath, done) {
   child.stdout.on('data', (b) => { if (out.length < 64 * 1024) out += b; });
   if (child.stdout.unref) child.stdout.unref();
   child.on('error', (e) => finish(e));
-  // A daemon the profile started may hold the pipe open: the group is killed at exit, and 'close' then comes.
-  child.on('exit', (code) => { if (code !== 0) finish(new Error('exit ' + code)); else killGroup(); });
+  // A daemon the profile started may hold the pipe open, even from its own session where the group kill cannot reach
+  // it: so the answer is used a moment after the shell exits, whether or not 'close' has come.
+  child.on('exit', (code) => {
+    if (code !== 0) return finish(new Error('exit ' + code));
+    killGroup();
+    const grace = setTimeout(() => finish(null), EXIT_GRACE_MS);
+    if (grace.unref) grace.unref();
+  });
   child.on('close', () => finish(null));
   child.unref();
 }
@@ -206,7 +221,7 @@ function shellSays(jobPath, real) {
   loadAnswers();
   const now = Date.now();
   const had = shellAnswers.get(jobPath);
-  if ((!had || now - had.at >= REFRESH_MS || had.real !== real) && !asking.has(jobPath)) {
+  if ((!had || now - had.at >= (had.failed ? RETRY_MS : REFRESH_MS) || had.real !== real) && !asking.has(jobPath)) {
     asking.add(jobPath);
     try {
       askShell(jobPath, (err, stdout) => {
@@ -215,7 +230,7 @@ function shellSays(jobPath, real) {
         const prev = shellAnswers.get(jobPath);
         // No answer: keep what was known (a slow profile must not flip the spelling back and forth).
         const same = answer ? shellSaysSame(answer, real) : Boolean(prev && prev.real === real && prev.same);
-        shellAnswers.set(jobPath, { real, same, at: Date.now() });
+        shellAnswers.set(jobPath, { real, same, at: Date.now(), ...(answer ? {} : { failed: true }) });
         if (!prev || prev.same !== same || prev.real !== real) saveAnswers();
       });
     } catch { asking.delete(jobPath); }

@@ -419,8 +419,10 @@ function tellAgent(sessionName, roster) {
       : projects.removeBlock(current.text || '', START, END);
     next = projects.healColleagues(next, sessionName);
     if (next === current.text) return { state: projects.TOLD.TOLD, because: null };
-    instructions.write(sessionName, next, current.version, undefined, { who: 'kosmos', because: WROTE_WHY });
-    return { state: projects.TOLD.TOLD, because: null, changed: true };   // #5534 slice 3: a running agent is owed a re-read
+    // kosmos#10451: a write that only respells the kosmos command is quiet, and owes the running agent no re-read.
+    const respelled = projects.spellingOnly(current.text, next);
+    instructions.write(sessionName, next, current.version, undefined, { who: 'kosmos', because: WROTE_WHY, ...(respelled ? { quiet: true } : {}) });
+    return { state: projects.TOLD.TOLD, because: null, changed: !respelled };   // #5534 slice 3: a running agent is owed a re-read
   } catch (err) {
     const raw = (err && err.message) || '';
     return {

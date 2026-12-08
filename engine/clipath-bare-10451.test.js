@@ -260,8 +260,104 @@ test('the projects section: a change of spelling alone is written, and owes no r
     const now = fs.readFileSync(file, 'utf8');
     assert.ok(now.includes('`kosmos post ' + p.id) && !now.includes(FULL + ' post '), 'then the bare word: ' + now);
     assert.equal(r.rulesChanged, false, 'a change of spelling was read as a changed rule');
+    assert.equal(r.changed, false, 'a change of spelling was reported as a change to its projects');
+    const w = require('./instructions').wroteBy('otto', fs.statSync(file).mtimeMs);
+    assert.ok(w && w.quiet === true, 'a change of spelling was not a quiet write: ' + JSON.stringify(w));
   } finally { _bareForTest(null); }
   const back = projects.syncAgent('otto', board.roster);
   assert.ok(fs.readFileSync(file, 'utf8').includes(FULL + ' post ' + p.id), 'and back');
   assert.equal(back.rulesChanged, false, 'a change of spelling back was read as a changed rule');
+});
+
+/* ── the real lookup, through a stand-in shell (seams.shell): it is passed -i -l -c <command> as a login shell is ── */
+
+function standIn(dir, body) {
+  return exe(path.join(dir, 'shell'), '#!/bin/sh\n' + body + '\n');
+}
+async function until(fn, ms) {
+  const end = Date.now() + ms;
+  while (Date.now() < end) { if (fn()) return true; await new Promise((r) => setTimeout(r, 25)); }
+  return fn();
+}
+function alive(pid) { try { process.kill(pid, 0); return true; } catch { return false; } }
+function pidIn(file) { try { return Number(fs.readFileSync(file, 'utf8').trim()) || 0; } catch { return 0; } }
+
+test('the real lookup: a shell that runs the command is read, and the bare word follows', { skip: process.platform === 'win32' }, async () => {
+  const m = machine();
+  const jobPath = m.local + ':/usr/bin:/bin';
+  const shell = standIn(m.root, 'shift 3\nexec /bin/sh -c "$1"');
+  _bareForTest({ cli: m.cli, platform: 'darwin', plist: () => plistWith(jobPath), shell, answersFile: null });
+  try {
+    assert.strictEqual(kosmosCliShownFor('ada'), FULL, 'not yet answered');
+    assert.ok(await until(() => kosmosCliShownFor('ada') === 'kosmos', 5000), 'the real answer never arrived');
+  } finally { _bareForTest(null); }
+});
+
+test('the real lookup: a shell that hangs is killed with its children at the bound, and the path stays', { skip: process.platform === 'win32' }, async () => {
+  const m = machine();
+  const jobPath = m.local + ':/usr/bin:/bin';
+  const kid = path.join(m.root, 'kid.pid');
+  const self = path.join(m.root, 'self.pid');
+  const shell = standIn(m.root, 'sleep 30 &\necho $! > "' + kid + '"\necho $$ > "' + self + '"\nexec sleep 30');
+  _bareForTest({ cli: m.cli, platform: 'darwin', plist: () => plistWith(jobPath), shell, lookupMs: 300, answersFile: null });
+  try {
+    kosmosCliShownFor('ada');
+    assert.ok(await until(() => pidIn(kid) && pidIn(self), 3000), 'fixture: the stand-in started');
+    assert.ok(await until(() => !alive(pidIn(kid)) && !alive(pidIn(self)), 3000), 'the hung shell or its child outlived the bound');
+    assert.strictEqual(kosmosCliShownFor('ada'), FULL);
+  } finally {
+    for (const p of [pidIn(kid), pidIn(self)]) if (p && alive(p)) process.kill(p, 'SIGKILL');
+    _bareForTest(null);
+  }
+});
+
+test('the real lookup: a daemon in its own session that holds the output open does not cost the answer', { skip: process.platform === 'win32' }, async () => {
+  const m = machine();
+  const jobPath = m.local + ':/usr/bin:/bin';
+  const daemon = path.join(m.root, 'daemon.pid');
+  // perl's setsid takes the daemon out of the shell's process group, as ssh-agent or gpg-agent do; it keeps stdout.
+  const shell = standIn(m.root, '/usr/bin/perl -MPOSIX -e \'POSIX::setsid(); open(my $f, ">", $ARGV[0]); print $f "$$\\n"; close $f; sleep 30\' "' + daemon + '" &\n' +
+    // Answers only once the daemon is in its own session (perl writes its pid after setsid), as a real one would be.
+    'i=0; while [ ! -s "' + daemon + '" ] && [ $i -lt 150 ]; do i=$((i+1)); /bin/sleep 0.02; done\n' +
+    'shift 3\n/bin/sh -c "$1"\nexit 0');
+  _bareForTest({ cli: m.cli, platform: 'darwin', plist: () => plistWith(jobPath), shell, lookupMs: 3000, answersFile: null });
+  try {
+    kosmosCliShownFor('ada');
+    assert.ok(await until(() => pidIn(daemon) > 0, 3000), 'fixture: the daemon started');
+    assert.ok(alive(pidIn(daemon)), 'fixture: the daemon is still holding the output');
+    assert.ok(await until(() => kosmosCliShownFor('ada') === 'kosmos', 2000), 'the answer waited for the daemon (or the bound) instead of the shell');
+  } finally {
+    const p = pidIn(daemon);
+    if (p && alive(p)) process.kill(p, 'SIGKILL');
+    _bareForTest(null);
+  }
+});
+
+test('a lookup that failed is asked again after a minute, not after the long refresh', () => {
+  const m = machine();
+  const jobPath = m.local + ':/usr/bin';
+  let calls = 0;
+  const realNow = Date.now;
+  let now = realNow();
+  Date.now = () => now;
+  try {
+    _bareForTest({ cli: m.cli, platform: 'darwin', plist: () => plistWith(jobPath), lookup: (_p, done) => { calls += 1; done(new Error('timed out'), ''); }, answersFile: null });
+    kosmosCliShownFor('ada');
+    assert.strictEqual(calls, 1);
+    now += 30 * 1000;
+    kosmosCliShownFor('ada');
+    assert.strictEqual(calls, 1, 'asked again too soon');
+    now += 31 * 1000;
+    kosmosCliShownFor('ada');
+    assert.strictEqual(calls, 2, 'not asked again after a minute');
+  } finally { Date.now = realNow; _bareForTest(null); }
+});
+
+test('spellingOnly: true only when the texts differ in how the command is spelled', () => {
+  const a = 'run ' + FULL + ' post p1 "hi"\nand ' + FULL + ' msg ada';
+  const b = 'run kosmos post p1 "hi"\nand kosmos msg ada';
+  assert.strictEqual(projects.spellingOnly(a, b), true);
+  assert.strictEqual(projects.spellingOnly(b, a), true);
+  assert.strictEqual(projects.spellingOnly(a, a), false, 'no change at all is not a respelling');
+  assert.strictEqual(projects.spellingOnly(a, b + '\nmore'), false, 'a respelling plus another change');
 });

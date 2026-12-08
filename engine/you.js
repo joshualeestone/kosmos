@@ -216,8 +216,10 @@ function tellAgent(sessionName, roster, opts) {
     // one-deep .previous undo on a no-drift file.
     next = projects.healColleagues(next, sessionName);
     if (next === current.text) return { state: projects.TOLD.TOLD, because: null, changed: false };
-    instructions.write(sessionName, next, current.version, undefined, { who: 'kosmos', because: WROTE_WHY });
-    return { state: projects.TOLD.TOLD, because: null, changed: true };   // kosmos#5304: the running agent is owed a re-read
+    // kosmos#10451: a write that only respells the kosmos command is quiet, and owes the running agent no re-read.
+    const respelled = projects.spellingOnly(current.text, next);
+    instructions.write(sessionName, next, current.version, undefined, { who: 'kosmos', because: WROTE_WHY, ...(respelled ? { quiet: true } : {}) });
+    return { state: projects.TOLD.TOLD, because: null, changed: !respelled };   // kosmos#5304: the running agent is owed a re-read
   } catch (err) {
     const raw = (err && err.message) || '';
     return {
