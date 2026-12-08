@@ -39,3 +39,7 @@ render-plus-gate-1615, web.fed-plus-gate, web.modal-way-out-1316 pass.
 
 - The Join note starts at its new information ("If someone invited you and you do not have a Kosmos+ account, ..."), so it
   does not repeat Josh's sentence just above it (review 5).
+- The Join note shows for every non-member who picks Join, invited or not. Kept: it starts "If someone invited you", so
+  a person nobody invited reads it as not about them, and the Join prompt cannot tell who was invited (the code is
+  entered after it). Rejected: hiding it until a code is pasted, which is after the account question it answers
+  (review 6).
