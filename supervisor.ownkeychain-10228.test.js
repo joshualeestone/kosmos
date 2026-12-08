@@ -21,6 +21,9 @@ const WALL = nodePath.join(__dirname, 'engine', 'keychainwall.js');
 const SANDBOX = fs.realpathSync.native(fs.mkdtempSync(nodePath.join(os.tmpdir(), 'aw-sup-ownkeychain-10228-')));
 const DATA = nodePath.join(SANDBOX, 'data');
 const MAC = process.platform === 'darwin';
+// The engine arms fake the Mac (platform 'darwin') and compare POSIX paths, which path.join writes with backslashes on
+// Windows. The engine itself is off on Windows; the arms under 'linux' say so for every platform but the Mac.
+const SKIP_WIN_PATHS = require('./test-support/skip-on-win32').skipOnWin32('the engine arms fake the Mac and compare POSIX paths, which Windows joins with backslashes');
 
 const FAKE_TMUX = nodePath.join(SANDBOX, 'rec-tmux.sh');
 fs.writeFileSync(FAKE_TMUX, [
@@ -110,7 +113,7 @@ function decide(cases) {
   return JSON.parse(r.stdout);
 }
 
-test('the engine: off for every agent not listed and every runner but agy; listed and ready, a home of its own', () => {
+test('the engine: off for every agent not listed and every runner but agy; listed and ready, a home of its own', { skip: SKIP_WIN_PATHS }, () => {
   const out = decide(`
     out.unlisted = k.ownHomeFor('b', 'antigravity', base(ok));
     out.otherRunner = k.ownHomeFor('a', 'grok', base(ok));
@@ -163,7 +166,7 @@ test('the engine: off for every agent not listed and every runner but agy; liste
   assert.equal(out.again.home, '/store/agent-homes/a');
 });
 
-test('the engine: a listed agy agent whose own keychain is not ready does not start, and never falls back to the person\'s home', () => {
+test('the engine: a listed agy agent whose own keychain is not ready does not start, and never falls back to the person\'s home', { skip: SKIP_WIN_PATHS }, () => {
   const out = decide(`
     const stopFor = (answers, over) => k.ownHomeFor('a', 'antigravity', base(answers, over));
     out.badName = k.ownHomeFor('bad/name', 'antigravity', base(ok));
