@@ -2,11 +2,11 @@
 pre_challenge: true
 method: challenge-loop
 branch: stepup30-9852
-diff_hash: 4974daa2d15ba10fea1e4a465be2609afb934ef303f2ad790894082699354c85
-validation: local only (trust, step-up, remote-allow, step-up-6595, backupscan, the remote engine's 17 files and comment-deferral: 410 pass, 1 skipped, on this Mac after the rebase onto main 42021c6ffa; the trust file 12/12 after the last test change; mutations red: no trust written, the old cookie not untrusted, the cap removed, the race guard removed, the reset forget removed, the identity-change forget removed, the engine's session check removed, the backup deny entry removed)
+diff_hash: 3a21353ee9179fd469a1c5e7e04ac0de0b16360b730dfc9c947fc21eb2c4471a
+validation: local only (every test file naming stepup, step-up, backupscan or remote: 279 files, 6548 pass, 0 fail, 103 skipped, on this Mac after the rebase onto main c17c2902b4)
 subdir_audit: not run (no CLAUDE.md in the diff)
-timestamp: 2026-12-08T16:06:30Z
-iterations: 6
+timestamp: 2026-12-08T19:40:17Z
+iterations: 8
 converged: true
 ---
 
@@ -37,6 +37,15 @@ Ready; citations corrected per hop; the session test pins its refusal.
 
 #### Iteration 6 (Sonnet)
 Ready; NITs only.
+
+#### Iteration 7 (Sonnet)
+On the CI fix (two old step-up tests rewritten, the deny-list label renamed): no BLOCKER or MAJOR; two NITs, both
+fixed (a title; the session hold's clock-back branch given its own assertion, proven by mutation).
+
+#### Iteration 8 (Opus)
+On the rebase fix (main's invite test now says a new window of the same browser is trusted): no BLOCKER or MAJOR. It
+reran the three mutations, which matched, and found no other test pinning the old behaviour. One NIT fixed (a comment),
+one accepted (a line shadowed under one mutation, kept as documentation). Details on the plan, 12-08 afternoon.
 
 **Not measured:** no real window from another computer and no real gate. The kill switch is read from kosmos-relay hop
 by hop (each hop has its own relay test, named on the plan); the residual is the delay of one poll. Per Splinter,
