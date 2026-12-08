@@ -12,6 +12,14 @@ Skip those two tests on win32, with the reason in the skip. A release cut runs `
 both tests read POSIX process ancestry and pids, which Git Bash on Windows does not give the same way. No code
 change: the rule they test is a rule about a cut, and Windows never runs one.
 
+## Side effect, decided: the file joins the per-PR Windows job
+Naming `process.platform === 'win32'` makes tools/windows-tests.js (`speaksWindows`, HOST_BRANCH) select the file
+into the Windows job every pull request runs, and windows-rest drops selected files, so the nightly run no longer
+runs it. Kept: that is the repo's rule for a file that knows about Windows, and its other 11 tests passed on
+Windows in both failing nightly runs. Cost: a Windows red in those 11 now fails every PR (no nightly retry), and
+the file has no entry in tools/windows-test-times.json until the table is next rebuilt (no meta test needs one).
+Rejected: wording the skip so the selector misses it, which would keep the file nightly by hiding what it knows.
+
 ## Rejected
 - Making the ancestor walk and pid check work under MSYS: work for a case that cannot happen (no cut on Windows).
 - Skipping the whole file: the other 11 tests (pool marker, controls, run-tests blocks) passed on Windows and
@@ -22,5 +30,5 @@ change: the rule they test is a rule about a cut, and Windows never runs one.
 - 2 of 13 skip on win32, so ALL_SKIP_OK in tools/windows-tests.js is not needed.
 
 ## Weakest premise
-Not measured on Windows: that the two skips are the whole failure there. The next scheduled windows-rest run is the
-check; #9689 stays open until it is green (it also names server.macinuse-9827, not touched here).
+Not measured on Windows: that the two skips are the whole failure there. This PR's own `windows` job is the check
+(the nightly run no longer runs this file). #9689 also names server.macinuse-9827, not touched here.
