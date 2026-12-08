@@ -140,7 +140,7 @@ function rootsFor(input) {
       const only = Array.isArray(input.board.only) ? input.board.only.filter((x) => b.allowed(x)) : [];
       if (input.board.name === b.ROOT_NAME && typeof input.board.path === 'string' && path.isAbsolute(input.board.path) && only.length) {
         roots.push({ name: b.ROOT_NAME, path: input.board.path, optional: true, only, lineBlocks: [...b.LINE_BLOCKS] });
-        if (input.board.cut) left.push({ what: 'some of the rooms\' attachments', why: 'there were more files than one backup takes' });
+        if (input.board.cut) left.push({ what: 'some of the rooms\' and direct messages\' files', why: 'there were more files than one backup takes' });
       }
     } catch { left.push({ what: 'the rooms and direct messages', why: 'they could not be listed' }); }
   }

@@ -46,6 +46,11 @@ const ORIGIN = 'backup-origin.json';
    blocks. A file a person posted (attachments/) is not one of them, whatever its name (review 2). A path, or a folder
    ending in '/'. */
 const LINE_BLOCKS = Object.freeze(['messages.jsonl', 'messages.ids.jsonl', 'task-chats/']);
+/* Whether a path is the person's direct messages with their agents rather than a room's (review 3): these alone come
+   back when a backup holds no list of rooms, since a room's posts with no room to show them in are not a restore. */
+function directOnly(rel) {
+  return rel === 'dm-seen.json' || rel.startsWith('attachments/agent/') || /^chats\/direct\.\./.test(rel);
+}
 /* Where a room whose folder did not come back is pointed: a folder in the new Kosmos's projects folder that a restore
    never makes, so the board shows the room as missing its folder. Never its old path: a restore onto the SAME computer
    would otherwise have the restored room work in the original Kosmos's live folder (review 1). */
@@ -106,6 +111,8 @@ function rootFor(dataRoot) {
   return Object.assign({ name: ROOT_NAME, path: real, optional: true, only: [...only].sort() }, only.cut ? { cut: true } : {});
 }
 
+/* The words must name the rooms as something SENT: this match cannot tell "your rooms" from "not your rooms", so a
+   change to the words is read for that by a person (Splinter's ruling, 12-08), not by this. */
 function wordsName(backsUp) {
   return Array.isArray(backsUp) && backsUp.some((l) => typeof l === 'string' && /\brooms?\b/i.test(l));
 }
@@ -137,9 +144,11 @@ function under(folder, root) {
 
 /* projects.json as restored, each room's folder pointed at its restored copy (review 1: exact, never by name alone):
    - under the old projects folder (ORIGIN): the same place under the new projects folder;
-   - a room kept outside it: its own `elsewhere/<segment>` root, in the restore folder of the new Kosmos;
-   - anything else, and a folder two rooms would share: NOT_RESTORED, so the board shows it as missing its folder.
-   o: { projectsDir, restoreDir, origin ({ projectsDir, projectsReal } or null), segment(id) -> the root segment }.
+   - anything else, and a folder a room earlier in the list already has: NOT_RESTORED, so the board shows it as
+     missing its folder. A room kept outside the projects folder too (review 3): its kept copy sits in the restore
+     folder, which a restore lists for the person to look over and never loads from (as an agent kept elsewhere is
+     not started), so a live room is never pointed into it.
+   o: { projectsDir, origin ({ projectsDir, projectsReal } or null) }.
    Returns { text, moved, missing } or null when the text is not a projects list (it is then restored as it was). */
 function repointProjects(text, o) {
   let data;
@@ -154,13 +163,8 @@ function repointProjects(text, o) {
     let to = null;
     const rest = under(p.folder, origin.projectsDir) || under(p.folder, origin.projectsReal);
     if (rest && o.projectsDir) to = path.join(o.projectsDir, ...rest);
-    else if (o.restoreDir && typeof p.id === 'string') {
-      let seg = null;
-      try { seg = o.segment(p.id); } catch { seg = null; }
-      if (seg) to = path.join(o.restoreDir, 'elsewhere', seg);
-    }
     if (!to || !isDir(to) || taken.has(to)) {
-      to = path.join(o.projectsDir || o.restoreDir || '', NOT_RESTORED, String(p.id || 'room').replace(/[^A-Za-z0-9._-]+/g, '-'));
+      to = path.join(o.projectsDir || '', NOT_RESTORED, String(p.id || 'room').replace(/[^A-Za-z0-9._-]+/g, '-'));
       missing++;
     } else { taken.add(to); moved++; }
     p.folder = to;
@@ -168,4 +172,4 @@ function repointProjects(text, o) {
   return { text: JSON.stringify(data, null, 2), moved, missing };   // as projects.writeAll writes it
 }
 
-module.exports = { ROOT_NAME, ORIGIN, NOT_RESTORED, LINE_BLOCKS, FILES, FOLDERS, allowed, rootFor, wordsName, writeOrigin, repointProjects };
+module.exports = { ROOT_NAME, ORIGIN, NOT_RESTORED, LINE_BLOCKS, FILES, FOLDERS, allowed, directOnly, rootFor, wordsName, writeOrigin, repointProjects };
