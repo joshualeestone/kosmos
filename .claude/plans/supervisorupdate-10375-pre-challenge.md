@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: supervisorupdate-10375
-diff_hash: 8d74c08043fb985a72fddd0dfc8e6aeaa667c6663808b7d67a5624e568bc6699
+diff_hash: 0ad83071f5cbcdacbdbc478c3a28889ba52c6f3c63f49052344a41dbfb31af1b
 validation: focused (tools/pre-pr.sh, 2026-12-07 23:02: one red test, engine/status.clientupdate-9977, which fails the same way on plain origin/main on this Mac, reported on #10167; both browser gates green with the per-check trailers, 23:12)
 subdir_audit: passed (no subdir CLAUDE.md changed)
 timestamp: 2026-12-08T05:08:26Z
@@ -96,6 +96,12 @@ Self-generated counts were not measured by blame during this run; they are marke
 - [WARNING] engine/status.js:11101 - per-poll cost --> DEFERRED (same as iterations 2 and 6)
 - [NIT] a pid reused between spawn and assert; [NIT] the page test's end anchor, fixed in 85d3692e44
 - Stopped here: the 8-round cap.
+
+### After the PR opened (CI)
+- [BLOCKER] web.oldercode-10375.test.js:40 - Linux CI: the fleet card's premise failed (its name came from this Mac's real
+  workers folder) --> FIXED (test-only: workers and Claude config sandboxed, the card named). Control: the old test fails
+  the same way here with an empty HOME and no tmux; the new one passes there and normally; fixture-discipline passes.
+  Not re-reviewed (a fixture change after the 8-round cap, made because CI was red).
 
 ### Final Ledger
 
