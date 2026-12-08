@@ -24,7 +24,6 @@ process.env.AGENT_WORKFORCE_DRY_RUN = '1';
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const chat = require('./engine/chat');
-const { _autohandoffTickForTest: tick } = require('./server');
 
 const ON = () => ({ autohandoff: { enabled: true, threshold: 85 } });
 /* Real cards from the status engine (fixture-discipline: no hand-built card), with the context fill each test sets. */
@@ -35,6 +34,8 @@ const BASE = (() => {
 })();
 const S = { a: BASE.a.sessionName, b: BASE.b.sessionName };
 const card = (name, percent) => ({ ...BASE[name], context: { percent } });
+/* Required after the fleet's cards are made (review): its restore() resets status seams, and none of them is the server's. */
+const { _autohandoffTickForTest: tick } = require('./server');
 
 function harness(decided, fresh) {
   const seen = { reads: 0, fresh: 0, sent: [] };
