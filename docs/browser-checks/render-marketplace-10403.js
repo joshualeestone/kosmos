@@ -18,7 +18,8 @@
  *   - a workflow team on a page without guided setup still adds through the team step;
  *   - a team that comes with Kosmos+ (#10414) says so on its tile; without Kosmos+, Add calls plusLead() and never
  *     guided setup, or, on a page without plusLead, shows the detail's reason and starts nothing; with it (CONTROL),
- *     Add is guided setup;
+ *     Add is guided setup; the page's own plusLead opens Settings at Kosmos+; a team whose workflow this board cannot
+ *     read still says why without Kosmos+, and with it adds through the team step;
  *   - at phone width nothing is wider than the screen.
  * Controls: the stub's teams all reach the screen (count), and the OFF arm proves the card still reaches the Team step.
  *
@@ -74,8 +75,8 @@ async function run(engine, setting, viewport) {
         if (m) {
           const k = decodeURIComponent(m[1]), d = detail[k];
           // #10414: an arm sets the Kosmos+ answer the detail carries for the Marketing Team.
-          // __badWf: the Marketing Team's workflow block is one this board cannot read (no promise string).
-          const team = d && k === 'mkt' && window.__badWf ? { ...d.team, workflow: {} } : d && d.team;
+          // __badWf: the Marketing Team's workflow block is one this board cannot read: null, as teamseed.detail() sends.
+          const team = d && k === 'mkt' && window.__badWf ? { ...d.team, workflow: null } : d && d.team;
           return d ? enc({ ok: true, ...d, team, ...(k === 'mkt' && window.__plusDetail ? { plus: window.__plusDetail } : {}) }) : enc({ error: 'no such team' }, 404);
         }
         if (u.includes('/api/teams/seeded') && window.__noTeams) return enc({ teams: [] });   // one arm: no teams yet
@@ -310,19 +311,24 @@ const screen = (page) => page.evaluate(() => {
     chk(!(await page.textContent('#mk-team-wf')).includes(BECAUSE), `${name}: with Kosmos+, the team's page does not say it is missing`);
     await page.click('#mk-add');
     chk(JSON.stringify(await page.evaluate(() => window.__calls)) === JSON.stringify([['guidedSetupOpen', 'mkt']]), `${name}: with Kosmos+, Add opens guided setup (control)`, JSON.stringify(await page.evaluate(() => window.__calls)));
-    // The page's own plusLead (#10414): without Kosmos+, Add opens Settings at its Kosmos+ section, Join Kosmos+ in view.
+    // A workflow block the board cannot read: the list then carries no workflow for the team (teamseed.list() leaves it
+    // off, keeping plus: true) and the detail sends null. Without Kosmos+ the box says why, alone; with it the box stays
+    // hidden and Add goes to the team step (control, and the detail is shown to have loaded).
     await page.evaluate((b) => { window.__plusDetail = { required: true, have: false, reason: 'not-plus', because: b };
-      window.plusLead = window.__realPlusLead; window.__calls = []; }, BECAUSE);
-    await openMkt();
-    // A workflow block the board cannot read still says why, alone in the box; with Kosmos+ that box stays hidden (control).
-    await page.evaluate(() => { window.__badWf = true; });
+      window.__badWf = true; const t = SEEDED_TEAMS.find((x) => x.key === 'mkt'); window.__mktWf = t.workflow; delete t.workflow; }, BECAUSE);
     await openMkt();
     const badWf = await page.evaluate(() => { const w = document.getElementById('mk-team-wf'); return { hidden: w.hidden, text: w.textContent }; });
     chk(!badWf.hidden && badWf.text === BECAUSE, `${name}: without Kosmos+, a team whose workflow this board cannot read still says why`, JSON.stringify(badWf));
-    await page.evaluate(() => { window.__plusDetail = { required: true, have: true }; });
+    await page.evaluate(() => { window.__plusDetail = { required: true, have: true }; window.__calls = []; });
     await openMkt();
-    chk(await page.evaluate(() => document.getElementById('mk-team-wf').hidden), `${name}: with Kosmos+ and an unreadable workflow, the box stays hidden (control)`);
-    await page.evaluate((b) => { window.__badWf = false; window.__plusDetail = { required: true, have: false, reason: 'not-plus', because: b }; }, BECAUSE);
+    const badWfPlus = await page.evaluate(() => ({ hidden: document.getElementById('mk-team-wf').hidden,
+      purpose: document.getElementById('mk-team-purpose').textContent, addOn: !document.getElementById('mk-add').disabled }));
+    chk(badWfPlus.hidden && badWfPlus.purpose === 'Markets.' && badWfPlus.addOn, `${name}: with Kosmos+ and an unreadable workflow, the detail loads and the box stays hidden (control)`, JSON.stringify(badWfPlus));
+    await page.click('#mk-add');
+    chk(JSON.stringify(await page.evaluate(() => window.__calls)) === JSON.stringify([['openTeamCreate', 'mkt']]), `${name}: with Kosmos+ and an unreadable workflow, Add goes to the team step`, JSON.stringify(await page.evaluate(() => window.__calls)));
+    // The page's own plusLead (#10414): without Kosmos+, Add opens Settings at its Kosmos+ section, Join Kosmos+ shown.
+    await page.evaluate((b) => { window.__badWf = false; SEEDED_TEAMS.find((x) => x.key === 'mkt').workflow = window.__mktWf;
+      window.__plusDetail = { required: true, have: false, reason: 'not-plus', because: b }; window.plusLead = window.__realPlusLead; window.__calls = []; }, BECAUSE);
     await openMkt();
     const secBefore = await page.evaluate(() => (typeof SETTINGS_SEC === 'string' ? SETTINGS_SEC : null));
     chk(secBefore !== 'plus', `${name}: Settings is not already at Kosmos+ before Add (control for the arm below)`, String(secBefore));
@@ -330,7 +336,7 @@ const screen = (page) => page.evaluate(() => {
     await page.waitForTimeout(250);
     const realLead = await page.evaluate(() => { const j = document.getElementById('plus-site-link');
       return { sec: typeof SETTINGS_SEC === 'string' ? SETTINGS_SEC : null, join: Boolean(j && j.offsetParent), calls: window.__calls }; });
-    chk(realLead.sec === 'plus' && realLead.join && realLead.calls.length === 0, `${name}: without Kosmos+, the page's own plusLead opens Settings at Kosmos+, Join in view, and no setup`, JSON.stringify(realLead));
+    chk(realLead.sec === 'plus' && realLead.join && realLead.calls.length === 0, `${name}: without Kosmos+, the page's own plusLead opens Settings at Kosmos+, Join shown, and no setup`, JSON.stringify(realLead));
     await page.evaluate(() => { delete window.__plusDetail; window.plusLead = window.__realPlusLead; window.guidedSetupOpen = window.__gsBefore; window.__calls = []; showTab('agents'); });
     await page.waitForTimeout(150);
 
