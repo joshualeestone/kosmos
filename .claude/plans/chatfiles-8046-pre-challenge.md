@@ -2,24 +2,24 @@
 pre_challenge: true
 method: challenge-loop
 branch: chatfiles-8046
-diff_hash: 70d77ef9a39c8886826b8fa645af72cc099130b6d712805542d29fbe1bba224f
+diff_hash: 34eca152e8daa88cefe946af111b6c6dc36c4c80fb8408f0a37e89d8bff47b76
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-07T19:54:59Z
-iterations: 27
+timestamp: 2026-12-08T03:31:07Z
+iterations: 28
 converged: true
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
-**Iterations:** 27
-**Converged:** Yes (round 27: no new BLOCKER, WARNING or CONVENTION)
+**Iterations:** 28
+**Converged:** Yes (round 28, on the rebased head: no new BLOCKER, WARNING or CONVENTION; round 27 had also converged before the rebase)
 **Total findings:** recorded per round below; rounds 1 to 20 are summarised from their fix commits (the detailed ledger for those rounds was held in the session, and the commit subject is the durable record of what each round fixed).
 **Fixed:** every BLOCKER and WARNING raised | **Deferred:** see Final Ledger | **Asked (awaiting user):** 0
 
 Reviewers alternated opus and sonnet throughout (kosmos#2032). Every fix round was followed by the Android unit tests through `tools/queued-heavy.sh` and a control that breaks the code (45 breakages at the end) and must turn the tests red, then puts every file back.
 
-Final gate at c3ae8f9ef8 (the reviewed head): Android unit tests 798, 0 failures; control applied 45, restored, red; full `unset KOSMOS_AGENT_TOKEN; bash tools/run-tests.sh`: tests 33318, pass 32656, fail 0, skipped 662, shell shards all green, exit 0; validation helper PASSED (hash 70d77ef9a39c); subdir audit passed.
+Final gate at 0eb4ed69a0 (the reviewed head, after the rebase onto android-shell-8046 at 382b6ac892): Android unit tests 832, 0 failures; control applied 45, compiled, red, restored; validation helper PASSED (hash 34eca152e8da); subdir audit passed. Earlier gate, before the rebase, at c3ae8f9ef8: unit tests 798, 0 failures; full run-tests 33318 tests, 0 fail, exit 0. The full run-tests at the pushed head is recorded on the pull request.
 
 ### Per-Iteration Breakdown
 
@@ -106,6 +106,17 @@ Converged on this round; the branch was then rebased onto android-shell-8046 (he
 **New findings:** 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 5 NITs
 **Converged** - no new actionable findings.
 
+#### Round 28 (after the rebase onto android-shell-8046 at 382b6ac892, search #10392)
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 4 NITs
+**Self-generated:** 0
+The rebase had one conflict (ChatScreen `Conversation`'s call and parameters: search's `loaded` and this branch's `files`, both kept). Since round 27 the branch also gained the debug-only device-check fixture (ChatFixtureActivity, `fetchInstead` on ChatFileOpener) and `Chat.replyGist` naming a file-only message's first file. The reviewer read the whole branch with those three named as newest.
+- [NIT] ChatLogic.kt replyGist: the first file's name is not capped like text (iPhone parity; the head is two lines at most) --> left
+- [NIT] ChatFileOpener.kt fetchInstead is public surface though only the debug fixture sets it --> left (null by default, ChatHost never passes it)
+- [NIT] ChatFixtureActivity.kt: its scope is never cancelled; stillCurrent is always true --> left (debug fixture, said in its KDoc)
+- [NIT] ChatFixtureActivity.kt fixturePdf: offsets checked by hand, consistent --> no change
+**Converged** - no new actionable findings.
+
 ### Final Ledger (deferred items)
 
 | # | Iter | Category | File:Line | Origin | Description | Status | Resolution |
@@ -117,6 +128,9 @@ Converged on this round; the branch was then rebased onto android-shell-8046 (he
 None.
 
 ### NITs (non-blocking, across all iterations)
+- [NIT] ChatLogic.kt replyGist: a first file name is not capped like text (round 28)
+- [NIT] ChatFileOpener.kt: fetchInstead is public surface, set only by the debug fixture (round 28)
+- [NIT] ChatFixtureActivity.kt: scope never cancelled; stillCurrent always true (round 28)
 - [NIT] ChatFileCards.kt: the card shows the raw name, so a bidi override can disguise the label (what opens is still decided by the saved, cleaned name) (round 27)
 - [NIT] ChatFileOpener.kt fetch: a refused request or answer logs nothing, which would help the device check (round 27)
 - [NIT] ChatFileOpener.kt hand: the viewer opens as its own task from the application context (round 27)
