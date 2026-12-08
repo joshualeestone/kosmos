@@ -22,3 +22,9 @@ The 12-05 branch (3 rounds, kept as tag backup/c1wait-9486-pre-rebase-1208) was 
 Mutants, each red on the tests (one at a time, file restored after each): no escalation confirm (5 fail); a fresh plan of anything lets it stand; the log reads the stale card; no per-episode cache; a failed read hides it; a failed read cached; a throwing re-plan holds it; confirmations not pruned; the restart log reads the stale card.
 
 Validation: tools/pre-pr.sh PASSED on 383ecd79e6 (558 pass, 0 fail, 67 test files). The 8 class-1 test files pass 151, 0 fail.
+
+## Files
+- engine/class1-autohandle.js: freshPlan, the escalation confirm, lastAttemptOf and confirmedOf, the prune of confirmations, the restart log's card.
+- engine/class1-autohandle-sweep-2808.test.js: eight tests for the escalation arm and the restart log, each with a control or an arm that fails on the mutant named above.
+- server.js: one comment beside `fresh:`.
+- .claude/plans/c1wait-9486.md: the plan.
