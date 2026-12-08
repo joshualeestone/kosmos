@@ -58,3 +58,9 @@ Not checked on a Windows box (none on this Mac); the source path above has no st
 - One read of the record (`readRecord`, which readPresence now uses); new functions moved above the doc comments they
   had split; the board comment says a running supervisor keeps "what it loaded at its start" (a module it loads later
   comes from the new install); the note hides while #5333's lost-link notice shows (same Restart).
+
+## Round 2 changes
+- The note takes its neighbours' label-2 colour; it also hides while kosmos#9817's new-conversation notice shows.
+- The supervisor's version is read once at the top of `start()`, before its pipe opens, not in the listen callback.
+- Deferred: the per-snapshot cost (one small file read, a parse and a process check per Windows card). Bounded by the
+  number of Windows agents, never throws; a cache by the record's mtime would add its own staleness rules for little.

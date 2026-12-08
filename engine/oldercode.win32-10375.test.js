@@ -94,11 +94,12 @@ test('kosmos#10375: a record whose supervisor died without removing it is no liv
     assert.equal(pid, process.pid, 'premise: the record names this process');
     const at = presence.presencePath('oc-dead');
     const rec = JSON.parse(fs.readFileSync(at, 'utf8'));
-    rec.pid = 2147483646;   // a pid no process holds
-    fs.writeFileSync(at, JSON.stringify(rec));
+    fs.writeFileSync(at, JSON.stringify({ ...rec, pid: 2147483646 }));   // a pid no process holds
     assert.equal(presence.startedOnVersion('oc-dead'), undefined, 'a dead supervisor\'s record was read as live');
     assert.deepEqual(status.olderCodeFields('oc-dead'), {});
+    fs.writeFileSync(at, JSON.stringify(rec));   // back to this process's, so stop() removes it
   } finally { h.stop(); }
+  assert.equal(presence.readPresence('oc-dead'), null, 'premise: the record was cleaned up');
 });
 
 test('kosmos#10375: a supervisor on a NEWER version than the board (a rollback) is marked too', async () => {
