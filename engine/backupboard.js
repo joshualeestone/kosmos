@@ -65,19 +65,24 @@ const FOLDERS = Object.freeze([
   'attachments/project',  // files posted in rooms
   'attachments/agent',    // files sent in direct messages
 ]);
-/* kosmos#10517 slice 2: the person's settings, read in #10517 for a secret (none holds one; settings.json takes only
-   the keys POST /api/settings accepts). Each is put back only into a Kosmos that does not have it yet. */
+/* kosmos#10517 slice 2: the person's settings, read in #10517 for a secret (none holds one). settings.json holds the
+   keys POST /api/settings accepts plus one onboarding flag (tasksTabShown, engine/tasks.js), which a restore strips
+   (ONBOARDING_KEYS). Each is put back only into a Kosmos that does not have it yet. Considered and kept: limits.json
+   with the brake off comes back off, the person's own choice; restored agents stay stopped until they are turned on.
+   Left out (review 1): instruction-adds.json, which is not a setting: it holds proposals one agent wrote for another
+   and an Undo copy of an agent's earlier instructions, keyed by agent name, so a new agent of the same name would
+   inherit them (instructionadds.forget exists to stop exactly that). */
 const SETTINGS_FILES = Object.freeze([
   'settings.json',          // time zone, text size, hand-off, the waiting badge and similar (engine/store.js settingsPath)
   'you.json',               // "About you": the person's answers (engine/you.js)
   'agent-stars.json',       // starred agents (engine/stars.js)
   'agent-language.json',    // the language agents write in (engine/personlanguage.js)
-  'instruction-adds.json',  // what the person added to every agent's instructions (engine/instructionadds.js)
   'styles.json',            // the chosen style (engine/styles.js)
   'policy.json',            // AI policies (engine/policy.js)
   'limits.json',            // usage limits (engine/limits.js)
 ]);
-const SETTINGS_FOLDERS = Object.freeze(['you-avatar']);   // the person's picture (engine/you.js AVATAR_DIR)
+const SETTINGS_FOLDERS = Object.freeze(['you-avatar']);
+const ONBOARDING_KEYS = Object.freeze(['tasksTabShown', 'tasksTabShownAt']);   // this computer's, not the person's   // the person's picture (engine/you.js AVATAR_DIR)
 function isSettings(rel) {
   return SETTINGS_FILES.includes(rel) || SETTINGS_FOLDERS.some((f) => rel.startsWith(f + '/') && rel.length > f.length + 1);
 }
@@ -200,4 +205,4 @@ function repointProjects(text, o) {
   return { text: JSON.stringify(data, null, 2), moved, missing };   // as projects.writeAll writes it
 }
 
-module.exports = { ROOT_NAME, ORIGIN, NOT_RESTORED, LINE_BLOCKS, FILES, FOLDERS, SETTINGS_FILES, SETTINGS_FOLDERS, isSettings, wordsNameSettings, allowed, directOnly, rootFor, wordsName, writeOrigin, repointProjects };
+module.exports = { ROOT_NAME, ORIGIN, NOT_RESTORED, LINE_BLOCKS, FILES, FOLDERS, SETTINGS_FILES, SETTINGS_FOLDERS, ONBOARDING_KEYS, isSettings, wordsNameSettings, allowed, directOnly, rootFor, wordsName, writeOrigin, repointProjects };

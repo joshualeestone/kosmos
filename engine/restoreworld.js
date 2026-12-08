@@ -495,7 +495,7 @@ function finishBoard(restoreDir, dataDir, projectsDir, beat = () => {}, markerDi
       const held = files.filter((rel) => !bb.directOnly(rel));
       left += held.length;
       files.splice(0, files.length, ...files.filter((rel) => bb.directOnly(rel)));
-      if (held.length) because = 'this backup holds no list of rooms, so only the direct messages were restored';
+      if (held.length) because = 'this backup holds no list of rooms, so only the direct messages and settings were restored';
     }
   }
   for (const rel of files) {
@@ -514,7 +514,15 @@ function finishBoard(restoreDir, dataDir, projectsDir, beat = () => {}, markerDi
       let there = true;
       try { fs.lstatSync(to); } catch { there = false; }
       if (there) { left++; continue; }
-      renameRetrying(path.join(src, ...rel.split('/')), to);
+      if (rel === 'settings.json') {
+        // Slice 2: written without the onboarding flag (bb.ONBOARDING_KEYS), so the new computer shows its own first run.
+        let s = null;
+        try { s = JSON.parse(fs.readFileSync(path.join(src, 'settings.json'), 'utf8')); } catch { s = null; }
+        if (!s || typeof s !== 'object' || Array.isArray(s)) { left++; continue; }
+        for (const k of bb.ONBOARDING_KEYS) delete s[k];
+        store.saveFlushed(to, JSON.stringify(s, null, 2));
+        try { fs.unlinkSync(path.join(src, 'settings.json')); } catch { /* shown as kept */ }
+      } else renameRetrying(path.join(src, ...rel.split('/')), to);
       restored++;
     } catch { left++; }
   }
