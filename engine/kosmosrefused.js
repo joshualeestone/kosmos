@@ -39,18 +39,36 @@ function resultText(c) {
 
 /* A heredoc's body is data, not more commands: when the first line opens one (<<TAG, <<'TAG', <<"TAG", <<-TAG) and the
    command's last line is the tag, only the first line is the command. Anything else is read whole. */
+/* Where a heredoc opens on a line: the index of a << (not a <<< here-string) that is outside quotes, or -1 (#10464
+   review 1: a quoted "<<E" opens nothing in bash, so the lines after it are commands, not a body). */
+function heredocAt(line) {
+  let q = null;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (q) { if (ch === q) q = null; else if (ch === '\\' && q === '"') i++; continue; }
+    if (ch === "'" || ch === '"') { q = ch; continue; }
+    if (ch === '\\') { i++; continue; }
+    if (ch === '#' && (i === 0 || /\s/.test(line[i - 1]))) return -1;   // review 2: the rest is a comment; nothing opens
+    if (ch === '<' && line[i + 1] === '<' && line[i + 2] !== '<' && line[i - 1] !== '<') return i;
+  }
+  return -1;
+}
 function commandPart(cmd) {
   const nl = cmd.indexOf('\n');
   if (nl < 0) return cmd;
   const first = cmd.slice(0, nl);
-  /* The tag may be followed by redirections only (<<'E' >/dev/null, <<E 2>&1), measured on this Mac's own refusals. */
-  /* A redirection's target holds no < > & (#10464 review 3): with \S+, ">>x" splits two ways and a failing line
-     backtracks exponentially (435 ms at 24 redirections, unbounded past it), on the board's own tick. */
-  const m = /<<-?\s*(['"]?)([A-Za-z_][A-Za-z0-9_]*)\1((?:\s+[0-9]*(?:>>?|<|&>>?)&?[^\s<>&]+)*)\s*$/.exec(first);
+  const at = heredocAt(first);
+  if (at < 0) return cmd;
+  /* The tag may be followed by redirections (<<'E' >/dev/null, <<E 2>&1), measured on this Mac's own refusals, and
+     (#10464) by a pipe onward (<<'E' | head): what follows the pipe is judged by kosmosCallOf's own filter rule. A
+     redirection holds no quote (#10464 review 1: "<<E 2>x" with the quote closing inside it). */
+  const m = /^<<-?\s*(['"]?)([A-Za-z_][A-Za-z0-9_]*)\1((?:\s+[0-9]*(?:>>?|<|&>>?)&?[^\s'"|;&<>]+)*)\s*(?:\|(?!\|).*)?$/.exec(first.slice(at));
   if (!m) return cmd;
+  /* The body ends at the FIRST line that is the tag, as bash ends it; that line must be the last (#10464 review 1:
+     a later line after the closing tag is a command). */
   const lines = cmd.slice(nl + 1).replace(/\n+$/, '').split('\n');
-  const last = lines[lines.length - 1].replace(/^\t+/, '');
-  return last === m[2] ? first : cmd;
+  const close = lines.findIndex((l) => l.replace(/^\t+/, '') === m[2]);
+  return close === lines.length - 1 ? first : cmd;
 }
 
 /* The command with every heredoc body taken out (the line that opens one is kept; its body, up to the line that is
@@ -90,13 +108,26 @@ function withoutHeredocBodies(cmd) {
    denies are kept, so a piped refusal is not pinned on kosmos falsely. `| jq ...` and `| grep ...` (which a company
    may deny, and whose quoted arguments hold | and $) are deliberately not read: a missed notice, never a false one. */
 const FILTERS = new Set(['head', 'tail', 'wc']);
+/* #10464: a redirection to a file descriptor or to /dev/null inside a filter stage (`| head -n 5 2>&1`, `| wc -l
+   >/dev/null`) changes where output goes, not what runs, so it is taken out before the check. A redirection to a file
+   is still not read. */
+const FD_REDIRECT = /(^|\s)(?:[0-9]*>>?&[0-9]+|[0-9]*>>?\/dev\/null|&>>?\/dev\/null|[0-9]*<\/dev\/null)(?=\s|$)/g;
 function pipedToFilters(rest) {
-  if (/[;&`\n()<>$]/.test(rest)) return false;   // another command, a substitution or a redirection: not read
+  rest = rest.replace(FD_REDIRECT, ' ');
+  /* Review 3 (#10464): a quote or backslash after the pipe can carry the line on past a newline, so bash reads lines
+     this parser does not; never read. */
+  if (/[;&`\n()<>$'"\\]/.test(rest)) return false;   // another command, a substitution, a redirection or quoting
   const stages = rest.split('|');
   return stages.every((st) => { const w = st.trim().split(/\s+/)[0]; return FILTERS.has(w); });
 }
 function kosmosCallOf(cmd) {
   if (typeof cmd !== 'string' || !cmd.trim() || cmd.length > 100000) return null;
+  /* Review 2 (#10464): with a carriage return a heredoc's tag is "E\r" to bash and "E" here, so the two would end the
+     body on different lines. Not read: a missed notice, never a false one. */
+  if (cmd.includes('\r')) return null;
+  /* Review 3: $'..' and $".." quote by other rules (an escaped quote inside $'..'), so where a quote ends differs; not
+     read. */
+  if (/\$['"]/.test(cmd)) return null;
   const part = commandPart(cmd.replace(/^\s+|\s+$/g, ''));
   const words = [];
   let cur = '';
@@ -120,7 +151,11 @@ function kosmosCallOf(cmd) {
          permission rule here refuses, the refused piece can only be kosmos, so it counts; anything else is not read. */
       if (ch === '|' && part[i + 1] !== '|' && pipedToFilters(part.slice(i + 1))) break;
       return null;
-    } else if (/\s/.test(ch)) { if (cur || any) words.push(cur); cur = ''; any = false; }
+    } else if (/\s/.test(ch)) {
+      /* Review 3: bash splits words on space and tab only; another space-like character is part of a word to bash. */
+      if (ch !== ' ' && ch !== '\t') return null;
+      if (cur || any) words.push(cur); cur = ''; any = false;
+    }
     else { cur += ch; any = true; }
   }
   if (q) return null;   // an unclosed quote: not a command we can read
