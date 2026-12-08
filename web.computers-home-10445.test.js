@@ -117,6 +117,14 @@ test('kosmos#10445: in the Mac app an offline home row is still the way home (th
   assert.equal(win.rows.laptop, 'This computer, not connected');
   const wrow = win.list.children.find((r) => r.children[1].textContent === 'laptop');
   assert.ok(!wrow.href, 'CONTROL: on Windows an offline home stays a plain row (no step there takes it home)');
+  const olderOnline = JSON.parse(JSON.stringify(older));
+  olderOnline.computers[0].online = true;
+  const wOld = render(olderOnline, WINAPP, store({ [HOME]: 'laptop.kosmosplus.com' }));
+  const wOldRow = wOld.list.children.find((r) => r.children[1].textContent === 'laptop');
+  assert.ok(wOldRow.href, 'premise: on Windows an online home row is a link');
+  assert.equal(wOldRow.getAttribute('data-computer-instant'), '0', 'on Windows a click on an older home opens its sign-in page: the mark must stay');
+  const mOld = render(olderOnline, APP, store({ [HOME]: 'laptop.kosmosplus.com' }));
+  assert.equal(mOld.list.children.find((r) => r.children[1].textContent === 'laptop').getAttribute('data-computer-instant'), null, 'the Mac app goes home itself');
   const mortals = mac.list.children.find((r) => r.children[1].textContent === 'mortals');
   assert.equal(mortals.href, 'https://mortals.kosmosplus.com/', 'CONTROL: other rows are as before');
 });
@@ -228,5 +236,5 @@ test('kosmos#10445: the launch reopen carries this board as the home, with no me
 });
 
 test('kosmos#10445: the page\'s words carry no em dash', () => {
-  for (const s of [HELPERS, RENDER, STRIP]) assert.doesNotMatch(s, /—/);
+  for (const s of [HELPERS, RENDER, STRIP]) assert.doesNotMatch(s, /\u2014|&mdash;|&#0*8212;|&#x0*2014;|\\u\{?2014/i);
 });
