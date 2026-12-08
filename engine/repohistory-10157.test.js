@@ -60,7 +60,7 @@ test('an unpushed commit, and a branch the remote never had, are named with thei
   const got = await rh.notOnARemote(skippedFor('ahead'), 0, ROOTS);
   assert.equal(got.repos.length, 1);
   assert.deepEqual(got.repos[0].branches, [{ name: 'main', commits: 1 }, { name: 'side', commits: 2 }]);
-  assert.equal(rh.sentence(got.repos[0]), 'work/ahead: work not yet sent to its remote, as of the last time it checked, on main (1 commit), side (2 commits)');
+  assert.equal(rh.sentence(got.repos[0]), 'work/ahead: work not yet sent to its remote (as far as this computer last heard from it), on main (1 commit), side (2 commits)');
   git(dir, 'push', '-q', 'origin', 'main', 'side');
   assert.deepEqual((await rh.notOnARemote(skippedFor('ahead'), 0, ROOTS)).repos, []);
 });
@@ -96,6 +96,19 @@ test("a partial clone's missing object never makes git fetch it through the chec
   fs.writeFileSync(gone, git(src, 'rev-parse', 'HEAD').trim() + '\n');
   const got = await rh.notOnARemote(skippedFor('lazy'), 0, ROOTS);
   assert.equal(fs.existsSync(mark), false, "the checkout's uploadpack program ran during the check");
+  // Review 2: on a git before 2.44 GIT_NO_LAZY_FETCH means nothing, and protocol.allow=never on the command line is
+  // overridden by the checkout's own protocol.file.allow. The very invocation the check uses, with lazy fetch let through
+  // (as an old git would) and that override planted, still starts nothing: GIT_ALLOW_PROTOCOL=none replaces config.
+  git(dir, 'config', 'protocol.file.allow', 'always');
+  commit(src, 'later3.txt');
+  fs.writeFileSync(gone, git(src, 'rev-parse', 'HEAD').trim() + '\n');
+  const inv = rh.invocation(path.join(dir, '.git'), ['rev-list', '--count', 'refs/heads/gone']);
+  spawnSync('git', inv.argv, { env: Object.assign({}, inv.env, { GIT_NO_LAZY_FETCH: '0' }), stdio: 'ignore' });
+  assert.equal(fs.existsSync(mark), false, 'the program ran with lazy fetch allowed and protocol.file.allow planted');
+  // CONTROL: the same without GIT_ALLOW_PROTOCOL does run it, so the arm above can fail.
+  const noVar = Object.assign({}, inv.env, { GIT_NO_LAZY_FETCH: '0' }); delete noVar.GIT_ALLOW_PROTOCOL;
+  spawnSync('git', inv.argv, { env: noVar, stdio: 'ignore' });
+  assert.equal(fs.existsSync(mark), true, 'CONTROL: without GIT_ALLOW_PROTOCOL the planted override did not start the program');
   assert.deepEqual(got.repos.map((r) => [r.stored, r.error]), [['work/lazy', 'git could not count its commits']], 'said as could not be checked');
 });
 
@@ -150,6 +163,10 @@ test('incomplete says why: a cut skipped list, the time running out (checked bef
   assert.ok(calls < 5, `the budget was not checked before each git call (${calls} calls)`);
   const none = await rh.notOnARemote(skipped, 0, ROOTS, { run: async () => ({ missing: true }) });
   assert.deepEqual(none.why, ['git is not installed on this computer, so no repository could be checked']);
+  assert.match(rh.leftOutLines(none).join('\n'), /\n {2}none could be checked\n/, 'nothing checked read as an all-clear');
+  let stop = false; let after = 0;
+  const stopping = await rh.notOnARemote(skipped, 0, ROOTS, { run: async (d, a, w) => { after++; stop = true; return fake(d, a, w); }, aborted: () => stop });
+  assert.deepEqual([stopping.why, after], [['the download stopped before the check finished'], 1], 'a stopped download kept asking git');
   const fast = await rh.notOnARemote(skipped, 0, ROOTS, { run: fake, now: () => 0 });
   assert.equal(fast.incomplete, false);
   assert.deepEqual(fast.repos.map((r) => r.stored), ['work/x1', 'work/x2']);
@@ -184,10 +201,16 @@ test('through the export: the summary and the top of LEFT-OUT.txt name the lone 
     assert.equal(s.ok, true, s.because);
     assert.deepEqual(s.repos.repos.map((r) => r.stored), ['workers/ada/lonecode'], 'CONTROL arm: the pushed checkout must not be named');
     assert.equal((await dataexport.summary(input, { repos: false })).repos, null, "the click's look asked git");
+    // Review 2: a linked worktree's .git is a FILE; the real lister must list it too, or it is never checked.
+    const wt = path.join(agent, 'linkedwt');
+    git(path.join(agent, 'pushedcode'), 'worktree', 'add', '-q', '-b', 'wtwork', wt);
+    commit(wt, 'w.txt');
+    const s2 = await dataexport.summary(input);
+    assert.deepEqual(s2.repos.repos.map((r) => r.stored).sort(), ['workers/ada/linkedwt', 'workers/ada/lonecode'], 'the linked worktree was not found through the export');
     const parts = [];
     await dataexport.writeExport(input, async (b) => { parts.push(Buffer.from(b)); });
     const zip = Buffer.concat(parts).toString('latin1');   // entries are stored, not compressed, so the text is readable
-    const at = zip.indexOf('Code history (.git) is never in this download.');
+    const at = zip.indexOf('The files of your code folders are in this download, but not their saved history (.git).');
     const files = zip.indexOf('Files left out:');
     assert.ok(at > 0, 'no push-first section in LEFT-OUT.txt');
     assert.ok(files > at, 'the push-first section is not above the files left out (CONTROL: that list exists, with the .git entries)');

@@ -7830,6 +7830,7 @@ let EXPORT_IN_FLIGHT = false;
 let EXPORT_IN_FLIGHT_T = '';   // the ticket (?t=) of the click whose download holds the place (button review 3)
 const EXPORT_REFUSED_T = new Set();   // tickets refused as busy (the last 16), so a late look still says so (reviews 4, 7)
 let EXPORT_SUMMARY = null;   // the summary under way, shared by every ask that comes while it runs
+let EXPORT_LOOK = null;   // kosmos#10157: the same without the repositories check (the click's look), shared the same way
 let exportInputs = () => require('./engine/backuptick').inputsHere();
 function _setExportInputsForTest(fn) { exportInputs = typeof fn === 'function' ? fn : () => require('./engine/backuptick').inputsHere(); }
 /* Iteration 1: a client that stops reading would hold its response and an open file forever (Node sets no response
@@ -9636,7 +9637,8 @@ const server = http.createServer(async (req, res) => {
     if (look) {
       // kosmos#10157 item 2 review 1: the click's own look needs only whether the zip can be made, not the repositories
       // check (git, up to its budget), so it never waits on it.
-      require('./engine/dataexport').summary(input, { repos: false }).then((s) => {
+      if (!EXPORT_LOOK) EXPORT_LOOK = require('./engine/dataexport').summary(input, { repos: false }).finally(() => { EXPORT_LOOK = null; });
+      EXPORT_LOOK.then((s) => {
         if (!s.ok) { exportRefuse(s.because, 409); return; }
         if (s.tooLarge) { exportRefuse('this Kosmos holds ' + s.tooLarge, 413); return; }
         if (req.method === 'HEAD') { res.writeHead(EXPORT_IN_FLIGHT ? 429 : 200, EXPORT_IN_FLIGHT ? { 'cache-control': 'no-store' } : headers); res.end(); return; }
