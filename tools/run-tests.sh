@@ -806,6 +806,7 @@ export AGENT_WORKFORCE_FEEDBACK_URL=http://127.0.0.1:9/api/feedback
 export AGENT_WORKFORCE_COMMUNITY_URL=http://127.0.0.1:9/
 export KOSMOS_UPDATE_PAUSE_URL=http://127.0.0.1:9/v1/meta   # kosmos#6620: the update pause asks a dead port, never the coordinator
 export QUEUED_HEAVY_ANNOUNCE=0   # kosmos#9217: a queued-heavy.sh a test starts never tells a real board about its stand-in job
+export KOSMOS_DISK_MIN_GB=0       # kosmos#10262: a queued-heavy.sh a test starts does not re-check the host disk (its own test sets the floor per case)
 export AGENT_WORKFORCE_PERSON_LOCALE=en   # #5050: a test that inherits this env writes no language block, whatever this Mac's language is
 export AGENT_WORKFORCE_BOARD_TOKEN_OFF_FOR_TESTS=1   # relay#928: read only on Windows, where a sandboxed test board otherwise checks the board token
 # #4632: the roles and teams catalogue a board downloads when asked (the picker, `kosmos agent

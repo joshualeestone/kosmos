@@ -251,7 +251,7 @@ if [ "$QH_DISK_MIN_GB" -gt 0 ] && [ "${RUNNER_ENVIRONMENT:-}" != github-hosted ]
   case "$QH_FREE_K" in
     ''|*[!0123456789]*) echo "QUEUED-HEAVY $(date '+%H:%M:%S') could not read free disk space for $QH_DISK_DIR; going on without the check (#10262)" >&2 ;;
     *) if [ "$QH_FREE_K" -lt $(( QH_DISK_MIN_GB * 1048576 )) ]; then
-         echo "QUEUED-HEAVY $(date '+%H:%M:%S') REFUSED: only $(( QH_FREE_K / 1048576 )) GB free on the disk holding $QH_DISK_DIR, under the ${QH_DISK_MIN_GB} GB floor, so $1 would measure the disk, not the code (#10262). Nothing was claimed. Free space first, or run it later; KOSMOS_DISK_MIN_GB=0 skips this check." >&2
+         echo "QUEUED-HEAVY $(date '+%H:%M:%S') REFUSED: only $(( QH_FREE_K / 1048576 )) GB free on the disk holding $QH_DISK_DIR, under the ${QH_DISK_MIN_GB} GB floor, so \"$WHAT\" would measure the disk, not the code (#10262). Nothing was claimed. Free space first, or run it later; KOSMOS_DISK_MIN_GB=0 skips this check." >&2
          exit 7
        fi ;;
   esac
