@@ -62,7 +62,9 @@ function commandPart(cmd) {
   /* The tag may be followed by redirections (<<'E' >/dev/null, <<E 2>&1), measured on this Mac's own refusals, and
      (#10464) by a pipe onward (<<'E' | head): what follows the pipe is judged by kosmosCallOf's own filter rule. A
      redirection holds no quote (#10464 review 1: "<<E 2>x" with the quote closing inside it). */
-  const m = /^<<-?\s*(['"]?)([A-Za-z_][A-Za-z0-9_]*)\1((?:\s+[0-9]*(?:>>?|<|&>>?)&?[^\s'"|;&<>]+)*)\s*(?:\|(?!\|).*)?$/.exec(first.slice(at));
+  /* Review 5 (#10464): the only redirections read are to a file descriptor or to /dev/null; a file (a rule may protect
+     its path) or an input redirection is not read. */
+  const m = /^<<-?\s*(['"]?)([A-Za-z_][A-Za-z0-9_]*)\1((?:\s+(?:[0-9]*>>?&[0-9]+|[0-9]*>>?\/dev\/null|&>>?\/dev\/null))*)\s*(\|(?!\|).*)?$/.exec(first.slice(at));
   if (!m) return cmd;
   /* The body ends at the FIRST line that is the tag, as bash ends it; that line must be the last (#10464 review 1:
      a later line after the closing tag is a command). */
@@ -72,7 +74,8 @@ function commandPart(cmd) {
   if (!m[1] && /[$`\\]/.test(cmd.slice(nl + 1))) return cmd;
   const lines = cmd.slice(nl + 1).replace(/\n+$/, '').split('\n');
   const close = lines.findIndex((l) => l.replace(/^\t+/, '') === m[2]);
-  return close === lines.length - 1 ? first : cmd;
+  /* The opener and its redirections are taken out, so any < or > left in the line is one the parser refuses. */
+  return close === lines.length - 1 ? first.slice(0, at) + ' ' + (m[4] || '') : cmd;
 }
 
 /* The command with every heredoc body taken out (the line that opens one is kept; its body, up to the line that is
@@ -122,8 +125,19 @@ function pipedToFilters(rest) {
      this parser does not; never read. */
   if (/[;&`\n()<>$'"\\]/.test(rest)) return false;   // another command, a substitution, a redirection or quoting
   const stages = rest.split('|');
-  return stages.every((st) => { const w = st.trim().split(/\s+/)[0]; return FILTERS.has(w); });
+  /* Review 5 (#10464): a filter's arguments are options and counts only. A file argument (`head ~/.ssh/id_rsa`), a
+     glob or a long option (`wc --files0-from=..`) reads a file a rule may protect, so it is not read. */
+  return stages.every((st) => {
+    const w = st.trim().split(/\s+/);
+    if (!FILTERS.has(w[0])) return false;
+    for (let j = 1; j < w.length; j++) {
+      if (/^-[nc]$/.test(w[j]) && /^[+-]?[0-9]+$/.test(w[j + 1] || '')) { j++; continue; }
+      if (!/^-(?:[0-9]+|[nc][+-]?[0-9]+|[lwcmLq]+)$/.test(w[j])) return false;
+    }
+    return true;
+  });
 }
+const RUNS_FIRST = /^(?:BASH_ENV|ENV|PATH|IFS|SHELLOPTS|BASHOPTS|PS4|PROMPT_COMMAND|CDPATH|GLOBIGNORE|NODE_OPTIONS|NODE_PATH|NODE_REPL_EXTERNAL_MODULE|LD_[A-Z_]*|DYLD_[A-Z_]*|BASH_FUNC_[^=]*)=/;
 function kosmosCallOf(cmd) {
   if (typeof cmd !== 'string' || !cmd.trim() || cmd.length > 100000) return null;
   /* Review 2 (#10464): with a carriage return a heredoc's tag is "E\r" to bash and "E" here, so the two would end the
@@ -132,7 +146,9 @@ function kosmosCallOf(cmd) {
   /* Review 3: $'..' and $".." quote by other rules (an escaped quote inside $'..'), so where a quote ends differs; not
      read. */
   if (/\$['"]/.test(cmd)) return null;
-  const part = commandPart(cmd.replace(/^\s+|\s+$/g, ''));
+  /* Review 5 (#10464): a redirection to a file descriptor or /dev/null changes where output goes, not what runs; it
+     is taken out. Any other < or > (a file a rule may protect) is refused below. */
+  const part = commandPart(cmd.replace(/^\s+|\s+$/g, '')).replace(FD_REDIRECT, ' ');
   const words = [];
   let cur = '';
   let any = false;
@@ -148,6 +164,7 @@ function kosmosCallOf(cmd) {
     else if (ch === '\\' && part[i + 1] === '\n') i++;
     else if (ch === '\\' && i + 1 < part.length) { cur += part[++i]; any = true; }
     else if (ch === '`' || (ch === '$' && part[i + 1] === '(')) return null;
+    else if (ch === '<' || ch === '>') return null;   // review 5: a redirection to or from a file
     else if (/[;|&()\n]/.test(ch)) {
       /* 2>&1, >&2 and &>/dev/null are redirections, not a separator. */
       if (ch === '&' && (/[<>]$/.test(part.slice(0, i)) || part[i + 1] === '>')) continue;
@@ -165,7 +182,12 @@ function kosmosCallOf(cmd) {
   if (q) return null;   // an unclosed quote: not a command we can read
   if (cur || any) words.push(cur);
   let i = 0;
-  while (i < words.length && /^[A-Za-z_][A-Za-z0-9_]*=/.test(words[i])) i++;
+  while (i < words.length && /^[A-Za-z_][A-Za-z0-9_]*=/.test(words[i])) {
+    /* Review 5 (#10464): an assignment that makes the shell or node run something first (BASH_ENV, NODE_OPTIONS, a
+       PATH that picks another kosmos) is not read. */
+    if (RUNS_FIRST.test(words[i])) return null;
+    i++;
+  }
   const prog = words[i];
   if (typeof prog !== 'string' || !prog || !(prog === 'kosmos' || /\/kosmos$/.test(prog))) return null;
   return subOf(words.slice(i + 1));
