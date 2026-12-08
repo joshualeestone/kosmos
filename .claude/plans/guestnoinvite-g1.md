@@ -18,3 +18,10 @@
 - N3 FIXED: the source-regex arm is now behavioural (stubbed fetch, a real fedMembersLoad, owner control). Found while doing it: the stub's body.classList read as "consolidated", whose rail repaint runs the sync anyway, so the arm passed with the call removed; the stub is now the tab layout and the mutant reds it.
 - N4 FIXED: fedMembersReset runs pjAddMenuSync, so the next project's "+" is a menu at once (arm + mutant).
 - Mutants (6, each red): pjAddPlus check, sync close, aria `on`, fedMembersLoad sync, sheet close, reset sync, plus the fedInviteOpen guard.
+### Iteration 3 (Sonnet, blind)
+- W1 FIXED: the reset sync ran before openProject set PJ_CURRENT (it judged the old project; from the list it removed the menu aria). Moved: openProject syncs right after `PJ_CURRENT = id`; fedMembersReset no longer syncs. The test now follows openProject's order, with a pin on the call's place.
+- W2 DECIDED (reverts iteration 2's sheet close): an asking step opened before the refusing answer is left open. Closing it would drop what was typed with no word; its Make is refused with the owner-only sentence. Test asserts it stays, with a control (a sheet from another project closes).
+- N1 GONE with W2 (no fedInviteClose during a Make).
+- N2 FIXED: the new calls drop the typeof guard (function declarations hoist).
+- Check: the 16 test files reaching openProject/fedMembersLoad/fedInviteOpen pass from the worktree (594 pass, 0 fail).
+- Mutants (7, each red): pjAddPlus check, close cond, aria on, fedMembersLoad sync, fedInviteOpen guard, openProject sync, asking-step close re-added.

@@ -85444,6 +85444,10 @@ function openProject(id) {
      because there is nothing left to do at navigation time. The restore
      below is the only other half. */
   PJ_CURRENT = id;
+  // G1: whether the "+" is a menu comes with this project's members answer. fedMembersReset (above, for a new project)
+  // left no answer, which is "not known", so it is a menu again now, rather than keeping the last project's state
+  // until this one's answer lands. After PJ_CURRENT is set: the sync judges the current project.
+  pjAddMenuSync();
   if (typeof convPause === 'function') convPause();   // #5624 review 6: entering a room is first sight, as openDetail
   // #980: selection shows the moment it happens (the painter also writes
   // .open on repaints; this covers the gap between click and next paint).
@@ -93764,7 +93768,8 @@ function pjAddMenuClose(refocus) {
 }
 /* The opener says it opens a menu only while it does (the gate is "show"; for the rail "+", only
    while it is the project's "+" rather than New agent). Called by fedGateStamp, setAgentsGrouped, and (G1) by
-   fedMembersLoad and fedMembersReset, since whether this board may invite comes with the members answer. */
+   fedMembersLoad and openProject (once PJ_CURRENT is the new project), since whether this board may invite comes with
+   the members answer. */
 // Reads PJ_CURRENT (declared far below): safe because every caller runs after load, and setAgentsGrouped's early
 // call short-circuits on fedShow() being false before the first stamp. Keep it that way if this moves.
 function pjAddMenuSync() {
@@ -93779,9 +93784,10 @@ function pjAddMenuSync() {
   // down; it is read only once the sheet is open (the !inv.hidden test short-circuits first), so never in its TDZ.
   const inv = document.getElementById('fedinv-modal');
   const ask = document.getElementById('fedinv-ask');
-  // G1: so does an asking step opened before the members answer said this board may not invite (pressed while the
-  // answer was still on its way); a code already on screen stays, as above.
-  if (inv && !inv.hidden && ask && !ask.hidden && (FEDINV_PROJECT !== PJ_CURRENT || pjAddOutsideRefused()) && typeof fedInviteClose === 'function') fedInviteClose();
+  // G1 (review 3, decided): an asking step opened before the members answer said this board may not invite is left
+  // open. Closing it would drop what the person was typing with no word; its Make is refused with the owner-only
+  // sentence instead, which says why.
+  if (inv && !inv.hidden && ask && !ask.hidden && FEDINV_PROJECT !== PJ_CURRENT && typeof fedInviteClose === 'function') fedInviteClose();
   // With no project open the + opens the add-agent dialog, not a menu; nor (G1) on a project this board may not invite
   // into, where pjAddPlus opens the agent picker directly.
   const on = fedShow() && !!PJ_CURRENT && !pjAddOutsideRefused();
@@ -94819,8 +94825,6 @@ function fedMembersReset() {
   FED_MEMBERS = null; FED_MSGS = {}; FED_GEN++;
   FED_MEMBERS_SEQ++; FED_MEMBERS_ASKING = null;
   fedOutsidePaint.rail = undefined;
-  // G1: no answer is "not known", so the "+" is a menu again at once rather than after this project's answer lands.
-  if (typeof pjAddMenuSync === 'function') pjAddMenuSync();
 }
 /* kosmos#4658: entering a project (openProject's fedEntering branch) starts the sealed-room key section over, and
    empties it now, so the last project's rows and buttons never show under this one while its own answer is asked for.
@@ -94983,7 +94987,7 @@ async function fedMembersLoad(project) {
   FED_MEMBERS = entry;
   fedOutsidePaint(false);
   // G1: the "+" is a menu only while this board may invite; the answer that says so arrives here, not with a gate stamp.
-  if (typeof pjAddMenuSync === 'function') pjAddMenuSync();
+  pjAddMenuSync();
 }
 // Called by fedGateStamp on every gate stamp.
 function fedGateMembers(show, mode) {
