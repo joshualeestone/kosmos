@@ -401,3 +401,91 @@ test('the rooms are backed up only when asked, and only under words that name th
   assert.equal(said(['your rooms, their posts and files, and your direct messages with your agents']), true);
   assert.equal(pb.wordsNameRooms({ orgenroll: { acceptedConsent: () => { throw new Error('x'); } } }), false);
 });
+
+test('the wiring: a personal backup takes the rooms only while its words name them, and a company backup never', () => {
+  const store = require('./store');
+  fs.mkdirSync(require('./create').WORKERS_DIR, { recursive: true });   // rootsFor gives no roots at all without it
+  fs.writeFileSync(path.join(store.ROOT, 'projects.json'), '[]');
+  const pb = require('./personalbackup');
+  const was = pb.wordsNameRooms;
+  try {
+    pb.wordsNameRooms = () => false;
+    assert.equal(tick.rootsForMode(tick.personalMode()).built.roots.some((r) => r.name === 'board'), false);
+    pb.wordsNameRooms = () => true;
+    assert.equal(tick.rootsForMode(tick.personalMode()).built.roots.some((r) => r.name === 'board'), true);
+    assert.equal(tick.rootsForMode(tick.hereMode()).built.roots.some((r) => r.name === 'board'), false, 'a company backup took the rooms');
+  } finally { pb.wordsNameRooms = was; }
+});
+
+/* A restore folder holding the rooms of a backup, with its origin, for finishBoard. */
+function restored({ list = [{ id: 'r1', folder: '/Users/x/Kosmos/Projects/Spring' }], text } = {}) {
+  const world = fs.mkdtempSync(path.join(SANDBOX, 'w-'));
+  const restoreDir = path.join(world, 'restored'), dataDir = path.join(world, 'Kosmos'), projectsDir = path.join(world, 'projects');
+  fs.mkdirSync(path.join(restoreDir, 'board', 'chats'), { recursive: true });
+  fs.mkdirSync(dataDir);
+  fs.mkdirSync(path.join(projectsDir, 'Spring'), { recursive: true });
+  fs.writeFileSync(path.join(restoreDir, 'board', 'projects.json'), text !== undefined ? text : JSON.stringify(list));
+  fs.writeFileSync(path.join(restoreDir, 'board', board.ORIGIN), JSON.stringify({ projectsDir: '/Users/x/Kosmos/Projects' }));
+  fs.writeFileSync(path.join(restoreDir, 'board', 'messages.jsonl'), '{}\n');
+  fs.writeFileSync(path.join(restoreDir, 'board', 'chats', 'direct..ann.json'), '{}');
+  return { world, restoreDir, dataDir, projectsDir };
+}
+
+test('a finish that stopped before the rooms\' list landed points the rooms home again from the same text', () => {
+  const w = restored();
+  fs.chmodSync(w.dataDir, 0o500);   // the list cannot be written: the finish stops there
+  let first;
+  try { first = restoreworld.finishBoard(w.restoreDir, w.dataDir, w.projectsDir, () => {}, w.world); } finally { fs.chmodSync(w.dataDir, 0o700); }
+  assert.match(first.because, /could not be written/);
+  assert.equal(fs.existsSync(path.join(w.dataDir, 'messages.jsonl')), false, 'posts moved with no rooms to show them');
+  const again = restoreworld.finishBoard(w.restoreDir, w.dataDir, w.projectsDir, () => {}, w.world);
+  assert.equal(again.roomsRepointed, 1, JSON.stringify(again));
+  assert.equal(JSON.parse(fs.readFileSync(path.join(w.dataDir, 'projects.json'), 'utf8'))[0].folder, path.join(w.projectsDir, 'Spring'));
+  assert.ok(fs.existsSync(path.join(w.dataDir, 'messages.jsonl')));
+  assert.equal(fs.existsSync(path.join(w.restoreDir, 'board')), false, 'the origin or a file was left in the restore folder');
+});
+
+test('a rooms\' list that cannot be read restores no posts either, and says so', () => {
+  const w = restored({ text: 'not json' });
+  const got = restoreworld.finishBoard(w.restoreDir, w.dataDir, w.projectsDir, () => {}, w.world);
+  assert.match(got.because, /list of rooms in this backup could not be read/);
+  assert.equal(got.restored, 0);
+  assert.deepEqual(fs.readdirSync(w.dataDir), []);
+});
+
+test('a planted origin or folder can only point a room inside the new Kosmos', () => {
+  const nw = fs.mkdtempSync(path.join(SANDBOX, 'pl-'));
+  const projectsDir = path.join(nw, 'projects'), restoreDir = path.join(nw, 'restored');
+  fs.mkdirSync(path.join(projectsDir, 'etc'), { recursive: true });
+  const list = [{ id: 'x', folder: '/etc' }, { id: 'y', folder: '/Users/someone/.ssh' }, { id: 'z', folder: '../../etc' }];
+  const got = board.repointProjects(JSON.stringify(list), { projectsDir, restoreDir, origin: { projectsDir: '/' }, segment: (id) => tick.rootSegment(id) });
+  for (const p of JSON.parse(got.text)) {
+    const inNew = [projectsDir, restoreDir].some((d) => p.folder.startsWith(d + path.sep));
+    assert.ok(inNew, `${p.id} points outside the new Kosmos: ${p.folder}`);
+  }
+});
+
+test('only the room logs are scanned in line blocks: a large .jsonl a person posted is still skipped', async () => {
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(SANDBOX, 'lb-')));
+  const line = (i) => JSON.stringify({ seq: i, text: 'a post about the spring catalogue and its printing. '.repeat(3) }) + '\n';
+  const big = Array.from({ length: 200 }, (_, i) => line(i)).join('');
+  fs.writeFileSync(path.join(root, 'messages.jsonl'), big);
+  fs.mkdirSync(path.join(root, 'attachments', 'project', 'p', 'a1'), { recursive: true });
+  fs.writeFileSync(path.join(root, 'attachments', 'project', 'p', 'a1', 'export.jsonl'), big);
+  const work = fs.mkdtempSync(path.join(SANDBOX, 'lw-'));
+  fs.writeFileSync(path.join(work, 'a.md'), 'a');
+  const member = backupkeys.newMemberKey(), nk = crypto.randomBytes(32), dev = crypto.generateKeyPairSync('ed25519');
+  let keyN = 0;
+  const r = await snap.takeSnapshot({ roots: [{ name: 'workers', path: work },
+    { name: 'board', path: root, optional: true, only: ['attachments/project/p/a1/export.jsonl', 'messages.jsonl'], lineBlocks: [...board.LINE_BLOCKS] }],
+  memberPk: member.pk, namingKey: nk, namingKeyId: backupkeys.namingKeyId(nk), deviceKey: dev.privateKey, ctx: { org: 'o', member: 'm', epoch: '1', period: PERIOD, snapshot: SNAP_ID } }, {
+    now: () => NOW, maxText: 4096,
+    uploadChunks: async (d, batch) => ({ ok: true, keys: new Map(batch.map((x) => [x.name, `o/m/1/${PERIOD}/${String(++keyN).padStart(64, '0')}`])), lockedUntil: new Map(batch.map((x) => [x.name, NOW + 40 * 86400000])), bucket: 'b/' }),
+    uploadManifest: async () => ({ ok: true, key: `o/m/1/${PERIOD}/${'f'.repeat(64)}`, lockedUntilMs: NOW + 40 * 86400000 }),
+  });
+  assert.equal(r.ok, true, r.because);
+  const why = Object.fromEntries((r.skippedList || []).map((x) => [x.path, x.why]));
+  assert.equal(why['board/messages.jsonl'], undefined, 'the room log was skipped');
+  assert.match(why['board/attachments/project/p/a1/export.jsonl'] || '', /too large to scan/);
+  assert.equal(r.files, 2);
+});

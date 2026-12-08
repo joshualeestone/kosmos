@@ -351,6 +351,11 @@ const UNNAMED_ROOT = 'a session folder';   // how an optional root with an unusa
    A name restore refuses (a Windows device name such as con or aux) would store files that can never come back; a name
    the deny-list refuses as a folder (secrets) would have every file read and then dropped; every stored path starts
    with the name, and every other name in a manifest is masked when it is secret-shaped. */
+/* kosmos#10517: whether `rel` (inside its root) is one of the root's lineBlocks: a path, or a folder ending in '/'. */
+function lineBlocked(list, rel) {
+  return Array.isArray(list) && typeof rel === 'string' && list.some((x) => (x.endsWith('/') ? rel.startsWith(x) && rel.length > x.length : rel === x));
+}
+
 /* kosmos#10517: scanFile over a JSON-lines buffer one block of whole lines at a time, each block at most maxText bytes,
    with a turn for the event loop between blocks (the cap exists because one scan is synchronous and its memory grows
    with the text: review 39's measures above). A JSON line holds no raw newline, so nothing a scan looks for spans two
@@ -420,7 +425,7 @@ function rootsOf(input) {
     if (r.only !== undefined && new Set(r.only).size > MAX_FILES && !r.optional) return `the root ${r.name} names more than ${MAX_FILES} files, more than one snapshot can list`;
     return null;
   };
-  const take = (r) => { names.push(r.name); out.push({ name: r.name, path: r.path, exclude: r.exclude, optional: r.optional === true, refused: r.refused, only: r.only === undefined ? undefined : [...new Set(r.only)], lineBlocks: r.lineBlocks === true }); };
+  const take = (r) => { names.push(r.name); out.push({ name: r.name, path: r.path, exclude: r.exclude, optional: r.optional === true, refused: r.refused, only: r.only === undefined ? undefined : [...new Set(r.only)], lineBlocks: Array.isArray(r.lineBlocks) ? r.lineBlocks.filter((x) => typeof x === 'string' && x) : undefined }); };
   for (const r of required) {
     if (!r) return 'each root needs a name';
     const p = problem(r);
@@ -560,7 +565,7 @@ async function listRoots(roots, fs, budgets, opts) {
       const near = roots[i].name ? nearOf(reals[i]) : '';
       const d = near ? pathDecision(near + f.path, f.compressedOk ? { compressedOk: true } : undefined) : { include: true };
       if (!d.include) { mySkips.push({ path: stored, why: d.why }); continue; }
-      mine.push(Object.assign({}, f, { rel: f.path, path: stored, rootReal: reals[i], near }, roots[i].lineBlocks === true ? { lineBlocks: true } : {}));
+      mine.push(Object.assign({}, f, { rel: f.path, path: stored, rootReal: reals[i], near }, lineBlocked(roots[i].lineBlocks, f.path) ? { lineBlocks: true } : {}));
     }
     for (const x of got.skipped) mySkips.push(Object.assign({}, x, { path: pre(roots[i].name, x.path) }));
     const c = budgets ? budgets.cost(mine, mySkips) : null;
@@ -957,7 +962,7 @@ async function snapshotInner(input, deps, added, state, fail) {
     if (got.buf.length > f.size) { skip({ path: f.path, why: 'it grew while the snapshot was taken' }); continue; }
     let d;
     if (got.buf.length > maxText && looksLikeText(got.buf)) {
-      // kosmos#10517: a room log (.jsonl in a root marked lineBlocks) is never rotated, so it outgrows the cap; it is
+      // kosmos#10517: a room log (a .jsonl its root names in lineBlocks) is never rotated, so it outgrows the cap; it is
       // scanned a block of whole lines at a time instead, each under the cap, with a turn between blocks.
       if (!(f.lineBlocks && /\.jsonl$/i.test(f.path))) { skip({ path: f.path, why: `text larger than ${Math.round(maxText / 1024 / 1024)} MB, too large to scan safely` }); continue; }
       d = await scanLineBlocks(f.path, got.buf, maxText, pause);

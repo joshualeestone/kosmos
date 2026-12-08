@@ -430,7 +430,8 @@ function finishBoard(restoreDir, dataDir, projectsDir, beat = () => {}, markerDi
   if (!st.isDirectory()) return { restored: 0, left: 1, because: 'the restored rooms are not a folder' };
   if (!dataDir || !path.isAbsolute(dataDir) || !realDir(dataDir)) return { restored: 0, left: 0, because: 'the new Kosmos has no data folder to receive its rooms' };
   // Folded: on a case-insensitive volume `Chats` is the folder `chats` (review 1).
-  const tops = new Set([...bb.FILES, ...bb.FOLDERS.map((f) => f.split('/')[0])].map((n) => n.toLowerCase()));
+  // Not the origin: the new Kosmos's own backup writes one, and it holds no rooms (review 2).
+  const tops = new Set([...bb.FILES.filter((n) => n !== bb.ORIGIN), ...bb.FOLDERS.map((f) => f.split('/')[0])].map((n) => n.toLowerCase()));
   const begun = markerDir ? path.join(markerDir, BOARD_BEGUN) : null;
   let carryOn = false;
   try { carryOn = !!begun && fs.lstatSync(begun).isFile(); } catch { carryOn = false; }
@@ -439,7 +440,8 @@ function finishBoard(restoreDir, dataDir, projectsDir, beat = () => {}, markerDi
   if (!already) return { restored: 0, left: 0, because: 'the new Kosmos\'s data folder could not be read' };
   if (already.length && !carryOn) return { restored: 0, left: 0, because: 'the new Kosmos already has rooms of its own, so the restored ones were not put over them' };
   if (begun && !carryOn) {
-    try { fs.writeFileSync(begun, '', { flag: 'wx', mode: 0o600 }); } catch { return { restored: 0, left: 0, because: 'the new Kosmos\'s folder could not be marked for its rooms' }; }
+    // A marker whose bytes do not matter: made new, empty (an open that refuses one already there, not a store write).
+    try { fs.closeSync(fs.openSync(begun, 'wx', 0o600)); } catch { return { restored: 0, left: 0, because: 'the new Kosmos\'s folder could not be marked for its rooms' }; }
   }
   let restored = 0, left = 0;
   const files = [];
@@ -456,20 +458,33 @@ function finishBoard(restoreDir, dataDir, projectsDir, beat = () => {}, markerDi
   walk(src, '', 0);
   // Where the projects folder was on the computer backed up (backupboard.writeOrigin). Read, then removed: it describes
   // that computer, and the new Kosmos's next backup writes its own.
+  // The origin stays where it is until every file has moved (review 2): a finish that stops part way reads it again.
   let origin = null;
   if (files.includes(bb.ORIGIN)) {
     try { const o = JSON.parse(fs.readFileSync(path.join(src, bb.ORIGIN), 'utf8')); if (o && typeof o === 'object') origin = o; } catch { /* none */ }
-    try { fs.unlinkSync(path.join(src, bb.ORIGIN)); } catch { /* kept */ }
     files.splice(files.indexOf(bb.ORIGIN), 1);
   }
+  // The rooms' list first, and straight into the data folder with its folders pointed home: the copy in the restore
+  // folder is never rewritten, so a rerun points it home again from the same text (review 2). A list that cannot be
+  // read stops the rooms here, before any post moves: posts with no room to show them in are not a restore (review 2).
   let roomsRepointed, roomsMissingFolder;
   if (files.includes('projects.json')) {
-    try {
-      const p = path.join(src, 'projects.json');
-      const got = bb.repointProjects(fs.readFileSync(p, 'utf8'), { projectsDir, restoreDir, origin, segment: (id) => require('./backuptick').rootSegment(id) });
-      if (got) { fs.writeFileSync(p, got.text, { mode: 0o600 }); roomsRepointed = got.moved; roomsMissingFolder = got.missing; }
-      else { left++; files.splice(files.indexOf('projects.json'), 1); }   // not a list this can point home: never restored with its old paths
-    } catch { left++; files.splice(files.indexOf('projects.json'), 1); }
+    files.splice(files.indexOf('projects.json'), 1);
+    let got = null;
+    try { got = bb.repointProjects(fs.readFileSync(path.join(src, 'projects.json'), 'utf8'), { projectsDir, restoreDir, origin, segment: (id) => require('./backuptick').rootSegment(id) }); } catch { got = null; }
+    if (!got) return { restored: 0, left: files.length + 1, because: 'the list of rooms in this backup could not be read, so no room was restored' };
+    roomsRepointed = got.moved; roomsMissingFolder = got.missing;
+    const to = path.join(dataDir, 'projects.json');
+    let there = true;
+    try { fs.lstatSync(to); } catch { there = false; }
+    if (there) left++;   // a rerun after it landed: the one already there is this restore's own
+    else {
+      try {
+        store.saveFlushed(to, got.text);   // flushed temp, then rename, as projects.writeAll saves it
+        restored++;
+      } catch { return { restored, left: files.length + 1, because: 'the list of rooms could not be written into the new Kosmos, so no room was restored' }; }
+    }
+    try { fs.unlinkSync(path.join(src, 'projects.json')); } catch { /* shown as kept */ }
   }
   for (const rel of files) {
     beat();
@@ -486,6 +501,7 @@ function finishBoard(restoreDir, dataDir, projectsDir, beat = () => {}, markerDi
       restored++;
     } catch { left++; }
   }
+  try { fs.unlinkSync(path.join(src, bb.ORIGIN)); } catch { /* none */ }   // last: it describes the old computer
   // What is left (refused names, a file that could not move) stays in the restore folder, shown as kept; the empty
   // folders the moves left behind go.
   const prune = (d) => {
