@@ -26,9 +26,9 @@ function line(start) {
   assert.ok(at >= 0, start + ' moved or renamed');
   return PAGE.slice(at, PAGE.indexOf('\n', at) + 1);
 }
-const DECLS = line('const COMPUTERS_HOME_KEY = ') + line('const COMPUTERS_HOST_SHAPE = ') + line('let COMPUTERS_THIS_ADDRESS = ');
+const DECLS = line('const COMPUTERS_HOME_KEY = ') + line('const COMPUTERS_HOST_SHAPE = ') + line('let COMPUTERS_THIS_ADDRESS = ') + line('var COMPUTERS_ON_FAR = ');
 const HELPERS = slice('computerAddressOk') + slice('computersInApp') + slice('computersLinkTarget') + slice('computersHomeHost')
-  + slice('computersFromPart') + slice('computersOpens');
+  + slice('computersServedHere') + slice('computersFromPart') + slice('computersOpens') + slice('computersHereWord');
 const RENDER = slice('computersRender');
 // The page's load-time block that takes the ticket (and now the home) out of the address.
 const STRIP = (() => {
@@ -58,21 +58,25 @@ function render(data, win, ss) {
   d.add('worldsw-computers', 'div', { hidden: true });
   const list = d.add('worldsw-computers-list', 'div');
   // eslint-disable-next-line no-new-func
-  new Function('document', '_d', 'window', 'sessionStorage', `${DECLS}${HELPERS}${RENDER}\ncomputersRender(_d);`)(d.document, data, win, ss);
+  const here = new Function('document', '_d', 'window', 'sessionStorage', 'location',
+    `${DECLS}${HELPERS}${RENDER}\ncomputersRender(_d);\nreturn computersHereWord();`)(d.document, data, win, ss, { hostname: '127.0.0.1' });
   const rows = {};
   for (const r of list.children) rows[r.children[1].textContent] = r.children[2].textContent;
-  return { rows, list };
+  return { rows, list, here };
 }
 
 test('kosmos#10445: in the app, on another computer, the home row says "This computer" and the board on screen "Showing"', () => {
-  const { rows, list } = render(FLEET, APP, store({ [HOME]: 'laptop.kosmosplus.com' }));
+  const { rows, list, here } = render(FLEET, APP, store({ [HOME]: 'laptop.kosmosplus.com' }));
   assert.deepEqual(rows, { laptop: 'This computer, not connected', agent1s: 'Showing', mortals: 'Online' });
+  assert.equal(here, 'Showing', 'the top-left button says Showing too, not "This computer: agent1s"');
   const shown = list.children.find((r) => r.children[1].textContent === 'agent1s');
   assert.equal(shown.getAttribute('aria-current'), 'true', 'the board on screen keeps its tick');
 });
 
 test('kosmos#10445 CONTROL: with no home kept, the menu reads as before (the board on screen is "This computer")', () => {
-  assert.deepEqual(render(FLEET, APP, store()).rows, { laptop: 'Not connected', agent1s: 'This computer', mortals: 'Online' });
+  const t = render(FLEET, APP, store());
+  assert.deepEqual(t.rows, { laptop: 'Not connected', agent1s: 'This computer', mortals: 'Online' });
+  assert.equal(t.here, 'This computer', 'and the top-left button says This computer');
 });
 
 test('kosmos#10445: an online home row is a link back and says only "This computer"; an updating one says so', () => {
@@ -118,16 +122,16 @@ test('kosmos#10445: the page keeps the window\'s home from the address (app only
 /* The switch: the shipped computersOpenWithTicket, as web.computers-switcher-4648 drives it. */
 const OPEN = slice('computersGo') + slice('computersOpenWithTicket');
 const OPENING = line('let computersOpening = ');
-async function open({ win, ss, ticket, thisAddress }) {
+async function open({ win, ss, ticket, thisAddress, host }) {
   const went = [];
   const doc = { createElement: () => ({ setAttribute() {}, click() { went.push(this.href); }, remove() {} }), body: { appendChild() {} } };
   const answer = () => (ticket ? Promise.resolve({ ok: true, json: () => Promise.resolve({ ticket }) }) : Promise.reject(new Error('down')));
   // eslint-disable-next-line no-new-func
-  new Function('window', 'document', 'fetch', 'sessionStorage', 'URL', 'AbortController', 'computersSwitchingScreen', 'msgToast', 'thisAddress',
-    `${DECLS}${OPENING}${slice('computersInApp')}${slice('computersHomeHost')}${slice('computersFromPart')}${OPEN}
+  new Function('window', 'document', 'fetch', 'sessionStorage', 'URL', 'AbortController', 'computersSwitchingScreen', 'msgToast', 'thisAddress', 'location',
+    `${DECLS}${OPENING}${slice('computersInApp')}${slice('computersHomeHost')}${slice('computersServedHere')}${slice('computersFromPart')}${OPEN}
      COMPUTERS_THIS_ADDRESS = thisAddress;
      computersOpenWithTicket(new URL('https://mortals.kosmosplus.com/'), 'mortals', null);`)(
-    Object.assign({ location: { assign() { throw new Error('script navigation'); } } }, win), doc, answer, ss, URL, AbortController, () => {}, () => {}, thisAddress || '');
+    Object.assign({ location: { assign() { throw new Error('script navigation'); } } }, win), doc, answer, ss, URL, AbortController, () => {}, () => {}, thisAddress || '', { hostname: host || '127.0.0.1' });
   await new Promise((r) => setTimeout(r, 20));
   return went;
 }
@@ -142,6 +146,32 @@ test('kosmos#10445: a switch in the app carries the window\'s home after the tic
     ['https://mortals.kosmosplus.com/#kfrom=laptop.kosmosplus.com'], 'no ticket: the home still goes');
   assert.deepEqual(await open({ win: APP, ss: store(), ticket: T, thisAddress: '' }),
     ['https://mortals.kosmosplus.com/#kpt=' + T], 'CONTROL: no known address, the switch is as before');
+  assert.deepEqual(await open({ win: APP, ss: store(), ticket: T, thisAddress: 'agent1s.kosmosplus.com', host: 'agent1s.kosmosplus.com' }),
+    ['https://mortals.kosmosplus.com/#kpt=' + T], 'connect mode: a window that started on a far board carries nothing');
+});
+
+/* The launch reopen (#8118), Josh's path: the app loads its own board, then reopens the far one. It can run before the
+   menu's first list, so it must take this board's address from its own list. */
+async function reopen(answer) {
+  const opened = [];
+  const document = { activeElement: null, addEventListener() {}, removeEventListener() {} };
+  const fetch = async () => ({ ok: true, json: async () => answer });
+  // eslint-disable-next-line no-new-func
+  const run = new Function('fetch', 'msgToast', 'document', 'window', 'sessionStorage', 'location', 'onOpen',
+    `${DECLS}${OPENING}${line('const COMPUTERS_REOPEN_MAX_MS = ')}${HELPERS}${slice('computersOlderSaid')}${slice('computersReopen')}
+     function computersOpenWithTicket(url) { onOpen(url.href, computersFromPart()); }
+     return computersReopen;`)(fetch, () => {}, document, APP, store(), { hostname: '127.0.0.1' }, (href, from) => opened.push([href, from]));
+  return { outcome: await run('agent1s.kosmosplus.com'), opened };
+}
+
+test('kosmos#10445: the launch reopen carries this board as the home, with no menu list read before it', async () => {
+  const LAPTOP = { ok: true, domain: 'kosmosplus.com', computers: [
+    { name: 'laptop', address: 'laptop.kosmosplus.com', this: true, online: true },
+    { name: 'agent1s', address: 'agent1s.kosmosplus.com', this: false, online: true },
+  ] };
+  const r = await reopen(LAPTOP);
+  assert.equal(r.outcome, 'opening');
+  assert.deepEqual(r.opened, [['https://agent1s.kosmosplus.com/', 'kfrom=laptop.kosmosplus.com']]);
 });
 
 test('kosmos#10445: the page\'s words carry no em dash', () => {
