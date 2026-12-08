@@ -2168,7 +2168,7 @@ struct ChatView: View {
             searchOpen = true
             query = words
         }
-        // kosmos#7083, KOSMOS_SAMPLE_REPLY=1: Reply pressed on Dana's newest message, for the strip's screenshot.
+        // kosmos#7083, KOSMOS_SAMPLE_REPLY=1: Reply pressed on Mona Lisa's newest message, for the strip's screenshot.
         if !sampleReplyApplied, ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_REPLY"] == "1",
            let last = t.rows.last(where: { $0.who == .agent && $0.atRaw != nil }) {
             sampleReplyApplied = true
@@ -2700,7 +2700,7 @@ struct ChatView: View {
         return nil
     }
 
-    // "Replying to Dana: ...", said when Reply is chosen, as the board announces it.
+    // "Replying to Mona Lisa: ...", said when Reply is chosen, as the board announces it.
     private func replyingLine(_ row: Board.ChatRow) -> String {
         "Replying to " + shown.name + ": " + Board.replyGist(row, agentName: shown.name, session: agent.session)
     }
