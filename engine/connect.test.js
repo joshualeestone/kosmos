@@ -1726,10 +1726,16 @@ async function rearmAttempts(t, firstSleep) {
     connect.setAbandonedSigninMs(WINDOW);
     const term = fakeTerminal();
     term.onCode = () => { term.screen = SCREEN_PASTE; }; // rejected: still parked, pane unchanged
-    // The last time the flow read the pane: proof a tick ran late enough to have seen an unreset expiry.
-    let lastCapture = 0;
+    // What the flow did, timed where it did it: its first read of the paste screen (the original clock is armed on
+    // that tick or later), its last read of the pane (proof a tick ran late enough to have seen an unreset expiry),
+    // and the session kill that going STUCK sends.
+    let firstPaste = 0, lastCapture = 0, killedAt = 0;
     const runner = (file, args) => {
-      if (args[0] === 'capture-pane') lastCapture = Date.now();
+      if (args[0] === 'capture-pane') {
+        lastCapture = Date.now();
+        if (!firstPaste && term.screen === SCREEN_PASTE) firstPaste = lastCapture;
+      }
+      if (args[0] === 'kill-session' && !killedAt) killedAt = Date.now();
       return term.runner(file, args);
     };
     connect.setRunner(runner);
@@ -1744,9 +1750,10 @@ async function rearmAttempts(t, firstSleep) {
       // apart: arriving at the paste prompt, or having already sat there past the window (STUCK by the abandoned
       // sign-in expiry, on the paste screen), means a stall, so this attempt says nothing and runs again. Any other
       // outcome, STUCK for another reason included, is the real failure.
-      // Only after the window has passed: an expiry sooner than that is a broken clock, not a stall.
-      const expiredAtPrompt = () => Date.now() - tStart > WINDOW && connect.state().phase === connect.PHASE.STUCK
-        && term.screen === SCREEN_PASTE && /so it expired/.test(String(connect.state().because || ''));
+      // Only an expiry that came a whole window after the flow first read the paste screen: one sooner than that is
+      // a broken clock, not a stall (timed when the flow killed the session, not when this looked).
+      const expiredAtPrompt = () => connect.state().phase === connect.PHASE.STUCK && term.screen === SCREEN_PASTE
+        && /so it expired/.test(String(connect.state().because || '')) && firstPaste > 0 && killedAt - firstPaste >= WINDOW;
       const late = await until(() => connect.state().phase === connect.PHASE.SIGNIN_AWAITING_CODE || expiredAtPrompt(), 10000)
         .then(() => true, () => false);
       if (!late) {
@@ -1763,9 +1770,11 @@ async function rearmAttempts(t, firstSleep) {
     await new Promise((r) => setTimeout(r, attempt === 1 && firstSleep ? firstSleep : 1500));
     const tSubmit = Date.now();
     const submitted = connect.submitCode('retryCode#111111');
-    const inOriginal = (tSubmit - tStart) < WINDOW - MARGIN;
+    // Measured from the flow's first read of the paste screen, no later than the original arm, so a slow start()
+    // is still judged.
+    const inOriginal = firstPaste > 0 && (tSubmit - firstPaste) < WINDOW - MARGIN;
     if (!inOriginal) {
-      tries.push({ attempt, submitAfter: tSubmit - tStart, submitted: submitted.ok });
+      tries.push({ attempt, submitAfter: tSubmit - tStart, submitAfterPaste: tSubmit - firstPaste, submitted: submitted.ok });
       continue;
     }
     assert.equal(submitted.ok, true, `a code submitted inside the original window was refused (${JSON.stringify(submitted)})`);
@@ -1803,7 +1812,9 @@ driverTest('#727 item 4: submitting a code re-arms the expiry, so an engaged ret
 
 driverTest('kosmos#10410: a re-arm attempt that lands too late is run again, not judged', async (t) => {
   // The first attempt waits 2700 ms before submitting, past the 2500 ms window: the flow is STUCK and the code is
-  // refused, which says nothing about the reset. The helper must run again and judge the second attempt.
+  // refused, which says nothing about the reset. The helper must run again and judge a later attempt. The CONTROL is
+  // the line that can fail (the late code was really refused); judgedOn >= 2 only records the outcome, since a late
+  // attempt that reached the judged path would already have thrown on the refused code.
   const r = await rearmAttempts(t, 2700);
   if (!r.judgedOn) return; // skipped: this runner stalled on every attempt
   if (r.tries[0].reachedPrompt === false) return; // the first attempt stalled before its late submit: nothing to check
