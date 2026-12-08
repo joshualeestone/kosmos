@@ -1,4 +1,5 @@
 'use strict';
+require('./test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
 
 /**
  * kosmos#10445: going home from another computer's page when this computer's own board does not answer.
@@ -91,6 +92,9 @@ test('kosmos#10445: the restart happens only on the press, behind the wake path\
   assert.match(offer.slice(gate), /^guard wakeRecoveryGateOpen\(home: home\) else \{[^\n]*\n\s+showStartupFailureAlert\(detail: ownBoardBusySaid\(\), title: "One moment"\)\n\s+return/,
     'a press the gate refuses ends in a log line only');
   assert.ok(offer.indexOf('guard computerMode != .connect else { return }') > press, 'a restart can be started on a computer that became a connect one while the offer was up');
+  // And none is offered at all on a computer that became a connect one during the asks.
+  const early = offer.indexOf('guard computerMode != .connect else {\n');
+  assert.ok(early > 0 && early < offer.indexOf('let alert = NSAlert()'), 'a connect computer is offered a restart of a board it does not run');
   const restart = offer.indexOf('reclaimStuckBoard(home: home, port: port, thenGoHome: true)');
   assert.ok(press > 0 && gate > press && restart > gate, 'the restart no longer waits for the press and then the gate');
   assert.match(offer, /alert\.addButton\(withTitle: "Restart Kosmos"\)\n\s+alert\.addButton\(withTitle: "Not Now"\)/,
