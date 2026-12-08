@@ -93,6 +93,12 @@ NOT_MADE=(
   'cp "$REPO/a/newtool" "$Y" "$(dirname "$STAGE/app/bin/")"'
   "echo 'cp \"\$REPO/bin/newtool\" \"\$STAGE/app/bin/\"'"
   'cp "$REPO/bin/$b" "$STAGE/app/bin/"'
+  'grep -o "$STAGE/app/bin/newtool" "$LOG"'
+  'ls -o "$STAGE/app/bin/newtool"'
+  '[[ a > "$STAGE/app/bin/newtool" ]]'
+  'cp -t "$STAGE/app/bin/newtool" "$REPO/x"'
+  'install -m 755 "$REPO/x/newtool" "$STAGE/app/bin/"'
+  'install -m 755 "$REPO/x/built" "$STAGE/app/bin/newtool"'
 )
 for line in "${NOT_MADE[@]}"; do
   d="$(tree notmade)"; engine_names "$d" newtool; printf '%s\n' "$line" >> "$d/tools/build-kosmos-bundle.sh"; run "$d"
@@ -102,11 +108,13 @@ done
 MADE=(
   'cp "$REPO/bin/newtool" "$STAGE/app/bin/newtool"'
   '  cp -p "$REPO/bin/a" "$REPO/bin/newtool" "$STAGE/app/bin/" || exit 1'
-  'if [ -f x ]; then install -m 755 "$REPO/x/newtool" "$STAGE/app/bin/"; fi'
+  'if [ -f x ]; then cp -p "$REPO/x/newtool" "$STAGE/app/bin/"; fi'
+  'xcrun swiftc -O "$REPO/x/main.swift" -o "$STAGE/app/bin/newtool"'
   'mv "$TMP/built" "$STAGE/app/bin/newtool"'
   'node make.js > "$STAGE/app/bin/newtool"'
   'node make.js >> "$STAGE/app/bin/newtool"'
   'cc -O2 main.c -o "$STAGE/app/bin/newtool"'
+  '} > "$STAGE/app/bin/newtool"'
   'cp "$REPO/bin/newtool" "$STAGE/app/bin/" 2>/dev/null'
   'cp "$REPO/bin/newtool" "$STAGE/app/bin/" >/dev/null 2>&1 || exit 1'
   'cp "$REPO/bin/newtool" "$STAGE/app/bin/" # the helper'
@@ -117,6 +125,18 @@ for line in "${MADE[@]}"; do
   d="$(tree made)"; engine_names "$d" newtool; printf '%s\n' "$line" >> "$d/tools/build-kosmos-bundle.sh"; run "$d"
   [ "$RC" = 0 ] && ok "a line that writes the file counts: $line" || bad "a line that writes the file was refused (rc=$RC): $line"
 done
+
+# A here-document's body is text the build prints, not commands it runs.
+d="$(tree heredoc)"; engine_names "$d" newtool
+printf '%s\n' 'cat <<EOT' 'cp x "$STAGE/app/bin/newtool"' 'EOT' >> "$d/tools/build-kosmos-bundle.sh"; run "$d"
+[ "$RC" = 1 ] && ok "a copy written inside a here-document does not count" || bad "a here-document's body was read as a command (rc=$RC): $OUT"
+printf '%s\n' 'cp "$REPO/bin/newtool" "$STAGE/app/bin/"' >> "$d/tools/build-kosmos-bundle.sh"; run "$d"
+[ "$RC" = 0 ] && ok "control: a real copy after the here-document ends counts" || bad "a copy after a here-document was not read (rc=$RC): $OUT"
+
+# The real build has "<<PLIST" inside a quoted awk program: that starts no here-document, and the lines after it count.
+d="$(tree quotedhd)"; engine_names "$d" newtool
+printf '%s\n' '_p="$(awk '"'"'/cat > x <<PLIST/ { f = 1 }'"'"' "$REPO/install/setup.sh")"' 'cp "$REPO/bin/newtool" "$STAGE/app/bin/"' >> "$d/tools/build-kosmos-bundle.sh"; run "$d"
+[ "$RC" = 0 ] && ok "a << inside quotes starts no here-document: the copy after it counts" || bad "a quoted << hid the lines after it (rc=$RC): $OUT"
 
 d="$(tree otherdir)"; engine_names "$d" newtool
 echo 'cp "$REPO/bin/newtool" "$STAGE/app/"' >> "$d/tools/build-kosmos-bundle.sh"; run "$d"
@@ -157,6 +177,9 @@ run "$T/does-not-exist"
 run "$REPO"
 case "$(git status --porcelain --ignored 2>/dev/null)" in *kosmos-walk-err*) bad "the check left a scratch file in the tree" ;; *) ok "this checkout: the check left no scratch file in the tree" ;; esac
 [ "$RC" = 0 ] && ok "this checkout: every demanded file is made by a build line" || bad "this checkout would be refused at step 4b (rc=$RC): $OUT"
+# The reader on the real build script: it must still see the last things the script stages, far past the first.
+real="$(node tools/bundle-build-writes.js tools/build-kosmos-bundle.sh)"
+case "$real" in *'file runtime/bin/node'*) ok "the reader reaches the end of the real build script (it sees the staged node)" ;; *) bad "the reader stops before the end of the real build script: $real" ;; esac
 n="$(printf '%s' "$OUT" | sed -n 's/^check-bundle-names: all \([0-9][0-9]*\) files.*/\1/p')"
 { [ -n "$n" ] && [ "$n" -gt 100 ]; } && ok "this checkout: the check judged $n files" || bad "this checkout: the check judged '${n:-none}' files, expected hundreds: $OUT"
 
