@@ -1661,6 +1661,8 @@ const SCREENS = [
     }, data.projectId);
     await page.waitForFunction(() => /Shared by/.test((document.getElementById('pj-fed-outside') || {}).textContent || '')
       || /Shared by/.test((document.getElementById('alist') || {}).textContent || ''), null, { timeout: 8000 });
+    // The row sits under the Members card's list: bring it on screen, wherever this size draws the card.
+    await page.evaluate(() => { const h = [...document.querySelectorAll('#pj-fed-outside .fedout-h, #alist .fedout-h')].find((e) => e.offsetParent && /Shared by/.test(e.textContent)); if (h) h.scrollIntoView({ block: 'center' }); });
   } },
   /* kosmos#6708: the done step for a code the coordinator bound to one address. The throwaway board has no coordinator,
      so the invite answer is stubbed in this screen's own context with the echo a binding coordinator gives. */
