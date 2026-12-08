@@ -13,8 +13,9 @@ the reset window (measured from the submission, which is no later than the re-ar
 original window ended. An attempt that misses any of these, or whose start() could not reach the paste prompt before
 until()'s 3000 ms deadline, is run again; three in a row skip with the timings. A second test makes the first attempt
 land late on purpose (submitting at 2700 ms, so the code is refused) and asserts the second attempt is the judged one.
-A stall in the other shapes still reads red: inside the first attempt's start() before 3000 ms have passed (until()
-throws for a reason other than time), or in the healthy path when the reset is really broken.
+A start() that misses until()'s 3000 ms deadline is given 10 s more: if it then reaches the paste prompt (or STUCK)
+it was a stall and the attempt runs again; if it never does, the original error is thrown (a real failure, red). A
+broken reset reads red on any attempt that is judged.
 
 **Rejected:** widening the margins again (the run stalled by about 4 s; any fixed margin loses to a larger stall);
 a clock seam in connect.js (production change for a test); retrying on failure (would hide a real broken reset).
