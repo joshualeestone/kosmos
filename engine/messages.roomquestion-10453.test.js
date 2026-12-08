@@ -156,6 +156,59 @@ test('a question that names no room is asked about wherever the person posts; on
   });
 });
 
+test('only a project the report NAMED, and that the agent is on, counts as another room', async () => {
+  // Carried, not named: the agent said it was working on the room, then asked a question naming nothing.
+  const w = world();
+  await withBoard(w, async (board) => {
+    assert.equal(selfreport.record(w.asker, { state: 'working', by: 'agent', project: w.room }).recorded, true);
+    ask(w.asker, {});
+    const rep = selfreport.read(w.asker);
+    assert.equal(rep.project, w.room, 'premise: the earlier report\'s project is carried onto the question');
+    assert.equal(rep.projectInferred, true, 'premise: and marked as carried, not named');
+    const r = recorder();
+    await post(board, w, { project: w.elsewhere, text: 'Friday is fine.' }, r);
+    assert.match(trailerOf(r, w.asker), ASKS, 'a project carried from an earlier report silenced the ask in another room');
+  });
+  // Named, but not a project the agent is on: a project's NAME where the id belongs, and a project that does not exist.
+  for (const said of ['Question Room', 'no-such-project']) {
+    const w2 = world();
+    await withBoard(w2, async (board) => {
+      ask(w2.asker, { project: said });
+      assert.equal(selfreport.read(w2.asker).project, said, 'premise: the report keeps the agent\'s own words');
+      const r = recorder();
+      await post(board, w2, { project: w2.room, text: 'Friday is fine.' }, r);
+      assert.match(trailerOf(r, w2.asker), ASKS, 'a named project that is no room of the agent\'s (' + said + ') silenced the ask everywhere');
+    });
+  }
+  // CONTROL: a project the agent IS on, named, still gates (the another-room arm above), and one it is NOT on does not.
+  const w3 = world();
+  const notMine = projects.create({ name: 'Somebody Else ' + seq, agents: [w3.other] });
+  await withBoard(w3, async (board) => {
+    ask(w3.asker, { project: notMine.id });
+    const r = recorder();
+    await post(board, w3, { project: w3.room, text: 'Friday is fine.' }, r);
+    assert.match(trailerOf(r, w3.asker), ASKS, 'a project the agent is not on silenced the ask');
+  });
+});
+
+test('the question\'s words are cut to the first 80 characters, and it is asked again after six hours', () => {
+  const real = selfreport.read;
+  const long = 'A'.repeat(79) + 'BCDEFG and a great deal more that the room does not need to read again';
+  const at = '2026-12-07T10:00:00.000Z';
+  selfreport.read = () => ({ found: true, state: 'needs_you', because: long, askedAt: at, project: null, by: 'agent' });
+  try {
+    const name = 'renote' + (++seq);
+    const t0 = Date.parse('2026-12-07T12:00:00.000Z');
+    const first = messages._standingQuestionAsks({ projectId: 'p1', to: [name], nowMs: t0 });
+    assert.ok(first[name], 'premise: asked the first time');
+    assert.ok(first[name].note.includes('"' + 'A'.repeat(79) + 'B\u2026"'), 'the words were not cut at 80 characters: ' + first[name].note);
+    assert.ok(!first[name].note.includes('BC'), 'more than 80 characters of the question were typed');
+    chat.markDmQuestionTold(name, at, t0);
+    assert.deepEqual(messages._standingQuestionAsks({ projectId: 'p1', to: [name], nowMs: t0 + 5 * 60 * 60 * 1000 }), {}, 'asked again inside six hours');
+    assert.ok(messages._standingQuestionAsks({ projectId: 'p1', to: [name], nowMs: t0 + 6 * 60 * 60 * 1000 + 1 })[name], 'never asked again, however long the question stays open');
+  } finally { selfreport.read = real; }
+});
+
 test('what is never asked about: an agent\'s own post, a permission wait a hook filed, a question with no words, one already asked in the direct conversation', async () => {
   const w = world();
   await withBoard(w, async (board) => {
@@ -183,7 +236,9 @@ test('what is never asked about: an agent\'s own post, a permission wait a hook 
   assert.deepEqual(pick({ ...base, askedAt: null }), {}, 'a question whose start is not known cannot be asked once');
   assert.deepEqual(pick({ ...base, because: '' }), {}, 'a question with no words');
   assert.deepEqual(pick({ ...base, found: false }), {}, 'no report');
-  assert.deepEqual(pick({ ...base, project: 'p2' }), {}, 'another project\'s question');
+  const theirs = projects.create({ name: 'Zed Room ' + (++seq), agents: ['zed'] });
+  assert.deepEqual(pick({ ...base, project: theirs.id }), {}, 'another project\'s question, named, that the member is on');
+  assert.ok(pick({ ...base, project: theirs.id, projectInferred: true }).zed, 'the same project, only carried, is not another room');
   assert.deepEqual(pick({ ...base, by: 'auto' }), {}, 'a permission wait a hook filed is answered on the screen, not here');
   assert.match(pick({ ...base, held: true }).zed.note, /you held a question until this person was back, and they just posted in this room/);
   const real = selfreport.read;
