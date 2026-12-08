@@ -4525,7 +4525,8 @@ function spellingOnly(a, b) {
   if (before === after) return false;
   const full = kosmosCliShown();
   if (full === 'kosmos') return false;
-  return before.split(full).join('kosmos') === after.split(full).join('kosmos');
+  // Only where the path stands as the command (a verb follows it): a folder or name that merely holds it is content.
+  return before.split(full + ' ').join('kosmos ') === after.split(full + ' ').join('kosmos ');
 }
 
 function healColleagues(text, sessionName) {
