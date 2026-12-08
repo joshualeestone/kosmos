@@ -1133,6 +1133,15 @@ check(plainBody != nil && plainBody?["attachments"] == nil, "a post without file
 check(Board.roomPostRequest(mac: mac, project: "springcatalogue", text: "x", attachments: ["../etc"]) == nil
       && Board.roomPostRequest(mac: mac, project: "springcatalogue", text: "x", attachments: Array(repeating: fileA.id, count: 11)) == nil,
       "an id that is not a file's, or more than ten, sends nothing")
+// kosmos#10470: a room post carries a caption under its file's id, as a direct message does.
+var coverCaptioned = fileB; coverCaptioned.caption = "the new cover"
+let captionedBody = Board.roomPostRequest(mac: mac, project: "springcatalogue", text: "Here they are", attachments: [fileA.id, fileB.id],
+                                          captions: Board.captions(of: [fileA, coverCaptioned]))?.httpBody.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
+check(captionedBody?["captions"] as? [String: String] == [fileB.id: "the new cover"], "a post sends a caption under its file's id")
+check(sentBody != nil && sentBody?["captions"] == nil, "a post whose files have no caption sends no `captions`")
+let strayBody = Board.roomPostRequest(mac: mac, project: "springcatalogue", text: "x", attachments: [fileA.id], captions: [fileB.id: "not here"])?
+    .httpBody.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
+check(strayBody != nil && strayBody?["captions"] == nil, "a caption for a file the post does not carry is not sent")
 // Files alone post their names (the board's attach-only fill); words stay as typed.
 check(Board.roomPostWords("", files: [fileA, fileB], replyMention: nil) == "price list.pdf, cover.jpg", "files alone: their names")
 check(Board.roomPostWords("@dana ", files: [fileA], replyMention: "@dana ") == "@dana price list.pdf", "after a Reply's @name alone: the @name, then the names")

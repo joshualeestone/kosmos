@@ -2779,7 +2779,8 @@ struct ChatView: View {
         .sheet(item: $previewing) { open in Group {
             // The picture as it was when tapped (review 5): Remove takes the file off at once, and the sheet keeps
             // showing it while it slides away rather than going blank.
-            AttachedPreview(name: open.name, preview: open.picture.large, remove: {
+            AttachedPreview(name: open.name, preview: open.picture.large, caption: open.caption,
+                            setCaption: { client.caption($0, on: open.id, for: agent.session) }, remove: {
                 client.unattach(open.id, for: agent.session)
                 RoomView.say("Removed \(open.name)")
             })

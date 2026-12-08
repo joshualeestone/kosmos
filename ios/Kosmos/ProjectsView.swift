@@ -507,7 +507,7 @@ final class RoomStore: ObservableObject {
             result = sure
         } else {
             let answer = await client.throughMac { Board.roomPostRequest(mac: $0, project: project, text: item.text, replyTo: replyTo?.id,
-                                                                         attachments: files.map(\.id)) }
+                                                                         attachments: files.map(\.id), captions: Board.captions(of: files)) }
             guard same(epoch) else { return }
             // No answer because the connection went between the check and the send: nothing left, so Not posted.
             result = answer == nil && client.macURL == nil

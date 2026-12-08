@@ -192,22 +192,31 @@ struct OpenPicture: Identifiable {
     let id: String
     let name: String
     let picture: Board.AttachedPicture
+    /// kosmos#10470: the caption it had when the sheet opened; the sheet's field starts from it.
+    let caption: String
     /// Nil when the file has no picture yet, so a tap opens nothing (the square is not drawn without one anyway).
     init?(_ file: Board.Attached, _ picture: Board.AttachedPicture?) {
         guard let picture else { return nil }
-        id = file.id; name = file.name; self.picture = picture
+        id = file.id; name = file.name; self.picture = picture; caption = file.caption
     }
 }
 
 // kosmos#7944 (Josh 11-04 08:28: "I think we would only need the remove feature from a button perspective and skip
 // caption or edit etc"): a picture waiting on the composer, as large as the screen allows, its name above it and one
 // action under it. Swipe down or Remove closes it. Nothing has been sent, so Remove only takes it off the composer.
+// kosmos#10470 (a feedback report: a photo arrived with a one-line question and the agent had to guess which photo it
+// meant): a caption field between the picture and Remove. What is typed is kept on the waiting file as it is typed
+// (`caption`), so closing the sheet loses nothing; it is sent with the message and told to the agent with this file.
 struct AttachedPreview: View {
     let name: String
     let preview: Data
+    var caption: String = ""
+    var setCaption: (String) -> Void = { _ in }
     let remove: () -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var decoded: UIImage?
+    @State private var words = ""
+    @State private var wordsRead = false
     // The danger red of the light theme in both: white on it is about 6.6:1, where the dark theme's lighter red
     // (dangerWord, made for words on a dark ground) would put white under 3:1.
     static let removeFill = Color(red: 0xb3 / 255, green: 0x26 / 255, blue: 0x1e / 255)
@@ -222,6 +231,23 @@ struct AttachedPreview: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .clipShape(RoundedRectangle(cornerRadius: 10))
                     .accessibilityLabel("Picture")   // the name is the heading just above (review 2)
+            }
+            VStack(alignment: .leading, spacing: 6) {
+                TextField("", text: $words, prompt: Text("Add a caption").foregroundColor(Palette.secondary))
+                    .font(.body).foregroundColor(Palette.primary)
+                    .submitLabel(.done)
+                    .padding(.horizontal, 12).frame(minHeight: 44)
+                    .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Palette.card))
+                    .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(Palette.separator, lineWidth: 1))
+                    .onChange(of: words) { now in
+                        let kept = String(now.prefix(Board.captionMax))
+                        if kept != now { words = kept; return }   // the cut value comes round again and is kept then
+                        if wordsRead { setCaption(kept) }
+                    }
+                    .accessibilityLabel("Caption for \(name)")
+                    .accessibilityIdentifier("attached-preview-caption")
+                Text("Sent with this picture, so the agent knows which one you mean.")
+                    .font(.footnote).foregroundColor(Palette.secondary)
             }
             Button {
                 remove()
@@ -240,6 +266,8 @@ struct AttachedPreview: View {
         .padding(.horizontal, 20).padding(.top, 24).padding(.bottom, 12)
         // Decoded once, off the draw (review 4), as the composer's square is.
         .task { decoded = UIImage(data: preview)?.preparingForDisplay() }
+        // The field starts from the caption the file already has; only what is typed after that is kept.
+        .onAppear { if !wordsRead { words = caption; wordsRead = true } }
         .presentationDetents([.large])
         .presentationDragIndicator(.visible)
         .background(Palette.ground.ignoresSafeArea())
