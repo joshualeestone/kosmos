@@ -154,7 +154,8 @@ test('#8118: the click and the reopen share one switch AND one rule, so "what th
   assert.match(click, /computersOpenWithTicket\(url, name, a\)/, 'the switcher click no longer goes through the shared switch');
   assert.match(click, /computersOlderSaid\(name, url\.host\)/, 'the click types its own older-Kosmos sentence again');
   assert.match(slice('computersOpenWithTicket'), /\/api\/remote\/open-ticket/, 'the shared switch no longer asks for a ticket');
-  assert.match(slice('computersRender'), /const opens = computersOpens\(c\);/, 'the menu decides links by its own copy of the rule');
+  // kosmos#10445: the one exception is the Mac app's own computer (the home row), which the app takes home itself.
+  assert.match(slice('computersRender'), /const opens = computersOpens\(c\)( \|\| \(c === home && [^;\n]*computersHomeAlwaysOpens\(\)\))?;/, 'the menu decides links by its own copy of the rule');
   assert.match(REOPEN, /if \(!computersOpens\(c\)\) \{ say\('Staying on this computer\.'\); return 'unknown'; \}/, 'the reopen no longer ends on the switcher\'s rule');
 });
 

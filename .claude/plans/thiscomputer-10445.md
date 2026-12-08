@@ -53,7 +53,8 @@ labels that board's own row (`c.this`), so in any window showing another compute
 - Mutants, each red: served-here dropped; the reopen not noting the address; the button word never Showing.
 
 ## Round 2 changes
-- **Connect mode is covered for the reported symptom.** A comment in native-app/main.swift says Josh's app usually
+- **Connect mode is covered for the reported symptom.** An existing comment on main, native-app/main.swift:2195 (#9827, not
+  part of this change), says Josh's app usually
   shows another computer's board in connect mode, where the window starts on Kosmos+ and no switch of ours carries a
   home. So a page in the app that was not loaded from this computer's own board (not 127.0.0.1) never calls its own row
   "This computer": it says "Showing", and so does the top-left button, home known or not. The premise: the app sends
@@ -69,3 +70,19 @@ labels that board's own row (`c.this`), so in any window showing another compute
 - A page served here ignores any kept home, so an unsigned link cannot rename the person's own board.
 - Mutants, each red: failed read resets; the far rule dropped; a kept home overriding served-here, in the switch and in
   the menu.
+
+## Round 3 changes, and PigeonPete's app-side finding (card comment 7506548349)
+- **The home row is a way home in the Mac app whatever the far board measured.** In the first minute after Josh's
+  laptop woke, the far board had it as not connected, so its row was not a link and the menu offered no way home. The
+  Mac app takes a navigation to its own Kosmos+ address, from another computer's page, back to its own board (#6585),
+  so the home row stays a link there, and is never marked as unable to take the instant switch. The Windows app has no
+  such step, so there an offline home row stays plain (it would open an error page). The #8118 pin that the menu uses
+  the shared rule now allows exactly this exception.
+- **The top-left button needs no list:** it applies the far rule itself, so it is right before the first list arrives
+  and after a failed read.
+- `COMPUTERS_THIS_ADDRESS` is a var like `COMPUTERS_ON_FAR`, so an early read cannot throw.
+- **Browser-check blind spot.** docs/browser-checks/render-computers-4648.js loads the page from file:// with the Mac
+  app's handler stubbed, so its rows now render the far rule ("Showing"). Its assertions read links and landed URLs,
+  not the state words, so it still passes; a later assertion on the state text there must expect "Showing".
+- Mutants, each red: the home link dropped; the home link on Windows too; the button needing a list; the instant mark
+  kept on the home row.
