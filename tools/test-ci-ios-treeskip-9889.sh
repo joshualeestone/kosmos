@@ -19,7 +19,7 @@ if ! command -v ruby >/dev/null 2>&1 || ! command -v jq >/dev/null 2>&1; then
 fi
 if ! ruby -ryaml -e '
   wf = YAML.load_file(ARGV[0])
-  raise "the workflow itself grants contents: read and nothing more (a job that sets no permissions, as the Mac jobs that run the pull request code do, inherits this)" unless wf["permissions"] == {"contents" => "read"}
+  raise "the workflow itself grants contents: read and nothing more (a job that sets no permissions, as build and uibuild do, inherits this)" unless wf["permissions"] == {"contents" => "read"}
   j = wf["jobs"]
   r = j["route"] or raise "a route job"
   raise "route outputs skip from the tested step" unless r["outputs"]["skip"] == "${{ steps.tested.outputs.skip }}"
