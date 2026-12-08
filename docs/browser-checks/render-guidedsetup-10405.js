@@ -44,6 +44,10 @@ const fleet = require('../../test-support/fleet');
 const srv = require('../../server.js');
 const projects = require('../../engine/projects');
 const teamseed = require('../../engine/teamseed');
+/* kosmos#10414: a workflow team comes with Kosmos+, so this sandboxed computer is made a subscriber, through engine/remote's
+   own functions, the way server.teamseed-4557.test.js does it. Without it the specs route rightly refuses every team
+   here with 403 and this check would be measuring the lock, not the setup step. */
+{ const remote = require('../../engine/remote'); remote.enrolled = () => true; remote.kosmosPlus = () => true; remote.read = () => ({ ok: true, standing: 'good' }); }
 const { PHONE } = require('./lib-phone');   // kosmos#9783: a phone is narrow AND touch
 const { pastFirstRun } = require('./lib-past-firstrun.js'); // kosmos#9519
 
