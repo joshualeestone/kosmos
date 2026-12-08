@@ -28,10 +28,11 @@ no parse, no card, no picture, no spoken words. Liu Kang assigned it (m9079): ow
    cap-12 newest-kept store with its asked set and a generation that a drop moves.
 2. Chat.Row and Rooms.Row gain `preview`, parsed from the row (room: post rows only).
 3. chat/LinkPreviewCard.kt: the card, drawn under the bubble in the chat and under a post in the room; opens the address
-   with the same opener the bubble's links use; its own TalkBack stop with the spoken words, Link role.
-4. A picture loader per open chat and per open room (as ChatFileOpener: the Mac, its cookie, the screen's scope),
-   using BoardHttp.fetchBytes with a size cap, decoding off the main thread; dropped on onTrimMemory and when the screen
-   closes.
+   with the same opener the bubble's links use; its own TalkBack stop with the spoken words, Button role.
+4. A picture loader per open chat (as ChatFileOpener: the Mac, its cookie, the chat's scope, so its pictures go when
+   the chat closes) and one per Mac for the rooms (kept behind another tab or room, as the iPhone's room keeps them,
+   capped at 12), using UrlBoardNet.fetchBytes with a size cap, decoding off the main thread; both dropped on a
+   low-memory signal.
 5. TalkBack: the card is its own stop, one button named in the iPhone's spoken words (as Android's file cards are their
    own stops); the bubble's words stay who, when and the text, so nothing is read twice. In a room the post stays one
    stop and the card sits outside it.
