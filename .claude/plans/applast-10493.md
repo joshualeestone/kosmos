@@ -27,7 +27,7 @@
 - **Having the board time the app:** the board cannot see the app's main thread or its page.
 
 ## Weakest premise
-That the app's record will use these exact values. They are pinned here first, so slice 3 must match them, or it changes this test in the same PR. One shape to match exactly: `at` is an integral JSON number on a whole minute (Swift's `timeIntervalSince1970` is a fraction; round it down to the minute), or every record reads `at: null`.
+That the app's record will use these exact values. They are pinned here first, so slice 3 must match them, or it changes this test in the same PR. Two things slice 3 must also do: write `app-last.json` atomically (a temp file, then a rename), because the board reads it in one read and a half-written file sends no `appLast` that check-in; and `at` means when the last run last wrote `app-run.json` (the nearest we have to when it ended), not when `app-last.json` was written. One shape to match exactly: `at` is an integral JSON number on a whole minute (Swift's `timeIntervalSince1970` is a fraction; round it down to the minute), or every record reads `at: null`.
 
 ## Tests
 `engine/remote-report-applast-10493.test.js`:
