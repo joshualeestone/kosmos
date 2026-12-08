@@ -54,11 +54,11 @@ const ext = (o) => row(Object.assign({ kind: 'external', id: 'x-abffd3b8-95a0-46
   text: 'Hello from the guest walk', at: '2026-12-08T15:50:57.110Z', external: true, project: 'p1' }, o), { id: 'p1', agents: [] });
 const name = (html) => (html.match(/<b class="msg-nm">([^<]*)<\/b>/) || [])[1];
 
-test('a guest with no name of their own shows under the owner\'s label, with no second line', () => {
+test('a guest with no name of their own shows under the owner\'s label, marked as the owner\'s label', () => {
   const html = ext({ from: 'someone who joined', invited_as: 'Guest walk tester' });
   assert.equal(name(html), 'Guest walk tester', html.slice(0, 400));
   assert.doesNotMatch(html, /someone who joined/, 'the fallback still shows');
-  assert.doesNotMatch(html, /msg-ext-as/, 'the label is drawn twice');
+  assert.match(html, /<span class="msg-ext-tag">External<\/span> <span class="msg-ext-as">your label<\/span>/, 'a name from the label is not marked as the owner\'s: ' + html.slice(0, 400));
   assert.match(html, /aria-label="Report this message from Guest walk tester"/, 'Report does not name the label');
   assert.match(html, /<div class="msg-av ext-av" aria-hidden="true">G<\/div>/, 'the disc is not the label\'s initials');
 });
@@ -69,11 +69,14 @@ test('a guest who gave a name keeps it, with the owner\'s label beside it', () =
   assert.match(html, /<span class="msg-ext-tag">External<\/span> <span class="msg-ext-as">invited as Scout<\/span>/, html.slice(0, 400));
 });
 
-test('the label is escaped, and a label equal to the name is not repeated', () => {
+test('the label is escaped, and a name the sender typed that equals the label is still marked', () => {
   const bad = ext({ from: 'Dana Ruiz', invited_as: '<img src=x onerror=alert(1)>' });
   assert.doesNotMatch(bad, /<img/, 'markup in the label reached the page');
   assert.match(bad, /invited as &lt;img/);
-  assert.doesNotMatch(ext({ from: 'Scout', invited_as: 'Scout' }), /msg-ext-as/, 'the same name drawn twice');
+  // Review round 4: an unlabelled account calling itself "Scout" must not look like the account the owner labelled so.
+  assert.match(ext({ from: 'Scout', invited_as: 'Scout' }), /<span class="msg-ext-as">invited as Scout<\/span>/);
+  assert.doesNotMatch(ext({ from: 'Scout' }), /msg-ext-as/, 'an unlabelled claim carries a mark');
+  assert.match(ext({ from: 'an agent', fromKind: 'agent', invited_as: 'Scout' }), /<b class="msg-nm">an agent<\/b> <span class="msg-ext-tag">External agent<\/span> <span class="msg-ext-as">on the Kosmos you invited as Scout<\/span>/);
 });
 
 test('with no invited_as (a guest\'s own board, an older board, an unmatched stamp) the row is as before', () => {
@@ -95,13 +98,13 @@ test('Report and Block on the row name the person the row names', () => {
 
 test('xWho: the one rule the row and the Block dialog share', () => {
   const { xWho } = PAGE_FNS;
-  assert.deepEqual(xWho({ from: 'someone who joined', invited_as: 'Scout' }, 'this person'), { who: 'Scout', as: 'Scout' });
-  assert.deepEqual(xWho({ from: '  ', invited_as: 'Scout' }), { who: 'Scout', as: 'Scout' });
-  assert.deepEqual(xWho({ from: 42, invited_as: 'Scout' }), { who: 'Scout', as: 'Scout' });
-  assert.deepEqual(xWho({ from: 'Dana Ruiz', invited_as: 'Scout' }), { who: 'Dana Ruiz', as: 'Scout' });
-  assert.deepEqual(xWho({ from: 'someone who joined' }, 'this person'), { who: 'someone who joined', as: '' });
-  assert.deepEqual(xWho({}, 'this person'), { who: 'this person', as: '' });
-  assert.deepEqual(xWho(null), { who: 'Someone outside', as: '' });
+  assert.deepEqual(xWho({ from: 'someone who joined', invited_as: 'Scout' }, 'this person'), { who: 'Scout', as: 'Scout', line: 'your label' });
+  assert.deepEqual(xWho({ from: '  ', invited_as: 'Scout' }), { who: 'Scout', as: 'Scout', line: 'your label' });
+  assert.deepEqual(xWho({ from: 42, invited_as: 'Scout' }), { who: 'Scout', as: 'Scout', line: 'your label' });
+  assert.deepEqual(xWho({ from: 'Dana Ruiz', invited_as: 'Scout' }), { who: 'Dana Ruiz', as: 'Scout', line: 'invited as Scout' });
+  assert.deepEqual(xWho({ from: 'someone who joined' }, 'this person'), { who: 'someone who joined', as: '', line: '' });
+  assert.deepEqual(xWho({}, 'this person'), { who: 'this person', as: '', line: '' });
+  assert.deepEqual(xWho(null), { who: 'Someone outside', as: '', line: '' });
 });
 
 test('the Report mail keeps the sender\'s own name, never the owner\'s private label', () => {
@@ -120,6 +123,8 @@ test('room search finds an outside row by the name it shows and by the owner\'s 
   assert.deepEqual(f('pal'), ['two']);
   assert.deepEqual(f('dana'), ['two']);
   assert.deepEqual(f('someone who joined'), [], 'a row is found by words it no longer shows');
+  assert.deepEqual(f('invited as pal'), ['two'], 'the line the row shows is not searchable');
+  assert.deepEqual(f('your label'), ['one']);
 });
 
 test('copying an outside message leaves out the owner\'s label, as it does the name and the tag', () => {
