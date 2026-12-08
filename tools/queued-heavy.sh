@@ -246,7 +246,10 @@ QH_DISK_MIN_GB=$(( 10#$QH_DISK_MIN_GB ))
 # Review 5: a run started inside a turn that holds the box (it inherits that turn's claim cookie, review 12) is not a new
 # start: it runs under the parent, which checked the disk when it began. Checking again would turn a disk the parent's
 # own command filled into a 7 the parent reads as a red step. (A cookie whose claim has lapsed also skips it; the lib,
-# which can tell, is not loaded yet.)
+# which can tell, is not loaded yet, so the skip is said on stderr: a shell that leaked the cookie sees why, review 6.)
+if [ "$QH_DISK_MIN_GB" -gt 0 ] && [ "${RUNNER_ENVIRONMENT:-}" != github-hosted ] && [ -n "$QH_INHERITED_MAIN" ]; then
+  echo "QUEUED-HEAVY $(date '+%H:%M:%S') no disk check: $WHAT was started with a claim cookie, so it runs inside a turn that checked when it began (#10262)" >&2
+fi
 if [ "$QH_DISK_MIN_GB" -gt 0 ] && [ "${RUNNER_ENVIRONMENT:-}" != github-hosted ] && [ -z "$QH_INHERITED_MAIN" ]; then
   QH_DISK_DIR="${TMPDIR:-/tmp}"
   QH_FREE_K=$(df -Pk "$QH_DISK_DIR" 2>/dev/null | awk 'NR==2 {print $4}')
