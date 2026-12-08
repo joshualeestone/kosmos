@@ -77,7 +77,9 @@ async function run(engine, setting, viewport) {
           // #10414: an arm sets the Kosmos+ answer the detail carries for the Marketing Team.
           // __badWf: the Marketing Team's workflow block is one this board cannot read: null, as teamseed.detail() sends.
           const team = d && k === 'mkt' && window.__badWf ? { ...d.team, workflow: null } : d && d.team;
-          return d ? enc({ ok: true, ...d, team, ...(k === 'mkt' && window.__plusDetail ? { plus: window.__plusDetail } : {}) }) : enc({ error: 'no such team' }, 404);
+          // The server always sends plus for a team the lock covers (the Marketing Team here): have:true unless an arm says otherwise.
+          const plus = k === 'mkt' ? { plus: window.__plusDetail || { required: true, have: true } } : {};
+          return d ? enc({ ...d, team, ...plus }) : enc({ error: 'no such team' }, 404);
         }
         if (u.includes('/api/teams/seeded') && window.__noTeams) return enc({ teams: [] });   // one arm: no teams yet
         if (u.includes('/api/teams/seeded') && window.__holdTeams) await window.__holdTeams;   // an arm reads the screen mid-load
