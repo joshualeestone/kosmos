@@ -276,7 +276,7 @@ function decide(name, runner, { platform = process.platform, exists = fs.existsS
    its sign-in is saved in its own keychain, not the person's. The own keychain has an empty password and sits
    under the store, which the wall does not cover, so any program running as the person (another agent included)
    can open it by its path. Anything else the pane found under the person's home is not there either: git's own
-   settings (~/.gitconfig, so its name and email), ssh keys and the GitHub CLI's sign-in. Kosmos's own paths are pinned
+   settings (~/.gitconfig, so its name and email), ssh keys and the GitHub CLI's stored sign-in (a GH_TOKEN the supervisor hands every pane still reaches it). Kosmos's own paths are pinned
    back to the person's (ownHomePins), so the kosmos CLI in the pane still finds the board. That keychain does not lock
    when told to and cannot be unlocked with a password, so it is made with an empty one and checked before every
    start. A locked keychain does not refuse a write: macOS asks a person in a dialog. So a locked one, or one this
@@ -318,6 +318,13 @@ function decideHome(name, runner, { platform = process.platform, run = runTool, 
   if (!OWN_HOME_RUNNERS.includes(runner)) return { home: '', why: '' };
   const wall = readWall();
   if (wall.damaged) {
+    /* A damaged list that still names this agent stops it, as the supervisor's two fallbacks (an engine that cannot
+       load, a node that ends without a word) do with the same file: one file, one answer. */
+    let mentioned = false;
+    try { mentioned = fs.readFileSync(wallFile(), 'utf8').includes(JSON.stringify(name)); } catch { mentioned = false; }
+    if (mentioned) {
+      return { home: '', stop: true, why: 'the keychain wall\'s list (' + wallFile() + ') could not be read as a list of names, and it mentions this agent; it does not start, so that it never runs with your own keychain' };
+    }
     return { home: '', why: 'the keychain wall\'s list (' + wallFile() + ') could not be read as a list of names, so nobody has a home of their own; this agent starts with your home' };
   }
   if (!listed(wall.agents, name)) return { home: '', why: '' };
@@ -329,6 +336,9 @@ function decideHome(name, runner, { platform = process.platform, run = runTool, 
   const kcDir = path.join(home, 'Library', 'Keychains');
   const kc = path.join(kcDir, 'login.keychain-db');
   const env = { HOME: home, PATH: '/usr/bin:/bin' };
+  /* Before anything is made: with no lock check, a keychain made now would sit on macOS's default settings (lock after
+     5 minutes and on sleep), and a login-named keychain cannot be unlocked with its password (measured, rc 51). */
+  if (!helperOk(helper)) return stop('the check that its keychain is unlocked is not in this Kosmos build yet');
   try { mkdir(kcDir); tighten(home); tighten(kcDir); } catch (e) { return stop('its home could not be made (' + String(e && e.code || e) + ')'); }
   if (!exists(kc)) {
     const made = run(SECURITY, ['create-keychain', '-p', '', path.join(kcDir, 'login.keychain')], env);
@@ -337,10 +347,9 @@ function decideHome(name, runner, { platform = process.platform, run = runTool, 
   }
   const def = run(SECURITY, ['default-keychain'], env);
   if (def.status !== 0 || real(def.out.trim().replace(/^"|"$/g, '')) !== real(kc)) return stop('its own keychain is not the one the system would use under its home');
-  if (!helperOk(helper)) return stop('the check that its keychain is unlocked (' + helper + ') is not on this computer: it comes in a later Kosmos build, and until then an agent listed for a home of its own does not start');
   const st = run(helper, ['status', kc], env);
   if (st.status !== 0) return stop('whether its keychain is unlocked could not be checked (' + (st.err || 'exit code ' + st.status) + ')');
-  if (st.out.trim() !== 'unlocked') return stop('its keychain is locked, and a locked keychain would ask you for a password in a dialog');
+  if (st.out.trim() !== 'unlocked') return stop('its keychain is locked, and a locked keychain would ask you for a password in a dialog (to start it afresh, with no sign-in, remove the folder ' + home + ')');
   /* Only now, on a keychain just read as unlocked: changing a locked keychain's settings could itself ask for its
      password. Every start, not only the first, so a start that made the keychain and then failed here does not leave
      it with macOS's default (lock after 5 minutes and on sleep) for good. */
