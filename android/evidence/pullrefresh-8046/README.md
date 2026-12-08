@@ -1,27 +1,40 @@
 # Pull past the newest message reads the chat now (kosmos#8046 audit, slice I)
 
-Taken 2026-12-08 06:02 to 06:05 CST at 0a1d936c7b on a read-only boot of the `moto-g-play-2024-api35` AVD (Android 15,
-port 5600, no account signed in), with the debug ChatFixtureActivity. Its pull logs `pull read start` and
-`pull read end` (logcat tag KosmosFixture) around a 1.5 s wait, standing in for a read of a slow Mac. Drags were sent
-through the emulator console (`event mouse`), 20 px a step.
+Taken 2026-12-08 06:43 to 06:46 CST at 14d032c769 (the code after review round 7) on a read-only boot of the
+`moto-g-play-2024-api35` AVD (Android 15, 720x1600, density 268, so 1 dp is 1.675 px; port 5600, no account signed
+in), with the debug ChatFixtureActivity. Its pull logs `pull read start` and `pull read end` (logcat tag KosmosFixture)
+around a 1.5 s wait, standing in for a slow Mac's read, in a scope that outlives the screen as the app's read does.
+Drags were sent with `adb shell input motionevent` (DOWN, MOVE 40 px a step, UP) from y 1250 upward.
 
 | Shot | What it shows |
 |---|---|
 | before | `--es show conversation`, the newest line on screen |
-| mid-pull | A drag of 600 px up past the end, finger still down: the list is lifted (drawn, not stretched) and the dots fade in, in the space it opens |
-| after | 3 s after letting go: identical to `before` but for the status bar's rows (8 to 31), so the reader's place did not move. One `pull read start` / `pull read end`, 1.5 s apart |
-| search-after | The same drag with the search row open: no read logged |
-| tall-before, tall-after | `--es show tall` (the newest message taller than the screen), at its end: one pull, one read, and the two screens are identical row for row |
+| mid-pull | A 600 px drag up past the end, finger still down: the list lifted (drawn, not stretched) to its cap of twice the threshold, the dots under it |
+| reading | 0.4 s after letting go: the list back where it was, the dots in the working line's room while the read is out |
+| after | 3 s after letting go: identical to `before` pixel for pixel, so the reader's place did not move |
+| search-mid | The same drag with the search row open, finger still down: no lift, no dots |
+| history-before, history-after | `--ei older 400` (a long history), at its end: one pull, one read; the two differ only in the status bar's clock (x 87 to 100, y 10 to 28) |
 
-Counted from the log, each against a control in the same run:
+Counted from the log, each run on a fresh launch:
 
-- A drag of 200 px (a lift under 72 dp): 0 reads. The 600 px drag just before and after it: 1 read each.
-- With the search row open: 0 reads. Closed again, the same drag: 1 read.
-- Two 600 px pulls, the second let go 0.2 s after the first, while its read was out: 1 read.
+| Case | reads started | reads ended |
+|---|---|---|
+| 600 px drag (about 179 dp lift asked, capped at 144 dp) | 1 | 1 |
+| 200 px drag (about 60 dp of lift, under 72 dp) | 0 | 0 |
+| two 600 px pulls, the second 0.2 s after the first while its read was out | 1 | 1 |
+| 600 px drag on the long history | 1 | 1 |
+| 600 px drag, then Back (the chat closes) 0.3 s into the read | 1 | 1 |
+| 600 px drag, then a rotation 0.3 s into the read | 1 | 1 |
+| 600 px drag with the search row open | 0 | 0 |
+| control: the same drag on a fresh launch right after | 1 | 1 |
 
-Notes:
+The two mid-read cases show the read going on to its end after the screen's wait was ended.
 
-- With the search field focused, the console's drag was first taken as stylus handwriting (the keyboard's "Try out your
-  stylus" sheet); that run is not counted. Stylus handwriting was turned off on this throwaway boot
-  (`settings put secure stylus_handwriting_enabled 0`) and the search case run again.
-- The haptic tick and TalkBack were not checked here; the plan says why TalkBack has no action.
+Not measured here:
+
+- The newest message taller than the screen (`--es show tall`): measured at 0a1d936c7b, before the review rounds
+  (one read, the screens identical); not retaken.
+- The haptic tick on arming, and what TalkBack says for the dots ("Refreshing"); the plan says why TalkBack has no
+  action.
+- Stylus handwriting was turned off on this throwaway boot (`settings put secure stylus_handwriting_enabled 0`) so a
+  drag with the search field focused is not taken as handwriting.
