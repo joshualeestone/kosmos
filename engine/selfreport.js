@@ -644,6 +644,16 @@ function readTail(sessionName) {
   return { rows, cut };
 }
 
+/* kosmos#10422: true when the record's tail holds a row from run `instance` recorded at or after `sinceMs`, else false
+   (no record, no such row, or the row is older than what the tail holds). Read only; never throws. */
+function reportedByRunSince(sessionName, instance, sinceMs) {
+  if (typeof instance !== 'string' || !instance || !Number.isFinite(sinceMs)) return false;
+  let tail;
+  try { tail = readTail(sessionName); } catch { return false; }
+  if (!tail || !Array.isArray(tail.rows)) return false;
+  return tail.rows.some((row) => row.instance === instance && typeof row.at === 'string' && Date.parse(row.at) >= sinceMs);
+}
+
 /* #6209 review 5: what read() reports for these rows (the tail, or a prefix of it), pure. */
 function wellFormed(s) { return typeof s === 'string' && s ? s.toWellFormed() : null; }
 function latestOf(rows, cut) {
@@ -937,5 +947,5 @@ function withdrawnLine(question, why) {
   return (asked ? 'No longer asking: ' + asked : 'No longer asking my last question.') + '\nWhy: ' + reason;
 }
 
-module.exports = { isMuseFrontBlock /* kosmos#9820 */, lostReportsOf /* kosmos#9539 */, missedOf, TURN_START_TEXT, TURN_END_TEXT /* kosmos#8961 */, withdrawnLine, turnTakenOf, launchedAtOf /* kosmos#9398 */, TURN_STATES /* #7786 */, STATES, WAITING_ON_A_PERSON, STALE_WAIT_MS, untilTimeOf, untilDefers /* kosmos#6683 */, DIR, NO_READING, TAIL_BYTES, HISTORY_MAX_BYTES, record, read, history, fileFor, isAutoPermissionWait, finalTextClean, finalOf,
+module.exports = { reportedByRunSince /* kosmos#10422 */, isMuseFrontBlock /* kosmos#9820 */, lostReportsOf /* kosmos#9539 */, missedOf, TURN_START_TEXT, TURN_END_TEXT /* kosmos#8961 */, withdrawnLine, turnTakenOf, launchedAtOf /* kosmos#9398 */, TURN_STATES /* #7786 */, STATES, WAITING_ON_A_PERSON, STALE_WAIT_MS, untilTimeOf, untilDefers /* kosmos#6683 */, DIR, NO_READING, TAIL_BYTES, HISTORY_MAX_BYTES, record, read, history, fileFor, isAutoPermissionWait, finalTextClean, finalOf,
   blockedOwnerNote, BLOCKED_PERSON_NOTE, NEEDS_YOU_ASK_NOTE, NEEDS_YOU_HELD_NOTE /* #7915 */, replacedQuestionNote /* kosmos#9320 */ };
