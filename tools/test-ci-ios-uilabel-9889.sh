@@ -163,8 +163,19 @@ world; run_is completed; uibuild success; tests_are "success failure success suc
 is "a green UI build with a test job that ran RED: a real verdict, nothing is started" 0 "" "^nothing to start: .*UI tests ran)"
 world; run_is in_progress; uibuild success; tests_are "queued in_progress success queued"
 is "a green UI build whose test jobs are queued or running: nothing is started" 0 "" "^nothing to start: .*UI tests going)"
-world; run_is in_progress; uibuild success; tests_are "cancelled queued cancelled cancelled"
-is "a test job queued beside cancelled ones (an attempt being run again): going, nothing is started" 0 "" "^nothing to start: .*UI tests going)"
+# A job still listed beside cancelled ones is a run in the middle of being stopped: waited for, never "being tested".
+# (Jobs call 1 is the UI build, call 2 the first read of the tests, call 3 the read after the first wait.)
+world; run_is in_progress; uibuild success; tests_are "cancelled in_progress cancelled cancelled"; uibuild success 3; tests_are "cancelled cancelled cancelled cancelled" 3; status_then completed; again 2 success; tests_are "queued queued queued queued" again
+is "the label lands while a run is being stopped (one test job still listed running beside cancelled ones): waited for, then the stopped jobs are run again" 0 "$RERUNFAILED" "^started: the stopped UI test jobs"
+world; run_is in_progress; uibuild success; tests_are "cancelled in_progress cancelled cancelled"; status_then in_progress in_progress in_progress in_progress in_progress in_progress in_progress
+is "a run being stopped whose last test job never ends in time: red, never 'nothing to start'" 1 "" "^::error::UI JOBS NOT STARTED: .* is being stopped (a UI test job is still listed beside cancelled ones)"
+grep -q 'nothing to start' "$T/log" && fail "it said nothing to start for a run being stopped: $(cat "$T/log")" || pass "and it does not say nothing to start"
+world; run_is completed; uibuild success; tests_are "cancelled queued cancelled cancelled"
+is "a FINISHED run listing a test job queued beside cancelled ones is not a list to act on: red" 1 "" "^::error::UI JOBS NOT STARTED: the jobs of the ios run .* could not be read"
+for w in waiting pending requested; do
+  world; run_is in_progress; uibuild success; tests_are "success success success success"; jq -c --arg w "$w" '(.jobs[] | select(.name == "uikit list (sample board) 2/2")) |= (.status = $w | .conclusion = null)' "$S/jobs.json" > "$S/jobs.json.new" && mv "$S/jobs.json.new" "$S/jobs.json"
+  is "a test job listed as $w is going: nothing is started" 0 "" "^nothing to start: .*UI tests going)"
+done
 # The jobs address is read once for the UI build, then for the tests: call 2 is the first read of the tests.
 world; run_is in_progress; uibuild success; uibuild success 2; uibuild success 3; tests_are "queued queued queued queued" 3; status_then in_progress in_progress
 is "the everyday window: the UI build just went green and no test job is listed yet, then they are: waited for, nothing is started" 0 "" "^nothing to start: .*UI tests going)"
@@ -214,6 +225,12 @@ world; run_is completed; uibuild success; tests_are "skipped skipped skipped ski
 is "four test jobs skipped under a green UI build (the run was stopped before they began): the WHOLE run is started again" 0 "$RERUN" "^started: the ios run for this head (501) runs again (attempt 2), and its route took the UI jobs"
 world; run_is completed; uibuild success; again 2 in_progress
 is "a finished run with a green UI build that lists NO test job: never green on that; the whole run is started again" 0 "$RERUN" "^started: the ios run for this head (501) runs again (attempt 2)"
+# GitHub lists a matrix job that was never made under its name as written, the matrix part not filled in, and as
+# cancelled (measured on a run stopped early). "Re-run failed jobs" is not known to make it: the whole run.
+world; run_is completed; uibuild success; jq -c '.jobs += [{name: "ui tests (sample board) ${{ matrix.shard }}", status: "completed", conclusion: "cancelled"}, {name: "uikit list (sample board) ${{ matrix.shard }}", status: "completed", conclusion: "cancelled"}]' "$S/jobs.json" > "$S/jobs.json.new" && mv "$S/jobs.json.new" "$S/jobs.json"; again 2 in_progress
+is "test jobs listed under their unfilled matrix name (never made), though cancelled: the WHOLE run is started again, not the failed jobs" 0 "$RERUN" "^started: the ios run for this head (501) runs again (attempt 2)"
+world; run_is in_progress; uibuild success; status_then in_progress completed; again 2 in_progress
+is "no test job listed on a run that then ends: waited for, then the whole run is started again, with no stop" 0 "$RERUN" "^started: the ios run for this head (501) runs again (attempt 2)"
 
 # CONTROL: the step as it was (it never read the test jobs) says "nothing to start" for the case seen, so the case above can fail.
 sed -e 's/^\( *\)tests=\$(teststate) || tests=.*$/\1tests=ran/' "$T/start.sh" > "$T/start-old.sh"

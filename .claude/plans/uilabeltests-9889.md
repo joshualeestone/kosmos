@@ -32,6 +32,10 @@ The job's step decided from the `ui build (sample board)` job alone. Any ended U
 
 - Review round 2: a job that ran into its 75 minute limit is listed as cancelled (ios.yml says so), so the label runs it again too. Kept on purpose: the label is somebody asking for the UI on this head, that job gave no verdict, and the two cannot be told apart from the job list. The cost is one more long job per label put on, by a person's own act.
 
+- Review round 3, two things:
+  - A label that lands while the run is still being stopped saw a test job running beside cancelled ones and read it as "going", a green "nothing to start" for a UI about to be untested. That mix is now its own word, "stopping": waited for, and red if it does not settle. An attempt started by "Re-run failed jobs" lists no cancelled job beside the going ones (measured on two), so the two are not confused.
+  - Test jobs that were never made are NOT listed as skipped or absent, as round 1 assumed: on a run stopped before the matrix was filled in, GitHub lists them under the name as written in ios.yml (the matrix expression unfilled) and as cancelled. Measured under a cancelled UI build; the same under a green one is reasoned. A name of that shape now reads "unstarted" whatever its result, so it takes the whole re-run. The skipped and none-listed readings stay as a second net.
+
 ## Not changed
 
 - The first gap of the same day (a label on a pull request whose stored merge commit predates this workflow is heard by nothing) ends by itself and has no workflow run to put words in.
