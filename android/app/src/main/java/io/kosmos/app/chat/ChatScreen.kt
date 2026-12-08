@@ -1163,7 +1163,7 @@ private fun MessageRow(
                 // read. The tap area is at least 48dp (the outer box); the pill drawn inside keeps its own height.
                 val shape = RoundedCornerShape(12.dp)
                 Box(Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 2.dp), contentAlignment = Alignment.Center) {
-                    Box(Modifier.clickable(role = Role.Button, onClick = onOpenBoard)
+                    Box(Modifier.clip(shape).clickable(role = Role.Button, onClick = onOpenBoard)
                         .clearAndSetSemantics { contentDescription = spoken; role = Role.Button }
                         .minimumInteractiveComponentSize(),
                         contentAlignment = Alignment.Center) {
@@ -1171,7 +1171,16 @@ private fun MessageRow(
                         Box(Modifier.clip(shape).background(p.card)
                             .then(if (edge != null) Modifier.border(Dp.Hairline, edge, shape) else Modifier)
                             .padding(horizontal = 12.dp, vertical = 9.dp)) {
-                            Text(line + " " + Chat.opensElsewhereMark, color = p.secondary, fontSize = 13.sp, textAlign = TextAlign.Start)
+                            val at = Chat.wayThroughNameAt(way, line, name)
+                            val drawn = buildAnnotatedString {
+                                if (at == null) append(line) else {
+                                    append(line.substring(0, at.first))
+                                    withStyle(SpanStyle(fontWeight = FontWeight.SemiBold, color = p.askedWord)) { append(line.substring(at)) }
+                                    append(line.substring(at.last + 1))
+                                }
+                                append(" " + Chat.opensElsewhereMark)
+                            }
+                            Text(drawn, color = p.secondary, fontSize = 13.sp, textAlign = TextAlign.Start)
                         }
                     }
                 }

@@ -59,6 +59,32 @@ class ChatWayThroughTest {
         }
     }
 
+    // MARK: the agent's name in the line (the iPhone's wayText: semibold, the asked colour)
+
+    @Test fun unsentWordsMarkTheAgentsName() {
+        val line = Chat.wayThroughLine(Chat.WayThrough.DRAFT, "Dana Ruiz", open = false)
+        val at = Chat.wayThroughNameAt(Chat.WayThrough.DRAFT, line, "Dana Ruiz")!!
+        assertEquals("Dana Ruiz", line.substring(at))
+        assertEquals("Words sat unsent in ", line.substring(0, at.first))
+    }
+
+    @Test fun aFileLineHasNoNameToMark() {
+        val line = Chat.wayThroughLine(Chat.WayThrough.ATTACHMENT, "Dana", open = false)
+        assertNull(Chat.wayThroughNameAt(Chat.WayThrough.ATTACHMENT, line, "Dana"))
+    }
+
+    @Test fun aNameThatIsNotWhereExpectedIsNotMarked() {
+        // An empty name, or a line that does not start as the draft line does: nothing marked, never a wrong range.
+        assertNull(Chat.wayThroughNameAt(Chat.WayThrough.DRAFT, "Words sat unsent in 's input box.", ""))
+        assertNull(Chat.wayThroughNameAt(Chat.WayThrough.DRAFT, "Something else entirely", "Dana"))
+    }
+
+    @Test fun theDrawnLineMarksTheName() {
+        val b = wayBranch(chatScreen())
+        assertTrue(b.contains("val at = Chat.wayThroughNameAt(way, line, name)"))
+        assertTrue(b.contains("withStyle(SpanStyle(fontWeight = FontWeight.SemiBold, color = p.askedWord))"))
+    }
+
     // MARK: the way a row is shown as (a question the agent waits on can be shown as a permission)
 
     @Test fun aRowNotAskedIsShownAsItCame() {
@@ -96,7 +122,7 @@ class ChatWayThroughTest {
     private fun wayBranch(src: String): String {
         val start = src.indexOf("r.wayThrough != null -> {")
         assertTrue("MessageRow has a way-through branch", start >= 0)
-        val end = src.indexOf("\n        else -> {", start)
+        val end = src.indexOf("\n        else ->", start)
         assertTrue("the way-through branch ends before the bubble", end > start)
         return src.substring(start, end)
     }
@@ -118,7 +144,7 @@ class ChatWayThroughTest {
         val size = b.indexOf(".minimumInteractiveComponentSize()")
         assertTrue("the tap area is at least the minimum, on the clickable element", size > name &&
             !b.substring(name, size).contains("Box("))
-        assertTrue("the arrow is drawn after the words", b.contains("Text(line + \" \" + Chat.opensElsewhereMark"))
+        assertTrue("the arrow is drawn after the words", b.contains("append(\" \" + Chat.opensElsewhereMark)"))
     }
 
     @Test fun theEdgeIsTheIphonesLightOnlyHairline() {

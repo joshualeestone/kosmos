@@ -309,6 +309,15 @@ object Chat {
     fun wayThroughSpoken(way: WayThrough, name: String): String? =
         if (wayThroughOpensBoard(way)) wayThroughLine(way, name, open = false) else null
 
+    /** kosmos#8046: where the agent's name sits in a way-through button's line, drawn semibold in the asked colour (the
+     *  iPhone's wayText: unsent words name the agent; a file's line has no name). Null when there is none to mark. */
+    fun wayThroughNameAt(way: WayThrough, line: String, name: String): IntRange? {
+        if (way != WayThrough.DRAFT || name.isEmpty()) return null
+        val prefix = "Words sat unsent in "
+        if (!line.startsWith(prefix + name)) return null
+        return prefix.length until prefix.length + name.length
+    }
+
     /** kosmos#8046: drawn after a way-through button's words, for "opens elsewhere" (the iPhone's board icon,
      *  arrow.up.forward.square). Never spoken: the button's name is [wayThroughSpoken]. */
     const val opensElsewhereMark = "↗"
