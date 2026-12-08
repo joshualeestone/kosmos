@@ -502,3 +502,12 @@ test('review 13: a linked objects folder is refused before anything is read thro
   const fine = await check([], 0, ROOTS);
   assert.equal(fine.incomplete, false, 'CONTROL: nothing left out reads complete');
 });
+
+test('pre-pr: a folder named git on PATH is not taken for git; a real git after it is (CONTROL)', { skip: process.platform === 'win32' }, async () => {
+  const d1 = path.join(BASE, 'pathdir1'); fs.mkdirSync(path.join(d1, 'git'), { recursive: true });
+  const d2 = path.join(BASE, 'pathdir2'); fs.mkdirSync(d2, { recursive: true });
+  const real = path.join(d2, 'git'); fs.writeFileSync(real, '#!/bin/sh\n'); fs.chmodSync(real, 0o755);
+  const saved = process.env.PATH;
+  process.env.PATH = d1 + path.delimiter + d2;
+  try { assert.equal(rh.defaultWhichGit(), real); } finally { process.env.PATH = saved; }
+});
