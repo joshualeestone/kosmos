@@ -18,7 +18,9 @@ const START = "  const oldCode = document.getElementById('d-oldcode');";
 const END = '  /* #5668: the token-only guard';
 const at = RAW.indexOf(START);
 assert.ok(at > -1, 'the kosmos#10375 block vanished from paintDetailState');
-const BLOCK = RAW.slice(at, RAW.indexOf(END, at));
+const endAt = RAW.indexOf(END, at);
+assert.ok(endAt > at, 'the #5668 comment that ends the kosmos#10375 block moved (re-anchor this test)');
+const BLOCK = RAW.slice(at, endAt);
 
 function stubDoc() {
   const els = {

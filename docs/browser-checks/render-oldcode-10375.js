@@ -77,9 +77,12 @@ function initStub() {
       const b = document.getElementById('d-oldcode-restart').getBoundingClientRect();
       const t = document.getElementById('d-oldcode-text');
       return { w: r.width, h: r.height, bw: b.width, bh: b.height, buttonBelow: b.top >= t.getBoundingClientRect().bottom - 1,
-        clipped: t.scrollWidth > t.clientWidth + 1, color: getComputedStyle(p).color };
+        /* The note is a block <p>; its sentence a span inside it. Clipping is measured on the <p> (an inline span has no
+           client box, so its own scroll sizes are 0 and could never differ), and the sentence must end inside it. */
+        clipped: p.scrollWidth > p.clientWidth + 1 || t.getBoundingClientRect().right > r.right + 1,
+        textW: t.getBoundingClientRect().width, color: getComputedStyle(p).color };
     });
-    chk(box.w > 100 && box.h > 20 && box.bw > 20 && box.bh > 15, 'the note and its Restart are laid out with a real size', JSON.stringify(box));
+    chk(box.w > 100 && box.h > 20 && box.bw > 20 && box.bh > 15 && box.textW > 100, 'the note and its Restart are laid out with a real size', JSON.stringify(box));
     chk(box.buttonBelow === true && box.clipped === false, 'the Restart sits under the sentence and the sentence is not clipped', JSON.stringify(box));
 
     // The real button opens the ordinary restart confirm for this agent.
