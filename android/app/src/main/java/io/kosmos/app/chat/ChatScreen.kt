@@ -104,6 +104,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -174,6 +175,9 @@ class ChatPalette(val dark: Boolean) {
     /** A choice button's fill (AgentsView.swift's Palette.card) and edge (ChatChoices.swift's optionStroke, 3:1). */
     val card = pair(0xffffff, 0x17191c)
     val optionStroke = pair(0x82878f, 0x6e7278)
+    /** kosmos#8046: a way-through pill's hairline edge, as ChatView.swift's Palette.pillStroke: light mode only (white on
+     *  the white ground barely shows without it), none in dark, where the card already stands off the black ground. */
+    val pillStroke: Color? = if (dark) null else Color(0xFFE3E1DC)
     /** A permission's detail box (ChatChoices.swift's Palette.sunk): the ink at 5% (light) or the paper at 6% (dark). */
     val sunk = if (dark) Color(0xf5f5f4 or 0x0F000000) else Color(0x14161a or 0x0D000000)
 }
@@ -1174,16 +1178,21 @@ private fun MessageRow(
             val line = Chat.wayThroughLine(way, name, open = asking)
             val spoken = Chat.wayThroughSpoken(way, name)
             if (spoken != null) {
-                // The iPhone's pill: the card fill with a hairline edge, the words, then an arrow for "opens elsewhere"
-                // (the iPhone's board icon). TalkBack hears only `spoken`, once, as a button: the arrow is not read.
+                // The iPhone's pill: the card fill with its hairline edge (light only), the words, then an arrow for "opens
+                // elsewhere" (the iPhone's board icon). TalkBack hears only `spoken`, once, as a button: the arrow is not
+                // read. The tap area is at least 48dp (the outer box); the pill drawn inside keeps its own height.
                 val shape = RoundedCornerShape(12.dp)
-                Box(Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 6.dp), contentAlignment = Alignment.Center) {
-                    Box(Modifier.clip(shape).background(p.card).border(0.5.dp, p.separator, shape)
-                        .clickable(role = Role.Button, onClick = onOpenBoard)
+                Box(Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 2.dp), contentAlignment = Alignment.Center) {
+                    Box(Modifier.clickable(role = Role.Button, onClick = onOpenBoard)
                         .clearAndSetSemantics { contentDescription = spoken; role = Role.Button }
-                        .heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 9.dp),
+                        .minimumInteractiveComponentSize(),
                         contentAlignment = Alignment.Center) {
-                        Text(line + " " + Chat.opensElsewhereMark, color = p.secondary, fontSize = 13.sp, textAlign = TextAlign.Center)
+                        val edge = p.pillStroke
+                        Box(Modifier.clip(shape).background(p.card)
+                            .then(if (edge != null) Modifier.border(Dp.Hairline, edge, shape) else Modifier)
+                            .padding(horizontal = 12.dp, vertical = 9.dp)) {
+                            Text(line + " " + Chat.opensElsewhereMark, color = p.secondary, fontSize = 13.sp, textAlign = TextAlign.Start)
+                        }
                     }
                 }
             } else {
