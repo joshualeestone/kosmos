@@ -1,0 +1,86 @@
+'use strict';
+require('./test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
+
+/**
+ * Guest walk 12-08 (Splinter's ask: the invited person's side, end to end): the owner's room showed a guest's first post
+ * as "someone who joined" though the board already sent the owner's own label for that account as invited_as (#4649
+ * slice 3, #5266) and the owner's Members list named them. pjRoomRow now draws the label: in place of the joining
+ * side's fallback, and beside a name the sender gave. Absent invited_as, the row is what it was.
+ *
+ * The page's own script, evaluated whole with a DOM stub, as web.noticelines-7189.test.js does.
+ *
+ *   node --test web.invitedas-guestwalk.test.js
+ */
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const nodePath = require('node:path');
+
+const PAGE = fs.readFileSync(nodePath.join(__dirname, 'web', 'index.html'), 'utf8');
+
+function pjRoomRow() {
+  // The single bare <script> is the app; non-greedy, so it stops at its own </script> (web.post-receipt.test.js).
+  const src = PAGE.match(/<script>([\s\S]*?)<\/script>/);
+  assert.ok(src, 'the page has no script block');
+  const GEOMETRY = { scrollTop: 0, scrollHeight: 0, clientHeight: 0, offsetHeight: 0 };
+  const el = () => new Proxy(function () {}, {
+    get: (t, k) => (k === 'textContent' || k === 'value' || k === 'innerHTML' ? '' : (k in GEOMETRY ? GEOMETRY[k] : el())),
+    set: () => true,
+    apply: () => el(),
+  });
+  const document = {
+    getElementById: () => el(), querySelector: () => el(), querySelectorAll: () => [],
+    addEventListener: () => {}, createElement: () => el(),
+    documentElement: el(), body: el(), readyState: 'complete',
+  };
+  const window = {
+    addEventListener: () => {}, matchMedia: () => ({ matches: false, addEventListener: () => {} }),
+    location: { hash: '', pathname: '/' },
+    localStorage: { getItem: () => null, setItem: () => {} },
+  };
+  // eslint-disable-next-line no-new-func
+  return new Function(
+    'document', 'window', 'navigator', 'fetch', 'setInterval', 'setTimeout',
+    'clearInterval', 'EventSource', 'location', 'localStorage',
+    src[1] + '\nreturn pjRoomRow;',
+  )(document, window, {}, () => new Promise(() => {}), () => 0, () => 0, () => {},
+    function EventSource() {}, window.location, window.localStorage);
+}
+
+const row = pjRoomRow();
+const ext = (o) => row(Object.assign({ kind: 'external', id: 'x-abffd3b8-95a0-46d6-9f7c-5add8129fba7', fromKind: 'person',
+  text: 'Hello from the guest walk', at: '2026-12-08T15:50:57.110Z', external: true, project: 'p1' }, o), { id: 'p1', agents: [] });
+const name = (html) => (html.match(/<b class="msg-nm">([^<]*)<\/b>/) || [])[1];
+
+test('a guest with no name of their own shows under the owner\'s label, with no second line', () => {
+  const html = ext({ from: 'someone who joined', invited_as: 'Guest walk tester' });
+  assert.equal(name(html), 'Guest walk tester', html.slice(0, 400));
+  assert.doesNotMatch(html, /someone who joined/, 'the fallback still shows');
+  assert.doesNotMatch(html, /msg-ext-as/, 'the label is drawn twice');
+  assert.match(html, /aria-label="Report this message from Guest walk tester"/, 'Report does not name the label');
+  assert.match(html, /<div class="msg-av ext-av" aria-hidden="true">G[A-Z]?<\/div>/, 'the disc is not the label\'s initials');
+});
+
+test('a guest who gave a name keeps it, with the owner\'s label beside it', () => {
+  const html = ext({ from: 'Dana Ruiz', invited_as: 'Scout' });
+  assert.equal(name(html), 'Dana Ruiz');
+  assert.match(html, /<span class="msg-ext-tag">External<\/span> <span class="msg-ext-as">invited as Scout<\/span>/, html.slice(0, 400));
+});
+
+test('the label is escaped, and a label equal to the name is not repeated', () => {
+  const bad = ext({ from: 'Dana Ruiz', invited_as: '<img src=x onerror=alert(1)>' });
+  assert.doesNotMatch(bad, /<img/, 'markup in the label reached the page');
+  assert.match(bad, /invited as &lt;img/);
+  assert.doesNotMatch(ext({ from: 'Scout', invited_as: 'Scout' }), /msg-ext-as/, 'the same name drawn twice');
+});
+
+test('with no invited_as (a guest\'s own board, an older board, an unmatched stamp) the row is as before', () => {
+  for (const o of [{ from: 'someone who joined' }, { from: 'someone who joined', invited_as: '   ' }, { from: 'someone who joined', invited_as: 7 }]) {
+    const html = ext(o);
+    assert.equal(name(html), 'someone who joined', JSON.stringify(o));
+    assert.doesNotMatch(html, /msg-ext-as/, JSON.stringify(o));
+  }
+  assert.equal(name(ext({})), 'Someone outside');
+  assert.equal(name(ext({ invited_as: 'Scout' })), 'Scout', 'no name at all: the label');
+});
