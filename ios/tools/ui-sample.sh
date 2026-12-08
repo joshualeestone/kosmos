@@ -482,19 +482,24 @@ fi
 # nothing about the test, which never ran a step. So when EVERY still-red test failed only with those words, the simulator
 # is replaced and only those tests run once more, in this job, and the output says so. A test with any other failure line
 # (an assertion, a UI query that timed out) is a real red and is never run again here, and nor is anything beside it:
-# with a real red in the job the job is red anyway. At most UI_SAMPLE_RELAUNCH_MAX tests (3), and not past
+# with a real red in the job the job is red anyway. At most UI_SAMPLE_RELAUNCH_MAX tests (1: every sighting had one,
+# and the sum below is for one), and not past
 # UI_SAMPLE_RELAUNCH_BEFORE seconds into the script (45 minutes): about 5 minutes of the job come before this script, a
 # new simulator is about 2, and one test with its retry is at most 14 on --uikit (two 7-minute allowances), which is 66
-# of the job's 75. Once only, like #9811's.
+# of the job's 75; the lazy arm has no per-test allowance, so the relaunch run is given --uikit's 7 minutes (review 1:
+# the longest UI test measured is under 2). Once only, like #9811's.
 launch_words='Failed to launch <XCUIApplicationImpl|Timed out while launching application|Failed to get background assertion for target app'
-launch_only() {   # $1 a test (Class.test): true when it has failure lines in $log and every one is a launch failure
+launch_only() {   # $1 a test (Class.test): true when it has failure lines in $log, every one is a launch failure,
+  # and at least one is the launch TIMEOUT (review 1: a "Failed to launch" without it can be the app crashing at launch,
+  # which is the app's fault, not the simulator's, and is never run again here).
   local lines
   lines="$(grep -F "error: -[KosmosUITests.${1%%.*} ${1##*.}] : " "$log" 2>/dev/null)"
   [ -n "$lines" ] || return 1
-  ! printf '%s\n' "$lines" | grep -v -q -E "$launch_words"
+  printf '%s\n' "$lines" | grep -v -q -E "$launch_words" && return 1
+  printf '%s\n' "$lines" | grep -q -F 'Timed out while launching application'
 }
 still_red() { "$here/ui-sample-tally.sh" "$log" | sed -n 's/ failed$//p'; }
-relaunched=""
+relaunched=""; relaunched_tests=""
 if [ "$rc" -ne 0 ]; then
   red="$(still_red)"
   nred="$(printf '%s' "$red" | grep -c .)"
@@ -506,7 +511,7 @@ EOF
   else
     allgone=0
   fi
-  relaunch_max="${UI_SAMPLE_RELAUNCH_MAX:-3}"; relaunch_before="${UI_SAMPLE_RELAUNCH_BEFORE:-2700}"
+  relaunch_max="${UI_SAMPLE_RELAUNCH_MAX:-1}"; relaunch_before="${UI_SAMPLE_RELAUNCH_BEFORE:-2700}"
   case "$relaunch_max" in ''|*[!0-9]*) relaunch_max=0 ;; esac
   case "$relaunch_before" in ''|*[!0-9]*) relaunch_before=0 ;; esac
   if [ "$allgone" = 1 ] && [ "$nred" -gt "$relaunch_max" ]; then
@@ -514,9 +519,11 @@ EOF
   elif [ "$allgone" = 1 ] && [ "$SECONDS" -ge "$relaunch_before" ]; then
     echo "ui-sample: the app never launched for $nred test(s), $((SECONDS / 60)) minutes in: too late for a new simulator in this job (kosmos#10478)"
   elif [ "$allgone" = 1 ]; then
-    echo "ui-sample: the app never launched for $nred test(s), which ran no step; running only them once more on a new simulator (kosmos#10478):"
+    echo "ui-sample: the app never launched for $nred test(s) (a launch timeout, not a failed check); running only them once more on a new simulator (kosmos#10478):"
     printf '%s\n' "$red" | sed 's/^/ui-sample:   /'
     [ -n "${GITHUB_ACTIONS:-}" ] && echo "::warning title=ui-sample::the app did not launch for $(printf '%s' "$red" | paste -sd ' ' -); running them once more on a new simulator"
+    # Review 1: if #9811's second try also ran, its first simulator is deleted again now, as cleanup would have.
+    [ -n "$old_udid" ] && { xcrun simctl shutdown "$old_udid" >/dev/null 2>&1; xcrun simctl delete "$old_udid" >/dev/null 2>&1; }
     xcrun simctl shutdown "$udid" >/dev/null 2>&1; xcrun simctl delete "$udid" >/dev/null 2>&1; old_udid="$udid"; udid=""
     if [ -d "$work/result.xcresult" ]; then
       if [ -n "${UI_SAMPLE_FAILED_RESULT:-}" ]; then
@@ -529,13 +536,15 @@ EOF
     relaunched=" (the app never launched for $nred test(s); they ran once more on a new simulator)"
     make_simulator "-relaunch"
     printf '\n' >> "$log"
-    only_all="$only"; only=""
+    only_all="$only"; only=""; allow_all="$allow"
+    [ -n "$allow" ] || allow="-test-timeouts-enabled YES -default-test-execution-time-allowance 420 -maximum-test-execution-time-allowance 420"
     while IFS= read -r t; do only="$only -only-testing:KosmosUITests/${t%%.*}/${t##*.}"; done <<EOF
 $red
 EOF
     run_xcodebuild
     rc=$?
-    only="$only_all"
+    only="$only_all"; allow="$allow_all"
+    relaunched_tests="$red"
   fi
 fi
 # kosmos#10478 END
@@ -557,9 +566,17 @@ ran="$(printf '%s\n' "$tally" | grep -c -E ' (passed|failed|skipped)$')"
 skipped="$(printf '%s\n' "$tally" | grep -c ' skipped$')"   # #7654: a check that says it could not test here
 failed="$(printf '%s\n' "$tally" | grep -c ' failed$')"
 flaky="$(printf '%s\n' "$tally" | grep ' flaky$' | sed 's/ flaky$//')"
+# kosmos#10478 review 1: a test that passed only after a new simulator was a launch timeout, not a flaky check, so it is
+# kept out of the FLAKY lines (which ui-flaky-count.sh counts per test) and named RELAUNCHED instead.
+relaunch_passed=""
+if [ -n "$relaunched_tests" ] && [ -n "$flaky" ]; then
+  relaunch_passed="$(printf '%s\n' "$flaky" | grep -F -x -f <(printf '%s\n' "$relaunched_tests"))"
+  flaky="$(printf '%s\n' "$flaky" | grep -v -F -x -f <(printf '%s\n' "$relaunched_tests"))"
+fi
 # kosmos#7609: on a red run too: each flake's first-try words, a warning on the run, and a test's own UI-NOTE lines (the log is deleted with the run).
 flaky_report() {
   grep -h 'UI-NOTE' "$log" | sort -u | cut -c1-200
+  [ -n "$relaunch_passed" ] && printf '%s\n' "$relaunch_passed" | sed 's/^/RELAUNCHED /; s/$/: the app did not launch, then it passed on a new simulator (kosmos#10478)/'
   [ -n "$flaky" ] || return 0
   [ -n "${GITHUB_ACTIONS:-}" ] && echo "::warning title=ui-sample::FLAKY, failed once: $(printf '%s' "$flaky" | paste -sd ' ' -)"
   printf '%s\n' "$flaky" | while IFS= read -r t; do
@@ -598,7 +615,7 @@ fi
 # Only the words of tests that are still failing, once each: a test that passed on its retry is reported by flaky_report.
 stillred="$(printf '%s\n' "$tally" | sed -n 's/ failed$//p')"
 why=""
-[ -n "$stillred" ] && why="$(sed -n 's/.*error: -\[KosmosUITests\.\([A-Za-z0-9_]*\) \([A-Za-z0-9_]*\)\] : /\1.\2: /p' "$log" | grep -F -f <(printf '%s\n' "$stillred" | sed 's/$/:/') | awk -F: '!seen[$1]++' | head -3)"
+[ -n "$stillred" ] && why="$(sed -n 's/.*error: -\[KosmosUITests\.\([A-Za-z0-9_]*\) \([A-Za-z0-9_]*\)\] : /\1.\2: /p' "$log" | grep -F -f <(printf '%s\n' "$stillred" | sed 's/$/:/') | awk -F: -v last="${relaunched_tests:+1}" 'last { if (!($1 in w)) k[++n] = $1; w[$1] = $0; next } !seen[$1]++ { print } END { for (i = 1; i <= n; i++) print w[k[i]] }' | head -3)"
 # kosmos#10478: a test still red only because the app never launched ran no step, so it is named as that, apart from a
 # failed check, and the count says how many of the failed it is.
 nolaunch=""
@@ -616,7 +633,7 @@ echo "FAIL  ui-sample: $ran of $want ran, $failed failed (xcodebuild exited $rc)
 [ -n "$stillred" ] && printf '%s\n' "$stillred" | sed 's/^/STILLRED /'
 if [ -n "$nolaunch" ]; then
   printf '%s\n' "$nolaunch" | sed 's/^/APP DID NOT LAUNCH /'
-  [ -n "${GITHUB_ACTIONS:-}" ] && echo "::error title=ui-sample::the app did not launch on the simulator for $(printf '%s' "$nolaunch" | paste -sd ' ' -): those tests ran no step, so no check of theirs failed (kosmos#10478)"
+  [ -n "${GITHUB_ACTIONS:-}" ] && echo "::error title=ui-sample::the app did not launch on the simulator for $(printf '%s' "$nolaunch" | paste -sd ' ' -): a launch timeout, not a failed check (kosmos#10478)"
 fi
 timedout_report
 flaky_report

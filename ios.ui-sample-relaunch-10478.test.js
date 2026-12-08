@@ -52,7 +52,7 @@ const ok = (t) => tc(t, 'started') + '\n' + tc(t, 'passed', '12.3') + '\n';
 
 // Each run is [what xcodebuild writes to the log, its exit code]; the first has happened when the block starts, as in the
 // script. Simulator calls are counted, never made.
-function run(runs, { env = {}, seconds = 0, keepFor = false } = {}) {
+function run(runs, { env = {}, seconds = 0, keepFor = false, allow = '', oldUdid = '' } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'uirl-'));
   const log = path.join(dir, 'xcodebuild.log');
   runs.forEach(([text], i) => fs.writeFileSync(path.join(dir, 'run' + (i + 1) + '.txt'), text));
@@ -60,14 +60,14 @@ function run(runs, { env = {}, seconds = 0, keepFor = false } = {}) {
   fs.mkdirSync(path.join(dir, 'result.xcresult'));
   const sh = [
     'set -u', 'here=' + JSON.stringify(TOOLS), 'work=' + JSON.stringify(dir), 'log=' + JSON.stringify(log),
-    'udid=FIRST', 'old_udid=', 'n=0', 'made=0', 'only=" -only-testing:KosmosUITests/AllOfThem"', 'SECONDS=' + seconds,
+    'udid=FIRST', 'old_udid=' + oldUdid, 'n=0', 'made=0', 'only=" -only-testing:KosmosUITests/AllOfThem"', 'allow=' + JSON.stringify(allow), 'SECONDS=' + seconds,
     keepFor ? 'UI_SAMPLE_FAILED_RESULT=' + JSON.stringify(path.join(dir, 'kept.xcresult')) : '',
-    'run_xcodebuild() { n=$((n + 1)); echo "RUN-$n-ON-$udid ONLY:$only"; [ -e "$work/result.xcresult" ] && echo "BUNDLE-THERE-AT-RUN-$n"; [ -f "$work/run$n.txt" ] || { echo "NO-RUN-$n-SCRIPTED"; return 99; }; cat "$work/run$n.txt" >> "$log"; return "$(cat "$work/run$n.rc")"; }',
+    'run_xcodebuild() { n=$((n + 1)); echo "RUN-$n-ON-$udid ONLY:$only"; echo "ALLOW-$n:$allow"; [ -e "$work/result.xcresult" ] && echo "BUNDLE-THERE-AT-RUN-$n"; [ -f "$work/run$n.txt" ] || { echo "NO-RUN-$n-SCRIPTED"; return 99; }; cat "$work/run$n.txt" >> "$log"; return "$(cat "$work/run$n.rc")"; }',
     'make_simulator() { made=$((made + 1)); udid="NEW$made"; echo "MADE-SIMULATOR $1" >> "$work/sim.txt"; }',
     'xcrun() { echo "XCRUN $*" >> "$work/sim.txt"; }',
     'run_xcodebuild', 'rc=$?',
     block(),
-    'echo "RUNS=$n MADE=$made RC=$rc UDID=$udid${old_udid:+ OLD=$old_udid}"', 'echo "RELAUNCHED=$relaunched"', 'echo "ONLY-AFTER:$only"',
+    'echo "RUNS=$n MADE=$made RC=$rc UDID=$udid${old_udid:+ OLD=$old_udid}"', 'echo "RELAUNCHED=$relaunched"', 'echo "ONLY-AFTER:$only ALLOW-AFTER:$allow"', 'echo "RELAUNCHED-TESTS=$relaunched_tests"',
   ].join('\n');
   const r = spawnSync('/bin/bash', ['-c', sh], { encoding: 'utf8', timeout: 30000, env: Object.assign({}, CLEAN_ENV, env) });
   const out = r.stdout.split('\n').filter(Boolean);
@@ -86,11 +86,19 @@ test('#10478: the app never launched for the only red test: a new simulator, onl
   const r = run([[neverLaunched(A) + ok(B), 65], [ok(A), 0]]);
   assert.equal(r.err, '');
   assert.equal(r.last, 'RUNS=2 MADE=1 RC=0 UDID=NEW1 OLD=FIRST', r.out.join('\n'));
-  assert.ok(r.out.some((l) => /the app never launched for 1 test\(s\), which ran no step; running only them once more on a new simulator/.test(l)), r.out.join('\n'));
+  assert.ok(r.out.some((l) => /the app never launched for 1 test\(s\) \(a launch timeout, not a failed check\); running only them once more on a new simulator/.test(l)), r.out.join('\n'));
   assert.ok(r.out.includes('ui-sample:   ' + A), r.out.join('\n'));
   // Only that test runs again, by its own name; the whole list is back afterwards.
   assert.deepEqual(r.out.filter((l) => l.startsWith('RUN-')), ['RUN-1-ON-FIRST ONLY: -only-testing:KosmosUITests/AllOfThem', 'RUN-2-ON-NEW1 ONLY: -only-testing:KosmosUITests/A11yActionsUITests/testMessageActionsOnAnAgentsMessageOpensCopyWithoutDelete']);
-  assert.ok(r.out.includes('ONLY-AFTER: -only-testing:KosmosUITests/AllOfThem'), r.out.join('\n'));
+  assert.ok(r.out.includes('ONLY-AFTER: -only-testing:KosmosUITests/AllOfThem ALLOW-AFTER:'), r.out.join('\n'));
+  assert.ok(r.out.includes('RELAUNCHED-TESTS=' + A), r.out.join('\n'));
+  // Review 1: the lazy arm has no per-test allowance, so the relaunch run gets --uikit's 7 minutes; --uikit's own stays.
+  assert.deepEqual(r.out.filter((l) => l.startsWith('ALLOW-')), ['ALLOW-1:', 'ALLOW-2:-test-timeouts-enabled YES -default-test-execution-time-allowance 420 -maximum-test-execution-time-allowance 420']);
+  const uk = run([[neverLaunched(A), 65], [ok(A), 0]], { allow: '-test-timeouts-enabled YES -default-test-execution-time-allowance 99' });
+  assert.deepEqual(uk.out.filter((l) => l.startsWith('ALLOW-2')), ['ALLOW-2:-test-timeouts-enabled YES -default-test-execution-time-allowance 99']);
+  // Review 1: if #9811's second try ran too, its first simulator is deleted again before the relaunch's is made.
+  const both = run([[neverLaunched(A), 65], [ok(A), 0]], { oldUdid: 'ZERO' });
+  assert.deepEqual(both.sim, ['XCRUN simctl shutdown ZERO', 'XCRUN simctl delete ZERO', 'XCRUN simctl shutdown FIRST', 'XCRUN simctl delete FIRST', 'MADE-SIMULATOR -relaunch']);
   // The old simulator goes before the new one is made, by name.
   assert.deepEqual(r.sim, ['XCRUN simctl shutdown FIRST', 'XCRUN simctl delete FIRST', 'MADE-SIMULATOR -relaunch']);
   assert.ok(r.out.includes('RELAUNCHED= (the app never launched for 1 test(s); they ran once more on a new simulator)'), r.out.join('\n'));
@@ -114,6 +122,9 @@ test('#10478: a real red is never run again: any other failure line, in that tes
     ['a failed check beside a launch failure', neverLaunched(A) + red(B, CHECK)],
     ['a launch failure, then a failed check on the retry', [tc(A, 'started'), err(A, LAUNCH), tc(A, 'failed', '65.7'), tc(A, 'started'), err(A, CHECK), tc(A, 'failed', '12.3')].join('\n') + '\n'],
     ['a UI query that timed out (not a launch)', red(A, QUERY)],
+    // Review 1: a "Failed to launch" with no launch timeout can be the app crashing at launch, the app's own fault.
+    ['a launch failure that is not a timeout', red(A, 'Failed to launch <XCUIApplicationImpl: 0x1 io.kosmos.app> via Xcode: The application crashed on launch.')],
+    ['only a background assertion, no launch timeout', red(A, ASSERTION)],
     ['a failed check only', red(B, CHECK)],
     ['a red test with no failure line at all', tc(A, 'started') + '\n' + tc(A, 'failed', '1.0') + '\n'],
   ]) {
@@ -129,12 +140,16 @@ test('#10478: a real red is never run again: any other failure line, in that tes
 });
 
 test('#10478: the limits: how many tests, how late, and a value that is not a number', MAC_ONLY, () => {
+  // One by default (the time sum holds for one test; every sighting had one).
+  const two = run([[neverLaunched(A) + neverLaunched(B), 65], [ok(A) + ok(B), 0]]);
+  assert.equal(two.last, 'RUNS=1 MADE=0 RC=65 UDID=FIRST', two.out.join('\n'));
+  assert.ok(two.out.includes('ui-sample: 2 tests never launched, more than 1: no new simulator for them (kosmos#10478)'), two.out.join('\n'));
   const four = neverLaunched(A) + neverLaunched(B) + neverLaunched(C) + neverLaunched(D);
-  const r = run([[four, 65], [ok(A), 0]]);
+  const r = run([[four, 65], [ok(A), 0]], { env: { UI_SAMPLE_RELAUNCH_MAX: '3' } });
   assert.equal(r.last, 'RUNS=1 MADE=0 RC=65 UDID=FIRST', r.out.join('\n'));
   assert.ok(r.out.includes('ui-sample: 4 tests never launched, more than 3: no new simulator for them (kosmos#10478)'), r.out.join('\n'));
-  // Three is within the limit (the control).
-  const three = run([[neverLaunched(A) + neverLaunched(B) + neverLaunched(C), 65], [ok(A) + ok(B) + ok(C), 0]]);
+  // Three is within a limit of three (the control).
+  const three = run([[neverLaunched(A) + neverLaunched(B) + neverLaunched(C), 65], [ok(A) + ok(B) + ok(C), 0]], { env: { UI_SAMPLE_RELAUNCH_MAX: '3' } });
   assert.equal(three.last, 'RUNS=2 MADE=1 RC=0 UDID=NEW1 OLD=FIRST', three.out.join('\n'));
   // Too late in the script: no new simulator, and it says so.
   const late = run([[neverLaunched(A), 65], [ok(A), 0]], { seconds: 2700 });
@@ -148,7 +163,7 @@ test('#10478: the limits: how many tests, how late, and a value that is not a nu
 });
 
 // The FAIL summary, run with the block's functions and a log, as the script reaches it.
-function failSummary(logText, { retried = '', relaunched = '', actions = false } = {}) {
+function failSummary(logText, { retried = '', relaunched = '', relaunchedTests = '', actions = false } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'uirs-'));
   const log = path.join(dir, 'xcodebuild.log');
   fs.writeFileSync(log, logText);
@@ -158,7 +173,7 @@ function failSummary(logText, { retried = '', relaunched = '', actions = false }
     'set -u', 'here=' + JSON.stringify(TOOLS), 'log=' + JSON.stringify(log), fns,
     'tally="$("$here/ui-sample-tally.sh" "$log")"', 'ran="$(printf \'%s\\n\' "$tally" | grep -c -E \' (passed|failed|skipped)$\')"',
     'failed="$(printf \'%s\\n\' "$tally" | grep -c \' failed$\')"', 'want=$ran', 'rc=65', 'short=""',
-    'retried=' + JSON.stringify(retried), 'relaunched=' + JSON.stringify(relaunched),
+    'retried=' + JSON.stringify(retried), 'relaunched=' + JSON.stringify(relaunched), 'relaunched_tests=' + JSON.stringify(relaunchedTests),
     summary(),
   ].join('\n');
   const r = spawnSync('/bin/bash', ['-c', sh], { encoding: 'utf8', timeout: 30000, env: Object.assign({}, CLEAN_ENV, actions ? { GITHUB_ACTIONS: 'true' } : {}) });
@@ -172,7 +187,7 @@ test('#10478: a test still red only because the app never launched is named as t
   assert.ok(r.out.includes('STILLRED ' + A) && r.out.includes('APP DID NOT LAUNCH ' + A), r.out.join('\n'));
   // On GitHub Actions it is also an error annotation of its own, which says no check of theirs failed.
   const gh = failSummary(neverLaunched(A), { actions: true });
-  assert.ok(gh.out.some((l) => l.startsWith('::error title=ui-sample::the app did not launch on the simulator for ' + A + ': those tests ran no step')), gh.out.join('\n'));
+  assert.ok(gh.out.some((l) => l.startsWith('::error title=ui-sample::the app did not launch on the simulator for ' + A + ': a launch timeout, not a failed check')), gh.out.join('\n'));
   assert.ok(!failSummary(neverLaunched(A)).out.some((l) => l.startsWith('::')), 'an annotation off GitHub Actions');
   // Beside a failed check: both are named, each as what it is.
   const mixed = failSummary(neverLaunched(A) + red(B, CHECK));
@@ -200,4 +215,36 @@ test('#10478: the block sits where the script needs it, and the summary lines ca
   // The workflow decides by the PASS line, so a relaunch that passes turns the job green with nothing else changed.
   const wf = fs.readFileSync(path.join(__dirname, '.github', 'workflows', 'ios.yml'), 'utf8');
   assert.ok((wf.match(/grep -q '\^PASS {2}ui-sample:'/g) || []).length >= 2, 'the workflow no longer reads the PASS line');
+});
+
+test('#10478 review 1: after a relaunch the summary gives each test its LAST failure words, so a real failure on the new simulator is not hidden', MAC_ONLY, () => {
+  const log = neverLaunched(A) + '\n' + red(A, CHECK);
+  const after = failSummary(log, { relaunchedTests: A });
+  assert.ok(after.out.includes(A + ': ' + CHECK), after.out.join('\n'));
+  assert.ok(!after.out.some((l) => l.includes('APP DID NOT LAUNCH')), after.out.join('\n'));
+  // The control: with no relaunch, each test keeps its first words, as before.
+  const before = failSummary(red(B, CHECK) + red(B, 'second words'));
+  assert.ok(before.out.includes(B + ': ' + CHECK) && !before.out.some((l) => l.includes('second words')), before.out.join('\n'));
+});
+
+test('#10478 review 1: a test that passed only on the new simulator is named RELAUNCHED, never FLAKY', MAC_ONLY, () => {
+  const a = SCRIPT.indexOf('flaky="$(printf'), b = SCRIPT.indexOf('# kosmos#8221 slice 14', a);
+  assert.ok(a > 0 && b > a, 'the flaky report moved: re-anchor this test');
+  const go = (logText, relaunchedTests) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'uirf-'));
+    const log = path.join(dir, 'xcodebuild.log');
+    fs.writeFileSync(log, logText);
+    const sh = ['set -u', 'here=' + JSON.stringify(TOOLS), 'log=' + JSON.stringify(log), 'relaunched_tests=' + JSON.stringify(relaunchedTests),
+      'tally="$("$here/ui-sample-tally.sh" "$log")"', SCRIPT.slice(a, b), 'flaky_report'].join('\n');
+    const r = spawnSync('/bin/bash', ['-c', sh], { encoding: 'utf8', timeout: 30000, env: Object.assign({}, CLEAN_ENV, { GITHUB_ACTIONS: 'true' }) });
+    return r.stdout.split('\n').filter(Boolean);
+  };
+  const flakyB = tc(B, 'started') + '\n' + err(B, CHECK) + '\n' + tc(B, 'failed', '1') + '\n' + ok(B);
+  const out = go(neverLaunched(A) + ok(A) + flakyB, A);
+  assert.ok(out.some((l) => l.startsWith('RELAUNCHED ' + A + ': the app did not launch, then it passed on a new simulator')), out.join('\n'));
+  assert.ok(!out.some((l) => l.startsWith('FLAKY ' + A)) && !out.some((l) => l.startsWith('::warning') && l.includes(A)), out.join('\n'));
+  // A real flaky test beside it is still FLAKY (the control).
+  assert.ok(out.some((l) => l.startsWith('FLAKY ' + B + ':')), out.join('\n'));
+  // With no relaunch, the same log names A as FLAKY, as before.
+  assert.ok(go(neverLaunched(A) + ok(A), '').some((l) => l.startsWith('FLAKY ' + A + ':')));
 });
