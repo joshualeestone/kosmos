@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: cutsignin-10086
-diff_hash: 4a8816b72eedc072596ea62931ecc458f2f8942c3b7dbac89866419320fc7b9f
+diff_hash: 3b1ac9cab0f6c82066e42456495b9570959ebce33b06ce3a9cb071728f963092
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-08T04:48:49Z
+timestamp: 2026-12-08T10:54:59Z
 iterations: 8
 converged: true
 ---
@@ -172,3 +172,7 @@ package.json conflicted on the one test:shell line (main changed it too). Resolv
 - The lib file never names the reader, and the privacy pin widens by one literal only (iterations 1, 8)
 - Every test arm uses a stub reader; nothing reads a real keychain on a developer Mac or a runner (iterations 2, 5, 8)
 - Fail-closed in two layers: release.sh's own markers before the lib, then the exact rc-1 answer (iterations 5, 7, 8)
+
+## After CI: Windows shard 4 (run 47989549048)
+
+The Windows runner called tools.cut-signin-dates-10086.test.js a new red: all 45 tests skip there, by design (they run release.sh lines in bash). Listed in ALL_SKIP_OK in tools/windows-tests.js with that reason. Reviewed in 1 blind round (sonnet): no finding. Shard 3 failed in server.attachment-stream-6734 (a memory bound on uploads), which this branch does not touch.
