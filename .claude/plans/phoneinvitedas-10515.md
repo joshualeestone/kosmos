@@ -8,6 +8,7 @@
 - `Board.externalWho(row, fallback:)` mirrors the board's xWho exactly: the label stands in for a person with no name or with the joining fallback, never for an agent; otherwise it goes on the line beside the name. `Board.joinedFallback` is the joining side's string.
 - RoomView: an outside row's name is `externalWho(...).who` (so the avatar's initial and the reply line follow); the label's line is drawn on its own row under the name, wrapping, as the board's `.msg-ext-as` wraps. The Block dialog names `externalWho(row, fallback: "this person").who`, the same as the toast and as the board's dialog.
 - The run key (`RoomRow.sender`) for an outside row now includes the label, so two guests who share the joining fallback are never one run under the first one's name.
+- The label's line is drawn with the name, on the first post of a run, as the phone already draws the name and the External tag; the board draws it on every row because it never runs outside rows together. Since the run key carries the label, a run never spans two labels.
 - Not changed: a reply to a guest still starts its draft with `@` and the raw sender name (the mention addresses the sender; the label is private to the owner).
 - `Board.roomFilter`: an outside row is found by the shown name plus the label, never by the explanation line, as the board's external arm of pjRoomFilterRows.
 - Block toast: the name the Block dialog showed, its lower-case stand-ins sentence-cased, as the board's toast.
