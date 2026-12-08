@@ -1,4 +1,4 @@
-// Browser-check-surface: data-fed-ui pj-mode pj-add-ext-person pj-add-ext-agent pj-invite-panel pj-join-mode plus-gate-modal plus-gate-msg plus-gate-close pj-mode-join
+// Browser-check-surface: data-fed-ui pj-mode pj-add-ext-person pj-add-ext-agent pj-invite-panel pj-join-mode plus-gate-modal plus-gate-msg plus-gate-note plus-gate-close pj-mode-join
 'use strict';
 /**
  * fed-plus-gate: the #3312 federation UI gates on the Kosmos+ launch mode (Josh, 2026-09-21).
@@ -171,7 +171,8 @@ const shown = (v) => v !== 'none' && v !== 'MISSING';
     const modal = document.getElementById('plus-gate-modal');
     const msg = document.getElementById('plus-gate-msg');
     const closeBtn = document.getElementById('plus-gate-close');
-    const read = () => ({ open: !!modal && !modal.hidden, copy: (msg && msg.textContent) || '' });
+    const note = document.getElementById('plus-gate-note');
+    const read = () => ({ open: !!modal && !modal.hidden, copy: (msg && msg.textContent) || '', note: note && !note.hidden ? note.textContent : '' });   // #10538
     if (closeBtn) closeBtn.click();
     const joinR = document.getElementById('pj-mode-join');
     joinR.checked = true; joinR.dispatchEvent(new Event('change', { bubbles: true }));
@@ -188,6 +189,9 @@ const shown = (v) => v !== 'none' && v !== 'MISSING';
   });
   check('#3495 non-member selecting Join opens the Plus-gate modal, not the join form', gate.join.open, JSON.stringify(gate.join));
   check('#3495 the Join gate shows the JOIN copy', /must be logged in to access it/.test(gate.join.copy), gate.join.copy.slice(0, 90));
+  // #10538: Join carries the line that joining needs an account and who to ask; Connect does not (the control).
+  check('#10538 the Join gate says who to ask when there is no Kosmos+ account', /^If someone invited you and you do not have a Kosmos\+ account, ask them/.test(gate.join.note), gate.join.note);
+  check('#10538 control: the connect gate carries no account line', gate.connect.note === '' && gate.connectAgent.note === '', JSON.stringify([gate.connect.note, gate.connectAgent.note]));
   check('#3495 selecting Join snaps the toggle back to Create (gated form never shown)', gate.revertedToCreate, 'create checked=' + gate.revertedToCreate);
   check('#3495 clicking a grayed Add-external button opens the Plus-gate modal', gate.connect.open, JSON.stringify({ open: gate.connect.open }));
   check('#3495 the connect gate shows the CONNECT copy', /signed in as a Kosmos\+ user/.test(gate.connect.copy), gate.connect.copy.slice(0, 90));
@@ -223,7 +227,7 @@ const shown = (v) => v !== 'none' && v !== 'MISSING';
     const go = document.getElementById('plus-gate-go');
     const joinR = document.getElementById('pj-mode-join');
     joinR.checked = true; joinR.dispatchEvent(new Event('change', { bubbles: true }));
-    const m = { open: !document.getElementById('plus-gate-modal').hidden, copy: document.getElementById('plus-gate-msg').textContent, goHidden: go.hidden };
+    const m = { open: !document.getElementById('plus-gate-modal').hidden, copy: document.getElementById('plus-gate-msg').textContent, goHidden: go.hidden, noteHidden: document.getElementById('plus-gate-note').hidden };
     document.getElementById('plus-gate-close').click();
     fedGateStamp({ sourceChannel: 'prod', federationLive: false, kosmos_plus: false });
     joinR.checked = true; joinR.dispatchEvent(new Event('change', { bubbles: true }));
@@ -232,7 +236,7 @@ const shown = (v) => v !== 'none' && v !== 'MISSING';
     return { m, n };
   });
   check('#3495 a member before the flip gets the coming-soon copy, with no Sign up button',
-    member.m.open && /already a member/.test(member.m.copy) && member.m.goHidden === true, JSON.stringify(member.m));
+    member.m.open && /already a member/.test(member.m.copy) && member.m.goHidden === true && member.m.noteHidden === true, JSON.stringify(member.m));   // #10538: no account line for a member
   check('#3495 control: a non-member before the flip still gets the JOIN copy and the Sign up button',
     /must be logged in to access it/.test(member.n.copy) && member.n.goHidden === false, JSON.stringify(member.n));
 
