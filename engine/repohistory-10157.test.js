@@ -33,6 +33,8 @@ function pushedTo(dir, name, ...branches) {
   return bare;
 }
 const ROOTS = [{ name: 'work', path: path.join(BASE, 'root') }];
+// Real git under a busy suite: a generous budget unless a test sets its own (review 13: the default can run out).
+const check = (s, extra, roots, deps = {}) => rh.notOnARemote(s, extra, roots, Object.assign({ budgetMs: 60000 }, deps));
 const skippedFor = (...rels) => rels.map((r) => ({ path: `work/${r}/.git`, why: 'git internals' }));
 
 test('a checkout with no remote is named with its whole history, each commit once; a pushed one beside it is not (CONTROL)', async () => {
@@ -40,7 +42,7 @@ test('a checkout with no remote is named with its whole history, each commit onc
   git(alone, 'checkout', '-q', '-b', 'side'); commit(alone, 's.txt'); git(alone, 'checkout', '-q', 'main');
   const pushed = repo('pushed', 2);
   pushedTo(pushed, 'pushed');
-  const got = await rh.notOnARemote(skippedFor('alone', 'pushed'), 0, ROOTS);
+  const got = await check(skippedFor('alone', 'pushed'), 0, ROOTS);
   assert.deepEqual(got.repos.map((r) => r.stored), ['work/alone'], 'the pushed checkout was named, or the lone one was not');
   assert.equal(got.incomplete, false);
   // 3 on main and 1 more on side: 4 commits, not the 7 that adding up the branches gives (review 1).
@@ -49,7 +51,7 @@ test('a checkout with no remote is named with its whole history, each commit onc
 
 test('an empty repository (no commits) has nothing to lose and is not named', async () => {
   repo('empty', 0);
-  assert.deepEqual((await rh.notOnARemote(skippedFor('empty'), 0, ROOTS)).repos, []);
+  assert.deepEqual((await check(skippedFor('empty'), 0, ROOTS)).repos, []);
 });
 
 test('an unpushed commit, and a branch the remote never had, are named with their counts; once pushed, not (CONTROL)', async () => {
@@ -57,19 +59,19 @@ test('an unpushed commit, and a branch the remote never had, are named with thei
   pushedTo(dir, 'ahead');
   commit(dir, 'new.txt');
   git(dir, 'checkout', '-q', '-b', 'side'); commit(dir, 'side.txt');
-  const got = await rh.notOnARemote(skippedFor('ahead'), 0, ROOTS);
+  const got = await check(skippedFor('ahead'), 0, ROOTS);
   assert.equal(got.repos.length, 1);
   assert.deepEqual(got.repos[0].branches, [{ name: 'main', commits: 1 }, { name: 'side', commits: 2 }]);
   assert.equal(rh.sentence(got.repos[0]), 'work/ahead: these branches have commits its remote may not have: main (1 commit), side (2 commits). A branch already merged on GitHub as one squashed commit shows here too; if so, it is safe');
   git(dir, 'push', '-q', 'origin', 'main', 'side');
-  assert.deepEqual((await rh.notOnARemote(skippedFor('ahead'), 0, ROOTS)).repos, []);
+  assert.deepEqual((await check(skippedFor('ahead'), 0, ROOTS)).repos, []);
 });
 
 test('a branch that shares its name with a tag is checked, not reported as unreadable (review 1)', async () => {
   const dir = repo('tagged', 2);
   git(dir, 'tag', 'main');
   assert.equal(git(dir, 'for-each-ref', '--format=%(refname:short)', 'refs/heads/').trim(), 'heads/main', 'CONTROL: the short name is ambiguous here');
-  const got = await rh.notOnARemote(skippedFor('tagged'), 0, ROOTS);
+  const got = await check(skippedFor('tagged'), 0, ROOTS);
   assert.deepEqual(got.repos.map((r) => [r.stored, r.total, r.error]), [['work/tagged', 2, undefined]]);
 });
 
@@ -94,7 +96,7 @@ test("a partial clone's missing object never makes git fetch it through the chec
   // The control's fetch may have brought the commit in; make the branch point at a fresh missing one.
   commit(src, 'later2.txt');
   fs.writeFileSync(gone, git(src, 'rev-parse', 'HEAD').trim() + '\n');
-  const got = await rh.notOnARemote(skippedFor('lazy'), 0, ROOTS);
+  const got = await check(skippedFor('lazy'), 0, ROOTS);
   assert.equal(fs.existsSync(mark), false, "the checkout's uploadpack program ran during the check");
   // Review 2: on a git before 2.44 GIT_NO_LAZY_FETCH means nothing, and protocol.allow=never on the command line is
   // overridden by the checkout's own protocol.file.allow. The very invocation the check uses, with lazy fetch let through
@@ -109,13 +111,14 @@ test("a partial clone's missing object never makes git fetch it through the chec
   const noVar = Object.assign({}, inv.env, { GIT_NO_LAZY_FETCH: '0' }); delete noVar.GIT_ALLOW_PROTOCOL;
   spawnSync('git', inv.argv, { env: noVar, stdio: 'ignore' });
   assert.equal(fs.existsSync(mark), true, 'CONTROL: without GIT_ALLOW_PROTOCOL the planted override did not start the program');
-  assert.deepEqual(got.repos.map((r) => [r.stored, r.error]), [['work/lazy', 'git could not count its commits']], 'said as could not be checked');
+  // Review 13: a partial clone is refused before git opens it at all; the invocation's own guards are proven below.
+  assert.deepEqual(got.repos.map((r) => [r.stored, r.error]), [['work/lazy', 'it is a partial clone (part of its history is fetched when needed), so it was not opened']], 'said as could not be checked');
 });
 
 test('a .git that is not a repository, inside one that is, is never answered for by the parent', async () => {
   const parent = repo('outer', 4);   // no remote: if the check climbed here it would report 4 commits
   fs.mkdirSync(path.join(parent, 'inner', '.git'), { recursive: true });
-  const got = await rh.notOnARemote(skippedFor('outer/inner'), 0, ROOTS);
+  const got = await check(skippedFor('outer/inner'), 0, ROOTS);
   assert.deepEqual(got.repos, [{ stored: 'work/outer/inner', error: 'git could not read it' }]);
 });
 
@@ -126,9 +129,9 @@ test('a linked worktree (its .git is a file) is checked as its repository, and i
   git(main, 'worktree', 'add', '-q', '-b', 'feature', wt);
   commit(wt, 'w.txt');
   assert.equal(fs.statSync(path.join(wt, '.git')).isFile(), true, "CONTROL: the linked worktree's .git is a file");
-  const one = await rh.notOnARemote(skippedFor('wtlinked'), 0, ROOTS);
+  const one = await check(skippedFor('wtlinked'), 0, ROOTS);
   assert.deepEqual(one.repos.map((r) => [r.stored, r.remote, r.branches]), [['work/wtlinked', true, [{ name: 'feature', commits: 1 }]]]);
-  const both = await rh.notOnARemote(skippedFor('wtmain', 'wtlinked'), 0, ROOTS);
+  const both = await check(skippedFor('wtmain', 'wtlinked'), 0, ROOTS);
   assert.deepEqual(both.repos.map((r) => r.stored), ['work/wtmain'], 'one repository named twice, under its two folders');
 });
 
@@ -153,21 +156,21 @@ test('what the skipped list names: only .git entries called git internals, insid
 test('incomplete says why: a cut skipped list, the time running out (checked before every git call), no git at all; within the budget it is complete (CONTROL)', async () => {
   const fake = async (dir, args) => ({ out: args[0] === 'rev-parse' ? dir + '/.git\n' : args[0] === 'remote' ? '' : args[0] === 'for-each-ref' ? 'refs/heads/main\n' : '1\n' });
   const skipped = [{ path: 'work/x1/.git', why: 'git internals' }, { path: 'work/x2/.git', why: 'git internals' }];
-  const cut = await rh.notOnARemote([], 3, ROOTS, { unsafeToOpen: () => null, run: fake });
+  const cut = await check([], 3, ROOTS, { unsafeToOpen: () => null, run: fake });
   assert.deepEqual([cut.incomplete, cut.why], [true, ['more folders were left out than this download names']]);
   assert.match(rh.leftOutLines(cut).join('\n'), /none found among those checked\n {2}This list may be incomplete: more folders were left out than this download names\.\n$/);
   let t = 0; let calls = 0;
   const counted = async (dir, args, wait) => { calls++; return fake(dir, args, wait); };
-  const slow = await rh.notOnARemote(skipped, 0, ROOTS, { unsafeToOpen: () => null, run: counted, now: () => (t += 1000), budgetMs: 4500 });
+  const slow = await check(skipped, 0, ROOTS, { unsafeToOpen: () => null, run: counted, now: () => (t += 1000), budgetMs: 4500 });
   assert.deepEqual([slow.incomplete, slow.why], [true, ['the check ran out of time']]);
   assert.ok(calls < 5, `the budget was not checked before each git call (${calls} calls)`);
-  const none = await rh.notOnARemote(skipped, 0, ROOTS, { unsafeToOpen: () => null, run: async () => ({ missing: true }) });
+  const none = await check(skipped, 0, ROOTS, { unsafeToOpen: () => null, run: async () => ({ missing: true }) });
   assert.deepEqual(none.why, ['git is not installed on this computer, so no repository could be checked']);
   assert.match(rh.leftOutLines(none).join('\n'), /\n {2}none could be checked\n/, 'nothing checked read as an all-clear');
   let stop = false; let after = 0;
-  const stopping = await rh.notOnARemote(skipped, 0, ROOTS, { unsafeToOpen: () => null, run: async (d, a, w) => { after++; stop = true; return fake(d, a, w); }, aborted: () => stop });
+  const stopping = await check(skipped, 0, ROOTS, { unsafeToOpen: () => null, run: async (d, a, w) => { after++; stop = true; return fake(d, a, w); }, aborted: () => stop });
   assert.deepEqual([stopping.why, after], [['the download stopped before the check finished'], 1], 'a stopped download kept asking git');
-  const fast = await rh.notOnARemote(skipped, 0, ROOTS, { unsafeToOpen: () => null, run: fake, now: () => 0 });
+  const fast = await check(skipped, 0, ROOTS, { unsafeToOpen: () => null, run: fake, now: () => 0 });
   assert.equal(fast.incomplete, false);
   assert.deepEqual(fast.repos.map((r) => r.stored), ['work/x1', 'work/x2']);
   assert.deepEqual(rh.leftOutLines({ repos: [], incomplete: false, why: [] }), [], 'nothing to say still wrote a section');
@@ -175,7 +178,7 @@ test('incomplete says why: a cut skipped list, the time running out (checked bef
 
 test('a folder git cannot read is said as could not be checked, never dropped', async () => {
   fs.mkdirSync(path.join(BASE, 'root', 'broken', '.git'), { recursive: true });   // not a repository
-  const got = await rh.notOnARemote(skippedFor('broken'), 0, ROOTS);
+  const got = await check(skippedFor('broken'), 0, ROOTS);
   assert.deepEqual(got.repos, [{ stored: 'work/broken', error: 'git could not read it' }]);
   assert.equal(rh.sentence(got.repos[0]), 'work/broken: could not be checked (git could not read it); push it to be sure');
 });
@@ -240,7 +243,7 @@ test('review 5: a checkout naming any other place is refused before git opens it
   fs.writeFileSync(path.join(rel, '.git'), 'gitdir: ' + '../'.repeat(20) + 'net/fileserver/repo.git\n'); cases.push('o-relnet');
   let ran = 0;
   const run = async () => { ran++; return { out: '' }; };
-  const got = await rh.notOnARemote(skippedFor(...cases), 0, ROOTS, { run });
+  const got = await check(skippedFor(...cases), 0, ROOTS, { run });
   assert.deepEqual(got.repos.map((r) => r.stored), cases.map((c) => 'work/' + c), 'a checkout naming another place was opened');
   // Each refused for its own rule (review 12: a suffix alone would pass a case refused for an unrelated reason).
   const S = 'its git settings point at other folders', A = 'it borrows objects from another folder', L = 'its .git holds a link', U = 'its .git file names an unusual place';
@@ -260,7 +263,7 @@ test('review 5: a checkout naming any other place is refused before git opens it
 test("a Mac with only the developer-tools placeholder git counts as no git, and git is never run (it would raise a dialog)", async () => {
   let ran = 0;
   const run = async () => { ran++; return { out: '' }; };
-  const stub = await rh.notOnARemote([{ path: 'work/x/.git', why: 'git internals' }], 0, ROOTS, { run, platform: 'darwin', whichGit: () => '/usr/bin/git', devToolsThere: async () => false });
+  const stub = await check([{ path: 'work/x/.git', why: 'git internals' }], 0, ROOTS, { run, platform: 'darwin', whichGit: () => '/usr/bin/git', devToolsThere: async () => false });
   assert.deepEqual([stub.why, ran], [['git is not installed on this computer, so no repository could be checked'], 0]);
   // CONTROL: the same placeholder with the tools installed, and a git elsewhere, both run it.
   assert.equal(await rh.gitHere({ platform: 'darwin', whichGit: () => '/usr/bin/git', devToolsThere: async () => true }), true);
@@ -273,7 +276,7 @@ test('linked worktrees are merged before any commit is counted (review 3: 20 wor
   for (let i = 0; i < 3; i++) git(main, 'worktree', 'add', '-q', '-b', 'w' + i, path.join(BASE, 'root', 'manywt-' + i));
   const calls = [];
   const real = async (gitDir, args) => { calls.push(args[0]); const inv = rh.invocation(gitDir, args); const r = spawnSync('git', inv.argv, { env: inv.env, encoding: 'utf8' }); return r.status === 0 ? { out: r.stdout } : { failed: true }; };
-  const got = await rh.notOnARemote(skippedFor('manywt', 'manywt-0', 'manywt-1', 'manywt-2'), 0, ROOTS, { run: real });
+  const got = await check(skippedFor('manywt', 'manywt-0', 'manywt-1', 'manywt-2'), 0, ROOTS, { run: real });
   assert.deepEqual(got.repos.map((r) => r.stored), ['work/manywt']);
   assert.equal(calls.filter((c) => c === 'rev-list').length, 1, 'the other worktrees were counted too (with no remote, one total for the repository)');
   assert.equal(calls.filter((c) => c === 'rev-parse').length, 4, 'CONTROL: each worktree was looked at once');
@@ -422,7 +425,7 @@ test('review 9: a root reached through a link, a linked hook, and a submodule wi
   const via = path.join(BASE, 'r9-linkroot'); fs.symlinkSync(real, via);
   const dir = path.join(real, 'code'); fs.mkdirSync(dir);
   git(dir, 'init', '-q', '-b', 'main'); commit(dir, 'a.txt');
-  const got = await rh.notOnARemote([{ path: 'lr/code/.git', why: 'git internals' }], 0, [{ name: 'lr', path: via }]);
+  const got = await check([{ path: 'lr/code/.git', why: 'git internals' }], 0, [{ name: 'lr', path: via }]);
   assert.deepEqual(got.repos.map((r) => [r.stored, r.total, r.error]), [['lr/code', 1, undefined]], 'a root through a link refused its checkout');
   const hooked = repo('r9-hook', 1);
   fs.writeFileSync(path.join(hooked, 'pre-commit'), '#!/bin/sh\n');
@@ -473,8 +476,29 @@ test('review 11: the shared .git of many linked worktrees is walked once per che
   const realReaddir = fs.promises.readdir;
   fs.promises.readdir = async (d, ...o) => { if (String(d) === common) commonReads++; return realReaddir.call(fs.promises, d, ...o); };
   try {
-    const got = await rh.notOnARemote(skippedFor(...names), 0, ROOTS);
+    const got = await check(skippedFor(...names), 0, ROOTS);
     assert.deepEqual(got.repos, [], 'CONTROL: the pushed repository and its clean worktrees are not named');
+    assert.equal(got.incomplete, false, 'CONTROL: the check finished');
     assert.equal(commonReads, 1, `the shared .git was walked ${commonReads} times`);
   } finally { fs.promises.readdir = realReaddir; }
+});
+
+test('review 13: a linked objects folder is refused before anything is read through it; a promisor line and a .git left out for another reason are said', async () => {
+  const roots = [path.join(BASE, 'root')];
+  const co = repo('r13-objlink', 1);
+  const away = path.join(BASE, 'r13-away'); fs.mkdirSync(path.join(away, 'info'), { recursive: true });
+  fs.writeFileSync(path.join(away, 'info', 'alternates'), '/net/fileserver/objects\n');
+  fs.renameSync(path.join(co, '.git', 'objects'), path.join(co, '.git', 'objects-real'));
+  fs.symlinkSync(away, path.join(co, '.git', 'objects'));
+  const read = [];
+  const spy = Object.assign({}, fs, { readFileSync: (q, ...o) => { read.push(String(q)); return fs.readFileSync(q, ...o); } });
+  assert.equal(await rh.unsafeToOpen(path.join(co, '.git'), spy, () => 1, roots), 'its .git holds a link');
+  assert.ok(!read.some((q) => q.includes('alternates')), 'alternates was read through the link: ' + read.join(' '));
+  const pc = repo('r13-promisor', 1);
+  git(pc, 'config', 'remote.origin.promisor', 'true');
+  assert.equal(await rh.unsafeToOpen(path.join(pc, '.git'), fs, () => 1, roots), 'it is a partial clone (part of its history is fetched when needed)');
+  const got = await check([{ path: 'work/somewhere/.git', why: 'a link (links are not followed)' }], 0, ROOTS);
+  assert.deepEqual([got.repos, got.incomplete, got.why], [[], true, ['a .git was left out for another reason (such as being a link) and not checked']]);
+  const fine = await check([], 0, ROOTS);
+  assert.equal(fine.incomplete, false, 'CONTROL: nothing left out reads complete');
 });

@@ -238,23 +238,36 @@ async function unsafeToOpen(gitDir, fsImpl = fs, timeLeft = () => 1, within = nu
     common = plain(dir, cd);
     if (!common || !realFolder(common)) return outside ? 'its history is kept outside the folders in this download' : 'its commondir names an unusual place';
   }
-  for (const f of [path.join(common, 'config'), path.join(dir, 'config.worktree')]) {
-    const raw = read(f);
-    if (raw === null) return 'its git settings file is unusual';
-    const text = raw.replace(/^\uFEFF/, '');
-    if (INCLUDE_SECTION.test(text)) return 'its git settings point at other folders';
-    for (const line of text.split('\n')) {
-      if (!WORKTREE_KEY.test(line)) continue;
-      const m = PLAIN_WORKTREE_LINE.exec(line.replace(/\r$/, ''));
-      if (!m || !plain(path.dirname(f), m[1])) return 'its git settings point at other folders';
+  // Read only after the walk has found no link anywhere in the .git (review 13: objects/info/alternates was read
+  // through a linked objects folder before the walk ran).
+  const contents = () => {
+    for (const f of [path.join(common, 'config'), path.join(dir, 'config.worktree')]) {
+      const raw = read(f);
+      if (raw === null) return 'its git settings file is unusual';
+      const text = raw.replace(/^\uFEFF/, '');
+      if (INCLUDE_SECTION.test(text)) return 'its git settings point at other folders';
+      // A partial clone fetches what it lacks from its remote, and a git before 2.44 touches a local-path remote's URL
+      // before the protocol block refuses it (review 13): refused outright.
+      if (/\b(promisor|partialclone)\b/i.test(text)) return 'it is a partial clone (part of its history is fetched when needed)';
+      for (const line of text.split('\n')) {
+        if (!WORKTREE_KEY.test(line)) continue;
+        const m = PLAIN_WORKTREE_LINE.exec(line.replace(/\r$/, ''));
+        if (!m || !plain(path.dirname(f), m[1])) return 'its git settings point at other folders';
+      }
     }
-  }
-  const alt = read(path.join(common, 'objects', 'info', 'alternates'));
-  if (alt === null || alt.trim()) return 'it borrows objects from another folder';
+    const alt = read(path.join(common, 'objects', 'info', 'alternates'));
+    if (alt === null || alt.trim()) return 'it borrows objects from another folder';
+    return null;
+  };
   // Not on the board's event loop (review 6): one folder read at a time, the time budget asked before each.
   let seen = 0;
+  // Every folder walked is on the checkout's own drive (review 13: a volume mounted inside .git looks like a folder; the
+  // export's lister does not cross volumes either).
+  const home = lstat(path.dirname(gitDir));
   const walk = async (d, top = false) => {
     if (timeLeft() <= 0 || stopped()) return OUT_OF_TIME;
+    const here = lstat(d);
+    if (!here || !home || here.dev !== home.dev) return 'its .git reaches onto another drive';
     let list;
     try { list = await fsImpl.promises.readdir(d, { withFileTypes: true }); } catch { return null; }
     for (const e of list) {
@@ -269,10 +282,12 @@ async function unsafeToOpen(gitDir, fsImpl = fs, timeLeft = () => 1, within = nu
   };
   // A shared .git (the main checkout of many linked worktrees) is walked once per check (review 11: 167 worktrees of one
   // repository walked it 167 times and spent the budget).
-  if (walked && walked.has(common)) return walked.get(common) || (common !== dir ? walk(dir, true) : null);
-  const shared = await walk(common, true);
-  if (walked && shared !== OUT_OF_TIME) walked.set(common, shared);
-  return shared || (common !== dir ? walk(dir, true) : null);
+  let shared;
+  if (walked && walked.has(common)) shared = walked.get(common);
+  else { shared = await walk(common, true); if (walked && shared !== OUT_OF_TIME) walked.set(common, shared); }
+  if (shared) return shared;
+  if (common !== dir) { const own = await walk(dir, true); if (own) return own; }
+  return contents();
 }
 
 /* Is there a git here that runs without asking? On a Mac without the command line developer tools, /usr/bin/git is a
@@ -282,7 +297,10 @@ async function gitHere(deps = {}) {
   const platform = deps.platform || process.platform;
   if (platform !== 'darwin') return true;
   const which = (deps.whichGit || defaultWhichGit)();
-  if (which && which !== '/usr/bin/git') return true;
+  // A git elsewhere that is only a link to the placeholder is the placeholder (review 13).
+  let real = which;
+  try { real = which && fs.realpathSync(which); } catch { /* as found */ }
+  if (which && which !== '/usr/bin/git' && real !== '/usr/bin/git') return true;
   if (!which) return false;
   return (deps.devToolsThere || defaultDevTools)();
 }
@@ -376,6 +394,11 @@ async function notOnARemote(skipped, skippedExtra, roots, deps = {}) {
   };
   if (found.length && !(await gitHere(deps))) return { repos, incomplete: true, why: ['git is not installed on this computer, so no repository could be checked'] };
   if (skippedExtra > 0) why.push('more folders were left out than this download names');
+  // A .git the export left out for another reason (a link, a file with more than one name) is never checked: said, so
+  // the list is not read as complete (review 13).
+  const unchecked = (skipped || []).filter((x) => x && typeof x.path === 'string' && /(^|\/)\.git$/i.test(x.path)
+    && !(typeof x.why === 'string' && /^git internals/.test(x.why))).length;
+  if (unchecked) why.push(`${unchecked === 1 ? 'a .git was' : unchecked + ' .git folders were'} left out for another reason (such as being a link) and not checked`);
   if (found.length > MAX_REPOS) why.push(`only the first ${MAX_REPOS} repositories were checked`);
   for (const r0 of found.slice(0, MAX_REPOS)) {
     const r = Object.assign({}, r0, { gitDir: onRealRoot(r0.gitDir) });
