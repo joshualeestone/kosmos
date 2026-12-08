@@ -26,6 +26,16 @@ and the same "never fails the upload" rule. wireNote (engine/attachments.js) nam
 - A copy is not written into a folder whose record was taken back (the person left).
 - `.smaller.jpg` and the temporary pattern are reserved names in storedAsIs.
 
+## Review round 3
+- FIXED: an image whose size is not in the bytes read (HEIC, or a JPEG whose frame header sits past 256 KB) is asked
+  its size by `sips -g` (header only) before any copy; huge, already small, or unknown gets none. Measured on this Mac:
+  `sips -g pixelWidth -g pixelHeight` on a real HEIC prints `pixelWidth: 3000` / `pixelHeight: 2000`, which the probe reads.
+- DEFERRED: a large transparent PNG's JPEG copy is flattened (sips puts it on an opaque background). Phone photos have
+  no transparency; a Mac screenshot is opaque except a window shot's shadow. The original is still named, so the agent
+  can open it. Named in weakest premises below.
+- DEFERRED: no count of copies that missed the upload's wait. A late copy is still named in later messages, and the
+  original always is, so a miss is visible only as a message without the copy.
+
 ## How the copy is made
 macOS `sips` in a subprocess with a 20 s timeout, to a temporary dot name, then renamed into place only when it reads as
 a JPEG. One copy at a time (a burst of uploads queues). A person's file is never decoded in the board's process.
@@ -42,6 +52,8 @@ a JPEG. One copy at a time (a burst of uploads queues). A person's file is never
   the iPhone app sends JPEG.
 - The thresholds (2 MB, 2048 px, 1600 px) are judgement, chosen so an ordinary screenshot (1280x720, a few hundred KB)
   is never copied and a phone photo (12 MP) always is.
+
+- A transparent PNG over the threshold gets a flattened JPEG copy (review 3, deferred above).
 
 ## Tests
 engine/attachsmall-10452.test.js: real PNGs built in the test; on a Mac the real sips makes a 1600x1200 copy, elsewhere

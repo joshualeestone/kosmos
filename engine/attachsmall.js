@@ -10,7 +10,9 @@
  *   - a GIF or a WebP, which can be animated: a JPEG copy would be one frame (review 1);
  *   - a copy that comes out no smaller on disk than the original (an image with no readable size, such as HEIC);
  *   - one whose header claims over MAX_PIXELS (review 2: a few KB that claim 30000x30000 would have sips allocate
- *     gigabytes; sips has a time limit here but no memory limit);
+ *     gigabytes; sips has a time limit here but no memory limit). An image whose size is not read here (HEIC, or a
+ *     JPEG whose frame header sits past the first 256 KB) is asked its size first by `sips -g`, which reads only its
+ *     header; one whose size cannot be learned that way gets no copy (review 3);
  *   - any image, off macOS with no test resizer (there is no sips), answered at once without touching the file.
  * Only an image that wants a copy joins the queue (review 2: a PDF must not wait behind a burst of photos).
  *
@@ -43,6 +45,22 @@ const MAX_PIXELS = 100 * 1000 * 1000;
 /* Test seam: a stand-in for sips, (file, out, side) => void or a promise, which writes `out` or throws. */
 let resizer = null;
 function setResizer(fn) { resizer = typeof fn === 'function' ? fn : null; }
+/* Test seam: a stand-in for `sips -g`, (file) => { width, height } or null, or a promise of one. */
+let prober = null;
+function setProber(fn) { prober = typeof fn === 'function' ? fn : null; }
+
+/** An image's pixel size from macOS (`sips -g pixelWidth -g pixelHeight`, header only), or null. */
+function probe(file) {
+  if (prober) return Promise.resolve().then(() => prober(file)).catch(() => null);
+  if (process.platform !== 'darwin') return Promise.resolve(null);
+  return new Promise((resolve) => {
+    execFile(SIPS, ['-g', 'pixelWidth', '-g', 'pixelHeight', file], { timeout: 5000, maxBuffer: 64 * 1024 }, (err, out) => {
+      const w = /pixelWidth:\s*(\d+)/.exec(String(out || ''));
+      const h = /pixelHeight:\s*(\d+)/.exec(String(out || ''));
+      resolve(!err && w && h && Number(w[1]) > 0 && Number(h[1]) > 0 ? { width: Number(w[1]), height: Number(h[1]) } : null);
+    });
+  });
+}
 
 function headFacts(file) {
   let fd = null;
@@ -99,6 +117,10 @@ function make(rec) {
     const out = path.join(rec.dir, SMALLER_NAME);
     /* A temporary copy a crash left in this folder (sweepOrphans keeps folders that have a record; review 1). */
     try { for (const n of fs.readdirSync(rec.dir)) if (/^\.smaller-\d+-\d+\.jpg$/.test(n)) fs.rmSync(path.join(rec.dir, n), { force: true }); } catch { /* best effort */ }
+    if (!headFacts(rec.file)) {
+      const size = await probe(rec.file);
+      if (!size || size.width * size.height > MAX_PIXELS || Math.max(size.width, size.height) <= SMALLER_SIDE) return null;
+    }
     const tmp = path.join(rec.dir, '.smaller-' + process.pid + '-' + Date.now() + '.jpg');
     try {
       await runSips(rec.file, tmp);
@@ -121,4 +143,4 @@ function make(rec) {
   return Promise.race([job.catch(() => null), late]).finally(() => clearTimeout(timer));
 }
 
-module.exports = { SMALLER_NAME, SMALLER_OVER_BYTES, SMALLER_OVER_SIDE, SMALLER_SIDE, MAX_PIXELS, wanted, smallerOf, make, settled, setResizer, setWaitMs };
+module.exports = { SMALLER_NAME, SMALLER_OVER_BYTES, SMALLER_OVER_SIDE, SMALLER_SIDE, MAX_PIXELS, wanted, smallerOf, make, settled, setResizer, setProber, setWaitMs };
