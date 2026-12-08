@@ -60,8 +60,7 @@ test('kosmos#10422 CONTROL: a startup that reached the board leaves no mark, and
   const dir = fs.mkdtempSync(path.join(SANDBOX, 'thr-'));
   await run('SessionStart', dir, UP, 'startup');
   assert.equal(marked(dir), false);
-  const h = told(await run('UserPromptSubmit', dir, UP));
-  assert.ok(!h || !h.additionalContext.includes('reporting is ON'), JSON.stringify(h));
+  assert.equal(told(await run('UserPromptSubmit', dir, UP)), null, 'a prompt after a reached startup said something');
 });
 
 test('kosmos#10422: at a session event, startup, clear and no source drop the mark; resume, compact and a session end keep it', async () => {
