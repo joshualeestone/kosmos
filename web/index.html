@@ -24027,10 +24027,10 @@ function stateReadAttrs(a, also) {
   const r = stateReadOf(a);
   /* kosmos#10422: a Windows agent whose session could not reach Kosmos when it started (engine/status.js reportsOffFields):
      its card is read from the screen until a report arrives. Said on hover, in the page's own words. */
-  const REPORTS_OFF_SAY = 'This agent could not reach Kosmos when its session started, so Kosmos is reading its state from the screen until its reports arrive.';
+  const REPORTS_OFF_SAY = 'This agent could not reach Kosmos when its session started, so Kosmos is reading its state from the screen. This clears at its next message once Kosmos is reachable.';
   const off = !!(a && typeof a === 'object' && 'reportsOff' in a && a.reportsOff === true);
   const say = [typeof also === 'string' ? also : '', r ? STATE_READ_SAY[r] : '', off ? REPORTS_OFF_SAY : ''].filter(Boolean).join(' ');
-  return (r ? ` data-read="${r}"` : '') + (off ? ' data-reports="off"' : '') + (say ? ` title="${esc(say)}"` : '');
+  return (r ? ` data-read="${r}"` : '') + (say ? ` title="${esc(say)}"` : '');
 }
 
 /**
