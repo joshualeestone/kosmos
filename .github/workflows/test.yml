@@ -150,7 +150,15 @@ jobs:
           if [ "$EVENT_NAME" = pull_request ] &&
              git show "origin/$BASE_REF:tools/ci-plans-only-reuse.sh" > "$RUNNER_TEMP/decide.sh" 2>/dev/null &&
              [ -s "$RUNNER_TEMP/decide.sh" ]; then
-            reuse="$(bash "$RUNNER_TEMP/decide.sh" "$HEAD_SHA" "$HEAD_REF")" || reuse=""
+            # kosmos#9889: would this head run without the macOS shell job? Only then may the reuse take a run that
+            # had none. The same question, switch and base copy as at the end of this step; any doubt leaves it empty.
+            macverdict=""
+            if { [ -z "$NO_MAC_SHELL" ] || [ "$NO_MAC_SHELL" = on ]; } &&
+               git show "origin/$BASE_REF:tools/ci-no-mac-shell.sh" > "$RUNNER_TEMP/no-mac-shell-reuse.sh" 2>/dev/null &&
+               [ -s "$RUNNER_TEMP/no-mac-shell-reuse.sh" ]; then
+              macverdict="$(bash "$RUNNER_TEMP/no-mac-shell-reuse.sh" "origin/$BASE_REF" "$HEAD_SHA")" || macverdict=""
+            fi
+            reuse="$(KOSMOS_MAC_SHELL_VERDICT="$macverdict" bash "$RUNNER_TEMP/decide.sh" "$HEAD_SHA" "$HEAD_REF")" || reuse=""
           fi
           # kosmos#9526: main's own copy, on main's own commit (this workflow's only push is main). First attempt only: a
           # rerun is somebody asking for a run, and a red main run must never turn green by reuse.

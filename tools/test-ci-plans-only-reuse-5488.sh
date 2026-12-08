@@ -107,6 +107,18 @@ out="$(cd "$R" && PATH="$T/bin:$PATH" STUB_GH_OUT="88 $BASE 60" STUB_NO_MAC_IDS=
 out="$(cd "$R" && PATH="$T/bin:$PATH" STUB_GH_OUT="88 $BASE 60
 77 $BASE 600" STUB_NO_MAC_IDS=88 bash "$SUBJECT" "$H" br 2>/dev/null)"
 [ "$out" = 77 ] && pass "a run with no macOS shell job is skipped; the whole run behind it (77) is used" || fail "Mac-less skip-over: must use 77, got '$out'"
+# ...unless this head would itself run without that job (the verdict test.yml hands over): then the Mac-less run is a
+# whole verdict for it. Exactly `skip`; any other word is no verdict. A reuse and a red job are still no source.
+out="$(cd "$R" && PATH="$T/bin:$PATH" STUB_GH_OUT="88 $BASE 60" STUB_NO_MAC_IDS=88 KOSMOS_MAC_SHELL_VERDICT=skip bash "$SUBJECT" "$H" br 2>/dev/null)"
+[ "$out" = 88 ] && pass "a run with no macOS shell job is reused when this head would run without one too (88)" || fail "verdict skip must reuse 88, got '$out'"
+for v in SKIP "skip " run yes 1 ""; do
+  out="$(cd "$R" && PATH="$T/bin:$PATH" STUB_GH_OUT="88 $BASE 60" STUB_NO_MAC_IDS=88 KOSMOS_MAC_SHELL_VERDICT="$v" bash "$SUBJECT" "$H" br 2>/dev/null)"
+  [ -z "$out" ] && pass "verdict '$v' is not skip: a Mac-less run is no source" || fail "verdict '$v' must not reuse a Mac-less run, got '$out'"
+done
+out="$(cd "$R" && PATH="$T/bin:$PATH" STUB_GH_OUT="88 $BASE 60" STUB_REUSED_IDS=88 KOSMOS_MAC_SHELL_VERDICT=skip bash "$SUBJECT" "$H" br 2>/dev/null)"
+[ -z "$out" ] && pass "verdict skip does not make a run that itself reused a verdict a source" || fail "a reuse must stay no source under verdict skip, got '$out'"
+out="$(cd "$R" && PATH="$T/bin:$PATH" STUB_GH_OUT="88 $BASE 60" STUB_MAC_RED_IDS=88 KOSMOS_MAC_SHELL_VERDICT=skip bash "$SUBJECT" "$H" br 2>/dev/null)"
+[ -z "$out" ] && pass "verdict skip does not excuse a macOS shell job that ran and did not pass" || fail "a red macOS shell job must stay no source under verdict skip, got '$out'"
 out="$(cd "$R" && PATH="$T/bin:$PATH" STUB_GH_OUT="88 $BASE 60" STUB_MAC_RED_IDS=88 bash "$SUBJECT" "$H" br 2>/dev/null)"
 [ -z "$out" ] && pass "a run whose macOS shell job did not pass is no source: the suite runs" || fail "a red macOS shell job must not be reused, got '$out'"
 out="$(cd "$R" && PATH="$T/bin:$PATH" STUB_GH_OUT="88 $BASE 60" STUB_OTHER_RED_IDS=88 bash "$SUBJECT" "$H" br 2>/dev/null)"
@@ -168,6 +180,36 @@ if command -v ruby >/dev/null 2>&1; then
     }
     out="$(decide_step main)"
     [ "$out" = 77 ] && pass "decide step (real body): base main holds the decider, plans-only change: reuse=77" || fail "decide step must write reuse=77, got '$out'"
+    # kosmos#9889: the step asks the base copy of tools/ci-no-mac-shell.sh about this head and hands the answer over.
+    with_decider() { # <decider body> -> origin/withmac holds both scripts
+      (cd "$R" && b1="$(git hash-object -w "$SUBJECT")" && b2="$(printf '%s\n' "$1" | git hash-object -w --stdin)" && \
+        tree="$(printf '100644 blob %s\tci-no-mac-shell.sh\n100644 blob %s\tci-plans-only-reuse.sh\n' "$b2" "$b1" | git mktree)" && \
+        top="$(printf '040000 tree %s\ttools\n' "$tree" | git mktree)" && \
+        git update-ref refs/remotes/origin/withmac "$(git -c user.name=t -c user.email=t@t commit-tree "$top" -m both)")
+    }
+    macless_step() { # <base ref> <switch value> -> reuse= with the only green run Mac-less
+      : > "$T/gho"
+      (cd "$R" && PATH="$T/bin:$PATH" STUB_GH_OUT="88 $BASE 60" STUB_NO_MAC_IDS=88 EVENT_NAME=pull_request HEAD_SHA="$H" HEAD_REF=br \
+        BASE_REF="$1" NO_MAC_SHELL="$2" RUNNER_TEMP="$T" GITHUB_OUTPUT="$T/gho" bash "$T/decide-step.sh" >/dev/null 2>&1)
+      sed -n 's/^reuse=//p' "$T/gho"
+    }
+    # The end of the same step asks the decider again for the matrix, so every ask is kept and each must be this one.
+    : > "$T/asked"
+    with_decider 'printf "%s %s\n" "$1" "$2" >> "$RUNNER_TEMP/asked"; echo skip'
+    out="$(macless_step withmac "")"
+    [ "$out" = 88 ] && pass "decide step: the base decider clears this head, so a Mac-less run is reused (88)" || fail "decide step must hand the verdict over, got '$out'"
+    [ -s "$T/asked" ] && [ -z "$(grep -vxF "origin/withmac $H" "$T/asked")" ] && pass "decide step: the decider is asked about the base ref and this head" || fail "decider args: got '$(cat "$T/asked" 2>/dev/null)'"
+    out="$(macless_step withmac on)"
+    [ "$out" = 88 ] && pass "decide step: the switch exactly 'on' is the same as unset" || fail "switch on: got '$out'"
+    for v in off OFF false 0; do
+      out="$(macless_step withmac "$v")"
+      [ -z "$out" ] && pass "decide step: switch '$v' hands no verdict over, a Mac-less run is no source" || fail "switch '$v' must not reuse a Mac-less run, got '$out'"
+    done
+    with_decider 'true'
+    out="$(macless_step withmac "")"
+    [ -z "$out" ] && pass "decide step: the base decider does not clear this head: a Mac-less run is no source" || fail "an uncleared head must not reuse a Mac-less run, got '$out'"
+    out="$(macless_step main "")"
+    [ -z "$out" ] && pass "decide step: no macOS shell decider on the base: a Mac-less run is no source" || fail "no base decider must not reuse a Mac-less run, got '$out'"
     out="$(decide_step nope)"
     [ -z "$out" ] && pass "decide step: no decider on the base ref: reuse empty (the suite runs)" || fail "missing base copy must leave reuse empty, got '$out'"
     out="$(decide_step main push)"

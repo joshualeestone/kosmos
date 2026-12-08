@@ -9,11 +9,14 @@
 #   - a successful `test.yml` pull_request run exists for this branch at another sha, whose suite jobs
 #     RAN and passed (not itself a reuse: that would chain past the age cap), created at most
 #     KOSMOS_REUSE_MAX_AGE_S seconds ago (default 21600, six hours);
-#   - one of those suite jobs was `suite (shell macOS)` (kosmos#9889: a pull request that changed only files that job
-#     does not open runs without it, by tools/ci-no-mac-shell.sh. Such a run is no source here: a pull request retargeted
-#     to another base starts no run and can carry code that job never ran on, and with the switch set to `off` in an
-#     incident an earlier Mac-less verdict would otherwise be reused for six hours. tools/ci-tree-reuse.sh refuses the
-#     same run for main);
+#   - one of those suite jobs was `suite (shell macOS)`, OR this head itself would run without that job
+#     (KOSMOS_MAC_SHELL_VERDICT=skip, which test.yml sets from tools/ci-no-mac-shell.sh's answer for this head against
+#     its base as it is now, and leaves empty when the switch is off). kosmos#9889: a pull request that changed only
+#     files that job does not open runs without it. Such a run is a whole verdict only for a head that would also run
+#     without it. Otherwise it is no source: a pull request retargeted to another base starts no run and can carry code
+#     that job never ran on, and with the switch set to `off` in an incident an earlier Mac-less verdict would be
+#     reused for six hours. In both of those the verdict for this head is not `skip`. (tools/ci-tree-reuse.sh refuses a
+#     Mac-less run for main outright.)
 #   - that sha is still in this clone (a force-push can drop it: then there is nothing to diff);
 #   - every path changed since that sha, BOTH sides of a rename (--no-renames), is a plain Markdown
 #     file directly under .claude/plans/ with a name of letters, digits, '.', '_' and '-' only, and a
@@ -52,18 +55,19 @@ if [ -z "$runs" ]; then say "no earlier green run for this branch: run the suite
 # Only a run whose suite jobs RAN and passed is a source. A run that itself reused a verdict also
 # concludes success with a fresh createdAt, so accepting it would chain reuses past the age cap forever.
 suite_ran() { # <run id>: 0 only if it has suite jobs, every one concluded success, and one is the macOS shell job
-  local c
+  local c      #           (or it has none and this head would run without one too)
   c="$(gh run view "$1" --json jobs --jq '.jobs[] | select(.name | startswith("suite (")) | "\(.conclusion) \(.name)"' 2>/dev/null)" || return 1
   [ -n "$c" ] || return 1
   if printf '%s\n' "$c" | grep -qv '^success suite ('; then return 1; fi
-  printf '%s\n' "$c" | grep -qxF 'success suite (shell macOS)'
+  if printf '%s\n' "$c" | grep -qxF 'success suite (shell macOS)'; then return 0; fi
+  [ "${KOSMOS_MAC_SHELL_VERDICT:-}" = skip ]
 }
 prev_id=""; prev_sha=""; prev_age=""
 while read -r id sha age; do
   [ -n "$id" ] || continue
   [ "$sha" != "$HEAD_SHA" ] || continue
   if suite_ran "$id"; then prev_id="$id"; prev_sha="$sha"; prev_age="$age"; break; fi
-  say "green run $id did not run the whole suite itself (a reuse, no macOS shell job, or unreadable): looking further back"
+  say "green run $id did not run the whole suite itself (a reuse, no macOS shell job where this head needs one, or unreadable): looking further back"
 done <<EOF
 $runs
 EOF
