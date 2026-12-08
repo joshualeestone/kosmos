@@ -685,16 +685,21 @@ function wireNote(recs) {
       [attached file: /…/IMG_2.jpg (image/jpeg, 4032x3024, 2.1 MB); the person's caption for this file: "the cracked hinge"]
    The words are the person's, cleaned by cleanCaption below before they get here. */
 function captionNote(r) { return r && typeof r.caption === 'string' && r.caption ? '; the person\'s caption for this file: "' + r.caption + '"' : ''; }
-/* A caption as it is kept and typed: one line of at most MAX_CAPTION characters. Control and invisible direction
-   characters become a space (the note is typed into a terminal, and chat.js refuses a trailer with a control
-   character, which would refuse the whole message). Square brackets become round ones and a double quote a single
-   one, so a caption can neither close the note's bracket nor its own quotation. '' for anything that is not text or
-   that cleans to nothing. */
+/* A caption as it is kept and typed: one line of at most MAX_CAPTION characters (code points). What cannot be seen
+   becomes a space, so the note never says what the person did not see themselves write (review 1): every control,
+   format, unassigned and private-use character and every lone half of a pair (Unicode's C classes, which hold the
+   direction marks and the tag characters that can spell hidden words), the line and paragraph separators, and the
+   blank letters and selectors INVISIBLE lists. Two format characters are kept because emoji are built from them:
+   the joiner U+200D and the selector U+FE0F. The note is typed into a terminal, and chat.js refuses a trailer with
+   a control character, which would refuse the whole message. Square brackets become round ones and a double quote
+   a single one, so a caption can neither close the note's bracket nor its own quotation. '' for anything that is
+   not text or that cleans to nothing. */
+const INVISIBLE = /[\u034f\u115f\u1160\u17b4\u17b5\u2800\u3164\uffa0\ufe00-\ufe0e\u{e0100}-\u{e01ef}]/gu;
 const MAX_CAPTION = 200;
 function cleanCaption(v) {
   if (typeof v !== 'string') return '';
-  const one = v.normalize('NFC')
-    .replace(/[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb]/g, ' ')
+  const one = v.replace(/(?![\u200d\ufe0f])[\p{C}\p{Zl}\p{Zp}]/gu, ' ').replace(INVISIBLE, ' ')
+    .normalize('NFC')
     .replace(/\[/g, '(').replace(/\]/g, ')').replace(/"/g, '\'')
     .replace(/\s+/g, ' ').trim();
   return Array.from(one).slice(0, MAX_CAPTION).join('').trim();
