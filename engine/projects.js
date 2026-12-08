@@ -1025,7 +1025,10 @@ function needsYouReason(m, projectId) {
     return items.some((it) => it && it.cls === 'kosrefused') ? 'kos_refused' : 'own_bound';
   }
   /* kosmos#10009 review 3: a stalled delivery is named, so the project says what its row says ("Messages stuck") and a
-     dismissal of it does not also hide a later, different condition worded 'other'. */
+     dismissal of it does not also hide a later, different condition worded 'other'. Decided (rebase review 2): when a
+     raised ownBound (a give-up, or kos_refused) is there too, IT is the reason, as above: it is the graver condition
+     and the one the person acts on. The row's word (stateCopyOf) still says "Messages stuck" then, so the row and the
+     notice line differ in that overlap, on purpose. */
   if (m.deliveryStall) return 'delivery_stall';
   return 'other';   // needsPerson learned a condition this list has not: still counted, worded generally
 }
@@ -1035,7 +1038,7 @@ const NEEDS_LIVE_MS = 24 * 60 * 60 * 1000;
 /* #6341: what describe() needs to decide whether a reason is quiet on this project, read once per project. */
 function needsQuietContext(project, now = Date.now()) {
   const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
-  let live;   // read only when a member has a reason that needs it (review 1: no log read for a project nobody flags)
+  let live;   // read only when a member has a reason that needs it, or a stopped member is on it (kosmos#10009 review 5; the read is cached: a stat and a tail)
   return {
     // Review 4: an archived project is as off as a paused one.
     paused: project.paused === true || project.archived === true,

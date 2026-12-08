@@ -180,10 +180,14 @@ test('kosmos#10009 (rebase review): EVERY counted reason the card still shows st
     own_bound: { ownBound: { raised: true, items: [{ cls: 'gaveup' }] } }, kos_refused: { ownBound: { raised: true, items: [{ cls: 'kosrefused' }] } },
     delivery_stall: { deliveryStall: { since: new Date().toISOString(), count: 2 } },
   };
+  /* Both ways (rebase review 2): every engine reason a card can show has a row here, so a reason added to the engine but
+     not to memberInStep fails this test, not only a row whose reason the engine dropped. */
+  for (const r of reasons) if (!['question', 'other', 'elsewhere'].includes(r)) assert.ok(r in keeps, r + ' has no memberInStep case (add one, and a row here)');
   for (const why of Object.keys(keeps)) {
     assert.ok(reasons.includes(why), why + ' is no longer one of the engine\'s reasons');
     const onCard = { state: 'working', ...keeps[why] };
     const onRow = { state: 'idle', ...keeps[why], needsYouHere: why, needsYouKey: why };
+    // trust and gave_up carry a state of their own in `keeps`; the row's word is set back to idle so it differs from the card's.
     if (why === 'trust' || why === 'gave_up') onRow.state = 'idle';
     const r = overlay([card('a', onCard)]).memberWithOneState(member('a', onRow));
     assert.equal(r.needsYouHere, why, why + ': a member whose card still shows it dropped its counted reason');
