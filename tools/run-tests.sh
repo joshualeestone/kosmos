@@ -382,8 +382,9 @@ rt_wd_loop() {
       # however long a look took. An etime past that by more than a minute is reported once per pid ("said" lines).
       # The record ("seen" lines) is keyed on the pid alone and keeps only pids still node's children: Linux ps
       # recomputes lstart from the boot time, which a clock step moves, so a pid@lstart key can change under a running
-      # file. A pid reused by node between two snapshots inherits the older time, which only makes its bound larger. A snapshot that comes back empty (ps failed)
-      # changes neither the record nor the snapshot time, and reads no file as old.
+      # file. A pid reused by node between two snapshots inherits the older time, which only makes its bound larger.
+      # A snapshot that comes back empty (ps failed) changes neither the record nor the snapshot time, and reads no
+      # file as old.
       t1=$SECONDS
       snap="$(ps -A -o pid=,ppid=,etime=,lstart= 2>/dev/null)"
       old=""

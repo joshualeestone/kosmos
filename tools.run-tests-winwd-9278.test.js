@@ -23,7 +23,7 @@ test('#9278: the Windows loop is started only on Windows, and the Mac loop every
   const start = SRC.slice(SRC.indexOf('rt_file_watchdog_start() {'));
   const line = start.split('\n').find((l) => l.includes('rt_wd_loop_win "$$"'));
   assert.ok(line, 'rt_file_watchdog_start no longer starts rt_wd_loop_win');
-  assert.match(line, /^\s*if \[ "\$_RT_WIN" = 1 \]; then rt_wd_loop_win "\$\$" "\$_rt_wd_flag" & else rt_wd_loop "\$\$" "\$_rt_wd_flag" & fi$/);
+  assert.match(line, /^\s*if \[ "\$_RT_WIN" = 1 \]; then rt_wd_loop_win "\$\$" "\$_rt_wd_flag" & else rt_wd_loop "\$\$" "\$_rt_wd_flag" "\$SECONDS" & fi$/);
   assert.match(SRC, /\nrt_wd_loop_win\(\) \{\n/, 'rt_wd_loop_win is not defined');
   assert.match(SRC, /\n_RT_WIN=0 [^\n]*\ncase "\$\(uname -s/, 'the Windows flag must be reset before the uname case');
 });

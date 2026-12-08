@@ -28,8 +28,10 @@ than the file's true age, so whenever ps is right its etime is the smaller of th
 - The Windows watchdog (rt_wd_loop_win). Its age comes from powershell's CreationDate, not ps, and the card is a Linux
   run; left as is.
 
-**Weakest premise:** that bash's SECONDS and the runner's log clock agree. Both are wall clock on the same VM, and the
-log's own timestamps showed 9 minutes, so a forward clock step would have shown in the log too. A backward wall-clock
+**Weakest premise:** that the incident's wrong etime came from ps, not from a wall-clock step. bash's SECONDS is wall
+clock too, and an older procps computes etime from a cached boot time, so a forward step can raise both the count and
+etime together; the cap does not cover that cause (no worse than before this change). The log's own timestamps showed
+9 minutes, which argues against a step there. A backward wall-clock
 step of X seconds makes the count X short, which delays a real hang's stop by X; that case prints the mismatch line,
 so it is visible. Reasoned, not measured: the pid-only key under a clock step (no test steps the clock), and that
 node --test starts after the runner hands the loop its SECONDS. The long-suite arm's "outlasted the limit" control
