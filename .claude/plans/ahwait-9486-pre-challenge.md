@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: ahwait-9486
-diff_hash: be53d37fa9b690f97e9581f481e9e604afa9a2a0cf9b3bc3ae24aa8c51849fb3
+diff_hash: e5be83affbee51516d0d5b8c732b1957fc0fb70079d837b21a2919edb0f815cc
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-05T11:19:12Z
+timestamp: 2026-12-08T11:26:45Z
 iterations: 2
 converged: true
 ---
@@ -33,3 +33,8 @@ Two blind rounds; round 2 found no bug.
 - Reading fresh on every send: the once-per-tick test fails.
 - Removing the busy guard: the not-joined test fails.
 - Removing the fresh-fill check: the handed-off test fails.
+
+### CI fix, 05:26 CST 12-08
+- Rebased onto main (clean). CI was red on fixture-discipline.test.js (hand-built cards in this slice's tests) and on the #4588 B pin, whose text pattern still looked for the old inline send. Fixed in the tests only, with real cards from test-support/fleet; no product line changed.
+- Reviewed blind (Sonnet), 1 round: no blocker. Its two warnings fixed: cards made before the server loads; the pin counts autohandoffTick callers.
+- pre-pr passed after the fix (see the gate log for this branch).
