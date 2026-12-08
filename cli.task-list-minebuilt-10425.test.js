@@ -156,6 +156,7 @@ for (const [name, run, skip] of [['Windows', win, false], ['Mac', mac, SKIP_POSI
     const named = await run(['task', 'list', A, '--mine', '--built'], 'mara');
     assert.equal(named.code, 0, named.out + (named.err || ''));
     assert.equal((named.out.match(/^#\d+ {2}built /gm) || []).length, 2, named.out);
+    const builtTime = (out, n, re) => { const m = out.split('\n').find((l) => re(n).test(l)); return m && (m.match(/ since (\d{4}-\d\d-\d\d \d\d:\d\d)/) || [])[1]; };
     // And the bare --mine, every project: 3, the two in Alpha and the paused project's built one (a pause does not hide
     // finished work, #5864); the one on its own hold is held, not built and waiting. And the command for every project.
     const every = await run(['task', 'list', '--mine'], 'mara');
@@ -168,6 +169,12 @@ for (const [name, run, skip] of [['Windows', win, false], ['Mac', mac, SKIP_POSI
     const plain = await run(['task', 'list', A], null);
     assert.equal(plain.code, 0, plain.out + (plain.err || ''));
     for (const k of ['m1', 'm2', 'o1']) assert.match(plain.out, new RegExp('\\[' + N[k] + '\\] ' + SINCE + 'Task ' + k), plain.out);
+    // The same words as --built: the plain row and the --mine --built row give the same time.
+    for (const k of ['m1', 'm2']) {
+      const a = builtTime(plain.out, N[k], (n) => new RegExp('^\\[' + n + '\\] '));
+      const b = builtTime(named.out, N[k], (n) => new RegExp('^#' + n + ' '));
+      assert.ok(a && a === b, k + ': plain ' + a + ', --built ' + b);
+    }
     assert.match(plain.out, new RegExp('\\[' + N.o2 + '\\] Task o2'), 'an open row has no tag: ' + plain.out);
     const parked = await run(['task', 'list', P], null);
     assert.equal(parked.code, 0, parked.out + (parked.err || ''));

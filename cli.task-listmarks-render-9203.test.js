@@ -353,7 +353,7 @@ function helpersOutside(src) {
     // Built-ins that only test or convert the task (the two string-keyed field reads are counted by fieldsRead).
     // kosmos#10425: both CLIs print the [built] tag through engine/tasklist.js builtTag (tl.builtTag), whose source the
     // test adds to theirs, so it counts as defined there.
-    .filter((n) => !defined.has(n) && !defined.has(n.replace(/^tl\./, '')) && !['String', 'Number', 'Boolean', 'Array', 'Object', 'Array.isArray',
+    .filter((n) => !defined.has(n) && !(n === 'tl.builtTag' && defined.has('builtTag')) && !['String', 'Number', 'Boolean', 'Array', 'Object', 'Array.isArray',
       'Object.prototype.hasOwnProperty.call', 'Object.hasOwn'].includes(n));
 }
 function between(src, from, to) {
