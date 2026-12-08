@@ -2472,6 +2472,7 @@ final class FakeBoardWorld {
     // kosmos#7083: each post's reply_to ("" when none), and each reaction asked for ("at|emoji") with its answer.
     var postedReplies: [String] = []
     var postedRetryOf: [String] = []
+    var postedCaptions: [[String: String]] = []   // kosmos#10470
     var reacted: [String] = []
     var reactAnswer: (Int, String)? = (200, #"{"ok":true,"reactions":[]}"#)
     // kosmos#7075: each request's Sec-Fetch-Site, by "METHOD path" ("" when it had none).
@@ -2562,6 +2563,7 @@ final class FakeBoardWorld {
                     postedAttachments.append(body?["attachments"] as? [String] ?? [])
                     postedReplies.append(body?["reply_to"] as? String ?? "")
                     postedRetryOf.append(body?["retry_of"] as? String ?? "")
+                    postedCaptions.append(body?["captions"] as? [String: String] ?? [:])
                     if let hook = onPost { onPost = nil; hook() }
                     let next: (Int, String)? = sendQueue.isEmpty ? (200, #"{"delivery":{"state":"placed","at":"2026-10-23T20:00:00.000Z"},"recorded":true}"#) : sendQueue.removeFirst()
                     return next.map { answer($0.0, $0.1) }
@@ -3747,6 +3749,17 @@ section("native board loop: connecting")
         await c.retry(pending().last!.id, to: dana)
         check(w.postedAttachments.suffix(2) == [shot.map(\.id), shot.map(\.id)] && w.posted.last == "look at this",
               "the retry sends the same words and the same files")
+        check(w.postedCaptions.suffix(2) == [[:], [:]], "kosmos#10470: files with no caption send no captions")
+        // kosmos#10470: a caption written on a waiting file goes with the send, and with its retry.
+        await add(picked("hinge.png"))
+        if let waiting = attached().first { c.caption("the cracked hinge", on: waiting.id, for: "dana") }
+        let hinged = attached()
+        w.sendQueue = [(409, #"{"error":"Dana is at its trust prompt"}"#), (200, #"{"delivery":{"state":"placed","at":"2026-10-23T21:05:00.000Z"},"recorded":true}"#)]
+        await c.post("which part?", files: hinged, to: dana)
+        await c.retry(pending().last!.id, to: dana)
+        let hingeCaption = Dictionary(uniqueKeysWithValues: hinged.map { ($0.id, "the cracked hinge") })
+        check(hinged.count == 1 && w.postedCaptions.suffix(2) == [hingeCaption, hingeCaption] && w.posted.last == "which part?",
+              "kosmos#10470: the send and its retry carry the caption under its file's id")
 
         // Ten waiting: the eleventh is refused before it is sent.
         for i in 0..<10 { await add(picked("f\(i).txt")) }

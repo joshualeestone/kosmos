@@ -82,6 +82,13 @@ test('a caption is one clean line: no control character, no bracket, no double q
   for (const hidden of ['\u034f', '\u115f', '\u1160', '\u17b4', '\u180e', '\u2800', '\u3164', '\uffa0', '\ufe00', '\u{e0100}', '\u00ad', '\u2060', '\ufff9', '\ue000', '\u{f0000}'])
     assert.equal(clean('a' + hidden + 'b'), 'a b', 'U+' + hidden.codePointAt(0).toString(16) + ' is not typed');
   assert.equal(clean('\u{1f468}\u200d\u{1f469}\u200d\u{1f467} and \u2764\ufe0f'), '\u{1f468}\u200d\u{1f469}\u200d\u{1f467} and \u2764\ufe0f', 'an emoji keeps the joiner and selector it is built from');
+  /* Review 2: the three joining characters are kept only where they join or follow something seen. */
+  assert.equal(clean('\u{2764}\u{fe0f}\u{200d}\u{1f525}'), '\u{2764}\u{fe0f}\u{200d}\u{1f525}', 'a selector then a joiner inside one emoji are both kept');
+  assert.equal(clean('\u{646}\u{645}\u{6cc}\u{200c}\u{62e}\u{648}\u{627}\u{647}\u{645}'), '\u{646}\u{645}\u{6cc}\u{200c}\u{62e}\u{648}\u{627}\u{647}\u{645}', 'a Persian word keeps its non-joiner: it stays one word');
+  for (const only of ['\u{200d}\u{200d}', '\u{fe0f}', '\u{200c}', ' \u{200d} \u{fe0f} ', '\u{180b}\u{16fe4}']) assert.equal(clean(only), '', 'nothing to see is no caption: ' + JSON.stringify(only));
+  assert.equal(clean('a\u{200d}\u{200d}\u{200d}b'), 'a\u{200d}b', 'the same joiner repeated is one');
+  assert.equal(clean('a\u{200d} b \u{200d}c'), 'a b c', 'a joiner at a word\'s edge joins nothing and is dropped');
+  assert.equal(clean('a\u{180b}b\u{16fe4}c'), 'a b c', 'two more blank characters are not typed');
   assert.equal(clean('cafe\u0301 \u00e9t\u00e9 \u65e5\u672c\u8a9e'), 'caf\u00e9 \u00e9t\u00e9 \u65e5\u672c\u8a9e', 'ordinary letters of any script are kept');
   for (const v of [undefined, null, 5, {}, ['a'], true]) assert.equal(clean(v), '', 'not text: ' + String(v));
   const long = clean('\u00e9'.repeat(attachments.MAX_CAPTION + 50));
@@ -99,6 +106,18 @@ test('the typed note with a caption has no control character, whatever was writt
   assert.equal(note.split(']').length, 2, 'one closing bracket: the note\'s own');
   assert.equal(note.split('"').length, 3, 'one quotation: the caption\'s');
   assert.ok(note.endsWith(CAPTION + 'line one line two )0;title \'q\' (x)"]'), note);
+});
+
+test('a direct conversation\'s stored row keeps the caption beside its file (review 2)', () => {
+  const chat = require('./chat');
+  const a = put('row.txt'); const b = put('bare.txt');
+  const got = resolve({ attachments: [a.id, b.id], captions: { [a.id]: 'page two' } });
+  const kept = chat.appendMessage(chat.DIRECT, 'dana', { text: 'two files', at: new Date().toISOString(), delivery: { state: 'placed' }, ...attachments.rowFields(got.recs) });
+  assert.notEqual(kept && kept.recorded, false, JSON.stringify(kept));
+  const row = chat.readThread(chat.DIRECT, 'dana').messages.find((m) => m.text === 'two files');
+  assert.ok(row, 'the row is in the conversation');
+  assert.deepEqual(row.attachments.map((f) => [f.name, f.caption]), [['row.txt', 'page two'], ['bare.txt', undefined]]);
+  assert.equal('caption' in row.attachments[1], false, 'a file with none has no caption field');
 });
 
 test('a file that is not this conversation\'s is still refused, caption or not', () => {
