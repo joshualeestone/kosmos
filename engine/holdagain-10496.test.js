@@ -28,6 +28,7 @@ const assert = require('node:assert/strict');
 const projects = require('../engine/projects');
 const tasks = require('../engine/tasks');
 const hs = require('../engine/holdstale');
+const taskchat = require('../engine/taskchat');
 const fleet = require('../test-support/fleet');
 test.after(() => { try { fleet.restore(); } catch { /* best effort */ } fs.rmSync(FLEET_ROOT, { recursive: true, force: true }); });
 const BASE = fleet.install(['ada', 'rex'].map((n) => fleet.agent(n, { state: 'idle' }))).agents;
@@ -102,7 +103,28 @@ test('#10496 every member\'s instructions tell it how to give a hold a date to a
   const f = fixture();
   const text = String(projects.blockBody(projects.readAll().filter((x) => x.id === f.id), REX));
   assert.match(text, /When a hold has no natural end, give it a date to ask again: `--until <date>`/);
-  assert.match(text, /passes, Kosmos asks you whether it should still wait\./);
-  // CONTROL: the sentence sits with the other hold instructions, after --suggest.
-  assert.ok(text.indexOf('--until <date>') > text.indexOf('--suggest'), 'the date sentence is not beside the other hold instructions');
+  assert.match(text, /which is midnight\s*UTC/, 'the instructions do not say a bare date is midnight UTC');
+  assert.match(text, /When it passes, Kosmos asks you whether it should still wait\./);
+  // CONTROL: the sentence sits right after the --suggest instruction, with the other hold instructions.
+  const sug = text.indexOf('can answer in a word.');
+  assert.ok(sug > 0 && text.indexOf('--until <date>') > sug && text.indexOf('--until <date>') - sug < 120, 'the date sentence is not beside the other hold instructions');
+});
+
+test('#10496 a hold given a new date comes due again when that date passes, though the first date was already told', () => {
+  const f = fixture();
+  const only = () => projects.readAll().filter((x) => x.id === f.id);
+  const now = Date.now();
+  tasks.setOnHold(f.id, f.a, true, { until: { at: new Date(now + HOUR).toISOString() } });
+  const first = hs.owed(only(), [], now + 2 * HOUR);
+  assert.equal(first.length, 1, 'CONTROL: the first date, once passed, is owed');
+  // As markTold records it: this owner was told about this hold's met date.
+  const h1 = hs.holdSet(f.id, f.a, taskchat.read);
+  projects.mutate(f.id, (x) => ({ ...x, tasks: x.tasks.map((t) => (t.number === f.a ? { ...t, holdMetTold: { [REX]: new Date(h1.at).toISOString() } } : t)) }));
+  assert.deepEqual(hs.owed(only(), [], now + 2 * HOUR), [], 'CONTROL: once told, the same date is not owed again');
+  // The owner does what the line offers: the same hold, a new date.
+  tasks.setOnHold(f.id, f.a, true, { until: { at: new Date(now + 5 * 24 * HOUR).toISOString() } });
+  assert.deepEqual(hs.owed(only(), [], now + 3 * 24 * HOUR), [], 'the new date was owed before it passed');
+  const again = hs.owed(only(), [], now + 6 * 24 * HOUR);
+  assert.equal(again.length, 1, 'the new date never came due');
+  assert.equal(typeof again[0].met, 'string', 'it came due as something other than its date');
 });
