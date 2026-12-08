@@ -44,7 +44,7 @@ const REPO = path.resolve(__dirname, '..');
 // sweep compares command lines against these exact paths.
 // Required (rounds 1, 4, 6, 8): the three binaries must be built from relay main for this run, so no default can be
 // trusted to hold them. USAGE above says how to build them.
-if (!process.env.FEDPROOF_BIN_DIR) { console.error('set FEDPROOF_BIN_DIR to the debug dir holding kosmos-coordinator, kosmos-relay and kosmos-tunnel built from kosmos-relay origin/main (see USAGE at the top of this file)'); process.exit(2); }
+if (!process.env.FEDPROOF_BIN_DIR) { console.error('set FEDPROOF_BIN_DIR to the debug dir holding kosmos-coordinator, kosmos-relay and kosmos-tunnel built from a kosmos-relay carrying pbtrial-7404 (see USAGE at the top of this file)'); process.exit(2); }
 const BIN_DIR = path.resolve(process.env.FEDPROOF_BIN_DIR);
 const BIN = {
   coordinator: path.join(BIN_DIR, 'kosmos-coordinator'),
