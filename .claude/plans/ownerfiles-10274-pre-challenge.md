@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: ownerfiles-10274
-diff_hash: bd9a91474279c3c6a4b71c96ddc0b9dce627db8273c4aa0ef4de6f86df8846b2
+diff_hash: 3785cd2bc1db2bcde60de6d03627dc0fb7c7ba480afd574a064379bf8926acae
 validation: passed
 subdir_audit: passed
 timestamp: 2026-12-07T00:38:39Z
@@ -94,3 +94,10 @@ converged: true
 - Mutants, each on a copy, never the worktree: a mode filter in listFiles reds all three; an R_OK filter reds test 2; dropping an unhashable row reds test 2; a want() that skips unreadable files reds test 2.
 - pre-pr at 284e900b4 (turn 18:22:16 CST, after the commit): PASSED, 1091 pass, 0 fail, 50 skipped over 97 test files and the gates.
 - The final head's engine/, tools/ and test files are byte-identical to 284e900b4 (git diff --quiet 284e900b4e HEAD); since then only the plan changed.
+
+### Hash refresh, 2026-12-08 (Ice Cream Kitty)
+
+The diff_hash above was written before an arrival-order commit (8dd8128df2) and its revert (8ca8ed3618) touched
+the plan notes, so the merge pool's proof check (kosmos#10355) refused it. No code line changed: `git diff
+583599279c de8aef675a -- ':!.claude'` is empty, so the tree outside .claude is exactly what review rounds 1 to 6
+read. Only the hash is refreshed; no new review was run, and none is claimed.
