@@ -2,11 +2,11 @@
 pre_challenge: true
 method: challenge-loop
 branch: uiready-9889
-diff_hash: f35fb7d2b3ba8c88ee14c6d956adb0df6d283bf9631bdfaf69ebf541668e0a15
+diff_hash: 2dcd86cb3c557d6640f9f561db6d9da52f87d05dd522fb2fd59f8025bd8264c0
 validation: passed (the four workflow tests: uilabel 65, uiready 51, treeskip 72, route 19, all ok; pre-pr passed on the first commit of the label half, 64 test files and the gates; 60 mutants of the label half, each red, bar one unbounded loop that hangs and is said in the plan. The full suite was not run locally: two workflow files, two shell tests and one package.json line, and CI runs the rest)
 subdir_audit: passed
-timestamp: 2026-12-08T05:18:55Z
-iterations: 13
+timestamp: 2026-12-08T12:43:17Z
+iterations: 14
 converged: true
 ---
 
@@ -94,3 +94,21 @@ plus exactly the two parts, main moved none of the files the two tests read, no 
 #### Iteration 13 (sonnet, the one commit after the rebase)
 - CI's shell job was red: the new workflow file lacked the top-level install-ping address every workflow carries (#6742). Added; all 14 workflow guards run, none red.
 - CONVERGED: no blocker or warning. [NIT] a blank line after the block, as ios.yml has. Accepted.
+
+### Rebased onto main again, one conflict resolved by hand (2026-12-08 06:43 CST)
+
+The head a34d03d6d5 went all green (24 checks) and could not merge: main had added an entry to package.json's one long
+`test:shell` line, which two commits of this branch each end with an entry of their own. Resolved by a script at
+each of the two stops: main's line, plus the branch's entry after the neighbour the branch had put it after.
+Measured: outside package.json the branch's diff against main has the same hash before and after; the line is main's
+351 entries in main's order plus exactly `bash tools/test-ci-ios-uiready-9889.sh` and
+`bash tools/test-ci-ios-uilabel-9889.sh`; every other key of package.json equals main's. Both of those tests pass
+on the rebased head.
+
+#### Iteration 14 (sonnet, blind, the rebase and its one hand resolution)
+No issues found. Measured by the reviewer: the diff outside package.json is identical before and after (same hash);
+package.json parses, its list is main's in main's order plus the two entries, none twice, every other key equal to
+main's; no conflict marker in any changed file; the 26 commits match the 26 before, subject by subject and patch id
+by patch id outside package.json; both named test files exist and are executable; no test pins the list's count,
+order or last entry.
+- [STRENGTH] the resolution adds nothing but the branch's own two entries to main's line.
