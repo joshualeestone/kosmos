@@ -23,7 +23,7 @@
 # only once the build script names it). Step 4b still judges the real bundle.
 # A command the reader does not recognise reads as "not made", which is the loud side: write the copy as a plain
 # cp to "$STAGE/...", or teach tools/bundle-build-writes.js the new shape, with an arm in the test.
-# Nothing is written in the tree.
+# Nothing is written in the tree (by this branch's tools/lib/release-freeze.sh; the tree's own copy is what is sourced).
 set -u
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -78,13 +78,14 @@ EOF
 if [ "$missing" -gt 0 ]; then
   [ "$missing" -gt 20 ] && echo "   ... and $((missing-20)) more"
   # The three whole-set shapes are read exactly; say which was not found, so a harmless rewrite of one is a short fix.
-  case "$kinds" in *web*) ;; *) false ;; esac && echo '   the web folder counts as copied only by:   cp -R "$REPO/web" "$STAGE/app/web"'
+  case "$kinds" in *web*) ;; *) false ;; esac && echo '   the web folder counts as copied only by a command like:   cp -R "$REPO/web" "$STAGE/app/web"'
   case "$kinds" in *engine*) ;; *) false ;; esac && echo '   the engine counts as copied only by the loop as it stands on main (ENGINE_LOOP in tools/bundle-build-writes.js)'
-  case "$kinds" in *keys*) ;; *) false ;; esac && echo '   a service key set counts as staged only by:   kosmos_stage_service_keys "$REPO" "$STAGE/app/engine"'
+  case "$kinds" in *keys*) ;; *) false ;; esac && echo '   a service key set counts as staged only by the command:   kosmos_stage_service_keys "$REPO" "$STAGE/app/engine"'
   echo "check-bundle-names: $missing of $n files the bundle must carry are written by no command this can read in tools/build-kosmos-bundle.sh."
   echo "A release cut from this tree would be refused at step 4b, after its whole suite, if the build really does not make them."
   echo "Either add the build line (a plain cp to \"\$STAGE/...\"), or stop the engine naming the file until the build makes it."
-  echo "If the build does make it in a shape this does not read, tools/bundle-build-writes.js says which shapes count."
+  echo "If the build does make it in a shape this does not read, tools/bundle-build-writes.js says which shapes count;"
+  echo "to see what it read from the build script: node tools/bundle-build-writes.js tools/build-kosmos-bundle.sh"
   exit 1
 fi
 echo "check-bundle-names: all $n files the bundle must carry are written by a command of the build script"

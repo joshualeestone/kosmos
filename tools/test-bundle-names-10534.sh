@@ -99,6 +99,11 @@ NOT_MADE=(
   'cp -t "$STAGE/app/bin/newtool" "$REPO/x"'
   'install -m 755 "$REPO/x/newtool" "$STAGE/app/bin/"'
   'install -m 755 "$REPO/x/built" "$STAGE/app/bin/newtool"'
+  'CMD=(cp "$REPO/bin/newtool" "$STAGE/app/bin/")'
+  '[[ -z "$x" || "$v" > "$STAGE/app/bin/newtool" ]]'
+  '[[ ( a > "$STAGE/app/bin/newtool" ) ]]'
+  'cp --backup -S "$REPO/bin/newtool" "$X" "$STAGE/app/bin/"'
+  'cp "$REPO/bin/newtool" >& "$STAGE/app/bin/"'
 )
 for line in "${NOT_MADE[@]}"; do
   d="$(tree notmade)"; engine_names "$d" newtool; printf '%s\n' "$line" >> "$d/tools/build-kosmos-bundle.sh"; run "$d"
@@ -132,6 +137,38 @@ printf '%s\n' 'cat <<EOT' 'cp x "$STAGE/app/bin/newtool"' 'EOT' >> "$d/tools/bui
 [ "$RC" = 1 ] && ok "a copy written inside a here-document does not count" || bad "a here-document's body was read as a command (rc=$RC): $OUT"
 printf '%s\n' 'cp "$REPO/bin/newtool" "$STAGE/app/bin/"' >> "$d/tools/build-kosmos-bundle.sh"; run "$d"
 [ "$RC" = 0 ] && ok "control: a real copy after the here-document ends counts" || bad "a copy after a here-document was not read (rc=$RC): $OUT"
+
+# Text that spans lines is still text (review round 4). Each fixture's lines are appended as they are; the engine
+# names bin/newtool and nothing really writes it, so each must be refused.
+multi() {   # multi <label> <line>...
+  local label="$1"; shift
+  d="$(tree multi)"; engine_names "$d" newtool; printf '%s\n' "$@" >> "$d/tools/build-kosmos-bundle.sh"
+  bash -n "$d/tools/build-kosmos-bundle.sh" 2>/dev/null || bad "the fixture for '$label' is not valid shell"
+  run "$d"
+  [ "$RC" = 1 ] && ok "$label: not counted" || bad "$label: counted as written (rc=$RC): $OUT"
+}
+multi "a here-document opened inside \$( )" '_howto=$(cat <<EOF' 'cp "$REPO/bin/newtool" "$STAGE/app/bin/"' 'EOF' ')'
+multi "a here-document opened inside \"\$( )\"" '_howto="$(cat <<EOF' 'cp "$REPO/bin/newtool" "$STAGE/app/bin/"' 'EOF' ')"'
+multi "a here-document with a backslashed closing word" 'cat > "$OUT/README" <<\EOF' 'cp "$REPO/bin/newtool" "$STAGE/app/bin/"' 'EOF'
+multi "a here-document whose quoted closing word has a dash" "cat > \"\$OUT/README\" <<'END-README'" 'cp "$REPO/bin/newtool" "$STAGE/app/bin/"' 'END-README'
+multi "a here-document whose closing word is indented in the body" 'cat <<EOF' '  EOF' 'cp x "$STAGE/app/bin/newtool"' 'EOF'
+multi "a tab-stripped here-document" 'cat <<-EOF' "$(printf '\tcp x "$STAGE/app/bin/newtool"')" "$(printf '\tEOF')"
+multi "a single-quoted string over three lines" "echo 'not built yet; by hand:" '  cp "$REPO/bin/newtool" "$STAGE/app/bin/"' "' >&2"
+multi "a double-quoted string over three lines" 'echo "not built yet; by hand:' '  cp x \"\$STAGE/app/bin/newtool\"' '" >&2'
+multi "a node program in quotes over three lines" "node -e '" '  if (a > "$STAGE/app/bin/newtool") process.exit(1)' "'"
+# And what follows such text is still read: a here-string and a shift are not here-documents.
+for line in 'read -r _y <<<hello' 'tr a b <<< hello' '(( n = 1 << 3 ))' 'cat <<EOF' ; do
+  d="$(tree after)"; engine_names "$d" newtool
+  if [ "$line" = 'cat <<EOF' ]; then printf '%s\n' "$line" 'some text' 'EOF' >> "$d/tools/build-kosmos-bundle.sh"; else printf '%s\n' "$line" >> "$d/tools/build-kosmos-bundle.sh"; fi
+  printf '%s\n' 'cp "$REPO/bin/newtool" "$STAGE/app/bin/"' >> "$d/tools/build-kosmos-bundle.sh"; run "$d"
+  [ "$RC" = 0 ] && ok "the copy after '$line' is read" || bad "the lines after '$line' were not read (rc=$RC): $OUT"
+done
+d="$(tree subst)"; engine_names "$d" newtool; printf '%s\n' '_out="$(cp "$REPO/bin/newtool" "$STAGE/app/bin/" 2>&1)" || exit 1' >> "$d/tools/build-kosmos-bundle.sh"; run "$d"
+[ "$RC" = 0 ] && ok "a copy run inside \"\$( )\" is a command and counts" || bad "a copy inside a substitution was not read (rc=$RC): $OUT"
+# The engine loop quoted in a here-document is not the build copying the engine.
+d="$(tree looptext)"; drop_line "$d" 'for f in "$REPO"/engine/*.js'; drop_line "$d" 'cp "$f" "$STAGE/app/engine/"'; drop_line "$d" 'done'
+printf '%s\n' 'cat > "$OUT/old-loop.txt" <<EOF' 'for f in "$REPO"/engine/*.js; do' '  case "$f" in *.test.js) ;; *) cp "$f" "$STAGE/app/engine/" ;; esac' 'done' 'EOF' >> "$d/tools/build-kosmos-bundle.sh"; run "$d"
+{ [ "$RC" = 1 ] && has 'app/engine/a.js'; } && ok "the engine loop only inside a here-document: refused" || bad "an engine loop quoted in a here-document passed (rc=$RC): $OUT"
 
 # The real build has "<<PLIST" inside a quoted awk program: that starts no here-document, and the lines after it count.
 d="$(tree quotedhd)"; engine_names "$d" newtool
@@ -175,7 +212,9 @@ run "$T/does-not-exist"
 
 # This checkout. Its count must be the real tree's, not a handful: a check that read an empty set would pass too.
 run "$REPO"
-case "$(git status --porcelain --ignored 2>/dev/null)" in *kosmos-walk-err*) bad "the check left a scratch file in the tree" ;; *) ok "this checkout: the check left no scratch file in the tree" ;; esac
+# The require walk's scratch file is made outside the tree (a cut killed at step 1g-ii must leave the checkout clean).
+# Read from the function's text: the old spelling removed its file on both paths, so no run can show the difference.
+case "$(cat tools/lib/release-freeze.sh)" in *'"$tree/.kosmos-walk-err"'*) bad "release_bundle_expected_files writes its scratch file in the tree again" ;; *'2>"$werr"'*) ok "the require walk's scratch file is made outside the tree" ;; *) bad "the require walk no longer sends node's words to \$werr: read this arm again" ;; esac
 [ "$RC" = 0 ] && ok "this checkout: every demanded file is made by a build line" || bad "this checkout would be refused at step 4b (rc=$RC): $OUT"
 # The reader on the real build script: it must still see the last things the script stages, far past the first.
 real="$(node tools/bundle-build-writes.js tools/build-kosmos-bundle.sh)"
