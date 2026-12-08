@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: promoterun-10350
-diff_hash: fe1bb31ab4af3fda69e8761375a66e10f21fdcce1c65144a4cafc72bff509f6e
+diff_hash: 93dc3f1cd5e77ffa5405da510019969f02ee44415ef49bdc61901c6643d33dd3
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-07T17:48:51Z
+timestamp: 2026-12-08T12:53:38Z
 iterations: 10
 converged: true
 ---
@@ -156,3 +156,7 @@ from round 4 on was checked with a mutant that turns at least one check red.
 
 ### Outstanding questions (ASKED, still unresolved when the run ended)
 None.
+
+## 2026-12-08: rebased onto main
+
+Parked by the pool (did not rebase cleanly). package.json test:shell conflicted twice and was resolved by hand as main's line plus this branch's two entries (bash -n tools/promote-run.sh, bash tools/test-promote-run-10350.sh); every other commit applied cleanly. Re-reviewed 1 blind round (opus): no findings (checked the four tools promote-run.sh calls are unchanged on main, and the new guard tests). Shell test passes.
