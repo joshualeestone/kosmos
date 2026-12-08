@@ -22485,15 +22485,17 @@ for (const type of ['pointerdown', 'keydown']) {
   document.addEventListener(type, (e) => { if (e.isTrusted) STEPUP_PRESSED_AT = Date.now(); }, { capture: true, passive: true });
 }
 let STEPUP_CODE_OPEN = null;   // the promise the open dialog answers: true once a right code was taken
-let STEPUP_CODE_ROUNDS = 0;   // dialogs opened so far, so a time limit can tell one came and went (stepUpAwareLimit)
+let STEPUP_CODE_ROUNDS = 0;   // dialogs CLOSED so far, so a time limit can tell one came and went (stepUpAwareLimit)
 /* kosmos#9852: a sheet's own time limit (the invite sheet, Remove, Allow) never counts the time a person spends typing
    the code: the code is asked for inside the request the sheet waits on, and a texted code can take longer than the
    limit. Without this, the sheet said "Kosmos did not hear back in time" over a request that had gone through (an
-   invite code made and never shown). While the dialog is open the limit waits, and once a dialog has come and gone it
-   starts again in full, as the request sent again after the code has its own whole minute. Returns the cancel. */
+   invite code made and never shown). While the dialog is open the limit waits, and once a dialog has closed (one open
+   when the limit began included) it starts again in full from that close, as the request sent again after the code has
+   its own whole minute. Rounds count closes, not opens: a dialog already open when the limit begins is a close still to
+   come. Returns the cancel. */
 function stepUpAwareLimit(ctl, ms) {
-  let timer = 0, done = false, seen = STEPUP_CODE_ROUNDS;
-  const arm = () => { if (!done) timer = setTimeout(tick, ms); };
+  let timer = 0, done = false, seen = 0;
+  const arm = () => { if (!done) { seen = STEPUP_CODE_ROUNDS; timer = setTimeout(tick, ms); } };
   function tick() {
     timer = 0;
     if (done) return;
@@ -22595,6 +22597,7 @@ function askStepUpCode() {
       $('no').removeEventListener('click', onNo);
       box.remove();   // the code does not stay on the page
       STEPUP_CODE_OPEN = null;
+      STEPUP_CODE_ROUNDS++;   // kosmos#9852: counted at the close (stepUpAwareLimit)
       over = true;
       if (!passed) STEPUP_PRESSED_AT = -Infinity;   // Not now is no press for the next one: a batch asks once
       // Closed by a screen that came up over it: that screen's words are where the focus belongs.
@@ -22610,7 +22613,6 @@ function askStepUpCode() {
     begin(false);
   });
   if (!over) STEPUP_CODE_OPEN = asked;
-  STEPUP_CODE_ROUNDS++;
   return asked;
 }
 function showStepUpAsk(body, key) {
@@ -93971,6 +93973,11 @@ async function fedInviteMake() {
         body: JSON.stringify({ project: FEDINV_PROJECT, invited_kind: kind, label, ...(email ? { email } : {}) }), signal: ctl ? ctl.signal : undefined,
       });
       body = await res.json().catch(() => null);
+    } catch (e) {
+      // kosmos#9852 review: the request sent again after a code has its own minute (afterStepUpCode), which ends in a
+      // TimeoutError: a code may have been made all the same, so it is the timed-out case, not "unreachable".
+      if (e && e.name === 'TimeoutError') { const t = new Error('timed out'); t.name = 'AbortError'; throw t; }
+      throw e;
     } finally { if (timer) timer(); }
     // An abort that lands while the body is read is swallowed by that catch: the signal still says it timed out.
     if (ctl && ctl.signal.aborted) { const e = new Error('timed out'); e.name = 'AbortError'; throw e; }
@@ -95053,6 +95060,11 @@ async function fedActPost(send) {
     const body = await res.json().catch(() => null);
     if (ctl && ctl.signal.aborted) { const e = new Error('timed out'); e.name = 'AbortError'; throw e; }
     return { res, body };
+  } catch (e) {
+    // kosmos#9852 review: the request sent again after a code ends in a TimeoutError at its own minute; it may have
+    // gone through, so it is the timed-out case ("check the list"), not "unreachable".
+    if (e && e.name === 'TimeoutError') { const t = new Error('timed out'); t.name = 'AbortError'; throw t; }
+    throw e;
   } finally { if (timer) timer(); }
 }
 async function fedRemoveGo() {
