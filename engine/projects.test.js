@@ -3050,6 +3050,11 @@ test('#10066: an agent whose instructions were not written is not pointed at a "
   assert.doesNotMatch(projects.membershipLine(p, 'left', undefined, { told: noFile }), /no longer list it/, 'a failed write still claimed the instructions no longer list it');
   assert.match(projects.membershipLine(p, 'left', undefined, { told: { state: projects.TOLD.TOLD } }), /no longer list it\.$/, 'CONTROL: a told leave lost its clause');
   assert.match(projects.membershipLine(p, 'left'), /no longer list it\.$/, 'CONTROL: a caller with no verdict lost the clause');
+  // A removed project: the same rule (review after the replay onto main).
+  assert.doesNotMatch(projects.membershipLine(p, 'removed', undefined, { told: noFile }), /no longer list it/, 'a failed write on a removed project still claimed the instructions no longer list it');
+  assert.match(projects.membershipLine(p, 'removed', undefined, { told: noFile }), /was removed from Kosmos\. Do not post to its room\.$/, 'a removed project lost its room sentence');
+  assert.match(projects.membershipLine(p, 'removed', undefined, { told: { state: projects.TOLD.TOLD } }), /no longer list it; do not post to its room\.$/, 'CONTROL: a told removal lost its clause');
+  assert.match(projects.membershipLine(p, 'removed'), /no longer list it; do not post to its room\.$/, 'CONTROL: a caller with no verdict lost the clause');
 });
 
 test('#10066: the member route and project create pass the write verdict to the line they type', () => {
@@ -3058,6 +3063,9 @@ test('#10066: the member route and project create pass the write verdict to the 
   assert.equal(calls.length, 4, 'premise: the four joined callers were found: ' + JSON.stringify(calls));
   const withVerdict = calls.filter((c) => /\{ told: /.test(c));
   assert.equal(withVerdict.length, 4, 'a joined caller did not pass a verdict: ' + JSON.stringify(calls));
+  const removed = src.match(/speakOfMembershipAsync\([^;]*'removed'[^;]*;/g) || [];
+  assert.equal(removed.length, 1, 'premise: the one removed caller was found: ' + JSON.stringify(removed));
+  assert.match(removed[0], /\{ told: verdict \}/, 'the removed caller did not pass its write verdict');
 });
 
 test('#10066 review 2: the phone names the same no-file reason the board stores, and the two kosmos post hints agree', () => {

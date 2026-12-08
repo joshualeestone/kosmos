@@ -1158,7 +1158,7 @@ async function verbPost(ctx, args) {
       const wake = Array.isArray(d.wouldWake) ? d.wouldWake.filter((x) => typeof x === 'string') : [];
       ctx.out(wake.length ? 'Nothing was posted. Going by the names in it, this post would wake: ' + wake.join(', ') + '.'
         : d.paused === true ? 'Nothing was posted. This post would wake no agent on this computer: the project\'s room is paused.'
-          : 'Nothing was posted. Going by the names in it, this post would wake no agent on this computer. To reach someone, start with \'YourName -> Their Name:\', @-name them, or use @all.');
+          : 'Nothing was posted. Going by the names in it, this post would wake no agent on this computer. To wake an agent, start with \'YourName -> Their Name:\', @-name them, or use @all; to answer the person, write plainly.');
       if (ambig) ctx.out('Kosmos would also answer: ' + ambig);
       return 0;
     }

@@ -71,7 +71,7 @@ test('--check says who would be woken and sends nothing', async () => {
   assert.equal('hold_unreached' in some.seen[0], false);
   assert.deepEqual(some.out, ['Nothing was posted. Going by the names in it, this post would wake: kano, mara.']);
   const none = await run(['post', '--check', 'proj', 'Leo -> Josh: done'], board(true));
-  assert.deepEqual(none.out, ['Nothing was posted. Going by the names in it, this post would wake no agent on this computer. To reach someone, start with \'YourName -> Their Name:\', @-name them, or use @all.',
+  assert.deepEqual(none.out, ['Nothing was posted. Going by the names in it, this post would wake no agent on this computer. To wake an agent, start with \'YourName -> Their Name:\', @-name them, or use @all; to answer the person, write plainly.',
     'Kosmos would also answer: ' + NOTE]);
   const paused = await run(['post', '--check', 'proj', '@all hello'], () => checked({ paused: true }));
   assert.deepEqual(paused.out, ['Nothing was posted. This post would wake no agent on this computer: the project\'s room is paused.']);

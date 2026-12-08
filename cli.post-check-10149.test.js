@@ -109,7 +109,7 @@ test('--check says who would be woken and sends nothing', { skip: SKIP_POSIX_SHE
   assert.match(some.out, /Nothing was posted\. Going by the names in it, this post would wake: kano, mara\./);
   const none = await run(['post', '--check', 'proj', 'Leo -> Josh: done'], board(true));
   assert.equal(none.code, 0, none.out);
-  assert.match(none.out, /would wake no agent on this computer\. To reach someone/);
+  assert.match(none.out, /would wake no agent on this computer\. To wake an agent, start with 'YourName -> Their Name:', @-name them, or use @all; to answer the person, write plainly\.$/m);
   assert.match(none.out, /Kosmos would also answer: Josh is not the name/);
   const paused = await run(['post', '--check', 'proj', '@all hello'], () => checked({ paused: true }));
   assert.match(paused.out, /would wake no agent on this computer: the project's room is paused\./);

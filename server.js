@@ -27873,7 +27873,7 @@ const server = http.createServer(async (req, res) => {
         const verdict = projects.syncAgent(a, roster);
         // A running member hears that the project is gone (#304); a stopped
         // one reads it at its next start, and could_not here is that fact.
-        const said = await projects.speakOfMembershipAsync(a, gone, 'removed', roster);
+        const said = await projects.speakOfMembershipAsync(a, gone, 'removed', roster, { told: verdict });
         return { agent: a, shownAs: (card && card.name) || a, ...verdict, said };
       }));
     } catch (err) {

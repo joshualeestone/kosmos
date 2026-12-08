@@ -57,3 +57,10 @@ file), not watched on a restarted agent.
   route never returns. The new Node test pins the singular to tellAgent's stored text.
 - Measured for the card: Splinter's launcher (launch-discord-bot.sh) passes no --continue/--resume, so a restart is a
   fresh session and the project is forgotten; "may" covers agents resumed by hand.
+
+## After the replay onto main (2026-12-08)
+
+- The branch was replayed onto main as one commit. One conflict, engine/projects.js: main gave membershipLine a session argument (the per-agent command), so the told verdict is its fourth argument.
+- Review after the replay found three things, all fixed here: the `kosmos post --check` answer in both CLIs still gave the old "To reach someone" hint beside the new one (now the same sentence, and its two tests pin it); the line typed when a project is REMOVED still said "Your instructions no longer list it" whatever the write did (now follows the verdict, and the caller passes it); a comment quoted a sentence the code no longer writes.
+- A limit, stated and not changed: the per-project "Post to the room (...)" line is outside the standing rules that decide whether a running agent is asked to read its instructions again. So an agent already running keeps the old reading of that line until its next start; the file itself is rewritten at board start. Forcing a re-read for a wording change would wake every agent on every board, which this change is not worth.
+- The figures in the Proof section above (iPhone room logic tests, the static set) were taken before the replay. After it, the node files that name the changed functions and sentences were run again here; the Swift suites run in CI on the push.
