@@ -414,6 +414,15 @@ test('kosmos#9486 (#10056) review 1: a fresh read that fails, or answers a promi
       assert.equal(logged.length, 1);
       assert.match(logged[0].because, why);
     }
+    // Review 2: a failed read is not taken as a confirmation: the next tick reads again, and its line is still marked.
+    const book = escalationBook(key);
+    let reads = 0;
+    const logged = [];
+    const broken = () => { reads += 1; throw new Error('tmux'); };
+    for (const now of [3_000, 63_000]) class1.sweepOnce({ roster: b.agents, fresh: broken, attempts: book, now, ...fakeDeps(), log: (r) => logged.push(r) });
+    assert.equal(reads, 2, 'a failed fresh read was cached as a confirmation');
+    assert.equal(logged.length, 2);
+    for (const r of logged) assert.match(r.because, /not confirmed/, 'a later tick logged the escalation as if confirmed');
   } finally { b.restore(); }
 });
 

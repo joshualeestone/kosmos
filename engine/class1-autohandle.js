@@ -397,6 +397,21 @@ function pruneAttempts(attempts, now, opts) {
   return book;
 }
 
+/* #10056 review 1: the newest attempt time in a session's attempt list (null for none or a corrupt list), and the
+   per-book map of escalations already confirmed on a fresh read. */
+function lastAttemptOf(list) {
+  if (!Array.isArray(list)) return null;
+  let last = null;
+  for (const t of list) if (Number.isFinite(t) && (last === null || t > last)) last = t;
+  return last;
+}
+const CONFIRMED_ESCALATIONS = new WeakMap();
+function confirmedOf(book) {
+  let m = CONFIRMED_ESCALATIONS.get(book);
+  if (!m) { m = new Map(); CONFIRMED_ESCALATIONS.set(book, m); }
+  return m;
+}
+
 /*
  * One armed sweep tick over the reconciled roster. For each agent that is class-1
  * (standingFromAgent -> planClass1Handle), the trust-and-restart ones run runClass1Handle
@@ -484,6 +499,7 @@ function sweepOnce(o) {
       if (confirmed.get(session) !== episode) {
         const f = freshPlan(session);
         if (!f.read) {
+          // Review 2: not cached, so the next tick reads again and its line stays marked until a read confirms it.
           plan = { ...plan, because: plan.because + ' (not confirmed: ' + f.why + ')' };
         } else if (!f.plan || f.plan.act !== 'escalate') {
           results.push({ session, name: display, act: 'wait', because: f.plan ? 'a fresh read no longer plans an escalation' : f.why });
@@ -491,8 +507,8 @@ function sweepOnce(o) {
         } else {
           plan = f.plan;
           standing = f.standing;
+          confirmed.set(session, episode);
         }
-        confirmed.set(session, episode);
       }
     }
     if (plan.act !== 'trust-and-restart') {
@@ -549,19 +565,4 @@ module.exports = {
   sweepOnce,
   DEFAULT_MAX_ATTEMPTS,
   DEFAULT_WINDOW_MS,
-};/* #10056 review 1: the newest attempt time in a session's attempt list (null for none or a corrupt list), and the
-   per-book map of escalations already confirmed on a fresh read. */
-function lastAttemptOf(list) {
-  if (!Array.isArray(list)) return null;
-  let last = null;
-  for (const t of list) if (Number.isFinite(t) && (last === null || t > last)) last = t;
-  return last;
-}
-const CONFIRMED_ESCALATIONS = new WeakMap();
-function confirmedOf(book) {
-  let m = CONFIRMED_ESCALATIONS.get(book);
-  if (!m) { m = new Map(); CONFIRMED_ESCALATIONS.set(book, m); }
-  return m;
-}
-
-
+};
