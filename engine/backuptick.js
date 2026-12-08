@@ -345,12 +345,13 @@ function inputsHere(deps = {}) {
   // kosmos#10517: the rooms and direct messages, only for a backup whose accepted words name them (deps.withBoard, from
   // startWorld). Never for the other callers of inputsHere (the data export, a handover's pack: review 1), which keep
   // what they took before. The projects folder is recorded beside them first, so a restore can point each room home.
+  // Slice 2: the person's settings likewise, under their own words line (deps.withSettings), in the same root.
   let board = null;
-  if (deps.withBoard === true) {
+  if (deps.withBoard === true || deps.withSettings === true) {
     try {
       const bb = require('./backupboard');
-      if (projectsDir) bb.writeOrigin(store.ROOT, projectsDir);
-      board = (deps.boardRoot || bb.rootFor)(store.ROOT);
+      if (deps.withBoard === true && projectsDir) bb.writeOrigin(store.ROOT, projectsDir);
+      board = (deps.boardRoot || bb.rootFor)(store.ROOT, { rooms: deps.withBoard === true, settings: deps.withSettings === true });
     } catch { board = null; }
   }
   return { workersDir: create.WORKERS_DIR, projectsDir, agents, projects, sessions, protect, protectIncomplete, board };
@@ -386,14 +387,13 @@ function startHere() { return startWorld(hereMode()); }
 function personalMode() {
   const pb = () => require('./personalbackup');
   return { stage: 'agy-personal', label: 'personal backup', run: (input) => pb().runJob(input), enrolled: () => pb().mayBackUp(),
-    withBoard: () => pb().wordsNameRooms() };
+    withBoard: () => pb().wordsNameRooms(), withSettings: () => pb().wordsNameSettings() };
 }
 function startPersonal() { return startWorld(personalMode()); }
 /* The roots one run of `mode` backs up, and its inputs (kosmos#10517: the rooms only when mode.withBoard says so). */
 function rootsForMode(mode) {
-  let withBoard = false;
-  try { withBoard = typeof mode.withBoard === 'function' && mode.withBoard() === true; } catch { withBoard = false; }
-  const input = inputsHere({ withBoard });
+  const ask = (fn) => { try { return typeof fn === 'function' && fn() === true; } catch { return false; } };
+  const input = inputsHere({ withBoard: ask(mode.withBoard), withSettings: ask(mode.withSettings) });
   return { input, built: rootsFor(input) };
 }
 function startWorld(mode) {

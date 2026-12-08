@@ -22,8 +22,11 @@
  *                                hand one room another's folder)
  *   repointProjects(text, o)     projects.json with each room's folder pointed at its restored copy
  *
- * Not here yet (slice 2): settings, the person's own record, agent profiles. Never here: keys, sign-ins, pairing,
- * board.token, the backup's own state, shared rooms' links (bound to this account and computer).
+ * Slice 2: the person's settings and "About you" (SETTINGS_FILES, SETTINGS_FOLDERS), under their own words line
+ * (wordsNameSettings). Not here: agent profiles (each names its folder and accounts on this computer). Never here: keys,
+ * sign-ins, pairing, board.token, agent permissions (an old copy must not bring back one taken away), the community
+ * and marketplace switches (a restored "on" would post from a computer not signed in), the backup's own state, this
+ * computer's own state (onboarding flags, keep-awake, updates), shared rooms' links (bound to this account and computer).
  */
 const fs = require('node:fs');
 const path = require('node:path');
@@ -49,7 +52,7 @@ const LINE_BLOCKS = Object.freeze(['messages.jsonl', 'messages.ids.jsonl', 'task
 /* Whether a path is the person's direct messages with their agents rather than a room's (review 3): these alone come
    back when a backup holds no list of rooms, since a room's posts with no room to show them in are not a restore. */
 function directOnly(rel) {
-  return rel === 'dm-seen.json' || rel.startsWith('attachments/agent/') || /^chats\/direct\.\./.test(rel);
+  return rel === 'dm-seen.json' || rel.startsWith('attachments/agent/') || /^chats\/direct\.\./.test(rel) || isSettings(rel);
 }
 /* Where a room whose folder did not come back is pointed: a folder in the new Kosmos's projects folder that a restore
    never makes, so the board shows the room as missing its folder. Never its old path: a restore onto the SAME computer
@@ -62,6 +65,22 @@ const FOLDERS = Object.freeze([
   'attachments/project',  // files posted in rooms
   'attachments/agent',    // files sent in direct messages
 ]);
+/* kosmos#10517 slice 2: the person's settings, read in #10517 for a secret (none holds one; settings.json takes only
+   the keys POST /api/settings accepts). Each is put back only into a Kosmos that does not have it yet. */
+const SETTINGS_FILES = Object.freeze([
+  'settings.json',          // time zone, text size, hand-off, the waiting badge and similar (engine/store.js settingsPath)
+  'you.json',               // "About you": the person's answers (engine/you.js)
+  'agent-stars.json',       // starred agents (engine/stars.js)
+  'agent-language.json',    // the language agents write in (engine/personlanguage.js)
+  'instruction-adds.json',  // what the person added to every agent's instructions (engine/instructionadds.js)
+  'styles.json',            // the chosen style (engine/styles.js)
+  'policy.json',            // AI policies (engine/policy.js)
+  'limits.json',            // usage limits (engine/limits.js)
+]);
+const SETTINGS_FOLDERS = Object.freeze(['you-avatar']);   // the person's picture (engine/you.js AVATAR_DIR)
+function isSettings(rel) {
+  return SETTINGS_FILES.includes(rel) || SETTINGS_FOLDERS.some((f) => rel.startsWith(f + '/') && rel.length > f.length + 1);
+}
 // Bounds on the walk: a data root is the person's, and a folder of millions of files must not stall the hourly backup.
 const MAX_FILES = 200000;
 const MAX_DEPTH = 12;
@@ -71,6 +90,7 @@ function allowed(rel) {
   const parts = rel.split('/');
   if (parts.some((p) => !p || p === '.' || p === '..')) return false;
   if (FILES.includes(rel)) return true;
+  if (isSettings(rel)) return true;
   return FOLDERS.some((f) => rel.startsWith(f + '/') && rel.length > f.length + 1);
 }
 
@@ -89,16 +109,20 @@ function walk(dir, rel, depth, out) {
   }
 }
 
-function rootFor(dataRoot) {
+/* groups: { rooms, settings }, which of the two the accepted words name (slice 1 took rooms only, its default). */
+function rootFor(dataRoot, groups = { rooms: true, settings: false }) {
   if (typeof dataRoot !== 'string' || !path.isAbsolute(dataRoot)) return null;
+  const g = groups && typeof groups === 'object' ? groups : {};
   let real;
   // The snapshot requires an `only` root's path to be its plain real path.
   try { real = fs.realpathSync(dataRoot); } catch { return null; }
   const only = [];
-  for (const f of FILES) {
+  const files = [...(g.rooms === true ? FILES : []), ...(g.settings === true ? SETTINGS_FILES : [])];
+  const folders = [...(g.rooms === true ? FOLDERS : []), ...(g.settings === true ? SETTINGS_FOLDERS : [])];
+  for (const f of files) {
     try { if (fs.lstatSync(path.join(real, f)).isFile()) only.push(f); } catch { /* not there */ }
   }
-  for (const f of FOLDERS) {
+  for (const f of folders) {
     const p = path.join(real, ...f.split('/'));
     let st;
     try { st = fs.lstatSync(p); } catch { continue; }
@@ -115,6 +139,10 @@ function rootFor(dataRoot) {
    change to the words is read for that by a person (Splinter's ruling, 12-08), not by this. */
 function wordsName(backsUp) {
   return Array.isArray(backsUp) && backsUp.some((l) => typeof l === 'string' && /\brooms?\b/i.test(l));
+}
+/* Slice 2, the same rule for the settings line ("your Kosmos settings, ..."). */
+function wordsNameSettings(backsUp) {
+  return Array.isArray(backsUp) && backsUp.some((l) => typeof l === 'string' && /\bsettings\b/i.test(l));
 }
 
 /* ORIGIN, rewritten only when it changes (the hourly backup must not touch the data root for nothing). The projects
@@ -172,4 +200,4 @@ function repointProjects(text, o) {
   return { text: JSON.stringify(data, null, 2), moved, missing };   // as projects.writeAll writes it
 }
 
-module.exports = { ROOT_NAME, ORIGIN, NOT_RESTORED, LINE_BLOCKS, FILES, FOLDERS, allowed, directOnly, rootFor, wordsName, writeOrigin, repointProjects };
+module.exports = { ROOT_NAME, ORIGIN, NOT_RESTORED, LINE_BLOCKS, FILES, FOLDERS, SETTINGS_FILES, SETTINGS_FOLDERS, isSettings, wordsNameSettings, allowed, directOnly, rootFor, wordsName, writeOrigin, repointProjects };

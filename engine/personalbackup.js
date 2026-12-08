@@ -484,6 +484,14 @@ function wordsNameRooms(opts = {}) {
     return !!words && require('./backupboard').wordsName(words.backsUp);
   } catch { return false; }
 }
+/* kosmos#10517 slice 2: the same for the person's settings, under a words line naming them. */
+function wordsNameSettings(opts = {}) {
+  try {
+    const oe = opts.orgenroll || require('./orgenroll');
+    const words = oe.acceptedConsent(enrollOpts(opts));
+    return !!words && require('./backupboard').wordsNameSettings(words.backsUp);
+  } catch { return false; }
+}
 /* backuprun's ensureMemberKey for this backup: the key step reads, for this record's org only. */
 function jobKey(opts = {}) {
   return (o = {}) => {
@@ -852,4 +860,4 @@ async function switchOff(opts = {}) {
   return { ok: false, because: 'Kosmos+ could not be reached just now. Personal backup is still on; try again in a minute.' };
 }
 
-module.exports = { wordsNameRooms, plansNow, checkout /* #7404 plan screen */, ROUTE, INERT_POLICY, root, cleanPreview, preview, switchOn, setUpKey, restore, restoreRecord, state, isOn, mayBackUp, runJob, report, followUp, startFollowUp, switchOff, _TICKETS: TICKETS, _resetFollowUpForTests: () => { LAST_REFRESH = 0; LAST_SETTLE = 0; } };
+module.exports = { wordsNameRooms, wordsNameSettings, plansNow, checkout /* #7404 plan screen */, ROUTE, INERT_POLICY, root, cleanPreview, preview, switchOn, setUpKey, restore, restoreRecord, state, isOn, mayBackUp, runJob, report, followUp, startFollowUp, switchOff, _TICKETS: TICKETS, _resetFollowUpForTests: () => { LAST_REFRESH = 0; LAST_SETTLE = 0; } };
