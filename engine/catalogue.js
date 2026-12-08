@@ -226,6 +226,13 @@ function readTeams() {
   if (!marketplaceOn()) return c;
   return { ...c, teams: c.teams.concat(workflowTeamsOf(c)) };
 }
+/** Every module agent's avatar the held catalogue names, switch or not, well-formed or not: kept like a team's. */
+function heldModuleAvatars() {
+  const c = load();
+  const raw = c && Array.isArray(c.modules) ? c.modules : [];
+  return raw.map((m) => m && typeof m === 'object' && m.agent && typeof m.agent === 'object' ? m.agent.avatar : null)
+    .filter((a) => a && typeof a === 'object');
+}
 /** Every team the held catalogue names, switch or not: what its portraits are kept for. */
 function heldTeams() { const c = load(); return c ? c.teams.concat(workflowTeamsOf(c)) : []; }
 
@@ -486,6 +493,9 @@ function isPortrait(bytes, sha) {
 function prunePortraits(keep) {
   const named = new Set([keep]);
   for (const t of heldTeams()) for (const m of t.members) if (m.avatar && typeof m.avatar.imageSha256 === 'string') named.add(m.avatar.imageSha256);
+  // kosmos#10432: every module's portrait the held catalogue names, switch or not (as heldTeams), so one module's
+  // download never deletes another's.
+  for (const a of heldModuleAvatars()) if (typeof a.imageSha256 === 'string') named.add(a.imageSha256);
   for (const sha of portraitUnsaved.keys()) if (!named.has(sha)) portraitUnsaved.delete(sha);
   const dir = path.dirname(portraitFile(keep));
   let files = [];

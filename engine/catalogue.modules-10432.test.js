@@ -248,6 +248,32 @@ test('#10432: a team member in the slot "module" is looked up as the team\'s, ne
   assert.equal(m.because, 'a test run does not download portraits', 'CONTROL: the module still is');
 });
 
+/* Review, blind round 3: prunePortraits kept only team portraits, so downloading one module's portrait deleted every
+   other module's from disk. CONTROL: a file the catalogue does not name is still pruned, so the keep is not "prune nothing". */
+test('#10432: downloading one module\'s portrait keeps every other module\'s (CONTROL: an unnamed file is still pruned)', async () => {
+  const crypto = require('node:crypto');
+  const webp = (seed) => {
+    const payload = Buffer.from('portrait ' + seed + ' ');
+    const head = Buffer.alloc(16);
+    head.write('RIFF', 0, 'latin1'); head.writeUInt32LE(8 + payload.length, 4); head.write('WEBP', 8, 'latin1'); head.write('VP8L', 12, 'latin1');
+    return Buffer.concat([head, payload]);
+  };
+  const sha = (b) => crypto.createHash('sha256').update(b).digest('hex');
+  const A = webp('module a'); const B = webp('module b');
+  const av = (key, b) => ({ image: 'avatars/module-' + key + '.webp', imageSha256: sha(b), presentation: 'woman' });
+  hold([mod({ key: 'mod-a', rank: 1, agent: { ...mod({}).agent, avatar: av('mod-a', A) } }),
+    mod({ key: 'mod-b', rank: 2, agent: { ...mod({}).agent, avatar: av('mod-b', B) } })]);
+  fs.mkdirSync(path.dirname(catalogue.portraitFile(sha(B))), { recursive: true });
+  fs.writeFileSync(catalogue.portraitFile(sha(B)), B);
+  const stray = catalogue.portraitFile('f'.repeat(64));
+  fs.writeFileSync(stray, webp('stray'));
+  const r = await catalogue.portrait('mod-a', 'module', { fetcher: async () => new Response(A, { status: 200 }) });
+  assert.equal(r.ok, true, JSON.stringify(r.because));
+  assert.equal(fs.existsSync(catalogue.portraitFile(sha(A))), true, 'the downloaded one is kept');
+  assert.equal(fs.existsSync(catalogue.portraitFile(sha(B))), true, 'the other module\'s portrait is still on disk');
+  assert.equal(fs.existsSync(stray), false, 'CONTROL: a file the catalogue does not name is pruned');
+});
+
 test('#10432: a module\'s portrait is looked up by its key and the slot "module"', async () => {
   hold([mod({})]);
   const r = await catalogue.portrait('tidy-up', 'module');
