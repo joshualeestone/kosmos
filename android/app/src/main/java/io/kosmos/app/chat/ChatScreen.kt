@@ -70,6 +70,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.foundation.layout.sizeIn
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -169,8 +174,9 @@ fun ChatScreen(
     state: ChatPoller.State,
     draft: String,
     onDraft: (String) -> Unit,
-    /** Called on the main thread, as every callback here: the poller and ChatPollers are single-threaded by design. */
-    onSend: suspend (String) -> Boolean,
+    /** The words, and the `at` of the agent's message they answer (kosmos#8046 slice C2), or null. Called on the main
+     *  thread, as every callback here: the poller and ChatPollers are single-threaded by design. */
+    onSend: suspend (String, String?) -> Boolean,
     onRetryPending: suspend (String) -> Unit,
     onRetryRow: suspend (Chat.Row) -> Unit,
     onDelete: (String) -> Unit,
@@ -205,6 +211,8 @@ fun ChatScreen(
     onRetryEarlier: () -> Unit = {},
     /** kosmos#8046 slice E1: opens a row's files on the phone; null draws the plain "open it on your computer" line. */
     files: ChatFileOpener? = null,
+    /** kosmos#8046 slice C2: Send as a new message, on a phone-sent reply the Mac refused because its original is gone. */
+    onSendAsNew: suspend (String) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val p = chatPalette()
@@ -235,6 +243,45 @@ fun ChatScreen(
     // the process is restarted, and when a read is refused before the first full read (the poller then holds none).
     val noThread = state.thread == null
     LaunchedEffect(noThread) { if (noThread) putSearchAway() }
+    // kosmos#8046 slice C2 (kosmos#7083): the agent's message the next send answers, by its `at`, kept across a rotation as
+    // the draft is. The strip goes when that message is no longer shown (the iPhone holds the row itself).
+    // Saved under the opening (as kosmos#10334's saved list place, in the key itself: the inputs alone are not saved, so
+    // a restore would hand the old value back), so a process restored with no draft does not bring back a strip over an
+    // empty box on what is a fresh opening.
+    var replyingAt by rememberSaveable(session, state.chatOpening, key = "chat-replying-" + session + "-" + state.chatOpening) {
+        mutableStateOf<String?>(null)
+    }
+    val replying = remember(state.thread, state.earlier, replyingAt, session) {
+        state.thread?.let { t -> Chat.replyTarget(state.earlier, t, replyingAt, session) }
+    }
+    // A conversation shown without that message (an earlier page closed, the window moved on) forgets it, so the strip
+    // does not come back unasked if the message is shown again.
+    // Keyed on the `at` it looked up, so a Reply chosen just after it was launched is never the one it clears.
+    val lookedUp = replyingAt
+    LaunchedEffect(replying, state.thread, lookedUp) {
+        if (state.thread != null && lookedUp != null && replying == null && replyingAt == lookedUp) replyingAt = null
+    }
+    val field = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+    val view = androidx.compose.ui.platform.LocalView.current
+    // Each Reply asks the box for the words next, two frames after it is chosen: from the long-press menu, the menu's own
+    // window still has focus until it closes, and a keyboard asked for then may not show.
+    var focusAsk by remember { mutableIntStateOf(0) }
+    LaunchedEffect(focusAsk) {
+        if (focusAsk == 0) return@LaunchedEffect
+        androidx.compose.runtime.withFrameNanos { }
+        androidx.compose.runtime.withFrameNanos { }
+        // Throws when the box is not laid out (a Reply chosen as the chat leaves): then there is nothing to focus.
+        try { field.requestFocus() } catch (e: IllegalStateException) { }
+        keyboard?.show()
+    }
+    // As the board and the iPhone: Reply puts the strip up, says it (the iPhone's announcement; a live region on a
+    // strip that has only just appeared is not announced), and the box takes the words next.
+    val startReply: (Chat.Row) -> Unit = { row ->
+        replyingAt = row.atRaw
+        @Suppress("DEPRECATION") view.announceForAccessibility(Chat.replyingLine(row, name, session))
+        focusAsk++
+    }
 
     KeyboardLeftToTheChat()
     Column(modifier.fillMaxSize().background(p.ground).statusBarsPadding().imePadding()) {
@@ -264,7 +311,7 @@ fun ChatScreen(
             when {
                 thread != null -> key(ChatSearch.needle(query)) { Conversation(name, thread, shown.state, p, now, time, agentRunning, onRetryPending, onRetryRow, onDelete, onPress, clock,
                     waiting && shown.asking, approval, if (searchMode) ({}) else onEarlier, onRetryEarlier, working = header?.working == true, session = session,
-                    loaded = shown.loaded, files = files) }
+                    loaded = shown.loaded, files = files, onReply = startReply, onSendAsNew = onSendAsNew) }
                 // A message sent before any conversation was read is still shown, with its not-sent line if it fails
                 // (ChatView's pendingBubbles under the loading and failure states).
                 else -> Column(Modifier.fillMaxSize()) {
@@ -294,6 +341,7 @@ fun ChatScreen(
             // The search's own line comes last, so a refusal or a press line is never hidden behind it (ChatView).
             name = name, draft = draft, p = p, note = note ?: state.pressLine ?: ChatSearch.sentWhileSearching.takeIf { sentWhileSearching },
             noteDanger = note == null && state.pressLine != null,
+            replying = replying?.let { Chat.replyingLine(it, name, session) }, onStopReplying = { replyingAt = null }, field = field,
             onDraft = { onDraft(it); blocked = null },
             onSend = {
                 // Chat.submit (tested): the box as it is now, not as this composition drew it, so a second tap in the
@@ -302,7 +350,9 @@ fun ChatScreen(
                 scope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
                     // The search's line only for a message that really went (ChatSearch.sending, tested).
                     Chat.submit(currentDraft, { onDraft(it) }, onHoldForPress) { text ->
-                        ChatSearch.sending(searching, { sentWhileSearching = it }) { onSend(text) }
+                        ChatSearch.sending(searching, { sentWhileSearching = it }) {
+                            Chat.sendAnswering(text, replying?.atRaw, currentDraft, { replyingAt }, { replyingAt = it }, onSend)
+                        }
                     }?.let { blocked = it }
                 }
             },
@@ -489,6 +539,7 @@ private fun Conversation(
     /** While the search row is open: the whole conversation as loaded, for reply lines (ChatSearch.Loaded). */
     loaded: ChatSearch.Loaded? = null,
     files: ChatFileOpener? = null,
+    onReply: (Chat.Row) -> Unit = {}, onSendAsNew: suspend (String) -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
     // The buttons' own clock: read again when an armed choice or the answered lock runs out, so they come back on then
@@ -527,6 +578,13 @@ private fun Conversation(
     val heads = remember(shownRows, headRows, olderLeft, name, session) {
         shownRows.mapNotNull { r -> r.replyTo?.let { to -> Chat.replyHead(to, headRows, name, session, olderLeft)?.let { r.id to it } } }.toMap()
     }
+    // The phone-sent replies' lines, drawn as their kept rows will draw them (ChatView's pendingHeadsHidden).
+    val pendingHeads = remember(state.pending, headRows, olderLeft, name, session) {
+        state.pending.mapNotNull { s -> s.replyTo?.let { to -> Chat.replyHead(to, headRows, name, session, olderLeft)?.let { s.id to it } } }.toMap()
+    }
+    // While searching none is hidden, as for the kept rows above.
+    val pendingUnderOriginal = remember(state.pending, shownRows) { Chat.pendingRepliesUnderOriginal(state.pending, shownRows) }
+    val pendingHeadsHidden = if (loaded?.searching == true) emptySet() else pendingUnderOriginal
     val list = rememberLazyListState()
     // Rows landing above the reader (an earlier page) keep the reader where they were: the first message on screen stays
     // where it was (the iPhone's anchorItem: never a day line, which a page ending on the same day moves above its new
@@ -773,11 +831,14 @@ private fun Conversation(
                                 asking = Chat.askingNow(it.row, thread.rows, waiting, approval), approval = approval,
                                 head = heads[it.row.id],
                                 headHidden = it.row.id in headsHidden,
+                                reply = if (it.row.answerable(session)) it.row.let { r -> { onReply(r) } } else null,
                                 onRetry = { r -> scope.launch { onRetryRow(r) } }, files = files)
                         }
                     }
                     is Line.Sent -> SentRow(line.pending, name, p, time, maxWidth, agentRunning, line.pending.id in state.retrying,
-                        onRetry = { id -> scope.launch { onRetryPending(id) } }, onDelete = onDelete)
+                        onRetry = { id -> scope.launch { onRetryPending(id) } }, onDelete = onDelete,
+                        head = pendingHeads[line.pending.id], headHidden = line.pending.id in pendingHeadsHidden,
+                        onSendAsNew = { id -> scope.launch { onSendAsNew(id) } })
                     is Line.EarlierFailed -> EarlierFailedLine(line.why, p, onRetryEarlier)
                 }
             }
@@ -1015,7 +1076,7 @@ private fun ChoiceButton(
 private fun MessageRow(
     item: Chat.Item.Message, name: String, p: ChatPalette, time: (Long) -> String, maxWidth: androidx.compose.ui.unit.Dp,
     newestMine: String?, flying: Set<String>, asking: Boolean = false, approval: Boolean = false,
-    head: Chat.ReplyHead? = null, headHidden: Boolean = false, onRetry: (Chat.Row) -> Unit,
+    head: Chat.ReplyHead? = null, headHidden: Boolean = false, reply: (() -> Unit)? = null, onRetry: (Chat.Row) -> Unit,
     files: ChatFileOpener? = null,
 ) {
     val r = item.row
@@ -1048,7 +1109,7 @@ private fun MessageRow(
             Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = top),
                 horizontalAlignment = if (mine) Alignment.End else Alignment.Start) {
                 head?.let { ReplyHeadLine(it, hidden = headHidden, p, maxWidth) }
-                CopyMenu(r.id, Chat.copyText(r), p) { actions -> Bubble(r.text, mine, p, maxWidth, lastOfRun = item.lastOfRun, actions = actions) }
+                CopyMenu(r.id, Chat.copyText(r), p, reply) { actions -> Bubble(r.text, mine, p, maxWidth, lastOfRun = item.lastOfRun, actions = actions) }
                 if (item.lastOfRun) r.at?.let { Text(time(it), color = p.secondary, fontSize = 11.sp, modifier = Modifier.padding(top = 3.dp, start = 6.dp, end = 6.dp)) }
                 val failed = Chat.failedLine(r, newestMine, flying = r.atRaw in flying)
                 if (failed != null) FailedLineView(failed, p) { onRetry(r) }
@@ -1089,11 +1150,12 @@ private fun ReplyHeadLine(head: Chat.ReplyHead, hidden: Boolean, p: ChatPalette,
 }
 
 /** kosmos#8046 slice C: a kept message's long press offers Copy text ([Chat.copyText]: the text as the Mac holds it), as
- *  the iPhone's sheet does for any message (its reactions, Reply and Delete are later slices). Only a long press: a tap
- *  does nothing, so the bubble is not announced as a button. For TalkBack, Copy text is an action on the bubble's own
- *  text element ([content] puts it there), which keeps its words and each link's own entry; nothing is merged. */
+ *  the iPhone's sheet does for any message, and Reply on the agent's own messages ([reply], slice C2; reactions and
+ *  Delete are later slices). Only a long press: a tap does nothing, so the bubble is not announced as a button. For
+ *  TalkBack, both are actions on the bubble's own text element ([content] puts them there), which keeps its words and
+ *  each link's own entry; nothing is merged. */
 @Composable
-private fun CopyMenu(key: String, text: String?, p: ChatPalette, content: @Composable (actions: Modifier) -> Unit) {
+private fun CopyMenu(key: String, text: String?, p: ChatPalette, reply: (() -> Unit)? = null, content: @Composable (actions: Modifier) -> Unit) {
     // One shape with or without a menu, so a row whose text comes or goes keeps its bubble's state.
     val menu = rememberMenu(key)
     // A row that loses its text closes its menu, so it does not come back by itself when the text does.
@@ -1112,9 +1174,16 @@ private fun CopyMenu(key: String, text: String?, p: ChatPalette, content: @Compo
             longPressFirst(moving) { menu.show(); haptics.performHapticFeedback(HapticFeedbackType.LongPress) }
         }
     }) {
-        content(if (text == null) Modifier else Modifier.semantics { customActions = listOf(CustomAccessibilityAction(Chat.copyTextAction) { copy(); true }) })
+        content(if (text == null) Modifier else Modifier.semantics {
+            customActions = listOfNotNull(
+                reply?.let { r -> CustomAccessibilityAction(Chat.replyAction) { r(); true } },
+                CustomAccessibilityAction(Chat.copyTextAction) { copy(); true },
+            )
+        })
         // The menu is a window of its own, so the app's text size reaches it only through AppTextSizeScope.
         if (text != null) MessageMenu(menu.shown, menu::close, p) {
+            // Reply first, as the iPhone's sheet puts it above Copy.
+            if (reply != null) DropdownMenuItem(text = { Text(Chat.replyAction, color = p.primary) }, onClick = { menu.close(); reply() })
             DropdownMenuItem(text = { Text(Chat.copyTextAction, color = p.primary) }, onClick = { copy(); menu.close() })
         }
     }
@@ -1215,11 +1284,15 @@ private fun FailedLineView(line: Chat.FailedLine, p: ChatPalette, onRetry: () ->
 private fun SentRow(
     pending: Chat.Pending, name: String, p: ChatPalette, time: (Long) -> String, maxWidth: androidx.compose.ui.unit.Dp,
     agentRunning: Boolean, retrying: Boolean, onRetry: (String) -> Unit, onDelete: (String) -> Unit,
+    /** kosmos#8046 slice C2: what it answers, drawn as its kept row will draw it, and Send as a new message for a reply
+     *  the Mac refused because its original is gone. */
+    head: Chat.ReplyHead? = null, headHidden: Boolean = false, onSendAsNew: (String) -> Unit = {},
 ) {
     val menu = rememberMenu("pending|" + pending.id)
     val clipboard = LocalClipboardManager.current
     val context = LocalContext.current
     Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 8.dp), horizontalAlignment = Alignment.End) {
+        head?.let { ReplyHeadLine(it, hidden = headHidden, p, maxWidth) }
         Box(Modifier.alpha(if (pending.shownAsSent) 1f else 0.6f).combinedClickable(
             // A button only when tapping does something; otherwise only the long press (Copy, Delete) is offered.
             role = if (pending.failed && agentRunning) Role.Button else null,
@@ -1251,7 +1324,13 @@ private fun SentRow(
                     modifier = small.semantics { contentDescription = if (retrying) "sending…" else line }.minimumInteractiveComponentSize().then(
                         if (canRetry && !retrying) Modifier.clickable(role = Role.Button, onClickLabel = Chat.tryAgainAction) { onRetry(pending.id) }
                         else Modifier))
-                s.reason?.let { Text(Chat.sentence(it), color = p.secondary, fontSize = 11.sp, modifier = Modifier.padding(start = 6.dp, end = 6.dp)) }
+                // The board's "Press x" (its reply strip) becomes this bubble's own button where it has one.
+                val asNew = pending.replyTo != null && Chat.replyRefusedForGood(s.reason)
+                s.reason?.let { Text(Chat.sentence(if (asNew) Chat.withoutStripInstruction(it) else it), color = p.secondary, fontSize = 11.sp,
+                    modifier = Modifier.padding(start = 6.dp, end = 6.dp)) }
+                if (asNew && canRetry && !retrying) Text(Chat.sendAsNewAction, color = p.link, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.minimumInteractiveComponentSize()
+                        .clickable(role = Role.Button) { onSendAsNew(pending.id) }.padding(horizontal = 6.dp))
             }
         }
     }
@@ -1291,10 +1370,13 @@ private fun messageText(text: String, p: ChatPalette, open: (String) -> Unit): A
 @Composable
 private fun Composer(
     name: String, draft: String, p: ChatPalette, note: String?, onDraft: (String) -> Unit, onSend: () -> Unit, noteDanger: Boolean = false,
+    /** kosmos#8046 slice C2: "Replying to Dana: ..." while the next send answers a message, with its x. */
+    replying: String? = null, onStopReplying: () -> Unit = {}, field: FocusRequester = remember { FocusRequester() },
 ) {
     Column(Modifier.fillMaxWidth().background(p.ground).navigationBarsPadding()) {
         note?.let { Text(it, color = if (noteDanger) p.danger else p.secondary, fontSize = 13.sp,
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) }
+        replying?.let { ReplyStrip(it, p, onStopReplying) }
         Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.Bottom) {
             Box(Modifier.weight(1f).clip(RoundedCornerShape(20.dp)).background(p.field).padding(horizontal = 14.dp, vertical = 10.dp)) {
                 if (draft.isEmpty()) Text(Chat.placeholder(name), color = p.secondary, fontSize = 16.sp)
@@ -1304,9 +1386,11 @@ private fun Composer(
                         capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Sentences),
                     textStyle = TextStyle(color = p.primary, fontSize = 16.sp),
                     cursorBrush = SolidColor(p.link),
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 21.dp)
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 21.dp).focusRequester(field)
                         // Named only while empty, so TalkBack reads the typed words, not the placeholder, once there are some.
-                        .then(if (draft.isEmpty()) Modifier.semantics { contentDescription = Chat.placeholder(name) } else Modifier),
+                        .then(if (draft.isEmpty()) Modifier.semantics { contentDescription = Chat.placeholder(name) } else Modifier)
+                        // As the board's aria-describedby: the reply is heard whenever the box is reached, not only when chosen.
+                        .then(if (replying != null) Modifier.semantics { stateDescription = replying } else Modifier),
                 )
             }
             // The arrow shows only when there is something to send (ComposerLogic); Return makes a new line.
@@ -1317,6 +1401,31 @@ private fun Composer(
                     Text("↑", color = p.ground, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                 }
             }
+        }
+    }
+}
+
+/**
+ * kosmos#8046 slice C2: the strip above the box (ChatView.replyStrip): who and what the next send answers, after a bar on
+ * the leading edge, and an x that stops replying. TalkBack hears it when Reply is chosen (the screen announces it, as
+ * the iPhone does, for a first Reply and a change to another message alike), and from the box's state.
+ */
+@Composable
+private fun ReplyStrip(line: String, p: ChatPalette, onStop: () -> Unit) {
+    val bar = p.separator
+    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(line, color = p.secondary, fontSize = 13.sp, lineHeight = 17.sp, maxLines = 2,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+                .drawBehind {
+                    val w = 2.dp.toPx()
+                    val x = if (layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl) size.width - w else 0f
+                    drawRect(bar, topLeft = androidx.compose.ui.geometry.Offset(x, 0f), size = androidx.compose.ui.geometry.Size(w, size.height))
+                }
+                .padding(start = 10.dp))
+        Box(Modifier.sizeIn(minWidth = 44.dp, minHeight = 44.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onStop)
+            .clearAndSetSemantics { contentDescription = Chat.stopReplyingAction; role = Role.Button }, contentAlignment = Alignment.Center) {
+            Text("\u00D7", color = p.secondary, fontSize = 22.sp)
         }
     }
 }

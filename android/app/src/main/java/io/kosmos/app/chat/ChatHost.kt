@@ -215,15 +215,16 @@ fun ChatHost(
         name = name, state = state, draft = draft,
         onDraft = { draft = it; ChatDrafts.put(mac, poller.session, it); poller.clearNote() },
         // In the poller's own scope: the screen's await may be cancelled (closed, rotated), the send is not.
-        onSend = { text ->
+        onSend = { text, replyTo ->
             val scope = ChatPollers.scope(poller)
             // A chat left open across clear() (an account change) sends nothing: false puts the words back in the box.
             ChatHaptics.sending(view) {
                 if (scope.coroutineContext[kotlinx.coroutines.Job]?.isActive == false) false
-                else scope.async { poller.send(text) }.await()
+                else scope.async { poller.send(text, replyTo) }.await()
             }
         },
         onRetryPending = { id -> ChatPollers.scope(poller).launch { poller.retryPending(id) } },
+        onSendAsNew = { id -> ChatPollers.scope(poller).launch { poller.retryPending(id, dropReply = true) } },
         onRetryRow = { row -> ChatPollers.scope(poller).launch { ChatHaptics.retryRow(view, poller, row) } },
         // In the poller's own scope, as a send: closing the chat does not cut a page off mid-read (its answer is then
         // dropped by the reopen). The screen calls it only once settled and with the top on screen.
