@@ -2,22 +2,22 @@
 pre_challenge: true
 method: challenge-loop
 branch: ownkeychain-10228
-diff_hash: 12d8d6dddd72f974ec779780a3a19f954ad3013d43cb297c79659f963d0d0fd3
+diff_hash: d84978c4929710d1064b2fb09460577ee435abf72bf485f0ded2f5ac35ed4dcd
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-08T16:15:42Z
-iterations: 13
+timestamp: 2026-12-08T17:14:14Z
+iterations: 16
 converged: true
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
-**Iterations:** 13 (10 while stacked on geminislice-10228, PR #10487; 3 after the rebase onto main)
+**Iterations:** 16 (10 while stacked on geminislice-10228, PR #10487; 3 after the rebase onto main; 3 on the CI fix after the PR's first push)
 **Converged:** Yes, under the fleet's review cap rule: past 8 rounds the loop ends when the last round found wording or documentation only, which round 13 did. Rounds 11 and 12 each found a behaviour defect and so earned another round.
 **Total findings:** 1 BLOCKER, about 50 WARNINGs, 6 CONVENTIONs, about 25 NITs across 13 rounds
 **Fixed:** most, each listed below | **Deferred:** 4 (documented costs and style) | **Asked (awaiting user):** 0
 
-Validation: full pre-PR sequence passed on HEAD 081b44788f (946 tests, 0 failures) for this diff hash; the subdir CLAUDE.md audit passed.
+Validation: full pre-PR sequence passed on HEAD ffa102bf16 (1592 passed, 0 failures) for this diff hash; the subdir CLAUDE.md audit passed. Earlier: HEAD 081b44788f (946 tests, 0 failures).
 
 ### Per-Iteration Breakdown
 
@@ -130,6 +130,29 @@ Validation: full pre-PR sequence passed on HEAD 081b44788f (946 tests, 0 failure
 - [WARNING] the lock check holds at the start, not for the whole run --> named as a cost in the plan (commit 081b44788f)
 **Converged** - wording and documentation only, by the cap rule.
 
+#### Iteration 14 (CI fix: the PR's Windows and ubuntu jobs were red)
+**Reviewer model:** sonnet
+**New findings:** 1 BLOCKER, 1 WARNING, 0 CONVENTIONs, 1 NIT
+**Self-generated:** 1 of the above (the BLOCKER was caused by the first fix)
+- [BLOCKER] tools/windows-tests.js - every test in the file now skips on Windows, which the runner fails unless ALL_SKIP_OK names it --> FIXED (entry carrying both skipOnWin32 reasons; engine/windows-tests-1777.test.js passes) (commit 620f327f24)
+- [WARNING] supervisor.ownkeychain-10228.test.js - the skip comment was not accurate --> FIXED (620f327f24)
+- [NIT] list placement --> FIXED (moved beside its sibling)
+
+#### Iteration 15
+**Reviewer model:** opus
+**New findings:** 0 BLOCKERs, 0 WARNINGs, 1 CONVENTION, 2 NITs
+**Self-generated:** 0 of the above
+- [CONVENTION] the skip reason blamed the test, not why the product is safe --> FIXED (names the only caller, bin/agent-supervisor.sh, which Windows never runs) (commit 423b084ff7)
+- [NIT] the list entry did not name its cost --> FIXED; [NIT] the ALL_SKIP_OK citation --> FIXED
+
+#### Iteration 16
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 2 WARNINGs (comment wording: a count and which job runs the file), 0 CONVENTIONs, 2 NITs
+**Self-generated:** 1 of the above
+- [WARNING] tools/node-macos-only.txt - "nine" supervisor arms is eleven --> FIXED (ffa102bf16)
+- [WARNING] supervisor.ownkeychain-10228.test.js - "the Mac and ubuntu run them" on a PR --> FIXED (ffa102bf16)
+**Converged** under the cap rule: past 8 rounds, the last round found comment wording only.
+
 ### Final Ledger
 
 | # | Iter | Category | File:Line | Origin | Description | Status | Resolution |
@@ -145,6 +168,9 @@ Validation: full pre-PR sequence passed on HEAD 081b44788f (946 tests, 0 failure
 | 9 | 12 | WARNING | bin/agent-supervisor.sh:1832 | SELF | Readers disagree on an unreadable list | FIXED | dbc7941513 |
 | 10 | 12 | WARNING | native-kc/main.swift:35 | BRANCH | No-dialog setting scope | FIXED | measured, commented |
 | 11 | 13 | WARNING | engine/keychainwall.js:439 | BRANCH | Lock check holds at the start only | FIXED | plan cost, 081b44788f |
+| 12 | 14 | BLOCKER | tools/windows-tests.js | SELF | All-skip file not in ALL_SKIP_OK | FIXED | 620f327f24 |
+| 13 | 15 | CONVENTION | supervisor.ownkeychain-10228.test.js:24 | SELF | Skip reason blamed the test | FIXED | 423b084ff7 |
+| 14 | 16 | WARNING | tools/node-macos-only.txt:80 | SELF | Wrong arm count | FIXED | ffa102bf16 |
 
 ### Outstanding questions (ASKED, still unresolved when the run ended)
 None.
