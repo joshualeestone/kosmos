@@ -246,12 +246,12 @@ test('review 5: a checkout naming any other place is refused before git opens it
   assert.equal(ran, 0, 'git was run on one of them');
   // CONTROLS: a plain checkout, one with worktreeConfig on (the word is part of a longer key), and a linked worktree.
   const plainRepo = repo('o-plain', 1);
-  assert.equal(rh.unsafeToOpen(path.join(plainRepo, '.git')), null);
+  assert.equal(await rh.unsafeToOpen(path.join(plainRepo, '.git')), null);
   git(plainRepo, 'config', 'extensions.worktreeConfig', 'true');
-  assert.equal(rh.unsafeToOpen(path.join(plainRepo, '.git')), null, 'worktreeConfig was read as a worktree');
+  assert.equal(await rh.unsafeToOpen(path.join(plainRepo, '.git')), null, 'worktreeConfig was read as a worktree');
   const wt = path.join(BASE, 'root', 'o-linked');
   git(plainRepo, 'worktree', 'add', '-q', '-b', 'olinked', wt);
-  assert.equal(rh.unsafeToOpen(path.join(wt, '.git')), null, 'a linked worktree was refused');
+  assert.equal(await rh.unsafeToOpen(path.join(wt, '.git')), null, 'a linked worktree was refused');
 });
 
 test("a Mac with only the developer-tools placeholder git counts as no git, and git is never run (it would raise a dialog)", async () => {
@@ -274,4 +274,33 @@ test('linked worktrees are merged before any commit is counted (review 3: 20 wor
   assert.deepEqual(got.repos.map((r) => r.stored), ['work/manywt']);
   assert.equal(calls.filter((c) => c === 'rev-list').length, 1, 'the other worktrees were counted too (with no remote, one total for the repository)');
   assert.equal(calls.filter((c) => c === 'rev-parse').length, 4, 'CONTROL: each worktree was looked at once');
+});
+
+test('review 6: a branch named worktree-fix, a submodule and a Windows path are not refused; a same-line worktree and a pipe are (CONTROL)', async () => {
+  const br = repo('o6-branch', 1);
+  git(br, 'branch', 'worktree-fix');
+  git(br, 'config', 'branch.worktree-fix.merge', 'refs/heads/worktree-fix');
+  assert.equal(await rh.unsafeToOpen(path.join(br, '.git')), null, 'a branch named worktree-fix refused the checkout');
+  const sub = repo('o6-subsrc', 1);
+  const sup = repo('o6-super', 1);
+  execFileSync('git', ['-C', sup, '-c', 'protocol.file.allow=always', 'submodule', 'add', '-q', sub, 'mod'], { env: ENV, stdio: 'ignore' });
+  const modGit = path.join(sup, 'mod', '.git');
+  assert.equal(fs.statSync(modGit).isFile(), true, "CONTROL: the submodule's .git is a file");
+  assert.match(fs.readFileSync(path.join(sup, '.git', 'modules', 'mod', 'config'), 'utf8'), /worktree = /, 'CONTROL: git wrote a worktree key');
+  assert.equal(await rh.unsafeToOpen(modGit), null, 'a submodule was refused');
+  const same = repo('o6-sameline', 1);
+  fs.appendFileSync(path.join(same, '.git', 'config'), '[core] worktree = ../x\n');
+  assert.equal(await rh.unsafeToOpen(path.join(same, '.git')), 'its git settings point at other folders');
+  const quoted = repo('o6-quoted', 1);
+  fs.appendFileSync(path.join(quoted, '.git', 'config'), '[core]\n\tworktree = "//fileserver/share"\n');
+  assert.equal(await rh.unsafeToOpen(path.join(quoted, '.git')), 'its git settings point at other folders');
+  assert.equal(rh.plainPath('C:\\work', 'C:/Users/a/repo/.git', path.win32), 'C:\\Users\\a\\repo\\.git', 'a Windows drive path was refused');
+  assert.equal(rh.plainPath('C:\\work', '../x', path.win32), 'C:\\x');
+  assert.equal(rh.plainPath('C:\\work', '//host/share', path.win32), null);
+  assert.equal(rh.plainPath('\\\\host\\share', 'x', path.win32), null, 'a relative path under a UNC folder passed');
+  if (process.platform !== 'win32') {
+    const fifo = repo('o6-fifo', 1);
+    execFileSync('mkfifo', [path.join(fifo, '.git', 'refs', 'heads', 'p')]);
+    assert.equal(await rh.unsafeToOpen(path.join(fifo, '.git')), 'its .git holds something that is not a file');
+  }
 });
