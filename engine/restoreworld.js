@@ -394,38 +394,54 @@ function finishRestoreWorld(opts = {}) {
         return answer(false, `the restored ${name} could not be moved into the new Kosmos${code}${after}`);
       }
     }
-    // kosmos#10517: the rooms and direct messages, into the new Kosmos's own data folder. After workers and projects,
-    // so each room's folder can be pointed at its restored copy. A problem here never undoes what moved above: the
-    // agents' work is in place either way, and `board` says what became of the rooms.
-    beat();
-    board = finishBoard(restoreDir, path.join(roots.AGENT_WORKFORCE_DATA || '', store.APP), target.projects, beat);
+    // kosmos#10517: the rooms and direct messages, into the new Kosmos's own data folder, for a caller that restores a
+    // whole board (opts.board: the personal restore). A handover's pack is one agent's work for a successor, so its
+    // receiver never takes rooms from it (review 1): any `board` in it stays in the restore folder, shown as kept.
+    // After workers and projects, so each room's folder can be pointed at its restored copy. A problem here never
+    // undoes what moved above, and `board` says what became of the rooms.
+    if (opts.board === true) {
+      beat();
+      board = finishBoard(restoreDir, path.join(roots.AGENT_WORKFORCE_DATA || '', store.APP), target.projects, beat, dir);
+    }
     return answer(true);
   }
+}
+
+function inside(child, parent) {
+  const rel = path.relative(parent, child);
+  return rel === '' || (rel !== '..' && !rel.startsWith('..' + path.sep) && !path.isAbsolute(rel));
 }
 
 /* kosmos#10517: moves the restored `board` files into the new Kosmos's data folder (dataDir), each only if its path is
    on engine/backupboard.js's allowlist, checked here again because a snapshot's paths are chosen by whoever made it: a
    planted board.token stays in the restore folder, shown as kept, and is never written where the board reads it. Never
    over a file already there, and not at all into a data folder that already has rooms (the person used this Kosmos
-   before the restore finished). Links are never followed. projects.json is rewritten first so each room's folder is
-   its restored copy (backupboard.repointProjects). Returns { restored, left, roomsRepointed?, because? }, or null when
-   the snapshot had no rooms. Never throws. */
-function inside(child, parent) {
-  const rel = path.relative(parent, child);
-  return rel === '' || (rel !== '..' && !rel.startsWith('..' + path.sep) && !path.isAbsolute(rel));
-}
-function finishBoard(restoreDir, dataDir, projectsDir, beat = () => {}) {
+   before the restore finished). A finish that stopped part way carries on when run again: BOARD_BEGUN in the world
+   folder (markerDir) says the rooms there are this restore's own, so only files already there are passed over
+   (review 1). Links are never followed. projects.json is rewritten first so each room's folder is its restored copy
+   or one that says it is missing (backupboard.repointProjects). Returns { restored, left, roomsRepointed?,
+   roomsMissingFolder?, because? }, or null when the snapshot had no rooms. Never throws. */
+const BOARD_BEGUN = 'restore-board-begun';
+function finishBoard(restoreDir, dataDir, projectsDir, beat = () => {}, markerDir = null) {
   const bb = require('./backupboard');
   const src = path.join(restoreDir, bb.ROOT_NAME);
   let st;
   try { st = fs.lstatSync(src); } catch { return null; }
   if (!st.isDirectory()) return { restored: 0, left: 1, because: 'the restored rooms are not a folder' };
   if (!dataDir || !path.isAbsolute(dataDir) || !realDir(dataDir)) return { restored: 0, left: 0, because: 'the new Kosmos has no data folder to receive its rooms' };
-  const tops = new Set([...bb.FILES, ...bb.FOLDERS.map((f) => f.split('/')[0])]);
+  // Folded: on a case-insensitive volume `Chats` is the folder `chats` (review 1).
+  const tops = new Set([...bb.FILES, ...bb.FOLDERS.map((f) => f.split('/')[0])].map((n) => n.toLowerCase()));
+  const begun = markerDir ? path.join(markerDir, BOARD_BEGUN) : null;
+  let carryOn = false;
+  try { carryOn = !!begun && fs.lstatSync(begun).isFile(); } catch { carryOn = false; }
   let already;
-  try { already = fs.readdirSync(dataDir).filter((n) => tops.has(n)); } catch { already = null; }
+  try { already = fs.readdirSync(dataDir).filter((n) => tops.has(n.toLowerCase())); } catch { already = null; }
   if (!already) return { restored: 0, left: 0, because: 'the new Kosmos\'s data folder could not be read' };
-  if (already.length) return { restored: 0, left: 0, because: 'the new Kosmos already has rooms of its own, so the restored ones were not put over them' };
+  if (already.length && !carryOn) return { restored: 0, left: 0, because: 'the new Kosmos already has rooms of its own, so the restored ones were not put over them' };
+  if (begun && !carryOn) {
+    try { fs.writeFileSync(begun, '', { flag: 'wx', mode: 0o600 }); } catch { return { restored: 0, left: 0, because: 'the new Kosmos\'s folder could not be marked for its rooms' }; }
+  }
+  let restored = 0, left = 0;
   const files = [];
   const walk = (d, rel, depth) => {
     if (depth > 16) return;
@@ -438,15 +454,23 @@ function finishBoard(restoreDir, dataDir, projectsDir, beat = () => {}) {
     }
   };
   walk(src, '', 0);
-  let roomsRepointed;
-  if (files.includes('projects.json') && projectsDir) {
+  // Where the projects folder was on the computer backed up (backupboard.writeOrigin). Read, then removed: it describes
+  // that computer, and the new Kosmos's next backup writes its own.
+  let origin = null;
+  if (files.includes(bb.ORIGIN)) {
+    try { const o = JSON.parse(fs.readFileSync(path.join(src, bb.ORIGIN), 'utf8')); if (o && typeof o === 'object') origin = o; } catch { /* none */ }
+    try { fs.unlinkSync(path.join(src, bb.ORIGIN)); } catch { /* kept */ }
+    files.splice(files.indexOf(bb.ORIGIN), 1);
+  }
+  let roomsRepointed, roomsMissingFolder;
+  if (files.includes('projects.json')) {
     try {
       const p = path.join(src, 'projects.json');
-      const got = bb.repointProjects(fs.readFileSync(p, 'utf8'), projectsDir);
-      if (got) { fs.writeFileSync(p, got.text, { mode: 0o600 }); roomsRepointed = got.moved; }
-    } catch { /* restored as it was; a room then shows as missing its folder */ }
+      const got = bb.repointProjects(fs.readFileSync(p, 'utf8'), { projectsDir, restoreDir, origin, segment: (id) => require('./backuptick').rootSegment(id) });
+      if (got) { fs.writeFileSync(p, got.text, { mode: 0o600 }); roomsRepointed = got.moved; roomsMissingFolder = got.missing; }
+      else { left++; files.splice(files.indexOf('projects.json'), 1); }   // not a list this can point home: never restored with its old paths
+    } catch { left++; files.splice(files.indexOf('projects.json'), 1); }
   }
-  let restored = 0, left = 0;
   for (const rel of files) {
     beat();
     if (!bb.allowed(rel)) { left++; continue; }
@@ -471,7 +495,7 @@ function finishBoard(restoreDir, dataDir, projectsDir, beat = () => {}) {
     try { if (!fs.readdirSync(d).length) fs.rmdirSync(d); } catch { /* kept */ }
   };
   prune(src);
-  return Object.assign({ restored, left }, roomsRepointed !== undefined ? { roomsRepointed } : {});
+  return Object.assign({ restored, left }, roomsRepointed !== undefined ? { roomsRepointed, roomsMissingFolder } : {});
 }
 
 /* One finish at a time per world: a lock folder holding the owner's pid, made whole in a temporary folder and renamed

@@ -219,7 +219,7 @@ async function runInto(d, keys, row, made, base, opts) {
   if (!result.ok) return stopped(result.because, { partial: result.partial === true || landed, restored: landed ? result.result.restored.length : 0, details: detailsOf(result) });
   if (!closed) return stopped('your files were restored, but this computer could not finish tidying them up, so they were not moved into the new Kosmos', { partial: true });
   let fin;
-  try { fin = d.restoreworld.finishRestoreWorld({ base, world: made.world, restoreDir: made.restoreDir, result }); } catch {
+  try { fin = d.restoreworld.finishRestoreWorld({ base, world: made.world, restoreDir: made.restoreDir, result, board: true }); } catch {   // board: kosmos#10517
     return stopped('your files were restored, but they could not be moved into the new Kosmos', { partial: true });
   }
   return Object.assign({ ok: fin.ok === true, world: made.world, restored: result.result.restored.length, failed: fin.failedFiles,
