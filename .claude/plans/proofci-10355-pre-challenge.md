@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: proofci-10355
-diff_hash: 0efa0a307ed1c02e4a2e3b6cdb26ce8929f22e32a3181357093f00de53180bb0
+diff_hash: b70dd8e610f77adcb62718e9ab034976c5089060bc179f0fbaaf5da65141547e
 validation: passed (tools/test-proof-check-10355.sh 34 of 34; tools.every-test-runs, tools.shell-shard-4317, no-brand-refs-1881, no-name-refs-3071 37 of 37; test-ci-created-url-6742, test-ci-gate-armed-2518, test-browser-checks-workflow pass; the script on three real merged pull requests and over 40 merged pull requests)
 subdir_audit: passed
 timestamp: 2026-12-07T22:45:42Z
@@ -46,3 +46,6 @@ Rebased onto main; the one conflict was the test:shell line of package.json, res
 
 #### Iteration (post-review change, 2026-12-07 16:45 CST)
 Rebased again onto main (main had gained `bash -n tools/lib/pool-wait.sh` on the same test:shell line). Resolved by hand the same way: main's whole line plus this branch's two commands, at the end. One blind round (Sonnet): exactly that one line differs from main, main's 347 entries kept in order, the two added, JSON parses, no other file touched. tools/test-proof-check-10355.sh 34 of 34 (rc 0). Ship: yes.
+
+#### Iteration (post-review change, 2026-12-07 21:26 CST)
+Rebased a third time onto main (main had changed the same test:shell line again). Resolved by hand the same way, scripted: main's package.json byte for byte, with only this branch's two commands appended to test:shell. One blind round (Sonnet): only scripts.test:shell differs from main, main's value kept byte for byte plus the two commands, key order unchanged, JSON parses, six files in the diff, every path the checker uses exists. main moved during that round without touching package.json; the branch was rebased once more onto it, cleanly. tools/test-proof-check-10355.sh 34 of 34. Ship: yes.
