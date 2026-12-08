@@ -1013,7 +1013,10 @@ object Chat {
     // MARK: a message's text (inline Markdown the bubble draws; links only to web pages)
 
     sealed class Span {
-        data class Text(val text: String, val bold: Boolean = false, val code: Boolean = false, val strike: Boolean = false) : Span()
+        data class Text(val text: String, val bold: Boolean = false, val code: Boolean = false, val strike: Boolean = false,
+                        val italic: Boolean = false) : Span() {
+            val plain get() = !bold && !code && !strike && !italic
+        }
         data class Link(val text: String, val url: String) : Span()
     }
 
@@ -1027,10 +1030,12 @@ object Chat {
     // The Unicode spaces are listed by hand: `\s` is ASCII on the desktop JVM and Unicode on Android's ICU, so a URL
     // would end at a no-break space on a device and not in the tests. Listed (the vertical tab too, which only the JVM's
     // `\s` has), both end it there.
-    private val inline = Regex("""\[([^\]\n]+)]\(([^)\s\u000B\u0085\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000]+)\)|\*\*([^*\n]+)\*\*|`([^`\n]+)`|~~([^~\n]+)~~|(https?://[^\s\u000B\u0085\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000<>"]+)""")
+    private val inline = Regex("""\[([^\]\n]+)]\(([^)\s\u000B\u0085\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000]+)\)|\*\*([^*\n]+)\*\*|`([^`\n]+)`|~~([^~\n]+)~~|__([^_\n]+)__|(?<![*\w])\*([^\n*]+?)\*(?!\w)|(?<![_\w])_([^\n_]+?)_(?![_\w])|(https?://[^\s\u000B\u0085\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000<>"]+)""")
 
-    /** The bubble's runs: `[words](url)` (a link only for a web address; otherwise the words alone), `**bold**`,
-     *  `` `code` ``, `~~strike~~` (two tildes only, kosmos#9490), and plain web addresses linked. Line breaks are kept. */
+    /** The bubble's runs: `[words](url)` (a link only for a web address; otherwise the words alone), `**bold**` and
+     *  `__bold__`, `` `code` ``, `~~strike~~` (two tildes only, kosmos#9490), `*italic*` and `_italic_` (kosmos#8046 slice
+     *  H: the board's pjInline rules, an asterisk or underscore not inside a word, so snake_case and 2*3*4 stay as typed;
+     *  the iPhone's system reader italicises the same), and plain web addresses linked. Line breaks are kept. */
     fun spans(text: String): List<Span> {
         val out = ArrayList<Span>()
         var i = 0
@@ -1044,9 +1049,12 @@ object Chat {
                 g[3] != null -> out.add(Span.Text(g[3]!!.value, bold = true))
                 g[4] != null -> out.add(Span.Text(g[4]!!.value, code = true))
                 g[5] != null -> out.add(Span.Text(g[5]!!.value, strike = true))
+                g[6] != null -> out.add(Span.Text(g[6]!!.value, bold = true))
+                g[7] != null -> out.add(Span.Text(g[7]!!.value, italic = true))
+                g[8] != null -> out.add(Span.Text(g[8]!!.value, italic = true))
                 else -> {
                     // A sentence's closing punctuation is not part of the address.
-                    var url = g[6]!!.value
+                    var url = g[9]!!.value
                     while (url.isNotEmpty() && url.last() in ".,;:!?)'") url = url.dropLast(1)
                     end = m.range.first + url.length
                     out.add(if (isWebLink(url)) Span.Link(url, url) else Span.Text(url))
@@ -1062,7 +1070,7 @@ object Chat {
         val out = ArrayList<Span>()
         for (s in spans) {
             val last = out.lastOrNull()
-            if (s is Span.Text && last is Span.Text && !s.bold && !s.code && !s.strike && !last.bold && !last.code && !last.strike) {
+            if (s is Span.Text && last is Span.Text && s.plain && last.plain) {
                 out[out.size - 1] = Span.Text(last.text + s.text)
             } else if (!(s is Span.Text && s.text.isEmpty())) out.add(s)
         }
@@ -1080,12 +1088,12 @@ object Chat {
     /** kosmos#8046 (TalkBack bubble read): what TalkBack says for a bubble, shaped as the iPhone's ChatView
      *  `spoken(who:at:text:)`: who wrote it, the time when the row has one, then the words. Unlike the iPhone (whose
      *  Board.messageSpoken passes text with no table through unchanged, marks and all), the words are read as the bubble
-     *  draws them: no Markdown marks, a link by its words. A table is read as drawn too, pipes and all, because Android
-     *  does not draw tables yet (audit item 10); reading it by rows, as the iPhone does, belongs with that slice.
+     *  draws them: no Markdown marks, a link by its words. A table is read by its rows, as the iPhone reads it and as
+     *  Android draws it (ChatMarkdown.messageSpoken, kosmos#8046 slice H).
      *  "You" for the person's own ([mine]), else [name]. A blank message says only who and when (the iPhone keeps the
      *  colon). Only the label: the bubble keeps its own node, so its actions and each link's entry stay where they are. */
     fun bubbleSpoken(mine: Boolean, name: String, at: String?, text: String): String {
-        val words = spans(text).joinToString("") { when (it) { is Span.Text -> it.text; is Span.Link -> it.text } }
+        val words = ChatMarkdown.messageSpoken(text)
         val said = (if (mine) selfName else name) + (at?.let { ", $it" } ?: "")
         return if (words.isBlank()) said else "$said: $words"
     }

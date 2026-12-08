@@ -95,6 +95,7 @@ import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
@@ -140,6 +141,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.TextRange
 import io.kosmos.app.board.ChatEmoji
+import io.kosmos.app.board.ChatMarkdown
 
 /** The chat's colours: the board's tokens, as ChatView.swift and AgentsView.swift's Palette list them. */
 class ChatPalette(val dark: Boolean) {
@@ -1151,9 +1153,9 @@ private fun MessageRow(
                 // with a time says it, also inside a run where only the last one draws it (as the iPhone).
                 val saidAt = r.at?.let(time)
                 val spoken = remember(mine, name, saidAt, r.text) { Chat.bubbleSpoken(mine, name, saidAt, r.text) }
-                CopyMenu(r.id, Chat.copyText(r), p, reply, react, r.reactions) { actions ->
-                    Bubble(r.text, mine, p, maxWidth, lastOfRun = item.lastOfRun,
-                        actions = actions.semantics { contentDescription = spoken })
+                CopyMenu(r.id, Chat.copyText(r), p, reply, react, r.reactions,
+                    links = remember(r.text) { ChatMarkdown.tableMessageLinks(r.text) }) { actions ->
+                    Bubble(r.text, mine, p, maxWidth, lastOfRun = item.lastOfRun, actions = actions, spoken = spoken)
                 }
                 if (r.reactions.isNotEmpty()) ReactionPills(r.reactions, p, react, trailing = mine)
                 if (item.lastOfRun) r.at?.let { Text(time(it), color = p.secondary, fontSize = 11.sp,
@@ -1208,6 +1210,9 @@ private fun CopyMenu(
     key: String, text: String?, p: ChatPalette, reply: (() -> Unit)? = null,
     /** kosmos#8046 slice C2 part 3: the quick reactions at the menu's top, the person's own ([pills] marked) taken off by a tap. */
     react: ((String) -> Unit)? = null, pills: List<Chat.Reaction> = emptyList(),
+    /** kosmos#8046 slice H: the links of a message whose bubble is one TalkBack item (one with a table, whose own link
+     *  stops are cleared with its pipes), offered as "Open link to <host>" after Copy text, as the iPhone's bubble does. */
+    links: List<String> = emptyList(),
     content: @Composable (actions: Modifier) -> Unit,
 ) {
     // One shape with or without a menu, so a row whose text comes or goes keeps its bubble's state.
@@ -1230,6 +1235,8 @@ private fun CopyMenu(
         }
     }
     val moving = LocalListMoving.current
+    val uris = LocalUriHandler.current
+    val openLink = { url: String -> try { uris.openUri(url) } catch (e: Exception) { } }
     // Rebuilt with each composition, so a menu left open while a read changes the row copies the text shown now.
     val copy = { if (text != null) { clipboard.setText(AnnotatedString(text)); copied(context) } }
     // Keyed on the menu (its message), so a slot given another message never opens the old one's. [moving] is remembered
@@ -1245,7 +1252,8 @@ private fun CopyMenu(
             customActions = listOfNotNull(reply?.let { r -> CustomAccessibilityAction(Chat.replyAction) { r(); true } }) +
                 (if (react == null) emptyList() else Chat.reactActions(pills).map { (label, e) -> CustomAccessibilityAction(label) { react(e); true } } +
                     listOfNotNull(moreSheet?.let { CustomAccessibilityAction(ChatEmoji.moreLabel) { openMore(); true } })) +
-                CustomAccessibilityAction(Chat.copyTextAction) { copy(); true }
+                CustomAccessibilityAction(Chat.copyTextAction) { copy(); true } +
+                ChatMarkdown.linkActionLabels(links).zip(links) { label, url -> CustomAccessibilityAction(label) { openLink(url); true } }
         })
         // The menu is a window of its own, so the app's text size reaches it only through AppTextSizeScope.
         if (text != null) MessageMenu(menu.shown, menu::close, p) {
@@ -1519,7 +1527,7 @@ private fun SentRow(
 
 @Composable
 private fun Bubble(text: String, mine: Boolean, p: ChatPalette, maxWidth: androidx.compose.ui.unit.Dp, lastOfRun: Boolean,
-                   actions: Modifier = Modifier) {
+                   actions: Modifier = Modifier, spoken: String? = null) {
     val shape = RoundedCornerShape(
         topStart = 18.dp, topEnd = 18.dp,
         bottomStart = if (!mine && lastOfRun) 4.dp else 18.dp,
@@ -1528,11 +1536,31 @@ private fun Bubble(text: String, mine: Boolean, p: ChatPalette, maxWidth: androi
     // Opening a link never crashes the app: a phone with no browser for it just does nothing.
     val uris = LocalUriHandler.current
     val open = remember(uris) { { url: String -> try { uris.openUri(url) } catch (e: Exception) { } } }
-    Text(
-        messageText(text, p, open), color = p.primary, fontSize = 16.sp, lineHeight = 21.sp,
-        modifier = Modifier.widthIn(max = maxWidth).clip(shape).background(if (mine) p.personBubble else p.agentBubble)
-            .padding(horizontal = 14.dp, vertical = 10.dp).then(actions),
-    )
+    val frame = Modifier.widthIn(max = maxWidth).clip(shape).background(if (mine) p.personBubble else p.agentBubble)
+        .padding(horizontal = 14.dp, vertical = 10.dp).then(actions)
+    // kosmos#8046 slice H: a message with a Markdown table is its pieces in order, each table drawn as a table (the
+    // iPhone's MessageBody); any other message is the one Text it always was.
+    val blocks = remember(text) { ChatMarkdown.blocks(text) }
+    val only = blocks.singleOrNull() as? ChatMarkdown.Block.Text
+    if (only != null) {
+        Text(messageText(text, p, open), color = p.primary, fontSize = 16.sp, lineHeight = 21.sp,
+            modifier = if (spoken != null) frame.semantics { contentDescription = spoken } else frame)
+        return
+    }
+    val cellText = remember(p, open) { { s: String -> messageText(s, p, open) } }
+    val said = spoken ?: remember(text) { ChatMarkdown.messageSpoken(text) }
+    // One TalkBack item, as the iPhone's bubble: the bubble's node says the message with each table read as its rows (the
+    // caller's label when it gives one, Chat.bubbleSpoken's who and when), never pipe by pipe, and keeps its actions. The
+    // pieces are cleared on a node of their own inside it, so the bubble's node carries one label and its actions
+    // untouched. Its links are the bubble's actions (CopyMenu's links), since the pieces' link stops are cleared.
+    Column(frame.semantics { contentDescription = said }) {
+        Column(Modifier.clearAndSetSemantics { }, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (b in blocks) when (b) {
+                is ChatMarkdown.Block.Text -> Text(messageText(b.text, p, open), color = p.primary, fontSize = 16.sp, lineHeight = 21.sp)
+                is ChatMarkdown.Block.TableBlock -> MessageTable(b.table, p, budget = maxWidth - 28.dp, cellText = cellText)
+            }
+        }
+    }
 }
 
 /** A message's text as the bubble draws it: Chat.spans, links tappable (web pages only). */
@@ -1544,6 +1572,7 @@ private fun messageText(text: String, p: ChatPalette, open: (String) -> Unit): A
             fontWeight = if (s.bold) FontWeight.SemiBold else null,
             fontFamily = if (s.code) FontFamily.Monospace else null,
             textDecoration = if (s.strike) TextDecoration.LineThrough else null,
+            fontStyle = if (s.italic) FontStyle.Italic else null,
         )) { append(s.text) }
     }
 }

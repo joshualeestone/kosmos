@@ -1,0 +1,113 @@
+package io.kosmos.app.chat
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import io.kosmos.app.board.ChatMarkdown
+import kotlin.math.ceil
+
+/**
+ * kosmos#8046 slice H: a table inside a bubble (the iPhone's MessageTableView and TableCellsLayout, with kosmos#9696's
+ * column fitting, ChatView.swift on main). Each column is as wide as its widest cell, capped at 200 dp times the text
+ * size, and cells wrap inside that; when those widths are more than [budget], the wider columns are narrowed to one
+ * common level (ChatMarkdown.columnWidths), none under its longest word or 72 dp times the text size. Each row is as tall
+ * as its tallest cell at those widths. The budget is an estimate from the screen (the bubble's widest less its inset),
+ * never the width a layout pass offers, so the table's size depends only on its cells. A table wider than the bubble
+ * scrolls sideways inside it; a narrower one takes its own width.
+ *
+ * TalkBack reads it as one item: "Table: <headers>", then each row as "<header>: <cell>" (ChatMarkdown.tableSpoken),
+ * never pipe by pipe. Its links are offered as the bubble's actions (CopyMenu's), as the iPhone's bubble names them.
+ */
+@Composable
+internal fun MessageTable(t: ChatMarkdown.Table, p: ChatPalette, budget: Dp, cellText: (String) -> AnnotatedString) {
+    val density = LocalDensity.current
+    val scale = density.fontScale
+    // Each cell is read once; its drawing and its spoken words come from that reading.
+    val head = remember(t, cellText) { t.header.map(cellText) }
+    val rows = remember(t, cellText) { t.rows.map { r -> r.map(cellText) } }
+    val drawn = remember(head, rows) { ChatMarkdown.Table(head.map { it.text }, t.aligns, rows.map { r -> r.map { it.text } }) }
+    val spoken = remember(drawn) { ChatMarkdown.tableSpoken(drawn) { it } }
+    val measurer = rememberTextMeasurer()
+    val capDp = 200.0 * scale
+    // The words' floors, measured in the fonts the cells are drawn in (16 sp: regular, the header's semibold, bold, code).
+    val floors = remember(t, drawn, scale, density.density) {
+        val base = TextStyle(fontSize = 16.sp)
+        val styles = mapOf(
+            ChatMarkdown.WordStyle.REGULAR to base,
+            ChatMarkdown.WordStyle.SEMIBOLD to base.copy(fontWeight = FontWeight.SemiBold),
+            ChatMarkdown.WordStyle.STRONG to base.copy(fontWeight = FontWeight.Bold),
+            ChatMarkdown.WordStyle.CODE to base.copy(fontFamily = FontFamily.Monospace),
+        )
+        ChatMarkdown.columnFloors(drawn, t, measure = { word, st ->
+            ceil(measurer.measure(word, styles[st] ?: base, softWrap = false).size.width / density.density.toDouble())
+        }, floor = 72.0 * scale, wordCap = capDp * 0.6, inset = cellInset.toDouble(), slack = 2.0)
+    }
+    val border = p.primary.copy(alpha = 0.18f)
+    // The iPhone's Palette.ringTrack, behind the header's cells.
+    val headGround = if (p.dark) Color(0xFFF5F5F4).copy(alpha = 0.14f) else Color(0xFF14161A).copy(alpha = 0.10f)
+    @Composable
+    fun Cell(text: AnnotatedString, column: Int, header: Boolean) {
+        val align = t.aligns.getOrNull(column) ?: ChatMarkdown.Align.UNSET
+        Text(text, color = p.primary, fontSize = 16.sp, lineHeight = 21.sp,
+            fontWeight = if (header) FontWeight.SemiBold else null,
+            textAlign = when (align) { ChatMarkdown.Align.RIGHT -> TextAlign.End; ChatMarkdown.Align.CENTER -> TextAlign.Center; else -> TextAlign.Start },
+            modifier = Modifier.background(if (header) headGround else Color.Transparent).border(0.5.dp, border)
+                .padding(horizontal = cellInset.dp, vertical = 6.dp))
+    }
+    val columns = maxOf(1, head.size)
+    Layout(
+        content = {
+            head.forEachIndexed { k, c -> Cell(c, k, header = true) }
+            rows.forEach { r -> r.forEachIndexed { k, c -> Cell(c, k, header = false) } }
+        },
+        modifier = Modifier.horizontalScroll(rememberScrollState()).clearAndSetSemantics { contentDescription = spoken },
+    ) { cells, _ ->
+        // The offered width is never read: the size depends only on the cells, the text size and the budget.
+        val px = density.density.toDouble()
+        val natural = DoubleArray(columns)
+        cells.forEachIndexed { i, c -> natural[i % columns] = maxOf(natural[i % columns], c.maxIntrinsicWidth(Constraints.Infinity).toDouble()) }
+        val widths = ChatMarkdown.columnWidths(natural.toList(), capDp * px, floors.map { it * px }, budget.value * px)
+            .map { kotlin.math.floor(it).toInt() }
+        val rowCount = (cells.size + columns - 1) / columns
+        val heights = IntArray(rowCount)
+        cells.forEachIndexed { i, c -> heights[i / columns] = maxOf(heights[i / columns], c.minIntrinsicHeight(widths[i % columns])) }
+        val placed = cells.mapIndexed { i, c -> c.measure(Constraints.fixed(widths[i % columns], heights[i / columns])) }
+        layout(widths.sum(), heights.sum()) {
+            var y = 0
+            for (r in 0 until rowCount) {
+                var x = 0
+                for (k in 0 until columns) {
+                    val i = r * columns + k
+                    if (i >= placed.size) break
+                    placed[i].place(x, y)
+                    x += widths[k]
+                }
+                y += heights[r]
+            }
+        }
+    }
+}
+
+/** A cell's space on each side of its words, in dp (the iPhone's cellInset). */
+private const val cellInset = 8

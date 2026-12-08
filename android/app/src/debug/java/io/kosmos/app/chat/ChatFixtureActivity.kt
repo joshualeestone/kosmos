@@ -138,6 +138,8 @@ class ChatFixtureActivity : ComponentActivity() {
             // kosmos#8046 slice C2 part 3: Dana's message with files, with the person's rocket on it: its pill under the cards.
             "reactfiles" -> ChatPoller.State(thread = Chat.Thread(Chat.parseRows(rows + (filesRow + ("reactions" to listOf(
                 mapOf("emoji" to "\uD83D\uDE80", "count" to 1, "mine" to true))))), 0))
+            // kosmos#8046 slice H: Markdown tables (a narrow one, and one too wide for the bubble) and italics.
+            "tables" -> ChatPoller.State(thread = Chat.Thread(Chat.parseRows(rows + tableRows), 0))
             "empty" -> ChatPoller.State(thread = Chat.Thread(emptyList(), 0))
             "loading" -> ChatPoller.State()
             "failed" -> ChatPoller.State(failures = Chat.failuresBeforeNotAnswering)
@@ -235,6 +237,15 @@ class ChatFixtureActivity : ComponentActivity() {
         mapOf("at" to "2026-12-05T10:02:20Z", "text" to "And move the event list to the top."),
         mapOf("at" to "2026-12-05T10:30:00Z", "text" to "Send it to the printer too.",
             "delivery" to mapOf("state" to "could_not", "retryable" to true, "because" to "dana was restarting")),
+    )
+
+    private val tableRows = listOf(
+        mapOf("at" to "2026-12-05T10:40:00Z", "from" to "dana", "text" to
+            "The two drafts, *side by side*:\n| Draft | Pages | Ready |\n|:---|---:|:---:|\n| **Short** | 2 | yes |\n| Long | 4 | _not yet_ |\nPick one."),
+        mapOf("at" to "2026-12-05T10:41:00Z", "from" to "dana", "text" to
+            "| Section | What changes | Who | When | Status |\n|---|---|---|---|---|\n" +
+            "| Intro | Cut to two lines, keeping the welcome and the date | Dana | Monday | drafted |\n" +
+            "| Events | Moved to the top, with the venue for each one spelled out | Sam | Tuesday | waiting |"),
     )
 
     private val filesRow = mapOf("at" to "2026-12-05T10:31:00Z", "from" to "dana", "text" to "Here are the files.",

@@ -1,0 +1,232 @@
+package io.kosmos.app.board
+
+/**
+ * kosmos#8046 slice H: Markdown tables in a chat message, a port of the iPhone's (BoardLogic.swift, kosmos#9619 and
+ * #9639). A bubble's text is read as inline Markdown ([Chat.spans]), which has no tables, so a message is first cut into
+ * pieces: text, and tables. These are the board's own rules for what counts as a table (web/index.html pjTableCells,
+ * pjTableAligns and pjRich's loop): a line is a table's header only when the next line is a separator, body rows run to
+ * a line with no `|`, and nothing inside a code fence is a table (an unclosed fence runs to the end, as pjRich reads a
+ * chat message). test-support/mdtable-cases.json holds the cases the board, the iPhone and this file are all tested
+ * against, so a message is never a table in one place and pipes in another.
+ *
+ * Kotlin strings are UTF-16 and every delimiter here is one unit, so splitting by Char is splitting by code point (the
+ * iPhone's Character trap, #9639, does not arise).
+ */
+object ChatMarkdown {
+    enum class Align { UNSET, LEFT, RIGHT, CENTER }
+
+    /** [rows] are each as wide as [header]: a missing cell is empty, an extra one is dropped. */
+    data class Table(val header: List<String>, val aligns: List<Align>, val rows: List<List<String>>)
+
+    sealed class Block {
+        data class Text(val text: String) : Block()
+        data class TableBlock(val table: Table) : Block()
+    }
+
+    /** What JavaScript's trim() removes: its white space and line ends, and the byte-order mark, but not U+0085. Kotlin's
+     *  own trim() differs both ways (it keeps U+00A0, U+2007 and U+202F, and removes U+001C to U+001F). */
+    private fun jsSpace(c: Char): Boolean = when (c) {
+        '\t', '\n', '\u000B', '\u000C', '\r', ' ', ' ', ' ', ' ', ' ', ' ', ' ', '　', '﻿' -> true
+        else -> c in ' '..' '
+    }
+
+    private fun jsTrim(s: String): String = s.trim(::jsSpace)
+
+    /** A row's cells: split on `|`, a leading and a trailing `|` being framing, not empty cells (pjTableCells). */
+    fun tableCells(line: String): List<String> {
+        var inner = jsTrim(line)
+        if (inner.startsWith("|")) inner = inner.substring(1)
+        if (inner.endsWith("|")) inner = inner.substring(0, inner.length - 1)
+        return inner.split('|').map(::jsTrim)
+    }
+
+    /** A separator row's alignments, or null when the line is not one: it carries a `|` and a `-`, and every cell is
+     *  dashes with an optional colon at either end (pjTableAligns). */
+    fun tableAligns(line: String): List<Align>? {
+        if ('-' !in line || '|' !in line) return null
+        val out = ArrayList<Align>()
+        for (c in tableCells(line)) {
+            var body = c
+            val left = body.startsWith(":")
+            if (left) body = body.substring(1)
+            val right = body.endsWith(":")
+            if (right) body = body.substring(0, body.length - 1)
+            if (body.isEmpty() || body.any { it != '-' }) return null
+            out.add(if (left && right) Align.CENTER else if (right) Align.RIGHT else if (left) Align.LEFT else Align.UNSET)
+        }
+        return out.ifEmpty { null }
+    }
+
+    /** A fence's opening run of backticks, or null: three or more after any spaces and tabs, and no backtick after them. */
+    private fun fenceOpen(line: String): Int? {
+        val t = line.trimStart(' ', '\t')
+        val run = t.takeWhile { it == '`' }.length
+        return if (run >= 3 && '`' !in t.substring(run)) run else null
+    }
+
+    /** Whether a line closes a fence opened with [open] backticks: a bare run at least as long (pjRich takes no \r). */
+    private fun fenceCloses(line: String, open: Int): Boolean {
+        val t = line.trim(' ', '\t')
+        return t.length >= open && t.all { it == '`' }
+    }
+
+    /** The message as pieces in order. A message with no table is one [Block.Text] holding it exactly as given, so it
+     *  draws as it always has. */
+    fun blocks(s: String): List<Block> {
+        if ('|' !in s) return listOf(Block.Text(s))   // most messages have no pipe, so no table
+        val parts = s.split('\n')
+        // A line that ended at a \n loses one \r before it, as /\r?\n/ splits; the last line keeps its own.
+        val lines = parts.mapIndexed { n, part -> if (n < parts.size - 1 && part.endsWith("\r")) part.dropLast(1) else part }
+        val blocks = ArrayList<Block>()
+        val text = ArrayList<String>()
+        var found = false
+        // A piece beside a table loses its empty lines at its two ends: the space between pieces already separates them.
+        fun flush() {
+            while (text.firstOrNull() == "") text.removeAt(0)
+            while (text.lastOrNull() == "") text.removeAt(text.size - 1)
+            if (text.isNotEmpty()) blocks.add(Block.Text(text.joinToString("\n")))
+            text.clear()
+        }
+        var i = 0
+        while (i < lines.size) {
+            val line = lines[i]
+            val open = fenceOpen(line)
+            if (open != null) {
+                text.add(line); i++
+                while (i < lines.size && !fenceCloses(lines[i], open)) { text.add(lines[i]); i++ }
+                if (i < lines.size) { text.add(lines[i]); i++ }
+                continue
+            }
+            val aligns = if ('|' in line && i + 1 < lines.size) tableAligns(lines[i + 1]) else null
+            if (aligns != null) {
+                val header = tableCells(line)
+                val rows = ArrayList<List<String>>()
+                var j = i + 2
+                while (j < lines.size && '|' in lines[j]) {
+                    val c = tableCells(lines[j])
+                    rows.add(header.indices.map { if (it < c.size) c[it] else "" })
+                    j++
+                }
+                flush()
+                blocks.add(Block.TableBlock(Table(header, header.indices.map { if (it < aligns.size) aligns[it] else Align.UNSET }, rows)))
+                found = true
+                i = j
+                continue
+            }
+            text.add(line); i++
+        }
+        flush()
+        return if (found) blocks else listOf(Block.Text(s))
+    }
+
+    /** A cell as it is drawn, not as it was typed: its bold, code and link marks read as their words. */
+    fun cellSpoken(cell: String): String = Chat.spans(cell).joinToString("") { when (it) { is Chat.Span.Text -> it.text; is Chat.Span.Link -> it.text } }
+
+    /** What TalkBack reads for one body row: each cell after its column's header; an empty cell is skipped, a cell under
+     *  an empty header is read bare. */
+    fun rowSpoken(t: Table, row: Int, cell: (String) -> String = ::cellSpoken): String {
+        if (row !in t.rows.indices) return ""
+        return t.header.map(cell).zip(t.rows[row].map(cell)).filter { it.second.isNotEmpty() }
+            .joinToString(", ") { (h, v) -> if (h.isEmpty()) v else "$h: $v" }
+    }
+
+    /** What TalkBack reads for a whole table: its headers, then each row (the iPhone's tableSpoken). */
+    fun tableSpoken(t: Table, cell: (String) -> String = ::cellSpoken): String {
+        val heads = t.header.map(cell).filter { it.isNotEmpty() }
+        return (listOf(if (heads.isEmpty()) "Table" else "Table: " + heads.joinToString(", ")) + t.rows.indices.map { rowSpoken(t, it, cell) })
+            .filter { it.isNotEmpty() }.joinToString(". ")
+    }
+
+    /** A message as TalkBack reads it where it has a table: its text pieces as drawn and each table as its rows, never
+     *  pipe by pipe (the iPhone's messageSpoken). A message with no table is its text as drawn. */
+    fun messageSpoken(s: String): String = blocks(s).joinToString("\n") { b ->
+        when (b) {
+            is Block.Text -> cellSpoken(b.text)
+            is Block.TableBlock -> tableSpoken(b.table)
+        }
+    }
+
+    /** The links of a message with a table, in order (text pieces and cells alike), for the bubble's actions; none for a
+     *  message without one, whose links keep their own stops (the iPhone's messageLinks, for the one-item bubble). */
+    fun tableMessageLinks(s: String): List<String> {
+        val b = blocks(s)
+        if (b.none { it is Block.TableBlock }) return emptyList()
+        return b.flatMap { when (it) {
+            is Block.Text -> Chat.links(it.text)
+            is Block.TableBlock -> (listOf(it.table.header) + it.table.rows).flatten().flatMap(Chat::links)
+        } }
+    }
+
+    /** "Open link to <host>", numbered when there are several ("Open link 2 to <host>"), as the iPhone names them. */
+    fun linkActionLabels(urls: List<String>): List<String> = urls.mapIndexed { i, u ->
+        val host = try { java.net.URI(u).host } catch (_: Exception) { null }
+        "Open link " + (if (urls.size > 1) "${i + 1} " else "") + "to " + (host?.takeIf { it.isNotEmpty() } ?: u)
+    }
+
+    // MARK: sizes (the iPhone's kosmos#9696, BoardLogic.swift on main: tableBudget, tableColumnFloors, tableColumnWidths)
+
+    /** A bubble's inset on each side (the iPhone's bubbleInset, Android's 14 dp bubble padding). */
+    const val bubbleInset = 14.0
+
+    /** The width a table is given in a bubble of [bubbleWidth] at most: the bubble less its inset on both sides, never
+     *  less than nothing. An estimate from the screen, never the width a layout pass offers. */
+    fun budget(bubbleWidth: Double, inset: Double = bubbleInset): Double = maxOf(0.0, bubbleWidth - 2 * inset)
+
+    /** The styles a cell's words can be drawn in: plain body text, the header's semibold, bold marks, code. */
+    enum class WordStyle { REGULAR, SEMIBOLD, STRONG, CODE }
+
+    /** Each column's floor for [columnWidths]: [floor], or the column's longest word plus [inset] on each side when that
+     *  is wider. A word is measured (by [measure]) in each style its cell may draw it in, plus [slack], and counts for at
+     *  most [wordCap], so text with no spaces (Chinese, Japanese, a long address) cannot hold its column wide. [drawn] is
+     *  the table as its cells are drawn; [raw] the same table as typed, whose marks say which styles a cell has. */
+    fun columnFloors(drawn: Table, raw: Table, measure: (String, WordStyle) -> Double,
+                     floor: Double, wordCap: Double, inset: Double, slack: Double): List<Double> {
+        fun styles(typed: String, header: Boolean): List<WordStyle> {
+            val out = arrayListOf(if (header) WordStyle.SEMIBOLD else WordStyle.REGULAR)
+            if ("**" in typed || "__" in typed) out.add(WordStyle.STRONG)
+            if ("`" in typed) out.add(WordStyle.CODE)
+            return out
+        }
+        // Words between white space, as the iPhone's Character.isWhitespace splits them; by Char.isWhitespace, never a
+        // regex `\s`, which is ASCII on the desktop JVM and Unicode on Android's ICU (the tests would not see a device's).
+        fun words(text: String): List<String> {
+            val out = ArrayList<String>(); val w = StringBuilder()
+            for (c in text) if (c.isWhitespace() || c == '\u00A0' || c == '\u2007' || c == '\u202F') { if (w.isNotEmpty()) { out.add(w.toString()); w.clear() } } else w.append(c)
+            if (w.isNotEmpty()) out.add(w.toString())
+            return out
+        }
+        fun longest(text: String, st: List<WordStyle>): Double =
+            words(text).maxOfOrNull { w -> st.maxOf { measure(w, it) } } ?: 0.0
+        fun cell(row: List<String>, k: Int) = if (k < row.size) row[k] else ""
+        return drawn.header.indices.map { k ->
+            var words = longest(drawn.header[k], styles(cell(raw.header, k), header = true))
+            for (r in drawn.rows.indices) {
+                val typed = if (r < raw.rows.size) cell(raw.rows[r], k) else ""
+                words = maxOf(words, longest(cell(drawn.rows[r], k), styles(typed, header = false)))
+            }
+            maxOf(floor, if (words > 0) minOf(words + slack, wordCap) + 2 * inset else 0.0)
+        }
+    }
+
+    /** A table's column widths in a bubble. [natural] is each column's widest cell, [cap] the most any column takes,
+     *  [floors] the least each column is narrowed to (its longest word, so words are not split), [budget] the width for
+     *  the whole table. Capped columns that fit are kept. Otherwise every column above one common level is brought down
+     *  to it, the level being the highest at which the table fits, so the narrower columns keep their width and only the
+     *  wider ones wrap more. A column never goes under its floor; when the floors alone are wider than the budget, the
+     *  table is wider than the bubble and scrolls. */
+    fun columnWidths(natural: List<Double>, cap: Double, floors: List<Double>, budget: Double): List<Double> {
+        val capped = natural.map { maxOf(0.0, minOf(cap, it)) }
+        if (capped.sum() <= budget) return capped
+        val low = capped.indices.map { minOf(capped[it], maxOf(0.0, if (it < floors.size) floors[it] else 0.0)) }
+        fun at(level: Double) = capped.indices.map { minOf(capped[it], maxOf(low[it], level)) }
+        // The total only grows with the level, so the highest level that fits is found by halving; 60 halvings narrow it
+        // below the spacing of doubles at any column width, so a whole level that fits is reached exactly.
+        var lo = 0.0
+        var hi = capped.maxOrNull() ?: 0.0
+        repeat(60) {
+            val mid = (lo + hi) / 2
+            if (at(mid).sum() <= budget) lo = mid else hi = mid
+        }
+        return at(kotlin.math.floor(lo))
+    }
+}
