@@ -25,6 +25,7 @@ import io.kosmos.app.board.Chat
 import io.kosmos.app.board.ChatPoller
 import io.kosmos.app.shell.AppTabs
 import io.kosmos.app.shell.AppTextSize
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 
@@ -226,10 +227,14 @@ class ChatFixtureActivity : ComponentActivity() {
                         onReact = { e, at -> android.util.Log.i("KosmosFixture", "react emoji=$e at=$at") },
                         // kosmos#8046 slice I: a pull's read, logged at its start and end, taking 1.5 s as a slow Mac
                         // would, so a run can count reads against its pulls and see the dots stay while it is out.
+                        // In a scope that outlives the screen, as ChatHost runs the app's in the poller's: closing or
+                        // rotating mid-read ends only the screen's wait, and the end is still logged.
                         onPull = {
-                            android.util.Log.i("KosmosFixture", "pull read start")
-                            kotlinx.coroutines.delay(1_500)
-                            android.util.Log.i("KosmosFixture", "pull read end")
+                            pullScope.async {
+                                android.util.Log.i("KosmosFixture", "pull read start")
+                                kotlinx.coroutines.delay(1_500)
+                                android.util.Log.i("KosmosFixture", "pull read end")
+                            }.await()
                         },
                     )
                 }
@@ -338,6 +343,8 @@ class ChatFixtureActivity : ComponentActivity() {
     private companion object {
         /** The `--es show earlier` poller, for a rotation (a recreated activity) to find again. */
         var keptPaging: ChatPoller? = null
+        /** Where a pull's fake read runs: outlives the activity, as ChatPollers.scope does the app's. */
+        val pullScope = kotlinx.coroutines.MainScope()
         /** Where its earlier pages run: outlives the activity, as ChatPollers.scope does the app's. */
         var keptScope: kotlinx.coroutines.CoroutineScope? = null
     }
