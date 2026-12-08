@@ -27,7 +27,7 @@ reason to know).
 
 ## Tests
 
-`web.frinvited-10540.test.js` (5 tests); a control (frFinish swapped for a plain close, Join not selected) turns 2
+`web.frinvited-10540.test.js` (6 tests); a control (frFinish swapped for a plain close, Join not selected) turns 2
 red. 30 first-run and Projects test files pass (238). Design shots: ~/work/design-shots/kosmos-10540/.
 
 ## Review iteration 1 (decisions)
@@ -39,3 +39,6 @@ red. 30 first-run and Projects test files pass (238). Design shots: ~/work/desig
 - The link also shows on a re-run from Settings and on a work Kosmos. Kept: on a re-run it ends a run the person
   reopened, the same as Escape; on a work Kosmos a person invited to an outside project still needs this way in.
 - The words "I was invited to a project" are my proposed wording; the screen's header says so, for Josh to confirm.
+- Review iteration 2: the sign-in gap is now on the card (kosmos#10540 comment), and 17 browser checks ran green on this
+  Mac at 599a85a70f (render-first-run, click-first-run, contrast, render-fed-plus-gate and every check CI selects for a
+  reason other than the showTab token; CI's own selection is 118, 103 of them for showTab alone).
