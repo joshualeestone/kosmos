@@ -74,3 +74,12 @@ test('#10464 review 3: quoting after a pipe, $-quoting and non-space whitespace 
   assert.equal(kr.kosmosCallOf('kosmos post <<E' + ' >>x'.repeat(2000) + ' (\nx\nE'), null);
   assert.ok(Date.now() - t < 200, 'took ' + (Date.now() - t) + ' ms');
 });
+
+test('#10464 review 4: an unquoted heredoc body that bash expands or joins is not read; a quoted one is', () => {
+  assert.equal(kr.kosmosCallOf('kosmos post p <<E\nbody\nE\\\n\necho RAN\nE'), null, 'backslash-newline closes early in bash');
+  assert.equal(kr.kosmosCallOf('kosmos post p <<E\n$(echo X >&2)\nE'), null, 'substitution runs in an unquoted body');
+  assert.equal(kr.kosmosCallOf('kosmos post p <<E\n`echo X`\nE'), null);
+  assert.equal(kr.kosmosCallOf('kosmos post p <<E\n${x:=1}\nE'), null);
+  assert.equal(kr.kosmosCallOf("kosmos post p <<'E'\n$(not run) `nor this` \\\nE"), 'post', 'a quoted tag keeps its body data');
+  assert.equal(kr.kosmosCallOf('kosmos post p <<E\nplain text, no expansion\nE'), 'post', 'an inert unquoted body still reads');
+});

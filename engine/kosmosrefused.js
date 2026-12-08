@@ -66,6 +66,10 @@ function commandPart(cmd) {
   if (!m) return cmd;
   /* The body ends at the FIRST line that is the tag, as bash ends it; that line must be the last (#10464 review 1:
      a later line after the closing tag is a command). */
+  /* Review 4 (#10464): with an UNQUOTED tag the body is not data to bash: it expands $(..), `..` and ${..}, and a
+     backslash-newline is joined before a line is compared with the tag, so the body can end early and what follows
+     runs. Such a body is not read; a quoted tag (<<'E', the shape agents use) is unaffected. */
+  if (!m[1] && /[$`\\]/.test(cmd.slice(nl + 1))) return cmd;
   const lines = cmd.slice(nl + 1).replace(/\n+$/, '').split('\n');
   const close = lines.findIndex((l) => l.replace(/^\t+/, '') === m[2]);
   return close === lines.length - 1 ? first : cmd;
