@@ -50,6 +50,12 @@ class ChatPull {
         return true
     }
 
+    /** The pull stopped counting before its finger let go (a search opened, or a new line took the end off screen): it
+     *  reads nothing on release. A read already out is left to end. */
+    fun dropped() {
+        if (phase == Phase.Pulling || phase == Phase.Armed) phase = Phase.Idle
+    }
+
     /** The read ended, or the longest hold passed. True the first time only: the dots go then. */
     fun ended(): Boolean {
         if (phase != Phase.Refreshing) return false
