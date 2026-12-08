@@ -236,6 +236,11 @@ test('#10432: a module\'s lock sentence reads for a module', () => {
   assert.equal(t, 'This module comes with Kosmos+. Many other modules and teams here are free to add.');
 });
 
+/* A fetcher of the test's own that only says it was reached, so these lookups mean the same thing on every runner: the
+   no-download guard reads NODE_TEST_CONTEXT and KOSMOS_CATALOGUE_BASE, which CI's suite sets differently (PR #10489 run
+   48068511666 went past it to a real fetch). force skips a failure remembered from an earlier test. */
+const REACHED = { force: true, fetcher: async () => { throw new Error('reached the download step'); } };
+
 test('#10432: a team member in the slot "module" is looked up as the team\'s, never as a module (CONTROL: a module key still is)', async () => {
   const team = BASE.teams[0];
   const withSlot = { ...team, members: team.members.map((m, i) => (i === team.members.length - 1 ? { ...m, slot: 'module' } : m)) };
@@ -244,8 +249,8 @@ test('#10432: a team member in the slot "module" is looked up as the team\'s, ne
   teamseed.setCatalogue(null);
   const r = await catalogue.portrait(team.key, 'module');
   assert.doesNotMatch(String(r.because), /there is no module called/, 'the team\'s member was looked up: ' + JSON.stringify(r));
-  const m = await catalogue.portrait('tidy-up', 'module');
-  assert.equal(m.because, 'a test run does not download portraits', 'CONTROL: the module still is');
+  const m = await catalogue.portrait('tidy-up', 'module', REACHED);
+  assert.match(String(m.because), /reached the download step/, 'CONTROL: the module still is');
 });
 
 /* Review, blind round 3: prunePortraits kept only team portraits, so downloading one module's portrait deleted every
@@ -276,9 +281,9 @@ test('#10432: downloading one module\'s portrait keeps every other module\'s (CO
 
 test('#10432: a module\'s portrait is looked up by its key and the slot "module"', async () => {
   hold([mod({})]);
-  const r = await catalogue.portrait('tidy-up', 'module');
+  const r = await catalogue.portrait('tidy-up', 'module', REACHED);
   assert.equal(r.ok, false);
-  assert.equal(r.because, 'a test run does not download portraits', 'reached the download step, so the module and its portrait were found');
+  assert.match(String(r.because), /reached the download step/, 'the module and its portrait were found');
   const missing = await catalogue.portrait('no-such', 'module');
   assert.match(missing.because, /there is no module called/);
 });
