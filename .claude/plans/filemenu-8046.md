@@ -108,3 +108,13 @@ Debug build on an API 35 emulator, no sign-in, no audio, through `tools/queued-h
   - Right to left: the developer setting did not take on the read-only image.
   - A message of only files: no fixture had one. Added since as `--es show filesonly` (debug only).
 
+## After the port (review 7)
+
+- A message of files with nothing to offer (the person's own, files alone) still takes a hold on a card, so it never
+  opens the file; it opens no menu either (the iPhone's sheet always takes the long press).
+- One TalkBack order within a file message: the words above the cards read the cards' order (the reactions, More,
+  Reply) then Copy text (`Chat.filesWordsOrder`). A text message keeps Reply first.
+- Noted, as it was before: a blank or whitespace-only agent message that can be answered now offers the reactions and
+  Reply (no Copy text), as the iPhone's bubble sheet does.
+- Device-check list: a hold on a card of the person's own files-only message opens nothing.
+

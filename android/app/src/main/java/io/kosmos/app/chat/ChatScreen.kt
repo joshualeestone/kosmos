@@ -1230,12 +1230,14 @@ private fun CopyMenu(
     key: String, text: String?, p: ChatPalette, reply: (() -> Unit)? = null,
     /** kosmos#8046 slice C2 part 3: the quick reactions at the menu's top, the person's own ([pills] marked) taken off by a tap. */
     react: ((String) -> Unit)? = null, pills: List<Chat.Reaction> = emptyList(),
-    /** Open the menu where the finger is, not under the whole of [content]: for a message as tall as several file cards,
-     *  where a press on the first card would otherwise open it below the last (filemenu review 2). Text bubbles keep
-     *  their menu under the bubble. */
+    /** For file cards, whose own tap opens a file: the menu opens where the finger is, not under the whole of [content]
+     *  (a press on the first of several cards would otherwise open it below the last, filemenu review 2), and the long
+     *  press is taken even when no item is offered, so a hold on a card never opens its file (the iPhone's sheet always
+     *  takes the long press; filemenu review 7). TalkBack reads the words in the cards' order. Text bubbles keep their
+     *  menu under the bubble. */
     atPress: Boolean = false,
     /** The menu's actions for TalkBack: [actions] for the element that reads the message ([menuActions] on a bubble), in
-     *  [Chat.actionOrder]; [cardActions] for each file card, which sets them inside its own cleared semantics, in
+     *  [Chat.actionOrder] ([Chat.filesWordsOrder] above file cards); [cardActions] for each file card, which sets them inside its own cleared semantics, in
      *  [Chat.cardItems]. Both empty when no menu is offered. */
     content: @Composable (actions: List<CustomAccessibilityAction>, cardActions: List<CustomAccessibilityAction>) -> Unit,
 ) {
@@ -1268,10 +1270,13 @@ private fun CopyMenu(
     val copy = { if (text != null) { clipboard.setText(AnnotatedString(text)); copied(context) } }
     // Keyed on the menu (its message), so a slot given another message never opens the old one's. [moving] is remembered
     // on the list's state, which lives as long as the chat, so the detector never holds a stale one.
-    Box(if (!offered) Modifier else Modifier.pointerInput(menu) {
+    Box(if (!offered && !atPress) Modifier else Modifier.pointerInput(menu, offered) {
         awaitEachGesture {
             // Opens while the finger is still down, as the iPhone's long press ends, with the system's long-press tick.
-            longPressFirst(moving) { where -> pressAt = where; menu.show(); haptics.performHapticFeedback(HapticFeedbackType.LongPress) }
+            // With nothing offered (file cards only), the hold is still taken, so it opens nothing.
+            longPressFirst(moving) { where ->
+                if (offered) { pressAt = where; menu.show(); haptics.performHapticFeedback(HapticFeedbackType.LongPress) }
+            }
         }
     }) {
         // Each item as TalkBack actions, in the order given (Chat.actionOrder for the message, Chat.cardItems for a card):
@@ -1285,7 +1290,7 @@ private fun CopyMenu(
                 Chat.MenuItem.COPY -> listOf(CustomAccessibilityAction(Chat.copyTextAction) { copy(); true })
             }
         }
-        content(actionsOf(Chat.actionOrder(items)), actionsOf(Chat.cardItems(items)))
+        content(actionsOf(if (atPress) Chat.filesWordsOrder(items) else Chat.actionOrder(items)), actionsOf(Chat.cardItems(items)))
         // The menu is a window of its own, so the app's text size reaches it only through AppTextSizeScope.
         if (offered) {
             val shownMenu: @Composable () -> Unit = {

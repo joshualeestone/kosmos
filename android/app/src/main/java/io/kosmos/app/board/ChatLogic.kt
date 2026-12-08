@@ -45,6 +45,11 @@ object Chat {
     fun cardItems(items: List<MenuItem>): List<MenuItem> =
         listOf(MenuItem.REACT, MenuItem.REPLY).filter { it in items }
 
+    /** What the words above file cards offer TalkBack: the cards' order, then Copy text, so one file message reads its
+     *  actions in one order from the words to each card (filemenu review 7). */
+    fun filesWordsOrder(items: List<MenuItem>): List<MenuItem> =
+        cardItems(items) + listOf(MenuItem.COPY).filter { it in items }
+
     // MARK: constants (the iPhone's, and the board's)
 
     /** The web chat's own cadence (ChatView's read loop). */

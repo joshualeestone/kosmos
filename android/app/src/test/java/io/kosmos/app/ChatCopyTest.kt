@@ -42,6 +42,8 @@ class ChatCopyTest {
         assertNull(Chat.copyTextOfFiles(row(mapOf("at" to "2026-12-08T09:00:00Z", "from" to "dana", "text" to "Q3.pdf, chart.png",
             "attachments" to listOf(pdf, png)))))
         assertNull(Chat.copyTextOfFiles(row(mapOf("at" to "2026-12-08T09:00:00Z", "from" to "dana", "text" to " \n ", "attachment" to pdf))))
+        // The file name padded, as the Mac may write it, is still only the file name.
+        assertNull(Chat.copyTextOfFiles(row(mapOf("at" to "2026-12-08T09:00:00Z", "from" to "dana", "text" to " Q3.pdf\n", "attachment" to pdf))))
         assertNull(Chat.copyTextOfFiles(row(mapOf("at" to "2026-12-08T09:00:00Z", "text" to "Look", "kind" to "kosmos", "attachment" to pdf))))
         // Words that only begin with the names are words: they are copied whole.
         assertEquals("Q3.pdf, chart.png and the notes", Chat.copyTextOfFiles(row(mapOf("at" to "2026-12-08T09:00:00Z", "from" to "dana",
@@ -74,5 +76,13 @@ class ChatCopyTest {
         assertEquals(listOf(reply), Chat.cardItems(Chat.menuItems(copy = "words", reply = true, react = false)))
         // The person's own message with words: nothing on the cards (Copy text is on the words).
         assertEquals(emptyList<Chat.MenuItem>(), Chat.cardItems(Chat.menuItems(copy = "words", reply = false, react = false)))
+    }
+
+    @Test fun theWordsAboveFileCardsReadTheCardsOrderThenCopy() {
+        val (react, reply, copy) = Triple(Chat.MenuItem.REACT, Chat.MenuItem.REPLY, Chat.MenuItem.COPY)
+        // One order from the words to each card: the reactions, Reply, then Copy text where there are words.
+        assertEquals(listOf(react, reply, copy), Chat.filesWordsOrder(Chat.menuItems(copy = "words", reply = true, react = true)))
+        assertEquals(listOf(react, reply), Chat.filesWordsOrder(Chat.menuItems(copy = null, reply = true, react = true)))
+        assertEquals(listOf(copy), Chat.filesWordsOrder(Chat.menuItems(copy = "words", reply = false, react = false)))
     }
 }
