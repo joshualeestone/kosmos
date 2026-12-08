@@ -4981,10 +4981,10 @@
       "status": "pending"
     },
     {
-      "title": "Large photos reach your agent",
+      "title": "Large photos come with a smaller copy",
       "line": "A large photo you attach now reaches your agent with a smaller copy beside it, easier for it to read.",
       "icon": "chat",
-      "rank": 191,
+      "rank": 192,
       "since": "0.8.53",
       "status": "pending",
       "platforms": [
@@ -4998,7 +4998,15 @@
       "platforms": [
         "mac"
       ],
-      "rank": 192,
+      "rank": 193,
+      "since": "0.8.53",
+      "status": "pending"
+    },
+    {
+      "title": "When a rule blocks an agent",
+      "line": "When a permission rule stops one of an agent's kosmos commands, you are told on its card and by a phone notice, at most once a day.",
+      "icon": "shield",
+      "rank": 191,
       "since": "0.8.53",
       "status": "pending"
     }
