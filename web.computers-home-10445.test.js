@@ -135,6 +135,9 @@ test('kosmos#10445: the top-left button says Showing on a far board before any l
   assert.equal(word(APP, '127.0.0.1'), 'This computer', 'CONTROL: the app on its own board');
   assert.equal(word({}, FAR), 'This computer', 'CONTROL: a browser tab, as before');
   assert.equal(word(WINAPP, FAR), 'This computer', 'the Windows app with no home known, as before');
+  // Only loopback is this computer's own board: pinned, so a later change cannot silently widen it.
+  for (const h of ['127.0.0.1', 'localhost', '[::1]']) assert.equal(word(APP, h), 'This computer', h);
+  for (const h of ['192.168.1.5', 'agent1s.local', '127.0.0.2', 'localhost.example.com']) assert.equal(word(APP, h), 'Showing', h);
 });
 
 test('kosmos#10445: an online home row is a link back and says only "This computer"; an updating one says so', () => {

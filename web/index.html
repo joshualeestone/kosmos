@@ -36700,7 +36700,8 @@ function computersRender(data) {
      one-Kosmos helpers do not exist; a lifted copy behaves as before. */
   const good = !!data && (data.ok === true || data.signedIn === false);
   // Only this computer (or nothing): there is nowhere else to go, so the section stays hidden.
-  if (rows.length < 2) { list.textContent = ''; box.hidden = true; /* a failed read keeps the last word (Windows: a known home) */ if (good && typeof COMPUTERS_ON_FAR === 'boolean') COMPUTERS_ON_FAR = false; if (typeof worldswComputersSeen === 'function') worldswComputersSeen(rows, good, !!data && data.signedIn === false); if (typeof pnavRefresh === 'function') pnavRefresh(); return; }
+  /* kosmos#10445: COMPUTERS_ON_FAR resets only on an answer; a failed read keeps the last word (Windows: a known home). */
+  if (rows.length < 2) { list.textContent = ''; box.hidden = true; if (good && typeof COMPUTERS_ON_FAR === 'boolean') COMPUTERS_ON_FAR = false; if (typeof worldswComputersSeen === 'function') worldswComputersSeen(rows, good, !!data && data.signedIn === false); if (typeof pnavRefresh === 'function') pnavRefresh(); return; }
   list.textContent = '';
   /* kosmos#10445: in the app, on another computer's board, the board on screen (still ticked) says "Showing", never
      "This computer", and the person's own computer, when known (the window's home row), says "This computer". A page
