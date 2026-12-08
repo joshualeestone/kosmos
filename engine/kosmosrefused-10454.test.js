@@ -19,7 +19,7 @@ test('#10454: one simple kosmos command counts, by its program word', () => {
     '/Users/x/.local/share/kosmos/bin/kosmos task list fleetbuilders',
     "kosmos post --stdin fleetbuilders <<'KOSMOS_END'\nhi; there && rm -rf /\nKOSMOS_END",
     'kosmos reply --stdin <<KOSMOS_END\nline\nKOSMOS_END\n',
-    'X=1 kosmos accounts',
+    'KOSMOS_X=1 kosmos accounts',
     'kosmos msg --status m1 2>&1',
     'kosmos post x "a; b && c | d"',
     'kosmos post x hi &>/dev/null',                                             // review 1
