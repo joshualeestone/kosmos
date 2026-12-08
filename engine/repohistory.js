@@ -151,7 +151,7 @@ const INCLUDE_SECTION = /\[[ \t]*include/i;
    export roots), a part that is neither inside one of them nor on the way down to one is refused before it is touched
    (review 8: a hung mount outside them would stall the board). null when refused, after 40 links, or when a part does
    not exist. */
-function safeReal(rel, fsImpl = fs, pathImpl = path, base = null, within = null) {
+function safeReal(rel, fsImpl = fs, pathImpl = path, base = null, within = null, why = {}) {
   const far = (x) => FAR_RESOLVED.test(String(x).replace(/\\/g, '/'));
   const onTheWay = (p) => !within || within.some((r) => p === r || p.startsWith(r.endsWith(pathImpl.sep) ? r : r + pathImpl.sep)
     || r.startsWith(p.endsWith(pathImpl.sep) ? p : p + pathImpl.sep));
@@ -166,7 +166,9 @@ function safeReal(rel, fsImpl = fs, pathImpl = path, base = null, within = null)
       if (seg === '.') continue;
       if (seg === '..') { cur = pathImpl.dirname(cur); continue; }
       const next = pathImpl.join(cur, seg);
-      if (far(next) || !onTheWay(next)) return null;
+      if (far(next)) return null;
+      // Stopped at the edge of the export, never touched: said apart from another computer (review 12's words).
+      if (!onTheWay(next)) { why.outside = true; return null; }
       let st;
       try { st = fsImpl.lstatSync(next); } catch { return null; }
       if (st.isSymbolicLink()) {
@@ -202,10 +204,14 @@ async function unsafeToOpen(gitDir, fsImpl = fs, timeLeft = () => 1, within = nu
   const realFolder = (p) => { const st = lstat(p); return !!st && st.isDirectory() && !st.isSymbolicLink(); };
   // A named place is taken only as a plain local path whose real path, found without following any link blindly, is
   // inside the folders being exported (so nothing outside them is touched: no privacy prompt, no cloud download).
+  let outside = false;   // set when a named place is a plain local folder, only not inside the export (review 12's words)
   const plain = (from, v) => {
     if (/^\s|\s$|[\x00-\x1f]/.test(v) || !plainPath(from, v)) return null;
-    const real = safeReal(v, fsImpl, path, from, within);
-    return real && inside(real, within) ? real : null;
+    const why = {};
+    const real = safeReal(v, fsImpl, path, from, within, why);
+    if (real && inside(real, within)) return real;
+    if (why.outside) outside = true;
+    return null;
   };
   // Resolved safely before anything else touches it: a plain lstat would follow a link in the folders above (review 11).
   if (safeReal(path.dirname(gitDir), fsImpl, path, null, within) === null) return 'its folder could not be found, or is reached through a link to another place (its name may have been masked in this list)';
@@ -221,7 +227,7 @@ async function unsafeToOpen(gitDir, fsImpl = fs, timeLeft = () => 1, within = nu
     // that starts or ends with a space is refused (git would open the folder with the space, not the one judged).
     const m = text && /^gitdir: ([^\r\n]+)[\r\n]*$/.exec(text);
     dir = m && plain(path.dirname(gitDir), m[1]);
-    if (!dir) return 'its .git file names an unusual place';
+    if (!dir) return outside ? 'its history is kept outside the folders in this download' : 'its .git file names an unusual place';
   }
   if (!realFolder(dir)) return 'its .git is not a plain folder';
   let common = dir;
@@ -230,7 +236,7 @@ async function unsafeToOpen(gitDir, fsImpl = fs, timeLeft = () => 1, within = nu
   const cd = commondir.replace(/[\r\n]+$/, '');   // as git reads it: trailing line ends only (review 9)
   if (cd) {
     common = plain(dir, cd);
-    if (!common || !realFolder(common)) return 'its commondir names an unusual place';
+    if (!common || !realFolder(common)) return outside ? 'its history is kept outside the folders in this download' : 'its commondir names an unusual place';
   }
   for (const f of [path.join(common, 'config'), path.join(dir, 'config.worktree')]) {
     const raw = read(f);
