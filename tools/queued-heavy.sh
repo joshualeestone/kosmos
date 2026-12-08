@@ -236,14 +236,18 @@ fi
 # measured is the one TMPDIR is on, where tests write. KOSMOS_DISK_MIN_GB sets the floor (default 20, the fleet's own
 # guidance); 0 turns the check off. Skipped only on GitHub-hosted runners (RUNNER_ENVIRONMENT=github-hosted): those have
 # their own disk, often under 20 GB free by design. A self-hosted runner on a fleet Mac (relay CI on Mortals) shares that
-# Mac's disk, so it is checked like any other run (review 1). Exit 7, so a caller can tell it from a red (1) and from
+# Mac's disk, so it is checked like any other run (review 1). Also skipped inside a held turn (below). Exit 7, so a caller can tell it from a red (1) and from
 # try-again-later (75).
 QH_DISK_MIN_GB="${KOSMOS_DISK_MIN_GB:-20}"
 # Review 1: a whole number of at most 4 digits, read as decimal (10#), so 010 is 10, not octal 8, and 08 or a 20-digit
 # value is refused here instead of breaking the comparison below and skipping the check without a word.
 case "$QH_DISK_MIN_GB" in ''|*[!0123456789]*|?????*) echo "QUEUED-HEAVY: KOSMOS_DISK_MIN_GB must be a whole number of GB, at most 4 digits (0 turns the check off), not '$QH_DISK_MIN_GB'" >&2; exit 2 ;; esac
 QH_DISK_MIN_GB=$(( 10#$QH_DISK_MIN_GB ))
-if [ "$QH_DISK_MIN_GB" -gt 0 ] && [ "${RUNNER_ENVIRONMENT:-}" != github-hosted ]; then
+# Review 5: a run started inside a turn that holds the box (it inherits that turn's claim cookie, review 12) is not a new
+# start: it runs under the parent, which checked the disk when it began. Checking again would turn a disk the parent's
+# own command filled into a 7 the parent reads as a red step. (A cookie whose claim has lapsed also skips it; the lib,
+# which can tell, is not loaded yet.)
+if [ "$QH_DISK_MIN_GB" -gt 0 ] && [ "${RUNNER_ENVIRONMENT:-}" != github-hosted ] && [ -z "$QH_INHERITED_MAIN" ]; then
   QH_DISK_DIR="${TMPDIR:-/tmp}"
   QH_FREE_K=$(df -Pk "$QH_DISK_DIR" 2>/dev/null | awk 'NR==2 {print $4}')
   # Review 1: a stale TMPDIR (a folder since removed) is measured at /tmp instead, the fallback the script uses elsewhere.

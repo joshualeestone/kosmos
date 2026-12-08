@@ -13,6 +13,7 @@ if [ "${1:-}" != --in-turn ]; then
 fi
 
 unset KOSMOS_AGENT_TOKEN KOSMOS_AGENT_SESSION KOSMOS_AGENT_TOKEN_ONLY   # as run-tests.sh
+export KOSMOS_DISK_MIN_GB=0   # kosmos#10262: as run-tests.sh; this turn passed the floor when it began, and the shell tests below start queued-heavy.sh runs of their own
 LIST="$(node "$REPO/tools/pre-pr-tests.js")" && SHELL_LIST="$(node "$REPO/tools/pre-pr-tests.js" --shell)" \
   && PARSE_LIST="$(node "$REPO/tools/pre-pr-tests.js" --parse)" \
   || { echo "pre-pr: could not work out which tests to run (it compares with origin/main)" >&2; exit 2; }
