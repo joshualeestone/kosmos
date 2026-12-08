@@ -29,8 +29,8 @@ A real Remove for unsealed own rooms. Lifting the refusal to seal such a room mu
 (engine/federation.js, the note above selfSharedRef).
 
 ## Tests
-engine/fedseats.openaccount-10498 (6, mutation-checked: dropping selfShared reds one), server.ownremove-7028 (+1, with
-the old-shape control), web.ownopen-10498 (5, the real fedOwnHtml/fedOwnSig/fedOwnOpenKept). Every test naming fedseats, fedOwn or
+engine/fedseats.openaccount-10498 (7, mutation-checked: dropping selfShared reds one), server.ownremove-7028 (+1, with
+the old-shape control), web.ownopen-10498 (6, the real fedOwnHtml/fedOwnSig/fedOwnOpenKept). Every test naming fedseats, fedOwn or
 own-allowed: 447/447 across 16 files.
 
 ## Review 2 (Sonnet)
@@ -43,3 +43,7 @@ No BLOCKER or MAJOR. Confirmed: unreadable rooms or links records answer false. 
 outside your account is in this project" is dropped (an old room with pre-#3728 guests later shared with own computers
 could still show the line, and the clause would read as a promise); a test for a sealing invite in flight (stashed,
 link not yet marked), with its open control first.
+
+## Review 4 (Sonnet)
+NITs only. Fixed the test counts above. Kept "project" in the sentence beside the "room" heading: project is the
+word the rest of the page uses for the thing a person opened.
