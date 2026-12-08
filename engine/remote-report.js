@@ -35,7 +35,8 @@
  *             stalled-30s | stalled-120s; page ok | stalled; window own | other; sinceWake under-1m |
  *             under-10m | later | none; at, a whole minute, or null when it is missing or out of
  *             bounds. A field off its list reads `unknown`; no file, or no valid exit, sends no
- *             appLast at all.
+ *             appLast at all. With remote access off there is no report, and mac-standing.js sends
+ *             the same record on the off check-in instead.
  */
 const fs = require('node:fs');
 const path = require('node:path');
