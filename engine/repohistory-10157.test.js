@@ -446,3 +446,32 @@ test('review 9: a root reached through a link, a linked hook, and a submodule wi
   if (process.platform !== 'win32') assert.equal(withHome(Object.assign({}, process.env, { HOME: fakeHome })), 'yes', "CONTROL: git reads the person's include when not stopped");
   assert.equal(withHome(inv.env), '', "the person's own git settings were read");
 });
+
+test('review 11: a .git file with a byte that does not read back unchanged is refused; a valid accented name is not (CONTROL)', async () => {
+  const roots = [path.join(BASE, 'root')];
+  const co = path.join(BASE, 'root', 'r11-bytes'); fs.mkdirSync(co, { recursive: true });
+  execFileSync('git', ['init', '-q', '--bare', path.join(co, 'xé')]);
+  // The reviewer's layout: a real repository at the name a text read makes of the bad byte (U+FFFD), so the check would
+  // approve it if it judged the text.
+  execFileSync('git', ['init', '-q', '--bare', path.join(co, 'x�')]);
+  fs.writeFileSync(path.join(co, '.git'), Buffer.concat([Buffer.from('gitdir: x'), Buffer.from([0xff]), Buffer.from('\n')]));
+  assert.equal(await rh.unsafeToOpen(path.join(co, '.git'), fs, () => 1, roots), 'its .git file names an unusual place', 'an invalid byte was read as some other name');
+  fs.writeFileSync(path.join(co, '.git'), 'gitdir: xé\n');
+  assert.equal(await rh.unsafeToOpen(path.join(co, '.git'), fs, () => 1, roots), null, 'CONTROL: a valid accented name was refused');
+});
+
+test('review 11: the shared .git of many linked worktrees is walked once per check', async () => {
+  const main = repo('r11-many', 1);
+  pushedTo(main, 'r11-many');
+  const names = ['r11-many'];
+  for (let i = 0; i < 4; i++) { git(main, 'worktree', 'add', '-q', '-b', 'm' + i, path.join(BASE, 'root', 'r11-many-' + i)); names.push('r11-many-' + i); }
+  const common = path.join(main, '.git');
+  let commonReads = 0;
+  const realReaddir = fs.promises.readdir;
+  fs.promises.readdir = async (d, ...o) => { if (String(d) === common) commonReads++; return realReaddir.call(fs.promises, d, ...o); };
+  try {
+    const got = await rh.notOnARemote(skippedFor(...names), 0, ROOTS);
+    assert.deepEqual(got.repos, [], 'CONTROL: the pushed repository and its clean worktrees are not named');
+    assert.equal(commonReads, 1, `the shared .git was walked ${commonReads} times`);
+  } finally { fs.promises.readdir = realReaddir; }
+});
