@@ -1,0 +1,149 @@
+'use strict';
+require('./test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
+/**
+ * kosmos#10445: in the Kosmos app, a window showing another of the person's computers says which row is the computer
+ * they are sitting at ("This computer"), and the board on screen says "Showing". The window's home travels in the
+ * switch's fragment (#kfrom=) and is kept for the window. These run the SHIPPED functions from web/index.html against a
+ * fake document, as web.computers-switcher-4648 does.
+ *
+ *   node --test web.computers-home-10445.test.js
+ */
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const nodePath = require('node:path');
+const { makeDom } = require('./test-support/fake-dom');
+
+const PAGE = fs.readFileSync(nodePath.join(__dirname, 'web', 'index.html'), 'utf8');
+function slice(name) {
+  let at = PAGE.indexOf('async function ' + name + '(');
+  if (at < 0) at = PAGE.indexOf('function ' + name + '(');
+  assert.ok(at >= 0, name + ' moved or renamed; re-anchor this test');
+  return PAGE.slice(at, PAGE.indexOf('\n}\n', at) + 2);
+}
+function line(start) {
+  const at = PAGE.indexOf(start);
+  assert.ok(at >= 0, start + ' moved or renamed');
+  return PAGE.slice(at, PAGE.indexOf('\n', at) + 1);
+}
+const DECLS = line('const COMPUTERS_HOME_KEY = ') + line('const COMPUTERS_HOST_SHAPE = ') + line('let COMPUTERS_THIS_ADDRESS = ');
+const HELPERS = slice('computerAddressOk') + slice('computersInApp') + slice('computersLinkTarget') + slice('computersHomeHost')
+  + slice('computersFromPart') + slice('computersOpens');
+const RENDER = slice('computersRender');
+// The page's load-time block that takes the ticket (and now the home) out of the address.
+const STRIP = (() => {
+  const at = PAGE.indexOf("try {\n  if (typeof location !== 'undefined' && /(^#|&)(kpt|kfrom)=/");
+  assert.ok(at >= 0, 'the fragment-stripping block moved');
+  return PAGE.slice(at, PAGE.indexOf('\n} catch {}\n', at) + 11);
+})();
+
+const APP = { webkit: { messageHandlers: { kosmosBadge: {} } } };
+function store(initial) {
+  const m = new Map(Object.entries(initial || {}));
+  return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => { m.set(k, String(v)); }, m };
+}
+const HOME = 'kosmos-home-computer';
+// The fleet Mac's board as Josh's window saw it: it is `this`, and his laptop is not connected.
+const FLEET = {
+  ok: true,
+  domain: 'kosmosplus.com',
+  computers: [
+    { name: 'laptop', address: 'laptop.kosmosplus.com', this: false, online: false },
+    { name: 'agent1s', address: 'agent1s.kosmosplus.com', this: true, online: true },
+    { name: 'mortals', address: 'mortals.kosmosplus.com', this: false, online: true },
+  ],
+};
+function render(data, win, ss) {
+  const d = makeDom();
+  d.add('worldsw-computers', 'div', { hidden: true });
+  const list = d.add('worldsw-computers-list', 'div');
+  // eslint-disable-next-line no-new-func
+  new Function('document', '_d', 'window', 'sessionStorage', `${DECLS}${HELPERS}${RENDER}\ncomputersRender(_d);`)(d.document, data, win, ss);
+  const rows = {};
+  for (const r of list.children) rows[r.children[1].textContent] = r.children[2].textContent;
+  return { rows, list };
+}
+
+test('kosmos#10445: in the app, on another computer, the home row says "This computer" and the board on screen "Showing"', () => {
+  const { rows, list } = render(FLEET, APP, store({ [HOME]: 'laptop.kosmosplus.com' }));
+  assert.deepEqual(rows, { laptop: 'This computer, not connected', agent1s: 'Showing', mortals: 'Online' });
+  const shown = list.children.find((r) => r.children[1].textContent === 'agent1s');
+  assert.equal(shown.getAttribute('aria-current'), 'true', 'the board on screen keeps its tick');
+});
+
+test('kosmos#10445 CONTROL: with no home kept, the menu reads as before (the board on screen is "This computer")', () => {
+  assert.deepEqual(render(FLEET, APP, store()).rows, { laptop: 'Not connected', agent1s: 'This computer', mortals: 'Online' });
+});
+
+test('kosmos#10445: an online home row is a link back and says only "This computer"; an updating one says so', () => {
+  const up = JSON.parse(JSON.stringify(FLEET));
+  up.computers[0].online = true;
+  const { rows, list } = render(up, APP, store({ [HOME]: 'laptop.kosmosplus.com' }));
+  assert.equal(rows.laptop, 'This computer');
+  const home = list.children.find((r) => r.children[1].textContent === 'laptop');
+  assert.equal(home.href, 'https://laptop.kosmosplus.com/', 'the way back to the person\'s own computer');
+  up.computers[0].updating = true;
+  assert.equal(render(up, APP, store({ [HOME]: 'laptop.kosmosplus.com' })).rows.laptop, 'This computer, updating');
+});
+
+test('kosmos#10445: a browser tab, a home that is this board, or a home not in the list changes nothing', () => {
+  const before = { laptop: 'Not connected', agent1s: 'This computer', mortals: 'Online' };
+  assert.deepEqual(render(FLEET, {}, store({ [HOME]: 'laptop.kosmosplus.com' })).rows, before, 'a browser');
+  assert.deepEqual(render(FLEET, APP, store({ [HOME]: 'agent1s.kosmosplus.com' })).rows, before, 'home is this board');
+  assert.deepEqual(render(FLEET, APP, store({ [HOME]: 'gone.kosmosplus.com' })).rows, before, 'home not listed');
+  assert.deepEqual(render(FLEET, APP, store({ [HOME]: 'Laptop.kosmosplus.com/<b>' })).rows, before, 'a kept value of the wrong shape');
+});
+
+function strip(hash, win) {
+  const ss = store();
+  const replaced = [];
+  const location = { hash, pathname: '/', search: '' };
+  const history = { state: null, replaceState: (s, t, u) => replaced.push(u) };
+  // eslint-disable-next-line no-new-func
+  new Function('location', 'history', 'window', 'sessionStorage', `${DECLS}${slice('computersInApp')}${STRIP}`)(location, history, win, ss);
+  return { kept: ss.getItem(HOME), replaced };
+}
+
+test('kosmos#10445: the page keeps the window\'s home from the address (app only) and takes it out of the address', () => {
+  const a = strip('#kpt=abcdefghijklmnopqrstuvwxyz&kfrom=laptop.kosmosplus.com&tab=detail', APP);
+  assert.equal(a.kept, 'laptop.kosmosplus.com');
+  assert.deepEqual(a.replaced, ['/#tab=detail'], 'kpt and kfrom go, the rest stays');
+  const b = strip('#kfrom=laptop.kosmosplus.com', {});
+  assert.equal(b.kept, null, 'a browser keeps nothing');
+  assert.deepEqual(b.replaced, ['/'], 'and still takes it out of the address');
+  assert.equal(strip('#kfrom=' + encodeURIComponent('evil.com/<script>'), APP).kept, null, 'a value of the wrong shape is not kept');
+  assert.deepEqual(strip('#tab=detail', APP).replaced, [], 'CONTROL: an address with neither is left alone');
+});
+
+/* The switch: the shipped computersOpenWithTicket, as web.computers-switcher-4648 drives it. */
+const OPEN = slice('computersGo') + slice('computersOpenWithTicket');
+const OPENING = line('let computersOpening = ');
+async function open({ win, ss, ticket, thisAddress }) {
+  const went = [];
+  const doc = { createElement: () => ({ setAttribute() {}, click() { went.push(this.href); }, remove() {} }), body: { appendChild() {} } };
+  const answer = () => (ticket ? Promise.resolve({ ok: true, json: () => Promise.resolve({ ticket }) }) : Promise.reject(new Error('down')));
+  // eslint-disable-next-line no-new-func
+  new Function('window', 'document', 'fetch', 'sessionStorage', 'URL', 'AbortController', 'computersSwitchingScreen', 'msgToast', 'thisAddress',
+    `${DECLS}${OPENING}${slice('computersInApp')}${slice('computersHomeHost')}${slice('computersFromPart')}${OPEN}
+     COMPUTERS_THIS_ADDRESS = thisAddress;
+     computersOpenWithTicket(new URL('https://mortals.kosmosplus.com/'), 'mortals', null);`)(
+    Object.assign({ location: { assign() { throw new Error('script navigation'); } } }, win), doc, answer, ss, URL, AbortController, () => {}, () => {}, thisAddress || '');
+  await new Promise((r) => setTimeout(r, 20));
+  return went;
+}
+
+test('kosmos#10445: a switch in the app carries the window\'s home after the ticket: its kept home, else this board', async () => {
+  const T = 'abcdefghijklmnopqrstuvwxyz_-0123';
+  assert.deepEqual(await open({ win: APP, ss: store(), ticket: T, thisAddress: 'laptop.kosmosplus.com' }),
+    ['https://mortals.kosmosplus.com/#kpt=' + T + '&kfrom=laptop.kosmosplus.com'], 'from the home board: its own address');
+  assert.deepEqual(await open({ win: APP, ss: store({ [HOME]: 'laptop.kosmosplus.com' }), ticket: T, thisAddress: 'agent1s.kosmosplus.com' }),
+    ['https://mortals.kosmosplus.com/#kpt=' + T + '&kfrom=laptop.kosmosplus.com'], 'from a far board: the kept home, not the far board');
+  assert.deepEqual(await open({ win: APP, ss: store(), ticket: null, thisAddress: 'laptop.kosmosplus.com' }),
+    ['https://mortals.kosmosplus.com/#kfrom=laptop.kosmosplus.com'], 'no ticket: the home still goes');
+  assert.deepEqual(await open({ win: APP, ss: store(), ticket: T, thisAddress: '' }),
+    ['https://mortals.kosmosplus.com/#kpt=' + T], 'CONTROL: no known address, the switch is as before');
+});
+
+test('kosmos#10445: the page\'s words carry no em dash', () => {
+  for (const s of [HELPERS, RENDER, STRIP]) assert.doesNotMatch(s, /—/);
+});

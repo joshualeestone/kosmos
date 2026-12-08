@@ -36357,6 +36357,25 @@ async function computersFetch() {
 function computersInApp() {
   try { return !!((window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.kosmosBadge) || (window.chrome && window.chrome.webview)); } catch { return false; }
 }
+/* kosmos#10445: which of the person's computers they are sitting at, for a window in the Kosmos app that is showing
+   another one. The app's window starts on its own computer's board; a switch carries that computer's address along in
+   the fragment (#kfrom=), and the board it opens keeps it for this window (sessionStorage), so its menu can say which row
+   is the person's own. A browser tab carries nothing: it says nothing about where the person sits. */
+const COMPUTERS_HOME_KEY = 'kosmos-home-computer';
+const COMPUTERS_HOST_SHAPE = /^[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?$/;
+let COMPUTERS_THIS_ADDRESS = '';   // this board's own address, from its last good list (computersRender)
+function computersHomeHost() {
+  if (!computersInApp()) return '';
+  let h = '';
+  try { h = String(sessionStorage.getItem(COMPUTERS_HOME_KEY) || '').toLowerCase(); } catch { return ''; }
+  return COMPUTERS_HOST_SHAPE.test(h) ? h : '';
+}
+/* The fragment a switch adds after the ticket: this window's home, or this board when the window has none yet. */
+function computersFromPart() {
+  if (!computersInApp()) return '';
+  const h = computersHomeHost() || String(COMPUTERS_THIS_ADDRESS || '').toLowerCase();
+  return COMPUTERS_HOST_SHAPE.test(h) ? 'kfrom=' + encodeURIComponent(h) : '';
+}
 /* kosmos#6406 (Josh 12:04): every link to another of the person's computers. In the Kosmos app, no target: the app keeps
    a same-window https://<name>.kosmosplus.com address in its window (Mac in every mode; Windows once the computer's mode
    is chosen, an unchosen Windows computer still sends it to the browser). In a browser, a new tab as before. The same
@@ -36455,6 +36474,9 @@ function computersOpenWithTicket(url, name, a) {
   // Said while the ticket is made (review 2: up to 8 s of a link that looked dead).
   try { if (a) a.setAttribute('aria-busy', 'true'); } catch {}
   const plain = url.origin + url.pathname + url.search;
+  // kosmos#10445: this window's home computer goes along after the ticket (computersFromPart).
+  const from = typeof computersFromPart === 'function' ? computersFromPart() : '';   // typeof: tests lift this function alone
+  const withFrom = (frag) => plain + (frag ? frag + (from ? '&' + from : '') : (from ? '#' + from : ''));
   let settled = false;
   const openAt = (to) => {
     if (settled) return;
@@ -36465,7 +36487,7 @@ function computersOpenWithTicket(url, name, a) {
   };
   const ctl = typeof AbortController === 'function' ? new AbortController() : null;
   // The plain address after 8 s whatever the fetch does (with or without AbortController).
-  const cut = setTimeout(() => { if (ctl) ctl.abort(); openAt(plain); }, 8000);
+  const cut = setTimeout(() => { if (ctl) ctl.abort(); openAt(withFrom('')); }, 8000);
   fetch('/api/remote/open-ticket', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
@@ -36476,9 +36498,9 @@ function computersOpenWithTicket(url, name, a) {
     .then((b) => {
       clearTimeout(cut);
       const t = b && typeof b.ticket === 'string' && /^[A-Za-z0-9_-]{20,2048}$/.test(b.ticket) ? b.ticket : '';
-      openAt(t ? plain + '#kpt=' + t : plain);
+      openAt(withFrom(t ? '#kpt=' + t : ''));
     })
-    .catch(() => { clearTimeout(cut); openAt(plain); });
+    .catch(() => { clearTimeout(cut); openAt(withFrom('')); });
 }
 /* kosmos#8118 (Josh 11-06: "remembers the version of agents of the computer I was looking at"): the Mac app, once its
    own board has loaded at launch, asks this page to go back to the computer the window was last on (only its host is
@@ -36568,9 +36590,17 @@ if (typeof document !== 'undefined' && document.addEventListener) document.addEv
 /* kosmos#6406: a window already signed in on this computer gets this page, not the gate page, so a ticket another
    computer sent along (#kpt=) is taken out of the address here, unused, as the gate page would. */
 try {
-  if (typeof location !== 'undefined' && /(^#|&)kpt=/.test(location.hash || '')) {
-    // Only the kpt key goes; anything else in the fragment stays.
-    const rest = String(location.hash).replace(/^#/, '').split('&').filter((p) => p && !/^kpt=/.test(p)).join('&');
+  if (typeof location !== 'undefined' && /(^#|&)(kpt|kfrom)=/.test(location.hash || '')) {
+    const parts = String(location.hash).replace(/^#/, '').split('&');
+    /* kosmos#10445: the window's home computer, kept for this window in the app only (computersHomeHost). */
+    const fromPart = parts.find((p) => /^kfrom=/.test(p));
+    if (fromPart && computersInApp()) {
+      let h = '';
+      try { h = decodeURIComponent(fromPart.slice(6)).toLowerCase(); } catch { h = ''; }
+      if (COMPUTERS_HOST_SHAPE.test(h)) { try { sessionStorage.setItem(COMPUTERS_HOME_KEY, h); } catch {} }
+    }
+    // Only the kpt and kfrom keys go; anything else in the fragment stays.
+    const rest = parts.filter((p) => p && !/^(kpt|kfrom)=/.test(p)).join('&');
     history.replaceState(history.state, '', location.pathname + location.search + (rest ? '#' + rest : ''));
   }
 } catch {}
@@ -36591,6 +36621,12 @@ function computersRender(data) {
   // Only this computer (or nothing): there is nowhere else to go, so the section stays hidden.
   if (rows.length < 2) { list.textContent = ''; box.hidden = true; if (typeof worldswComputersSeen === 'function') worldswComputersSeen(rows, good, !!data && data.signedIn === false); if (typeof pnavRefresh === 'function') pnavRefresh(); return; }
   list.textContent = '';
+  /* kosmos#10445: in the app, on another computer's board, the person's own computer is the window's home row: it
+     says "This computer", and the board on screen, still ticked, says "Showing". With no home row listed, as before. */
+  const me = rows.find((c) => c.this === true);
+  if (me && typeof me.address === 'string' && typeof COMPUTERS_THIS_ADDRESS === 'string') COMPUTERS_THIS_ADDRESS = me.address;   // typeof: tests lift this function alone
+  const homeHost = typeof computersHomeHost === 'function' ? computersHomeHost() : '';
+  const home = homeHost ? rows.find((c) => c.this !== true && typeof c.address === 'string' && c.address.toLowerCase() === homeHost) : null;
   for (const c of rows) {
     /* Only an ONLINE computer is a link. An offline one would open a browser error page (the
        relay closes a computer that is not connected at the TLS handshake, and HSTS keeps it https),
@@ -36609,9 +36645,11 @@ function computersRender(data) {
     st.className = 'worldsw-state';
     if (c.this === true) {
       row.setAttribute('aria-current', 'true');
-      st.textContent = 'This computer';
+      st.textContent = home ? 'Showing' : 'This computer';
     } else {
-      const state = c.updating === true ? 'Updating' : (c.online === true ? 'Online' : 'Not connected');
+      const state = c === home
+        ? 'This computer' + (c.updating === true ? ', updating' : (c.online === true ? '' : ', not connected'))
+        : (c.updating === true ? 'Updating' : (c.online === true ? 'Online' : 'Not connected'));
       st.textContent = state;
       if (opens) {
         row.href = 'https://' + c.address + '/';
