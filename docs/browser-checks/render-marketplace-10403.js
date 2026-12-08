@@ -74,7 +74,9 @@ async function run(engine, setting, viewport) {
         if (m) {
           const k = decodeURIComponent(m[1]), d = detail[k];
           // #10414: an arm sets the Kosmos+ answer the detail carries for the Marketing Team.
-          return d ? enc({ ok: true, ...d, ...(k === 'mkt' && window.__plusDetail ? { plus: window.__plusDetail } : {}) }) : enc({ error: 'no such team' }, 404);
+          // __badWf: the Marketing Team's workflow block is one this board cannot read (no promise string).
+          const team = d && k === 'mkt' && window.__badWf ? { ...d.team, workflow: {} } : d && d.team;
+          return d ? enc({ ok: true, ...d, team, ...(k === 'mkt' && window.__plusDetail ? { plus: window.__plusDetail } : {}) }) : enc({ error: 'no such team' }, 404);
         }
         if (u.includes('/api/teams/seeded') && window.__noTeams) return enc({ teams: [] });   // one arm: no teams yet
         if (u.includes('/api/teams/seeded') && window.__holdTeams) await window.__holdTeams;   // an arm reads the screen mid-load
@@ -92,7 +94,6 @@ async function run(engine, setting, viewport) {
     }, [TEAMS, DETAIL, setting]);
     await page.goto(PAGE);
     await page.evaluate(async () => {
-      window.__realGs = window.guidedSetupOpen;   // the page's own, saved before any arm stubs it, so the Kosmos+ arms put it back
       const fr = document.getElementById('firstrun');
       if (fr) { fr.hidden = true; fr.style.display = 'none'; }
       for (const el of document.querySelectorAll('[inert]')) el.inert = false;
@@ -287,10 +288,11 @@ const screen = (page) => page.evaluate(() => {
       await page.click('#mk-list .mk-section:not(:first-child) .mk-tile[data-key="mkt"]');
       await page.waitForTimeout(250);
     };
-    // Markup in the reason: the page must show it as text (escaped), so a lost escape fails the "says why" arms below.
+    // Markup in the reason: the team's page must show it as text (escaped), so a lost esc() fails the first "says why" arm.
     const BECAUSE = 'Workflow teams come with <b>Kosmos+</b>.';
-    // plusLead is the page's own declared function: keep it to put back (delete cannot remove one).
-    await page.evaluate(() => { window.__realPlusLead = window.plusLead; });
+    // plusLead is the page's own declared function (delete cannot remove one): keep it, and guidedSetupOpen as these
+    // arms found it, to put both back at the end.
+    await page.evaluate(() => { window.__realPlusLead = window.plusLead; window.__gsBefore = window.guidedSetupOpen; });
     await page.evaluate((b) => { window.__plusDetail = { required: true, have: false, reason: 'not-plus', because: b }; window.__calls = [];
       window.guidedSetupOpen = (key) => { window.__calls.push(['guidedSetupOpen', key]); };
       window.plusLead = () => { window.__calls.push(['plusLead']); }; }, BECAUSE);
@@ -312,12 +314,24 @@ const screen = (page) => page.evaluate(() => {
     await page.evaluate((b) => { window.__plusDetail = { required: true, have: false, reason: 'not-plus', because: b };
       window.plusLead = window.__realPlusLead; window.__calls = []; }, BECAUSE);
     await openMkt();
+    // A workflow block the board cannot read still says why, alone in the box; with Kosmos+ that box stays hidden (control).
+    await page.evaluate(() => { window.__badWf = true; });
+    await openMkt();
+    const badWf = await page.evaluate(() => { const w = document.getElementById('mk-team-wf'); return { hidden: w.hidden, text: w.textContent }; });
+    chk(!badWf.hidden && badWf.text === BECAUSE, `${name}: without Kosmos+, a team whose workflow this board cannot read still says why`, JSON.stringify(badWf));
+    await page.evaluate(() => { window.__plusDetail = { required: true, have: true }; });
+    await openMkt();
+    chk(await page.evaluate(() => document.getElementById('mk-team-wf').hidden), `${name}: with Kosmos+ and an unreadable workflow, the box stays hidden (control)`);
+    await page.evaluate((b) => { window.__badWf = false; window.__plusDetail = { required: true, have: false, reason: 'not-plus', because: b }; }, BECAUSE);
+    await openMkt();
+    const secBefore = await page.evaluate(() => (typeof SETTINGS_SEC === 'string' ? SETTINGS_SEC : null));
+    chk(secBefore !== 'plus', `${name}: Settings is not already at Kosmos+ before Add (control for the arm below)`, String(secBefore));
     await page.click('#mk-add');
     await page.waitForTimeout(250);
     const realLead = await page.evaluate(() => { const j = document.getElementById('plus-site-link');
       return { sec: typeof SETTINGS_SEC === 'string' ? SETTINGS_SEC : null, join: Boolean(j && j.offsetParent), calls: window.__calls }; });
     chk(realLead.sec === 'plus' && realLead.join && realLead.calls.length === 0, `${name}: without Kosmos+, the page's own plusLead opens Settings at Kosmos+, Join in view, and no setup`, JSON.stringify(realLead));
-    await page.evaluate(() => { delete window.__plusDetail; window.plusLead = window.__realPlusLead; window.guidedSetupOpen = window.__realGs; window.__calls = []; showTab('agents'); });
+    await page.evaluate(() => { delete window.__plusDetail; window.plusLead = window.__realPlusLead; window.guidedSetupOpen = window.__gsBefore; window.__calls = []; showTab('agents'); });
     await page.waitForTimeout(150);
 
     // Back on the marketplace itself: the three-way choice, on the Team card.
