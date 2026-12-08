@@ -328,6 +328,36 @@ test('#4731, #4743: with the switch OFF an enrolled computer is still heard from
   assert.notDeepEqual(JSON.parse(on.calls[0].stdin).remote, { on: false }, 'the switch ON must not send the off body');
 });
 
+test('kosmos#10493: with the switch OFF the body also carries how the app last ran, when there is a record; nothing else is added', async () => {
+  const rec = { exit: 'unclean', main: 'stalled-30s', page: 'ok', window: 'own', sinceWake: 'none', at: 1796736000 };
+  enroll(false);
+  macStanding.setAppLastSource(() => rec);
+  try {
+    const r = await run('ok:{"standing":"good"}', () => macStanding.fetchStanding());
+    assert.equal(r.value, 'good');
+    assert.deepEqual(JSON.parse(r.calls[0].stdin), { remote: { on: false, appLast: rec } },
+      'the off body says off and carries the record, and nothing more');
+    // CONTROL: no record (no file, or none valid) is the one-bit off body #4743 pins.
+    macStanding.setAppLastSource(() => null);
+    const none = await run('ok:{"standing":"good"}', () => macStanding.fetchStanding());
+    assert.deepEqual(JSON.parse(none.calls[0].stdin), { remote: { on: false } });
+    // A reader that throws costs the check-in nothing: the off body still goes.
+    macStanding.setAppLastSource(() => { throw new Error('unreadable'); });
+    const thrown = await run('ok:{"standing":"good"}', () => macStanding.fetchStanding());
+    assert.equal(thrown.value, 'good');
+    assert.deepEqual(JSON.parse(thrown.calls[0].stdin), { remote: { on: false } });
+    // The switch ON never takes this path: its record rides the report build() makes, so the seam is not read.
+    let asked = 0;
+    macStanding.setAppLastSource(() => { asked++; return rec; });
+    enroll(true);
+    const on = await run('ok:{"standing":"good"}', () => macStanding.fetchStanding());
+    assert.equal(asked, 0, 'the off path read the record while the switch was on');
+    assert.notDeepEqual(JSON.parse(on.calls[0].stdin).remote.appLast, rec);
+  } finally {
+    macStanding.setAppLastSource(null);
+  }
+});
+
 test('#4743: with the switch ON and no report built, the body says exactly that remote access is on', async () => {
   await settleStanding();
   remote.resetForTests();   // the flip and in-flight flags start clear, whatever ran before

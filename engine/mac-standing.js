@@ -71,6 +71,9 @@ function clearFailure() { lastLogged = null; }
    leaves that field null; the whole report never costs the standing call (fetchStanding sends without it). */
 let cloudCheck = null;   // test seam: () => boolean
 function setCloudCheck(fn) { cloudCheck = typeof fn === 'function' ? fn : null; }
+/* kosmos#10493: a test seam for the app's last-run record the off body carries; null reads the real one. */
+let appLastSource = null;
+function setAppLastSource(fn) { appLastSource = typeof fn === 'function' ? fn : null; }
 function clip(v, n) { return typeof v === 'string' && v ? v.slice(0, n) : null; }
 function kosmosReport(updateModule) {
   let cloud = false;
@@ -119,9 +122,11 @@ async function fetchStanding() {
        tell a computer that is in use with remote access off from one that is gone (since #4681 a
        computer quiet for a day opens the lost-computer recovery doors). Nothing about remote access
        itself changes: no tunnel, no relay ticket, and no remote report.
-       kosmos#4743: the body says ONE thing, {"remote":{"on":false}}, so the account page can say
-       "Remote access off, last heard from ..." instead of "Answering now". No other report field
-       goes out. */
+       kosmos#4743: the body says {"remote":{"on":false}}, so the account page can say
+       "Remote access off, last heard from ..." instead of "Answering now". No remote-access report
+       field goes out. kosmos#10493: the one addition is `appLast`, how the Mac app's last run ended
+       (remote-report.js appLast, the same fields the on report carries), so a freeze is recorded
+       whatever the switch says. */
     const settings = remote.read();
     if (settings.ok !== true) return null;   // #4308: an unreadable settings file says nothing, so nothing goes out
     const on = settings.on === true;
@@ -134,6 +139,11 @@ async function fetchStanding() {
     /* kosmos#4743: on, with no report built, still says on, so a computer the coordinator has
        marked off is cleared at once. */
     const body = report ? { remote: report } : { remote: { on } };
+    if (!on) {
+      let last = null;
+      try { last = appLastSource ? appLastSource() : require('./remote-report').appLast(); } catch { last = null; }
+      if (last) body.remote.appLast = last;
+    }
     /* kosmos#9909: a Cloud machine adds its version and last update; anything else sends exactly what it did. */
     let kosmos = null;
     try { kosmos = kosmosReport(); } catch { kosmos = null; }
@@ -152,4 +162,4 @@ async function fetchStanding() {
   }
 }
 
-module.exports = { ROUTE, fetchStanding, parseStanding, kosmosReport, setCloudCheck };
+module.exports = { ROUTE, fetchStanding, parseStanding, kosmosReport, setCloudCheck, setAppLastSource };

@@ -288,4 +288,4 @@ function commitHeal(report) {
   if (report && typeof report.healBaseline === 'number') lastRestarts = Math.max(lastRestarts, report.healBaseline);
 }
 
-module.exports = { build, commitHeal, tunnelState, classify, CODES, ENROL_FILES, STUCK_DIALLING_MS, appLastFrom, APP_LAST_FILE, APP_LAST_VALUES, resetForTests: () => { lastRestarts = 0; } };
+module.exports = { build, commitHeal, tunnelState, classify, CODES, ENROL_FILES, STUCK_DIALLING_MS, appLast, appLastFrom, APP_LAST_FILE, APP_LAST_VALUES, resetForTests: () => { lastRestarts = 0; } };
