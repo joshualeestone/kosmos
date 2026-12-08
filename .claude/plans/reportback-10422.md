@@ -23,6 +23,10 @@ conversations, so the mark holds the session_id that was told OFF, and a prompt 
 Second weakest premise: that a resume keeps Claude Code's session_id. If a resume ever gets a new one, a resumed
 conversation is not told (silent, never a false sentence).
 
+Considered and left (review round 4): a prompt always sends its report (UserPromptSubmit is never heartbeat-throttled),
+so the only wait before the session is told is the board itself staying down. And the agent token is per launch, so one
+token never runs two conversations at once: a startup or /clear under it replaces the earlier conversation.
+
 **Weakest premise:** that a prompt the board took means reporting works for the rest of the session. A board that goes
 down again later is told by the lost-turn-end path (#9422), not by this one.
 
