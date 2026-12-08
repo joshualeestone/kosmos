@@ -70269,19 +70269,22 @@ function teamPickLabel() {
   const chartShown = !document.getElementById('team-orgchart-opt').hidden;
   document.querySelector('label[for="team-seeded"]').textContent = !scratch ? 'Pick a ready-made team'
     : (chartShown ? 'Or pick a team from a list' : 'Pick a team from a list');
-  // The line under the title says what the step offers now: no list once "coming soon" shows, no chart while hidden.
-  const noList = document.getElementById('team-seeded-pick').hidden && !document.getElementById('team-seeded-msg').hidden;
+  // From scratch, the line under the title names what the step offers now: the org chart, and the list only once it
+  // is on screen (not while it loads or says "coming soon"). With the chart hidden it would only repeat the list's own
+  // label, so it is left out.
+  const listShown = !document.getElementById('team-seeded-pick').hidden;
   const hint = document.getElementById('cstep-team-hint');
   hint.textContent = !scratch ? 'A lead and the agents who report to it, made in one go.'
-    : (chartShown && !noList ? 'Upload an org chart of your own people, or pick a team from the list.'
-      : chartShown ? 'Upload an org chart of your own people.' : !noList ? 'Pick a team from the list.' : '');
+    : !chartShown ? '' : listShown ? 'Upload an org chart of your own people, or pick a team from the list.'
+      : 'Upload an org chart of your own people.';
   hint.hidden = !hint.textContent;
 }
 function teamStepScratchLayout(scratch) {
   const pickOpt = document.getElementById('team-seeded-pick').parentElement;
   const chartMsg = document.getElementById('team-orgchart-msg');
   const chartOpt = document.getElementById('team-orgchart-opt');
-  // Moved only as the step opens (cstep('team') has one caller, chooseCreatePath), so focus is never inside them.
+  // Moved only by cstep('team'), whose caller (chooseCreatePath) focuses the step's title right after, so a person's
+  // focus is never left inside a moved node.
   if (scratch) pickOpt.before(chartMsg, chartOpt); else pickOpt.after(chartMsg, chartOpt);
   if (scratch) document.getElementById('cstep-team').dataset.scratch = '1';
   else delete document.getElementById('cstep-team').dataset.scratch;
@@ -70496,6 +70499,7 @@ async function loadSeededTeams() {
     document.getElementById('team-orgchart-label').hidden = true;
     document.getElementById('team-orgchart-opt').classList.add('nak-team-only');
     document.getElementById('team-orgchart-open').classList.add('uprime');
+    teamPickLabel();   // no list on screen while it loads
   }
   if (!SEEDED_TEAMS || SEEDED_STALE) {
     SEEDED_STALE = false;   // kosmos#10403: the marketplace switch moved since this list was read
