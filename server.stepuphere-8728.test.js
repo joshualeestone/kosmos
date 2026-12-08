@@ -109,7 +109,7 @@ test('kosmos#9507: a window with no sign-in of its own is told, on a time-bounde
   assert.equal(remoteStepUpRefusal(req(ticket), '/api/remote/forget', now(), CAPS), REMOTE_STEP_UP_ELSEWHERE, 'CONTROL: the same request off a cloud machine');
   assert.equal(remoteStepUpRefusal(req(ticket), '/api/project/x/webhooks', now(), CAPS), REMOTE_STEP_UP_ELSEWHERE);
   assert.doesNotMatch(REMOTE_STEP_UP_ELSEWHERE.error, /sign out|log out|press /i, 'it names a way that does not help this window');
-  assert.match(REMOTE_STEP_UP_ELSEWHERE.error, /at the computer this window shows.*web browser that computer already lets in.*within 10 minutes/);
+  assert.match(REMOTE_STEP_UP_ELSEWHERE.error, /on the computer Kosmos runs on \(the one this window opened\).*web browser that computer already lets in.*within 10 minutes/);
   assert.equal(REMOTE_STEP_UP_ELSEWHERE.code, 'remote_step_up');
   // No signInAgain (a button that cannot help this window), no stepUpHere (a code dialog a typed code never opens here), no via.
   assert.deepEqual(Object.keys(REMOTE_STEP_UP_ELSEWHERE).sort(), ['code', 'error']);
