@@ -220,12 +220,13 @@ function setupBriefSection(s, inProject, file, fileThere, mod) {
       'time this team was made, and was left as it is: these lines are the newer answers. Tell the person, and ask which to keep.']
     : ['The person answered these before your team was made. A copy is kept in ' + file + ' in your project folder,',
       'where the person may change an answer. If that file is missing, or it disagrees with these lines, ask the person which is right.'];
-  const out = ['', '## Your setup', ''].concat(where || ['The person answered these before your team was made. Your team has no project, so these lines are the only copy:',
-    'if the person changes an answer, keep the new one in your own notes.'], ['']);
+  // w() rewords only Kosmos's own sentences: the person's answers and the catalogue's questions are pushed as given.
+  const out = ['', '## Your setup', ''].concat((where || ['The person answered these before your team was made. Your team has no project, so these lines are the only copy:',
+    'if the person changes an answer, keep the new one in your own notes.']).map(w), ['']);
   if (s.answers.length) for (const a of s.answers) out.push('- ' + a.key + ' (' + a.ask + '): ' + a.answer);
   else out.push('- (none answered yet)');
   if (s.later.length) {
-    out.push('', 'Still to ask, in conversation, one at a time once your team is working, saying why you need each.',
+    out.push('', w('Still to ask, in conversation, one at a time once your team is working, saying why you need each.'),
       (inProject ? 'Write each answer into ' + file + ' as "- key: answer".' : 'Keep each answer in your own notes.')
         + ' Where a question has no answer, do what its note says.', '');
     for (const q of s.later) {
@@ -235,7 +236,7 @@ function setupBriefSection(s, inProject, file, fileThere, mod) {
   }
   out.push('', 'Never ask for a password, key, token or account number in conversation or in that file: those go through',
     'Connections in Kosmos.');
-  return w(out.join('\n') + '\n');
+  return out.join('\n') + '\n';
 }
 
 /** The look for a heading: { icon, colour }, two names the page maps to its own art, or null. Looked up by the

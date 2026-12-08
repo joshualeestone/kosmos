@@ -64,7 +64,7 @@ test('#10432: a catalogue without modules lists none, and its roles and teams re
   assert.deepEqual(catalogue.rawRoles(), rolesBefore, 'roles are untouched by a modules list');
 });
 
-test('#10432: each malformed module is left out alone, never the catalogue; a repeated key keeps the first (CONTROL: the good ones by rank)', () => {
+test('#10432: each malformed module is left out alone, never the catalogue; a repeated key is left out in every copy (CONTROL: the good ones by rank)', () => {
   const bad = [
     mod({ key: 'Bad Key' }), mod({ key: 'no-rank', rank: 1.5 }), mod({ key: 'no-project', project: null }),
     mod({ key: 'no-agent', agent: { slot: 'lead', title: 'x', name: 'y', focus: [] } }),
@@ -72,11 +72,11 @@ test('#10432: each malformed module is left out alone, never the catalogue; a re
     mod({ key: 'no-setup', workflow: undefined }),
     mod({ key: 'marker', skill: { label: 'x', blurb: 'y', firstAction: 'z', instructions: ['<!-- kosmos:x -->'] } }),
     mod({ key: 'template', skill: { label: 'x', blurb: 'y', firstAction: 'z', instructions: ['{{OTHER}}'] } }),
+    mod({ key: 'too-long', skill: { label: 'x', blurb: 'y', firstAction: 'z', instructions: ['a'.repeat(128 * 1024 + 1)] } }),
   ];
-  hold([mod({ key: 'second', rank: 2 }), ...bad, mod({ key: 'first', rank: 1 }), mod({ key: 'first', rank: 3, label: 'Dup' })]);
+  hold([mod({ key: 'second', rank: 2 }), ...bad, mod({ key: 'first', rank: 1 }), mod({ key: 'twice', rank: 3 }), mod({ key: 'twice', rank: 4, label: 'Dup' })]);
   const got = quiet(() => catalogue.modules());
-  assert.deepEqual(got.map((m) => m.key), ['first', 'second']);
-  assert.equal(got[0].label, 'Tidy Up', 'the first of two with one key is kept');
+  assert.deepEqual(got.map((m) => m.key), ['first', 'second'], 'neither copy of a key published twice is kept');
   assert.ok(catalogue.status().loaded, 'the catalogue itself was taken');
   for (const m of bad) assert.ok(catalogue.moduleProblem(m), 'refused: ' + m.key);
   assert.equal(catalogue.moduleProblem(mod({})), null, 'CONTROL: the well formed module passes');
@@ -175,6 +175,54 @@ test('#10432: a module comes with Kosmos+, a module this board cannot read inclu
   const u = quiet(() => plusteam.forTeam('unreadable', cat, { remote: no }));
   assert.equal(u.required, true, 'a module the board cannot read still locks, never reads as free');
   assert.equal(plusteam.forTeam('no-such-module', cat, { remote: no }), null);
+});
+
+/* Review of the rebase (blind round 1): with a key published twice, the lock read the first copy (no setup, so free)
+   while specs built the second (with a setup), so a computer without Kosmos+ made a locked module. Now neither copy is
+   made, and the lock reads the copy that carries a setup. CONTROL: the same module published once is locked and, for
+   a subscriber, made. */
+test('#10432: a key published twice is never made, and its lock reads the copy with a setup (CONTROL: published once)', () => {
+  const no = { enrolled: () => true, kosmosPlus: () => false, read: () => ({ ok: true, standing: 'lapsed' }), refreshStandingIfStale: async () => {} };
+  const deps = { taken: () => false, removed: () => false };
+  const names = { module: 'Matilda' };
+  hold([mod({ key: 'x', rank: 1, workflow: undefined }), mod({ key: 'x', rank: 2 })]);
+  const cat = teamseed.catalogue();
+  const lock = quiet(() => plusteam.forTeam('x', cat, { remote: no }));
+  assert.ok(lock && lock.required === true, 'the lock reads the copy that carries a setup: ' + JSON.stringify(lock));
+  const built = quiet(() => teamseed.specs({ team: 'x', names }, undefined, deps));
+  assert.equal(built.ok, false, 'and neither copy is made: ' + JSON.stringify(built));
+  hold([mod({ key: 'x', rank: 2 })]);
+  const once = teamseed.catalogue();
+  assert.equal(plusteam.forTeam('x', once, { remote: no }).required, true, 'CONTROL: published once, it locks');
+  assert.equal(teamseed.specs({ team: 'x', names }, undefined, deps).ok, true, 'CONTROL: published once, specs builds it');
+});
+
+test('#10432: the setup rewording never touches the person\'s answers (CONTROL: Kosmos\'s own sentence is reworded)', () => {
+  hold([mod({ workflow: { promise: 'p', setup: [{ key: 'note', ask: 'Anything else?' }] } })]);
+  const deps = { taken: () => false, removed: () => false };
+  const said = 'I set this up before your team was made, once your team is working';
+  const r = teamseed.specs({ team: 'tidy-up', names: { module: 'Matilda' }, project: 'p1', setup: { note: said } }, undefined, deps);
+  assert.equal(r.ok, true, JSON.stringify(r));
+  const ins = r.specs[0].spec.instructions;
+  assert.ok(ins.includes('- note (Anything else?): ' + said), 'the answer is kept word for word');
+  assert.match(ins, /answered these before you were added/, 'CONTROL: the fixed sentence is reworded');
+});
+
+test('#10432: a module\'s lock sentence reads for a module', () => {
+  const t = plusteam.forModule(plusteam.NOT_PLUS);
+  assert.equal(t, 'This module comes with Kosmos+. Many other modules and teams here are free to add.');
+});
+
+test('#10432: a team member in the slot "module" is looked up as the team\'s, never as a module (CONTROL: a module key still is)', async () => {
+  const team = BASE.teams[0];
+  const withSlot = { ...team, members: team.members.map((m, i) => (i === team.members.length - 1 ? { ...m, slot: 'module' } : m)) };
+  const c = { ...BASE, teams: [withSlot, ...BASE.teams.slice(1)], modules: [mod({})] };
+  fixture.storeSigned(JSON.stringify(c, null, 1), catalogue.MIN_SERIAL);
+  teamseed.setCatalogue(null);
+  const r = await catalogue.portrait(team.key, 'module');
+  assert.doesNotMatch(String(r.because), /there is no module called/, 'the team\'s member was looked up: ' + JSON.stringify(r));
+  const m = await catalogue.portrait('tidy-up', 'module');
+  assert.equal(m.because, 'a test run does not download portraits', 'CONTROL: the module still is');
 });
 
 test('#10432: a module\'s portrait is looked up by its key and the slot "module"', async () => {
