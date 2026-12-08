@@ -214,17 +214,37 @@ function oldPsWasRead() {
   assert.ok(n > 0, 'the watchdog never asked the day-old ps for ages, so this arm tested nothing');
 }
 
-test('kosmos#10382 a ps that calls a file older than the suite does not stop it: held to the suite age, said once', { skip: SKIP_POSIX_GROUP }, () => {
+test('kosmos#10382 a ps that calls a file older than it has run does not stop it: held to the watchdog\'s count, said once', { skip: SKIP_POSIX_GROUP }, () => {
   fs.rmSync(OLDPS_LOG, { force: true });
   const r = run(['--only', QUICK], { KOSMOS_TEST_FILE_TIMEOUT_S: QUICK_LIMIT_S, ...oldPsEnv() });
   oldPsWasRead();
   assert.equal(r.code, 0, r.out.slice(-1500));
   assert.doesNotMatch(r.out, /TIMED OUT/);
-  const said = r.out.match(/run-tests: ps reads \S*quick\.test\.js as 86\d\d\d s old, but this suite started \d+ s ago; holding it to the suite's age \(kosmos#10382\)/g) || [];
+  const said = r.out.match(/run-tests: ps reads \S*quick\.test\.js as 86\d\d\d s old, but it has run at most \d+ s in this suite; holding it to that \(kosmos#10382\)/g) || [];
   assert.equal(said.length, 1, 'the mismatch was not said exactly once: ' + r.out.slice(-1500));
 });
 
-test('kosmos#10382 CONTROL: with that ps, a file that really runs past the limit is still stopped at it', { skip: SKIP_POSIX_GROUP }, () => {
+/* The bound is per file, not the suite's: files run one at a time until the suite is older than the limit, and none
+   is stopped. A bound taken from the suite's start would stop the last ones (the suite's age is past the limit). */
+const SEQ = [1, 2, 3, 4].map((i) => { const f = path.join(DIR, `seq${i}.test.js`); fs.copyFileSync(QUICK, f); return f; });
+/* One file at a time: run-tests takes no node options with --only, so a node on the inner PATH adds
+   --test-concurrency=1 to the node --test call and execs the real one (same pid, so the watchdog sees node --test). */
+const ONEATATIME_DIR = fs.mkdtempSync(path.join(DIR, 'oneatatime-'));
+fs.writeFileSync(path.join(ONEATATIME_DIR, 'node'), `#!/bin/bash
+if [ "\${1:-}" = --test ]; then shift; exec ${JSON.stringify(process.execPath)} --test --test-concurrency=1 "$@"; fi
+exec ${JSON.stringify(process.execPath)} "$@"
+`, { mode: 0o755 });
+test('kosmos#10382 with that ps, files run one after another past the limit in total are not stopped', { skip: SKIP_POSIX_GROUP }, () => {
+  fs.rmSync(OLDPS_LOG, { force: true });
+  const r = run(['--only', ...SEQ], { KOSMOS_TEST_FILE_TIMEOUT_S: QUICK_LIMIT_S, PATH: ONEATATIME_DIR + ':' + OLDPS_DIR + ':' + process.env.PATH });
+  oldPsWasRead();
+  assert.ok(r.ms > Number(QUICK_LIMIT_S) * 1000, `CONTROL: the run took ${r.ms} ms, not past the ${QUICK_LIMIT_S} s limit, so it did not test a suite older than the limit`);
+  assert.equal(r.code, 0, r.out.slice(-1500));
+  assert.doesNotMatch(r.out, /TIMED OUT/);
+  assert.match(r.out, /tests 4\b/, 'not all four files ran: ' + r.out.slice(-800));
+});
+
+test('kosmos#10382 CONTROL: with that ps, a file that really runs past the limit is still stopped', { skip: SKIP_POSIX_GROUP }, () => {
   fs.rmSync(OLDPS_LOG, { force: true });
   timesOut(HANG, { extra: oldPsEnv() });
   oldPsWasRead();
