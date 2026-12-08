@@ -54214,7 +54214,14 @@ function exportReposLine(r) {
   const el = document.getElementById('export-repos');
   if (!el) return;
   const list = r && Array.isArray(r.repos) ? r.repos.filter((x) => x && typeof x.stored === 'string') : [];
-  if (!list.length) { el.hidden = true; el.textContent = ''; return; }
+  if (!list.length) {
+    // Nothing named, but not everything checked: say so, or an empty line reads as all clear (review 5).
+    if (r && r.incomplete === true) {
+      el.textContent = 'Your code folders\u2019 files are in the download, but not their saved history, and Kosmos could not check whether all of that history is somewhere else too. The list in the zip says why.';
+      el.hidden = false;
+    } else { el.hidden = true; el.textContent = ''; }
+    return;
+  }
   const why = (x) => x.error ? 'could not be checked' : (x.remote === false ? 'its history is only here' : 'may have work not yet on GitHub');
   const shown = list.slice(0, 5).map((x) => x.stored + ' (' + why(x) + ')');
   const more = list.length - shown.length;

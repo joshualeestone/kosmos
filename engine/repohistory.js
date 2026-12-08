@@ -13,15 +13,14 @@
  * What a checkout's own config could make git run, and what stops it (review 1 reproduced the first):
  *   - a lazy fetch: a partial clone (extensions.partialClone) with an object missing makes rev-list fetch it through the
  *     remote's uploadpack or core.sshCommand. Stopped twice: GIT_NO_LAZY_FETCH=1 (git 2.44 and later) and
- *     GIT_ALLOW_PROTOCOL=none (any git: no transport is allowed, and unlike protocol.allow=never, which a checkout's own
+ *     GIT_ALLOW_PROTOCOL set to a name no transport has (any git: no transport is allowed, and unlike protocol.allow=never, which a checkout's own
  *     protocol.<name>.allow overrides (review 2 reproduced it), the variable replaces every config rule).
  *   - core.fsmonitor: read only by commands that read the index, which none of these do; turned off anyway.
  *   - hooks: none of these commands runs one.
- *   - a path to another computer (review 3): a .git file's gitdir line, objects/info/alternates, commondir and an
- *     include.path in the config all point git at other paths, and a Windows \\host\share or a macOS /net/<host> path
- *     opens a network connection (on Windows one that can send the person's login hash). networkPath() reads those
- *     files first and refuses the checkout, said as could not be checked. Residual, stated: an include file can include
- *     another, and only the first level is read.
+ *   - a path to another computer (reviews 3 to 5): a .git file, commondir, alternates, a worktree or include in the
+ *     config, or a link in .git can point git elsewhere, and a Windows \\host\share or a macOS /net/<host> path opens a
+ *     network connection (on Windows one that can send the person's login hash). unsafeToOpen() refuses any checkout
+ *     that names another place at all, without parsing git's syntax, said as could not be checked.
  * The board's own GIT_* variables are not passed on (they could point git at other objects or config).
  *
  * The repositories are found in the export's own skipped list (each .git is listed there as "git internals"), so nothing
@@ -96,60 +95,76 @@ function defaultRun(gitDir, args, waitMs) {
 
 const stopped = (r) => r.missing || r.outOfTime || r.aborted;
 
-const NETWORK_PATH = /(^|[\s="'])(\\\\|\/\/[^/\s]|\/net\/|\/Network\/|smb:|afp:|nfs:)/i;
-/* The first of the files that point git at other paths which names another computer's path, or null. Files that are
-   missing are fine (most checkouts have none of them). */
-function networkPath(gitDir, fsImpl = fs) {
-  // A symbolic link is judged by the text it holds, never followed: following one to /net/<host> is the mount itself.
-  const far = (p) => { try { return fsImpl.lstatSync(p).isSymbolicLink() && NETWORK_PATH.test(path.resolve(path.dirname(p), fsImpl.readlinkSync(p))); } catch { return false; } };
-  const read = (p) => { try { return far(p) ? '' : fsImpl.readFileSync(p, 'utf8'); } catch { return ''; } };
-  if (far(gitDir)) return '.git';
+const ODD_PATH = /\\|^\/\/|^\/net\/|^\/Network\/|^[a-z][a-z0-9+.-]+:\/\//i;
+const MAX_GIT_ENTRIES = 50000;
+/* Why this checkout's .git is not opened, or null. Review 5 found seven ways around reading git's own syntax for paths
+   to other computers (a key beside its section header, a continued value, quoted octal escapes, a two-hop link, a link
+   deeper in .git, a mixed separator, a relative path into /net), so nothing here parses a path that git would follow:
+   a checkout that names ANY other place is refused, said as could not be checked.
+   - the .git, or the folder a .git file or commondir names, must be a real folder (never a link), named by a plain
+     local path (no backslash, no //, /net/, /Network/ or scheme://);
+   - its config, and a linked worktree's config.worktree, must not mention worktree, include or includeIf at all;
+   - objects/info/alternates must be empty;
+   - no link anywhere inside the .git folders, found without following any (MAX_GIT_ENTRIES at most, or refused).
+   Only files inside the checkout's own .git are read, so nothing outside it is opened (no privacy prompt, no download
+   of a cloud file). */
+function unsafeToOpen(gitDir, fsImpl = fs) {
+  const lstat = (p) => { try { return fsImpl.lstatSync(p); } catch { return null; } };
+  const read = (p, max = 1024 * 1024) => {
+    const st = lstat(p);
+    if (!st) return '';
+    if (!st.isFile()) return null;
+    if (st.size > max) return null;
+    try { return fsImpl.readFileSync(p, 'utf8'); } catch { return null; }
+  };
+  const realFolder = (p) => { const st = lstat(p); return !!st && st.isDirectory() && !st.isSymbolicLink(); };
+  const plain = (from, v) => {
+    if (!v || ODD_PATH.test(v)) return null;
+    const p = path.resolve(from, v);
+    return ODD_PATH.test(p) ? null : p;
+  };
+  const top = lstat(gitDir);
+  if (!top || top.isSymbolicLink()) return 'its .git is a link';
   let dir = gitDir;
-  try {
-    if (fsImpl.lstatSync(gitDir).isFile()) {
-      const line = read(gitDir);
-      if (NETWORK_PATH.test(line)) return '.git';
-      const m = /^gitdir:\s*(.+?)\s*$/m.exec(line);
-      if (m) dir = path.resolve(path.dirname(gitDir), m[1]);
-    }
-  } catch { return null; }
-  if (far(dir)) return '.git';
-  const commondir = read(path.join(dir, 'commondir')).trim();
-  if (NETWORK_PATH.test(commondir)) return 'commondir';
-  const common = commondir ? path.resolve(dir, commondir) : dir;
-  // Every path git opens on these calls, as links (review 4: a link in .git to another computer passed).
-  for (const [p, name] of [[path.join(dir, 'commondir'), 'commondir'], [common, 'commondir'], [path.join(common, 'objects'), 'objects'],
-    [path.join(common, 'objects', 'info'), 'objects'], [path.join(common, 'objects', 'info', 'alternates'), 'alternates'],
-    [path.join(common, 'refs'), 'refs'], [path.join(common, 'packed-refs'), 'refs'], [path.join(dir, 'HEAD'), 'HEAD'],
-    [path.join(common, 'config'), 'config'], [path.join(dir, 'config.worktree'), 'config.worktree']]) if (far(p)) return name;
-  if (NETWORK_PATH.test(read(path.join(common, 'objects', 'info', 'alternates')))) return 'alternates';
-  // The config and every file it includes, as git follows them (review 4: a nested include was never read). Only
-  // path-valued keys matter (a remote URL to another computer is never used: no transport is allowed).
-  const seenFiles = new Set();
-  const walk = (file, name, depth) => {
-    if (depth > 10 || seenFiles.has(file)) return null;
-    seenFiles.add(file);
-    if (far(file)) return name;
-    for (const l of read(file).split('\n')) {
-      const m = /^\s*(path|gitdir|worktree|hookspath|excludesfile|attributesfile)\s*=\s*(.*?)\s*$/i.exec(l);
-      if (!m) continue;
-      const v = m[2].replace(/^"(.*)"$/, '$1');
-      if (NETWORK_PATH.test(v) || NETWORK_PATH.test(' ' + v)) return name;
-      if (m[1].toLowerCase() === 'path' && v) {
-        const target = v.startsWith('~/') ? path.join(require('os').homedir(), v.slice(2)) : path.resolve(path.dirname(file), v);
-        const inner = walk(target, name, depth + 1);
-        if (inner) return inner;
-      }
+  if (top.isFile()) {
+    const text = read(gitDir, 4096);
+    const m = text && /^gitdir:[ \t]*(.+?)[ \t]*\r?\n?$/.exec(text);
+    dir = m && plain(path.dirname(gitDir), m[1]);
+    if (!dir) return 'its .git file names an unusual place';
+  }
+  if (!realFolder(dir)) return 'its .git is not a plain folder';
+  let common = dir;
+  const commondir = read(path.join(dir, 'commondir'), 4096);
+  if (commondir === null) return 'its commondir file is unusual';
+  if (commondir.trim()) {
+    common = plain(dir, commondir.trim());
+    if (!common || !realFolder(common)) return 'its commondir names an unusual place';
+  }
+  for (const f of [path.join(common, 'config'), path.join(dir, 'config.worktree')]) {
+    const text = read(f);
+    if (text === null) return 'its git settings file is unusual';
+    if (/\b(worktree|include|includeif)\b/i.test(text)) return 'its git settings point at other folders';
+  }
+  const alt = read(path.join(common, 'objects', 'info', 'alternates'));
+  if (alt === null || alt.trim()) return 'it borrows objects from another folder';
+  let seen = 0;
+  const walk = (d) => {
+    let list;
+    try { list = fsImpl.readdirSync(d, { withFileTypes: true }); } catch { return null; }
+    for (const e of list) {
+      if (++seen > MAX_GIT_ENTRIES) return 'its .git holds too many files to check safely';
+      if (e.isSymbolicLink()) return 'its .git holds a link';
+      if (e.isDirectory()) { const w = walk(path.join(d, e.name)); if (w) return w; }
     }
     return null;
   };
-  return walk(path.join(common, 'config'), 'config', 0) || walk(path.join(dir, 'config.worktree'), 'config.worktree', 0);
+  return walk(common) || (common !== dir ? walk(dir) : null);
 }
 
 /* Is there a git here that runs without asking? On a Mac without the command line developer tools, /usr/bin/git is a
    placeholder that raises an install dialog on every call (review 3), so it counts as missing; xcode-select -p says
    whether the tools are there without raising anything. */
-function gitHere(deps = {}) {
+async function gitHere(deps = {}) {
   const platform = deps.platform || process.platform;
   if (platform !== 'darwin') return true;
   const which = (deps.whichGit || defaultWhichGit)();
@@ -165,12 +180,19 @@ function defaultWhichGit() {
   }
   return null;
 }
+// Never blocks the board (review 5), and a yes is remembered: tools once there stay there for this board's life. A no is
+// asked again, so installing the tools is seen without a restart.
+let DEV_TOOLS_THERE = false;
 function defaultDevTools() {
-  // A half-removed install still answers with a folder (review 4); the tools are there only if its git is.
-  try {
-    const at = require('child_process').execFileSync('/usr/bin/xcode-select', ['-p'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 2000 }).trim();
-    return !!at && fs.existsSync(path.join(at, 'usr', 'bin', 'git'));
-  } catch { return false; }
+  if (DEV_TOOLS_THERE) return Promise.resolve(true);
+  return new Promise((resolve) => {
+    execFile('/usr/bin/xcode-select', ['-p'], { encoding: 'utf8', timeout: 2000 }, (err, out) => {
+      // A half-removed install still answers with a folder (review 4); the tools are there only if its git is.
+      const at = err ? '' : String(out).trim();
+      DEV_TOOLS_THERE = !!at && fs.existsSync(path.join(at, 'usr', 'bin', 'git'));
+      resolve(DEV_TOOLS_THERE);
+    });
+  });
 }
 
 /* One checkout. Resolves { common, remote, total, branches: [{ name, commits }], cut } or { error } or { missing: true } or
@@ -201,16 +223,18 @@ async function checkOne(dir, ask, seen) {
     return Number.isInteger(n) ? { n } : { error: 'git could not count its commits' };
   };
   const branches = [];
-  for (const ref of names) {
+  // With no remote only the total is said, so the branches are not counted one by one (review 5: 200 calls each).
+  for (const ref of hasRemote ? names : []) {
     const c = await count(hasRemote ? [ref, '--not', '--remotes', '--'] : [ref, '--']);
     if (c.n === undefined) return c;
     if (c.n > 0) branches.push({ name: ref.slice('refs/heads/'.length), commits: c.n });
   }
   let total = 0;
-  if (!hasRemote && branches.length) {
+  if (!hasRemote && all.length) {
     const t = await count(['--branches', '--']);
     if (t.n === undefined) return t;
     total = t.n;
+    if (total > 0) branches.push(...names.map((ref) => ({ name: ref.slice('refs/heads/'.length) })));
   }
   return { remote: hasRemote, total, branches, cut: all.length > names.length };
 }
@@ -227,7 +251,7 @@ async function notOnARemote(skipped, skippedExtra, roots, deps = {}) {
   const repos = [];
   const why = [];
   const commons = new Set();
-  if (found.length && !gitHere(deps)) return { repos, incomplete: true, why: ['git is not installed on this computer, so no repository could be checked'] };
+  if (found.length && !(await gitHere(deps))) return { repos, incomplete: true, why: ['git is not installed on this computer, so no repository could be checked'] };
   if (skippedExtra > 0) why.push('more folders were left out than this download names');
   if (found.length > MAX_REPOS) why.push(`only the first ${MAX_REPOS} repositories were checked`);
   for (const r of found.slice(0, MAX_REPOS)) {
@@ -237,8 +261,8 @@ async function notOnARemote(skipped, skippedExtra, roots, deps = {}) {
       if (left <= 0) return { outOfTime: true };
       return run(r.gitDir, args, left);
     };
-    const far = (deps.networkPath || networkPath)(r.gitDir);
-    if (far) { repos.push({ stored: r.stored, error: `its git settings (${far}) point at another computer, so it was not opened` }); continue; }
+    const odd = (deps.unsafeToOpen || unsafeToOpen)(r.gitDir);
+    if (odd) { repos.push({ stored: r.stored, error: `${odd}, so it was not opened` }); continue; }
     const got = await checkOne(r.gitDir, ask, commons);
     if (got.same) continue;
     if (got.aborted) { why.push('the download stopped before the check finished'); break; }
@@ -284,4 +308,4 @@ function leftOutLines(result) {
   return lines;
 }
 
-module.exports = { reposIn, checkOne, notOnARemote, sentence, leftOutLines, maskName, invocation, networkPath, gitHere, MAX_REPOS, MAX_BRANCHES, BUDGET_MS };
+module.exports = { reposIn, checkOne, notOnARemote, sentence, leftOutLines, maskName, invocation, unsafeToOpen, gitHere, MAX_REPOS, MAX_BRANCHES, BUDGET_MS };

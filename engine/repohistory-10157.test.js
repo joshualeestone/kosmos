@@ -153,21 +153,21 @@ test('what the skipped list names: only .git entries called git internals, insid
 test('incomplete says why: a cut skipped list, the time running out (checked before every git call), no git at all; within the budget it is complete (CONTROL)', async () => {
   const fake = async (dir, args) => ({ out: args[0] === 'rev-parse' ? dir + '/.git\n' : args[0] === 'remote' ? '' : args[0] === 'for-each-ref' ? 'refs/heads/main\n' : '1\n' });
   const skipped = [{ path: 'work/x1/.git', why: 'git internals' }, { path: 'work/x2/.git', why: 'git internals' }];
-  const cut = await rh.notOnARemote([], 3, ROOTS, { run: fake });
+  const cut = await rh.notOnARemote([], 3, ROOTS, { unsafeToOpen: () => null, run: fake });
   assert.deepEqual([cut.incomplete, cut.why], [true, ['more folders were left out than this download names']]);
   assert.match(rh.leftOutLines(cut).join('\n'), /none found among those checked\n {2}This list may be incomplete: more folders were left out than this download names\.\n$/);
   let t = 0; let calls = 0;
   const counted = async (dir, args, wait) => { calls++; return fake(dir, args, wait); };
-  const slow = await rh.notOnARemote(skipped, 0, ROOTS, { run: counted, now: () => (t += 1000), budgetMs: 4500 });
+  const slow = await rh.notOnARemote(skipped, 0, ROOTS, { unsafeToOpen: () => null, run: counted, now: () => (t += 1000), budgetMs: 4500 });
   assert.deepEqual([slow.incomplete, slow.why], [true, ['the check ran out of time']]);
   assert.ok(calls < 5, `the budget was not checked before each git call (${calls} calls)`);
-  const none = await rh.notOnARemote(skipped, 0, ROOTS, { run: async () => ({ missing: true }) });
+  const none = await rh.notOnARemote(skipped, 0, ROOTS, { unsafeToOpen: () => null, run: async () => ({ missing: true }) });
   assert.deepEqual(none.why, ['git is not installed on this computer, so no repository could be checked']);
   assert.match(rh.leftOutLines(none).join('\n'), /\n {2}none could be checked\n/, 'nothing checked read as an all-clear');
   let stop = false; let after = 0;
-  const stopping = await rh.notOnARemote(skipped, 0, ROOTS, { run: async (d, a, w) => { after++; stop = true; return fake(d, a, w); }, aborted: () => stop });
+  const stopping = await rh.notOnARemote(skipped, 0, ROOTS, { unsafeToOpen: () => null, run: async (d, a, w) => { after++; stop = true; return fake(d, a, w); }, aborted: () => stop });
   assert.deepEqual([stopping.why, after], [['the download stopped before the check finished'], 1], 'a stopped download kept asking git');
-  const fast = await rh.notOnARemote(skipped, 0, ROOTS, { run: fake, now: () => 0 });
+  const fast = await rh.notOnARemote(skipped, 0, ROOTS, { unsafeToOpen: () => null, run: fake, now: () => 0 });
   assert.equal(fast.incomplete, false);
   assert.deepEqual(fast.repos.map((r) => r.stored), ['work/x1', 'work/x2']);
   assert.deepEqual(rh.leftOutLines({ repos: [], incomplete: false, why: [] }), [], 'nothing to say still wrote a section');
@@ -221,66 +221,57 @@ test('through the export: the summary and the top of LEFT-OUT.txt name the lone 
   } finally { fs.rmSync(top, { recursive: true, force: true }); }
 });
 
-test('a checkout whose git files name another computer is refused before git opens it; a local one is not (CONTROL)', async () => {
-  const dir = repo('farobj', 1);
-  const marks = [];
-  const run = async (gitDir, args) => { marks.push(gitDir); return { out: args[0] === 'rev-parse' ? '.\n' : args[0] === 'remote' ? '' : args[0] === 'for-each-ref' ? '' : '0\n' }; };
-  fs.mkdirSync(path.join(dir, '.git', 'objects', 'info'), { recursive: true });
-  fs.writeFileSync(path.join(dir, '.git', 'objects', 'info', 'alternates'), '\\\\fileserver\\share\\objects\n');
-  const far = await rh.notOnARemote(skippedFor('farobj'), 0, ROOTS, { run });
-  assert.deepEqual(far.repos, [{ stored: 'work/farobj', error: 'its git settings (alternates) point at another computer, so it was not opened' }]);
-  assert.deepEqual(marks, [], 'git was run on it anyway');
-  fs.writeFileSync(path.join(dir, '.git', 'objects', 'info', 'alternates'), path.join(BASE, 'local-objects') + '\n');
-  assert.equal(rh.networkPath(path.join(dir, '.git')), null, 'CONTROL: a local alternates path was refused');
-  const inc = repo('farinc', 1);
-  git(inc, 'config', 'include.path', '/net/fileserver/gitconfig');
-  assert.equal(rh.networkPath(path.join(inc, '.git')), 'config');
-  git(inc, 'config', 'include.path', path.join(BASE, 'local.gitconfig'));
-  assert.equal(rh.networkPath(path.join(inc, '.git')), null, 'CONTROL: a local include was refused');
-  git(inc, 'config', 'remote.origin.url', '//not-a-path-key/x');
-  assert.equal(rh.networkPath(path.join(inc, '.git')), null, 'a remote URL (never used: no transport is allowed) was refused');
-  const wtfile = path.join(BASE, 'root', 'fargit');
-  fs.mkdirSync(wtfile, { recursive: true });
-  fs.writeFileSync(path.join(wtfile, '.git'), 'gitdir: //fileserver/share/repo.git\n');
-  assert.equal(rh.networkPath(path.join(wtfile, '.git')), '.git');
+test('review 5: a checkout naming any other place is refused before git opens it, however it is spelled; plain ones are not (CONTROL)', async () => {
+  const cases = [];
+  const plant = (name, how) => { const dir = repo(name, 1); how(dir, path.join(dir, '.git')); cases.push(name); return dir; };
+  const add = (g, text) => fs.appendFileSync(path.join(g, 'config'), text);
+  plant('o-continued', (d, g) => add(g, '[core]\n\tworktree = \\\n//fileserver/share\n'));
+  plant('o-sameline', (d, g) => add(g, '[core] worktree = //fileserver/share\n'));
+  plant('o-include', (d, g) => add(g, '[include] path = //fileserver/share/x\n'));
+  plant('o-localinclude', (d, g) => add(g, '[include]\n\tpath = ' + path.join(BASE, 'harmless.gitconfig') + '\n'));
+  plant('o-includeif', (d, g) => add(g, '[includeIf "gitdir:/x/"]\n\tpath = y\n'));
+  plant('o-octal', (d, g) => fs.writeFileSync(path.join(g, 'objects', 'info', 'alternates'), '"\\057\\057fileserver/share/objects"\n'));
+  plant('o-localalt', (d, g) => fs.writeFileSync(path.join(g, 'objects', 'info', 'alternates'), path.join(BASE, 'objs') + '\n'));
+  plant('o-twohop', (d, g) => { fs.symlinkSync('/net/fileserver/refs', path.join(BASE, 'hop')); fs.renameSync(path.join(g, 'refs'), path.join(g, 'r0')); fs.symlinkSync(path.join(BASE, 'hop'), path.join(g, 'refs')); });
+  plant('o-deeplink', (d, g) => fs.symlinkSync(path.join(BASE, 'anywhere'), path.join(g, 'objects', 'pack', 'x')));
+  const mixed = path.join(BASE, 'root', 'o-mixed'); fs.mkdirSync(mixed, { recursive: true });
+  fs.writeFileSync(path.join(mixed, '.git'), 'gitdir: \\/fileserver/share/repo.git\n'); cases.push('o-mixed');
+  const rel = path.join(BASE, 'root', 'o-relnet'); fs.mkdirSync(rel, { recursive: true });
+  fs.writeFileSync(path.join(rel, '.git'), 'gitdir: ' + '../'.repeat(20) + 'net/fileserver/repo.git\n'); cases.push('o-relnet');
+  let ran = 0;
+  const run = async () => { ran++; return { out: '' }; };
+  const got = await rh.notOnARemote(skippedFor(...cases), 0, ROOTS, { run });
+  assert.deepEqual(got.repos.map((r) => r.stored), cases.map((c) => 'work/' + c), 'a checkout naming another place was opened');
+  assert.ok(got.repos.every((r) => / so it was not opened$/.test(r.error)));
+  assert.equal(ran, 0, 'git was run on one of them');
+  // CONTROLS: a plain checkout, one with worktreeConfig on (the word is part of a longer key), and a linked worktree.
+  const plainRepo = repo('o-plain', 1);
+  assert.equal(rh.unsafeToOpen(path.join(plainRepo, '.git')), null);
+  git(plainRepo, 'config', 'extensions.worktreeConfig', 'true');
+  assert.equal(rh.unsafeToOpen(path.join(plainRepo, '.git')), null, 'worktreeConfig was read as a worktree');
+  const wt = path.join(BASE, 'root', 'o-linked');
+  git(plainRepo, 'worktree', 'add', '-q', '-b', 'olinked', wt);
+  assert.equal(rh.unsafeToOpen(path.join(wt, '.git')), null, 'a linked worktree was refused');
 });
 
 test("a Mac with only the developer-tools placeholder git counts as no git, and git is never run (it would raise a dialog)", async () => {
   let ran = 0;
   const run = async () => { ran++; return { out: '' }; };
-  const stub = await rh.notOnARemote([{ path: 'work/x/.git', why: 'git internals' }], 0, ROOTS, { run, platform: 'darwin', whichGit: () => '/usr/bin/git', devToolsThere: () => false });
+  const stub = await rh.notOnARemote([{ path: 'work/x/.git', why: 'git internals' }], 0, ROOTS, { run, platform: 'darwin', whichGit: () => '/usr/bin/git', devToolsThere: async () => false });
   assert.deepEqual([stub.why, ran], [['git is not installed on this computer, so no repository could be checked'], 0]);
   // CONTROL: the same placeholder with the tools installed, and a git elsewhere, both run it.
-  assert.equal(rh.gitHere({ platform: 'darwin', whichGit: () => '/usr/bin/git', devToolsThere: () => true }), true);
-  assert.equal(rh.gitHere({ platform: 'darwin', whichGit: () => '/opt/homebrew/bin/git', devToolsThere: () => false }), true);
-  assert.equal(rh.gitHere({ platform: 'linux' }), true);
+  assert.equal(await rh.gitHere({ platform: 'darwin', whichGit: () => '/usr/bin/git', devToolsThere: async () => true }), true);
+  assert.equal(await rh.gitHere({ platform: 'darwin', whichGit: () => '/opt/homebrew/bin/git', devToolsThere: async () => false }), true);
+  assert.equal(await rh.gitHere({ platform: 'linux' }), true);
 });
 
 test('linked worktrees are merged before any commit is counted (review 3: 20 worktrees of one repository cost 20 counts)', async () => {
   const main = repo('manywt', 1);
   for (let i = 0; i < 3; i++) git(main, 'worktree', 'add', '-q', '-b', 'w' + i, path.join(BASE, 'root', 'manywt-' + i));
   const calls = [];
-  const real = async (gitDir, args, wait) => { calls.push(args[0]); return require('child_process').execFileSync('git', ['--git-dir=' + gitDir, ...args], { encoding: 'utf8' }) !== null ? { out: require('child_process').execFileSync('git', ['--git-dir=' + gitDir, ...args], { encoding: 'utf8' }) } : { failed: true }; };
+  const real = async (gitDir, args) => { calls.push(args[0]); const inv = rh.invocation(gitDir, args); const r = spawnSync('git', inv.argv, { env: inv.env, encoding: 'utf8' }); return r.status === 0 ? { out: r.stdout } : { failed: true }; };
   const got = await rh.notOnARemote(skippedFor('manywt', 'manywt-0', 'manywt-1', 'manywt-2'), 0, ROOTS, { run: real });
   assert.deepEqual(got.repos.map((r) => r.stored), ['work/manywt']);
-  assert.equal(calls.filter((c) => c === 'rev-list').length, 4 + 1, 'the other worktrees were counted too (4 branches and the total, once)');
-});
-
-test('review 4: an include inside an include, and a link in .git, naming another computer are refused; local ones are not (CONTROL)', () => {
-  const dir = repo('farnest', 1);
-  const outer = path.join(BASE, 'outer.gitconfig');
-  fs.writeFileSync(outer, '[include]\n\tpath = //fileserver/share/x\n');
-  git(dir, 'config', 'include.path', outer);
-  assert.equal(rh.networkPath(path.join(dir, '.git')), 'config', 'a nested include to another computer passed');
-  fs.writeFileSync(outer, '[include]\n\tpath = ' + path.join(BASE, 'local2.gitconfig') + '\n');
-  assert.equal(rh.networkPath(path.join(dir, '.git')), null, 'CONTROL: a nested local include was refused');
-  fs.writeFileSync(outer, '[include]\n\tpath = ' + outer + '\n');
-  assert.equal(rh.networkPath(path.join(dir, '.git')), null, 'an include of itself did not end');
-  const linked = repo('farlink', 1);
-  fs.renameSync(path.join(linked, '.git', 'refs'), path.join(linked, '.git', 'refs-real'));
-  fs.symlinkSync('/net/fileserver/refs', path.join(linked, '.git', 'refs'));
-  assert.equal(rh.networkPath(path.join(linked, '.git')), 'refs', 'a link in .git to /net/ passed');
-  fs.unlinkSync(path.join(linked, '.git', 'refs'));
-  fs.symlinkSync(path.join(linked, '.git', 'refs-real'), path.join(linked, '.git', 'refs'));
-  assert.equal(rh.networkPath(path.join(linked, '.git')), null, 'CONTROL: a local link was refused');
+  assert.equal(calls.filter((c) => c === 'rev-list').length, 1, 'the other worktrees were counted too (with no remote, one total for the repository)');
+  assert.equal(calls.filter((c) => c === 'rev-parse').length, 4, 'CONTROL: each worktree was looked at once');
 });
