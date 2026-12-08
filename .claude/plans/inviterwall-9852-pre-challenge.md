@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: inviterwall-9852
-diff_hash: 549f8a9f34703b4aa979e1c033118914d149b6c94834e8e098d348b7eeba56c4
+diff_hash: cf92fa757ee542574a268abdd6689ef9098bd4ce0982ee2e93ad0756b1cfcb38
 validation: affected suites and repo guards passed locally (201 of 201); the full suite runs in CI on the PR
 subdir_audit: passed
 timestamp: 2026-12-08T15:54:20Z
