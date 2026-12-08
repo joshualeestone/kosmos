@@ -14,7 +14,7 @@ const path = require('path');
 const { spawnSync } = require('child_process');
 
 const SKIP = process.platform === 'win32' && 'the cut is a bash script that runs on a Mac; Windows never cuts';
-const LIB = path.join(__dirname, 'tools', 'lib', 'cut-signin-dates.sh');
+const LIB = path.join(__dirname, 'tools', 'lib', 'cut-signin-ends.sh');
 const RELEASE = path.join(__dirname, 'tools', 'release.sh');
 const REAL_HOME = os.userInfo().homedir;
 const LABEL = 'fake-account-label-10086';
@@ -66,6 +66,22 @@ test('condition 2: a hanging reader is stopped at the bound, the step returns 0,
   assert.strictEqual(alive, false, `the reader (pid ${pid}) still runs after the bound`);
 });
 
+test('condition 2 (review 1): at the bound, what the reader started dies with it (its own process group)', { skip: SKIP }, () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'csd-'));
+  const kidFile = path.join(dir, 'kid');
+  // The reader starts a child that would outlive it (a stand-in for `security` waiting on a dialog), then hangs.
+  const reader = stubReader(dir, `sleep 300 & echo $! > "${kidFile}"; exec sleep 300`);
+  const r = runLib(`cut_signin_dates 1 "${reader}"; echo "AFTER rc=$?"`);
+  assert.match(r.stdout, /AFTER rc=0\n$/, r.stdout + r.stderr);
+  const kid = Number(fs.readFileSync(kidFile, 'utf8').trim());
+  let alive = true;
+  for (let i = 0; i < 20 && alive; i++) {
+    try { process.kill(kid, 0); spawnSync('sleep', ['0.1']); } catch { alive = false; }
+  }
+  if (alive) { try { process.kill(kid, 'SIGKILL'); } catch { /* gone */ } }
+  assert.strictEqual(alive, false, `the reader's child (pid ${kid}) outlived the bound`);
+});
+
 test('condition 2: a bad bound falls back to the default instead of failing', { skip: SKIP }, () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'csd-'));
   const reader = stubReader(dir, 'exit 0');
@@ -100,8 +116,8 @@ function runStep(env) {
   assert.ok(start > 0 && end > start, 'release.sh has step 1h before step 2');
   const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'csd-repo-'));
   fs.mkdirSync(path.join(repo, 'tools', 'lib'), { recursive: true });
-  fs.copyFileSync(LIB, path.join(repo, 'tools', 'lib', 'cut-signin-dates.sh'));
-  fs.writeFileSync(path.join(repo, 'tools', 'signin-dates.js'), `console.log(${JSON.stringify(LABEL + '  ends 2026-12-09')}); process.exit(3);\n`);
+  fs.copyFileSync(LIB, path.join(repo, 'tools', 'lib', 'cut-signin-ends.sh'));
+  fs.writeFileSync(path.join(repo, 'tools', 'signin-dates.js'), `console.log(${JSON.stringify(LABEL + '  ends 2026-12-09')}); console.log('AWH=' + (process.env.AGENT_WORKFORCE_HOME === undefined ? 'unset' : process.env.AGENT_WORKFORCE_HOME)); process.exit(3);\n`);
   const script = `set -euo pipefail; REPO=${JSON.stringify(repo)}; step() { echo "$1"; }\n${src.slice(start, end)}\necho STEP-DONE`;
   return spawnSync('bash', ['-c', script], { encoding: 'utf8', env, timeout: 30000 });
 }
@@ -112,6 +128,21 @@ test('condition 3, release.sh step 1h in a real cut: prints the dates and goes o
   assert.ok(r.stdout.includes(LABEL), r.stdout);
   assert.ok(r.stdout.includes('Informational only: the cut goes on.'), r.stdout);
   assert.match(r.stdout, /STEP-DONE\n$/);
+});
+
+test('review 1: step 1h reads the accounts of the real home, not the cut\'s own AGENT_WORKFORCE_HOME', { skip: SKIP }, () => {
+  // release.sh points AGENT_WORKFORCE_HOME at an empty cut-only home before step 1; the reader must not inherit it.
+  const r = runStep(realEnv({ AGENT_WORKFORCE_HOME: '/nonexistent/cut-only-home' }));
+  assert.strictEqual(r.status, 0, r.stderr);
+  assert.ok(r.stdout.includes('AWH=unset'), r.stdout);
+});
+
+test('review 1: release.sh names the reader exactly once, inside step 1h', { skip: SKIP }, () => {
+  const src = fs.readFileSync(RELEASE, 'utf8');
+  const step = src.slice(src.indexOf('step "== 1h.'), src.indexOf('step "== 2.'));
+  const code = (s) => s.split('\n').filter((l) => !/^\s*#/.test(l)).join('\n');
+  assert.strictEqual((code(src).match(/signin-?dates/gi) || []).length, 1, 'one line of code names it');
+  assert.strictEqual((code(step).match(/signin-?dates/gi) || []).length, 1, 'and that line is in step 1h');
 });
 
 for (const [name, extra] of [['CI', { CI: 'true' }], ['GITHUB_ACTIONS', { GITHUB_ACTIONS: 'true' }], ['a node --test run', { NODE_TEST_CONTEXT: 'child-v8' }], ['a sandbox HOME', { HOME: '/nonexistent/sandbox-home' }]]) {
