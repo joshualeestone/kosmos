@@ -1081,7 +1081,7 @@ object Chat {
      *  draws them: no Markdown marks, a link by its words. A table is read as drawn too, pipes and all, because Android
      *  does not draw tables yet (audit item 10); reading it by rows, as the iPhone does, belongs with that slice.
      *  "You" for the person's own ([mine]), else [name]. A blank message says only who and when (the iPhone keeps the
-     *  colon). Only the label: the bubble keeps its own node, so its actions and each link's stop stay where they are. */
+     *  colon). Only the label: the bubble keeps its own node, so its actions and each link's entry stay where they are. */
     fun bubbleSpoken(mine: Boolean, name: String, at: String?, text: String): String {
         val words = spans(text).joinToString("") { when (it) { is Span.Text -> it.text; is Span.Link -> it.text } }
         val said = (if (mine) selfName else name) + (at?.let { ", $it" } ?: "")

@@ -1147,7 +1147,7 @@ private fun MessageRow(
                 horizontalAlignment = if (mine) Alignment.End else Alignment.Start) {
                 head?.let { ReplyHeadLine(it, hidden = headHidden, p, maxWidth) }
                 // TalkBack reads who wrote it and when with the words (kosmos#8046), on the bubble's own text node, so its
-                // actions and each link's stop stay; the time line under it is then not read again. Every message with a
+                // actions and each link's entry stay; the time line under it is then not read again. Every message with a
                 // time says it, also inside a run where only the last one draws it (as the iPhone).
                 val saidAt = r.at?.let(time)
                 val spoken = remember(mine, name, saidAt, r.text) { Chat.bubbleSpoken(mine, name, saidAt, r.text) }

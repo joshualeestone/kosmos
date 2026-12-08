@@ -23,9 +23,13 @@ Side branch into android-shell-8046. Rebases last after the 0.8.52 cut (Liu m888
 ## Weakest part
 That TalkBack still offers each link once the Text node has a contentDescription. Narrowed from Compose 1.7.3's
 bytecode: TextLinkScope draws each link as a child Box with combinedClickable, and a parent contentDescription removes
-no children (only clearAndSetSemantics or a merge would). Not heard. Needs a TalkBack-on read on the AVD (the same read #10364 and D still owe).
+no children (only clearAndSetSemantics or a merge would).
+Heard on 2026-12-07 (TalkBack 15, API 35 AVD, evidence in android/evidence/bubbleread-8046, with a control build without
+this change): the bubble is read "Dana, 3:14 AM: The sources are at https..." once, the time line is no longer a stop,
+Actions holds Copy text and Links holds the link. On both builds the link is reached through TalkBack's Links menu, not
+as its own swipe stop (Compose 1.7's way for a link inside text); this change does not alter that.
 Would change my mind: TalkBack skipping the links, in which case the label moves to a leaf before the bubble.
 The device read checks, on a bubble with a link: the links are offered, Copy text is offered, the label is spoken once.
 Known cost of a label: TalkBack's word-by-word reading walks the label ("Dana, 8:05 AM: ...") rather than the bare text,
 as on the iPhone, whose bubble is one labelled element.
-The label is plain text, so a link's words in it carry no "link" cue; TalkBack names the link at its own stop.
+The label is plain text, so a link's words in it carry no "link" cue; the link itself is offered in TalkBack's Links menu.
