@@ -92,6 +92,7 @@ async function run(engine, setting, viewport) {
     }, [TEAMS, DETAIL, setting]);
     await page.goto(PAGE);
     await page.evaluate(async () => {
+      window.__realGs = window.guidedSetupOpen;   // the page's own, saved before any arm stubs it, so the Kosmos+ arms put it back
       const fr = document.getElementById('firstrun');
       if (fr) { fr.hidden = true; fr.style.display = 'none'; }
       for (const el of document.querySelectorAll('[inert]')) el.inert = false;
@@ -286,10 +287,11 @@ const screen = (page) => page.evaluate(() => {
       await page.click('#mk-list .mk-section:not(:first-child) .mk-tile[data-key="mkt"]');
       await page.waitForTimeout(250);
     };
-    const BECAUSE = 'Workflow teams come with Kosmos+.';
-    // plusLead and guidedSetupOpen are the page's own declared functions: keep them to put back (delete cannot remove one).
-    await page.evaluate(() => { window.__realPlusLead = window.plusLead; window.__realGs = window.guidedSetupOpen; });
-    await page.evaluate((b) => { window.__plusDetail = { required: true, have: false, reason: 'no-plus', because: b }; window.__calls = [];
+    // Markup in the reason: the page must show it as text (escaped), so a lost escape fails the "says why" arms below.
+    const BECAUSE = 'Workflow teams come with <b>Kosmos+</b>.';
+    // plusLead is the page's own declared function: keep it to put back (delete cannot remove one).
+    await page.evaluate(() => { window.__realPlusLead = window.plusLead; });
+    await page.evaluate((b) => { window.__plusDetail = { required: true, have: false, reason: 'not-plus', because: b }; window.__calls = [];
       window.guidedSetupOpen = (key) => { window.__calls.push(['guidedSetupOpen', key]); };
       window.plusLead = () => { window.__calls.push(['plusLead']); }; }, BECAUSE);
     await openMkt();
@@ -307,7 +309,7 @@ const screen = (page) => page.evaluate(() => {
     await page.click('#mk-add');
     chk(JSON.stringify(await page.evaluate(() => window.__calls)) === JSON.stringify([['guidedSetupOpen', 'mkt']]), `${name}: with Kosmos+, Add opens guided setup (control)`, JSON.stringify(await page.evaluate(() => window.__calls)));
     // The page's own plusLead (#10414): without Kosmos+, Add opens Settings at its Kosmos+ section, Join Kosmos+ in view.
-    await page.evaluate((b) => { window.__plusDetail = { required: true, have: false, reason: 'no-plus', because: b };
+    await page.evaluate((b) => { window.__plusDetail = { required: true, have: false, reason: 'not-plus', because: b };
       window.plusLead = window.__realPlusLead; window.__calls = []; }, BECAUSE);
     await openMkt();
     await page.click('#mk-add');
