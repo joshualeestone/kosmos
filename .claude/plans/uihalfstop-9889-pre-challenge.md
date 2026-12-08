@@ -2,11 +2,11 @@
 pre_challenge: true
 method: challenge-loop
 branch: uihalfstop-9889
-diff_hash: 3ae0f8bbe6c9e55febc1976a04ba881c0a70853007b5d8dfa86ac59018d1abc9
+diff_hash: 8440a6c5ff3928b46c201f7ec8f4a96c74f8ab92cf0753bc3f653f44669c2f80
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-07T03:47:24Z
-iterations: 6
+timestamp: 2026-12-08T17:01:33Z
+iterations: 7
 converged: true
 ---
 
@@ -25,26 +25,26 @@ Validation: pre-PR subset, 491 tests, 490 pass, 0 fail (one skipped), audit clea
 **Reviewer model:** opus
 **New findings:** 0 BLOCKERs, 3 WARNINGs, 0 CONVENTIONs, 3 NITs
 **Self-generated:** 0 of the above
-- [WARNING] .github/workflows/ios.yml:639 — a half re-run alone was stopped by a failure carried over from an earlier attempt --> FIXED (def9c36c53): count only failures with completed_at >= the attempt's run_started_at
-- [WARNING] .github/workflows/ios.yml:639 — a failed route (tolerated by design) stopped every half --> FIXED (def9c36c53): route excluded
-- [WARNING] .github/workflows/ios.yml:633 — actions: read token reachable by the pull request's code through checkout --> FIXED (def9c36c53): persist-credentials false; treeskip prose corrected
-- [NIT] ios.yml:629 — the 164-minute claim was narrower than measured --> comment rewritten
-- [NIT] ios.yml:631 — the record job's name unquoted --> comment rewritten
-- [NIT] test — why bash -e --> comment added
+- [WARNING] .github/workflows/ios.yml:639: a half re-run alone was stopped by a failure carried over from an earlier attempt --> FIXED (def9c36c53): count only failures with completed_at >= the attempt's run_started_at
+- [WARNING] .github/workflows/ios.yml:639: a failed route (tolerated by design) stopped every half --> FIXED (def9c36c53): route excluded
+- [WARNING] .github/workflows/ios.yml:633: actions: read token reachable by the pull request's code through checkout --> FIXED (def9c36c53): persist-credentials false; treeskip prose corrected
+- [NIT] ios.yml:629: the 164-minute claim was narrower than measured --> comment rewritten
+- [NIT] ios.yml:631: the record job's name unquoted --> comment rewritten
+- [NIT] test: why bash -e --> comment added
 
 #### Iteration 2
 **Reviewer model:** sonnet
 **New findings:** 0 BLOCKERs, 1 WARNING, 0 CONVENTIONs, 2 NITs
 **Self-generated:** 0 of the above
-- [WARNING] ios.yml:~640 — a failed sibling half stops the other, hiding its own reds until a re-run --> DEFERRED: it is the saving itself (164 of 218 minutes); recorded in the plan (f596b98f59)
-- [NIT] ios.yml — per_page=100, one page (fails safe) --> named in the plan
-- [NIT] test — job() parser indent assumption
+- [WARNING] ios.yml:~640: a failed sibling half stops the other, hiding its own reds until a re-run --> DEFERRED: it is the saving itself (164 of 218 minutes); recorded in the plan (f596b98f59)
+- [NIT] ios.yml: per_page=100, one page (fails safe) --> named in the plan
+- [NIT] test: job() parser indent assumption
 
 #### Iteration 3
 **Reviewer model:** opus
 **New findings:** 0 BLOCKERs, 1 WARNING, 0 CONVENTIONs, 4 NITs
 **Self-generated:** 0 of the above
-- [WARNING] ios.yml:641 — a hung gh call would hold the Mac until the 75-minute limit --> FIXED (7c16aa535b): per-call limit, a hang runs the half
+- [WARNING] ios.yml:641: a hung gh call would hold the Mac until the 75-minute limit --> FIXED (7c16aa535b): per-call limit, a hang runs the half
 - [NIT] route excluded by display name --> FIXED (7c16aa535b): test pins route's name
 - [NIT] a timed-out job reads cancelled --> named in the plan (f566ecb2eb)
 - [NIT] step name does not say NOT TESTED; ui-flaky-count fork-main breadth
@@ -54,16 +54,16 @@ Validation: pre-PR subset, 491 tests, 490 pass, 0 fail (one skipped), audit clea
 **New findings:** 0 BLOCKERs, 1 WARNING, 0 CONVENTIONs, 3 NITs
 **Self-generated:** 0 of the above
 **Duplicates of prior findings:** 1 (sibling half, iteration 2)
-- [WARNING] ios.yml:630 — the Actions API's attempt listing is relied on but unguarded in CI --> DEFERRED: measured live on run 47611554106 attempts 1-4, a live call cannot be a suite test, damage bounded to a wasted re-run; named as the plan's weakest premise with what to watch (ceb2f5462c)
+- [WARNING] ios.yml:630: the Actions API's attempt listing is relied on but unguarded in CI --> DEFERRED: measured live on run 47611554106 attempts 1-4, a live call cannot be a suite test, damage bounded to a wasted re-run; named as the plan's weakest premise with what to watch (ceb2f5462c)
 
 #### Iteration 5
 **Reviewer model:** opus
 **New findings:** 2 BLOCKERs, 2 WARNINGs, 0 CONVENTIONs, 3 NITs
 **Self-generated:** 2 of the above (the alarm wrapper and its stand-in were written in 7c16aa535b)
-- [BLOCKER] ios.yml:645 — gh (Go) ignores SIGALRM, so alarm+exec was no limit (reproduced: answered after 4 s) --> FIXED (89fac72f63): perl forks gh, sends TERM then KILL, exits 124
-- [BLOCKER] test:93 — the stand-in `exec sleep` dies on SIGALRM, so the test certified the false claim --> FIXED (89fac72f63): stand-in ignores ALRM (and one case TERM); perturbed: the alarm-only wrapper now fails at 30.2 s
-- [WARNING] plan:43 — false statements about the limit --> FIXED (865c8661b4)
-- [WARNING] ios.yml:616, 710 — fail-fast comments implied fully independent halves --> FIXED (89fac72f63)
+- [BLOCKER] ios.yml:645: gh (Go) ignores SIGALRM, so alarm+exec was no limit (reproduced: answered after 4 s) --> FIXED (89fac72f63): perl forks gh, sends TERM then KILL, exits 124
+- [BLOCKER] test:93: the stand-in `exec sleep` dies on SIGALRM, so the test certified the false claim --> FIXED (89fac72f63): stand-in ignores ALRM (and one case TERM); perturbed: the alarm-only wrapper now fails at 30.2 s
+- [WARNING] plan:43: false statements about the limit --> FIXED (865c8661b4)
+- [WARNING] ios.yml:616, 710: fail-fast comments implied fully independent halves --> FIXED (89fac72f63)
 - [NIT] EARLY_STOP_TIMEOUT_S unexplained --> comment added; [NIT] fork named main --> plan; [NIT] job names unescaped in ::error:: (internal names only)
 
 #### Iteration 6
@@ -71,7 +71,14 @@ Validation: pre-PR subset, 491 tests, 490 pass, 0 fail (one skipped), audit clea
 **New findings:** 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 3 NITs
 **Self-generated:** 0 of the above
 **Duplicates of prior findings:** 1 (sibling half, iteration 2, deferred)
-**Converged** — no new actionable findings.
+**Converged**: no new actionable findings.
+
+#### Iteration 7 (sonnet, whole branch, after the replay onto main 4645cf4d5e)
+The branch's net change was re-applied onto main as one commit by three-way merge with no conflict (main had gained fix 5: the route step's ui output, the tested job's record, ios-ui-label.yml). One blind reviewer read the whole diff and both workflow files as they now stand.
+- [BLOCKER] none. [WARNING] none.
+- [NIT] a half that stopped itself is a failed job, so later halves name it in their stop message; no effect on what runs (reasoned). Not changed.
+- [NIT] the static test's permissions assertion matches anywhere in the job text (reasoned). Not changed.
+- Measured by the reviewer on a real run with four attempts: run_started_at is the attempt's own start, and a job not re-run keeps its earlier completed_at, so a failure carried over does not stop a half on "Re-run failed jobs". All four guards exit 0 (the half-stop node test 4 of 4, treeskip, uiready, uilabel).
 
 ### Final Ledger
 
