@@ -55,9 +55,22 @@ function access(deps) {
  * @param {{remote?:object}} [deps]
  */
 function forTeam(key, cat, deps) {
-  const team = cat && typeof cat.team === 'function' ? cat.team(String(key || '')) : null;
-  if (!requires(team)) return null;
-  return { required: true, ...access(deps) };
+  const k = String(key || '');
+  const team = cat && typeof cat.team === 'function' ? cat.team(k) : null;
+  if (team) return requires(team) ? { required: true, ...access(deps) } : null;
+  /* kosmos#10432: a module (the marketplace's single agent) is locked by the same rule, read from the RAW catalogue
+     list (cat.modules().find would skip a malformed one; this reads what the catalogue published) and worded for an
+     agent added on its own. A key that is a team's is the team's (teamseed reads it the same way). */
+  const raw = cat && typeof cat.rawModule === 'function' ? cat.rawModule(k) : null;
+  if (!requires(raw)) return null;
+  const a = access(deps);
+  return { required: true, ...a, ...(a.because ? { because: forModule(a.because) } : {}) };
 }
 
-module.exports = { requires, access, forTeam, NOT_PLUS, SIGNED_OUT, CANNOT_TELL };
+/** The lock's sentences, worded for a module. */
+function forModule(t) {
+  return t.split('The other teams here are free to add.').join('Teams without one are free to add.')
+    .split('This team').join('This module').split('this team').join('this module');
+}
+
+module.exports = { requires, access, forTeam, forModule, NOT_PLUS, SIGNED_OUT, CANNOT_TELL };

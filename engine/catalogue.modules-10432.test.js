@@ -1,0 +1,186 @@
+'use strict';
+require('../test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
+/**
+ * kosmos#10432: the marketplace's modules on the board (shape decided on #10431). A module is one agent carrying one
+ * written skill, published under the catalogue's top-level `modules` list.
+ * - engine/catalogue.js reads the list, checks each entry and leaves a malformed one out alone, and builds the agent's
+ *   instruction file: the skill with its name filled in, the running record every role gets, the messaging block;
+ * - engine/teamseed.js lists a module after the teams, opens it, and builds it as ONE agent whose skill is its whole
+ *   instructions (never a brief layered into a role), with setup answers worded for an agent added on its own;
+ * - engine/plusteam.js locks it like a workflow team, a module this board cannot read included.
+ * The catalogue is the published fixture plus modules, signed with a test key into a sandboxed data root.
+ */
+const os = require('node:os');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const SANDBOX = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-modules-10432-'));
+process.env.AGENT_WORKFORCE_WORKERS = path.join(SANDBOX, 'workers');
+process.env.AGENT_WORKFORCE_LAUNCH = path.join(SANDBOX, 'LaunchAgents');
+process.env.AGENT_WORKFORCE_HOME = path.join(SANDBOX, 'home');
+process.env.AGENT_WORKFORCE_DATA = path.join(SANDBOX, 'support');
+process.env.AGENT_WORKFORCE_CLAUDE_CONFIG = path.join(SANDBOX, 'claude.json');
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fixture = require('../test-support/catalogue-fixture');
+const catalogue = require('./catalogue');
+const teamseed = require('./teamseed');
+const plusteam = require('./plusteam');
+const roles = require('./roles');
+const messages = require('./messages');
+
+const BASE = JSON.parse(fs.readFileSync(fixture.FIXTURE, 'utf8'));
+const SKILL = ['You are **{{NAME}}**, a tidy-up helper.', '', 'You tidy one export at a time and list every change.', '', '## What you never do', '', '- Change the original.'];
+function mod(over) {
+  return {
+    key: 'tidy-up', rank: 1, label: 'Tidy Up', blurb: 'Tidies an export', purpose: 'Messy in, tidy out',
+    project: { name: 'Tidy exports', goal: 'Every export tidied, every change listed' },
+    agent: { slot: 'module', title: 'Data Tidier', name: 'Matilda', focus: ['Tidies one export at a time'],
+      avatar: { image: 'avatars/module-tidy-up.webp', imageSha256: 'a'.repeat(64), presentation: 'woman' } },
+    skill: { label: 'Tidy Up', blurb: 'Tidies an export', firstAction: 'Give me one export.', instructions: SKILL },
+    workflow: { promise: 'A tidy copy of every export', setup: [
+      { key: 'date-format', ask: 'Which date format?', choices: ['2026-03-12', '12/03/2026'], default: '2026-03-12' },
+      { key: 'folder', ask: 'Which folder?', optional: true }] },
+    ...over,
+  };
+}
+/** Store BASE plus `modules` (or with no modules key when undefined) as the board's signed catalogue. */
+function hold(modules) {
+  const c = { ...BASE, ...(modules === undefined ? {} : { modules }) };
+  fixture.storeSigned(JSON.stringify(c, null, 1), catalogue.MIN_SERIAL);
+  teamseed.setCatalogue(null);
+}
+const quiet = (fn) => { const e = console.error; console.error = () => {}; try { return fn(); } finally { console.error = e; } };
+
+test('#10432: a catalogue without modules lists none, and its roles and teams read exactly as before (CONTROL: with modules, the same)', () => {
+  hold(undefined);
+  assert.deepEqual(catalogue.modules(), []);
+  const teamsBefore = catalogue.teams();
+  const rolesBefore = catalogue.rawRoles();
+  hold([mod({})]);
+  assert.equal(catalogue.modules().length, 1, 'CONTROL: the module is read');
+  assert.deepEqual(catalogue.teams(), teamsBefore, 'teams are untouched by a modules list');
+  assert.deepEqual(catalogue.rawRoles(), rolesBefore, 'roles are untouched by a modules list');
+});
+
+test('#10432: each malformed module is left out alone, never the catalogue; a repeated key keeps the first (CONTROL: the good ones by rank)', () => {
+  const bad = [
+    mod({ key: 'Bad Key' }), mod({ key: 'no-rank', rank: 1.5 }), mod({ key: 'no-project', project: null }),
+    mod({ key: 'no-agent', agent: { slot: 'lead', title: 'x', name: 'y', focus: [] } }),
+    mod({ key: 'no-skill', skill: { label: 'x', blurb: 'y', firstAction: 'z', instructions: [] } }),
+    mod({ key: 'no-setup', workflow: undefined }),
+    mod({ key: 'marker', skill: { label: 'x', blurb: 'y', firstAction: 'z', instructions: ['<!-- kosmos:x -->'] } }),
+    mod({ key: 'template', skill: { label: 'x', blurb: 'y', firstAction: 'z', instructions: ['{{OTHER}}'] } }),
+  ];
+  hold([mod({ key: 'second', rank: 2 }), ...bad, mod({ key: 'first', rank: 1 }), mod({ key: 'first', rank: 3, label: 'Dup' })]);
+  const got = quiet(() => catalogue.modules());
+  assert.deepEqual(got.map((m) => m.key), ['first', 'second']);
+  assert.equal(got[0].label, 'Tidy Up', 'the first of two with one key is kept');
+  assert.ok(catalogue.status().loaded, 'the catalogue itself was taken');
+  for (const m of bad) assert.ok(catalogue.moduleProblem(m), 'refused: ' + m.key);
+  assert.equal(catalogue.moduleProblem(mod({})), null, 'CONTROL: the well formed module passes');
+});
+
+test('#10432: the agent\'s instruction file is the skill with its name filled in, then the running record and the messaging block', () => {
+  hold([mod({})]);
+  const text = catalogue.moduleInstructions('tidy-up', 'Matilda');
+  const skill = SKILL.join('\n').split('{{NAME}}').join('Matilda');
+  assert.ok(text.startsWith(skill), 'the skill comes first, exactly');
+  assert.ok(!text.includes('{{NAME}}'));
+  assert.ok(text.includes(roles.SUMMARY_RHYTHM.trim()), 'the running record every role gets');
+  assert.ok(text.includes(messages.START) && text.includes(messages.END), 'the messaging block');
+  assert.equal(catalogue.moduleInstructions('no-such', 'Matilda'), null);
+});
+
+test('#10432: the list shows a module after every team, as one agent that comes with Kosmos+ (CONTROL: teams unchanged)', () => {
+  hold(undefined);
+  const before = teamseed.list();
+  hold([mod({})]);
+  const r = teamseed.list();
+  assert.equal(r.ok, true);
+  assert.deepEqual(r.teams.slice(0, before.teams.length), before.teams, 'the teams, in their order, are what they were');
+  const last = r.teams[r.teams.length - 1];
+  assert.deepEqual(last, { key: 'tidy-up', label: 'Tidy Up', blurb: 'Tidies an export', kind: 'module', rank: 1, count: 1, module: true,
+    workflow: { promise: 'A tidy copy of every export', featured: false, questions: 2 }, plus: true });
+});
+
+test('#10432: a module whose key is a team\'s is left out, so a key always means one thing', () => {
+  const teamKey = BASE.teams[0].key;
+  hold([mod({ key: teamKey })]);
+  assert.equal(teamseed.list().teams.filter((t) => t.key === teamKey).length, 1);
+  assert.notEqual(teamseed.detail(teamKey).team.module, true, 'the key opens the team');
+});
+
+test('#10432: a module opens as one member, reporting to nobody, with its questions', () => {
+  hold([mod({})]);
+  const d = teamseed.detail('tidy-up');
+  assert.equal(d.ok, true);
+  assert.equal(d.team.module, true);
+  assert.equal(d.team.lead, 'module');
+  assert.deepEqual(d.team.project, { name: 'Tidy exports', goal: 'Every export tidied, every change listed' });
+  assert.equal(d.team.workflow.setup.length, 2);
+  assert.deepEqual(d.members, [{ slot: 'module', title: 'Data Tidier', role: 'ops', name: 'Matilda', reportsTo: null, portrait: true, presentation: 'woman' }]);
+});
+
+test('#10432: a module builds as ONE agent whose skill is its whole instructions; its role is the catalogue\'s when this board has it, else ops', () => {
+  hold([mod({}), mod({ key: 'with-role', rank: 2, agent: { ...mod({}).agent, role: 'data' } }), mod({ key: 'odd-role', rank: 3, agent: { ...mod({}).agent, role: 'no-such-role' } })]);
+  const deps = { taken: () => false, removed: () => false };
+  const r = teamseed.specs({ team: 'tidy-up', names: { module: 'Matilda' }, project: 'p1' }, undefined, deps);
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.equal(r.module, true);
+  assert.equal(r.specs.length, 1);
+  const s = r.specs[0].spec;
+  assert.equal(s.instructions, catalogue.moduleInstructions('tidy-up', 'Matilda'));
+  assert.equal(s.teamInstructions, undefined, 'never layered into a role\'s text');
+  assert.equal(s.role, 'ops');
+  assert.equal(s.label, 'Data Tidier');
+  assert.equal(s.reportsTo, null);
+  assert.deepEqual(s.projects, ['p1']);
+  assert.equal(teamseed.specs({ team: 'with-role', names: { module: 'Matilda' } }, undefined, deps).specs[0].spec.role, 'data');
+  assert.equal(teamseed.specs({ team: 'odd-role', names: { module: 'Matilda' } }, undefined, deps).specs[0].spec.role, 'ops');
+  const unnamed = teamseed.specs({ team: 'tidy-up', names: { module: '' } }, undefined, deps);
+  assert.equal(unnamed.ok, false, 'a name is still required');
+});
+
+test('#10432: setup answers reach the module\'s agent, worded for an agent added on its own (CONTROL: a bad answer is refused)', () => {
+  hold([mod({})]);
+  const deps = { taken: () => false, removed: () => false };
+  const bad = teamseed.specs({ team: 'tidy-up', names: { module: 'Matilda' }, project: 'p1', setup: { 'date-format': 'never' } }, undefined, deps);
+  assert.equal(bad.ok, false);
+  const r = teamseed.specs({ team: 'tidy-up', names: { module: 'Matilda' }, project: 'p1', setup: { 'date-format': '2026-03-12' } }, undefined, deps);
+  assert.equal(r.ok, true, JSON.stringify(r));
+  const ins = r.specs[0].spec.instructions;
+  assert.match(ins, /## Your setup/);
+  assert.match(ins, /before you were added/);
+  assert.doesNotMatch(ins, /your team was made/);
+  assert.match(ins, /- date-format \(Which date format\?\): 2026-03-12/);
+  assert.equal(r.setup.file, 'setup-answers-tidy-up.md');
+  assert.match(r.setup.text, /when this agent was added/);
+  assert.doesNotMatch(r.setup.text, /team's lead/);
+});
+
+test('#10432: a module comes with Kosmos+, a module this board cannot read included; the words name a module', () => {
+  hold([mod({}), mod({ key: 'unreadable', rank: 2, rank2: 1, project: null })]);
+  const no = { enrolled: () => true, kosmosPlus: () => false, read: () => ({ ok: true, standing: 'lapsed' }), refreshStandingIfStale: async () => {} };
+  const yes = { enrolled: () => true, kosmosPlus: () => true, read: () => ({ ok: true, standing: 'good' }), refreshStandingIfStale: async () => {} };
+  const cat = teamseed.catalogue();
+  const p = plusteam.forTeam('tidy-up', cat, { remote: no });
+  assert.equal(p.required, true);
+  assert.equal(p.have, false);
+  assert.match(p.because, /^This module comes with Kosmos\+/);
+  assert.doesNotMatch(p.because, /this team/i, 'it says module where the team wording said this team');
+  assert.deepEqual(plusteam.forTeam('tidy-up', cat, { remote: yes }), { required: true, have: true }, 'CONTROL: a subscriber may add it');
+  const u = quiet(() => plusteam.forTeam('unreadable', cat, { remote: no }));
+  assert.equal(u.required, true, 'a module the board cannot read still locks, never reads as free');
+  assert.equal(plusteam.forTeam('no-such-module', cat, { remote: no }), null);
+});
+
+test('#10432: a module\'s portrait is looked up by its key and the slot "module"', async () => {
+  hold([mod({})]);
+  const r = await catalogue.portrait('tidy-up', 'module');
+  assert.equal(r.ok, false);
+  assert.equal(r.because, 'a test run does not download portraits', 'reached the download step, so the module and its portrait were found');
+  const missing = await catalogue.portrait('no-such', 'module');
+  assert.match(missing.because, /there is no module called/);
+});

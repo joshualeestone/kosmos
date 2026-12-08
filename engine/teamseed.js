@@ -197,19 +197,24 @@ function setupAnswers(wf, given) {
 
 /** The file the answers are kept in, in the project folder: "- key: answer" lines a person can read and edit
  *  (the shape slice D's trial already reads, #10406), then the questions still to ask. */
-function setupFileText(teamLabel, s) {
+function setupFileText(teamLabel, s, mod) {
   const out = ['# Setup answers for ' + teamLabel, '',
-    'Your answers when the team was made. Change any line here and tell the team\'s lead; the lead reads this file.', ''];
+    mod ? 'Your answers when this agent was added. Change any line here and tell the agent; it reads this file.'
+      : 'Your answers when the team was made. Change any line here and tell the team\'s lead; the lead reads this file.', ''];
   for (const a of s.answers) out.push('- ' + a.key + ': ' + a.answer);
   if (s.later.length) {
-    out.push('', '## Still to answer', '', 'The lead asks these once the team is working. Add the answer after the colon.', '');
+    out.push('', '## Still to answer', '', (mod ? 'The agent asks these once it is working.' : 'The lead asks these once the team is working.') + ' Add the answer after the colon.', '');
     for (const q of s.later) out.push('- ' + q.key + ': ');
   }
   return out.join('\n') + '\n';
 }
 
 /** The section added to the LEAD's brief only: what was answered, where the answers live, and what to ask next. */
-function setupBriefSection(s, inProject, file, fileThere) {
+function setupBriefSection(s, inProject, file, fileThere, mod) {
+  // kosmos#10432: a module's one agent reads the same section, worded for an agent added on its own.
+  const w = (t) => !mod ? t : t.split('before your team was made').join('before you were added')
+    .split('time this team was made').join('time this module was added').split('Your team has no project').join('You have no project')
+    .split('once your team is working').join('once you are working');
   const where = !inProject ? null : fileThere
     ? ['The person answered these before your team was made. ' + file + ' was already in your project folder, from an earlier',
       'time this team was made, and was left as it is: these lines are the newer answers. Tell the person, and ask which to keep.']
@@ -230,7 +235,7 @@ function setupBriefSection(s, inProject, file, fileThere) {
   }
   out.push('', 'Never ask for a password, key, token or account number in conversation or in that file: those go through',
     'Connections in Kosmos.');
-  return out.join('\n') + '\n';
+  return w(out.join('\n') + '\n');
 }
 
 /** The look for a heading: { icon, colour }, two names the page maps to its own art, or null. Looked up by the
@@ -267,6 +272,25 @@ function workflowOf(team) {
 }
 
 /** For the Team dropdown: every seeded team, business then personal, each by rank. */
+/* kosmos#10432: a catalogue module (shape decided on #10431) read as a ONE-member team, so list, detail and specs take
+   it on the paths a team already uses, the Kosmos+ lock and the setup answers included. Its one agent is the member
+   (slot "module", reporting to nobody), and its skill is that member's WHOLE instructions (catalogue
+   moduleInstructions), never a brief layered into a role. Its role is the catalogue's agent.role when this board has
+   that role, else MODULE_ROLE: create needs a role, and the label the person sees is the agent's title either way.
+   A module whose key is also a team's is left out, so the key always means one thing. */
+const MODULE_ROLE = 'ops';
+function moduleAsTeam(key, c) {
+  if (!c || typeof c.moduleEntry !== 'function') return null;
+  if (typeof c.team === 'function' && c.team(key)) return null;
+  const m = c.moduleEntry(key);
+  if (!m) return null;
+  const roles = require('./roles');
+  const role = typeof m.agent.role === 'string' && roles.byKey(m.agent.role) ? m.agent.role : MODULE_ROLE;
+  return { key: m.key, label: m.label, blurb: m.blurb, purpose: m.purpose, kind: 'module', rank: m.rank, project: m.project,
+    workflow: m.workflow, module: true,
+    members: [{ slot: m.agent.slot, role, title: m.agent.title, name: m.agent.name, focus: m.agent.focus, reportsTo: null, avatar: m.agent.avatar }] };
+}
+
 function list(cat) {
   const c = cat === undefined ? catalogue() : cat;
   const gone = notHeld(c);
@@ -290,8 +314,19 @@ function list(cat) {
       ...(plusteam.requires(t) ? { plus: true } : {}),
     };
   });
+  // kosmos#10432: the modules, after the teams, as their own kind ("module", one agent). Every module has a workflow,
+  // so every one comes with Kosmos+ (plusteam.requires).
+  const mods = typeof c.modules === 'function' ? (c.modules() || []) : [];
+  for (const raw of mods) {
+    const t = moduleAsTeam(raw.key, c);
+    if (!t) continue;
+    const wf = workflowOf(t);
+    teams.push({ key: t.key, label: t.label, blurb: t.blurb, kind: 'module', rank: t.rank, count: 1, module: true,
+      ...(wf ? { workflow: { promise: wf.promise, featured: false, questions: wf.setup.length } } : {}),
+      ...(plusteam.requires(t) ? { plus: true } : {}) });
+  }
   // The catalogue's own order (business, then personal, each by rank): ranks restart per kind, so rank
-  // alone would interleave the two. Sorted here too, since a catalogue handed in may not be in order.
+  // alone would interleave the two. Modules come last (kindOrder 2). Sorted here too, since a catalogue handed in may not be in order.
   const kindOrder = (k) => { const i = ['business', 'personal'].indexOf(k); return i === -1 ? 2 : i; };
   teams.sort((a, b) => kindOrder(a.kind) - kindOrder(b.kind) || (a.rank || 0) - (b.rank || 0) || String(a.label).localeCompare(String(b.label)));
   return { ok: true, teams };
@@ -302,7 +337,7 @@ function detail(key, cat) {
   const c = cat === undefined ? catalogue() : cat;
   const gone = notHeld(c);
   if (gone) return { ok: false, because: gone, unavailable: true };
-  const team = c.team(key);
+  const team = c.team(key) || moduleAsTeam(key, c);
   if (!team) return { ok: false, because: 'there is no prebuilt team called ' + JSON.stringify(String(key)), notFound: true };
   const lead = leadSlot(team);
   // Refused here too, so the confirm screen never shows a team Create would then refuse.
@@ -316,7 +351,7 @@ function detail(key, cat) {
   return {
     ok: true,
     team: { key: team.key, label: team.label, purpose: team.purpose, caution: typeof team.caution === 'string' ? team.caution : null, project: team.project || null, lead,
-      workflow: workflowOf(team) },
+      workflow: workflowOf(team), ...(team.module ? { module: true } : {}) },
     members,
   };
 }
@@ -354,7 +389,7 @@ function specs(req, cat, deps) {
   const gone = notHeld(c);
   if (gone) return { ok: false, because: gone, unavailable: true };
   const key = req && req.team;
-  const team = c.team(key);
+  const team = c.team(key) || moduleAsTeam(key, c);
   if (!team) return { ok: false, because: 'there is no prebuilt team called ' + JSON.stringify(String(key)), notFound: true };
   const lead = leadSlot(team);
   if (!lead) return { ok: false, because: 'this prebuilt team has no single lead, so it cannot be made' };
@@ -412,6 +447,13 @@ function specs(req, cat, deps) {
      version lacks among them), so a member is never made with its team brief silently missing. */
   const briefs = {};
   for (const m of membersOf(team)) {
+    if (team.module) {
+      // kosmos#10432: the module's skill is the agent's whole instruction file (with the name filled in, the running
+      // record and the messaging block), sent as `instructions`, which create takes verbatim.
+      briefs[m.slot] = typeof c.moduleInstructions === 'function' ? c.moduleInstructions(team.key, names[m.slot]) : null;
+      if (typeof briefs[m.slot] !== 'string' || !briefs[m.slot]) return { ok: false, because: 'the ' + m.title + '\'s instructions could not be made' };
+      continue;
+    }
     const why = typeof c.memberProblem === 'function' ? c.memberProblem(team.key, m.slot, names) : null;
     if (why) return { ok: false, because: why };
     /* Only the team section: create layers it INTO the role's own instructions, which already carry the
@@ -436,10 +478,10 @@ function specs(req, cat, deps) {
     const s = setupAnswers(wf, req.setup);
     if (!s.ok) return s;
     const file = setupFileFor(team.key);
-    const text = setupFileText(team.label, s);
+    const text = setupFileText(team.label, s, team.module);
     // An answers file already there with other text is an earlier one, kept; the same text is this make's own retry.
     const older = inProject && typeof req.setupFileText === 'string' && req.setupFileText !== text;
-    briefs[lead] = briefs[lead].replace(/\n*$/, '\n') + setupBriefSection(s, inProject, file, older);   // one blank line before the section
+    briefs[lead] = briefs[lead].replace(/\n*$/, '\n') + setupBriefSection(s, inProject, file, older, team.module);   // one blank line before the section
     setup = { file, text };
   }
 
@@ -465,7 +507,7 @@ function specs(req, cat, deps) {
       // replace them.
       role: m.role,
       label: m.title,
-      teamInstructions: briefs[m.slot],
+      ...(team.module ? { instructions: briefs[m.slot] } : { teamInstructions: briefs[m.slot] }),
       reportsTo: m.slot === lead ? null : create.slugFor(names[lead]),
       ...(project ? { projects: [project] } : {}),
       ...(provider && provider !== 'anthropic' ? { provider } : {}),
@@ -474,7 +516,7 @@ function specs(req, cat, deps) {
     },
     avatar: { image: (m.avatar && typeof m.avatar.image === 'string' && m.avatar.image) ? m.avatar.image : null },
   }));
-  return { ok: true, team: team.key, specs: out, ...(setup ? { setup } : {}) };
+  return { ok: true, team: team.key, ...(team.module ? { module: true } : {}), specs: out, ...(setup ? { setup } : {}) };
 }
 
 module.exports = {

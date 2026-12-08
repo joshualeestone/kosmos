@@ -377,6 +377,81 @@ function team(key) {
   return t ? structuredClone(t) : null;
 }
 
+/* kosmos#10432: modules, the marketplace's single agents (shape decided on #10431): one agent carrying one written
+   skill, added to a project as an ordinary member. The catalogue publishes them under a top-level `modules` list,
+   which boards before this one never read, so released boards list exactly what they listed. shapeProblem() does
+   NOT check them, as it does not check group (#5021): one malformed module costs that module, never the board its
+   catalogue. Each entry is checked here instead and dropped alone when it fails. Its workflow (the setup questions)
+   is checked by engine/teamseed.js workflowOf, the same rule a team's goes through. */
+const MODULE_SLOT = 'module';
+const MODULE_TEXT = (v) => typeof v === 'string' && v.trim().length > 0 && v.length <= 400;
+let loggedModules = '';
+/** Why a catalogue module cannot be used, or null. */
+function moduleProblem(m) {
+  if (!m || typeof m !== 'object' || Array.isArray(m)) return 'it is not an object';
+  if (typeof m.key !== 'string' || !KEY_RE.test(m.key)) return 'its key is not a name';
+  if (!Number.isInteger(m.rank)) return 'its rank is not a whole number';
+  for (const f of ['label', 'blurb', 'purpose']) if (!MODULE_TEXT(m[f])) return `its ${f} is missing`;
+  if (!m.project || typeof m.project !== 'object' || !MODULE_TEXT(m.project.name) || !MODULE_TEXT(m.project.goal)) return 'its project is incomplete';
+  const a = m.agent;
+  if (!a || typeof a !== 'object' || a.slot !== MODULE_SLOT || !MODULE_TEXT(a.title) || !MODULE_TEXT(a.name)
+    || !Array.isArray(a.focus) || !a.focus.every(MODULE_TEXT)) return 'its agent is incomplete';
+  const k = m.skill;
+  if (!k || typeof k !== 'object' || !MODULE_TEXT(k.label) || !MODULE_TEXT(k.blurb) || !isText(k.firstAction)
+    || !Array.isArray(k.instructions) || k.instructions.length < 1 || !k.instructions.every((l) => typeof l === 'string')) return 'its skill is incomplete';
+  if (!m.workflow || typeof m.workflow !== 'object' || Array.isArray(m.workflow)) return 'it has no setup';
+  // The same rule shapeProblem applies to roles and teams: nothing in it may read as a block Kosmos manages or a
+  // template marker other than {{NAME}}.
+  const blob = JSON.stringify(m);
+  if (blob.includes('<!--') || /\{\{(?!NAME\}\})/.test(blob)) return 'it carries a comment or template marker';
+  return null;
+}
+
+/** Every usable module, by rank, each a copy. A malformed one, or a second with a key already seen, is left out
+ *  (and logged once), so the rest still show. [] for a catalogue without the list (every one before #10431). */
+function modules() {
+  const raw = readTeams().modules;
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set();
+  const out = [];
+  const dropped = [];
+  for (const m of raw) {
+    const why = moduleProblem(m) || (seen.has(m.key) ? 'a module before it has the same key' : null);
+    if (why) { dropped.push(`${JSON.stringify(m && m.key)}: ${why}`); continue; }
+    seen.add(m.key);
+    out.push(structuredClone(m));
+  }
+  const log = dropped.join('; ');
+  if (log && log !== loggedModules) { loggedModules = log; console.error('[catalogue] modules left out: ' + log); }
+  return out.sort((x, y) => x.rank - y.rank);
+}
+
+/** The catalogue's module entry for `key` as published, checked or not (a copy), or null: for the Kosmos+ lock
+ *  (plusteam.forTeam), which must lock a module this board cannot read rather than treat it as free. */
+function rawModule(key) {
+  const raw = readTeams().modules;
+  if (!Array.isArray(raw)) return null;
+  const m = raw.find((x) => x && typeof x === 'object' && x.key === String(key || ''));
+  return m ? structuredClone(m) : null;
+}
+
+/** One usable module by key, a copy, or null. (Not called module(): that would hide CommonJS's own.) */
+function moduleEntry(key) {
+  return modules().find((m) => m.key === String(key || '')) || null;
+}
+
+/** The instruction file for a module's agent named `name`: its skill with the name filled in, then the running
+ *  record every role gets (roles.js SUMMARY_RHYTHM), then the messaging block, as memberInstructions() does for a
+ *  team member. null for an unknown module. */
+function moduleInstructions(key, name) {
+  const m = moduleEntry(key);
+  if (!m) return null;
+  const roles = require('./roles');
+  const text = m.skill.instructions.join('\n').split('{{NAME}}').join(String(name)).replace(/\n+$/, '') + roles.SUMMARY_RHYTHM + '\n';
+  const messages = require('./messages');
+  return require('./projects').spliceBlock(text, messages.blockBody(), messages.START, messages.END);
+}
+
 /** Where a downloaded portrait is kept: under its own sha256, so a stored file can only ever be
  *  the image that hash names, and a portrait that changes never reads as the old one. */
 function portraitFile(sha) { return path.join(path.dirname(cacheFile()), 'portraits', `${sha}.webp`); }
@@ -425,10 +500,20 @@ function prunePortraits(keep) {
  */
 async function portrait(teamKey, slot, opts = {}) {
   const no = (because) => ({ ok: false, because });
-  const t = readTeams().teams.find((x) => x.key === String(teamKey || ''));
-  if (!t) return no(`there is no prebuilt team called ${JSON.stringify(String(teamKey))}`);
-  const m = t.members.find((x) => x.slot === slot);
-  if (!m) return no(`the ${t.label} has no member ${JSON.stringify(String(slot))}`);
+  let t;
+  let m;
+  if (slot === MODULE_SLOT) {
+    // kosmos#10432: a module's one agent. Its portrait is named the way a member's is, so the rest is shared.
+    const mod = moduleEntry(teamKey);
+    if (!mod) return no(`there is no module called ${JSON.stringify(String(teamKey))}`);
+    t = { label: mod.label };
+    m = mod.agent;
+  } else {
+    t = readTeams().teams.find((x) => x.key === String(teamKey || ''));
+    if (!t) return no(`there is no prebuilt team called ${JSON.stringify(String(teamKey))}`);
+    m = t.members.find((x) => x.slot === slot);
+    if (!m) return no(`the ${t.label} has no member ${JSON.stringify(String(slot))}`);
+  }
   const a = m.avatar;
   if (!a || a.image === null || a.image === undefined) return no(`the ${m.title} of the ${t.label} has no portrait yet`);
   const sha = a.imageSha256;
@@ -612,4 +697,4 @@ function memberInstructions(teamKey, slot, names) {
   return require('./projects').spliceBlock(text, messages.blockBody(), messages.START, messages.END);
 }
 
-module.exports = { PUBLIC_KEY, FORMAT, MIN_SERIAL, PORTRAIT_MAX_BYTES, cacheFile, portraitFile, check, refresh, status, useKeyForTest, groupOrder, rawRoles, teams, groupLooks, team, leadOf, memberInstructions, memberTeamSection, memberProblem, portrait };
+module.exports = { PUBLIC_KEY, FORMAT, MIN_SERIAL, PORTRAIT_MAX_BYTES, cacheFile, portraitFile, check, refresh, status, useKeyForTest, groupOrder, rawRoles, teams, groupLooks, team, leadOf, memberInstructions, memberTeamSection, memberProblem, portrait, MODULE_SLOT, moduleProblem, modules, rawModule, moduleEntry, moduleInstructions };
