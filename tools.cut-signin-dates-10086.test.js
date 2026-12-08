@@ -1,0 +1,134 @@
+'use strict';
+require('./test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
+/* kosmos#10086 item 3: release.sh step 1h prints when each Claude sign-in on the cut machine ends.
+ * Splinter's conditions (12-07 21:37), each with a test here:
+ *   2. it never refuses or stalls the cut: the reader's exit 2 and 3 are swallowed, and a hang is stopped at the bound;
+ *   3. it runs only in a real cut, never under CI, GITHUB_ACTIONS, a node --test run or a sandbox HOME, where it
+ *      prints only why (no label, no date): both arms, through the step's own lines lifted out of release.sh;
+ *   1 (the pin naming exactly tools/release.sh) is tools.signin-dates-9977.test.js's privacy test. */
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { spawnSync } = require('child_process');
+
+const SKIP = process.platform === 'win32' && 'the cut is a bash script that runs on a Mac; Windows never cuts';
+const LIB = path.join(__dirname, 'tools', 'lib', 'cut-signin-dates.sh');
+const RELEASE = path.join(__dirname, 'tools', 'release.sh');
+const REAL_HOME = os.userInfo().homedir;
+const LABEL = 'fake-account-label-10086';
+
+// A child env with none of the "not a real cut" markers, HOME set to this account's own home.
+function realEnv(extra) {
+  const env = { ...process.env, HOME: REAL_HOME, ...extra };
+  for (const k of ['CI', 'GITHUB_ACTIONS', 'NODE_TEST_CONTEXT']) if (!(extra && k in extra)) delete env[k];
+  return env;
+}
+
+function stubReader(dir, body) {
+  const f = path.join(dir, 'reader.sh');
+  fs.writeFileSync(f, '#!/bin/sh\n' + body + '\n');
+  fs.chmodSync(f, 0o755);
+  return f;
+}
+
+function runLib(script, env) {
+  return spawnSync('bash', ['-c', `set -euo pipefail; . "${LIB}"; ${script}`], { encoding: 'utf8', env: env || realEnv(), timeout: 30000 });
+}
+
+for (const [rc, says] of [[0, 'every Claude sign-in here has more than a day left'], [3, 'ends within a day or has ended'], [2, 'could not be read'], [7, 'the reader exited 7']]) {
+  test(`condition 2: a reader exiting ${rc} prints its lines and the meaning, and the step returns 0`, { skip: SKIP }, () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'csd-'));
+    const reader = stubReader(dir, `echo "${LABEL}  ends 2026-12-09"; exit ${rc}`);
+    const r = runLib(`cut_signin_dates 10 "${reader}"; echo "AFTER rc=$?"`);
+    assert.strictEqual(r.status, 0, r.stderr);
+    assert.match(r.stdout, new RegExp(`^  ${LABEL}  ends 2026-12-09$`, 'm'), 'the reader\'s lines, indented');
+    assert.ok(r.stdout.includes(says), r.stdout);
+    assert.match(r.stdout, /Informational only: the cut goes on\.\nAFTER rc=0\n$/, r.stdout);
+  });
+}
+
+test('condition 2: a hanging reader is stopped at the bound, the step returns 0, and the reader is gone', { skip: SKIP }, () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'csd-'));
+  const pidFile = path.join(dir, 'pid');
+  const reader = stubReader(dir, `echo $$ > "${pidFile}"; echo "${LABEL} partial"; exec sleep 300`);
+  const t0 = Date.now();
+  const r = runLib(`cut_signin_dates 1 "${reader}"; echo "AFTER rc=$?"`);
+  const took = Date.now() - t0;
+  assert.strictEqual(r.status, 0, r.stderr);
+  assert.ok(took < 10000, `returned in ${took} ms, not at the bound`);
+  assert.ok(r.stdout.includes('not read within 1s, so the reader was stopped'), r.stdout);
+  assert.match(r.stdout, /AFTER rc=0\n$/);
+  const pid = Number(fs.readFileSync(pidFile, 'utf8').trim());
+  let alive = true;
+  try { process.kill(pid, 0); } catch { alive = false; }
+  assert.strictEqual(alive, false, `the reader (pid ${pid}) still runs after the bound`);
+});
+
+test('condition 2: a bad bound falls back to the default instead of failing', { skip: SKIP }, () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'csd-'));
+  const reader = stubReader(dir, 'exit 0');
+  const r = runLib(`cut_signin_dates x1 "${reader}"; echo "AFTER rc=$?"`);
+  assert.match(r.stdout, /AFTER rc=0\n$/, r.stdout + r.stderr);
+});
+
+for (const [name, extra, why] of [
+  ['CI', { CI: 'true' }, 'CI is set'],
+  ['GITHUB_ACTIONS', { GITHUB_ACTIONS: 'true' }, 'GITHUB_ACTIONS is set'],
+  ['a node --test run', { NODE_TEST_CONTEXT: 'child-v8' }, 'node --test run'],
+  ['a sandbox HOME', { HOME: '/nonexistent/sandbox-home' }, 'HOME is not this account\'s own home'],
+]) {
+  test(`condition 3: under ${name} the gate names why and returns 0 (skip)`, { skip: SKIP }, () => {
+    const r = runLib('cut_signin_dates_skip_reason && echo SKIP || echo RUN', realEnv(extra));
+    assert.ok(r.stdout.includes(why), r.stdout);
+    assert.match(r.stdout, /SKIP\n$/);
+  });
+}
+
+test('condition 3, control: in a real cut the gate is silent and says run', { skip: SKIP }, () => {
+  const r = runLib('cut_signin_dates_skip_reason && echo SKIP || echo RUN');
+  assert.strictEqual(r.stdout, 'RUN\n', r.stdout + r.stderr);
+});
+
+/* The step itself, lifted out of release.sh (from its step line to step 2's), so this tests what the cut runs, with
+   REPO a temp folder whose reader is a stub printing a fake label. */
+function runStep(env) {
+  const src = fs.readFileSync(RELEASE, 'utf8');
+  const start = src.indexOf('step "== 1h.');
+  const end = src.indexOf('step "== 2.', start);
+  assert.ok(start > 0 && end > start, 'release.sh has step 1h before step 2');
+  const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'csd-repo-'));
+  fs.mkdirSync(path.join(repo, 'tools', 'lib'), { recursive: true });
+  fs.copyFileSync(LIB, path.join(repo, 'tools', 'lib', 'cut-signin-dates.sh'));
+  fs.writeFileSync(path.join(repo, 'tools', 'signin-dates.js'), `console.log(${JSON.stringify(LABEL + '  ends 2026-12-09')}); process.exit(3);\n`);
+  const script = `set -euo pipefail; REPO=${JSON.stringify(repo)}; step() { echo "$1"; }\n${src.slice(start, end)}\necho STEP-DONE`;
+  return spawnSync('bash', ['-c', script], { encoding: 'utf8', env, timeout: 30000 });
+}
+
+test('condition 3, release.sh step 1h in a real cut: prints the dates and goes on', { skip: SKIP }, () => {
+  const r = runStep(realEnv());
+  assert.strictEqual(r.status, 0, r.stderr);
+  assert.ok(r.stdout.includes(LABEL), r.stdout);
+  assert.ok(r.stdout.includes('Informational only: the cut goes on.'), r.stdout);
+  assert.match(r.stdout, /STEP-DONE\n$/);
+});
+
+for (const [name, extra] of [['CI', { CI: 'true' }], ['GITHUB_ACTIONS', { GITHUB_ACTIONS: 'true' }], ['a node --test run', { NODE_TEST_CONTEXT: 'child-v8' }], ['a sandbox HOME', { HOME: '/nonexistent/sandbox-home' }]]) {
+  test(`condition 3, release.sh step 1h under ${name}: no label and no date reach the log, and it goes on`, { skip: SKIP }, () => {
+    const r = runStep(realEnv(extra));
+    assert.strictEqual(r.status, 0, r.stderr);
+    assert.ok(!r.stdout.includes(LABEL) && !r.stderr.includes(LABEL), r.stdout);
+    assert.ok(!/2026-12-09/.test(r.stdout + r.stderr), r.stdout);
+    assert.match(r.stdout, /sign-in dates: not read here \(.+\)\. They are read only in a real cut/);
+    assert.match(r.stdout, /STEP-DONE\n$/);
+  });
+}
+
+test('condition 4: step 1h writes nowhere but stdout (no file, card, room or manifest write in its lines)', { skip: SKIP }, () => {
+  const src = fs.readFileSync(RELEASE, 'utf8');
+  const step = src.slice(src.indexOf('step "== 1h.'), src.indexOf('step "== 2.'));
+  const code = step.split('\n').filter((l) => !/^\s*#/.test(l)).join('\n');
+  assert.ok(!/>>?\s*[^&\s]|\btee\b|gh |kosmos (post|msg)|manifest/.test(code), code);
+  assert.ok(!/\|\|\s*(exit|return)|\bexit\b/.test(code), 'step 1h has no exit: it can never refuse the cut');
+});

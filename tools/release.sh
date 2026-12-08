@@ -1089,6 +1089,20 @@ _lo_fams="arm64"; [ "$CUT_LINUX" = yes ] && _lo_fams="arm64 linux-x64"
 # shellcheck disable=SC2086   # the family list is split on purpose
 release_leftovers_clear "$SITE" "$V" "${HOST:-https://installkosmos.com}" $_lo_fams || { echo "nothing was built"; exit 1; }
 
+step "== 1h. when each Claude sign-in on this machine ends, for the promote's agent gate (kosmos#10086), informational =="
+# The promote's agent-online gate runs on this machine hours from now, and it held on 0.8.48, 0.8.51 and 0.8.52 because
+# a Claude sign-in here had ended, a date readable days ahead. Printed here so the person cutting can act before then.
+# NEVER refuses or stalls the cut (bounded, every exit swallowed), and runs ONLY in a real cut: never under CI or
+# GITHUB_ACTIONS (kosmos's Actions logs are public), a node --test run, or a sandbox HOME, where it prints only why.
+# Its lines stay in this terminal and the local cut log (Splinter's ruling on #10086, 12-07 21:37). This file is the one
+# place outside the reader and its tests allowed to name the reader (tools.signin-dates-9977.test.js).
+. "$REPO/tools/lib/cut-signin-dates.sh"
+if _sd_skip="$(cut_signin_dates_skip_reason)"; then
+  echo "sign-in dates: not read here ($_sd_skip). They are read only in a real cut, so they never reach a CI log."
+else
+  cut_signin_dates 90 node "$REPO/tools/signin-dates.js" --warn-days 1
+fi
+
 step "== 2. the version, in one place =="
 node -e "
 const fs=require('fs'),p='$REPO/package.json';

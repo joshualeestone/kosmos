@@ -1,0 +1,82 @@
+# shellcheck shell=bash
+# kosmos#10086 item 3: a release cut prints when each Claude sign-in on the cut machine ends, before anything is built.
+#
+# WHY: the promote's agent-online gate runs on the cut machine hours after the cut, and on 2026-12-05 (0.8.48) and
+# again on 12-07 (0.8.51, 0.8.52) it held because that machine's Claude sign-in had ended. The end dates are readable
+# days ahead; nobody should learn them from a held gate. So the cut says them at the start, where the person running
+# it can act (sign in again, or plan the hand check).
+#
+# INFORMATIONAL ONLY, NEVER A REFUSAL (Splinter, 12-07 21:37, condition 2): a sign-in ending is not a reason to stop a
+# cut, because the promote has a named hand-check route for exactly that. So cut_signin_dates returns 0 whatever the
+# reader does: exit 2 (cannot tell), exit 3 (one ends soon or has ended), any other exit, or a hang, which is stopped
+# at the bound. It never stalls the cut: the reader runs in the background and is killed at the bound.
+#
+# ONLY IN A REAL CUT (condition 3): kosmos is public and its Actions logs are public, so account labels and end dates
+# must never reach one. cut_signin_dates_skip_reason names why this run is not a real cut, and release.sh then prints
+# only that reason, never a date or a label: GITHUB_ACTIONS or CI set, a node --test run (NODE_TEST_CONTEXT, which
+# node --test sets in every child, including the release.sh its tests spawn), or a HOME that is not this account's
+# own home (every sandbox arm of release.sh's tests sets HOME to a temp folder). release.sh has no dry-run mode.
+#
+# WHERE THE LINES GO (condition 4): stdout only, which is the cut's own terminal and its local log. Not the release
+# manifest, a card or a room. A cut log pasted anywhere public has these lines cut out first.
+#
+# PRIVACY (Splinter 12-05, pinned by the reader's own test): only tools/release.sh may name the reader, so
+# this file never does. release.sh passes the command in.
+
+# The account's own home from the directory service, never from $HOME (which is what is being checked).
+# Empty when it cannot be read, which counts as "not a real cut".
+cut_signin_real_home() {
+  local u; u="$(id -un 2>/dev/null)" || return 0
+  if [ "$(uname -s)" = Darwin ]; then
+    dscl . -read "/Users/$u" NFSHomeDirectory 2>/dev/null | sed -n 's/^NFSHomeDirectory: //p' | head -1 || true
+  else
+    getent passwd "$u" 2>/dev/null | cut -d: -f6 | head -1 || true
+  fi
+}
+
+# Prints why this run must not read the dates and returns 0; returns 1 (printing nothing) in a real cut.
+cut_signin_dates_skip_reason() {
+  if [ -n "${GITHUB_ACTIONS:-}" ]; then echo "GITHUB_ACTIONS is set"; return 0; fi
+  if [ -n "${CI:-}" ]; then echo "CI is set"; return 0; fi
+  if [ -n "${NODE_TEST_CONTEXT:-}" ]; then echo "this is a node --test run"; return 0; fi
+  local real; real="$(cut_signin_real_home)"
+  if [ -z "$real" ]; then echo "this account's home could not be read"; return 0; fi
+  if [ "$real" != "${HOME:-}" ]; then echo "HOME is not this account's own home (a sandbox)"; return 0; fi
+  return 1
+}
+
+# cut_signin_dates <bound seconds> <command...>: run the reader, at most <bound> seconds, print what it said, indented,
+# then one line on what it means. Always returns 0.
+cut_signin_dates() {
+  local bound="$1"; shift
+  case "$bound" in ''|*[!0-9]*) bound=90 ;; esac
+  local out pid rc i=0 msg
+  out="$(mktemp "${TMPDIR:-/tmp}/cut-signin.XXXXXX" 2>/dev/null)" || { echo "sign-in dates: not read (no temp file). Informational only: the cut goes on."; return 0; }
+  # The command itself is the background job (no subshell around it), so $! is its pid and a kill reaches it.
+  "$@" >"$out" 2>&1 </dev/null &
+  pid=$!
+  while kill -0 "$pid" 2>/dev/null; do
+    [ "$i" -lt $((bound * 10)) ] || break
+    sleep 0.1; i=$((i + 1))
+  done
+  if kill -0 "$pid" 2>/dev/null; then
+    kill "$pid" 2>/dev/null || true
+    sleep 0.5
+    kill -9 "$pid" 2>/dev/null || true
+    wait "$pid" 2>/dev/null || true
+    rc=timeout
+  else
+    wait "$pid" 2>/dev/null && rc=0 || rc=$?
+  fi
+  sed 's/^/  /' "$out" 2>/dev/null | head -40 || true
+  rm -f "$out"
+  case "$rc" in
+    0) msg="every Claude sign-in here has more than a day left" ;;
+    3) msg="a Claude sign-in here ends within a day or has ended, so the promote's agent gate may hold on it: sign in again before the promote, or plan the hand check (#10086)" ;;
+    2) msg="a sign-in here could not be read, so this cannot tell" ;;
+    timeout) msg="not read within ${bound}s, so the reader was stopped" ;;
+    *) msg="the reader exited $rc" ;;
+  esac
+  echo "sign-in dates: $msg. Informational only: the cut goes on."
+  return 0
+}
