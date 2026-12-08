@@ -73,3 +73,20 @@ test('reopening the same modal for Connect after Join hides the line and clears 
   assert.equal(els['plus-gate-note'].hidden, true);
   assert.equal(els['plus-gate-note'].textContent, '');
 });
+
+// The invitation's step 1, from the page's real fedInviteText: who to ask is the name alone, else "whoever sent you
+// this", never the address. (docs/browser-checks/render-federation-invite-4649.js pins the whole text in a browser.)
+function invite(you, handle) {
+  const src = liftConst('PLUS_NAME_RULE') + lift('fedInviteLongDate') + lift('fedInviteText');
+  const fm = handle ? { ok: true, project: 'p1', body: { owner: true, owner_name: handle } } : null;
+  return new Function('YOU_NAME', 'FED_MEMBERS', src + '\nreturn fedInviteText;')(you, fm)({ projectId: 'p1', project: 'Spring', code: 'KOS-CODE', expires_at: 0 });
+}
+test('step 1 asks the inviter by name, and never by address', () => {
+  assert.match(invite('Maya Chen', 'maya'), /\n   Joining needs a Kosmos\+ account\. If you have one, sign in to Kosmos\+\. If not, ask Maya Chen whether they have a sign-up code for you before you sign up\.\n/);
+  const addrOnly = invite('', 'maya');
+  assert.match(addrOnly, /^maya\.kosmosplus\.com invited you/);
+  assert.match(addrOnly, /ask whoever sent you this whether/);
+  assert.ok(!/ask maya\.kosmosplus\.com/.test(addrOnly), 'never the address');
+  assert.match(invite('', ''), /^Someone invited you[\s\S]*ask whoever sent you this whether/);
+  assert.match(invite('Maya Chen', 'maya'), /\n   Signing up asks for a six-digit code sent to your email, then a phone number or an authenticator app, then the payment page, where a sign-up code goes if you were given one\.\n2\. /);
+});

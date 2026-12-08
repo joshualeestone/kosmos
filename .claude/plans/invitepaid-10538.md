@@ -13,7 +13,7 @@ price and no code name in product text.
 
 1. `fedInviteText` step 1 becomes three lines: get Kosmos at installkosmos.com; then, indented, "Joining needs a
    Kosmos+ account. If you have one, sign in to Kosmos+. If not, ask <name> whether they have a sign-up code for you
-   before you sign up."; then, indented, what signing up asks for, ending at the payment page "where a sign-up code
+   before you sign up."; then, indented, what signing up asks for (a six-digit code sent to your email, so it is not confused with the sign-up code), ending at the payment page "where a sign-up code
    goes if you were given one" (the code is optional; review 3). The ask target is the inviter's name, else
    "whoever sent you this", never an address (review 2). The inviter's code is always a "sign-up code", distinct
    from the invite code in step 3 (review 1). The indented lines rely on leading spaces, which some paste targets
@@ -34,5 +34,5 @@ price and no code name in product text.
 
 ## Tests
 
-`web.invitepaid-10538.test.js` (4 tests); render-federation-invite-4649 (182 checks), render-fed-plus-gate,
+`web.invitepaid-10538.test.js` (5 tests, one on fedInviteText's step 1 for the name, address-only and neither cases; asking by address turns it red); render-federation-invite-4649 (182 checks), render-fed-plus-gate,
 render-plus-gate-1615, web.fed-plus-gate, web.modal-way-out-1316 pass.
