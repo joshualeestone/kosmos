@@ -4,7 +4,7 @@ require('./test-support/tmpscope'); // this file's temp dirs, removed when it ex
  * kosmos#10538: the Kosmos+ prompt on Join a project gains one line under Josh's sentence, saying joining needs a
  * Kosmos+ account and who to ask, so a person with no account does not first learn it at the sign-up's checkout.
  * Josh's own sentence is unchanged; the "coming soon" member and the connect prompt get no line (the controls).
- * Run from the page's real showPlusGate, lifted out of web/index.html. The invitation's text is checked by
+ * Run from the page's real showPlusGate and fedInviteText (step 1's ask target), lifted out of web/index.html. The invitation's text is checked by
  * docs/browser-checks/render-federation-invite-4649.js, which pins every line of it.
  *
  *   node --test web.invitepaid-10538.test.js
@@ -49,7 +49,7 @@ test('Join: Josh\'s sentence unchanged, and the account line under it', () => {
   assert.equal(els['plus-gate-msg'].textContent, "It's a Kosmos+ feature and you must be logged in to access it.");
   assert.equal(els['plus-gate-note'].hidden, false);
   assert.equal(els['plus-gate-note'].textContent,
-    'Joining a project needs a Kosmos+ account. If someone invited you and you do not have one, ask them whether they have a sign-up code for you before you sign up.');
+    'If someone invited you and you do not have a Kosmos+ account, ask them whether they have a sign-up code for you before you sign up.');
   assert.ok(!/\$|\d/.test(els['plus-gate-note'].textContent), 'no price and no code in the words');
 });
 

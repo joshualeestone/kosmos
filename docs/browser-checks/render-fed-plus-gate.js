@@ -190,7 +190,7 @@ const shown = (v) => v !== 'none' && v !== 'MISSING';
   check('#3495 non-member selecting Join opens the Plus-gate modal, not the join form', gate.join.open, JSON.stringify(gate.join));
   check('#3495 the Join gate shows the JOIN copy', /must be logged in to access it/.test(gate.join.copy), gate.join.copy.slice(0, 90));
   // #10538: Join carries the line that joining needs an account and who to ask; Connect does not (the control).
-  check('#10538 the Join gate says joining needs a Kosmos+ account', /^Joining a project needs a Kosmos\+ account\./.test(gate.join.note), gate.join.note);
+  check('#10538 the Join gate says who to ask when there is no Kosmos+ account', /^If someone invited you and you do not have a Kosmos\+ account, ask them/.test(gate.join.note), gate.join.note);
   check('#10538 control: the connect gate carries no account line', gate.connect.note === '' && gate.connectAgent.note === '', JSON.stringify([gate.connect.note, gate.connectAgent.note]));
   check('#3495 selecting Join snaps the toggle back to Create (gated form never shown)', gate.revertedToCreate, 'create checked=' + gate.revertedToCreate);
   check('#3495 clicking a grayed Add-external button opens the Plus-gate modal', gate.connect.open, JSON.stringify({ open: gate.connect.open }));

@@ -16,7 +16,7 @@ price and no code name in product text.
    before you sign up."; then, indented, what signing up asks for (a six-digit code sent to your email, so it is not confused with the sign-up code), ending at the payment page "where a sign-up code
    goes if you were given one" (the code is optional; review 3). The ask target is the inviter's name, else
    "whoever sent you this", never an address (review 2). The inviter's code is always a "sign-up code", distinct
-   from the invite code in step 3 (review 1). The indented lines rely on leading spaces, which some paste targets
+   from the invite code in step 3, which now says "Paste this invite code" (reviews 1 and 5). The indented lines rely on leading spaces, which some paste targets
    strip; accepted, since they then read as plain lines under step 1.
 2. The shared Kosmos+ prompt (`showPlusGate`) gains `#plus-gate-note`, shown only for `join`:
    `PLUS_GATE_JOIN_NOTE`, which asks the same hedged question ("whether they have a sign-up code for you"). Josh's own sentence above it is unchanged. The modal's aria-describedby names both.
@@ -36,3 +36,6 @@ price and no code name in product text.
 
 `web.invitepaid-10538.test.js` (5 tests, one on fedInviteText's step 1 for the name, address-only and neither cases; asking by address turns it red); render-federation-invite-4649 (182 checks), render-fed-plus-gate,
 render-plus-gate-1615, web.fed-plus-gate, web.modal-way-out-1316 pass.
+
+- The Join note starts at its new information ("If someone invited you and you do not have a Kosmos+ account, ..."), so it
+  does not repeat Josh's sentence just above it (review 5).
