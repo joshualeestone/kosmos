@@ -439,9 +439,10 @@ function sweepOnce(o) {
   const log = (o && typeof o.log === 'function') ? o.log : null;
   const heldByMove = o && o.heldByMove;   // #6173: remove.heldByMove
   /* kosmos#9486 slice 4: the board decides on the sweeps' shared reading, which can be up to its TTL old. Before an
-     agent is handled, fresh() reads the cards NOW (at most once a sweep, only when something would be handled) and the
-     agent is planned again from its fresh card: handled only if that plan is still trust-and-restart. A fresh read
-     that fails holds it (no attempt counted). Absent, the roster is acted on as before. */
+     agent is handled, fresh() reads the cards NOW (at most once a sweep, only when something would be handled, or an
+     escalation is new, #10056) and the agent is planned again from its fresh card: handled only if that plan is still
+     trust-and-restart. A fresh read that fails holds a restart (no attempt counted). Absent, the roster is acted on as
+     before. */
   const freshOf = (o && typeof o.fresh === 'function') ? o.fresh : null;
   let freshRows;   // undefined: not read yet this sweep
   /* kosmos#9486 (#10056): the agent planned again from its card read NOW, read at most once a sweep. Null when the
@@ -457,8 +458,13 @@ function sweepOnce(o) {
     let standing = null;
     try { if (card) { standing = standingFromAgent(card, isTrustDialogEvidence); plan = planClass1Handle(standing, book.get(session) || [], now, opts); } } catch { plan = null; }
     const why = Array.isArray(freshRows) ? 'a fresh read no longer shows the dialog' : freshRows === 'promise' ? 'fresh() answered a promise; it must answer the cards themselves' : 'the cards could not be read again before acting';
-    return { plan, standing, why };
+    return { plan, standing, why, read: Array.isArray(freshRows) };
   };
+  /* #10056 review 1: the escalations already confirmed, per session, keyed to the attempt that began the episode (an
+     escalation records no attempt, so the same episode keeps the same last attempt). A confirmed one is logged again
+     each tick from the shared reading, as before, without a blocking fresh read every minute while it stands. Kept
+     beside the attempts book the board carries across ticks, so it lives exactly as long as that book. */
+  const confirmed = confirmedOf(book);
   const results = [];
   for (const agent of roster) {
     const session = agent && agent.sessionName;   // the KEY the executor + loop-guard use
@@ -469,16 +475,25 @@ function sweepOnce(o) {
     try { standing = standingFromAgent(agent, isTrustDialogEvidence); plan = planClass1Handle(standing, book.get(session) || [], now, opts); }
     catch (err) { results.push({ session, name: display, act: 'none', because: 'plan threw: ' + String((err && err.message) || err) }); continue; }
     /* kosmos#9486 (#10056): an escalation is a red line a person reads, decided on a reading up to its TTL old. With
-       fresh(), it stands only if the agent's fresh card plans the same escalation; otherwise it waits, logs nothing,
-       and counts nothing (an escalate never counts an attempt). The log then reads the card that confirmed it. */
+       fresh(), a NEW escalation stands only if the agent's fresh card plans the same escalation; when the fresh read
+       has the agent and plans anything else (the dialog was answered, or the agent left it), it waits, logs nothing
+       and counts nothing (an escalate never counts an attempt). Review 1: a fresh read that FAILED never hides it: it
+       is logged as before, marked not confirmed, so a broken read cannot keep a stuck agent from a person. */
     if (plan.act === 'escalate' && freshOf) {
-      const f = freshPlan(session);
-      if (!f.plan || f.plan.act !== 'escalate') {
-        results.push({ session, name: display, act: 'wait', because: f.plan ? 'a fresh read no longer plans an escalation' : f.why });
-        continue;
+      const episode = lastAttemptOf(book.get(session));
+      if (confirmed.get(session) !== episode) {
+        const f = freshPlan(session);
+        if (!f.read) {
+          plan = { ...plan, because: plan.because + ' (not confirmed: ' + f.why + ')' };
+        } else if (!f.plan || f.plan.act !== 'escalate') {
+          results.push({ session, name: display, act: 'wait', because: f.plan ? 'a fresh read no longer plans an escalation' : f.why });
+          continue;
+        } else {
+          plan = f.plan;
+          standing = f.standing;
+        }
+        confirmed.set(session, episode);
       }
-      plan = f.plan;
-      standing = f.standing;
     }
     if (plan.act !== 'trust-and-restart') {
       results.push({ session, name: display, act: plan.act, because: plan.because });
@@ -499,6 +514,7 @@ function sweepOnce(o) {
         results.push({ session, name: display, act: 'wait', because: f.why });
         continue;
       }
+      standing = f.standing;   // #10056 review 1: the log names the card that was acted on, as the escalation's does
     }
     // Record the attempt regardless of the outcome: a restart that throws or refuses still
     // counts toward the loop-guard, so a persistently-stuck agent escalates instead of being
@@ -533,4 +549,19 @@ module.exports = {
   sweepOnce,
   DEFAULT_MAX_ATTEMPTS,
   DEFAULT_WINDOW_MS,
-};
+};/* #10056 review 1: the newest attempt time in a session's attempt list (null for none or a corrupt list), and the
+   per-book map of escalations already confirmed on a fresh read. */
+function lastAttemptOf(list) {
+  if (!Array.isArray(list)) return null;
+  let last = null;
+  for (const t of list) if (Number.isFinite(t) && (last === null || t > last)) last = t;
+  return last;
+}
+const CONFIRMED_ESCALATIONS = new WeakMap();
+function confirmedOf(book) {
+  let m = CONFIRMED_ESCALATIONS.get(book);
+  if (!m) { m = new Map(); CONFIRMED_ESCALATIONS.set(book, m); }
+  return m;
+}
+
+
