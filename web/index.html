@@ -36599,7 +36599,8 @@ async function computersReopen(host) {
   if (c.this === true) { say('Staying on this computer.'); return 'home'; }   // review 4: never leave "Going back" up
   /* kosmos#10445: the launch reopen can run before the menu's first list, so this board's address is taken from this
      list, for the home the switch carries (computersFromPart). */
-  const me = data.computers.find((x) => x && x.this === true && typeof x.address === 'string');
+  const me = data.computers.find((x) => x && x.this === true && typeof x.address === 'string'
+    && (typeof computerAddressOk !== 'function' || computerAddressOk(x.address, data.domain)));
   if (me && typeof COMPUTERS_THIS_ADDRESS === 'string') COMPUTERS_THIS_ADDRESS = me.address;
   const name = typeof c.name === 'string' && c.name ? c.name : label;
   if (c.updating === true) { say(name + ' is updating, so Kosmos opened this computer\'s agents. Switch to it from the top-left menu when it is done.'); return 'updating'; }
@@ -36703,7 +36704,10 @@ function computersRender(data) {
         /* kosmos#6585: its name for the switching screen, and "0" when the board measured that it cannot take the
            instant switch (an older Kosmos there), so a click says so rather than opening its sign-in page. */
         row.setAttribute('data-computer-name', c.name);
-        if (c.instant === false && c !== home) row.setAttribute('data-computer-instant', '0');   // going home is the app's own step
+        /* kosmos#10445: in the Mac app a click on the home row goes home through the app's own step (#6585), so it is
+           never refused; the Windows app has no such step, so there the home row keeps the mark like any other. */
+        const macHome = c === home && typeof computersMacGoesHome === 'function' && computersMacGoesHome();
+        if (c.instant === false && !macHome) row.setAttribute('data-computer-instant', '0');
       }
     }
     row.append(check, nm, st);

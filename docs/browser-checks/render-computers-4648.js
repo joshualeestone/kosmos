@@ -182,6 +182,10 @@ const FOUR = {
       await new Promise((r) => setTimeout(r, 100));
       const a = document.querySelector('#worldsw-computers-list a.worldsw-row');
       const out = a ? { inApp: computersInApp(), href: a.getAttribute('href'), target: a.getAttribute('target'), rel: a.getAttribute('rel'), marked: a.getAttribute('data-computer-open') } : null;
+      /* kosmos#10445: the Mac app loads its own board from loopback; this page is not loopback, so in the app it is
+         another computer's board, and its own row says "Showing", not "This computer". */
+      const meRow = document.querySelector('#worldsw-computers-list .worldsw-row[aria-current="true"] .worldsw-state');
+      if (out) out.meState = meRow ? meRow.textContent : null;
       // The phone menu's copy of the list (#4823) keeps the row's own target, so it stays in the window too.
       if (typeof pnavFill === 'function') {
         if (!document.getElementById('pnav-computer-list')) { const ul = document.createElement('ul'); ul.id = 'pnav-computer-list'; document.body.appendChild(ul); }   // built only on a phone over Kosmos+
@@ -192,6 +196,8 @@ const FOUR = {
     }, FOUR);
     ok(`${t} #6406: in the app, an online computer is a same-window link (no new tab), still noreferrer`,
       !!inApp && inApp.inApp === true && /^https:\/\//.test(inApp.href) && inApp.target === null && inApp.rel === 'noopener noreferrer', JSON.stringify(inApp));
+    ok(`${t} #10445: in the app, a board not served from loopback calls its own row "Showing" (arm 1, a browser, said "This computer")`,
+      !!inApp && inApp.meState === 'Showing', JSON.stringify(inApp && inApp.meState));
     ok(`${t} #6406: the phone menu's copy of an online computer also opens in the window`, !!inApp && inApp.pnavTarget === null, JSON.stringify(inApp));
     ok(`${t} #6406 step 2: every link to another computer is marked for the ticket click, the phone menu's copy too`,
       !!inApp && inApp.marked === '1' && inApp.pnavMarked === '1', JSON.stringify(inApp));
