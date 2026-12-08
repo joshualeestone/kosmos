@@ -106,3 +106,11 @@ test('kosmos#10511: Start again whose save FAILS answers 500 with the board stil
   const go = await call('PUT', '/api/community-setting', { relink: true });
   assert.equal(go.status, 200, 'CONTROL: once it can save, Start again works');
 });
+
+test('kosmos#10511: Start again with no browser mark (a process on this computer, no agent token) is refused', async () => {
+  restoredWithoutKeys();
+  const res = await fetch(base + '/api/community-setting', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ relink: true }) });
+  assert.equal(res.status, 403);
+  assert.equal(fs.existsSync(cs._paths.keysFile()), false, 'still held');
+  assert.equal((await call('PUT', '/api/community-setting', { relink: true })).status, 200, 'CONTROL: the page\'s own request works');
+});

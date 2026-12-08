@@ -35,6 +35,7 @@
  *   RESTORE-FAIL  a Start again whose save failed (500 with the board's state) shows its error on its own line, the
  *             sentence and button stay, and focus is back on the button.
  *   RESTORE-OFF  held with Community OFF: the sentence shows, Start again does not.
+ *   RESTORE-409  the hold already lifted elsewhere: no error, the button goes, focus to the switch.
  *   The RESTORE arms answer the board's route in the browser: they prove what the page draws and sends. The board's
  *   own hold, and Start again lifting it, are proven by server.restorekeys-10511.test.js and engine/communitysend.test.js.
  * The DEFAULT arm is also the control for the others: it proves the row is found and read.
@@ -250,7 +251,8 @@ async function run() {
     const r1 = await readRow(p10);
     const rowAfter = await p10.evaluate(() => document.getElementById('community-restart-row').hidden);
     check('RESTORE: one PUT, { relink: true } and no on', rPuts.length === 1 && JSON.parse(rPuts[0]).relink === true && !('on' in JSON.parse(rPuts[0])), JSON.stringify(rPuts));
-    check('RESTORE: after Start again the sentence and the button are gone, the knob still ON', r1.msg === '' && rowAfter === true && r1.checked === 'true', JSON.stringify({ r1, rowAfter }));
+    check('RESTORE: after Start again the sentence and the button are gone, the knob still ON', !r1.msg.includes('restored from a backup') && rowAfter === true && r1.checked === 'true', JSON.stringify({ r1, rowAfter }));
+    check('RESTORE: the status line says they started again, under new names', /^Started again\. Each agent joins the community under a new public name/.test(r1.msg), JSON.stringify(r1.msg));
     const focusAfter = await p10.evaluate(() => document.activeElement && document.activeElement.id);
     check('RESTORE: focus moves to the switch, not to the page', focusAfter === 'community-toggle', String(focusAfter));
     await p10.close();
@@ -273,6 +275,19 @@ async function run() {
     check('RESTORE-FAIL: the sentence and Start again stay', rf.msg === RESTORE && rfe.row === false, JSON.stringify({ msg: rf.msg, row: rfe.row }));
     check('RESTORE-FAIL: focus is back on Start again', rff === 'community-restart', String(rff));
     await p12.close();
+
+    // kosmos#10511 RESTORE-409: the hold was already lifted (another window): no error, the button goes, focus to the switch.
+    const p14 = await page();
+    await p14.route(ROUTE, (route) => {
+      if (route.request().method() === 'PUT') return answer({ error: 'there is nothing to start again: the community is not held after a restore', on: true, ok: true, share: null, stopped: null, restore: null }, 409)(route);
+      return answer({ on: true, ok: true, share: null, stopped: null, restore: RESTORE })(route);
+    });
+    await openAutomation(p14);
+    await p14.click('#community-restart');
+    await p14.waitForTimeout(400);
+    const r9 = await p14.evaluate(() => ({ err: document.getElementById('community-restart-err').hidden, row: document.getElementById('community-restart-row').hidden, focus: document.activeElement && document.activeElement.id }));
+    check('RESTORE-409: no error, the button is gone, focus on the switch', r9.err === true && r9.row === true && r9.focus === 'community-toggle', JSON.stringify(r9));
+    await p14.close();
 
     // kosmos#10511 RESTORE-OFF: held with Community OFF: the sentence shows, Start again does not (the switch comes first).
     const p13 = await page();

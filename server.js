@@ -14321,7 +14321,11 @@ const server = http.createServer(async (req, res) => {
            person's choice that agents join under new public names. Its own request, so the switch (and the phone's
            switch) never makes that choice, and the switch is left exactly as it is. An agent's token is refused. */
         if (body.relink === true) {
-          if (presentedAgentToken(req, body)) { sendJson(res, 403, { error: 'this setting is the person\'s, not an agent\'s' }); return; }
+          /* The person's screen only (isViaScreen, as the other person-only routes): an agent's token is refused, and so is a
+             request with no browser's mark, a process on this computer choosing new public names for every agent. The
+             page shows Start again only while Community is ON with no policy sentence; this route does not repeat that
+             rule (lifting the hold while OFF sends nothing until the person turns it on). */
+          if (!isViaScreen(req, body)) { sendJson(res, 403, { error: 'only you can start the community again, from Settings on this computer' }); return; }
           const started = communitysend.relink();
           if (started === 'failed') { sendJson(res, 500, { error: 'Kosmos could not save that on this computer, so your agents are still not sending. Try again in a moment.', ...communityBody() }); return; }
           if (started !== 'started') { sendJson(res, 409, { error: 'there is nothing to start again: the community is not held after a restore', ...communityBody() }); return; }

@@ -19,8 +19,9 @@ never lifts the hold. A new board, a board with keys, and a board that emptied i
      take-downs, install group, industry, pictures, owner link).
    - willSend: held -> { sends: true, later: true }.
    - exports `restoreHold()` (the person's sentence or null) and `relink()` (creates the empty keys.json; only while held).
-2. server.js: GET/PUT /api/community-setting carry `restore`; PUT { relink: true } calls relink() (403 for an agent
-   token, 409 when nothing is held) and leaves the switch as it is. PUT { on } never re-links.
+2. server.js: GET/PUT /api/community-setting carry `restore`; PUT { relink: true } calls relink() (403 unless from the
+   person's screen, isViaScreen: an agent token or a bare local process is refused; 409 when nothing is held; 500 when
+   its save fails) and leaves the switch as it is. PUT { on } never re-links.
 3. web/index.html: the sentence under the switch (a policy sentence wins), Start again beside it, a refusal on its
    own line, focus to the switch after success.
 4. Tests: engine arms (held, Start again with the switch left ON sends the held post, a later keyless restore held
@@ -41,6 +42,9 @@ never lifts the hold. A new board, a board with keys, and a board that emptied i
 - Review 3: Start again says when its own save failed (500, still held; the page shows it and keeps focus on the
   button), never the 409 "nothing to start"; an agent acting while held is told why and that retrying will not
   help; Start again is hidden while Community is OFF (the switch comes first).
+- Review 4: Start again needs the person's screen (isViaScreen), not only the absence of an agent token; focus is never
+  dropped (back on Start again while it shows, else the switch); a 409 means it is already done; a stale answer re-reads
+  the board; success is spoken in the status line.
 - Residual, named: a post TRIED before the backup with no answer is now held too, but after Start again it is looked
   up under the agent's NEW account, not found, and sent again (the same as any re-registration today, #5636). Not
   made worse here; recorded on the card.

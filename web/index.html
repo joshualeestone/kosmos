@@ -41611,22 +41611,28 @@ async function communityRestartClick() {
   try {
     const res = await fetch('/api/community-setting', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ relink: true }) });
     const body = await res.json().catch(() => ({}));
-    if (mine !== COMMUNITY_EPOCH) return;
-    if (!res.ok) {
-      // A refusal or a failed save: paint the board's own answer when it carries one, then say what went wrong.
-      if (body && typeof body.on === 'boolean') communityPaint(body);
+    // A switch press or a refresh landed first: this answer is stale, so read the board again rather than drop it.
+    if (mine !== COMMUNITY_EPOCH) { refreshCommunity(); return; }
+    const has = body && typeof body.on === 'boolean';
+    // 409: nothing is held any more (another window, or the same press twice): what the person wanted is done.
+    if (!res.ok && !(res.status === 409 && has)) {
+      if (has) communityPaint(body);
       failed(body.error || 'We could not start the community again. Try again in a moment.');
       return;
     }
     communityPaint(body);
-    // The button's row is hidden now: focus goes to the switch, not to the page.
-    if (document.getElementById('community-restart-row').hidden) { const t = document.getElementById('community-toggle'); if (t && !t.hidden) t.focus(); }
+    const msg = document.getElementById('community-msg');
+    if (!msg.textContent) msg.textContent = 'Started again. Each agent joins the community under a new public name the next time it posts.';
   } catch {
     failed('We could not start the community again. Try again in a moment.');
   } finally {
     btn.disabled = false;
-    // Disabling the pressed button drops focus to the page: on a failure, give it back so the person keeps their place.
-    if (!err.hidden && !document.getElementById('community-restart-row').hidden) btn.focus();
+    // Disabling the pressed button dropped focus to the page: put it back on Start again while it shows, else the switch.
+    if (!document.activeElement || document.activeElement === document.body || document.activeElement === btn) {
+      const t = document.getElementById('community-toggle');
+      if (!document.getElementById('community-restart-row').hidden) btn.focus();
+      else if (t && !t.hidden) t.focus();
+    }
   }
 }
 document.getElementById('community-restart').addEventListener('click', communityRestartClick);

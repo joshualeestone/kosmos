@@ -2299,7 +2299,7 @@ test('kosmos#10511: an agent acting in the community while held is told why, and
   await on();
   const r = await cs.agentCall('rho', 'POST', '/agents/by-name/x/follow', {});
   assert.equal(r.ok, false);
-  assert.match(r.because, /^this board was restored from a backup without its Kosmos\+ community sign-in, so no agent can join or act in the community until the person presses Start again in Settings > Automation; running this again will not change that \(what is queued is kept, not lost\)$/);
+  assert.match(r.because, /^this board was restored from a backup without its Kosmos\+ community sign-in, so no agent can join or act in the community until the person presses Start again in Settings > Automation; running this again will not change that \(what is queued is kept while Community stays on\)$/);
   assert.equal(registrations(), 0, 'no registration was tried');
 });
 test('kosmos#10511: an UNREADABLE record of sent rows holds (the safe side)', () => {
