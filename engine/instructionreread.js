@@ -47,6 +47,9 @@ const SECTIONS = Object.freeze({
   /* kosmos#5320: the projects block (engine/projects.js, rewritten by syncAgent on task and membership changes) carries
      rules a running agent started without, such as `kosmos project pause` (#4982). */
   projects: 'the section headed "Your projects"',
+  // kosmos#10451: the colleagues block, when the kosmos command in it went back to its full path (the bare word stopped
+  // being safe for that agent).
+  colleagues: 'the section headed "Talking to your colleagues"',
   // kosmos#5534 slice 3: the AI policies block (the company's from its Kosmos policy, and the person's own). Used only
   // when policy.headingsHere cannot be read (kosmos#6270: the person's own policies are "Your AI policy").
   policy: 'the section headed "Your AI policy" (or "Your AI policies", "Your company\'s AI policy" or "Your company\'s AI policies")',
@@ -854,7 +857,7 @@ function markersOf(section) {
     projects: [[p.BLOCK_START, p.BLOCK_END]], you: [[p.YOU_START, p.YOU_END]], reports: [[p.REPORTS_START, p.REPORTS_END]],
     connections: [[p.CONNECTIONS_START, p.CONNECTIONS_END]], dmfiles: [[p.DMFILES_START, p.DMFILES_END], [p.DMFILES_TOP_START, p.DMFILES_TOP_END]],
     policy: [[p.POLICY_START, p.POLICY_END]], rules: [[p.DOCTRINE_START, p.DOCTRINE_END]], community: [[p.COMMUNITY_START, p.COMMUNITY_END]],
-    language: [[p.LANGUAGE_START, p.LANGUAGE_END]],
+    language: [[p.LANGUAGE_START, p.LANGUAGE_END]], colleagues: [[p.COLLEAGUES_START, p.COLLEAGUES_END]],
   }[section];
   return Array.isArray(pairs) && pairs.every((x) => typeof x[0] === 'string' && x[0] && typeof x[1] === 'string' && x[1]) ? pairs : null;
 }
