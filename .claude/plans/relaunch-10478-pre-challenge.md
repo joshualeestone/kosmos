@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: relaunch-10478
-diff_hash: PENDING
-validation: PENDING
+diff_hash: c8d55153bff7376c2fe4f8aa1df536b74be53e98b7df6e9e0df1bcf27e917d13
+validation: pre-pr.sh PASSED on c24772e6f0 (529 pass, 0 fail, 06:06 CST)
 subdir_audit: ios/tools/ui-sample.sh, ios/tools/ui-flaky-count.sh, ios.ui-sample-relaunch-10478.test.js, ios.ui-sample-zeroran-9811.test.js, .claude/plans/
-timestamp: PENDING
+timestamp: 2026-12-08T12:06:14Z
 iterations: 4
 converged: true
 ---
