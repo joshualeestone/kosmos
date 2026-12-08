@@ -4375,7 +4375,7 @@ function blockBody(sessionName) {
   // says "command not found" never reaches the engine, so its failure
   // leaves no trace for anyone to find. Existing agents' copies heal
   // through tellAgent's piggyback splice, so this body must stay derivable from
-  // the machine alone (no per-agent state).
+  // the machine and the agent's name alone (its own job file, kosmos#10451), never from what it was told.
   // kosmos#10451: for a named agent, the bare word where that agent runs the same file; unnamed (at birth), the path.
   const cli = sessionName ? require('./clipath').kosmosCliShownFor(sessionName) : require('./clipath').kosmosCliShown();
   return [

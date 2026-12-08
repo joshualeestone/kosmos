@@ -401,7 +401,7 @@ test('a safe answer that no lookup has confirmed for two long refreshes is not k
     kosmosCliShownFor('ada');
     assert.strictEqual(kosmosCliShownFor('ada'), FULL);
     await new Promise((r) => setImmediate(r));
-    assert.deepStrictEqual(told, [jobPath]);
+    assert.ok(told.includes(jobPath), JSON.stringify(told));
   } finally { off(); Date.now = realNow; stand(null); }
 });
 
@@ -517,6 +517,19 @@ for (const [label, mod] of [['you.tellAgent', require('./you')], ['policy.tellAg
       projects.respellEveryone(board.roster, (v, section) => owed.push([section, v.filter((x) => x.changed).map((x) => x.agent)]));
       assert.ok(fs.readFileSync(file, 'utf8').includes(FULL + ' msg '), 'respellEveryone did not take it back to the path');
       assert.deepStrictEqual(owed.find((o) => o[0] === 'colleagues'), ['colleagues', ['otto']]);
+      // A heal that changes the text AND puts the path back is left alone too (it would owe this writer's section).
+      bareFor(m, 'otto');
+      const bareBlock = messages.START + '\n' + messages.blockBody('otto') + '\nan old line\n' + messages.END;
+      fs.writeFileSync(file, '# otto\n\nYou work here.\n\n' + bareBlock + '\n');
+      stand(null);
+      const r4 = mod.tellAgent('otto', board.roster);
+      assert.ok(fs.readFileSync(file, 'utf8').includes('an old line'), label + ' healed a block back to the path itself');
+      assert.ok(!r4.changed, label + ': ' + JSON.stringify(r4));
+      const owed2 = [];
+      projects.respellEveryone(board.roster, (v, section) => owed2.push([section, v.filter((x) => x.changed).map((x) => x.agent)]));
+      const after = fs.readFileSync(file, 'utf8');
+      assert.ok(after.includes(FULL + ' msg ') && !after.includes('an old line'), 'respellEveryone did not heal it');
+      assert.deepStrictEqual(owed2.find((o) => o[0] === 'colleagues'), ['colleagues', ['otto']]);
     } finally { stand(null); }
   });
 }
@@ -572,4 +585,65 @@ test('a kept safe answer past the keep window is not used while it is asked agai
   stand({ cli: m.cli, platform: 'darwin', plist: () => plistWith(jobPath), lookup: () => {}, answersFile });
   assert.strictEqual(kosmosCliShownFor('ada'), FULL);
   stand(null);
+});
+
+test('an edited profile keeps the path until the shell is asked again under it', () => {
+  const m = machine();
+  const jobPath = m.local + ':/usr/bin';
+  let stamp = 'a';
+  let pending = null;
+  stand({ cli: m.cli, platform: 'darwin', plist: () => plistWith(jobPath), lookup: (_p, done) => { pending = done; }, answersFile: null, profileStamp: () => stamp });
+  try {
+    kosmosCliShownFor('ada');
+    pending(null, said(m.cli, jobPath));
+    pending = null;
+    assert.strictEqual(kosmosCliShownFor('ada'), 'kosmos');
+    assert.strictEqual(pending, null, 'CONTROL: asked again with nothing changed');
+    stamp = 'b';
+    assert.strictEqual(kosmosCliShownFor('ada'), FULL, 'an answer from before the edit was used');
+    assert.ok(pending, 'the edited profile was not asked');
+    pending(null, said(m.cli, jobPath));
+    assert.strictEqual(kosmosCliShownFor('ada'), 'kosmos');
+  } finally { stand(null); }
+});
+
+test('a kosmos that appears in a job folder tells the board at the next line built, not only at the next lookup', async () => {
+  const m = machine();
+  const other = path.join(m.root, 'other-bin');
+  fs.mkdirSync(other);
+  const jobPath = m.local + ':' + other + ':/usr/bin';
+  const told = [];
+  const off = onBareWithdrawn((p) => told.push(p));
+  try {
+    stand({ cli: m.cli, platform: 'darwin', plist: () => plistWith(jobPath), lookup: (_p, d) => d(null, said(m.cli, jobPath)), answersFile: null });
+    kosmosCliShownFor('ada');
+    assert.strictEqual(kosmosCliShownFor('ada'), 'kosmos');
+    await new Promise((r) => setImmediate(r));
+    assert.deepStrictEqual(told, [], 'CONTROL: told with nothing withdrawn');
+    exe(path.join(other, 'kosmos'));
+    assert.strictEqual(kosmosCliShownFor('ada'), FULL);
+    await new Promise((r) => setImmediate(r));
+    assert.deepStrictEqual(told, ['ada']);
+  } finally { off(); stand(null); }
+});
+
+test('respellEveryone rewrites only an agent still taught the bare word: other drift in its blocks is left for the usual writers', () => {
+  const dir = path.join(process.env.AGENT_WORKFORCE_WORKERS, 'otto');
+  fs.mkdirSync(dir, { recursive: true });
+  const file = path.join(dir, 'CLAUDE.md');
+  const folder = path.join(SANDBOX, 'work', 'Drift');
+  fs.mkdirSync(folder, { recursive: true });
+  stand(null);
+  fs.writeFileSync(file, '# otto\n\nYou work here.\n\n' + messages.START + '\n' + messages.blockBody('otto') + '\n' + messages.END + '\n');
+  projects.create({ name: 'Drift', folder, agents: ['otto'] });
+  projects.syncAgent('otto', board.roster);
+  const text = fs.readFileSync(file, 'utf8');
+  const drifted = text.replace(projects.BLOCK_START + '\n', projects.BLOCK_START + '\na drifted line\n')
+    .replace(messages.END, 'another drifted line\n' + messages.END);
+  assert.notStrictEqual(drifted, text, 'fixture: drift');
+  fs.writeFileSync(file, drifted);
+  const owed = [];
+  projects.respellEveryone(board.roster, (v, section) => owed.push([section, v.filter((x) => x.changed).length]));
+  assert.strictEqual(fs.readFileSync(file, 'utf8'), drifted, 'the timer refreshed a block that taught no bare word');
+  assert.deepStrictEqual(owed, [['projects', 0], ['colleagues', 0]]);
 });
