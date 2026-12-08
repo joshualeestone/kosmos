@@ -2815,7 +2815,10 @@ do {
           "kosmos#10515: an agent is never stood in for; the line says whose Kosmos it came from")
     // The board says the same (a change there turns this red), and the fallback is the one the joining side sends.
     check(boardPage.contains("const X_JOINED_FALLBACK = '" + Board.joinedFallback + "';"), "kosmos#10515: the board's joining fallback is the phone's")
-    check(boardPage.contains("const standIn = !!as && m.fromKind !== 'agent' && (!own || own === X_JOINED_FALLBACK);")
+    check(boardPage.contains("const as = m && typeof m.invited_as === 'string' ? m.invited_as.trim() : '';")
+          && boardPage.contains("const own = m && typeof m.from === 'string' ? m.from.trim() : '';")
+          && boardPage.contains("const who = standIn ? as : (own || fallback || 'Someone outside');")
+          && boardPage.contains("const standIn = !!as && m.fromKind !== 'agent' && (!own || own === X_JOINED_FALLBACK);")
           && boardPage.contains("const line = !as ? '' : standIn ? 'the name you gave them'")
           && boardPage.contains("(m.fromKind === 'agent' ? 'on the Kosmos you invited as ' + as : 'invited as ' + as);"),
           "kosmos#10515: the board's xWho still says what the phone mirrors")
@@ -2858,7 +2861,8 @@ do {
     check(roomView.contains("if row.kind == .external { return Board.externalWho(row).who }"), "kosmos#10515: the room shows an outside row under externalWho")
     check(roomView.contains("let line = row.kind == .external ? Board.externalWho(row).line : \"\""), "kosmos#10515: the room draws the label's line")
     check(roomView.contains("blockName: row.kind == .external ? Board.externalWho(row, fallback: \"this person\").who : name")
-          && projectsView.contains("let name = Board.blockedToastName(Board.externalWho(row, fallback: \"this person\").who)"),
+          && projectsView.contains("let name = Board.blockedToastName(Board.externalWho(row, fallback: \"this person\").who)")
+          && boardPage.contains("const name = xWho(row, 'this person').who;"),
           "kosmos#10515: the Block dialog and its toast name the same person, with the same fallback")
 }
 print(failed == 0 ? "VERDICT: PASS \(passed)/\(passed + failed)" : "VERDICT: FAIL \(failed) of \(passed + failed)")
