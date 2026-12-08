@@ -384,6 +384,7 @@ function team(key) {
    catalogue. Each entry is checked here instead and dropped alone when it fails. Its workflow (the setup questions)
    is checked by engine/teamseed.js workflowOf, the same rule a team's goes through. */
 const MODULE_SLOT = 'module';
+const MODULE_SKILL_MAX = 128 * 1024;
 const MODULE_TEXT = (v) => typeof v === 'string' && v.trim().length > 0 && v.length <= 400;
 let loggedModules = '';
 /** Why a catalogue module cannot be used, or null. */
@@ -400,6 +401,10 @@ function moduleProblem(m) {
   if (!k || typeof k !== 'object' || !MODULE_TEXT(k.label) || !MODULE_TEXT(k.blurb) || !isText(k.firstAction)
     || !Array.isArray(k.instructions) || k.instructions.length < 1 || !k.instructions.every((l) => typeof l === 'string')) return 'its skill is incomplete';
   if (!m.workflow || typeof m.workflow !== 'object' || Array.isArray(m.workflow)) return 'it has no setup';
+  // An agent's instruction file has a ceiling (workerfile MAX_BYTES), which create refuses past. Refused here, before
+  // the list shows it or specs writes a setup-answers file for an agent that could never be made. Half the ceiling
+  // leaves room for the running record, the messaging block and the projects block added on top.
+  if (Buffer.byteLength(k.instructions.join('\n'), 'utf8') > MODULE_SKILL_MAX) return 'its skill is too long';
   // The same rule shapeProblem applies to roles and teams: nothing in it may read as a block Kosmos manages or a
   // template marker other than {{NAME}}.
   const blob = JSON.stringify(m);
@@ -407,18 +412,20 @@ function moduleProblem(m) {
   return null;
 }
 
-/** Every usable module, by rank, each a copy. A malformed one, or a second with a key already seen, is left out
- *  (and logged once), so the rest still show. [] for a catalogue without the list (every one before #10431). */
+/** Every usable module, by rank, each a copy. A malformed one is left out (and logged once), so the rest still
+ *  show. A key published more than once is left out in every copy, well-formed or not: which copy is meant cannot
+ *  be told, and the Kosmos+ lock (rawModule) must never read one copy while the board makes another. [] for a
+ *  catalogue without the list (every one before #10431). */
 function modules() {
   const raw = readTeams().modules;
   if (!Array.isArray(raw)) return [];
-  const seen = new Set();
+  const count = new Map();
+  for (const m of raw) if (m && typeof m === 'object' && typeof m.key === 'string') count.set(m.key, (count.get(m.key) || 0) + 1);
   const out = [];
   const dropped = [];
   for (const m of raw) {
-    const why = moduleProblem(m) || (seen.has(m.key) ? 'a module before it has the same key' : null);
+    const why = moduleProblem(m) || (count.get(m.key) > 1 ? 'another module has the same key' : null);
     if (why) { dropped.push(`${JSON.stringify(m && m.key)}: ${why}`); continue; }
-    seen.add(m.key);
     out.push(structuredClone(m));
   }
   const log = dropped.join('; ');
@@ -431,7 +438,9 @@ function modules() {
 function rawModule(key) {
   const raw = readTeams().modules;
   if (!Array.isArray(raw)) return null;
-  const m = raw.find((x) => x && typeof x === 'object' && x.key === String(key || ''));
+  const all = raw.filter((x) => x && typeof x === 'object' && !Array.isArray(x) && x.key === String(key || ''));
+  // A key published twice is locked if ANY copy carries a setup (modules() makes none of them; this is the second wall).
+  const m = all.find((x) => x.workflow !== undefined && x.workflow !== null) || all[0];
   return m ? structuredClone(m) : null;
 }
 
@@ -502,7 +511,7 @@ async function portrait(teamKey, slot, opts = {}) {
   const no = (because) => ({ ok: false, because });
   let t;
   let m;
-  if (slot === MODULE_SLOT) {
+  if (slot === MODULE_SLOT && !readTeams().teams.some((x) => x.key === String(teamKey || ''))) {
     // kosmos#10432: a module's one agent. Its portrait is named the way a member's is, so the rest is shared.
     const mod = moduleEntry(teamKey);
     if (!mod) return no(`there is no module called ${JSON.stringify(String(teamKey))}`);

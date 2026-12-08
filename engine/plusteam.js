@@ -69,7 +69,7 @@ function forTeam(key, cat, deps) {
 
 /** The lock's sentences, worded for a module. */
 function forModule(t) {
-  return t.split('The other teams here are free to add.').join('Teams without one are free to add.')
+  return t.split('The other teams here are free to add.').join('Many other modules and teams here are free to add.')
     .split('This team').join('This module').split('this team').join('this module');
 }
 

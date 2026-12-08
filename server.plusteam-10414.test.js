@@ -181,3 +181,35 @@ test('#10414: the free team builds for everyone, signed in or not', async () => 
     assert.equal(r.json.specs.length, 2);
   }
 });
+
+/* kosmos#10432 (review, blind round 1): a module (the marketplace's single agent) is locked at the SAME route, before
+   any answer is kept: the earlier tests only called plusteam.forTeam directly, so a route refactor could have freed it
+   unseen. CONTROL: the same call from a subscriber makes it and keeps its answers. */
+test('#10432: THE LOCK holds for a module at the specs route, before any setup answer is kept (CONTROL: a subscriber)', async () => {
+  const projects = require('./engine/projects');
+  const MOD = { key: 'tidy-up', rank: 1, label: 'Tidy Up', blurb: 'Tidies an export', purpose: 'Messy in, tidy out',
+    project: { name: 'Tidy exports', goal: 'Every export tidied' },
+    agent: { slot: 'module', title: 'Data Tidier', name: 'Matilda', focus: ['One export at a time'] },
+    workflow: { promise: 'A tidy copy', setup: [{ key: 'fmt', ask: 'Which date format?' }] } };
+  teamseed.setCatalogue({ ...CATALOGUE, modules: () => [MOD], moduleEntry: (k) => (k === MOD.key ? MOD : null),
+    rawModule: (k) => (k === MOD.key ? MOD : null), moduleInstructions: (k, name) => 'You are **' + name + '**, a tidy-up helper.\n' });
+  try {
+    const p = await call('POST', '/api/projects', { name: 'Tidy 10432' });
+    const projectId = (p.json && (p.json.project ? p.json.project.id : p.json.id));
+    assert.ok(projectId, 'CONTROL: the project was made: ' + JSON.stringify(p.json));
+    const file = path.join(projects.readAll().find((x) => x.id === projectId).folder, 'setup-answers-tidy-up.md');
+    const body = { names: { module: 'Matilda' }, project: projectId, setup: { fmt: '2026-03-12' } };
+    plus(NOT_A_MEMBER);
+    const no = await call('POST', '/api/teams/seeded/tidy-up/specs', body);
+    assert.equal(no.status, 403, JSON.stringify(no.json));
+    assert.equal(no.json.reason, 'not-plus');
+    assert.equal(no.json.error, plusteam.forModule(plusteam.NOT_PLUS));
+    assert.equal(no.json.specs, undefined, 'no spec left the board');
+    assert.equal(fs.existsSync(file), false, 'a refused call keeps no answers');
+    plus(SUBSCRIBER);
+    const yes = await call('POST', '/api/teams/seeded/tidy-up/specs', body);
+    assert.equal(yes.status, 200, JSON.stringify(yes.json));
+    assert.equal(yes.json.specs.length, 1, 'one agent');
+    assert.match(fs.readFileSync(file, 'utf8'), /^- fmt: 2026-03-12$/m, 'CONTROL: the same call from a subscriber keeps them');
+  } finally { teamseed.setCatalogue(CATALOGUE); }
+});
