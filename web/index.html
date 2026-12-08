@@ -41573,7 +41573,10 @@ function communityPaint(r) {
     ? 'We could not read this setting just now, so it is not shown. It stays as it was; try again in a moment.'
     : communityShareLine(r.share);
   /* kosmos#6239: a policy that keeps agents out of the community is said under the switch, which it overrides. */
-  document.getElementById('community-msg').textContent = !unread && r && typeof r.stopped === 'string' ? r.stopped : '';
+  /* kosmos#10511: a board restored without its community sign-in sends nothing until the person turns Community on,
+     which gives each agent a new public name: said here, under the switch that does it (a policy sentence wins). */
+  const restoreHold = !unread && r && typeof r.restore === 'string' && r.restore ? r.restore : '';
+  document.getElementById('community-msg').textContent = !unread && r && typeof r.stopped === 'string' ? r.stopped : restoreHold;
 }
 async function refreshCommunity() {
   const mine = ++COMMUNITY_EPOCH;

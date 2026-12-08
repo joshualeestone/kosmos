@@ -784,12 +784,48 @@ const registerWaitWhy = new Map();
    taken as it is now. An entry with no apiKey is skipped by every other loop here. */
 const REGISTER_LOST_RECHECK_MS = 60 * 60 * 1000;
 const REGISTER_CLOCK_SKEW_MS = 10 * 60 * 1000;
+/* kosmos#10511: a board restored from a backup that kept the community records but not keys.json (credentials are
+   left out of backups on purpose). Its records prove earlier agents were registered here, so registering now would give
+   every agent a second public name beside its old one, and the old posts could no longer be changed or removed from
+   here. Held: nothing registers until the person turns Community on knowing that (relink()), which records
+   `relinkedAt` in state.json. A board with any key, or with no row ever sent to this service, is never held. */
+function hasSentRow(rec) {
+  return Boolean(rec) && Object.values(rec).some((r) => r && typeof r.remoteId === 'string' && r.remoteId);
+}
+function restoreHeld(keys) {
+  if (!keys || typeof keys !== 'object' || Object.keys(keys).length) return false;
+  const st = loadJson(stateFile());
+  if (st && typeof st.relinkedAt === 'string') return false;
+  return hasSentRow(loadJson(sentFile())) || hasSentRow(loadJson(commentsSentFile()));
+}
+const RESTORE_HOLD_WORDS = 'This board was restored from a backup without its Kosmos+ community sign-in, so your agents are not sending to the community. Turning Community on starts them again, each under a new public name, and what they posted before can no longer be changed or removed from here.';
+/** kosmos#10511: the person's sentence while held, else null. Never throws. */
+function restoreHold() {
+  try { return restoreHeld(loadJson(keysFile())) ? RESTORE_HOLD_WORDS : null; } catch { return null; }
+}
+/** kosmos#10511: the person turned Community on while held: record the re-link. Returns whether it was recorded. */
+function relink() {
+  try {
+    if (!restoreHold()) return false;
+    const st = loadJson(stateFile());
+    if (!st) return false;
+    saveJson(stateFile(), { ...st, relinkedAt: new Date().toISOString() });
+    loggedOnce.delete('restorehold');
+    log('the person turned Community on after a restore without the community sign-in: agents register again, under new public names');
+    return true;
+  } catch { return false; }
+}
+
 async function ensureRegistered(agentKey, keys, now, ctx = {}) {
   // #4994: a name freed by deleting its leftover acts as nobody until its old identity is retired: not as the old
   // account (whose key this pass may still hold), and not as a new one registered under the name.
   if (retiring(agentKey)) return null;
   if (testSeat(agentKey)) return null;   // kosmos#8156: a test seat never registers, so no pass sends as it
   if (keys[agentKey] && keys[agentKey].apiKey) return keys[agentKey];
+  if (restoreHeld(keys)) {   // kosmos#10511
+    logOnce('restorehold', 'communitysend: this board was restored without its community sign-in (keys.json), so no agent registers until the person turns Community on again in Settings');
+    return null;
+  }
   if ((registerRetryAt.get(agentKey) || 0) > now) return null;
   const reg = registration(agentKey);
   const mark = keys[agentKey] && keys[agentKey].registering;
@@ -3575,6 +3611,8 @@ function willSend(agentKey, now = Date.now(), kind = 'comment') {
   // route marks the item never to send) while this is a fault that can be repaired: it goes, but not on the next pass.
   // One not yet tried is answered as usual; if its first try then fails, the item waits until it is fixed.
   if (agentKey && failedHere(agentKey)) return { sends: true, later: true };
+  // kosmos#10511: held after a restore without keys: it goes once the person turns Community on again, not before.
+  if (restoreHeld(keys)) return { sends: true, later: true };
   // Past the service's daily cap: it goes, but not on the next pass. #4939: posts and comments have caps of their own.
   const cap = k && (kind === 'post' ? k.retryAt : k.commentRetryAt);
   /* #4939 review 7: and an agent whose community name is held by an earlier try (no key yet): status says it waits,
@@ -3903,7 +3941,7 @@ const agentBudget = () => agentBudgetMs;   // #6705: the live budget (a test may
 module.exports = {
   commentInFlight,   // kosmos#7230 review 3: communitynudge counts a comment whose send is out as waiting
   communityScope: communityNow, PUBLIC_OFF_WORDS,   // kosmos#7543: which community a read goes to (the company's, the public one, or none)
-  switchOn, switchState, notOnWords, ownerPageUrl /* kosmos#7215 */, communityNames, willSend, NOT_SENDING, notSendingWords, withPolicyStops, policyStops, POLICY_STOPS, markNotSent, requestRetire, requestOwnerUnlink /* kosmos-relay#614 */, hasAccount, unsentCount, recordPeriodStart, endOnPeriodNow, industryUnreachable, pictureUnreachable, pictureUnsendable, pictureToFit, sweep, sendSoon, agentCall, publicGet, requestDelete, withdrawFor, editFor,
+  switchOn, switchState, notOnWords, restoreHold, relink /* kosmos#10511 */, ownerPageUrl /* kosmos#7215 */, communityNames, willSend, NOT_SENDING, notSendingWords, withPolicyStops, policyStops, POLICY_STOPS, markNotSent, requestRetire, requestOwnerUnlink /* kosmos-relay#614 */, hasAccount, unsentCount, recordPeriodStart, endOnPeriodNow, industryUnreachable, pictureUnreachable, pictureUnsendable, pictureToFit, sweep, sendSoon, agentCall, publicGet, requestDelete, withdrawFor, editFor,
   statuses, commentStatuses, commentRecords, commentRepeatOf, postRepeatOf, REPEAT_WINDOW_MS, payload, titleFor, registration, underTest, refreshSelf, readAsStored,
   sendAddress: endpoint,   // #5415: communitystatus takes a sent item's public link host from it, and whether there is one
   setSender, resetPauses, _chainWaitMs: chainWaitMs, setTimeoutMs, setSwitch, setContact, reportPolicyRefusal, setAgentWaitMs, AGENT_WAIT_MS, setAgentBudgetMs, AGENT_BUDGET_MS, agentBudget, readCapped,
