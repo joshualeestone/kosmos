@@ -49,6 +49,12 @@ Base: android-shell-8046 at f5af530cba (filemenu #10492 merged). Cleared with Jo
   line under the cards; the label says "<not sent, lowercased>. <because>" and that line is cleared from TalkBack, as the
   iPhone hides its line under a files bubble. Rejected: keeping the line readable and dropping notSent from the label
   (the iPhone's label says it), and copying the iPhone's failedLine(newestMine), which Android's files row does not draw.
+- **The reason is said as Android's line draws it** (`because`, for any row that has notSent). The iPhone adds a reason
+  only on the person's own failed rows, through Board.sentence with a fallback. Android's line under the cards draws
+  `because` raw for every not-sent row and is now cleared, so the label says what that line said. Would change my mind
+  if Android's files row ever draws the failed line (FailedLineView); then the label takes that line's words.
+- **Words of only spaces draw no bubble and are not read** (isNotBlank), where the iPhone tests isEmpty: an empty bubble
+  was a stop with nothing in it (Johnny's filemenu review NIT).
 - **The time line is cleared from TalkBack** (`clearAndSetSemantics { }`), as the text row's, since the label says it.
 
 ## Weakest part
