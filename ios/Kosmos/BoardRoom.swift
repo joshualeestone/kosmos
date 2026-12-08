@@ -792,6 +792,9 @@ extension Board {
         var notify = "all"
         // Review 1: whether the person paused it (the board's pausedByPerson), so the paused line can say an agent did.
         var pausedByPerson = false
+        // kosmos#10542: this computer joined it from another account (the board's `shared`, set only for a member's link,
+        // never for this account's own other computer). The owner's agents are on it but not listed here.
+        var joinedFromOutside = false
     }
 
     struct ProjectList: Equatable {
@@ -937,6 +940,12 @@ extension Board {
     static let needsDismissed = "Dismissed. It comes back if something changes."
     static let needsDismissFailed = "Kosmos could not dismiss that. Try again in a moment."
 
+    /// kosmos#10542: the empty Members line, the board's pjNoAgentsLine (#10536). On a project joined from another account
+    /// it is about this person's own agents, since the owner's agents are on it but not shown here.
+    static func noAgentsLine(_ p: ProjectRow) -> String {
+        p.joinedFromOutside ? "None of your agents are on this project yet." : "No agents on this project yet."
+    }
+
     static func parseProjects(_ data: Data) -> ProjectList? {
         guard let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let raw = obj["projects"] as? [[String: Any]] else { return nil }
@@ -969,7 +978,9 @@ extension Board {
                               working: integer(s["working"]) ?? 0, restarting: integer(s["restarting"]) ?? 0,
                               quiet: ["mentions", "muted"].contains(p["notify"] as? String ?? ""),
                               notify: ["all", "mentions", "muted"].contains(p["notify"] as? String ?? "") ? (p["notify"] as! String) : "all",
-                              pausedByPerson: isTrue(p["pausedByPerson"]))
+                              pausedByPerson: isTrue(p["pausedByPerson"]),
+                              // kosmos#10542: an object, as the board's withShared writes it; absent (or anything else) is own.
+                              joinedFromOutside: p["shared"] is [String: Any])
         }
         return ProjectList(projects: rows, agentsUnreadable: isTrue(obj["agentsUnreadable"]))
     }

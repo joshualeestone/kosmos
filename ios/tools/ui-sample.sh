@@ -146,6 +146,9 @@ classes="$classes ModelsUITests:1"
 #   saved state in the phone's words and the footer that sends changes to the computer (1 check; lazy arm only). Its own
 #   line, mid-list after its #8959 siblings, so end-of-list additions do not collide with it.
 classes="$classes ConnUITests:1"
+# kosmos#10542: GuestMembersUITests, the project page's empty Members on a project joined from another account says
+#   none of YOUR agents, and an own project keeps its line (2 checks, one the control; lazy arm only). Its own line.
+classes="$classes GuestMembersUITests:2"
 # kosmos#9089: ChatTallOpenUITests, a short chat of tall replies (20 messages) opens on its newest, first time and on
 #   coming back, with the one-liner chat as its control (2 checks; #9212's third is below). This lazy-arm run only: the lazy list is the one that
 #   opened above the newest (3 of 3 before the fix), the UIKit list already passed. 20 messages, so not the 260-message
