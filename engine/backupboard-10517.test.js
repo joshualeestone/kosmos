@@ -243,7 +243,7 @@ test('the allowlist: content in, every other name out, and no way out of the roo
   }
   // Slice 2's never-covered list: permissions, the community and marketplace switches, this computer's own state.
   for (const rel of ['agent-permission-settings.json', 'community.json', 'community-industry.json', 'marketplace.json', 'keepawake.json',
-    'first-run.json', 'autoupdate.json', 'you-avatar', 'profiles/ann.json', 'org-consent.json']) {
+    'first-run.json', 'autoupdate.json', 'instruction-adds.json', 'you-avatar', 'profiles/ann.json', 'org-consent.json']) {
     assert.equal(board.allowed(rel), false, rel);
   }
   for (const rel of ['board.token', 'remote.json', 'federation.json', 'backupkeys/x', 'chats', 'attachments/x', 'chats/../board.token', '/etc/passwd', 'chats\\x', '', 'codex-homes/a/sessions/x.jsonl']) {
@@ -622,12 +622,12 @@ test('a room log with no whole line yet is skipped and says so; a non-log file i
 
 /* Slice 2: the person's settings on computer A, beside what must never go. */
 function withSettings(a) {
-  fs.writeFileSync(path.join(a.root, 'settings.json'), JSON.stringify({ timezone: 'America/Chicago', textSize: 'large' }));
+  fs.writeFileSync(path.join(a.root, 'settings.json'), JSON.stringify({ timezone: 'America/Chicago', textSize: 'large', tasksTabShown: true, tasksTabShownAt: '2026-12-01T00:00:00Z' }));
   fs.writeFileSync(path.join(a.root, 'you.json'), JSON.stringify({ about: 'I run a small bookshop.' }));
   fs.writeFileSync(path.join(a.root, 'agent-language.json'), JSON.stringify({ language: 'fr' }));
   fs.mkdirSync(path.join(a.root, 'you-avatar'), { recursive: true });
   fs.writeFileSync(path.join(a.root, 'you-avatar', 'picture.png'), Buffer.from([0x89, 0x50, 0x4e, 0x47, 1, 2, 3]));
-  for (const n of ['agent-permission-settings.json', 'community.json', 'marketplace.json', 'first-run.json']) fs.writeFileSync(path.join(a.root, n), '{"on":true}');
+  for (const n of ['agent-permission-settings.json', 'community.json', 'marketplace.json', 'first-run.json', 'instruction-adds.json']) fs.writeFileSync(path.join(a.root, n), '{"on":true}');
   return a;
 }
 
@@ -636,11 +636,14 @@ test('slice 2: the person\'s settings and picture come back on a second computer
   const b = await backUp(a, { groups: { rooms: true, settings: true } });
   const { r } = await restoreOnB(b, a);
   const dataDir = path.join(worlds.envOverridesFor(worlds.baseRoot(process.env), r.world).AGENT_WORKFORCE_DATA, 'Kosmos');
-  assert.equal(JSON.parse(fs.readFileSync(path.join(dataDir, 'settings.json'), 'utf8')).textSize, 'large');
+  const s = JSON.parse(fs.readFileSync(path.join(dataDir, 'settings.json'), 'utf8'));
+  assert.equal(s.textSize, 'large');
+  assert.equal(s.tasksTabShown, undefined, 'this computer\'s onboarding flag came back');
+  assert.equal(s.tasksTabShownAt, undefined);
   assert.equal(JSON.parse(fs.readFileSync(path.join(dataDir, 'you.json'), 'utf8')).about, 'I run a small bookshop.');
   assert.equal(JSON.parse(fs.readFileSync(path.join(dataDir, 'agent-language.json'), 'utf8')).language, 'fr');
   assert.ok(fs.existsSync(path.join(dataDir, 'you-avatar', 'picture.png')));
-  for (const n of ['agent-permission-settings.json', 'community.json', 'marketplace.json', 'first-run.json']) {
+  for (const n of ['agent-permission-settings.json', 'community.json', 'marketplace.json', 'first-run.json', 'instruction-adds.json']) {
     assert.equal(fs.existsSync(path.join(dataDir, n)), false, `${n} came back`);
   }
   assert.ok(fs.existsSync(path.join(dataDir, 'projects.json')), 'the rooms came back too');
@@ -665,10 +668,13 @@ test('slice 2: settings come back with no list of rooms, and never over a settin
   fs.writeFileSync(path.join(w.restoreDir, 'board', 'you.json'), '{"about":"restored"}');
   fs.writeFileSync(path.join(w.dataDir, 'you.json'), '{"about":"already here"}');
   const got = restoreworld.finishBoard(w.restoreDir, w.dataDir, w.projectsDir, () => {}, w.world);
-  assert.equal(fs.readFileSync(path.join(w.dataDir, 'settings.json'), 'utf8'), '{"textSize":"large"}');
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(w.dataDir, 'settings.json'), 'utf8')), { textSize: 'large' });
   assert.equal(fs.readFileSync(path.join(w.dataDir, 'you.json'), 'utf8'), '{"about":"already here"}', 'a setting was written over');
   assert.equal(fs.existsSync(path.join(w.dataDir, 'messages.jsonl')), false);
-  assert.ok(got.left >= 2, JSON.stringify(got));
+  // Restored: the direct message and settings.json. Left: you.json (one already there), messages.jsonl (no list).
+  assert.equal(got.restored, 2, JSON.stringify(got));
+  assert.equal(got.left, 2, JSON.stringify(got));
+  assert.match(got.because || '', /direct messages and settings/);
 });
 
 test('slice 2 wiring: the personal backup takes settings only while its words name them', () => {
