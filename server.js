@@ -29492,7 +29492,11 @@ const server = http.createServer(async (req, res) => {
     if (!pid) { sendJson(res, 400, { error: 'we could not read that request' }); return; }
     let computers = [];
     try { computers = fedseats.ownAllowed(pid).map((c) => ({ pub: c.pub, mac: c.mac, at: c.at })); } catch { computers = []; }
-    sendJson(res, 200, { computers });
+    // kosmos#10498: an unsealed room shared with the person's other computers lists nobody, because any computer of the
+    // account can read it; said only when true, so every other answer keeps its shape.
+    let openToAccount = false;
+    try { openToAccount = fedseats.ownOpenToAccount(pid) === true; } catch { openToAccount = false; }
+    sendJson(res, 200, openToAccount ? { computers, openToAccount: true } : { computers });
     return;
   }
   if (pathname === '/api/federation/own-remove' && req.method === 'POST') {

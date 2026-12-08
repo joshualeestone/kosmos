@@ -92,3 +92,18 @@ test('#7028: own-remove hands the engine exactly the project and key pressed, an
     assert.deepEqual((await call('GET', '/api/federation/own-allowed?project=p1', undefined, SCREEN)).json, { computers: [{ pub: 'pub-w', mac: 'mac-w', at: 5 }] });
   } finally { live(false); }
 });
+
+test('#10498: own-allowed says openToAccount only for an unsealed room shared with own computers', async () => {
+  const federation = require('./engine/federation');
+  federation.recordLink('p-open-10498', { role: 'owner', ref: 'ref-open-10498', selfShared: true });
+  federation.recordLink('p-plain-10498', { role: 'owner', ref: 'ref-plain-10498' });
+  live(true);
+  try {
+    const open = await call('GET', '/api/federation/own-allowed?project=p-open-10498', undefined, SCREEN);
+    assert.equal(open.status, 200);
+    assert.deepEqual(open.json, { computers: [], openToAccount: true });
+    // The control: a room not shared with own computers keeps the old shape exactly.
+    const plain = await call('GET', '/api/federation/own-allowed?project=p-plain-10498', undefined, SCREEN);
+    assert.deepEqual(plain.json, { computers: [] });
+  } finally { live(false); }
+});

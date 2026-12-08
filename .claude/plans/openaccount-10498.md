@@ -1,0 +1,31 @@
+# openaccount-10498: say who can read an unsealed own room, and what keeps a computer out (kosmos#10498, slice 1)
+
+## The gap
+A room shared with the person's other computers while UNSEALED (version 3 own code) keeps no list of them on the board:
+allowOwn's clear branch pins nothing and ownAllowed reads only a sealed room's key holders, so "Your other computers in
+this room" never appears. The relay seats any computer of the account in such a room (kosmos-relay fed.rs
+mac_own_room_ticket, "while unsealed, any of the account's computers is admitted"). The screen showed nothing, which
+reads as "nobody".
+
+## What keeps a computer out (read from kosmos-relay origin/main, not measured end to end)
+A seat ticket needs a request the computer signs (mac_caller_once); a retired computer is refused on every signed route
+and by the relay standing check (auth.rs retired_refusal, kosmos#6390). A signed-in phone or browser retires a computer
+(second.rs remove_mac). Sign out everywhere does not (the computer's key still signs).
+
+## Change
+- engine/fedseats.js: ownOpenToAccount(projectId) = owner link, selfShared, and ownerClearRoom (unsealed, readable).
+- server.js: GET /api/federation/own-allowed adds openToAccount: true only when true, so every other answer keeps
+  its exact shape (server.ownremove-7028 pins { computers: [] }).
+- web/index.html: FED_OWN carries openToAccount by the list's miss rule; fedOwnHtml, when the list is empty and the
+  room is open, says: "While nobody from outside your account is in this project, every computer signed in to your
+  Kosmos+ account can read it. Allow only lets that computer post here. To keep a computer out, remove it from your
+  Kosmos+ account." fedOwnSig includes the flag.
+
+## Not done (slice 2, design on the card)
+A real Remove for unsealed own rooms. Lifting the refusal to seal such a room must first re-decide letIn
+(engine/federation.js, the note above selfSharedRef).
+
+## Tests
+engine/fedseats.openaccount-10498 (5, mutation-checked: dropping selfShared reds one), server.ownremove-7028 (+1, with
+the old-shape control), web.ownopen-10498 (4, the real fedOwnHtml/fedOwnSig). Every test naming fedseats, fedOwn or
+own-allowed: 447/447 across 16 files.
