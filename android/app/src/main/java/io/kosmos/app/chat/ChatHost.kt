@@ -228,7 +228,7 @@ fun ChatHost(
         // In the poller's own scope, as a send: a reaction in the air goes on if the chat closes.
         onReact = { emoji, at -> ChatPollers.scope(poller).launch { poller.react(emoji, at) } },
         // kosmos#8046 slice I: a pull's read, marked seen as the loop's are (a new message it brings is the reader's).
-        // In the poller's own scope, as a send: the screen's wait may be cancelled (closed, rotated, a search opened),
+        // In the poller's own scope, as a send: the screen's wait may be cancelled (closed, rotated, a search word typed),
         // the read is not, so a message it shows is marked seen too.
         onPull = { ChatPollers.scope(poller).async { poller.readOnce(markSeen = true) }.await() },
         onRetryRow = { row -> ChatPollers.scope(poller).launch { ChatHaptics.retryRow(view, poller, row) } },

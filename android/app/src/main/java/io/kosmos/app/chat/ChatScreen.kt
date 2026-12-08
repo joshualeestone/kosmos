@@ -241,9 +241,9 @@ fun ChatScreen(
     /** kosmos#8046 slice C2 part 3: toggle the person's reaction (emoji) on the agent's message at `at`. */
     onReact: (emoji: String, at: String) -> Unit = { _, _ -> },
     /** kosmos#8046 slice I: one read now, for a pull past the newest message; null offers no pull. The screen waits on
-     *  it for the dots, in its own scope; the host runs the read itself in the poller's, so the chat closing (or the
-     *  search row opening, which makes a new list) ends the wait, never a read that may already have shown a message
-     *  and not yet marked it seen. */
+     *  it for the dots, in its own scope; the host runs the read itself in the poller's, so the chat closing or
+     *  rotating (or a typed search word, which makes a new list) ends the wait, never a read that may already have shown
+     *  a message and not yet marked it seen. An open search row with nothing typed turns the pull off through `loaded`. */
     onPull: (suspend () -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
@@ -957,7 +957,9 @@ private fun Conversation(
         }
     }
     // A scroll that ends with the list still lifted and no ease under way (a wheel or trackpad sends no fling, so
-    // onPreFling never comes) lets go too.
+    // onPreFling never comes) lets go too. After a finger's drag both may call it; the second is harmless (released()
+    // reads only from Armed, so no second read starts; the ease restarts from where the list is), so do not guard it
+    // in a way that could drop the real release.
     LaunchedEffect(list, pullConnection) {
         snapshotFlow { list.isScrollInProgress }.collect { moving ->
             if (!moving && pulled > 0f && pullJobs.ease?.isActive != true) pullConnection.letGo()
