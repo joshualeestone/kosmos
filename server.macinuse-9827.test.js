@@ -74,8 +74,9 @@ const replied = (who) => phonenotify.happened({ kind: 'replied', id: 'reply:' + 
 const PAGE = { 'sec-fetch-site': 'same-origin' };
 async function poll(query = '', headers = PAGE) {
   const r = await fetch(base + '/api/status' + query, { headers });
-  await r.arrayBuffer();
-  assert.equal(r.status, 200, 'CONTROL: the status poll answered');
+  const said = Buffer.from(await r.arrayBuffer()).toString('utf8');
+  // A 500 carries the board's own words for why (kosmos#9827: red on Windows only, with nothing else to read).
+  assert.equal(r.status, 200, 'CONTROL: the status poll answered' + (r.status === 200 ? '' : ': ' + said.slice(0, 600)));
 }
 async function shown(session, headers = PAGE) {
   const r = await fetch(base + '/api/mac-notice/shown', { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify({ session }) });
