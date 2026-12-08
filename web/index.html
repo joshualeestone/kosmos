@@ -12748,6 +12748,10 @@ a.plus-btn:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 .plus-signin-link { color: #7ea0f0; text-decoration: none; font-weight: 600; font-size: .92rem; }
 .plus-signin-link:hover { text-decoration: underline; }
 .plus-signin-link:focus-visible { outline: 2px solid #7ea0f0; outline-offset: 2px; border-radius: 3px; }
+/* kosmos#10537: the Kosmos+ prompt's sign-in, a link-look button with a 44px target. */
+#plus-gate-signin { display: inline-flex; align-items: center; min-height: 44px; padding: 0; border: 0; background: none; font: inherit; font-weight: 600; cursor: pointer; color: var(--k-ink); text-decoration: underline; text-underline-offset: 3px; }
+#plus-gate-signin:focus-visible { outline-color: var(--k-ink); }
+.plus-gate-signin-row { margin: 8px 0 0; }
 /* #2625: the TOP sign-in ("the sign-in box above the logo", Josh's words) is the
    reference's bordered pill (.signin-btn in first-step.html), visually distinct from
    the plain-text foot link. Still an <a>, so state1 stays control-free. */
@@ -15236,6 +15240,9 @@ window.kosmosMeasureScrollbarWidth();
       <button class="btn" type="button" id="plus-gate-close">Not now</button>
       <button class="btn uprime" type="button" id="plus-gate-go">Sign up for Kosmos+</button>
     </div>
+    <!-- kosmos#10537: Josh's button stays as it is; a person who already has Kosmos+ but is signed out reads "Sign up"
+         as the wrong door, so a quieter way straight to Settings' sign-in sits under it. Hidden with his button. -->
+    <p class="rm-small plus-gate-signin-row"><button type="button" class="plus-signin-link" id="plus-gate-signin">I already have Kosmos+, sign in</button></p>
   </div>
 </div>
 
@@ -45721,6 +45728,8 @@ function showPlusGate(kind, opener) {
   }
   const go = document.getElementById('plus-gate-go');
   if (go) go.hidden = member;
+  const signin = document.getElementById('plus-gate-signin');   // kosmos#10537: shown and hidden with Sign up
+  if (signin) signin.closest('p').hidden = member;
   back.hidden = false;
   const close = document.getElementById('plus-gate-close');
   if (close) close.focus();
@@ -92762,9 +92771,11 @@ document.getElementById('pj-mode-join').addEventListener('change', () => {
 /* #3495: the shared Plus-gate modal's own controls (Angel's behaviour calls showPlusGate to open it). */
 document.getElementById('plus-gate-close').addEventListener('click', hidePlusGate);
 document.getElementById('plus-gate-go').addEventListener('click', () => { hidePlusGate(); fedPlusSignupGo(); });
+// kosmos#10537: to Settings' Kosmos+ section at its email step, as its own "Already a member? Sign in" does.
+document.getElementById('plus-gate-signin').addEventListener('click', () => { hidePlusGate(); fedPlusSignupGo(); plusSiEnter(); });
 (() => { const b = document.getElementById('plus-gate-modal'); if (b) b.addEventListener('click', (e) => { if (e.target === b) hidePlusGate(); }); })();
 /* #3495: the plus-gate modal gets the same .rm-back machinery as its siblings (updconfirm/rm-modal):
-   Escape leaves, and Tab is trapped among its two buttons so focus cannot leak to a control behind
+   Escape leaves, and Tab is trapped among its buttons (three since #10537) so focus cannot leak to a control behind
    the aria-modal backdrop. aria-modal is a promise these two listeners keep. */
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape') return;
@@ -92776,9 +92787,10 @@ document.addEventListener('keydown', (e) => {
   if (back.hidden) return;
   const close = document.getElementById('plus-gate-close');
   const go = document.getElementById('plus-gate-go');
+  const signin = document.getElementById('plus-gate-signin');
   // Intercept at the LAST element in the traversal direction and wrap to the first, so natural
   // tabbing never exits the dialog (the updconfirm note explains why last, not first).
-  const reachable = [close, go].filter((el) => el && !el.disabled && !el.hidden);
+  const reachable = [close, go, signin].filter((el) => el && !el.disabled && !el.closest('[hidden]'));
   const order = e.shiftKey ? reachable.slice().reverse() : reachable;
   if (!order.length) { e.preventDefault(); return; }
   const inside = back.contains(document.activeElement);
