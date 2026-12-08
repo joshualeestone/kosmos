@@ -22496,8 +22496,8 @@ let STEPUP_CODE_ROUNDS = 0;   // dialogs CLOSED so far, so a time limit can tell
    its answer is read as timed out. Returns the cancel. */
 function stepUpAwareLimit(ctl, ms) {
   let timer = 0, done = false, seen = 0;
-  const arm = () => { if (!done) { seen = STEPUP_CODE_ROUNDS; timer = setTimeout(tick, ms); } };
-  function tick() {
+  const arm = () => { if (!done) { seen = STEPUP_CODE_ROUNDS; timer = setTimeout(limitTick, ms); } };
+  function limitTick() {
     timer = 0;
     if (done) return;
     if (STEPUP_CODE_OPEN) { STEPUP_CODE_OPEN.then(arm, arm); return; }
