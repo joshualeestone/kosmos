@@ -152,6 +152,19 @@ class ChatFixtureActivity : ComponentActivity() {
                     Chat.PendingState.Failed("That message is no longer in this conversation. Press \u00D7 to send this as a new message."),
                     replyTo = "2026-11-20T09:00:00Z"),
             ))
+            // kosmos#8046 slice C2 part 3: pills on Dana's messages (the person's own thumbs up marked, a count of two) and
+            // on one of the person's (plain words: it takes no reactions); long press Dana's for the quick reactions. A
+            // layout case, not the Mac's output: a direct conversation's pills are always count 1 and the person's own
+            // (engine/chat.js dmReactionPills), on the agent's rows only. Taps toggle nothing here (no Mac).
+            "reactions" -> ChatPoller.State(thread = Chat.Thread(Chat.parseRows(replyRows.map { r ->
+                when (r["at"]) {
+                    "2026-12-05T14:00:00Z" -> r + ("reactions" to listOf(mapOf("emoji" to "\uD83D\uDC4D", "count" to 2, "mine" to true),
+                        mapOf("emoji" to "\u2764\uFE0F", "count" to 1, "mine" to false)))
+                    "2026-12-05T14:01:00Z" -> r + ("reactions" to listOf(mapOf("emoji" to "\uD83D\uDC40", "count" to 1, "mine" to false)))
+                    "2026-12-05T14:26:00Z" -> r + ("reactions" to listOf(mapOf("emoji" to "\uD83C\uDF89", "count" to 1, "mine" to true)))
+                    else -> r
+                }
+            }), 12))
             else -> ChatPoller.State(thread = Chat.Thread(Chat.parseRows(rows), 0), pending = listOf(
                 Chat.Pending("f1", "Can you also check the invoice dates?", now - 60_000, Chat.PendingState.Failed("Dana is busy")),
             ))

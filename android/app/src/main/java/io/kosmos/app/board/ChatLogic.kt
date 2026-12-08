@@ -208,6 +208,8 @@ object Chat {
         val denyOnly: DenyOnly? = null,
         /** kosmos#8046 slice E1: the row's files, each the board's own route (ChatFiles.parse). */
         val files: List<ChatFiles.Attachment> = emptyList(),
+        /** kosmos#8046 slice C2 part 3: the reaction pills on it, the person's own marked (ChatRow.reactions). */
+        val reactions: List<Reaction> = emptyList(),
     ) {
         /** Sent again only as the board does: plain words through retry_of, never a reply or a file row. The newest-only
          *  half needs the whole conversation ([failedLine]). */
@@ -281,7 +283,7 @@ object Chat {
             Row(id = idPrefix + base + "#" + n, atRaw = at, at = Agents.isoDate(at), text = text, who = who,
                 notSent = notSent, wayThrough = way, because = because, resendable = resendable, retryable = retryable,
                 retrying = retrying, replyTo = str(row["replyTo"]), from = from, hasFiles = files, reported = row["reported"] == true,
-                permission = card, denyOnly = deny, files = ChatFiles.parse(row))
+                permission = card, denyOnly = deny, files = ChatFiles.parse(row), reactions = parseReactions(row["reactions"]))
         }
     }
 
@@ -1239,4 +1241,61 @@ object Chat {
         if (!sent && currentDraft().isEmpty() && replyingNow() == null) setReplying(answering)
         return sent
     }
+
+    // MARK: reacting (kosmos#8046 slice C2 part 3; the iPhone's kosmos#7083, the board's DM reactions #3650)
+
+    /** A reaction pill on a message (Board.ChatReaction). */
+    data class Reaction(val emoji: String, val count: Int, val mine: Boolean)
+
+    /** The Mac's pills (`{emoji, count, who, mine}`), from a read or a react answer (Board.parseReactions): one with no
+     *  emoji is dropped, and a count under 1 reads as 1. */
+    fun parseReactions(raw: Any?): List<Reaction> = (raw as? List<*>).orEmpty().mapNotNull { x ->
+        val m = x as? Map<*, *> ?: return@mapNotNull null
+        val e = m["emoji"] as? String
+        if (e.isNullOrEmpty()) null else Reaction(e, maxOf(1, integer(m["count"]) ?: 1), isTrue(m["mine"]))
+    }
+
+    /** kosmos#7419 (the iPhone's sheet): Josh's three first, then the four a work room uses most (seen, done, funny,
+     *  celebrate); all seven are in the board's own list (PJ_EMOJI). */
+    val quickReactions = listOf("\uD83D\uDC4D", "\u2764\uFE0F", "\uD83D\uDD25", "\uD83D\uDE02", "\uD83D\uDC40", "\u2705", "\uD83C\uDF89")
+
+    const val reactCouldNot = "We could not react to that just now."
+
+    /** TalkBack's actions on one of the agent's messages (ChatView's replyActions): React with each quick reaction not yet
+     *  the person's, then Remove your for each that is. */
+    fun reactActions(pills: List<Reaction>): List<Pair<String, String>> =
+        quickReactions.filter { e -> pills.none { it.emoji == e && it.mine } }.map { "React with $it" to it } +
+            pills.filter { it.mine }.map { "Remove your ${it.emoji}" to it.emoji }
+
+    /** A pill as drawn ("\uD83D\uDC4D 2") and as TalkBack says it ("\uD83D\uDC4D, 2, yours"), as ReactionPills. */
+    fun pillShown(p: Reaction): String = p.emoji + if (p.count > 1) " ${p.count}" else ""
+    fun pillSpoken(p: Reaction): String = p.emoji + (if (p.count > 1) ", ${p.count}" else "") + if (p.mine) ", yours" else ""
+
+    /** POST /api/agent/<name>/thread/react {at, emoji}: toggles the person's reaction on one of the agent's messages. */
+    fun reactRequest(mac: String, session: String, cookie: String?, at: String, emoji: String): BoardRequest? {
+        if (!Agents.isAgentSession(session) || at.isEmpty() || emoji.isEmpty()) return null
+        val headers = macHeaders(cookie, json = true) ?: return null
+        return BoardRequest("POST", macBase(mac) + "/api/agent/$session/thread/react", body = mapOf("at" to at, "emoji" to emoji),
+            headers = headers)
+    }
+
+    sealed class ReactResult {
+        data class Reacted(val at: String, val pills: List<Reaction>) : ReactResult()
+        data class Refused(val why: String) : ReactResult()
+    }
+
+    /** `{ok, at, reactions}`, or the Mac's reason (`because`, or `error` from the route), else the board's sentence
+     *  (Board.reactResult). No answer at all (status 0) is the board's sentence, whatever came with it. */
+    fun reactResult(reply: BoardReply): ReactResult {
+        val obj = reply.body
+        val at = obj?.get("at") as? String
+        if (reply.status in 200..299 && isTrue(obj?.get("ok")) && at != null) return ReactResult.Reacted(at, parseReactions(obj["reactions"]))
+        val why = (obj?.get("because") as? String) ?: (obj?.get("error") as? String)
+        if (reply.status != 0 && !why.isNullOrEmpty()) return ReactResult.Refused(sentence(why))
+        return ReactResult.Refused(reactCouldNot)
+    }
+
+    /** A react answer's pills put on the one row they belong to (by its `at`, an agent's), so that row repaints at once. */
+    fun withReactions(rows: List<Row>, at: String, pills: List<Reaction>): List<Row> =
+        rows.map { if (it.atRaw == at && it.who == Who.AGENT) it.copy(reactions = pills) else it }
 }

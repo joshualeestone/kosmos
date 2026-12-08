@@ -63,6 +63,12 @@ class ChatPoller(
         val unsureKey: String? = null,
         /** The earlier messages loaded above the latest read (kosmos#8046 slice B; ChatView's `earlier`). */
         val earlier: Chat.Earlier = Chat.Earlier(),
+        /** kosmos#8046 slice C2 part 3: reactions in the air ("at|emoji"), one toggle of a pill at a time. */
+        val reacting: Set<String> = emptySet(),
+        /** The last reaction refusal said above the box: only it is cleared by the next reaction that goes. It is told from
+         *  other lines by its words, so anything that puts another line in [note] sets this to null too (a null note is
+         *  safe either way: it can never equal it). */
+        val reactNote: String? = null,
     ) {
         /** A typed send in the air (BoardClient.isSending): a send, a Try again of one, or a Try again of a kept row. */
         val sending: Boolean get() = pending.any { it.state == Chat.PendingState.Sending } || retrying.isNotEmpty() || flying.isNotEmpty()
@@ -143,7 +149,10 @@ class ChatPoller(
         _state.value = s.copy(signedOut = false, chatOpening = newOpening(),
             thread = t?.let(Chat::withoutChoices), etag = if (t?.let(::drops) == true) null else s.etag,
             armed = null, unsureKey = null, pressLine = null, pressLineKey = null,
-            earlier = Chat.Earlier(opening = s.earlier.opening + 1))
+            earlier = Chat.Earlier(opening = s.earlier.opening + 1),
+            // A reaction's refusal shown in the last opening is that opening's, not this one's (one that lands after this
+            // runs is dropped by react's own opening check).
+            note = if (s.note != null && s.note == s.reactNote) null else s.note, reactNote = null)
         earlierWaitsFor = readsStarted
         windowThisOpening = false
         chatOpenings++
@@ -385,7 +394,7 @@ class ChatPoller(
         val p = Chat.Pending("p${nextId++}", text.trim(), now(), after = _state.value.thread?.let { Chat.newestAt(it.rows) },
             replyTo = replyTo?.takeIf { it.isNotEmpty() })
         // The press line goes on the next send (ChatView.send: "The composer line goes on the next send or press").
-        _state.value = _state.value.copy(pending = _state.value.pending + p, note = null, pressLine = null, pressLineKey = null)
+        _state.value = _state.value.copy(pending = _state.value.pending + p, note = null, reactNote = null, pressLine = null, pressLineKey = null)
         deliver(p.id, p.text, p.replyTo)
         return true
     }
@@ -528,12 +537,57 @@ class ChatPoller(
      *  ("Still sending your choice. Try again in a moment."); it goes when the press has, or when the person types. */
     fun holdForPress(): Boolean {
         if (!_state.value.pressing) return false
-        _state.value = _state.value.copy(note = Chat.choiceWaitLine)
+        _state.value = _state.value.copy(note = Chat.choiceWaitLine, reactNote = null)
         return true
     }
 
+    /**
+     * Toggles the person's reaction [emoji] on the agent's message at [at] (ChatView.reactTo with BoardClient.react). The
+     * answer's pills repaint that one row at once, in the latest read and in an earlier page (the next read confirms); a
+     * refusal is said above the box, and the next reaction that goes clears it if it is still the line shown. null when
+     * the same pill is already in the air (a quick second tap would race the first). An answer that lands after the chat
+     * was opened again still repaints (the pills are the Mac's own, fresh), but a refusal is not said in the new opening,
+     * as the iPhone drops an answer from before its chats were forgotten.
+     */
+    suspend fun react(emoji: String, at: String): Chat.ReactResult? {
+        val key = "$at|$emoji"
+        if (key in _state.value.reacting) return null
+        _state.value = _state.value.copy(reacting = _state.value.reacting + key)
+        val opening = _state.value.chatOpening
+        var ended = false
+        try {
+            val result = try {
+                val c = readCookie()
+                val request = if (c === CookieFailed) null else Chat.reactRequest(mac, session, c as String?, at, emoji)
+                val reply = request?.let { ask(it) }
+                // An ended session hands back to sign in again, as a send's does.
+                if (reply != null && Agents.sessionEnded(reply.status, reply.contentType)) { _state.value = _state.value.copy(signedOut = true); ended = true }
+                if (reply == null) Chat.ReactResult.Refused(Chat.reactCouldNot) else Chat.reactResult(reply)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Chat.ReactResult.Refused(Chat.reactCouldNot)
+            }
+            val s = _state.value
+            _state.value = when (result) {
+                is Chat.ReactResult.Reacted -> {
+                    val thread = s.thread?.let { t -> t.copy(rows = Chat.withReactions(t.rows, result.at, result.pills)) }
+                    val earlier = if (s.earlier.rows.any { it.atRaw == result.at }) s.earlier.copy(rows = Chat.withReactions(s.earlier.rows, result.at, result.pills)) else s.earlier
+                    val clears = s.reactNote != null && s.note == s.reactNote
+                    s.copy(thread = thread, earlier = earlier, note = if (clears) null else s.note, reactNote = if (clears) null else s.reactNote)
+                }
+                // Not said in a later opening, nor when the session ended (the host hands back to sign in; a Try again
+                // says nothing there either).
+                is Chat.ReactResult.Refused -> if (s.chatOpening != opening || ended) s else s.copy(note = result.why, reactNote = result.why)
+            }
+            return result
+        } finally {
+            _state.value = _state.value.copy(reacting = _state.value.reacting - key)
+        }
+    }
+
     /** The line above the box goes once the person types again. */
-    fun clearNote() { if (_state.value.note != null) _state.value = _state.value.copy(note = null) }
+    fun clearNote() { if (_state.value.note != null) _state.value = _state.value.copy(note = null, reactNote = null) }
 
     /** Delete a phone-sent message that failed, or one taken that no read has matched. */
     fun delete(id: String) {
@@ -562,7 +616,7 @@ class ChatPoller(
             // No gate session to send it with: said, as the iPhone's refused Try again says it, unless a press went into
             // the air during the read, which is then the reason given (the wait line).
             if (holdForPress()) return false
-            _state.value = _state.value.copy(note = Chat.sentence("we could not send it again"))
+            _state.value = _state.value.copy(note = Chat.sentence("we could not send it again"), reactNote = null)
             return true
         }
         val s = _state.value
@@ -574,7 +628,7 @@ class ChatPoller(
         // row flying yet), and a key and a paste must never be in the air together. Nothing suspends from here until the
         // row is marked flying, which turns the buttons off (BoardClient.sendAgain checks and marks with no gap).
         if (holdForPress()) return false
-        _state.value = _state.value.copy(flying = _state.value.flying + at, note = null)
+        _state.value = _state.value.copy(flying = _state.value.flying + at, note = null, reactNote = null)
         // The row stays flying through the read after, so no moment shows its old "try again" between the answer and the
         // read that brings the row as it now is (ChatView.tryAgain's retrySettling); a second tap there does nothing.
         try {
@@ -582,7 +636,7 @@ class ChatPoller(
             // An ended session hands back to sign in, as a send does, rather than saying the message was not sent again.
             if (Agents.sessionEnded(reply.status, reply.contentType)) { _state.value = _state.value.copy(signedOut = true); return false }
             val said = Chat.retryResult(reply)
-            if (said.refused) _state.value = _state.value.copy(note = said.said)
+            if (said.refused) _state.value = _state.value.copy(note = said.said, reactNote = null)
             readOnce()
             return said.refused
         } finally {

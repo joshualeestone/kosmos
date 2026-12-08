@@ -147,6 +147,10 @@ class ChatEarlierTest {
             if (before != null) {
                 gate?.await()
                 answer?.invoke(before) ?: page(maxOf(0, before - 200), before)
+            } else if (r.url.endsWith("/thread/react")) {
+                // kosmos#8046 slice C2 part 3: the Mac's answer, the person's reaction now on that message.
+                BoardReply(200, mapOf("ok" to true, "at" to (r.body?.get("at") as String),
+                    "reactions" to listOf(mapOf("emoji" to (r.body?.get("emoji") as String), "count" to 1, "mine" to true))), contentType = json)
             } else if (r.url.contains("/thread")) {
                 threadGate?.await()
                 val t = total()
@@ -179,6 +183,19 @@ class ChatEarlierTest {
         assertEquals(2, m.olderAsks())
         p.loadEarlier(true, true)
         assertEquals("the first message loaded: nothing more", 2, m.olderAsks())
+    }
+
+    /** kosmos#8046 slice C2 part 3: a reaction on a message in an earlier page repaints it there (ChatView.reactTo). */
+    @Test fun aReactionOnAnEarlierPagesMessageRepaintsItThere() = runBlocking {
+        val m = Mac(50) { total }
+        val p = poller(m)
+        p.readOnce(); p.readOnce()
+        p.loadEarlier(settled = true, topVisible = true)
+        val at = msg(203)["at"] as String
+        assertTrue("premise: m203 is in the earlier page, not the latest read",
+            p.state.value.earlier.rows.any { it.atRaw == at } && p.state.value.thread!!.rows.none { it.atRaw == at })
+        assertTrue(p.react("x", at) is Chat.ReactResult.Reacted)
+        assertEquals(listOf(Chat.Reaction("x", 1, true)), p.state.value.earlier.rows.single { it.atRaw == at }.reactions)
     }
 
     @Test fun twoCallsWhileAPageIsInTheAirAskForItOnce() = runBlocking {
