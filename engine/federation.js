@@ -301,9 +301,12 @@ function selfSharedRef(ref) {
 function ownRefHere(ref) {
   return Object.values(links()).some((l) => l && (l.role === 'self' || l.role === 'owner') && l.ref === ref);
 }
-/** kosmos#10502: whether a project on this computer is already the member end of edge `edgeId`. Throws on an unreadable links record. */
-function memberEdgeHere(edgeId) {
-  return Object.values(links()).some((l) => l && l.role === 'member' && l.edge_id === edgeId);
+/** kosmos#10502: whether a project on this computer is already the member end of edge `edgeId`. `projectHere(id)`, when
+    given, says whether that project still exists: a link left behind by a project removed while the record could not be
+    written must not refuse the join that brings it back. Throws on an unreadable links record. */
+function memberEdgeHere(edgeId, projectHere) {
+  return Object.entries(links()).some(([id, l]) => l && l.role === 'member' && l.edge_id === edgeId
+    && (typeof projectHere !== 'function' || projectHere(id)));
 }
 /** The {ref, name, from} an own-account code carries, or null for anything else. `from` is null for a
     code made before #4699, which named no computer; verify refuses those. The format number did not
@@ -453,7 +456,7 @@ async function invite(remote, body) {
 }
 
 /** Redeem a code into a connection and show the owner's read-only snapshot. */
-async function verify(remote, body) {
+async function verify(remote, body, { projectHere } = {}) {   // projectHere: kosmos#10502, see memberEdgeHere
   const pasted = body && typeof body.code === 'string' ? body.code.trim() : '';
   /* kosmos#4649: a code from ANOTHER computer of this account ("add your other computer")
      is not an invite: nothing is redeemed with the coordinator. It becomes a `self` link
@@ -520,7 +523,7 @@ async function verify(remote, body) {
      Open on an unreadable record: it says nothing either way, the code is already spent by now, and the join reads and
      writes that record itself. */
   let joinedHere = false;
-  try { joinedHere = memberEdgeHere(d.edge_id); } catch { joinedHere = false; }
+  try { joinedHere = memberEdgeHere(d.edge_id, projectHere); } catch { joinedHere = false; }
   if (joinedHere) return { status: 409, body: { reason: 'already_joined', error: 'This project is already on this computer.' } };
   // Bounded like everything else that arrives from outside: the name as a ref,
   // the description as a project's own (DESC_MAX), the handle as a name.
@@ -569,8 +572,8 @@ function sharedRoomOf(link) {
   return link.role === 'self' || link.role === 'member' || (link.role === 'owner' && link.selfShared === true);
 }
 
-module.exports = { memberEdgeHere, // kosmos#10502: the join's own check
-
+module.exports = {
+  memberEdgeHere, // kosmos#10502: the join's own check
   sharedRoomOf,
   ownCode, ownCodeRefusal, ownCodeSealed, ownRefHere, parseOwnCode, ownFromOf, OWN_PREFIX,
   FILE, MAC_INVITE, MAC_VERIFY,

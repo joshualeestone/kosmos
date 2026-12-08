@@ -131,6 +131,21 @@ test('#10502: a code verified again for an edge already joined here is refused a
 });
 // Defence in depth: verify refuses such an edge first, so the link is put in by hand here, standing in for a links
 // record that verify could not read and the join can.
+test('#10502: a link left behind by a removed project does not refuse the verify that brings it back', async () => {
+  federation.recordLink('proj-gone-10502', { role: 'member', edge_id: 'edge-77' });   // no such project here
+  // edge-77 IS a project here (the first join), so drop that link for this case and put it back after.
+  const live = projects.readAll().find((p) => p.name === 'Tuesday Book Club');
+  const kept = federation.linkFor(live.id);
+  federation.forgetLink(live.id);
+  try {
+    const v = await post('/api/federation/verify', { code: 'CODE-ABC' }, SCREEN);
+    assert.equal(v.status, 200, 'a link with no project refused the verify: ' + JSON.stringify(v.json));
+    federation.forgetSnapshot('edge-77');
+  } finally {
+    federation.forgetLink('proj-gone-10502');
+    federation.recordLink(live.id, kept);
+  }
+});
 test('#10502: a Join whose edge is already a project here is refused, nothing made', async () => {
   assert.equal((await post('/api/federation/verify', { code: 'TWIN10502' }, SCREEN)).status, 200);
   // The snapshot is held, and meanwhile a project on this computer became that edge's member end.
