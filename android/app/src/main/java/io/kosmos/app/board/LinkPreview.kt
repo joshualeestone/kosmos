@@ -1,6 +1,5 @@
 package io.kosmos.app.board
 
-import java.net.URI
 import java.util.Locale
 
 /**
@@ -43,18 +42,38 @@ object LinkPreview {
         return Preview(url = s, site = words("site", 120) ?: host, title = title ?: s, description = description, image = image)
     }
 
-    /** At most [cap] characters, never cutting a surrogate pair (Swift's prefix counts characters, not UTF-16 units). */
+    /** At most [cap] code points, never cutting a surrogate pair. (Swift's prefix counts characters, which can join
+     *  several code points, such as a family emoji; a cap here may cut such a sequence where Swift would not.) */
     internal fun capped(s: String, cap: Int): String {
         if (s.codePointCount(0, s.length) <= cap) return s
         return s.substring(0, s.offsetByCodePoints(0, cap))
     }
 
-    /** linkHost: an address's own host, with its port when it has one; null when there is no host. */
-    fun hostOf(url: String): String? = try {
-        val u = URI(url)
-        val h = u.host?.takeIf { it.isNotEmpty() }
-        if (h == null) null else if (u.port >= 0) "$h:${u.port}" else h
-    } catch (_: Exception) { null }
+    /**
+     * linkHost: an address's own host, with its port when it has one; null when there is no host. Read off the address
+     * itself rather than java.net.URI, which refuses hosts Swift's URL accepts (an underscore, say) and would lose the
+     * card the iPhone draws. User info is dropped, an IPv6 host loses its brackets as Swift's host does, and an empty
+     * port is no port. An address with whitespace is none (Swift's URL refuses it).
+     */
+    fun hostOf(url: String): String? {
+        if (url.any { it.isWhitespace() }) return null
+        val m = Regex("^[A-Za-z][A-Za-z0-9+.-]*://([^/?#]*)").find(url) ?: return null
+        val authority = m.groupValues[1].substringAfterLast('@')
+        val host: String
+        var port: String? = null
+        if (authority.startsWith("[")) {
+            val end = authority.indexOf(']')
+            if (end < 0) return null
+            host = authority.substring(1, end)
+            port = authority.substring(end + 1).removePrefix(":").takeIf { it.isNotEmpty() }
+        } else {
+            host = authority.substringBefore(':')
+            if (':' in authority) port = authority.substringAfter(':').takeIf { it.isNotEmpty() }
+        }
+        if (host.isEmpty()) return null
+        if (port != null && !port.all { it.isDigit() }) return null
+        return if (port != null) "$host:$port" else host
+    }
 
     /** linkPreviewSiteLine: the page's site name, and the real host after it when the two differ (case and www. aside). */
     fun siteLine(p: Preview): String {
@@ -92,6 +111,22 @@ object LinkPreview {
         return size
     }
 
+    /** What a picture answer comes to (BoardClient.loadPreviewImage): a picture to decode; [RETRY], asked again when the
+     *  card is drawn again (no answer, a server error, or an answer that is not a picture); [SETTLED], not asked again
+     *  until the pictures are dropped (a 404 or other refusal, an answer over the cap). */
+    enum class Answer { TAKE, RETRY, SETTLED }
+
+    fun pictureAnswer(status: Int, contentType: String?, bytes: ByteArray?, oversize: Boolean): Answer {
+        val ok = status in 200..299
+        val image = (contentType ?: "").lowercase(Locale.ROOT).startsWith("image/")
+        return when {
+            ok && oversize -> Answer.SETTLED
+            ok && image && bytes != null && bytes.isNotEmpty() -> Answer.TAKE
+            status == 0 || status >= 500 || ok -> Answer.RETRY
+            else -> Answer.SETTLED
+        }
+    }
+
     /** The most bytes a picture answer is read to (a page's picture is often a large JPEG; past this it is not drawn). */
     const val pictureMaxBytes = 8 * 1024 * 1024
 
@@ -112,8 +147,10 @@ object LinkPreview {
 
         fun asking(path: String): Pictures<T> = copy(asked = asked + path)
 
-        /** An answer that came back with nothing to keep: asked again when drawn again. */
-        fun failed(path: String, since: Int): Pictures<T> = if (since != generation) this else copy(asked = asked - path)
+        /** An answer that came back with nothing to keep: asked again when drawn again only when [retry] (otherwise it
+         *  stays asked, so it is not fetched again until the pictures are dropped). */
+        fun failed(path: String, since: Int, retry: Boolean): Pictures<T> =
+            if (since != generation || !retry) this else copy(asked = asked - path)
 
         /** A decoded picture for [path], asked at generation [since]: kept only if no drop came in between; the oldest
          *  past [cap] goes (and is asked for again when drawn again). */

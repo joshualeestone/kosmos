@@ -23,6 +23,8 @@ import io.kosmos.app.board.Agents
 import io.kosmos.app.board.Rooms
 import io.kosmos.app.board.RoomsPoller
 import io.kosmos.app.board.UrlBoardNet
+import io.kosmos.app.chat.DropPicturesOnLowMemory
+import io.kosmos.app.chat.LinkPreviewPictures
 import io.kosmos.app.shell.AppTabs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -137,12 +139,13 @@ fun RoomsHost(
     // Outlives the screens (this host stays composed on every tab), so a post or an earlier page on its way when the
     // tab changes still lands.
     val scope = rememberCoroutineScope()
-    // kosmos#8046 (audit item 1): the room's link preview pictures, one store per Mac. Kept while another tab or room is
-    // shown (the iPhone's room keeps them too, capped at 12); dropped on a low-memory signal.
+    // kosmos#8046 (audit item 1): the rooms' link preview pictures, one store per Mac, dropped when the open room closes
+    // or changes (below) and on a low-memory signal. The iPhone's room keeps its pictures behind another tab; here they go
+    // with the room, so the rooms and an open chat never hold two full stores at once.
     val previews = remember(mac) {
         mac?.let { m ->
             val net = UrlBoardNet()
-            io.kosmos.app.chat.LinkPreviewPictures(
+            LinkPreviewPictures(
                 m,
                 cookie = { withContext(Dispatchers.IO) { runCatching { Agents.macCookie(CookieManager.getInstance().getCookie(m)) }.getOrNull() } },
                 scope = scope,
@@ -150,7 +153,7 @@ fun RoomsHost(
             )
         }
     }
-    previews?.let { io.kosmos.app.chat.DropPicturesOnLowMemory(it) }
+    previews?.let { DropPicturesOnLowMemory(it) }
     val lifecycleOwner = LocalLifecycleOwner.current
     var foreground by remember { mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) }
     DisposableEffect(lifecycleOwner) {
@@ -182,6 +185,8 @@ fun RoomsHost(
     var visit by remember { mutableIntStateOf(0) }
     val reading = projectsTab && foreground && mac != null && !boardOver
     val open = room?.project
+    // The pictures belong to the room on screen: another room, or none, starts the store afresh.
+    LaunchedEffect(previews, open?.id) { previews?.drop() }
 
     // The list is read all the while (so an open room's name, members and its project's removal stay current), and the
     // open room's newest page beside it.

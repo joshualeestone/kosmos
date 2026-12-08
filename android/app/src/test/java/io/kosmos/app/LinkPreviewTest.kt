@@ -155,11 +155,50 @@ class LinkPreviewTest {
         assertEquals(1, s.keep("b", 2, s.generation).kept.size)
     }
 
-    @Test fun aFailedAnswerIsAskedForAgainWhenDrawnAgain() {
+    @Test fun onlyARetryableFailureIsAskedForAgain() {
         val s = LinkPreview.Pictures<Int>().asking("a")
-        assertTrue(s.failed("a", since = 0).wants("a"))
+        assertTrue(s.failed("a", since = 0, retry = true).wants("a"))
+        assertFalse("a refusal stays settled until a drop", s.failed("a", since = 0, retry = false).wants("a"))
+        assertTrue(s.failed("a", since = 0, retry = false).dropped().wants("a"))
         val later = s.dropped().asking("a")
-        assertFalse(later.failed("a", since = 0).wants("a"))   // an answer from before a drop changes nothing
+        assertFalse(later.failed("a", since = 0, retry = true).wants("a"))   // an answer from before a drop changes nothing
+    }
+
+    @Test fun whatAPictureAnswerComesTo() {
+        val img = byteArrayOf(1, 2, 3)
+        assertEquals(LinkPreview.Answer.TAKE, LinkPreview.pictureAnswer(200, "image/jpeg", img, oversize = false))
+        assertEquals(LinkPreview.Answer.TAKE, LinkPreview.pictureAnswer(200, "Image/PNG; charset=x", img, oversize = false))
+        // The iPhone asks again after no answer, a server error, or an answer that is not a picture.
+        assertEquals(LinkPreview.Answer.RETRY, LinkPreview.pictureAnswer(0, null, null, oversize = false))
+        assertEquals(LinkPreview.Answer.RETRY, LinkPreview.pictureAnswer(503, "text/html", null, oversize = false))
+        assertEquals(LinkPreview.Answer.RETRY, LinkPreview.pictureAnswer(200, "text/html", img, oversize = false))
+        assertEquals(LinkPreview.Answer.RETRY, LinkPreview.pictureAnswer(200, "image/jpeg", ByteArray(0), oversize = false))
+        // And never after a refusal or a picture over the cap: the same bytes would come again.
+        assertEquals(LinkPreview.Answer.SETTLED, LinkPreview.pictureAnswer(404, "text/plain", null, oversize = false))
+        assertEquals(LinkPreview.Answer.SETTLED, LinkPreview.pictureAnswer(403, null, null, oversize = false))
+        assertEquals(LinkPreview.Answer.SETTLED, LinkPreview.pictureAnswer(200, "image/jpeg", null, oversize = true))
+    }
+
+    // MARK: an address's own host (Swift's URL.host, read off the address)
+
+    @Test fun hostsSwiftAcceptsAreRead() {
+        assertEquals("my_host.example.com", LinkPreview.hostOf("https://my_host.example.com/x"))
+        assertEquals("example.com:8443", LinkPreview.hostOf("https://example.com:8443/a?b#c"))
+        assertEquals("example.com", LinkPreview.hostOf("https://user:pw@example.com/"))
+        assertEquals("::1:8080", LinkPreview.hostOf("http://[::1]:8080/"))
+        assertEquals("::1", LinkPreview.hostOf("http://[::1]/"))
+        assertEquals("example.com", LinkPreview.hostOf("https://example.com:/"))   // an empty port is no port
+        assertEquals("example.com", LinkPreview.hostOf("https://example.com?q=1"))
+    }
+
+    @Test fun addressesWithNoHostAreNone() {
+        assertNull(LinkPreview.hostOf("https:///nohost"))
+        assertNull(LinkPreview.hostOf("https://exa mple.com/"))
+        assertNull(LinkPreview.hostOf("https://example.com:80a/"))
+        assertNull(LinkPreview.hostOf("not an address"))
+        assertNull(LinkPreview.hostOf("http://[::1/"))
+        // A card is drawn for an underscore host, as on the iPhone.
+        assertNotNull(LinkPreview.parse(raw("url" to "https://my_host.example.com/x", "title" to "T")))
     }
 
     // MARK: the rows that carry it
