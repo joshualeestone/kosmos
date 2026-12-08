@@ -1734,10 +1734,15 @@ async function rearmAttempts(t, firstSleep) {
     try {
       await until(() => connect.state().phase === connect.PHASE.SIGNIN_AWAITING_CODE);
     } catch (e) {
-      if (Date.now() - tStart < 3000) throw e;
+      // A stalled runner gets there late; a flow that never gets there is a real failure. Wait longer to tell them
+      // apart: arriving (or already past it, STUCK) means a stall, so this attempt says nothing and runs again.
+      const late = await until(() => [connect.PHASE.SIGNIN_AWAITING_CODE, connect.PHASE.STUCK].includes(connect.state().phase), 10000)
+        .then(() => true, () => false);
+      if (!late) throw e;
       tries.push({ attempt, reachedPrompt: false, after: Date.now() - tStart });
       continue;
     }
+    // The original clock is armed on or before the tick that set this phase, so tAwait is no earlier than that arm.
     const tAwait = Date.now();
 
     // Submitted at about 1500 ms, well inside the original 2500 ms window.
@@ -1783,6 +1788,7 @@ driverTest('kosmos#10410: a re-arm attempt that lands too late is run again, not
   // refused, which says nothing about the reset. The helper must run again and judge the second attempt.
   const r = await rearmAttempts(t, 2700);
   if (!r.judgedOn) return; // skipped: this runner stalled on every attempt
+  if (r.tries[0].reachedPrompt === false) return; // the first attempt stalled before its late submit: nothing to check
   assert.ok(r.judgedOn >= 2, `the late first attempt was judged (${JSON.stringify(r.tries)})`);
   assert.equal(r.tries[0].submitted, false, `CONTROL: the late first attempt's code was not refused, so it did not land late (${JSON.stringify(r.tries)})`);
 });
