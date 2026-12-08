@@ -1,0 +1,41 @@
+# kosmos#10445 label slice: "This computer" names the machine the person sits at
+
+Josh, 12-07 22:43: in the Kosmos app on his laptop, the window was on the fleet Mac's board, and the "Your computers"
+menu marked the fleet Mac "This computer" and his laptop "Not connected". The menu is drawn by the board on screen and
+labels that board's own row (`c.this`), so in any window showing another computer the label names the wrong machine.
+
+## The call
+- Only the app's window knows where the person sits: it starts on its own computer's board and switches from there
+  (`computersOpenWithTicket`, shared with the launch reopen of #8118). So a switch in the app adds the window's home to
+  the fragment after the ticket (`#kpt=...&kfrom=<address>`): the home kept for this window, else this board's own
+  address (`COMPUTERS_THIS_ADDRESS`, from its last list).
+- The page takes `kfrom` out of the address with `kpt` (the existing load-time block) and, in the app only, keeps it in
+  sessionStorage for this window.
+- `computersRender`: when a kept home is in the list and is not this board, the home row says "This computer" (plus
+  ", not connected" or ", updating" when measured) and stays a link back when it can open; the board on screen keeps
+  its tick and says "Showing". Otherwise the menu reads as before. The phone menu copies these rows (pnavFill).
+- A browser tab is untouched: it says nothing about where the person sits (a phone can look at the laptop's board).
+
+## Rejected
+- The board working it out: it cannot see which computer runs the window.
+- A native bridge message: a Mac and a Windows release for what the page can carry itself.
+- Removing "This computer" from the far row with nothing in its place: the person loses which row is theirs.
+
+## Weakest premises
+- That the window's first board in the app is the computer the person is at. True for a computer running its own
+  board. An app in connect mode (no board of its own) starts on a far board and carries nothing: its menu reads as
+  today. Follow-up, not this slice.
+- The sign-in page another computer shows a window it does not trust yet is kosmos-relay's; if it drops the fragment,
+  the home is lost on that first visit and the menu reads as today, never wrong in a new way.
+- sessionStorage is per window and per computer address, so a window that went home and out again re-learns its home
+  from the switch, which always carries it.
+
+## Tests
+- `web.computers-home-10445.test.js` (7), on the shipped functions: Josh's menu (home not connected, Showing, tick
+  kept); CONTROL with no home; an online home is a link back, an updating one says so; a browser, a home that is this
+  board, an unlisted home and a malformed kept value change nothing; the load block keeps the home in the app only, of
+  the right shape, and takes kpt and kfrom out; the switch carries the kept home, else this board, with or without a
+  ticket, and nothing when no address is known.
+- Mutants, each red: Showing removed; home kept in a browser; shape unchecked on keep; the switch ignoring the kept
+  home; any other row taken as home.
+- The switcher, reopen and seen tests (4648, 8118, 8325) still pass.
