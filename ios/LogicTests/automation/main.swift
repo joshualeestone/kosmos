@@ -159,7 +159,7 @@ func engineWords(_ name: String) -> String {
     return String(engineSend[r.upperBound..<e])
 }
 let heldOn = engineWords("RESTORE_HOLD_WORDS"), heldOff = engineWords("RESTORE_HOLD_WORDS_OFF")
-check(heldOn.hasPrefix("This Kosmos came back from a backup") && heldOff.hasPrefix("This Kosmos came back from a backup") && heldOn != heldOff,
+check(heldOn.contains("backup") && heldOff.contains("backup") && heldOn.contains("Start again") && heldOn != heldOff,
       "the engine's two restore sentences were read")
 func communityJSON(on: Bool, stopped: String?, restore: String?) -> String {
     let q = { (v: String?) in v.map { "\"\($0)\"" } ?? "null" }
