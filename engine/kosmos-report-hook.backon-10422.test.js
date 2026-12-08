@@ -92,7 +92,7 @@ test('kosmos#10422: a lost turn end at the same prompt is told in the same one o
   const out = await run('UserPromptSubmit', dir, UP);
   assert.equal(out.split('\n').filter((x) => x.includes('hookSpecificOutput')).length, 1, 'more than one object: ' + out);
   const h = told(out);
-  assert.ok(h.additionalContext.startsWith(hook.REPORT_OFF_NOTICE + hook.BACK_ON_SENTENCE + ' Your last report'), h.additionalContext);
+  assert.ok(h.additionalContext.startsWith(hook.REPORT_OFF_NOTICE + hook.BACK_ON_SENTENCE + ' Separately: Your last report'), h.additionalContext);
   assert.equal(marked(dir), false);
 });
 
