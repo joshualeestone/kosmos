@@ -734,7 +734,7 @@ function namedFile(r) {
     : r.file + ' (' + factsOf(r) + ')';
 }
 /* kosmos#10471: what the agent is told a marked copy is. */
-const MARKED = "the person's marked copy: they drew on the photo to show what the question is about";
+const MARKED = "the person's marked copy: they drew on the photo to show which part they mean";
 function marksOk(m) { return typeof m === 'string' && /^[0-9a-f]{24}$/.test(m); }
 /** kosmos#10471: the id an upload says it marks, when it names one of the same owner's images; else null. The upload
     is never refused for it: a copy whose original is gone or not an image is kept, and named as a plain file. */

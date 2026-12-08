@@ -136,7 +136,7 @@ test('the note names the marked copy and the original in one bracket, the origin
     const brackets = note.match(/\[attached file: /g) || [];
     assert.strictEqual(brackets.length, 2, 'the pair is one bracket, the text file another: ' + note);
     const pair = note.split(' [attached file: ').find((b) => b.includes('marked copy'));
-    assert.ok(pair.startsWith(marked.file + " (the person's marked copy: they drew on the photo to show what the question is about; "), pair);
+    assert.ok(pair.startsWith(marked.file + " (the person's marked copy: they drew on the photo to show which part they mean; "), pair);
     assert.ok(pair.includes('; the original, unmarked: ' + orig.file + ' ('), pair);
     assert.strictEqual(note.split(orig.file).length - 1, 1, 'the original is named once');
     assert.ok(note.includes(doc.file), 'the other file is still named');

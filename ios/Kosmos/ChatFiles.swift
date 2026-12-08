@@ -264,7 +264,7 @@ struct AttachedPreview: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Mark \(name)")
-                .accessibilityHint("Draw on the photo to show what your question is about")
+                .accessibilityHint("Draw on the photo to show which part you mean")
                 .accessibilityIdentifier("attached-preview-mark")
                 .fullScreenCover(isPresented: $marking, onDismiss: { if markedOne { dismiss() } }) {
                     MarkSheet(name: name, photo: image) { data in
@@ -309,6 +309,7 @@ struct MarkSheet: View {
     @State private var hasMarks = false
     @State private var failed = false
     @State private var sent = false   // review 2: Done once, however fast it is tapped twice
+    @State private var canUndo = false   // review 3: from the canvas's own undo steps, so Undo can take back a Clear
     // A fixed red, the same in both themes (PencilKit would otherwise lighten a mark drawn in the dark theme).
     static let ink = UIColor(red: 0.92, green: 0.1, blue: 0.1, alpha: 1)
 
@@ -320,30 +321,30 @@ struct MarkSheet: View {
                     ZStack {
                         Image(uiImage: photo).resizable().frame(width: fit.width, height: fit.height)
                             .accessibilityLabel("Picture")
-                        MarkCanvas(canvas: canvas) { hasMarks = !canvas.drawing.strokes.isEmpty }
+                        MarkCanvas(canvas: canvas) { refresh() }
                             .frame(width: fit.width, height: fit.height)
                             .accessibilityLabel("Drawing area over the picture")
                             .accessibilityAddTraits(.allowsDirectInteraction)   // review 1: VoiceOver can draw too
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
-                if failed {
-                    Text("We could not make the marked copy. Try again.").font(.footnote).foregroundColor(Palette.secondary)
-                }
+                // Review 3: always laid out (shown by opacity), so its appearing never resizes the canvas.
+                Text("We could not make the marked copy. Try again.").font(.footnote).foregroundColor(Palette.secondary)
+                    .opacity(failed ? 1 : 0).accessibilityHidden(!failed)
                 HStack(spacing: 24) {
-                    Button { canvas.undoManager?.undo(); hasMarks = !canvas.drawing.strokes.isEmpty } label: { Label("Undo", systemImage: "arrow.uturn.backward") }
-                        .disabled(!hasMarks).accessibilityIdentifier("mark-undo")
-                    Button { canvas.clearMarks(); hasMarks = false } label: { Label("Clear", systemImage: "xmark.circle") }
+                    Button { canvas.undos.undo(); refresh() } label: { Label("Undo", systemImage: "arrow.uturn.backward") }
+                        .disabled(!canUndo).accessibilityIdentifier("mark-undo")
+                    Button { canvas.clearMarks(); refresh() } label: { Label("Clear", systemImage: "xmark.circle") }
                         .disabled(!hasMarks).accessibilityIdentifier("mark-clear")
                 }
                 .padding(.bottom, 8)
             }
             .padding(.horizontal, 12)
             .background(Palette.ground.ignoresSafeArea())
-            .onDisappear { canvas.undoManager?.removeAllActions(withTarget: canvas) }   // review 1: none left on the window
+            .onDisappear { canvas.undos.removeAllActions() }   // review 3: the canvas's own steps, never the window's
             // Review 2: an undo or redo from the system (a shake) sets the drawing without telling the canvas's delegate.
-            .onReceive(NotificationCenter.default.publisher(for: .NSUndoManagerDidUndoChange)) { _ in hasMarks = !canvas.drawing.strokes.isEmpty }
-            .onReceive(NotificationCenter.default.publisher(for: .NSUndoManagerDidRedoChange)) { _ in hasMarks = !canvas.drawing.strokes.isEmpty }
+            .onReceive(NotificationCenter.default.publisher(for: .NSUndoManagerDidUndoChange, object: canvas.undos)) { _ in refresh() }
+            .onReceive(NotificationCenter.default.publisher(for: .NSUndoManagerDidRedoChange, object: canvas.undos)) { _ in refresh() }
             .navigationTitle("Mark the photo")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -353,6 +354,11 @@ struct MarkSheet: View {
                 }
             }
         }
+    }
+
+    private func refresh() {
+        hasMarks = !canvas.drawing.strokes.isEmpty
+        canUndo = canvas.undos.canUndo
     }
 
     private func finish() {
@@ -381,7 +387,11 @@ struct MarkSheet: View {
 
 // Review 1: the canvas is resized when the phone turns (or the line under it appears). Its marks are scaled with it, so
 // they stay on the part of the photo they were drawn on (the photo keeps its shape, so one scale fits both sides).
+// Review 3: its own undo steps. The window's manager also holds the composer's typing, so a step taken there from this
+// sheet could change the draft behind it.
 final class MarkCanvasView: PKCanvasView {
+    let undos = UndoManager()
+    override var undoManager: UndoManager? { undos }
     private var drawnAt: CGSize = .zero
     override func layoutSubviews() {
         super.layoutSubviews()
@@ -392,13 +402,13 @@ final class MarkCanvasView: PKCanvasView {
         if was.width > 0, !drawing.strokes.isEmpty {
             drawing = drawing.transformed(using: CGAffineTransform(scaleX: now.width / was.width, y: now.width / was.width))
             // Review 2: the steps Undo would take are in the old size; they go rather than put marks back in the wrong place.
-            undoManager?.removeAllActions(withTarget: self)
+            undos.removeAllActions()
         }
     }
     /// Clear, as one step Undo can take back.
     func clearMarks() {
         let was = drawing
-        undoManager?.registerUndo(withTarget: self) { $0.drawing = was }
+        undos.registerUndo(withTarget: self) { $0.drawing = was }
         drawing = PKDrawing()
     }
 }
