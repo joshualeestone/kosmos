@@ -90,7 +90,8 @@ function clearPresence(name, ownerPid) {
   return false;
 }
 
-/* kosmos#10375: the version this process loaded (read once, at the supervisor's start). opts.appVersion is a test seam. */
+/* kosmos#10375: the version this process loaded (read once, at the top of start(), before its pipe opens). opts.appVersion is a
+   test seam. */
 function appVersionOf(o) {
   if (typeof o.appVersion === 'string') return o.appVersion;
   try { return String(require('../package.json').version || ''); } catch { return ''; }
@@ -110,6 +111,7 @@ function start(name, opts) {
      folder), so only a test's own socket path is listened on there. */
   if (process.platform !== 'win32' && !(typeof o.pipePath === 'string' && o.pipePath)) return { pipe: null, stop() {} };
   const pipe = typeof o.pipePath === 'string' && o.pipePath ? o.pipePath : randomPipe();
+  const app = appVersionOf(o);   // kosmos#10375
   let wrote = false;
   let stopped = false;
   /* A record left by an earlier run (a crash) names a pipe that is gone, and would say this agent is dead. It is
@@ -148,7 +150,7 @@ function start(name, opts) {
   try {
     server.listen(pipe, () => {
       if (stopped) return;
-      const text = JSON.stringify({ v: PRESENCE_VERSION, pid: process.pid, pipe, app: appVersionOf(o) });   // kosmos#10375: app
+      const text = JSON.stringify({ v: PRESENCE_VERSION, pid: process.pid, pipe, app });   // kosmos#10375: app
       /* One retry, 50 ms later on a timer (never blocking this process's loop): a rename over a file the board is reading can fail. */
       const tryWrite = (attempt) => {
         if (stopped || wrote) return;
