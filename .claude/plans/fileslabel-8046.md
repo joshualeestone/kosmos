@@ -1,0 +1,56 @@
+# fileslabel-8046: TalkBack says who and when on a message with files (kosmos#8046, the bubble read's follow-up)
+
+Base: android-shell-8046 at f5af530cba (filemenu #10492 merged). Cleared with Johnny Cage (m9089): nothing of his open.
+
+## The iPhone, measured from source
+
+- ChatView.swift (the `.attachment` row, about line 1898): `FilesBubble(..., spoken: filesSpoken(row, head:, mine:))`.
+- `filesSpoken` (ChatView.swift about 2290) is the reply head's words, then
+  `Board.filesRowSpoken(who: "You" or the agent's name, at:, text: wordsShown, count:, notSent:)`, then for the
+  person's own failed row ". " and the failed line's reason.
+- `filesRowSpoken` (BoardLogic.swift 2581): `who[, time]: [words, ]N file(s)[, not sent lowercased]`.
+- FilesBubble sets that as the label of an `.accessibilityElement(children: .contain)` container. The words inside
+  are hidden from VoiceOver when a label is set, and each card stays its own button ("name, meta", value Opening or
+  Could not open it) with Reply, the reactions and "Message actions" as actions.
+
+## Android today
+
+- MessageRow's files branch: the reply head line (its own stop), the words Bubble with `menuActions(actions)` and no
+  label, so TalkBack reads only the words; then one FileCard each, cleared and set to "name, meta" with the
+  menu's actions; then reaction pills, the time line and the not-sent line, each read on its own.
+- Nobody hears who sent the files or when, unless they find the time line under the cards.
+
+## What finished looks like
+
+1. A message with words and files: TalkBack reads its words bubble as "Dana, 3:14 AM: <words>, 2 files" (or "You, ..."),
+   once, and the time line under the cards is not read again.
+2. A message with files alone (no words drawn): the first card is read as "Dana, 3:14 AM, 2 files. <name>, <meta>";
+   the others as before.
+3. Every card keeps its customActions (Reply, the reactions, Copy text stays on the words) and its tap; the words
+   bubble keeps menuActions in Chat.filesWordsOrder. A not-sent row says it, as the iPhone does.
+4. Unit tests for the label pass, Gradle is green through queued-heavy, and the device read (TalkBack 15 on the AVD,
+   5600 or 5590, no sign-in, the debug fixture) shows the label heard once and the actions still offered.
+
+## Decisions
+
+- **Where the label lives: on the words bubble when there are words, else on the first card.** Android has no
+  focusable container that holds a label and keeps its children as separate stops. Rejected:
+  - A label on the row's Column: as a node with a description TalkBack makes it a stop of its own, before the cards,
+    holding no actions. That is an extra swipe that does nothing, and the iPhone's container is not a stop.
+  - Merging the row into one element: the cards would stop being their own buttons, and each card's Open would be lost.
+  - The label on every card: the who and when would be heard N times.
+  What would change my mind: if TalkBack on the device reads the words bubble's label and then the words again, or if a
+  heard first-card prefix proves too long. Then the files-alone case gets its own small label line instead.
+- **The words in the label are the words shown** (ChatFiles.wordsShown), as the iPhone's `text: Board.wordsShown`.
+- **Count, not names**, as the iPhone: each card says its own name.
+- **The reply head stays its own stop**, as it does on Android's text rows (#10443); the iPhone puts it in the label.
+  Same choice the bubble read made, kept for consistency.
+- **The person's failed-line reason is not added.** Android's files row shows `notSent` and `because` as a line under the
+  cards; the label says the not-sent words (lowercased) as the iPhone's filesRowSpoken does, and the reason stays on that
+  line. Rejected: copying the iPhone's failedLine(newestMine) logic, which Android's files row does not draw.
+- **The time line is cleared from TalkBack** (`clearAndSetSemantics { }`), as the text row's, since the label says it.
+
+## Weakest part
+
+That TalkBack reads a Compose Text node with a contentDescription once and does not also read its text. The bubble read
+(#10443) heard exactly that on the text bubble, but this bubble also carries menuActions; the device read has to show it.

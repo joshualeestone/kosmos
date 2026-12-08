@@ -1153,6 +1153,11 @@ private fun MessageRow(
                 // file cards have no one label (each card is its own stop).
                 head?.let { ReplyHeadLine(it, hidden = headHidden, p, maxWidth) }
                 val words = ChatFiles.wordsShown(r.text, r.files)
+                // Who sent them and when, as the iPhone's files bubble label: on the words when they are drawn, else
+                // first on the first card (each card stays its own stop with its own actions; see the plan).
+                val saidAt = r.at?.let(time)
+                val spoken = remember(mine, name, saidAt, words, r.files.size, r.notSent) {
+                    Chat.filesRowSpoken(mine, name, saidAt, words, r.files.size, r.notSent) }
                 // E1's follow-up: one long-press menu for the words and the cards together, as the iPhone's FilesBubble
                 // sheet: the quick reactions and Reply on the agent's own, then Copy text of the words shown (none for files
                 // alone). A long press on a card opens the menu, never the file (longPressFirst takes the rest of the
@@ -1162,16 +1167,19 @@ private fun MessageRow(
                     links = remember(words) { ChatMarkdown.tableMessageLinks(words) }) { actions, cardActions ->
                     Column(horizontalAlignment = if (mine) Alignment.End else Alignment.Start) {
                         if (words.isNotEmpty()) {
-                            Bubble(words, mine, p, maxWidth, lastOfRun = false, actions = Modifier.menuActions(actions))
+                            Bubble(words, mine, p, maxWidth, lastOfRun = false,
+                                actions = Modifier.menuActions(actions).semantics { contentDescription = spoken })
                             Spacer(Modifier.height(6.dp))
                         }
                         // Every card takes the reactions and Reply (Chat.cardItems); Copy text stays on the words.
-                        FileCards(r.files, files, mine, p, maxWidth, cardActions)
+                        FileCards(r.files, files, mine, p, maxWidth, cardActions, lead = if (words.isEmpty()) spoken else null)
                     }
                 }
                 // Its reactions under the cards, as the iPhone's FilesBubble row (a tap toggles on the agent's own).
                 if (r.reactions.isNotEmpty()) ReactionPills(r.reactions, p, react, trailing = mine)
-                if (item.lastOfRun) r.at?.let { Text(time(it), color = p.secondary, fontSize = 11.sp, modifier = Modifier.padding(top = 3.dp, start = 6.dp, end = 6.dp)) }
+                // Said in the label above (on the words or the first card), so not read again.
+                if (item.lastOfRun) r.at?.let { Text(time(it), color = p.secondary, fontSize = 11.sp,
+                    modifier = Modifier.padding(top = 3.dp, start = 6.dp, end = 6.dp).clearAndSetSemantics { }) }
                 r.notSent?.let { w ->
                     Text(w + (r.because?.let { ": $it" } ?: ""), color = p.secondary, fontSize = 12.sp,
                         modifier = Modifier.padding(top = 2.dp, start = 6.dp, end = 6.dp))

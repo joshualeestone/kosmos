@@ -391,4 +391,16 @@ class ChatLogicTest {
         assertEquals(Chat.bubbleSpoken(true, "Dana", "4:02 AM", "**Thanks**"),
             Chat.pendingSpoken(p.copy(state = Chat.PendingState.Taken), time))
     }
+
+    // kosmos#8046 (the bubble read's follow-up): the iPhone's Board.filesRowSpoken shape for a message with files.
+    @Test fun filesRowSpokenSaysWhoWhenTheWordsAndHowManyFiles() {
+        assertEquals("Dana, 3:14 AM: Draft ready, 2 files", Chat.filesRowSpoken(false, "Dana", "3:14 AM", "Draft ready", 2, null))
+        assertEquals("You, 9:00 AM: 1 file", Chat.filesRowSpoken(true, "Dana", "9:00 AM", "", 1, null))
+        // The iPhone keeps the colon with no words; so does this.
+        assertEquals("Dana: 3 files", Chat.filesRowSpoken(false, "Dana", null, "  ", 3, null))
+        // The words as drawn, marks off, as bubbleSpoken reads them.
+        assertEquals("Dana: see the notes, 1 file", Chat.filesRowSpoken(false, "Dana", null, "see [the notes](https://example.com/n)", 1, null))
+        // A row that did not send says so, lowercased, as the iPhone.
+        assertEquals("You, 9:00 AM: 1 file, not sent", Chat.filesRowSpoken(true, "Dana", "9:00 AM", "", 1, "Not sent"))
+    }
 }
