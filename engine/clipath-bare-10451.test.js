@@ -24,6 +24,11 @@ process.env.AGENT_WORKFORCE_PROJECTS = path.join(SANDBOX, 'projects');
 process.env.AGENT_WORKFORCE_DRY_RUN = '1';
 
 const { kosmosCliShown, kosmosCliShownFor, onBareWithdrawn, _bareForTest } = require('./clipath');
+const { skipOnWin32 } = require('../test-support/skip-on-win32');
+// Every arm but the last builds launchd job files, symlinked CLIs and /bin/sh stand-in shells, none of which exist on
+// Windows; there kosmosCliShownFor teaches the full path before it reads any of them, which the last arm checks on the
+// host itself.
+const MAC_ONLY = skipOnWin32('it builds launchd job files, symlinked CLIs and /bin/sh stand-in shells, which do not exist on Windows (the last arm checks Windows itself)');
 const projects = require('./projects');
 const messages = require('./messages');
 const fleet = require('../test-support/fleet');
@@ -75,29 +80,29 @@ function shown(m, { jobPath, shell, err, answersFile = null, name = 'ada', platf
 
 const FULL = kosmosCliShown();
 
-test('the full path is what an agent is taught today, so the arms below can tell the two apart', () => {
+test('the full path is what an agent is taught today, so the arms below can tell the two apart', { skip: MAC_ONLY }, () => {
   assert.notStrictEqual(FULL, 'kosmos');
 });
 
-test('bare arm: the job PATH and the shell both find this same file (through ~/.local/bin\'s link)', () => {
+test('bare arm: the job PATH and the shell both find this same file (through ~/.local/bin\'s link)', { skip: MAC_ONLY }, () => {
   const m = machine();
   const jobPath = m.local + ':/usr/bin:/bin';
   assert.strictEqual(shown(m, { jobPath, shell: said(path.join(m.local, 'kosmos'), jobPath) }), 'kosmos');
 });
 
-test('bare arm: a profile that prints its own lines first is read past', () => {
+test('bare arm: a profile that prints its own lines first is read past', { skip: MAC_ONLY }, () => {
   const m = machine();
   const jobPath = m.local + ':/usr/bin:/bin';
   assert.strictEqual(shown(m, { jobPath, shell: said(m.cli, jobPath, 'Welcome back\nlast login\n') }), 'kosmos');
 });
 
-test('full-path arm: the job PATH holds no kosmos at all (a runner that runs bash -c would not find it)', () => {
+test('full-path arm: the job PATH holds no kosmos at all (a runner that runs bash -c would not find it)', { skip: MAC_ONLY }, () => {
   const m = machine();
   const jobPath = '/usr/bin:/bin';
   assert.strictEqual(shown(m, { jobPath, shell: said(m.cli, m.local + ':' + jobPath) }), FULL);
 });
 
-test('full-path arm: the job PATH finds a DIFFERENT kosmos first, or anywhere', () => {
+test('full-path arm: the job PATH finds a DIFFERENT kosmos first, or anywhere', { skip: MAC_ONLY }, () => {
   const m = machine();
   const other = path.join(m.root, 'other');
   exe(path.join(other, 'kosmos'), '#!/bin/sh\necho another\n');
@@ -106,7 +111,7 @@ test('full-path arm: the job PATH finds a DIFFERENT kosmos first, or anywhere', 
   }
 });
 
-test('full-path arm: the shell finds an alias, a function, nothing, another file, or does not answer', () => {
+test('full-path arm: the shell finds an alias, a function, nothing, another file, or does not answer', { skip: MAC_ONLY }, () => {
   const m = machine();
   const jobPath = m.local + ':/usr/bin:/bin';
   const other = exe(path.join(m.root, 'other', 'kosmos'));
@@ -121,7 +126,7 @@ test('full-path arm: the shell finds an alias, a function, nothing, another file
   for (const c of cases) assert.strictEqual(shown(m, { jobPath, ...c }), FULL, JSON.stringify(c.shell));
 });
 
-test('full-path arm: the shell\'s own PATH (after the profile) holds an empty or relative entry, or another kosmos', () => {
+test('full-path arm: the shell\'s own PATH (after the profile) holds an empty or relative entry, or another kosmos', { skip: MAC_ONLY }, () => {
   const m = machine();
   const jobPath = m.local + ':/usr/bin:/bin';
   const other = path.join(m.root, 'other');
@@ -131,7 +136,7 @@ test('full-path arm: the shell\'s own PATH (after the profile) holds an empty or
   }
 });
 
-test('full-path arm: no job file, no PATH in it, not a Mac, or no agent name', () => {
+test('full-path arm: no job file, no PATH in it, not a Mac, or no agent name', { skip: MAC_ONLY }, () => {
   const m = machine();
   const jobPath = m.local + ':/usr/bin';
   const shell = said(m.cli, jobPath);
@@ -144,7 +149,7 @@ test('full-path arm: no job file, no PATH in it, not a Mac, or no agent name', (
   _bareForTest(null);
 });
 
-test('a source checkout is not installed: the full path, even where the job PATH and the shell would agree', () => {
+test('a source checkout is not installed: the full path, even where the job PATH and the shell would agree', { skip: MAC_ONLY }, () => {
   const m = machine();
   const jobPath = m.local + ':/usr/bin';
   // Everything but the CLI is stood in, and agrees; the CLI is this checkout's own (not installed).
@@ -154,7 +159,7 @@ test('a source checkout is not installed: the full path, even where the job PATH
   stand(null);
 });
 
-test('until the shell has answered the full path is taught, and the lookup is asked once, not once per line', () => {
+test('until the shell has answered the full path is taught, and the lookup is asked once, not once per line', { skip: MAC_ONLY }, () => {
   const m = machine();
   const jobPath = m.local + ':/usr/bin';
   let calls = 0;
@@ -168,7 +173,7 @@ test('until the shell has answered the full path is taught, and the lookup is as
   _bareForTest(null);
 });
 
-test('a lookup that fails keeps the last answer instead of flipping the spelling', () => {
+test('a lookup that fails keeps the last answer instead of flipping the spelling', { skip: MAC_ONLY }, () => {
   const m = machine();
   const jobPath = m.local + ':/usr/bin';
   const answersFile = path.join(tmp(), 'answers.json');
@@ -183,7 +188,7 @@ test('a lookup that fails keeps the last answer instead of flipping the spelling
   _bareForTest(null);
 });
 
-test('CONTROL: a lookup that ANSWERS differently does flip it', () => {
+test('CONTROL: a lookup that ANSWERS differently does flip it', { skip: MAC_ONLY }, () => {
   const m = machine();
   const jobPath = m.local + ':/usr/bin';
   const answersFile = path.join(tmp(), 'answers.json');
@@ -197,7 +202,7 @@ test('CONTROL: a lookup that ANSWERS differently does flip it', () => {
   _bareForTest(null);
 });
 
-test('the answers file: a board that starts again teaches what it last knew, and does not ask while it is fresh', () => {
+test('the answers file: a board that starts again teaches what it last knew, and does not ask while it is fresh', { skip: MAC_ONLY }, () => {
   const m = machine();
   const jobPath = m.local + ':/usr/bin';
   const answersFile = path.join(tmp(), 'answers.json');
@@ -217,7 +222,7 @@ test('the answers file: a board that starts again teaches what it last knew, and
   _bareForTest(null);
 });
 
-test('a kept answer does not outvote the job PATH, which is read live: a kosmos added there since keeps the full path', () => {
+test('a kept answer does not outvote the job PATH, which is read live: a kosmos added there since keeps the full path', { skip: MAC_ONLY }, () => {
   const m = machine();
   const other = path.join(m.root, 'other');
   fs.mkdirSync(other);
@@ -230,7 +235,7 @@ test('a kept answer does not outvote the job PATH, which is read live: a kosmos 
   _bareForTest(null);
 });
 
-test('under a test run with nothing stood in for the shell, the person\'s login shell is never started', () => {
+test('under a test run with nothing stood in for the shell, the person\'s login shell is never started', { skip: MAC_ONLY }, () => {
   const m = machine();
   const jobPath = m.local + ':/usr/bin';
   const cp = require('node:child_process');
@@ -252,7 +257,7 @@ function bareFor(m, name) {
   kosmosCliShownFor(name);
 }
 
-test('the colleagues block: the bare word for an agent that runs the same file, the path when unnamed', () => {
+test('the colleagues block: the bare word for an agent that runs the same file, the path when unnamed', { skip: MAC_ONLY }, () => {
   const m = machine();
   bareFor(m, 'otto');
   try {
@@ -264,7 +269,7 @@ test('the colleagues block: the bare word for an agent that runs the same file, 
   } finally { _bareForTest(null); }
 });
 
-test('the projects section: a change of spelling alone is written, and owes no re-read', () => {
+test('the projects section: a change of spelling alone is written, and owes no re-read', { skip: MAC_ONLY }, () => {
   const dir = path.join(process.env.AGENT_WORKFORCE_WORKERS, 'otto');
   fs.mkdirSync(dir, { recursive: true });
   const file = path.join(dir, 'CLAUDE.md');
@@ -307,7 +312,7 @@ async function until(fn, ms) {
 function alive(pid) { try { process.kill(pid, 0); return true; } catch { return false; } }
 function pidIn(file) { try { return Number(fs.readFileSync(file, 'utf8').trim()) || 0; } catch { return 0; } }
 
-test('the real lookup: a shell that runs the command is read, and the bare word follows', { skip: process.platform === 'win32' }, async () => {
+test('the real lookup: a shell that runs the command is read, and the bare word follows', { skip: MAC_ONLY }, async () => {
   const m = machine();
   const jobPath = m.local + ':/usr/bin:/bin';
   const shell = standIn(m.root, 'shift 3\nexec /bin/sh -c "$1"');
@@ -318,7 +323,7 @@ test('the real lookup: a shell that runs the command is read, and the bare word 
   } finally { _bareForTest(null); }
 });
 
-test('the real lookup: a shell that hangs is killed with its children at the bound, and the path stays', { skip: process.platform === 'win32' }, async () => {
+test('the real lookup: a shell that hangs is killed with its children at the bound, and the path stays', { skip: MAC_ONLY }, async () => {
   const m = machine();
   const jobPath = m.local + ':/usr/bin:/bin';
   const kid = path.join(m.root, 'kid.pid');
@@ -336,7 +341,7 @@ test('the real lookup: a shell that hangs is killed with its children at the bou
   }
 });
 
-test('the real lookup: a daemon in its own session that holds the output open does not cost the answer', { skip: process.platform === 'win32' }, async () => {
+test('the real lookup: a daemon in its own session that holds the output open does not cost the answer', { skip: MAC_ONLY }, async () => {
   const m = machine();
   const jobPath = m.local + ':/usr/bin:/bin';
   const daemon = path.join(m.root, 'daemon.pid');
@@ -358,7 +363,7 @@ test('the real lookup: a daemon in its own session that holds the output open do
   }
 });
 
-test('a lookup that failed is asked again sooner, backing off: 1, 5, 30 minutes, then the long refresh', () => {
+test('a lookup that failed is asked again sooner, backing off: 1, 5, 30 minutes, then the long refresh', { skip: MAC_ONLY }, () => {
   const m = machine();
   const jobPath = m.local + ':/usr/bin';
   let calls = 0;
@@ -378,7 +383,7 @@ test('a lookup that failed is asked again sooner, backing off: 1, 5, 30 minutes,
   } finally { Date.now = realNow; stand(null); }
 });
 
-test('a safe answer that no lookup has confirmed for two long refreshes is not kept, and the board is told', async () => {
+test('a safe answer that no lookup has confirmed for two long refreshes is not kept, and the board is told', { skip: MAC_ONLY }, async () => {
   const m = machine();
   const jobPath = m.local + ':/usr/bin';
   const realNow = Date.now;
@@ -405,7 +410,7 @@ test('a safe answer that no lookup has confirmed for two long refreshes is not k
   } finally { off(); Date.now = realNow; stand(null); }
 });
 
-test('the board is told when an answer flips from safe to not safe, and not when it stays or turns safe', async () => {
+test('the board is told when an answer flips from safe to not safe, and not when it stays or turns safe', { skip: MAC_ONLY }, async () => {
   const m = machine();
   const jobPath = m.local + ':/usr/bin';
   let answer = null;
@@ -427,7 +432,7 @@ test('the board is told when an answer flips from safe to not safe, and not when
   } finally { off(); stand(null); }
 });
 
-test('the installed CLI must be the one this code would name: an installed CLI elsewhere keeps the full path', () => {
+test('the installed CLI must be the one this code would name: an installed CLI elsewhere keeps the full path', { skip: MAC_ONLY }, () => {
   const m = machine();
   const jobPath = m.local + ':/usr/bin';
   stand({ installed: m.cli, platform: 'darwin', plist: () => plistWith(jobPath), lookup: (_p, d) => d(null, said(m.cli, jobPath)), answersFile: null });
@@ -435,7 +440,7 @@ test('the installed CLI must be the one this code would name: an installed CLI e
   assert.strictEqual(kosmosCliShownFor('ada'), FULL);
   stand(null);
 });
-test('spellingOnly: true only when the texts differ in how the command is spelled', () => {
+test('spellingOnly: true only when the texts differ in how the command is spelled', { skip: MAC_ONLY }, () => {
   const a = 'run ' + FULL + ' post p1 "hi"\nand ' + FULL + ' msg ada';
   const b = 'run kosmos post p1 "hi"\nand kosmos msg ada';
   assert.strictEqual(projects.spellingOnly(a, b), true);
@@ -448,7 +453,7 @@ test('spellingOnly: true only when the texts differ in how the command is spelle
   assert.strictEqual(projects.spellingOnly(half, a), false, 'a partial respelling back to the path');
 });
 
-test('full-path arm: a tmux folder the supervisor may put first holds a different kosmos', () => {
+test('full-path arm: a tmux folder the supervisor may put first holds a different kosmos', { skip: MAC_ONLY }, () => {
   const m = machine();
   const jobPath = m.local + ':/usr/bin';
   const brew = path.join(m.root, 'brew');
@@ -459,7 +464,7 @@ test('full-path arm: a tmux folder the supervisor may put first holds a differen
   stand(null);
 });
 
-test('a kept answer: the folders the shell PATH named are walked again, so a kosmos put there since keeps the full path', () => {
+test('a kept answer: the folders the shell PATH named are walked again, so a kosmos put there since keeps the full path', { skip: MAC_ONLY }, () => {
   const m = machine();
   const jobPath = m.local + ':/usr/bin';
   const extra = path.join(m.root, 'profile-bin');
@@ -472,7 +477,7 @@ test('a kept answer: the folders the shell PATH named are walked again, so a kos
   stand(null);
 });
 
-test('only zsh is asked: a login shell that is bash keeps the full path, even when it would agree', { skip: process.platform === 'win32' }, async () => {
+test('only zsh is asked: a login shell that is bash keeps the full path, even when it would agree', { skip: MAC_ONLY }, async () => {
   const m = machine();
   const jobPath = m.local + ':/usr/bin:/bin';
   const shell = standIn(m.root, 'shift 3\nexec /bin/sh -c "$1"', 'bash');
@@ -486,7 +491,7 @@ test('only zsh is asked: a login shell that is bash keeps the full path, even wh
 
 /* The two other writers that heal the colleagues block: a respelling alone is quiet and owes no re-read. */
 for (const [label, mod] of [['you.tellAgent', require('./you')], ['policy.tellAgent', require('./policy')]]) {
-  test(label + ': a respelling alone is a quiet write with changed: false; with a real change, changed: true', () => {
+  test(label + ': a respelling alone is a quiet write with changed: false; with a real change, changed: true', { skip: MAC_ONLY }, () => {
     const dir = path.join(process.env.AGENT_WORKFORCE_WORKERS, 'otto');
     fs.mkdirSync(dir, { recursive: true });
     const file = path.join(dir, 'CLAUDE.md');
@@ -534,7 +539,7 @@ for (const [label, mod] of [['you.tellAgent', require('./you')], ['policy.tellAg
   });
 }
 
-test('respellEveryone: when the bare word is withdrawn, the projects section and the colleagues block go back to the path, each owing a re-read', () => {
+test('respellEveryone: when the bare word is withdrawn, the projects section and the colleagues block go back to the path, each owing a re-read', { skip: MAC_ONLY }, () => {
   const dir = path.join(process.env.AGENT_WORKFORCE_WORKERS, 'otto');
   fs.mkdirSync(dir, { recursive: true });
   const file = path.join(dir, 'CLAUDE.md');
@@ -563,7 +568,7 @@ test('respellEveryone: when the bare word is withdrawn, the projects section and
   assert.deepStrictEqual(again, [['projects', 0], ['colleagues', 0]]);
 });
 
-test('the board runs respellEveryone with the re-read debt: on a withdrawal, at start, and on a timer', () => {
+test('the board runs respellEveryone with the re-read debt: on a withdrawal, at start, and on a timer', { skip: MAC_ONLY }, () => {
   const src = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
   const at = src.indexOf('const respellNow = () => {');
   assert.ok(at > 0, 'server.js has no respell step');
@@ -574,7 +579,7 @@ test('the board runs respellEveryone with the re-read debt: on a withdrawal, at 
   assert.match(body, /setInterval\(respellNow, RESPELL_MS\)/, 'not on a timer');
 });
 
-test('a kept safe answer past the keep window is not used while it is asked again', () => {
+test('a kept safe answer past the keep window is not used while it is asked again', { skip: MAC_ONLY }, () => {
   const m = machine();
   const jobPath = m.local + ':/usr/bin';
   const answersFile = path.join(tmp(), 'answers.json');
@@ -587,7 +592,7 @@ test('a kept safe answer past the keep window is not used while it is asked agai
   stand(null);
 });
 
-test('an edited profile is asked again at once: the kept answer holds only while that ask runs', () => {
+test('an edited profile is asked again at once: the kept answer holds only while that ask runs', { skip: MAC_ONLY }, () => {
   const m = machine();
   const jobPath = m.local + ':/usr/bin';
   let stamp = 'a';
@@ -618,7 +623,7 @@ test('an edited profile is asked again at once: the kept answer holds only while
   } finally { stand(null); }
 });
 
-test('a kosmos that appears in a job folder tells the board at the next line built, not only at the next lookup', async () => {
+test('a kosmos that appears in a job folder tells the board at the next line built, not only at the next lookup', { skip: MAC_ONLY }, async () => {
   const m = machine();
   const other = path.join(m.root, 'other-bin');
   fs.mkdirSync(other);
@@ -638,7 +643,7 @@ test('a kosmos that appears in a job folder tells the board at the next line bui
   } finally { off(); stand(null); }
 });
 
-test('respellEveryone rewrites only an agent still taught the bare word: other drift in its blocks is left for the usual writers', () => {
+test('respellEveryone rewrites only an agent still taught the bare word: other drift in its blocks is left for the usual writers', { skip: MAC_ONLY }, () => {
   const dir = path.join(process.env.AGENT_WORKFORCE_WORKERS, 'otto');
   fs.mkdirSync(dir, { recursive: true });
   const file = path.join(dir, 'CLAUDE.md');
@@ -666,7 +671,7 @@ test('respellEveryone rewrites only an agent still taught the bare word: other d
   stand(null);
 });
 
-test('an agent still on the bare word heals an old colleagues block through the ordinary writers', () => {
+test('an agent still on the bare word heals an old colleagues block through the ordinary writers', { skip: MAC_ONLY }, () => {
   const dir = path.join(process.env.AGENT_WORKFORCE_WORKERS, 'otto');
   fs.mkdirSync(dir, { recursive: true });
   const file = path.join(dir, 'CLAUDE.md');
@@ -686,7 +691,7 @@ test('an agent still on the bare word heals an old colleagues block through the 
   } finally { stand(null); }
 });
 
-test('respellEveryone: a file whose projects section alone teaches the bare word is taken back to the path', () => {
+test('respellEveryone: a file whose projects section alone teaches the bare word is taken back to the path', { skip: MAC_ONLY }, () => {
   const dir = path.join(process.env.AGENT_WORKFORCE_WORKERS, 'otto');
   fs.mkdirSync(dir, { recursive: true });
   const file = path.join(dir, 'CLAUDE.md');
@@ -705,4 +710,15 @@ test('respellEveryone: a file whose projects section alone teaches the bare word
   projects.respellEveryone(board.roster, (v, section) => owed.push([section, v.filter((x) => x.changed).map((x) => x.agent)]));
   assert.ok(fs.readFileSync(file, 'utf8').includes(FULL + ' post ' + p.id), 'not taken back to the path');
   assert.deepStrictEqual(owed, [['projects', ['otto']], ['colleagues', []]]);
+});
+
+test('on the host itself, off a Mac the full path is taught and nothing is looked up (runs on Windows and Linux)', () => {
+  let asked = 0;
+  _bareForTest({ cli: process.execPath, plist: () => plistWith('/usr/bin'), lookup: () => { asked += 1; }, answersFile: null, tmuxDirs: [] });
+  try {
+    const got = kosmosCliShownFor('ada');
+    if (process.platform === 'darwin') return;   // the Mac's arms are above
+    assert.strictEqual(got, kosmosCliShown());
+    assert.strictEqual(asked, 0);
+  } finally { _bareForTest(null); }
 });
