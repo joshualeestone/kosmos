@@ -1772,6 +1772,7 @@ function tellOwnBound(key, it, shown, deps = {}) {
       onResult: (ok) => { if (ok === false) drop(); } });
   } catch { sent = false; }
   if (sent !== true) drop();
+  else if (it.cls === 'kosrefused') sayOnce('told', `own-bound: ${shown} (${key}) ${it.evidence}, ${Math.round(it.forMs / 60000)} min ago; told the person\n`);   // kosmos#10454: a rule, not a give-up
   else sayOnce('told', `own-bound: ${shown} (${key}) ${it.cls} gave up ${Math.round(it.forMs / 60000)} min ago (${it.evidence}); told the person\n`);
   return sent === true;
 }
