@@ -141,6 +141,23 @@ object LinkPreview {
         return maxOf(1, Math.round(width * k).toInt()) to maxOf(1, Math.round(height * k).toInt())
     }
 
+    /** What a picture answer comes to (BoardClient.loadPreviewImage): a picture to decode; [RETRY], asked again when the
+     *  card is drawn again (no answer, a server error, or an answer that is not a picture); [SETTLED], not asked again
+     *  until the pictures are dropped (a 404 or other refusal, an answer over the cap, a picture with no bytes or one
+     *  that will not decode). */
+    enum class Answer { TAKE, RETRY, SETTLED }
+
+    fun pictureAnswer(status: Int, contentType: String?, bytes: ByteArray?, oversize: Boolean): Answer {
+        val ok = status in 200..299
+        val image = (contentType ?: "").lowercase(Locale.ROOT).startsWith("image/")
+        return when {
+            ok && oversize -> Answer.SETTLED
+            ok && image -> if (bytes != null && bytes.isNotEmpty()) Answer.TAKE else Answer.SETTLED   // as a picture that will not decode
+            status == 0 || status >= 500 || ok -> Answer.RETRY
+            else -> Answer.SETTLED
+        }
+    }
+
     /** Whether a trim-memory level drops the pictures (DropPicturesOnLowMemory): RUNNING_LOW (10) and RUNNING_CRITICAL
      *  (15) while in front, on the Androids that still send them, and BACKGROUND (40) or more; never UI_HIDDEN (20) alone
      *  or RUNNING_MODERATE (5). From Android 14 only UI_HIDDEN and BACKGROUND are sent. */
