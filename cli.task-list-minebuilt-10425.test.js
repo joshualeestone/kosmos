@@ -83,6 +83,8 @@ test('engine: an empty --mine open list names the built ones waiting; none built
   assert.deepEqual(one(body({ builtMine: 2 })), ['No open tasks of yours in web. 2 of yours are built and waiting: kosmos task list web --mine --built']);
   assert.deepEqual(one(body({ builtMine: 1 })), ['No open tasks of yours in web. 1 of yours is built and waiting: kosmos task list web --mine --built']);
   // Controls: none built, and an older board that sends no count, print the line as before.
+  // The command names the project the board answered for, when it says one.
+  assert.deepEqual(one(body({ builtMine: 1, project: 'web-2' })), ['No open tasks of yours in web. 1 of yours is built and waiting: kosmos task list web-2 --mine --built']);
   assert.deepEqual(one(body({ builtMine: 0 })), ['No open tasks of yours in web.']);
   assert.deepEqual(one(body({})), ['No open tasks of yours in web.']);
   assert.deepEqual(one(body({ builtMine: 'two' })), ['No open tasks of yours in web.']);

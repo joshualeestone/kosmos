@@ -261,7 +261,9 @@ function acrossLines(body, flag, opts = {}) {
   } else {
     lines.push(n ? what + ' in ' + one(opts.project) + '.'
       : mine ? (stale ? 'No open task of yours in ' + one(opts.project) + ' has been quiet for ' + days + ' day' + (days === 1 ? '' : 's') + ' or more.'
-        : 'No ' + label + ' tasks of yours in ' + one(opts.project) + '.' + builtMineWords(body, label, opts.project))   // kosmos#8867
+        : 'No ' + label + ' tasks of yours in ' + one(opts.project) + '.'
+          // The command names the project the board answered for (as typed, the Windows CLI may have narrowed it).
+          + builtMineWords(body, label, typeof body.project === 'string' && body.project ? body.project : opts.project))   // kosmos#8867
         : 'No open task in ' + one(opts.project) + ' has been quiet for ' + days + ' day' + (days === 1 ? '' : 's') + ' or more.');
   }
   /* kosmos#7151: the tasks the board offers for retiring (leftUnder), with the rule, once. Nothing is retired for you. */
