@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: firstwait-9486
-diff_hash: 89edc726f3ee59f1a21a7a727295034338db130add50cb908db0b2e62eb0464e
+diff_hash: cf58805381bb30e3562457c8bbd350b11128085e5f3b19c0dab1efb36c91ba3e
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-08T11:26:37Z
+timestamp: 2026-12-08T12:46:32Z
 iterations: 4
 converged: true
 ---
@@ -32,3 +32,4 @@ missing source pin, added.
 - Rebased onto main (clean). CI was red on fixture-discipline.test.js (hand-built cards in this slice's tests). Fixed in the tests only, with real cards from test-support/fleet; no product line changed.
 - Reviewed blind (Sonnet), 1 round: no blocker. Nits only.
 - pre-pr passed after the fix (see the gate log for this branch).
+- Rebased again onto main 17ca039f1a (06:46 CST 12-08) after #10054 merged: only the #4588 pin list conflicted, resolved as main's autohandoff entry plus this branch's first-reply entry. Every other file's patch id equals the reviewed one; the pin and first-reply tests and fixture-discipline pass (83, 0 fail). No line of this branch's own change altered.
