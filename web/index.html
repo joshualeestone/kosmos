@@ -75703,7 +75703,7 @@ function memberInStep(m, one) {
       : why === 'crash_loop' ? looping(one)
         : why === 'stuck_auth' ? !!(one.stuckError && one.stuckError.stuck === true && one.stuckError.state === 'auth_failed')
           : why === 'gave_up' ? one.state === 'connection_lost' && phase(one) === 'gave_up'
-            : why === 'own_bound' ? !!(one.ownBound && one.ownBound.raised === true)
+            : why === 'own_bound' || why === 'kos_refused' ? !!(one.ownBound && one.ownBound.raised === true)   // kos_refused: kosmos#10454's raised ownBound
               : why === 'delivery_stall' ? !!one.deliveryStall : false;
     if (still) return true;
   }

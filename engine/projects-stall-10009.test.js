@@ -105,6 +105,16 @@ test('kosmos#10009 review 3: a stall is its own reason, so a dismissal of it hol
   assert.equal(member(one(looping, p.id), 'ds09').needsYouHere, 'crash_loop', 'the stall\'s dismissal hid a different reason');
 });
 
+test('kosmos#10009 (rebase review): a raised give-up or a refused kosmos command wins over a stalled delivery, in that order', () => {
+  reset();
+  const p = projects.create({ name: 'Both', folder: folder('both'), agents: ['bo09'] });
+  roomPost(p.id);
+  const ownBound = (cls) => ({ raised: true, items: [{ cls }] });
+  assert.equal(member(one(stalled('bo09'), p.id), 'bo09').needsYouHere, 'delivery_stall', 'CONTROL: the stall alone is its own reason');
+  assert.equal(member(one(stalled('bo09', { ownBound: ownBound('gaveup') }), p.id), 'bo09').needsYouHere, 'own_bound', 'a give-up beside a stall');
+  assert.equal(member(one(stalled('bo09', { ownBound: ownBound('kosrefused') }), p.id), 'bo09').needsYouHere, 'kos_refused', 'a refused kosmos command beside a stall (kosmos#10454)');
+});
+
 test('kosmos#10009 review 5: a member the live roster lacks (a stopped agent) is quiet in a room silent for a day, and not in a live one', () => {
   reset();
   const p = projects.create({ name: 'Gone', folder: folder('gone'), agents: ['gn09'] });
@@ -112,7 +122,7 @@ test('kosmos#10009 review 5: a member the live roster lacks (a stopped agent) is
   const roster = cards([]);   // the live roster has no card for it: it is on the board poll's offline rows only
   let m = member(one(roster, p.id), 'gn09');
   assert.equal(m.present, false, 'fixture: the member is not on the live roster');
-  assert.deepEqual(m.needsYouQuiet, { reason: 'elsewhere', because: 'inactive' }, 'the page draws it red from its card, and a silent room did not quiet it');
+  assert.deepEqual(m.needsYouQuiet, { reason: 'elsewhere', because: 'inactive' }, 'an absent member is marked quiet IF its card is red (the engine cannot see the card); a silent room did not quiet it');
   roomPost(p.id, ago(HOUR));
   m = member(one(roster, p.id), 'gn09');
   assert.equal(m.needsYouQuiet, null, 'CONTROL: a live room leaves it to its card');
