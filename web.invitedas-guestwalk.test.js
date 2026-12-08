@@ -145,7 +145,7 @@ test('copying an outside message leaves out the owner\'s label, as it does the n
 });
 
 test('kosmos#10515: the fallback the row replaces is the one the joining side sends', () => {
-  // xWho stands the owner's label in only for X_JOINED_FALLBACK, so a change to the joining side's words (server.js)
+  // xWho stands the owner's label in for X_JOINED_FALLBACK (or no name), so a change to the joining side's words (server.js)
   // would silently put "someone who joined" back on labelled rows. Both are read from source: neither is exported.
   const web = (PAGE.match(/const X_JOINED_FALLBACK = '([^']*)';/) || [])[1];
   assert.ok(web, 'X_JOINED_FALLBACK was not found in web/index.html');
