@@ -12,12 +12,12 @@ card half of the card's "Done when": the agent's card showed the fallback in the
   token (the hook's throttle key, `'a' + sha256(token)[0..16]`), which the board holds. So:
   - `engine/kosmos-report-hook.js`: `defaultThrottlePath()` (the one place the default folder is named, used by main)
     and `reportOffMarkFor(token, dir)`, exported.
-  - `engine/sendertoken.js`: `heldTokensOf(name)`, the agent's live token values (one per run; each run retires its own).
-  - `engine/status.js` `reportsOffFields`: `{ reportsOff: true }` while any held token's mark exists. Only for
+  - `engine/sendertoken.js`: `newestTokenOf(name)`, the value of the agent's newest token (its current run).
+  - `engine/status.js` `reportsOffFields`: `{ reportsOff: true }` while the newest token's mark exists. Only for
     `isWin32Pane && cardRunnerOf === 'claude'` (the Claude Code hook is the one that says OFF). Absent (not false)
     everywhere else, so every other card is byte-identical.
 - **Page** (`web/index.html`), in the page's own words (#3729: no engine sentences on cards):
-  - `stateReadAttrs`: a `data-reports="off"` mark and a hover sentence on the state pill, joined into the pill's title.
+  - `stateReadAttrs`: a hover sentence on the state pill, joined into the pill's title.
   - `stateCopyOf`: an idle card reads "Not reporting", the word kosmos#9422 already uses for an idle agent whose turns'
     reports are not arriving. Calm, like that word. A working card keeps "Working" and the hover says why.
 
@@ -35,6 +35,7 @@ card half of the card's "Done when": the agent's card showed the fallback in the
 
 ## Weakest premises
 
+- **Only the newest token counts** (round 2): an older token can outlive a run that ended without retiring it, and its mark must not pin the current run. Two live runs at once (rare) show only the newer one's state.
 - **That the board and the hook resolve the same temp folder.** Both use `os.tmpdir()` for the same Windows user (the
   board starts its agents). A board started with a different TEMP than its agents would never see a mark: the card
   would show nothing, the old behaviour, never a false mark.
@@ -51,4 +52,4 @@ card half of the card's "Done when": the agent's card showed the fallback in the
 - `web.reportsoff-10422.test.js`: the hover and mark, one title with the pill's other sentences, CONTROL (absent,
   false, a non-boolean), the idle word (source pin), no em dash.
 - Mutants, each red: the mark check removed, the Claude-only guard removed, the card wiring removed, the hook writing
-  to another folder, the wrong agent's tokens, the hover removed, the data mark removed.
+  to another folder, the wrong agent's tokens, the hover removed, only the first token read (not the newest).

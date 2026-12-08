@@ -43,12 +43,24 @@ test('kosmos#10422: another agent\'s mark, or a retired run\'s, does not mark th
   assert.deepEqual(status.reportsOffFields(a.name, dir), {}, 'b\'s mark marked a');
   assert.deepEqual(status.reportsOffFields(b.name, dir), { reportsOff: true }, 'premise: b is marked');
   sendertoken.retire(b.name, b.instance);
-  assert.deepEqual(sendertoken.heldTokensOf(b.name), [], 'premise: the run\'s token was retired');
+  assert.equal(sendertoken.newestTokenOf(b.name), null, 'premise: the run\'s token was retired');
   assert.deepEqual(status.reportsOffFields(b.name, dir), {}, 'a run that ended still marks its card');
 });
 
+test('kosmos#10422: an older run\'s mark left behind does not mark the current run; the current run\'s does', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'thr-'));
+  const old = launched();
+  markIn(dir, old.token);   // a run that ended without retiring its token, its mark still there
+  const now = sendertoken.mint(old.name);
+  assert.ok(now && now.ok);
+  assert.equal(sendertoken.newestTokenOf(old.name), now.token, 'premise: the newest token is the new run\'s');
+  assert.deepEqual(status.reportsOffFields(old.name, dir), {}, 'the older run\'s mark pinned the current run');
+  markIn(dir, now.token);
+  assert.deepEqual(status.reportsOffFields(old.name, dir), { reportsOff: true });
+});
+
 test('kosmos#10422: an agent holding no token is never marked', () => {
-  assert.deepEqual(sendertoken.heldTokensOf('zz-reportsoff-none'), []);
+  assert.equal(sendertoken.newestTokenOf('zz-reportsoff-none'), null);
   assert.deepEqual(status.reportsOffFields('zz-reportsoff-none', os.tmpdir()), {});
 });
 

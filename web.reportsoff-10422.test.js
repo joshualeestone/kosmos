@@ -33,11 +33,10 @@ const { stateReadAttrs } = new Function(
   [constBlock('STATE_READ_SAY'), pageFnSource('esc'), pageFnSource('stateReadOf'), pageFnSource('stateReadAttrs'),
     'return { stateReadAttrs };'].join('\n'),
 )();
-const SAY = 'This agent could not reach Kosmos when its session started, so Kosmos is reading its state from the screen until its reports arrive.';
+const SAY = 'This agent could not reach Kosmos when its session started, so Kosmos is reading its state from the screen. This clears at its next message once Kosmos is reachable.';
 
-test('kosmos#10422: a card with reportsOff carries the mark and the hover sentence', () => {
+test('kosmos#10422: a card with reportsOff carries the hover sentence', () => {
   const attrs = stateReadAttrs({ state: 'working', reportsOff: true });
-  assert.match(attrs, / data-reports="off"/);
   assert.ok(attrs.includes(' title="' + SAY + '"'), attrs);
 });
 

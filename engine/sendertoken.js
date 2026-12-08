@@ -138,10 +138,18 @@ function readTokens(sessionName) {
   if (typeof kept.token === 'string') return [{ token: kept.token, instance: 'legacy', mintedAt: kept.mintedAt || null }];
   return [];
 }
-/* kosmos#10422 slice 2: the token values this agent holds now, one per live run (each run retires its own at its end).
-   Read only; never throws. The caller hashes them (the report hook's throttle key) and never shows one. */
-function heldTokensOf(sessionName) {
-  try { return readTokens(sessionName).map((t) => t.token).filter((v) => typeof v === 'string' && v); } catch { return []; }
+/* kosmos#10422 slice 2: the value of the newest token this agent holds (its current run's: one is minted per run), or
+   null. An older one can outlive a run that ended without retiring it, so only the newest is the current run. Read
+   only; never throws. The caller hashes it (the report hook's throttle key) and never shows it. */
+function newestTokenOf(sessionName) {
+  let best = null;
+  try {
+    for (const t of readTokens(sessionName)) {
+      const ms = typeof t.mintedAt === 'string' ? Date.parse(t.mintedAt) : NaN;
+      if (typeof t.token === 'string' && t.token && (!best || (Number.isFinite(ms) && !(ms < best.ms)))) best = { token: t.token, ms: Number.isFinite(ms) ? ms : -Infinity };
+    }
+  } catch { return null; }
+  return best ? best.token : null;
 }
 
 /* #1787: the temp-then-rename writer, the symlink refusal and the directory
@@ -1011,6 +1019,6 @@ function tokenOnlyFor(name) {
 }
 
 module.exports = {
-  mint, heldTokensOf, revoke, revokeIfUnchanged, retire, endedSince, endedLogFile, endedDir, compactEnded, newestPerName, resetCompactNotesForTests,
+  mint, newestTokenOf, revoke, revokeIfUnchanged, retire, endedSince, endedLogFile, endedDir, compactEnded, newestPerName, resetCompactNotesForTests,
   ENDED_DIRNAME, ENDED_COMPACT_AT_BYTES, SEALED_KEEP_MS, holdsTokens, heldValues, keyHoldsOthers, retireLauncher, live, instanceState, keys, resolve, resolveName, tokenOnlyFor, tokenOnlyList, tokenOnlyFile, CLASH, DIR, MAX_LIVE,
   NO_MATCH };   // #5333: exported so the CLIs' recovery hint is pinned to the one sentence (cli.token-refused-5333.test.js)

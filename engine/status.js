@@ -1690,8 +1690,8 @@ function stateReadFields(note, status, scraped) {
   return screen;
 }
 
-/* kosmos#10422: { reportsOff: true } on a Windows Claude card while one of the agent's live runs holds the report hook's
-   reporting-off mark, else {}. The hook writes that mark when it tells a session at its start that reporting is off (the
+/* kosmos#10422: { reportsOff: true } on a Windows Claude card while the agent's current run (its newest token) holds the
+   report hook's reporting-off mark, else {}. The hook writes that mark when it tells a session at its start that reporting is off (the
    board could not be reached) and removes it when it tells the session reporting is on again, so the card shows the
    fallback exactly while the session believes it. The mark is named from the run's agent token (the hook's throttle
    key), which the board holds. A WORD, never a sentence: the page says it in its own words (#3729). Absent on every
@@ -1699,10 +1699,9 @@ function stateReadFields(note, status, scraped) {
 function reportsOffFields(name, throttleDir) {
   let hook;
   try { hook = require('./kosmos-report-hook'); } catch { return {}; }
-  for (const token of sendertoken.heldTokensOf(name)) {
-    try { if (fs.existsSync(hook.reportOffMarkFor(token, throttleDir))) return { reportsOff: true }; } catch { /* unreadable: not marked */ }
-  }
-  return {};
+  const token = sendertoken.newestTokenOf(name);
+  if (!token) return {};
+  try { return fs.existsSync(hook.reportOffMarkFor(token, throttleDir)) ? { reportsOff: true } : {}; } catch { return {}; }
 }
 
 /**
