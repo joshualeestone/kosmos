@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: ownerfiles-10274
-diff_hash: 3785cd2bc1db2bcde60de6d03627dc0fb7c7ba480afd574a064379bf8926acae
+diff_hash: 9566d3894fed466de04ee455c43b47061226cdef57e44a62c2b1fc1ea077ba93
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-07T00:38:39Z
+timestamp: 2026-12-08T10:00:09Z
 iterations: 6
 converged: true
 ---
@@ -101,3 +101,6 @@ The diff_hash above was written before an arrival-order commit (8dd8128df2) and 
 the plan notes, so the merge pool's proof check (kosmos#10355) refused it. No code line changed: `git diff
 583599279c de8aef675a -- ':!.claude'` is empty, so the tree outside .claude is exactly what review rounds 1 to 6
 read. Only the hash is refreshed; no new review was run, and none is claimed.
+
+### Rebase onto main 34eadd9ef3 (04:00 CST)
+- Dropped the arrival-order commit and its revert (they cancel to nothing); the rest rebased clean. Code diff identical to the reviewed one (hash compared above); no new review claimed.
