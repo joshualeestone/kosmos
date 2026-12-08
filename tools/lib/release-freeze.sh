@@ -131,7 +131,7 @@ release_bundle_source_path() {
 # Prints bundle-relative paths, one per line. Needs node for the require walk
 # (the release machine has it; a tree with no server.js prints the rest).
 release_bundle_expected_files() {
-  local tree="$1" walk rc
+  local tree="$1" walk rc werr
   [ -d "$tree" ] || { echo "release_bundle_expected_files: no tree at $tree" >&2; return 2; }
   # A Kosmos tree has both; a tree without them would derive a set that is
   # nearly empty and pass a nearly empty bundle, so it is refused, not passed.
@@ -169,6 +169,10 @@ release_bundle_expected_files() {
   # and a walk that throws is one too, with node's own words.
   if [ -f "$tree/server.js" ]; then
     command -v node >/dev/null 2>&1 || { echo "release_bundle_expected_files: node is not on PATH, and the server's require graph (the modules the board cannot start without) needs it" >&2; return 2; }
+    # kosmos#10534: node's own words go to a scratch file OUTSIDE the tree. It used to be written in the tree, and
+    # this now also runs on the release checkout at a cut's start: a cut killed at that moment would have left the
+    # checkout dirty for the next cut's step 1.
+    werr="$(mktemp "${TMPDIR:-/tmp}/kosmos-walk-err.XXXXXX")" || { echo "release_bundle_expected_files: could not make a scratch file for the require walk" >&2; return 2; }
     walk="$( cd "$tree" && node -e '
       const path = require("path"), fs = require("fs");
       const seen = new Set(); const q = [path.resolve("server.js")];
@@ -182,9 +186,9 @@ release_bundle_expected_files() {
         }
       }
       for (const f of seen) console.log("app/" + path.relative(process.cwd(), f));
-    ' 2>"$tree/.kosmos-walk-err" )"; rc=$?
-    [ "$rc" -eq 0 ] || { echo "release_bundle_expected_files: the require walk failed (node exit $rc): $(cat "$tree/.kosmos-walk-err" 2>/dev/null || true)" >&2; rm -f "$tree/.kosmos-walk-err"; return 2; }
-    rm -f "$tree/.kosmos-walk-err"
+    ' 2>"$werr" )"; rc=$?
+    [ "$rc" -eq 0 ] || { echo "release_bundle_expected_files: the require walk failed (node exit $rc): $(cat "$werr" 2>/dev/null || true)" >&2; rm -f "$werr"; return 2; }
+    rm -f "$werr"
     printf '%s\n' "$walk"
   fi
   return 0

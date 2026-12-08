@@ -1106,8 +1106,10 @@ step "== 1g-ii. every file the bundle must carry is made by a build line (kosmos
 # pull request (tools/test-bundle-names-10534.sh), so reaching a refusal here means main went red or was not read.
 # Any answer but 0 refuses: 2 means the question could not be asked, which is not a pass.
 # It reads this checkout, not the frozen tree (that is made at step 2b, after the bump): step 1 has already refused
-# a checkout that is dirty or holds commits origin/main lacks, and the frozen tree is this checkout's HEAD plus the
-# version bump, which changes no file name. Deriving the list writes one scratch file in the checkout for a moment and removes it.
+# a checkout with uncommitted changes (and, where origin/main resolves, one holding commits it lacks), and the frozen
+# tree is this checkout's HEAD plus the version bump, which changes no file name. One difference is left: a file git
+# ignores is in this checkout and not in the frozen tree, so an ignored engine file could refuse a cut here that 4b
+# would pass. That is the loud side. Nothing is written in the checkout.
 _bn_out="$(bash "$REPO/tools/check-bundle-names.sh" "$REPO" 2>&1)" && _bn_rc=0 || _bn_rc=$?
 printf '%s\n' "$_bn_out"
 if [ "$_bn_rc" -ne 0 ]; then
