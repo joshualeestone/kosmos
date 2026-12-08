@@ -340,6 +340,18 @@ hasHTTPResponse=true errorCode=-1004 -> alive'
 _wake_table_stderr="$(mktemp "${TMPDIR:-/tmp}/wake-table-stderr.XXXXXXXXXX")"
 _wake_table_actual="$(perl -e 'alarm 15; exec @ARGV; exit 127' "$STAGE/app/bin/kosmos-app" --kosmos-app-wake-reclaim-selftest 2>"$_wake_table_stderr")" || { echo "the native app's --kosmos-app-wake-reclaim-selftest failed to run or hung (a drifted hatch flag falls through to app.run()); its stderr:" >&2; cat "$_wake_table_stderr" >&2; exit 1; }
 [ "$_wake_table_actual" = "$_wake_table_expected" ] || { printf '%s\n' "the native app's #4342 wake-recovery decision table drifted (alive on any HTTP answer, wedged only on a timeout, down on a refusal)." "EXPECTED:" "$_wake_table_expected" "ACTUAL:" "$_wake_table_actual" >&2; exit 1; }
+# kosmos#10445: the going-home decision (View > Back to This Computer asks this computer's board first), every arm,
+# diffed. A drift here means a board that answers could be offered a restart, or one that says nothing could again
+# leave the window on the other computer with no words.
+_home_table_expected='first=alive -> goHome
+first=wedged -> confirm
+first=down -> startAndGoHome
+first=wedged confirm=alive -> goHome
+first=wedged confirm=wedged -> offerRestart
+first=wedged confirm=down -> startAndGoHome'
+_home_table_actual="$(perl -e 'alarm 15; exec @ARGV; exit 127' "$STAGE/app/bin/kosmos-app" --kosmos-app-home-probe-selftest 2>/dev/null | grep '^first=')" || { echo "the native app's --kosmos-app-home-probe-selftest did not run (kosmos#10445)" >&2; exit 1; }
+[ "$_home_table_actual" = "$_home_table_expected" ] || { printf '%s\n' "the native app's kosmos#10445 going-home decision table drifted (an answer goes home, a down board is started, only two silences offer a restart). Expected:" "$_home_table_expected" "Got:" "$_home_table_actual" >&2; exit 1; }
+echo "==> native app: going home asks this computer's board first (kosmos#10445)"
 # kosmos#10144: when the app says a self-test ran from the board's own app/Kosmos.app (a run like that from a shell
 # has left macOS's mark on the bundle, and an update was then refused, kosmos#10082), and that it stays quiet everywhere else. Every arm, diffed.
 _ownbundle_table_expected='own copy, a self-test -> warns, naming its bin/kosmos-app

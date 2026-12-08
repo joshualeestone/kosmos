@@ -162,7 +162,7 @@ test('#4342: the wake handler reclaims ONLY a sustained wedge, re-checking the g
 });
 
 test('#4342: the reclaim runs the --force form through boardStartInFlight, with no redundant second flag', () => {
-  const at = SRC.indexOf('private func reclaimStuckBoard(home: String, port: Int)');
+  const at = SRC.indexOf('private func reclaimStuckBoard(home: String, port: Int, thenGoHome: Bool = false)');   // kosmos#10445 added the going home after it
   assert.notEqual(at, -1, 'reclaimStuckBoard is gone');
   const body = SRC.slice(at, SRC.indexOf('\n    }\n', at) + 6);
   assert.match(body, /guard !boardStartInFlight else \{ return \}/, 'the reclaim does not re-check the in-flight guard before starting');
