@@ -129,7 +129,7 @@ function pipedToFilters(rest) {
   /* Review 5 (#10464): a filter's arguments are options and counts only. A file argument (`head ~/.ssh/id_rsa`), a
      glob or a long option (`wc --files0-from=..`) reads a file a rule may protect, so it is not read. */
   return stages.every((st) => {
-    const w = st.trim().split(/\s+/);
+    const w = st.replace(/^[ \t]+|[ \t]+$/g, '').split(/[ \t]+/);   // review 8: bash splits on space and tab only
     if (!FILTERS.has(w[0])) return false;
     for (let j = 1; j < w.length; j++) {
       if (/^-[nc]$/.test(w[j]) && /^[+-]?[0-9]+$/.test(w[j + 1] || '')) { j++; continue; }
@@ -153,7 +153,7 @@ function kosmosCallOf(cmd) {
   if (/\$['"]/.test(cmd)) return null;
   /* Review 5 (#10464): a redirection to a file descriptor or /dev/null changes where output goes, not what runs; it
      is taken out. Any other < or > (a file a rule may protect) is refused below. */
-  const part = commandPart(cmd.replace(/^\s+|\s+$/g, '')).replace(FD_REDIRECT, ' ');
+  const part = commandPart(cmd.replace(/^[ \t\n]+|[ \t\n]+$/g, ''))   /* review 8: bash trims only these */.replace(FD_REDIRECT, ' ');
   const words = [];
   let cur = '';
   let any = false;
