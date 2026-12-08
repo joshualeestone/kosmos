@@ -96,3 +96,9 @@ not-loosened list; the sentence on join and webhooks reaching this computer's ag
 - NIT, fixed: the note is posted the first time the code is shown.
 - NIT, accepted: the order of the removing sentences; the next sentence names the exception.
 The unsealed own-room gap is filed as kosmos#10498 and named in the comment.
+
+## Review 5 (Opus, 12-08): ready after one fix; 1 MINOR, 2 NIT
+- MINOR, fixed: the parenthetical named the wrong guard (this computer's own sign-in routes). It now says what decides
+  it: an own computer got onto the account through the account's own sign-in, not this board.
+- NIT, fixed: the hold lasts up to an hour; semicolon.
+- NIT, accepted: "opens the room to the relay" is exact only when nobody was invited first; that wording predates review 4.
