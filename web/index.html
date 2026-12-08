@@ -87088,10 +87088,10 @@ document.getElementById('xblock-go').addEventListener('click', async () => {
       else if (back && back.offsetParent) back.focus({ preventScroll: true });
     }
     // Guest walk 12-08: the name the dialog showed (xWho, which always gives one), as given; only its own lower-case
-    // stand-ins ("this person", the joining side's fallback) are sentence-cased, since a typed name is the person's spelling.
+    // stand-ins ("this person", the joining side's fallback) are written sentence-cased, since a typed name is the person's spelling.
     const blockedWho = String(d.name || 'this person');
-    const standInName = blockedWho === 'this person' || blockedWho === X_JOINED_FALLBACK;
-    msgToast((standInName ? blockedWho.charAt(0).toUpperCase() + blockedWho.slice(1) : blockedWho) + ' is blocked. Their messages are hidden; unblock them in Settings, Your Profile.');
+    const opens = blockedWho === 'this person' ? 'This person' : blockedWho === X_JOINED_FALLBACK ? 'Someone who joined' : blockedWho;
+    msgToast(opens + ' is blocked. Their messages are hidden; unblock them in Settings, Your Profile.');
     /* The room's read leaves the blocked rows out, but the window's held earlier pages and the archive keep what they read.
        Filtering those by hand would leave their paging cursors naming rows the room no longer serves, so the window starts
        again on the newest page, and an open archive reads itself again keeping the reader's place. */
