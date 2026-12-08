@@ -210,6 +210,8 @@ object Chat {
         val files: List<ChatFiles.Attachment> = emptyList(),
         /** kosmos#8046 slice C2 part 3: the reaction pills on it, the person's own marked (ChatRow.reactions). */
         val reactions: List<Reaction> = emptyList(),
+        /** kosmos#8046 (audit item 1): the link preview the Mac attached (server.js withPreviews), drawn under the bubble. */
+        val preview: LinkPreview.Preview? = null,
     ) {
         /** Sent again only as the board does: plain words through retry_of, never a reply or a file row. The newest-only
          *  half needs the whole conversation ([failedLine]). */
@@ -283,7 +285,8 @@ object Chat {
             Row(id = idPrefix + base + "#" + n, atRaw = at, at = Agents.isoDate(at), text = text, who = who,
                 notSent = notSent, wayThrough = way, because = because, resendable = resendable, retryable = retryable,
                 retrying = retrying, replyTo = str(row["replyTo"]), from = from, hasFiles = files, reported = row["reported"] == true,
-                permission = card, denyOnly = deny, files = ChatFiles.parse(row), reactions = parseReactions(row["reactions"]))
+                permission = card, denyOnly = deny, files = ChatFiles.parse(row), reactions = parseReactions(row["reactions"]),
+                preview = LinkPreview.parse(row["preview"]))
         }
     }
 

@@ -383,6 +383,8 @@ object Rooms {
         /** Agents this post addressed that have not answered here yet, names shown. */
         val unanswered: List<String> = emptyList(),
         val refusal: Refusal? = null,
+        /** kosmos#8046 (audit item 1): a post's link preview (server.js withPreviews; never on an outside row, #3311). */
+        val preview: LinkPreview.Preview? = null,
     ) {
         /** What a run is grouped by: the person, an agent, an outside sender; Kosmos never groups. */
         val sender: String get() = when (kind) {
@@ -455,7 +457,8 @@ object Rooms {
                     val id = row["id"] as? String ?: return@forEach
                     val words = row["text"] as? String ?: return@forEach
                     val byPerson = row["operator"] == true
-                    rows += Row(id, at, Kind.POST, if (byPerson) null else row["from"] as? String, byPerson, words, unanswered = silentFor(id))
+                    rows += Row(id, at, Kind.POST, if (byPerson) null else row["from"] as? String, byPerson, words, unanswered = silentFor(id),
+                        preview = LinkPreview.parse(row["preview"]))
                 }
                 "external" -> {
                     val words = row["text"] as? String ?: return@forEach
