@@ -70,3 +70,11 @@ silence before.
 - WARNING: the update hold was read only before the asks. `goHomeNow` reads it again.
 - NIT taken: no notice under KOSMOS_URL, whose address is not this computer's board.
 - NIT not taken: a failure of the board load after its page committed also says could not be opened.
+
+## Review round 2 (Sonnet, whole branch): converged, no blocker or warning
+
+NITs, none taken (a line changed after the last round would need another round):
+- The offer can still appear on a computer switched to connect during the asks; the press is then ignored.
+- About 24 s with no sign of progress on a silent board (already named above).
+- The first python arm of the compile test is stricter than on main; if it was failing unseen, CI's macOS shell job
+  goes red on this branch for an old reason. The job's result settles it.
