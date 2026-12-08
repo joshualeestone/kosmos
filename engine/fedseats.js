@@ -1126,6 +1126,15 @@ function ownWaiting(projectId) {
   try { me = fedseal.sealingKey(); } catch { return []; }
   return [...s.ownWaiting].filter(([, w]) => w.nW).map(([pub, w]) => ({ pub, mac: w.mac, at: w.at, code: fedseal.compareCode(s.room, w.mac, pub, me.pub, w.nW, w.nO) }));
 }
+/** kosmos#10498: whether this board shared this room with the person's other computers while it is UNSEALED. Then the
+    relay seats any computer of the account in it (kosmos-relay fed.rs mac_own_room_ticket: "while unsealed, any of the
+    account's computers is admitted"), the board keeps no list of them (allowOwn's clear branch pins nothing), and an
+    Allow only lets a computer's held posts through. What keeps one out is removing it from the Kosmos+ account (a
+    retired computer cannot sign for a seat). The screen says so where the list would be. */
+function ownOpenToAccount(projectId) {
+  const link = safeLink(projectId);
+  return !!link && link.role === 'owner' && link.selfShared === true && ownerClearRoom(projectId);
+}
 /** kosmos#7028, seal owner: the own computers that hold this room's key, oldest first. Empty when this board
     does not hold the room's seal-owner state. */
 function ownAllowed(projectId) {
@@ -2246,4 +2255,4 @@ function stopAll() {
   seats.clear();
 }
 
-module.exports = { ownPending, ownWaiting, allowOwn, ownAllowed, ownRemove, ownCode, confirmOwn, ownStartOver, OWN_RUNS_PER_HOUR, contactStopped, contactState, contactReason, contactStops, farSide, retryOwn, rotateForRevoked, afterRemove, roomSeal, isSealedRoom, linkFor, wired, letGo, INBOUND_ROWS_PER_DAY, MAC_RETRY_MS, logUnreadable, STOP_KILL_MS, STABLE_MS, INBOUND_BYTES_PER_DAY, MAX_POST_LINE, SENT_LOG_MAX, REVOKE_SENT_SKEW_MS, configure, ensure, ensureAll, post, statusOf, stop, stopAll, onEvent, MAC_EDGES, INBOUND_PER_WINDOW, INBOUND_BYTES_PER_WINDOW, HELD_POSTS_MAX };
+module.exports = { ownPending, ownWaiting, allowOwn, ownAllowed, ownOpenToAccount /* kosmos#10498 */, ownRemove, ownCode, confirmOwn, ownStartOver, OWN_RUNS_PER_HOUR, contactStopped, contactState, contactReason, contactStops, farSide, retryOwn, rotateForRevoked, afterRemove, roomSeal, isSealedRoom, linkFor, wired, letGo, INBOUND_ROWS_PER_DAY, MAC_RETRY_MS, logUnreadable, STOP_KILL_MS, STABLE_MS, INBOUND_BYTES_PER_DAY, MAX_POST_LINE, SENT_LOG_MAX, REVOKE_SENT_SKEW_MS, configure, ensure, ensureAll, post, statusOf, stop, stopAll, onEvent, MAC_EDGES, INBOUND_PER_WINDOW, INBOUND_BYTES_PER_WINDOW, HELD_POSTS_MAX };
