@@ -62,3 +62,11 @@ on this board from the relay's stamp) to an outside post. Nothing on the page re
   idea: "Their name, so you can tell your invitations apart").
 - [NIT] an inverted assertion message in the search test --> FIXED. [NIT] Block dialog names a typed name without the
   label, and an agent row under a stand-in label: left (the row beside it says it; rare).
+### Re-review after the CI fix (round 7, opus, blind)
+- CI fix (37cf2fcbe4): ".msg-ext-tag, .msg-ext-unv," kept whole in Copy's removal list (the phone's room check pins it).
+- W FIXED: room search took the explanation line ("you", "invited", "Kosmos" matched every labelled row); it now searches the shown name and the label only. Test: "you" finds only the person's own post (control), "invited"/"kosmos" find nothing; mutant (prose back) reds it.
+- W FIXED: a named sender goes through pjNameOf again, the rule the phone's search mirrors (main.swift:1231). ios.board-parity-7084 25/25.
+- W ROUTED: the Blocked list stores the sender's claim while the toast names the label: that is kosmos#10503, being fixed server-side on blockname-10503 (it stores the owner's label).
+- N FIXED: the toast's dead `|| out.name`; the name is sentence-cased ("This person is blocked.").
+- N KEPT: pjReplyWho/quote do not reach outside rows; comment on xWho left as is.
+- Phone shows "someone who joined" (no invited_as on the phone): out of scope (no ios/ change), card to file.

@@ -123,8 +123,13 @@ test('room search finds an outside row by the name it shows and by the owner\'s 
   assert.deepEqual(f('pal'), ['two']);
   assert.deepEqual(f('dana'), ['two']);
   assert.deepEqual(f('someone who joined'), [], 'a row is found by words it no longer shows');
-  assert.deepEqual(f('invited as pal'), ['two'], 'the line the row shows was not found by a search for it');
-  assert.deepEqual(f('the name you gave'), ['one']);
+  // The explanation line is not searched: its words are on every labelled row. CONTROL: the person's own post is
+  // still found by "you", so the arms below are the outside rows staying out, not a search that finds nothing.
+  const withMine = rows.concat([{ kind: 'person', operator: true, from: 'me', text: 'mine' }]);
+  assert.deepEqual(PAGE_FNS.pjRoomFilterRows(withMine, { id: 'p1', agents: [] }, 'you').map((m) => m.text), ['mine'],
+    'a search for "you" found outside rows by the line that explains a label');
+  assert.deepEqual(f('invited'), [], 'a row was found by the words of its explanation line');
+  assert.deepEqual(f('kosmos'), []);
 });
 
 test('copying an outside message leaves out the owner\'s label, as it does the name and the tag', () => {
