@@ -78,6 +78,9 @@ function kosmosCliShown(probeRoot) {
                            finds and what its PATH became. An alias, a function, a different file, or an empty or
                            relative entry (the folder the agent is in, which may be a cloned repo) keeps the full path.
    Every kosmos found must be this same file, by real path, and at least one must be found in the job file's PATH.
+   ASSUMED, not measured per pane: that the pane's PATH is the job file's (agent-supervisor.sh passes its absolute
+   entries, may put a tmux folder first, which is checked, and adds ~/.bun/bin last, after any match). A pane whose
+   tmux server was started by another client could differ; the shell check covers what the profile adds.
 
    The shell is asked in the background, in its own process group with its own timer (LOOKUP_MS), stdin closed, and its
    answer cached per PATH for REFRESH_MS: a teaching line never waits on it. Until the first answer the full path is
@@ -124,7 +127,9 @@ function loadAnswers() {
     for (const [jobPath, a] of Object.entries(saved || {})) {
       // Kept as what was last known, and due for asking again at once (at 0).
       if (a && typeof a.real === 'string' && typeof a.same === 'boolean' && Array.isArray(a.entries) && a.entries.every((e) => typeof e === 'string')) {
-        shellAnswers.set(jobPath, { real: a.real, same: a.same, entries: a.entries, at: 0 });
+        // Its time is kept, so a process that starts while the answer is fresh does not run the profile again.
+        const at = Number.isFinite(a.at) && a.at <= Date.now() ? a.at : 0;
+        shellAnswers.set(jobPath, { real: a.real, same: a.same, entries: a.entries, at, ...(a.failed === true ? { failed: true } : {}) });
       }
     }
   } catch { /* none yet, or unreadable: start from nothing */ }
@@ -134,7 +139,7 @@ function saveAnswers() {
   const file = answersPath();
   if (!file) return;
   const out = {};
-  for (const [jobPath, a] of shellAnswers) out[jobPath] = { real: a.real, same: a.same, entries: a.entries || [] };
+  for (const [jobPath, a] of shellAnswers) out[jobPath] = { real: a.real, same: a.same, entries: a.entries || [], at: a.at, ...(a.failed ? { failed: true } : {}) };
   const tmp = file + '.' + process.pid + '.tmp';
   try { fs.writeFileSync(tmp, JSON.stringify(out), { mode: 0o600 }); fs.renameSync(tmp, file); } catch { try { fs.unlinkSync(tmp); } catch { /* not made */ } }
 }
@@ -254,7 +259,7 @@ function shellSays(jobPath, real) {
         const same = answer ? shellSaysSame(answer, real) : kept && prev.same;
         const entries = answer ? shellEntries(answer) : (kept && prev.entries) || [];
         shellAnswers.set(jobPath, { real, same, entries, at: Date.now(), ...(answer ? {} : { failed: true }) });
-        if (!prev || prev.same !== same || prev.real !== real) saveAnswers();
+        if (!prev || prev.same !== same || prev.real !== real || String(prev.entries) !== String(entries)) saveAnswers();
       });
     } catch { asking.delete(jobPath); }
   }

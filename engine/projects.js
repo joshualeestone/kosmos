@@ -4262,10 +4262,13 @@ function rulesChangedIn(oldText, newText, sessionName) {
   // kosmos#10451: the command may be spelled either way (the full path, or the bare word where this agent runs the same
   // file), and a change of spelling alone is not a changed rule: a piece counts as there when either spelling is.
   const spellings = [blockRules(sessionName, kosmosCliShown()), blockRules(sessionName, 'kosmos')];
-  const has = (text, key) => spellings.some((r) => text.includes(r[key].join('\n')));
+  // One way only (see spellingOnly): a piece now in the full spelling that the old block had only in the bare one is a
+  // change, because the bare word stopped being safe for this agent.
+  const inText = (text, key, i) => text.includes(spellings[i][key].join('\n'));
+  const has = (text, key) => inText(text, key, 0) || inText(text, key, 1);
   const keys = ['intro', 'member'];
   if (TASK_LINE.test(old)) keys.push('tasks');
-  if (keys.some((k) => has(now, k) && !has(old, k))) return true;
+  if (keys.some((k) => has(now, k) && !(has(old, k) && !(inText(now, k, 0) && !inText(old, k, 0))))) return true;
   // kosmos#8236: a project in both blocks that became, or stopped being, a test project is read again, as a pause or a
   // resume is told. Per project (review 3): joining or leaving a test project is announced by its own line, not here.
   const wasTest = testProjectsOf(old);
@@ -4516,9 +4519,10 @@ function tellWriteBecause(raw) {
  * a no-drift file is never rewritten (protecting the one-deep .previous
  * undo).
  */
-/* kosmos#10451: true when two instruction texts differ only in how the kosmos command is spelled (its full path, or
-   the bare word where the agent runs the same file). Such a write is quiet, and nobody is owed a re-read for it: the
-   agent's copy runs the same program either way. */
+/* kosmos#10451: true when the only change from a to b is the kosmos command respelled from its full path to the bare
+   word (where the agent runs the same file). Such a write is quiet and owes no re-read: the agent's copy still runs the
+   same program. ONE WAY ONLY: a change back to the full path is made because the bare word stopped being safe (another
+   kosmos on that agent's PATH), so the running agent must re-read it, and this answers false. */
 function spellingOnly(a, b) {
   const before = String(a == null ? '' : a);
   const after = String(b == null ? '' : b);
@@ -4526,7 +4530,8 @@ function spellingOnly(a, b) {
   const full = kosmosCliShown();
   if (full === 'kosmos') return false;
   // Only where the path stands as the command (a verb follows it): a folder or name that merely holds it is content.
-  return before.split(full + ' ').join('kosmos ') === after.split(full + ' ').join('kosmos ');
+  // Toward the bare word only: the old text is respelled and must then BE the new one, so a change back cannot match.
+  return before.split(full + ' ').join('kosmos ') === after;
 }
 
 function healColleagues(text, sessionName) {
