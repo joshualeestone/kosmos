@@ -54,7 +54,7 @@ test('kosmos#10422 CONTROL: a card without it, or with it false, adds nothing', 
 });
 
 test('kosmos#10422: an idle card with reportsOff reads "Not reporting", calm (source pin)', () => {
-  assert.match(pageFnSource('stateCopyOf'), /if \(a && a\.state === 'idle' && a\.reportsOff === true\) return \{ label: 'Not reporting', attn: false \};/);
+  assert.match(pageFnSource('stateCopyOf'), /if \(a && a\.state === 'idle' && 'reportsOff' in a && a\.reportsOff === true\) return \{ label: 'Not reporting', attn: false \};/);
 });
 
 test('kosmos#10422: the page\'s words carry no em dash', () => {
