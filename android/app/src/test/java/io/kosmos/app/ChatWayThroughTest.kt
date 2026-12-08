@@ -50,13 +50,37 @@ class ChatWayThroughTest {
         assertNull(Chat.wayThroughSpoken(Chat.WayThrough.PERMISSION, "Dana"))
     }
 
-    @Test fun theSpokenWordsAreTheWordsShown() {
-        // Heard as seen: the line on screen and TalkBack's name are one sentence (the iPhone's pill carries an icon its
-        // spoken words leave out; this pill has none).
+    @Test fun theSpokenWordsAreTheWordsShownWithoutTheArrow() {
+        // Heard as seen: TalkBack's name is the line on screen, less the arrow drawn after it (as the iPhone's spoken
+        // words leave out its board icon).
         for (way in listOf(Chat.WayThrough.ATTACHMENT, Chat.WayThrough.DRAFT)) {
             for (open in listOf(false, true)) {
-                assertEquals(Chat.wayThroughLine(way, "Dana", open), Chat.wayThroughSpoken(way, "Dana"))
+                val spoken = Chat.wayThroughSpoken(way, "Dana")
+                assertEquals(Chat.wayThroughLine(way, "Dana", open), spoken)
+                assertFalse("the arrow is never spoken", spoken!!.contains(Chat.opensElsewhereMark))
             }
+        }
+        assertEquals("↗", Chat.opensElsewhereMark)
+    }
+
+    // MARK: the way a row is shown as (a question the agent waits on can be shown as a permission)
+
+    @Test fun aRowNotAskedIsShownAsItCame() {
+        for (way in Chat.WayThrough.values()) for (approval in listOf(false, true)) {
+            assertEquals(way, Chat.wayShown(way, asking = false, approval = approval))
+        }
+    }
+
+    @Test fun anAskedQuestionAwaitingApprovalIsAPermissionAndNeverAButton() {
+        val shown = Chat.wayShown(Chat.WayThrough.QUESTION, asking = true, approval = true)
+        assertEquals(Chat.WayThrough.PERMISSION, shown)
+        assertFalse(Chat.wayThroughOpensBoard(shown))
+        assertFalse(Chat.wayThroughOpensBoard(Chat.wayShown(Chat.WayThrough.QUESTION, asking = true, approval = false)))
+    }
+
+    @Test fun aFileOrUnsentWordsStayAButtonWhileTheAgentWaits() {
+        for (way in listOf(Chat.WayThrough.ATTACHMENT, Chat.WayThrough.DRAFT)) for (approval in listOf(false, true)) {
+            assertTrue(Chat.wayThroughOpensBoard(Chat.wayShown(way, asking = true, approval = approval)))
         }
     }
 
@@ -83,11 +107,18 @@ class ChatWayThroughTest {
 
     @Test fun theButtonCallsOnOpenBoardWithAButtonRole() {
         val b = wayBranch(chatScreen())
-        assertTrue("decides by Chat.wayThroughSpoken", b.contains("Chat.wayThroughSpoken(way, name)"))
-        assertTrue("a click with the Button role that calls onOpenBoard",
-            Regex("""\.clickable\(role = Role\.Button, onClick = onOpenBoard\)""").containsMatchIn(b))
-        assertTrue("TalkBack's name is the spoken words", b.contains("contentDescription = spoken"))
-        assertTrue("only when there are spoken words and an action", b.contains("if (spoken != null && onOpenBoard != null)"))
+        assertTrue("shown as Chat.wayShown says", b.contains("val way = Chat.wayShown(r.wayThrough, asking, approval)"))
+        assertTrue("decides by Chat.wayThroughSpoken", b.contains("val spoken = Chat.wayThroughSpoken(way, name)"))
+        assertTrue("a button only where there are spoken words", b.contains("if (spoken != null) {"))
+        val click = b.indexOf(".clickable(role = Role.Button, onClick = onOpenBoard)")
+        val name = b.indexOf(".clearAndSetSemantics { contentDescription = spoken; role = Role.Button }")
+        assertTrue("a click with the Button role that calls onOpenBoard", click >= 0)
+        assertTrue("TalkBack hears the spoken words once, the arrow and the shown text cleared", name >= 0)
+        // On one element: the semantics after the click, so the click's own action stays and only what is under it is
+        // cleared (before it, the click's role and action would be cleared too).
+        assertTrue("the name is set after the click, on the same element", name > click &&
+            !b.substring(click, name).contains("Box(") && !b.substring(click, name).contains("Text("))
+        assertTrue("the arrow is drawn after the words", b.contains("Text(line + \" \" + Chat.opensElsewhereMark"))
     }
 
     @Test fun onOpenBoardReachesTheRow() {
