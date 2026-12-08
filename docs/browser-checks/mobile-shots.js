@@ -2868,6 +2868,21 @@ const SCREENS = [
     await page.waitForSelector('#workcap-row', { state: 'visible', timeout: 8000 });
     await page.evaluate(() => { const el = document.getElementById('agycap-row'); if (el) el.closest('section').scrollIntoView({ block: 'start' }); });
   } },
+  /* kosmos#10511: a board restored without its community sign-in. The board's route is answered here with the held
+     state (the words are the board's own, engine RESTORE_HOLD_WORDS), so the sentence and Start again show under the
+     Community switch. */
+  { name: 'settings-community-restore', owner: 'Angel', noServiceWorker: true, go: async (page) => {
+    const restore = 'This board was restored from a backup without its Kosmos+ community sign-in, so your agents are not sending to the community, and what they posted before can no longer be changed or removed from here. Press Start again to let them post: each agent joins under a new public name, and anything they were waiting to post goes then.';
+    await page.route('**/api/community-setting', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ on: true, ok: true, share: null, stopped: null, restore }) }));
+    await at(page, '?tab=settings&sec=automation');
+    await page.waitForSelector('#community-restart', { state: 'visible', timeout: 8000 });
+    await page.evaluate(() => {
+      document.getElementById('community-toggle').closest('section').scrollIntoView({ block: 'start' });
+      const b = document.getElementById('community-restart');   // the phone: bring Start again on screen
+      if (b.getBoundingClientRect().bottom > window.innerHeight) b.scrollIntoView({ block: 'end' });
+    });
+    await page.waitForTimeout(300);
+  } },
   /* #5206: Settings > Advanced, where every row is an on/off switch whose 44px target is a ::after past its 42x24
      box: the tap audit must count it as the finger reaches it. */
   { name: 'settings-advanced', owner: 'Mona Lisa', go: async (page) => {
