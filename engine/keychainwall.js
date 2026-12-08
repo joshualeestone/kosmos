@@ -316,7 +316,7 @@ function ownHomeFor(name, runner, seams) {
   const r = decideHome(name, runner, seams);
   return { home: r.home, stop: Boolean(r.stop), why: String(r.why).replace(/[\r\n]+/g, ' ') };
 }
-function decideHome(name, runner, { platform = process.platform, run = runTool, exists = fs.existsSync, mkdir = (d) => fs.mkdirSync(d, { recursive: true, mode: 0o700 }), tighten = (d) => fs.chmodSync(d, 0o700), helper = kcHelper(), helperOk = helperRunnable, dirFor = ownHomeDir, real = (p) => { try { return fs.realpathSync(p); } catch { return p; } } } = {}) {
+function decideHome(name, runner, { platform = process.platform, run = runTool, exists = fs.existsSync, mkdir = (d) => fs.mkdirSync(d, { recursive: true, mode: 0o700 }), tighten = (d) => fs.chmodSync(d, 0o700), helper = kcHelper(), helperOk = helperRunnable, dirFor = ownHomeDir, plainDir = (d) => { try { return fs.lstatSync(d).isDirectory(); } catch { return false; } }, real = (p) => { try { return fs.realpathSync(p); } catch { return p; } } } = {}) {
   if (!OWN_HOME_RUNNERS.includes(runner)) return { home: '', why: '' };
   const wall = readWall();
   if (wall.damaged) {
@@ -343,7 +343,17 @@ function decideHome(name, runner, { platform = process.platform, run = runTool, 
   /* Before anything is made: with no lock check, a keychain made now would sit on macOS's default settings (lock after
      5 minutes and on sleep), and a login-named keychain cannot be unlocked with its password (measured, rc 51). */
   if (!helperOk(helper)) return stop('the check that its keychain is unlocked is not in this Kosmos build yet');
-  try { mkdir(kcDir); tighten(path.dirname(home)); tighten(home); tighten(kcDir); } catch (e) { return stop('its home could not be made (' + String(e && e.code || e) + ')'); }
+  /* Every folder from agent-homes down must be a folder, not a link: a link would make the mkdir and chmod below,
+     and the keychain trusted after them, land wherever the link points, outside the store. Checked before the mkdir
+     for the folders already there (so nothing is made through a link), and after it for all of them. */
+  const chain = [path.dirname(home), home, path.join(home, 'Library'), kcDir];
+  const notPlain = (d) => !plainDir(d);
+  const linkedBefore = chain.find((d) => exists(d) && notPlain(d));
+  if (linkedBefore) return stop('the folder ' + linkedBefore + ' is not a plain folder (a link, or something else)');
+  try { mkdir(kcDir); } catch (e) { return stop('its home could not be made (' + String(e && e.code || e) + ')'); }
+  const linked = chain.find(notPlain);
+  if (linked) return stop('the folder ' + linked + ' is not a plain folder (a link, or something else)');
+  try { tighten(path.dirname(home)); tighten(home); tighten(kcDir); } catch (e) { return stop('its home could not be made (' + String(e && e.code || e) + ')'); }
   if (!exists(kc)) {
     const made = run(SECURITY, ['create-keychain', '-p', '', path.join(kcDir, 'login.keychain')], env);
     // A failed create with the file now there is a second start that made it first; the checks below still decide.
