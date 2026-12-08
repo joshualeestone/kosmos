@@ -86,7 +86,11 @@ test('kosmos#10445: the action asks first, after its own checks and the update h
 test('kosmos#10445: the restart happens only on the press, behind the wake path\'s gate, and is the wake path\'s own', () => {
   const offer = body('private func offerOwnBoardRestart(home: String, port: Int)');
   const press = offer.indexOf('guard alert.runModal() == .alertFirstButtonReturn else {');
-  const gate = offer.indexOf('guard computerMode != .connect, wakeRecoveryGateOpen(home: home) else { return }');
+  const gate = offer.indexOf('guard wakeRecoveryGateOpen(home: home) else {');
+  // A press the gate refuses is said, not only logged.
+  assert.match(offer.slice(gate), /^guard wakeRecoveryGateOpen\(home: home\) else \{[^\n]*\n\s+showStartupFailureAlert\(detail: ownBoardBusySaid\(\), title: "One moment"\)\n\s+return/,
+    'a press the gate refuses ends in a log line only');
+  assert.ok(offer.indexOf('guard computerMode != .connect else { return }') > press, 'a restart can be started on a computer that became a connect one while the offer was up');
   const restart = offer.indexOf('reclaimStuckBoard(home: home, port: port, thenGoHome: true)');
   assert.ok(press > 0 && gate > press && restart > gate, 'the restart no longer waits for the press and then the gate');
   assert.match(offer, /alert\.addButton\(withTitle: "Restart Kosmos"\)\n\s+alert\.addButton\(withTitle: "Not Now"\)/,
@@ -104,18 +108,27 @@ test('kosmos#10445: the restart happens only on the press, behind the wake path\
 
 test('kosmos#10445: going home checks again after the asks, quietly, and still marks and loads as before', () => {
   const go = body('private func goHomeNow()');
-  const check = go.indexOf('guard isOnAnotherComputer(), !boardStartInFlight else {');
+  const check = go.indexOf('guard isOnAnotherComputer() else {');
+  const hold = go.indexOf('guard !boardStartInFlight, !updatingNow else {');
   const mark = go.indexOf('boardStartFromBackHome = true');
   const load = go.indexOf('loadBoard()');
-  assert.ok(check > 0 && mark > check && load > mark, 'goHomeNow no longer checks, marks the start, then loads');
+  assert.ok(check > 0 && hold > check && mark > hold && load > mark, 'goHomeNow no longer checks, holds for a start or an update, marks the start, then loads');
   assert.equal(go.slice(check, mark).indexOf('NSSound.beep()'), -1, 'the check after the asks beeps, though no press caused it');
+  // The update hold is read again here (#4382): the asks can take 24 s, and an update can begin in them.
+  assert.match(go, /let updatingNow = updateLookInFlight \|\| \(modeHome\.map \{ Self\.installUnderWay\(kosmosHome: \$0\) \} \?\? false\)/,
+    'goHomeNow can start a board while an update is copying files in');
+  // Already home: quiet. A start or an update meanwhile: said, since the person asked.
+  assert.equal(go.slice(check, hold).indexOf('showStartupFailureAlert'), -1, 'being home already is announced');
+  assert.match(go.slice(hold, mark), /showStartupFailureAlert\(detail: ownBoardBusySaid\(\), title: "One moment"\)\n\s+return/,
+    'a start or an update that began during the asks ends the press in a log line only');
 });
 
 test('kosmos#10445: a failed load of this computer\'s own board page is said on a computer that runs agents too', () => {
   const fail = body('private func handleNavigationFailure(_ navigation: WKNavigation?, _ error: Error, stage: String)');
   const benign = fail.indexOf('if isBenignCancellation(error) {');
   const connect = fail.indexOf('if computerMode == .connect && !policyCancel && (isBoardLoadNav || webView.backForwardList.currentItem == nil) {');
-  const run = fail.indexOf('if computerMode != .connect && !policyCancel && isBoardLoadNav {');
+  const run = fail.indexOf('if computerMode != .connect && !policyCancel && isBoardLoadNav && !testAddress {');
+  assert.match(fail, /let testAddress = ProcessInfo\.processInfo\.environment\["KOSMOS_URL"\] != nil/, 'the notice can name this computer for an address a test gave');
   assert.ok(connect > 0, 'control: the connect computer\'s own sentence is gone');
   assert.ok(run > connect && benign > 0 && benign < run, 'a run computer\'s failed board load is not said, or is said for a cancelled load');
   assert.match(fail.slice(run), /showStartupFailureAlert\(detail: ownBoardLoadFailedSaid\(onAnotherComputer: isOnAnotherComputer\(\)\), title: ownBoardNotAnsweringTitle\)\n\s+return/,
@@ -137,7 +150,8 @@ test('kosmos#10445: the wake check of this computer\'s board runs whatever page 
 });
 
 test('kosmos#10445: the words are plain, and the table is checked where the app is compiled', () => {
-  const words = topLevel('func ownBoardRestartOfferSaid() -> String {') + topLevel('func ownBoardLoadFailedSaid(onAnotherComputer: Bool) -> String {');
+  const words = topLevel('func ownBoardRestartOfferSaid() -> String {') + topLevel('func ownBoardLoadFailedSaid(onAnotherComputer: Bool) -> String {')
+    + topLevel('func ownBoardBusySaid() -> String {');
   assert.doesNotMatch(words, new RegExp(String.fromCharCode(0x2014) + '|\\\\u\\{2014\\}|&mdash;|&#8212;|&#x2014;'), 'an em dash in words a person reads');
   assert.match(words, /Nothing is restarted unless you choose Restart Kosmos\./, 'the offer no longer says the restart is the person\'s choice');
   assert.match(SRC, /if CommandLine\.arguments\.contains\("--kosmos-app-home-probe-selftest"\) \{/, 'the table has no way to be printed');
@@ -147,4 +161,10 @@ test('kosmos#10445: the words are plain, and the table is checked where the app 
     assert.match(t, /first=wedged confirm=wedged -> offerRestart/, f + ' no longer pins the one row that offers');
     assert.match(t, /first=alive -> goHome/, f + ' no longer pins that an answer goes home');
   }
+  // Every check in the compile test fails the script: its python arms end in "|| exit 1" (a later passing block
+  // would otherwise hide a failed arm, since the script runs under set -u only).
+  const sh = fs.readFileSync(path.join(__dirname, 'tools/test-scan-hatch-symlink-2125b.sh'), 'utf8');
+  const py = sh.match(/^python3 - .*$/gm) || [];
+  assert.ok(py.length >= 2, 'control: the python arms were not found');
+  for (const line of py) assert.match(line, /<<'PY' \|\| exit 1$/, 'a python arm of the compile test can fail without failing the script: ' + line);
 });

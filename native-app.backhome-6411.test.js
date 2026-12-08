@@ -55,9 +55,10 @@ test('#6411: the action checks again and holds off during an update before it lo
   const ask = act.indexOf('probeBoardHealth(');
   assert.ok(ask > 0, 'the action no longer asks this computer\'s board before going home (kosmos#10445)');
   const go = body('private func goHomeNow()');
-  assert.ok(go.indexOf('guard isOnAnotherComputer(), !boardStartInFlight else {') > 0
-    && go.indexOf('guard isOnAnotherComputer(), !boardStartInFlight else {') < go.indexOf('loadBoard()'),
-    'goHomeNow no longer checks again, after the asks, that the window is still on another computer');
+  assert.ok(go.indexOf('guard isOnAnotherComputer() else {') > 0
+    && go.indexOf('guard isOnAnotherComputer() else {') < go.indexOf('guard !boardStartInFlight, !updatingNow else {')
+    && go.indexOf('guard !boardStartInFlight, !updatingNow else {') < go.indexOf('loadBoard()'),
+    'goHomeNow no longer checks again, after the asks, that the window is still on another computer and no start or update began');
   const b = act.slice(0, ask) + go;
   const load = b.indexOf('loadBoard()');
   const guard = b.indexOf('guard isOnAnotherComputer(), !boardStartInFlight else {');
