@@ -40,8 +40,10 @@ test('the projects answer sets shared only for a member link (server.js), which 
 });
 
 test('every empty agent list on the page goes through pjNoAgentsLine', () => {
+  // Each painter on its own, so one losing its call cannot be hidden by another gaining one.
+  assert.match(lift('paintSettingsMembers'), /esc\(pjNoAgentsLine\(p\)\)/, 'Settings, Members');
+  assert.match(lift('paintOneProject'), /esc\(pjNoAgentsLine\(p\)\)/, 'the project page');
+  assert.match(lift('paintAgentListNow'), /typeof pjNoAgentsLine === 'function' \? pjNoAgentsLine\(openProj\)/, 'the rail');
   const literal = SCRIPT.split("'No agents on this project yet.'").length - 1;
   assert.equal(literal, 2, 'the line in pjNoAgentsLine and the rail fallback only');
-  assert.equal((SCRIPT.match(/esc\(pjNoAgentsLine\(p\)\)/g) || []).length, 2, 'the two Members painters');
-  assert.match(SCRIPT, /typeof pjNoAgentsLine === 'function' \? pjNoAgentsLine\(openProj\)/, 'the rail');
 });

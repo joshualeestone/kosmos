@@ -37,4 +37,5 @@ no project, a pin on server.js's member-only `shared`, and that all three painte
 
 ## Phone
 
-The iPhone project info (`ios/Kosmos/ProjectInfoView.swift`) is a follow-up, not in this branch.
+The iPhone project info (`ios/Kosmos/ProjectInfoView.swift`) still writes the old line; its model does not decode
+`shared`. Card #10542 (claimed by Mona Lisa). #10536 does not close until the phone is covered or #10542 is on it.
