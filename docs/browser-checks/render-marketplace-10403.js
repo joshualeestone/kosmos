@@ -302,6 +302,8 @@ const screen = (page) => page.evaluate(() => {
       chartFirst: Boolean(document.getElementById('team-orgchart-opt').compareDocumentPosition(document.getElementById('team-seeded-pick')) & Node.DOCUMENT_POSITION_FOLLOWING),
     }));
     lay.chartLabel = await page.textContent('#team-orgchart-label');
+    lay.hint = await page.textContent('#cstep-team-hint');
+    chk(lay.hint === 'Upload an org chart of your own people, or pick a team from the list.', `${name}: CONTROL: from scratch with both offered, the line under the title names both`, lay.hint);
     chk(lay.chartShown && lay.chartLabel === 'Upload an org chart of your own people' && lay.title === 'Start from scratch' && lay.label === 'Or pick a team from a list' && lay.chartFirst, `${name}: from scratch, the step leads with the org chart and lists the teams second`, JSON.stringify(lay));
     // While roles load or fail the org chart is hidden: the picker then has no divider above it and no "Or".
     const noChart = await page.evaluate(() => {
@@ -347,7 +349,7 @@ const screen = (page) => page.evaluate(() => {
     await page.evaluate(() => { window.__rolesFail = false; ROLES = null; ROLES_FETCH = null; });
     chk(!failed.chartShown && failed.label === 'Pick a team from a list' && failed.border === '0px' && /Go back and try again\./.test(failed.note),
       `${name}: from scratch when the roles fail, no org chart, no "Or", no divider, and the note says try again`, JSON.stringify(failed));
-    chk(failed.hint === 'Upload an org chart of your own people, or pick a team from the list.', `${name}: from scratch the line under the title says what this step offers`, JSON.stringify(failed));
+    chk(failed.hint === 'Pick a team from the list.', `${name}: from scratch with the roles failed, the line under the title offers only the list`, JSON.stringify(failed));
     await page.click('#create-path-back');
     await page.waitForTimeout(150);
     // A workflow team picked on that Team step goes through guided setup too, and its Back returns to the Team step.

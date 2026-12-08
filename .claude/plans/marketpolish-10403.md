@@ -27,3 +27,8 @@ From scratch with teams loaded, the gold button is still "Create this team" in t
 on top is the plain one (loadSeededTeams drops its gold whenever teams exist). Kept as is: two gold buttons on one
 step would be worse, and which action leads is hers to call. Asked with the new shots. Also for the shots: the gap
 under "Who is on it" (the label's margin plus the list's).
+
+**Deferred (round 6), with reason:** from scratch on a first open, the org chart can appear above the list once the
+roles answer, moving the list down. The roles start loading when New Agent opens (openCreate), and the person then
+picks Team and browses the marketplace before choosing from scratch, so the shift needs a click faster than a local
+roles request. Reserving the chart's space would show an empty gap in the failed and loading states instead.

@@ -70269,6 +70269,13 @@ function teamPickLabel() {
   const chartShown = !document.getElementById('team-orgchart-opt').hidden;
   document.querySelector('label[for="team-seeded"]').textContent = !scratch ? 'Pick a ready-made team'
     : (chartShown ? 'Or pick a team from a list' : 'Pick a team from a list');
+  // The line under the title says what the step offers now: no list once "coming soon" shows, no chart while hidden.
+  const noList = document.getElementById('team-seeded-pick').hidden && !document.getElementById('team-seeded-msg').hidden;
+  const hint = document.getElementById('cstep-team-hint');
+  hint.textContent = !scratch ? 'A lead and the agents who report to it, made in one go.'
+    : (chartShown && !noList ? 'Upload an org chart of your own people, or pick a team from the list.'
+      : chartShown ? 'Upload an org chart of your own people.' : !noList ? 'Pick a team from the list.' : '');
+  hint.hidden = !hint.textContent;
 }
 function teamStepScratchLayout(scratch) {
   const pickOpt = document.getElementById('team-seeded-pick').parentElement;
@@ -70279,9 +70286,6 @@ function teamStepScratchLayout(scratch) {
   if (scratch) document.getElementById('cstep-team').dataset.scratch = '1';
   else delete document.getElementById('cstep-team').dataset.scratch;
   document.getElementById('cstep-team-title').textContent = scratch ? 'Start from scratch' : 'Create a Team of Agents';
-  document.getElementById('cstep-team-hint').textContent = scratch
-    ? 'Upload an org chart of your own people, or pick a team from the list.'
-    : 'A lead and the agents who report to it, made in one go.';
   teamPickLabel();
   document.getElementById('team-orgchart-label').textContent = scratch ? 'Upload an org chart of your own people' : 'Or upload an org chart';
 }
@@ -70517,6 +70521,7 @@ async function loadSeededTeams() {
   /* Mona's second look: with no teams the gold button says it all, so no label repeating it and no divider above. */
   document.getElementById('team-orgchart-label').hidden = none;
   document.getElementById('team-orgchart-opt').classList.toggle('nak-team-only', none);
+  teamPickLabel();   // the hint under the title follows whether a list is offered
   if (none) {
     sel.innerHTML = '';
     document.getElementById('team-seeded-desc').textContent = '';
