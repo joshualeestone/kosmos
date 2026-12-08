@@ -68,6 +68,17 @@ echo 'cp "$REPO/bin/newtool-helper" "$STAGE/app/bin/newtool-helper"' >> "$d/tool
 echo 'cp "$REPO/bin/xnewtool" "$STAGE/app/bin/"' >> "$d/tools/build-kosmos-bundle.sh"; run "$d"
 [ "$RC" = 1 ] && ok "a name that only ends the same does not count (xnewtool is not newtool)" || bad "a name suffix passed (rc=$RC): $OUT"
 
+# Naming the path is not making it (review round 1): the real build runs chmod, codesign and tests on these paths.
+for line in 'chmod +x "$STAGE/app/bin/newtool"' 'rm -f "$STAGE/app/bin/newtool"' '[ -x "$STAGE/app/bin/newtool" ] || exit 1' 'codesign -v "$STAGE/app/bin/newtool" 2>&1' 'cp "$STAGE/app/bin/newtool" "$OUT/elsewhere"' 'cp "$REPO/bin/other.sh" "$STAGE/app/bin/" ; echo "/newtool"' 'cp "$REPO/bin/other.sh" "$STAGE/app/bin/" && echo "$REPO/bin/newtool"' 'echo "cp to $STAGE/app/bin/newtool"'; do
+  d="$(tree notmade)"; engine_names "$d" newtool; printf '%s\n' "$line" >> "$d/tools/build-kosmos-bundle.sh"; run "$d"
+  [ "$RC" = 1 ] && ok "a line that names the file without writing it does not count: $line" || bad "a line that does not write the file passed (rc=$RC): $line"
+done
+# And the shapes that do write it.
+for line in 'cp "$REPO/bin/newtool" "$STAGE/app/bin/newtool"' '  cp -p "$REPO/bin/a" "$REPO/bin/newtool" "$STAGE/app/bin/" || exit 1' 'if [ -f x ]; then install -m 755 "$REPO/x/newtool" "$STAGE/app/bin/"; fi' 'mv "$TMP/built" "$STAGE/app/bin/newtool"' 'node make.js > "$STAGE/app/bin/newtool"' 'cc -O2 main.c -o "$STAGE/app/bin/newtool"'; do
+  d="$(tree made)"; engine_names "$d" newtool; printf '%s\n' "$line" >> "$d/tools/build-kosmos-bundle.sh"; run "$d"
+  [ "$RC" = 0 ] && ok "a line that writes the file counts: $line" || bad "a line that writes the file was refused (rc=$RC): $line"
+done
+
 d="$(tree otherdir)"; engine_names "$d" newtool
 echo 'cp "$REPO/bin/newtool" "$STAGE/app/"' >> "$d/tools/build-kosmos-bundle.sh"; run "$d"
 [ "$RC" = 1 ] && ok "a copy of that name into another folder does not count" || bad "a copy into the wrong folder passed (rc=$RC): $OUT"
@@ -105,6 +116,10 @@ n="$(printf '%s' "$OUT" | sed -n 's/^check-bundle-names: all \([0-9][0-9]*\) fil
 # The cut asks at its start, before anything is bumped or built, and refuses on any answer but 0.
 s1="$(grep -n 'tools/check-bundle-names.sh' tools/release.sh | grep -v '^[0-9]*:[[:space:]]*#' | head -1 | cut -d: -f1)"
 s2="$(grep -n '^step "== 2\. the version' tools/release.sh | head -1 | cut -d: -f1)"
+# Between the check and step 2 the step must end the cut on any answer but 0 (the cut itself, refusing, is an arm of
+# tools.release-gate.test.js).
+body="$(sed -n "${s1:-1},${s2:-1}p" tools/release.sh)"
+case "$body" in *'if [ "$_bn_rc" -ne 0 ]; then'*'exit 1'*) ok "release.sh: any answer but 0 ends the cut" ;; *) bad "release.sh: the step does not end the cut on a non-zero answer" ;; esac
 { [ -n "$s1" ] && [ -n "$s2" ] && [ "$s1" -lt "$s2" ]; } && ok "release.sh runs the check before step 2 (line ${s1:-none} before ${s2:-none})" || bad "release.sh does not run the check before step 2 (check at '${s1:-none}', step 2 at '${s2:-none}')"
 
 echo
