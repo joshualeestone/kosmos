@@ -93674,12 +93674,21 @@ document.getElementById('pj-add-member').addEventListener('click', (e) => pjAddP
    tab view and #rail-agents-new while the consolidated rail groups the project's members. */
 /* PJ_ADDMENU_OPENER / PJ_ADDMENU_AGENT are declared beside AGENTS_GROUPED, above: setAgentsGrouped
    and fedGateStamp read them, and a `let` read before its line runs throws. */
-// Gap G1 (spec section 2), stated so it is not read as a decision: "Invite someone outside" is offered to every "show"
-// viewer, including a board that only joined this project from outside (the board answers 409 not-owner) or a
-// self-shared project (409 self-shared). Hiding it needs a per-project role the board does not send yet.
+// Gap G1 (spec section 2; Splinter 2026-12-08, from the guest walk): "Invite someone outside" is not offered on a project
+// this board only joined from outside, nor on one shared only with this account's own computers. The board would refuse
+// the code either way (409 not-owner, 409 self-shared), and a guest was offered the invite and told no only afterwards.
+// The members answer says which (fedmembers.js members(): owner:false for a joined project, self_shared:true). With
+// the outside invite gone the menu has one item, so the "+" opens the agent picker directly, as a board without
+// federation does. Only a KNOWN answer for this project hides it: owner === false, not !== true, because a board without
+// the members route answers {} (fedMembersLoad's 404), and a first load still in flight or failed knows nothing.
+function pjAddOutsideRefused() {
+  const fm = FED_MEMBERS;
+  const body = fm && fm.ok && fm.project === PJ_CURRENT && fm.body;
+  return !!body && (body.owner === false || body.self_shared === true);
+}
 function pjAddPlus(opener, openAm) {
   const menu = document.getElementById('pj-addmenu');
-  if (!menu || !fedShow() || !PJ_CURRENT || !opener.getClientRects().length) { pjAddMenuClose(false); openAm(); return; }
+  if (!menu || !fedShow() || !PJ_CURRENT || !opener.getClientRects().length || pjAddOutsideRefused()) { pjAddMenuClose(false); openAm(); return; }
   if (!menu.hidden && PJ_ADDMENU_OPENER === opener) { pjAddMenuClose(true); return; }
   pjAddMenuClose(false);
   const sub = document.getElementById('pj-addmenu-agent-sub');
