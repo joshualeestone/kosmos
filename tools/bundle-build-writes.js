@@ -62,6 +62,7 @@ function lex(src) {
     let j = i + 1;                                                // a double quote
     while (j < n && text[j] !== '"') {
       if (text[j] === '\\') { j += 2; continue; }
+      if (text[j] === '$' && text[j + 1] === '{') { j = balanced(j + 2, '{', '}'); continue; }   // "${x:-"a"}": its quotes are its own
       if (text[j] === '$' && text[j + 1] === '(' && text[j + 2] !== '(') { const save = i; const saveLine = line; count(text.slice(i, j)); i = j + 2; list(true); j = i; i = save; line = saveLine; continue; }
       j++;
     }
@@ -69,10 +70,13 @@ function lex(src) {
   };
   /* The index after the bracket that closes the one before `from`, minding quotes and backslashes on the way
      (a quote inside ${x:-"}"} or arr=( "a)" ) must not end it, nor leave a quote open for the rest of the script). */
-  const balanced = (from, open, close) => {
+  const balanced = (from, open, close, comments) => {
     let j = from; let depth = 1;
     while (j < n && depth > 0) {
       const ch = text[j];
+      // In an array (the one caller that passes `comments`) a # that starts a word is a comment: its apostrophe
+      // must not open a quote. Inside ${ } and arithmetic a # is an operator, never a comment.
+      if (comments && ch === '#' && /[\s(]/.test(text[j - 1])) { while (j < n && text[j] !== '\n') j++; continue; }
       if (ch === '\\') { j += 2; continue; }
       if (ch === "'") { const e = text.indexOf("'", j + 1); j = e < 0 ? n : e + 1; continue; }
       if (ch === '"') { j++; while (j < n && text[j] !== '"') j += text[j] === '\\' ? 2 : 1; j++; continue; }
@@ -87,7 +91,13 @@ function lex(src) {
     const add = (s) => { if (cur === null) { cur = ''; curLine = line; } cur += s; };
     const endWord = () => { if (cur !== null) { if (!words.length) startLine = curLine; words.push({ text: cur, redirect }); redirect = ''; cur = null; } };
     const endCommand = () => { endWord(); redirect = ''; if (words.length) out.push({ line: startLine, words }); words = []; };
-    const inTest = () => words.length > 0 && words[0].text === '[[' && !words.some((w) => w.text === ']]');
+    /* Inside [[ ]]: the command's first word after if / while / ! is [[ and no ]] has come yet (the word being
+       built counts, so `]];` closes it). */
+    const inTest = () => {
+      const seen = words.map((w) => w.text); if (cur !== null) seen.push(cur);
+      let k = 0; while (k < seen.length && LEADERS.has(seen[k])) k++;
+      return seen[k] === '[[' && !seen.includes(']]');
+    };
     while (i < n) {
       const c = text[i];
       if (c === '\\') { if (text[i + 1] === '\n') { line++; i += 2; continue; } add(text.slice(i, i + 2)); i += 2; continue; }
@@ -120,7 +130,7 @@ function lex(src) {
         count(text.slice(i, j)); i = j; continue;
       }
       if (c === '(' && cur !== null && /=$/.test(cur)) {          // name=( an array ): text, never a command
-        const j = balanced(i + 1, '(', ')');
+        const j = balanced(i + 1, '(', ')', true);
         add(text.slice(i, j)); count(text.slice(i, j)); i = j; continue;
       }
       if (c === ')' && inSubst && !inTest()) { endCommand(); i++; return; }

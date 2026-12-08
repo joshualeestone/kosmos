@@ -102,6 +102,11 @@ NOT_MADE=(
   'CMD=(cp "$REPO/bin/newtool" "$STAGE/app/bin/")'
   '[[ -z "$x" || "$v" > "$STAGE/app/bin/newtool" ]]'
   '[[ ( a > "$STAGE/app/bin/newtool" ) ]]'
+  'if [[ -z "$x" || "$v" > "$STAGE/app/bin/newtool" ]]; then :; fi'
+  'while [[ -n "$x" && "$v" > "$STAGE/app/bin/newtool" ]]; do break; done'
+  '! [[ -z "$x" || "$v" > "$STAGE/app/bin/newtool" ]] || exit 1'
+  'if [[ ( "$v" > "$STAGE/app/bin/newtool" ) ]]; then :; fi'
+  'x="${Y:-"; cp "$REPO/bin/newtool" "$STAGE/app/bin/" ;"}"'
   'cp --backup -S "$REPO/bin/newtool" "$X" "$STAGE/app/bin/"'
   'cp "$REPO/bin/newtool" >& "$STAGE/app/bin/"'
 )
@@ -120,6 +125,8 @@ MADE=(
   'node make.js >> "$STAGE/app/bin/newtool"'
   'cc -O2 main.c -o "$STAGE/app/bin/newtool"'
   '} > "$STAGE/app/bin/newtool"'
+  'if [ -f "$x" ] && [[ "$y" == a* ]]; then cp "$REPO/bin/newtool" "$STAGE/app/bin/"; fi'
+  '[[ -d "$STAGE/app/bin" ]]; cp "$REPO/bin/newtool" "$STAGE/app/bin/"'
   'cp "$REPO/bin/newtool" "$STAGE/app/bin/" 2>/dev/null'
   'cp "$REPO/bin/newtool" "$STAGE/app/bin/" >/dev/null 2>&1 || exit 1'
   'cp "$REPO/bin/newtool" "$STAGE/app/bin/" # the helper'
@@ -157,11 +164,12 @@ multi "a single-quoted string over three lines" "echo 'not built yet; by hand:" 
 multi "a double-quoted string over three lines" 'echo "not built yet; by hand:' '  cp x \"\$STAGE/app/bin/newtool\"' '" >&2'
 multi "a node program in quotes over three lines" "node -e '" '  if (a > "$STAGE/app/bin/newtool") process.exit(1)' "'"
 # And what follows such text is still read: a here-string and a shift are not here-documents.
-for line in 'read -r _y <<<hello' 'tr a b <<< hello' '(( n = 1 << 3 ))' 'if (( 1 << n )); then echo; fi' 'echo ${x:-"}"}' 'echo ${x:-"{"}' 'arr=( "a)" b )' 'cat <<"E F"' 'cat <<EOF' ; do
+for line in 'read -r _y <<<hello' 'tr a b <<< hello' '(( n = 1 << 3 ))' 'if (( 1 << n )); then echo; fi' 'echo ${x:-"}"}' 'echo ${x:-"{"}' 'arr=( "a)" b )' 'FLAGS=(' 'cat <<"E F"' 'cat <<EOF' ; do
   d="$(tree after)"; engine_names "$d" newtool
   case "$line" in
     'cat <<EOF') printf '%s\n' "$line" 'some text' 'EOF' >> "$d/tools/build-kosmos-bundle.sh" ;;
     'cat <<"E F"') printf '%s\n' "$line" 'some text' 'E F' >> "$d/tools/build-kosmos-bundle.sh" ;;
+    'FLAGS=(') printf '%s\n' "$line" "  -O   # don't strip" ')' >> "$d/tools/build-kosmos-bundle.sh" ;;   # an apostrophe in an array's comment
     *) printf '%s\n' "$line" >> "$d/tools/build-kosmos-bundle.sh" ;;
   esac
   bash -n "$d/tools/build-kosmos-bundle.sh" 2>/dev/null || bad "the fixture for '$line' is not valid shell"
@@ -223,7 +231,7 @@ case "$(cat tools/lib/release-freeze.sh)" in *'"$tree/.kosmos-walk-err"'*) bad "
 [ "$RC" = 0 ] && ok "this checkout: every demanded file is made by a build line" || bad "this checkout would be refused at step 4b (rc=$RC): $OUT"
 # The reader on the real build script: it must still see the last things the script stages, far past the first.
 real="$(node tools/bundle-build-writes.js tools/build-kosmos-bundle.sh)"
-case "$real" in *'file runtime/bin/node'*) ok "the reader reaches the end of the real build script (it sees the staged node)" ;; *) bad "the reader stops before the end of the real build script: $real" ;; esac
+case "$real" in *'file VERSION'*) ok "the reader reaches the end of the real build script (it sees the version stamp, the last file staged)" ;; *) bad "the reader stops before the end of the real build script: $real" ;; esac
 n="$(printf '%s' "$OUT" | sed -n 's/^check-bundle-names: all \([0-9][0-9]*\) files.*/\1/p')"
 { [ -n "$n" ] && [ "$n" -gt 100 ]; } && ok "this checkout: the check judged $n files" || bad "this checkout: the check judged '${n:-none}' files, expected hundreds: $OUT"
 
