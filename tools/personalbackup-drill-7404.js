@@ -102,19 +102,6 @@ const WATCHDOG_MS = Number(process.env.FEDPROOF_WATCHDOG_MS) || 19 * 60 * 1000;
 const RUN = crypto.randomBytes(3).toString('hex');
 // Round 11: a synchronous child (the preflight, dev-cert, org-create) blocks the watchdog's timer, so each has its own.
 const SYNC_MS = 30000;
-// A board arms its rollup ticks together when it starts (server.js: a setTimeout of 60 s and a setInterval of 5 min), so
-// they fall at start + 60 s, 300 s, 600 s, 900 s ... A join does not start one: K's first report goes at the first tick
-// after it joined. Step 9b waits for that tick plus REPORT_SLACK_MS for the send.
-const ROLLUP_FIRST_MS = 60000;
-const ROLLUP_EVERY_MS = 5 * 60000;
-const REPORT_SLACK_MS = 90000;
-// The offsets of a board's ticks after its timers are armed: 60 s, then 300, 600, 900 s ... (one source for step 9b).
-const nextTickOffset = (t) => (t < ROLLUP_FIRST_MS ? ROLLUP_FIRST_MS : t < ROLLUP_EVERY_MS ? ROLLUP_EVERY_MS : t + ROLLUP_EVERY_MS);
-// The company's consent hash, as kosmos-relay pins it (consent_hash_for("company") in coordinator/tests/api.rs): a
-// family's words must not be these. A second copy, kept on purpose (round 17): deriving it in the run needs a second
-// admin and a company join. If relay ever changes the company words, its pinned test changes; change this with it, or
-// step 9's hash clause stops discriminating (the --kind company control in the plan is how to see it).
-const COMPANY_CONSENT_HASH = '870a64bad85379a8434c3563b171b4f6ced01aab1eb3203d1cd62c9185e1dfd1';   // kosmos#8528 named what a company backs up (relay PR 867; relay api.rs pins this; d19c46c8... before it, kosmos#6842 slice 3; 34a95f58... before that, kosmos#6594). kosmos#8529's run found the old value here
 // One table: each step's label prefix and how many checks it makes. EXPECTED_CHECKS and the "never ran" list both come
 // from it, so adding a check means changing one number here.
 const STEP_CHECKS = { 'step 0': 1, 'step 1': 1, 'step 2': 1, 'step 4': 3, 'step 5': 1, 'step 6': 1, 'step 7': 4,
@@ -391,8 +378,8 @@ function boardEnv(b) {
     AGENT_WORKFORCE_TUNNEL_CA: REL.ca,
     AGENT_WORKFORCE_TUNNEL_STATE: b.state,
     /* kosmos#6887: the tunnel inherits this. Its gate asks for the second sign-in step unless told otherwise, and this
-       run's coordinator mints none (KOSMOS_REQUIRE_SECOND 0), so without it P's gate refuses the parent's browser in 4b
-       as "not valid any more" instead of asking P. */
+       run's coordinator mints none (KOSMOS_REQUIRE_SECOND 0), so without it a board's gate refuses a browser it should
+       ask about as "not valid any more". */
     KOSMOS_REQUIRE_SECOND: '0',
     // kosmos#7404 drill: the board offers personal backup at no charge.
     KOSMOS_PERSONAL_BACKUP: '1', KOSMOS_PERSONAL_BACKUP_COMPLIMENTARY: '1',
@@ -544,10 +531,9 @@ async function main() {
   const coordEnv = serviceEnv(path.join(SANDBOX, 'coordinator-home'), {
     KOSMOS_DEV_MODE: '1', KOSMOS_REQUIRE_SECOND: '0', KOSMOS_FEDERATION_LIVE: '1', KOSMOS_DOMAIN: FEDPROOF_DOMAIN,
     KOSMOS_LISTEN: (coordAt.family === 6 ? '[::1]:' : '127.0.0.1:') + coordPort, KOSMOS_DATA_DIR: coordData,
-    // Company backup ON, to the local bucket (kosmos#8529: honoured only with KOSMOS_DEV_MODE=1, no live Stripe key and
-    // a loopback endpoint). The credentials are well-formed placeholders: the fake bucket checks no signature.
-    // kosmos#7404 (relay PR 869): a company member's computer uploads only with KOSMOS_COMPANY_BACKUP=1 as well; without it
-    // the coordinator answers backup_off to a company and step B2 stops there (seen 2026-12-03 on relay main 9e493dfd21).
+    // Backup ON, to the local bucket (kosmos#8529: the endpoint is honoured only with KOSMOS_DEV_MODE=1, no live Stripe key
+    // and a loopback endpoint), personal backup with it. The credentials are well-formed placeholders: the fake bucket
+    // checks no signature. With FEDPROOF_REAL_BUCKET=1 the block below replaces them.
     KOSMOS_ORG_BACKUP: '1', KOSMOS_PERSONAL_BACKUP: '1',
     // A restore reads with its own key (read_off without it); placeholders, the fake bucket checks no signature.
     KOSMOS_ORG_BACKUP_READ_KEY_ID: 'AKIADEVBUCKETREAD000', KOSMOS_ORG_BACKUP_READ_SECRET: 'devbucket/placeholder/read/key00000', KOSMOS_BACKUP_BUCKET: BUCKET.name, KOSMOS_BACKUP_REGION: 'us-east-2',
