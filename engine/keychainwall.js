@@ -277,8 +277,9 @@ function decide(name, runner, { platform = process.platform, exists = fs.existsS
    its sign-in is saved in its own keychain, not the person's. The own keychain has an empty password and sits
    under the store, which the wall does not cover, so any program running as the person (another agent included)
    can open it by its path. Anything else the pane found under the person's home is not there either: git's own
-   settings (~/.gitconfig, so its name and email), ssh keys and the GitHub CLI's stored sign-in (a GH_TOKEN the supervisor hands every pane still reaches it). Kosmos's own paths are pinned
-   back to the person's (ownHomePins), so the kosmos CLI in the pane still finds the board. That keychain does not lock
+   settings (~/.gitconfig, so its name and email), ssh keys and the GitHub CLI's stored sign-in (a GH_TOKEN the supervisor hands every pane still reaches it). On a
+   person's Mac its own home's path has a space in it (under Application Support), which a tool that expands $HOME
+   without quotes does not survive (unmeasured). Kosmos's own paths are pinned back to the person's (ownHomePins), so the kosmos CLI in the pane still finds the board. That keychain does not lock
    when told to and cannot be unlocked with a password, so it is made with an empty one and read as unlocked at every
    start. A locked keychain does not refuse a write: macOS asks a person in a dialog. So a locked one, or one this
    cannot check, stops the agent from starting (its log says why). On a Mac it never falls back to the person's home.
@@ -321,9 +322,11 @@ function decideHome(name, runner, { platform = process.platform, run = runTool, 
   if (wall.damaged) {
     /* A damaged list that still names this agent stops it, as the supervisor's two fallbacks (an engine that cannot
        load, a node that ends without a word) do with the same file: one file, one answer. */
+    /* On the Mac only, as everywhere else here: off the Mac a listed agent starts with your home either way. A list that
+       is there but cannot be read at all (no permission, a folder) counts as mentioning it: nothing says it does not. */
     let mentioned = false;
-    try { mentioned = fs.readFileSync(wallFile(), 'utf8').includes(JSON.stringify(name)); } catch { mentioned = false; }
-    if (mentioned) {
+    try { mentioned = fs.readFileSync(wallFile(), 'utf8').includes(JSON.stringify(name)); } catch (e) { mentioned = !(e && e.code === 'ENOENT'); }
+    if (mentioned && platform === 'darwin') {
       return { home: '', stop: true, why: 'the keychain wall\'s list (' + wallFile() + ') could not be read as a list of names, and it mentions this agent; it does not start, so that it never runs with your own keychain' };
     }
     return { home: '', why: 'the keychain wall\'s list (' + wallFile() + ') could not be read as a list of names, so nobody has a home of their own; this agent starts with your home' };
