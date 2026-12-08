@@ -70433,8 +70433,13 @@ async function openMarketTeam(key) {
     if (w && typeof w.promise === 'string') {
       const n = Array.isArray(w.setup) ? w.setup.length : 0;
       wf.innerHTML = '<span class="mk-tag">Workflow included</span><p style="margin:8px 0 0;">' + esc(w.promise) + '</p>'
-        + (n ? '<p class="dhint" style="margin:4px 0 0;">After you add it, ' + (n === 1 ? '1 question sets' : n + ' questions set') + ' the team up for how you work.</p>' : '')
-        + (MARKET_PLUS && MARKET_PLUS.have === false ? '<p class="dhint" style="margin:4px 0 0;">' + esc(MARKET_PLUS.because || 'This team comes with Kosmos+.') + '</p>' : '');
+        + (n ? '<p class="dhint" style="margin:4px 0 0;">After you add it, ' + (n === 1 ? '1 question sets' : n + ' questions set') + ' the team up for how you work.</p>' : '');
+      wf.hidden = false;
+    }
+    /* Without Kosmos+, the page says why before Add is pressed, workflow box or not (review: a workflow the board
+       cannot read still carries the answer). */
+    if (MARKET_PLUS && MARKET_PLUS.have === false) {
+      wf.insertAdjacentHTML('beforeend', '<p class="dhint" style="margin:4px 0 0;">' + esc(MARKET_PLUS.because || 'This team comes with Kosmos+.') + '</p>');
       wf.hidden = false;
     }
   } catch {

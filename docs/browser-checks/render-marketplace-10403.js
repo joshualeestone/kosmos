@@ -278,8 +278,7 @@ const screen = (page) => page.evaluate(() => {
     });
     chk(plusTags.mkt.includes('Comes with Kosmos+') && !plusTags.books.includes('Comes with Kosmos+'), `${name}: a team that comes with Kosmos+ says so on its tile, and only that team`, JSON.stringify(plusTags));
     const openMkt = async () => {
-      await page.click('#tc-back').catch(() => {});
-      await page.waitForTimeout(200);
+      if (await shown(page, 'cstep-teammake')) { await page.click('#tc-back'); await page.waitForTimeout(200); }
       await page.click('#mk-back');
       await page.waitForTimeout(150);
       await page.click('#mk-list .mk-section:not(:first-child) .mk-tile[data-key="mkt"]');
