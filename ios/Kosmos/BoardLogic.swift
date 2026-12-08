@@ -2021,7 +2021,8 @@ enum Board {
     // A message, as the board's own composer posts it ({text}, and `attachments` with the ids of the files it carries,
     // kosmos#7071). nil for a name the app does not accept, a message the board would not take, or more files than a
     // message can carry.
-    static func sendRequest(mac: URL, session: String, text: String, attachments: [String] = [], replyTo: String? = nil) -> URLRequest? {
+    static func sendRequest(mac: URL, session: String, text: String, attachments: [String] = [], replyTo: String? = nil,
+                            captions: [String: String] = [:]) -> URLRequest? {
         let said = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard isAgentSession(session), fitsBoard(said), attachments.count <= maxFiles,
               attachments.allSatisfy(isAttachmentId) else { return nil }
@@ -2031,6 +2032,9 @@ enum Board {
         r.setValue("application/json", forHTTPHeaderField: "Content-Type")
         var body: [String: Any] = ["text": said]
         if !attachments.isEmpty { body["attachments"] = attachments }
+        // kosmos#10470: a caption only for a file this message carries; none, and the field is not sent.
+        let written = captions.filter { attachments.contains($0.key) && !$0.value.isEmpty }
+        if !written.isEmpty { body["captions"] = written }
         // kosmos#7083: the message this answers, by its `at` (the board's own form, #4256).
         if let replyTo, !replyTo.isEmpty { body["reply_to"] = replyTo }
         r.httpBody = try? JSONSerialization.data(withJSONObject: body)
@@ -2734,6 +2738,23 @@ enum Board {
         // kosmos#9016: the Mac found the file cut short. The waiting chip says so now, while it can still be taken off
         // and sent again (the board's attachAdd 'cut'). Absent on older Macs: not incomplete.
         var incomplete: Bool = false
+        // kosmos#10470: what the person wrote on this file while it waits (the picture's sheet). It goes with the
+        // message, by the file's id, and the Mac tells the agent it inside that file's own note.
+        var caption: String = ""
+    }
+
+    // kosmos#10470: a caption as it is sent: one line (any run of spaces or line breaks is one space), at most
+    // captionMax characters, the Mac's own limit (engine/attachments.js MAX_CAPTION). The Mac cleans it again.
+    static let captionMax = 200
+    static func captionClean(_ s: String) -> String {
+        let one = s.split(whereSeparator: { $0.isWhitespace || $0.isNewline }).joined(separator: " ")
+        return String(one.prefix(captionMax)).trimmingCharacters(in: .whitespaces)
+    }
+    // The captions of the files a message carries, by id; a file with none is left out.
+    static func captions(of files: [Attached]) -> [String: String] {
+        var out: [String: String] = [:]
+        for f in files { let c = captionClean(f.caption); if !c.isEmpty { out[f.id] = c } }
+        return out
     }
 
     // kosmos#7944 (Josh 11-04: tap an image waiting on the composer to see it, with Remove as its only action): which

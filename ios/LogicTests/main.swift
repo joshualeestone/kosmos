@@ -2145,6 +2145,22 @@ do {
     check(Board.sendRequest(mac: mac, session: "dana", text: "x", attachments: Array(repeating: id, count: 11)) == nil, "eleven files: not sent")
     check(Board.sendRequest(mac: mac, session: "dana", text: "x", attachments: ["nope"]) == nil, "an id not of the Mac's shape: not sent")
 
+    // kosmos#10470: a caption written on a waiting file goes with the message, by the file's id.
+    let captionOther = "89abcdef0123456789abcdef"
+    var captionHinge = Board.Attached(id: id, name: "IMG_2.jpg"); captionHinge.caption = "  the cracked\n hinge  "
+    let captionBare = Board.Attached(id: captionOther, name: "IMG_3.jpg")
+    check(Board.captions(of: [captionHinge, captionBare]) == [id: "the cracked hinge"], "captions: one line each, and a file with none is left out")
+    check(Board.captions(of: [captionBare]).isEmpty, "no caption written: nothing")
+    check(Board.captionClean(String(repeating: "a", count: Board.captionMax + 40)).count == Board.captionMax, "a caption is cut at the Mac's limit")
+    check(Board.captionClean(" \n\t ") == "", "only spaces is no caption")
+    let captionSent = Board.sendRequest(mac: mac, session: "dana", text: "which one?", attachments: [id, captionOther], captions: Board.captions(of: [captionHinge, captionBare]))?
+        .httpBody.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
+    check(captionSent?["captions"] as? [String: String] == [id: "the cracked hinge"], "a send carries the caption under its file's id")
+    check(plain != nil && plain?["captions"] == nil && sent?["captions"] == nil, "and one with no caption carries no captions key")
+    let captionStray = Board.sendRequest(mac: mac, session: "dana", text: "x", attachments: [id], captions: [captionOther: "not here", id: ""])?
+        .httpBody.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
+    check(captionStray != nil && captionStray?["captions"] == nil, "a caption for a file the message does not carry, or an empty one, is not sent")
+
     check(Board.mimeType(forName: "deck.pdf") == "application/pdf" && Board.mimeType(forName: "Photo.jpg") == "image/jpeg"
           && Board.mimeType(forName: "notes") == "application/octet-stream", "the type from the name, octet-stream when there is none")
     check(Board.photoName(at: Date(timeIntervalSince1970: 1_761_330_605), ext: "jpg", zone: TimeZone(identifier: "UTC")!) == "Photo 2025-10-24 at 18.30.05.jpg",

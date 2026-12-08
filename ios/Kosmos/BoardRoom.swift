@@ -1179,7 +1179,8 @@ extension Board {
         return out
     }
 
-    static func roomPostRequest(mac: URL, project: String, text: String, replyTo: String? = nil, attachments: [String] = []) -> URLRequest? {
+    static func roomPostRequest(mac: URL, project: String, text: String, replyTo: String? = nil, attachments: [String] = [],
+                                captions: [String: String] = [:]) -> URLRequest? {
         let said = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard isProjectId(project), !said.isEmpty, said.count <= roomPostMax, attachments.count <= maxFiles,
               attachments.allSatisfy(isAttachmentId) else { return nil }
@@ -1190,6 +1191,9 @@ extension Board {
         var body: [String: Any] = ["text": said]
         if let replyTo, !replyTo.isEmpty { body["reply_to"] = replyTo }
         if !attachments.isEmpty { body["attachments"] = attachments }
+        // kosmos#10470: as a direct message's (Board.sendRequest).
+        let written = captions.filter { attachments.contains($0.key) && !$0.value.isEmpty }
+        if !written.isEmpty { body["captions"] = written }
         r.httpBody = try? JSONSerialization.data(withJSONObject: body)
         return r
     }
