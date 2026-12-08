@@ -1,4 +1,4 @@
-// Browser-check-surface: cstep-guided gs-title gs-promise gs-why gs-form gs-list gs-later gs-back gs-go gs-msg guidedSetupOpen
+// Browser-check-surface: cstep-guided s-sec-plus plusLead gs-title gs-promise gs-why gs-form gs-list gs-later gs-back gs-go gs-msg guidedSetupOpen
 'use strict';
 /**
  * kosmos#10405 (slice C of #10403): a workflow team asks its setup questions before it is made, on a real board.
@@ -238,6 +238,31 @@ function chk(ok, label, extra) {
           chk(after.backs === 1 && !after.guided, `${E} and Back there calls the marketplace's Back, never round to the step`, JSON.stringify(after));
           chk(specs.length === 0, `${E} and nothing was asked of the board`, JSON.stringify(specs));
           chk(errs.length === 0, `${E} no page errors (later-only team)`, errs.join(' | '));
+          await page.close();
+        }
+
+        /* --- kosmos#10414: a computer WITHOUT Kosmos+ never sees a question for a team that comes with it ---------------
+               (from any way in; the stub above is turned off for this page only and back on after) */
+        {
+          const remote = require('../../engine/remote');
+          const kept = remote.kosmosPlus;
+          remote.kosmosPlus = () => false;
+          try {
+            const { page, errs, specs } = await newPage(1280);
+            await page.evaluate(() => guidedSetupOpen('payables', () => {}));
+            const landed = await settle(page, () => !document.getElementById('panel-settings').hidden && !document.getElementById('s-sec-plus').hidden);
+            const seen = await page.evaluate(() => ({ questions: document.querySelectorAll('#gs-list [data-key]').length,
+              guided: !document.getElementById('cstep-guided').hidden && !document.getElementById('panel-create').hidden }));
+            chk(Boolean(landed) && seen.questions === 0 && !seen.guided, `${E} without Kosmos+, the setup step goes to Settings' Kosmos+ section and asks nothing`, JSON.stringify(seen));
+            chk(specs.length === 0, `${E} and nothing was asked of the board`, JSON.stringify(specs));
+            chk(errs.length === 0, `${E} no page errors (without Kosmos+)`, errs.join(' | '));
+            await page.close();
+          } finally { remote.kosmosPlus = kept; }
+          /* CONTROL: the same open with Kosmos+ shows the questions, so the arm above is not passing on a page that never loads them */
+          const { page } = await newPage(1280);
+          await page.evaluate(() => guidedSetupOpen('payables', () => {}));
+          const asked = await settle(page, () => document.querySelectorAll('#gs-list [data-key]').length === 3);
+          chk(Boolean(asked), `${E} CONTROL: with Kosmos+ the same open asks its three questions`);
           await page.close();
         }
 
