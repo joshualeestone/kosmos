@@ -145,7 +145,12 @@ rm -f "$BUILD/engine/paths.js" "$T/bundle/app/engine/paths.js" "$T/bundle/app/bi
 # native-kc/main.swift (slice 2c). The 0.8.53 cut was refused for it while no build made it.
 printf "const path = require('path'); module.exports = path.join(__dirname, '..', 'bin', 'kosmos-kc');\n" > "$BUILD/engine/kcpath.js"; cp "$BUILD/engine/kcpath.js" "$T/bundle/app/engine/"
 mkdir -p "$BUILD/tools"; printf 'echo build\n' > "$BUILD/tools/build-kosmos-bundle.sh"; bundle nokc.tgz
-printf '%s\n' "$(release_bundle_expected_files "$BUILD")" | grep -qx 'app/bin/kosmos-kc' && bad "kosmos-kc was demanded though the build script does not compile native-kc" || ok "kosmos-kc is not demanded while the build script does not compile native-kc (#10228)"
+kcexp="$(release_bundle_expected_files "$BUILD")" || bad "the expected set could not be derived (#10228)"
+printf '%s\n' "$kcexp" | grep -qx 'app/bin/kosmos-kc' && bad "kosmos-kc was demanded though the build script does not compile native-kc" || ok "kosmos-kc is not demanded while the build script does not compile native-kc (#10228)"
+printf '# swiftc "$REPO/native-kc/main.swift" comes in slice 2c\necho build\n' > "$BUILD/tools/build-kosmos-bundle.sh"
+kcexp="$(release_bundle_expected_files "$BUILD")" || bad "the expected set could not be derived (#10228)"
+printf '%s\n' "$kcexp" | grep -qx 'app/bin/kosmos-kc' && bad "kosmos-kc was demanded by a COMMENT naming native-kc/main.swift" || ok "a comment naming native-kc/main.swift does not demand kosmos-kc (#10228)"
+printf 'echo build\n' > "$BUILD/tools/build-kosmos-bundle.sh"
 release_bundle_matches_tree "$T/nokc.tgz" "$BUILD" >/dev/null && ok "and a bundle without it matches (#10228)" || bad "a bundle without kosmos-kc was refused though no build makes it: $(release_bundle_matches_tree "$T/nokc.tgz" "$BUILD")"
 # CONTROL (Splinter 12-08): with kosmos-kc not demanded, 4b still refuses ANOTHER bin/ file the engine names and the bundle lacks.
 printf "const path = require('path'); module.exports = path.join(__dirname, '..', 'bin', 'needed.sh');\n" > "$BUILD/engine/paths.js"; cp "$BUILD/engine/paths.js" "$T/bundle/app/engine/"; bundle nokcnobin.tgz
@@ -153,9 +158,11 @@ out="$(release_bundle_matches_tree "$T/nokcnobin.tgz" "$BUILD")" && bad "with ko
 rm -f "$BUILD/engine/paths.js" "$T/bundle/app/engine/paths.js"
 printf 'swiftc "$REPO/native-kc/main.swift" -o "$STAGE/app/bin/kosmos-kc"\n' > "$BUILD/tools/build-kosmos-bundle.sh"
 out="$(release_bundle_matches_tree "$T/nokc.tgz" "$BUILD")" && bad "a bundle without kosmos-kc was called matching though the build script compiles native-kc" || { printf '%s' "$out" | grep -q "missing from the bundle.*app/bin/kosmos-kc" && ok "once the build script compiles native-kc, a bundle without kosmos-kc is refused (#10228)" || bad "refused, but not naming app/bin/kosmos-kc: $out"; }
-mkdir -p "$BUILD/bin"; echo 'kc' > "$BUILD/bin/kosmos-kc"; cp "$BUILD/bin/kosmos-kc" "$T/bundle/app/bin/kosmos-kc"; bundle withkc.tgz
-release_bundle_matches_tree "$T/withkc.tgz" "$BUILD" >/dev/null && ok "CONTROL: with kosmos-kc present it matches again (#10228)" || bad "CONTROL: a bundle with kosmos-kc was called incomplete: $(release_bundle_matches_tree "$T/withkc.tgz" "$BUILD")"
-rm -f "$BUILD/engine/kcpath.js" "$T/bundle/app/engine/kcpath.js" "$T/bundle/app/bin/kosmos-kc" "$BUILD/bin/kosmos-kc" "$BUILD/tools/build-kosmos-bundle.sh"
+# A built kosmos-kc in the bundle is refused until slice 2c teaches the bundle walk about it (as kosmos-se): pinned so
+# 2c changes this arm on purpose. It is never in the tree (the build compiles and signs it).
+mkdir -p "$T/bundle/app/bin"; echo 'kc' > "$T/bundle/app/bin/kosmos-kc"; bundle withkc.tgz
+out="$(release_bundle_matches_tree "$T/withkc.tgz" "$BUILD")" && bad "a bundle carrying kosmos-kc was called matching before the bundle walk knows it" || { printf '%s' "$out" | grep -q "app/bin/kosmos-kc" && ok "until slice 2c, a bundle carrying kosmos-kc is refused by the bundle walk, naming it (#10228)" || bad "refused, but not naming app/bin/kosmos-kc: $out"; }
+rm -f "$BUILD/engine/kcpath.js" "$T/bundle/app/engine/kcpath.js" "$T/bundle/app/bin/kosmos-kc" "$BUILD/tools/build-kosmos-bundle.sh"; rmdir "$BUILD/tools" 2>/dev/null || true
 # kosmos#6587: a tree that carries the signed service key set demands it of the bundle (a dropped staging call cannot ship).
 printf '{}\n' > "$BUILD/engine/service-keys.json"; printf 'sig\n' > "$BUILD/engine/service-keys.json.sig"
 bundle nosk.tgz
