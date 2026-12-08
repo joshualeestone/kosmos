@@ -94,7 +94,12 @@ test('kosmos#10375: a record whose supervisor died without removing it is no liv
     assert.equal(pid, process.pid, 'premise: the record names this process');
     const at = presence.presencePath('oc-dead');
     const rec = JSON.parse(fs.readFileSync(at, 'utf8'));
-    fs.writeFileSync(at, JSON.stringify({ ...rec, pid: 2147483646 }));   // a pid no process holds
+    /* A pid that just exited (a finished child), so the real pidAlive reads it as gone on Windows too, where an id that
+       never existed can answer with another error, which pidAlive counts as alive. */
+    const gonePid = require('node:child_process').spawnSync(process.execPath, ['-e', '']).pid;
+    assert.ok(Number.isInteger(gonePid) && gonePid > 0, 'premise: the child ran');
+    assert.equal(require('./win32orphan').pidAlive(gonePid), false, 'premise: its pid reads as gone');
+    fs.writeFileSync(at, JSON.stringify({ ...rec, pid: gonePid }));
     assert.equal(presence.startedOnVersion('oc-dead'), undefined, 'a dead supervisor\'s record was read as live');
     assert.deepEqual(status.olderCodeFields('oc-dead'), {});
     fs.writeFileSync(at, JSON.stringify(rec));   // back to this process's, so stop() removes it

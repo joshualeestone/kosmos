@@ -64,3 +64,11 @@ Not checked on a Windows box (none on this Mac); the source path above has no st
 - The supervisor's version is read once at the top of `start()`, before its pipe opens, not in the listen callback.
 - Deferred: the per-snapshot cost (one small file read, a parse and a process check per Windows card). Bounded by the
   number of Windows agents, never throws; a cache by the record's mtime would add its own staleness rules for little.
+
+## Round 4 changes
+- **What the first update with this change looks like:** every Windows supervisor running then wrote no `app`, so
+  every Windows agent's page shows the note at once, and each clears at its own restart. That is the true state (all
+  of them run the code they started with, which is this card's bug), so it is kept, and said on the card. Slice 2
+  (a restart at a safe moment) is what makes it quiet.
+- The dead-supervisor test uses a pid that has just exited (a finished child) rather than an id that never existed,
+  which on Windows can answer with an error pidAlive counts as alive.
