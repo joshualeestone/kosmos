@@ -2093,6 +2093,11 @@ struct RoomView: View {
                             setCaption: { client.caption($0, on: open.id, for: attachKey) }, remove: {
                 client.unattach(open.id, for: attachKey)
                 RoomView.say("Removed \(open.name)")
+            }, mark: { data in   // kosmos#10471: as the chat's
+                let epoch = client.chatEpoch
+                client.attachLine[attachKey] = nil
+                Task { await store.attach(.photo(load: { (Board.markedName(open.name), data) }), epoch: epoch, to: project.id, marks: open.id) }
+                RoomView.say("Adding a marked copy of \(open.name)")
             })
         }.appTextSize() }
         // It closes if its file leaves the composer while it is open (sent, or another account or computer).

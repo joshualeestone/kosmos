@@ -2857,6 +2857,42 @@ enum Board {
         return CGImageDestinationFinalize(dest) ? out as Data : nil
     }
 
+    // MARK: A marked copy of a waiting photo (kosmos#10471)
+
+    /// The marked copy's name: the photo's own without its ending, then " (marked).jpg". The Mac names it to the agent.
+    static func markedName(_ name: String) -> String {
+        let base = (name as NSString).deletingPathExtension.trimmingCharacters(in: .whitespacesAndNewlines)
+        return (base.isEmpty ? "photo" : base) + " (marked).jpg"
+    }
+    /// The upload says which waiting file it marks (the Mac checks it is the same chat's or room's picture; anything
+    /// else is kept as a plain file). Only an attachment id is ever sent.
+    static func withMarks(_ request: URLRequest, _ original: String) -> URLRequest {
+        guard isAttachmentId(original) else { return request }
+        var r = request
+        r.setValue(original, forHTTPHeaderField: "X-Attachment-Marks")
+        return r
+    }
+    /// The photo with the person's marks drawn over it, as a JPEG whose longest side is at most `maxPixels` (the
+    /// composer's own copy is already that size, so the Mac makes no smaller copy of it). `marks` is drawn stretched over
+    /// the whole photo, so it is drawn at the photo's own aspect. Nil when either cannot be drawn.
+    static func markedJPEG(photo: CGImage, marks: CGImage?, maxPixels: Int = attachPreviewMaxPixels) -> Data? {
+        let w = photo.width, h = photo.height
+        guard w > 0, h > 0, maxPixels > 0 else { return nil }
+        let scale = min(1, Double(maxPixels) / Double(max(w, h)))
+        let ow = max(1, Int((Double(w) * scale).rounded())), oh = max(1, Int((Double(h) * scale).rounded()))
+        guard let ctx = CGContext(data: nil, width: ow, height: oh, bitsPerComponent: 8, bytesPerRow: 0,
+                                  space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return nil }
+        ctx.interpolationQuality = .high
+        let rect = CGRect(x: 0, y: 0, width: ow, height: oh)
+        ctx.draw(photo, in: rect)
+        if let marks { ctx.draw(marks, in: rect) }
+        guard let image = ctx.makeImage() else { return nil }
+        let out = NSMutableData()
+        guard let dest = CGImageDestinationCreateWithData(out, UTType.jpeg.identifier as CFString, 1, nil) else { return nil }
+        CGImageDestinationAddImage(dest, image, [kCGImageDestinationLossyCompressionQuality: 0.85] as CFDictionary)
+        return CGImageDestinationFinalize(dest) ? out as Data : nil
+    }
+
     static let maxFiles = 10
     static let maxFileBytes = 100 * 1024 * 1024
     // #6734: a file this large may outlast the Mac's or a relay's wait on a slow connection.

@@ -2115,6 +2115,55 @@ do {
     let sized = Board.withSize(URLRequest(url: URL(string: "https://mac.example/api/agent/dana/attachment")!), 65_537)
     check(sized.value(forHTTPHeaderField: "X-Attachment-Size") == "65537", "the request says how many bytes it carries, in digits")
 
+    // kosmos#10471: a marked copy of a waiting photo.
+    check(Board.markedName("IMG_0042.HEIC") == "IMG_0042 (marked).jpg", "marked: the photo's name, its ending replaced")
+    check(Board.markedName("shot.png") == "shot (marked).jpg" && Board.markedName(".jpg") == ".jpg (marked).jpg"
+          && Board.markedName("  .png") == "photo (marked).jpg", "marked: a name with nothing before its ending still reads as a name")
+    let bare = URLRequest(url: URL(string: "https://mac.example/api/agent/dana/attachment")!)
+    check(Board.withMarks(bare, "0123456789abcdef01234567").value(forHTTPHeaderField: "X-Attachment-Marks") == "0123456789abcdef01234567",
+          "marked: the upload names the photo it marks")
+    check(Board.withMarks(bare, "../etc").value(forHTTPHeaderField: "X-Attachment-Marks") == nil
+          && Board.withMarks(bare, "").value(forHTTPHeaderField: "X-Attachment-Marks") == nil,
+          "marked: anything but an attachment id is never sent")
+    func solid(_ w: Int, _ h: Int, _ rgba: (CGFloat, CGFloat, CGFloat, CGFloat), alpha: Bool) -> CGImage? {
+        guard let c = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+                                bitmapInfo: (alpha ? CGImageAlphaInfo.premultipliedLast : CGImageAlphaInfo.noneSkipLast).rawValue) else { return nil }
+        c.clear(CGRect(x: 0, y: 0, width: w, height: h))
+        c.setFillColor(red: rgba.0, green: rgba.1, blue: rgba.2, alpha: rgba.3)
+        c.fill(CGRect(x: 0, y: 0, width: w, height: h))
+        return c.makeImage()
+    }
+    // A white photo 4000 by 3000, and marks the same shape: clear but for a red block in the top-left quarter.
+    func markLayer() -> CGImage? {
+        guard let c = CGContext(data: nil, width: 400, height: 300, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+                                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        c.clear(CGRect(x: 0, y: 0, width: 400, height: 300))
+        c.setFillColor(red: 1, green: 0, blue: 0, alpha: 1)
+        c.fill(CGRect(x: 0, y: 150, width: 200, height: 150))   // CG's origin is the bottom left: this is the top-left quarter
+        return c.makeImage()
+    }
+    func pixel(_ data: Data?, _ x: Int, _ y: Int) -> (Int, Int, Int, Int, Int)? {   // (r, g, b, width, height), y from the top
+        guard let data, let src = CGImageSourceCreateWithData(data as CFData, nil), let img = CGImageSourceCreateImageAtIndex(src, 0, nil) else { return nil }
+        var px = [UInt8](repeating: 0, count: 4)
+        guard let c = CGContext(data: &px, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(),
+                                bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return nil }
+        c.draw(img, in: CGRect(x: -x, y: -(img.height - 1 - y), width: img.width, height: img.height))
+        return (Int(px[0]), Int(px[1]), Int(px[2]), img.width, img.height)
+    }
+    if let photo = solid(4000, 3000, (1, 1, 1, 1), alpha: false) {
+        let out = Board.markedJPEG(photo: photo, marks: markLayer())
+        let tl = pixel(out, 100, 100), br = pixel(out, 1500, 1100)
+        check(tl.map { $0.3 == 1600 && $0.4 == 1200 } == true, "marked: the copy's longest side is 1600, at the photo's shape")
+        check(tl.map { $0.0 > 200 && $0.1 < 60 && $0.2 < 60 } == true, "marked: the mark is drawn where it was put (top left)")
+        check(br.map { $0.0 > 200 && $0.1 > 200 && $0.2 > 200 } == true, "marked: the photo shows where nothing was drawn (bottom right)")
+        let none = pixel(Board.markedJPEG(photo: photo, marks: nil), 100, 100)
+        check(none.map { $0.0 > 200 && $0.1 > 200 } == true, "marked: no marks, the photo as it is (control)")
+    } else { check(false, "marked: the test photo could be drawn") }
+    if let small = solid(300, 200, (1, 1, 1, 1), alpha: false) {
+        check(pixel(Board.markedJPEG(photo: small, marks: nil), 0, 0).map { $0.3 == 300 && $0.4 == 200 } == true,
+              "marked: a photo already small is never made larger")
+    }
+
     func res(_ status: Int, _ body: String?, size: Int? = 1000) -> Board.UploadResult {
         Board.uploadResult(status: status, body: body.map { Data($0.utf8) }, name: "deck.pdf", size: size)
     }

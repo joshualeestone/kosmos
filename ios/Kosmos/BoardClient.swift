@@ -1184,9 +1184,10 @@ final class BoardClient: ObservableObject {
     // photo can take seconds to load). `epoch` is the chats' forgetting count when it was picked: a pick made under
     // another account or Mac is never sent under this one. The client's copy is removed once sent or refused.
     @discardableResult
-    func attach(_ pick: Pick, epoch: Int, to agent: Board.Agent) async -> String? {
+    // kosmos#10471: `marks` is the waiting photo a marked copy was drawn on (the Mac names the two together).
+    func attach(_ pick: Pick, epoch: Int, to agent: Board.Agent, marks: String? = nil) async -> String? {
         await attach(pick, epoch: epoch, key: agent.session, sample: Self.isSampleThread(agent.session, self)) { mac, name, type in
-            Board.uploadRequest(mac: mac, session: agent.session, name: name, type: type)
+            Board.uploadRequest(mac: mac, session: agent.session, name: name, type: type).map { r in marks.map { Board.withMarks(r, $0) } ?? r }
         }
     }
     private static func isSampleThread(_ session: String, _ client: BoardClient) -> Bool {

@@ -1,4 +1,5 @@
 import SwiftUI
+import PencilKit   // kosmos#10471: the Mark sheet
 
 // kosmos#7016 (slice 3b, part 2): a file an agent sent, as a card inside its bubble that opens in Quick Look, built to
 // Mona Lisa's slice 3b spec, section 3, and the board's pjAttachmentCard. What a row's files are and how they are named
@@ -207,16 +208,19 @@ struct OpenPicture: Identifiable {
 // kosmos#10470 (a feedback report: a photo arrived with a one-line question and the agent had to guess which photo it
 // meant): a caption field between the picture and Remove. What is typed is kept on the waiting file as it is typed
 // (`caption`), so closing the sheet loses nothing; it is sent with the message and told to the agent with this file.
+// kosmos#10471 (#10452 slice 3): Mark, above Remove, draws on the photo; Done adds the marked copy beside it.
 struct AttachedPreview: View {
     let name: String
     let preview: Data
     var caption: String = ""
     var setCaption: (String) -> Void = { _ in }
     let remove: () -> Void
+    var mark: ((Data) -> Void)? = nil
     @Environment(\.dismiss) private var dismiss
     @State private var decoded: UIImage?
     @State private var words = ""
     @State private var wordsRead = false
+    @State private var marking = false
     // The danger red of the light theme in both: white on it is about 6.6:1, where the dark theme's lighter red
     // (dangerWord, made for words on a dark ground) would put white under 3:1.
     static let removeFill = Color(red: 0xb3 / 255, green: 0x26 / 255, blue: 0x1e / 255)
@@ -249,6 +253,25 @@ struct AttachedPreview: View {
                 Text("Sent with this picture, so the agent knows which one you mean.")
                     .font(.footnote).foregroundColor(Palette.secondary)
             }
+            if mark != nil, let image = decoded ?? UIImage(data: preview) {
+                Button { marking = true } label: {
+                    Label("Mark", systemImage: "pencil.tip.crop.circle")
+                        .font(.body.weight(.semibold))
+                        .frame(maxWidth: .infinity, minHeight: 50)
+                        .foregroundColor(Palette.primary)
+                        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Palette.secondary, lineWidth: 1))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Mark \(name)")
+                .accessibilityHint("Draw on the photo to show what your question is about")
+                .accessibilityIdentifier("attached-preview-mark")
+                .fullScreenCover(isPresented: $marking) {
+                    MarkSheet(name: name, photo: image) { data in
+                        mark?(data)
+                        dismiss()
+                    }.appTextSize()
+                }
+            }
             Button {
                 remove()
                 dismiss()
@@ -272,6 +295,105 @@ struct AttachedPreview: View {
         .presentationDragIndicator(.visible)
         .background(Palette.ground.ignoresSafeArea())
     }
+}
+
+// kosmos#10471: the photo, as large as the screen allows, with a red pen over it. Cancel leaves everything as it was;
+// Done hands back the photo with the marks drawn on it (Board.markedJPEG), and is off until something is drawn.
+struct MarkSheet: View {
+    let name: String
+    let photo: UIImage
+    let done: (Data) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var canvas = PKCanvasView()
+    @State private var hasMarks = false
+    @State private var failed = false
+    // A fixed red, the same in both themes (PencilKit would otherwise lighten a mark drawn in the dark theme).
+    static let ink = UIColor(red: 0.92, green: 0.1, blue: 0.1, alpha: 1)
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 12) {
+                GeometryReader { geo in
+                    let fit = Self.fitted(photo.size, in: geo.size)
+                    ZStack {
+                        Image(uiImage: photo).resizable().frame(width: fit.width, height: fit.height)
+                            .accessibilityLabel("Picture")
+                        MarkCanvas(canvas: canvas) { hasMarks = !canvas.drawing.strokes.isEmpty }
+                            .frame(width: fit.width, height: fit.height)
+                            .accessibilityLabel("Drawing area over the picture")
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+                if failed {
+                    Text("We could not make the marked copy. Try again.").font(.footnote).foregroundColor(Palette.secondary)
+                }
+                HStack(spacing: 24) {
+                    Button { canvas.undoManager?.undo(); hasMarks = !canvas.drawing.strokes.isEmpty } label: { Label("Undo", systemImage: "arrow.uturn.backward") }
+                        .disabled(!hasMarks).accessibilityIdentifier("mark-undo")
+                    Button { canvas.drawing = PKDrawing(); hasMarks = false } label: { Label("Clear", systemImage: "xmark.circle") }
+                        .disabled(!hasMarks).accessibilityIdentifier("mark-clear")
+                }
+                .padding(.bottom, 8)
+            }
+            .padding(.horizontal, 12)
+            .background(Palette.ground.ignoresSafeArea())
+            .navigationTitle("Mark the photo")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.accessibilityIdentifier("mark-cancel") }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { finish() }.disabled(!hasMarks).accessibilityIdentifier("mark-done")
+                }
+            }
+        }
+    }
+
+    private func finish() {
+        let bounds = canvas.bounds
+        guard bounds.width > 0, let upright = Self.upright(photo) else { failed = true; return }
+        var marks: CGImage?
+        UITraitCollection(userInterfaceStyle: .light).performAsCurrent {
+            marks = canvas.drawing.image(from: bounds, scale: CGFloat(upright.width) / bounds.width).cgImage
+        }
+        guard let data = Board.markedJPEG(photo: upright, marks: marks) else { failed = true; return }
+        done(data)
+        dismiss()
+    }
+
+    /// The largest size of `image` that fits in `box`, at its own shape.
+    static func fitted(_ image: CGSize, in box: CGSize) -> CGSize {
+        guard image.width > 0, image.height > 0, box.width > 0, box.height > 0 else { return .zero }
+        let s = min(box.width / image.width, box.height / image.height)
+        return CGSize(width: image.width * s, height: image.height * s)
+    }
+    /// The photo's pixels the right way up (the composer's copy already is; a turned one is redrawn).
+    static func upright(_ image: UIImage) -> CGImage? {
+        if image.imageOrientation == .up, let cg = image.cgImage { return cg }
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = image.scale
+        return UIGraphicsImageRenderer(size: image.size, format: format).image { _ in image.draw(in: CGRect(origin: .zero, size: image.size)) }.cgImage
+    }
+}
+
+struct MarkCanvas: UIViewRepresentable {
+    let canvas: PKCanvasView
+    let changed: () -> Void
+    final class Coordinator: NSObject, PKCanvasViewDelegate {
+        let changed: () -> Void
+        init(_ changed: @escaping () -> Void) { self.changed = changed }
+        func canvasViewDrawingDidChange(_ canvasView: PKCanvasView) { changed() }
+    }
+    func makeCoordinator() -> Coordinator { Coordinator(changed) }
+    func makeUIView(context: Context) -> PKCanvasView {
+        canvas.backgroundColor = .clear
+        canvas.isOpaque = false
+        canvas.overrideUserInterfaceStyle = .light   // the ink stays the red chosen, in either theme
+        canvas.drawingPolicy = .anyInput             // a finger draws, not only a Pencil
+        canvas.tool = PKInkingTool(.pen, color: MarkSheet.ink, width: 8)
+        canvas.delegate = context.coordinator
+        return canvas
+    }
+    func updateUIView(_ uiView: PKCanvasView, context: Context) {}
 }
 
 struct FileCard: View {

@@ -15,7 +15,7 @@ The board ties the two by one upload header and names them to the agent in one b
   project, not an image, empty, extra characters, upper case, no header); the note in three orders, alone, and the
   control. Seven mutants, all red. Every attachment test (212) green.
 
-## iPhone half (next)
+## iPhone half (built)
 - The composer's attached-photo chip gets Mark: a full-screen PencilKit canvas over the photo (red marker; Undo,
   Clear, Cancel, Done). Done renders photo plus marks to a JPEG, longest side at most 1600 (so no smaller copy is
   made of it), named `<name> (marked).jpg`, uploaded with `X-Attachment-Marks: <original id>`.
@@ -30,3 +30,14 @@ That freehand marks at fit-to-screen size are precise enough to say "this part";
 ## Found in flight
 - My first helper was named `headOf`, which the module already had (an image's first bytes): the later declaration
   replaced it everywhere and six existing tests went red with "unknown type" while my new test passed. Renamed.
+
+## iPhone half, as built
+- `BoardLogic`: `markedName`, `withMarks` (only an attachment id is sent), `markedJPEG` (photo plus marks, longest side
+  at most 1600, never enlarged). Nine checks in LogicTests/main.swift; dropping the marks from the JPEG turns one red.
+- `ChatFiles.swift`: Mark above Remove on the waiting-photo sheet (both the chat and the room); `MarkSheet` is a full
+  screen PencilKit canvas sized to the photo's fitted rect, a fixed red pen in either theme, Undo, Clear, Cancel, Done
+  (off until something is drawn). Done draws the marks at the photo's pixel scale and adds the copy with the marks
+  header through the same attach path a photo takes; the sheet closes.
+- The marked copy is drawn on the composer's own 1600 px copy (the phone's original is gone once the Mac has it), so
+  it is never larger than that.
+- Simulator build green; all 30 LogicTests runners green.
