@@ -265,3 +265,22 @@ test('linked worktrees are merged before any commit is counted (review 3: 20 wor
   assert.deepEqual(got.repos.map((r) => r.stored), ['work/manywt']);
   assert.equal(calls.filter((c) => c === 'rev-list').length, 4 + 1, 'the other worktrees were counted too (4 branches and the total, once)');
 });
+
+test('review 4: an include inside an include, and a link in .git, naming another computer are refused; local ones are not (CONTROL)', () => {
+  const dir = repo('farnest', 1);
+  const outer = path.join(BASE, 'outer.gitconfig');
+  fs.writeFileSync(outer, '[include]\n\tpath = //fileserver/share/x\n');
+  git(dir, 'config', 'include.path', outer);
+  assert.equal(rh.networkPath(path.join(dir, '.git')), 'config', 'a nested include to another computer passed');
+  fs.writeFileSync(outer, '[include]\n\tpath = ' + path.join(BASE, 'local2.gitconfig') + '\n');
+  assert.equal(rh.networkPath(path.join(dir, '.git')), null, 'CONTROL: a nested local include was refused');
+  fs.writeFileSync(outer, '[include]\n\tpath = ' + outer + '\n');
+  assert.equal(rh.networkPath(path.join(dir, '.git')), null, 'an include of itself did not end');
+  const linked = repo('farlink', 1);
+  fs.renameSync(path.join(linked, '.git', 'refs'), path.join(linked, '.git', 'refs-real'));
+  fs.symlinkSync('/net/fileserver/refs', path.join(linked, '.git', 'refs'));
+  assert.equal(rh.networkPath(path.join(linked, '.git')), 'refs', 'a link in .git to /net/ passed');
+  fs.unlinkSync(path.join(linked, '.git', 'refs'));
+  fs.symlinkSync(path.join(linked, '.git', 'refs-real'), path.join(linked, '.git', 'refs'));
+  assert.equal(rh.networkPath(path.join(linked, '.git')), null, 'CONTROL: a local link was refused');
+});

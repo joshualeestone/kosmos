@@ -9635,9 +9635,8 @@ const server = http.createServer(async (req, res) => {
       exportRefuse('a download of this Kosmos is already under way; try again when it has finished', 429); return;
     }
     if (look) {
-      // kosmos#10157 item 2 review 1: the click's own look needs only whether the zip can be made, not the repositories
-      // check (git, up to its budget), so it never waits on it.
-      // A summary already under way (the page's, with the repositories check) answers this look too, so the two never walk
+      // kosmos#10157 item 2: the click's own look needs only whether the zip can be made, so on its own it skips the
+      // repositories check (git). A summary already under way (the page's, with the repositories check) answers this look too, so the two never walk
       // every folder at once (review 3); otherwise one without the check, shared the same way.
       if (!EXPORT_SUMMARY && !EXPORT_LOOK) EXPORT_LOOK = require('./engine/dataexport').summary(input, { repos: false }).finally(() => { EXPORT_LOOK = null; });
       (EXPORT_SUMMARY || EXPORT_LOOK).then((s) => {

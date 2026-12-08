@@ -71,7 +71,7 @@ function reposIn(skipped, roots) {
 function gitEnv() {
   const env = {};
   for (const [k, v] of Object.entries(process.env)) if (!/^GIT_/i.test(k)) env[k] = v;
-  return Object.assign(env, { GIT_TERMINAL_PROMPT: '0', GIT_OPTIONAL_LOCKS: '0', GIT_NO_LAZY_FETCH: '1', GIT_ALLOW_PROTOCOL: '' });
+  return Object.assign(env, { GIT_TERMINAL_PROMPT: '0', GIT_OPTIONAL_LOCKS: '0', GIT_NO_LAZY_FETCH: '1', GIT_ALLOW_PROTOCOL: 'kosmos-no-transport' });
 }
 
 /* The command line and environment every call uses, exported so a test can run the very same invocation. --git-dir names
@@ -100,27 +100,50 @@ const NETWORK_PATH = /(^|[\s="'])(\\\\|\/\/[^/\s]|\/net\/|\/Network\/|smb:|afp:|
 /* The first of the files that point git at other paths which names another computer's path, or null. Files that are
    missing are fine (most checkouts have none of them). */
 function networkPath(gitDir, fsImpl = fs) {
-  const read = (p) => { try { return fsImpl.readFileSync(p, 'utf8'); } catch { return ''; } };
+  // A symbolic link is judged by the text it holds, never followed: following one to /net/<host> is the mount itself.
+  const far = (p) => { try { return fsImpl.lstatSync(p).isSymbolicLink() && NETWORK_PATH.test(path.resolve(path.dirname(p), fsImpl.readlinkSync(p))); } catch { return false; } };
+  const read = (p) => { try { return far(p) ? '' : fsImpl.readFileSync(p, 'utf8'); } catch { return ''; } };
+  if (far(gitDir)) return '.git';
   let dir = gitDir;
   try {
-    if (fsImpl.statSync(gitDir).isFile()) {
+    if (fsImpl.lstatSync(gitDir).isFile()) {
       const line = read(gitDir);
       if (NETWORK_PATH.test(line)) return '.git';
       const m = /^gitdir:\s*(.+?)\s*$/m.exec(line);
       if (m) dir = path.resolve(path.dirname(gitDir), m[1]);
     }
   } catch { return null; }
+  if (far(dir)) return '.git';
   const commondir = read(path.join(dir, 'commondir')).trim();
+  if (NETWORK_PATH.test(commondir)) return 'commondir';
   const common = commondir ? path.resolve(dir, commondir) : dir;
-  for (const [p, name] of [[path.join(dir, 'commondir'), 'commondir'], [path.join(common, 'objects', 'info', 'alternates'), 'alternates'],
-    [path.join(common, 'config'), 'config'], [path.join(dir, 'config.worktree'), 'config.worktree']]) {
-    const text = read(p);
-    if (name === 'config' || name === 'config.worktree') {
-      // Only path-valued keys matter here (a remote URL to another computer is never used: no transport is allowed).
-      for (const l of text.split('\n')) if (/^\s*(path|gitdir|worktree|hookspath|excludesfile|attributesfile)\s*=/i.test(l) && NETWORK_PATH.test(l.split('=').slice(1).join('='))) return name;
-    } else if (NETWORK_PATH.test(text)) return name;
-  }
-  return null;
+  // Every path git opens on these calls, as links (review 4: a link in .git to another computer passed).
+  for (const [p, name] of [[path.join(dir, 'commondir'), 'commondir'], [common, 'commondir'], [path.join(common, 'objects'), 'objects'],
+    [path.join(common, 'objects', 'info'), 'objects'], [path.join(common, 'objects', 'info', 'alternates'), 'alternates'],
+    [path.join(common, 'refs'), 'refs'], [path.join(common, 'packed-refs'), 'refs'], [path.join(dir, 'HEAD'), 'HEAD'],
+    [path.join(common, 'config'), 'config'], [path.join(dir, 'config.worktree'), 'config.worktree']]) if (far(p)) return name;
+  if (NETWORK_PATH.test(read(path.join(common, 'objects', 'info', 'alternates')))) return 'alternates';
+  // The config and every file it includes, as git follows them (review 4: a nested include was never read). Only
+  // path-valued keys matter (a remote URL to another computer is never used: no transport is allowed).
+  const seenFiles = new Set();
+  const walk = (file, name, depth) => {
+    if (depth > 10 || seenFiles.has(file)) return null;
+    seenFiles.add(file);
+    if (far(file)) return name;
+    for (const l of read(file).split('\n')) {
+      const m = /^\s*(path|gitdir|worktree|hookspath|excludesfile|attributesfile)\s*=\s*(.*?)\s*$/i.exec(l);
+      if (!m) continue;
+      const v = m[2].replace(/^"(.*)"$/, '$1');
+      if (NETWORK_PATH.test(v) || NETWORK_PATH.test(' ' + v)) return name;
+      if (m[1].toLowerCase() === 'path' && v) {
+        const target = v.startsWith('~/') ? path.join(require('os').homedir(), v.slice(2)) : path.resolve(path.dirname(file), v);
+        const inner = walk(target, name, depth + 1);
+        if (inner) return inner;
+      }
+    }
+    return null;
+  };
+  return walk(path.join(common, 'config'), 'config', 0) || walk(path.join(dir, 'config.worktree'), 'config.worktree', 0);
 }
 
 /* Is there a git here that runs without asking? On a Mac without the command line developer tools, /usr/bin/git is a
@@ -143,7 +166,11 @@ function defaultWhichGit() {
   return null;
 }
 function defaultDevTools() {
-  try { require('child_process').execFileSync('/usr/bin/xcode-select', ['-p'], { stdio: 'ignore', timeout: 2000 }); return true; } catch { return false; }
+  // A half-removed install still answers with a folder (review 4); the tools are there only if its git is.
+  try {
+    const at = require('child_process').execFileSync('/usr/bin/xcode-select', ['-p'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 2000 }).trim();
+    return !!at && fs.existsSync(path.join(at, 'usr', 'bin', 'git'));
+  } catch { return false; }
 }
 
 /* One checkout. Resolves { common, remote, total, branches: [{ name, commits }], cut } or { error } or { missing: true } or
