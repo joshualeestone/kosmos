@@ -23,5 +23,6 @@ Weakest part: TalkBack not heard on a device; the words are read from the layout
 
 ## Verified
 
-- At d8ac88b776 (before the picker and #10443 merged): Gradle 865/0; run.sh CHECKS_WRONG 0, FATAL 0. To be measured
-  again after the rebase onto Kano's merge.
+- At d8ac88b776 (before the picker and #10443 merged): Gradle 865/0; run.sh CHECKS_WRONG 0, FATAL 0.
+- At 5a4d4038ce (rebased onto 92c49856f6, plus review round 1's hidden-line check): Gradle 877/0; run.sh CHECKS_WRONG 0,
+  FATAL 0, the APK built after the head was committed. Review loop: 2 rounds, converged.
