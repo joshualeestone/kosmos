@@ -45,6 +45,13 @@ test('#10498: a room whose own computers all came in by a sealed code (sealedOwn
   assert.strictEqual(fedseats.ownOpenToAccount('oa-6'), false);
 });
 
+test('#10498: a room with a sealing invite in flight (stashed, the link not yet marked sealed) is not', () => {
+  federation.recordLink('oa-7', { role: 'owner', ref: 'ref-oa-7', selfShared: true });
+  assert.strictEqual(fedseats.ownOpenToAccount('oa-7'), true, 'the control: open before the invite');
+  fedseal.stashInvite('ref-oa-7', { s: 'C'.repeat(43), code: 'CODE7', invite: 'inv-7' });
+  assert.strictEqual(fedseats.ownOpenToAccount('oa-7'), false);
+});
+
 test('#10498: a computer that joined someone\'s own room (self), and an unknown project, are not', () => {
   federation.recordLink('oa-5', { role: 'self', ref: 'ref-oa-5' });
   assert.strictEqual(fedseats.ownOpenToAccount('oa-5'), false);
