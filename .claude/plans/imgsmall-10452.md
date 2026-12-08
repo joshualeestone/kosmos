@@ -61,6 +61,12 @@ and the same "never fails the upload" rule. wireNote (engine/attachments.js) nam
 - FIXED: the route skips the copy when the client has already left.
 - FIXED: the real-HEIC probe test skips, not fails, on a Mac that cannot write HEIC.
 
+## Review round 7
+- FIXED: make() catches a throw in its synchronous checks, and the route adds .catch(() => null) as for the text
+  rendering, so a failed copy can never fail the upload.
+- FIXED: one copy of the note's example (in wireNote's doc comment); the test header no longer implies Linux runs it.
+- DEFERRED: the head is read up to three times per image (bounded, 256 KB each).
+
 ## How the copy is made
 macOS `sips` in a subprocess with a 20 s timeout, to a temporary dot name, then renamed into place only when it reads as
 a JPEG. One copy at a time (a burst of uploads queues). A person's file is never decoded in the board's process.
@@ -83,6 +89,9 @@ a JPEG. One copy at a time (a burst of uploads queues). A person's file is never
 - The copy's path starts with a dot; an agent tool that lists folders may hide it, but the note names it in full.
 
 - A phone JPEG's EXIF orientation in the copy is not measured.
+
+- On a slow Mac a copy that misses the upload's 15 s wait is not named in a message sent before it lands; sending
+  again after it lands names it, and nothing makes it again if it failed.
 
 ## Tests
 engine/attachsmall-10452.test.js: real PNGs built in the test; on a Mac the real sips makes a 1600x1200 copy, elsewhere

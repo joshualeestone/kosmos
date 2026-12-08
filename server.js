@@ -25714,7 +25714,7 @@ const server = http.createServer(async (req, res) => {
            file cannot stall or crash the board; it never fails the upload. */
         return require('./engine/attachtext').render(rec).catch(() => null)
           // kosmos#10452: a large image gets a smaller copy beside it before the answer, so the message can name it.
-          .then(() => (res.destroyed || (req.socket && req.socket.destroyed) ? null : require('./engine/attachsmall').make(rec)))
+          .then(() => (res.destroyed || (req.socket && req.socket.destroyed) ? null : require('./engine/attachsmall').make(rec).catch(() => null)))
           .then(() => {
             /* Review 20: the client left during the conversion, so it will never hear the id; take the file back. */
             // Review 25: not `!res.socket`, which is also true for a pipelined request still waiting its turn.

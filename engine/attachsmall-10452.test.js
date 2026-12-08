@@ -5,8 +5,9 @@ require('../test-support/tmpscope'); // this file's temp dirs, removed when it e
  * is never changed. A small image gets none.
  *
  * The images are REAL PNGs built here (a valid header, image data and checksums), so on a Mac the real sips reads
- * them. Off a Mac there is no sips; a stand-in resizer (the module's seam) writes the copy, so the wiring is tested
- * everywhere and the real encoder where it exists.
+ * them. Off a Mac there is no sips; a stand-in resizer (the module's seam) writes the copy, so the file passes on any
+ * platform, but the real-sips arms run only on a Mac, which is why tools/node-macos-only.txt lists it (on a pull
+ * request it runs on a Mac only).
  *   node --test engine/attachsmall-10452.test.js
  */
 const test = require('node:test');
@@ -299,5 +300,5 @@ test('kosmos#10452: the upload route makes the copy before it answers (source pi
   const at = src.indexOf("require('./engine/attachtext').render(rec)");
   assert.ok(at > -1, 'premise: the upload route renders office text first');
   const next = src.slice(at, at + 400);
-  assert.match(next, /\.then\(\(\) => \(res\.destroyed \|\| \(req\.socket && req\.socket\.destroyed\) \? null : require\('\.\/engine\/attachsmall'\)\.make\(rec\)\)\)\s*\n\s*\.then\(\(\) => \{/);
+  assert.match(next, /\.then\(\(\) => \(res\.destroyed \|\| \(req\.socket && req\.socket\.destroyed\) \? null : require\('\.\/engine\/attachsmall'\)\.make\(rec\)\.catch\(\(\) => null\)\)\)\s*\n\s*\.then\(\(\) => \{/);
 });
