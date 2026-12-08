@@ -679,6 +679,8 @@ jobs:
   # The cost is a second hosted Mac for about 35 minutes per run, and about 5 Mac-minutes more in all; both halves end
   # about half an hour sooner. The limit stays 75 until runs measure the halves (as #8453 did). A half that fails does
   # not cancel the other (fail-fast off). ui-flaky-count.sh reads a job by its exact name: count each half.
+  # On a pull request, a half that has not started yet stops at its first step once a job of the run has failed
+  # (kosmos#9889 fix 4).
   ui:
     name: ui tests (sample board) ${{ matrix.shard }}
     needs: uibuild
@@ -690,8 +692,43 @@ jobs:
       fail-fast: false
       matrix:
         shard: ["1/2", "2/2"]
+    # kosmos#9889 fix 4: on a pull request, the first step stops this half, failed, when a job other than `route` has
+    # failed in this run attempt, so a run that is red anyway stops holding a hosted Mac. Failed, not green, so "Re-run
+    # failed jobs" runs it again. Pull requests only (ui-flaky-count.sh reads main's runs). If the run cannot be read,
+    # the half runs. Measurements and reasoning are on the card and in the plan file.
+    permissions:
+      contents: read
+      actions: read   # kosmos#9889 fix 4: the first step reads this run attempt's jobs
     steps:
+      - name: Stop if another job of this run has already failed (pull requests only)
+        id: early
+        if: ${{ github.event_name == 'pull_request' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          api="repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT"
+          unread() { echo "::warning::could not read this run attempt, so this half runs as usual (kosmos#9889 fix 4)"; exit 0; }
+          # Each call gets 60 s, then the half runs. gh (a Go program) ignores SIGALRM, so perl runs it as a child and
+          # stops it with TERM, then KILL. EARLY_STOP_TIMEOUT_S is unset here; ios.ui-halfstop-9889.test.js sets it.
+          ghq() {
+            perl -e 'my $t = shift; my $pid = fork; defined $pid or exit 1;
+              if ($pid == 0) { exec @ARGV or exit 127 }
+              $SIG{ALRM} = sub { kill "TERM", $pid; sleep 2; kill "KILL", $pid; exit 124 };
+              alarm $t; waitpid($pid, 0); my $st = $?; alarm 0;
+              exit($st & 127 ? 128 + ($st & 127) : $st >> 8)' "${EARLY_STOP_TIMEOUT_S:-60}" gh api "$@"
+          }
+          started="$(ghq "$api" --jq '.run_started_at')" || unread
+          [[ "$started" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$ ]] || unread
+          # A job this attempt did not re-run is listed with its earlier result and earlier completed_at.
+          failed="$(ghq "$api/jobs?per_page=100" --jq ".jobs[] | select(.conclusion == \"failure\" and .name != \"route\" and (.completed_at // \"\") >= \"$started\") | .name")" || unread
+          [ -z "$failed" ] && { echo "no job of this run attempt has failed: running"; exit 0; }
+          echo "stopped=true" >> "$GITHUB_OUTPUT"
+          echo "::error::NOT TESTED: this half did not run, because this run already failed in: $(printf '%s' "$failed" | tr '\n' ';'). Re-run failed jobs runs it too (kosmos#9889 fix 4)."
+          exit 1
+
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false   # kosmos#9889 fix 4: this job's token can read Actions; the pull request's code gets none
 
       # kosmos#8993: the run's shared build. If it cannot be had (expired, say), ui-sample.sh builds the app itself.
       - uses: actions/download-artifact@v4
@@ -721,7 +758,7 @@ jobs:
 
       # kosmos#7609: three reds on main in a day left nothing to read. Sample data only: no account, no real messages.
       - uses: actions/upload-artifact@v4
-        if: failure()
+        if: ${{ failure() && steps.early.outputs.stopped != 'true' }}
         with:
           name: ui-result-${{ github.run_id }}-${{ github.run_attempt }}-${{ strategy.job-index }}
           # The wildcard keeps the .xcresult folder in the zip; an exact path puts its contents at the top.
@@ -745,6 +782,8 @@ jobs:
   # 45 to 55 minutes each). The limit stays 75 until a run measures the halves: a job stopped at its limit is cancelled, not
   # failed, so its result bundle is never uploaded and its TIMED OUT lines never print, and one hung test costs up to 14
   # minutes. Lower it once runs show the room. A half that fails does not cancel the other (fail-fast off).
+  # On a pull request, a half that has not started yet stops at its first step once a job of the run has failed, the
+  # lazy list's included (kosmos#9889 fix 4).
   uikit:
     name: uikit list (sample board) ${{ matrix.shard }}
     needs: uibuild
@@ -755,8 +794,43 @@ jobs:
       fail-fast: false
       matrix:
         shard: ["1/2", "2/2"]
+    # kosmos#9889 fix 4: on a pull request, the first step stops this half, failed, when a job other than `route` has
+    # failed in this run attempt, so a run that is red anyway stops holding a hosted Mac. Failed, not green, so "Re-run
+    # failed jobs" runs it again. Pull requests only (ui-flaky-count.sh reads main's runs). If the run cannot be read,
+    # the half runs. Measurements and reasoning are on the card and in the plan file.
+    permissions:
+      contents: read
+      actions: read   # kosmos#9889 fix 4: the first step reads this run attempt's jobs
     steps:
+      - name: Stop if another job of this run has already failed (pull requests only)
+        id: early
+        if: ${{ github.event_name == 'pull_request' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          api="repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT"
+          unread() { echo "::warning::could not read this run attempt, so this half runs as usual (kosmos#9889 fix 4)"; exit 0; }
+          # Each call gets 60 s, then the half runs. gh (a Go program) ignores SIGALRM, so perl runs it as a child and
+          # stops it with TERM, then KILL. EARLY_STOP_TIMEOUT_S is unset here; ios.ui-halfstop-9889.test.js sets it.
+          ghq() {
+            perl -e 'my $t = shift; my $pid = fork; defined $pid or exit 1;
+              if ($pid == 0) { exec @ARGV or exit 127 }
+              $SIG{ALRM} = sub { kill "TERM", $pid; sleep 2; kill "KILL", $pid; exit 124 };
+              alarm $t; waitpid($pid, 0); my $st = $?; alarm 0;
+              exit($st & 127 ? 128 + ($st & 127) : $st >> 8)' "${EARLY_STOP_TIMEOUT_S:-60}" gh api "$@"
+          }
+          started="$(ghq "$api" --jq '.run_started_at')" || unread
+          [[ "$started" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$ ]] || unread
+          # A job this attempt did not re-run is listed with its earlier result and earlier completed_at.
+          failed="$(ghq "$api/jobs?per_page=100" --jq ".jobs[] | select(.conclusion == \"failure\" and .name != \"route\" and (.completed_at // \"\") >= \"$started\") | .name")" || unread
+          [ -z "$failed" ] && { echo "no job of this run attempt has failed: running"; exit 0; }
+          echo "stopped=true" >> "$GITHUB_OUTPUT"
+          echo "::error::NOT TESTED: this half did not run, because this run already failed in: $(printf '%s' "$failed" | tr '\n' ';'). Re-run failed jobs runs it too (kosmos#9889 fix 4)."
+          exit 1
+
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false   # kosmos#9889 fix 4: this job's token can read Actions; the pull request's code gets none
 
       # kosmos#8993: the run's shared build. If it cannot be had (expired, say), ui-sample.sh builds the app itself.
       - uses: actions/download-artifact@v4
@@ -786,7 +860,7 @@ jobs:
 
       # Sample data only: no account, no real messages. Named per half (no slash in an artifact name), so two cannot clash.
       - uses: actions/upload-artifact@v4
-        if: failure()
+        if: ${{ failure() && steps.early.outputs.stopped != 'true' }}
         with:
           name: uikit-result-${{ github.run_id }}-${{ github.run_attempt }}-${{ strategy.job-index }}
           path: ${{ runner.temp }}/uikit-result*
