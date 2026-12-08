@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: marketscreen-10403
-diff_hash: 682f650997358e9ed0d68928142aadef13dddb02b7ba3d87b7997a08ea8637f0
+diff_hash: 4e71df7750ef0694e8bd8310d645e704991c1886048df5eddc8e2ea419782444
 validation: focused (tools/pre-pr.sh at a9f09d19fa after the rebase, 2026-12-08 00:10: PASSED, 566 test files and the gates; both browser gates green)
 subdir_audit: passed
 timestamp: 2026-12-07T22:53:14Z
@@ -139,4 +139,18 @@ as its cli.community-* siblings. Re-reviewed 1 round (Sonnet): no BLOCKER, WARNI
 Windows CLI has no marketplace verb on purpose (tools.windows-kosmos-cli-verbs-parity lists it Mac-only until the
 switch is offered to others). The tests that read windows-tests.js pass (58 of 58) and the file's own 4 pass here.
 The hash above is over the branch with this fix.
+
+### Rebase onto main after #10405 (guided setup) merged: resolved by hand, re-reviewed 2 rounds
+Rebased onto 34eadd9ef3. Conflicts resolved by hand, keeping both sides: cstep's step list and create-back rule (main's
+'guided' plus 'market' and 'marketteam'); the #tc-back handler (main's guided-setup Back kept, the non-guided case
+calls teamStepBack); mobile-shots.js (main's guided-setup screen and the three market screens).
+- The check's no-guided-setup arm deleted window.guidedSetupOpen, which is now a declared global and cannot be
+  deleted: it sets it to undefined instead.
+- Round 1 (Sonnet, the resolution): [WARNING] guided setup's Back from the marketplace left CREATE_PATH null -->
+  FIXED (onBack sets it, as teamStepBack does). Every Back path traced as correct; TEAM_BACK cannot go stale.
+- Round 2 (Opus, that fix): [WARNING] no check ran the closure --> FIXED (an arm calls it; a mutant without the
+  fix is red on both engines). [NIT] the two Backs could share a helper: left, both are one line.
+- Focused tools/pre-pr.sh after the rebase: tests 5782, fail 0; its one red was the surface gate for
+  render-guidedsetup-10405.js, which was run on this branch (61 pass) and now carries its trailer. Both gates pass.
+- render-marketplace-10403.js 121 pass, render-guidedsetup-10405.js 61 pass, chromium and webkit.
 
