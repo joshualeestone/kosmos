@@ -6,7 +6,7 @@ diff_hash: f15876bdfbf5ea7deb75c2b83a7ab5c7a65c1b87e0ddbe2fa543b053a71e42d8
 validation: pre-pr (tools/pre-pr.sh, queued-heavy) PASSED on 3de0160644 after the rebase of 2026-12-07 onto origin/main (one conflict resolved by hand, see round 4): 209 test files and the gates. node --test engine/projects.test.js: 171 pass, 0 fail, 1 skipped.
 subdir_audit: not run (no CLAUDE.md in the diff)
 timestamp: 2026-12-08T00:47:54Z
-iterations: 5
+iterations: 8
 converged: true
 ---
 
@@ -70,3 +70,17 @@ reaches the join line only when the task's sync THREW, where the section is most
 already says could_not. So the change moved the unknown case from the cheaper error (one redundant project show)
 to the dearer one (pointed at a section that is not there, with no command). The commit was dropped; the branch is
 the head round 4 reviewed. No line changed after round 4.
+
+#### Iteration 6 (Opus, 2026-12-08, after the replay onto main with a hand-resolved conflict in engine/projects.js)
+- [WARNING] install/kosmos, tools/windows/kosmos-cli.js: the `kosmos post --check` answer kept the old "To reach someone" hint beside the new one. FIXED: one sentence in both, both tests pin it.
+- [WARNING] engine/projects.js, server.js: the line for a REMOVED project claimed the instructions no longer list it whatever the write did. FIXED: follows the verdict, the caller passes it, assertions with controls.
+- [WARNING] the per-project room line is outside the rules that trigger a re-read, so running agents keep the old reading until their next start. STATED in the plan, not changed.
+- [NIT] stale comment in engine/messages.js: FIXED. Other NITs noted in the plan.
+
+#### Iteration 7 (Sonnet, 2026-12-08, whole branch)
+- [WARNING] server.js sayJoinedForTask: describe()'s filled-in not_tried verdict read as a failed write. FIXED: not_tried reads as no verdict; test with a control that can fail.
+- [NIT] the wiring test is a source-text match; [NIT] a comment: FIXED the comment.
+
+#### Iteration 8 (Opus, 2026-12-08, whole branch, last round)
+- [BLOCKER] none. [WARNING] none.
+- [NIT] the plan contradicted the code on not_tried: FIXED in the plan (plan only). [NIT] the phone's removal warning for an agent with no file, older than this branch: left, noted in the plan.
