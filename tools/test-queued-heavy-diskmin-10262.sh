@@ -24,6 +24,7 @@ run "" 9999
 ok "a floor above the free space refuses with exit 7 (rc=$rc)" '[ "$rc" = 7 ]'
 ok "the refusal says it is the disk and that nothing was claimed" 'grep -q "REFUSED: only .* GB free" "$S/out" && grep -q "Nothing was claimed" "$S/out"'
 ok "the refusal names the way past it" 'grep -q "KOSMOS_DISK_MIN_GB=0" "$S/out"'
+ok "the refusal names the run by its label, not by the command it wraps" 'grep -q "so \"diskmin-10262 test\" would measure" "$S/out" && ! grep -q "so touch would" "$S/out"'
 ok "the command did not run" '[ ! -e "$S/ran" ]'
 
 # 2. CONTROL: the same run with the check off goes past it (to the missing lib, exit 3), so arm 1's 7 was the check.
