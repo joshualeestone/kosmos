@@ -70,3 +70,13 @@ That freehand marks at fit-to-screen size are precise enough to say "this part";
   doubled or thrown.
 - Not done: a holder for the canvas (a throwaway canvas per init is harmless); the preview's decode on each body pass
   is as it was before this card.
+
+## Decided in review 3 (Opus)
+- MAJOR fixed: the canvas used the window's undo manager, which also holds the composer's typing, so a rescale's
+  removal could leave Undo enabled over the draft behind the sheet. `MarkCanvasView` has its own `UndoManager`
+  (`override var undoManager`); the rescale, the sheet going, and the undo and redo observers use only that one.
+  Whether PencilKit records its strokes through the override is to be checked on a device.
+- Undo is enabled from that manager's `canUndo`, so a Clear can be taken back from the screen.
+- The failure line is always laid out (shown by opacity), so it never resizes the canvas.
+- Wording: "to show which part they mean" (the agent's note) and "Draw on the photo to show which part you mean"
+  (the hint): a photo may come with no question at all.
