@@ -912,7 +912,7 @@ private fun Conversation(
                         // itself runs where the host puts it (the poller's scope), so this wait may end without ending it.
                         // A cancellation that is not this wait's own (the poller's scope ended under it: an account
                         // change with the chat open) is a read that failed, so the dots still go.
-                        try { read?.invoke() } catch (e: kotlinx.coroutines.CancellationException) { ensureActive() } catch (_: Exception) { }
+                        try { read?.invoke() } catch (_: kotlinx.coroutines.CancellationException) { ensureActive() } catch (_: Exception) { }
                         val rest = ChatPull.leastShowMs - (android.os.SystemClock.uptimeMillis() - started)
                         if (rest > 0) delay(rest)
                         hold.cancel(); end()
@@ -938,7 +938,10 @@ private fun Conversation(
             // What the list could not scroll past its end, from a finger: the list lifts by half of it, as a bounce does.
             override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
                 if (source != NestedScrollSource.UserInput || available.y >= 0f || !pullable()) return Offset.Zero
-                if (pull.phase == ChatPull.Phase.Refreshing || pull.phase == ChatPull.Phase.Settling) return Offset.Zero
+                // No new pull while a read is out or the list is coming back; a lift still easing down takes the drag
+                // without growing, so the stretch is never drawn over it.
+                if (pull.phase == ChatPull.Phase.Refreshing || pull.phase == ChatPull.Phase.Settling)
+                    return if (pulled > 0f) Offset(0f, available.y) else Offset.Zero
                 // This move lifts the list: the ease stops (it would write over the finger's).
                 pullJobs.ease?.cancel()
                 // At most twice the threshold, so a long drag never lifts the conversation off the screen.
