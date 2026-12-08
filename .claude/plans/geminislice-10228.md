@@ -83,6 +83,15 @@ session. What would change the call: a Gemini CLI that keeps or reads something 
 with a key in the environment; then a listed Gemini agent would fail mid-turn, and Gemini would go back out of the
 list until it has a keychain of its own.
 
+## Round 3 (review 2 and 3)
+
+- Old flat settings (a top-level `"sandbox"`): checked in the installed 0.72.0 bundle, `loadSandboxConfig` reads only
+  `argv.sandbox ?? settings.tools?.sandbox`, and no mapping from the old shape was found, so nothing more is read.
+  Kosmos passes no `--sandbox` to the Gemini CLI.
+- The same function confirms the object rule: `enabled ? command ?? true : false`.
+- Comments: the claim that "on" means sandbox-exec was removed (a docker sandbox also counts as on), and the header's
+  exit code 71 is scoped to the sandbox-exec arm, the only one measured.
+
 ## Not measured, said now
 
 - A real answer from Gemini behind the wall with a real key (it needs a turn on the person's key).
