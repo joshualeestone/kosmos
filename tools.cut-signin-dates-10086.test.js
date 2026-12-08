@@ -22,6 +22,11 @@ const LABEL = 'fake-account-label-10086';
 // A child env with none of the "not a real cut" markers, HOME set to this account's own home.
 const BASH = fs.existsSync('/bin/bash') ? '/bin/bash' : 'bash';   // macOS: 3.2, as a cut runs (review 3)
 
+// The real-cut arms need this account's home from the account database (dscl, getent). A container running as a uid
+// with no passwd entry has none: the gate then rightly skips, so those arms cannot run there (review 4).
+const DB_HOME = SKIP ? '' : spawnSync(BASH, ['-c', `. "${LIB}"; cut_signin_real_home`], { encoding: 'utf8' }).stdout.trim();
+const SKIP_REAL = SKIP || (!DB_HOME && 'this account has no home in the account database, so no run here is a real cut');
+
 function realEnv(extra) {
   const env = { ...process.env, HOME: REAL_HOME, ...extra };
   for (const k of ['CI', 'GITHUB_ACTIONS', 'NODE_TEST_CONTEXT', 'KOSMOS_TEST_RUN']) if (!(extra && k in extra)) delete env[k];
@@ -109,7 +114,7 @@ for (const [name, extra, why] of [
   });
 }
 
-test('condition 3, control: in a real cut the gate is silent and says run', { skip: SKIP }, () => {
+test('condition 3, control: in a real cut the gate is silent and says run', { skip: SKIP_REAL }, () => {
   const r = runLib('cut_signin_dates_skip_reason && echo SKIP || echo RUN');
   assert.strictEqual(r.stdout, 'RUN\n', r.stdout + r.stderr);
 });
@@ -130,7 +135,7 @@ function runStep(env, { noLib = false, brokenLib = false } = {}) {
   return spawnSync(BASH, ['-c', script], { encoding: 'utf8', env, timeout: 30000 });
 }
 
-test('condition 3, release.sh step 1h in a real cut: prints the dates and goes on', { skip: SKIP }, () => {
+test('condition 3, release.sh step 1h in a real cut: prints the dates and goes on', { skip: SKIP_REAL }, () => {
   const r = runStep(realEnv());
   assert.strictEqual(r.status, 0, r.stderr);
   assert.ok(r.stdout.includes(LABEL), r.stdout);
@@ -138,7 +143,7 @@ test('condition 3, release.sh step 1h in a real cut: prints the dates and goes o
   assert.match(r.stdout, /STEP-DONE\n$/);
 });
 
-test('review 1: step 1h reads the accounts of the real home, not the cut\'s own AGENT_WORKFORCE_HOME', { skip: SKIP }, () => {
+test('review 1: step 1h reads the accounts of the real home, not the cut\'s own AGENT_WORKFORCE_HOME', { skip: SKIP_REAL }, () => {
   // release.sh points AGENT_WORKFORCE_HOME at an empty cut-only home before step 1; the reader must not inherit it.
   const r = runStep(realEnv({ AGENT_WORKFORCE_HOME: '/nonexistent/cut-only-home' }));
   assert.strictEqual(r.status, 0, r.stderr);
@@ -168,7 +173,8 @@ test('condition 4: step 1h writes nowhere but stdout (no file, card, room or man
   const src = fs.readFileSync(RELEASE, 'utf8');
   const step = src.slice(src.indexOf('step "== 1h.'), src.indexOf('step "== 2.'));
   const code = step.split('\n').filter((l) => !/^\s*#/.test(l)).join('\n');
-  // A redirect anywhere but /dev/null (or 2>&1) would be a second place the lines go.
+  // A tripwire on step 1h's own lines only: a redirect anywhere but /dev/null (or 2>&1) would be a second place the
+  // lines go. The lib's one write is its own mode-600 temp file, removed after the read (a ^C can leave it).
   assert.ok(!/>>?\s*(?!\/dev\/null|&)\S|\btee\b|gh |kosmos (post|msg)|manifest/.test(code), code);
   assert.ok(!/\|\|\s*(exit|return)|\bexit\b/.test(code), 'step 1h has no exit: it can never refuse the cut');
 });
@@ -176,7 +182,9 @@ test('condition 4: step 1h writes nowhere but stdout (no file, card, room or man
 for (const [name, opt] of [['missing', { noLib: true }], ['broken (a parse error)', { brokenLib: 'cut_signin_dates() {\n' }], ['failing when sourced', { brokenLib: 'false\n' }], ['reading an unset variable', { brokenLib: 'x=$UNSET_VAR_10086\n' }]]) test(`review 2 and 3: a ${name} lib cannot end the cut (bash 3.2 ends a script on a failed . even inside an if); step 1h says so and goes on`, { skip: SKIP }, () => {
   const r = runStep(realEnv(), opt);
   assert.strictEqual(r.status, 0, r.stderr);
-  assert.match(r.stdout, /not read \(step 1h could not finish, rc \d+\)\. Informational only: the cut goes on\./, r.stdout);
+  // bash 3.2 (a Mac) ends the subshell at the failed `.`; bash 4 and 5 go on to the missing skip check and skip there.
+  // Either is closed and goes on (review 4: Linux runners have bash 5).
+  assert.match(r.stdout, /not read (\(step 1h could not finish, rc \d+\)\. Informational only: the cut goes on\.|here \(the check could not say this is a real cut\))/, r.stdout);
   assert.ok(!r.stdout.includes(LABEL), r.stdout);
   assert.match(r.stdout, /STEP-DONE\n$/);
 });
