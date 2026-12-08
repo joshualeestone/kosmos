@@ -319,12 +319,15 @@ object Chat {
         }
     }
 
+    /** The start of the unsent-words line, before the agent's name (one string, so [wayThroughNameAt] cannot drift). */
+    const val draftLinePrefix = "Words sat unsent in "
+
     /** The plain line a way-through row shows in place of what this piece does not draw. */
     fun wayThroughLine(way: WayThrough, name: String, open: Boolean): String = when (way) {
         WayThrough.QUESTION -> if (open) "$name asked you something. Reply here or on your computer." else "$name asked you something."
         WayThrough.PERMISSION -> if (open) "$name needs your permission. Answer it on your computer." else "$name asked for your permission."
         WayThrough.ATTACHMENT -> "A file. Open it on your computer's board"
-        WayThrough.DRAFT -> "Words sat unsent in $name's input box. See them on your computer's board"
+        WayThrough.DRAFT -> "$draftLinePrefix$name's input box. See them on your computer's board"
     }
 
     /** kosmos#8046: the way a row is shown as: while the agent waits on it, a question may be shown as the permission it
@@ -345,9 +348,8 @@ object Chat {
      *  iPhone's wayText: unsent words name the agent; a file's line has no name). Null when there is none to mark. */
     fun wayThroughNameAt(way: WayThrough, line: String, name: String): IntRange? {
         if (way != WayThrough.DRAFT || name.isEmpty()) return null
-        val prefix = "Words sat unsent in "
-        if (!line.startsWith(prefix + name)) return null
-        return prefix.length until prefix.length + name.length
+        if (!line.startsWith(draftLinePrefix + name)) return null
+        return draftLinePrefix.length until draftLinePrefix.length + name.length
     }
 
     /** kosmos#8046: drawn after a way-through button's words, for "opens elsewhere" (the iPhone's board icon,
