@@ -13,6 +13,7 @@ $SDK/emulator/emulator -avd moto-g-play-2024-api35 -port 5590 -read-only -no-win
 EPID=$!
 echo "emulator pid $EPID"
 for i in {1..80}; do [ "$("${ADB[@]}" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break; sleep 4; done
+echo "APK built $(date -r $APK '+%F %T'); head committed $(git log -1 --format=%cd --date=format:'%F %T')"
 "${ADB[@]}" install -r $APK | tail -1
 "${ADB[@]}" logcat -c
 dump() { "${ADB[@]}" shell uiautomator dump /sdcard/ui.xml >/dev/null; "${ADB[@]}" pull /sdcard/ui.xml $OUT/$1.xml >/dev/null; }
@@ -55,6 +56,18 @@ echo "reply line over files:"; has replyfiles "Answers You: Please draft the Dec
 # The same message answering nothing (show files): no line.
 launch --es show files; snap files-plain
 echo "no reply (control):"; has files-plain "Answers You: Please draft the December newsletter." no; has files-plain "Newsletter December.pdf" YES
+# Right under its original (the person's "Send it to the printer too."): the line is left out on screen, a 1 dp node that
+# only speaks, as for any reply there.
+launch --es show replyfilesunder; snap under
+echo "right under its original:"; has under "Answers You: Send it to the printer too." YES
+python3 - "$OUT/under.xml" "$OUT/wrong" <<'PY2'
+import sys,re,html
+x=open(sys.argv[1]).read()
+hs=[int(b[3])-int(b[1]) for n in re.findall(r'<node [^>]*>',x) if 'Answers You: Send it to the printer too.' in html.unescape(re.search(r'content-desc="([^"]*)"',n).group(1)) for b in [re.findall(r'\d+',re.search(r'bounds="([^"]+)"',n).group(1))]]
+ok = bool(hs) and max(hs) <= 3
+print("  the line's height in px: %s (expect at most 3: spoken, not drawn)%s" % (hs, "" if ok else "  WRONG"))
+if not ok: open(sys.argv[2],'a').write("under: line drawn\n")
+PY2
 "${ADB[@]}" shell cmd uimode night yes; sleep 2
 launch --es show replyfiles; snap dark-replyfiles
 "${ADB[@]}" shell cmd uimode night no

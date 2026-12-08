@@ -140,6 +140,8 @@ class ChatFixtureActivity : ComponentActivity() {
                 mapOf("emoji" to "\uD83D\uDE80", "count" to 1, "mine" to true))))), 0))
             // Dana's message with files answering the person's first message: the replying-to line above its words and cards.
             "replyfiles" -> ChatPoller.State(thread = Chat.Thread(Chat.parseRows(rows + (filesRow + ("replyTo" to "2026-12-04T17:02:00Z"))), 0))
+            // The same message answering the one right above it: the line left out on screen, still spoken.
+            "replyfilesunder" -> ChatPoller.State(thread = Chat.Thread(Chat.parseRows(rows + (filesRow + ("replyTo" to "2026-12-05T10:30:00Z"))), 0))
             "empty" -> ChatPoller.State(thread = Chat.Thread(emptyList(), 0))
             "loading" -> ChatPoller.State()
             "failed" -> ChatPoller.State(failures = Chat.failuresBeforeNotAnswering)
@@ -201,7 +203,7 @@ class ChatFixtureActivity : ComponentActivity() {
                         now = now, clock = { now }, waiting = show == "asking", approval = show == "asking", agent = agent, session = "dana",
                         onEarlier = { paging?.let { (keptScope ?: pagingScope).launch { it.loadEarlier(settled = true, topVisible = true) } } },
                         onRetryEarlier = { paging?.retryEarlier() },
-                        files = if (show == "files" || show == "reactfiles" || show == "replyfiles") fileOpener else null,
+                        files = if (show in setOf("files", "reactfiles", "replyfiles", "replyfilesunder")) fileOpener else null,
                         // Logged, so a device check that taps Send as a new message can see that it went.
                         onSendAsNew = { id -> android.util.Log.i("KosmosFixture", "send as new id=$id") },
                         // Not applied (the fixture's rows are fixed); logged, so a run can count what a pick sent.
