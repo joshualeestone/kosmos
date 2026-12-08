@@ -95,6 +95,7 @@ function defaultRun(gitDir, args, waitMs) {
 
 const stopped = (r) => r.missing || r.outOfTime || r.aborted;
 
+const OUT_OF_TIME = Symbol('out of time');
 const ODD_PATH = /\\|^\/\/|^\/net\/|^\/Network\/|^[a-z][a-z0-9+.-]+:\/\//i;
 const MAX_GIT_ENTRIES = 50000;
 /* Why this checkout's .git is not opened, or null. Review 5 found seven ways around reading git's own syntax for paths
@@ -108,7 +109,21 @@ const MAX_GIT_ENTRIES = 50000;
    - no link anywhere inside the .git folders, found without following any (MAX_GIT_ENTRIES at most, or refused).
    Only files inside the checkout's own .git are read, so nothing outside it is opened (no privacy prompt, no download
    of a cloud file). */
-function unsafeToOpen(gitDir, fsImpl = fs) {
+const FAR_RESOLVED = /^\/\/|^\/net\/|^\/Network\//i;
+/* A plain local path: no backslash, //, /net/, /Network/ or scheme:// as written, nor once resolved (with Windows'
+   backslashes read as slashes, so a resolved C:\x passes and a resolved \\host does not; review 6). */
+function plainPath(from, v, pathImpl = path) {
+  if (!v || ODD_PATH.test(v)) return null;
+  const p = pathImpl.resolve(from, v);
+  return FAR_RESOLVED.test(p.replace(/\\/g, '/')) ? null : p;
+}
+// A worktree key with a plain value on its own line is a submodule's (git writes one in every submodule's config,
+// review 6); anything else naming a worktree, and every include or includeIf, refuses the checkout. Matching keys and
+// section headers only, so a branch called worktree-fix is not a worktree (review 6).
+const WORKTREE_KEY = /(^|\])[ \t]*worktree[ \t]*(=|$)/im;
+const PLAIN_WORKTREE_LINE = /^[ \t]*worktree[ \t]*=[ \t]*([A-Za-z0-9._\/:-]+)[ \t]*$/i;
+const INCLUDE_SECTION = /^[ \t]*\[[ \t]*include/im;
+async function unsafeToOpen(gitDir, fsImpl = fs, timeLeft = () => 1) {
   const lstat = (p) => { try { return fsImpl.lstatSync(p); } catch { return null; } };
   const read = (p, max = 1024 * 1024) => {
     const st = lstat(p);
@@ -118,11 +133,7 @@ function unsafeToOpen(gitDir, fsImpl = fs) {
     try { return fsImpl.readFileSync(p, 'utf8'); } catch { return null; }
   };
   const realFolder = (p) => { const st = lstat(p); return !!st && st.isDirectory() && !st.isSymbolicLink(); };
-  const plain = (from, v) => {
-    if (!v || ODD_PATH.test(v)) return null;
-    const p = path.resolve(from, v);
-    return ODD_PATH.test(p) ? null : p;
-  };
+  const plain = (from, v) => plainPath(from, v);
   const top = lstat(gitDir);
   if (!top || top.isSymbolicLink()) return 'its .git is a link';
   let dir = gitDir;
@@ -143,22 +154,30 @@ function unsafeToOpen(gitDir, fsImpl = fs) {
   for (const f of [path.join(common, 'config'), path.join(dir, 'config.worktree')]) {
     const text = read(f);
     if (text === null) return 'its git settings file is unusual';
-    if (/\b(worktree|include|includeif)\b/i.test(text)) return 'its git settings point at other folders';
+    if (INCLUDE_SECTION.test(text)) return 'its git settings point at other folders';
+    for (const line of text.split('\n')) {
+      if (!WORKTREE_KEY.test(line)) continue;
+      const m = PLAIN_WORKTREE_LINE.exec(line.replace(/\r$/, ''));
+      if (!m || !plain(path.dirname(f), m[1])) return 'its git settings point at other folders';
+    }
   }
   const alt = read(path.join(common, 'objects', 'info', 'alternates'));
   if (alt === null || alt.trim()) return 'it borrows objects from another folder';
+  // Not on the board's event loop (review 6): one folder read at a time, the time budget asked before each.
   let seen = 0;
-  const walk = (d) => {
+  const walk = async (d) => {
+    if (timeLeft() <= 0) return OUT_OF_TIME;
     let list;
-    try { list = fsImpl.readdirSync(d, { withFileTypes: true }); } catch { return null; }
+    try { list = await fsImpl.promises.readdir(d, { withFileTypes: true }); } catch { return null; }
     for (const e of list) {
       if (++seen > MAX_GIT_ENTRIES) return 'its .git holds too many files to check safely';
       if (e.isSymbolicLink()) return 'its .git holds a link';
-      if (e.isDirectory()) { const w = walk(path.join(d, e.name)); if (w) return w; }
+      if (e.isDirectory()) { const w = await walk(path.join(d, e.name)); if (w) return w; }
+      else if (!e.isFile()) return 'its .git holds something that is not a file';   // a pipe would hold git until its timeout
     }
     return null;
   };
-  return walk(common) || (common !== dir ? walk(dir) : null);
+  return (await walk(common)) || (common !== dir ? walk(dir) : null);
 }
 
 /* Is there a git here that runs without asking? On a Mac without the command line developer tools, /usr/bin/git is a
@@ -261,7 +280,8 @@ async function notOnARemote(skipped, skippedExtra, roots, deps = {}) {
       if (left <= 0) return { outOfTime: true };
       return run(r.gitDir, args, left);
     };
-    const odd = (deps.unsafeToOpen || unsafeToOpen)(r.gitDir);
+    const odd = await (deps.unsafeToOpen || unsafeToOpen)(r.gitDir, fs, () => until - now());
+    if (odd === OUT_OF_TIME) { why.push('the check ran out of time'); break; }
     if (odd) { repos.push({ stored: r.stored, error: `${odd}, so it was not opened` }); continue; }
     const got = await checkOne(r.gitDir, ask, commons);
     if (got.same) continue;
@@ -308,4 +328,4 @@ function leftOutLines(result) {
   return lines;
 }
 
-module.exports = { reposIn, checkOne, notOnARemote, sentence, leftOutLines, maskName, invocation, unsafeToOpen, gitHere, MAX_REPOS, MAX_BRANCHES, BUDGET_MS };
+module.exports = { reposIn, checkOne, notOnARemote, sentence, leftOutLines, maskName, invocation, unsafeToOpen, plainPath, gitHere, MAX_REPOS, MAX_BRANCHES, BUDGET_MS };
