@@ -1193,7 +1193,7 @@ private fun MessageRow(
                         // The tap is set inside as well (as ChatFileCards), so clearing the semantics never drops it for TalkBack.
                         .clearAndSetSemantics { contentDescription = spoken; role = Role.Button; onClick(label = "Open") { onOpenBoard(); true } }
                         .padding(horizontal = 12.dp, vertical = 9.dp)) {
-                        Text(Chat.wayThroughDrawn(way, line, name, SpanStyle(fontWeight = FontWeight.SemiBold, color = p.askedWord)),
+                        Text(WayThroughText.drawn(way, line, name, SpanStyle(fontWeight = FontWeight.SemiBold, color = p.askedWord)),
                             color = p.secondary, fontSize = 13.sp, textAlign = TextAlign.Start)
                     }
                 }
