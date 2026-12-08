@@ -4245,6 +4245,11 @@ function blockRules(sessionName, cliShown) {
       /* kosmos#8395: an answer suggested beside the question lets the person answer in a word. */
       'If you know the answer you would give, add it: `--suggest "<your answer>"`. It shows beside your question, so they',
       'can answer in a word.',
+      /* kosmos#10496: a wait with no natural end (on the person, or on someone outside Kosmos) needs a date that makes it
+         come due, or it sits as quietly in week three as on day one. The condition exists since #7180; agents were never
+         told of it here. */
+      'When a hold has no natural end, give it a date to ask again: `--until <date>` (like 2026-12-15). When the date',
+      'passes, Kosmos asks you whether it should still wait.',
       /* kosmos#9096 item 3 (an agent's feedback, 11-25): a "thanks, nothing needed" note arrived with the usual answer
          command, which costs a round trip. --no-reply exists on both (#2908, #7893) and is never
          inferred from the words, so the sender is taught it where it writes the closing note. */
