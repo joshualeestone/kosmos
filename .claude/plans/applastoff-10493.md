@@ -1,0 +1,34 @@
+# applastoff-10493: the off check-in carries the app's last run (kosmos#10493 follow-up, board half)
+
+## Why
+Slice 1 (#10494) sends `appLast` (how the Mac app's last run ended) only inside the remote report, which is
+built only while remote access is on. A Mac with the switch off still checks in (kosmos#4731, at the slow
+cadence) but says only `{"remote":{"on":false}}`, so a freeze on such a Mac is never recorded. Round 3 of the
+relay slice's review found this; it was recorded on the card as this follow-up.
+
+## Change
+- `engine/mac-standing.js` fetchStanding: with the switch off, the body is `{"remote":{"on":false}}` plus
+  `appLast` when remote-report.js's `appLast()` finds a valid record. No other field is added. A reader that
+  throws sends the plain off body. The switch-on path is unchanged (its record rides `build()`).
+- `engine/remote-report.js` exports `appLast` (it was module-private).
+- `setAppLastSource(fn)`: a test seam, as `setCloudCheck`.
+
+## Order with the relay
+A coordinator without the relay half ignores the field: an off body has no diagnosis key, so it stores
+nothing (relay slice 2 pins this with a test). So this half can merge first; the relay half
+(`applast-10493` follow-up: keep `appLast` from an off check-in) makes it count.
+
+## Rejected
+- Sending appLast also on the on-path's "no report built" body: build() failing is its own fault, and the
+  card asked for the off check-in.
+- Building the whole report while off: #4743 deliberately sends no remote-access fields while off.
+
+## Tests
+- `engine/mac-standing.test.js`: the off body with a record is exactly `{on:false, appLast}`; CONTROLs: no
+  record and a throwing reader give the #4743 one-bit body; the on path never reads the seam.
+- Mutant: dropping the appLast line turns the new test red (measured).
+
+## Weakest premise
+That the owner who switched remote access off still wants the app's run record sent. It is coarse (an exit
+kind, stall buckets, a whole-minute time), it already went out while on, and it goes to the same
+coordinator on the same signed check-in.
