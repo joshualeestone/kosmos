@@ -8095,6 +8095,7 @@ test('pjMember suppressTold removes the per-member verdict span, and only with i
     prelude
     + pageFnSource('pjMember') + '\n'
     + pageFnSource('paintFreeAgentPicker') + '\n'
+    + pageFnSource('pjNoAgentsLine') + '\n'   // kosmos#10536: the empty line (no shared here, so the own-project line)
     + 'const setIfChanged = (el, html) => { el.innerHTML = html; };\n'
     + 'let LAST = []; let BOARD_LOOKED = true; let BOARD_LOOK_FAILED = null; let BOARD_NEEDS_SIGNIN = false; let BOARD_DEVICE_OFFLINE = false; let BOARD_SIGNED_OUT = false;\n');
   const box = { innerHTML: '' };
