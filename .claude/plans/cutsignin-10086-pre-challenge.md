@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: cutsignin-10086
-diff_hash: 3b1ac9cab0f6c82066e42456495b9570959ebce33b06ce3a9cb071728f963092
+diff_hash: 6a0e3be0a163b57a921d9135f3054e5f03d451338ebd464fa6736d1ed9d660e0
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-08T10:54:59Z
+timestamp: 2026-12-08T11:09:22Z
 iterations: 8
 converged: true
 ---
@@ -176,3 +176,5 @@ package.json conflicted on the one test:shell line (main changed it too). Resolv
 ## After CI: Windows shard 4 (run 47989549048)
 
 The Windows runner called tools.cut-signin-dates-10086.test.js a new red: all 45 tests skip there, by design (they run release.sh lines in bash). Listed in ALL_SKIP_OK in tools/windows-tests.js with that reason. Reviewed in 1 blind round (sonnet): no finding. Shard 3 failed in server.attachment-stream-6734 (a memory bound on uploads), which this branch does not touch.
+
+Then node linux 2/3 red on the privacy pin (tools.signin-dates-9977): the ALL_SKIP_OK key spelled the test file name, which named the reader. Renamed the test to tools.cut-step1h-10086.test.js rather than widen the privacy list. Reviewed in 1 blind round (opus): no finding above a NIT. 30, 45 and 31 pass in the three affected files.
