@@ -1122,6 +1122,12 @@ object Chat {
         return if (words.isBlank()) said else "$said: $words"
     }
 
+    /** What TalkBack says for a message the person sent that the Mac has not brought back as a row yet: as its kept row
+     *  will say it ([bubbleSpoken]), with the time only once it shows as sent, as the iPhone's PendingBubble
+     *  (`at: item.shownAsSent ? item.at : nil`). [time] formats [Pending.at] as the line under the bubble does. */
+    fun pendingSpoken(pending: Pending, time: (Long) -> String): String = bubbleSpoken(
+        mine = true, name = selfName, at = if (pending.shownAsSent) time(pending.at) else null, text = pending.text)
+
     // MARK: kosmos#8046 slice C2 part 1: the line over a message that answers another (the board's dmReplyHead, the
     // iPhone's Board.replyHead and ReplyHeadLine, BoardLogic.swift and ChatView.swift).
 

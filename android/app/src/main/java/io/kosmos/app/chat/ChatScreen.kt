@@ -1546,7 +1546,13 @@ private fun SentRow(
             onClick = { if (pending.failed && agentRunning && !retrying) onRetry(pending.id) },
             onLongClick = { menu.show() },
         )) {
-            Bubble(pending.text, mine = true, p = p, maxWidth = maxWidth, lastOfRun = true)
+            // TalkBack reads it as its kept row will be read (kosmos#8046): "You", the time once it shows as sent, then
+            // the words. The Box merges the bubble, so its one element carries this label and the Box's own click labels.
+            val spoken = remember(pending.text, pending.shownAsSent, pending.at, time) {
+                Chat.pendingSpoken(pending, time)
+            }
+            Bubble(pending.text, mine = true, p = p, maxWidth = maxWidth, lastOfRun = true,
+                actions = Modifier.semantics { contentDescription = spoken })
             // The menu is a window of its own, so the app's text size reaches it only through AppTextSizeScope.
             MessageMenu(menu.shown, menu::close, p) {
                 DropdownMenuItem(text = { Text(Chat.copyAction, color = p.primary) }, onClick = { clipboard.setText(AnnotatedString(pending.text)); copied(context); menu.close() })
@@ -1558,7 +1564,9 @@ private fun SentRow(
         when (val s = pending.state) {
             // Keeps the line's height while sending, unseen and unread (no time is said for a message not yet sent).
             Chat.PendingState.Sending -> Text(time(pending.at), color = Color.Transparent, fontSize = 11.sp, modifier = small.clearAndSetSemantics { })
-            is Chat.PendingState.Kept, Chat.PendingState.Taken -> Text(time(pending.at), color = p.secondary, fontSize = 11.sp, modifier = small)
+            // Its time is in the bubble's label, so the line is not read again.
+            is Chat.PendingState.Kept, Chat.PendingState.Taken ->
+                Text(time(pending.at), color = p.secondary, fontSize = 11.sp, modifier = small.clearAndSetSemantics { })
             is Chat.PendingState.KeptUndelivered -> Text(s.note, color = p.secondary, fontSize = 12.sp, modifier = small)
             Chat.PendingState.Unconfirmed -> Text("Not confirmed", color = p.secondary, fontSize = 12.sp, modifier = small)
             is Chat.PendingState.Failed -> {

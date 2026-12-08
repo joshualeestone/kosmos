@@ -362,4 +362,21 @@ class ChatLogicTest {
         // A blank message says only who and when, with no dangling colon.
         assertEquals("Dana, 8:05 AM", Chat.bubbleSpoken(false, "Dana", "8:05 AM", "  "))
     }
+
+    @Test fun pendingSpokenSaysTheTimeOnlyOnceShownAsSent() {
+        val time = { _: Long -> "4:02 AM" }
+        val p = Chat.Pending("p1", "**Thanks**", at = 1L)
+        // On its way, failed, not confirmed or kept undelivered: who and the words, no time.
+        assertEquals("You: Thanks", Chat.pendingSpoken(p, time))
+        assertEquals("You: Thanks", Chat.pendingSpoken(p.copy(state = Chat.PendingState.Failed("busy")), time))
+        assertEquals("You: Thanks", Chat.pendingSpoken(p.copy(state = Chat.PendingState.Unconfirmed), time))
+        val undelivered = p.copy(state = Chat.PendingState.KeptUndelivered("t", "Not delivered"))
+        assertEquals("You: Thanks", Chat.pendingSpoken(undelivered, time))
+        // Shown as sent: the time too, as its kept row will say it.
+        assertEquals("You, 4:02 AM: Thanks", Chat.pendingSpoken(p.copy(state = Chat.PendingState.Kept("t")), time))
+        assertEquals("You, 4:02 AM: Thanks", Chat.pendingSpoken(p.copy(state = Chat.PendingState.Taken), time))
+        // The same words as the kept row's label (bubbleSpoken), marks stripped the same way.
+        assertEquals(Chat.bubbleSpoken(true, "Dana", "4:02 AM", "**Thanks**"),
+            Chat.pendingSpoken(p.copy(state = Chat.PendingState.Taken), time))
+    }
 }
