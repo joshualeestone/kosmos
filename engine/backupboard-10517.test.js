@@ -576,3 +576,41 @@ test('control: any other board file that grew during the snapshot is still skipp
   const why = Object.fromEntries((r.skippedList || []).map((x) => [x.path, x.why]));
   assert.match(why['board/room-seen.json'] || '', /grew while the snapshot was taken/);
 });
+
+test('a link inside the new Kosmos is never followed: no folder is made outside it, nothing is written there', () => {
+  const w = restored();
+  fs.mkdirSync(path.join(w.restoreDir, 'board', 'task-chats', 'sub'), { recursive: true });
+  fs.writeFileSync(path.join(w.restoreDir, 'board', 'task-chats', 'sub', 'x.jsonl'), '{}\n');
+  const outside = fs.mkdtempSync(path.join(SANDBOX, 'out-'));
+  fs.symlinkSync(outside, path.join(w.dataDir, 'task-chats'));
+  // As a fresh Kosmos it reads as already having rooms and is refused (safe); a finish that crashed part way carries on
+  // past that check, so that is where the link is met.
+  fs.writeFileSync(path.join(w.world, 'restore-board-begun'), '');
+  const got = restoreworld.finishBoard(w.restoreDir, w.dataDir, w.projectsDir, () => {}, w.world);
+  assert.ok(got.left >= 1, JSON.stringify(got));
+  assert.deepEqual(fs.readdirSync(outside), [], 'a folder or file was made outside the new Kosmos');
+  assert.ok(fs.existsSync(path.join(w.dataDir, 'messages.jsonl')), 'CONTROL: the rest still came back');
+});
+
+test('a room log with no whole line yet is skipped and says so; a non-log file in a log folder is stored whole', async () => {
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(SANDBOX, 'nl-')));
+  fs.writeFileSync(path.join(root, 'messages.jsonl'), '{"half":"no newline yet');
+  fs.mkdirSync(path.join(root, 'task-chats'));
+  fs.writeFileSync(path.join(root, 'task-chats', 'notes.txt'), 'a line\nhalf a line');
+  const work = fs.mkdtempSync(path.join(SANDBOX, 'nw-'));
+  fs.writeFileSync(path.join(work, 'a.md'), 'a');
+  const member = backupkeys.newMemberKey(), nk = crypto.randomBytes(32), dev = crypto.generateKeyPairSync('ed25519');
+  let keyN = 0;
+  const r = await snap.takeSnapshot({ roots: [{ name: 'workers', path: work },
+    { name: 'board', path: root, optional: true, only: ['messages.jsonl', 'task-chats/notes.txt'], lineBlocks: [...board.LINE_BLOCKS] }],
+  memberPk: member.pk, namingKey: nk, namingKeyId: backupkeys.namingKeyId(nk), deviceKey: dev.privateKey, ctx: { org: 'o', member: 'm', epoch: '1', period: PERIOD, snapshot: SNAP_ID } }, {
+    now: () => NOW,
+    uploadChunks: async (d, batch) => ({ ok: true, keys: new Map(batch.map((x) => [x.name, `o/m/1/${PERIOD}/${String(++keyN).padStart(64, '0')}`])), lockedUntil: new Map(batch.map((x) => [x.name, NOW + 40 * 86400000])), bucket: 'b/' }),
+    uploadManifest: async () => ({ ok: true, key: `o/m/1/${PERIOD}/${'f'.repeat(64)}`, lockedUntilMs: NOW + 40 * 86400000 }),
+  });
+  assert.equal(r.ok, true, r.because);
+  const why = Object.fromEntries((r.skippedList || []).map((x) => [x.path, x.why]));
+  assert.match(why['board/messages.jsonl'] || '', /no whole line yet/);
+  assert.equal(why['board/task-chats/notes.txt'], undefined, 'a file that is not a log was cut or skipped');
+  assert.equal(r.files, 2);
+});
