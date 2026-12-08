@@ -1,0 +1,209 @@
+'use strict';
+/**
+ * kosmos#10228 slice 2: a home and keychain of its own for an Antigravity (agy) agent the person listed in
+ * agent-keychain-wall.json (engine/keychainwall.js ownHomeFor). No test here reads or writes the person's keychain:
+ * the engine's decisions are driven through its seams, and the one arm that runs the real /usr/bin/security makes a
+ * keychain inside this test's own folder, checking before and after that the account's default keychain and search
+ * list did not change. EXECUTES the shipped bin/agent-supervisor.sh with a recorder fake tmux and a fake agy, as
+ * supervisor.keychainwall-10228.test.js does, so no real tool starts.
+ */
+require('./test-support/tmpscope');
+const test = require('node:test');
+const SKIP_POSIX_SUPERVISOR = require('./test-support/skip-on-win32').skipOnWin32('it runs the Mac and Linux supervisor (bin/agent-supervisor.sh) through /bin/bash by an absolute POSIX path');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const nodePath = require('node:path');
+const { spawnSync } = require('node:child_process');
+
+const SUP = nodePath.join(__dirname, 'bin', 'agent-supervisor.sh');
+const WALL = nodePath.join(__dirname, 'engine', 'keychainwall.js');
+const SANDBOX = fs.realpathSync.native(fs.mkdtempSync(nodePath.join(os.tmpdir(), 'aw-sup-ownkeychain-10228-')));
+const DATA = nodePath.join(SANDBOX, 'data');
+const MAC = process.platform === 'darwin';
+
+const FAKE_TMUX = nodePath.join(SANDBOX, 'rec-tmux.sh');
+fs.writeFileSync(FAKE_TMUX, [
+  '#!/bin/bash',
+  'case "$1" in',
+  '  new-session) printf "%s\\n" "$@" >> "$REC"; echo "%1"; exit 0 ;;',
+  '  has-session) exit 1 ;;',
+  '  *) exit 0 ;;',
+  'esac',
+].join('\n') + '\n', { mode: 0o755 });
+const FAKE_AGY = nodePath.join(SANDBOX, 'agy.sh');
+fs.writeFileSync(FAKE_AGY, '#!/bin/sh\nif [ "$1" = --version ]; then echo "1.5.25"; fi\nexit 0\n', { mode: 0o755 });
+const WORK = nodePath.join(SANDBOX, 'work');
+fs.mkdirSync(WORK, { recursive: true });
+
+const ENV = { PATH: process.env.PATH, AGENT_WORKFORCE_GONE_RECHECK_SECS: '0', TMPDIR: process.env.TMPDIR || '', HOME: SANDBOX, AGENT_WORKFORCE_HOME: SANDBOX, AGENT_WORKFORCE_DATA: DATA };
+const ask = (expr) => spawnSync(process.execPath, ['-e', `process.stdout.write(String(${expr}))`, WALL], { env: { ...process.env, ...ENV }, encoding: 'utf8' }).stdout;
+const LIST = ask('require(process.argv[1]).wallFile()');
+function setList(value) {
+  if (value === null) { fs.rmSync(LIST, { force: true }); return; }
+  fs.mkdirSync(nodePath.dirname(LIST), { recursive: true });
+  fs.writeFileSync(LIST, typeof value === 'string' ? value : JSON.stringify({ agents: value }));
+}
+
+let n = 0;
+function launch(name) {
+  const rec = nodePath.join(SANDBOX, `rec-${++n}.txt`);
+  const r = spawnSync('/bin/bash', [SUP, name, WORK, FAKE_AGY, FAKE_TMUX, '', '', 'antigravity'], { env: { ...ENV, REC: rec }, encoding: 'utf8', timeout: 30000 });
+  const words = (fs.existsSync(rec) ? fs.readFileSync(rec, 'utf8').split('\n').filter(Boolean) : [])
+    .map((w) => w.replace(/(\/launch-secrets\/agent-secrets\.)[A-Za-z0-9]+$/, '$1RANDOM'));
+  return { code: r.status, out: (r.stdout || '') + (r.stderr || ''), words };
+}
+const homes = (words) => words.filter((w) => w.startsWith('HOME='));
+/* The launch words with every `-e HOME=...` pair taken out, so two launches can be compared apart from HOME. */
+const withoutHome = (words) => words.filter((w, i) => !w.startsWith('HOME=') && !(w === '-e' && String(words[i + 1]).startsWith('HOME=')));
+
+/* The engine, run in a child with its store in a folder of the test's own, under the given seams. */
+function decide(cases) {
+  const dir = fs.mkdtempSync(nodePath.join(SANDBOX, 'unit-'));
+  const code = `
+    process.env.AGENT_WORKFORCE_DATA = ${JSON.stringify(dir)};
+    const k = require(${JSON.stringify(WALL)});
+    const fs = require('fs'), path = require('path');
+    fs.mkdirSync(path.dirname(k.wallFile()), { recursive: true });
+    fs.writeFileSync(k.wallFile(), JSON.stringify({ agents: ['a', 'bad/name'] }));
+    const calls = [];
+    // A stand-in for /usr/bin/security and the lock check: answers from a table, records every call.
+    const fake = (answers) => (cmd, args, env) => {
+      calls.push([cmd, args, env.HOME]);
+      const key = path.basename(cmd) + ' ' + args[0];
+      return answers[key] || { status: 0, out: '', err: '' };
+    };
+    const made = new Set();
+    const base = (answers, over = {}) => ({
+      platform: 'darwin', helper: '/app/bin/kosmos-kc', dirFor: (n) => '/store/agent-homes/' + n,
+      mkdir: () => {}, exists: (p) => p === '/app/bin/kosmos-kc' || made.has(p),
+      run: (cmd, args, env) => {
+        if (args[0] === 'create-keychain') made.add(args[3] + '-db');
+        return fake(answers)(cmd, args, env);
+      }, ...over });
+    const KC = '/store/agent-homes/a/Library/Keychains/login.keychain-db';
+    const ok = { 'security default-keychain': { status: 0, out: '    "' + KC + '"\\n' }, 'kosmos-kc status': { status: 0, out: 'unlocked\\n' } };
+    const out = {};
+    ${cases}
+    out.calls = calls;
+    process.stdout.write(JSON.stringify(out));`;
+  const r = spawnSync(process.execPath, ['-e', code], { encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  return JSON.parse(r.stdout);
+}
+
+test('the engine: off for every agent not listed and every runner but agy; listed and ready, a home of its own', () => {
+  const out = decide(`
+    out.unlisted = k.ownHomeFor('b', 'antigravity', base(ok));
+    out.otherRunner = k.ownHomeFor('a', 'grok', base(ok));
+    out.linux = k.ownHomeFor('a', 'antigravity', base(ok, { platform: 'linux' }));
+    calls.length = 0;
+    out.ready = k.ownHomeFor('a', 'antigravity', base(ok));
+    out.readyCalls = calls.slice();
+    calls.length = 0;
+    made.clear(); made.add(KC);
+    out.again = k.ownHomeFor('a', 'antigravity', base(ok));
+    out.againCalls = calls.slice();`);
+  assert.deepEqual(out.unlisted, { home: '', stop: false, why: '' });
+  assert.deepEqual(out.otherRunner, { home: '', stop: false, why: '' }, 'the own home is for agy only');
+  assert.equal(out.linux.home, ''); assert.equal(out.linux.stop, false); assert.match(out.linux.why, /Mac only/);
+  assert.equal(out.ready.home, '/store/agent-homes/a'); assert.equal(out.ready.stop, false);
+  assert.match(out.ready.why, /cannot read your keychain/);
+  // First start: the keychain is made with an empty password under the own home, set to stay unlocked, then checked.
+  assert.deepEqual(out.readyCalls.map((c) => [nodePath.basename(c[0]), c[1][0], c[2]]), [
+    ['security', 'create-keychain', '/store/agent-homes/a'],
+    ['security', 'set-keychain-settings', '/store/agent-homes/a'],
+    ['security', 'default-keychain', '/store/agent-homes/a'],
+    ['kosmos-kc', 'status', '/store/agent-homes/a'],
+  ]);
+  assert.deepEqual(out.readyCalls[0][1], ['create-keychain', '-p', '', '/store/agent-homes/a/Library/Keychains/login.keychain']);
+  // Later starts: the keychain is there, so it is only checked, never made again.
+  assert.deepEqual(out.againCalls.map((c) => c[1][0]), ['default-keychain', 'status']);
+  assert.equal(out.again.home, '/store/agent-homes/a');
+});
+
+test('the engine: a listed agy agent whose own keychain is not ready does not start, and never falls back to the person\'s home', () => {
+  const out = decide(`
+    const stopFor = (answers, over) => k.ownHomeFor('a', 'antigravity', base(answers, over));
+    out.badName = k.ownHomeFor('bad/name', 'antigravity', base(ok));
+    out.noMkdir = stopFor(ok, { mkdir: () => { const e = new Error('x'); e.code = 'EACCES'; throw e; } });
+    out.noCreate = stopFor({ ...ok, 'security create-keychain': { status: 48, out: '', err: 'already exists' } });
+    out.notDefault = stopFor({ ...ok, 'security default-keychain': { status: 0, out: '    "/Users/x/Library/Keychains/login.keychain-db"\\n' } });
+    out.noDefault = stopFor({ ...ok, 'security default-keychain': { status: 50, out: '', err: 'could not be found' } });
+    out.noHelper = stopFor(ok, { exists: (p) => made.has(p) });
+    out.helperFails = stopFor({ ...ok, 'kosmos-kc status': { status: 1, out: '', err: 'could not open' } });
+    out.locked = stopFor({ ...ok, 'kosmos-kc status': { status: 0, out: 'locked\\n' } });
+    out.oddAnswer = stopFor({ ...ok, 'kosmos-kc status': { status: 0, out: 'unlocked maybe\\n' } });
+    out.lineBreak = k.ownHomeFor('a', 'antigravity', base(ok, { dirFor: () => '/store/a\\nb' }));`);
+  for (const [k, v] of Object.entries(out)) {
+    if (k === 'calls') continue;
+    assert.equal(v.home, '', k + ': no home is handed over');
+    assert.equal(v.stop, true, k + ': the agent does not start');
+    assert.match(v.why, /does not start, so that it never runs with your own keychain/, k);
+    assert.doesNotMatch(v.why, /[\r\n]/, k + ': one line');
+  }
+  assert.match(out.badName.why, /name cannot be used as a folder/);
+  assert.match(out.noCreate.why, /could not be made \(already exists\)/);
+  assert.match(out.notDefault.why, /not the one the system would use/);
+  assert.match(out.locked.why, /locked, and a locked keychain would ask you for a password in a dialog/);
+  assert.match(out.noHelper.why, /is not on this computer/);
+});
+
+test('the supervisor: an agy agent that is not listed starts with the person\'s home, exactly as with no list', { skip: SKIP_POSIX_SUPERVISOR }, () => {
+  setList(null);
+  const none = launch('agyone');
+  setList(['someoneelse']);
+  const other = launch('agyone');
+  setList('{ not json');
+  const damaged = launch('agyone');
+  setList(null);
+  assert.equal(none.code, 0, none.out);
+  assert.ok(none.words.includes('new-session'), 'the control launches');
+  assert.deepEqual(homes(none.words), ['HOME=' + SANDBOX]);
+  assert.deepEqual(other.words, none.words, 'a list naming another agent changes nothing');
+  assert.deepEqual(damaged.words, none.words, 'a damaged list changes nothing');
+});
+
+test('the supervisor: a listed agy agent whose keychain cannot be checked does not start, and its log says why', { skip: SKIP_POSIX_SUPERVISOR }, () => {
+  setList(['agytwo']);
+  try {
+    const r = launch('agytwo');
+    // On the Mac the source tree has no built kosmos-kc beside the engine, so the check is missing; off the Mac the
+    // own home is not used and the agent starts with the person's home, saying so.
+    if (MAC) {
+      assert.notEqual(r.code, 0);
+      assert.deepEqual(r.words, [], 'nothing was started');
+      assert.match(r.out, /does not start, so that it never runs with your own keychain/);
+      assert.match(r.out, /cannot start .*not ready/);
+    } else {
+      assert.equal(r.code, 0, r.out);
+      assert.deepEqual(homes(r.words), ['HOME=' + SANDBOX]);
+      assert.match(r.out, /Mac only/);
+    }
+  } finally { setList(null); }
+});
+
+test('the supervisor: a listed agy agent whose keychain is ready starts with its own home, once, and nothing else changes', { skip: SKIP_POSIX_SUPERVISOR || !MAC }, () => {
+  // The engine is asked through a copy of the engine folder whose bin holds a stand-in lock check that answers
+  // `unlocked`; the real /usr/bin/security makes the keychain inside this test's own store.
+  setList(null);
+  const control = launch('agythree');
+  setList(['agythree']);
+  try {
+    const own = ask(`require(process.argv[1]).ownHomeDir('agythree')`);
+    const binDir = nodePath.join(__dirname, 'bin');
+    const helper = nodePath.join(binDir, 'kosmos-kc');
+    const hadHelper = fs.existsSync(helper);
+    if (!hadHelper) fs.writeFileSync(helper, '#!/bin/sh\necho unlocked\n', { mode: 0o755 });
+    const before = [spawnSync('/usr/bin/security', ['default-keychain'], { encoding: 'utf8' }).stdout, spawnSync('/usr/bin/security', ['list-keychains', '-d', 'user'], { encoding: 'utf8' }).stdout];
+    let r;
+    try { r = launch('agythree'); } finally { if (!hadHelper) fs.rmSync(helper, { force: true }); }
+    const after = [spawnSync('/usr/bin/security', ['default-keychain'], { encoding: 'utf8' }).stdout, spawnSync('/usr/bin/security', ['list-keychains', '-d', 'user'], { encoding: 'utf8' }).stdout];
+    assert.deepEqual(after, before, 'the account\'s own default keychain and search list are unchanged');
+    assert.equal(r.code, 0, r.out);
+    assert.deepEqual(homes(r.words), ['HOME=' + own], 'one HOME, the own one');
+    assert.ok(fs.existsSync(nodePath.join(own, 'Library', 'Keychains', 'login.keychain-db')), 'the own keychain was made in the own home');
+    assert.deepEqual(withoutHome(r.words), withoutHome(control.words), 'only HOME differs from the control launch');
+    assert.match(r.out, /starts with a home and keychain of its own/);
+  } finally { setList(null); }
+});

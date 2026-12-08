@@ -53,6 +53,24 @@ run (Ruling 3, 12-06 15:29).
      checked before and after.
 5. Add-provider copy: unchanged (slice 1's sentence stands).
 
+## Decided while building (12-08 08:3x CST)
+
+- **Lock check:** (a), a small Swift helper, native-kc/main.swift (`kosmos-kc status <file>`, which prints
+  unlocked or locked). Measured with a control: it reads locked after lock-keychain and unlocked after a password
+  unlock; a missing file or bad usage exits 1. (b) was not tried: show-keychain-info on a locked keychain might
+  itself prompt. (c) was rejected: a restart is unmeasured.
+- **Shipping the helper is its own slice (2c),** not this one. kosmos-kc must be compiled, Developer ID signed and
+  notarised like kosmos-se, which runs through tools/build-kosmos-bundle.sh, tools/release.sh step 4, the
+  release-freeze bundle check and its checksum lines. That is the release-cut path, so it goes with Baron, outside a
+  cut. Until then the engine finds no helper beside it, and a listed agy agent does NOT start, with a one-line
+  reason. The setting is off by default, so nobody is affected. Rejected: shipping without the check (fails open),
+  and wiring the release path in this PR (it mixes a cut-path change into a feature slice).
+- **agy's own data moves with HOME.** The supervisor points AGENT_WORKFORCE_AGY_HOME at the own home, so the
+  pre-launch trust answer lands where agy will read it. NOT followed in this slice (a stated cost of the
+  off-by-default setting): the board's other readers of agy's data (engine/agysession.js, engine/usageproviders.js,
+  engine/backuptick.js) still read the person's home. So for a listed agent they see nothing; its status still
+  comes from agy's own hooks in the workdir (#4043).
+
 ## Not done here
 
 - The signed-in agy run: it waits for a throwaway computer (Ruling 3).
