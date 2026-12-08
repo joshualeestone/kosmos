@@ -18,12 +18,14 @@ only when its timing can tell a reset from none:
 An attempt that misses any of these is run again; three in a row skip with every attempt's timings.
 
 A start() that misses until()'s 3000 ms deadline gets 10 s more. Reaching the paste prompt, or going STUCK there by the
-abandoned sign-in expiry ("so it expired", the kill a whole window or more after the first paste read), is a stall and
+abandoned sign-in expiry on the code prompt (a "code was entered" reason, so not the browser-arm expiry; the kill a
+whole window or more after the first paste read), is a stall and
 the attempt runs again. Anything else is thrown with the phase and reason (red), and so is an expiry sooner than the
-window (a broken clock). The worst case, three stalled attempts, is about 40 s against Windows' 60 s per-test limit.
+window (a broken clock). If the kill never reached the runner the stall is not recognised and the test reads red
+(a false red, not a false pass; on the pinned darwin host the kill always goes through the runner). The worst case, three stalled attempts, is about 40 s against Windows' 60 s per-test limit.
 
-A second test makes the first attempt land late on purpose (submitting 2700 ms after the prompt) and asserts its code
-was refused (the CONTROL) and a later attempt was judged. It covers the late-submit arm; the start-stall arm is
+A second test makes the first attempt land late on purpose (submitting 2700 ms after the prompt) and asserts it
+landed a whole window after the paste screen (the CONTROL) and a later attempt was judged. It covers the late-submit arm; the start-stall arm is
 reasoned from the code, not exercised. A broken reset reads red on any attempt that is judged (measured: the reset
 removed from connect.js, both tests red).
 
