@@ -119,3 +119,7 @@ That freehand marks at fit-to-screen size are precise enough to say "this part";
 - Device checks (for whoever runs it on an iPhone): each stroke is one Undo; draw, Clear, Undo restores; turning the
   phone mid-drawing keeps the marks on the photo; a shake, a three-finger undo or Cmd-Z changes nothing; VoiceOver
   speaks the failure on Done and on a retry; no "Modifying state during view update" in the console.
+
+## Review 8 (Sonnet): ready, no BLOCKER or MAJOR
+Three NITs recorded, not done (the eighth round): a high-priority announcement; the fewer-strokes branch is not in a
+pure tested method; no test for strokes below the held count.
