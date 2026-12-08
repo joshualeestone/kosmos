@@ -1691,6 +1691,49 @@ class KosmosLauncher
         return dot > 0 && host == coordinator.Substring(dot + 1);   // "login.kosmosplus.com" -> "kosmosplus.com"
     }
 
+    // kosmos#10448 (the Windows half; the Mac's homeComputerScript, native-app/main.swift): what the window tells
+    // another computer's page about the computer the person sits at, as a script; null when there is nothing to tell.
+    // The page (web/index.html computersHomeHost) reads the window's home from sessionStorage under
+    // kosmos-home-computer, which until now only a switch from this computer's own board filled in (#kfrom=). A window
+    // in connect mode starts on Kosmos Plus and never passes its own board, so the far board could not say which row
+    // is the person's own.
+    // - Only on another computer's page: a Kosmos Plus computer (IsKosmosPlusAddress), not the Kosmos Plus site
+    //   (sign-in, IsKosmosPlusSiteAddress), and not this computer's own address. The rule knows a Kosmos Plus
+    //   computer's page, not whose it is, as the Mac's says: such a page can read one host name, this computer's.
+    // - Only an own address of a Kosmos Plus computer's shape (a-z, 0-9, "-" under kosmosplus.com), so the text put
+    //   between the quotes cannot end them. The page checks the shape again and only compares it with listed rows.
+    // - No kosmos-home-stays mark, unlike the Mac: the page reads it only in the Mac app (computersHomeReturns), and on
+    //   Windows an offline home is already a plain row (no #6585 step takes a click on it home).
+    internal static string HomeComputerScript(string page, string ownHost)
+    {
+        if (string.IsNullOrEmpty(ownHost)) return null;
+        string own = ownHost.Trim().ToLowerInvariant();
+        string ownAddress = "https://" + own + "/";
+        Uri ownUri;
+        if (!Uri.TryCreate(ownAddress, UriKind.Absolute, out ownUri) || ownUri.Host != own) return null;
+        if (!IsKosmosPlusAddress(ownAddress) || IsKosmosPlusSiteAddress(ownAddress)) return null;
+        if (!IsKosmosPlusAddress(page) || IsKosmosPlusSiteAddress(page)) return null;
+        if (new Uri(page).Host.ToLowerInvariant() == own) return null;
+        return "try{sessionStorage.setItem('kosmos-home-computer','" + own + "')}catch(e){}";
+    }
+
+    // kosmos#10448: this computer's own Kosmos Plus host, or null. The board's tunnel keeps it in its state folder's
+    // `address` file (engine/remote.js, STATE_DIR() = engine/tunnelstate.js stateDir: AGENT_WORKFORCE_TUNNEL_STATE, else
+    // <data root>\remote on Windows). A computer that never ran a board with Kosmos Plus set up has none, and nothing
+    // is told. Read fresh at each use (a few bytes): the address can be given or taken back while the window is open.
+    // Never throws.
+    internal static string OwnKosmosPlusHost(Func<string, string> environment, string profile)
+    {
+        try
+        {
+            string state = environment("AGENT_WORKFORCE_TUNNEL_STATE");
+            if (string.IsNullOrEmpty(state)) state = Path.Combine(TaskbarBadge.BoardDataRoot(environment, profile), "remote");
+            string text = File.ReadAllText(Path.Combine(state, "address"), Encoding.UTF8).Trim();
+            return text.Length > 0 ? text.ToLowerInvariant() : null;
+        }
+        catch { return null; }
+    }
+
     // A connect computer's main-frame navigations, as the Mac's connectLinkDecision decides them: Kosmos
     // Plus and the person's computers in the window; any other https site in the person's browser, but
     // only from a click or from the Kosmos Plus SITE (#5483, the Mac's #5169: any other UNCLICKED
@@ -1911,6 +1954,11 @@ class KosmosLauncher
     internal static void NoteWorkerFilters(string text)
     {
         try { OutputDebugStringW("Kosmos #8909: " + text + "\n"); } catch { /* a note that cannot be written changes nothing */ }
+    }
+
+    internal static void NoteHomeComputer(string text)
+    {
+        try { OutputDebugStringW("Kosmos #10448: " + text + "\n"); } catch { /* a note that cannot be written changes nothing */ }
     }
 
     // The board task this port is served by, or null: a launch that sets PORT serves a port the logon
@@ -5695,6 +5743,27 @@ class BoardWindowForm : System.Windows.Forms.Form
         args.get_IsErrorPage(out isErrorPage);
         string inWindow;
         committedPage = isErrorPage == 0 && connectInWindow.TryGetValue(navId, out inWindow) ? inWindow : null;
+        if (isErrorPage == 0) TellHomeComputer();   // kosmos#10448: early, so the page's first list can name the person's own row
+    }
+
+    // kosmos#10448: tell another computer's page which computer the person sits at (KosmosLauncher.HomeComputerScript),
+    // at the commit and again when the load finishes: the page keeps a link's #kfrom= from a script far down its
+    // document, after a write made at the commit, so the window says it again after (as the Mac's tellHomeComputer).
+    // Every mode: in run and both a switch's kfrom already names this computer, and the window's word is the same.
+    // Never throws, and a script WebView2 refuses changes nothing else.
+    void TellHomeComputer()
+    {
+        try
+        {
+            if (webView == null) return;
+            string onScreen = null;
+            webView.get_Source(out onScreen);
+            string script = KosmosLauncher.HomeComputerScript(onScreen,
+                KosmosLauncher.OwnKosmosPlusHost(Environment.GetEnvironmentVariable, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)));
+            if (script == null) return;
+            webView.ExecuteScript(script, new ExecuteScriptDone());
+        }
+        catch { /* the page keeps what it had: a switch's kfrom, or no home */ }
     }
 
     // #4381: a connect computer's sign-in that did not load says so, in a box titled Kosmos (WebView2's own
@@ -5744,6 +5813,7 @@ class BoardWindowForm : System.Windows.Forms.Form
         }
         // A board load that worked ends a run of failures: the next failure is retried again (once).
         if (boardNav && success != 0) failedLoadRetriedVisit = -1;
+        if (success != 0) TellHomeComputer();   // kosmos#10448: again after the page's own scripts, so the window's word stays
         if (boardNav && success == 0)
         {
             int failure;
@@ -6527,6 +6597,17 @@ public class WebMessageReceived : ICoreWebView2WebMessageReceivedEventHandler
     }
 }
 
+// kosmos#10448: TellHomeComputer's script is fire and forget; a refusal (errorCode) is only noted for a debugger.
+[ComVisible(true), ClassInterface(ClassInterfaceType.None)]
+public class ExecuteScriptDone : ICoreWebView2ExecuteScriptCompletedHandler
+{
+    public int Invoke(int errorCode, string resultObjectAsJson)
+    {
+        if (errorCode != 0) KosmosLauncher.NoteHomeComputer("the page refused the home-computer script (0x" + errorCode.ToString("X8") + ")");
+        return 0;
+    }
+}
+
 // #5483: which page a connect window has committed (BoardWindowForm.OnContentLoading).
 [ComVisible(true), ClassInterface(ClassInterfaceType.None)]
 public class ContentLoading : ICoreWebView2ContentLoadingEventHandler
@@ -7081,6 +7162,13 @@ public interface ICoreWebView2AcceleratorKeyPressedEventArgs
     void put_Handled(int handled);
 }
 
+// kosmos#10448: WebView2.h, MIDL_INTERFACE("49511172-cc67-4bca-9923-137112f4c4cc"); Invoke(HRESULT errorCode, LPCWSTR result).
+[ComImport, Guid("49511172-cc67-4bca-9923-137112f4c4cc"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+public interface ICoreWebView2ExecuteScriptCompletedHandler
+{
+    [PreserveSig] int Invoke(int errorCode, [MarshalAs(UnmanagedType.LPWStr)] string resultObjectAsJson);
+}
+
 [ComImport, Guid("57213f19-00e6-49fa-8e07-898ea01ecbd2"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
 public interface ICoreWebView2WebMessageReceivedEventHandler
 {
@@ -7153,7 +7241,7 @@ public interface ICoreWebView2
     void _unused_remove_ProcessFailed();
     void _unused_AddScriptToExecuteOnDocumentCreated();
     void _unused_RemoveScriptToExecuteOnDocumentCreated();
-    void _unused_ExecuteScript();
+    [PreserveSig] int ExecuteScript([MarshalAs(UnmanagedType.LPWStr)] string javaScript, ICoreWebView2ExecuteScriptCompletedHandler handler);   // kosmos#10448: TellHomeComputer
     void _unused_CapturePreview();
     void Reload();
     void _unused_PostWebMessageAsJson();
