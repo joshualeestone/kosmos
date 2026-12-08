@@ -186,7 +186,7 @@ fun RoomsHost(
     val reading = projectsTab && foreground && mac != null && !boardOver
     val open = room?.project
     // The pictures belong to the room on screen: another room, or none, starts the store afresh.
-    LaunchedEffect(previews, open?.id) { previews?.drop() }
+    LaunchedEffect(previews, open) { previews?.drop() }
 
     // The list is read all the while (so an open room's name, members and its project's removal stay current), and the
     // open room's newest page beside it.
