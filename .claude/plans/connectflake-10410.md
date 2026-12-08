@@ -22,10 +22,13 @@ abandoned sign-in expiry on the code prompt (a "code was entered" reason, so not
 whole window or more after the first paste read), is a stall and
 the attempt runs again. Anything else is thrown with the phase and reason (red), and so is an expiry sooner than the
 window (a broken clock). If the kill never reached the runner the stall is not recognised and the test reads red
-(a false red, not a false pass; on the pinned darwin host the kill always goes through the runner). The worst case, three stalled attempts, is about 40 s against Windows' 60 s per-test limit.
+(a false red, not a false pass). Only a kill after the first paste read is timed: start() also kills any leftover
+session before it launches (review round 7 found the stall check reading that launch kill, so it could never pass).
+Three start stalls in a row throw (a slow start(), not a stalled runner); the skip is only for timing misses after the
+prompt was reached. The worst case, three stalled attempts, is about 40 s against Windows' 60 s per-test limit.
 
 A second test makes the first attempt land late on purpose (submitting 2700 ms after the prompt) and asserts it
-landed a whole window after the paste screen (the CONTROL) and a later attempt was judged. It covers the late-submit arm; the start-stall arm is
+a later attempt was judged (judgedOn >= 2, red if the late attempt were judged or firstSleep stopped reaching it). It covers the late-submit arm; the start-stall arm is
 reasoned from the code, not exercised. A broken reset reads red on any attempt that is judged (measured: the reset
 removed from connect.js, both tests red).
 
