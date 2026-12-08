@@ -123,3 +123,10 @@ test('#10464 review 7: an escaped > before &, ${..} and $[..], and KOSMOS_* assi
   assert.equal(kr.kosmosCallOf("kosmos post p '${x}'"), 'post', 'single-quoted ${ is text');
   assert.equal(kr.kosmosCallOf('kosmos task add p "x" --who me'), 'task add');
 });
+
+test('#10464 review 8: no-break and vertical spaces are not trimmed or split on', () => {
+  for (const c of ['\u00a0kosmos task list p', 'kosmos x | head\u000b-n 5', 'kosmos x | head\u00a0-n 5', '\ufeffkosmos post p']) {
+    assert.equal(kr.kosmosCallOf(c), null, JSON.stringify(c));
+  }
+  assert.equal(kr.kosmosCallOf('  kosmos task list p | head -n 5  '), 'task list');
+});
