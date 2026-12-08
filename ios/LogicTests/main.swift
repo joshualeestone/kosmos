@@ -1095,10 +1095,10 @@ do {
     check(why("old") == ("Kosmos needs you to look at it.", .open), "an older Mac (no reason) reads as other, never a question")
     for (reason, action) in [("question", Board.TodayAction.answer), ("permission", .answer), ("waiting", .open), ("restart_failed", .open),
                              ("trust", .open), ("gave_up", .open), ("crash_loop", .open), ("stuck_auth", .open), ("stuck_rate", .open),
-                             ("own_bound", .open), ("other", .open)] {
+                             ("own_bound", .open), ("kos_refused", .open), ("other", .open)] {
         check(Board.todayWhy[reason]?.1 == action, "\(reason): \(action.title)")
     }
-    check(Board.todayWhy.count == 12, "one row per reason the Mac sends (engine/cardlabel.js NEEDS_REASONS)")
+    check(Board.todayWhy.count == 13, "one row per reason the Mac sends (engine/cardlabel.js NEEDS_REASONS)")
     check(Board.todayWhy["held"]?.0 == "Held until you are back." && Board.todayWhy["held"]?.1 == .answer, "kosmos#7924: a held question says so")
     let heldOnly = Board.parseAgents(Data(#"{"agents":[{"sessionName":"hal","name":"Hal","state":"needs_you","cardWord":"Question held","cardTone":"asked","needsReason":"held","waitingSince":"2026-10-24T05:00:00.000Z"}]}"#.utf8)) ?? []
     check(heldOnly.count == 1 && Board.todayReason(heldOnly[0]) == ("Held until you are back.", .answer), "kosmos#7924: a held question on Today, in the board's words")

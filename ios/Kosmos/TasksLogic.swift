@@ -466,6 +466,7 @@ enum Tasks {
         "stuck_auth": "Kosmos has seen it unable to sign in for a while. It cannot work until its account is reconnected.",
         "stuck_rate": "Kosmos has seen it paused by a rate limit for a while. It carries on when the limit lifts, or you can switch its model.",
         "own_bound": "Kosmos could not get it going, and stopped trying. Open it to see what it shows.",
+        "kos_refused": "Your permission settings refused one of its kosmos commands. Allow kosmos in its permission settings.",   // kosmos#10454
         "other": "Kosmos needs you to look at it.",
     ]
 
