@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: reportsoff-10422
-diff_hash: 950637cbb2e6daef7ca009a2c74a4186028df2621e2f70ed3ecddc8d23907b3b
+diff_hash: cd1d15c9a99d9d2f8cd21fe4b2108d94b15807da6c42699f6f5f2cc322e18fe1
 validation: focused (tools/pre-pr.sh after the rebase onto main with #10441, 2026-12-08 04:50 CST: tests 7152, fail 0; its one red was the coarse browser-check gate, cleared by the Browser-check trailer after the browser checks were run)
 subdir_audit: passed
 timestamp: 2026-12-08T10:54:54Z
@@ -108,3 +108,17 @@ after the loop is an empty one carrying the Browser-check trailer.
 ### Browser checks (after the loop)
 render-agent-pill-3958.js 72 pass; render-restarting-2019.js 116 pass; render-needsyou-dealarm-2808.js and
 render-project-needsyou-2699.js passed. render-not-running.js was not run: it needs a live board on 17421.
+
+### After the PR opened (CI): resolved by hand, re-reviewed 1 round
+CI suite node linux 1/3 was red: server.test.js "the board renderers hold the pack grammar" runs every card through
+test-support/fleet.js's strict proxy, which throws on a field /api/status does not emit, and stateCopyOf read
+reportsOff blind on cards that never carry it. The focused pre-PR did not choose server.test.js for a web/index.html
+change (it names the file 424 times, 0 chosen), which is why it was first seen on CI.
+- [BLOCKER] web/index.html stateCopyOf - blind read of reportsOff --> FIXED ('reportsOff' in a first, as
+  stateReadAttrs already did). That test fails without the guard and passes with it, run here.
+- The branch's own source pin followed the guarded line.
+- Re-review (Opus, the two fix commits): [WARNING] engine/cardlabel.js labelOf, the engine twin, read it blind too
+  --> FIXED (same guard). [NIT] the pin checks wording; cardlabel-5959 already runs stateCopyOf on the cases: left.
+  [NIT] two comments on one line --> FIXED (merged).
+- After the fixes: 153 tests across the cardlabel and reportsoff files and the pack grammar test pass.
+
