@@ -15963,7 +15963,11 @@ const server = http.createServer(async (req, res) => {
   if (pathname === '/api/remote/second-reset' && req.method === 'POST') {
     remote.secondReset()
       // #6611: `had` passes through when the connector reported it (null: nothing was cleared).
-      .then((got) => sendJson(res, got.ok ? 200 : 400, got.ok ? { ok: true, ...(got.had !== undefined ? { had: got.had } : {}) } : { error: got.because }))
+      .then((got) => {
+        // kosmos#9852: a second step reset (lost or burned) forgets every browser trusted on the old one.
+        if (got.ok) stepup.forgetTrusted();
+        sendJson(res, got.ok ? 200 : 400, got.ok ? { ok: true, ...(got.had !== undefined ? { had: got.had } : {}) } : { error: got.because });
+      })
       .catch((err) => sendJson(res, 500, { error: 'we could not reset the second factor: ' + (err && err.message) }));
     return;
   }

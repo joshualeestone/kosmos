@@ -109,7 +109,7 @@ test('kosmos#9852: removing a device forgets every trusted browser, on disk too'
   assert.equal(fs.existsSync(stepup.trustedFile()), false, 'the file outlived the forget');
   restart();
   assert.equal(stepup.passes({ ...win('b'), cookie: pair }, Date.now()), false);
-  assert.equal(stepup.passes({ ...win('e'), cookie: two.pair }, Date.now()), false, 'one browser was forgotten, not all');
+  assert.equal(stepup.passes({ ...win('e'), cookie: two.pair }, Date.now()), false, 'a second browser was still trusted after the forget');
   // And the route calls it: the forget sits on the remove branch of the device route.
   const src = fs.readFileSync(path.join(__dirname, 'server.js'), 'utf8');
   assert.match(src, /if \(verb === 'remove'\) stepup\.forgetTrusted\(\);/);
@@ -153,6 +153,9 @@ test('kosmos#9852: forget, sign-in and set-up each forget the trusted browsers a
   between('/api/remote/forget', 'if (got.kept)', "sendJson(res, 200, { ok: true, retired:");
   between('/api/remote/signin-register', 'if (!got.ok)', 'sendJson(res, 200, {');
   between('/api/remote/setup-complete', 'if (!got.ok)', 'sendJson(res, 200, { ok: true, status:');
+  between('/api/remote/second-reset', 'remote.secondReset()', 'sendJson(res, got.ok ? 200 : 400');
+  const reset = src.slice(src.indexOf("pathname === '/api/remote/second-reset'"), src.indexOf("pathname === '/api/remote/forget'"));
+  assert.match(reset, /if \(got\.ok\) stepup\.forgetTrusted\(\);/, 'the reset forgets even when it failed');
 });
 
 /* Review 1 (N2): a hand-edited or damaged file with many entries is read only up to the limit. */
@@ -171,4 +174,24 @@ test('kosmos#9852: the trusted file is read only up to its limit', () => {
   fs.writeFileSync(stepup.trustedFile(), JSON.stringify({ [kh]: { at: t, last: t }, ...many }), { mode: 0o600 });
   restart();
   assert.equal(stepup.passes({ ...win('b'), cookie: stepup.COOKIE + '=' + known }, Date.now()), true, 'CONTROL: an entry within the limit was not read');
+});
+
+/* Review 2: a forget while a code is being checked wins; the window keeps its own day, the browser is not trusted. */
+test('kosmos#9852: a forget during a code check leaves the browser untrusted', async () => {
+  const w = win('a');
+  await stepup.start(w, { macRequest });
+  let release;
+  const slow = async (m, route) => { if (route.endsWith('verify')) await new Promise((r) => { release = r; }); return macRequest(m, route); };
+  const pending = stepup.verify(w, '123456', { macRequest: slow });
+  await new Promise((r) => setImmediate(r));
+  stepup.forgetTrusted();
+  release();
+  const pair = (await pending).cookie.split(';')[0];
+  assert.equal(stepup.passes({ ...w, cookie: pair }, Date.now()), true, 'CONTROL: the window keeps its own day');
+  assert.equal(stepup.passes({ ...win('b'), cookie: pair }, Date.now()), false, 'the browser was trusted across a forget');
+  // CONTROL: with no forget, the same sequence trusts it.
+  const w2 = win('c');
+  await stepup.start(w2, { macRequest });
+  const pair2 = (await stepup.verify(w2, '123456', { macRequest })).cookie.split(';')[0];
+  assert.equal(stepup.passes({ ...win('d'), cookie: pair2 }, Date.now()), true);
 });
