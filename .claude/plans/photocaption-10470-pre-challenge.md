@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: photocaption-10470
-diff_hash: 478b5a297cf52a4d9361d389d26fbc4230932de9a1e4996af174a9c5a77addad
+diff_hash: b65b559545d5762ec3c72c3bc886b5c5aad3660fb2bc25011e8941f8992dbbc3
 validation: focused (tools/pre-pr.sh at 97d97cfe0e, 2026-12-08 05:00: PASSED, 97 test files and the gates, 1481 pass, 2 skipped, 0 failures; ios/LogicTests/run.sh 3110/3110 and run-room.sh 1288/1288 on this Mac; the iOS app itself is compiled by CI only)
 subdir_audit: passed (no subdir CLAUDE.md changed)
-timestamp: 2026-12-08T11:00:35Z
+timestamp: 2026-12-08T17:10:01Z
 iterations: 4
 converged: true
 ---
