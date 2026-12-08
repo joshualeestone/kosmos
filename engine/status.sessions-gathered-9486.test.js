@@ -272,7 +272,15 @@ test('kosmos#9486 slice 14: the status route refills the session list after its 
   assert.ok(gather > at && cards > gather, 'CONTROL: the gather or the card build moved');
   assert.ok(refill > gather && refill < cards, 'the session list is not refilled between the gather and the cards');
   // Review 1: right after the gather, before anything else the build reads (the removal records too).
-  assert.doesNotMatch(src.slice(gather, refill).split('\n').slice(1).join('\n'), /^\s*(const|let|if|for)\b/m, 'the build reads something between the gather and the refill');
+  // Blind review 12-08: slice 16's launchd probe wait (up to LAUNCH_PROBES_WAIT_MS) comes BEFORE the refill, so it
+  // cannot age the refilled list past its margin before the cards read it. That one block is the only thing allowed
+  // between the gather and the refill; it reads launchd, not the session list.
+  const probe = src.indexOf('await create.launchProbesForStatus(', at);
+  assert.ok(probe > gather && probe < refill, 'the refill does not come after the launch-probe wait');
+  const between = src.slice(gather, src.lastIndexOf('\n', refill)).split('\n').slice(1).join('\n')
+    .replace(/^\s*let launchProbes = null;\s*$/m, '')
+    .replace(/^\s*try \{ launchProbes = await create\.launchProbesForStatus\([^\n]*$/m, '');
+  assert.doesNotMatch(between, /^\s*(const|let|if|for|try)\b/m, 'the build reads something between the gather and the refill');
   const staleness = src.indexOf('instructions.staleness(a.sessionName', cards);
   assert.ok(staleness > cards && staleness - cards < 8000, 'CONTROL: the staleness read is not in the card build');
 });
