@@ -128,20 +128,26 @@ test('#10454: a cold transcript is not looked at again for COLD_RECHECK_MS (revi
   assert.deepEqual(notes, []);
 });
 
-test('#10454: a board restart does not re-tell an old refusal; a stale one, another runner, Windows and a bad roster are skipped', async () => {
+test('#10454 review 7: a board restart raises a standing refusal again from the tail; an older one is not; a stale one, another runner, Windows and a bad roster are skipped', async () => {
   const { file, notes, deps } = setup();
-  const t = '2026-12-08T05:09:00.000Z';
-  fs.writeFileSync(file, use('a', 'kosmos post x hi', t) + '\n' + result('a', DENIED('kosmos post x hi'), true, t) + '\n');
   const now = Date.parse('2026-12-08T05:10:00.000Z');
-  await kr.sweep({ agents: ROSTER, now, deps });   // first sweep: starts at the end, the backlog is not read
-  assert.deepEqual(notes, []);
-  // Control: the same file seen first on a LATER sweep (a new session) is read from its start, so it is noted.
-  const f2 = path.join(path.dirname(file), 'new.jsonl');
-  fs.writeFileSync(f2, fs.readFileSync(file));
-  deps.transcriptsIn = async () => [file, f2];
-  deps.book.lists.clear();   // the list is cached (LIST_EVERY_MS); a new listing finds the new session
+  // A refusal 40 minutes before the restart still stands: the first sweep raises it again (the push file holds the push).
+  const t = new Date(now - 40 * 60000).toISOString();
+  fs.writeFileSync(file, use('a', 'kosmos post x hi', t) + '\n' + result('a', DENIED('kosmos post x hi'), true, t) + '\n');
   await kr.sweep({ agents: ROSTER, now, deps });
-  assert.equal(notes.length, 1, 'the new session is read');
+  assert.equal(notes.length, 1, 'a refusal under FORGET_MS old is raised again after a restart');
+  // Control: one older than FORGET_MS is not.
+  const gone = setup();
+  const tg = new Date(now - kr.FORGET_MS - 60000).toISOString();
+  fs.writeFileSync(gone.file, use('a', 'kosmos post x hi', tg) + '\n' + result('a', DENIED('kosmos post x hi'), true, tg) + '\n');
+  await kr.sweep({ agents: ROSTER, now, deps: gone.deps });
+  assert.deepEqual(gone.notes, []);
+  // And one that went through after it, in the same tail, is not raised.
+  const fixed = setup();
+  const t2 = new Date(now - 30 * 60000).toISOString();
+  fs.writeFileSync(fixed.file, use('a', 'kosmos post x hi', t) + '\n' + result('a', DENIED('kosmos post x hi'), true, t) + '\n' + use('b', 'kosmos post x hi', t2) + '\n' + result('b', 'ok', false, t2) + '\n');
+  await kr.sweep({ agents: ROSTER, now, deps: fixed.deps });
+  assert.deepEqual(fixed.notes, [], 'a rule since changed is not raised after a restart');
   // Older than FRESH_MS: not raised.
   const old = setup();
   await kr.sweep({ agents: ROSTER, now, deps: old.deps });
@@ -298,4 +304,12 @@ test('#10454 review 5: an agent that leaves the roster leaves the sweep book', a
 
 test('#10454 review 6: a <<< here-string is not a heredoc', () => {
   assert.deepEqual([...kr.kosmosSubsAnywhere('cd d && kosmos reply <<<"hi"\nkosmos post r x')], ['reply', 'post']);
+});
+
+test('#10454 review 7: text that only mentions a kosmos command is not a call, and a long command is read in linear time', () => {
+  for (const c of ['grep -nE "refused|kosmos post" board.log', 'git commit -m "fix x\nkosmos post now reads stdin"', 'rg "(kosmos task" engine/']) assert.deepEqual([...kr.kosmosSubsAnywhere(c)], [], c);
+  const big = "node -e '" + 'a(b);c|d&e'.repeat(10000) + "'";
+  const t = process.hrtime.bigint();
+  kr.kosmosSubsAnywhere(big); kr.kosmosSubsAnywhere('a(b);c|d&e'.repeat(10000));
+  assert.ok(Number(process.hrtime.bigint() - t) / 1e6 < 200, 'two 100k-character commands took under 200 ms');
 });

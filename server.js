@@ -1774,7 +1774,7 @@ function tellOwnBound(key, it, shown, deps = {}) {
   }
   const drop = () => { if ((ownboundsPushed.get(pk) || {}).at === at) ownboundsPushed.delete(pk); if (krm) krm.pushUntold(key, at, krFile, krBook); };
   ownboundsPushed.set(pk, { at });
-  if (krm) krm.pushTold(key, at, krFile, krBook);
+  if (krm) krm.pushTold(key, at, null, krBook);   // in memory now; on disk only once the send went (review 7: no write per refused send)
   for (const [k, v] of ownboundsPushed) if (at - v.at >= 2 * ds.PUSH_GAP_MS) ownboundsPushed.delete(k);   // pruned after two days
   let sent = false;
   try {
@@ -1782,6 +1782,7 @@ function tellOwnBound(key, it, shown, deps = {}) {
       onResult: (ok) => { if (ok === false) drop(); } });
   } catch { sent = false; }
   if (sent !== true) drop();
+  else if (krm && krBook.pushed && krBook.pushed.get(key) === at) krm.pushTold(key, at, krFile, krBook);   // not if its sender already said it did not arrive
   else if (it.cls === 'kosrefused') sayOnce('told', `own-bound: ${shown} (${key}) ${it.evidence}, ${Math.round(it.forMs / 60000)} min ago; told the person\n`);   // kosmos#10454: a rule, not a give-up
   else sayOnce('told', `own-bound: ${shown} (${key}) ${it.cls} gave up ${Math.round(it.forMs / 60000)} min ago (${it.evidence}); told the person\n`);
   return sent === true;
