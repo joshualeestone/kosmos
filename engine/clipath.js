@@ -51,10 +51,6 @@ function kosmosCli(probeRoot) {
     surface has no one to refuse to. */
 function kosmosCliShown(probeRoot) {
   const cli = kosmosCli(probeRoot);
-  // kosmos#10451: the bare word where the agent's own PATH finds this very file, so a person's permission rule for the
-  // bare `kosmos` matches. Never for a test's probeRoot (that layout is not this machine's), and never until a lookup
-  // has answered: an unknown keeps the path, since a bare word that resolves to another binary is the worse failure.
-  if (probeRoot === undefined && cli !== 'kosmos' && bareIsSame(cli)) return 'kosmos';
   // Newlines are in the class too: a quoted path with a linebreak would
   // put a literal newline (and whatever follows it) inside the managed
   // block, which no other sanitizer ever sees. Marker strings likewise.
@@ -67,70 +63,185 @@ function kosmosCliShown(probeRoot) {
   return /[^A-Za-z0-9._/-]/.test(cli) ? '"' + cli + '"' : cli;
 }
 
-/* kosmos#10451: does the agent's bare `kosmos` run this same file?
-   The agent's shell takes its PATH from the person's login profile (where the installer wires ~/.local/bin, holding a
-   link to $KOSMOS_HOME/bin/kosmos), not from this board, which launchd often starts without it. So the question is
-   asked of a login shell (`$SHELL -l -c 'command -v kosmos'`), and both answers are compared by their real paths.
-   Asked in the background, bounded at LOOKUP_MS, and cached for REFRESH_MS: a teaching line never waits on a shell.
-   Until the first answer, and whenever the lookup fails, finds nothing, finds an alias or function, or finds a
-   different file, the answer is "not the same" and the full path is taught, as before. Not on Windows: there the
-   taught form is already the bare word (see installedKosmosCli below). */
+/* kosmos#10451: the command for ONE agent. The bare `kosmos` where everything that agent can run under that name is
+   this same file, so a person's permission rule for the bare word matches; the full path everywhere else, since a bare
+   word that runs another program (or nothing) is the worse failure.
+
+   What an agent's shell searches, and how each part is checked:
+     its job file's PATH   launchd starts the agent's supervisor with the PATH in the agent's job file, and the pane
+                           gets it (its absolute entries: bin/agent-supervisor.sh abs_path_only). Read from the file
+                           and walked here, with no shell: a runner that runs `bash -c` sees only this.
+     a tmux folder         the supervisor may put Homebrew's tmux folder first (its tmux repick), so those two folders
+                           may not hold a different kosmos either.
+     the person's profile  Claude Code reads the person's .zshrc (aliases and functions too), Codex a login shell. So an
+                           interactive login shell is started with the job file's PATH, and says what `command -v kosmos`
+                           finds and what its PATH became. An alias, a function, a different file, or an empty or
+                           relative entry (the folder the agent is in, which may be a cloned repo) keeps the full path.
+   Every kosmos found must be this same file, by real path, and at least one must be found in the job file's PATH.
+
+   The shell is asked in the background, in its own process group with its own timer (LOOKUP_MS), stdin closed, and its
+   answer cached per PATH for REFRESH_MS: a teaching line never waits on it. Until the first answer the full path is
+   taught. A lookup that fails or times out keeps the last answer instead of flipping it. Answers are kept in a small
+   file (ANSWERS_FILE under the data root) so a board that starts again teaches what it last knew while it asks again,
+   instead of the full path for a few seconds and then the bare word (each flip rewrites every agent's file). Only on a Mac, only for the
+   installed CLI (a source checkout keeps its path), and never as a real shell under a test run. */
 const LOOKUP_MS = 5000;
 const REFRESH_MS = 10 * 60 * 1000;
-let bareCache = null;      // { cli, same, at }
-let bareAsking = false;
-let lookupSeam = null;     // tests: (done) => done(err, stdout)
+const MARK = '@@kosmos-cli-10451@@';
+const TMUX_DIRS = ['/opt/homebrew/bin', '/usr/local/bin'];
+const shellAnswers = new Map();   // job PATH -> { real, same, at }
+const asking = new Set();
+let seams = {};                   // tests: { platform, cli, plist(sessionName), lookup(jobPath, done), answersFile }
+const ANSWERS_FILE = 'cli-bare-10451.json';
+let answersLoaded = false;
+
+/* Where the answers are kept, or null (a test run without a file of its own keeps none). */
+function answersPath() {
+  if (seams.answersFile !== undefined) return seams.answersFile;
+  if (process.env.NODE_TEST_CONTEXT || process.env.KOSMOS_TEST_RUN) return null;
+  try { return path.join(require('./store').ROOT, ANSWERS_FILE); } catch { return null; }
+}
+
+function loadAnswers() {
+  if (answersLoaded) return;
+  answersLoaded = true;
+  const file = answersPath();
+  if (!file) return;
+  try {
+    const saved = JSON.parse(fs.readFileSync(file, 'utf8'));
+    for (const [jobPath, a] of Object.entries(saved || {})) {
+      // Kept as what was last known, and due for asking again at once (at 0).
+      if (a && typeof a.real === 'string' && typeof a.same === 'boolean') shellAnswers.set(jobPath, { real: a.real, same: a.same, at: 0 });
+    }
+  } catch { /* none yet, or unreadable: start from nothing */ }
+}
+
+function saveAnswers() {
+  const file = answersPath();
+  if (!file) return;
+  const out = {};
+  for (const [jobPath, a] of shellAnswers) out[jobPath] = { real: a.real, same: a.same };
+  const tmp = file + '.' + process.pid + '.tmp';
+  try { fs.writeFileSync(tmp, JSON.stringify(out), { mode: 0o600 }); fs.renameSync(tmp, file); } catch { try { fs.unlinkSync(tmp); } catch { /* not made */ } }
+}
 
 function loginShell() {
   const fromEnv = process.env.SHELL;
   if (fromEnv && path.isAbsolute(fromEnv)) return fromEnv;
   try { const s = require('node:os').userInfo().shell; if (s && path.isAbsolute(s)) return s; } catch { /* none recorded */ }
-  return process.platform === 'darwin' ? '/bin/zsh' : '/bin/sh';
+  return '/bin/zsh';
 }
 
-function lookupBare(done) {
-  if (lookupSeam) return lookupSeam(done);
-  // A test run never starts the person's login shell: a test that wants an answer gives one through the seam.
-  if (process.env.NODE_TEST_CONTEXT || process.env.KOSMOS_TEST_RUN) return done(new Error('test run'), '');
-  const { execFile } = require('node:child_process');
-  const child = execFile(loginShell(), ['-l', '-c', 'command -v kosmos'],
-    { timeout: LOOKUP_MS, killSignal: 'SIGKILL', encoding: 'utf8', maxBuffer: 64 * 1024 },
-    (err, stdout) => done(err, stdout));
-  try { child.unref(); } catch { /* best effort */ }
+/* The PATH in an agent's launchd job file, or null. */
+function agentJobPath(sessionName) {
+  let text = null;
+  try {
+    text = seams.plist ? seams.plist(sessionName) : fs.readFileSync(require('./create').plistPath(sessionName), 'utf8');
+  } catch { text = null; }
+  if (typeof text !== 'string') return null;
+  const m = /<key>PATH<\/key>\s*<string>([^<]*)<\/string>/.exec(text);
+  if (!m) return null;
+  return m[1].replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&');
 }
 
-/* The last absolute path the lookup printed (a profile may print its own lines first), or null: an alias or a
-   function prints something else, and counts as not found. */
-function lookupAnswer(stdout) {
-  const lines = String(stdout || '').split('\n').map((l) => l.trim()).filter(Boolean);
-  const last = lines[lines.length - 1];
-  return last && path.isAbsolute(last) ? last : null;
-}
-
-function samePath(a, b) {
-  try { return fs.realpathSync(a) === fs.realpathSync(b); } catch { return false; }
-}
-
-function bareIsSame(cli) {
-  if (process.platform === 'win32') return false;
-  const now = Date.now();
-  const fresh = bareCache && bareCache.cli === cli && now - bareCache.at < REFRESH_MS;
-  if (!fresh && !bareAsking) {
-    bareAsking = true;
+/* Every executable `kosmos` in these folders, as real paths. */
+function kosmosesIn(dirs) {
+  const out = [];
+  for (const d of dirs) {
+    const f = path.join(d, 'kosmos');
     try {
-      lookupBare((err, stdout) => {
-        bareAsking = false;
-        const found = err ? null : lookupAnswer(stdout);
-        bareCache = { cli, same: Boolean(found) && samePath(found, cli), at: Date.now() };
-      });
-    } catch { bareAsking = false; bareCache = { cli, same: false, at: now }; }
+      const st = fs.statSync(f);
+      if (st.isFile() && (st.mode & 0o111)) out.push(fs.realpathSync(f));
+    } catch { /* none here */ }
   }
-  // A cached answer for this same cli is used even while a refresh runs; anything else is "not yet known".
-  return Boolean(bareCache && bareCache.cli === cli && bareCache.same);
+  return out;
 }
 
-/** Tests only: replace the login-shell lookup, and forget every answer. */
-function _bareForTest(seam) { lookupSeam = seam || null; bareCache = null; bareAsking = false; }
+/* What the shell printed after the marker: the lookup's answer and its PATH, or null. A profile may print first. */
+function shellAnswer(stdout) {
+  const s = String(stdout || '');
+  const at = s.lastIndexOf(MARK + '\n');
+  if (at < 0) return null;
+  const rest = s.slice(at + MARK.length + 1).split('\n');
+  if (rest.length < 2) return null;
+  return { found: rest[0], pathValue: rest[1] };
+}
+
+/* True when the shell found this same file and every kosmos on its PATH is this file, with no empty or relative entry. */
+function shellSaysSame(answer, real) {
+  if (!answer || !path.isAbsolute(answer.found)) return false;
+  let found;
+  try { found = fs.realpathSync(answer.found); } catch { return false; }
+  if (found !== real) return false;
+  const entries = String(answer.pathValue).split(':');
+  if (entries.some((e) => !path.isAbsolute(e))) return false;
+  return kosmosesIn(entries).every((f) => f === real);
+}
+
+function askShell(jobPath, done) {
+  if (seams.lookup) return seams.lookup(jobPath, done);
+  if (process.env.NODE_TEST_CONTEXT || process.env.KOSMOS_TEST_RUN) return done(new Error('test run'), '');
+  const { spawn } = require('node:child_process');
+  let out = '';
+  let finished = false;
+  let child = null;
+  const killGroup = () => { try { if (child && child.pid) process.kill(-child.pid, 'SIGKILL'); } catch { /* already gone */ } };
+  const finish = (err) => { if (finished) return; finished = true; clearTimeout(timer); killGroup(); done(err, out); };
+  const timer = setTimeout(() => finish(new Error('timed out')), LOOKUP_MS);
+  if (timer.unref) timer.unref();
+  try {
+    child = spawn(loginShell(), ['-i', '-l', '-c', "printf '\\n%s\\n%s\\n%s\\n' '" + MARK + "' \"$(command -v kosmos)\" \"$PATH\""],
+      { env: { ...process.env, PATH: jobPath }, cwd: require('node:os').homedir(), stdio: ['ignore', 'pipe', 'ignore'], detached: true });
+  } catch (e) { return finish(e); }
+  child.stdout.on('data', (b) => { if (out.length < 64 * 1024) out += b; });
+  if (child.stdout.unref) child.stdout.unref();
+  child.on('error', (e) => finish(e));
+  // A daemon the profile started may hold the pipe open: the group is killed at exit, and 'close' then comes.
+  child.on('exit', (code) => { if (code !== 0) finish(new Error('exit ' + code)); else killGroup(); });
+  child.on('close', () => finish(null));
+  child.unref();
+}
+
+function shellSays(jobPath, real) {
+  loadAnswers();
+  const now = Date.now();
+  const had = shellAnswers.get(jobPath);
+  if ((!had || now - had.at >= REFRESH_MS || had.real !== real) && !asking.has(jobPath)) {
+    asking.add(jobPath);
+    try {
+      askShell(jobPath, (err, stdout) => {
+        asking.delete(jobPath);
+        const answer = err ? null : shellAnswer(stdout);
+        const prev = shellAnswers.get(jobPath);
+        // No answer: keep what was known (a slow profile must not flip the spelling back and forth).
+        const same = answer ? shellSaysSame(answer, real) : Boolean(prev && prev.real === real && prev.same);
+        shellAnswers.set(jobPath, { real, same, at: Date.now() });
+        if (!prev || prev.same !== same || prev.real !== real) saveAnswers();
+      });
+    } catch { asking.delete(jobPath); }
+  }
+  const got = shellAnswers.get(jobPath);
+  return Boolean(got && got.real === real && got.same);
+}
+
+/** The kosmos command as one agent should be taught it: `kosmos` where everything that agent can run under that name
+    is this same file, otherwise kosmosCliShown(). */
+function kosmosCliShownFor(sessionName) {
+  const shown = kosmosCliShown();
+  if (!sessionName || (seams.platform || process.platform) !== 'darwin') return shown;
+  const cli = seams.cli || installedKosmosCli();
+  if (!cli || (!seams.cli && cli !== kosmosCli())) return shown;
+  let real;
+  try { real = fs.realpathSync(cli); } catch { return shown; }
+  const jobPath = agentJobPath(String(sessionName));
+  if (!jobPath) return shown;
+  const inJob = kosmosesIn(jobPath.split(':').filter((e) => path.isAbsolute(e)));
+  if (!inJob.length || !inJob.concat(kosmosesIn(TMUX_DIRS)).every((f) => f === real)) return shown;
+  return shellSays(jobPath, real) ? 'kosmos' : shown;
+}
+
+/** Tests only: stand in parts of the machine, and forget every answer. */
+function _bareForTest(s) { seams = s || {}; shellAnswers.clear(); asking.clear(); answersLoaded = false; }
 
 /**
  * The INSTALLED kosmos CLI path, or null. Unlike kosmosCli() this NEVER falls
@@ -159,4 +270,4 @@ function installedKosmosCli(probeRoot) {
   return null;
 }
 
-module.exports = { kosmosCli, kosmosCliShown, installedKosmosCli, lookupAnswer, _bareForTest };
+module.exports = { kosmosCli, kosmosCliShown, kosmosCliShownFor, installedKosmosCli, _bareForTest };

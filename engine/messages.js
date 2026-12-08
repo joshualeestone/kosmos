@@ -4369,14 +4369,15 @@ function list(agent) {
 const START = '<!-- kosmos:colleagues:start -->';
 const END = '<!-- kosmos:colleagues:end -->';
 
-function blockBody() {
+function blockBody(sessionName) {
   // ⚠️ The command is taught as THIS machine can run it (clipath): bare
   // `kosmos` is not on a stock install's PATH, and an agent whose shell
   // says "command not found" never reaches the engine, so its failure
   // leaves no trace for anyone to find. Existing agents' copies heal
   // through tellAgent's piggyback splice, so this body must stay derivable from
   // the machine alone (no per-agent state).
-  const cli = require('./clipath').kosmosCliShown();
+  // kosmos#10451: for a named agent, the bare word where that agent runs the same file; unnamed (at birth), the path.
+  const cli = sessionName ? require('./clipath').kosmosCliShownFor(sessionName) : require('./clipath').kosmosCliShown();
   return [
     '## Talking to your colleagues',
     '',

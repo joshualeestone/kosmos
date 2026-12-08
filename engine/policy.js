@@ -417,7 +417,7 @@ function tellAgent(sessionName, roster) {
     let next = record.state === 'saved'
       ? projects.spliceBlock(current.text || '', bodyFor(record.policies), START, END)
       : projects.removeBlock(current.text || '', START, END);
-    next = projects.healColleagues(next);
+    next = projects.healColleagues(next, sessionName);
     if (next === current.text) return { state: projects.TOLD.TOLD, because: null };
     instructions.write(sessionName, next, current.version, undefined, { who: 'kosmos', because: WROTE_WHY });
     return { state: projects.TOLD.TOLD, because: null, changed: true };   // #5534 slice 3: a running agent is owed a re-read

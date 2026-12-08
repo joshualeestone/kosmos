@@ -214,7 +214,7 @@ function tellAgent(sessionName, roster, opts) {
     // colleagues block heals on THIS writer too: same shared, marker-gated
     // heal, and the equality short-circuit below still protects the
     // one-deep .previous undo on a no-drift file.
-    next = projects.healColleagues(next);
+    next = projects.healColleagues(next, sessionName);
     if (next === current.text) return { state: projects.TOLD.TOLD, because: null, changed: false };
     instructions.write(sessionName, next, current.version, undefined, { who: 'kosmos', because: WROTE_WHY });
     return { state: projects.TOLD.TOLD, because: null, changed: true };   // kosmos#5304: the running agent is owed a re-read

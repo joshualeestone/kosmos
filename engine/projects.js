@@ -102,7 +102,7 @@ const instructions = require('./instructions');
 // the exact question the screen this replaced said it was waiting on. So the
 // project publishes the answer and the page renders it.
 const chat = require('./chat');
-const { kosmosCliShown } = require('./clipath');
+const { kosmosCliShown, kosmosCliShownFor } = require('./clipath');
 // One direction only: messages requires chat/store/limits, never projects,
 // so this edge (for the colleagues-block heal in tellAgent) cannot cycle.
 const messagesBlock = () => require('./messages');
@@ -4035,7 +4035,7 @@ function blockBody(projects, sessionName) {
   let any = false;
   // One resolution per block build, not one per project line (two to
   // three existsSync probes each).
-  const cliShown = kosmosCliShown();
+  const cliShown = kosmosCliShownFor(sessionName);   // kosmos#10451: the bare word where this agent runs the same file
   const lines = projects.map((p) => {
     // The room command rides each project line (View D): this block
     // re-splices on every membership change, so it is the one surface
@@ -4259,10 +4259,13 @@ function rulesChangedIn(oldText, newText, sessionName) {
   const old = String(oldText).slice(oldAt.start, oldAt.end).replace(/\r\n/g, '\n');   // kosmos#9466: a Windows editor's line ends are not a changed rule
   const now = String(newText).slice(newAt.start, newAt.end);
   const TASK_LINE = /^ {2}- task \d+ of /m;
-  const rules = blockRules(sessionName, kosmosCliShown());
-  const pieces = [rules.intro, rules.member];
-  if (TASK_LINE.test(old)) pieces.push(rules.tasks);
-  if (pieces.some((p) => now.includes(p.join('\n')) && !old.includes(p.join('\n')))) return true;
+  // kosmos#10451: the command may be spelled either way (the full path, or the bare word where this agent runs the same
+  // file), and a change of spelling alone is not a changed rule: a piece counts as there when either spelling is.
+  const spellings = [blockRules(sessionName, kosmosCliShown()), blockRules(sessionName, 'kosmos')];
+  const has = (text, key) => spellings.some((r) => text.includes(r[key].join('\n')));
+  const keys = ['intro', 'member'];
+  if (TASK_LINE.test(old)) keys.push('tasks');
+  if (keys.some((k) => has(now, k) && !has(old, k))) return true;
   // kosmos#8236: a project in both blocks that became, or stopped being, a test project is read again, as a pause or a
   // resume is told. Per project (review 3): joining or leaving a test project is announced by its own line, not here.
   const wasTest = testProjectsOf(old);
@@ -4429,7 +4432,7 @@ function tellAgent(sessionName, projects, roster, { refresh = false } = {}) {
     // a corrected command (the PATH fix) would otherwise reach only
     // newborn agents. The heal itself is in healColleagues below.
     // A refresh writes the section and nothing else: a heal is never quiet (#6180), and a refresh can be.
-    const next = refresh ? withProjects : healColleagues(withProjects);
+    const next = refresh ? withProjects : healColleagues(withProjects, sessionName);
     if (next === current.text) return { state: TOLD.TOLD, because: null, changed: false, added: [] };
     /* Why, in the reader's words, for the stale marker (#323): the projects
        changed, or only the colleagues list was healed. Never the two fused. */
@@ -4511,11 +4514,11 @@ function tellWriteBecause(raw) {
  * a no-drift file is never rewritten (protecting the one-deep .previous
  * undo).
  */
-function healColleagues(text) {
+function healColleagues(text, sessionName) {
   const mm = messagesBlock();
   const at = findBlock(String(text == null ? '' : text), mm.START, mm.END);
   if (!at || at.ambiguous) return text;
-  return spliceBlock(text, mm.blockBody(), mm.START, mm.END);
+  return spliceBlock(text, mm.blockBody(sessionName), mm.START, mm.END);
 }
 
 /**
@@ -4552,7 +4555,7 @@ function folderSentence(project) {
   }
   return ' Its folder `' + f + '` is not on this computer right now (moved, removed, or on a drive that is not connected), so ask your person where it is before you work in it.';
 }
-function membershipLine(project, kind) {
+function membershipLine(project, kind, sessionName) {
   const name = oneLine((project && project.name) || 'a project');
   if (kind === 'left') {
     return 'Kosmos took you off the project "' + name + '". Do not post to its room any more; your instructions no longer list it.';
@@ -4564,7 +4567,7 @@ function membershipLine(project, kind) {
   if (kind === 'listed') {
     const lfolder = folderSentence(project);
     const lroom = project && project.id
-      ? ' Post to the room (it wakes only the members it addresses: start with \'YourName -> Name:\', @-name them, or use @all) with: ' + kosmosCliShown() + ' post ' + oneLine(String(project.id)) + ' "your message".'
+      ? ' Post to the room (it wakes only the members it addresses: start with \'YourName -> Name:\', @-name them, or use @all) with: ' + kosmosCliShownFor(sessionName) + ' post ' + oneLine(String(project.id)) + ' "your message".'
       : '';
     return 'Your instructions now list the project "' + name + '".' + lfolder + lroom;
   }
@@ -4577,7 +4580,7 @@ function membershipLine(project, kind) {
   }
   const folder = folderSentence(project);
   const room = project && project.id
-    ? ' Post to the room (it wakes only the members it addresses: start with \'YourName -> Name:\', @-name them, or use @all) with: ' + kosmosCliShown() + ' post ' + oneLine(String(project.id)) + ' "your message".'
+    ? ' Post to the room (it wakes only the members it addresses: start with \'YourName -> Name:\', @-name them, or use @all) with: ' + kosmosCliShownFor(sessionName) + ' post ' + oneLine(String(project.id)) + ' "your message".'
     : '';
   return 'Kosmos put you on the project "' + name + '".' + folder + room
     // #2708: no generic "including any tasks" promise here -- the "Your projects"
@@ -4590,14 +4593,14 @@ function speakOfMembership(sessionName, project, kind, roster, { automatic = fal
   try {
     /* #4588 PR B: a timer's line (the auto-retell) goes through deliverAutomatic, which holds it on an empty shared quota. */
     const send = automatic ? chat.deliverAutomatic : chat.deliver;
-    return send(sessionName, membershipLine(project, kind), roster, undefined, undefined);
+    return send(sessionName, membershipLine(project, kind, sessionName), roster, undefined, undefined);
   } catch (err) {
     return { state: 'could_not', because: String((err && err.message) || 'we could not reach its window') };
   }
 }
 async function speakOfMembershipAsync(sessionName, project, kind, roster) {
   try {
-    return await chat.deliverAsync(sessionName, membershipLine(project, kind), roster, undefined, undefined);
+    return await chat.deliverAsync(sessionName, membershipLine(project, kind, sessionName), roster, undefined, undefined);
   } catch (err) {
     return { state: 'could_not', because: String((err && err.message) || 'we could not reach its window') };
   }
