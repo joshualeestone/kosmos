@@ -138,18 +138,22 @@ function readTokens(sessionName) {
   if (typeof kept.token === 'string') return [{ token: kept.token, instance: 'legacy', mintedAt: kept.mintedAt || null }];
   return [];
 }
-/* kosmos#10422 slice 2: the value of the newest token this agent holds (its current run's: one is minted per run), or
-   null. An older one can outlive a run that ended without retiring it, so only the newest is the current run. Read
-   only; never throws. The caller hashes it (the report hook's throttle key) and never shows it. */
+/* kosmos#10422 slice 2: { token, instance } of the newest token this agent holds (its current run's: one is minted per
+   run), or null. An older one can outlive a run that ended without retiring it, so only the newest is the current run.
+   The file is keyed by safeKey, which folds case, so tokens recorded under this exact name come first; unnamed (older)
+   ones count only when none is. Read only; never throws. The caller hashes the token and never shows it. */
 function newestTokenOf(sessionName) {
+  let held;
+  try { held = readTokens(sessionName).filter((t) => typeof t.token === 'string' && t.token); } catch { return null; }
+  const named = held.filter((t) => t.name === String(sessionName));
+  const pool = named.length ? named : held.filter((t) => typeof t.name !== 'string');
   let best = null;
-  try {
-    for (const t of readTokens(sessionName)) {
-      const ms = typeof t.mintedAt === 'string' ? Date.parse(t.mintedAt) : NaN;
-      if (typeof t.token === 'string' && t.token && (!best || (Number.isFinite(ms) && !(ms < best.ms)))) best = { token: t.token, ms: Number.isFinite(ms) ? ms : -Infinity };
-    }
-  } catch { return null; }
-  return best ? best.token : null;
+  for (const t of pool) {
+    const ms = typeof t.mintedAt === 'string' ? Date.parse(t.mintedAt) : NaN;
+    const at = Number.isFinite(ms) ? ms : -Infinity;
+    if (!best || !(at < best.at)) best = { token: t.token, instance: typeof t.instance === 'string' ? t.instance : '', at };
+  }
+  return best ? { token: best.token, instance: best.instance } : null;
 }
 
 /* #1787: the temp-then-rename writer, the symlink refusal and the directory

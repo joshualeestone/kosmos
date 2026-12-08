@@ -25,14 +25,15 @@ function launched() {
   assert.ok(m && m.ok, 'premise: the mint worked: ' + JSON.stringify(m));
   return { name, token: m.token, instance: m.instance };
 }
+const NONE = { found: false };
 const markIn = (dir, token) => { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(hook.reportOffMarkFor(token, dir), 's'); };
 
 test('kosmos#10422: a live run holding the hook\'s reporting-off mark marks the card; CONTROL: no mark, no field', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'thr-'));
   const { name, token } = launched();
-  assert.deepEqual(status.reportsOffFields(name, dir), {});
+  assert.deepEqual(status.reportsOffFields(name, NONE, dir), {});
   markIn(dir, token);
-  assert.deepEqual(status.reportsOffFields(name, dir), { reportsOff: true });
+  assert.deepEqual(status.reportsOffFields(name, NONE, dir), { reportsOff: true });
 });
 
 test('kosmos#10422: another agent\'s mark, or a retired run\'s, does not mark this card', () => {
@@ -40,11 +41,11 @@ test('kosmos#10422: another agent\'s mark, or a retired run\'s, does not mark th
   const a = launched();
   const b = launched();
   markIn(dir, b.token);
-  assert.deepEqual(status.reportsOffFields(a.name, dir), {}, 'b\'s mark marked a');
-  assert.deepEqual(status.reportsOffFields(b.name, dir), { reportsOff: true }, 'premise: b is marked');
+  assert.deepEqual(status.reportsOffFields(a.name, NONE, dir), {}, 'b\'s mark marked a');
+  assert.deepEqual(status.reportsOffFields(b.name, NONE, dir), { reportsOff: true }, 'premise: b is marked');
   sendertoken.retire(b.name, b.instance);
   assert.equal(sendertoken.newestTokenOf(b.name), null, 'premise: the run\'s token was retired');
-  assert.deepEqual(status.reportsOffFields(b.name, dir), {}, 'a run that ended still marks its card');
+  assert.deepEqual(status.reportsOffFields(b.name, NONE, dir), {}, 'a run that ended still marks its card');
 });
 
 test('kosmos#10422: an older run\'s mark left behind does not mark the current run; the current run\'s does', () => {
@@ -53,15 +54,38 @@ test('kosmos#10422: an older run\'s mark left behind does not mark the current r
   markIn(dir, old.token);   // a run that ended without retiring its token, its mark still there
   const now = sendertoken.mint(old.name);
   assert.ok(now && now.ok);
-  assert.equal(sendertoken.newestTokenOf(old.name), now.token, 'premise: the newest token is the new run\'s');
-  assert.deepEqual(status.reportsOffFields(old.name, dir), {}, 'the older run\'s mark pinned the current run');
+  assert.equal(sendertoken.newestTokenOf(old.name).token, now.token, 'premise: the newest token is the new run\'s');
+  assert.deepEqual(status.reportsOffFields(old.name, NONE, dir), {}, 'the older run\'s mark pinned the current run');
   markIn(dir, now.token);
-  assert.deepEqual(status.reportsOffFields(old.name, dir), { reportsOff: true });
+  assert.deepEqual(status.reportsOffFields(old.name, NONE, dir), { reportsOff: true });
+});
+
+test('kosmos#10422: a report from this run recorded after the mark clears it; one from another run, a server row or an older one does not', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'thr-'));
+  const { name, token, instance } = launched();
+  markIn(dir, token);
+  const markMs = fs.statSync(require('./kosmos-report-hook').reportOffMarkFor(token, dir)).mtimeMs;
+  const row = (ms, inst) => ({ found: true, state: 'working', at: new Date(ms).toISOString(), instance: inst });
+  assert.deepEqual(status.reportsOffFields(name, row(markMs + 1000, instance), dir), {}, 'this run\'s report did not clear it');
+  assert.deepEqual(status.reportsOffFields(name, row(markMs + 1000, 'another-run'), dir), { reportsOff: true }, 'another run\'s report cleared it');
+  assert.deepEqual(status.reportsOffFields(name, row(markMs + 1000, null), dir), { reportsOff: true }, 'a row naming no run (a server row) cleared it');
+  assert.deepEqual(status.reportsOffFields(name, row(markMs - 60000, instance), dir), { reportsOff: true }, 'a report from before the mark cleared it');
+});
+
+test('kosmos#10422: two agents whose names share a token file (case folds) each read only their own run', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'thr-'));
+  const upper = sendertoken.mint('Zz-Collide');
+  const lower = sendertoken.mint('zz-collide');
+  assert.ok(upper && upper.ok && lower && lower.ok);
+  markIn(dir, lower.token);
+  assert.equal(sendertoken.newestTokenOf('Zz-Collide').token, upper.token, 'premise: the exact name\'s token is chosen');
+  assert.deepEqual(status.reportsOffFields('Zz-Collide', NONE, dir), {}, 'the other agent\'s mark marked this card');
+  assert.deepEqual(status.reportsOffFields('zz-collide', NONE, dir), { reportsOff: true });
 });
 
 test('kosmos#10422: an agent holding no token is never marked', () => {
   assert.equal(sendertoken.newestTokenOf('zz-reportsoff-none'), null);
-  assert.deepEqual(status.reportsOffFields('zz-reportsoff-none', os.tmpdir()), {});
+  assert.deepEqual(status.reportsOffFields('zz-reportsoff-none', NONE, os.tmpdir()), {});
 });
 
 test('kosmos#10422: the mark the board looks for is the one the hook writes (same key, same default folder)', () => {
@@ -72,7 +96,7 @@ test('kosmos#10422: the mark the board looks for is the one the hook writes (sam
 
 test('kosmos#10422: the card carries it only for a Windows Claude agent of ours (source pin: the card needs a whole board)', () => {
   const src = fs.readFileSync(path.join(__dirname, 'status.js'), 'utf8');
-  assert.match(src, /\.\.\.\(\(isNamedOurs\(pane\) && require\('\.\/win32roster'\)\.isWin32Pane\(pane\) && cardRunnerOf\(pane\) === 'claude'\) \? reportsOffFields\(pane\.name\) : \{\}\),/);
+  assert.match(src, /\.\.\.\(\(isNamedOurs\(pane\) && require\('\.\/win32roster'\)\.isWin32Pane\(pane\) && cardRunnerOf\(pane\) === 'claude'\) \? reportsOffFields\(pane\.name, reportNow\) : \{\}\),/);
 });
 
 /* END TO END: the real hook, run as a Windows agent with the board down, then up; the real snapshot() between, with the
@@ -108,11 +132,21 @@ test('kosmos#10422 END TO END: the card shows the fallback from the hook\'s OFF 
     assert.ok(card(name), 'premise: the Windows agent has a card');
     assert.equal('reportsOff' in card(name), false, 'marked before the hook said anything');
     assert.match(await hookRun('SessionStart', 'startup', DOWN, m.token), /reporting is OFF/, 'premise: the hook said OFF');
-    await hookRun('SessionStart', 'startup', DOWN, gem.token);   // the same mark under a Gemini agent's token
+    assert.match(await hookRun('SessionStart', 'startup', DOWN, gem.token), /reporting is OFF/, 'premise: the same mark under a Gemini agent\'s token');
+    assert.ok(fs.existsSync(hook.reportOffMarkFor(gem.token)), 'premise: the Gemini run holds a mark');
     assert.equal(card(name).reportsOff, true, 'the hook said OFF and the card did not show it');
     assert.equal('reportsOff' in card('zz-reportsoff-gem'), false, 'a Gemini card was marked');
     assert.match(await hookRun('UserPromptSubmit', '', UP, m.token), /reporting is ON again/, 'premise: the hook said ON');
     assert.equal('reportsOff' in card(name), false, 'the hook said ON and the card still shows the fallback');
+    // A second run told OFF whose turn-end report gets through (no prompt yet) is cleared by the report itself.
+    const m2 = sendertoken.mint(name);
+    assert.match(await hookRun('SessionStart', 'startup', DOWN, m2.token), /reporting is OFF/);
+    assert.equal(card(name).reportsOff, true, 'premise: the new run is marked');
+    await new Promise((r) => setTimeout(r, 20));   // the report's time is after the mark's
+    const r = require('./selfreport').record(name, { state: 'idle', auto: true, instance: m2.instance });
+    assert.ok(r && r.ok !== false, 'premise: the report was recorded: ' + JSON.stringify(r));
+    assert.ok(fs.existsSync(hook.reportOffMarkFor(m2.token)), 'premise: the hook\'s mark is still there (no prompt yet)');
+    assert.equal('reportsOff' in card(name), false, 'a recorded report from this run did not clear the card');
   } finally {
     status.setPaneSource(null);
     status.setPaneCapture(null);

@@ -53,3 +53,18 @@ card half of the card's "Done when": the agent's card showed the fallback in the
   false, a non-boolean), the idle word (source pin), no em dash.
 - Mutants, each red: the mark check removed, the Claude-only guard removed, the card wiring removed, the hook writing
   to another folder, the wrong agent's tokens, the hover removed, only the first token read (not the newest).
+
+## Round 3 changes
+
+- **A recorded report clears the card, not only the hook's prompt.** The hook removes its mark only at a prompt the
+  board records, so an agent whose heartbeats and turn ends got through again would read "Not reporting" until its
+  next prompt. `reportsOffFields(name, report)` now also returns {} when the latest recorded row names the current run's
+  instance and was recorded at or after the mark's mtime. A row naming another run, or none (a server-written row), does
+  not count. The hover is "...until its reports arrive again" in effect: "It clears when its reports arrive again."
+  Weakest premise: the mark's mtime (written by the hook) and the report's time (written by the board) come from one
+  computer's clock; a report a moment before the mark's mtime does not clear it, the safe direction.
+- **Exact name first.** Token files are keyed by safeKey, which folds case, so `newestTokenOf` prefers tokens recorded
+  under the exact name and uses unnamed (older) ones only when none is.
+- "Not reporting" sits before "Not started yet" on purpose (a session told OFF before its first turn).
+- Mutants added, each red: the report clearing removed, the instance match removed, the after-the-mark check removed,
+  the exact-name preference removed.
