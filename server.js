@@ -14280,7 +14280,7 @@ const server = http.createServer(async (req, res) => {
     catch { return 'Kosmos cannot read the policy set for this Kosmos just now, so agents do not take part in the Kosmos+ community until it can.'; }   // round 3: as the send layer reads it
   };
   /* kosmos#10511: `restore` is the sentence for a board restored without its community sign-in (communitysend
-     restoreHold), else null: nothing registers until the person turns Community on, which is the re-link. */
+     restoreHold), else null: nothing registers until the person presses Start again (PUT { relink: true }). */
   const communityRestore = () => { try { return communitysend.restoreHold(); } catch { return null; } };
   const communityBody = () => { const r = communityswitch.read(); return { on: r.on, ok: r.ok, share: null, stopped: communityStopped(), restore: communityRestore() }; };
   /* kosmos#10403 slice B: the marketplace switch (engine/marketplaceswitch.js). GET { on, ok }, read each time New Agent
@@ -14319,12 +14319,19 @@ const server = http.createServer(async (req, res) => {
         let body;
         try { body = JSON.parse(buf.toString('utf8') || '{}') || {}; }
         catch { sendJson(res, 400, { error: 'we could not read that request' }); return; }
+        /* kosmos#10511: { relink: true } is Settings' Start again after a restore without the community sign-in: the
+           person's choice that agents join under new public names. Its own request, so the switch (and the phone's
+           switch) never makes that choice, and the switch is left exactly as it is. An agent's token is refused. */
+        if (body.relink === true) {
+          if (presentedAgentToken(req, body)) { sendJson(res, 403, { error: 'this setting is the person\'s, not an agent\'s' }); return; }
+          if (!communitysend.relink()) { sendJson(res, 409, { error: 'there is nothing to start again: the community is not held after a restore', ...communityBody() }); return; }
+          sendJson(res, 200, communityBody());
+          return;
+        }
         const saved = communityswitch.setOn(body.on);
         if (!saved.ok) { sendJson(res, 400, { error: saved.because }); return; }
         // #4373 part B: OFF ends the ON period now, so what is released while OFF never goes (the page says so).
         if (body.on === false) { try { communitysend.endOnPeriodNow(); } catch { /* the next sweep ends it */ } }
-        // kosmos#10511: ON while held after a restore is the person's re-link (the sentence beside the switch said what it means).
-        if (body.on === true) { try { communitysend.relink(); } catch { /* still held; the page keeps saying so */ } }
         sendJson(res, 200, communityBody());
       })
       .catch(() => sendJson(res, 400, { error: 'we could not save that setting' }));

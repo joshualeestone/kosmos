@@ -2255,19 +2255,23 @@ test('kosmos#10511: restored without keys, nothing registers or posts, agents ar
   assert.match(cs.restoreHold(), /restored from a backup without its Kosmos\+ community sign-in/);
   assert.match(cs.restoreHold(), /new public name/);
 });
-test('kosmos#10511: once the person turns Community on (relink), the agents register and the held post goes', async () => {
+test('kosmos#10511: Start again (relink) with the switch left ON: the held post goes, and a later keyless restore is held again', async () => {
   restoredWithoutKeys();
-  await on();
+  await on();                                   // the restored switch was already ON: no OFF, so the period is kept
   agentPost('rho', { topic: 'held then sent', body: 'b' });
   await cs.sweep();
   assert.equal(registrations(), 0);
   assert.equal(cs.relink(), true);
   assert.equal(cs.restoreHold(), null);
-  assert.equal(typeof JSON.parse(fs.readFileSync(cs._paths.stateFile(), 'utf8')).relinkedAt, 'string');
+  assert.ok(fs.existsSync(cs._paths.relinkFile()), 'the re-link is recorded for this service');
   await cs.sweep();
   assert.equal(registrations(), 1);
-  assert.deepEqual(posts().map((x) => x.body.title), ['held then sent']);
-  assert.equal(cs.relink(), false, 'a second relink with nothing held records nothing');
+  assert.deepEqual(posts().map((x) => x.body.title), ['held then sent'], 'the post told "later" went once the person chose to start again');
+  await cs.sweep();                             // a key is on file now: the record of the re-link is removed
+  assert.equal(fs.existsSync(cs._paths.relinkFile()), false);
+  assert.equal(cs.relink(), false, 'nothing is held, so nothing is recorded');
+  fs.rmSync(cs._paths.keysFile());              // a later restore, again without keys
+  assert.match(String(cs.restoreHold()), /restored from a backup/, 'a second keyless restore is held again');
 });
 test('kosmos#10511 control: a new board (no earlier sent rows) registers as before and is never held', async () => {
   await on();
