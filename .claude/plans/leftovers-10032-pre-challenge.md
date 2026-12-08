@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: leftovers-10032
-diff_hash: 3a4e666b6ac7eaa778e89457d659d66ff52249e57c063486123e44ce07bdf3f5
+diff_hash: c14e2b35432575ae4d0fcafe5676cab2ff8426cd2299a48c3194ce87470c92bd
 validation: engine/remove.win32-restart-3431 46/46, engine/accountmove-6173 21/21, server.decline-imports-8039 8/8, server.trust-restart-fallback-2129 5/5, engine/create.codexlock-5434 12/12, engine/win32stop 34/34, engine/create.test.js --test-name-pattern=10032 1/1; full suite and Windows jobs via CI
 subdir_audit: passed
-timestamp: 2026-12-07T14:23:28Z
+timestamp: 2026-12-08T12:41:19Z
 iterations: 6
 converged: true
 ---
@@ -41,3 +41,5 @@ Rehashed 2026-12-07 04:14 CST after the rebase onto main bb80bfb0f2: the change 
 
 #### Iteration (post-review change, Splinter 12-07 08:20 rule)
 A change made after the review at 755bb64f2d, reviewed by one blind round (Sonnet, read-only): The rebase onto bb80bfb0f2 was resolved by hand on the one module.exports line of server.js. Reviewer: every key main had is present, the branch's two keys added, none duplicated, both point at defined functions; range-diff shows no other change than hunk headers and that line. [NIT] one export lacks its card comment. Ship: yes.
+
+- Rebased onto main 4c2acc57f5 on 12-08 (06:41 CST): only server.js's module.exports line conflicted, resolved as main's line plus this branch's own entries; every other file's patch id equals the reviewed one, and server.js is identical apart from that line. The PR's six test files and fixture-discipline pass (366, 0 fail). Phrase: resolved by hand, the exports line only, no line of the change itself changed.
