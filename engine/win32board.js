@@ -172,7 +172,7 @@ function setSpawner(fn) { spawner = fn; }
  * PROCESS. The pointer indirection is win32anchor's design, unchanged: the task
  * command is fixed forever and the shared `engine-path` file decides which app it
  * runs, so ONE refresh moves the board, and every agent started after it, onto a new install. An agent whose
- * supervisor is already running keeps the code it started with until it restarts (kosmos#10375).
+ * supervisor is already running keeps what it loaded at its start until it restarts (kosmos#10375).
  *
  * 🛑 IT MUST NOT BE A WRAPPER THAT SPAWNS server.js AS A CHILD, which was the
  * obvious shape and is the wrong one. `schtasks /End` terminates the task's

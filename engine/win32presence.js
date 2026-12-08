@@ -31,31 +31,40 @@ function stateDir() { return path.join(store.ROOT, 'win32-state'); }
 function presencePath(name) { return path.join(stateDir(), store.safeKey(name) + PRESENCE_EXT); }
 function randomPipe() { return PIPE_PREFIX + crypto.randomBytes(8).toString('hex'); }
 
-/** `name`'s presence record, or null when there is none or it cannot be read as one. */
-function readPresence(name) {
+/* The whole record when it is one (the checks readPresence makes), else null. kosmos#10375 reads its `app` too. */
+function readRecord(name) {
   let rec;
   try { rec = JSON.parse(fs.readFileSync(presencePath(name), 'utf8')); } catch { return null; }
   if (!rec || typeof rec !== 'object' || rec.v !== PRESENCE_VERSION) return null;
   if (!Number.isInteger(rec.pid) || rec.pid <= 0 || typeof rec.pipe !== 'string' || !rec.pipe) return null;
   if (process.platform === 'win32' && !PIPE_SHAPE.test(rec.pipe)) return null;   // only a pipe of ours (whole name) is proof
-  return { pid: rec.pid, pipe: rec.pipe };
+  return rec;
+}
+
+/** `name`'s presence record, or null when there is none or it cannot be read as one. */
+function readPresence(name) {
+  const rec = readRecord(name);
+  return rec ? { pid: rec.pid, pipe: rec.pipe } : null;
+}
+
+/* kosmos#10375: the Kosmos version `name`'s supervisor started on: a string; null when its record names none (written
+   before records carried it, so by a different version than this code); undefined when there is no record, it is not
+   one, or its process is gone (a supervisor that died without removing it). Only the process is asked, never the pipe
+   (a look at the pipe opens a connection, and this runs on every poll); a pid taken by another process reads as alive.
+   `isAlive` is a test seam. */
+function startedOnVersion(name, isAlive) {
+  const rec = readRecord(name);
+  if (!rec) return undefined;
+  let alive = true;
+  try { alive = (isAlive || require('./win32orphan').pidAlive)(rec.pid) === true; } catch { alive = true; }   // could not tell: as presenceByName
+  if (!alive) return undefined;
+  return typeof rec.app === 'string' && rec.app ? rec.app : null;
 }
 
 /* Removes `name`'s record only if it names `ownerPid`: during a restart the new supervisor may already have written
    its own, and the old one's stop must not erase it. Claim by rename, then decide, as clearState does. A rename that
    fails for another reason (the board reading the file at that moment) leaves the record; once this process has
    exited its pipe and pid are gone, so the reader judges it dead, which is true. */
-/* kosmos#10375: the Kosmos version `name`'s supervisor started on, from its presence record: a string, or null when
-   the record names none (a supervisor that started before records carried it, so older than this code), or undefined
-   when there is no valid record (no live supervisor to ask about). A supervisor keeps the code it started with until
-   it restarts: an update moves only the board and the supervisors started after it. */
-function startedOnVersion(name) {
-  if (!readPresence(name)) return undefined;
-  let rec;
-  try { rec = JSON.parse(fs.readFileSync(presencePath(name), 'utf8')); } catch { return undefined; }
-  return rec && typeof rec.app === 'string' && rec.app ? rec.app : null;
-}
-
 function clearPresence(name, ownerPid) {
   const at = presencePath(name);
   /* Read first: a record that already names someone else is never claimed, so a failed put-back cannot lose it. */
@@ -81,6 +90,12 @@ function clearPresence(name, ownerPid) {
   return false;
 }
 
+/* kosmos#10375: the version this process loaded (read once, at the supervisor's start). opts.appVersion is a test seam. */
+function appVersionOf(o) {
+  if (typeof o.appVersion === 'string') return o.appVersion;
+  try { return String(require('../package.json').version || ''); } catch { return ''; }
+}
+
 /**
  * The supervisor's side. Listens on a fresh pipe and, once it is listening, writes the record. Never throws, and
  * never keeps the process alive (the server is unref'd). Returns `{ stop() }`; stop removes the record (if it is
@@ -88,12 +103,6 @@ function clearPresence(name, ownerPid) {
  * that happens before it listens, no record is written, so the agent falls back to the state-file rule. (An error
  * after listening leaves the record, which the reader's pipe and pid rules then judge.)
  */
-/* kosmos#10375: the version this process loaded (read once, at the supervisor's start). opts.appVersion is a test seam. */
-function appVersionOf(o) {
-  if (typeof o.appVersion === 'string') return o.appVersion;
-  try { return String(require('../package.json').version || ''); } catch { return ''; }
-}
-
 function start(name, opts) {
   const o = opts || {};
   const onProblem = typeof o.onProblem === 'function' ? o.onProblem : () => {};
