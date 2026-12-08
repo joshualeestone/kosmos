@@ -44,7 +44,8 @@ let WAIT_MS = 15000;
 const DEFAULT_WAIT_MS = WAIT_MS;
 /* Test seam: shortens the wait, so the slow-queue path is reached without waiting 15 s; no argument restores it. */
 function setWaitMs(ms) { WAIT_MS = ms === undefined ? DEFAULT_WAIT_MS : ms; }
-/* The HEIF brands a phone photo carries in its ftyp box (an iPhone writes heic; mif1 is the generic still image). */
+/* The HEIF brands a phone photo carries in its ftyp box (an iPhone writes heic; mif1 is the generic still image, which
+   an AVIF may also carry as its major brand: sips reads AVIF too, so one that arrives that way is copied like a HEIC). */
 const HEIF_BRANDS = new Set(['heic', 'heix', 'heim', 'heis', 'mif1']);
 const MAX_PIXELS = 50 * 1000 * 1000;   // review 6: a 48 MP phone photo fits; a 16-bit 100 MP PNG would decode to near 1 GB
 
@@ -116,6 +117,9 @@ function wanted(rec) {
   const f = attachments.imageFacts(head);
   if (f && f.width * f.height > MAX_PIXELS) return false;
   if (f && Math.max(f.width, f.height) <= SMALLER_SIDE) return false;   // already no larger than the copy would be
+  /* Review 8: a HEIF photo is always asked its size (sips -g, in the queue): its size is not read here, and a copy is
+     a JPEG many agents can open where a HEIC is not, so a small-on-disk 12 MP HEIC still gets one. */
+  if (formatOf(head) === 'heif') return true;
   if (st.size > SMALLER_OVER_BYTES) return true;
   return !!f && Math.max(f.width, f.height) > SMALLER_OVER_SIDE;
 }
@@ -168,7 +172,8 @@ function make(rec) {
          else, or nothing, or a copy no smaller, makes none). */
       const f = headFacts(tmp);
       if (!f || f.type !== 'image/jpeg') return null;
-      if (fs.statSync(tmp).size >= fs.statSync(rec.file).size) return null;
+      /* For a HEIF the copy is also a JPEG an agent can open, so it is kept even when no smaller on disk (review 8). */
+      if (formatOf(headOf(rec.file)) !== 'heif' && fs.statSync(tmp).size >= fs.statSync(rec.file).size) return null;
       /* The upload was taken back while sips ran (the person left; server.js discardStored): write nothing into it. */
       if (!fs.existsSync(path.join(rec.dir, 'record.json'))) return null;
       fs.renameSync(tmp, out);

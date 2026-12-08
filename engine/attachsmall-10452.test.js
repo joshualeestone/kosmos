@@ -115,7 +115,7 @@ test('kosmos#10452: a GIF or WebP, which can be animated, gets no copy however l
   assert.equal(called, 0);
 });
 
-test('kosmos#10452: an image with no readable size, heavy on disk, is copied; a copy no smaller is dropped', async () => {
+test('kosmos#10452: a HEIC, heavy or small on disk, is copied even when the JPEG is larger; a PNG copy no smaller is dropped (review 8)', async () => {
   useStandIn();
   small.setProber(() => ({ width: 4032, height: 3024 }));
   const heic = Buffer.concat([Buffer.from('\0\0\0\x18ftypheic', 'latin1'), crypto.randomBytes(small.SMALLER_OVER_BYTES + 1)]);
@@ -123,10 +123,17 @@ test('kosmos#10452: an image with no readable size, heavy on disk, is copied; a 
   assert.equal(rec.kind, 'image', 'premise: HEIC is stored as an image');
   assert.equal(small.wanted(rec), true);
   assert.ok(await small.make(rec));
-  const rec2 = attachments.save('project', 'p1', { name: 'IMG_0004.heic', type: 'image/heic', bytes: heic });
-  small.setResizer((file, out) => fs.writeFileSync(out, Buffer.concat([TINY_JPEG, Buffer.alloc(heic.length)])));
-  assert.equal(await small.make(rec2), null, 'a copy larger than the original was kept');
-  assert.equal(small.smallerOf(rec2), null);
+  // A 12 MP HEIC of 1 MB (under the 2 MB bar), whose JPEG copy is larger on disk: still copied, the JPEG is readable.
+  const light = Buffer.concat([Buffer.from('\0\0\0\x18ftypheic', 'latin1'), crypto.randomBytes(1024 * 1024)]);
+  const rec2 = attachments.save('project', 'p1', { name: 'IMG_0004.heic', type: 'image/heic', bytes: light });
+  small.setResizer((file, out) => fs.writeFileSync(out, Buffer.concat([TINY_JPEG, Buffer.alloc(light.length)])));
+  assert.equal(small.wanted(rec2), true);
+  assert.ok(await small.make(rec2), 'a light HEIC got no copy');
+  // CONTROL: a PNG whose copy would be no smaller gets none.
+  const pngRec = attachments.save('project', 'p1', { name: 'IMG_0004.png', type: 'image/png', bytes: png(3000, 2000) });
+  small.setResizer((file, out) => fs.writeFileSync(out, Buffer.concat([TINY_JPEG, Buffer.alloc(fs.statSync(file).size)])));
+  assert.equal(await small.make(pngRec), null, 'a PNG copy larger than the original was kept');
+  assert.equal(small.smallerOf(pngRec), null);
 });
 
 test('kosmos#10452: an image whose size is not in the bytes read is asked its size first; huge, small or unknown gets no copy (review 3)', async () => {
