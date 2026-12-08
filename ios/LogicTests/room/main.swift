@@ -2793,5 +2793,57 @@ do {
     let store = (try? String(contentsOf: repo.appendingPathComponent("ios/Kosmos/ProjectsView.swift"), encoding: .utf8)) ?? ""
     check(store.contains("if let s = ProcessInfo.processInfo.environment[\"KOSMOS_SAMPLE_ROOM_SLOW\"].flatMap(Double.init), s > 0 {"), "kosmos#9644: the slow sample room does nothing unless it is asked for")
 }
+// kosmos#10515: an outside row under the owner's label (invited_as), as the board's xWho and pjRoomFilterRows.
+do {
+    func ext(_ from: String?, _ label: String?, agent: Bool = false, id: String = "x1") -> Board.RoomRow {
+        var r = Board.RoomRow(id: id, atRaw: nil, at: nil, kind: .external, from: from, byPerson: false, text: "Hello")
+        r.externalAgent = agent
+        r.invitedAs = label
+        return r
+    }
+    func who(_ r: Board.RoomRow, _ fallback: String? = nil) -> [String] { let w = Board.externalWho(r, fallback: fallback); return [w.who, w.line] }
+    // The board's own cases (web.invitedas-guestwalk.test.js, "xWho: the one rule the row and the Block dialog share").
+    check(who(ext("someone who joined", "Scout"), "this person") == ["Scout", "the name you gave them"], "kosmos#10515: the label stands in for the joining fallback")
+    check(who(ext("  ", "Scout")) == ["Scout", "the name you gave them"], "kosmos#10515: the label stands in for a blank name")
+    check(who(ext(nil, "Scout")) == ["Scout", "the name you gave them"], "kosmos#10515: the label stands in for no name")
+    check(who(ext("Dana Ruiz", "Scout")) == ["Dana Ruiz", "invited as Scout"], "kosmos#10515: a name the guest gave keeps its place, the label beside it")
+    check(who(ext("Scout", "Scout")) == ["Scout", "invited as Scout"], "kosmos#10515: a typed name equal to the label is still marked as the guest's")
+    check(who(ext("someone who joined", nil), "this person") == ["someone who joined", ""], "kosmos#10515: no label, the row as before")
+    check(who(ext(nil, nil), "this person") == ["this person", ""], "kosmos#10515: neither, the caller's fallback")
+    check(who(ext(nil, nil)) == ["Someone outside", ""], "kosmos#10515: neither and no fallback, Someone outside")
+    check(who(ext("", "Scout", agent: true), "this agent") == ["this agent", "on the Kosmos you invited as Scout"],
+          "kosmos#10515: an agent is never stood in for; the line says whose Kosmos it came from")
+    // The board says the same (a change there turns this red), and the fallback is the one the joining side sends.
+    check(boardPage.contains("const X_JOINED_FALLBACK = '" + Board.joinedFallback + "';"), "kosmos#10515: the board's joining fallback is the phone's")
+    check(boardPage.contains("const standIn = !!as && m.fromKind !== 'agent' && (!own || own === X_JOINED_FALLBACK);")
+          && boardPage.contains("const line = !as ? '' : standIn ? 'the name you gave them'")
+          && boardPage.contains("(m.fromKind === 'agent' ? 'on the Kosmos you invited as ' + as : 'invited as ' + as);"),
+          "kosmos#10515: the board's xWho still says what the phone mirrors")
+    let server = (try? String(contentsOf: URL(fileURLWithPath: ProcessInfo.processInfo.environment["KOSMOS_REPO"] ?? ".").appendingPathComponent("server.js"), encoding: .utf8)) ?? ""
+    check(server.contains(": '" + Board.joinedFallback + "';"), "kosmos#10515: the joining side still sends the fallback the phone stands the label in for")
+    // The route's invited_as, read trimmed; blank or not a string is none (CONTROL: the same row without it).
+    let page = #"{"ok":true,"rows":[{"kind":"external","id":"x-3f2a9c1e-77aa-4b1d-9c2e-0a1b2c3d4e61","from":"someone who joined","fromKind":"person","invited_as":"  Scout ","text":"hi","at":"2026-12-08T15:50:57.110Z"},{"kind":"external","id":"x-3f2a9c1e-77aa-4b1d-9c2e-0a1b2c3d4e62","from":"someone who joined","fromKind":"person","invited_as":"   ","text":"hi","at":"2026-12-08T15:50:58.110Z"},{"kind":"external","id":"x-3f2a9c1e-77aa-4b1d-9c2e-0a1b2c3d4e63","from":"someone who joined","fromKind":"person","invited_as":7,"text":"hi","at":"2026-12-08T15:50:59.110Z"}]}"#
+    let parsed = Board.parseRoom(Data(page.utf8))?.rows ?? []
+    check(parsed.map(\.invitedAs) == ["Scout", nil, nil], "kosmos#10515: invited_as is read trimmed, and a blank or a number is none")
+    check(parsed.first.map { Board.externalWho($0).who } == "Scout", "kosmos#10515: a parsed labelled guest shows the label")
+    // Search: by the name shown and by the label, never by the line that explains it (the board's arms).
+    let rows = [ext("someone who joined", "Scout", id: "x1"), ext("Dana Ruiz", "Pal", id: "x2")]
+    func ids(_ q: String) -> [String] { Board.roomFilter(rows, name: { _ in nil }, query: q).map(\.id) }
+    check(ids("scout") == ["x1"], "kosmos#10515: found by the label standing in")
+    check(ids("pal") == ["x2"], "kosmos#10515: found by the label beside a name")
+    check(ids("dana") == ["x2"], "kosmos#10515: found by the name the guest gave")
+    check(ids("someone who joined") == [], "kosmos#10515: not by words the row no longer shows")
+    check(ids("invited") == [] && ids("kosmos") == [] && ids("gave") == [], "kosmos#10515: not by the words of the explanation line")
+    check(Board.roomFilter([ext("zoe@elsewhere", "Pal")], name: { $0 == "zoe@elsewhere" ? "Zoe Park" : nil }, query: "park").count == 1,
+          "kosmos#10515: a name the guest gave still goes through the name lookup, as pjNameOf")
+    check(boardPage.contains("m.kind === 'external' ? (({ who, as }) => (as && who === as && String(m.from || '').trim() !== as ? as : (pjNameOf(p, m.from) || m.from || '')) + (as ? ' ' + as : ''))(xWho(m))"),
+          "kosmos#10515: the board's external search arm still says what the phone mirrors")
+    // The block toast names what the dialog showed, its stand-ins sentence-cased, as the board's.
+    check(Board.blockedToastName(Board.externalWho(ext("someone who joined", "Scout"), fallback: "this person").who) == "Scout", "kosmos#10515: the toast names the label the dialog showed")
+    check(Board.blockedToastName(Board.externalWho(ext("someone who joined", nil), fallback: "this person").who) == "Someone who joined", "kosmos#10515: the fallback, sentence-cased")
+    check(Board.blockedToastName(Board.externalWho(ext(nil, nil), fallback: "this person").who) == "This person", "kosmos#10515: no name, This person")
+    check(boardPage.contains("const opens = blockedWho === 'this person' ? 'This person' : blockedWho === X_JOINED_FALLBACK ? 'Someone who joined' : blockedWho;"),
+          "kosmos#10515: the board's toast still sentence-cases the same stand-ins")
+}
 print(failed == 0 ? "VERDICT: PASS \(passed)/\(passed + failed)" : "VERDICT: FAIL \(failed) of \(passed + failed)")
 exit(failed == 0 ? 0 : 1)

@@ -2030,7 +2030,7 @@ struct RoomView: View {
     private func displayName(_ row: Board.RoomRow) -> String {
         if row.byPerson { return "You" }
         // An outside sender's own words, never mapped to a local agent's name (the board's pjRoomRow, #3851).
-        if row.kind == .external { return row.from.flatMap { $0.isEmpty ? nil : $0 } ?? "Someone outside" }
+        if row.kind == .external { return Board.externalWho(row).who }   // kosmos#10515: the owner's label, as xWho
         return row.from.map { store.names[$0] ?? $0 } ?? "Kosmos"
     }
 
@@ -2602,6 +2602,11 @@ struct RoomBubble: View {
                     Text(name).font(.footnote.weight(.semibold)).foregroundColor(Palette.primary)
                     if row.kind == .external {
                         Text(row.externalAgent ? "External agent" : "External").font(.caption2).foregroundColor(Palette.secondary)
+                        // kosmos#10515: says when the name, or the account, is the owner's own label (the board's .msg-ext-as).
+                        let line = Board.externalWho(row).line
+                        if !line.isEmpty {
+                            Text(line).font(.caption2).foregroundColor(Palette.secondary).lineLimit(1)
+                        }
                     }
                 }
             }
