@@ -138,6 +138,11 @@ object LinkPreview {
         }
     }
 
+    /** Whether a trim-memory level drops the pictures (DropPicturesOnLowMemory): RUNNING_LOW (10) and RUNNING_CRITICAL
+     *  (15) while in front, on the Androids that still send them, and BACKGROUND (40) or more; never UI_HIDDEN (20) alone
+     *  or RUNNING_MODERATE (5). From Android 14 only UI_HIDDEN and BACKGROUND are sent. */
+    fun dropsOnTrim(level: Int): Boolean = level == 10 || level == 15 || level >= 40
+
     /** The most bytes a picture answer is read to (a page's picture is often a large JPEG; past this it is not drawn). */
     const val pictureMaxBytes = 8 * 1024 * 1024
 
@@ -155,16 +160,28 @@ object LinkPreview {
         /** How many cards on screen show each picture: a shown picture is never pushed out past [cap], so more cards than
          *  [cap] on screen at once cannot push each other out and fetch again in a loop (they go over the cap instead). */
         val shown: Map<String, Int> = emptyMap(),
+        /** Retries so far per picture since the last drop, at most [maxRetries]; and a count that moves with each, so a
+         *  card on screen asks again without leaving the screen (the iPhone asks again only when the card is drawn
+         *  again; a card at the bottom of a chat would otherwise never get a picture whose first ask found no session). */
+        val tries: Map<String, Int> = emptyMap(),
+        val tick: Int = 0,
     ) {
         /** Whether to ask for [path] now: not kept, not already on its way. */
         fun wants(path: String): Boolean = path !in kept && path !in asked
 
         fun asking(path: String): Pictures<T> = copy(asked = asked + path)
 
-        /** An answer that came back with nothing to keep: asked again when drawn again only when [retry] (otherwise it
-         *  stays asked, so it is not fetched again until the pictures are dropped). */
-        fun failed(path: String, since: Int, retry: Boolean): Pictures<T> =
-            if (since != generation || !retry) this else copy(asked = asked - path)
+        /** An answer that came back with nothing to keep: asked again only when [retry], at most [maxRetries] times
+         *  (otherwise it stays asked, so it is not fetched again until the pictures are dropped). */
+        fun failed(path: String, since: Int, retry: Boolean): Pictures<T> {
+            if (since != generation || !retry) return this
+            val n = tries[path] ?: 0
+            if (n >= maxRetries) return this   // settled after the last retry
+            return copy(asked = asked - path, tries = tries + (path to n + 1), tick = tick + 1)
+        }
+
+        /** How long to wait before a retry is asked for: longer each time. */
+        fun retryAfterMs(path: String): Long = 3_000L * ((tries[path] ?: 0) + 1)
 
         /** A card showing [path] came on screen, or went. */
         fun onScreen(path: String): Pictures<T> = copy(shown = shown + (path to (shown[path] ?: 0) + 1))
@@ -192,6 +209,9 @@ object LinkPreview {
         /** A memory warning: every picture goes, and answers on their way are not kept. The cards on screen stay counted. */
         fun dropped(): Pictures<T> = Pictures(generation = generation + 1, shown = shown)
 
-        companion object { const val cap = 12 }
+        companion object {
+            const val cap = 12
+            const val maxRetries = 3
+        }
     }
 }

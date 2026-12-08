@@ -64,6 +64,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
@@ -226,7 +227,7 @@ fun ChatScreen(
     /** kosmos#8046 slice E1: opens a row's files on the phone; null draws the plain "open it on your computer" line. */
     files: ChatFileOpener? = null,
     /** kosmos#8046 (audit item 1): the pictures of this chat's link preview cards; null draws cards without them. */
-    previews: LinkPreviewPictures? = null,
+    previews: LinkPreviewPictures<ImageBitmap>? = null,
     /** kosmos#8046 slice C2: Send as a new message, on a phone-sent reply the Mac refused because its original is gone. */
     onSendAsNew: suspend (String) -> Unit = {},
     /** kosmos#8046 slice C2 part 3: toggle the person's reaction (emoji) on the agent's message at `at`. */
@@ -568,7 +569,7 @@ private fun Conversation(
     loaded: ChatSearch.Loaded? = null,
     files: ChatFileOpener? = null,
     /** kosmos#8046 (audit item 1): the pictures of this chat's link preview cards; null draws cards without them. */
-    previews: LinkPreviewPictures? = null,
+    previews: LinkPreviewPictures<ImageBitmap>? = null,
     onReply: (Chat.Row) -> Unit = {}, onSendAsNew: suspend (String) -> Unit = {},
     onReact: (emoji: String, at: String) -> Unit = { _, _ -> },
 ) {
@@ -1117,7 +1118,7 @@ private fun MessageRow(
     react: ((String) -> Unit)? = null, onRetry: (Chat.Row) -> Unit,
     files: ChatFileOpener? = null,
     /** kosmos#8046 (audit item 1): the pictures of this chat's link preview cards; null draws cards without them. */
-    previews: LinkPreviewPictures? = null,
+    previews: LinkPreviewPictures<ImageBitmap>? = null,
 ) {
     val r = item.row
     val top = if (item.firstOfRun) 8.dp else 2.dp

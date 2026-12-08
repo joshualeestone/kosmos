@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -39,13 +40,14 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
 import androidx.compose.ui.unit.sp
-import androidx.compose.material3.Text
 import io.kosmos.app.board.BoardBytes
 import io.kosmos.app.board.BoardRequest
 import io.kosmos.app.board.LinkPreview
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -88,19 +90,20 @@ fun LinkPreviewCard(preview: LinkPreview.Preview, picture: ImageBitmap?, width: 
 }
 
 /**
- * A row's preview card with its picture: asks [pictures] for the picture when drawn, and again after a drop or once the
- * picture was let go past the cap (the iPhone's previewTaskKey), and opens the address as the bubble's links do (a phone
- * with no app for it does nothing). [pictures] is fixed for the screen it belongs to.
+ * A row's preview card with its picture: asks [pictures] for the picture when drawn, and again after a drop, after a
+ * retry is due, or once the picture was let go past the cap (the iPhone's previewTaskKey), and opens the address as the
+ * bubble's links do (a phone with no app for it does nothing). [pictures] is fixed for the screen it belongs to.
  */
 @Composable
-fun LinkPreviewUnder(preview: LinkPreview.Preview, pictures: LinkPreviewPictures?, width: Dp, colors: LinkPreviewColors,
-                     modifier: Modifier = Modifier) {
+fun LinkPreviewUnder(preview: LinkPreview.Preview, pictures: LinkPreviewPictures<ImageBitmap>?, width: Dp,
+                     colors: LinkPreviewColors, modifier: Modifier = Modifier) {
     val path = preview.image
-    // Only this card's own picture and the drop count are read, so a change to another card's picture does not redraw
-    // this one.
+    // Only this card's own picture, the drop count and the retry count are read, so a change to another card's picture
+    // does not redraw this one.
     val store = pictures?.store?.collectAsState()
     val picture by remember(store, path) { derivedStateOf { path?.let { store?.value?.kept?.get(it) } } }
     val generation by remember(store) { derivedStateOf { store?.value?.generation ?: 0 } }
+    val tick by remember(store) { derivedStateOf { store?.value?.tick ?: 0 } }
     if (pictures != null && path != null) {
         // Counted on screen while drawn, so a picture in view is never the one pushed out (LinkPreview.Pictures.keep).
         DisposableEffect(pictures, path) {
@@ -108,25 +111,25 @@ fun LinkPreviewUnder(preview: LinkPreview.Preview, pictures: LinkPreviewPictures
             onDispose { pictures.offScreen(path) }
         }
         val held = picture != null
-        LaunchedEffect(pictures, path, generation, held) { if (!held) pictures.want(path) }
+        LaunchedEffect(pictures, path, generation, tick, held) { if (!held) pictures.want(path) }
     }
     val uris = LocalUriHandler.current
     LinkPreviewCard(preview, picture, width, colors,
         open = { u -> try { uris.openUri(u) } catch (_: Exception) { } }, modifier = modifier)
 }
 
-/** Drops [pictures] when the phone runs low on memory (the iPhone's memory warning); drawn cards fetch theirs again. */
+/**
+ * Drops [pictures] when the phone asks for memory back; drawn cards fetch theirs again (the iPhone's memory warning, which
+ * re-fetches the same way). From Android 14 (API 34) only UI_HIDDEN and BACKGROUND are sent: BACKGROUND (the app in the
+ * background and on the system's list to be cleared) drops them, UI_HIDDEN alone does not, so a short trip away keeps
+ * the cards. Earlier Androids also send RUNNING_LOW and RUNNING_CRITICAL while in front, and onLowMemory.
+ */
 @Composable
-fun DropPicturesOnLowMemory(pictures: LinkPreviewPictures) {
+fun DropPicturesOnLowMemory(pictures: LinkPreviewPictures<*>) {
     val context = LocalContext.current.applicationContext
     DisposableEffect(context, pictures) {
         val callbacks = object : ComponentCallbacks2 {
-            // Only while running short (RUNNING_LOW, RUNNING_CRITICAL), as the iPhone's memory warning: not UI_HIDDEN or the
-            // background levels, so going to the background and back does not blank every card.
-            override fun onTrimMemory(level: Int) {
-                @Suppress("DEPRECATION")
-                if (level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW || level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL) pictures.drop()
-            }
+            override fun onTrimMemory(level: Int) { if (LinkPreview.dropsOnTrim(level)) pictures.drop() }
             override fun onConfigurationChanged(newConfig: Configuration) {}
             @Deprecated("Deprecated in Java")
             override fun onLowMemory() { pictures.drop() }
@@ -136,22 +139,33 @@ fun DropPicturesOnLowMemory(pictures: LinkPreviewPictures) {
     }
 }
 
+/** The pictures for one open chat, or for the rooms, on the phone: decoded as [LinkPreviewPictures.decodeBitmap]. */
+fun linkPreviewPictures(mac: String, cookie: suspend () -> String?, scope: CoroutineScope,
+                        fetch: (BoardRequest, Int) -> BoardBytes): LinkPreviewPictures<ImageBitmap> =
+    LinkPreviewPictures(mac, cookie, scope, fetch, decode = LinkPreviewPictures::decodeBitmap)
+
 /**
  * The pictures for the cards of one open chat or room (the iPhone's BoardClient previewImages): fetched through the
  * Mac's own route with the screen's session, decoded off the main thread at most [LinkPreview.pictureMaxSidePx] on the
- * longer side, the newest [LinkPreview.Pictures.cap] kept, nothing on disk. [drop] on a memory warning; the whole object
- * goes with the screen. Its decisions are LinkPreview.Pictures (unit-tested); this is network and decoding.
- * Main thread only for [want] and [drop] (the store is read and written there).
+ * longer side, the newest [LinkPreview.Pictures.cap] kept, nothing on disk. Its decisions are LinkPreview.Pictures and
+ * LinkPreview.pictureAnswer (unit-tested), and this loop is tested with a fake fetch (LinkPreviewPicturesTest).
+ * Main thread only for [want], [drop], [onScreen] and [offScreen] when [scope] is the main thread's (the store is read
+ * and written there); [decode] and [fetch] run on [io].
  */
-class LinkPreviewPictures(
+class LinkPreviewPictures<T>(
     private val mac: String,
     private val cookie: suspend () -> String?,
     private val scope: CoroutineScope,
-    /** The GET, kept to at most the given bytes (UrlBoardNet.fetchBytes on the phone). Called off the main thread. */
+    /** The GET, kept to at most the given bytes (UrlBoardNet.fetchBytes on the phone). Called on [io]. */
     private val fetch: (BoardRequest, Int) -> BoardBytes,
+    private val decode: (ByteArray) -> T?,
+    private val io: CoroutineDispatcher = Dispatchers.IO,
+    /** Waits before a retry is asked for (a test passes one that does not wait). */
+    private val pause: suspend (Long) -> Unit = { delay(it) },
+    private val warn: (String, Throwable) -> Unit = { m, e -> Log.w(TAG, m, e) },
 ) {
-    private val _store = MutableStateFlow(LinkPreview.Pictures<ImageBitmap>())
-    val store: StateFlow<LinkPreview.Pictures<ImageBitmap>> = _store
+    private val _store = MutableStateFlow(LinkPreview.Pictures<T>())
+    val store: StateFlow<LinkPreview.Pictures<T>> = _store
 
     fun want(path: String) {
         val now = _store.value
@@ -161,7 +175,7 @@ class LinkPreviewPictures(
         scope.launch {
             // TAKE with the picture, or what the answer came to (LinkPreview.pictureAnswer). Cancelled with the chat: the
             // store is then not written at all.
-            val (answer, pic) = withContext(Dispatchers.IO) {
+            val (answer, pic) = withContext(io) {
                 try {
                     val c = cookie()
                     val request = LinkPreview.imageRequest(mac, path, c)
@@ -174,12 +188,15 @@ class LinkPreviewPictures(
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    Log.w(TAG, "a link preview picture could not be fetched", e)
+                    warn("a link preview picture could not be fetched", e)
                     LinkPreview.Answer.RETRY to null
                 }
             }
-            _store.value = if (pic != null) _store.value.keep(path, pic, since)
-                else _store.value.failed(path, since, retry = answer == LinkPreview.Answer.RETRY)
+            if (pic != null) { _store.value = _store.value.keep(path, pic, since); return@launch }
+            val retry = answer == LinkPreview.Answer.RETRY
+            // A retry waits, longer each time; the store then says to ask again (or that it is settled).
+            if (retry) pause(_store.value.retryAfterMs(path))
+            _store.value = _store.value.failed(path, since, retry)
         }
     }
 
@@ -188,12 +205,15 @@ class LinkPreviewPictures(
     fun onScreen(path: String) { _store.value = _store.value.onScreen(path) }
     fun offScreen(path: String) { _store.value = _store.value.offScreen(path) }
 
-    private fun decode(bytes: ByteArray): ImageBitmap? {
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-        val opts = BitmapFactory.Options().apply { inSampleSize = LinkPreview.sampleSize(bounds.outWidth, bounds.outHeight) }
-        return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)?.asImageBitmap()
-    }
+    companion object {
+        private const val TAG = "LinkPreviewPictures"
 
-    private companion object { const val TAG = "LinkPreviewPictures" }
+        /** BitmapFactory, at [LinkPreview.sampleSize]: never decoded at full size. */
+        fun decodeBitmap(bytes: ByteArray): ImageBitmap? {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+            val opts = BitmapFactory.Options().apply { inSampleSize = LinkPreview.sampleSize(bounds.outWidth, bounds.outHeight) }
+            return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)?.asImageBitmap()
+        }
+    }
 }
