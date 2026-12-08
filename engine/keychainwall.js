@@ -291,7 +291,6 @@ const HOME_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
    of its own would otherwise derive the board's store, the workers folder and the projects folder from that home, so
    the kosmos CLI in it would find no board token and could not post. The supervisor pins all three to these values. */
 function ownHomePins() {
-  const os = require('os');
   const home = process.env.AGENT_WORKFORCE_HOME || os.homedir();
   return {
     AGENT_WORKFORCE_DATA: path.dirname(store.currentDataRoot()),
@@ -338,7 +337,7 @@ function decideHome(name, runner, { platform = process.platform, run = runTool, 
   }
   const def = run(SECURITY, ['default-keychain'], env);
   if (def.status !== 0 || real(def.out.trim().replace(/^"|"$/g, '')) !== real(kc)) return stop('its own keychain is not the one the system would use under its home');
-  if (!helperOk(helper)) return stop('the check that its keychain is unlocked (' + helper + ') is not on this computer');
+  if (!helperOk(helper)) return stop('the check that its keychain is unlocked (' + helper + ') is not on this computer: it comes in a later Kosmos build, and until then an agent listed for a home of its own does not start');
   const st = run(helper, ['status', kc], env);
   if (st.status !== 0) return stop('whether its keychain is unlocked could not be checked (' + (st.err || 'exit code ' + st.status) + ')');
   if (st.out.trim() !== 'unlocked') return stop('its keychain is locked, and a locked keychain would ask you for a password in a dialog');
