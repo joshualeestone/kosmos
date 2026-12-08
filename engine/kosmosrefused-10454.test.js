@@ -1,5 +1,6 @@
 'use strict';
 /* kosmos#10454: a permission rule that refuses an agent's kosmos command is read from its transcript and said once. */
+require('../test-support/tmpscope');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -24,7 +25,7 @@ test('#10454: one simple kosmos command counts, by its program word', () => {
     'kosmos post x hi &>/dev/null',                                             // review 1
     "kosmos post --stdin x <<'KOSMOS_END' >/dev/null\nbody\nKOSMOS_END",       // measured on this Mac's refusals
     "kosmos post --stdin x <<'E' 2>&1\nbody\nE",
-  ]) assert.equal(kr.isKosmosCall(c), true, c);
+  ]) assert.notEqual(kr.kosmosCallOf(c), null, c);
   assert.equal(kr.kosmosCallOf('kosmos task list x'), 'task');
   assert.equal(kr.kosmosCallOf('kosmos --stdin post x'), 'post');
   assert.equal(kr.kosmosCallOf('kosmos --help'), '');
@@ -45,7 +46,7 @@ test('#10454: a chained, substituted or other command does not count (which piec
     'kosmos post x "unclosed',
     '(kosmos accounts)',
     '',
-  ]) assert.equal(kr.isKosmosCall(c), false, c);
+  ]) assert.equal(kr.kosmosCallOf(c), null, c);
 });
 
 test('#10454: a refusal of a kosmos call is found; its controls are not', () => {
@@ -91,26 +92,26 @@ function setup() {
   };
   return { dir, file, notes, deps };
 }
-const ROSTER = [{ name: 'ada', sessionName: 'ada-s', isNamedOurs: true, runner: 'claude', state: 'working' }];
+const ROSTER = [{ key: 'ada-s', name: 'ada', runner: 'claude' }];   // what kr.agentsOf gives the sweep
 
 test('#10454: the sweep notes a fresh refusal once read, and a later call that went through recovers it', async () => {
   const { file, notes, deps } = setup();
   const now = Date.parse('2026-12-08T05:10:00.000Z');
-  await kr.sweep({ roster: ROSTER, now, deps });   // the first sweep starts at the end: an empty file
+  await kr.sweep({ agents: ROSTER, now, deps });   // the first sweep starts at the end: an empty file
   fs.appendFileSync(file, use('a', 'kosmos post x hi', '2026-12-08T05:09:00.000Z') + '\n' + result('a', DENIED('kosmos post x hi'), true, '2026-12-08T05:09:00.000Z') + '\n');
-  await kr.sweep({ roster: ROSTER, now, deps });
+  await kr.sweep({ agents: ROSTER, now, deps });
   assert.deepEqual(notes, [['note', 'ada-s', 'kosrefused', kr.EVIDENCE]]);
   // Another subcommand going through does not end it (review 1: a rule on `kosmos post` alone).
   fs.appendFileSync(file, use('b', 'kosmos task list x', '2026-12-08T05:11:00.000Z') + '\n' + result('b', 'ok', false, '2026-12-08T05:11:00.000Z') + '\n');
-  await kr.sweep({ roster: ROSTER, now: now + 60000, deps });
+  await kr.sweep({ agents: ROSTER, now: now + 60000, deps });
   assert.equal(notes.length, 1, 'kosmos task went through, but post is still refused');
   // An OLDER success of the same subcommand, read late, does not end it (review 1).
   fs.appendFileSync(file, use('c', 'kosmos post x hi', '2026-12-08T05:00:00.000Z') + '\n' + result('c', 'ok', false, '2026-12-08T05:00:00.000Z') + '\n');
-  await kr.sweep({ roster: ROSTER, now: now + 120000, deps });
+  await kr.sweep({ agents: ROSTER, now: now + 120000, deps });
   assert.equal(notes.length, 1, 'an older post success does not clear a newer post refusal');
   // A newer success of the same subcommand does.
   fs.appendFileSync(file, use('d', 'kosmos post x hi', '2026-12-08T05:12:00.000Z') + '\n' + result('d', 'ok', false, '2026-12-08T05:12:00.000Z') + '\n');
-  await kr.sweep({ roster: ROSTER, now: now + 180000, deps });
+  await kr.sweep({ agents: ROSTER, now: now + 180000, deps });
   assert.deepEqual(notes[1], ['recovered', 'ada-s', 'kosrefused']);
 });
 
@@ -119,10 +120,10 @@ test('#10454: a cold transcript is not looked at again for COLD_RECHECK_MS (revi
   let stats = 0;
   deps.stat = async () => { stats++; return { size: 0, mtimeMs: 0 }; };
   const now = Date.parse('2026-12-08T05:10:00.000Z');
-  await kr.sweep({ roster: ROSTER, now, deps });
-  await kr.sweep({ roster: ROSTER, now: now + 60000, deps });
+  await kr.sweep({ agents: ROSTER, now, deps });
+  await kr.sweep({ agents: ROSTER, now: now + 60000, deps });
   assert.equal(stats, 1, 'stat once, then skipped while cold');
-  await kr.sweep({ roster: ROSTER, now: now + kr.COLD_RECHECK_MS + 1, deps });
+  await kr.sweep({ agents: ROSTER, now: now + kr.COLD_RECHECK_MS + 1, deps });
   assert.equal(stats, 2, 'looked at again after the recheck time');
   assert.deepEqual(notes, []);
 });
@@ -132,32 +133,32 @@ test('#10454: a board restart does not re-tell an old refusal; a stale one, anot
   const t = '2026-12-08T05:09:00.000Z';
   fs.writeFileSync(file, use('a', 'kosmos post x hi', t) + '\n' + result('a', DENIED('kosmos post x hi'), true, t) + '\n');
   const now = Date.parse('2026-12-08T05:10:00.000Z');
-  await kr.sweep({ roster: ROSTER, now, deps });   // first sweep: starts at the end, the backlog is not read
+  await kr.sweep({ agents: ROSTER, now, deps });   // first sweep: starts at the end, the backlog is not read
   assert.deepEqual(notes, []);
   // Control: the same file seen first on a LATER sweep (a new session) is read from its start, so it is noted.
   const f2 = path.join(path.dirname(file), 'new.jsonl');
   fs.writeFileSync(f2, fs.readFileSync(file));
   deps.transcriptsIn = async () => [file, f2];
   deps.book.lists.clear();   // the list is cached (LIST_EVERY_MS); a new listing finds the new session
-  await kr.sweep({ roster: ROSTER, now, deps });
+  await kr.sweep({ agents: ROSTER, now, deps });
   assert.equal(notes.length, 1, 'the new session is read');
   // Older than FRESH_MS: not raised.
   const old = setup();
-  await kr.sweep({ roster: ROSTER, now, deps: old.deps });
+  await kr.sweep({ agents: ROSTER, now, deps: old.deps });
   const t0 = new Date(now - kr.FRESH_MS - 1000).toISOString();
   fs.appendFileSync(old.file, use('a', 'kosmos post x hi', t0) + '\n' + result('a', DENIED('kosmos post x hi'), true, t0) + '\n');
-  await kr.sweep({ roster: ROSTER, now, deps: old.deps });
+  await kr.sweep({ agents: ROSTER, now, deps: old.deps });
   assert.deepEqual(old.notes, []);
-  for (const [roster, extra] of [
+  for (const [agents, extra] of [
     [[{ ...ROSTER[0], runner: 'codex' }], {}],
     [ROSTER, { platform: 'win32' }],
     [null, {}],
   ]) {
     const s = setup();
-    await kr.sweep({ roster, now, deps: { ...s.deps, ...extra } });
+    await kr.sweep({ agents, now, deps: { ...s.deps, ...extra } });
     fs.appendFileSync(s.file, use('a', 'kosmos post x hi', t) + '\n' + result('a', DENIED('kosmos post x hi'), true, t) + '\n');
-    await kr.sweep({ roster, now, deps: { ...s.deps, ...extra } });
-    assert.deepEqual(s.notes, [], JSON.stringify(extra) + ' ' + JSON.stringify(roster && roster[0].runner));
+    await kr.sweep({ agents, now, deps: { ...s.deps, ...extra } });
+    assert.deepEqual(s.notes, [], JSON.stringify(extra) + ' ' + JSON.stringify(agents && agents[0].runner));
   }
 });
 
@@ -190,19 +191,19 @@ test("#10454: the agent's own project and its tasks word it as a refusal, not a 
 test('#10454 review 2: a chained kosmos call that went through clears; it never raises', async () => {
   const { file, notes, deps } = setup();
   const now = Date.parse('2026-12-08T05:10:00.000Z');
-  await kr.sweep({ roster: ROSTER, now, deps });
+  await kr.sweep({ agents: ROSTER, now, deps });
   fs.appendFileSync(file, use('a', 'cd d && kosmos post r x', '2026-12-08T05:08:00.000Z') + '\n' + result('a', DENIED('cd d && kosmos post r x'), true, '2026-12-08T05:08:00.000Z') + '\n');
-  await kr.sweep({ roster: ROSTER, now, deps });
+  await kr.sweep({ agents: ROSTER, now, deps });
   assert.deepEqual(notes, [], 'a refused chained call raises nothing');
   fs.appendFileSync(file, use('b', 'kosmos post r x', '2026-12-08T05:09:00.000Z') + '\n' + result('b', DENIED('kosmos post r x'), true, '2026-12-08T05:09:00.000Z') + '\n');
-  await kr.sweep({ roster: ROSTER, now, deps });
+  await kr.sweep({ agents: ROSTER, now, deps });
   assert.equal(notes.length, 1);
   // Equal time is not after: the same instant cannot show the rule was changed.
   fs.appendFileSync(file, use('c', 'cd d && kosmos post r y', '2026-12-08T05:09:00.000Z') + '\n' + result('c', 'ok', false, '2026-12-08T05:09:00.000Z') + '\n');
-  await kr.sweep({ roster: ROSTER, now: now + 1000, deps });
+  await kr.sweep({ agents: ROSTER, now: now + 1000, deps });
   assert.equal(notes.length, 1, 'a success at the same instant does not clear');
   fs.appendFileSync(file, use('d', 'cd d && kosmos post r y', '2026-12-08T05:10:30.000Z') + '\n' + result('d', 'ok', false, '2026-12-08T05:10:30.000Z') + '\n');
-  await kr.sweep({ roster: ROSTER, now: now + 60000, deps });
+  await kr.sweep({ agents: ROSTER, now: now + 60000, deps });
   assert.deepEqual(notes[1], ['recovered', 'ada-s', 'kosrefused'], 'a later chained success clears');
   assert.deepEqual([...kr.kosmosSubsAnywhere('git -C ~/work/kosmos log')], [], 'a path is not a kosmos call');
 });
@@ -210,24 +211,32 @@ test('#10454 review 2: a chained kosmos call that went through clears; it never 
 test('#10454 review 2: a refused subcommand not refused again for FORGET_MS is forgotten', async () => {
   const { file, notes, deps } = setup();
   const now = Date.parse('2026-12-08T05:10:00.000Z');
-  await kr.sweep({ roster: ROSTER, now, deps });
+  await kr.sweep({ agents: ROSTER, now, deps });
   fs.appendFileSync(file, use('a', 'kosmos post x hi', '2026-12-08T05:09:00.000Z') + '\n' + result('a', DENIED('kosmos post x hi'), true, '2026-12-08T05:09:00.000Z') + '\n');
-  await kr.sweep({ roster: ROSTER, now, deps });
+  await kr.sweep({ agents: ROSTER, now, deps });
   assert.equal(deps.book.agents.get('ada-s').size, 1);
-  await kr.sweep({ roster: ROSTER, now: Date.parse('2026-12-08T05:09:00.000Z') + kr.FORGET_MS - 1, deps });
+  await kr.sweep({ agents: ROSTER, now: Date.parse('2026-12-08T05:09:00.000Z') + kr.FORGET_MS - 1, deps });
   assert.equal(deps.book.agents.has('ada-s'), true, 'kept just before');
-  await kr.sweep({ roster: ROSTER, now: Date.parse('2026-12-08T05:09:00.000Z') + kr.FORGET_MS, deps });
+  await kr.sweep({ agents: ROSTER, now: Date.parse('2026-12-08T05:09:00.000Z') + kr.FORGET_MS, deps });
   assert.equal(deps.book.agents.has('ada-s'), false, 'forgotten at FORGET_MS');
   assert.deepEqual(notes[1], ['recovered', 'ada-s', 'kosrefused'], 'and the card line ends with it');
 });
 
-test('#10454 review 2: the phone is told at most once a day per agent', () => {
-  const book = {};
+test('#10454 review 3: the once-a-day push is kept on disk and only for a push that went', () => {
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'kosref-')), kr.PUSH_FILE);
   const t = Date.parse('2026-12-08T05:00:00.000Z');
-  assert.equal(kr.pushDue(book, 'ada-s', t), true);
-  assert.equal(kr.pushDue(book, 'ada-s', t + 60000), false, 'a flip an hour later is not pushed');
-  assert.equal(kr.pushDue(book, 'bob-s', t + 60000), true, 'another agent is');
-  assert.equal(kr.pushDue(book, 'ada-s', t + kr.PUSH_EVERY_MS), true, 'a day later it is');
+  let book = {};
+  assert.equal(kr.pushDue('ada-s', t, file, book), true);
+  kr.pushTold('ada-s', t, file, book);
+  assert.equal(kr.pushDue('ada-s', t + 60000, file, book), false, 'a flip a minute later is not pushed');
+  assert.equal(kr.pushDue('bob-s', t + 60000, file, book), true, 'another agent is');
+  book = {};   // a board restart: memory empty, the file remains
+  assert.equal(kr.pushDue('ada-s', t + 3600000, file, book), false, 'a restart does not re-arm the day');
+  assert.equal(kr.pushDue('ada-s', t + kr.PUSH_EVERY_MS, file, book), true, 'a day later it is due');
+  kr.pushUntold('ada-s', t, file, book);
+  assert.equal(kr.pushDue('ada-s', t + 60000, file, {}), true, 'a push that did not go out is not counted');
+  fs.writeFileSync(file, '{not json');
+  assert.equal(kr.pushDue('ada-s', t, file, {}), true, 'an unreadable file reads as not told');
 });
 
 test('#10454 review 2: the transcript list is read again only every LIST_EVERY_MS', async () => {
@@ -236,20 +245,20 @@ test('#10454 review 2: the transcript list is read again only every LIST_EVERY_M
   const inner = deps.transcriptsIn;
   deps.transcriptsIn = async (d) => { lists++; return inner(d); };
   const now = Date.parse('2026-12-08T05:10:00.000Z');
-  await kr.sweep({ roster: ROSTER, now, deps });
-  await kr.sweep({ roster: ROSTER, now: now + 60000, deps });
+  await kr.sweep({ agents: ROSTER, now, deps });
+  await kr.sweep({ agents: ROSTER, now: now + 60000, deps });
   assert.equal(lists, 1);
-  await kr.sweep({ roster: ROSTER, now: now + kr.LIST_EVERY_MS, deps });
+  await kr.sweep({ agents: ROSTER, now: now + kr.LIST_EVERY_MS, deps });
   assert.equal(lists, 2);
 });
 
 test('#10454: server.js runs the sweep in the 60 s tick before the own-bounds tell, and limits the push', () => {
   const src = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
-  const sweepAt = src.indexOf("require('./engine/kosmosrefused').sweep(");
+  const sweepAt = src.indexOf('krm.sweep({ agents: krm.agentsOf(roster)');
   const tellAt = src.indexOf('ownbounds.sweepRoster({');
   assert.ok(sweepAt > 0 && tellAt > sweepAt, 'the sweep runs before sweepRoster');
   assert.ok(src.slice(sweepAt, tellAt).includes("ownbounds.note(k, c, e)"), 'it notes through ownbounds');
-  assert.match(src, /it\.cls === 'kosrefused' && !require\('\.\/engine\/kosmosrefused'\)\.pushDue\(/);
+  // The push limit's behaviour is tested through tellOwnBound itself in server.kosrefused-10454.test.js.
 });
 
 test('#10454: a refused kosmos call with no subcommand counts (measured: Claude Code 2.1.339 refused `kosmos --version`)', () => {

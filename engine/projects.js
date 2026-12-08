@@ -1019,7 +1019,7 @@ function needsYouReason(m, projectId) {
   // #5154 slice B: a Kosmos give-up is the LOWEST-priority specific reason -- the agent's own question, trust,
   // crash loop, stuck error and connection-gave-up all win the wording first (aligned with pjAlsoWhy ordering).
   if (m.ownBound && m.ownBound.raised === true) {
-    // kosmos#10454: a refused kosmos command is the person's own rule, not Kosmos giving up, so it has its own words.
+    // kosmos#10454: a refused kosmos command is a permission rule (the person's or a company's), not Kosmos giving up, so it has its own words.
     const first = Array.isArray(m.ownBound.items) ? m.ownBound.items[0] : null;
     return first && first.cls === 'kosrefused' ? 'kos_refused' : 'own_bound';
   }
