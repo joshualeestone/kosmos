@@ -16,8 +16,8 @@
 # rerun alone or read the red. Green runs print nothing extra (#6668: except two file-watchdog lines on stderr: "node
 # --test not found yet", which prints on a green run whenever node takes 5 s or more to start, at any limit, and
 # "could not make the file watchdog's flag file", when its flag file cannot be made; kosmos#10382: and "ps reads ...
-# as N s old, but it has run at most M s in this suite", once for any file ps calls more than a minute older than the
-# watchdog has seen it run; once per process). On Windows (Git Bash) a green
+# as N s old, but it has run at most M s in this suite", once per process ps calls more than a minute older than the
+# watchdog has seen it run). On Windows (Git Bash) a green
 # run also prints the schtasks rule line (#7247), the chunk count (#7257) and that the leftover-process checks and
 # stops do not run there (#9278), and that the per-file limit is off when powershell or coreutils timeout is missing
 # or while the Windows process snapshot comes back empty (#9278).
@@ -297,7 +297,7 @@ fi
 # kosmos#10382: no file is older than the watchdog has seen it run. A file's age is ps's etime, but never more than
 # the time since the last good snapshot before the one that first showed it (and a second). On a GitHub Linux runner
 # ps once read a file as 30 min old 9 min into its shard and stopped it; when ps reads a file as older than that by
-# more than a minute, the run prints one line saying so (both ages), and the watchdog's own count is held to the limit.
+# more than a minute, the run prints one line saying so (both ages), and the file's age is held to the watchdog's count.
 # It prints `run-tests: TIMED OUT after <limit>: <file>` (minutes when whole, else seconds), and the run is red even
 # if node reports 0 (a flag file, read after node exits). The limit: KOSMOS_TEST_FILE_TIMEOUT_MIN minutes (default 30:
 # three times the slowest file estimated from summed per-test times under the incident's load, about 10 min, and 4.6x
@@ -329,11 +329,12 @@ rt_wd_tree() {
     END { if (!(root in up) || up[root] != want) exit
           q[1] = root; n = 1; for (i = 1; i <= n; i++) { print q[i]; c = split(kids[q[i]], k, " "); for (j = 1; j <= c; j++) q[++n] = k[j] } }'
 }
-# The loop itself, run in the background: $1 this runner's pid, $2 the flag file.
+# The loop itself, run in the background: $1 this runner's pid, $2 the flag file, $3 the runner's SECONDS before it
+# started the loop (node --test starts after that).
 rt_wd_loop() {
   local parent="$1" flag="$2" node="" tick=5 p f cmd kids old pid file victims alive fresh
   local sl="" stop=0 looks=0 stopped="" ent
-  local seen="" said="" line sk sa ss snap t1 prev=""   # kosmos#10382: the record of files (key=SECONDS) and what was said
+  local seen="" said="" line sk sa ss snap t0 t1 keys prev="" lastlook="${3:-0}"   # kosmos#10382: the record of files (pid=SECONDS)
   [ "$RT_FILE_TIMEOUT_S" -lt 30 ] && tick=1
   # A TERM from rt_file_watchdog_stop ends the loop at once: the tick is a BACKGROUND sleep plus wait, which the trap
   # interrupts. The grace sleeps (the up to 5 s between TERM and KILL) are foreground, so the trap runs after the one
@@ -342,14 +343,15 @@ rt_wd_loop() {
   trap 'stop=1; [ -n "${sl:-}" ] && kill "$sl" 2>/dev/null' TERM
   while [ "$stop" = 0 ] && kill -0 "$parent" 2>/dev/null; do
     if [ -z "$node" ]; then
+      t0=$SECONDS
       for p in $(pgrep -P "$parent" 2>/dev/null); do
         cmd="$(ps -ww -o command= -p "$p" 2>/dev/null)"
         case "$cmd" in "node --test "*|*"/node --test "*) node="$p" ;; esac   # by name, or by full path
       done
       # Found: say so beside the flag, so the record beside a red can tell "not found" from a limit that held.
       [ -n "$node" ] && : > "$flag.node"
-      # kosmos#10382: node --test is a second old at most, so no file of it started before this.
-      [ -n "$node" ] && prev=$((SECONDS - 1))
+      # kosmos#10382: the look before this one did not find node --test, so no file of it started before that look.
+      if [ -n "$node" ]; then prev=$lastlook; else lastlook=$t0; fi
       looks=$((looks + 1))
       # Looks come every 0.2 s until node is found, so a short run is seen too. node starts right after this loop
       # does, so 25 looks (5 s or more: each look also runs ps) without it means it is not where this looks; a node
@@ -377,8 +379,10 @@ rt_wd_loop() {
       # keyed on the process, not on a pid that a long run may hand to a new process later.
       # kosmos#10382: no file is older than this loop's own record says. A file missing from the previous good snapshot
       # started after it was taken, so its age is held to the time since that snapshot (plus a second, SECONDS' grain),
-      # however long a look took. An etime past that by more than a minute is reported once per process ("said"
-      # lines); the record ("seen" lines) keeps only files still running. A snapshot that comes back empty (ps failed)
+      # however long a look took. An etime past that by more than a minute is reported once per pid ("said" lines).
+      # The record ("seen" lines) is keyed on the pid alone and keeps only pids still node's children: Linux ps
+      # recomputes lstart from the boot time, which a clock step moves, so a pid@lstart key can change under a running
+      # file. A pid reused by node between two snapshots inherits the older time, which only makes its bound larger. A snapshot that comes back empty (ps failed)
       # changes neither the record nor the snapshot time, and reads no file as old.
       t1=$SECONDS
       snap="$(ps -A -o pid=,ppid=,etime=,lstart= 2>/dev/null)"
@@ -389,30 +393,32 @@ rt_wd_loop() {
           $2 == n { e = $3; d = 0; if (index(e, "-")) { split(e, a, "-"); d = a[1]; e = a[2] }
                     c = split(e, t, ":"); s = 0; for (i = 1; i <= c; i++) s = s * 60 + t[i]
                     age = d * 86400 + s; key = $1 "@" $4 "-" $5 "-" $6 "-" $7 "-" $8
-                    f = (key in first) ? first[key] : prev; print "seen " key "=" f
+                    f = ($1 in first) ? first[$1] : prev; print "seen " $1 "=" f
                     bound = now - f + 1
-                    if (age > bound + 60) print "said " key " " age " " bound
+                    if (age > bound + 60) print "said " $1 " " age " " bound
                     if (age > bound) age = bound
                     if (age >= lim) print key }')"
         prev=$t1
         seen=""
       fi
+      keys=""
       while IFS= read -r line; do
         case "$line" in
           seen\ *) seen="$seen ${line#seen }"; continue ;;
           said\ *) ;;
-          *) continue ;;
+          '') continue ;;
+          *) keys="$keys $line"; continue ;;
         esac
-        read -r sk ent sa ss <<<"$line"   # "said", the file, ps's age, this loop's bound
+        read -r sk ent sa ss <<<"$line"   # "said", the file's pid, ps's age, this loop's bound
         case "$said " in *" $ent "*) continue ;; esac
         said="$said $ent"
-        cmd="$(ps -ww -o command= -p "${ent%%@*}" 2>/dev/null)" || cmd=""
-        if [ -n "$cmd" ]; then cmd="${cmd##* }"; else cmd="pid ${ent%%@*}"; fi   # gone already: name it by pid
+        cmd="$(ps -ww -o command= -p "$ent" 2>/dev/null)" || cmd=""
+        if [ -n "$cmd" ]; then cmd="${cmd##* }"; else cmd="pid $ent"; fi   # gone already: name it by pid
         echo "run-tests: ps reads $cmd as $sa s old, but it has run at most $ss s in this suite; holding it to that (kosmos#10382)" >&2
       done <<EOF_RT_SAID
 $old
 EOF_RT_SAID
-      old="$(printf '%s\n' "$old" | grep -v '^seen \|^said ')"
+      old="$keys"
       # One at a time: several files over the limit on the same look are each stopped in turn, so each can wait
       # up to the 5 s TERM grace of the ones before it.
       for ent in $old; do
@@ -572,7 +578,7 @@ rt_file_watchdog_start() {
   # run root exists it lands in TMPDIR itself, which the tests then share. A signal in the microseconds between mktemp
   # creating the file and this assignment leaves it behind (the traps remove only a flag they can name).
   _rt_wd_flag="$(mktemp "$(dirname "$KOSMOS_RUN_TMPDIR")/kt$$-file-timeout.XXXXXXXXXX")" || { echo "run-tests: could not make the file watchdog's flag file; running without a per-file limit (#6668)" >&2; _rt_wd_flag=""; return 0; }
-  if [ "$_RT_WIN" = 1 ]; then rt_wd_loop_win "$$" "$_rt_wd_flag" & else rt_wd_loop "$$" "$_rt_wd_flag" & fi
+  if [ "$_RT_WIN" = 1 ]; then rt_wd_loop_win "$$" "$_rt_wd_flag" & else rt_wd_loop "$$" "$_rt_wd_flag" "$SECONDS" & fi
   _rt_wd_pid=$!
   _rt_wd_started=1
   # On a TERM to the runner, its EXIT trap signals the watchdog at once (both traps name _rt_wd_pid and remove the
