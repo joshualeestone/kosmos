@@ -2864,6 +2864,8 @@ do {
           && projectsView.contains("let name = Board.blockedToastName(Board.externalWho(row, fallback: \"this person\").who)")
           && boardPage.contains("const name = xWho(row, 'this person').who;"),
           "kosmos#10515: the Block dialog and its toast name the same person, with the same fallback")
+    let extras = (try? String(contentsOf: repo.appendingPathComponent("ios/Kosmos/ComposerExtras.swift"), encoding: .utf8)) ?? ""
+    check(extras.contains("row(\"Block \" + target.blockName, \"hand.raised\""), "kosmos#10515: the long-press sheet's Block row names the dialog's name")
 }
 print(failed == 0 ? "VERDICT: PASS \(passed)/\(passed + failed)" : "VERDICT: FAIL \(failed) of \(passed + failed)")
 exit(failed == 0 ? 0 : 1)
