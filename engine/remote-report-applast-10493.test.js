@@ -147,7 +147,7 @@ test('a symlink at the path is not followed', { skip: skipOnWin32('a symlink nee
   assert.deepEqual(built({ appLastRoot: home }).appLast, FULL, 'control: a regular file is read');
 });
 
-test('with no seams, build() reads through installroot.installRoot(), as the real callers do', () => {
+test('with no root or installRoot given, build() reads through installroot.installRoot(), as the real callers do', () => {
   const ir = require('./installroot');
   const home = dir();
   fs.writeFileSync(path.join(home, 'app-last.json'), JSON.stringify(FULL));
