@@ -49,6 +49,7 @@ test('#10454: a refusal of a kosmos call is found; its controls are not', () => 
     use('c', 'ls', t), result('c', DENIED('kosmos post x hi'), true, t),                          // the echo imitates: no
     use('d', 'kosmos post x hi', t), result('d', 'The user does not want to proceed', true, t),   // a person's no: no
     use('e', 'kosmos post x hi', t), result('e', 'PreToolUse:Bash hook error: blocked', true, t), // a hook: no
+    result('f', DENIED('kosmos post x hi'), true, t),                                            // its call never seen: no
   ].join('\n');
   const s = kr.scanText(lines, new Map());
   assert.deepEqual(s.refused.map((r) => r.toolUseId), ['a']);
