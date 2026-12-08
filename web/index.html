@@ -11422,15 +11422,16 @@ html:not([data-fed-ui="show"]) #pj-add-ext-person,html:not([data-fed-ui="show"])
 #firstrun #fr-alt.is-link:hover { background: transparent; color: var(--k-ink); }
 #firstrun #fr-alt:focus-visible { outline: 2px solid var(--k-ink); outline-offset: 3px; }
 /* kosmos#10540 (Mona Lisa): the Welcome screen's way straight to Join a project, for a person who installed
-   Kosmos only because someone invited them. The same quiet look as #fr-alt.is-link, 44px tall to tap. */
-#firstrun #fr-invited {
+   Kosmos only because someone invited them. The same quiet look as the setup bar's link button, 44px tall to tap.
+   One id, no parent: nothing else in setup styles a button inside a pane. */
+#fr-invited {
   display: inline-block; min-height: 44px; margin-top: .5em;
   background: transparent; border: 0; padding: .4em .2em; cursor: pointer;
   font: 500 .9375rem/1.6 var(--font-ui); color: var(--k-ink-2);
   text-decoration: underline; text-underline-offset: 3px;
 }
-#firstrun #fr-invited:hover { color: var(--k-ink); }
-#firstrun #fr-invited:focus-visible { outline: 2px solid var(--k-ink); outline-offset: 3px; }
+#fr-invited:hover { color: var(--k-ink); }
+#fr-invited:focus-visible { outline: 2px solid var(--k-ink); outline-offset: 3px; }
 /* #2647: the copy that belongs to the far-left secondary action, sitting beside
    it in the nav. Quiet footnote weight so it reads as a hint rather than as a
    second control competing with Next.

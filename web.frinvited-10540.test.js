@@ -55,6 +55,6 @@ test('#10540: without Kosmos+, the shared prompt for join shows and Create stays
 });
 
 test('#10540: the link is 44px tall to tap', () => {
-  const rule = PAGE.slice(PAGE.indexOf('#firstrun #fr-invited {'), PAGE.indexOf('}', PAGE.indexOf('#firstrun #fr-invited {')));
+  const rule = PAGE.slice(PAGE.indexOf('\n#fr-invited {'), PAGE.indexOf('}', PAGE.indexOf('\n#fr-invited {')));
   assert.match(rule, /min-height: 44px/);
 });
