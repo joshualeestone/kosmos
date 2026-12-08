@@ -64,7 +64,7 @@ test('kosmos#10422 CONTROL: a startup that reached the board leaves no mark, and
   assert.ok(!h || !h.additionalContext.includes('reporting is ON'), JSON.stringify(h));
 });
 
-test('kosmos#10422: only a new conversation (startup, clear, no source) drops the mark; resume, compact and a session end keep it', async () => {
+test('kosmos#10422: at a session event, startup, clear and no source drop the mark; resume, compact and a session end keep it', async () => {
   for (const [event, source, kept] of [
     ['SessionStart', 'startup', false], ['SessionStart', 'clear', false], ['SessionStart', '', false],
     ['SessionStart', 'resume', true], ['SessionStart', 'compact', true], ['SessionEnd', '', true],
@@ -119,4 +119,23 @@ test('kosmos#10422: a different conversation of the same agent (a resume of anot
   await run('SessionStart', dir2, UP, 'resume', 'conv-a');
   const h = told(await run('UserPromptSubmit', dir2, UP, undefined, 'conv-a'));
   assert.ok(h && h.additionalContext === hook.REPORT_OFF_NOTICE + hook.BACK_ON_SENTENCE, JSON.stringify(h));
+});
+
+test('kosmos#10422: on the prompt that says reporting is on, the file-owner notices wait a prompt (one object per run)', async () => {
+  const dir = fs.mkdtempSync(path.join(SANDBOX, 'thr-'));
+  const NOTICE = '{"hookSpecificOutput":{"hookEventName":"UserPromptSubmit","additionalContext":"Kosmos: a file notice."}}';
+  let takes = 0;
+  const WITH_NOTICES = async (u) => {
+    if (String(u).includes('/api/report')) return reply('{"recorded":true}');
+    if (String(u).includes('/api/file-notices/take')) { takes++; return reply('ack:a1\n' + NOTICE); }
+    return reply('', 204);
+  };
+  await run('SessionStart', dir, DOWN, 'startup');
+  const first = await run('UserPromptSubmit', dir, WITH_NOTICES);
+  assert.equal(first.split('\n').filter((x) => x.includes('hookSpecificOutput')).length, 1, 'more than one object: ' + first);
+  assert.equal(told(first).additionalContext, hook.REPORT_OFF_NOTICE + hook.BACK_ON_SENTENCE);
+  assert.equal(takes, 0, 'the notices were taken on the back-on prompt and would be lost');
+  const second = told(await run('UserPromptSubmit', dir, WITH_NOTICES));
+  assert.equal(takes, 1, 'premise: the next prompt asked for the notices');
+  assert.match(second.additionalContext, /a file notice/);
 });
