@@ -2,11 +2,11 @@
 pre_challenge: true
 method: challenge-loop
 branch: uiready-9889
-diff_hash: 2dcd86cb3c557d6640f9f561db6d9da52f87d05dd522fb2fd59f8025bd8264c0
+diff_hash: 903a6da7acb46b9517b77671c1c9625b2ec3240a266fb131950505a19a245392
 validation: passed (the four workflow tests: uilabel 65, uiready 51, treeskip 72, route 19, all ok; pre-pr passed on the first commit of the label half, 64 test files and the gates; 60 mutants of the label half, each red, bar one unbounded loop that hangs and is said in the plan. The full suite was not run locally: two workflow files, two shell tests and one package.json line, and CI runs the rest)
 subdir_audit: passed
-timestamp: 2026-12-08T12:43:17Z
-iterations: 14
+timestamp: 2026-12-08T14:54:52Z
+iterations: 15
 converged: true
 ---
 
@@ -112,3 +112,16 @@ main's; no conflict marker in any changed file; the 26 commits match the 26 befo
 by patch id outside package.json; both named test files exist and are executable; no test pins the list's count,
 order or last entry.
 - [STRENGTH] the resolution adds nothing but the branch's own two entries to main's line.
+
+### Iteration 15 (sonnet, blind, the second rebase's hand resolution, 2026-12-08 08:54 CST)
+
+Main moved the `test:shell` line of package.json again after head 81bafb0d79 was green, and the pool's probe could not
+rebase it. Rebased onto main 1ce51fc0d9; package.json stopped twice and was resolved by the same script as iteration 14.
+
+- [STRENGTH] package.json differs from main by one line: `test:shell` is main's 352 entries, same order, no duplicate, plus this branch's two. Every other key is identical to main's.
+- [STRENGTH] The JSON parses and every `bash tools/*.sh` entry names a file that exists at HEAD.
+- [STRENGTH] Outside package.json and this proof, the branch's diff hashes the same before and after the rebase.
+- [STRENGTH] No file under ios/ changes; ios.yml and ios-ui-label.yml are the same blobs as on 81bafb0d79; no merge commit.
+- [NIT] The reviewer did not read this proof file (out of its scope).
+
+No blocker or warning. Both of the branch's shell tests pass on the rebased head.
