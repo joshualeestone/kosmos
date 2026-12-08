@@ -238,7 +238,7 @@ async function collect(input, deps) {
       files = without;
     }
   }
-  return { ok: true, files, left, skipped, skippedExtra: listed.skippedExtra || 0, recorded };
+  return { ok: true, files, left, skipped, skippedExtra: listed.skippedExtra || 0, recorded, roots };
 }
 
 /* Why these listed files cannot be one zip, or null. Each file counts its data and its two headers (local and central,
@@ -277,7 +277,9 @@ async function summary(input, deps) {
   // Known only while the zip is made, so not counted here: what the scan leaves out (compressed content such as a zip,
   // a gzip or a PDF with compressed streams, text over MAX_TEXT, anything still shaped like a credential). LEFT-OUT.txt names them.
   const notCounted = 'Compressed files (zip archives, many PDFs) outside Files and project folders, text files over ' + Math.round(parts(deps).snap.MAX_TEXT / 2 ** 20) + ' MB, and anything that still looks like a password or key are left out while the download is made; the list inside it names each one.';
-  return { ok: true, notCounted, roots, files, bytes, left: c.left, skipped: c.skipped.length + c.skippedExtra, tooBigFiles, tooLarge };
+  // kosmos#10157 item 2: checkouts whose history is only here (.git is never in the zip), so the page can say push first.
+  const repos = await historyOf(c, deps);
+  return { ok: true, notCounted, roots, files, bytes, left: c.left, skipped: c.skipped.length + c.skippedExtra, tooBigFiles, tooLarge, repos };
 }
 
 /* The date as this computer's clock reads it (the file name and LEFT-OUT.txt), not UTC's. */
@@ -286,7 +288,13 @@ function localDate(d) {
   return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
 }
 
-function leftOutText(left, skipped, masked, extra, when, asIs = []) {
+/* kosmos#10157 item 2: never fails the export; a check that throws reads as "could not be checked" for none, said as such. */
+async function historyOf(c, deps) {
+  try { return await require('./repohistory').notOnARemote(c.skipped, c.skippedExtra, c.roots, (deps && deps.repohistory) || {}); }
+  catch { return { repos: [], incomplete: true }; }
+}
+
+function leftOutText(left, skipped, masked, extra, when, asIs = [], repoLines = []) {
   const lines = [
     `What this download from Kosmos (${when}) did not include, and why.`,
     'Files shaped like keys, tokens or sign-in stores are left out, and a credential found inside a text file is',
@@ -316,7 +324,8 @@ function leftOutText(left, skipped, masked, extra, when, asIs = []) {
     for (const s of skipped.slice(0, LEFT_OUT_LINES)) lines.push(`  ${s.path}: ${s.why}`);
     if (skipped.length + extra > LEFT_OUT_LINES) lines.push(`  and ${skipped.length + extra - Math.min(skipped.length, LEFT_OUT_LINES)} more`);
   }
-  if (!left.length && !masked.length && !skipped.length) lines.push('Nothing was left out.');
+  if (repoLines.length) lines.push(...repoLines);
+  if (!left.length && !masked.length && !skipped.length && !repoLines.length) lines.push('Nothing was left out.');
   return Buffer.from(lines.join('\n') + '\n', 'utf8');
 }
 
@@ -381,7 +390,7 @@ async function writeExport(input, put, deps = {}) {
   }
   } finally { scanner.close(); }
   const files = count;
-  const text = leftOutText(c.left, skipped, masked, c.skippedExtra, localDate(now), asIs);
+  const text = leftOutText(c.left, skipped, masked, c.skippedExtra, localDate(now), asIs, require('./repohistory').leftOutLines(await historyOf(c, deps)));
   await add({ name: `${TOP}/${LEFT_OUT_NAME}`, isDir: false, size: text.length, crc: zlib.crc32(text), mtime: now }, text);
   const cd = Buffer.concat(central);
   await put(cd);
