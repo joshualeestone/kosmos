@@ -1,0 +1,118 @@
+'use strict';
+require('./test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
+/* kosmos#9852 (Josh's ruling of 11-19, Splinter 12-08 09:28): a code typed in a window from another of the person's
+   computers also trusts that BROWSER for thirty days from its last use, kept on disk, so a new window from it (a new gate
+   session) and a restart do not ask again. Only with a gate session of its own, never for a caller asking a recent code,
+   never on a time-bounded route; forgotten when a device is removed. engine/stepup.js, read through server.js's rule. */
+const os = require('node:os');
+const fs = require('node:fs');
+const path = require('node:path');
+const SANDBOX = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-stepuptrust-9852-'));
+const HOME = path.join(SANDBOX, 'home');
+fs.mkdirSync(HOME, { recursive: true });
+process.env.HOME = HOME;
+process.env.AGENT_WORKFORCE_HOME = HOME;
+process.env.AGENT_WORKFORCE_DATA = path.join(SANDBOX, 'data');
+process.env.AGENT_WORKFORCE_WORKERS = path.join(SANDBOX, 'workers');
+process.env.AGENT_WORKFORCE_LAUNCH = path.join(SANDBOX, 'launch');
+process.env.AGENT_WORKFORCE_PROJECTS = path.join(SANDBOX, 'projects');
+process.env.AGENT_WORKFORCE_CLAUDE_CONFIG = path.join(SANDBOX, 'claude.json');
+process.env.AGENT_WORKFORCE_CLAUDE_CONFIG_DIR = path.join(SANDBOX, 'claude-config-dir');
+process.env.AGENT_WORKFORCE_CLAUDE_BIN = '/bin/echo';
+process.env.AGENT_WORKFORCE_TMUX_BIN = path.join(__dirname, 'test-support', 'fake-tmux.sh');
+process.env.AGENT_WORKFORCE_DRY_RUN = '1';
+process.env.AGENT_WORKFORCE_TUNNEL_BIN = path.join(SANDBOX, 'no-connector');
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const S = require('./server');
+const stepup = require('./engine/stepup');
+const { remoteStepUpRefusal, REMOTE_STEP_UP_HERE, REMOTE_STEP_UP_ELSEWHERE } = S;
+
+test.after(() => fs.rmSync(SANDBOX, { recursive: true, force: true }));
+test.beforeEach(() => { stepup.resetForTests(); stepup.forgetTrusted(); stepup.resetForTests(); });
+
+const now = () => Math.floor(Date.now() / 1000);
+const VIA = { 'content-type': 'application/json', 'sec-fetch-site': 'same-origin', 'x-forwarded-host': 'hers.kosmos.invalid', 'x-forwarded-for': '203.0.113.9' };
+const req = (extra) => ({ method: 'POST', headers: { ...VIA, ...extra } });
+const CAPS = new Set(['session-headers', 'session-id']);
+const win = (c) => ({ [stepup.SESSION_HEADER]: c.repeat(64) });
+const DAY = 24 * 3600 * 1000;
+const macRequest = async (m, route) => (route.endsWith('start') ? { ok: true, data: { second: 'totp', challenge: 'c', expires_in: 600 } } : { ok: true, data: { ok: true } });
+/* A code typed in window `w`, `ago` ms ago; the cookie pair the browser then sends. */
+async function typedIn(w, ago = 0) {
+  const at = () => Date.now() - ago;
+  await stepup.start(w, { macRequest, now: at });
+  const set = (await stepup.verify(w, '123456', { macRequest, now: at })).cookie;
+  return { pair: set.split(';')[0], set };
+}
+/* What a restart does to memory: the raised windows and the loaded trust are gone; the file stays. */
+const restart = () => stepup.resetForTests();
+
+test('kosmos#9852: a new window from the same browser is not asked again, after a restart, for thirty days', async () => {
+  const { pair, set } = await typedIn(win('a'));
+  assert.match(set, /Max-Age=(\d+)/);
+  assert.ok(Number(set.match(/Max-Age=(\d+)/)[1]) > 30 * 24 * 3600, 'the cookie dies before the trust, so the trust cannot slide');
+  restart();
+  // CONTROL: a new window with no cookie is asked.
+  assert.equal(remoteStepUpRefusal(req(win('b')), '/api/agents', now(), CAPS), REMOTE_STEP_UP_HERE);
+  assert.equal(remoteStepUpRefusal(req({ ...win('b'), cookie: pair }), '/api/agents', now(), CAPS), null, 'a new window from the trusted browser was asked again');
+  // Another gated route that takes the day's hold (the invite Josh met joins these when its own pull request lands).
+  assert.equal(remoteStepUpRefusal(req({ ...win('c'), cookie: pair }), '/api/update/rollback', now(), CAPS), null, 'a second new window');
+  // The file is the browser's hash, mode 600, with no cookie in it.
+  const file = stepup.trustedFile();
+  assert.equal(fs.statSync(file).mode & 0o777, 0o600);
+  assert.ok(!fs.readFileSync(file, 'utf8').includes(pair.split('=')[1]), 'the cookie itself was written to disk');
+});
+
+test('kosmos#9852: the trust slides with use, and ends thirty days after the last one', async () => {
+  const { pair } = await typedIn(win('a'), 29 * DAY);
+  restart();
+  const w = req({ ...win('b'), cookie: pair });
+  // 29 days since it was typed and never used since: still in.
+  assert.equal(remoteStepUpRefusal(w, '/api/agents', now(), CAPS), null, 'the trust ended before thirty days');
+  // A use slides it, so a request read 29 days after THAT still passes, though 58 days after the code.
+  const later = Date.now() + 29 * DAY;
+  assert.equal(stepup.passes(w.headers, later), true, 'a use did not slide the trust');
+  // 31 days after the last use: asked again, and the browser is forgotten (a later read does not bring it back).
+  assert.equal(stepup.passes(w.headers, later + 31 * DAY), false, 'the trust outlived thirty days unused');
+  assert.equal(stepup.passes(w.headers, later), false, 'a forgotten browser came back');
+});
+
+test('kosmos#9852: the trust never opens what asks a recent code, a time-bounded route, or a request with no gate session', async () => {
+  const { pair } = await typedIn(win('a'), 60 * 60 * 1000);   // an hour ago: past FRESH_MS
+  restart();
+  const w = { ...win('b'), cookie: pair };
+  assert.equal(stepup.passes(w, Date.now()), true, 'CONTROL: the trust is there');
+  assert.equal(stepup.passes(w, Date.now(), stepup.FRESH_MS), false, 'a caller asking a recent code was opened by the trust');
+  const { REMOTE_STEP_UP_OUTLIVES } = S;
+  for (const route of REMOTE_STEP_UP_OUTLIVES) assert.equal(remoteStepUpRefusal(req(w), route, now(), CAPS), REMOTE_STEP_UP_HERE, route);
+  assert.equal(remoteStepUpRefusal(req(w), '/api/remote/second-reset', now(), CAPS), REMOTE_STEP_UP_ELSEWHERE, 'a time-bounded route');
+  // The cookie alone, with no gate session: nothing.
+  assert.equal(stepup.passes({ cookie: pair }, Date.now()), false, 'the cookie without a gate session passed');
+  // A cookie nobody trusted, in a gate session: nothing.
+  assert.equal(stepup.passes({ ...win('b'), cookie: '__Host-kosmos_stepup=' + 'x'.repeat(43) }, Date.now()), false);
+});
+
+test('kosmos#9852: a clock set back does not stretch the trust', async () => {
+  const { pair } = await typedIn(win('a'), -10 * 60 * 1000);   // stamped ten minutes ahead of this clock
+  restart();
+  assert.equal(stepup.passes({ ...win('b'), cookie: pair }, Date.now()), false, 'an entry from the future was trusted');
+});
+
+test('kosmos#9852: removing a device forgets every trusted browser, on disk too', async () => {
+  const { pair } = await typedIn(win('a'));
+  const two = await typedIn(win('d'));
+  restart();
+  assert.equal(stepup.passes({ ...win('b'), cookie: pair }, Date.now()), true, 'CONTROL');
+  stepup.forgetTrusted();
+  assert.equal(fs.existsSync(stepup.trustedFile()), false, 'the file outlived the forget');
+  restart();
+  assert.equal(stepup.passes({ ...win('b'), cookie: pair }, Date.now()), false);
+  assert.equal(stepup.passes({ ...win('e'), cookie: two.pair }, Date.now()), false, 'one browser was forgotten, not all');
+  // And the route calls it: the forget sits on the remove branch of the device route.
+  const src = fs.readFileSync(path.join(__dirname, 'server.js'), 'utf8');
+  assert.match(src, /if \(verb === 'remove'\) stepup\.forgetTrusted\(\);/);
+  const at = src.indexOf("if (verb === 'remove') stepup.forgetTrusted();");
+  assert.ok(at > src.indexOf('await remote.deviceRemove(id,') && at < src.indexOf('if (allowedFrom) {', at), 'the forget is not after the removal answer');
+});

@@ -16684,6 +16684,10 @@ const server = http.createServer(async (req, res) => {
           : verb === 'deny' ? await remote.deviceDeny(id)
             : await remote.deviceRemove(id, { everywhere, keepKey: removeKeepKey(req, everywhere) });   // kosmos#9731: Remove everywhere; kosmos#9767: the asker's key
         if (!got.ok) { sendJson(res, 400, { error: got.because }); return; }
+        /* kosmos#9852: removing a device forgets every browser trusted to skip the second step here (engine/stepup.js),
+           so the next window from any of them asks for the code again. All of them, not only the one removed: the board
+           cannot tell which browser a trusted cookie belongs to, and asking once more is the cheap side. */
+        if (verb === 'remove') stepup.forgetTrusted();
         if (allowedFrom) {
           // kosmos#9667: in this computer's log, and noted for the Devices list ("allowed from").
           process.stderr.write('kosmos+: ' + id + ' was allowed from a remote session: ' + JSON.stringify(allowedFrom.name) + (allowedFrom.device ? ' (' + allowedFrom.device + ')' : '') + '\n');

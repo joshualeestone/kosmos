@@ -19,16 +19,35 @@
  *
  * FRESH_MS, ten minutes, is still asked by a caller for which one ask a day is too little (letting in another device).
  *
+ * kosmos#9852 (Josh's ruling of 11-19, "A full sign in should basically hold forever", and Splinter 12-08 09:28: long and
+ * rolling): a right code also TRUSTS THE BROWSER that typed it, for TRUSTED_MS (thirty days) from its last use, slid by
+ * each use. The trust is the hash of the random cookie this browser already holds, kept on disk (TRUSTED_FILE, mode 600)
+ * so an update or a restart does not ask again, and it is read only:
+ *   - for a request the Kosmos+ gate let in with a session of its own (SESSION_HEADER), so the cookie alone, from
+ *     anywhere else, is worth nothing: a window exists only if one of the account's own computers minted its ticket;
+ *   - for a caller that takes the day's hold (never one that asks FRESH_MS: letting in a device, what outlives the window);
+ *   - never on a time-bounded route (server.js asks for none of those here).
+ * The cookie's own life is longer than the trust (COOKIE_MAX_AGE_S), so the server's record is what ends it. What ends it
+ * early: thirty days unused; removing any device on this computer, which forgets every trusted browser (forgetTrusted);
+ * and, at the gate, Sign out everywhere or removing the laptop, after which no window from it is let in until it signs in
+ * again with its second step.
+ *
  * Remembered beside two things, and both must match: the gate's own id for the session (SESSION_HEADER, which the gate
  * writes over any visitor's copy) and a random value only this browser holds (an HttpOnly cookie). In memory only: a
  * restart asks again. What a raised session may do is server.js's decision (never a time-bounded route).
  */
 const crypto = require('node:crypto');
+const path = require('node:path');
+const fs = require('node:fs');
 
 const SESSION_HEADER = 'x-kosmos-session-id';
 const CAPABILITY = 'session-id';
 const COOKIE = '__Host-kosmos_stepup';
 const HELD_MS = 24 * 60 * 60 * 1000;   // the ceiling; see above
+const TRUSTED_MS = 30 * 24 * 60 * 60 * 1000;   // kosmos#9852: a trusted browser, from its last use
+const COOKIE_MAX_AGE_S = 400 * 24 * 60 * 60;   // longer than the trust: the record on disk decides, not the cookie
+const TRUSTED_SAVE_EVERY_MS = 60 * 60 * 1000;   // a use moves the record on disk at most hourly
+const MAX_TRUSTED = 200;
 const FRESH_MS = 10 * 60 * 1000;
 const PENDING_SLACK_MS = 30 * 1000;   // a challenge this close to its end is not offered again
 const MAX_KEPT = 200;
@@ -36,6 +55,7 @@ const START = '/v1/mac/step-up/start';
 const VERIFY = '/v1/mac/step-up/verify';
 
 const raised = new Map();    // session id -> { hash, at, until }
+let trusted = null;          // cookie hash (hex) -> { at: when trusted, last: last use, saved: last written }; read on first use
 const pending = new Map();   // session id -> { challenge, second, sentTo, until }
 const busy = new Set();      // session ids with a start or a verify out
 
@@ -53,6 +73,56 @@ function cookieOf(headers) {
 }
 const hashOf = (v) => crypto.createHash('sha256').update(v).digest();
 
+/* kosmos#9852: the trusted browsers' file, beside this board's other data. Required lazily: store resolves its root on
+   first use, and a test's sandbox is set before that. */
+function trustedFile() { return path.join(require('./store').ROOT, 'remote-stepup-trusted.json'); }
+function loadTrusted() {
+  if (trusted) return trusted;
+  trusted = new Map();
+  try {
+    const got = JSON.parse(fs.readFileSync(trustedFile(), 'utf8'));
+    if (got && typeof got === 'object' && !Array.isArray(got)) {
+      for (const [k, v] of Object.entries(got)) {
+        if (/^[0-9a-f]{64}$/.test(k) && v && Number.isSafeInteger(v.at) && Number.isSafeInteger(v.last)) trusted.set(k, { at: v.at, last: v.last, saved: v.last });
+      }
+    }
+  } catch { /* none yet, or unreadable: nobody is trusted, which only asks for a code */ }
+  return trusted;
+}
+function saveTrusted() {
+  const out = {};
+  for (const [k, v] of trusted) out[k] = { at: v.at, last: v.last };
+  try {
+    fs.mkdirSync(path.dirname(trustedFile()), { recursive: true, mode: 0o700 });
+    require('./securewrite').writeSecret(trustedFile(), JSON.stringify(out), 0o600, { atomicOnly: true });
+  }
+  catch (e) { process.stderr.write('stepup: could not save the trusted browsers (' + String(e && e.message) + '); a restart asks again\n'); }
+}
+function trust(hashHex, now) {
+  const t = loadTrusted();
+  for (const [k, v] of t) if (!(now - v.last < TRUSTED_MS) || v.last - now > 60 * 1000) t.delete(k);
+  t.delete(hashHex);
+  while (t.size >= MAX_TRUSTED) t.delete(t.keys().next().value);   // the oldest
+  t.set(hashHex, { at: now, last: now, saved: now });
+  saveTrusted();
+}
+/* Whether this cookie's browser is trusted now; a use slides it. */
+function trustedNow(cookie, now) {
+  const t = loadTrusted();
+  const k = hashOf(cookie).toString('hex');
+  const v = t.get(k);
+  if (!v) return false;
+  // Unused too long, or stamped ahead of this clock (a clock set back must not stretch it): forgotten.
+  if (!(now - v.last < TRUSTED_MS) || v.last - now > 60 * 1000) { t.delete(k); saveTrusted(); return false; }
+  v.last = Math.max(v.last, now);
+  if (now - v.saved >= TRUSTED_SAVE_EVERY_MS) { v.saved = now; saveTrusted(); }
+  return true;
+}
+/* Forget every trusted browser: removing a device on this computer ends them all (server.js). */
+function forgetTrusted() {
+  trusted = new Map();
+  try { fs.rmSync(trustedFile(), { force: true }); } catch (e) { process.stderr.write('stepup: could not remove the trusted browsers file (' + String(e && e.message) + ')\n'); saveTrusted(); }
+}
 function prune(map, now) {
   for (const [k, v] of map) if (!(v.until > now)) map.delete(k);
   while (map.size >= MAX_KEPT) map.delete(map.keys().next().value);   // the oldest
@@ -63,14 +133,19 @@ function passes(headers, now = Date.now(), within = HELD_MS) {
   const sid = sessionOf(headers);
   const cookie = cookieOf(headers);
   const kept = sid && cookie ? raised.get(sid) : null;
-  if (!kept) return false;
+  /* kosmos#9852: a browser that typed a code in an earlier window, for a caller content with the day's hold. Only with
+     a gate session of its own (sid) and the cookie. */
+  if (!kept) return Boolean(sid && cookie && within >= HELD_MS && trustedNow(cookie, now));
   // A clock set back must not stretch it: no entry may claim more than its whole life.
-  if (!(kept.until > now) || kept.until - now > HELD_MS) { raised.delete(sid); return false; }
+  if (!(kept.until > now) || kept.until - now > HELD_MS) {
+    raised.delete(sid);
+    return Boolean(cookie && within >= HELD_MS && trustedNow(cookie, now));   // kosmos#9852: the browser may still be trusted
+  }
   if (!(now - kept.at < within)) return false;   // too old for this caller only: the entry stays
   return crypto.timingSafeEqual(kept.hash, hashOf(cookie));
 }
 function setCookie(value) {
-  return COOKIE + '=' + value + '; Path=/; Max-Age=' + (HELD_MS / 1000) + '; HttpOnly; Secure; SameSite=Strict';
+  return COOKIE + '=' + value + '; Path=/; Max-Age=' + COOKIE_MAX_AGE_S + '; HttpOnly; Secure; SameSite=Strict';
 }
 
 const UNREACHED = 'Kosmos+ could not be reached to check a code. Try again in a minute.';
@@ -136,9 +211,10 @@ async function verify(headers, code, { macRequest, now = Date.now } = {}) {
     raised.delete(sid);   // so a second code in one session is the newest entry, not the first one pruned
     prune(raised, now());
     raised.set(sid, { hash: hashOf(value), at: now(), until: now() + HELD_MS });
+    trust(hashOf(value).toString('hex'), now());   // kosmos#9852: and the browser, for thirty days from its last use
     return { ok: true, cookie: setCookie(value) };
   } catch { return { ok: false, because: UNREACHED, over: false }; } finally { busy.delete(sid); }
 }
-function resetForTests() { raised.clear(); pending.clear(); busy.clear(); }
+function resetForTests() { raised.clear(); pending.clear(); busy.clear(); trusted = null; }
 
-module.exports = { SESSION_HEADER, CAPABILITY, UPDATE, COOKIE, HELD_MS, FRESH_MS, sessionOf, passes, start, verify, resetForTests };
+module.exports = { SESSION_HEADER, CAPABILITY, UPDATE, COOKIE, HELD_MS, FRESH_MS, TRUSTED_MS, sessionOf, passes, start, verify, forgetTrusted, trustedFile, resetForTests };
