@@ -346,6 +346,9 @@ function decideHome(name, runner, { platform = process.platform, run = runTool, 
     // A failed create with the file now there is a second start that made it first; the checks below still decide.
     if (!exists(kc)) return stop('its keychain could not be made (' + (made.err || 'exit code ' + made.status) + ')');
   }
+  /* A keychain already at that path (an earlier start's, or one somebody put there) is used as it is: nothing checks
+     that Kosmos made it or that it is empty. It is the default under this home and it reads unlocked, and that is all
+     this asks of it. */
   const def = run(SECURITY, ['default-keychain'], env);
   if (def.status !== 0 || real(def.out.trim().replace(/^"|"$/g, '')) !== real(kc)) return stop('its own keychain is not the one the system would use under its home');
   const st = run(helper, ['status', kc], env);

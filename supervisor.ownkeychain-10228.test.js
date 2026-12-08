@@ -294,12 +294,15 @@ function brokenApp(dirName, body) {
 }
 const SILENT = brokenApp('app-silent', 'process.exit(0);\n');      // as a node that was killed would
 const THROWS = brokenApp('app-throws', "throw new Error('broken engine');\n");   // an engine that cannot load
-const MISSING = brokenApp('app-missing', null);                                      // no engine file at all
+const MISSING = brokenApp('app-missing', null);
+// The engine loads, then throws part-way through the decision.
+const MIDWAY = brokenApp('app-midway', fs.readFileSync(WALL, 'utf8') + "\nmodule.exports.ownHomeFor = () => { throw new Error('mid-way'); };\n");                                      // no engine file at all
 for (const [label, env, sup, expect, list0 = ['agyfive']] of [
   ['the engine ends without a word (store folder set)', ENV, SILENT, /the check could not run, or ended without an answer\), and the list names it/],
   ['the engine ends without a word (store derived from HOME)', ENV_NO_DATA, SILENT, /the check could not run, or ended without an answer\), and the list names it/],
   ['the engine cannot load', ENV, THROWS, /could not make or check the home of its own for this agent \(broken engine\)/],
   ['the engine cannot load and the list is damaged but names the agent', ENV, THROWS, /could not make or check the home of its own for this agent \(broken engine\)/, '{"agents": ["agyfive", 5'],
+  ['the engine throws part-way and the list cannot be parsed but names the agent', ENV, MIDWAY, /could not make or check the home of its own for this agent \(mid-way\)/, '{"agents": ["agyfive", '],
   ['there is no engine file to ask', ENV, MISSING, /the check could not run, or ended without an answer\), and the list names it/],
 ]) {
 test(`the supervisor, when ${label}: a listed agy agent does not start, and an unlisted one does`, { skip: SKIP_POSIX_SUPERVISOR || (!MAC && 'a home of its own is built for the Mac only') }, () => {
