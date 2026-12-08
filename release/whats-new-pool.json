@@ -4973,8 +4973,8 @@
       }
     },
     {
-      "title": "Invite or join from a laptop window",
-      "line": "Inviting someone from outside, or joining with a code, works from a laptop window: you confirm with a code instead of signing in again.",
+      "title": "Invite or join from another computer",
+      "line": "Inviting a guest or joining with a code now works in a window opened from another of your computers, after a quick confirm there.",
       "icon": "chat",
       "rank": 190,
       "since": "0.8.53",
@@ -4982,7 +4982,7 @@
     },
     {
       "title": "Large photos come with a smaller copy",
-      "line": "A large photo you attach now reaches your agent with a smaller copy beside it, easier for it to read.",
+      "line": "On a Mac, a large photo you attach now reaches your agent with a smaller copy beside it, easier for it to read.",
       "icon": "chat",
       "rank": 192,
       "since": "0.8.53",
@@ -5004,7 +5004,7 @@
     },
     {
       "title": "When your settings block an agent",
-      "line": "When your Claude Code settings stop an agent from using a kosmos command, you see a note on its card and get a phone notice, once a day.",
+      "line": "When your Claude Code settings stop an agent from using a Kosmos command, its card says so, and your phone is told at most once a day.",
       "icon": "shield",
       "rank": 191,
       "since": "0.8.53",
