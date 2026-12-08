@@ -484,7 +484,8 @@ fi
 # new simulator is about 2, and one test with its retry is at most 14 on --uikit (two 7-minute allowances), which is 66
 # of the job's 75; the lazy arm has no per-test allowance, so the relaunch run is given --uikit's 7 minutes (review 1:
 # the longest UI test measured is under 2). Once only, like #9811's.
-launch_words='Failed to launch <XCUIApplicationImpl|Timed out while launching application|Failed to get background assertion for target app'
+# Review 2: the words themselves, never the bare "Failed to launch" prefix, which an app crashing at launch also prints.
+launch_words='Timed out while launching application|Failed to get background assertion for target app'
 launch_only() {   # $1 a test (Class.test): true when it has failure lines in $log, every one is a launch failure,
   # and at least one is the launch TIMEOUT (review 1: a "Failed to launch" without it can be the app crashing at launch,
   # which is the app's fault, not the simulator's, and is never run again here).
@@ -492,7 +493,13 @@ launch_only() {   # $1 a test (Class.test): true when it has failure lines in $l
   lines="$(grep -F "error: -[KosmosUITests.${1%%.*} ${1##*.}] : " "$log" 2>/dev/null)"
   [ -n "$lines" ] || return 1
   printf '%s\n' "$lines" | grep -v -q -E "$launch_words" && return 1
-  printf '%s\n' "$lines" | grep -q -F 'Timed out while launching application'
+  printf '%s\n' "$lines" | grep -q -F 'Timed out while launching application' || return 1
+  # Review 2: every failed try must have carried such a line. A try that failed with no failure line (a crash) or was
+  # stopped at its time allowance is not a launch timeout, so the test is not one either.
+  local tries
+  tries="$(grep -c -F "Test Case '-[KosmosUITests.${1%%.*} ${1##*.}]' failed" "$log" 2>/dev/null)"
+  [ "$(printf '%s\n' "$lines" | grep -c .)" -ge "${tries:-0}" ] || return 1
+  ! grep -q -F "Test Case '-[KosmosUITests.${1%%.*} ${1##*.}]' exceeded execution time allowance" "$log" 2>/dev/null
 }
 still_red() { "$here/ui-sample-tally.sh" "$log" | sed -n 's/ failed$//p'; }
 relaunched=""; relaunched_tests=""
