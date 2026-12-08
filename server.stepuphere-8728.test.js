@@ -49,8 +49,10 @@ test('a ticket session is asked for the code here, and passes once it gave it', 
   const cookie = await raisedCookie();
   assert.equal(remoteStepUpRefusal(req({ ...ticket, cookie }), '/api/connect/start', now(), CAPS), null);
   assert.equal(remoteStepUpRefusal(req({ ...ticket, cookie }), '/api/agents', now(), CAPS), null);
-  // CONTROL: the cookie without its session, and the session without its cookie.
-  assert.equal(remoteStepUpRefusal(req({ [stepup.SESSION_HEADER]: 'd'.repeat(64), cookie }), '/api/connect/start', now(), CAPS), REMOTE_STEP_UP_HERE);
+  // kosmos#9852: the same browser in a new window passes too (a trusted browser, engine/stepup.js). CONTROLS: a cookie
+  // nobody trusted in a new window, and the session without its cookie.
+  assert.equal(remoteStepUpRefusal(req({ [stepup.SESSION_HEADER]: 'd'.repeat(64), cookie }), '/api/connect/start', now(), CAPS), null);
+  assert.equal(remoteStepUpRefusal(req({ [stepup.SESSION_HEADER]: 'd'.repeat(64), cookie: stepup.COOKIE + '=' + 'z'.repeat(43) }), '/api/connect/start', now(), CAPS), REMOTE_STEP_UP_HERE);
   assert.equal(remoteStepUpRefusal(req(ticket), '/api/connect/start', now(), CAPS), REMOTE_STEP_UP_HERE);
 });
 
@@ -170,7 +172,9 @@ test('over HTTP, a right code answers with the cookie and the gated route then l
     assert.match(String(set), /^__Host-kosmos_stepup=[A-Za-z0-9_-]{43}; /, 'the right code set no cookie, so it would be asked for again for ever');
     const after = await post('/api/register/hide', {}, { cookie: set.split(';')[0] });
     assert.notEqual(after.status, 403, 'the gated route still refused: ' + await after.text());
-    assert.equal((await post('/api/register/hide', {}, { cookie: set.split(';')[0], [stepup.SESSION_HEADER]: 'e'.repeat(64) })).status, 403, 'another session passed on it');
+    // kosmos#9852: the same browser in another window is trusted; a cookie nobody trusted is not.
+    assert.notEqual((await post('/api/register/hide', {}, { cookie: set.split(';')[0], [stepup.SESSION_HEADER]: 'e'.repeat(64) })).status, 403, 'the trusted browser was asked again in a new window');
+    assert.equal((await post('/api/register/hide', {}, { cookie: stepup.COOKIE + '=' + 'z'.repeat(43), [stepup.SESSION_HEADER]: 'e'.repeat(64) })).status, 403, 'an untrusted cookie passed');
   } finally {
     Object.assign(remote, { connectorCapabilities: kept.caps, macRequest: kept.mac });
     await new Promise((r) => S.server.close(r));

@@ -80,6 +80,9 @@ const KOSMOS_STORES = [
   [STORE_NAME('board\\.token'), 'Kosmos board token'],
   [STORE_NAME('(mac_key|mac_identity|install_key)'), 'Kosmos Mac signing key'],   // #5871: mac_identity holds mac_key too
   [STORE_NAME('phone-notify'), 'Kosmos phone notify token'],
+  // kosmos#9852: the browsers trusted to skip the second step on this computer (engine/stepup.js). Hashes, not cookies,
+  // but a restore onto another computer must not carry them: there it would only ask once more.
+  [STORE_NAME('remote-stepup-trusted'), 'Kosmos trusted browsers'],
   [STORE_NAME('\\.?kosmos-[a-z0-9]+-apikey'), 'provider API key'],
   // engine/undo.js keeps a copy of every file an agent edits, under a hash (undo/blobs/<sha256>) or behind a hash prefix
   // (undo-saved/<stamp>/<sha16>-<name>), so no name rule can see a key or .env inside. The files themselves are backed

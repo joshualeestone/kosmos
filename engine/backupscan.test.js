@@ -20,6 +20,7 @@ test('#5686 deny-list: Kosmos credential stores in the data root are skipped by 
     'Kosmos/communitysend/234a7f2dbb0a/keys.json.0a1b2c3d4e5f.tmp', 'Kosmos/fed-seal-key.json', 'Kosmos/fed-seal-rooms.json',
     'worlds/w1/Kosmos/fed-seal-key.json', 'Kosmos/fed-seal-rooms.json.4711.0a1b2c3d4e5f.tmp', 'Kosmos/remote/mac_key',
     'worlds/w1/Kosmos/remote/mac_key', 'remote/mac_key', 'Kosmos/remote/phone-notify.json', 'Kosmos/remote/phone-notify.json.a1b2.tmp',
+    'Kosmos/remote-stepup-trusted.json', 'Kosmos/remote-stepup-trusted.json.kosmos-1-t0-2-3.tmp', 'worlds/w1/Kosmos/remote-stepup-trusted.json',
     'acct/.kosmos-claude-apikey', 'acct/.kosmos-gemini-apikey', 'workers/a/.cfg/.kosmos-grok-apikey']) {
     assert.equal(bs.pathDecision(p).include, false, `${p} must be skipped`);
   }
