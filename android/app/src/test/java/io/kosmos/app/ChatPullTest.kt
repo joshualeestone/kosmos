@@ -51,6 +51,16 @@ class ChatPullTest {
         p.moved(80f, dragging = true); assertTrue(p.released())
     }
 
+    @Test fun aPullThatStopsCountingReadsNothing() {
+        val p = ChatPull()
+        p.moved(90f, dragging = true)
+        p.dropped(); assertEquals(Phase.Idle, p.phase)
+        assertFalse(p.released())
+        // A read already out is not dropped.
+        p.moved(90f, dragging = true); p.released(); p.dropped()
+        assertEquals(Phase.Refreshing, p.phase)
+    }
+
     @Test fun theDotsFadeInWithThePull() {
         assertEquals(0f, ChatPull.shown(0f, refreshing = false))
         assertEquals(0.5f, ChatPull.shown(36f, refreshing = false))

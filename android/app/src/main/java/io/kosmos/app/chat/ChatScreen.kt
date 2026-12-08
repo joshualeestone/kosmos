@@ -252,8 +252,10 @@ fun ChatScreen(
     onSendAsNew: suspend (String) -> Unit = {},
     /** kosmos#8046 slice C2 part 3: toggle the person's reaction (emoji) on the agent's message at `at`. */
     onReact: (emoji: String, at: String) -> Unit = { _, _ -> },
-    /** kosmos#8046 slice I: one read now, for a pull past the newest message; null offers no pull. Run in the screen's
-     *  scope, so the chat closing cancels it (the iPhone's cancelRead). */
+    /** kosmos#8046 slice I: one read now, for a pull past the newest message; null offers no pull. The screen waits on
+     *  it for the dots, in its own scope; the host runs the read itself in the poller's, so the chat closing (or the
+     *  search row opening, which makes a new list) ends the wait, never a read that may already have shown a message
+     *  and not yet marked it seen. */
     onPull: (suspend () -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
@@ -926,15 +928,19 @@ private fun Conversation(
             }
             // What the list could not scroll past its end, from a finger: the list lifts by half of it, as a bounce does.
             override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-                if (available.y >= 0f || source != NestedScrollSource.UserInput || !pullable) return Offset.Zero
-                if (pull.phase == ChatPull.Phase.Refreshing || pull.phase == ChatPull.Phase.Settling) return Offset.Zero
+                if (source != NestedScrollSource.UserInput) return Offset.Zero
+                // A finger on the list: the ease stops here, whatever the move (it would write over the finger's).
                 pullJobs.ease?.cancel()
+                if (available.y >= 0f || !pullable) return Offset.Zero
+                if (pull.phase == ChatPull.Phase.Refreshing || pull.phase == ChatPull.Phase.Settling) return Offset.Zero
                 pulled += with(density) { (-available.y).toDp().value } * pullDrag
                 moved(dragging = true)
                 return Offset(0f, available.y)
             }
             override suspend fun onPreFling(available: Velocity): Velocity {
                 if (pulled <= 0f && pull.phase != ChatPull.Phase.Armed) return Velocity.Zero
+                // A pull begun before a search opened or a new line took the end off screen reads nothing.
+                if (!pullable) pull.dropped()
                 if (pull.released()) {
                     pullPhase = pull.phase
                     val read = pullNow
@@ -942,7 +948,8 @@ private fun Conversation(
                     pullJobs.read = scope.launch {
                         val hold = launch { delay(ChatPull.longestHoldMs); end() }
                         val started = android.os.SystemClock.uptimeMillis()
-                        // A failed read says what any failed read says (ChatPoller.readOnce); nothing more here.
+                        // A failed read says what any failed read says (ChatPoller.readOnce); nothing more here. The read
+                        // itself runs where the host puts it (the poller's scope), so this wait may end without ending it.
                         try { read?.invoke() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { }
                         val rest = ChatPull.leastShowMs - (android.os.SystemClock.uptimeMillis() - started)
                         if (rest > 0) delay(rest)

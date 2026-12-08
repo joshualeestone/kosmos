@@ -50,7 +50,16 @@ Liu m9040. Touches the list's container and the poller's caller, not MessageRow.
   TalkBack stop offers no actions), on every message (one more action on each stop, for a read due in 5 s anyway),
   on the title (an action that has nothing to do with the element). Would change my mind: Josh or Liu wanting one,
   then the top bar's name gets "Refresh".
-- **The read runs in the screen's scope**, so the chat closing cancels it, as the iPhone's cancelRead.
+- **The read runs in the poller's scope; the screen only waits on it** (for the dots). The chat closing, or the search
+  row opening (which makes a new list), ends the wait, not the read. Rejected: the screen's scope, as the iPhone's
+  cancelRead: a read cut after it showed a new message and before its /seen leaves that message unread on the board,
+  since the loop's next read no longer counts it as new. A pull's read is marked seen as the loop's are, for the same
+  reason.
+- **A pull that stops counting mid-drag** (a search opens, a new line takes the end off screen) reads nothing on
+  release (ChatPull.dropped).
+- **A lift of half the finger's drag** (pullDrag 0.5), so 72 dp of lift takes about 144 dp of finger: the iPhone's
+  72 pt is the scroll view's offset past its end, which UIKit's rubber band moves at well under the finger's rate.
+  Measured on the device: a 200 px drag reads nothing, a 600 px one reads (the AVD's density to be named in the evidence).
 - The working line is hidden while the dots can be seen (alpha 0.25 and over), as the iPhone's dotsUp.
 
 ## Weakest part
