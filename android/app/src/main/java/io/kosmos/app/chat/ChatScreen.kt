@@ -896,8 +896,13 @@ private fun Conversation(
     val pullNow by rememberUpdatedState(onPull)
     val pull = remember { ChatPull() }
     // How far past the end the list is drawn lifted, in dp: drawn, never scrolled, so the reader's place is not written.
+    // Read only inside layer and derived blocks below, so a drag redraws the lifted layer, never the list's composition
+    // (the iPhone's "never draws the list again mid-pull").
     var pulled by remember { mutableFloatStateOf(0f) }
     var pullPhase by remember { mutableStateOf(pull.phase) }
+    // The pull's read and the ease back, each the latest only: a new pull's read replaces an older one still out (the
+    // iPhone's work?.cancel()), and a finger on the list stops the ease (it would write over the finger's moves).
+    val pullJobs = remember { object { var read: kotlinx.coroutines.Job? = null; var ease: kotlinx.coroutines.Job? = null } }
     val pullHaptics = LocalHapticFeedback.current
     val density = LocalDensity.current
     val pullConnection = remember(pull, density) {
@@ -912,6 +917,7 @@ private fun Conversation(
             // A finger bringing a lifted list back down lowers it first; the list scrolls only once it is down.
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
                 if (pulled <= 0f || available.y <= 0f || source != NestedScrollSource.UserInput) return Offset.Zero
+                pullJobs.ease?.cancel()
                 val dp = with(density) { available.y.toDp().value } * pullDrag
                 val taken = minOf(dp, pulled)
                 pulled -= taken
@@ -922,6 +928,7 @@ private fun Conversation(
             override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
                 if (available.y >= 0f || source != NestedScrollSource.UserInput || !pullable) return Offset.Zero
                 if (pull.phase == ChatPull.Phase.Refreshing || pull.phase == ChatPull.Phase.Settling) return Offset.Zero
+                pullJobs.ease?.cancel()
                 pulled += with(density) { (-available.y).toDp().value } * pullDrag
                 moved(dragging = true)
                 return Offset(0f, available.y)
@@ -931,7 +938,8 @@ private fun Conversation(
                 if (pull.released()) {
                     pullPhase = pull.phase
                     val read = pullNow
-                    scope.launch {
+                    pullJobs.read?.cancel()
+                    pullJobs.read = scope.launch {
                         val hold = launch { delay(ChatPull.longestHoldMs); end() }
                         val started = android.os.SystemClock.uptimeMillis()
                         // A failed read says what any failed read says (ChatPoller.readOnce); nothing more here.
@@ -942,14 +950,20 @@ private fun Conversation(
                     }
                 } else pullPhase = pull.phase
                 // Eased back down; the read goes on with the list at rest, as the iPhone holds no space either.
-                scope.launch { animate(pulled, 0f) { v, _ -> pulled = v }; if (pull.phase != ChatPull.Phase.Refreshing) moved(dragging = false) }
+                pullJobs.ease?.cancel()
+                pullJobs.ease = scope.launch {
+                    animate(pulled, 0f) { v, _ -> pulled = v }
+                    if (pull.phase != ChatPull.Phase.Refreshing) moved(dragging = false)
+                }
                 return available   // no fling from a pull: the list stays where the reader had it
             }
         }
     }
-    val refreshing = pullPhase == ChatPull.Phase.Refreshing
-    val dotsShown = refreshing || ((pullPhase == ChatPull.Phase.Pulling || pullPhase == ChatPull.Phase.Armed) && pulled > 0f)
-    val dotsAlpha = ChatPull.shown(pulled, refreshing)
+    // Booleans that change only when they flip, so the frames of a drag compose nothing.
+    val dotsShown by remember { derivedStateOf { pullPhase == ChatPull.Phase.Refreshing ||
+        ((pullPhase == ChatPull.Phase.Pulling || pullPhase == ChatPull.Phase.Armed) && pulled > 0f) } }
+    val dotsSeen by remember { derivedStateOf { dotsShown &&
+        ChatPull.shown(pulled, pullPhase == ChatPull.Phase.Refreshing) >= ChatPull.seenAlpha } }
     Box(Modifier.fillMaxSize().clipToBounds().nestedScroll(pullConnection)) {
         LazyColumn(state = list, modifier = Modifier.fillMaxSize().graphicsLayer { translationY = -pulled.dp.toPx() },
             contentPadding = androidx.compose.foundation.layout.PaddingValues(top = 8.dp, bottom = workingRoom)) {
@@ -982,9 +996,12 @@ private fun Conversation(
         // The dots in the room the pull opens under the newest message, resting in the working line's room while the read
         // is out; they carry nothing for TalkBack. The working line goes while they can be seen (the iPhone's dotsUp).
         if (dotsShown) AndroidView(factory = { ctx -> SweepDots(ctx) },
-            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = maxOf(pulled.dp / 2, workingRoom / 2) - 12.dp)
-                .size(24.dp).alpha(dotsAlpha).clearAndSetSemantics { })
-        if (working && !(dotsShown && dotsAlpha >= ChatPull.seenAlpha)) WorkingLine(name, p, Modifier.align(Alignment.BottomStart))
+            modifier = Modifier.align(Alignment.BottomCenter).size(24.dp).clearAndSetSemantics { }.graphicsLayer {
+                alpha = ChatPull.shown(pulled, pullPhase == ChatPull.Phase.Refreshing)
+                // Centred in the room the pull opens, resting in the working line's room.
+                translationY = -(maxOf(pulled.dp / 2, workingRoom / 2) - 12.dp).toPx()
+            })
+        if (working && !dotsSeen) WorkingLine(name, p, Modifier.align(Alignment.BottomStart))
         if (unseen) {
             // The ground colour on the link colour, as the send arrow: readable in dark mode too (white on the light blue is not).
             Text(Chat.newMessagesLine, color = p.ground, fontSize = 14.sp, fontWeight = FontWeight.Medium,
