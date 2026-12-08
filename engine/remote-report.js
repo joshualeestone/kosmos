@@ -33,7 +33,8 @@
  *             home (app-last.json, written by native-app at its launch from the run before). Only
  *             fixed values: exit clean | unclean; main ok | stalled-5s | stalled-30s | stalled-120s;
  *             page ok | stalled; window own | other; sinceWake under-1m | under-10m | later | none;
- *             at, a whole minute, or null when it is missing or out of bounds. A field off its list reads `unknown`; no file, or no valid exit,
+ *             at, a whole minute, or null when it is missing or out of bounds. A field off its
+ *             list reads `unknown`; no file, or no valid exit,
  *             sends no appLast at all. It is what tells a stuck app from a window with no way home
  *             (#10445), which neither the board's check-ins nor anything else we hold can
  */
@@ -230,7 +231,9 @@ const STUCK_DIALLING_MS = 5 * 60 * 1000;
 /* kosmos#10493: the Mac app's record of how its last run ended. The file name and lists below are the
    ones the card's later slices must match: the app's writer (native-app/main.swift) and the
    coordinator's whitelist (kosmos-relay coordinator/src/macremote.rs). Read at most
-   APP_LAST_MAX_BYTES, from a regular file opened without blocking. */
+   APP_LAST_MAX_BYTES, opened without blocking (a FIFO there would otherwise hold the board's open
+   forever). Test seams in `deps`: appLastText (the file's text), appLastRoot (a folder to read),
+   platform and installRoot. */
 const APP_LAST_FILE = 'app-last.json';
 const APP_LAST_MAX_BYTES = 4096;
 const APP_LAST_VALUES = {
@@ -260,11 +263,11 @@ function appLast(deps) {
   try {
     if (deps && 'appLastText' in deps) return deps.appLastText == null ? null : appLastFrom(deps.appLastText, (deps.now || Date.now)());
     const root = deps && deps.appLastRoot ? deps.appLastRoot
-      : (process.platform === 'darwin' ? ((deps && deps.installRoot) || require('./installroot').installRoot)() : null);
+      : (((deps && deps.platform) || process.platform) === 'darwin'
+        ? ((deps && deps.installRoot) || require('./installroot').installRoot)() : null);
     if (!root) return null;
     const fd = fs.openSync(path.join(root, APP_LAST_FILE), fs.constants.O_RDONLY | (fs.constants.O_NONBLOCK || 0));
     try {
-      if (!fs.fstatSync(fd).isFile()) return null;
       const buf = Buffer.alloc(APP_LAST_MAX_BYTES + 1);
       const n = fs.readSync(fd, buf, 0, buf.length, 0);
       if (n > APP_LAST_MAX_BYTES) return null;

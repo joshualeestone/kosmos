@@ -17,6 +17,7 @@
 
 ## Calls
 - **Off-list values:** a field off its list reads `unknown`, and an exit off its list sends no `appLast` at all. Exit is the field the record exists for, so without it the rest means nothing.
+- **Mac only:** the record is read only on a Mac (the app that writes it is the Mac app), though `installRoot()` also answers on Windows.
 - **Where the file is read from:** from `installRoot()`, the installed Kosmos home the app also uses (`~/.local/share/kosmos`). A source checkout or worktree reads nothing, so a developer's app run never reaches the report.
 - **Bounded reads:** at most 4096 bytes, and `at` from 2026 to an hour past now, on a whole minute, so a corrupt file costs nothing and carries no other data.
 - **Never throws:** the module's existing promise holds. Any failure sends no `appLast`, and the report builds as before.
@@ -34,7 +35,8 @@ That the app's record will use these exact values. They are pinned here first, s
 - an exit off its list, other fields off their lists, and extra keys;
 - the bounds on `at`, and text that is not a JSON object;
 - the read from a folder: missing, present, and over the size cap (valid JSON padded with spaces, so only the cap refuses it);
-- on a Mac, the installed home is read and a non-installed board reads nothing; off a Mac nothing is read;
-- a folder or a FIFO at the path is not read (the FIFO opened without blocking: without O_NONBLOCK the open waits forever).
+- on a Mac the installed home is read, and a non-installed board reads nothing; on Linux and Windows nothing is read;
+- a folder or a FIFO at the path is not read (the FIFO opened without blocking: without O_NONBLOCK the open waits forever, measured);
+- the platform is injected, so every arm runs on the Mac, Linux and Windows (the FIFO arm skips on Windows, which has no named pipe file).
 
 Mutants: dropping the size cap and dropping the list check each go red.
