@@ -273,9 +273,11 @@ test('behind the wall a file in the walled folder cannot be read by its path; ou
 });
 
 /* kosmos#10260. The folders are the system's own, so each check uses a real file in one of them, takes ONE byte and
-   never shows it. Outside the wall an admin user can open it (the control). There is one test per folder: where no
-   file under a folder can be opened outside the wall (a user who is not an admin, a runner without the folder), THAT
-   folder's test is skipped and says so, since a refusal inside would prove nothing; it never passes unchecked.
+   never shows it. Outside the wall it opens (the control: the log store only for an admin user, the power log for
+   anyone). There is one test per folder: where no file under a folder can be opened outside the wall (the log
+   store, for a user who is not an admin), THAT folder's test is skipped and says so, since a refusal inside would
+   prove nothing; it never passes unchecked. A folder MISSING on a Mac is a red in the pinning test, on purpose:
+   that is what a name misspelled the same way in the rule and the list looks like.
    Reads and listing are checked by behaviour. Writes are not: outside the wall a write there is refused by the
    folder's own permissions, so no control could show the wall doing it. */
 const LOG_SEARCH_CAP = 5000;
@@ -301,11 +303,16 @@ function openableFileUnder(folder, depth = 4, budget = { left: LOG_SEARCH_CAP })
   }
   return null;
 }
-test('#10260: the profile refuses each log folder it lists, and each is a folder on this computer', { skip: sandboxUsable() }, () => {
+test('#10260: the profile refuses the two log folders the card names (on every runner)', () => {
   const { LOG_FOLDERS, PROFILE } = require('./engine/keychainwall');
   assert.deepEqual(LOG_FOLDERS, ['/private/var/db/diagnostics', '/private/var/db/powerlog'], 'the two folders the card names');
+  assert.ok(PROFILE.includes('(deny file-read* file-write* (subpath "/private/var/db/diagnostics") (subpath "/private/var/db/powerlog"))'),
+    'the profile refuses reads and writes under both');
+});
+const LOG_SANDBOX_SKIP = sandboxUsable();
+test('#10260: each log folder is a folder on this computer, and the folder above them still lists behind the wall', { skip: LOG_SANDBOX_SKIP }, () => {
+  const { LOG_FOLDERS } = require('./engine/keychainwall');
   for (const folder of LOG_FOLDERS) {
-    assert.ok(PROFILE.includes(`(subpath "${folder}")`), `the profile names ${folder}`);
     // A name misspelled the same way in the rule and in this list would pass the line above; a folder that is
     // not there on a Mac is that misspelling.
     assert.ok(fs.statSync(folder, { throwIfNoEntry: false })?.isDirectory(), `${folder} is a folder on this computer`);
@@ -317,8 +324,8 @@ test('#10260: the profile refuses each log folder it lists, and each is a folder
   assert.equal(beside.status, 0, 'ON: the folder above the log store still lists');
 });
 for (const folder of require('./engine/keychainwall').LOG_FOLDERS) {
-  const file = sandboxUsable() ? null : openableFileUnder(folder);
-  const skip = sandboxUsable() || (file ? false : `no file under ${folder} can be opened outside the wall here, so a refusal inside would prove nothing`);
+  const file = LOG_SANDBOX_SKIP ? null : openableFileUnder(folder);
+  const skip = LOG_SANDBOX_SKIP || (file ? false : `no file under ${folder} can be opened outside the wall here, so a refusal inside would prove nothing`);
   test(`#10260: behind the wall a file under ${folder} cannot be opened and the folder cannot be listed; outside the wall, in the same run, the file opens`, { skip }, () => {
     const { wordsFor } = require('./engine/keychainwall');
     const [exe, ...args] = wordsFor(fs.mkdtempSync(nodePath.join(SANDBOX, 'Keychains-')));
@@ -330,7 +337,7 @@ for (const folder of require('./engine/keychainwall').LOG_FOLDERS) {
     assert.notEqual(inside.status, 0, `ON: the open under ${folder} is refused`);
     assert.equal(inside.stdout.length, 0, 'ON: and not one byte comes back');
     assert.match(String(inside.stderr), /Operation not permitted/);
-    // The folder itself cannot be listed either (outside the wall it just was: the search above read it).
+    // The folder itself cannot be listed either (outside the wall this run read it: the search for the file above, at load).
     const list = spawnSync(exe, [...args, '/bin/ls', folder], { encoding: 'utf8' });
     assert.notEqual(list.status, 0, `ON: ${folder} is not listed`);
     assert.equal(list.stdout.length, 0);

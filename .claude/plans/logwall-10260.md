@@ -39,7 +39,8 @@ ships), in a throwaway home with a made-up key:
 - Which of these files any tool opens. The plan was to read the refusals from the system log; this system's log
   holds no line for a sandbox refusal (the control was refused and left none), and the reporting forms of a rule are
   not accepted. Watching opens another way needs root.
-- A user who is not an admin: the diagnostics folder is closed to them already; the rule changes nothing there.
+- A user who is not an admin: the diagnostics folder is closed to them already, but the power log is world-readable,
+  so for that user the rule is the only thing that closes it (corrected in review 3).
 - Whether anything in those files today is a secret. Nothing here reads their contents (the test takes one byte and
   does not show it).
 
@@ -81,3 +82,18 @@ once): writes only, the rule gone, allow in place of deny: all red.
 - MINOR, fixed: the file search looks at no more than 5000 entries and runs once per folder.
 - NITs fixed: the long comment line rewrapped; the header says a folder's test skips, not the arm. Accepted: "both
   folders checked" is this Mac's measurement; CI's account is not measured (review 1).
+
+## Review 3 (Opus, 12-08): ready; no BLOCKER or MAJOR; 3 MINOR, 4 NIT, all fixed
+It re-measured the refusal under /private/var, /var and the data-volume path (0 bytes walled, 1 byte in the control).
+- MINOR: the power log is world-readable (root:wheel 755, files 644), not admin-only like the log store. The rule
+  comment, the test header and the NOT measured line said otherwise; all three now say the power log is open to
+  every user, so for a non-admin user this rule is the only thing closing it.
+- MINOR: the pin skipped wherever the sandbox was unusable, though its string checks need none. Now one test runs on
+  every runner (the two folders, and the profile's exact deny line); the folder-exists and listing checks stay
+  Mac-only. Mutation: the list narrowed to powerlog/Library; the every-runner test red.
+- MINOR: a folder missing on a Mac is a red in the pin, on purpose (that is the misspelling guard); the header said
+  it skipped, and now says it is a red.
+- NITs: the deny rule is built from LOG_FOLDERS (one copy; the profile text is byte-identical); the power log is
+  described as power and app-usage records; sandboxUsable() is worked out once for the log tests; two stale
+  comments reworded (the profile's "everything allowed except the one folder", and where the folder was listed).
+19 of 19 pass on this Mac.
