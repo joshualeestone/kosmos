@@ -108,6 +108,15 @@ test('kosmos#7404: a no-charge board may preview with no price, and GET says com
   const r = await call('/api/personal-backup/preview', { body: {}, headers: SCREEN });
   assert.notEqual(r.json.code, 'no_price', JSON.stringify(r.json));
   assert.equal(r.json.ok, false, JSON.stringify(r.json));
+  // The words screen needs to know Kosmos+ confirmed no charge: the preview's complimentary reaches it.
+  const pb = require('./engine/personalbackup');
+  const wasPreview = pb.preview;
+  pb.preview = async () => ({ ok: true, ticket: 't1', words: { backsUp: ['x'] }, price: null, complimentary: true, secret: 'dropped' });
+  try {
+    const ok = await call('/api/personal-backup/preview', { body: {}, headers: SCREEN });
+    assert.equal(ok.json.complimentary, true, JSON.stringify(ok.json));
+    assert.equal(ok.json.secret, undefined, 'CONTROL: an unlisted field still dropped');
+  } finally { pb.preview = wasPreview; }
   // CONTROL: the word off again, and the same preview is no_price.
   delete process.env.KOSMOS_PERSONAL_BACKUP_COMPLIMENTARY;
   assert.equal((await call('/api/personal-backup/preview', { body: {}, headers: SCREEN })).json.code, 'no_price');
