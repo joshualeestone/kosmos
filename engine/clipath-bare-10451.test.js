@@ -1,11 +1,12 @@
 'use strict';
 require('../test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
 /**
- * kosmos#10451: the instructions Kosmos writes for an agent spell its command `kosmos` (bare) where the agent's own
- * PATH runs this very file, and keep the full path where it does not. A person's permission rule for the bare
- * `kosmos` then matches, and a different `kosmos` on PATH is never taught.
+ * kosmos#10451: the instructions Kosmos writes for an agent spell its command `kosmos` (bare) where everything that
+ * agent can run under that name is this same file, and keep the full path everywhere else. A person's permission rule
+ * for the bare `kosmos` then matches, and a different `kosmos` (or none) is never taught.
  *
- * The login-shell lookup is replaced through _bareForTest, so no real shell starts.
+ * Every part of the machine is stood in through _bareForTest: the installed CLI, the agent's job file, the shell's
+ * answer and the answers file. No real shell starts and no real job file is read.
  *
  *   node --test engine/clipath-bare-10451.test.js
  */
@@ -15,122 +16,252 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 
-const clipath = require('./clipath');
-const { kosmosCli, kosmosCliShown, lookupAnswer, _bareForTest } = clipath;
+const SANDBOX = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-clipath-10451-board-'));
+process.env.AGENT_WORKFORCE_DATA = path.join(SANDBOX, 'data');
+process.env.AGENT_WORKFORCE_LAUNCH = path.join(process.env.AGENT_WORKFORCE_DATA, 'launch-jobs');   // kosmos#10167: never this computer's real launch jobs
+process.env.AGENT_WORKFORCE_WORKERS = path.join(SANDBOX, 'workers');
+process.env.AGENT_WORKFORCE_PROJECTS = path.join(SANDBOX, 'projects');
+process.env.AGENT_WORKFORCE_DRY_RUN = '1';
 
-const SKIP = process.platform === 'win32' && 'Windows already teaches the bare word (its path carries backslashes)';
+const { kosmosCliShown, kosmosCliShownFor, _bareForTest } = require('./clipath');
+const projects = require('./projects');
+const messages = require('./messages');
+const fleet = require('../test-support/fleet');
+let board;
+test.before(() => { board = fleet.install([fleet.agent('otto', { state: 'idle' })]); });
+test.after(() => { _bareForTest(null); board.restore(); fs.rmSync(SANDBOX, { recursive: true, force: true }); });
 
-/* The file this checkout teaches. In a source checkout it is <repo>/install/kosmos; installed, $KOSMOS_HOME/bin/kosmos. */
-const CLI = kosmosCli();
+const MARK = '@@kosmos-cli-10451@@';
 
-/* The full path as taught today, with the lookup answering nothing. */
-function shownWithNoAnswer() {
-  _bareForTest((done) => done(new Error('no shell'), ''));
-  const v = kosmosCliShown();
+function tmp() { return fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'aw-clipath-10451-'))); }
+function exe(file, body) { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, body || '#!/bin/sh\n', { mode: 0o755 }); return file; }
+
+/* A machine: the installed CLI at <root>/home/bin/kosmos, and a ~/.local/bin holding a link to it. */
+function machine() {
+  const root = tmp();
+  const cli = exe(path.join(root, 'home', 'bin', 'kosmos'));
+  const local = path.join(root, 'local-bin');
+  fs.mkdirSync(local);
+  fs.symlinkSync(cli, path.join(local, 'kosmos'));
+  return { root, cli, local };
+}
+function plistWith(pathValue) {
+  return '<plist><dict><key>EnvironmentVariables</key><dict><key>PATH</key><string>' + pathValue + '</string></dict></dict></plist>';
+}
+function said(found, pathValue, before) { return (before || '') + '\n' + MARK + '\n' + found + '\n' + pathValue + '\n'; }
+
+/* Asks once (starting the lookup, which the seam answers at once), then once more. */
+function shown(m, { jobPath, shell, err, answersFile = null, name = 'ada', platform = 'darwin' }) {
+  _bareForTest({
+    platform,
+    cli: m.cli,
+    plist: (n) => (n === name && jobPath !== null ? plistWith(jobPath) : null),
+    lookup: (_p, done) => done(err || null, shell === undefined ? '' : shell),
+    answersFile,
+  });
+  kosmosCliShownFor(name);
+  const v = kosmosCliShownFor(name);
   _bareForTest(null);
   return v;
 }
 
-/* Asks once (which starts the lookup), lets the seam answer synchronously, then asks again. */
-function shownAfter(stdout, err) {
-  _bareForTest((done) => done(err || null, stdout));
-  const first = kosmosCliShown();
-  const second = kosmosCliShown();
-  _bareForTest(null);
-  return { first, second };
-}
+const FULL = kosmosCliShown();
 
-function linkTo(target) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-clipath-10451-'));
-  const link = path.join(dir, 'kosmos');
-  fs.symlinkSync(target, link);
-  return link;
-}
-
-test('the checkout teaches a path, so both arms below are meaningful', { skip: SKIP }, () => {
-  assert.notStrictEqual(CLI, 'kosmos', 'kosmosCli() found no file here; this test needs one');
-  assert.ok(path.isAbsolute(CLI), CLI);
+test('the full path is what an agent is taught today, so the arms below can tell the two apart', () => {
+  assert.notStrictEqual(FULL, 'kosmos');
 });
 
-test('bare arm: PATH finds this same file through a link (as ~/.local/bin/kosmos is), so `kosmos` is taught', { skip: SKIP }, () => {
-  const { second } = shownAfter(linkTo(CLI) + '\n');
-  assert.strictEqual(second, 'kosmos');
+test('bare arm: the job PATH and the shell both find this same file (through ~/.local/bin\'s link)', () => {
+  const m = machine();
+  const jobPath = m.local + ':/usr/bin:/bin';
+  assert.strictEqual(shown(m, { jobPath, shell: said(path.join(m.local, 'kosmos'), jobPath) }), 'kosmos');
 });
 
-test('bare arm: PATH finds this same file by its own path, after lines a profile printed', { skip: SKIP }, () => {
-  const { second } = shownAfter('Welcome back\n' + CLI + '\n');
-  assert.strictEqual(second, 'kosmos');
+test('bare arm: a profile that prints its own lines first is read past', () => {
+  const m = machine();
+  const jobPath = m.local + ':/usr/bin:/bin';
+  assert.strictEqual(shown(m, { jobPath, shell: said(m.cli, jobPath, 'Welcome back\nlast login\n') }), 'kosmos');
 });
 
-test('full-path arm: PATH finds a DIFFERENT kosmos, so the full path stays', { skip: SKIP }, () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-clipath-10451-'));
-  const other = path.join(dir, 'kosmos');
-  fs.writeFileSync(other, '#!/bin/sh\necho another\n', { mode: 0o755 });
-  const { second } = shownAfter(other + '\n');
-  assert.strictEqual(second, shownWithNoAnswer());
-  assert.notStrictEqual(second, 'kosmos');
+test('full-path arm: the job PATH holds no kosmos at all (a runner that runs bash -c would not find it)', () => {
+  const m = machine();
+  const jobPath = '/usr/bin:/bin';
+  assert.strictEqual(shown(m, { jobPath, shell: said(m.cli, m.local + ':' + jobPath) }), FULL);
 });
 
-test('full-path arm: PATH finds nothing, an alias, or the lookup fails or times out', { skip: SKIP }, () => {
-  const full = shownWithNoAnswer();
-  for (const [stdout, err] of [['', null], ['alias kosmos=\'/somewhere/kosmos\'\n', null], ['kosmos\n', null], [CLI + '\n', new Error('timed out')]]) {
-    const { second } = shownAfter(stdout, err);
-    assert.strictEqual(second, full, JSON.stringify(stdout));
+test('full-path arm: the job PATH finds a DIFFERENT kosmos first, or anywhere', () => {
+  const m = machine();
+  const other = path.join(m.root, 'other');
+  exe(path.join(other, 'kosmos'), '#!/bin/sh\necho another\n');
+  for (const jobPath of [other + ':' + m.local, m.local + ':' + other]) {
+    assert.strictEqual(shown(m, { jobPath, shell: said(m.cli, jobPath) }), FULL, jobPath);
   }
 });
 
-test('until the lookup has answered, the full path is taught (a teaching line never waits on a shell)', { skip: SKIP }, () => {
-  let answer = null;
-  _bareForTest((done) => { answer = done; });   // the lookup is started but has not answered
-  const before = kosmosCliShown();
-  assert.notStrictEqual(before, 'kosmos');
-  answer(null, CLI + '\n');
-  assert.strictEqual(kosmosCliShown(), 'kosmos', 'the answer is used once it arrives');
+test('full-path arm: the shell finds an alias, a function, nothing, another file, or does not answer', () => {
+  const m = machine();
+  const jobPath = m.local + ':/usr/bin:/bin';
+  const other = exe(path.join(m.root, 'other', 'kosmos'));
+  const cases = [
+    { shell: said('alias kosmos=/somewhere/kosmos', jobPath) },
+    { shell: said('kosmos', jobPath) },            // a function: command -v prints the bare name
+    { shell: said('', jobPath) },
+    { shell: said(other, jobPath) },
+    { shell: 'no marker at all\n' },
+    { shell: said(m.cli, jobPath), err: new Error('timed out') },
+  ];
+  for (const c of cases) assert.strictEqual(shown(m, { jobPath, ...c }), FULL, JSON.stringify(c.shell));
+});
+
+test('full-path arm: the shell\'s own PATH (after the profile) holds an empty or relative entry, or another kosmos', () => {
+  const m = machine();
+  const jobPath = m.local + ':/usr/bin:/bin';
+  const other = path.join(m.root, 'other');
+  exe(path.join(other, 'kosmos'));
+  for (const after of [':' + jobPath, jobPath + ':', 'node_modules/.bin:' + jobPath, '.:' + jobPath, jobPath + ':' + other]) {
+    assert.strictEqual(shown(m, { jobPath, shell: said(m.cli, after) }), FULL, after);
+  }
+});
+
+test('full-path arm: no job file, no PATH in it, not a Mac, or no agent name', () => {
+  const m = machine();
+  const jobPath = m.local + ':/usr/bin';
+  const shell = said(m.cli, jobPath);
+  assert.strictEqual(shown(m, { jobPath: null, shell }), FULL);
+  assert.strictEqual(shown(m, { jobPath, shell, platform: 'linux' }), FULL);
+  _bareForTest({ cli: m.cli, platform: 'darwin', plist: () => '<plist></plist>', lookup: (_p, d) => d(null, shell), answersFile: null });
+  kosmosCliShownFor('ada');
+  assert.strictEqual(kosmosCliShownFor('ada'), FULL, 'a job file with no PATH');
+  assert.strictEqual(kosmosCliShownFor(''), FULL, 'no name');
   _bareForTest(null);
 });
 
-test('a test probeRoot is never taught bare, whatever PATH says', { skip: SKIP }, () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-clipath-10451-'));
-  fs.mkdirSync(path.join(root, 'bin'));
-  fs.mkdirSync(path.join(root, 'app'));
-  fs.writeFileSync(path.join(root, 'bin', 'kosmos'), '#!/bin/sh\n', { mode: 0o755 });
-  fs.writeFileSync(path.join(root, 'app', 'server.js'), '');
-  _bareForTest((done) => done(null, path.join(root, 'bin', 'kosmos') + '\n'));
-  kosmosCliShown(root);
-  assert.strictEqual(kosmosCliShown(root), path.join(root, 'bin', 'kosmos'));
+test('with nothing stood in, an agent in this checkout is taught the full path (a source checkout is not installed)', () => {
   _bareForTest(null);
+  assert.strictEqual(kosmosCliShownFor('ada'), FULL);
 });
 
-test('the lookup is asked once while it runs, not once per teaching line', { skip: SKIP }, () => {
+test('until the shell has answered the full path is taught, and the lookup is asked once, not once per line', () => {
+  const m = machine();
+  const jobPath = m.local + ':/usr/bin';
   let calls = 0;
   let answer = null;
-  _bareForTest((done) => { calls += 1; answer = done; });
-  for (let i = 0; i < 5; i++) kosmosCliShown();
+  _bareForTest({ cli: m.cli, platform: 'darwin', plist: () => plistWith(jobPath), lookup: (_p, done) => { calls += 1; answer = done; }, answersFile: null });
+  for (let i = 0; i < 5; i++) assert.strictEqual(kosmosCliShownFor('ada'), FULL);
   assert.strictEqual(calls, 1);
-  answer(null, CLI + '\n');
-  for (let i = 0; i < 5; i++) kosmosCliShown();
+  answer(null, said(m.cli, jobPath));
+  for (let i = 0; i < 5; i++) assert.strictEqual(kosmosCliShownFor('ada'), 'kosmos');
   assert.strictEqual(calls, 1, 'a fresh answer is reused');
   _bareForTest(null);
 });
 
-test('lookupAnswer keeps only the last absolute path', () => {
-  assert.strictEqual(lookupAnswer('hello\n/a/b/kosmos\n'), '/a/b/kosmos');
-  assert.strictEqual(lookupAnswer('kosmos\n'), null);
-  assert.strictEqual(lookupAnswer('alias kosmos=x\n'), null);
-  assert.strictEqual(lookupAnswer(''), null);
-  assert.strictEqual(lookupAnswer(undefined), null);
+test('a lookup that fails keeps the last answer instead of flipping the spelling', () => {
+  const m = machine();
+  const jobPath = m.local + ':/usr/bin';
+  const answersFile = path.join(tmp(), 'answers.json');
+  assert.strictEqual(shown(m, { jobPath, shell: said(m.cli, jobPath), answersFile }), 'kosmos');
+  // A board that starts again has the kept answer; its new lookup fails.
+  let answer = null;
+  _bareForTest({ cli: m.cli, platform: 'darwin', plist: () => plistWith(jobPath), lookup: (_p, done) => { answer = done; }, answersFile });
+  assert.strictEqual(kosmosCliShownFor('ada'), 'kosmos');
+  answer(new Error('timed out'), '');
+  assert.strictEqual(kosmosCliShownFor('ada'), 'kosmos', 'a failed lookup did not flip it');
+  _bareForTest(null);
 });
 
-test('under a test run, the real login shell is never started (no seam: the full path, and no child)', { skip: SKIP }, () => {
+test('CONTROL: a lookup that ANSWERS differently does flip it', () => {
+  const m = machine();
+  const jobPath = m.local + ':/usr/bin';
+  const answersFile = path.join(tmp(), 'answers.json');
+  assert.strictEqual(shown(m, { jobPath, shell: said(m.cli, jobPath), answersFile }), 'kosmos');
+  let answer = null;
+  _bareForTest({ cli: m.cli, platform: 'darwin', plist: () => plistWith(jobPath), lookup: (_p, done) => { answer = done; }, answersFile });
+  kosmosCliShownFor('ada');
+  answer(null, said('alias kosmos=/elsewhere', jobPath));
+  assert.strictEqual(kosmosCliShownFor('ada'), FULL);
   _bareForTest(null);
+});
+
+test('the answers file: a board that starts again teaches what it last knew, and asks again at once', () => {
+  const m = machine();
+  const jobPath = m.local + ':/usr/bin';
+  const answersFile = path.join(tmp(), 'answers.json');
+  assert.strictEqual(shown(m, { jobPath, shell: said(m.cli, jobPath), answersFile }), 'kosmos');
+  assert.ok(fs.existsSync(answersFile), 'the answer was kept');
+  let asked = 0;
+  _bareForTest({ cli: m.cli, platform: 'darwin', plist: () => plistWith(jobPath), lookup: () => { asked += 1; }, answersFile });
+  assert.strictEqual(kosmosCliShownFor('ada'), 'kosmos', 'the kept answer is used before the new one arrives');
+  assert.strictEqual(asked, 1, 'and it is asked again at once');
+  _bareForTest(null);
+});
+
+test('a kept answer does not outvote the job PATH, which is read live: a kosmos added there since keeps the full path', () => {
+  const m = machine();
+  const other = path.join(m.root, 'other');
+  fs.mkdirSync(other);
+  const jobPath = other + ':' + m.local;
+  const answersFile = path.join(tmp(), 'answers.json');
+  assert.strictEqual(shown(m, { jobPath, shell: said(m.cli, jobPath), answersFile }), 'kosmos');
+  exe(path.join(other, 'kosmos'));
+  _bareForTest({ cli: m.cli, platform: 'darwin', plist: () => plistWith(jobPath), lookup: () => {}, answersFile });
+  assert.strictEqual(kosmosCliShownFor('ada'), FULL);
+  _bareForTest(null);
+});
+
+test('under a test run with nothing stood in for the shell, the person\'s login shell is never started', () => {
+  const m = machine();
+  const jobPath = m.local + ':/usr/bin';
   const cp = require('node:child_process');
-  const orig = cp.execFile;
+  const orig = cp.spawn;
   let started = 0;
-  cp.execFile = (...a) => { started += 1; return orig(...a); };
+  cp.spawn = (...a) => { started += 1; return orig(...a); };
   try {
-    kosmosCliShown();
-    kosmosCliShown();
-  } finally { cp.execFile = orig; }
+    _bareForTest({ cli: m.cli, platform: 'darwin', plist: () => plistWith(jobPath), answersFile: null });
+    kosmosCliShownFor('ada');
+    assert.strictEqual(kosmosCliShownFor('ada'), FULL);
+  } finally { cp.spawn = orig; _bareForTest(null); }
   assert.strictEqual(started, 0);
-  assert.notStrictEqual(kosmosCliShown(), 'kosmos');
+});
+
+/* Stands in a machine where `name` runs the same file, with its answer already in. */
+function bareFor(m, name) {
+  const jobPath = m.local + ':/usr/bin';
+  _bareForTest({ cli: m.cli, platform: 'darwin', plist: (n) => (n === name ? plistWith(jobPath) : null), lookup: (_p, done) => done(null, said(m.cli, jobPath)), answersFile: null });
+  kosmosCliShownFor(name);
+}
+
+test('the colleagues block: the bare word for an agent that runs the same file, the path when unnamed', () => {
+  const m = machine();
+  bareFor(m, 'otto');
+  try {
+    assert.match(messages.blockBody('otto'), /^ {4}kosmos msg /m);
+    assert.ok(messages.blockBody().includes(FULL + ' msg '), 'no name: the path, as at birth');
+    assert.ok(messages.blockBody('someone-else').includes(FULL + ' msg '), 'another agent: the path');
+    const text = 'x\n' + messages.START + '\nold\n' + messages.END + '\n';
+    assert.match(projects.healColleagues(text, 'otto'), /^ {4}kosmos msg /m);
+  } finally { _bareForTest(null); }
+});
+
+test('the projects section: a change of spelling alone is written, and owes no re-read', () => {
+  const dir = path.join(process.env.AGENT_WORKFORCE_WORKERS, 'otto');
+  fs.mkdirSync(dir, { recursive: true });
+  const file = path.join(dir, 'CLAUDE.md');
+  fs.writeFileSync(file, '# otto\n\nYou work here.\n');
+  const folder = path.join(SANDBOX, 'work', 'Spell');
+  fs.mkdirSync(folder, { recursive: true });
+  const p = projects.create({ name: 'Spell', folder, agents: ['otto'] });
+  _bareForTest(null);
+  projects.syncAgent('otto', board.roster);
+  assert.ok(fs.readFileSync(file, 'utf8').includes(FULL + ' post ' + p.id), 'fixture: the full path first');
+  const m = machine();
+  bareFor(m, 'otto');
+  try {
+    const r = projects.syncAgent('otto', board.roster);
+    const now = fs.readFileSync(file, 'utf8');
+    assert.ok(now.includes('`kosmos post ' + p.id) && !now.includes(FULL + ' post '), 'then the bare word: ' + now);
+    assert.equal(r.rulesChanged, false, 'a change of spelling was read as a changed rule');
+  } finally { _bareForTest(null); }
+  const back = projects.syncAgent('otto', board.roster);
+  assert.ok(fs.readFileSync(file, 'utf8').includes(FULL + ' post ' + p.id), 'and back');
+  assert.equal(back.rulesChanged, false, 'a change of spelling back was read as a changed rule');
 });
