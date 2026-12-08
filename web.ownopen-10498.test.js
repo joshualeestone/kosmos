@@ -48,3 +48,9 @@ test('#10498: the open flag follows the list\'s miss rule (an answer replaces it
   assert.equal(kept(null, prev, 3), false, 'the third miss drops it');
   assert.equal(kept(null, null, 1), false, 'nothing to keep');
 });
+
+test('#10498: fedOwnLoad hands fedOwnOpenKept the answer, the last state and the miss count, in that order', () => {
+  const load = page.lift(SCRIPT, 'fedOwnLoad');
+  assert.match(load, /const openToAccount = fedOwnOpenKept\(allowedAns, prev, allowedMissed\);/);
+  assert.match(load, /FED_OWN = \{[^}]*\bopenToAccount\b/);
+});
