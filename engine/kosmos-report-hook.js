@@ -1030,7 +1030,7 @@ async function main(io) {
     try { if (lostWhy !== null) fs.unlinkSync(lost); } catch { /* told anyway, as the Mac hook's rm -f */ }
     if (lostWhy !== null) {
       if (backOn) tellBackOn();
-      stdout(JSON.stringify({ hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext: REPORT_OFF_NOTICE + (backOn ? backOn + ' ' : '') + lostSentence(lostWhy.trim()) } }) + '\n');
+      stdout(JSON.stringify({ hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext: REPORT_OFF_NOTICE + (backOn ? backOn + ' Separately: ' : '') + lostSentence(lostWhy.trim()) } }) + '\n');
       return 0;
     }
     /* kosmos#9601: the startup's away read was not answered (marked above): ask once more, with a budget of its own, at
