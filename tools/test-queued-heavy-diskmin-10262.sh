@@ -8,8 +8,8 @@
 # which every agent on the Mac shares. (Measured 12-08: a run past the check writes nothing there before the lib load
 # fails, because every queue mark and claim is a lib function. That is also why the 7 in arm 1 against the 3 in arm 2
 # shows a refusal comes before any mark: the lib is loaded after the check.)
-# Run inside a queued-heavy turn (pre-pr, a validation), this inherits that turn's claim cookie, which makes the check
-# skip (arm 3b); the arms below set it only where they mean to.
+# Run inside a queued-heavy turn (pre-pr, a validation), this inherits that turn's claim cookie; the arms below set it only
+# where they mean to (arm 3b).
 unset KOSMOS_MACHINE_CLAIM_COOKIE KOSMOS_LIGHT_SIDE_COOKIE
 S=$(mktemp -d "${TMPDIR:-/tmp}/qh-diskmin-10262.XXXXXX") || exit 1
 trap 'rm -rf "${S:?}"' EXIT
@@ -41,10 +41,10 @@ ok "CONTROL: and prints no refusal" '! grep -q "REFUSED" "$S/out"'
 run "github-hosted" 9999
 ok "on a GitHub-hosted runner an impossible floor is skipped (rc=$rc, want 3)" '[ "$rc" = 3 ]'
 
-# 3b. A run inside a held turn (it inherits the turn's claim cookie) is not checked: its parent was, when it began.
+# 3b. A run started with another turn's claim cookie is checked all the same (review 7: a leaked or lapsed cookie must
+# not turn the check off, and only the lib could tell it from a live one).
 KOSMOS_MACHINE_CLAIM_COOKIE="diskmin-10262-parent" run "" 9999
-ok "a run inside a held turn skips the check (rc=$rc, want 3; arm 1 is the same run without the cookie)" '[ "$rc" = 3 ] && ! grep -q "REFUSED" "$S/out"'
-ok "and says it skipped the check, and why" 'grep -q "no disk check: diskmin-10262 test was started with a claim cookie" "$S/out"'
+ok "a run with an inherited claim cookie is still checked (rc=$rc, want 7)" '[ "$rc" = 7 ] && grep -q "REFUSED" "$S/out"'
 
 # 4. A floor that is not a whole number is refused as a usage error, not read as 0.
 run "" "abc"
@@ -73,4 +73,4 @@ OLDPATH="$PATH"; PATH="$S/bin:$PATH"; run "" 9999; PATH="$OLDPATH"
 ok "an unreadable df goes on with a warning, not a refusal (rc=$rc, want 3)" '[ "$rc" = 3 ] && grep -q "could not read free disk space" "$S/out"'
 
 echo "diskmin-10262: $oks ok, $bads bad"
-[ "$bads" -eq 0 ] && [ "$oks" -eq 18 ]
+[ "$bads" -eq 0 ] && [ "$oks" -eq 17 ]
