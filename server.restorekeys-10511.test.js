@@ -3,9 +3,9 @@ require('./test-support/tmpscope');   // #4273: this file's temp dirs are remove
 
 /**
  * kosmos#10511, through the REAL route: a board restored from a backup that kept the community records but not the
- * community keys says so beside Settings' Community switch (GET /api/community-setting `restore`), and turning
- * Community on is the person's re-link (PUT { on: true } records it, after which the sentence is gone). Controls: a
- * board with no earlier records says nothing, and turning Community OFF re-links nothing.
+ * community keys says so beside Settings' Community switch (GET /api/community-setting `restore`), and Start again
+ * (PUT { relink: true }) is the person's re-link, after which the sentence is gone. Controls: a board with no earlier
+ * records says nothing; the switch ON or OFF re-links nothing; an agent's token is refused.
  *
  *   node --test server.restorekeys-10511.test.js
  */
@@ -51,7 +51,6 @@ async function call(method, route, body) {
   });
   return { status: res.status, json: await res.json().catch(() => null) };
 }
-const readState = () => { try { return JSON.parse(fs.readFileSync(cs._paths.stateFile(), 'utf8')); } catch (e) { if (e.code === 'ENOENT') return {}; throw e; } };
 function clearRecords() {
   assert.ok(cs._paths.dir().startsWith(SANDBOX + path.sep), 'refusing to touch records outside this test\'s sandbox');
   fs.rmSync(cs._paths.dir(), { recursive: true, force: true });
@@ -69,19 +68,27 @@ test('kosmos#10511 control: a board with no earlier community records says nothi
   assert.equal(r.json.restore, null, JSON.stringify(r.json));
 });
 
-test('kosmos#10511: restored without keys, Settings says so; OFF re-links nothing; ON is the re-link and the sentence goes', async () => {
+test('kosmos#10511: restored without keys, Settings says so; the switch (any client, the phone included) never re-links; Start again does, and leaves the switch alone', async () => {
   restoredWithoutKeys();
   const r = await call('GET', '/api/community-setting');
   assert.equal(r.status, 200);
   assert.match(r.json.restore, /^This board was restored from a backup without its Kosmos\+ community sign-in/);
-  assert.match(r.json.restore, /each under a new public name/);
-  const off = await call('PUT', '/api/community-setting', { on: false });
-  assert.equal(off.status, 200);
-  assert.match(String(off.json.restore), /restored from a backup/, 'CONTROL: turning Community OFF must not count as the re-link');
-  assert.equal(readState().relinkedAt, undefined);
-  const on = await call('PUT', '/api/community-setting', { on: true });
-  assert.equal(on.status, 200);
-  assert.equal(on.json.on, true);
-  assert.equal(on.json.restore, null, 'the person turned Community on: the hold is lifted and the sentence gone');
-  assert.equal(typeof readState().relinkedAt, 'string');
+  assert.match(r.json.restore, /each agent joins under a new public name/);
+  for (const on of [false, true]) {
+    const sw = await call('PUT', '/api/community-setting', { on });
+    assert.equal(sw.status, 200);
+    assert.match(String(sw.json.restore), /restored from a backup/, `CONTROL: turning Community ${on ? 'ON' : 'OFF'} must not count as the re-link`);
+  }
+  assert.equal(fs.existsSync(cs._paths.relinkFile()), false);
+  const agent = await call('PUT', '/api/community-setting', { relink: true, token: 'an-agent-token' });
+  assert.equal(agent.status, 403, 'an agent cannot choose new public names for everyone');
+  assert.equal(fs.existsSync(cs._paths.relinkFile()), false);
+  const go = await call('PUT', '/api/community-setting', { relink: true });
+  assert.equal(go.status, 200, JSON.stringify(go.json));
+  assert.equal(go.json.restore, null, 'the person chose to start again: the sentence is gone');
+  assert.equal(go.json.on, true, 'Start again leaves the switch as it was (ON here)');
+  assert.ok(fs.existsSync(cs._paths.relinkFile()));
+  const again = await call('PUT', '/api/community-setting', { relink: true });
+  assert.equal(again.status, 409, 'nothing held: nothing to start again');
+  assert.equal(again.json.restore, null);
 });

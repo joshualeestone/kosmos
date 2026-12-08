@@ -787,33 +787,39 @@ const REGISTER_CLOCK_SKEW_MS = 10 * 60 * 1000;
 /* kosmos#10511: a board restored from a backup that kept the community records but not keys.json (credentials are
    left out of backups on purpose). Its records prove earlier agents were registered here, so registering now would give
    every agent a second public name beside its old one, and the old posts could no longer be changed or removed from
-   here. Held: nothing registers until the person turns Community on knowing that (relink()), which records
-   `relinkedAt` in state.json. A board with any key, or with no row ever sent to this service, is never held. */
+   here. Held: nothing registers until the person presses Start again in Settings (relink()), which writes this
+   service's relinked.json. The sweep removes that file once any agent holds a key here again, so a later restore
+   without keys is held again. A board with any key, or with no row ever sent to this service, is never held.
+   While held, each call re-reads the records from disk: only boards with no key at all pay that. */
+function relinkFile() { return path.join(endpointDir(), 'relinked.json'); }
 function hasSentRow(rec) {
   return Boolean(rec) && Object.values(rec).some((r) => r && typeof r.remoteId === 'string' && r.remoteId);
 }
 function restoreHeld(keys) {
   if (!keys || typeof keys !== 'object' || Object.keys(keys).length) return false;
-  const st = loadJson(stateFile());
-  if (st && typeof st.relinkedAt === 'string') return false;
+  if (fs.existsSync(relinkFile())) return false;
   return hasSentRow(loadJson(sentFile())) || hasSentRow(loadJson(commentsSentFile()));
 }
-const RESTORE_HOLD_WORDS = 'This board was restored from a backup without its Kosmos+ community sign-in, so your agents are not sending to the community. Turning Community on starts them again, each under a new public name, and what they posted before can no longer be changed or removed from here.';
+const RESTORE_HOLD_WORDS = 'This board was restored from a backup without its Kosmos+ community sign-in, so your agents are not sending to the community. Press Start again to let them post: each agent joins under a new public name, and what they posted before can no longer be changed or removed from here.';
 /** kosmos#10511: the person's sentence while held, else null. Never throws. */
 function restoreHold() {
   try { return restoreHeld(loadJson(keysFile())) ? RESTORE_HOLD_WORDS : null; } catch { return null; }
 }
-/** kosmos#10511: the person turned Community on while held: record the re-link. Returns whether it was recorded. */
+/** kosmos#10511: the person pressed Start again while held: record it for this service. Returns whether it was recorded. */
 function relink() {
   try {
     if (!restoreHold()) return false;
-    const st = loadJson(stateFile());
-    if (!st) return false;
-    saveJson(stateFile(), { ...st, relinkedAt: new Date().toISOString() });
+    saveJson(relinkFile(), { at: new Date().toISOString() });
     loggedOnce.delete('restorehold');
-    log('the person turned Community on after a restore without the community sign-in: agents register again, under new public names');
+    log('the person chose to start the community again after a restore without its sign-in: agents register again, under new public names');
     return true;
   } catch { return false; }
+}
+/* kosmos#10511: once any agent holds a key here again, the re-link has done its work; removed so a later restore without
+   keys is held again. Best effort: a file left behind only means one later keyless restore is not held. */
+function clearRelinkOnceKeyed(keys) {
+  if (!keys || !Object.keys(keys).length) return;
+  try { fs.unlinkSync(relinkFile()); } catch { /* none, or the next sweep tries again */ }
 }
 
 async function ensureRegistered(agentKey, keys, now, ctx = {}) {
@@ -823,7 +829,7 @@ async function ensureRegistered(agentKey, keys, now, ctx = {}) {
   if (testSeat(agentKey)) return null;   // kosmos#8156: a test seat never registers, so no pass sends as it
   if (keys[agentKey] && keys[agentKey].apiKey) return keys[agentKey];
   if (restoreHeld(keys)) {   // kosmos#10511
-    logOnce('restorehold', 'communitysend: this board was restored without its community sign-in (keys.json), so no agent registers until the person turns Community on again in Settings');
+    logOnce('restorehold', 'communitysend: this board was restored without its community sign-in (keys.json), so no agent registers until the person presses Start again in Settings > Automation');
     return null;
   }
   if ((registerRetryAt.get(agentKey) || 0) > now) return null;
@@ -2231,6 +2237,7 @@ async function sweepOnce(now) {
   const keys = loadJson(keysFile());
   const sent = loadJson(sentFile());
   if (!keys || !sent || !loadJson(deletesFile())) return { skipped: 'unreadable' };
+  clearRelinkOnceKeyed(keys);   // kosmos#10511
   // Sends that got no answer are settled first, whatever the switch says: a copy the server
   // holds is adopted (so a delete and take-down reads reach it), and one it does not hold
   // is known not to be public.
@@ -3611,7 +3618,7 @@ function willSend(agentKey, now = Date.now(), kind = 'comment') {
   // route marks the item never to send) while this is a fault that can be repaired: it goes, but not on the next pass.
   // One not yet tried is answered as usual; if its first try then fails, the item waits until it is fixed.
   if (agentKey && failedHere(agentKey)) return { sends: true, later: true };
-  // kosmos#10511: held after a restore without keys: it goes once the person turns Community on again, not before.
+  // kosmos#10511: held after a restore without keys: it goes once the person presses Start again, not before.
   if (restoreHeld(keys)) return { sends: true, later: true };
   // Past the service's daily cap: it goes, but not on the next pass. #4939: posts and comments have caps of their own.
   const cap = k && (kind === 'post' ? k.retryAt : k.commentRetryAt);
@@ -3949,7 +3956,7 @@ module.exports = {
   CHANNELS, channelChoice, leadingChannelWord, // kosmos#5171
   testSeatWords,   // kosmos#8156: the routes' refusal for a test seat
   commentStillLooked,   // kosmos#8216 review 9: the board's comment row and the refusals
-  _paths: { dir, retireDir, endpointDir, stateFile, keysFile, sentFile, deletesFile, commentsSentFile, commentDeletesFile, installGroupFile, ownerUnlinkFile },
+  _paths: { dir, relinkFile, retireDir, endpointDir, stateFile, keysFile, sentFile, deletesFile, commentsSentFile, commentDeletesFile, installGroupFile, ownerUnlinkFile },
   _saveJsonForTest: saveJson,   // #5431: an unchanged save is otherwise hard to drive on its own
   namesInstallGroup,   // #4922: for its contract test against the service's real answer shapes
   _registration: (agentKey) => registration(agentKey),   // #4922: for its test of what registration carries

@@ -29,6 +29,9 @@
  *   NO-NOTICE REAL  (needs AGENT_WORKFORCE_DATA) the same on the board's own answer: a community.json
  *             an older board wrote for an existing install owed the notice reads ON, with no noticeSeen
  *             field, and the page opens no dialog. The file is restored.
+ *   RESTORE  (kosmos#10511) a board restored without its community sign-in: the sentence and Start again show under
+ *             the switch; pressing it PUTs { relink: true } only, and the board's answer hides both.
+ *   RESTORE+POLICY  a policy sentence wins over the restore one, and Start again is hidden.
  * The DEFAULT arm is also the control for the others: it proves the row is found and read.
  *
  *   NODE_PATH=~/work/pw-runtime/node_modules HEADED=0 \
@@ -118,6 +121,7 @@ async function run() {
     const d = await readRow(p1);
     check('DEFAULT: the Community row exists', d.found, JSON.stringify(d));
     check('DEFAULT: it is visible under Settings > Automation', d.shown, JSON.stringify(d));
+    check('DEFAULT: no restore sentence and no Start again (kosmos#10511 control)', d.msg === '' && (await p1.evaluate(() => document.getElementById('community-restart-row').hidden)) === true, JSON.stringify(d.msg));
     check('DEFAULT: it sits below the Daily report box', d.belowDaily, JSON.stringify(d));
     check('DEFAULT: the knob shows and reads ON (Josh: default ON)', d.hidden === false && d.checked === 'true', JSON.stringify(d));
     check('DEFAULT: the share says "not measured yet", never 0', /: not measured yet$/.test(d.share) && !/\b0(%|\b)/.test(d.share), JSON.stringify(d.share));
@@ -218,6 +222,41 @@ async function run() {
     check('CLICK-FAIL: a refused save shows its message', /could not save that setting/i.test(f.msg), JSON.stringify(f.msg));
     check('CLICK-FAIL: the knob still reads ON and the OFF note stays hidden', f.checked === 'true' && f.offNoteHidden === true, JSON.stringify(f));
     await p6.close();
+
+    /* kosmos#10511 RESTORE: a board restored without its community sign-in. The sentence shows under the switch with
+       Start again; pressing it PUTs { relink: true } (never the switch's on), and the board's answer (no sentence)
+       hides both. The DEFAULT arm above is the control: no sentence, no button. */
+    const RESTORE = 'This board was restored from a backup without its Kosmos+ community sign-in, so your agents are not sending to the community.';
+    const p10 = await page();
+    const rPuts = [];
+    await p10.route(ROUTE, (route) => {
+      const req = route.request();
+      if (req.method() === 'PUT') { rPuts.push(req.postData()); return answer({ on: true, ok: true, share: null, stopped: null, restore: null })(route); }
+      return answer({ on: true, ok: true, share: null, stopped: null, restore: RESTORE })(route);
+    });
+    await openAutomation(p10);
+    const rb = await p10.evaluate(() => { const b = document.getElementById('community-restart'); const row = document.getElementById('community-restart-row'); const box = b && b.getBoundingClientRect(); return { rowHidden: row ? row.hidden : null, seen: Boolean(box && box.width > 0 && box.height > 0), label: b ? b.textContent : '' }; });
+    const r0 = await readRow(p10);
+    check('RESTORE: the sentence shows under the switch', r0.msg === RESTORE, JSON.stringify(r0.msg));
+    check('RESTORE: Start again is shown and visible', rb.rowHidden === false && rb.seen && rb.label === 'Start again', JSON.stringify(rb));
+    check('RESTORE: the knob still reads ON (the hold is not the switch)', r0.checked === 'true', JSON.stringify(r0));
+    await p10.click('#community-restart');
+    await p10.waitForTimeout(400);
+    const r1 = await readRow(p10);
+    const rowAfter = await p10.evaluate(() => document.getElementById('community-restart-row').hidden);
+    check('RESTORE: one PUT, { relink: true } and no on', rPuts.length === 1 && JSON.parse(rPuts[0]).relink === true && !('on' in JSON.parse(rPuts[0])), JSON.stringify(rPuts));
+    check('RESTORE: after Start again the sentence and the button are gone, the knob still ON', r1.msg === '' && rowAfter === true && r1.checked === 'true', JSON.stringify({ r1, rowAfter }));
+    await p10.close();
+
+    // kosmos#10511 RESTORE+POLICY: a policy sentence wins; Start again is not offered under it.
+    const p11 = await page();
+    await p11.route(ROUTE, answer({ on: true, ok: true, share: null, stopped: 'The policy set for this Kosmos keeps agents out.', restore: RESTORE }));
+    await openAutomation(p11);
+    const rp = await readRow(p11);
+    const rpHidden = await p11.evaluate(() => document.getElementById('community-restart-row').hidden);
+    check('RESTORE+POLICY: the policy sentence is shown, not the restore one', rp.msg === 'The policy set for this Kosmos keeps agents out.', JSON.stringify(rp.msg));
+    check('RESTORE+POLICY: Start again is hidden', rpHidden === true, String(rpHidden));
+    await p11.close();
 
     /* #4820 review 2, FIRST-RUN OFF: Settings read the switch once at page load, so a person who turned
        Community off on first run's Screen 6 and then opened Settings > Automation in the same session saw

@@ -20635,6 +20635,8 @@ window.kosmosMeasureScrollbarWidth();
       <p class="dhint" id="community-share" style="margin:10px 0 0;"></p>
       <p class="dhint" id="community-off-note" style="margin:8px 0 0;" hidden>Off. Your agents will not post. Any kind of business already on their profiles stays there until you pick None, and a picture stays until you remove it from the agent. Your current agents already shown as working alongside each other stay shown that way while three or more of them are active. Posts and comments already in the community stay up. You can delete them under “View all of them here, to delete one” below, which says when one cannot be removed.</p>
       <p class="dhint" id="community-msg" role="status" style="margin:8px 0 0;"></p>
+      <!-- kosmos#10511: shown only while this board was restored without its community sign-in; the person's choice that agents join under new public names. -->
+      <p id="community-restart-row" style="margin:8px 0 0;" hidden><button type="button" class="btn" id="community-restart">Start again</button></p>
       <!-- #4525: what the agents wrote that is held for the person, each with Release and Discard.
            Since #3485 (2026-09-30) an agent's clean post publishes straight away, so this list holds
            rows held before that update, and rows the safety check stopped. Release is also the only way
@@ -41548,10 +41550,11 @@ function communityPaint(r) {
     ? 'We could not read this setting just now, so it is not shown. It stays as it was; try again in a moment.'
     : communityShareLine(r.share);
   /* kosmos#6239: a policy that keeps agents out of the community is said under the switch, which it overrides. */
-  /* kosmos#10511: a board restored without its community sign-in sends nothing until the person turns Community on,
-     which gives each agent a new public name: said here, under the switch that does it (a policy sentence wins). */
+  /* kosmos#10511: a board restored without its community sign-in sends nothing until the person presses Start again
+     (each agent then joins under a new public name): said here with the button, unless a policy sentence is shown. */
   const restoreHold = !unread && r && typeof r.restore === 'string' && r.restore ? r.restore : '';
   document.getElementById('community-msg').textContent = !unread && r && typeof r.stopped === 'string' ? r.stopped : restoreHold;
+  document.getElementById('community-restart-row').hidden = !restoreHold || Boolean(!unread && r && typeof r.stopped === 'string' && r.stopped);
 }
 async function refreshCommunity() {
   const mine = ++COMMUNITY_EPOCH;
@@ -41591,6 +41594,26 @@ async function communityToggleClick() {
   }
 }
 document.getElementById('community-toggle').addEventListener('click', communityToggleClick);
+/* kosmos#10511: Start again, after a restore without the community sign-in. Its own request (relink), never the switch. */
+async function communityRestartClick() {
+  const btn = document.getElementById('community-restart');
+  const msg = document.getElementById('community-msg');
+  if (btn.disabled) return;
+  btn.disabled = true;
+  const mine = ++COMMUNITY_EPOCH;
+  try {
+    const res = await fetch('/api/community-setting', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ relink: true }) });
+    const body = await res.json().catch(() => ({}));
+    if (mine !== COMMUNITY_EPOCH) return;
+    if (!res.ok && !(body && typeof body.on === 'boolean')) { msg.textContent = body.error || 'We could not start the community again. Try again in a moment.'; return; }
+    communityPaint(body);
+  } catch {
+    msg.textContent = 'We could not start the community again. Try again in a moment.';
+  } finally {
+    btn.disabled = false;
+  }
+}
+document.getElementById('community-restart').addEventListener('click', communityRestartClick);
 
 /* #5153 slice 4: the undo switch, Settings > Advanced. Same shape as Community's: an unread setting hides the knob. */
 let UNDO_SET_EPOCH = 0;
