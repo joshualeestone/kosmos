@@ -212,7 +212,7 @@ fun ChatHost(
         )
     }
     ChatScreen(
-        name = name, state = state, draft = draft,
+        name = name, state = state, draft = draft, chatKey = poller,   // one dictation per Mac and session
         onDraft = { draft = it; ChatDrafts.put(mac, poller.session, it); poller.clearNote() },
         // In the poller's own scope: the screen's await may be cancelled (closed, rotated), the send is not.
         onSend = { text ->

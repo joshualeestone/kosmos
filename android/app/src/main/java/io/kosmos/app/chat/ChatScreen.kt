@@ -102,6 +102,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import io.kosmos.app.board.Agents
 import io.kosmos.app.board.Chat
+import io.kosmos.app.board.ChatDictation
 import io.kosmos.app.board.ChatFiles
 import io.kosmos.app.board.ChatPoller
 import io.kosmos.app.board.ChatSearch
@@ -194,6 +195,8 @@ fun ChatScreen(
     agent: Agents.Agent? = null,
     /** kosmos#8046 slice C2: the chat's session, for a reply line's gist (an agent signing as its session name). */
     session: String = agent?.session.orEmpty(),
+    /** kosmos#8046 item 8: what identifies this chat (the Mac and the session), so dictation never outlives it. */
+    chatKey: Any? = session,
     /** The agent waits on an answer from the person (Chat.waitsOnAnswer), and waits on a permission prompt
      *  (awaitingApproval): a question or permission row with no buttons then says where to answer (Chat.askingNow). */
     waiting: Boolean = false,
@@ -235,6 +238,9 @@ fun ChatScreen(
     // the process is restarted, and when a read is refused before the first full read (the poller then holds none).
     val noThread = state.thread == null
     LaunchedEffect(noThread) { if (noThread) putSearchAway() }
+    // kosmos#8046 item 8: speaking into the box (Dictation); anyone else changing the box stops it.
+    val mic = rememberDictation(chatKey, scope, currentDraft) { onDraft(it); blocked = null }
+    LaunchedEffect(draft) { mic.dictation.boxChanged(currentDraft()) }   // the box as it is now, not this frame's
 
     KeyboardLeftToTheChat()
     Column(modifier.fillMaxSize().background(p.ground).statusBarsPadding().imePadding()) {
@@ -290,12 +296,21 @@ fun ChatScreen(
         }
         // A press line (why a press did not go, or that it may have) is in the danger colour, under any other line.
         val note = blocked ?: state.note
+        // The press line (why a press did not go) outranks a microphone line, which can stay for the visit.
+        val micLine = ChatDictation.micLine(mic.dictation.state)
         Composer(
-            // The search's own line comes last, so a refusal or a press line is never hidden behind it (ChatView).
-            name = name, draft = draft, p = p, note = note ?: state.pressLine ?: ChatSearch.sentWhileSearching.takeIf { sentWhileSearching },
+            // The search's line comes after a refusal and a press line, never hidden behind them (ChatView). A microphone
+            // line can stay for the whole visit, so it comes after the search's line, which says why a message just sent
+            // is not among the matches (review 9).
+            name = name, draft = draft, p = p,
+            note = note ?: state.pressLine ?: ChatSearch.sentWhileSearching.takeIf { sentWhileSearching } ?: micLine,
             noteDanger = note == null && state.pressLine != null,
-            onDraft = { onDraft(it); blocked = null },
+            onDraft = { onDraft(it); blocked = null }, mic = mic,
             onSend = {
+                // Never in the moment after dictation ends (the arrow appears where Stop was). The busy check is a
+                // backstop: the arrow is not drawn while dictating.
+                if (mic.dictation.busy) { blocked = ChatDictation.sendStopDictating; return@Composer }
+                if (!ChatDictation.sendTakes(android.os.SystemClock.elapsedRealtime(), mic.dictation.endedAt)) return@Composer
                 // Chat.submit (tested): the box as it is now, not as this composition drew it, so a second tap in the
                 // same frame finds it already emptied and one message goes once. Started undispatched, so everything up
                 // to the send itself happens inside this tap.
@@ -1291,6 +1306,7 @@ private fun messageText(text: String, p: ChatPalette, open: (String) -> Unit): A
 @Composable
 private fun Composer(
     name: String, draft: String, p: ChatPalette, note: String?, onDraft: (String) -> Unit, onSend: () -> Unit, noteDanger: Boolean = false,
+    mic: DictationTap? = null,
 ) {
     Column(Modifier.fillMaxWidth().background(p.ground).navigationBarsPadding()) {
         note?.let { Text(it, color = if (noteDanger) p.danger else p.secondary, fontSize = 13.sp,
@@ -1309,13 +1325,17 @@ private fun Composer(
                         .then(if (draft.isEmpty()) Modifier.semantics { contentDescription = Chat.placeholder(name) } else Modifier),
                 )
             }
-            // The arrow shows only when there is something to send (ComposerLogic); Return makes a new line.
-            if (Chat.sameWords(draft).isNotEmpty()) {
+            // The arrow shows only when there is something to send (ComposerLogic); Return makes a new line. Otherwise,
+            // and always while dictating, the microphone is in its place (ComposerExtras.showsSend).
+            if (ChatDictation.showsSend(Chat.sameWords(draft), 0, dictating = mic?.dictation?.busy == true)) {
                 Spacer(Modifier.size(8.dp))
                 Box(Modifier.size(40.dp).clip(CircleShape).background(p.send).clickable(role = Role.Button, onClickLabel = "Send", onClick = onSend)
                     .semantics { contentDescription = "Send" }, contentAlignment = Alignment.Center) {
                     Text("↑", color = p.ground, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                 }
+            } else if (mic != null) {
+                Spacer(Modifier.size(8.dp))
+                MicButton(mic, rest = p.secondary, stop = p.danger)
             }
         }
     }
