@@ -115,6 +115,19 @@ test('kosmos#10009 (rebase review): a raised give-up or a refused kosmos command
   assert.equal(member(one(stalled('bo09', { ownBound: ownBound('kosrefused') }), p.id), 'bo09').needsYouHere, 'kos_refused', 'a refused kosmos command beside a stall (kosmos#10454)');
 });
 
+test('kosmos#10009 rebase review 4: an "elsewhere" dismissal made while present does not quiet the member once it is off the live roster', () => {
+  reset();
+  const p = projects.create({ name: 'Away', folder: folder('away'), agents: ['aw09'] });
+  roomPost(p.id);   // a live room, so the silent-room arm stays out of it
+  projects.dismissNeeds(p.id, 'aw09', 'elsewhere');
+  const here = member(one(cards([fleet.agent('aw09', { state: 'idle' })]), p.id), 'aw09');
+  assert.equal(here.present, true);
+  assert.deepEqual(here.needsYouQuiet, { reason: 'elsewhere', because: 'dismissed' }, 'CONTROL: while present, the dismissal holds');
+  const gone = member(one(cards([]), p.id), 'aw09');   // stopped: on the board poll's offline rows only
+  assert.equal(gone.present, false);
+  assert.equal(gone.needsYouQuiet, null, 'an old dismissal hid a stopped member whose card the page now draws red');
+});
+
 test('kosmos#10009 review 5: a member the live roster lacks (a stopped agent) is quiet in a room silent for a day, and not in a live one', () => {
   reset();
   const p = projects.create({ name: 'Gone', folder: folder('gone'), agents: ['gn09'] });

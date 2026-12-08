@@ -97,7 +97,8 @@ test('kosmos#10009: in step, the card\'s state is laid over and the project\'s o
 
 test('kosmos#10009: out of step (the state, or a question\'s words), the project\'s flags wait for the next projects poll', () => {
   let { memberWithOneState } = overlay([card('a', { state: 'working' })]);
-  let r = memberWithOneState(member('a', { state: 'needs_you', needsYouHere: 'error', needsYouKey: 'error' }));
+  // A real reason (rebase review 4): the projects poll saw a trust prompt the card no longer shows (it is working now).
+  let r = memberWithOneState(member('a', { state: 'needs_trust', needsYouHere: 'trust', needsYouKey: 'trust' }));
   assert.equal(r.state, 'working');
   assert.deepEqual([r.needsYouHere, r.needsYouKey], [null, null]);
   assert.equal(r.needsYouQuiet, null, 'review 6: out of step quieted the card own red as well (the engine sent no quiet)');
@@ -115,12 +116,14 @@ test('kosmos#10009: an untied window keeps its screen\'s state, is quiet here, a
   assert.notEqual(r.stateProject, 'p1', 'the project of an untied window was borrowed');
 });
 
-test('kosmos#10009 review 5: a member only the board poll carries keeps the engine\'s #6341 quiet (paused, dismissed, silent room)', () => {
+test('kosmos#10009 review 5: a member only the board poll carries keeps the engine\'s #6341 quiet (paused, silent room)', () => {
+  /* Not 'dismissed' (rebase review 4): the engine no longer sends a dismissal for a member off its live roster
+     (engine/projects-stall-10009.test.js pins that); the page keeps whatever quiet the engine does send. */
   const { memberWithOneState, memberPresent } = overlay([card('a', { state: 'needs_trust', running: false })]);
-  for (const because of ['paused', 'dismissed', 'inactive']) {
+  for (const because of ['paused', 'inactive']) {
     const q = { reason: 'elsewhere', because };
     const r = memberWithOneState(member('a', { present: false, tied: false, state: 'unknown', needsYouHere: null, needsYouQuiet: q, needsYouKey: null }));
-    assert.deepEqual(r.needsYouQuiet, q, because + ': the engine\'s quiet was wiped, so the row would be red and undismissable');
+    assert.deepEqual(r.needsYouQuiet, q, because + ': the engine\'s quiet was wiped');
     assert.equal(r.state, 'needs_trust');
   }
   const loud = memberWithOneState(member('a', { present: false, tied: false, state: 'unknown', needsYouHere: null, needsYouQuiet: null }));

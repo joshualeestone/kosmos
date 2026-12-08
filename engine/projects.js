@@ -1220,7 +1220,7 @@ function describe(project, roster, all) {
          its own page, so it is judged here like every other red: status.needsPerson counts it (needsYouReason 'delivery_stall'), so it
          lights the Issue pill in a live room, is quieted in a silent one (#6341), and can be dismissed. Same tied gate as
          `state`. */
-      deliveryStall: (card && card.isNamedOurs && card.deliveryStall) || null,
+      deliveryStall: (card && card.isNamedOurs && 'deliveryStall' in card && card.deliveryStall) || null,   // `in`, as its siblings below
       /* #4034: which program runs it, so the project thread can find a Gemini question box (chat.questionIn). Same
          tied gate as `state`: a pane we cannot tie to this name is not known to be this agent's program. */
       runner: (card && card.isNamedOurs && typeof card.runner === 'string' && card.runner) ? card.runner : null,
@@ -1361,7 +1361,9 @@ function describe(project, roster, all) {
     m.needsYouQuiet = hidden ? { reason: why, because: hidden }
       // A dismissed 'elsewhere' row (no counted reason here), any member of a paused project, or (review 5) one red
       // for another project in a room silent for a day: the page lists none of them.
-      : why === null && quiet.dismissed[m.sessionName] === 'elsewhere' ? { reason: 'elsewhere', because: 'dismissed' }
+      /* kosmos#10009 rebase review 4: a dismissal holds only while the member is on the live roster. Off it (a stopped agent,
+         drawn from its board card on the page), the sweep below never judges it, so an old dismissal would hide a later red. */
+      : why === null && m.present && quiet.dismissed[m.sessionName] === 'elsewhere' ? { reason: 'elsewhere', because: 'dismissed' }
         : why === null && quiet.paused ? { reason: 'elsewhere', because: 'paused' }
           : why === null && m.present && m.tied && needsRedElsewhere(m) && !quiet.live ? { reason: 'elsewhere', because: 'inactive' }
             /* kosmos#10009 review 5: a member the live roster lacks (a stopped agent, on the board poll only) is drawn from its
