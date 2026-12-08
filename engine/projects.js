@@ -4758,7 +4758,9 @@ function membershipLine(project, kind, sessionName, { told } = {}) {
     return 'The project "' + name + '" now uses its folder at `' + oneLine(String((project && project.folder) || '')) + '`. Work there from now on.';   // review 3: no claim about its file, which may not have been updated
   }
   if (kind === 'removed') {
-    return 'The project "' + name + '" was removed from Kosmos. Your instructions no longer list it; do not post to its room.';
+    /* kosmos#10066: as for 'left', only a told verdict took it out of the agent's instructions. */
+    return 'The project "' + name + '" was removed from Kosmos.'
+      + (!told || told.state === TOLD.TOLD ? ' Your instructions no longer list it; do not post to its room.' : ' Do not post to its room.');
   }
   const folder = folderSentence(project);
   const room = project && project.id
