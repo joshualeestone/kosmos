@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: pbtrial-7404
-diff_hash: e903f92c4295c4938832465940975a870aedeadcd2c62039e1318f14cb0f2972
+diff_hash: 435dbfc71fdad083deb43cbfbb90c8539b1f22bb005ca07fb7cd9e4a38d9fb0d
 validation: passed
 subdir_audit: passed
 timestamp: 2026-12-08T19:36:56Z
@@ -35,3 +35,6 @@ Validation: the five branch test files pass (engine/personalbackup-7404 63, engi
 
 ### Weakest premise
 That the relay half (kosmos-relay pbtrial-7404, not yet pushed) lands with this. Without it, Kosmos+ never answers complimentary, so a no-charge board refuses every press: safe, but the trial does nothing.
+
+### Rebase
+Rebased clean onto main 7100db37d1 (the 0.8.53 bump), no line changed: the diff with hunk headers and index lines removed is byte-identical before and after (1,176 lines); only the hash moved, restamped here.
