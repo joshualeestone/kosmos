@@ -25,6 +25,8 @@ the room is empty.
   version also added a "Shared by" row to the Members card; review iteration 1 found it repeated the header and
   could disagree with it, so it was dropped.
 - Rejected: showing the owner's agents to the guest (a privacy change to federation, not a copy change).
+- Unchanged on purpose: the rail's other empty case, "This project's agents are not on this board right now.", for a
+  project whose agents exist but are not on this board. That is true for a guest too, so it keeps its line.
 - Weakest premise: that a guest's project always arrives with `shared` set. If a future link role also means
   "joined from another account", it needs adding to server.js's member check, and the server.js pin in the test
   will point there.
