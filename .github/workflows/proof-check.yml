@@ -16,8 +16,8 @@
 # that default guards every workflow on this repository, not only this one.
 # So the ENFORCEMENT is in the merge pool, which already runs trusted code: before each merge it runs MAIN's copy of
 # tools/proof-check-10355.sh against the pull request and refuses on a failure (installed by Baron Draxum 2026-12-08
-# 00:44). A pull request cannot edit that copy. LIMIT: it holds only merges that go through the pool; a merge made
-# outside it is held by nothing but this advisory run (measured 2026-12-08: 9 of the last 40 merges were outside it).
+# 00:44). A pull request cannot edit that copy. LIMIT: it holds only merges made by a lane that runs the step; a lane
+# that merges into another branch runs it there (kosmos#10355 records the step and each lane's install).
 # This workflow runs on pull_request and shows the same verdict on the pull request early. Under pull_request the
 # workflow file is the PULL REQUEST's own, so a pull request could change what this run says; its output says so, and
 # it names a pull request that touches the checker or this file. It never fails: the pool's run is the one that counts.
@@ -83,8 +83,9 @@ jobs:
           mb=$(git merge-base "origin/$DEFAULT_BRANCH" "$HEAD_SHA" 2>/dev/null)
           wf=""; ck=""
           if [ -n "$mb" ]; then
-            git diff --quiet "$mb" "$HEAD_SHA" -- .github/workflows/proof-check.yml 2>/dev/null || wf=1
-            git diff --quiet "$mb" "$HEAD_SHA" -- tools/proof-check-10355.sh 2>/dev/null || ck=1
+            # Exit 1 means it differs; any other failure (a fetch that did not finish) says nothing either way.
+            git diff --quiet "$mb" "$HEAD_SHA" -- .github/workflows/proof-check.yml 2>/dev/null; [ $? -eq 1 ] && wf=1
+            git diff --quiet "$mb" "$HEAD_SHA" -- tools/proof-check-10355.sh 2>/dev/null; [ $? -eq 1 ] && ck=1
           fi
           note="Advisory: this run holds no merge. A merge through the merge pool runs main's copy of this check and is refused on a failure."
           # Which file changed decides what this run read (review 1): the workflow comes from the pull request, the
