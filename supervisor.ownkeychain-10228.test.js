@@ -174,7 +174,7 @@ test('the engine: a listed agy agent whose own keychain is not ready does not st
     out.oddAnswer = stopFor({ ...ok, 'kosmos-kc status': { status: 0, out: 'unlocked maybe\\n' } });
     out.lineBreak = k.ownHomeFor('a', 'antigravity', base(ok, { dirFor: () => '/store/a\\nb' }));`);
   for (const [k, v] of Object.entries(out)) {
-    if (['calls', 'lockedCalls', 'noHelperCalls', 'raced', 'damagedNamed', 'damagedOther'].includes(k)) continue;
+    if (['calls', 'lockedCalls', 'noHelperCalls', 'raced'].includes(k)) continue;
     assert.equal(v.home, '', k + ': no home is handed over');
     assert.equal(v.stop, true, k + ': the agent does not start');
     assert.match(v.why, /does not start, so that it never runs with your own keychain/, k);
@@ -189,6 +189,11 @@ test('the engine: a listed agy agent whose own keychain is not ready does not st
   assert.match(out.noHelper.why, /is not in this Kosmos build yet/);
   assert.deepEqual(out.noHelperCalls, [], 'with no lock check, no keychain is made or asked about');
   assert.match(out.noSettings.why, /could not be set to stay unlocked \(denied\)/);
+  assert.match(out.noDefault.why, /not the one the system would use/);
+  assert.match(out.lockedFirst.why, /its keychain is locked/);
+  assert.match(out.helperFails.why, /could not be checked \(could not open\)/);
+  assert.match(out.oddAnswer.why, /its keychain is locked/, 'anything but exactly unlocked reads as locked');
+  assert.match(out.lineBreak.why, /path has a line break/);
   assert.ok(!out.lockedCalls.includes('set-keychain-settings'), 'a locked keychain\'s settings are never touched');
 });
 
@@ -290,15 +295,16 @@ function brokenApp(dirName, body) {
 const SILENT = brokenApp('app-silent', 'process.exit(0);\n');      // as a node that was killed would
 const THROWS = brokenApp('app-throws', "throw new Error('broken engine');\n");   // an engine that cannot load
 const MISSING = brokenApp('app-missing', null);                                      // no engine file at all
-for (const [label, env, sup, expect] of [
+for (const [label, env, sup, expect, list0 = ['agyfive']] of [
   ['the engine ends without a word (store folder set)', ENV, SILENT, /the check could not run, or ended without an answer\), and the list names it/],
   ['the engine ends without a word (store derived from HOME)', ENV_NO_DATA, SILENT, /the check could not run, or ended without an answer\), and the list names it/],
   ['the engine cannot load', ENV, THROWS, /could not make or check the home of its own for this agent \(broken engine\)/],
+  ['the engine cannot load and the list is damaged but names the agent', ENV, THROWS, /could not make or check the home of its own for this agent \(broken engine\)/, '{"agents": ["agyfive", 5'],
   ['there is no engine file to ask', ENV, MISSING, /the check could not run, or ended without an answer\), and the list names it/],
 ]) {
-test(`the supervisor, when ${label}: a listed agy agent does not start, and an unlisted one does`, { skip: SKIP_POSIX_SUPERVISOR }, () => {
+test(`the supervisor, when ${label}: a listed agy agent does not start, and an unlisted one does`, { skip: SKIP_POSIX_SUPERVISOR || (!MAC && 'a home of its own is built for the Mac only') }, () => {
   const list = ask('require(process.argv[1]).wallFile()', env);
-  setList(['agyfive'], list);
+  setList(list0, list);
   try {
     const listed = launch('agyfive', sup, env);
     assert.notEqual(listed.code, 0, 'a listed agent does not start');

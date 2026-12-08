@@ -1795,11 +1795,15 @@ if [ -z "$adopt" ]; then
               try {
                 const fs = require("fs"), path = require("path");
                 const f = path.join(require(path.join(path.dirname(process.argv[1]), "store.js")).ROOT, "agent-keychain-wall.json");
-                const a = JSON.parse(fs.readFileSync(f, "utf8")).agents;
-                listed = Array.isArray(a) && a.includes(process.argv[2]);
+                const raw = fs.readFileSync(f, "utf8");
+                let a = null;
+                try { a = JSON.parse(raw).agents; } catch { a = null; }
+                // A list that cannot be parsed is read by mention, as the engine and the shell fallback read it.
+                listed = Array.isArray(a) ? a.includes(process.argv[2]) : raw.includes(JSON.stringify(process.argv[2]));
               } catch { listed = false; }
             }
             const why = String(e && e.message || e).split("\n")[0];
+            listed = listed && process.platform === "darwin";   // as the engine: off the Mac nobody has a home of their own
             process.stdout.write(listed
               ? "S\nY could not make or check the home of its own for this agent (" + why + "); it does not start, so that it never runs with your own keychain\n"
               : "Y could not check whether this agent has a home of its own (" + why + "); it starts with your home\n");
@@ -1807,52 +1811,53 @@ if [ -z "$adopt" ]; then
           }
         ' "$_eng/keychainwall.js" "$(token_roster_name)" 2>/dev/null || true)
     fi
-      # E is the engine's last line. Without it node died before answering (killed, out of memory), or there was no
-      # node or no engine to ask at all, so nothing
-      # said who is listed. The list is then read here, at the store's default place (engine/store.js dataRootFor:
-      # AGENT_WORKFORCE_DATA/Kosmos, else <home>/Library/Application Support/Kosmos; Kosmos is store.APP, and a test
-      # asserts this path is the engine's wallFile() in both layouts), and any mention of this
-      # agent's name stops it: wrong only toward not starting.
-      if [ -z "$_own_done" ]; then
-        _own_list="${AGENT_WORKFORCE_DATA:+$AGENT_WORKFORCE_DATA/Kosmos}"
-        [ -n "$_own_list" ] || _own_list="${AGENT_WORKFORCE_HOME:-$HOME}/Library/Application Support/Kosmos"
-        _own_list="$_own_list/agent-keychain-wall.json"
-        if [ -f "$_own_list" ] && grep -qF "\"$(token_roster_name)\"" "$_own_list" 2>/dev/null; then
-          _own_stop=1; _own_why="could not ask Kosmos whether this agent has a home of its own (the check could not run, or ended without an answer), and the list names it; it does not start, so that it never runs with your own keychain"
+    # E is the engine's last line. Without it node died before answering (killed, out of memory), or there was no
+    # node or no engine to ask at all, so nothing
+    # said who is listed. The list is then read here, at the store's default place (engine/store.js dataRootFor:
+    # AGENT_WORKFORCE_DATA/Kosmos, else <home>/Library/Application Support/Kosmos; Kosmos is store.APP, and a test
+    # asserts this path is the engine's wallFile() in both layouts), and any mention of this
+    # agent's name stops it: wrong only toward not starting. On the Mac only, as the engine is: off the Mac a listed
+    # agent starts with your home either way (a home of its own is built for the Mac only).
+    if [ -z "$_own_done" ] && [ "$(uname -s)" = Darwin ]; then
+      _own_list="${AGENT_WORKFORCE_DATA:+$AGENT_WORKFORCE_DATA/Kosmos}"
+      [ -n "$_own_list" ] || _own_list="${AGENT_WORKFORCE_HOME:-$HOME}/Library/Application Support/Kosmos"
+      _own_list="$_own_list/agent-keychain-wall.json"
+      if [ -f "$_own_list" ] && grep -qF "\"$(token_roster_name)\"" "$_own_list" 2>/dev/null; then
+        _own_stop=1; _own_why="could not ask Kosmos whether this agent has a home of its own (the check could not run, or ended without an answer), and the list names it; it does not start, so that it never runs with your own keychain"
+      fi
+      unset _own_list
+    fi
+    [ -n "$_own_why" ] && say "$_own_why"
+    if [ -n "$_own_stop" ]; then
+      say "cannot start $SESSION: it is listed for a home and keychain of its own, and those are not ready (above)"
+      exit 1
+    fi
+    if [ -n "$_OWN_HOME" ] && [ ${#_own_pins[@]} -ne 3 ]; then
+      say "cannot start $SESSION: its own home is ready, but where your Kosmos keeps its board could not be worked out, and from a home of its own it could not post"
+      exit 1
+    fi
+    if [ -n "$_OWN_HOME" ]; then
+      # Replace HOME in the pane's environment rather than add a second one: tmux's handling of a
+      # duplicate key decides the winner otherwise (the #4592 note above).
+      _own_env=()
+      _i=0
+      while [ $_i -lt ${#PANE_ENV[@]} ]; do
+        if [ "${PANE_ENV[$_i]}" = "-e" ] && [ $((_i + 1)) -lt ${#PANE_ENV[@]} ]; then
+          case "${PANE_ENV[$((_i + 1))]}" in
+            HOME=*|AGENT_WORKFORCE_DATA=*|AGENT_WORKFORCE_WORKERS=*|AGENT_WORKFORCE_PROJECTS=*) _i=$((_i + 2)); continue ;;
+          esac
         fi
-        unset _own_list
-      fi
-      [ -n "$_own_why" ] && say "$_own_why"
-      if [ -n "$_own_stop" ]; then
-        say "cannot start $SESSION: it is listed for a home and keychain of its own, and those are not ready (above)"
-        exit 1
-      fi
-      if [ -n "$_OWN_HOME" ] && [ ${#_own_pins[@]} -ne 3 ]; then
-        say "cannot start $SESSION: its own home is ready, but where your Kosmos keeps its board could not be worked out, and from a home of its own it could not post"
-        exit 1
-      fi
-      if [ -n "$_OWN_HOME" ]; then
-        # Replace HOME in the pane's environment rather than add a second one: tmux's handling of a
-        # duplicate key decides the winner otherwise (the #4592 note above).
-        _own_env=()
-        _i=0
-        while [ $_i -lt ${#PANE_ENV[@]} ]; do
-          if [ "${PANE_ENV[$_i]}" = "-e" ] && [ $((_i + 1)) -lt ${#PANE_ENV[@]} ]; then
-            case "${PANE_ENV[$((_i + 1))]}" in
-              HOME=*|AGENT_WORKFORCE_DATA=*|AGENT_WORKFORCE_WORKERS=*|AGENT_WORKFORCE_PROJECTS=*) _i=$((_i + 2)); continue ;;
-            esac
-          fi
-          _own_env+=("${PANE_ENV[$_i]}"); _i=$((_i + 1))
-        done
-        PANE_ENV=(${_own_env[@]+"${_own_env[@]}"} -e "HOME=$_OWN_HOME")
-        # Kosmos's own store, workers and projects folders stay the person's (engine ownHomePins): resolved from a
-        # home of its own, the kosmos CLI in the pane would find no board token and could not post.
-        for _p in ${_own_pins[@]+"${_own_pins[@]}"}; do PANE_ENV+=(-e "$_p"); done
-        # agy keeps its settings (and the trust answer below) under the home it runs with. Handed to the
-        # trust step only, not exported: nothing else in this supervisor should read another agy folder.
-        _OWN_AGY_HOME="$_OWN_HOME/.gemini/antigravity-cli"
-        unset _own_env _i
-      fi
+        _own_env+=("${PANE_ENV[$_i]}"); _i=$((_i + 1))
+      done
+      PANE_ENV=(${_own_env[@]+"${_own_env[@]}"} -e "HOME=$_OWN_HOME")
+      # Kosmos's own store, workers and projects folders stay the person's (engine ownHomePins): resolved from a
+      # home of its own, the kosmos CLI in the pane would find no board token and could not post.
+      for _p in ${_own_pins[@]+"${_own_pins[@]}"}; do PANE_ENV+=(-e "$_p"); done
+      # agy keeps its settings (and the trust answer below) under the home it runs with. Handed to the
+      # trust step only, not exported: nothing else in this supervisor should read another agy folder.
+      _OWN_AGY_HOME="$_OWN_HOME/.gemini/antigravity-cli"
+      unset _own_env _i
+    fi
     unset _own_stop _own_why _own_line _own_pins _p _own_done
     # agy asks "trust this folder?" on every new folder and has no flag to skip it (measured
     # 2026-09-25), so pre-answer it here, before every launch. Best-effort, like
