@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: modboard-10432
-diff_hash: ee1690653a2b4538f53e3207ae873d3bd18f317ed4d2ff49652158bda926cca9
+diff_hash: 1ff17fc448929dd08cdcecd9ee69585b369013d99c1bc33431a8ceeb9aa65005
 validation: affected suites and repo guards passed locally; the full suite runs in CI on the PR
 subdir_audit: passed
 timestamp: 2026-12-08T13:17:02Z
