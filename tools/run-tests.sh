@@ -13,10 +13,10 @@
 # suite unchanged, and only if the suite is red prints that record beside the
 # failures: "this run shared the machine with a live board on :16180 from
 # <cwd> (pid), N other gate runs, load L". The person then knows whether to
-# rerun alone or read the red. Green runs print nothing extra (#6668: except two file-watchdog lines on stderr: "node
+# rerun alone or read the red. Green runs print nothing extra (#6668: except three file-watchdog lines on stderr: "node
 # --test not found yet", which prints on a green run whenever node takes 5 s or more to start, at any limit, and
 # "could not make the file watchdog's flag file", when its flag file cannot be made; kosmos#10382: and "ps reads ...
-# as N s old, but it has run at most M s in this suite", once per process ps calls more than a minute older than the
+# as N s old, but it has run at most M s in this suite", once per pid ps calls more than a minute older than the
 # watchdog has seen it run). On Windows (Git Bash) a green
 # run also prints the schtasks rule line (#7247), the chunk count (#7257) and that the leftover-process checks and
 # stops do not run there (#9278), and that the per-file limit is off when powershell or coreutils timeout is missing
