@@ -129,7 +129,9 @@ test('#10502: a code verified again for an edge already joined here is refused a
   assert.equal(j.status, 409, 'no snapshot was kept to join');
   assert.equal(projects.readAll().length, before, 'no second copy was made');
 });
-test('#10502: a Join whose edge is already a project here (a verify that raced the first join) is refused, nothing made', async () => {
+// Defence in depth: verify refuses such an edge first, so the link is put in by hand here, standing in for a links
+// record that verify could not read and the join can.
+test('#10502: a Join whose edge is already a project here is refused, nothing made', async () => {
   assert.equal((await post('/api/federation/verify', { code: 'TWIN10502' }, SCREEN)).status, 200);
   // The snapshot is held, and meanwhile a project on this computer became that edge's member end.
   const made = projects.create({ name: 'Twin Club', agents: [], roster: [], made: { via: 'screen', by: null } });
@@ -143,6 +145,7 @@ test('#10502: a Join whose edge is already a project here (a verify that raced t
     assert.equal(federation.joinSnapshot('edge-twin'), null, 'the refused snapshot is let go');
   } finally {
     federation.forgetLink(made.id);
+    projects.remove(made.id);
   }
 });
 
@@ -584,7 +587,9 @@ test('#4649 own-code: the screen gets a code for its own project that another co
   assert.equal((await post('/api/federation/own-code', { project: 'no-such-project' }, SCREEN)).status, 404);
   // kosmos#10502: its own edge (edge-77 is already joined here, and a second copy of it is now refused).
   const v = await post('/api/federation/verify', { code: 'GUEST4649' }, SCREEN);
+  assert.equal(v.status, 200, 'fixture: the guest verify');
   const j = await post('/api/federation/join', { edge_id: v.json.edge_id, agents: [] }, SCREEN);
+  assert.equal(j.status, 200, 'fixture: the guest join');
   const g = await post('/api/federation/own-code', { project: j.json.id }, SCREEN);
   assert.equal(g.status, 409, 'a guest cannot share someone else\'s project');
   assert.equal(g.json.reason, 'guest');

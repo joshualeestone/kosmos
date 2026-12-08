@@ -29608,8 +29608,9 @@ const server = http.createServer(async (req, res) => {
           }
           if (here) { sendJson(res, 409, { reason: 'already_joined', error: 'This project is already on this computer.' }); return; }
         } else {
-          /* kosmos#10502: a spent code is given back to the account that spent it, so two windows can each hold a verify
-             for the same edge; the second Join must not make a second copy. Open on an unreadable record, as verify is. */
+          /* kosmos#10502: defence in depth behind verify's own check. Verify refuses an edge already joined here, but it is
+             open on an unreadable record, and a record unreadable then may read again now: a Join for an edge that is
+             already a project here must not make a second copy. Open on an unreadable record, as verify is. */
           let joined = false;
           try { joined = federation.memberEdgeHere(snap.edge_id); } catch { joined = false; }
           if (joined) { federation.forgetSnapshot(snap.edge_id); sendJson(res, 409, { reason: 'already_joined', error: 'This project is already on this computer.' }); return; }
