@@ -110,7 +110,7 @@ const marksAgree = (out) => out.split('\n').filter((l) => /^\[\d+\] /.test(l)).e
   if (k.startsWith('held')) return l.includes('[on hold]');
   // kosmos#10425: the [built] tag now says since when ("[built since <time>]").
   if (k === 'ready') return /\[built( since [^\]]+)?\]/.test(l) && !l.includes('[on hold]');
-  return !/\[(done|on hold|built)\]|\[built since /.test(l);
+  return !/\[(done|on hold)\]|\[built[\],\s]/.test(l);
 });
 /* An older board: ignores order and state and lists everything, with no listState (review 1). */
 async function oldBoard() {
