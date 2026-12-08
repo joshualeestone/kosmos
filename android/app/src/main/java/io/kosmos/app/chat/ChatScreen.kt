@@ -336,7 +336,8 @@ fun ChatScreen(
             when {
                 thread != null -> key(ChatSearch.needle(query)) { Conversation(name, thread, shown.state, p, now, time, agentRunning, onRetryPending, onRetryRow, onDelete, onPress, clock,
                     waiting && shown.asking, approval, if (searchMode) ({}) else onEarlier, onRetryEarlier, working = header?.working == true, session = session,
-                    loaded = shown.loaded, files = files, onReply = startReply, onSendAsNew = onSendAsNew, onReact = onReact) }
+                    loaded = shown.loaded, files = files, onReply = startReply, onSendAsNew = onSendAsNew, onReact = onReact,
+                    onOpenBoard = onOpenBoard) }
                 // A message sent before any conversation was read is still shown, with its not-sent line if it fails
                 // (ChatView's pendingBubbles under the loading and failure states).
                 else -> Column(Modifier.fillMaxSize()) {
@@ -567,6 +568,8 @@ private fun Conversation(
     files: ChatFileOpener? = null,
     onReply: (Chat.Row) -> Unit = {}, onSendAsNew: suspend (String) -> Unit = {},
     onReact: (emoji: String, at: String) -> Unit = { _, _ -> },
+    /** kosmos#8046: the way-through button's action (ChatScreen's own onOpenBoard). */
+    onOpenBoard: (() -> Unit)? = null,
 ) {
     val scope = rememberCoroutineScope()
     // The buttons' own clock: read again when an armed choice or the answered lock runs out, so they come back on then
@@ -864,7 +867,7 @@ private fun Conversation(
                                 headHidden = it.row.id in headsHidden,
                                 reply = if (it.row.answerable(session)) it.row.let { r -> { onReply(r) } } else null,
                                 react = if (it.row.answerable(session)) it.row.atRaw?.let { at -> { e: String -> onReact(e, at) } } else null,
-                                onRetry = { r -> scope.launch { onRetryRow(r) } }, files = files)
+                                onRetry = { r -> scope.launch { onRetryRow(r) } }, files = files, onOpenBoard = onOpenBoard)
                         }
                     }
                     is Line.Sent -> SentRow(line.pending, name, p, time, maxWidth, agentRunning, line.pending.id in state.retrying,
@@ -1112,6 +1115,8 @@ private fun MessageRow(
     /** kosmos#8046 slice C2 part 3: toggles a reaction, where the message takes them (the agent's own); null elsewhere. */
     react: ((String) -> Unit)? = null, onRetry: (Chat.Row) -> Unit,
     files: ChatFileOpener? = null,
+    /** kosmos#8046: opens this agent's chat on the computer's board, for a way-through row that is a button. */
+    onOpenBoard: (() -> Unit)? = null,
 ) {
     val r = item.row
     val top = if (item.firstOfRun) 8.dp else 2.dp
@@ -1142,9 +1147,25 @@ private fun MessageRow(
         r.who == Chat.Who.KOSMOS && r.wayThrough == null -> Text(r.text, color = p.secondary, fontSize = 13.sp,
             textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 6.dp))
         // A question or permission with no buttons says where to answer while the agent waits on it (Chat.askingNow).
-        r.wayThrough != null -> Text(Chat.wayThroughLine(if (asking) Chat.askedWay(r.wayThrough, approval) else r.wayThrough, name, open = asking),
-            color = p.secondary, fontSize = 13.sp,
-            textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 6.dp))
+        // kosmos#8046: a file or unsent words is a button that opens this agent's chat on the computer's board (the
+        // iPhone's WayThroughRow), named for TalkBack in the iPhone's words; a question or permission opens nothing.
+        r.wayThrough != null -> {
+            val way = if (asking) Chat.askedWay(r.wayThrough, approval) else r.wayThrough
+            val line = Chat.wayThroughLine(way, name, open = asking)
+            val spoken = Chat.wayThroughSpoken(way, name)
+            if (spoken != null && onOpenBoard != null) {
+                Box(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 2.dp)
+                    .clickable(role = Role.Button, onClick = onOpenBoard)
+                    .semantics { contentDescription = spoken }
+                    .heightIn(min = 48.dp).padding(horizontal = 8.dp, vertical = 6.dp),
+                    contentAlignment = Alignment.Center) {
+                    Text(line, color = p.secondary, fontSize = 13.sp, textAlign = TextAlign.Center)
+                }
+            } else {
+                Text(line, color = p.secondary, fontSize = 13.sp,
+                    textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 6.dp))
+            }
+        }
         else -> {
             val mine = r.who == Chat.Who.PERSON
             Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = top),

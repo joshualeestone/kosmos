@@ -295,6 +295,16 @@ object Chat {
         WayThrough.DRAFT -> "Words sat unsent in $name's input box. See them on your computer's board"
     }
 
+    /** kosmos#8046: whether a way-through row is a button that opens this agent's chat on the computer's board (the
+     *  iPhone's WayThroughRow action, ChatView.swift `action: asked == nil ? openOnBoard : nil`). A file or unsent words
+     *  do; a question or a permission never does (kosmos#8952: the board has no buttons for them either). */
+    fun wayThroughOpensBoard(way: WayThrough): Boolean = way == WayThrough.ATTACHMENT || way == WayThrough.DRAFT
+
+    /** kosmos#8046: what TalkBack says for a way-through button, the iPhone's words for VoiceOver (ChatView.swift
+     *  `wayWords`); null where the row is not a button. */
+    fun wayThroughSpoken(way: WayThrough, name: String): String? =
+        if (wayThroughOpensBoard(way)) wayThroughLine(way, name, open = false) else null
+
     // MARK: answering a question (kosmos#7016; the iPhone's "Answering a question" in BoardLogic.swift, the board's
     // dmChoicesFrom, dmChoicesHtml, dmPermissionHtml and dmChoicePress): a question's buttons (slice A1), a permission's
     // card and the deny-only card (slice A2).
