@@ -36,6 +36,16 @@ and the same "never fails the upload" rule. wireNote (engine/attachments.js) nam
 - DEFERRED: no count of copies that missed the upload's wait. A late copy is still named in later messages, and the
   original always is, so a miss is visible only as a message without the copy.
 
+## Review round 4
+- FIXED: only a JPEG, PNG or HEIF photo by its bytes reaches sips (a TIFF, PSD or RAW only named .png is never
+  decoded on upload); an animated PNG (acTL before IDAT) gets no copy. GIF and WebP are not on the list.
+- FIXED: the leftover-temp sweep was removed and the comment corrected: each upload has its own folder and one try,
+  so a crash leftover stays; its name is reserved in storedAsIs, so it is only disk.
+- FIXED: the real `sips -g` reading is tested on a Mac (a HEIC made by sips from the built PNG).
+- DEFERRED: an animated HEIC sequence or AVIF is not detected; AVIF is not on the list at all, HEIC sequences are rare.
+- DEFERRED: the copy is a dot name (.smaller.jpg). Some agent tools hide dotfiles in globs; the note gives the full
+  absolute path, which every provider's file tools open. Not measured per provider: named in weakest premises.
+
 ## How the copy is made
 macOS `sips` in a subprocess with a 20 s timeout, to a temporary dot name, then renamed into place only when it reads as
 a JPEG. One copy at a time (a burst of uploads queues). A person's file is never decoded in the board's process.
@@ -54,6 +64,8 @@ a JPEG. One copy at a time (a burst of uploads queues). A person's file is never
   is never copied and a phone photo (12 MP) always is.
 
 - A transparent PNG over the threshold gets a flattened JPEG copy (review 3, deferred above).
+
+- The copy's path starts with a dot; an agent tool that lists folders may hide it, but the note names it in full.
 
 ## Tests
 engine/attachsmall-10452.test.js: real PNGs built in the test; on a Mac the real sips makes a 1600x1200 copy, elsewhere
