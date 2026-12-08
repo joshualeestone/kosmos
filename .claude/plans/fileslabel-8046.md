@@ -24,7 +24,7 @@ Base: android-shell-8046 at f5af530cba (filemenu #10492 merged). Cleared with Jo
 
 1. A message with words and files: TalkBack reads its words bubble as "Dana, 3:14 AM: <words>, 2 files" (or "You, ..."),
    once, and the time line under the cards is not read again.
-2. A message with files alone (no words drawn): the first card is read as "Dana, 3:14 AM, 2 files. <name>, <meta>";
+2. A message with files alone (no words drawn): the first card is read as "Dana, 3:14 AM: 2 files. <name>, <meta>";
    the others as before.
 3. Every card keeps its customActions (Reply, the reactions, Copy text stays on the words) and its tap; the words
    bubble keeps menuActions in Chat.filesWordsOrder. A not-sent row says it, as the iPhone does.
@@ -45,9 +45,10 @@ Base: android-shell-8046 at f5af530cba (filemenu #10492 merged). Cleared with Jo
 - **Count, not names**, as the iPhone: each card says its own name.
 - **The reply head stays its own stop**, as it does on Android's text rows (#10443); the iPhone puts it in the label.
   Same choice the bubble read made, kept for consistency.
-- **The person's failed-line reason is not added.** Android's files row shows `notSent` and `because` as a line under the
-  cards; the label says the not-sent words (lowercased) as the iPhone's filesRowSpoken does, and the reason stays on that
-  line. Rejected: copying the iPhone's failedLine(newestMine) logic, which Android's files row does not draw.
+- **The not-sent words and their reason are said once, in the label.** Android's files row draws `notSent: because` as a
+  line under the cards; the label says "<not sent, lowercased>. <because>" and that line is cleared from TalkBack, as the
+  iPhone hides its line under a files bubble. Rejected: keeping the line readable and dropping notSent from the label
+  (the iPhone's label says it), and copying the iPhone's failedLine(newestMine), which Android's files row does not draw.
 - **The time line is cleared from TalkBack** (`clearAndSetSemantics { }`), as the text row's, since the label says it.
 
 ## Weakest part

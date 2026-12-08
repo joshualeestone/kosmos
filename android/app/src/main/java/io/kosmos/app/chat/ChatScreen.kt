@@ -1135,8 +1135,8 @@ private fun MessageRow(
                 // Who sent them and when, as the iPhone's files bubble label: on the words when they are drawn, else
                 // first on the first card (each card stays its own stop with its own actions; see the plan).
                 val saidAt = r.at?.let(time)
-                val spoken = remember(mine, name, saidAt, words, r.files.size, r.notSent) {
-                    Chat.filesRowSpoken(mine, name, saidAt, words, r.files.size, r.notSent) }
+                val spoken = remember(mine, name, saidAt, words, r.files.size, r.notSent, r.because) {
+                    Chat.filesRowSpoken(mine, name, saidAt, words, r.files.size, r.notSent, r.because) }
                 // E1's follow-up: one long-press menu for the words and the cards together, as the iPhone's FilesBubble
                 // sheet: the quick reactions and Reply on the agent's own, then Copy text of the words shown (none for files
                 // alone). A long press on a card opens the menu, never the file (longPressFirst takes the rest of the
@@ -1159,9 +1159,10 @@ private fun MessageRow(
                 // Said in the label above (on the words or the first card), so not read again.
                 if (item.lastOfRun) r.at?.let { Text(time(it), color = p.secondary, fontSize = 11.sp,
                     modifier = Modifier.padding(top = 3.dp, start = 6.dp, end = 6.dp).clearAndSetSemantics { }) }
+                // Said in the label too (the not-sent words and why), as the iPhone hides this line, so heard once.
                 r.notSent?.let { w ->
                     Text(w + (r.because?.let { ": $it" } ?: ""), color = p.secondary, fontSize = 12.sp,
-                        modifier = Modifier.padding(top = 2.dp, start = 6.dp, end = 6.dp))
+                        modifier = Modifier.padding(top = 2.dp, start = 6.dp, end = 6.dp).clearAndSetSemantics { })
                 }
             }
         }
