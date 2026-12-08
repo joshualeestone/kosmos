@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: uiready-9889
-diff_hash: a8ca785a9428730fcb77e888af6b1aae3875f2b50db9a41853c4aaf49780b6fa
+diff_hash: 88b2138261c4055ffc7b909bee81fc0ceb2f9db839d4f3d28fc8bc416aca6af5
 validation: passed (the four workflow tests: uilabel 65, uiready 51, treeskip 72, route 19, all ok; pre-pr passed on the first commit of the label half, 64 test files and the gates; 60 mutants of the label half, each red, bar one unbounded loop that hangs and is said in the plan. The full suite was not run locally: two workflow files, two shell tests and one package.json line, and CI runs the rest)
 subdir_audit: passed
-timestamp: 2026-12-07T12:40:10Z
+timestamp: 2026-12-08T04:36:26Z
 iterations: 11
 converged: true
 ---
@@ -78,3 +78,11 @@ kosmos#9889 fix 5, the middle form, shipped off. Three blind rounds (opus, sonne
 - [NIT] accepted and written in the plan: two pull requests on one head share the newest run; two ui-ready events seconds apart can leave the second red; one failed jobs read is a red job.
 - [STRENGTH] NOT measured, and said so in the plan: that the job's token may start another workflow's run again, and that route's notice is readable from its job's annotations. The whole-path test on a real pull request is owed before the variable goes on.
 
+
+### After the promote: rebased onto main (2026-12-07 22:40 CST)
+
+22 commits replayed onto main, no merge commit. One conflict, twice, in `package.json`: the one-line
+`test:shell` list, where main added five parts and this branch adds two. Resolved by rule: main's line with
+this branch's two parts appended (`bash tools/test-ci-ios-uiready-9889.sh`, `bash tools/test-ci-ios-uilabel-9889.sh`).
+Measured: with `package.json` set aside, the branch's diff against its base has the same sha256 before and
+after the rebase; main did not change either iPhone workflow file in between; the three shell tests pass.
