@@ -14,6 +14,10 @@
  * whole line when any one piece is denied (an `env` piece does it), and the refusal does not say which piece, so naming
  * kosmos there would be a guess. A recorded miss, not a wrong notice.
  *
+ * WHOSE RULE (review 2): the refusal text is the same for the person's own rule and a company's guard rule (agentevents.js
+ * reads the same rows for the latter), so the words never claim the rule is the person's: "a permission rule", and "if
+ * the rule is yours". A subagent's transcript counts as its agent's (receipt.transcriptsIn lists both).
+ *
  * NOT SEEN, stated: a chained call (above); Codex, Gemini and Grok agents (their transcript shapes are unmeasured, as
  * on kosmos#5683); Windows (no transcript is read there today). A person who answers no to an ask is not a rule and is
  * not counted (its text is different); a PreToolUse hook's block is not a permission rule and is not counted either.
@@ -88,6 +92,19 @@ function kosmosCallOf(cmd) {
 }
 function isKosmosCall(cmd) { return kosmosCallOf(cmd) !== null; }
 
+/* The subcommands of every kosmos program word anywhere in a command, chained or not (review 2). Used ONLY to clear: a
+   chained command that got a non-error result ran its kosmos piece without a refusal (Claude Code refuses a whole line
+   or none of it), so it shows the rule no longer refuses that subcommand. Never used to raise, where the refused piece
+   is unknown. Loose on purpose (quotes are not honoured): a wrong match can only clear a notice early, never raise one. */
+function kosmosSubsAnywhere(cmd) {
+  const out = new Set();
+  if (typeof cmd !== 'string' || cmd.length > 100000) return out;
+  const re = /(?:^|[;&|(\n`]|\$\()\s*(?:[A-Za-z_][A-Za-z0-9_]*=\S*\s+)*(?:\S*\/)?kosmos\s+(?:-\S+\s+)*([a-z][a-z-]{0,30})\b/gi;
+  let m;
+  while ((m = re.exec(cmd)) !== null) out.add(m[1].toLowerCase());
+  return out;
+}
+
 /* What `text` (a transcript's new complete lines) says about this agent's kosmos calls: `refused`, one
    { at, toolUseId, sub } per refusal of a kosmos call, and `through`, one { at, sub } per kosmos call that got a
    non-error result (a rule that refuses never produces one). `sub` is the subcommand (kosmosCallOf). Not pure: `calls` keeps each Bash call's answer to isKosmosCall until its result
@@ -103,16 +120,24 @@ function scanText(text, calls) {
     for (const b of blocks) {
       if (!b || typeof b !== 'object') continue;
       if (b.type === 'tool_use' && typeof b.id === 'string') {
-        if (b.name === 'Bash') calls.set(b.id, kosmosCallOf(b.input && b.input.command));
+        if (b.name === 'Bash') {
+          const cmd = b.input && b.input.command;
+          const one = kosmosCallOf(cmd);
+          calls.set(b.id, one !== null ? one : (kosmosSubsAnywhere(cmd).size ? { anywhere: kosmosSubsAnywhere(cmd) } : null));
+        }
         if (calls.size > 5000) calls.delete(calls.keys().next().value);   // a call never answered is not kept forever
         continue;
       }
       if (b.type !== 'tool_result' || typeof b.tool_use_id !== 'string') continue;
       const kos = calls.get(b.tool_use_id);
       calls.delete(b.tool_use_id);
-      if (typeof kos !== 'string') continue;   // not a kosmos call, or its call was never seen
+      if (!kos) continue;   // not a kosmos call, or its call was never seen
       const t = Date.parse(row.timestamp);
       const at = Number.isFinite(t) ? t : null;
+      if (typeof kos !== 'string') {   // a chained command with kosmos in it: it can only clear
+        if (b.is_error !== true && at !== null) for (const sub of kos.anywhere) through.push({ at, sub });
+        continue;
+      }
       if (b.is_error === true && deniedBash(resultText(b.content))) refused.push({ at, toolUseId: b.tool_use_id, sub: kos });
       else if (b.is_error !== true && at !== null) through.push({ at, sub: kos });
     }
@@ -125,7 +150,21 @@ const RECENT_MS = 60 * 60 * 1000;      // a transcript not written in the last h
 const COLD_RECHECK_MS = 10 * 60 * 1000;   // a transcript found cold is not looked at again for this long (review 1)
 const FRESH_MS = 15 * 60 * 1000;       // a refusal older than this is not raised (a backlog read late is not news)
 const FORGET_MS = 2 * 60 * 60 * 1000;  // a refused subcommand not refused again for this long is forgotten (ownbounds STALE_MS)
-const KEEP_FILE_MS = 24 * 60 * 60 * 1000;   // a transcript no longer listed keeps its place this long (review 1)
+const KEEP_FILE_MS = 24 * 60 * 60 * 1000;
+const LIST_EVERY_MS = 10 * 60 * 1000;   // an agent's transcript list is read again this often (review 2)
+const LATE_TAIL = 1024 * 1024;          // a transcript first seen after boot is read from at most this far from its end
+const PUSH_EVERY_MS = 24 * 60 * 60 * 1000;   // one phone push per agent per day for this (review 2: no push per flip)
+
+/* Whether a push for this agent's refusal may go now; records it when it may. The card line follows the episode (it
+   can end and start again as a rule is changed or a subcommand flips); the phone is told at most once a day. */
+function pushDue(book, key, now) {
+  if (!book.pushed) book.pushed = new Map();
+  const last = book.pushed.get(key);
+  if (Number.isFinite(last) && now - last < PUSH_EVERY_MS) return false;
+  book.pushed.set(key, now);
+  for (const [k, v] of book.pushed) if (now - v >= PUSH_EVERY_MS) book.pushed.delete(k);
+  return true;
+}   // a transcript no longer listed keeps its place this long (review 1)
 const EVIDENCE = 'a permission rule refused its kosmos command';
 
 /* In memory. Per transcript: where the next read starts, its open calls, when it was last listed and when it may next
@@ -153,8 +192,18 @@ async function sweep({ roster, now, deps = {} }) {
   let budget = READ_BUDGET;
   for (const a of roster) {
     if (!a || !a.isNamedOurs || !a.sessionName || !a.name || (a.runner && a.runner !== 'claude')) continue;
-    let files = [];
-    try { for (const d of dirsOf(a.name)) files.push(...await filesIn(d)); } catch { continue; }
+    /* The transcript list is cached per agent for LIST_EVERY_MS (review 2: a readdir of every session's subagents folder
+       each minute grows with the agent's age). A session that starts meanwhile is found within that time, which is
+       inside FRESH_MS, so its refusal is still raised. */
+    if (!book.lists) book.lists = new Map();
+    let listed = book.lists.get(a.name);
+    if (!listed || at - listed.at >= LIST_EVERY_MS) {
+      const files = [];
+      try { for (const d of dirsOf(a.name)) files.push(...await filesIn(d)); } catch { continue; }
+      listed = { at, files: [...new Set(files)] };
+      book.lists.set(a.name, listed);
+    }
+    const files = listed.files;
     const refused = [];
     const through = [];
     for (const f of [...new Set(files)]) {
@@ -163,7 +212,10 @@ async function sweep({ roster, now, deps = {} }) {
       if (e && e.coldUntil > at) continue;   // looked at recently and cold: no stat this sweep
       let st;
       try { st = await stat(f); } catch { continue; }
-      if (!e) { e = { offset: first ? st.size : 0, calls: new Map(), listed: at, coldUntil: 0 }; book.files.set(f, e); }
+      /* First seen on the board's first sweep: from its end (no backlog). First seen later (a session that began since):
+         from its start, but never more than LATE_TAIL from its end (review 2: a long resumed session read whole in one
+         tick), so a cut first line is skipped as unparseable and its call, if any, is simply not seen. */
+      if (!e) { e = { offset: first ? st.size : Math.max(0, st.size - LATE_TAIL), calls: new Map(), listed: at, coldUntil: 0 }; book.files.set(f, e); }
       if (at - st.mtimeMs > RECENT_MS) { e.coldUntil = at + COLD_RECHECK_MS; continue; }
       if (st.size === e.offset || budget <= 0) continue;
       const r = readFrom(f, e.offset, budget);
@@ -191,4 +243,4 @@ async function sweep({ roster, now, deps = {} }) {
   return out;
 }
 
-module.exports = { isKosmosCall, kosmosCallOf, scanText, deniedBash, commandPart, sweep, EVIDENCE, FRESH_MS, RECENT_MS, FORGET_MS, COLD_RECHECK_MS, _book: BOOK };
+module.exports = { isKosmosCall, kosmosCallOf, kosmosSubsAnywhere, pushDue, PUSH_EVERY_MS, LIST_EVERY_MS, scanText, deniedBash, commandPart, sweep, EVIDENCE, FRESH_MS, RECENT_MS, FORGET_MS, COLD_RECHECK_MS, _book: BOOK };
