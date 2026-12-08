@@ -22,3 +22,4 @@ Notes:
 - A message inside a run says its own time ("You, 4:02 AM: Great. Cut the intro to two lines."), though only the run's last message draws a time line (4:30 AM), as the iPhone does.
 - The pending bubble ("Can you also check the invoice dates?") has no label yet: out of scope here, a named follow-up.
 - Two plain taps on the link (one before TalkBack took touches, one while a TalkBack dialog closed) opened example.com in Chrome on the emulator. example.com is a public documentation domain, nothing was signed in, and those shots are not kept.
+- Taken before the branch was rebased onto android-shell-8046 at 818e29cd41 (Reply, reactions, the emoji picker and More). The rebase put the shell's reaction actions on the same CopyMenu call and its reaction pills between the bubble and the time line; the label, the cleared time line and the node they sit on are the same lines as at 5dd92cf55a. The read was not retaken after the rebase.
