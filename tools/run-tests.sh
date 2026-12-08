@@ -17,7 +17,7 @@
 # --test not found yet", which prints on a green run whenever node takes 5 s or more to start, at any limit, and
 # "could not make the file watchdog's flag file", when its flag file cannot be made; kosmos#10382: and "ps reads ...
 # as N s old, but it has run at most M s in this suite", once for any file ps calls more than a minute older than the
-# watchdog has seen it run). On Windows (Git Bash) a green
+# watchdog has seen it run; once per process). On Windows (Git Bash) a green
 # run also prints the schtasks rule line (#7247), the chunk count (#7257) and that the leftover-process checks and
 # stops do not run there (#9278), and that the per-file limit is off when powershell or coreutils timeout is missing
 # or while the Windows process snapshot comes back empty (#9278).
@@ -294,10 +294,10 @@ fi
 # come from one ps snapshot in which the root's parent is this run's node; its descendants are not rechecked one by
 # one before the TERM, while the KILL targets are. A file is stopped, printed and flagged once. Behind a non-exec node
 # shim it watches the shim's own node --test child instead.
-# kosmos#10382: no file is older than the watchdog has seen it run. A file's age is ps's etime, but never more than the
-# time since the watchdog first saw it plus one tick (and a second). On a GitHub Linux runner ps once read a file as
-# 30 min old 9 min into its shard and stopped it; when ps reads a file as older than that by more than a minute, the
-# run prints one line saying so (both ages), and the watchdog's own count is the one held to the limit.
+# kosmos#10382: no file is older than the watchdog has seen it run. A file's age is ps's etime, but never more than
+# the time since the last good snapshot before the one that first showed it (and a second). On a GitHub Linux runner
+# ps once read a file as 30 min old 9 min into its shard and stopped it; when ps reads a file as older than that by
+# more than a minute, the run prints one line saying so (both ages), and the watchdog's own count is held to the limit.
 # It prints `run-tests: TIMED OUT after <limit>: <file>` (minutes when whole, else seconds), and the run is red even
 # if node reports 0 (a flag file, read after node exits). The limit: KOSMOS_TEST_FILE_TIMEOUT_MIN minutes (default 30:
 # three times the slowest file estimated from summed per-test times under the incident's load, about 10 min, and 4.6x
@@ -333,7 +333,7 @@ rt_wd_tree() {
 rt_wd_loop() {
   local parent="$1" flag="$2" node="" tick=5 p f cmd kids old pid file victims alive fresh
   local sl="" stop=0 looks=0 stopped="" ent
-  local seen="" said="" line sk sa ss   # kosmos#10382: when this loop first saw each file (key=SECONDS), and what it said
+  local seen="" said="" line sk sa ss snap t1 prev=""   # kosmos#10382: the record of files (key=SECONDS) and what was said
   [ "$RT_FILE_TIMEOUT_S" -lt 30 ] && tick=1
   # A TERM from rt_file_watchdog_stop ends the loop at once: the tick is a BACKGROUND sleep plus wait, which the trap
   # interrupts. The grace sleeps (the up to 5 s between TERM and KILL) are foreground, so the trap runs after the one
@@ -348,6 +348,8 @@ rt_wd_loop() {
       done
       # Found: say so beside the flag, so the record beside a red can tell "not found" from a limit that held.
       [ -n "$node" ] && : > "$flag.node"
+      # kosmos#10382: node --test is a second old at most, so no file of it started before this.
+      [ -n "$node" ] && prev=$((SECONDS - 1))
       looks=$((looks + 1))
       # Looks come every 0.2 s until node is found, so a short run is seen too. node starts right after this loop
       # does, so 25 looks (5 s or more: each look also runs ps) without it means it is not where this looks; a node
@@ -373,20 +375,28 @@ rt_wd_loop() {
       # sleep or suspend counts as test time and can produce a TIMED OUT red (known limit; fleet Macs do not sleep).
       # Each is printed as pid@start (its start time, lstart, from the same snapshot), so "once per file" below is
       # keyed on the process, not on a pid that a long run may hand to a new process later.
-      # kosmos#10382: no file is older than this loop's own record says. A file was running at most one tick (plus a
-      # second, SECONDS' grain) before this loop first saw it, so its age is held to that: an etime past it by more
-      # than a minute is reported once ("said" lines), and the record ("seen" lines) keeps only files still running.
-      old="$(ps -A -o pid=,ppid=,etime=,lstart= 2>/dev/null | awk -v n="$node" -v lim="$RT_FILE_TIMEOUT_S" -v now="$SECONDS" -v tick="$tick" -v seen="$seen" '
-        BEGIN { m = split(seen, sv, " "); for (i = 1; i <= m; i++) { j = index(sv[i], "="); if (j) first[substr(sv[i], 1, j - 1)] = substr(sv[i], j + 1) } }
-        $2 == n { e = $3; d = 0; if (index(e, "-")) { split(e, a, "-"); d = a[1]; e = a[2] }
-                  c = split(e, t, ":"); s = 0; for (i = 1; i <= c; i++) s = s * 60 + t[i]
-                  age = d * 86400 + s; key = $1 "@" $4 "-" $5 "-" $6 "-" $7 "-" $8
-                  f = (key in first) ? first[key] : now; print "seen " key "=" f
-                  bound = now - f + tick + 1
-                  if (age > bound + 60) print "said " key " " age " " bound
-                  if (age > bound) age = bound
-                  if (age >= lim) print key }')"
-      seen=""
+      # kosmos#10382: no file is older than this loop's own record says. A file missing from the previous good snapshot
+      # started after it was taken, so its age is held to the time since that snapshot (plus a second, SECONDS' grain),
+      # however long a look took. An etime past that by more than a minute is reported once per process ("said"
+      # lines); the record ("seen" lines) keeps only files still running. A snapshot that comes back empty (ps failed)
+      # changes neither the record nor the snapshot time, and reads no file as old.
+      t1=$SECONDS
+      snap="$(ps -A -o pid=,ppid=,etime=,lstart= 2>/dev/null)"
+      old=""
+      if [ -n "$snap" ]; then
+        old="$(printf '%s\n' "$snap" | awk -v n="$node" -v lim="$RT_FILE_TIMEOUT_S" -v now="$SECONDS" -v prev="$prev" -v seen="$seen" '
+          BEGIN { m = split(seen, sv, " "); for (i = 1; i <= m; i++) { j = index(sv[i], "="); if (j) first[substr(sv[i], 1, j - 1)] = substr(sv[i], j + 1) } }
+          $2 == n { e = $3; d = 0; if (index(e, "-")) { split(e, a, "-"); d = a[1]; e = a[2] }
+                    c = split(e, t, ":"); s = 0; for (i = 1; i <= c; i++) s = s * 60 + t[i]
+                    age = d * 86400 + s; key = $1 "@" $4 "-" $5 "-" $6 "-" $7 "-" $8
+                    f = (key in first) ? first[key] : prev; print "seen " key "=" f
+                    bound = now - f + 1
+                    if (age > bound + 60) print "said " key " " age " " bound
+                    if (age > bound) age = bound
+                    if (age >= lim) print key }')"
+        prev=$t1
+        seen=""
+      fi
       while IFS= read -r line; do
         case "$line" in
           seen\ *) seen="$seen ${line#seen }"; continue ;;
