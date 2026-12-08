@@ -291,7 +291,9 @@ function moduleAsTeam(key, c) {
     members: [{ slot: m.agent.slot, role, title: m.agent.title, name: m.agent.name, focus: m.agent.focus, reportsTo: null, avatar: m.agent.avatar }] };
 }
 
-function list(cat) {
+/** `opts.modules`: add the catalogue's modules after the teams (kosmos#10432). Only the marketplace asks: the Team
+ *  step's dropdown, which has no place for a single agent, lists teams alone, as before. */
+function list(cat, opts) {
   const c = cat === undefined ? catalogue() : cat;
   const gone = notHeld(c);
   if (gone) return { ok: false, because: gone, unavailable: true };
@@ -316,7 +318,7 @@ function list(cat) {
   });
   // kosmos#10432: the modules, after the teams, as their own kind ("module", one agent). Every module has a workflow,
   // so every one comes with Kosmos+ (plusteam.requires).
-  const mods = typeof c.modules === 'function' ? (c.modules() || []) : [];
+  const mods = opts && opts.modules && typeof c.modules === 'function' ? (c.modules() || []) : [];
   for (const raw of mods) {
     const t = moduleAsTeam(raw.key, c);
     if (!t) continue;

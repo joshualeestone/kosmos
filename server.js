@@ -12509,11 +12509,15 @@ const server = http.createServer(async (req, res) => {
      for the names the person chose. The page makes each member through that route, one request per
      member, so each gets a single agent's full birth and can be retried alone. Nothing here creates. */
   if (pathname === '/api/teams/seeded' && req.method === 'GET') {
+    let wantModules = false;
+    try { wantModules = new URL(req.url, ROUTING_BASE).searchParams.get('modules') === '1'; } catch { wantModules = false; }
     // #4632: opening the Team screen is what downloads the catalogue the teams come from. refresh()
     // never rejects; the second handler is for a bug in it, which must not hang the screen.
     const answer = () => {
       try {
-        const r = teamseed.list();
+        // kosmos#10432: ?modules=1 (the marketplace) adds the catalogue's modules after the teams; the Team step's
+        // dropdown asks without it and lists teams alone.
+        const r = teamseed.list(undefined, { modules: wantModules });
         if (!r.ok) { sendJson(res, 503, { error: r.because }); return; }
         sendJson(res, 200, { teams: r.teams });
       } catch { if (!res.headersSent) sendJson(res, 500, { error: 'we could not list the teams' }); }
