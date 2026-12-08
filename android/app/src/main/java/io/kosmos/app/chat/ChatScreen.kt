@@ -1162,16 +1162,17 @@ private fun MessageRow(
                 // The iPhone's pill: the card fill with its hairline edge (light only), the words, then an arrow for "opens
                 // elsewhere" (the iPhone's board icon). TalkBack hears only `spoken`, once, as a button: the arrow is not
                 // read. One element in Material's IconButton order: the minimum size first reserves a 48dp tap area and
-                // centres the pill in it, so the pill, its press highlight and TalkBack's focus box all keep its own size.
+                // centres the pill in it, so the pill and its press highlight keep the pill's size. (TalkBack's focus box
+                // may still be drawn at the 48dp tap area, as for an IconButton; not seen on a device.)
                 val shape = RoundedCornerShape(12.dp)
                 val edge = p.pillStroke
                 Box(Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 2.dp), contentAlignment = Alignment.Center) {
                     Box(Modifier.minimumInteractiveComponentSize()
                         .clip(shape).background(p.card)
                         .then(if (edge != null) Modifier.border(0.5.dp, edge, shape) else Modifier)
-                        .clickable(role = Role.Button, onClick = onOpenBoard)
+                        .clickable(role = Role.Button, onClickLabel = "Open", onClick = onOpenBoard)
                         // The tap is set inside as well (as ChatFileCards), so clearing the semantics never drops it for TalkBack.
-                        .clearAndSetSemantics { contentDescription = spoken; role = Role.Button; onClick { onOpenBoard(); true } }
+                        .clearAndSetSemantics { contentDescription = spoken; role = Role.Button; onClick(label = "Open") { onOpenBoard(); true } }
                         .padding(horizontal = 12.dp, vertical = 9.dp)) {
                         val at = Chat.wayThroughNameAt(way, line, name)
                         val drawn = buildAnnotatedString {

@@ -132,8 +132,8 @@ class ChatWayThroughTest {
         assertTrue("shown as Chat.wayShown says", b.contains("val way = Chat.wayShown(r.wayThrough, asking, approval)"))
         assertTrue("decides by Chat.wayThroughSpoken", b.contains("val spoken = Chat.wayThroughSpoken(way, name)"))
         assertTrue("a button only where there are spoken words", b.contains("if (spoken != null) {"))
-        val click = b.indexOf(".clickable(role = Role.Button, onClick = onOpenBoard)")
-        val name = b.indexOf(".clearAndSetSemantics { contentDescription = spoken; role = Role.Button; onClick { onOpenBoard(); true } }")
+        val click = b.indexOf(".clickable(role = Role.Button, onClickLabel = \"Open\", onClick = onOpenBoard)")
+        val name = b.indexOf(".clearAndSetSemantics { contentDescription = spoken; role = Role.Button; onClick(label = \"Open\") { onOpenBoard(); true } }")
         assertTrue("a click with the Button role that calls onOpenBoard", click >= 0)
         assertTrue("TalkBack hears the spoken words once, the arrow and the shown text cleared, and can still activate it", name >= 0)
         // On one element: the semantics after the click, so the click's own action stays and only what is under it is
@@ -144,8 +144,12 @@ class ChatWayThroughTest {
         // the pill's own fill, edge and click, so the press highlight and focus box are the pill's size.
         val size = b.indexOf(".minimumInteractiveComponentSize()")
         val fill = b.indexOf(".clip(shape).background(p.card)")
-        assertTrue("the minimum size comes first, then the pill, then the click, on one element",
-            size in 0 until fill && fill < click && !b.substring(size, name).contains("Box("))
+        val edge = b.indexOf("Modifier.border(0.5.dp, edge, shape)")
+        val pad = b.indexOf(".padding(horizontal = 12.dp, vertical = 9.dp)")
+        assertTrue("the minimum size comes first, then the pill's fill and edge, then the click, on one element",
+            size in 0 until fill && fill < edge && edge < click && !b.substring(size, name).contains("Box("))
+        // The pill's padding inside the click and semantics, so the highlight covers the whole pill, not only its words.
+        assertTrue("the padding comes last on that element", pad > name && !b.substring(name, pad).contains("Box("))
         assertTrue("the arrow is drawn after the words", b.contains("append(\" \" + Chat.opensElsewhereMark)"))
     }
 
