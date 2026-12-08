@@ -1030,9 +1030,11 @@ object Chat {
     // The Unicode spaces are listed by hand: `\s` is ASCII on the desktop JVM and Unicode on Android's ICU, so a URL
     // would end at a no-break space on a device and not in the tests. Listed (the vertical tab too, which only the JVM's
     // `\s` has), both end it there.
+    // An italic may hold a bold run (`*a **b** c*`, `***both***`), as on the board, which makes the bold first and the
+    // italics around it; an italic star never closes against the start of a `**`.
     // The italic rules' word characters are written out ASCII, as JavaScript's \w is (the board's pjInline): Android's ICU
     // reads \w as any Unicode letter, so "café_x_" would stay plain on the phone and be italic on the board and in tests.
-    private val inline = Regex("""\[([^\]\n]+)]\(([^)\s\u000B\u0085\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000]+)\)|\*\*([^*\n]+)\*\*|`([^`\n]+)`|~~([^~\n]+)~~|__([^_\n]+)__|(?<![*A-Za-z0-9_])\*([^\n*]+?)\*(?![A-Za-z0-9_])|(?<![A-Za-z0-9_])_([^\n_]+?)_(?![A-Za-z0-9_])|(https?://[^\s\u000B\u0085\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000<>"]+)""")
+    private val inline = Regex("""\[([^\]\n]+)]\(([^)\s\u000B\u0085\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000]+)\)|\*\*([^*\n]+)\*\*|`([^`\n]+)`|~~([^~\n]+)~~|__([^_\n]+)__|(?<![*A-Za-z0-9_])\*((?:\*\*[^\n*]+\*\*|[^\n*])+?)\*(?![*A-Za-z0-9_])|(?<![A-Za-z0-9_])_((?:__[^\n_]+__|[^\n_])+?)_(?![A-Za-z0-9_])|(https?://[^\s\u000B\u0085\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000<>"]+)""")
 
     /** The bubble's runs: `[words](url)` (a link only for a web address; otherwise the words alone), `**bold**` and
      *  `__bold__`, `` `code` ``, `~~strike~~` (two tildes only, kosmos#9490), `*italic*` and `_italic_` (kosmos#8046 slice
@@ -1048,10 +1050,10 @@ object Chat {
             when {
                 g[1] != null -> { val words = g[1]!!.value; val url = g[2]!!.value
                     out.add(if (isWebLink(url)) Span.Link(words, url) else Span.Text(words)) }
-                g[3] != null -> out.add(Span.Text(g[3]!!.value, bold = true))
+                g[3] != null -> spans(g[3]!!.value).forEach { out.add(if (it is Span.Text) it.copy(bold = true) else it) }
                 g[4] != null -> out.add(Span.Text(g[4]!!.value, code = true))
-                g[5] != null -> out.add(Span.Text(g[5]!!.value, strike = true))
-                // What the marks hold is read again, so a link inside stays a link (the board holds links first and
+                g[5] != null -> spans(g[5]!!.value).forEach { out.add(if (it is Span.Text) it.copy(strike = true) else it) }
+                // What the marks hold (bold, strike, italic; never code) is read again, so a link inside stays a link (the board holds links first and
                 // puts the emphasis around them).
                 g[6] != null -> spans(g[6]!!.value).forEach { out.add(if (it is Span.Text) it.copy(bold = true) else it) }
                 g[7] != null -> spans(g[7]!!.value).forEach { out.add(if (it is Span.Text) it.copy(italic = true) else it) }

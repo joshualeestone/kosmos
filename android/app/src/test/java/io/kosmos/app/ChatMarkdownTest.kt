@@ -181,6 +181,13 @@ class ChatMarkdownTest {
         // a CJK character before the mark is not a word character, so the italics hold.
         assertEquals(listOf(Chat.Span.Text("caf\u00E9"), Chat.Span.Text("x", italic = true)), Chat.spans("caf\u00E9_x_"))
         assertEquals(listOf(Chat.Span.Text("\u65E5\u672C"), Chat.Span.Text("x", italic = true)), Chat.spans("\u65E5\u672C*x*"))
+        // An italic around a bold run, as the board draws it (bold first, italics around).
+        assertEquals(listOf(Chat.Span.Text("both", bold = true, italic = true)), Chat.spans("***both***"))
+        assertEquals(listOf(Chat.Span.Text("a ", italic = true), Chat.Span.Text("b", bold = true, italic = true), Chat.Span.Text(" c", italic = true)),
+            Chat.spans("*a **b** c*"))
+        assertEquals(listOf(Chat.Span.Text("a ", italic = true), Chat.Span.Text("b", bold = true, italic = true), Chat.Span.Text(" c", italic = true)),
+            Chat.spans("_a __b__ c_"))
+        assertEquals(listOf(Chat.Span.Text("see ", bold = true), Chat.Span.Link("https://x.example/b", "https://x.example/b")), Chat.spans("**see https://x.example/b**"))
         // A link inside the marks stays a link, as on the board (links first, emphasis around them).
         assertEquals(listOf(Chat.Span.Text("see ", italic = true), Chat.Span.Link("https://x.example/a", "https://x.example/a")),
             Chat.spans("*see https://x.example/a*"))

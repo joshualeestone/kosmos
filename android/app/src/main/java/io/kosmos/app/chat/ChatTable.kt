@@ -58,6 +58,8 @@ internal fun MessageTable(t: ChatMarkdown.Table, p: ChatPalette, budget: Dp, cel
         val styles = mapOf(
             ChatMarkdown.WordStyle.REGULAR to base,
             ChatMarkdown.WordStyle.SEMIBOLD to base.copy(fontWeight = FontWeight.SemiBold),
+            // Italic words are measured upright: their advances are within the 2 dp slack and the one pixel (as on the
+            // iPhone, which does not measure italics either).
             // Bold is drawn SemiBold here (messageText), so it is measured SemiBold too (the iPhone draws it bold).
             ChatMarkdown.WordStyle.STRONG to base.copy(fontWeight = FontWeight.SemiBold),
             ChatMarkdown.WordStyle.CODE to base.copy(fontFamily = FontFamily.Monospace),

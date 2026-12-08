@@ -1561,7 +1561,8 @@ private fun Bubble(text: String, mine: Boolean, p: ChatPalette, maxWidth: androi
     // caller's label when it gives one, Chat.bubbleSpoken's who and when), never pipe by pipe, and keeps its actions. The
     // pieces are cleared on a node of their own inside it, so the bubble's node carries one label and its actions
     // untouched. Its links are the bubble's actions (CopyMenu's links), since the pieces' link stops are cleared.
-    Column(frame.semantics { contentDescription = said; if (linkActs.isNotEmpty()) customActions = linkActs }) {
+    // Merging makes it a TalkBack stop in its own right, not by TalkBack's fallback for a labelled node with a child.
+    Column(frame.semantics(mergeDescendants = true) { contentDescription = said; if (linkActs.isNotEmpty()) customActions = linkActs }) {
         Column(Modifier.clearAndSetSemantics { }, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             for (b in blocks) when (b) {
                 is ChatMarkdown.Block.Text -> Text(messageText(b.text, p, open), color = p.primary, fontSize = 16.sp, lineHeight = 21.sp)

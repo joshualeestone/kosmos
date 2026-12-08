@@ -5,7 +5,7 @@ unset KOSMOS_AGENT_TOKEN
 echo "AT $(git rev-parse --short=10 HEAD) dirty=$(git status --porcelain | grep -v '^?? .kotlin' | wc -l | tr -d ' ')"
 SDK=/opt/homebrew/share/android-commandlinetools
 OUT=${1:?usage: run.sh <output folder for the shots and dumps>}
-mkdir -p "$OUT"; rm -f "$OUT/wrong"
+mkdir -p "$OUT"; rm -f "$OUT/wrong" "$OUT"/*.xml(N) "$OUT"/*.png(N) "$OUT"/*.raw(N)   # never read an earlier run's dump
 APK=app/build/outputs/apk/debug/app-debug.apk
 ADB=($SDK/platform-tools/adb -s emulator-5590)
 FIX=io.kosmos.app/io.kosmos.app.chat.ChatFixtureActivity
@@ -40,7 +40,11 @@ PY2
 # $OUT/wrong and the run ends with CHECKS_WRONG=<n>, so the evidence checks itself.
 has() { python3 - "$OUT/$1.xml" "$2" "$3" "$OUT/wrong" <<'PY2'
 import sys,re
-import html; x=html.unescape(open(sys.argv[1]).read())  # the dump writes emoji past U+FFFF as &#NNN;
+import html  # the dump writes emoji past U+FFFF as &#NNN;
+try: x=html.unescape(open(sys.argv[1]).read())
+except OSError: x=''
+if '<node' not in x:  # a missing or empty dump is a wrong answer, never a quiet "no"
+    print("  %-50s DUMP MISSING  WRONG" % sys.argv[2][:50]); open(sys.argv[4],'a').write(sys.argv[1]+": no dump\n"); sys.exit()
 hits=[n for n in re.findall(r'<node [^>]*>',x) if sys.argv[2] in (re.search(r' text="([^"]*)"',n).group(1)+'|'+re.search(r'content-desc="([^"]*)"',n).group(1)+'|'+(re.search(r'state-description="([^"]*)"',n).group(1) if 'state-description' in n else ''))]
 got="YES" if hits else "no"
 print("  %-50s %-3s (expect %s)%s" % (sys.argv[2][:50], got, sys.argv[3], "" if got==sys.argv[3] else "  WRONG"))
@@ -52,7 +56,8 @@ longText() { dump tap; b=$(at tap "$1"); echo "long press '$1' at $b"; [ "$b" = 
 # Bounds of the first node whose content-desc holds $2 in dump $1: "x1 y1 x2 y2", or NONE.
 box() { python3 - "$OUT/$1.xml" "$2" <<'PY2'
 import sys,re,html
-x=open(sys.argv[1]).read()
+try: x=open(sys.argv[1]).read()
+except OSError: x=''
 for n in re.findall(r'<node [^>]*>',x):
     d=html.unescape(re.search(r'content-desc="([^"]*)"',n).group(1))
     if sys.argv[2] in d: print(*re.findall(r'\d+',re.search(r'bounds="([^"]+)"',n).group(1))); break
@@ -84,7 +89,8 @@ has tables "*side by side*" no
 # One TalkBack stop for the table bubble, with who wrote it and when first (Chat.bubbleSpoken), never a second one.
 python3 - "$OUT/tables.xml" "$OUT/wrong" <<'PY2'
 import sys,re,html
-x=open(sys.argv[1]).read()
+try: x=open(sys.argv[1]).read()
+except OSError: x=''
 ds=[html.unescape(re.search(r'content-desc="([^"]*)"',n).group(1)) for n in re.findall(r'<node [^>]*>',x)]
 hits=[d for d in ds if 'Table: Draft' in d]
 ok = len(hits)==1 and hits[0].startswith('Dana, ')

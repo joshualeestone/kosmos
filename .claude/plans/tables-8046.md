@@ -76,9 +76,15 @@ widths are the iPhone's rule, but measured with Android's fonts, so a table wrap
 - Review round 1's fixes (italic word characters written out ASCII, link actions on bubbles without CopyMenu, bold
   floors measured SemiBold as drawn) at 36b814930f: Gradle 885/0; device CHECKS_WRONG 0, FATAL 0.
 - Review round 2's fixes (a link inside emphasis stays a link; a row CopyMenu has no text for offers its table links on
-  the bubble): measured in the next run.
+  the bubble) at 90463059c2: Gradle 885/0; device CHECKS_WRONG 0, FATAL 0.
+- Review round 3's fixes (an italic around a bold run, as the board; the table bubble merges its node so TalkBack
+  stops on it by rule; the device script counts a missing dump as wrong and never reads an earlier run's): measured in
+  the next run.
 - Accepted differences from the iPhone: a link inside emphasis draws as an ordinary link (not italic); a column is one
   pixel wider than its widest cell (the measured wrap fix), so a table that fits to the pixel narrows a pixel early.
+  `5 * 3 * 2` italicises " 3 " (the board's rule; the iPhone's CommonMark reader keeps it literal). The column cap grows
+  with the font scale linearly, while Android 14's text grows less past 1.3x, so at the largest sizes a column holds a
+  few more words a line than on the iPhone.
 - A message still sending, or the words above a message's files, offers its table message's links as the bubble's own
   actions (no CopyMenu there); unit-tested through the link list, not driven on the emulator (the fixture has no
   pending table message).
