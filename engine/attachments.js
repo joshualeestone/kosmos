@@ -669,10 +669,10 @@ function wireNote(recs) {
   return list.filter(Boolean).map((r) => {
     /* kosmos#10452: a large image a person sent has a smaller copy beside it; that one is named first, so the agent
        looks at it, and the original after it, unchanged:
-         [attached file: /…/.smaller.jpg (a smaller copy: image/jpeg, 1600x1200, 310 KB); the original: /…/IMG_1.jpg (…)] */
-    const small = require('./attachsmall').smallerOf(r);
+         [attached file: /…/.smaller.jpg (a smaller JPEG copy: image/jpeg, 1600x1200, 310 KB); the original: /…/IMG_1.jpg (…)] */
+    const small = require('./attachsmall').smallerOf(r);   // required here, not at the top: attachsmall requires this module
     const head = small
-      ? small + ' (a smaller copy: ' + factsOf({ kind: 'image', file: small, type: 'image/jpeg' }) + '); the original: ' + r.file + ' (' + factsOf(r) + ')'
+      ? small + ' (a smaller JPEG copy: ' + factsOf({ kind: 'image', file: small, type: 'image/jpeg' }) + '); the original: ' + r.file + ' (' + factsOf(r) + ')'
       : r.file + ' (' + factsOf(r) + ')';
     return ' [attached file: ' + head + asText(r) + notWhole(r) + ']';
   }).join('');

@@ -23,8 +23,9 @@ const attachments = require('./attachments');
 const small = require('./attachsmall');
 test.after(() => fs.rmSync(SANDBOX, { recursive: true, force: true }));
 
-/* A real PNG of w x h grey pixels (8-bit greyscale, every row filter 0). */
-function png(w, h) {
+/* A real PNG of w x h pixels (8-bit greyscale, every row filter 0): flat grey, or noise (`noisy`), which does not
+   compress, so the file is as heavy as a photo and a JPEG copy is smaller on disk. */
+function png(w, h, noisy) {
   const chunk = (type, data) => {
     const len = Buffer.alloc(4); len.writeUInt32BE(data.length);
     const td = Buffer.concat([Buffer.from(type, 'latin1'), data]);
@@ -33,8 +34,8 @@ function png(w, h) {
   };
   const ihdr = Buffer.alloc(13);
   ihdr.writeUInt32BE(w, 0); ihdr.writeUInt32BE(h, 4); ihdr[8] = 8; ihdr[9] = 0; ihdr[10] = 0; ihdr[11] = 0; ihdr[12] = 0;
-  const row = Buffer.alloc(w + 1, 0x80); row[0] = 0;
-  const raw = Buffer.concat(Array.from({ length: h }, () => row));
+  const flat = Buffer.alloc(w + 1, 0x80); flat[0] = 0;
+  const raw = Buffer.concat(Array.from({ length: h }, () => { if (!noisy) return flat; const r = crypto.randomBytes(w + 1); r[0] = 0; return r; }));
   return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', ihdr),
     chunk('IDAT', zlib.deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
 }
@@ -52,7 +53,7 @@ test('kosmos#10452: premise: the built PNGs read as the size they say', () => {
 
 test('kosmos#10452: a large phone-size image gets a smaller copy beside it, and the original is untouched', async () => {
   if (!ON_MAC) useStandIn();
-  const rec = attachments.save('project', 'p1', { name: 'IMG_0001.png', type: 'image/png', bytes: png(4032, 3024) });
+  const rec = attachments.save('project', 'p1', { name: 'IMG_0001.png', type: 'image/png', bytes: png(4032, 3024, true) });
   const before = sha(rec.file);
   assert.equal(small.wanted(rec), true, 'premise: 4032 px wide is over the threshold');
   const made = await small.make(rec);
@@ -71,7 +72,8 @@ test('kosmos#10452: a large phone-size image gets a smaller copy beside it, and 
   const at = note.indexOf(made);
   const orig = note.indexOf('the original: ' + rec.file);
   assert.ok(at > -1 && orig > at, note);
-  assert.match(note, /\(a smaller copy: image\/jpeg, /);
+  assert.match(note, /\(a smaller JPEG copy: image\/jpeg, /);
+  assert.ok(fs.statSync(made).size < fs.statSync(rec.file).size, 'the copy is not smaller on disk');
   assert.match(note, /the original: .*IMG_0001\.png \(image\/png, 4032x3024, /);
   // The row the page draws is unchanged: the copy is for the agent only.
   assert.deepEqual(Object.keys(attachments.rowField(rec)).sort(), ['id', 'kind', 'name', 'preview', 'size', 'type', 'url']);
@@ -89,15 +91,65 @@ test('kosmos#10452: a small image gets no copy, and the note is as before (CONTR
   assert.match(attachments.wireNote(rec), /^ \[attached file: .*shot\.png \(image\/png, 1280x720, [^)]+\)\]$/);
 });
 
-test('kosmos#10452: a file large on disk is copied whatever its header says; a non-image never is', async () => {
-  useStandIn();
+test('kosmos#10452: an image heavy on disk but no larger than the copy is never enlarged (review 1)', async () => {
+  let called = 0;
+  small.setResizer(() => { called += 1; });
   const big = Buffer.concat([png(800, 600), Buffer.alloc(small.SMALLER_OVER_BYTES + 1)]);   // trailing bytes after IEND
   const rec = attachments.save('project', 'p1', { name: 'big.png', type: 'image/png', bytes: big });
+  assert.equal(small.wanted(rec), false);
+  assert.equal(await small.make(rec), null);
+  assert.equal(called, 0);
+});
+
+test('kosmos#10452: a GIF or WebP, which can be animated, gets no copy however large (review 1)', async () => {
+  let called = 0;
+  small.setResizer(() => { called += 1; });
+  const gif = Buffer.concat([Buffer.from('GIF89a', 'latin1'), Buffer.from([0xc0, 0x0f, 0xd0, 0x0b]), Buffer.alloc(small.SMALLER_OVER_BYTES + 1)]);   // 4032x3024
+  const rec = attachments.save('project', 'p1', { name: 'anim.gif', type: 'image/gif', bytes: gif });
+  assert.equal(attachments.imageFacts(fs.readFileSync(rec.file)).width, 4032, 'premise: the header reads as large');
+  assert.equal(small.wanted(rec), false);
+  assert.equal(await small.make(rec), null);
+  assert.equal(called, 0);
+});
+
+test('kosmos#10452: an image with no readable size, heavy on disk, is copied; a copy no smaller is dropped', async () => {
+  useStandIn();
+  const heic = Buffer.concat([Buffer.from('\0\0\0\x18ftypheic', 'latin1'), crypto.randomBytes(small.SMALLER_OVER_BYTES + 1)]);
+  const rec = attachments.save('project', 'p1', { name: 'IMG_0003.heic', type: 'image/heic', bytes: heic });
+  assert.equal(rec.kind, 'image', 'premise: HEIC is stored as an image');
   assert.equal(small.wanted(rec), true);
   assert.ok(await small.make(rec));
+  const rec2 = attachments.save('project', 'p1', { name: 'IMG_0004.heic', type: 'image/heic', bytes: heic });
+  small.setResizer((file, out) => fs.writeFileSync(out, Buffer.concat([TINY_JPEG, Buffer.alloc(heic.length)])));
+  assert.equal(await small.make(rec2), null, 'a copy larger than the original was kept');
+  assert.equal(small.smallerOf(rec2), null);
+});
+
+test('kosmos#10452: a non-image never gets a copy', async () => {
+  useStandIn();
   const pdf = attachments.save('project', 'p1', { name: 'doc.pdf', type: 'application/pdf', bytes: Buffer.alloc(small.SMALLER_OVER_BYTES + 1, 0x41) });
   assert.equal(small.wanted(pdf), false);
   assert.equal(await small.make(pdf), null);
+});
+
+test('kosmos#10452: the upload waits for its copy only so long; a copy that lands later is still named (review 1)', { timeout: 5000 }, async () => {
+  const rec = attachments.save('project', 'p1', { name: 'IMG_0005.png', type: 'image/png', bytes: png(3000, 2000) });
+  let release;
+  const gate = new Promise((r) => { release = r; });
+  small.setWaitMs(50);
+  try {
+    small.setResizer(async (file, out) => { await gate; fs.writeFileSync(out, TINY_JPEG); });   // a slow sips
+    const t0 = Date.now();
+    const backstop = setTimeout(() => release(), 1000);   // without the wait limit, make() resolves only once released: a failure, never a hang
+    assert.equal(await small.make(rec), null, 'the wait did not end on time');
+    clearTimeout(backstop);
+    assert.ok(Date.now() - t0 < 2000);
+    assert.equal(small.smallerOf(rec), null, 'premise: no copy yet');
+    release();
+    await small.make({ kind: 'other' });   // queued behind the slow job, so it settles after it
+    assert.ok(small.smallerOf(rec), 'the copy never landed');
+    assert.match(attachments.wireNote(rec), /a smaller JPEG copy/);
+  } finally { release(); small.setWaitMs(15000); }
 });
 
 test('kosmos#10452: a resizer that fails, or writes something that is not a JPEG, leaves no copy and the note as before', async () => {
