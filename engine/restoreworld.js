@@ -503,6 +503,11 @@ function finishBoard(restoreDir, dataDir, projectsDir, beat = () => {}, markerDi
     if (!bb.allowed(rel)) { left++; continue; }
     const to = path.join(dataDir, ...rel.split('/'));
     try {
+      // The deepest folder already there must be inside dataDir BEFORE any is made (review 4): a link there would
+      // otherwise have folders made outside it, before the check below refused.
+      let have = path.dirname(to);
+      while (have !== dataDir && have.length > dataDir.length) { try { fs.lstatSync(have); break; } catch { have = path.dirname(have); } }
+      if (!inside(fs.realpathSync(have), fs.realpathSync(dataDir)) && fs.realpathSync(have) !== fs.realpathSync(dataDir)) { left++; continue; }
       fs.mkdirSync(path.dirname(to), { recursive: true, mode: 0o700 });
       // Each folder on the way must be a real folder inside dataDir, not a link out of it.
       if (!inside(fs.realpathSync(path.dirname(to)), fs.realpathSync(dataDir))) { left++; continue; }

@@ -958,14 +958,17 @@ async function snapshotInner(input, deps, added, state, fail) {
     await pause();
     const got = readListed(fs, f.rootReal, f, maxFile);
     if (!got.buf) { skip({ path: f.path, why: got.why }); continue; }
-    // Grown since the walk: its reserve was sized from the walk's size, and it is being written to.
-    if (got.buf.length > f.size) {
-      // kosmos#10517 (review 3): a room log only ever grows, so on a busy board it nearly always has. Its lines are
-      // appended whole, so the first f.size bytes up to the last newline are a log as it stood: keep that.
-      const cut = f.lineBlocks ? got.buf.lastIndexOf(0x0a, f.size - 1) + 1 : 0;
-      if (cut <= 0) { skip({ path: f.path, why: 'it grew while the snapshot was taken' }); continue; }
+    // kosmos#10517 (reviews 3, 4): a room log only ever grows, and a busy board writes to it between the walk and the
+    // open. Its records are whole lines, so the walked bytes up to their last newline are the log as it stood: that is
+    // kept, never a line half written (whether or not the log grew since the walk). One that grows during the read
+    // itself is still skipped by readListed. A log with no whole line yet has nothing to keep.
+    if (f.lineBlocks && got.buf.length > 0) {
+      const cut = f.size > 0 ? got.buf.lastIndexOf(0x0a, Math.min(got.buf.length, f.size) - 1) + 1 : 0;
+      if (cut <= 0) { skip({ path: f.path, why: 'it holds no whole line yet' }); continue; }
       got.buf = got.buf.subarray(0, cut);
     }
+    // Grown since the walk: its reserve was sized from the walk's size, and it is being written to.
+    if (got.buf.length > f.size) { skip({ path: f.path, why: 'it grew while the snapshot was taken' }); continue; }
     let d;
     if (got.buf.length > maxText && looksLikeText(got.buf)) {
       // kosmos#10517: a room log (a .jsonl its root names in lineBlocks) is never rotated, so it outgrows the cap; it is
