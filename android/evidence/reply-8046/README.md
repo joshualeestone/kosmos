@@ -9,7 +9,10 @@ commits change comments and docs only.
 Seen once, not since: in the run before this one (at 78f503296c, the same steps), the first Reply after the app's first
 launch drew no strip and no keyboard, while the dark and 1.5x Replies in that run did. This run, at the next commit,
 showed the strip each time. Whether that tap landed on the menu's Reply is not known (that run kept no device log;
-run.sh keeps one since).
+run.sh keeps one since). Tried again at 172503b5e8 (the same app; later commits change comments, docs and run.sh): six
+fresh installs, each followed by the same long press and Reply on the app's first launch, all drew the strip and raised
+the keyboard (mInputShown=true), and run.sh then gave every expected answer (CHECKS_WRONG=0, FATAL 0). Not reproduced in
+seven cold first Replies, so not explained either.
 
 | Shot | What it shows |
 |---|---|

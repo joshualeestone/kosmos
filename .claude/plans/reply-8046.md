@@ -45,7 +45,8 @@ strip, then reactions, one PR each.
   ChatPollerTest 43 passing). Later commits change comments and docs only.
 - Same run, emulator (read-only port 5590, headless): every check in android/evidence/reply-8046/run.sh as expected,
   FATAL 0; shots and dumps in android/evidence/reply-8046. The run before (78f503296c, 846 tests, 0 failures) once
-  drew no strip after the first Reply; the README says what is and is not known about that.
+  drew no strip after the first Reply; six fresh-install first Replies and run.sh (now checking its own expected
+  answers, CHECKS_WRONG=0) at 172503b5e8 did not reproduce it. The README says what is and is not known about that.
 - Not run: TalkBack switched on; a send through a real Mac.
 
 Weakest part: the announce and the box's state description are not heard with TalkBack on, only read from the
