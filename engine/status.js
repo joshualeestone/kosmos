@@ -1664,6 +1664,19 @@ function captureNote(target) {
   } catch { return null; }
 }
 
+/* kosmos#10375: { olderCode: true } when `name`'s supervisor started on a different Kosmos version than this board
+   runs (older, or newer after a rollback; or one from before supervisors recorded theirs), else {}. An update moves
+   the board and the supervisors started after it, never a running one, which keeps what it loaded at its start until
+   it restarts. No record, or one whose process is gone, is {}. A WORD, never a sentence: the page says it (#3729). Never throws. */
+function olderCodeFields(name, read) {
+  let v;
+  try { v = (read || require('./win32presence').startedOnVersion)(name); } catch { return {}; }
+  if (v === undefined) return {};
+  let board;
+  try { board = String(require('../package.json').version || ''); } catch { return {}; }
+  return board && v !== board ? { olderCode: true } : {};
+}
+
 /**
  * #5949: the card's `stateRead` field, as an object to spread into the row: { stateRead:
  * 'remembered' } when the state shown is a held reading, { stateRead: 'unreadable' } when it is
@@ -1676,19 +1689,6 @@ function captureNote(target) {
  * (a limit wait's `screenState`), and code that acts on it asks stateIsRemembered. Except a
  * REPORTED idle, which is the agent's own word and not the held screen.
  */
-/* kosmos#10375: { olderCode: true } when `name`'s supervisor started on a different Kosmos version than this board
-   runs (or on one from before supervisors recorded theirs), else {}. An update moves the board and every supervisor
-   started after it, never a running one, so fixes to the supervisor's own code reach that agent only when it restarts.
-   No record at all (no live supervisor) is {}. A WORD, never a sentence: the page says it (#3729). Never throws. */
-function olderCodeFields(name, read) {
-  let v;
-  try { v = (read || require('./win32presence').startedOnVersion)(name); } catch { return {}; }
-  if (v === undefined) return {};
-  let board;
-  try { board = String(require('../package.json').version || ''); } catch { return {}; }
-  return board && v !== board ? { olderCode: true } : {};
-}
-
 function stateReadFields(note, status, scraped) {
   if (!note || !status) return {};
   const screen = note.held === true ? { screenRead: 'remembered' } : {};

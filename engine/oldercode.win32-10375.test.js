@@ -76,13 +76,34 @@ test('kosmos#10375: no live supervisor (no record, or one that ended) is never m
   assert.deepEqual(status.olderCodeFields('oc-ended'), {});
 });
 
-test('kosmos#10375: a record the presence reader rejects (another format, no pid) is no live supervisor, never marked', () => {
+test('kosmos#10375: a record the presence reader rejects (another format) is no live supervisor, never marked', () => {
   const at = presence.presencePath('oc-bad');
   fs.mkdirSync(path.dirname(at), { recursive: true });
   fs.writeFileSync(at, JSON.stringify({ v: presence.PRESENCE_VERSION + 1, pid: 4242, pipe: 'p', app: '0.0.1-older' }));
   assert.equal(presence.readPresence('oc-bad'), null, 'premise: the presence reader rejects it');
   assert.equal(presence.startedOnVersion('oc-bad'), undefined);
   assert.deepEqual(status.olderCodeFields('oc-bad'), {});
+});
+
+test('kosmos#10375: a record whose supervisor died without removing it is no live supervisor, never marked', async () => {
+  const h = await started('oc-dead', '0.0.1-older');
+  try {
+    assert.equal(presence.startedOnVersion('oc-dead', () => true), '0.0.1-older', 'premise: alive, it is read');
+    assert.equal(presence.startedOnVersion('oc-dead', () => false), undefined);
+    const pid = presence.readPresence('oc-dead').pid;
+    assert.equal(pid, process.pid, 'premise: the record names this process');
+    const at = presence.presencePath('oc-dead');
+    const rec = JSON.parse(fs.readFileSync(at, 'utf8'));
+    rec.pid = 2147483646;   // a pid no process holds
+    fs.writeFileSync(at, JSON.stringify(rec));
+    assert.equal(presence.startedOnVersion('oc-dead'), undefined, 'a dead supervisor\'s record was read as live');
+    assert.deepEqual(status.olderCodeFields('oc-dead'), {});
+  } finally { h.stop(); }
+});
+
+test('kosmos#10375: a supervisor on a NEWER version than the board (a rollback) is marked too', async () => {
+  const h = await started('oc-newer', '999.0.0');
+  try { assert.deepEqual(status.olderCodeFields('oc-newer'), { olderCode: true }); } finally { h.stop(); }
 });
 
 test('kosmos#10375: a reader that throws leaves the card as it was', () => {

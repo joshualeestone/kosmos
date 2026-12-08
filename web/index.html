@@ -50611,12 +50611,14 @@ function paintDetailState(card) {
      it changes (this runs every poll). */
   const oldCode = document.getElementById('d-oldcode');
   if (oldCode) {
+    const lostEl = document.getElementById('d-linklost');
+    const lostShown = !!(lostEl && lostEl.hidden === false);   // #5333's notice (painted above) already offers the same Restart
     const on = !!(card && typeof card === 'object' && 'olderCode' in card && card.olderCode === true)
-      && a.state !== 'stopped' && a.state !== 'auth_failed' && a.state !== 'restarting';
+      && a.state !== 'stopped' && a.state !== 'auth_failed' && a.state !== 'restarting' && !lostShown;
     if (oldCode.hidden === on) oldCode.hidden = !on;
     if (on) {
-      const words = a.name + ' is still running the version of Kosmos it started with, from before the last update,'
-        + ' so recent fixes have not reached it. Restart it to bring it up to date.';
+      const words = a.name + ' is still running the version of Kosmos it started with, not the one Kosmos runs now,'
+        + ' so recent fixes may not reach it. Restart it to bring it in step.';
       const t = document.getElementById('d-oldcode-text');
       if (t && t.textContent !== words) t.textContent = words;
       const b = document.getElementById('d-oldcode-restart');

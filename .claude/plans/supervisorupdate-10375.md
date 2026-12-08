@@ -47,3 +47,14 @@ Not checked on a Windows box (none on this Mac); the source path above has no st
   read) and source pins for markup, empty-message rule, clear on open and the detail rail.
 - Mutants, each red: app not recorded, a record without app not counted, the live-record check removed, null
   treated as current, the card wiring removed, the state guard removed, the Restart aim removed.
+
+## Round 1 changes
+- **A dead supervisor's record is not read.** `startedOnVersion` also asks whether the record's process is alive
+  (win32orphan.pidAlive, the presenceByName check), never the pipe (a look at it opens a connection, every poll).
+  Weakest premise: a pid taken by another process reads as alive; the page's stopped guard usually hides it then.
+- **Both directions.** A supervisor on a newer version (after a rollback) is marked too, and the sentence no longer
+  says "from before the last update": "...the version of Kosmos it started with, not the one Kosmos runs now, so
+  recent fixes may not reach it. Restart it to bring it in step."
+- One read of the record (`readRecord`, which readPresence now uses); new functions moved above the doc comments they
+  had split; the board comment says a running supervisor keeps "what it loaded at its start" (a module it loads later
+  comes from the new install); the note hides while #5333's lost-link notice shows (same Restart).
