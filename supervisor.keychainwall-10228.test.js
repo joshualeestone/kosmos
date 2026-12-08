@@ -276,8 +276,9 @@ test('behind the wall a file in the walled folder cannot be read by its path; ou
    never shows it. Outside the wall it opens (the control: the log store only for an admin user, the power log for
    anyone). There is one test per folder: where no file under a folder can be opened outside the wall (the log
    store, for a user who is not an admin), THAT folder's test is skipped and says so, since a refusal inside would
-   prove nothing; it never passes unchecked. A folder MISSING on a Mac is a red in the pinning test, on purpose:
-   that is what a name misspelled the same way in the rule and the list looks like.
+   prove nothing; it never passes unchecked. A folder MISSING is a red in the folder-exists test, on purpose: that
+   is what a name misspelled the same way in the rule and the list looks like. That test runs only on a Mac where
+   sandbox-exec works (it also lists behind the wall); elsewhere only the every-runner pin runs.
    Reads and listing are checked by behaviour. Writes are not: outside the wall a write there is refused by the
    folder's own permissions, so no control could show the wall doing it. */
 const LOG_SEARCH_CAP = 5000;
