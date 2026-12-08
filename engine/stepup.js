@@ -32,12 +32,12 @@
  * trust is read only inside a gate session. A session admitted after that is a fresh full sign-in, which passes these
  * routes without the trust, or a window opened after the two computers are paired again. Read from kosmos-relay, hop
  * by hop, not measured across two computers here (the kosmos#9852 plan names the test for each hop).
- * The cookie's own life is longer than the trust (COOKIE_MAX_AGE_S), so the server's record is what ends it. What ends it
- * early: thirty days unused; resetting the second step from this computer; the Remove button on this computer's
- * Devices list, forgetting this computer, or signing it in to an account, each of which forgets every trusted browser (forgetTrusted; windows that already typed a code
- * keep their own day, as before); a new code typed in a trusted browser, which ends its previous cookie's trust;
- * and, at the gate, Sign out everywhere or removing the laptop, after which no window from it is let in until it signs in
- * again with its second step.
+ * The cookie's own life is longer than the trust (COOKIE_MAX_AGE_S), so the server's record is what ends it. What
+ * ends it early: thirty days unused; resetting the second step from this computer; the Remove button on this
+ * computer's Devices list, forgetting this computer, or signing it in to an account, each of which forgets every
+ * trusted browser (forgetTrusted; windows that already typed a code keep their own day, as before); a new code typed
+ * in a trusted browser, which ends its previous cookie's trust; and, at the gate, Sign out everywhere or removing
+ * the laptop, after which no window from it is let in until it signs in again with its second step.
  *
  * Remembered beside two things, and both must match: the gate's own id for the session (SESSION_HEADER, which the gate
  * writes over any visitor's copy) and a random value only this browser holds (an HttpOnly cookie). The raised session
