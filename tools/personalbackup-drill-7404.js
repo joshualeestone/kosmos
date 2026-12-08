@@ -5,7 +5,7 @@
  * charge; one backup on computer K, then a SECOND computer L signs in as the same account and restores the files with
  * the recovery code. Prints the minutes each part took. Built from tools/companybackup-e2e-8529.js (its sign-in,
  * services and teardown); nothing here is production: every service and board runs under one mktemp sandbox on free
- * high ports, with a fake bucket on loopback and placeholder keys.
+ * high ports, with a fake bucket on loopback and placeholder keys (unless FEDPROOF_REAL_BUCKET=1, below).
  *
  * USAGE
  *   1. Build the three debug binaries from a kosmos-relay that carries pbtrial-7404 (KOSMOS_PERSONAL_BACKUP_ACCOUNTS):
@@ -31,7 +31,10 @@
  *   R1   a second board L signs in as the same account, is allowed from K, and takes the recovery code.
  *   R2   L lists K's backup.
  *   R3   the restore on L finishes with nothing failed, and the agent's notes are on L with the same bytes.
- * Not proven: a real bucket or a real upload (the bucket is a fake), and Windows.
+ * Not proven by the default run: a real bucket or a real upload (the bucket is a fake). FEDPROOF_REAL_BUCKET=1 runs the
+ * same steps against the one TEST bucket named in the code, with test-only keys from the secrets map; what it uploads is
+ * locked for 30 to 38 days, and FEDPROOF_KEEP=1 then keeps K's backup key, which opens those objects. Windows is not
+ * proven either way.
  */
 const fs = require('node:fs');
 const os = require('node:os');
@@ -74,14 +77,18 @@ const REAL = process.env.FEDPROOF_REAL_BUCKET === '1';
 const REAL_BUCKET = 'kosmos-backup-drill-test-7404';
 const REAL_REGION = 'us-east-2';
 function realKeys(target) {
-  const file = execFileSync(path.join(os.homedir(), '.claude', 'scripts', 'secrets-map.sh'), ['path', target], { encoding: 'utf8', timeout: SYNC_MS }).trim();
-  const vals = {};
-  for (const line of fs.readFileSync(file, 'utf8').split('\n')) { const m = /^([A-Z_]+)=(.*)$/.exec(line); if (m) vals[m[1]] = m[2]; }
+  // Review 6: read through the secrets map's value accessor, one variable at a time (the documented way for an env-shaped
+  // credential), never by parsing the file here. stdout is a pipe, so the accessor's terminal refusal does not apply.
+  const value = (name) => { try { return execFileSync(path.join(os.homedir(), '.claude', 'scripts', 'secrets-map.sh'), ['value', target, name], { encoding: 'utf8', timeout: SYNC_MS, stdio: ['ignore', 'pipe', 'ignore'] }).replace(/\n$/, ''); } catch { return ''; } };
+  const vals = { KOSMOS_BACKUP_BUCKET: value('KOSMOS_BACKUP_BUCKET'), AWS_ACCESS_KEY_ID: value('AWS_ACCESS_KEY_ID'), AWS_SECRET_ACCESS_KEY: value('AWS_SECRET_ACCESS_KEY') };
   if (vals.KOSMOS_BACKUP_BUCKET !== REAL_BUCKET || !vals.AWS_ACCESS_KEY_ID || !vals.AWS_SECRET_ACCESS_KEY) {
     throw new Error(target + ' is not a key for the test bucket ' + REAL_BUCKET + ': refusing');
   }
   return { id: vals.AWS_ACCESS_KEY_ID, secret: vals.AWS_SECRET_ACCESS_KEY };
 }
+/* Review 6: text from a service, a child or S3 can carry a presigned AWS URL (X-Amz-Credential names the access key id;
+   X-Amz-Signature and a security token are live for minutes). Every such echo goes through this. */
+const redact = (t) => String(t).replace(/(X-Amz-[A-Za-z-]+=)[^&\s"'<]*/g, '$1[redacted]').replace(/\b(AKIA|ASIA)[A-Z0-9]{16}\b/g, '[key id]');
 /* Every object in the test bucket, as [{ key, size }], signed by curl (--aws-sigv4) with the list key on its STDIN, so the
    secret is never in an argument. A truncated listing (over 1000 objects) is refused rather than read as whole. */
 function realList(list) {
@@ -89,7 +96,7 @@ function realList(list) {
     'https://' + REAL_BUCKET + '.s3.' + REAL_REGION + '.amazonaws.com/?list-type=2'],
   { input: 'user = "' + list.id + ':' + list.secret + '"\n', encoding: 'utf8', timeout: SYNC_MS * 2 });
   if (/<IsTruncated>true<\/IsTruncated>/.test(xml)) throw new Error('the test bucket listing is truncated (over 1000 objects)');
-  if (!/<ListBucketResult/.test(xml)) throw new Error('the test bucket did not answer a listing: ' + xml.slice(0, 300));
+  if (!/<ListBucketResult/.test(xml)) throw new Error('the test bucket did not answer a listing: ' + redact(xml.slice(0, 300)));
   const out = [];
   for (const m of xml.matchAll(/<Contents>([\s\S]*?)<\/Contents>/g)) {
     const k = /<Key>([^<]*)<\/Key>/.exec(m[1]); const s = /<Size>(\d+)<\/Size>/.exec(m[1]);
@@ -660,9 +667,9 @@ async function main() {
     let out = '';
     try {
       out = execFileSync(process.execPath, ['-e', PERSONAL_RUN_ONCE], { cwd: REPO, env: boardEnv(K), encoding: 'utf8', timeout: 300000, killSignal: 'SIGKILL', stdio: ['ignore', 'pipe', 'pipe'] });
-    } catch (e) { out = String(e.stdout || ''); info('run-once: ' + String(e.stderr || e.message || e).slice(0, 600)); }
+    } catch (e) { out = String(e.stdout || ''); info('run-once: ' + redact(String(e.stderr || e.message || e).slice(0, 600))); }
     try { run = JSON.parse(out.trim().split('\n').pop()); } catch { run = null; }
-    info('run-once said: ' + (run ? JSON.stringify(run).slice(0, 600) : out.slice(-400)));
+    info('run-once said: ' + redact(run ? JSON.stringify(run).slice(0, 600) : out.slice(-400)));
   }
   chk(!!run && run.ok === true, 'step B2: one personal backup on K finishes, with no paid plan (the trial allowance)', run ? String(run.because || '').slice(0, 300) : '-');
   let objs;
@@ -787,7 +794,7 @@ async function main() {
   const failed = results.filter((x) => !x.ok).length;
   if (failed || crashed) {
     if (crashed && crashed.message && crashed.message.includes('\n')) console.log(crashed.message);
-    for (const e of started) { console.log('---- tail of ' + e.name + ' ----'); console.log(stripAnsi(fedproofReadLog(e.log)).split('\n').slice(-25).join('\n')); }
+    for (const e of started) { console.log('---- tail of ' + e.name + ' ----'); console.log(redact(stripAnsi(fedproofReadLog(e.log)).split('\n').slice(-25).join('\n'))); }
   }
   await fedproofFinish(failed ? 1 : 0);
 })();
