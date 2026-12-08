@@ -54218,8 +54218,8 @@ function exportReposLine(r) {
   const why = (x) => x.error ? 'could not be checked' : (x.remote === false ? 'not copied anywhere else' : 'work not yet sent');
   const shown = list.slice(0, 5).map((x) => x.stored + ' (' + why(x) + ')');
   const more = list.length - shown.length;
-  el.textContent = 'Code history is not in the download. Before this computer is turned off, push '
-    + (list.length === 1 ? 'this repository' : 'these repositories') + ', or ask the agent that works in each one to: '
+  el.textContent = 'Your code folders\u2019 files are in the download, but not their saved history. Before this computer is turned off, send '
+    + (list.length === 1 ? 'this one' : 'these') + ' to GitHub, or wherever ' + (list.length === 1 ? 'it lives' : 'they live') + ' (push), or ask the agent that works in each one to: '
     + shown.join(', ') + (more > 0 ? ', and ' + more + ' more (the list in the zip names them all).' : '.')
     + (r.incomplete === true ? ' This list may be incomplete; the list in the zip says why.' : '');
   el.hidden = false;

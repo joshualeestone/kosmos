@@ -391,7 +391,7 @@ async function writeExport(input, put, deps = {}) {
   }
   } finally { scanner.close(); }
   const files = count;
-  const text = leftOutText(c.left, skipped, masked, c.skippedExtra, localDate(now), asIs, require('./repohistory').leftOutLines(await historyOf(c, deps)));
+  const text = leftOutText(c.left, skipped, masked, c.skippedExtra, localDate(now), asIs, require('./repohistory').leftOutLines(await historyOf(c, Object.assign({}, deps, { repohistory: Object.assign({ aborted: deps.aborted }, deps.repohistory) }))));
   await add({ name: `${TOP}/${LEFT_OUT_NAME}`, isDir: false, size: text.length, crc: zlib.crc32(text), mtime: now }, text);
   const cd = Buffer.concat(central);
   await put(cd);

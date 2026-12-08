@@ -13,7 +13,8 @@
  * What a checkout's own config could make git run, and what stops it (review 1 reproduced the first):
  *   - a lazy fetch: a partial clone (extensions.partialClone) with an object missing makes rev-list fetch it through the
  *     remote's uploadpack or core.sshCommand. Stopped twice: GIT_NO_LAZY_FETCH=1 (git 2.44 and later) and
- *     protocol.allow=never on the command line (any git: every transport refused, so nothing is started to fetch).
+ *     GIT_ALLOW_PROTOCOL=none (any git: no transport is allowed, and unlike protocol.allow=never, which a checkout's own
+ *     protocol.<name>.allow overrides (review 2 reproduced it), the variable replaces every config rule).
  *   - core.fsmonitor: read only by commands that read the index, which none of these do; turned off anyway.
  *   - hooks: none of these commands runs one.
  * The board's own GIT_* variables are not passed on (they could point git at other objects or config).
@@ -29,12 +30,13 @@ const { execFile } = require('child_process');
 
 const MAX_REPOS = 100;
 const MAX_BRANCHES = 200;
-const GIT_WAIT_MS = 5 * 1000;
-// The summary runs each time Settings > Advanced opens, so the whole check has one budget, checked before every git call.
-const BUDGET_MS = 8 * 1000;
+const GIT_WAIT_MS = 3 * 1000;
+// The summary runs each time Settings > Advanced opens, and the size line waits for it (review 2), so the whole check has
+// one short budget, checked before every git call. Past it the list says incomplete, and the zip's own check has its own.
+const BUDGET_MS = 4 * 1000;
 
 /* The repositories behind the skipped list's .git entries: { stored: the checkout's path as the export names it, dir: its
-   folder on disk }. roots: the export's roots ({ name, path }). A root's name can have several parts, so the longest
+   folder on disk, gitDir: its .git as the lister saw it }. roots: the export's roots ({ name, path }). A root's name can have several parts, so the longest
    name the stored path starts with is its root, as dataexport.collect does for files. Stored paths come from the skipped
    list, whose names were already masked by the lister. */
 function reposIn(skipped, roots) {
@@ -44,7 +46,8 @@ function reposIn(skipped, roots) {
   const seen = new Set();
   for (const s of skipped || []) {
     if (!s || typeof s.path !== 'string' || typeof s.why !== 'string' || !/^git internals/.test(s.why)) continue;
-    if (!/(^|\/)\.git$/.test(s.path)) continue;   // the .git itself (as git names it), not a file inside one
+    const g = /(^|\/)(\.git)$/i.exec(s.path);   // the .git itself, any case as backupscan denies it, not a file inside one
+    if (!g) continue;
     const root = named.find((r) => s.path.startsWith(r.name + '/'));
     if (!root) continue;
     const rel = s.path.slice(root.name.length + 1);
@@ -55,7 +58,7 @@ function reposIn(skipped, roots) {
     const stored = repoRel === '.' ? root.name : `${root.name}/${repoRel}`;
     if (seen.has(stored)) continue;
     seen.add(stored);
-    out.push({ stored, dir });
+    out.push({ stored, dir, gitDir: path.join(dir, g[2]) });
   }
   return out;
 }
@@ -63,16 +66,22 @@ function reposIn(skipped, roots) {
 function gitEnv() {
   const env = {};
   for (const [k, v] of Object.entries(process.env)) if (!/^GIT_/i.test(k)) env[k] = v;
-  return Object.assign(env, { GIT_TERMINAL_PROMPT: '0', GIT_OPTIONAL_LOCKS: '0', GIT_NO_LAZY_FETCH: '1' });
+  return Object.assign(env, { GIT_TERMINAL_PROMPT: '0', GIT_OPTIONAL_LOCKS: '0', GIT_NO_LAZY_FETCH: '1', GIT_ALLOW_PROTOCOL: 'none' });
+}
+
+/* The command line and environment every call uses, exported so a test can run the very same invocation. --git-dir names
+   this checkout's own .git (a folder, or a linked worktree's gitdir file, under the name the lister saw), so git never
+   climbs to a parent repository when this one is not a repository at all. */
+function invocation(gitDir, args) {
+  return { argv: ['-c', 'core.fsmonitor=false', '-c', 'protocol.allow=never', `--git-dir=${gitDir}`, ...args], env: gitEnv() };
 }
 
 /* Resolves { out } or { missing: true } (no git on this computer) or { failed: true }. */
-function defaultRun(dir, args, waitMs) {
+function defaultRun(gitDir, args, waitMs) {
   return new Promise((resolve) => {
-    // --git-dir names this checkout's own .git (a folder, or a linked worktree's gitdir file), so git never climbs to a
-    // parent repository when this one is not a repository at all.
-    execFile('git', ['-c', 'core.fsmonitor=false', '-c', 'protocol.allow=never', `--git-dir=${path.join(dir, '.git')}`, ...args], {
-      timeout: Math.max(1, Math.min(GIT_WAIT_MS, waitMs)), maxBuffer: 1024 * 1024, windowsHide: true, env: gitEnv(),
+    const inv = invocation(gitDir, args);
+    execFile('git', inv.argv, {
+      timeout: Math.max(1, Math.min(GIT_WAIT_MS, waitMs)), maxBuffer: 1024 * 1024, windowsHide: true, env: inv.env,
     }, (err, stdout) => {
       if (err && err.code === 'ENOENT') resolve({ missing: true });
       else resolve(err ? { failed: true } : { out: String(stdout) });
@@ -80,7 +89,7 @@ function defaultRun(dir, args, waitMs) {
   });
 }
 
-const stopped = (r) => r.missing || r.outOfTime;
+const stopped = (r) => r.missing || r.outOfTime || r.aborted;
 
 /* One checkout. Resolves { common, remote, total, branches: [{ name, commits }], cut } or { error } or { missing: true } or
    { outOfTime: true }. branches: those with commits no remote has (with no remote, every branch with a commit). total:
@@ -132,11 +141,13 @@ async function notOnARemote(skipped, skippedExtra, roots, deps = {}) {
   if (found.length > MAX_REPOS) why.push(`only the first ${MAX_REPOS} repositories were checked`);
   for (const r of found.slice(0, MAX_REPOS)) {
     const ask = async (args) => {
+      if (deps.aborted && deps.aborted()) return { aborted: true };
       const left = until - now();
       if (left <= 0) return { outOfTime: true };
-      return run(r.dir, args, left);
+      return run(r.gitDir, args, left);
     };
-    const got = await checkOne(r.dir, ask);
+    const got = await checkOne(r.gitDir, ask);
+    if (got.aborted) { why.push('the download stopped before the check finished'); break; }
     if (got.outOfTime) { why.push('the check ran out of time'); break; }
     if (got.missing) { why.push('git is not installed on this computer, so no repository could be checked'); break; }
     if (got.error) { repos.push({ stored: r.stored, error: got.error }); continue; }
@@ -166,19 +177,20 @@ function sentence(r) {
   if (r.error) return `${r.stored}: could not be checked (${r.error}); push it to be sure`;
   if (!r.remote) return `${r.stored}: not copied anywhere else (it has no remote), so all of it (${plural(r.total, 'commit', 'commits')}) is only on this computer`;
   const which = r.branches.map((b) => `${maskName(b.name)} (${plural(b.commits, 'commit', 'commits')})`).join(', ');
-  return `${r.stored}: work not yet sent to its remote, as of the last time it checked, on ${which}`;
+  return `${r.stored}: work not yet sent to its remote (as far as this computer last heard from it), on ${which}`;
 }
 
 /* The section for LEFT-OUT.txt, ending with a blank line, or nothing when there is nothing to say. */
 function leftOutLines(result) {
   if (!result || (!result.repos.length && !result.incomplete)) return [];
-  const lines = ['Code history (.git) is never in this download. Before this computer is turned off, push these repositories',
-    '(to GitHub, or wherever they live), or ask the agent that works in each one to push it:'];
+  const lines = ['The files of your code folders are in this download, but not their saved history (.git). Before this computer',
+    'is turned off, send these to GitHub, or wherever they live (push them), or ask the agent that works in each one to:'];
   for (const r of result.repos) lines.push(`  ${sentence(r)}`);
-  if (!result.repos.length) lines.push('  none found among those checked');
+  const noneChecked = result.why.some((w) => /^git is not installed|^the check itself failed/.test(w));
+  if (!result.repos.length) lines.push(noneChecked ? '  none could be checked' : '  none found among those checked');
   if (result.incomplete) lines.push(`  This list may be incomplete: ${result.why.join('; ')}.`);
   lines.push('');
   return lines;
 }
 
-module.exports = { reposIn, checkOne, notOnARemote, sentence, leftOutLines, maskName, MAX_REPOS, MAX_BRANCHES };
+module.exports = { reposIn, checkOne, notOnARemote, sentence, leftOutLines, maskName, invocation, MAX_REPOS, MAX_BRANCHES };

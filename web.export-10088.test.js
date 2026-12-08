@@ -222,7 +222,7 @@ test('#10157 item 2: the repositories whose history is only here are named under
   const base = { ok: true, files: 3, bytes: 10, tooLarge: null };
   await paint(Object.assign({}, base, { repos: { repos: [{ stored: 'workers/ada/app', remote: false, branches: [] }, { stored: 'workers/bo/site', remote: true, branches: [{ name: 'main', commits: 2 }] }], incomplete: false } }));
   assert.equal(h.els['export-repos'].hidden, false);
-  assert.equal(h.els['export-repos'].textContent, 'Code history is not in the download. Before this computer is turned off, push these repositories, or ask the agent that works in each one to: workers/ada/app (not copied anywhere else), workers/bo/site (work not yet sent).');
+  assert.equal(h.els['export-repos'].textContent, 'Your code folders\u2019 files are in the download, but not their saved history. Before this computer is turned off, send these to GitHub, or wherever they live (push), or ask the agent that works in each one to: workers/ada/app (not copied anywhere else), workers/bo/site (work not yet sent).');
   const seven = Array.from({ length: 7 }, (_, i) => ({ stored: 'w/r' + i, remote: false, branches: [] }));
   seven[0] = { stored: 'w/r0', error: 'git could not read it' };
   await paint(Object.assign({}, base, { repos: { repos: seven, incomplete: false } }));
