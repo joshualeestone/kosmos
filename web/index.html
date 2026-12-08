@@ -41629,8 +41629,17 @@ function communityPaint(r) {
   const fillTick = ++COMMUNITY_RESTORE_FILL;
   const fill = () => {
     if (fillTick !== COMMUNITY_RESTORE_FILL) return;
-    document.getElementById('community-restore-head').textContent = head;
-    document.getElementById('community-restore-body').textContent = rest;
+    /* A hyphenated word ("sign-in") stays on one line: the browser would otherwise break it after its hyphen. The
+       text itself is unchanged, so anything reading textContent reads the board's sentence. */
+    const put = (el, text) => {
+      el.textContent = '';
+      text.split(/(\S+-\S+)/).forEach((part, i) => {
+        if (i % 2) { const w = document.createElement('span'); w.style.whiteSpace = 'nowrap'; w.textContent = part; el.append(w); }
+        else if (part) el.append(part);
+      });
+    };
+    put(document.getElementById('community-restore-head'), head);
+    put(document.getElementById('community-restore-body'), rest);
   };
   const appearing = showRestore && notice.hidden;
   notice.hidden = !showRestore;
