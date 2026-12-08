@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: roots-forms-10128
-diff_hash: 027cd1d187210e7eaefd9f15994c295d81220148224c53deda3dc6532a3530ef
+diff_hash: 8ba2dcf68d0813a90c212f8e650ea053259360fc30b5bbf17b68ef573af2cd8c
 subdir_audit: not run (no CLAUDE.md in the diff)
-timestamp: 2026-12-07T15:50:52Z
-iterations: 5
+timestamp: 2026-12-08T12:39:56Z
+iterations: 11
 converged: true
 ---
 
@@ -87,3 +87,23 @@ branch and the one built on it (roots-rest-10018), as they would merge.
   reasoned); a comment says winLocalForm runs after the separators are backslashes, and landing() calls it as given
   (no wrong verdict found).
 - tools.print-roots-9942.test.js on this head: 67 tests, 60 pass, 0 fail, 7 Windows-only skipped.
+
+## This pull request now carries two reviewed pieces (restamped 2026-12-08 06:39 CST, proof only)
+
+Pull request #10181 (`roots-rest-10018`, kosmos#10018 items 3 to 6) was stacked on this branch and was merged INTO
+it on 2026-12-07 at 13:37 CST, not into main. So this branch's diff against main is both pieces, and the hash above
+is restamped over both. No line of code changed for this restamp.
+
+- **Piece 1, this branch's own change:** the five iterations above. Its diff, cut at a5ab3c41d5, still gives the hash
+  those rounds stamped (027cd1d1..., recomputed today).
+- **Piece 2, roots-rest-10018:** six iterations, converged, in `.claude/plans/roots-rest-10018-pre-challenge.md` on
+  this branch (five rounds, Sonnet and Opus alternating, the last two on the whole branch, and one round after its two
+  rebases). That file's hash was taken over BOTH pieces against main, and it still matches today (8ace5d8d...,
+  recomputed): nothing in either piece has changed since its last round.
+- **Rounds after the hand-resolved rebases:** two, one in each loop (iteration 5 above, iteration 6 there), each a blind
+  Opus round over both branches as they would merge.
+- [WARNING] deferred to kosmos#10018, from piece 2's last round and still open: two variables that move a sign-in place
+  the second piece adds have no row. The file header states that limit.
+
+## Final ledger
+0 blockers open. One warning deferred to kosmos#10018, named above. 11 iterations in two loops.
