@@ -8,14 +8,14 @@ relay slice's review found this; it was recorded on the card as this follow-up.
 
 ## Change
 - `engine/mac-standing.js` fetchStanding: with the switch off, the body is `{"remote":{"on":false}}` plus
-  `appLast` when remote-report.js's `appLast()` finds a valid record. No other field is added. A reader that
-  throws sends the plain off body. The switch-on path is unchanged (its record rides `build()`).
+  `appLast` when remote-report.js's `appLast()` finds a valid record. No other field is added. When there is no record, or reading it fails (appLast returns null; a missing export throws
+  and is caught), the plain off body goes. The switch-on path is unchanged (its record rides `build()`).
 - `engine/remote-report.js` exports `appLast` (it was module-private).
 - `setAppLastSource(fn)`: a test seam, as `setCloudCheck`.
 
 ## Order with the relay
 A coordinator without the relay half ignores the field: an off body has no diagnosis key, so it stores
-nothing (relay slice 2 pins this with a test). So this half can merge first; the relay half
+nothing (relay slice 2 pins this: coordinator/tests/macremote_4277.rs, the off body with appLast at line 339). So this half can merge first; the relay half
 (`applast-10493` follow-up: keep `appLast` from an off check-in) makes it count.
 
 ## Rejected
@@ -26,6 +26,8 @@ nothing (relay slice 2 pins this with a test). So this half can merge first; the
 ## Tests
 - `engine/mac-standing.test.js`: the off body with a record is exactly `{on:false, appLast}`; CONTROLs: no
   record and a throwing reader give the #4743 one-bit body; the on path never reads the seam.
+- `engine/mac-standing.test.js`: with no seam set, the off body takes the record from remote-report.js's
+  `appLast` export (patched on the module), and the export exists.
 - Mutant: deleting `if (last) body.remote.appLast = last;` turns the new test red: `tools/run-tests.sh --only engine/mac-standing.test.js` gave pass 32, fail 1 (measured 13:49; restored from a copy).
 
 ## Weakest premise

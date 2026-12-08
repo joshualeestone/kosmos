@@ -353,11 +353,25 @@ test('kosmos#10493: with the switch OFF the body also carries how the app last r
     let asked = 0;
     macStanding.setAppLastSource(() => { asked++; return rec; });
     enroll(true);
-    const on = await run('ok:{"standing":"good"}', () => macStanding.fetchStanding());
+    await run('ok:{"standing":"good"}', () => macStanding.fetchStanding());
     assert.equal(asked, 0, 'the off path read the record while the switch was on');
   } finally {
     macStanding.setAppLastSource(null);
   }
+});
+
+test('kosmos#10493: with no seam set, the off body reads remote-report.js\'s own appLast export', async () => {
+  const rr = require('../engine/remote-report');
+  assert.equal(typeof rr.appLast, 'function', 'remote-report.js must export appLast: the off body calls it');
+  const rec = { exit: 'clean', main: 'ok', page: 'ok', window: 'own', sinceWake: 'later', at: 1796736000 };
+  const realAppLast = rr.appLast;
+  rr.appLast = () => rec;
+  try {
+    enroll(false);
+    const r = await run('ok:{"standing":"good"}', () => macStanding.fetchStanding());
+    assert.deepEqual(JSON.parse(r.calls[0].stdin), { remote: { on: false, appLast: rec } },
+      'fetchStanding must take the record from the module export when no test seam is set');
+  } finally { rr.appLast = realAppLast; }
 });
 
 test('#4743: with the switch ON and no report built, the body says exactly that remote access is on', async () => {
