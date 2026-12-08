@@ -958,12 +958,14 @@ async function snapshotInner(input, deps, added, state, fail) {
     await pause();
     const got = readListed(fs, f.rootReal, f, maxFile);
     if (!got.buf) { skip({ path: f.path, why: got.why }); continue; }
-    // kosmos#10517 (reviews 3, 4): a room log only ever grows, and a busy board writes to it between the walk and the
-    // open. Its records are whole lines, so the walked bytes up to their last newline are the log as it stood: that is
+    // kosmos#10517 (reviews 3, 4): a room log is appended to (messages.ids.jsonl is also compacted by a rename, which
+    // readListed refuses as replaced), and a busy board writes to it between the walk and the open. Its records are whole lines, so the walked bytes up to their last newline are the log as it stood: that is
     // kept, never a line half written (whether or not the log grew since the walk). One that grows during the read
     // itself is still skipped by readListed. A log with no whole line yet has nothing to keep.
-    if (f.lineBlocks && got.buf.length > 0) {
-      const cut = f.size > 0 ? got.buf.lastIndexOf(0x0a, Math.min(got.buf.length, f.size) - 1) + 1 : 0;
+    // Only a .jsonl (review 5): anything else in a room-log folder, such as the .DS_Store Finder leaves, is not cut.
+    if (f.lineBlocks && /\.jsonl$/i.test(f.path) && got.buf.length > 0) {
+      if (f.size === 0) { skip({ path: f.path, why: 'it grew while the snapshot was taken' }); continue; }
+      const cut = got.buf.lastIndexOf(0x0a, Math.min(got.buf.length, f.size) - 1) + 1;
       if (cut <= 0) { skip({ path: f.path, why: 'it holds no whole line yet' }); continue; }
       got.buf = got.buf.subarray(0, cut);
     }
