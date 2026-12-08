@@ -67,6 +67,14 @@ and the same "never fails the upload" rule. wireNote (engine/attachments.js) nam
 - FIXED: one copy of the note's example (in wireNote's doc comment); the test header no longer implies Linux runs it.
 - DEFERRED: the head is read up to three times per image (bounded, 256 KB each).
 
+## Review round 8 (the cap; one BLOCKER open, so round 9 follows)
+- FIXED (BLOCKER): engine.reachable.test.js excuses the three test seams (setResizer, setProber, setWaitMs).
+- FIXED: a HEIF photo is always asked its size, whatever its size on disk, and its JPEG copy is kept even when no
+  smaller on disk: for a HEIC the copy is a format many agents can open, not only a shrink.
+- FIXED: the HEIF brand comment says an AVIF carrying mif1 is copied too (sips reads it).
+- DEFERRED (NIT): the route's source pin is exact text; it says why (the route needs a whole board).
+- DEFERRED (NIT): an upload whose client left waits out the copy before discardStored; nobody is waiting on it.
+
 ## How the copy is made
 macOS `sips` in a subprocess with a 20 s timeout, to a temporary dot name, then renamed into place only when it reads as
 a JPEG. One copy at a time (a burst of uploads queues). A person's file is never decoded in the board's process.
@@ -79,8 +87,7 @@ a JPEG. One copy at a time (a burst of uploads queues). A person's file is never
 ## Weakest premises
 - Off macOS there is no copy (Windows and Linux boards keep today's behaviour). A Windows resizer (PowerShell and
   System.Drawing) is a follow-up if Windows users send phone photos.
-- HEIC: its header gives no pixel size here, so a HEIC under 2 MB gets no copy. Phone photos are usually larger, and
-  the iPhone app sends JPEG.
+- (Superseded in round 8: a HEIC of any size on disk is asked its size by sips -g and copied when over 1600 px.)
 - The thresholds (2 MB, 2048 px, 1600 px) are judgement, chosen so an ordinary screenshot (1280x720, a few hundred KB)
   is never copied and a phone photo (12 MP) always is.
 
