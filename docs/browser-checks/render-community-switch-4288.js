@@ -32,7 +32,9 @@
  *   RESTORE  (kosmos#10511) a board restored without its community sign-in: the sentence and Start again show under
  *             the switch; pressing it PUTs { relink: true } only, and the board's answer hides both.
  *   RESTORE+POLICY  a policy sentence wins over the restore one, and Start again is hidden.
- *   RESTORE-FAIL  a refused Start again shows its error on its own line, and the sentence and button stay.
+ *   RESTORE-FAIL  a Start again whose save failed (500 with the board's state) shows its error on its own line, the
+ *             sentence and button stay, and focus is back on the button.
+ *   RESTORE-OFF  held with Community OFF: the sentence shows, Start again does not.
  *   The RESTORE arms answer the board's route in the browser: they prove what the page draws and sends. The board's
  *   own hold, and Start again lifting it, are proven by server.restorekeys-10511.test.js and engine/communitysend.test.js.
  * The DEFAULT arm is also the control for the others: it proves the row is found and read.
@@ -253,10 +255,12 @@ async function run() {
     check('RESTORE: focus moves to the switch, not to the page', focusAfter === 'community-toggle', String(focusAfter));
     await p10.close();
 
-    // kosmos#10511 RESTORE-FAIL: a refused Start again says so on its own line; the sentence and the button stay.
+    /* kosmos#10511 RESTORE-FAIL: Start again whose save failed. The board answers 500 WITH its state (still held, the
+       switch ON), the shape a page reading "has on" as success would swallow. The error shows on its own line, the
+       sentence and the button stay, and focus is back on the button. */
     const p12 = await page();
     await p12.route(ROUTE, (route) => {
-      if (route.request().method() === 'PUT') return answer({ error: 'this setting is the person\'s, not an agent\'s' }, 403)(route);
+      if (route.request().method() === 'PUT') return answer({ error: 'Kosmos could not save that on this computer, so your agents are still not sending.', on: true, ok: true, share: null, stopped: null, restore: RESTORE }, 500)(route);
       return answer({ on: true, ok: true, share: null, stopped: null, restore: RESTORE })(route);
     });
     await openAutomation(p12);
@@ -264,9 +268,21 @@ async function run() {
     await p12.waitForTimeout(400);
     const rf = await readRow(p12);
     const rfe = await p12.evaluate(() => { const e = document.getElementById('community-restart-err'); return { hidden: e.hidden, text: e.textContent, row: document.getElementById('community-restart-row').hidden }; });
-    check('RESTORE-FAIL: the refusal shows on its own line', rfe.hidden === false && /not an agent/.test(rfe.text), JSON.stringify(rfe));
+    const rff = await p12.evaluate(() => document.activeElement && document.activeElement.id);
+    check('RESTORE-FAIL: the failure shows on its own line', rfe.hidden === false && /could not save that/.test(rfe.text), JSON.stringify(rfe));
     check('RESTORE-FAIL: the sentence and Start again stay', rf.msg === RESTORE && rfe.row === false, JSON.stringify({ msg: rf.msg, row: rfe.row }));
+    check('RESTORE-FAIL: focus is back on Start again', rff === 'community-restart', String(rff));
     await p12.close();
+
+    // kosmos#10511 RESTORE-OFF: held with Community OFF: the sentence shows, Start again does not (the switch comes first).
+    const p13 = await page();
+    await p13.route(ROUTE, answer({ on: false, ok: true, share: null, stopped: null, restore: RESTORE }));
+    await openAutomation(p13);
+    const ro = await readRow(p13);
+    const roHidden = await p13.evaluate(() => document.getElementById('community-restart-row').hidden);
+    check('RESTORE-OFF: the sentence shows', ro.msg === RESTORE, JSON.stringify(ro.msg));
+    check('RESTORE-OFF: Start again is hidden while Community is OFF', roHidden === true, String(roHidden));
+    await p13.close();
 
     // kosmos#10511 RESTORE+POLICY: a policy sentence wins; Start again is not offered under it.
     const p11 = await page();

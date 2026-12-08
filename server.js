@@ -14322,7 +14322,9 @@ const server = http.createServer(async (req, res) => {
            switch) never makes that choice, and the switch is left exactly as it is. An agent's token is refused. */
         if (body.relink === true) {
           if (presentedAgentToken(req, body)) { sendJson(res, 403, { error: 'this setting is the person\'s, not an agent\'s' }); return; }
-          if (!communitysend.relink()) { sendJson(res, 409, { error: 'there is nothing to start again: the community is not held after a restore', ...communityBody() }); return; }
+          const started = communitysend.relink();
+          if (started === 'failed') { sendJson(res, 500, { error: 'Kosmos could not save that on this computer, so your agents are still not sending. Try again in a moment.', ...communityBody() }); return; }
+          if (started !== 'started') { sendJson(res, 409, { error: 'there is nothing to start again: the community is not held after a restore', ...communityBody() }); return; }
           sendJson(res, 200, communityBody());
           return;
         }

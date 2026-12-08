@@ -2,7 +2,7 @@
 
 ## Finished looks like
 A board whose community records for this service show earlier sends (a row with a remote id in sent.json or
-comments-sent.json, or a record that cannot be read) but which has NO keys.json at all registers NO agent with the
+comments-sent.json, or a row tried with no answer, or a record that cannot be read) but which has NO keys.json at all registers NO agent with the
 service. Agents are told their items go later (nothing is marked never-to-send). Settings > Automation shows, under
 the Community switch, a sentence saying the board was restored without its community sign-in, and a Start again
 button. Start again (PUT /api/community-setting { relink: true }) creates an empty keys.json, after which agents
@@ -38,6 +38,14 @@ never lifts the hold. A new board, a board with keys, and a board that emptied i
   restore is held again with no separate record a backup could carry.
 - "later", not "no", for agents: a "no" marks comments never to send, losing them on re-link.
 - The phone does not show the sentence yet: kosmos#10514 (it fails safe, the phone's switch never re-links).
+- Review 3: Start again says when its own save failed (500, still held; the page shows it and keeps focus on the
+  button), never the 409 "nothing to start"; an agent acting while held is told why and that retrying will not
+  help; Start again is hidden while Community is OFF (the switch comes first).
+- Residual, named: a post TRIED before the backup with no answer is now held too, but after Start again it is looked
+  up under the agent's NEW account, not found, and sent again (the same as any re-registration today, #5636). Not
+  made worse here; recorded on the card.
+- An unreadable record holds, and its sentence then says "restored" of a board that may not be: wording only, since
+  holding is the safe side.
 - Weakest premise: a board whose keys.json was deleted by hand (not by a restore) reads as restored. That is the same
   harm (second names), so holding is right there too, and the sentence's "restored from a backup" is then slightly
   wrong in wording only.

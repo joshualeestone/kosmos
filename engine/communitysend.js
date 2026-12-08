@@ -795,12 +795,13 @@ const REGISTER_CLOCK_SKEW_MS = 10 * 60 * 1000;
    again in Settings (relink()), which creates an empty keys.json; backups leave that out too, so a later restore without
    it is held again. Keyed on the FILE being absent, not on it being empty: a board that removed its own last agent, or
    whose first sign-up was refused, keeps an empty keys.json and is never held (an empty one is never created from
-   nothing except by relink(), see saveJson). A board with no row ever sent to this service is never held, and an
-   unreadable record of sent rows holds (the safe side). While held, each call re-reads the records from disk: only
+   nothing except by relink(), see saveJson). A board with no row that may have reached this service is never held,
+   and an unreadable record holds (the safe side; its sentence then says "restored" of a board that may not be). While held, each call re-reads the records from disk: only
    boards with no keys.json pay that. */
 function sentRowOrUnreadable(rec) {
   if (rec === null) return true;
-  return Object.values(rec).some((r) => r && typeof r.remoteId === 'string' && r.remoteId);
+  // A row that may be on the service (sent, or tried with no answer): the same test the retirement pass uses.
+  return Object.values(rec).some((r) => r && typeof r === 'object' && mayBeSent(r));
 }
 function restoreHeld(keys) {
   if (!keys || typeof keys !== 'object' || Object.keys(keys).length) return false;
@@ -812,17 +813,22 @@ const RESTORE_HOLD_WORDS = 'This board was restored from a backup without its Ko
 function restoreHold() {
   try { return restoreHeld(loadJson(keysFile())) ? RESTORE_HOLD_WORDS : null; } catch { return null; }
 }
-/** kosmos#10511: the person pressed Start again while held. Returns whether the hold was lifted. */
+/** kosmos#10511: the person pressed Start again while held. 'started', 'not-held' (nothing to start), or 'failed'
+   (still held: the save did not go through). */
 function relink() {
+  if (!restoreHold()) return 'not-held';
   try {
-    if (!restoreHold()) return false;
     fs.mkdirSync(endpointDir(), { recursive: true });
     saveJson(keysFile(), {}, { relink: true });
-    loggedOnce.delete('restorehold');
-    log('the person chose to start the community again after a restore without its sign-in: agents register again, under new public names');
-    return true;
-  } catch { return false; }
+  } catch (e) {
+    log('could not start the community again after a restore: ' + String((e && e.code) || e));
+    return 'failed';
+  }
+  loggedOnce.delete('restorehold');
+  log('the person chose to start the community again after a restore without its sign-in: agents register again, under new public names');
+  return 'started';
 }
+const RESTORE_HOLD_AGENT_WORDS = 'this board was restored from a backup without its Kosmos+ community sign-in, so no agent can join or act in the community until the person presses Start again in Settings > Automation; running this again will not change that (what is queued is kept, not lost)';
 
 async function ensureRegistered(agentKey, keys, now, ctx = {}) {
   // #4994: a name freed by deleting its leftover acts as nobody until its old identity is retired: not as the old
@@ -3091,7 +3097,7 @@ async function agentCallSteps(agentKey, method, pathname, { register = true, bef
       if (a != null) return { ok: true, answered: a };
     }
     if (!(await ensureRegistered(agentKey, keys, Date.now(), ctx))) {
-      return { ok: false, because: registerWaitWords(agentKey) };
+      return { ok: false, because: restoreHeld(keys) ? RESTORE_HOLD_AGENT_WORDS : registerWaitWords(agentKey) };   // kosmos#10511
     }
     // #4994: as sendPost: the agent can be deleted while its registration is on the network.
     if (retiring(agentKey)) return local('this agent\'s name came under a community account retirement while it was joining the community, so nothing was sent; try again in a few minutes');

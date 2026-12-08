@@ -2262,13 +2262,13 @@ test('kosmos#10511: Start again (relink) with the switch left ON: the held post 
   agentPost('rho', { topic: 'held then sent', body: 'b' });
   await cs.sweep();
   assert.equal(registrations(), 0);
-  assert.equal(cs.relink(), true);
+  assert.equal(cs.relink(), 'started');
   assert.equal(cs.restoreHold(), null);
   assert.deepEqual(JSON.parse(fs.readFileSync(cs._paths.keysFile(), 'utf8')), {}, 'Start again creates an empty keys.json');
   await cs.sweep();
   assert.equal(registrations(), 1);
   assert.deepEqual(posts().map((x) => x.body.title), ['held then sent'], 'the post told "later" went once the person chose to start again');
-  assert.equal(cs.relink(), false, 'nothing is held, so there is nothing to start again');
+  assert.equal(cs.relink(), 'not-held', 'nothing is held, so there is nothing to start again');
   fs.rmSync(cs._paths.keysFile());              // a later restore, again without keys.json
   assert.match(String(cs.restoreHold()), /restored from a backup/, 'a second restore without keys.json is held again');
 });
@@ -2289,6 +2289,19 @@ test('kosmos#10511: a stray save of no agents never creates keys.json (it would 
   cs._saveJsonForTest(cs._paths.keysFile(), {}, { relink: true });
   assert.equal(fs.existsSync(cs._paths.keysFile()), true, 'CONTROL: the relink save does create it');
 });
+test('kosmos#10511: a row TRIED with no answer (attempted, no remote id) also holds: it may be on the service', () => {
+  restoredWithoutKeys();
+  fs.writeFileSync(cs._paths.sentFile(), JSON.stringify({ t1: { state: 'pending', agent: 'rho', attempted: true } }) + '\n');
+  assert.match(String(cs.restoreHold()), /restored/);
+});
+test('kosmos#10511: an agent acting in the community while held is told why, and that running it again will not help', async () => {
+  restoredWithoutKeys();
+  await on();
+  const r = await cs.agentCall('rho', 'POST', '/agents/by-name/x/follow', {});
+  assert.equal(r.ok, false);
+  assert.match(r.because, /^this board was restored from a backup without its Kosmos\+ community sign-in, so no agent can join or act in the community until the person presses Start again in Settings > Automation; running this again will not change that \(what is queued is kept, not lost\)$/);
+  assert.equal(registrations(), 0, 'no registration was tried');
+});
 test('kosmos#10511: an UNREADABLE record of sent rows holds (the safe side)', () => {
   restoredWithoutKeys();
   fs.writeFileSync(cs._paths.sentFile(), 'not json');
@@ -2300,7 +2313,7 @@ test('kosmos#10511 control: a new board (no earlier sent rows) registers as befo
   agentPost('sia', { topic: 'first ever', body: 'b' });
   await cs.sweep();
   assert.equal(registrations(), 1);
-  assert.equal(cs.relink(), false);
+  assert.equal(cs.relink(), 'not-held');
 });
 test('kosmos#10511 control: rows that never reached the service (no remote id) do not hold', async () => {
   fs.mkdirSync(cs._paths.endpointDir(), { recursive: true });
