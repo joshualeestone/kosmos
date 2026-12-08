@@ -434,7 +434,7 @@ function confirmedOf(book) {
  *     `stateReportedBy`, `stateEvidence` (and `name` for logs).
  *   - fresh(): optional; the cards read NOW, SYNCHRONOUSLY (kosmos#9486 slice 4; a promise holds every handle). When given, an agent is handled only if its fresh
  *     card still plans trust-and-restart, and escalated only if it still plans the escalation (#10056); read at most
- *     once a sweep, and only when an agent would be handled or escalated.
+ *     once a sweep, and only when an agent would be handled, or for an escalation not yet confirmed this episode.
  *   - attempts: Map<sessionName, number[]> carried across ticks.
  *   - now, opts: forwarded to the planner / recordAttempt / pruneAttempts.
  *   - trustAgentFolder(sessionName), restart(sessionName, cause), RESTARTED: executor deps.
@@ -471,9 +471,10 @@ function sweepOnce(o) {
     const card = Array.isArray(freshRows) ? freshRows.find((c) => c && c.sessionName === session) : null;
     let plan = null;
     let standing = null;
-    try { if (card) { standing = standingFromAgent(card, isTrustDialogEvidence); plan = planClass1Handle(standing, book.get(session) || [], now, opts); } } catch { plan = null; }
+    let threw = false;   // review 3: a fresh card that cannot be planned is no reading, so it never holds an escalation
+    try { if (card) { standing = standingFromAgent(card, isTrustDialogEvidence); plan = planClass1Handle(standing, book.get(session) || [], now, opts); } } catch { plan = null; threw = true; }
     const why = Array.isArray(freshRows) ? 'a fresh read no longer shows the dialog' : freshRows === 'promise' ? 'fresh() answered a promise; it must answer the cards themselves' : 'the cards could not be read again before acting';
-    return { plan, standing, why, read: Array.isArray(freshRows) };
+    return { plan, standing, why: threw ? 'its fresh card could not be planned' : why, read: Array.isArray(freshRows) && !threw };
   };
   /* #10056 review 1: the escalations already confirmed, per session, keyed to the attempt that began the episode (an
      escalation records no attempt, so the same episode keeps the same last attempt). A confirmed one is logged again
@@ -493,7 +494,10 @@ function sweepOnce(o) {
        fresh(), a NEW escalation stands only if the agent's fresh card plans the same escalation; when the fresh read
        has the agent and plans anything else (the dialog was answered, or the agent left it), it waits, logs nothing
        and counts nothing (an escalate never counts an attempt). Review 1: a fresh read that FAILED never hides it: it
-       is logged as before, marked not confirmed, so a broken read cannot keep a stuck agent from a person. */
+       is logged as before, marked not confirmed, so a broken read cannot keep a stuck agent from a person.
+       The trade (review 3): once confirmed, later ticks of the same episode log from the shared reading without a
+       fresh read, as main does, so a dialog answered after confirmation can still be logged for up to one reading's
+       age. Reading every tick instead would block the board for each minute an agent stays escalated. */
     if (plan.act === 'escalate' && freshOf) {
       const episode = lastAttemptOf(book.get(session));
       if (confirmed.get(session) !== episode) {
@@ -543,6 +547,7 @@ function sweepOnce(o) {
     if (log) { try { log({ name: display, session, act: 'trust-and-restart', handled: !!res.handled, because: res.because, arm: standing && standing.arm, prompt: standing && standing.prompt }); } catch { /* logging never breaks a sweep */ } }
   }
   pruneAttempts(book, now, opts); // drop entries for agents that left the roster / aged out
+  for (const k of confirmed.keys()) if (!book.has(k)) confirmed.delete(k);   // review 3: bounded by the book
   return { results, attempts: book };
 }
 

@@ -426,7 +426,7 @@ test('kosmos#9486 (#10056) review 1: a fresh read that fails, or answers a promi
   } finally { b.restore(); }
 });
 
-test('kosmos#9486 (#10056) review 1: an escalating agent missing from the fresh read waits (it left); a later restart in the same sweep reuses the one read', () => {
+test('kosmos#9486 (#10056) review 1: an escalating agent missing from the fresh read waits (it left); a restart in the same sweep shares the one read', () => {
   const stale = installBoard([
     { name: 'escleft', paneState: 'needs_you', screen: TRUST_DIALOG_SCREEN },
     { name: 'restartme', paneState: 'needs_you', screen: TRUST_DIALOG_SCREEN },
@@ -480,5 +480,31 @@ test('kosmos#9486 (#10056) review 1: a restart log names the card that was acted
     assert.equal(logged.length, 1);
     assert.equal(logged[0].act, 'trust-and-restart');
     assert.match(logged[0].prompt, /\[read\]/, 'the restart log read the shared reading, not the card it acted on');
+  } finally { b.restore(); }
+});
+
+test('kosmos#9486 (#10056) review 3: a fresh card that cannot be planned never holds an escalation; confirmations leave with the book entry', () => {
+  const b = installBoard([{ name: 'escthrow', paneState: 'needs_you', screen: TRUST_DIALOG_SCREEN }]);
+  try {
+    const key = b.keyOf.escthrow;
+    const bad = b.agents.map((c) => (c.sessionName === key ? Object.defineProperty({ ...c }, 'state', { get() { throw new Error('bad card'); } }) : c));
+    const logged = [];
+    const book = escalationBook(key);
+    const { results } = class1.sweepOnce({ roster: b.agents, fresh: () => bad, attempts: book, now: 3_000, ...fakeDeps(), log: (r) => logged.push(r) });
+    const r = results.find((x) => x.session === key);
+    assert.equal(r.act, 'escalate', 'an unplannable fresh card hid the escalation');
+    assert.match(r.because, /not confirmed: its fresh card could not be planned/);
+    assert.equal(logged.length, 1);
+    // A confirmed episode, then the book entry ages out: a later episode is confirmed afresh (the record went too).
+    let reads = 0;
+    const fresh = () => { reads += 1; return b.agents; };
+    const book2 = escalationBook(key);
+    class1.sweepOnce({ roster: b.agents, fresh, attempts: book2, now: 3_000, ...fakeDeps() });
+    assert.equal(reads, 1);
+    class1.sweepOnce({ roster: [], fresh, attempts: book2, now: 10 * 60 * 60 * 1000, ...fakeDeps() });   // hours later: pruned
+    assert.equal(book2.has(key), false, 'precondition: the attempts aged out of the book');
+    book2.set(key, [1_000, 2_000]);   // the same episode key again, as after a restart that lost its newer stamps
+    class1.sweepOnce({ roster: b.agents, fresh, attempts: book2, now: 3_000, ...fakeDeps() });
+    assert.equal(reads, 2, 'a confirmation outlived its book entry');
   } finally { b.restore(); }
 });
