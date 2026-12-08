@@ -1144,13 +1144,14 @@ private fun MessageRow(
                 // line above stays outside it, as on a text message.
                 CopyMenu(r.id, Chat.copyTextOfFiles(r), p, reply, react, r.reactions, atPress = true) { actions, cardActions ->
                     Column(horizontalAlignment = if (mine) Alignment.End else Alignment.Start) {
-                        if (words.isNotEmpty()) {
+                        // Words of only spaces draw no bubble (an empty one would be a stop with nothing in it).
+                        if (words.isNotBlank()) {
                             Bubble(words, mine, p, maxWidth, lastOfRun = false,
                                 actions = Modifier.menuActions(actions).semantics { contentDescription = spoken })
                             Spacer(Modifier.height(6.dp))
                         }
                         // Every card takes the reactions and Reply (Chat.cardItems); Copy text stays on the words.
-                        FileCards(r.files, files, mine, p, maxWidth, cardActions, lead = if (words.isEmpty()) spoken else null)
+                        FileCards(r.files, files, mine, p, maxWidth, cardActions, lead = if (words.isBlank()) spoken else null)
                     }
                 }
                 // Its reactions under the cards, as the iPhone's FilesBubble row (a tap toggles on the agent's own).
