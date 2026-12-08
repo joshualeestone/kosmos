@@ -89,16 +89,21 @@ function kosmosCliShown(probeRoot) {
    Known limit: the shell is asked from the home folder, with the board's environment and no terminal. A profile hook that
    changes PATH only inside a certain folder (direnv, mise, a chpwd hook) or only in a terminal is not seen, so a
    `kosmos` such a hook puts first in an agent's project folder would not be noticed. Asking costs a run of the person's
-   profile, so it is asked rarely (REFRESH_MS); the job-file PATH, which is what changes, is read on every call. */
+   profile, so it is asked rarely (REFRESH_MS), with KOSMOS_PROFILE_PROBE=1 set so a profile can skip slow or prompting
+   steps (a profile that opens a keychain or a protected folder may still raise a macOS dialog); the job-file PATH and
+   the folders the shell's PATH named are walked again on every call, since a kosmos can appear there later.
+   Only zsh is asked: Claude Code reads .zshrc, which `zsh -i -l` reads too, while `bash -i -l` skips .bashrc (where an
+   alias or a PATH line may live), so for any other shell the full path is kept. */
 const LOOKUP_MS = 5000;
 const REFRESH_MS = 6 * 60 * 60 * 1000;   // a profile seldom changes, and each ask runs it
 const RETRY_MS = 60 * 1000;               // a lookup that failed is asked again sooner
 const EXIT_GRACE_MS = 200;                // after the shell exits, its output is read this long before it is used
 const MARK = '@@kosmos-cli-10451@@';
 const TMUX_DIRS = ['/opt/homebrew/bin', '/usr/local/bin'];
+function tmuxDirs() { return seams.tmuxDirs || TMUX_DIRS; }
 const shellAnswers = new Map();   // job PATH -> { real, same, at }
 const asking = new Set();
-let seams = {};                   // tests: { platform, cli, plist(sessionName), lookup(jobPath, done), answersFile, shell, lookupMs }
+let seams = {};                   // tests: { platform, cli, plist(sessionName), lookup(jobPath, done), answersFile, shell, lookupMs, tmuxDirs }
 const ANSWERS_FILE = 'cli-bare-10451.json';
 let answersLoaded = false;
 
@@ -118,7 +123,9 @@ function loadAnswers() {
     const saved = JSON.parse(fs.readFileSync(file, 'utf8'));
     for (const [jobPath, a] of Object.entries(saved || {})) {
       // Kept as what was last known, and due for asking again at once (at 0).
-      if (a && typeof a.real === 'string' && typeof a.same === 'boolean') shellAnswers.set(jobPath, { real: a.real, same: a.same, at: 0 });
+      if (a && typeof a.real === 'string' && typeof a.same === 'boolean' && Array.isArray(a.entries) && a.entries.every((e) => typeof e === 'string')) {
+        shellAnswers.set(jobPath, { real: a.real, same: a.same, entries: a.entries, at: 0 });
+      }
     }
   } catch { /* none yet, or unreadable: start from nothing */ }
 }
@@ -127,7 +134,7 @@ function saveAnswers() {
   const file = answersPath();
   if (!file) return;
   const out = {};
-  for (const [jobPath, a] of shellAnswers) out[jobPath] = { real: a.real, same: a.same };
+  for (const [jobPath, a] of shellAnswers) out[jobPath] = { real: a.real, same: a.same, entries: a.entries || [] };
   const tmp = file + '.' + process.pid + '.tmp';
   try { fs.writeFileSync(tmp, JSON.stringify(out), { mode: 0o600 }); fs.renameSync(tmp, file); } catch { try { fs.unlinkSync(tmp); } catch { /* not made */ } }
 }
@@ -186,6 +193,10 @@ function shellSaysSame(answer, real) {
   return kosmosesIn(entries).every((f) => f === real);
 }
 
+function shellEntries(answer) {
+  return answer ? String(answer.pathValue).split(':').filter((e) => path.isAbsolute(e)) : [];
+}
+
 function askShell(jobPath, done) {
   if (seams.lookup) return seams.lookup(jobPath, done);
   // A test run never starts the person's shell; a test that means to run a stand-in shell names it (seams.shell).
@@ -195,14 +206,23 @@ function askShell(jobPath, done) {
   let finished = false;
   let child = null;
   const killGroup = () => { try { if (child && child.pid) process.kill(-child.pid, 'SIGKILL'); } catch { /* already gone */ } };
-  const finish = (err) => { if (finished) return; finished = true; clearTimeout(timer); killGroup(); done(err, out); };
+  let exited = false;
+  const finish = (err) => {
+    if (finished) return;
+    finished = true;
+    clearTimeout(timer);
+    if (!exited) killGroup();   // once: after the exit it was killed already, and its id may since be another's
+    try { done(err, out); } catch { /* a caller's throw must never reach a child-process event */ }
+  };
+  // Kept referenced (not unref'd) while the lookup runs, so a short-lived process waits for the bound and kills the
+  // shell instead of leaving it running behind it.
   const timer = setTimeout(() => finish(new Error('timed out')), seams.lookupMs || LOOKUP_MS);
-  if (timer.unref) timer.unref();
   try {
     child = spawn(loginShell(), ['-i', '-l', '-c', "printf '\\n%s\\n%s\\n%s\\n' '" + MARK + "' \"$(command -v kosmos)\" \"$PATH\""],
-      { env: { ...process.env, PATH: jobPath }, cwd: require('node:os').homedir(), stdio: ['ignore', 'pipe', 'ignore'], detached: true });
+      { env: { ...process.env, PATH: jobPath, KOSMOS_PROFILE_PROBE: '1' }, cwd: require('node:os').homedir(), stdio: ['ignore', 'pipe', 'ignore'], detached: true });
   } catch (e) { return finish(e); }
   child.stdout.on('data', (b) => { if (out.length < 64 * 1024) out += b; });
+  child.stdout.on('error', () => { /* the answer is read as whatever arrived */ });
   if (child.stdout.unref) child.stdout.unref();
   child.on('error', (e) => finish(e));
   // A daemon the profile started may hold the pipe open, even from its own session where the group kill cannot reach
@@ -210,6 +230,7 @@ function askShell(jobPath, done) {
   child.on('exit', (code) => {
     if (code !== 0) return finish(new Error('exit ' + code));
     killGroup();
+    exited = true;
     const grace = setTimeout(() => finish(null), EXIT_GRACE_MS);
     if (grace.unref) grace.unref();
   });
@@ -229,14 +250,18 @@ function shellSays(jobPath, real) {
         const answer = err ? null : shellAnswer(stdout);
         const prev = shellAnswers.get(jobPath);
         // No answer: keep what was known (a slow profile must not flip the spelling back and forth).
-        const same = answer ? shellSaysSame(answer, real) : Boolean(prev && prev.real === real && prev.same);
-        shellAnswers.set(jobPath, { real, same, at: Date.now(), ...(answer ? {} : { failed: true }) });
+        const kept = Boolean(prev && prev.real === real);
+        const same = answer ? shellSaysSame(answer, real) : kept && prev.same;
+        const entries = answer ? shellEntries(answer) : (kept && prev.entries) || [];
+        shellAnswers.set(jobPath, { real, same, entries, at: Date.now(), ...(answer ? {} : { failed: true }) });
         if (!prev || prev.same !== same || prev.real !== real) saveAnswers();
       });
     } catch { asking.delete(jobPath); }
   }
   const got = shellAnswers.get(jobPath);
-  return Boolean(got && got.real === real && got.same);
+  if (!got || got.real !== real || !got.same) return false;
+  // The folders the shell's PATH named, walked again now: a kosmos put in one since the answer keeps the full path.
+  return kosmosesIn(got.entries || []).every((f) => f === real);
 }
 
 /** The kosmos command as one agent should be taught it: `kosmos` where everything that agent can run under that name
@@ -248,10 +273,12 @@ function kosmosCliShownFor(sessionName) {
   if (!cli || (!seams.cli && cli !== kosmosCli())) return shown;
   let real;
   try { real = fs.realpathSync(cli); } catch { return shown; }
+  // Only zsh is asked (see above); a stood-in lookup (seams.lookup) stands in for a zsh answer.
+  if (!seams.lookup && path.basename(loginShell()) !== 'zsh') return shown;
   const jobPath = agentJobPath(String(sessionName));
   if (!jobPath) return shown;
   const inJob = kosmosesIn(jobPath.split(':').filter((e) => path.isAbsolute(e)));
-  if (!inJob.length || !inJob.concat(kosmosesIn(TMUX_DIRS)).every((f) => f === real)) return shown;
+  if (!inJob.length || !inJob.concat(kosmosesIn(tmuxDirs())).every((f) => f === real)) return shown;
   return shellSays(jobPath, real) ? 'kosmos' : shown;
 }
 

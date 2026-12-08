@@ -32,6 +32,8 @@ test.before(() => { board = fleet.install([fleet.agent('otto', { state: 'idle' }
 test.after(() => { _bareForTest(null); board.restore(); fs.rmSync(SANDBOX, { recursive: true, force: true }); });
 
 const MARK = '@@kosmos-cli-10451@@';
+/* Every stand-in names no tmux folders unless it says so: this Mac's /opt/homebrew/bin must not decide a test. */
+function stand(s) { _bareForTest(s ? { tmuxDirs: [], ...s } : null); }
 
 function tmp() { return fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'aw-clipath-10451-'))); }
 function exe(file, body) { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, body || '#!/bin/sh\n', { mode: 0o755 }); return file; }
@@ -52,7 +54,7 @@ function said(found, pathValue, before) { return (before || '') + '\n' + MARK + 
 
 /* Asks once (starting the lookup, which the seam answers at once), then once more. */
 function shown(m, { jobPath, shell, err, answersFile = null, name = 'ada', platform = 'darwin' }) {
-  _bareForTest({
+  stand({
     platform,
     cli: m.cli,
     plist: (n) => (n === name && jobPath !== null ? plistWith(jobPath) : null),
@@ -129,16 +131,21 @@ test('full-path arm: no job file, no PATH in it, not a Mac, or no agent name', (
   const shell = said(m.cli, jobPath);
   assert.strictEqual(shown(m, { jobPath: null, shell }), FULL);
   assert.strictEqual(shown(m, { jobPath, shell, platform: 'linux' }), FULL);
-  _bareForTest({ cli: m.cli, platform: 'darwin', plist: () => '<plist></plist>', lookup: (_p, d) => d(null, shell), answersFile: null });
+  stand({ cli: m.cli, platform: 'darwin', plist: () => '<plist></plist>', lookup: (_p, d) => d(null, shell), answersFile: null });
   kosmosCliShownFor('ada');
   assert.strictEqual(kosmosCliShownFor('ada'), FULL, 'a job file with no PATH');
   assert.strictEqual(kosmosCliShownFor(''), FULL, 'no name');
   _bareForTest(null);
 });
 
-test('with nothing stood in, an agent in this checkout is taught the full path (a source checkout is not installed)', () => {
-  _bareForTest(null);
+test('a source checkout is not installed: the full path, even where the job PATH and the shell would agree', () => {
+  const m = machine();
+  const jobPath = m.local + ':/usr/bin';
+  // Everything but the CLI is stood in, and agrees; the CLI is this checkout's own (not installed).
+  stand({ platform: 'darwin', plist: () => plistWith(jobPath), lookup: (_p, d) => d(null, said(m.cli, jobPath)), answersFile: null });
+  kosmosCliShownFor('ada');
   assert.strictEqual(kosmosCliShownFor('ada'), FULL);
+  stand(null);
 });
 
 test('until the shell has answered the full path is taught, and the lookup is asked once, not once per line', () => {
@@ -146,7 +153,7 @@ test('until the shell has answered the full path is taught, and the lookup is as
   const jobPath = m.local + ':/usr/bin';
   let calls = 0;
   let answer = null;
-  _bareForTest({ cli: m.cli, platform: 'darwin', plist: () => plistWith(jobPath), lookup: (_p, done) => { calls += 1; answer = done; }, answersFile: null });
+  stand({ cli: m.cli, platform: 'darwin', plist: () => plistWith(jobPath), lookup: (_p, done) => { calls += 1; answer = done; }, answersFile: null });
   for (let i = 0; i < 5; i++) assert.strictEqual(kosmosCliShownFor('ada'), FULL);
   assert.strictEqual(calls, 1);
   answer(null, said(m.cli, jobPath));
@@ -162,7 +169,7 @@ test('a lookup that fails keeps the last answer instead of flipping the spelling
   assert.strictEqual(shown(m, { jobPath, shell: said(m.cli, jobPath), answersFile }), 'kosmos');
   // A board that starts again has the kept answer; its new lookup fails.
   let answer = null;
-  _bareForTest({ cli: m.cli, platform: 'darwin', plist: () => plistWith(jobPath), lookup: (_p, done) => { answer = done; }, answersFile });
+  stand({ cli: m.cli, platform: 'darwin', plist: () => plistWith(jobPath), lookup: (_p, done) => { answer = done; }, answersFile });
   assert.strictEqual(kosmosCliShownFor('ada'), 'kosmos');
   answer(new Error('timed out'), '');
   assert.strictEqual(kosmosCliShownFor('ada'), 'kosmos', 'a failed lookup did not flip it');
@@ -175,7 +182,7 @@ test('CONTROL: a lookup that ANSWERS differently does flip it', () => {
   const answersFile = path.join(tmp(), 'answers.json');
   assert.strictEqual(shown(m, { jobPath, shell: said(m.cli, jobPath), answersFile }), 'kosmos');
   let answer = null;
-  _bareForTest({ cli: m.cli, platform: 'darwin', plist: () => plistWith(jobPath), lookup: (_p, done) => { answer = done; }, answersFile });
+  stand({ cli: m.cli, platform: 'darwin', plist: () => plistWith(jobPath), lookup: (_p, done) => { answer = done; }, answersFile });
   kosmosCliShownFor('ada');
   answer(null, said('alias kosmos=/elsewhere', jobPath));
   assert.strictEqual(kosmosCliShownFor('ada'), FULL);
@@ -189,7 +196,7 @@ test('the answers file: a board that starts again teaches what it last knew, and
   assert.strictEqual(shown(m, { jobPath, shell: said(m.cli, jobPath), answersFile }), 'kosmos');
   assert.ok(fs.existsSync(answersFile), 'the answer was kept');
   let asked = 0;
-  _bareForTest({ cli: m.cli, platform: 'darwin', plist: () => plistWith(jobPath), lookup: () => { asked += 1; }, answersFile });
+  stand({ cli: m.cli, platform: 'darwin', plist: () => plistWith(jobPath), lookup: () => { asked += 1; }, answersFile });
   assert.strictEqual(kosmosCliShownFor('ada'), 'kosmos', 'the kept answer is used before the new one arrives');
   assert.strictEqual(asked, 1, 'and it is asked again at once');
   _bareForTest(null);
@@ -203,7 +210,7 @@ test('a kept answer does not outvote the job PATH, which is read live: a kosmos 
   const answersFile = path.join(tmp(), 'answers.json');
   assert.strictEqual(shown(m, { jobPath, shell: said(m.cli, jobPath), answersFile }), 'kosmos');
   exe(path.join(other, 'kosmos'));
-  _bareForTest({ cli: m.cli, platform: 'darwin', plist: () => plistWith(jobPath), lookup: () => {}, answersFile });
+  stand({ cli: m.cli, platform: 'darwin', plist: () => plistWith(jobPath), lookup: () => {}, answersFile });
   assert.strictEqual(kosmosCliShownFor('ada'), FULL);
   _bareForTest(null);
 });
@@ -214,9 +221,9 @@ test('under a test run with nothing stood in for the shell, the person\'s login 
   const cp = require('node:child_process');
   const orig = cp.spawn;
   let started = 0;
-  cp.spawn = (...a) => { started += 1; return orig(...a); };
+  cp.spawn = () => { started += 1; throw new Error('stubbed: no shell starts in this test'); };
   try {
-    _bareForTest({ cli: m.cli, platform: 'darwin', plist: () => plistWith(jobPath), answersFile: null });
+    stand({ cli: m.cli, platform: 'darwin', plist: () => plistWith(jobPath), answersFile: null });
     kosmosCliShownFor('ada');
     assert.strictEqual(kosmosCliShownFor('ada'), FULL);
   } finally { cp.spawn = orig; _bareForTest(null); }
@@ -226,7 +233,7 @@ test('under a test run with nothing stood in for the shell, the person\'s login 
 /* Stands in a machine where `name` runs the same file, with its answer already in. */
 function bareFor(m, name) {
   const jobPath = m.local + ':/usr/bin';
-  _bareForTest({ cli: m.cli, platform: 'darwin', plist: (n) => (n === name ? plistWith(jobPath) : null), lookup: (_p, done) => done(null, said(m.cli, jobPath)), answersFile: null });
+  stand({ cli: m.cli, platform: 'darwin', plist: (n) => (n === name ? plistWith(jobPath) : null), lookup: (_p, done) => done(null, said(m.cli, jobPath)), answersFile: null });
   kosmosCliShownFor(name);
 }
 
@@ -271,8 +278,8 @@ test('the projects section: a change of spelling alone is written, and owes no r
 
 /* ── the real lookup, through a stand-in shell (seams.shell): it is passed -i -l -c <command> as a login shell is ── */
 
-function standIn(dir, body) {
-  return exe(path.join(dir, 'shell'), '#!/bin/sh\n' + body + '\n');
+function standIn(dir, body, name) {
+  return exe(path.join(dir, name || 'zsh'), '#!/bin/sh\n' + body + '\n');
 }
 async function until(fn, ms) {
   const end = Date.now() + ms;
@@ -286,7 +293,7 @@ test('the real lookup: a shell that runs the command is read, and the bare word 
   const m = machine();
   const jobPath = m.local + ':/usr/bin:/bin';
   const shell = standIn(m.root, 'shift 3\nexec /bin/sh -c "$1"');
-  _bareForTest({ cli: m.cli, platform: 'darwin', plist: () => plistWith(jobPath), shell, answersFile: null });
+  stand({ cli: m.cli, platform: 'darwin', plist: () => plistWith(jobPath), shell, answersFile: null });
   try {
     assert.strictEqual(kosmosCliShownFor('ada'), FULL, 'not yet answered');
     assert.ok(await until(() => kosmosCliShownFor('ada') === 'kosmos', 5000), 'the real answer never arrived');
@@ -299,7 +306,7 @@ test('the real lookup: a shell that hangs is killed with its children at the bou
   const kid = path.join(m.root, 'kid.pid');
   const self = path.join(m.root, 'self.pid');
   const shell = standIn(m.root, 'sleep 30 &\necho $! > "' + kid + '"\necho $$ > "' + self + '"\nexec sleep 30');
-  _bareForTest({ cli: m.cli, platform: 'darwin', plist: () => plistWith(jobPath), shell, lookupMs: 300, answersFile: null });
+  stand({ cli: m.cli, platform: 'darwin', plist: () => plistWith(jobPath), shell, lookupMs: 300, answersFile: null });
   try {
     kosmosCliShownFor('ada');
     assert.ok(await until(() => pidIn(kid) && pidIn(self), 3000), 'fixture: the stand-in started');
@@ -320,7 +327,7 @@ test('the real lookup: a daemon in its own session that holds the output open do
     // Answers only once the daemon is in its own session (perl writes its pid after setsid), as a real one would be.
     'i=0; while [ ! -s "' + daemon + '" ] && [ $i -lt 150 ]; do i=$((i+1)); /bin/sleep 0.02; done\n' +
     'shift 3\n/bin/sh -c "$1"\nexit 0');
-  _bareForTest({ cli: m.cli, platform: 'darwin', plist: () => plistWith(jobPath), shell, lookupMs: 3000, answersFile: null });
+  stand({ cli: m.cli, platform: 'darwin', plist: () => plistWith(jobPath), shell, lookupMs: 3000, answersFile: null });
   try {
     kosmosCliShownFor('ada');
     assert.ok(await until(() => pidIn(daemon) > 0, 3000), 'fixture: the daemon started');
@@ -341,7 +348,7 @@ test('a lookup that failed is asked again after a minute, not after the long ref
   let now = realNow();
   Date.now = () => now;
   try {
-    _bareForTest({ cli: m.cli, platform: 'darwin', plist: () => plistWith(jobPath), lookup: (_p, done) => { calls += 1; done(new Error('timed out'), ''); }, answersFile: null });
+    stand({ cli: m.cli, platform: 'darwin', plist: () => plistWith(jobPath), lookup: (_p, done) => { calls += 1; done(new Error('timed out'), ''); }, answersFile: null });
     kosmosCliShownFor('ada');
     assert.strictEqual(calls, 1);
     now += 30 * 1000;
@@ -361,3 +368,66 @@ test('spellingOnly: true only when the texts differ in how the command is spelle
   assert.strictEqual(projects.spellingOnly(a, a), false, 'no change at all is not a respelling');
   assert.strictEqual(projects.spellingOnly(a, b + '\nmore'), false, 'a respelling plus another change');
 });
+
+test("full-path arm: a tmux folder the supervisor may put first holds a different kosmos", () => {
+  const m = machine();
+  const jobPath = m.local + ":/usr/bin";
+  const brew = path.join(m.root, "brew");
+  exe(path.join(brew, "kosmos"));
+  stand({ cli: m.cli, platform: "darwin", plist: () => plistWith(jobPath), lookup: (_p, d) => d(null, said(m.cli, jobPath)), answersFile: null, tmuxDirs: [brew] });
+  kosmosCliShownFor("ada");
+  assert.strictEqual(kosmosCliShownFor("ada"), FULL);
+  stand(null);
+});
+
+test("a kept answer: the folders the shell PATH named are walked again, so a kosmos put there since keeps the full path", () => {
+  const m = machine();
+  const jobPath = m.local + ":/usr/bin";
+  const extra = path.join(m.root, "profile-bin");
+  fs.mkdirSync(extra);
+  stand({ cli: m.cli, platform: "darwin", plist: () => plistWith(jobPath), lookup: (_p, d) => d(null, said(m.cli, jobPath + ":" + extra)), answersFile: null });
+  kosmosCliShownFor("ada");
+  assert.strictEqual(kosmosCliShownFor("ada"), "kosmos");
+  exe(path.join(extra, "kosmos"));
+  assert.strictEqual(kosmosCliShownFor("ada"), FULL);
+  stand(null);
+});
+
+test("only zsh is asked: a login shell that is bash keeps the full path, even when it would agree", { skip: process.platform === "win32" }, async () => {
+  const m = machine();
+  const jobPath = m.local + ":/usr/bin:/bin";
+  const shell = standIn(m.root, "shift 3\nexec /bin/sh -c \"$1\"", "bash");
+  stand({ cli: m.cli, platform: "darwin", plist: () => plistWith(jobPath), shell, answersFile: null });
+  try {
+    kosmosCliShownFor("ada");
+    await new Promise((r) => setTimeout(r, 300));
+    assert.strictEqual(kosmosCliShownFor("ada"), FULL);
+  } finally { stand(null); }
+});
+
+/* The two other writers that heal the colleagues block: a respelling alone is quiet and owes no re-read. */
+for (const [label, mod] of [["you.tellAgent", require("./you")], ["policy.tellAgent", require("./policy")]]) {
+  test(label + ": a respelling alone is a quiet write with changed: false; with a real change, changed: true", () => {
+    const dir = path.join(process.env.AGENT_WORKFORCE_WORKERS, "otto");
+    fs.mkdirSync(dir, { recursive: true });
+    const file = path.join(dir, "CLAUDE.md");
+    stand(null);
+    const fullBlock = messages.START + "\n" + messages.blockBody("otto") + "\n" + messages.END;
+    assert.ok(fullBlock.includes(FULL + " msg "), "fixture: the full path first");
+    fs.writeFileSync(file, "# otto\n\nYou work here.\n\n" + fullBlock + "\n");
+    const m = machine();
+    bareFor(m, "otto");
+    try {
+      const r = mod.tellAgent("otto", board.roster);
+      assert.equal(r.changed, false, label + " reported a respelling as a change: " + JSON.stringify(r));
+      assert.match(fs.readFileSync(file, "utf8"), /^ {4}kosmos msg /m, "fixture: it was respelled");
+      const w = require("./instructions").wroteBy("otto", fs.statSync(file).mtimeMs);
+      assert.ok(w && w.quiet === true, label + ": not a quiet write: " + JSON.stringify(w));
+      // CONTROL: a respelling plus a real change (a stale block of this writer, which it takes out) is a change.
+      const stale = (label.startsWith("you") ? projects.YOU_START : projects.POLICY_START) + "\nold\n" + (label.startsWith("you") ? projects.YOU_END : projects.POLICY_END);
+      fs.writeFileSync(file, "# otto\n\nYou work here.\n\n" + stale + "\n\n" + fullBlock + "\n");
+      const r2 = mod.tellAgent("otto", board.roster);
+      assert.equal(r2.changed, true, label + ": a real change was not reported: " + JSON.stringify(r2));
+    } finally { stand(null); }
+  });
+}
