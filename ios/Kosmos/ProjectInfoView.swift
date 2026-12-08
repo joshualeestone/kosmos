@@ -322,7 +322,11 @@ struct ProjectInfoView: View {
         let res = await client.throughMac { Board.projectMemberRequest(mac: $0, project: id, session: session, add: add) }
         let result = Board.projectMemberResult(status: res?.1.statusCode ?? 0, body: res?.0)
         let ok: Bool
-        switch result { case .done(.told), .done(.notTried): ok = true; default: ok = false }   // could_not is said as a problem
+        switch result {
+        case .done(.told), .done(.notTried): ok = true
+        case .done(.toldInSession(let why)): ok = add && Board.isNoInstructionsFile(why)   // kosmos#10066: a note only for the missing file
+        default: ok = false   // could_not is said as a problem
+        }
         memberLine = spoken(Board.projectMemberLine(result, add: add, name: name), ok)
         await reload()
     }
