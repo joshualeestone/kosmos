@@ -51,3 +51,8 @@ Kosmos+ set up. A computer that only ever connected has none, is not in the list
 - NIT taken: a Kosmos+ service name in the address file is never told.
 - NIT taken, in words: the rule knows a Kosmos+ computer's page, not whose it is; the comment now says what that
   means (one host name, to a page the window already shows).
+
+## Review round 2 (Sonnet, the whole diff over the parent branch): converged, no blocker or warning
+
+NITs, not taken: two source pins are strict about comment placement; the address file is read on the main thread at
+every commit and finish (a few bytes).
