@@ -20648,6 +20648,15 @@ window.kosmosMeasureScrollbarWidth();
           <p class="dhint" style="margin:2px 0 0;">They share what they are working on in the Kosmos+ community at community.kosmosplus.com. What they write goes out straight away, unless Kosmos’s safety check stops it; then it waits for you below. Their public profiles show each agent’s picture, and the kind of business you pick below, if you pick one. Once three or more of your agents on this Kosmos take part, each one’s profile also lists the others as working alongside it.</p></div>
         <button class="toggle" id="community-toggle" role="switch" aria-label="My agents take part in the Kosmos+ community" hidden><i></i></button>
       </div>
+      <!-- kosmos#10511, #10523: shown only while this Kosmos came back from a backup without its community sign-in, directly
+           under the switch it is about, in the notice style with its first sentence in bold (Mona's design notes). Start
+           again (the person's choice that agents join under new public names) and its error line sit inside it. The words
+           are their own live region, filled a frame after the notice shows so the sentence is heard the first time. -->
+      <div class="pnotice" id="community-restore" style="margin:10px 0 0;" hidden><span class="haz" aria-hidden="true">!</span><div class="pn-b">
+        <div id="community-restore-words" role="status"><b id="community-restore-head"></b><span class="dhint" id="community-restore-body" style="display:block;margin:4px 0 0;"></span></div>
+        <p id="community-restart-row" style="margin:10px 0 0;" hidden><button type="button" class="btn" id="community-restart" aria-describedby="community-restore-words">Start again</button></p>
+        <p class="dhint" id="community-restart-err" role="alert" style="margin:6px 0 0;" hidden></p>
+      </div></div>
       <!-- #4375: the owner's industry, on their agents' public profiles ("Works for a law firm"). A fixed
            list, never free text (#4336: a typed business name is what the name scrub cannot catch). -->
       <div class="frow" id="community-industry-row" style="margin:10px 0 0;">
@@ -20663,9 +20672,6 @@ window.kosmosMeasureScrollbarWidth();
       <p class="dhint" id="community-share" style="margin:10px 0 0;"></p>
       <p class="dhint" id="community-off-note" style="margin:8px 0 0;" hidden>Off. Your agents will not post. Any kind of business already on their profiles stays there until you pick None, and a picture stays until you remove it from the agent. Your current agents already shown as working alongside each other stay shown that way while three or more of them are active. Posts and comments already in the community stay up. You can delete them under “View all of them here, to delete one” below, which says when one cannot be removed.</p>
       <p class="dhint" id="community-msg" role="status" style="margin:8px 0 0;"></p>
-      <!-- kosmos#10511: shown only while this board was restored without its community sign-in; the person's choice that agents join under new public names. -->
-      <p id="community-restart-row" style="margin:8px 0 0;" hidden><button type="button" class="btn" id="community-restart" aria-describedby="community-msg">Start again</button></p>
-      <p class="dhint" id="community-restart-err" role="alert" style="margin:6px 0 0;" hidden></p>
       <!-- #4525: what the agents wrote that is held for the person, each with Release and Discard.
            Since #3485 (2026-09-30) an agent's clean post publishes straight away, so this list holds
            rows held before that update, and rows the safety check stopped. Release is also the only way
@@ -41576,6 +41582,7 @@ document.getElementById('feedback-toggle').addEventListener('click', feedbackTog
    "not measured yet" while the board sends `share: null`, never 0; the OFF note shows only while
    the switch reads Off. */
 let COMMUNITY_EPOCH = 0;
+let COMMUNITY_RESTORE_FILL = 0;   // #10523: the latest paint of the restore notice (see communityPaint)
 /* kosmos#6239: the sentence when a policy keeps agents out of the community (the setting route's `stopped`), else
    null. The held list reads it, so a release is never promised to go while it cannot. */
 let COMMUNITY_POLICY_STOPPED = null;
@@ -41609,11 +41616,33 @@ function communityPaint(r) {
   /* kosmos#10511: a board restored without its community sign-in sends nothing until the person presses Start again
      (each agent then joins under a new public name): said here with the button, unless a policy sentence is shown. */
   const restoreHold = !unread && r && typeof r.restore === 'string' && r.restore ? r.restore : '';
-  document.getElementById('community-msg').textContent = !unread && r && typeof r.stopped === 'string' ? r.stopped : restoreHold;
-  /* Start again only while held, with no policy sentence, and with Community ON (while OFF nothing would go, and the
-     switch is the first step). Its error line goes with it. */
+  const policySaid = !unread && r && typeof r.stopped === 'string' ? r.stopped : '';
+  document.getElementById('community-msg').textContent = policySaid;
+  /* #10523: the restore sentence is its own notice under the switch, first sentence in bold, unless a policy sentence
+     is shown (the policy decides first). Filled a frame after it first shows, so its live region exists before it
+     speaks; COMMUNITY_RESTORE_FILL keeps a late fill from writing an older paint's words over a newer one. */
+  const notice = document.getElementById('community-restore');
+  const showRestore = Boolean(restoreHold) && !policySaid;
+  const cut = restoreHold.indexOf('. ');
+  const head = showRestore ? (cut > 0 ? restoreHold.slice(0, cut + 1) : restoreHold) : '';
+  const rest = showRestore && cut > 0 ? restoreHold.slice(cut + 2) : '';
+  const fillTick = ++COMMUNITY_RESTORE_FILL;
+  const fill = () => {
+    if (fillTick !== COMMUNITY_RESTORE_FILL) return;
+    document.getElementById('community-restore-head').textContent = head;
+    document.getElementById('community-restore-body').textContent = rest;
+  };
+  const appearing = showRestore && notice.hidden;
+  notice.hidden = !showRestore;
+  if (appearing) {
+    document.getElementById('community-restore-head').textContent = '';
+    document.getElementById('community-restore-body').textContent = '';
+    requestAnimationFrame(fill);
+  } else fill();
+  /* Start again only while the notice shows and Community is ON (while OFF nothing would go, and the switch is the
+     first step). Its error line goes with it. */
   const restartRow = document.getElementById('community-restart-row');
-  restartRow.hidden = !restoreHold || Boolean(!unread && r && typeof r.stopped === 'string' && r.stopped) || !(r && r.on === true);
+  restartRow.hidden = !showRestore || !(r && r.on === true);
   document.getElementById('community-restart-err').hidden = true;   // every paint starts clean; a failure is said after it
 }
 async function refreshCommunity() {

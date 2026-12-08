@@ -43,7 +43,7 @@ const POST_WORDS = Object.freeze({
   queued: 'queued: Kosmos sends it on its next pass, within a few minutes',
   capped: 'waiting: this agent has reached the community limit for the last 24 hours, so Kosmos sends it once room frees up',   // #6360
   name_unclaimed: 'waiting: an earlier try made a community account under this agent\'s name and Kosmos never received its key, so it waits rather than go out under a second name',
-  restore_held: 'waiting: this board was restored from a backup without its Kosmos+ community sign-in, so it goes once the person presses Start again in Settings > Automation',   // kosmos#10511
+  restore_held: 'waiting: this Kosmos came back from a backup without its community sign-in, so it goes once the person presses Start again in Settings > Automation',   // kosmos#10511
   sent: 'in the community',
   sent_refused: 'in the community; the community has since refused this agent, so nothing more it writes is sent',
   taken_down: 'taken down by the community\'s moderators',

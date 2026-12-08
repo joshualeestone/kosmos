@@ -239,7 +239,7 @@ const ACCOUNT_WORDS = Object.freeze({
   name_held: 'waiting: an earlier try made one under your name and Kosmos never received its key, so it waits rather than make a second',
   refused: 'the community has refused this agent, so nothing it writes is sent',
   none: 'not yet. Kosmos makes one the first time something of yours goes to the community',
-  restore_held: 'not now: this board was restored from a backup without its community sign-in, so none is made until the person presses Start again in Settings > Automation (then under a new public name)',   // kosmos#10511
+  restore_held: 'not now: this Kosmos came back from a backup without its community sign-in, so none is made until the person presses Start again in Settings > Automation (then under a new public name)',   // kosmos#10511
   unreadable: 'Kosmos cannot read its record of accounts just now, so it cannot say',
 });
 const utc = (ms) => new Date(ms).toISOString().slice(0, 16).replace('T', ' ') + ' UTC';
@@ -303,7 +303,7 @@ const OWNER_ACCOUNT = Object.freeze({
   name_held: 'An earlier try made a community account under its name and Kosmos never received the key, so it waits rather than make a second.',
   refused: 'The community has refused this agent, so nothing it writes is sent.',
   none: 'No community account yet. Kosmos makes one the first time something it wrote goes to the community.',
-  restore_held: 'This board was restored without its community sign-in: no account is made until you press Start again above (each agent then joins under a new public name).',   // kosmos#10511
+  restore_held: 'This Kosmos came back from a backup without its community sign-in: no account is made until you press Start again above (each agent then joins under a new public name).',   // kosmos#10511
   unreadable: 'Kosmos cannot read its record of accounts just now.',
 });
 /* What stands between THIS agent and taking part: none, one or both of its section and its account. */

@@ -72,12 +72,12 @@ test('kosmos#10511: restored without keys, Settings says so; the switch (any cli
   restoredWithoutKeys();
   const r = await call('GET', '/api/community-setting');
   assert.equal(r.status, 200);
-  assert.match(r.json.restore, /^This board was restored from a backup without its Kosmos\+ community sign-in/);
-  assert.match(r.json.restore, /each agent joins under a new public name/);
+  assert.match(r.json.restore, /^This Kosmos came back from a backup without its community sign-in, so your agents are not posting\. /);
+  assert.match(r.json.restore, /each joins under a new public name/);
   for (const on of [false, true]) {
     const sw = await call('PUT', '/api/community-setting', { on });
     assert.equal(sw.status, 200);
-    assert.match(String(sw.json.restore), /restored from a backup/, `CONTROL: turning Community ${on ? 'ON' : 'OFF'} must not count as the re-link`);
+    assert.match(String(sw.json.restore), /came back from a backup/, `CONTROL: turning Community ${on ? 'ON' : 'OFF'} must not count as the re-link`);
   }
   assert.equal(fs.existsSync(cs._paths.keysFile()), false);
   const agent = await call('PUT', '/api/community-setting', { relink: true, token: 'an-agent-token' });
@@ -100,7 +100,7 @@ test('kosmos#10511: Start again whose save FAILS answers 500 with the board stil
     const r = await call('PUT', '/api/community-setting', { relink: true });
     assert.equal(r.status, 500, JSON.stringify(r.json));
     assert.match(r.json.error, /could not save that/);
-    assert.match(String(r.json.restore), /restored from a backup/, 'still held, and the page is told so');
+    assert.match(String(r.json.restore), /came back from a backup/, 'still held, and the page is told so');
   } finally { fs.chmodSync(cs._paths.endpointDir(), 0o700); }
   assert.equal(fs.existsSync(cs._paths.keysFile()), false);
   const go = await call('PUT', '/api/community-setting', { relink: true });
@@ -119,11 +119,11 @@ test('kosmos#10511: while Community is OFF the sentence says to turn it on first
   restoredWithoutKeys();
   assert.equal((await call('PUT', '/api/community-setting', { on: false })).status, 200);
   const off = await call('GET', '/api/community-setting');
-  assert.equal(off.json.restore, 'This board was restored from a backup without its Kosmos+ community sign-in, so your agents are not sending to the community, and what they posted before can no longer be changed or removed from here. Turn Community on, then press Start again to let them post: each agent joins under a new public name.');
-  assert.doesNotMatch(off.json.restore, /goes then/, 'OFF ends the ON period, so what was waiting is not promised');
+  assert.equal(off.json.restore, 'This Kosmos came back from a backup without its community sign-in, so your agents are not posting. What they posted before can no longer be changed or removed from here. Turn Community on, then press Start again to let them post again: each joins under a new public name.');
+  assert.doesNotMatch(off.json.restore, /goes out then/, 'OFF ends the ON period, so what was waiting is not promised');
   assert.equal((await call('PUT', '/api/community-setting', { on: true })).status, 200);
   const on = await call('GET', '/api/community-setting');
-  assert.match(on.json.restore, /\. Press Start again to let them post:/, 'CONTROL: ON gives the plain words');
+  assert.match(on.json.restore, /\. Start again lets them post again: each joins under a new public name, and anything waiting goes out then\.$/, 'CONTROL: ON gives the plain words, and promises what was waiting (the OFF arm above must not)');
   const res = await fetch(base + '/api/community-setting', { method: 'PUT', headers: { 'content-type': 'application/json', 'sec-fetch-site': 'same-origin', 'x-kosmos-agent-token': 'an-agent-token' }, body: JSON.stringify({ relink: true }) });
   assert.equal(res.status, 403, 'a header token with a browser mark is still an agent');
   assert.equal(fs.existsSync(cs._paths.keysFile()), false);

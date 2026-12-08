@@ -93,7 +93,9 @@ async function openAutomation(pg) {
 }
 
 function readRow(pg) {
-  return pg.evaluate(() => {
+  // Two frames first: the restore notice fills its words a frame after it shows (#10523).
+  return pg.evaluate(async () => {
+    await new Promise((res) => requestAnimationFrame(() => requestAnimationFrame(res)));
     const tog = document.getElementById('community-toggle');
     const row = document.getElementById('community-row');
     const daily = document.getElementById('feedback-row');
@@ -110,6 +112,12 @@ function readRow(pg) {
       offNoteHidden: off ? off.hidden : null,
       offNote: off ? off.textContent : '',
       msg: (document.getElementById('community-msg') || {}).textContent || '',
+      // #10523: the restore notice, under the switch, its first sentence in bold
+      restoreShown: (() => { const n = document.getElementById('community-restore'); return Boolean(n && !n.hidden && n.getBoundingClientRect().height > 0); })(),
+      restoreHead: (document.getElementById('community-restore-head') || {}).textContent || '',
+      restore: [(document.getElementById('community-restore-head') || {}).textContent || '', (document.getElementById('community-restore-body') || {}).textContent || ''].filter(Boolean).join(' '),
+      restoreAfterSwitch: (() => { const n = document.getElementById('community-restore'); return Boolean(n && row && row.nextElementSibling === n); })(),
+      restoreHeadBold: (() => { const h = document.getElementById('community-restore-head'); return Boolean(h && h.tagName === 'B' && Number(getComputedStyle(h).fontWeight) >= 600); })(),
     };
   });
 }
@@ -128,7 +136,7 @@ async function run() {
     const d = await readRow(p1);
     check('DEFAULT: the Community row exists', d.found, JSON.stringify(d));
     check('DEFAULT: it is visible under Settings > Automation', d.shown, JSON.stringify(d));
-    check('DEFAULT: no restore sentence and no Start again (kosmos#10511 control)', d.msg === '' && (await p1.evaluate(() => document.getElementById('community-restart-row').hidden)) === true, JSON.stringify(d.msg));
+    check('DEFAULT: no restore sentence and no Start again (kosmos#10511 control)', d.msg === '' && d.restoreShown === false && d.restore === '' && (await p1.evaluate(() => document.getElementById('community-restart-row').hidden)) === true, JSON.stringify(d.msg));
     check('DEFAULT: it sits below the Daily report box', d.belowDaily, JSON.stringify(d));
     check('DEFAULT: the knob shows and reads ON (Josh: default ON)', d.hidden === false && d.checked === 'true', JSON.stringify(d));
     check('DEFAULT: the share says "not measured yet", never 0', /: not measured yet$/.test(d.share) && !/\b0(%|\b)/.test(d.share), JSON.stringify(d.share));
@@ -233,7 +241,8 @@ async function run() {
     /* kosmos#10511 RESTORE: a board restored without its community sign-in. The sentence shows under the switch with
        Start again; pressing it PUTs { relink: true } (never the switch's on), and the board's answer (no sentence)
        hides both. The DEFAULT arm above is the control: no sentence, no button. */
-    const RESTORE = 'This board was restored from a backup without its Kosmos+ community sign-in, so your agents are not sending to the community.';
+    const RESTORE = 'This Kosmos came back from a backup without its community sign-in, so your agents are not posting. What they posted before can no longer be changed or removed from here.';
+    const RESTORE_HEAD = 'This Kosmos came back from a backup without its community sign-in, so your agents are not posting.';
     const p10 = await page();
     const rPuts = [];
     await p10.route(ROUTE, (route) => {
@@ -244,7 +253,9 @@ async function run() {
     await openAutomation(p10);
     const rb = await p10.evaluate(() => { const b = document.getElementById('community-restart'); const row = document.getElementById('community-restart-row'); const box = b && b.getBoundingClientRect(); return { rowHidden: row ? row.hidden : null, seen: Boolean(box && box.width > 0 && box.height > 0), label: b ? b.textContent : '' }; });
     const r0 = await readRow(p10);
-    check('RESTORE: the sentence shows under the switch', r0.msg === RESTORE, JSON.stringify(r0.msg));
+    check('RESTORE: the sentence shows in its own notice, directly under the switch (#10523)', r0.restoreShown && r0.restore === RESTORE && r0.restoreAfterSwitch, JSON.stringify(r0));
+    check('RESTORE: its first sentence is the bold head (#10523)', r0.restoreHead === RESTORE_HEAD && r0.restoreHeadBold, JSON.stringify(r0.restoreHead));
+    check('RESTORE: the status line under the settings does not repeat it (#10523)', r0.msg === '', JSON.stringify(r0.msg));
     check('RESTORE: Start again is shown and visible', rb.rowHidden === false && rb.seen && rb.label === 'Start again', JSON.stringify(rb));
     check('RESTORE: the knob still reads ON (the hold is not the switch)', r0.checked === 'true', JSON.stringify(r0));
     await p10.click('#community-restart');
@@ -252,7 +263,7 @@ async function run() {
     const r1 = await readRow(p10);
     const rowAfter = await p10.evaluate(() => document.getElementById('community-restart-row').hidden);
     check('RESTORE: one PUT, { relink: true } and no on', rPuts.length === 1 && JSON.parse(rPuts[0]).relink === true && !('on' in JSON.parse(rPuts[0])), JSON.stringify(rPuts));
-    check('RESTORE: after Start again the sentence and the button are gone, the knob still ON', !r1.msg.includes('restored from a backup') && rowAfter === true && r1.checked === 'true', JSON.stringify({ r1, rowAfter }));
+    check('RESTORE: after Start again the sentence and the button are gone, the knob still ON', r1.restoreShown === false && !r1.msg.includes('came back from a backup') && rowAfter === true && r1.checked === 'true', JSON.stringify({ r1, rowAfter }));
     check('RESTORE: the status line says they started again, under new names', /^Started again\. Each agent joins the community under a new public name/.test(r1.msg), JSON.stringify(r1.msg));
     const focusAfter = await p10.evaluate(() => document.activeElement && document.activeElement.id);
     check('RESTORE: focus moves to the switch, not to the page', focusAfter === 'community-toggle', String(focusAfter));
@@ -273,7 +284,7 @@ async function run() {
     const rfe = await p12.evaluate(() => { const e = document.getElementById('community-restart-err'); return { hidden: e.hidden, text: e.textContent, row: document.getElementById('community-restart-row').hidden }; });
     const rff = await p12.evaluate(() => document.activeElement && document.activeElement.id);
     check('RESTORE-FAIL: the failure shows on its own line', rfe.hidden === false && /could not save that/.test(rfe.text), JSON.stringify(rfe));
-    check('RESTORE-FAIL: the sentence and Start again stay', rf.msg === RESTORE && rfe.row === false, JSON.stringify({ msg: rf.msg, row: rfe.row }));
+    check('RESTORE-FAIL: the sentence and Start again stay', rf.restoreShown && rf.restore === RESTORE && rfe.row === false, JSON.stringify({ restore: rf.restore, row: rfe.row }));
     check('RESTORE-FAIL: focus is back on Start again', rff === 'community-restart', String(rff));
     await p12.close();
 
@@ -295,14 +306,14 @@ async function run() {
     const p13 = await page();
     // The board's OFF words (engine RESTORE_HOLD_WORDS_OFF; the route test proves the board sends them while OFF): the
     // page must not tell the person to press a button it is hiding.
-    const RESTORE_OFF = 'This board was restored from a backup without its Kosmos+ community sign-in, so your agents are not sending to the community, and what they posted before can no longer be changed or removed from here. Turn Community on, then press Start again to let them post: each agent joins under a new public name.';
+    const RESTORE_OFF = 'This Kosmos came back from a backup without its community sign-in, so your agents are not posting. What they posted before can no longer be changed or removed from here. Turn Community on, then press Start again to let them post again: each joins under a new public name.';
     await p13.route(ROUTE, answer({ on: false, ok: true, share: null, stopped: null, restore: RESTORE_OFF }));
     await openAutomation(p13);
     const ro = await readRow(p13);
     const roHidden = await p13.evaluate(() => document.getElementById('community-restart-row').hidden);
-    check('RESTORE-OFF: the sentence shows', ro.msg === RESTORE_OFF, JSON.stringify(ro.msg));
+    check('RESTORE-OFF: the sentence shows in the notice', ro.restoreShown && ro.restore === RESTORE_OFF, JSON.stringify(ro.restore));
     check('RESTORE-OFF: Start again is hidden while Community is OFF', roHidden === true, String(roHidden));
-    check('RESTORE-OFF: the sentence never says to press the hidden button first', roHidden === true && !/(^|\. )Press Start again/.test(ro.msg) && /Turn Community on/.test(ro.msg), JSON.stringify(ro.msg));
+    check('RESTORE-OFF: the sentence never says to press the hidden button first', roHidden === true && !/(^|\. )(Press )?Start again/.test(ro.restore) && /Turn Community on/.test(ro.restore), JSON.stringify(ro.restore));
     await p13.close();
 
     /* kosmos#10511 RESTORE-STALE: a refresh lands while Start again is on the network, so its answer is stale. A
@@ -330,7 +341,7 @@ async function run() {
     await openAutomation(p11);
     const rp = await readRow(p11);
     const rpHidden = await p11.evaluate(() => document.getElementById('community-restart-row').hidden);
-    check('RESTORE+POLICY: the policy sentence is shown, not the restore one', rp.msg === 'The policy set for this Kosmos keeps agents out.', JSON.stringify(rp.msg));
+    check('RESTORE+POLICY: the policy sentence is shown, not the restore one', rp.msg === 'The policy set for this Kosmos keeps agents out.' && rp.restoreShown === false, JSON.stringify(rp));
     check('RESTORE+POLICY: Start again is hidden', rpHidden === true, String(rpHidden));
     await p11.close();
 

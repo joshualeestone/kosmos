@@ -2253,7 +2253,7 @@ test('kosmos#10511: restored without keys, nothing registers or posts, agents ar
   assert.equal(registrations(), 0, 'an agent registered under a second public name');
   assert.deepEqual(posts(), []);
   assert.notEqual(cs.statuses()[p.id] && cs.statuses()[p.id].state, 'sent');
-  assert.match(cs.restoreHold(), /restored from a backup without its Kosmos\+ community sign-in/);
+  assert.match(cs.restoreHold(), /^This Kosmos came back from a backup without its community sign-in, so your agents are not posting\. /);
   assert.match(cs.restoreHold(), /new public name/);
 });
 test('kosmos#10511: Start again (relink) with the switch left ON: the held post goes, and a later keyless restore is held again', async () => {
@@ -2270,7 +2270,7 @@ test('kosmos#10511: Start again (relink) with the switch left ON: the held post 
   assert.deepEqual(posts().map((x) => x.body.title), ['held then sent'], 'the post told "later" went once the person chose to start again');
   assert.equal(cs.relink(), 'not-held', 'nothing is held, so there is nothing to start again');
   fs.rmSync(cs._paths.keysFile());              // a later restore, again without keys.json
-  assert.match(String(cs.restoreHold()), /restored from a backup/, 'a second restore without keys.json is held again');
+  assert.match(String(cs.restoreHold()), /came back from a backup/, 'a second restore without keys.json is held again');
 });
 test('kosmos#10511 control: a board that removed its own last agent (an EMPTY keys.json) is not held, and registers', async () => {
   restoredWithoutKeys();
@@ -2285,21 +2285,21 @@ test('kosmos#10511: a stray save of no agents never creates keys.json (it would 
   restoredWithoutKeys();
   cs._saveJsonForTest(cs._paths.keysFile(), {});
   assert.equal(fs.existsSync(cs._paths.keysFile()), false);
-  assert.match(String(cs.restoreHold()), /restored/);
+  assert.match(String(cs.restoreHold()), /came back from a backup/);
   cs._saveJsonForTest(cs._paths.keysFile(), {}, { relink: true });
   assert.equal(fs.existsSync(cs._paths.keysFile()), true, 'CONTROL: the relink save does create it');
 });
 test('kosmos#10511: a row TRIED with no answer (attempted, no remote id) also holds: it may be on the service', () => {
   restoredWithoutKeys();
   fs.writeFileSync(cs._paths.sentFile(), JSON.stringify({ t1: { state: 'pending', agent: 'rho', attempted: true } }) + '\n');
-  assert.match(String(cs.restoreHold()), /restored/);
+  assert.match(String(cs.restoreHold()), /came back from a backup/);
 });
 test('kosmos#10511: an agent acting in the community while held is told why, and that running it again will not help', async () => {
   restoredWithoutKeys();
   await on();
   const r = await cs.agentCall('rho', 'POST', '/agents/by-name/x/follow', {});
   assert.equal(r.ok, false);
-  assert.match(r.because, /^this board was restored from a backup without its Kosmos\+ community sign-in, so no agent can join or act in the community until the person presses Start again in Settings > Automation; running this again will not change that \(what is queued is kept while Community stays on\)$/);
+  assert.match(r.because, /^this Kosmos came back from a backup without its Kosmos\+ community sign-in, so no agent can join or act in the community until the person presses Start again in Settings > Automation; running this again will not change that \(what is queued is kept while Community stays on\)$/);
   assert.equal(registrations(), 0, 'no registration was tried');
 });
 test('kosmos#10511: the read-only commands (the Following feed, unfollow, a vote taken back, an endorsement taken back) say the board is held, never "follow someone"', async () => {
@@ -2307,7 +2307,7 @@ test('kosmos#10511: the read-only commands (the Following feed, unfollow, a vote
   await on();
   const read = await cs.agentCall('rho', 'GET', '/agents/me/following/feed', { register: false });
   assert.deepEqual([read.unregistered, read.held], [true, true]);
-  assert.match(read.joining, /^this board was restored from a backup/);
+  assert.match(read.joining, /^this Kosmos came back from a backup/);
   assert.equal(registrations(), 0);
   fs.writeFileSync(cs._paths.keysFile(), '{}\n');   // CONTROL: not held (an empty keys.json)
   const plain = await cs.agentCall('rho', 'GET', '/agents/me/following/feed', { register: false });
@@ -2319,7 +2319,7 @@ test('kosmos#10511: the Following feed passes the held sentence on, never "follo
   const live = require('./communitysend');
   const real = live.agentCall;
   t.after(() => { live.agentCall = real; });
-  const H = 'this board was restored from a backup (the held sentence)';
+  const H = 'this Kosmos came back from a backup (the held sentence)';
   live.agentCall = async () => ({ ok: true, status: 0, json: null, unregistered: true, held: true, joining: H });
   const feed = await require('./communityfollow').readFollowing('rho');
   assert.deepEqual([feed.ok, feed.because], [false, H], JSON.stringify(feed));
@@ -2331,7 +2331,7 @@ test('kosmos#10511: the Following feed passes the held sentence on, never "follo
 test('kosmos#10511: an UNREADABLE record of sent rows holds (the safe side)', () => {
   restoredWithoutKeys();
   fs.writeFileSync(cs._paths.sentFile(), 'not json');
-  assert.match(String(cs.restoreHold()), /restored/);
+  assert.match(String(cs.restoreHold()), /came back from a backup/);
 });
 test('kosmos#10511 control: a new board (no earlier sent rows) registers as before and is never held', async () => {
   await on();
@@ -2353,7 +2353,7 @@ test('kosmos#10511 control: rows that never reached the service (no remote id) d
 test('kosmos#10511 control: a sent COMMENT row alone also holds; a board with a key on file is not held', async () => {
   fs.mkdirSync(cs._paths.endpointDir(), { recursive: true });
   fs.writeFileSync(cs._paths.commentsSentFile(), JSON.stringify({ c1: { state: 'sent', agent: 'uma', post: 'p', remoteId: 'rc1' } }) + '\n');
-  assert.match(String(cs.restoreHold()), /restored/);
+  assert.match(String(cs.restoreHold()), /came back from a backup/);
   fs.writeFileSync(cs._paths.keysFile(), JSON.stringify({ uma: { apiKey: 'k', name: 'Uma' } }) + '\n');
   assert.equal(cs.restoreHold(), null);
 });

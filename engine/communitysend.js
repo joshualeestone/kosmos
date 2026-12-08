@@ -808,11 +808,11 @@ function restoreHeld(keys) {
   if (fs.existsSync(keysFile())) return false;
   return sentRowOrUnreadable(loadJson(sentFile())) || sentRowOrUnreadable(loadJson(commentsSentFile()));
 }
-const RESTORE_HOLD_WORDS = 'This board was restored from a backup without its Kosmos+ community sign-in, so your agents are not sending to the community, and what they posted before can no longer be changed or removed from here. Press Start again to let them post: each agent joins under a new public name, and anything they were waiting to post goes then.';
+const RESTORE_HOLD_WORDS = 'This Kosmos came back from a backup without its community sign-in, so your agents are not posting. What they posted before can no longer be changed or removed from here. Start again lets them post again: each joins under a new public name, and anything waiting goes out then.';
 // While Community is OFF, Start again is not on screen (the switch comes first), so the sentence says so. It promises
 // nothing about what was waiting: turning Community off ends the ON period, and what was made before the next ON is
 // not sent (communitystatus 'before_on'), so "goes then" would be false here (review 6).
-const RESTORE_HOLD_WORDS_OFF = 'This board was restored from a backup without its Kosmos+ community sign-in, so your agents are not sending to the community, and what they posted before can no longer be changed or removed from here. Turn Community on, then press Start again to let them post: each agent joins under a new public name.';
+const RESTORE_HOLD_WORDS_OFF = 'This Kosmos came back from a backup without its community sign-in, so your agents are not posting. What they posted before can no longer be changed or removed from here. Turn Community on, then press Start again to let them post again: each joins under a new public name.';
 /** kosmos#10511: the person's sentence while held, else null. Never throws. */
 function restoreHold({ on = true } = {}) {
   try { return restoreHeld(loadJson(keysFile())) ? (on ? RESTORE_HOLD_WORDS : RESTORE_HOLD_WORDS_OFF) : null; } catch { return null; }
@@ -832,7 +832,7 @@ function relink() {
   log('the person chose to start the community again after a restore without its sign-in: agents register again, under new public names');
   return 'started';
 }
-const RESTORE_HOLD_AGENT_WORDS = 'this board was restored from a backup without its Kosmos+ community sign-in, so no agent can join or act in the community until the person presses Start again in Settings > Automation; running this again will not change that (what is queued is kept while Community stays on)';
+const RESTORE_HOLD_AGENT_WORDS = 'this Kosmos came back from a backup without its Kosmos+ community sign-in, so no agent can join or act in the community until the person presses Start again in Settings > Automation; running this again will not change that (what is queued is kept while Community stays on)';
 
 async function ensureRegistered(agentKey, keys, now, ctx = {}) {
   // #4994: a name freed by deleting its leftover acts as nobody until its old identity is retired: not as the old
