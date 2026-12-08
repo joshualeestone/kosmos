@@ -106,7 +106,7 @@ function boardOf(a) {
 /* A real snapshot of A's roots as rootsFor builds them, and a Kosmos+ and a store that answer for it (the pattern of
    personalrestore-7404.test.js). withBoard false: the control, the backup as it was before #10517. */
 let seq = 0;
-async function backUp(a, { withBoard = true, maxText } = {}) {
+async function backUp(a, { withBoard = true, maxText, fsDep } = {}) {
   seq += 1;
   const pair = { org: 'borg' + seq, member: 'bacct' + seq };
   const member = backupkeys.newMemberKey();
@@ -120,6 +120,7 @@ async function backUp(a, { withBoard = true, maxText } = {}) {
   const r = await snap.takeSnapshot({ roots: built.roots, memberPk: member.pk, namingKey: nk, namingKeyId: backupkeys.namingKeyId(nk), deviceKey: dev.privateKey, ctx, proofKey: fmt.memberProofKey(member.sk) }, {
     now: () => NOW,
     ...(maxText ? { maxText } : {}),
+    ...(fsDep ? { fs: fsDep } : {}),
     uploadChunks: async (d, batch) => {
       const keys = new Map(), lockedUntil = new Map();
       for (const { name, object } of batch) { n += 1; const k = `${pair.org}/${pair.member}/1/${PERIOD}/${String(n).padStart(64, '0')}`; objects.set(k, Buffer.from(object)); keys.set(name, k); lockedUntil.set(name, NOW + 40 * 86400000); }
@@ -522,24 +523,50 @@ test('a finish that returned leaves no mark: asking again later meets a Kosmos i
   assert.equal(fs.existsSync(path.join(w.dataDir, 'chats', 'direct..cy.json')), false);
 });
 
-test('a room log written to during the snapshot keeps the log as it stood; any other grown file is still skipped', async () => {
+test('a room log written to during the snapshot comes back as it stood, and one caught mid-line loses only that line', async () => {
+  const a = makeA({ posts: 3 });
+  const log = path.join(a.root, 'messages.jsonl');
+  const stood = fs.readFileSync(log);
+  // The board posting as the snapshot reads: the log gains a line the moment it is opened.
+  const growing = Object.assign(Object.create(fs), {
+    openSync(p, ...rest) { if (String(p) === log || String(p).endsWith('/board/messages.jsonl') || p === fs.realpathSync(log)) fs.appendFileSync(log, '{"late":"a post after the walk"}\n'); return fs.openSync(p, ...rest); },
+  });
+  const b = await backUp(a, { fsDep: growing });
+  const { r } = await restoreOnB(b, a);
+  const dataDir = path.join(worlds.envOverridesFor(worlds.baseRoot(process.env), r.world).AGENT_WORKFORCE_DATA, 'Kosmos');
+  assert.ok(fs.readFileSync(log).length > stood.length, 'premise: the log grew during the snapshot');
+  // The same records as it stood (the planted token is hidden, so the bytes differ there), and not the late one.
+  const lines = (buf) => buf.toString('utf8').split('\n');
+  const back = fs.readFileSync(path.join(dataDir, 'messages.jsonl'));
+  assert.equal(back[back.length - 1], 0x0a, 'the restored log ends part way through a line');
+  assert.equal(lines(back).length, lines(stood).length, 'the restored log does not hold the records as they stood');
+  assert.ok(!back.includes('a post after the walk'), 'a post written after the walk came back');
+  for (const l of lines(back).filter(Boolean)) JSON.parse(l);
+  // Mid-line: the board is part way through writing a post when the backup walks.
+  const c = makeA({ posts: 3 });
+  const whole = fs.readFileSync(path.join(c.root, 'messages.jsonl'));
+  fs.appendFileSync(path.join(c.root, 'messages.jsonl'), '{"half":"a post being wr');
+  const cb = await backUp(c);
+  const { r: cr } = await restoreOnB(cb, c);
+  const cData = path.join(worlds.envOverridesFor(worlds.baseRoot(process.env), cr.world).AGENT_WORKFORCE_DATA, 'Kosmos');
+  const cBack = fs.readFileSync(path.join(cData, 'messages.jsonl'));
+  assert.equal(lines(cBack).length, lines(whole).length, 'a half-written line came back, or a whole one was lost');
+  assert.ok(!cBack.includes('a post being wr'));
+  for (const l of lines(cBack).filter(Boolean)) JSON.parse(l);
+});
+
+test('control: any other board file that grew during the snapshot is still skipped', async () => {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(SANDBOX, 'gr-')));
-  fs.writeFileSync(path.join(root, 'messages.jsonl'), '{"seq":1}\n{"seq":2}\n');
   fs.writeFileSync(path.join(root, 'room-seen.json'), '{"a":1}');
   const work = fs.mkdtempSync(path.join(SANDBOX, 'gw-'));
   fs.writeFileSync(path.join(work, 'a.md'), 'a');
-  // The board posting as the snapshot reads: each board file gains bytes the moment it is opened.
   const growing = Object.assign(Object.create(fs), {
-    openSync(p, ...rest) {
-      if (String(p).endsWith('messages.jsonl')) fs.appendFileSync(p, '{"seq":3}\n');
-      if (String(p).endsWith('room-seen.json')) fs.writeFileSync(p, '{"a":1,"b":2}');
-      return fs.openSync(p, ...rest);
-    },
+    openSync(p, ...rest) { if (String(p).endsWith('room-seen.json')) fs.writeFileSync(p, '{"a":1,"b":2}'); return fs.openSync(p, ...rest); },
   });
   const member = backupkeys.newMemberKey(), nk = crypto.randomBytes(32), dev = crypto.generateKeyPairSync('ed25519');
   let keyN = 0;
   const r = await snap.takeSnapshot({ roots: [{ name: 'workers', path: work },
-    { name: 'board', path: root, optional: true, only: ['messages.jsonl', 'room-seen.json'], lineBlocks: [...board.LINE_BLOCKS] }],
+    { name: 'board', path: root, optional: true, only: ['room-seen.json'], lineBlocks: [...board.LINE_BLOCKS] }],
   memberPk: member.pk, namingKey: nk, namingKeyId: backupkeys.namingKeyId(nk), deviceKey: dev.privateKey, ctx: { org: 'o', member: 'm', epoch: '1', period: PERIOD, snapshot: SNAP_ID } }, {
     fs: growing, now: () => NOW,
     uploadChunks: async (d, batch) => ({ ok: true, keys: new Map(batch.map((x) => [x.name, `o/m/1/${PERIOD}/${String(++keyN).padStart(64, '0')}`])), lockedUntil: new Map(batch.map((x) => [x.name, NOW + 40 * 86400000])), bucket: 'b/' }),
@@ -547,6 +574,5 @@ test('a room log written to during the snapshot keeps the log as it stood; any o
   });
   assert.equal(r.ok, true, r.because);
   const why = Object.fromEntries((r.skippedList || []).map((x) => [x.path, x.why]));
-  assert.equal(why['board/messages.jsonl'], undefined, 'the room log was dropped for growing');
-  assert.match(why['board/room-seen.json'] || '', /grew while the snapshot was taken/, 'CONTROL: a file that is not a room log is still skipped');
+  assert.match(why['board/room-seen.json'] || '', /grew while the snapshot was taken/);
 });
