@@ -2182,12 +2182,22 @@ let pausedRows = Board.parseProjects(Data(#"{"projects":[{"id":"a","name":"A","p
 check(pausedRows.map(\.pausedByPerson) == [true, false], "who paused it is read")
 
 // kosmos#10542: a project joined from another account (the board's `shared` object, a member's link only) says the empty
-// Members line about this person's own agents; an own project, an own-computer join (sharedRoom without shared), a null
-// and a non-object `shared` keep the old line (the controls).
+// Members line about this person's own agents; an own project, an own-computer join (sharedRoom without shared) and a
+// null `shared` keep the old line (the controls). `"shared":true` is a shape the server never sends (withShared writes an
+// object or nothing); the board would read it as joined, the phone reads only an object.
 let joinRows = Board.parseProjects(Data(#"{"projects":[{"id":"g","name":"G","agents":[],"shared":{"owner":null,"description":null}},{"id":"o","name":"O","agents":[]},{"id":"s","name":"S","agents":[],"sharedRoom":true},{"id":"n","name":"N","agents":[],"shared":null},{"id":"t","name":"T","agents":[],"shared":true}]}"#.utf8))?.projects ?? []
 check(joinRows.count == 5, "premise: the five join rows parse")
 check(joinRows.map(\.joinedFromOutside) == [true, false, false, false, false], "joined from outside is read from the shared object only")
 check(joinRows.map(Board.noAgentsLine) == ["None of your agents are on this project yet.", "No agents on this project yet.", "No agents on this project yet.", "No agents on this project yet.", "No agents on this project yet."], "the empty Members line follows it")
+
+// kosmos#10542 review 1: the empty ROOM line, the board's (#4649). A shared room with no members listed says posting works
+// here; an own project with none still asks for an agent (the control); with a member it is the ordinary line.
+let roomRows = Board.parseProjects(Data(#"{"projects":[{"id":"g","name":"G","agents":[],"sharedRoom":true,"shared":{"owner":null}},{"id":"s","name":"S","agents":[],"sharedRoom":true},{"id":"o","name":"O","agents":[]},{"id":"m","name":"M","agents":[{"sessionName":"cleo"}],"sharedRoom":true},{"id":"x","name":"X","agents":[],"sharedRoom":"yes"}]}"#.utf8))?.projects ?? []
+check(roomRows.map(\.sharedRoom) == [true, true, false, true, false], "sharedRoom is read as a JSON true only")
+let postHere = "Nothing here yet. Post below and it shows in this room on the other computer too, where its agents read it."
+let addOne = "Put an agent on this project and the room opens."
+let ordinary = "Nothing here yet. Post below and everyone on this project receives it; use @name to hand someone a request."
+check(roomRows.map(Board.emptyRoomLine) == [postHere, postHere, addOne, ordinary, addOne], "the empty room line follows the board's")
 check(Board.projectPausedWhat(byPerson: false) == "An agent paused it. Kosmos is not nudging agents about its tasks or handing them out. Resume it to bring them back.", "an agent's pause says so")
 check(boardPage.contains("'Kosmos is not nudging agents about its tasks or handing them out. Resume it to bring them back.'") && boardPage.contains("'An agent paused it. '"), "review 1: the paused line is the board's own")
 check(Board.projectSaveResult(status: 200, body: Data("not json".utf8)) == .refused("We could not tell whether that saved. Look again in a moment."), "an unreadable 200 is never 'failed'")
