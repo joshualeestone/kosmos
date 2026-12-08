@@ -78,7 +78,8 @@ test('#7030 reasonOf on real rows: each reason the phone has a sentence for', as
   assert.equal(on({ running: false }), 'other', 'not running');
   assert.equal(on({ state: 'rate_limited' }), 'other', 'a rate limit not counted as stuck');
   assert.equal(on({ state: 'blocked' }), 'other');
-  assert.deepEqual([...cardlabel.NEEDS_REASONS].sort(), ['crash_loop', 'gave_up', 'held', 'other', 'own_bound', 'permission', 'question',
+  assert.equal(on({ ownBound: { raised: true, items: [{ cls: 'kosrefused' }] } }), 'kos_refused', 'kosmos#10454: a refused kosmos command');
+  assert.deepEqual([...cardlabel.NEEDS_REASONS].sort(), ['crash_loop', 'gave_up', 'held', 'kos_refused', 'other', 'own_bound', 'permission', 'question',
     'restart_failed', 'stuck_auth', 'stuck_rate', 'trust', 'waiting']);
 });
 
