@@ -229,6 +229,14 @@ test('the specs, made in order through the real POST /api/agents, give a team: r
 test('#10405: setup answers through the specs route: the check writes nothing, the making call writes the file once', async () => {
   const GUIDED = { ...TEAM, workflow: { promise: 'Your bills paid.', setup: [{ key: 'ledger', ask: 'Which system do you use?', choices: ['Xero', 'Other'] }] } };
   teamseed.setCatalogue({ ...CATALOGUE, teams: () => [GUIDED], team: (k) => (k === GUIDED.key ? GUIDED : null) });
+  /* A team with a workflow comes with Kosmos+ (kosmos#10414, engine/plusteam.js), so this computer is made a subscriber
+     for this test, the way server.plusteam-10414.test.js does it: through engine/remote's own functions. Without
+     #10414 on the branch the swap changes nothing. */
+  const remote = require('./engine/remote');
+  const saved = { enrolled: remote.enrolled, kosmosPlus: remote.kosmosPlus, read: remote.read };
+  remote.enrolled = () => true;
+  remote.kosmosPlus = () => true;
+  remote.read = () => ({ ok: true, standing: 'good' });
   try {
     const p = await call('POST', '/api/projects', { name: 'Bills 10405' });
     const projectId = (p.json && (p.json.project ? p.json.project.id : p.json.id));
@@ -261,7 +269,7 @@ test('#10405: setup answers through the specs route: the check writes nothing, t
     assert.match(again.json.specs[0].spec.teamInstructions, /setup-answers-marketing\.md was already in your project folder/, 'and the brief says the file is older');
     const recheck = await call('POST', '/api/teams/seeded/marketing/specs', { names, project: projectId, check: true, setup: { ledger: 'Xero' } });
     assert.doesNotMatch(recheck.json.specs[0].spec.teamInstructions, /already in your project folder/, 'the name check looks at no folder');
-  } finally { teamseed.setCatalogue(CATALOGUE); }
+  } finally { teamseed.setCatalogue(CATALOGUE); Object.assign(remote, saved); }
 });
 
 /* #4632, through the REAL engine/catalogue.js: nothing held, the list read downloads the published
