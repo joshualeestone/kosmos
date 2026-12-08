@@ -9,7 +9,7 @@
     {
       "icon": "shield",
       "title": "When your settings block an agent",
-      "line": "If your Claude Code settings stop an agent using a Kosmos command, its card says so and your phone is told, no more than daily per agent.",
+      "line": "If your Claude Code settings stop an agent from using a Kosmos command, its card says so and your phone is told, up to daily per agent.",
       "platforms": [
         "mac"
       ]
