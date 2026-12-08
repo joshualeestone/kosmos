@@ -207,7 +207,18 @@ function metText(items, now = Date.now()) {
   return 'Kosmos: in ' + plain(items[0].project, 80) + ', ' + items.map(one).join('; ') + '. '
     + (many ? 'If their work can go on now, ' : 'If its work can go on now, ') + items.map(way).join('; ') + '. '
     + closeText(items, idOf) + ' '
-    + (many ? 'If one should stay on hold, say why on that task.' : 'If it should stay on hold, say why on the task.');
+    + (many ? 'If one should stay on hold, say why on that task' : 'If it should stay on hold, say why on the task')
+    + again(items, idOf) + '.';
+}
+
+/* kosmos#10496: a hold that stays on after its date has passed would otherwise wait with no date again, so the owner is
+   given the command that sets a new one. Holding again with only --until changes the date and keeps the reason, the
+   for-the-person mark and its suggested answer (tasks.setOnHold). The person's own hold is theirs to date, on the
+   screen, so it is offered only when every task in the line is the owner's own hold. */
+function again(items, idOf) {
+  if (!items.length || items.some((x) => x.byPerson)) return '';
+  const cmd = items.length === 1 ? idOf(items[0]) + ' ' + items[0].n : (new Set(items.map(idOf)).size === 1 ? idOf(items[0]) : '<project-id>') + ' <task-number>';
+  return ', and give it a new date to ask again: kosmos task hold ' + cmd + ' --until <date>';
 }
 
 /* Store that `owner` was told about this hold, and record it in the task's history. */
