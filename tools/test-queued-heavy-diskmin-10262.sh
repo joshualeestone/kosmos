@@ -56,4 +56,4 @@ OLDPATH="$PATH"; PATH="$S/bin:$PATH"; run "" 9999; PATH="$OLDPATH"
 ok "an unreadable df goes on with a warning, not a refusal (rc=$rc, want 3)" '[ "$rc" = 3 ] && grep -q "could not read free disk space" "$S/out"'
 
 echo "diskmin-10262: $oks ok, $bads bad"
-[ "$bads" -eq 0 ] && [ "$oks" -eq 14 ]
+[ "$bads" -eq 0 ] && [ "$oks" -eq 15 ]
