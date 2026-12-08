@@ -38,4 +38,6 @@ down again later is told by the lost-turn-end path (#9422), not by this one.
   conversation is told; with a lost turn end, one object.
 - Mutants: the mark write removed, red; the sentence removed, red; resume or compact added to the clearing list, red;
   the cut-off guard removed, red. The prompt's verdict.ok gate is covered by the board-stays-down test.
-- The mark is deleted only where the sentence is printed, so a branch that prints something else first keeps it for the next prompt.
+- The sentence is told only where it is printed: a prompt that prints the lost-turn-end sentence joins it, and one that
+  prints the missed startup summary (#9601) keeps the mark for the next prompt (tested). A prompt from another
+  conversation drops the mark unsaid.

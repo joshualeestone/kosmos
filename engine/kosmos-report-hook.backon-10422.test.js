@@ -139,3 +139,23 @@ test('kosmos#10422: on the prompt that says reporting is on, the file-owner noti
   assert.equal(takes, 1, 'premise: the next prompt asked for the notices');
   assert.match(second.additionalContext, /a file notice/);
 });
+
+test('kosmos#10422: when the missed startup summary (#9601) is said at the same prompt, the reporting-on sentence waits a prompt', async () => {
+  const dir = fs.mkdtempSync(path.join(SANDBOX, 'thr-'));
+  const SUMMARY = JSON.stringify({ hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: 'Kosmos: a summary.' } });
+  const WITH_AWAY = async (u) => {
+    if (String(u).includes('/api/report')) return reply('{"recorded":true}');
+    if (/\/api\/away\?/.test(String(u))) return reply(SUMMARY);
+    return reply('', 204);
+  };
+  await run('SessionStart', dir, DOWN, 'startup');
+  // Both marks at once cannot come from main() today (one is written on a failed startup, the other on a reached one).
+  fs.writeFileSync(path.join(dir, hook.throttleKey(ENV, 10422) + '.awaymissed'), '1');
+  const first = await run('UserPromptSubmit', dir, WITH_AWAY);
+  assert.equal(first.split('\n').filter((x) => x.includes('hookSpecificOutput')).length, 1, 'more than one object: ' + first);
+  assert.match(told(first).additionalContext, /a summary/, 'premise: the summary was said');
+  assert.ok(marked(dir), 'the reporting-off mark went unsaid');
+  const second = told(await run('UserPromptSubmit', dir, WITH_AWAY));
+  assert.equal(second.additionalContext, hook.REPORT_OFF_NOTICE + hook.BACK_ON_SENTENCE);
+  assert.equal(marked(dir), false);
+});
