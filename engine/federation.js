@@ -570,7 +570,7 @@ function sharedRoomOf(link) {
 }
 
 module.exports = { memberEdgeHere, // kosmos#10502: the join's own check
- 
+
   sharedRoomOf,
   ownCode, ownCodeRefusal, ownCodeSealed, ownRefHere, parseOwnCode, ownFromOf, OWN_PREFIX,
   FILE, MAC_INVITE, MAC_VERIFY,
