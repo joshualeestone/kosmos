@@ -45,7 +45,7 @@ Liu m9040. Touches the list's container and the poller's caller, not MessageRow.
   by the connection (so the system's stretch does not also draw), and the list is lifted by graphicsLayer, which
   changes no LazyListState. Let go, it eases back. This is how "never moves the reader's place" holds: nothing that
   saves or restores the place is written.
-- **TalkBack: no action, as the iPhone's chat.** The loop reads every 5 s whatever the reader does, so a pull only
+- **TalkBack: no action, as the iPhone's chat; the dots are heard as "Refreshing"** (the iPhone's SweepDots label). The loop reads every 5 s whatever the reader does, so a pull only
   makes a read sooner; nothing is out of reach. Rejected: a custom action on the list (a container that is not a
   TalkBack stop offers no actions), on every message (one more action on each stop, for a read due in 5 s anyway),
   on the title (an action that has nothing to do with the element). Would change my mind: Josh or Liu wanting one,
@@ -70,5 +70,6 @@ lifted, not stretched. RESOLVED.
 Known and accepted: while a pull's read is out, or with the search row open, the connection takes nothing, so a drag
 past the end shows the system's stretch there, as the iPhone's list still bounces then. Rejected: turning the chat's
 overscroll off (LocalOverscrollConfiguration), which would take the stretch from every other drag too.
-Not checked on a device: the haptic tick on arming (a tick shows in no screenshot or log here); it is the same
-performHapticFeedback the chat's long press uses.
+Not checked on a device: the haptic tick on arming (a tick shows in no screenshot or log here). It is Compose's
+HapticFeedbackType.TextHandleMove, its lightest, for the iPhone's light impact; not ChatHaptics, whose feels are a
+send's, a decision's and a failure's.

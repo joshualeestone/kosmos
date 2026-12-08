@@ -871,8 +871,8 @@ private fun Conversation(
     moreSheet.value?.let { t -> key(t) { MoreReactions(t.mine, p, close = { moreSheet.value = null }, pick = t.react) } }
     // kosmos#8046 slice I: a pull up past the newest message reads now (ChatPull; the iPhone's EndPullDriver). Counted only
     // with the newest line wholly on screen and no search row open (the iPhone's endVisible && !searchMode).
-    val pullable by rememberUpdatedState(onPull != null && loaded == null && lastShown)
     val pullNow by rememberUpdatedState(onPull)
+    val loadedNow by rememberUpdatedState(loaded)
     val pull = remember { ChatPull() }
     // How far past the end the list is drawn lifted, in dp: drawn, never scrolled, so the reader's place is not written.
     // Read only inside layer and derived blocks below, so a drag redraws the lifted layer, never the list's composition
@@ -892,33 +892,15 @@ private fun Conversation(
         fun end() {
             if (pull.ended()) { pullPhase = pull.phase; moved(dragging = false) }   // back at the end already: idle again
         }
+        // Read when a pull moves or lets go, never in composition, so the end coming and going on screen while the reader
+        // scrolls composes nothing.
+        fun pullable() = pullNow != null && loadedNow == null && lastShown
         object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
-            // A finger bringing a lifted list back down lowers it first; the list scrolls only once it is down.
-            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                if (pulled <= 0f || available.y <= 0f || source != NestedScrollSource.UserInput) return Offset.Zero
-                pullJobs.ease?.cancel()
-                val dp = with(density) { available.y.toDp().value } * pullDrag
-                val taken = minOf(dp, pulled)
-                pulled -= taken
-                moved(dragging = true)
-                return Offset(0f, with(density) { (taken / pullDrag).dp.toPx() })
-            }
-            // What the list could not scroll past its end, from a finger: the list lifts by half of it, as a bounce does.
-            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-                if (source != NestedScrollSource.UserInput) return Offset.Zero
-                // A finger on the list: the ease stops here, whatever the move (it would write over the finger's).
-                pullJobs.ease?.cancel()
-                if (available.y >= 0f || !pullable) return Offset.Zero
-                if (pull.phase == ChatPull.Phase.Refreshing || pull.phase == ChatPull.Phase.Settling) return Offset.Zero
-                // At most twice the threshold, so a long drag never lifts the conversation off the screen.
-                pulled = minOf(pulled + with(density) { (-available.y).toDp().value } * pullDrag, ChatPull.threshold * 2)
-                moved(dragging = true)
-                return Offset(0f, available.y)
-            }
-            override suspend fun onPreFling(available: Velocity): Velocity {
-                if (pulled <= 0f && pull.phase != ChatPull.Phase.Armed) return Velocity.Zero
+            /** The finger let go (or a scroll with no fling, a wheel's, ended with the list lifted): read if armed, and
+             *  ease the lift back down. */
+            fun letGo() {
                 // A pull begun before a search opened or a new line took the end off screen reads nothing.
-                if (!pullable) pull.dropped()
+                if (!pullable()) pull.dropped()
                 if (pull.released()) {
                     pullPhase = pull.phase
                     val read = pullNow
@@ -942,8 +924,40 @@ private fun Conversation(
                     animate(pulled, 0f) { v, _ -> pulled = v }
                     if (pull.phase != ChatPull.Phase.Refreshing) moved(dragging = false)
                 }
+            }
+            // A finger bringing a lifted list back down lowers it first; the list scrolls only once it is down.
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (pulled <= 0f || available.y <= 0f || source != NestedScrollSource.UserInput) return Offset.Zero
+                pullJobs.ease?.cancel()
+                val dp = with(density) { available.y.toDp().value } * pullDrag
+                val taken = minOf(dp, pulled)
+                pulled -= taken
+                moved(dragging = true)
+                return Offset(0f, with(density) { (taken / pullDrag).dp.toPx() })
+            }
+            // What the list could not scroll past its end, from a finger: the list lifts by half of it, as a bounce does.
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                if (source != NestedScrollSource.UserInput || available.y >= 0f || !pullable()) return Offset.Zero
+                if (pull.phase == ChatPull.Phase.Refreshing || pull.phase == ChatPull.Phase.Settling) return Offset.Zero
+                // This move lifts the list: the ease stops (it would write over the finger's).
+                pullJobs.ease?.cancel()
+                // At most twice the threshold, so a long drag never lifts the conversation off the screen.
+                pulled = minOf(pulled + with(density) { (-available.y).toDp().value } * pullDrag, ChatPull.threshold * 2)
+                moved(dragging = true)
+                return Offset(0f, available.y)
+            }
+            override suspend fun onPreFling(available: Velocity): Velocity {
+                if (pulled <= 0f && pull.phase != ChatPull.Phase.Armed) return Velocity.Zero
+                letGo()
                 return available   // no fling from a pull: the list stays where the reader had it
             }
+        }
+    }
+    // A scroll that ends with the list still lifted and no ease under way (a wheel or trackpad sends no fling, so
+    // onPreFling never comes) lets go too.
+    LaunchedEffect(list, pullConnection) {
+        snapshotFlow { list.isScrollInProgress }.collect { moving ->
+            if (!moving && pulled > 0f && pullJobs.ease?.isActive != true) pullConnection.letGo()
         }
     }
     // Booleans that change only when they flip, so the frames of a drag compose nothing.
@@ -983,9 +997,11 @@ private fun Conversation(
         }
         if (state.earlier.loading) EarlierLoadingLine(p, Modifier.align(Alignment.TopCenter))
         // The dots in the room the pull opens under the newest message, resting in the working line's room while the read
-        // is out; they carry nothing for TalkBack. The working line goes while they can be seen (the iPhone's dotsUp).
-        if (dotsShown) AndroidView(factory = { ctx -> SweepDots(ctx) },
-            modifier = Modifier.align(Alignment.BottomCenter).size(24.dp).clearAndSetSemantics { }.graphicsLayer {
+        // is out; TalkBack hears them as "Refreshing", as the iPhone's. The working line goes while they can be seen (the iPhone's dotsUp).
+        // The iPhone's SweepDots(size: 24, label: "Refreshing", scales: false, stillWhenReduced: true) (DotsRefresh.swift).
+        if (dotsShown) AndroidView(factory = { ctx -> SweepDots(ctx).apply {
+                sizeDp = 24f; scales = false; stillWhenReduced = true; label = Chat.refreshingLabel } },
+            modifier = Modifier.align(Alignment.BottomCenter).size(24.dp).graphicsLayer {
                 alpha = ChatPull.shown(pulled, pullPhase == ChatPull.Phase.Refreshing)
                 // Centred in the room the pull opens, resting in the working line's room.
                 translationY = -(maxOf(pulled.dp / 2, workingRoom / 2) - 12.dp).toPx()
