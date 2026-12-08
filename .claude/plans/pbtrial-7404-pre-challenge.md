@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: pbtrial-7404
-diff_hash: 435dbfc71fdad083deb43cbfbb90c8539b1f22bb005ca07fb7cd9e4a38d9fb0d
+diff_hash: f07ebf8d68cb62f0cd084f44bbfdcf55d5baf6fc3e04424025b18bb166cd4aea
 validation: passed
 subdir_audit: passed
 timestamp: 2026-12-08T19:36:56Z
@@ -38,3 +38,4 @@ That the relay half (kosmos-relay pbtrial-7404, not yet pushed) lands with this.
 
 ### Rebase
 Rebased clean onto main 7100db37d1 (the 0.8.53 bump), no line changed: the diff with hunk headers and index lines removed is byte-identical before and after (1,176 lines); only the hash moved, restamped here.
+Then the plan file (.claude/plans/pbtrial-7404.md, prose only, required to open the PR) was added; restamped again. No code line changed.
