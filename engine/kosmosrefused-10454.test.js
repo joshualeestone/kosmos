@@ -138,6 +138,7 @@ test('#10454: a board restart does not re-tell an old refusal; a stale one, anot
   const f2 = path.join(path.dirname(file), 'new.jsonl');
   fs.writeFileSync(f2, fs.readFileSync(file));
   deps.transcriptsIn = async () => [file, f2];
+  deps.book.lists.clear();   // the list is cached (LIST_EVERY_MS); a new listing finds the new session
   await kr.sweep({ roster: ROSTER, now, deps });
   assert.equal(notes.length, 1, 'the new session is read');
   // Older than FRESH_MS: not raised.
@@ -170,10 +171,11 @@ test('#10454: the board says it on the card and on the project, without calling 
   const html = fs.readFileSync(path.join(__dirname, '..', 'web', 'index.html'), 'utf8');
   const card = /if \(it\.cls === 'kosrefused'\) return '([^']+)'/.exec(html);
   assert.ok(card, 'the card sentence is there');
-  assert.match(card[1], /permission settings refused one of its kosmos commands/);
+  assert.match(card[1], /^A permission rule refused one of its kosmos commands/);
+  assert.match(card[1], /If the rule is yours/);   // review 2: a company's rule reads the same
   assert.match(card[1], /never changes them/);
   assert.doesNotMatch(card[1], /stopped|gave up/);
-  assert.match(html, /kos_refused: \['Your permission settings refused one of its kosmos commands\./);
+  assert.match(html, /kos_refused: \['A permission rule refused one of its kosmos commands\. If the rule is yours/);
   assert.match(html, /first\.cls === 'kosrefused'\) return \[PJ_NEEDS_WHY\.kos_refused\[0\]/);
 });
 
@@ -183,4 +185,69 @@ test("#10454: the agent's own project and its tasks word it as a refusal, not a 
   assert.equal(projects.needsYouReason(raised('kosrefused'), 'p'), 'kos_refused');
   assert.equal(projects.needsYouReason(raised('quota'), 'p'), 'own_bound', 'control: a give-up keeps its reason');
   assert.ok(require('./cardlabel').NEEDS_REASONS.includes('kos_refused'));
+});
+
+test('#10454 review 2: a chained kosmos call that went through clears; it never raises', async () => {
+  const { file, notes, deps } = setup();
+  const now = Date.parse('2026-12-08T05:10:00.000Z');
+  await kr.sweep({ roster: ROSTER, now, deps });
+  fs.appendFileSync(file, use('a', 'cd d && kosmos post r x', '2026-12-08T05:08:00.000Z') + '\n' + result('a', DENIED('cd d && kosmos post r x'), true, '2026-12-08T05:08:00.000Z') + '\n');
+  await kr.sweep({ roster: ROSTER, now, deps });
+  assert.deepEqual(notes, [], 'a refused chained call raises nothing');
+  fs.appendFileSync(file, use('b', 'kosmos post r x', '2026-12-08T05:09:00.000Z') + '\n' + result('b', DENIED('kosmos post r x'), true, '2026-12-08T05:09:00.000Z') + '\n');
+  await kr.sweep({ roster: ROSTER, now, deps });
+  assert.equal(notes.length, 1);
+  // Equal time is not after: the same instant cannot show the rule was changed.
+  fs.appendFileSync(file, use('c', 'cd d && kosmos post r y', '2026-12-08T05:09:00.000Z') + '\n' + result('c', 'ok', false, '2026-12-08T05:09:00.000Z') + '\n');
+  await kr.sweep({ roster: ROSTER, now: now + 1000, deps });
+  assert.equal(notes.length, 1, 'a success at the same instant does not clear');
+  fs.appendFileSync(file, use('d', 'cd d && kosmos post r y', '2026-12-08T05:10:30.000Z') + '\n' + result('d', 'ok', false, '2026-12-08T05:10:30.000Z') + '\n');
+  await kr.sweep({ roster: ROSTER, now: now + 60000, deps });
+  assert.deepEqual(notes[1], ['recovered', 'ada-s', 'kosrefused'], 'a later chained success clears');
+  assert.deepEqual([...kr.kosmosSubsAnywhere('git -C ~/work/kosmos log')], [], 'a path is not a kosmos call');
+});
+
+test('#10454 review 2: a refused subcommand not refused again for FORGET_MS is forgotten', async () => {
+  const { file, notes, deps } = setup();
+  const now = Date.parse('2026-12-08T05:10:00.000Z');
+  await kr.sweep({ roster: ROSTER, now, deps });
+  fs.appendFileSync(file, use('a', 'kosmos post x hi', '2026-12-08T05:09:00.000Z') + '\n' + result('a', DENIED('kosmos post x hi'), true, '2026-12-08T05:09:00.000Z') + '\n');
+  await kr.sweep({ roster: ROSTER, now, deps });
+  assert.equal(deps.book.agents.get('ada-s').size, 1);
+  await kr.sweep({ roster: ROSTER, now: Date.parse('2026-12-08T05:09:00.000Z') + kr.FORGET_MS - 1, deps });
+  assert.equal(deps.book.agents.has('ada-s'), true, 'kept just before');
+  await kr.sweep({ roster: ROSTER, now: Date.parse('2026-12-08T05:09:00.000Z') + kr.FORGET_MS, deps });
+  assert.equal(deps.book.agents.has('ada-s'), false, 'forgotten at FORGET_MS');
+  assert.deepEqual(notes[1], ['recovered', 'ada-s', 'kosrefused'], 'and the card line ends with it');
+});
+
+test('#10454 review 2: the phone is told at most once a day per agent', () => {
+  const book = {};
+  const t = Date.parse('2026-12-08T05:00:00.000Z');
+  assert.equal(kr.pushDue(book, 'ada-s', t), true);
+  assert.equal(kr.pushDue(book, 'ada-s', t + 60000), false, 'a flip an hour later is not pushed');
+  assert.equal(kr.pushDue(book, 'bob-s', t + 60000), true, 'another agent is');
+  assert.equal(kr.pushDue(book, 'ada-s', t + kr.PUSH_EVERY_MS), true, 'a day later it is');
+});
+
+test('#10454 review 2: the transcript list is read again only every LIST_EVERY_MS', async () => {
+  const { deps } = setup();
+  let lists = 0;
+  const inner = deps.transcriptsIn;
+  deps.transcriptsIn = async (d) => { lists++; return inner(d); };
+  const now = Date.parse('2026-12-08T05:10:00.000Z');
+  await kr.sweep({ roster: ROSTER, now, deps });
+  await kr.sweep({ roster: ROSTER, now: now + 60000, deps });
+  assert.equal(lists, 1);
+  await kr.sweep({ roster: ROSTER, now: now + kr.LIST_EVERY_MS, deps });
+  assert.equal(lists, 2);
+});
+
+test('#10454: server.js runs the sweep in the 60 s tick before the own-bounds tell, and limits the push', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
+  const sweepAt = src.indexOf("require('./engine/kosmosrefused').sweep(");
+  const tellAt = src.indexOf('ownbounds.sweepRoster({');
+  assert.ok(sweepAt > 0 && tellAt > sweepAt, 'the sweep runs before sweepRoster');
+  assert.ok(src.slice(sweepAt, tellAt).includes("ownbounds.note(k, c, e)"), 'it notes through ownbounds');
+  assert.match(src, /it\.cls === 'kosrefused' && !require\('\.\/engine\/kosmosrefused'\)\.pushDue\(/);
 });

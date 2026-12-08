@@ -1759,6 +1759,12 @@ function tellOwnBound(key, it, shown, deps = {}) {
     ownboundsSaid.add(mark);
     process.stdout.write(line);
   };
+  /* kosmos#10454 review 2: the card follows a refused-kosmos episode, which can end and start again as a rule changes or
+     one form of a subcommand is allowed and another refused; the phone is told at most once a day per agent. */
+  if (it.cls === 'kosrefused' && !require('./engine/kosmosrefused').pushDue(deps.kosrefusedBook || require('./engine/kosmosrefused')._book, key, at)) {
+    sayOnce('held', `own-bound: ${shown} (${key}) ${it.evidence}; already told today, so not pushed again\n`);
+    return true;
+  }
   if (it.cls === 'nudge' && stands && ds.stallToldWithin(key, at, deps.stallFile || path.join(store.ROOT, ds.PUSH_FILE))) {
     sayOnce('held', `own-bound: ${shown} (${key}) ${it.cls} gave up; its stall was already told today, so it waits until the stall clears\n`);
     return false;

@@ -24519,7 +24519,7 @@ function stateReason(a, opts) {
     if (it.cls === 'nudge') return 'It sat idle with an open task. Kosmos tried to remind it and stopped ' + ago + '. Open it to see what it shows, or send it a message.';
     if (it.cls === 'firstreply') return 'It has not answered its first message. Kosmos tried to remind it and stopped ' + ago + '. Open it to see what it shows, or send it a message.';
     // kosmos#10454: not a give-up but a rule: the person's own permission settings refuse the agent's kosmos command.
-    if (it.cls === 'kosrefused') return 'Your permission settings refused one of its kosmos commands, so it cannot use that part of Kosmos. Allow kosmos in its permission settings; Kosmos never changes them for you.';
+    if (it.cls === 'kosrefused') return 'A permission rule refused one of its kosmos commands, so it cannot use that part of Kosmos. If the rule is yours, allow kosmos in its permission settings; Kosmos never changes them for you.';
   }
   /* kosmos#9011: the agent's own question (or what it was blocked on) was ended recently, and by what (engine/status.js
      waitClearedOf: the agent's own clear, its own other report, the person, leaving the project, starting again or the session ending), so a wait
@@ -74758,7 +74758,7 @@ const PJ_NEEDS_WHY = {
   // #6341: never counted on a project now (out of usage is quiet there), so never shown here; the words stay for reference.
   stuck_rate: ['Kosmos has seen it paused by a rate limit for a while. It carries on when the limit lifts, or you can switch its model.', 'Open'],
   own_bound: ['Kosmos could not get it going, and stopped trying. Open it to see what it shows.', 'Open'],   // #5154 slice B
-  kos_refused: ['Your permission settings refused one of its kosmos commands. Allow kosmos in its permission settings.', 'Open'],   // kosmos#10454
+  kos_refused: ['A permission rule refused one of its kosmos commands. If the rule is yours, allow kosmos in its permission settings.', 'Open'],   // kosmos#10454
   other: ['Kosmos needs you to look at it.', 'Open'],
 };
 /* #5692: is this member's row drawn red? Asked of the row builder itself, so in the tab layout the needs-you block and
