@@ -209,13 +209,13 @@ function shellSaysSame(answer, real) {
   let found;
   try { found = fs.realpathSync(answer.found); } catch { return false; }
   if (found !== real) return false;
-  const entries = String(answer.pathValue).split(':');
+  const entries = String(answer.pathValue).split(path.delimiter);
   if (entries.some((e) => !path.isAbsolute(e))) return false;
   return kosmosesIn(entries).every((f) => f === real);
 }
 
 function shellEntries(answer) {
-  return answer ? String(answer.pathValue).split(':').filter((e) => path.isAbsolute(e)) : [];
+  return answer ? String(answer.pathValue).split(path.delimiter).filter((e) => path.isAbsolute(e)) : [];
 }
 
 function askShell(jobPath, done) {
@@ -348,7 +348,7 @@ function shownFor(sessionName) {
   if (!seams.lookup && path.basename(loginShell()) !== 'zsh') return shown;
   const jobPath = agentJobPath(String(sessionName));
   if (!jobPath) return shown;
-  const inJob = kosmosesIn(jobPath.split(':').filter((e) => path.isAbsolute(e)));
+  const inJob = kosmosesIn(jobPath.split(path.delimiter).filter((e) => path.isAbsolute(e)));
   if (!inJob.length || !inJob.concat(kosmosesIn(tmuxDirs())).every((f) => f === real)) return shown;
   return shellSays(jobPath, real) ? 'kosmos' : shown;
 }
