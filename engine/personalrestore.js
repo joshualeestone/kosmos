@@ -223,7 +223,7 @@ async function runInto(d, keys, row, made, base, opts) {
     return stopped('your files were restored, but they could not be moved into the new Kosmos', { partial: true });
   }
   return Object.assign({ ok: fin.ok === true, world: made.world, restored: result.result.restored.length, failed: fin.failedFiles,
-    moved: fin.moved, kept: fin.kept, heldBack: fin.heldBack, fetchProblems: fin.fetchProblems, details: detailsOf(result) }, fin.ok ? {} : { because: fin.because, partial: true });
+    moved: fin.moved, kept: fin.kept, heldBack: fin.heldBack, fetchProblems: fin.fetchProblems, details: detailsOf(result) }, fin.board ? { board: fin.board } : {}, fin.ok ? {} : { because: fin.because, partial: true });   // board: kosmos#10517
 }
 
 module.exports = { listBackups, restoreFiles, batchFor };

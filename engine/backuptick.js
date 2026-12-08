@@ -15,7 +15,9 @@
  * Names never nest (backupsnapshot refuses `projects` beside `projects/x`), hence `elsewhere/`. A folder inside one
  * already covered is not added again. Every root but `workers` is optional, so one folder that cannot be read is left
  * out and named in the snapshot's skipped list rather than failing the backup.
- * NOT covered, on purpose: the data root (keys, the backup state itself, pairing, codex-homes). Its credentials are what
+ *   board             the rooms and direct messages: named files of the data root, by engine/backupboard.js's allowlist
+ *                     (kosmos#10517, optional, an `only` list).
+ * NOT covered, on purpose: the rest of the data root (keys, the backup state itself, pairing, codex-homes). Its credentials are what
  * the card says never to take, and what is left is Kosmos's own state, not the person's work. The ONE exception: each
  * Codex agent's rollout files in its runtime home (<data root>/codex-homes/<key>/sessions), taken by name as
  * sessions/<id>/codex-runtime (#5883), never anything beside them.
@@ -126,6 +128,19 @@ function rootsFor(input) {
     try { s = input.sessions ? input.sessions(a.dir, seg, a.id) : []; } catch { s = []; }
     for (const r of s) roots.push(r);
   }
+  // kosmos#10517: the board's rooms and direct messages, named file by file from the data root (engine/backupboard.js).
+  // The data root is protected as a FOLDER, so it is never a folder root; this root takes only the allowlisted files in
+  // it, and like the transcript roots it is not put through the protection check. It is taken as backupboard built it,
+  // never from a caller's own list, so a test or another caller cannot widen it past the allowlist.
+  if (input.board && typeof input.board === 'object') {
+    try {
+      const b = require('./backupboard');
+      const only = Array.isArray(input.board.only) ? input.board.only.filter((x) => b.allowed(x)) : [];
+      if (input.board.name === b.ROOT_NAME && typeof input.board.path === 'string' && path.isAbsolute(input.board.path) && only.length) {
+        roots.push({ name: b.ROOT_NAME, path: input.board.path, optional: true, only });
+      }
+    } catch { left.push({ what: 'the rooms and direct messages', why: 'they could not be listed' }); }
+  }
   // Transcript roots (`only` lists) last, against every folder root (review 2): a provider folder may be a link, so its
   // real path can sit inside, or hold, a root added after it was listed, and the snapshot would drop both. Inside one:
   // its files are already covered there. Holding one: left out, and said.
@@ -138,7 +153,7 @@ function rootsFor(input) {
     const outer = roots.find((o) => !o.only && inside(rp, o.path));
     const holds = roots.find((o) => !o.only && inside(o.path, rp));
     if (outer) roots.splice(i, 1);
-    else if (holds) { roots.splice(i, 1); left.push({ what: 'an agent\'s transcripts', why: 'their folder holds another folder being backed up' }); }
+    else if (holds) { roots.splice(i, 1); left.push({ what: r.name === 'board' ? 'the rooms and direct messages' : 'an agent\'s transcripts', why: 'their folder holds another folder being backed up' }); }
   }
   return { roots, left };
 }
@@ -324,7 +339,9 @@ function inputsHere(deps = {}) {
   const winAppData = process.platform === 'win32' ? [path.join(process.env.USERPROFILE || require('os').homedir(), 'AppData')] : [];
   const protect = [store.ROOT, ...claudeRoots, geminiHome, codexHome, agentGeminiHome, agentCodexHome, ...accountDirs, ...hidden, ...winAppData]
     .filter((x) => typeof x === 'string' && x).map((x) => path.resolve(x));
-  return { workersDir: create.WORKERS_DIR, projectsDir, agents, projects, sessions, protect, protectIncomplete };
+  let board = null;
+  try { board = (deps.boardRoot || require('./backupboard').rootFor)(store.ROOT); } catch { board = null; }   // kosmos#10517
+  return { workersDir: create.WORKERS_DIR, projectsDir, agents, projects, sessions, protect, protectIncomplete, board };
 }
 
 /* May this computer back up to its company now? orgenroll.mayReport, the gate orgenroll names for EVERY sender, E0.6

@@ -291,11 +291,12 @@ function isRestoredWorld(base, world) {
 function finishRestoreWorld(opts = {}) {
   const { base, world, restoreDir } = opts;
   let moved = [], failedFiles = 0, fetchProblems = [];
+  let board = null;   // kosmos#10517: what became of the rooms and direct messages, when the snapshot had them
   const dir = worldDirOf(base, world);
   const answer = (ok, because) => {
     const recorded = recordedHeld(dir);
     return Object.assign({ ok, moved, kept: keptIn(restoreDir, base, world).filter((n) => !recorded.includes(n)),
-      heldBack: heldIn(restoreDir, recorded), failedFiles, fetchProblems }, because ? { because } : {});
+      heldBack: heldIn(restoreDir, recorded), failedFiles, fetchProblems }, board ? { board } : {}, because ? { because } : {});
   };
   // Reads failedFiles and fetchProblems as they stand, so a refusal after they are counted reports them.
   let refuse = (because) => ({ ok: false, moved: [], kept: [], heldBack: [], failedFiles, fetchProblems, because });
@@ -393,8 +394,84 @@ function finishRestoreWorld(opts = {}) {
         return answer(false, `the restored ${name} could not be moved into the new Kosmos${code}${after}`);
       }
     }
+    // kosmos#10517: the rooms and direct messages, into the new Kosmos's own data folder. After workers and projects,
+    // so each room's folder can be pointed at its restored copy. A problem here never undoes what moved above: the
+    // agents' work is in place either way, and `board` says what became of the rooms.
+    beat();
+    board = finishBoard(restoreDir, path.join(roots.AGENT_WORKFORCE_DATA || '', store.APP), target.projects, beat);
     return answer(true);
   }
+}
+
+/* kosmos#10517: moves the restored `board` files into the new Kosmos's data folder (dataDir), each only if its path is
+   on engine/backupboard.js's allowlist, checked here again because a snapshot's paths are chosen by whoever made it: a
+   planted board.token stays in the restore folder, shown as kept, and is never written where the board reads it. Never
+   over a file already there, and not at all into a data folder that already has rooms (the person used this Kosmos
+   before the restore finished). Links are never followed. projects.json is rewritten first so each room's folder is
+   its restored copy (backupboard.repointProjects). Returns { restored, left, roomsRepointed?, because? }, or null when
+   the snapshot had no rooms. Never throws. */
+function inside(child, parent) {
+  const rel = path.relative(parent, child);
+  return rel === '' || (rel !== '..' && !rel.startsWith('..' + path.sep) && !path.isAbsolute(rel));
+}
+function finishBoard(restoreDir, dataDir, projectsDir, beat = () => {}) {
+  const bb = require('./backupboard');
+  const src = path.join(restoreDir, bb.ROOT_NAME);
+  let st;
+  try { st = fs.lstatSync(src); } catch { return null; }
+  if (!st.isDirectory()) return { restored: 0, left: 1, because: 'the restored rooms are not a folder' };
+  if (!dataDir || !path.isAbsolute(dataDir) || !realDir(dataDir)) return { restored: 0, left: 0, because: 'the new Kosmos has no data folder to receive its rooms' };
+  const tops = new Set([...bb.FILES, ...bb.FOLDERS.map((f) => f.split('/')[0])]);
+  let already;
+  try { already = fs.readdirSync(dataDir).filter((n) => tops.has(n)); } catch { already = null; }
+  if (!already) return { restored: 0, left: 0, because: 'the new Kosmos\'s data folder could not be read' };
+  if (already.length) return { restored: 0, left: 0, because: 'the new Kosmos already has rooms of its own, so the restored ones were not put over them' };
+  const files = [];
+  const walk = (d, rel, depth) => {
+    if (depth > 16) return;
+    let names;
+    try { names = fs.readdirSync(d, { withFileTypes: true }); } catch { return; }
+    for (const e of names) {
+      const r = rel ? `${rel}/${e.name}` : e.name;
+      if (e.isDirectory()) walk(path.join(d, e.name), r, depth + 1);
+      else if (e.isFile()) files.push(r);
+    }
+  };
+  walk(src, '', 0);
+  let roomsRepointed;
+  if (files.includes('projects.json') && projectsDir) {
+    try {
+      const p = path.join(src, 'projects.json');
+      const got = bb.repointProjects(fs.readFileSync(p, 'utf8'), projectsDir);
+      if (got) { fs.writeFileSync(p, got.text, { mode: 0o600 }); roomsRepointed = got.moved; }
+    } catch { /* restored as it was; a room then shows as missing its folder */ }
+  }
+  let restored = 0, left = 0;
+  for (const rel of files) {
+    beat();
+    if (!bb.allowed(rel)) { left++; continue; }
+    const to = path.join(dataDir, ...rel.split('/'));
+    try {
+      fs.mkdirSync(path.dirname(to), { recursive: true, mode: 0o700 });
+      // Each folder on the way must be a real folder inside dataDir, not a link out of it.
+      if (!inside(fs.realpathSync(path.dirname(to)), fs.realpathSync(dataDir))) { left++; continue; }
+      let there = true;
+      try { fs.lstatSync(to); } catch { there = false; }
+      if (there) { left++; continue; }
+      renameRetrying(path.join(src, ...rel.split('/')), to);
+      restored++;
+    } catch { left++; }
+  }
+  // What is left (refused names, a file that could not move) stays in the restore folder, shown as kept; the empty
+  // folders the moves left behind go.
+  const prune = (d) => {
+    let names;
+    try { names = fs.readdirSync(d, { withFileTypes: true }); } catch { return; }
+    for (const e of names) if (e.isDirectory()) prune(path.join(d, e.name));
+    try { if (!fs.readdirSync(d).length) fs.rmdirSync(d); } catch { /* kept */ }
+  };
+  prune(src);
+  return Object.assign({ restored, left }, roomsRepointed !== undefined ? { roomsRepointed } : {});
 }
 
 /* One finish at a time per world: a lock folder holding the owner's pid, made whole in a temporary folder and renamed
@@ -949,5 +1026,5 @@ function stopListings() {
   listing.clear();   // an ask after the stop is refused above, never handed a killed child's answer
 }
 
-module.exports = { memberTag, prepareRestoreWorld, finishRestoreWorld, listRestoredAgents, listRestoredAgentsInChild, startListings, stopListings, isRestoredWorld, worldName,
+module.exports = { memberTag, prepareRestoreWorld, finishRestoreWorld, finishBoard, listRestoredAgents, listRestoredAgentsInChild, startListings, stopListings, isRestoredWorld, worldName,
   RESTORE_DIR, RESTORED_MARK, LIST_CHILD_TIMEOUT_MS };
