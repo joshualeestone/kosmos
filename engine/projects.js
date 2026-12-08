@@ -4536,31 +4536,54 @@ function spellingOnly(a, b) {
   return before.split(full + ' ').join('kosmos ') === after.split(full + ' ').join('kosmos ');
 }
 
-/* kosmos#10451: the colleagues block of one agent's file, healed and written (quiet when only respelled toward the bare
-   word). For respellEveryone; the writers that heal it on their own way (tellAgent, you, policy) keep doing so. */
-/* True when b differs from a only by the command respelled BACK to its full path (spellingOnly's other direction). */
-/* True when an agent's file still teaches the bare word in a Kosmos-written block (projects or colleagues) while the
-   bare word is no longer this agent's spelling: only such an agent is rewritten by respellEveryone, so its timer is a
-   respelling and never a general refresh. */
-const BARE_TAUGHT = /(^|[^\/\w.-])kosmos (post|task|project|msg|room|reply|agent|connections|accounts|community)\b/mg;
-const bareCount = (t) => (String(t).match(BARE_TAUGHT) || []).length;
+/* kosmos#10451: the region of one marked block, or '' (none, or ambiguous). */
+function blockText(text, start, end) {
+  const t = String(text == null ? '' : text);
+  const at = findBlock(t, start, end);
+  return !at || at.ambiguous ? '' : t.slice(at.start, at.end);
+}
+
+/* kosmos#10451: true when this agent's projects block holds one of its taught rules in the bare spelling (the exact
+   lines blockRules renders, so a project or task title that mentions a command is not mistaken for one). */
+function projectsTeachBare(text, sessionName) {
+  const full = kosmosCliShown();
+  if (full === 'kosmos') return false;
+  const region = blockText(text, BLOCK_START, BLOCK_END);
+  if (!region) return false;
+  const bare = blockRules(sessionName, 'kosmos');
+  const fullRules = blockRules(sessionName, full);
+  return Object.keys(bare).some((k) => {
+    const b = bare[k].join('\n');
+    return b !== fullRules[k].join('\n') && region.includes(b);
+  });
+}
+
+/* kosmos#10451: true when the colleagues block holds a line of its body in the bare spelling, compared line for line
+   with the full-path body (whose quoted arrival header says "run: kosmos msg --in-reply-to" in either spelling). */
+function colleaguesTeachBare(text) {
+  const full = kosmosCliShown();
+  if (full === 'kosmos') return false;
+  const mm = messagesBlock();
+  const region = blockText(text, mm.START, mm.END);
+  if (!region) return false;
+  const fullBody = mm.blockBody();
+  const fullLines = new Set(fullBody.split('\n'));
+  const lines = new Set(region.split('\n'));
+  return fullBody.split(full + ' ').join('kosmos ').split('\n').some((l) => l.trim() && !fullLines.has(l) && lines.has(l));
+}
+
+/* kosmos#10451: true when an agent's file still teaches the bare word in a Kosmos-written block (projects or colleagues)
+   while the bare word is no longer this agent's spelling: only such an agent is rewritten by respellEveryone, so its
+   timer is a respelling and never a general refresh. */
 function holdsBareWhereUnsafe(sessionName) {
   if (kosmosCliShown() === 'kosmos' || kosmosCliShownFor(sessionName) === 'kosmos') return false;
   let text = '';
   try { const cur = instructions.read(sessionName); text = cur.exists ? String(cur.text || '') : ''; } catch { return false; }
-  const mm = messagesBlock();
-  // Counted over what the same block holds in its full-path rendering: the colleagues block quotes the arrival
-  // header, whose own words are "run: kosmos msg --in-reply-to", and that is not a taught command.
-  let baseline = 0;
-  try { baseline = bareCount(mm.blockBody(sessionName)); } catch { baseline = 0; }
-  return [[BLOCK_START, BLOCK_END, 0], [mm.START, mm.END, baseline]].some(([a, b, base]) => {
-    const at = findBlock(text, a, b);
-    if (!at || at.ambiguous) return false;
-    const i = text.indexOf(a); const j = text.indexOf(b, i);
-    return i >= 0 && j > i && bareCount(text.slice(i, j)) > base;
-  });
+  return projectsTeachBare(text, sessionName) || colleaguesTeachBare(text);
 }
 
+/* kosmos#10451: the colleagues block of one agent's file, healed and written (quiet when only respelled toward the bare
+   word). For respellEveryone; the writers that heal it on their own way (tellAgent, you, policy) keep doing so. */
 function healColleaguesFile(sessionName, roster) {
   try {
     if (!heldExactly(sessionName, roster)) return { state: TOLD.COULD_NOT, because: 'we could not find an agent with exactly this name on this computer', changed: false };
@@ -4609,10 +4632,10 @@ function healColleagues(text, sessionName, opts) {
   const at = findBlock(String(text == null ? '' : text), mm.START, mm.END);
   if (!at || at.ambiguous) return text;
   const healed = spliceBlock(text, mm.blockBody(sessionName), mm.START, mm.END);
-  // Any heal that puts the full path back (alone, or with other changes) is left to respellEveryone, which owes the
-  // colleagues re-read; these writers would owe their own section, and the agent would keep the bare word.
-  // Told by its bare count dropping: an old block that never taught the bare word heals as before, whatever it adds.
-  if (opts && opts.towardBareOnly && bareCount(healed) < bareCount(text)) return text;
+  // A block that teaches the bare word to an agent for whom it is no longer safe is left to respellEveryone (alone, or
+  // with other changes), which owes the colleagues re-read; these writers would owe their own section, and the agent
+  // would keep the bare word. An agent still on the bare word, or a block that never taught it, heals as before.
+  if (opts && opts.towardBareOnly && healed !== text && colleaguesTeachBare(text) && kosmosCliShownFor(sessionName) !== 'kosmos') return text;
   return healed;
 }
 
