@@ -8,9 +8,8 @@
    - `engine/remote-report.js` reads `<Kosmos home>/app-last.json` and adds `appLast` to the standing report.
    - Fixed values only. No file, or no valid exit, sends nothing.
 2. **kosmos-relay:** `coordinator/src/macremote.rs` keeps `appLast` (`one_of` per field, a bounded `at`). Until then the coordinator drops the key it does not know, so this slice is safe first.
-3. **native-app/main.swift:** writes the record.
+3. **native-app/main.swift:** writes the record. **Two files, so the board always reads a finished run:** the live state goes in `app-run.json` (rewritten every 10 s and at quit, with `running`), and `app-last.json` is written only at launch, from the `app-run.json` the previous run left (an uncleared `running` becomes `exit: unclean`). Writing live state into `app-last.json` would drop the previous run's answer the moment the app relaunched, which is when it is needed.
    - While running: the main thread's stall (a background timer that times a no-op on the main queue), a script ping to the page, own or other computer, and time since the last wake.
-   - At launch: an uncleared `running` becomes `exit: unclean` in app-last.json.
    - Waits until the hosted-Mac jam (#9889) allows a native-app PR.
 
 ## The record (pinned in the test; the app and the coordinator take the same lists)
@@ -27,7 +26,7 @@
 - **Having the board time the app:** the board cannot see the app's main thread or its page.
 
 ## Weakest premise
-That the app's record will use these exact values. They are pinned here first, so slice 3 must match them, or it changes this test in the same PR.
+That the app's record will use these exact values. They are pinned here first, so slice 3 must match them, or it changes this test in the same PR. One shape to match exactly: `at` is an integral JSON number on a whole minute (Swift's `timeIntervalSince1970` is a fraction; round it down to the minute), or every record reads `at: null`.
 
 ## Tests
 `engine/remote-report-applast-10493.test.js`:
@@ -35,6 +34,7 @@ That the app's record will use these exact values. They are pinned here first, s
 - an exit off its list, other fields off their lists, and extra keys;
 - the bounds on `at`, and text that is not a JSON object;
 - the read from a folder: missing, present, and over the size cap (valid JSON padded with spaces, so only the cap refuses it);
-- a non-installed board reads nothing.
+- on a Mac, the installed home is read and a non-installed board reads nothing; off a Mac nothing is read;
+- a folder or a FIFO at the path is not read (the FIFO opened without blocking: without O_NONBLOCK the open waits forever).
 
 Mutants: dropping the size cap and dropping the list check each go red.
