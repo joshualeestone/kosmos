@@ -2,17 +2,17 @@
 pre_challenge: true
 method: challenge-loop
 branch: geminislice-10228
-diff_hash: 67837bcbfb950017a4763f022740d3a7478538fbfe8367b1d91ca12d2e5c9a6c
+diff_hash: b3c07cf339f96a4f698556a3171d3ecfe7a1348ea632d7536fa7e6e4c7959229
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-08T13:02:12Z
-iterations: 4
+timestamp: 2026-12-08T14:14:35Z
+iterations: 5
 converged: true
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
-**Iterations:** 4
+**Iterations:** 5 (4 before the rebase onto main, 1 on the hand resolution after it)
 **Converged:** Yes
 **Total findings:** 9 (0 BLOCKERs, 9 WARNINGs, 0 CONVENTIONs, 12 NITs)
 **Fixed:** 5 | **Deferred:** 4 | **Asked (awaiting user):** 0
@@ -57,6 +57,14 @@ Focused test supervisor.keychainwall-10228.test.js: 19 of 19 at the final head.
 **Self-generated:** 0 of the above
 **Duplicates of prior findings:** 2 (pane-only GEMINI_SANDBOX = #4, DEFERRED; keychain sign-in lost = #6, DEFERRED)
 **Converged** - no new actionable findings.
+
+#### Iteration 5 (after the rebase onto main, on the hand resolution only)
+**Reviewer model:** sonnet
+**Scope:** main's #10485 (kosmos#10260) changed engine/keychainwall.js in the same two places; the rebase was resolved by hand (keep main's log-folder comment and LOG_FOLDERS deny line, add gemini to RUNNERS; export both geminiSandboxOn and LOG_FOLDERS). Every other file's diff is byte-identical to the reviewed 1e2915c2d0.
+**New findings:** 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 0 NITs
+**Checked:** the profile string's joins and its single closing semicolon; the LOG_FOLDERS deny line intact; gemini in RUNNERS; both sides' exports; nothing dropped or doubled; the test file uses only real exports.
+Validation passed at the rebased head; supervisor.keychainwall-10228.test.js 23 of 23 (19 of this branch, 4 of #10485).
+**Converged** - no new findings.
 
 ### Final Ledger
 
