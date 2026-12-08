@@ -55,8 +55,10 @@ red; deleting the runs-on alternative made the text pin red.
 
 ## Review 1 (fixed)
 
-- The checkout's `blob:none` filter now applies only on a GitHub-hosted runner: a self-hosted runner reuses its
-  workspace, and a partial fetch into it would leave the clone partial for the node jobs after it. Pinned in the guard.
+- (Superseded at the 12-08 rebase.) Review 1 limited the checkout's `blob:none` filter to GitHub-hosted runners, so a
+  reused self-hosted workspace would not turn partial under the node jobs. Main's #9889 has since made every suite job a
+  partial clone on purpose, and fetches the one past file it reads (the merge base's web/index.html) in its own step. So
+  this branch now takes main's checkout as it is, and the guard line that pinned the hosted-only filter is removed.
 - The suite comment that said the macOS-only commands never run on the self-hosted Mac now says when they can.
 - The "set but names no shard" log line says where each job stays.
 
