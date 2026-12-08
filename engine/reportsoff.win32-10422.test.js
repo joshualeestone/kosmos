@@ -1,9 +1,8 @@
 'use strict';
 require('../test-support/tmpscope');   // this process's temp folders, removed when it exits (os.tmpdir() is ours)
 /**
- * kosmos#10422 slice 2: a Windows Claude card carries reportsOff while one of the agent's live runs holds the report
- * hook's reporting-off mark (written when the hook tells a session at its start that reporting is off, removed when it
- * tells it reporting is on again). The board finds the mark from the run's agent token, which it holds.
+ * kosmos#10422 slice 2: a Windows Claude card carries reportsOff while the agent's current run holds the report hook's
+ * reporting-off mark and has not reported since it was written. The board finds the mark from the run's agent token, which it holds.
  *   node --test engine/reportsoff.win32-10422.test.js
  */
 const fs = require('node:fs');
@@ -64,12 +63,26 @@ test('kosmos#10422: a report from this run recorded after the mark clears it; on
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'thr-'));
   const { name, token, instance } = launched();
   markIn(dir, token);
-  const markMs = fs.statSync(require('./kosmos-report-hook').reportOffMarkFor(token, dir)).mtimeMs;
+  const markMs = fs.statSync(hook.reportOffMarkFor(token, dir)).mtimeMs;
   const row = (ms, inst) => ({ found: true, state: 'working', at: new Date(ms).toISOString(), instance: inst });
   assert.deepEqual(status.reportsOffFields(name, row(markMs + 1000, instance), dir), {}, 'this run\'s report did not clear it');
   assert.deepEqual(status.reportsOffFields(name, row(markMs + 1000, 'another-run'), dir), { reportsOff: true }, 'another run\'s report cleared it');
   assert.deepEqual(status.reportsOffFields(name, row(markMs + 1000, null), dir), { reportsOff: true }, 'a row naming no run (a server row) cleared it');
   assert.deepEqual(status.reportsOffFields(name, row(markMs - 60000, instance), dir), { reportsOff: true }, 'a report from before the mark cleared it');
+});
+
+test('kosmos#10422: a later row naming no run (an operator clear) does not bring the mark back once this run has reported', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'thr-'));
+  const { name, token, instance } = launched();
+  markIn(dir, token);
+  const markMs = fs.statSync(hook.reportOffMarkFor(token, dir)).mtimeMs;
+  for (let i = 0; i < 200 && Date.now() <= markMs + 1; i++) await new Promise((r) => setTimeout(r, 10));
+  const selfreport = require('./selfreport');
+  assert.deepEqual(status.reportsOffFields(name, selfreport.read(name), dir), { reportsOff: true }, 'premise: marked before any report');
+  assert.ok(selfreport.record(name, { state: 'working', auto: true, instance }).recorded, 'premise: the run reported');
+  assert.ok(selfreport.record(name, { state: 'idle', by: 'operator' }).recorded, 'premise: a row naming no run was written after it');
+  assert.notEqual(selfreport.read(name).instance, instance, 'premise: the latest row is not the run\'s');
+  assert.deepEqual(status.reportsOffFields(name, selfreport.read(name), dir), {}, 'a later server row brought the mark back');
 });
 
 test('kosmos#10422: two agents whose names share a token file (case folds) each read only their own run', () => {

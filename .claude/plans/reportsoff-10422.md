@@ -77,3 +77,16 @@ card half of the card's "Done when": the agent's card showed the fallback in the
   its OFF notice then, and the hover says it clears when reports arrive: the safe direction, by design.
 - Deferred: the per-snapshot token read and stat per Windows Claude card. Small, never throws; a cache is not worth its
   own staleness rules yet.
+
+## Round 5
+
+- **Phone and CLI words:** `engine/cardlabel.js` (the second copy of the page's words, for the iPhone, `kosmos report
+  show` and diagnostics) says "Not reporting" for an idle reportsOff card too; cardlabel-5959 lists three cards for it.
+- **Any report of the run since the mark clears it, not only the latest row:** `selfreport.reportedByRunSince` scans
+  the record's tail (read only while a mark stands), so an operator's clear after the run reported does not bring the
+  mark back. Weakest premise: a run whose report has scrolled out of the 64 KB tail reads as not reported (marked), the
+  safe direction.
+- **Hover:** "Kosmos did not get reports from this agent when its session started, ..." The hook also writes the mark
+  when the board refused or did not record the report, where the board was reachable, so it no longer says "could not
+  reach".
+- Mutants added, each red: the tail scan removed, the cardlabel line removed.

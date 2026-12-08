@@ -45,6 +45,9 @@ test('#5959: the special cases agree (question, permission prompt, crash loop, r
     { state: 'idle', deliveryStall: null },   // #7212 control
     { state: 'idle', neverTurned: true },   // #7786
     { state: 'working', neverTurned: true },   // #7786 control: only on idle
+    { state: 'idle', reportsOff: true },   // kosmos#10422
+    { state: 'idle', reportsOff: true, neverTurned: true },   // kosmos#10422: before "Not started yet"
+    { state: 'working', reportsOff: true },   // kosmos#10422 control: only on idle
     { state: 'restarting', disruption: { cause: 'model' }, modelName: 'Opus' },
     { state: 'restarting', disruption: { cause: 'model' } },
     { state: 'restarting', disruption: { cause: 'provider', timedOut: true } },
