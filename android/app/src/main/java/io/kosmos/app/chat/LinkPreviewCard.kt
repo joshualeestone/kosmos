@@ -191,7 +191,7 @@ class LinkPreviewPictures<T>(
         scope.launch {
             // TAKE with the picture, or what the answer came to (LinkPreview.pictureAnswer). Cancelled with the chat: the
             // store is then not written at all.
-            val (answer, pic) = withContext(io) {
+            val (answer, pic) = withContext<Pair<LinkPreview.Answer?, T?>>(io) {
                 gate.withPermit {
                 // The card may have left the screen while this waited its turn (a fast scroll): no fetch for it then.
                 if ((_store.value.shown[path] ?: 0) == 0) return@withContext null to null
