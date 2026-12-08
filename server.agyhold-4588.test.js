@@ -281,6 +281,7 @@ for (const [name, anchor, re] of AUTOMATIC) {
 test('#4588 B pin: autohandoffTick\'s send seam defaults to chat.deliverAutomatic, and the timer passes no other', () => {
   assert.match(CODE, /async function autohandoffTick\(bands, postAsked, read = sweepRosterWait, fresh = safeRoster, settings = \(\) => store\.readSettings\(\), send = chat\.deliverAutomatic\)/);
   assert.match(CODE, /await autohandoffTick\(autohandoffBands, autohandoffPostAsked\);/, 'the timer passes its own send');
+  assert.equal((CODE.match(/autohandoffTick\(/g) || []).length, 2, 'a second caller of autohandoffTick could pass another send');
 });
 
 test('#4588 B pin: the connlost-heal timer stays on chat.deliver (it counts a try before delivering)', () => {
