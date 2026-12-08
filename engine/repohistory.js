@@ -109,7 +109,8 @@ const MAX_GIT_ENTRIES = 200000;
    - no link anywhere inside the .git folders, found without following any (MAX_GIT_ENTRIES at most, or refused).
    Only files inside the checkout's own .git are read, so nothing outside it is opened (no privacy prompt, no download
    of a cloud file). */
-const FAR_RESOLVED = /^\/\/|^\/net\/|^\/Network\//i;
+// With or without a slash after it: the folder /net itself is the mount point (review 8's test touched it).
+const FAR_RESOLVED = /^\/\/|^\/net(\/|$)|^\/Network(\/|$)/i;
 /* A plain local path: no backslash, //, /net/, /Network/ or scheme:// as written, nor once resolved (with Windows'
    backslashes read as slashes, so a resolved C:\x passes and a resolved \\host does not; review 6). */
 function plainPath(from, v, pathImpl = path) {
@@ -126,40 +127,44 @@ const PLAIN_WORKTREE_LINE = /^[ \t]*worktree[ \t]*=[ \t]*([A-Za-z0-9._\/:-]+)[ \
 // after a byte-order mark (review 7 reproduced both).
 const INCLUDE_SECTION = /\[[ \t]*include/i;
 
-/* The real path of p, found one part at a time without ever touching a path to another computer: each link is read as
-   text and refused if it names one, before anything follows it (review 7: a link in the checkout's working files on
-   the way to a .git file's gitdir was followed by lstat itself). null when any step names another computer, or after
-   40 links. A part that does not exist ends the walk with the rest joined on, as resolved. */
-function safeReal(p, fsImpl = fs, pathImpl = path) {
+/* The real path of rel (absolute, or relative to the real folder base), found one part at a time as the file system
+   finds it, never touching a path to another computer: each link is read as text and refused if it names one before
+   anything follows it (review 7), and a ".." goes up from wherever the links before it really led, not from the text
+   (review 8: "lnk/../x" is lnk's real parent's x, which a textual resolve put somewhere else). With within (the real
+   export roots), a part that is neither inside one of them nor on the way down to one is refused before it is touched
+   (review 8: a hung mount outside them would stall the board). null when refused, after 40 links, or when a part does
+   not exist. */
+function safeReal(rel, fsImpl = fs, pathImpl = path, base = null, within = null) {
   const far = (x) => FAR_RESOLVED.test(String(x).replace(/\\/g, '/'));
-  let target = pathImpl.resolve(p);
-  if (far(target)) return null;
+  const onTheWay = (p) => !within || within.some((r) => p === r || p.startsWith(r.endsWith(pathImpl.sep) ? r : r + pathImpl.sep)
+    || r.startsWith(p.endsWith(pathImpl.sep) ? p : p + pathImpl.sep));
   let hops = 0;
-  for (;;) {
-    const root = pathImpl.parse(target).root;
-    const parts = target.slice(root.length).split(/[\\/]+/).filter(Boolean);
-    let cur = root;
-    let followed = false;
-    for (let i = 0; i < parts.length; i++) {
-      const next = pathImpl.join(cur, parts[i]);
-      if (far(next)) return null;
+  const walk = (from, text) => {
+    if (far(text)) return null;
+    const abs = pathImpl.isAbsolute(text);
+    const root = abs ? pathImpl.parse(text).root : null;
+    if (!abs && from === null) return walk(null, pathImpl.resolve(text));
+    let cur = root || from;
+    for (const seg of (root ? text.slice(root.length) : text).split(/[\\/]+/).filter(Boolean)) {
+      if (seg === '.') continue;
+      if (seg === '..') { cur = pathImpl.dirname(cur); continue; }
+      const next = pathImpl.join(cur, seg);
+      if (far(next) || !onTheWay(next)) return null;
       let st;
-      try { st = fsImpl.lstatSync(next); } catch { return pathImpl.join(next, ...parts.slice(i + 1)); }
+      try { st = fsImpl.lstatSync(next); } catch { return null; }
       if (st.isSymbolicLink()) {
         if (++hops > 40) return null;
         let link;
         try { link = fsImpl.readlinkSync(next); } catch { return null; }
-        if (ODD_PATH.test(link) && !/^[a-z]:[\\/]/i.test(link) && !/^\//.test(link)) return null;
-        const to = pathImpl.resolve(cur, link);
-        if (far(link) || far(to)) return null;
-        target = pathImpl.join(to, ...parts.slice(i + 1));
-        followed = true;
-        break;
+        cur = walk(cur, link);
+        if (cur === null) return null;
+        continue;
       }
       cur = next;
     }
-    if (!followed) return cur;
-  }
+    return cur;
+  };
+  return walk(base, rel);
 }
 const inside = (p, roots, pathImpl = path) => !roots || roots.some((r) => p === r || p.startsWith(r.endsWith(pathImpl.sep) ? r : r + pathImpl.sep));
 
@@ -176,11 +181,12 @@ async function unsafeToOpen(gitDir, fsImpl = fs, timeLeft = () => 1, within = nu
   // A named place is taken only as a plain local path whose real path, found without following any link blindly, is
   // inside the folders being exported (so nothing outside them is touched: no privacy prompt, no cloud download).
   const plain = (from, v) => {
-    const p = plainPath(from, v);
-    const real = p && safeReal(p, fsImpl);
+    if (!plainPath(from, v)) return null;
+    const real = safeReal(v, fsImpl, path, from, within);
     return real && inside(real, within) ? real : null;
   };
-  const real = safeReal(gitDir, fsImpl);
+  if (!lstat(gitDir)) return 'its .git could not be found (its folder name may have been masked in this list)';
+  const real = safeReal(gitDir, fsImpl, path, null, within);
   if (!real || !inside(real, within)) return 'its .git is reached through a link to another place';
   gitDir = real;
   const top = lstat(gitDir);
@@ -321,7 +327,7 @@ async function notOnARemote(skipped, skippedExtra, roots, deps = {}) {
   const repos = [];
   const why = [];
   const commons = new Set();
-  const realRoots = (roots || []).map((x) => safeReal(x.path)).filter(Boolean);
+  const realRoots = (roots || []).map((x) => safeReal(path.resolve(x.path))).filter(Boolean);
   if (found.length && !(await gitHere(deps))) return { repos, incomplete: true, why: ['git is not installed on this computer, so no repository could be checked'] };
   if (skippedExtra > 0) why.push('more folders were left out than this download names');
   if (found.length > MAX_REPOS) why.push(`only the first ${MAX_REPOS} repositories were checked`);
