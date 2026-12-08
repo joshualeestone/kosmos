@@ -5,6 +5,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -50,9 +51,12 @@ internal fun MessageTable(t: ChatMarkdown.Table, p: ChatPalette, budget: Dp, cel
     val spoken = remember(drawn) { ChatMarkdown.tableSpoken(drawn) { it } }
     val measurer = rememberTextMeasurer()
     val capDp = 200.0 * scale
-    // The words' floors, measured in the fonts the cells are drawn in (16 sp: regular, the header's semibold, bold, code).
-    val floors = remember(t, drawn, scale, density.density) {
-        val base = TextStyle(fontSize = 16.sp)
+    // The words' floors, measured in the style the cells are drawn in: Text's own (LocalTextStyle, Material's body with
+    // its 0.5 sp letter spacing) at 16 sp, regular, the header's semibold, bold and code. Measured in a plain style they
+    // came out a letter short and a word split across lines (the first device run: "Sectio n", "Tuesda y").
+    val drawnStyle = LocalTextStyle.current.merge(TextStyle(fontSize = 16.sp, lineHeight = 21.sp))
+    val floors = remember(t, drawn, scale, density.density, drawnStyle) {
+        val base = drawnStyle
         val styles = mapOf(
             ChatMarkdown.WordStyle.REGULAR to base,
             ChatMarkdown.WordStyle.SEMIBOLD to base.copy(fontWeight = FontWeight.SemiBold),
@@ -86,7 +90,10 @@ internal fun MessageTable(t: ChatMarkdown.Table, p: ChatPalette, budget: Dp, cel
         // The offered width is never read: the size depends only on the cells, the text size and the budget.
         val px = density.density.toDouble()
         val natural = DoubleArray(columns)
-        cells.forEachIndexed { i, c -> natural[i % columns] = maxOf(natural[i % columns], c.maxIntrinsicWidth(Constraints.Infinity).toDouble()) }
+        // One pixel over each cell's own width: a cell laid out at exactly its intrinsic width can wrap its last word (the
+        // padding's dp is rounded to pixels once for the intrinsic and per side for the layout). Measured on the first
+        // device run: "Section" and "Tuesday" split at their columns' natural widths, 72.8 and 77.0 dp, never narrowed.
+        cells.forEachIndexed { i, c -> natural[i % columns] = maxOf(natural[i % columns], c.maxIntrinsicWidth(Constraints.Infinity) + 1.0) }
         val widths = ChatMarkdown.columnWidths(natural.toList(), capDp * px, floors.map { it * px }, budget.value * px)
             .map { kotlin.math.floor(it).toInt() }
         val rowCount = (cells.size + columns - 1) / columns
