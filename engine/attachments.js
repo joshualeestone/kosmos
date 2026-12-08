@@ -394,7 +394,8 @@ function rowField(rec) {
   if ((rec.kind === 'image' || rec.kind === 'pdf') && !tooBigToPreview(rec)) preview = '/api/attachment/' + rec.id + '/preview';
   else if (rec.kind === 'text') preview = textHead(rec.file);
   return { id: rec.id, name: rec.name, type: rec.type, size: rec.size, kind: rec.kind, url: '/api/attachment/' + rec.id, preview,
-    ...(rec.incomplete === true ? { incomplete: true } : {}) };   // kosmos#9016: the page says it beside the file
+    ...(rec.incomplete === true ? { incomplete: true } : {}),   // kosmos#9016: the page says it beside the file
+    ...(rec.caption ? { caption: rec.caption } : {}) };   // kosmos#10470: what the person wrote on this file, kept with the row
 }
 
 /* #6734: a text file's first TEXT_SNIPPET characters, read from its first bytes only (a 100 MB log is not read whole
@@ -676,8 +677,27 @@ function wireNote(recs) {
     const head = small
       ? small + ' (a smaller JPEG copy: ' + factsOf({ kind: 'image', file: small, type: 'image/jpeg' }) + '); the original: ' + r.file + ' (' + factsOf(r) + ')'
       : r.file + ' (' + factsOf(r) + ')';
-    return ' [attached file: ' + head + asText(r) + notWhole(r) + ']';
+    return ' [attached file: ' + head + asText(r) + notWhole(r) + captionNote(r) + ']';
   }).join('');
+}
+/* kosmos#10470: what the person wrote on this one file, said inside that file's own bracket, so a message with three
+   photos says which is which:
+      [attached file: /…/IMG_2.jpg (image/jpeg, 4032x3024, 2.1 MB); the person's caption for this file: "the cracked hinge"]
+   The words are the person's, cleaned by cleanCaption below before they get here. */
+function captionNote(r) { return r && typeof r.caption === 'string' && r.caption ? '; the person\'s caption for this file: "' + r.caption + '"' : ''; }
+/* A caption as it is kept and typed: one line of at most MAX_CAPTION characters. Control and invisible direction
+   characters become a space (the note is typed into a terminal, and chat.js refuses a trailer with a control
+   character, which would refuse the whole message). Square brackets become round ones and a double quote a single
+   one, so a caption can neither close the note's bracket nor its own quotation. '' for anything that is not text or
+   that cleans to nothing. */
+const MAX_CAPTION = 200;
+function cleanCaption(v) {
+  if (typeof v !== 'string') return '';
+  const one = v.normalize('NFC')
+    .replace(/[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb]/g, ' ')
+    .replace(/\[/g, '(').replace(/\]/g, ')').replace(/"/g, '\'')
+    .replace(/\s+/g, ' ').trim();
+  return Array.from(one).slice(0, MAX_CAPTION).join('').trim();
 }
 /* kosmos#9016: an agent is told a file is not whole, so it asks for it again instead of working from part of it. */
 function notWhole(r) { return r && r.incomplete === true ? '; INCOMPLETE: its ending could not be found, so it may be cut short. Ask for it to be sent again before relying on it' : ''; }
@@ -693,13 +713,17 @@ function asText(r) {
 
 /** Resolve a request's attachment ids (either `attachment: id` or
     `attachments: [ids]`, at most MAX_PER_MESSAGE) to records owned by this
-    scope and owner. Returns { ok: true, recs } or { ok: false, because }. */
+    scope and owner. Returns { ok: true, recs } or { ok: false, because }.
+    kosmos#10470: `captions: { <id>: words }` puts a caption on the record of
+    that file for this message only (a copy: the stored record is unchanged).
+    A caption for an id the message does not carry is ignored. */
 const MAX_PER_MESSAGE = 10;
 function resolveForMessage(body, scope, owner, refusal) {
   const ids = Array.isArray(body && body.attachments) ? body.attachments.slice() : [];
   if (body && body.attachment) ids.unshift(body.attachment);
   if (!ids.length) return { ok: true, recs: [] };
   if (ids.length > MAX_PER_MESSAGE) return { ok: false, tooMany: true, because: 'a message can carry ' + MAX_PER_MESSAGE + ' files; send these first' };
+  const captions = body.captions && typeof body.captions === 'object' && !Array.isArray(body.captions) ? body.captions : null;
   const recs = [];
   const seen = new Set();
   for (const id of ids) {
@@ -707,7 +731,8 @@ function resolveForMessage(body, scope, owner, refusal) {
     seen.add(String(id));
     const rec = read(id);
     if (!rec || rec.scope !== scope || rec.owner !== owner) return { ok: false, because: refusal };
-    recs.push(rec);
+    const said = captions && Object.prototype.hasOwnProperty.call(captions, String(id)) ? cleanCaption(captions[String(id)]) : '';
+    recs.push(said ? { ...rec, caption: said } : rec);
   }
   return { ok: true, recs };
 }
@@ -720,4 +745,4 @@ function rowFields(recs) {
   return { attachment: list[0], attachments: list };
 }
 
-module.exports = { MAX_BYTES, MAX_WORDS, TOO_LARGE, NOT_WHOLE, incompleteZip, PART, ORPHAN_AGE_MS, MAX_THUMBNAIL_BYTES, sweepOrphans, discardStored, MAX_PER_MESSAGE, ROOT, kindOf, imageTypeOf, renderPdf, hasRenderer, safeName, save, saveFilled, saveStream, read, rowField, rowFields, resolveForMessage, preview, previewFile, wireNote, imageFacts, signatureType, sizeWords, setRenderer };   // #4997: imageTypeOf, renderPdf and hasRenderer for engine/filepreview.js
+module.exports = { MAX_BYTES, MAX_WORDS, TOO_LARGE, NOT_WHOLE, incompleteZip, PART, ORPHAN_AGE_MS, MAX_THUMBNAIL_BYTES, sweepOrphans, discardStored, MAX_PER_MESSAGE, MAX_CAPTION, cleanCaption, ROOT, kindOf, imageTypeOf, renderPdf, hasRenderer, safeName, save, saveFilled, saveStream, read, rowField, rowFields, resolveForMessage, preview, previewFile, wireNote, imageFacts, signatureType, sizeWords, setRenderer };   // #4997: imageTypeOf, renderPdf and hasRenderer for engine/filepreview.js
