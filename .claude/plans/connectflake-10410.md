@@ -27,9 +27,9 @@ session before it launches (review round 7 found the stall check reading that la
 Three start stalls in a row throw (a slow start(), not a stalled runner); the skip is only for timing misses after the
 prompt was reached. The worst case, three stalled attempts, is about 40 s against Windows' 60 s per-test limit.
 
-A second test makes the first attempt land late on purpose (submitting 2700 ms after the prompt) and asserts it
-a later attempt was judged (judgedOn >= 2, red if the late attempt were judged or firstSleep stopped reaching it). It covers the late-submit arm; the start-stall arm is
-reasoned from the code, not exercised. A broken reset reads red on any attempt that is judged (measured: the reset
+A second test makes the first attempt land late on purpose (submitting 2700 ms after the prompt) and asserts that a
+later attempt was judged (judgedOn >= 2, red if the late attempt were judged or firstSleep stopped reaching it). It
+covers the late-submit arm; the start-stall arm is reasoned from the code, not exercised. A broken reset reads red on any attempt that is judged (measured: the reset
 removed from connect.js, both tests red).
 
 **Rejected:** widening the margins again (the run stalled by about 4 s; any fixed margin loses to a larger stall);
