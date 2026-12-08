@@ -62,14 +62,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
-import io.kosmos.app.chat.LinkPreviewUnder
-import io.kosmos.app.chat.LinkPreviewPictures
-import io.kosmos.app.chat.LinkPreviewColors
 import io.kosmos.app.agents.AgentsPalette
 import io.kosmos.app.agents.agentsPalette
 import io.kosmos.app.board.Agents
 import io.kosmos.app.board.Rooms
 import io.kosmos.app.board.RoomsPoller
+import io.kosmos.app.chat.LinkPreviewColors
+import io.kosmos.app.chat.LinkPreviewPictures
+import io.kosmos.app.chat.LinkPreviewUnder
 import io.kosmos.app.sweep.SweepDots
 import kotlinx.coroutines.delay
 

@@ -51,6 +51,16 @@ no parse, no card, no picture, no spoken words. Liu Kang assigned it (m9079): ow
   one stop per card keeps the link activatable.
 - A disk cache: the iPhone keeps nothing on disk.
 
+## Known differences from the iPhone, stated
+
+- An address with any character outside RFC 3986, a non-ASCII host or path included, gets no card here (the iPhone may
+  draw one): the price of never naming one host while opening another. The Mac normally sends a normalised address.
+- On a row with files, the card is drawn only under words that say more than the file names (the bubble's own rule).
+- A room's pictures are dropped once on the room's first showing too (the drop effect's first run), and a drop lets a
+  card ask again while an earlier request is on its way: at most one extra request, its answer thrown away.
+- Untested on the JVM, stated: the Compose re-ask keys (a retry while the card stays on screen) and the chat's store
+  ending with its scope; the store's rules and the loader are tested, the wiring is read.
+
 ## Weakest premise
 
 That the card is right without a device check: it is checked by unit tests and reading only, since no emulator runs

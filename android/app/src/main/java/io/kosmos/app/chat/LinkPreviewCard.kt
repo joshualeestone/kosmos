@@ -190,8 +190,10 @@ class LinkPreviewPictures<T>(
                         ?: return@withContext (if (LinkPreview.noSessionYet(mac, path, c)) LinkPreview.Answer.RETRY else LinkPreview.Answer.SETTLED) to null
                     val got = fetch(request, LinkPreview.pictureMaxBytes)
                     when (val a = LinkPreview.pictureAnswer(got.status, got.contentType, got.bytes, got.oversize)) {
-                        // A picture that will not decode, or throws in the decoder, settles: the same bytes would come again.
-                        LinkPreview.Answer.TAKE -> (try { decode(got.bytes!!) } catch (e: CancellationException) { throw e } catch (_: Exception) { null })
+                        // A picture that will not decode, or throws in the decoder (running out of memory included), settles:
+                        // the same bytes would come again.
+                        LinkPreview.Answer.TAKE -> (try { decode(got.bytes!!) } catch (e: CancellationException) { throw e }
+                            catch (_: Exception) { null } catch (_: OutOfMemoryError) { null })
                             ?.let { LinkPreview.Answer.TAKE to it } ?: (LinkPreview.Answer.SETTLED to null)
                         else -> a to null
                     }

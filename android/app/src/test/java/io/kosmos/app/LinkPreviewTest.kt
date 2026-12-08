@@ -90,11 +90,19 @@ class LinkPreviewTest {
         assertNull(io.kosmos.app.rooms.roomPicturesKey("p1", projectsTab = true, boardOver = true))     // the board over it
         assertNull(io.kosmos.app.rooms.roomPicturesKey(null, projectsTab = true, boardOver = false))     // no room open
         // The app's foreground is not an input: a trip to the background does not change the key, so it drops nothing.
+        // And the host drops on a change of that key (the wiring this pure rule feeds).
+        val host = source("src/main/java/io/kosmos/app/rooms/RoomsHost.kt")
+        assertTrue(host.contains("LaunchedEffect(previews, roomPicturesKey(open, projectsTab, boardOver)) { previews?.drop() }"))
     }
 
     @Test fun aFileRowWithWordsKeepsItsCard() {
         val src = source("src/main/java/io/kosmos/app/chat/ChatScreen.kt")
-        val files = src.substringAfter("r.wayThrough == Chat.WayThrough.ATTACHMENT && r.files.isNotEmpty()").substringBefore("FileCards(r.files")
+        // Both ends must be there, so a missing anchor cannot turn the slice into the whole file (Kotlin's substringAfter
+        // returns the whole string when its delimiter is absent).
+        val from = src.indexOf("r.wayThrough == Chat.WayThrough.ATTACHMENT && r.files.isNotEmpty()")
+        val to = src.indexOf("FileCards(r.files", from)
+        assertTrue("the file row's branch is found", from >= 0 && to > from)
+        val files = src.substring(from, to)
         assertTrue("the file row draws the card under its words", files.contains("LinkPreviewUnder(pv, previews"))
     }
 
@@ -278,8 +286,14 @@ class LinkPreviewTest {
                 "app/src/main/java/io/kosmos/app/chat/LinkPreviewCard.kt").map { java.io.File(dir, it) }) if (f.isFile) src = f.readText()
             dir = dir.parentFile
         }
-        val card = src!!.substringAfter("fun LinkPreviewCard(").substringBefore("\n}\n")
-        val sem = card.substringAfter(".clearAndSetSemantics {").substringBefore("},")
+        val start = src!!.indexOf("fun LinkPreviewCard(")
+        val end = src.indexOf("\n}\n", start)
+        assertTrue("the card's function is found", start >= 0 && end > start)
+        val card = src.substring(start, end)
+        val from = card.indexOf(".clearAndSetSemantics {")
+        val to = card.indexOf("},", from)
+        assertTrue("its cleared semantics are found", from >= 0 && to > from)
+        val sem = card.substring(from, to)
         assertTrue(sem.contains("contentDescription = LinkPreview.spoken(preview)"))
         assertTrue(sem.contains("role = Role.Button"))
         assertTrue(sem.contains("onClick(label = \"Open\") { open(preview.url); true }"))
