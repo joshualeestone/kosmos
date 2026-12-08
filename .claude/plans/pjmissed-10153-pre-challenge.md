@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: pjmissed-10153
-diff_hash: 3bbffaf16570d55aecde8795e3ccaf9894335c61494e1de0647c3d5cd1de92f3
+diff_hash: a9a47097e16e2d2b29518e1f48cc9992c4d9c84bc550a247a504dfc363943eeb
 validation: passed
 subdir_audit: passed
 timestamp: 2026-12-06T00:41:30Z
@@ -96,3 +96,6 @@ pill, tile, Question-held suppression, person-reviewed count, route screen check
 CI's Windows shard 2 failed "no field the board sends is unknown to the page": #10146 listed missedForYou as unread on
 purpose, and this branch's project tile reads it. Taken off the list; server.test.js 371 tests, 0 failed (370 pass, 1
 skipped). No product code changed; diff_hash recomputed.
+
+#### Rebase onto missedtell-10146 at 8550db8070 (2026-12-08 12:19 CST)
+Resolved by hand, re-reviewed 1 round (sonnet, blind): the only conflict was server.test.js's UNREAD_ON_PURPOSE, where main had added the boardMemory entries; kept them, removed only missedForYou as before. Every other file's patch-id is identical to the reviewed range. No findings. 41 tests of this card and the unread-list test pass.
