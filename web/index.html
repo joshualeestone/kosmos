@@ -86681,7 +86681,7 @@ function msgCopyText(row) {
   if (!bd) return '';
   const c = bd.cloneNode(true);
   const names = [...c.querySelectorAll('.att-name')].map((n) => n.textContent.trim()).filter(Boolean);
-  c.querySelectorAll('.msg-nm, .msg-t, .msg-replyto, .msg-ext-tag, .msg-ext-as, .msg-ext-unv, .vh, .rxns, button, .att-pic, .att-meta, .att-txt, .lpv').forEach((n) => n.remove());   // .lpv: a link's preview card is not the message
+  c.querySelectorAll('.msg-nm, .msg-t, .msg-replyto, .msg-ext-tag, .msg-ext-unv, .msg-ext-as, .vh, .rxns, button, .att-pic, .att-meta, .att-txt, .lpv').forEach((n) => n.remove());   // .lpv: a link's preview card is not the message
   c.querySelectorAll('.msg-alsoans').forEach((n) => n.remove());   // kosmos#9424: the line above the other answered posts
   c.querySelectorAll('br').forEach((n) => n.replaceWith(document.createTextNode('\n')));
   c.querySelectorAll('p, li, div, pre, .mdcb').forEach((n) => n.after(document.createTextNode('\n')));   // .mdcb: a fenced block (pjRich)
