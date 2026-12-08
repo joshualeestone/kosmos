@@ -417,7 +417,7 @@ function tellAgent(sessionName, roster) {
     let next = record.state === 'saved'
       ? projects.spliceBlock(current.text || '', bodyFor(record.policies), START, END)
       : projects.removeBlock(current.text || '', START, END);
-    next = projects.healColleagues(next, sessionName);
+    next = projects.healColleagues(next, sessionName, { towardBareOnly: true });
     if (next === current.text) return { state: projects.TOLD.TOLD, because: null };
     // kosmos#10451: a write that only respells the kosmos command is quiet, and owes the running agent no re-read.
     const respelled = projects.spellingOnly(current.text, next);

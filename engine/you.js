@@ -214,7 +214,7 @@ function tellAgent(sessionName, roster, opts) {
     // colleagues block heals on THIS writer too: same shared, marker-gated
     // heal, and the equality short-circuit below still protects the
     // one-deep .previous undo on a no-drift file.
-    next = projects.healColleagues(next, sessionName);
+    next = projects.healColleagues(next, sessionName, { towardBareOnly: true });
     if (next === current.text) return { state: projects.TOLD.TOLD, because: null, changed: false };
     // kosmos#10451: a write that only respells the kosmos command is quiet, and owes the running agent no re-read.
     const respelled = projects.spellingOnly(current.text, next);

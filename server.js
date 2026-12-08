@@ -35106,11 +35106,14 @@ if (require.main === module) {
     process.stderr.write(`Kosmos could not refresh what agents are told about their projects: ${String(err && err.message)}\n`);
   }
   /* kosmos#10451: when the bare `kosmos` stops being safe for an agent (another kosmos on its PATH, an alias in the
-     person's profile), its projects section and colleagues block go back to the full path at once, and each agent whose
-     copy changed is owed a re-read. Coalesced: several PATHs can flip in one moment. */
+     person's profile), its projects section and colleagues block go back to the full path, and each agent whose copy
+     changed is owed a re-read. respellEveryone is the ONE writer that respells back (the others never do, see
+     projects.healColleagues), and it runs at once on a flip the lookup sees (coalesced), now at start (a flip saved
+     before a stop), and every RESPELL_MS (a kosmos that appeared in a folder is seen only when a line is next built).
+     It writes only what differs. */
   {
     let respellQueued = false;
-    require('./engine/clipath').onBareWithdrawn(() => {
+    const respellNow = () => {
       if (respellQueued) return;
       respellQueued = true;
       setImmediate(() => {
@@ -35119,7 +35122,12 @@ if (require.main === module) {
           process.stderr.write(`Kosmos could not rewrite agents' kosmos command after it stopped being safe: ${String(err && err.message)}\n`);
         }
       });
-    });
+    };
+    require('./engine/clipath').onBareWithdrawn(respellNow);
+    respellNow();
+    const RESPELL_MS = 10 * 60 * 1000;
+    const respellTick = setInterval(respellNow, RESPELL_MS);
+    if (respellTick && typeof respellTick.unref === 'function') respellTick.unref();
   }
   /* kosmos#5297: the re-read lines owed (engine/instructionreread.js), a pass every INSTRUCTION_REREAD_MS from boot (it
      returns at once when nothing is owed). A line goes only to an agent idle at two passes running, so the first lands
