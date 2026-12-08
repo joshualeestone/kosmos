@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: wnguard-10252
-diff_hash: d8e224bb59520d11fc69c4904243921a3fb0abeebc9b53c7e07718e599502eb1
+diff_hash: 951b9e193c55c63c2fbb72871da1baae16b762b843997093661f3cc34a3e8c27
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-06T20:47:32Z
+timestamp: 2026-12-08T12:51:32Z
 iterations: 5
 converged: true
 ---
@@ -80,3 +80,7 @@ None.
 - [STRENGTH] The trap call cannot change the exit code, runs only for a finished cut, and nothing prints after it; run under bash 3.2 by two reviewers.
 - [STRENGTH] A reason with quotes, backticks, a dollar sign or a newline prints as given, on one line.
 - [STRENGTH] Validation on the final tree: yarn test:pre-pr PASSED (80 test files and the gates); subdir audit rc 0; the three shell tests pass (50 checks; ALL PASS; all passed).
+
+## 2026-12-08: rebased onto main
+
+Parked by the pool (did not rebase cleanly). The one conflict was package.json test:shell, resolved by hand as main's line plus this branch's one entry (bash tools/test-whats-new-optout-10252.sh). Re-reviewed 1 blind round (sonnet): no BLOCKER; its WARNING (the branch was behind a newer main) is answered by rebasing again, clean. Tests: test-whats-new-optout-10252.sh 50/50, tools.cut-home-2724 11/11, tools.release-gate 72/72.
