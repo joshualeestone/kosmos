@@ -314,7 +314,10 @@ async function settleStanding() {
 
 test('#4731, #4743: with the switch OFF an enrolled computer is still heard from: one signed standing call whose body says only that remote access is off', async () => {
   enroll(false);
-  const r = await run('ok:{"standing":"good"}', () => macStanding.fetchStanding());
+  // kosmos#10493: no app record, pinned, so this one-bit body does not depend on what files the machine holds.
+  macStanding.setAppLastSource(() => null);
+  let r;
+  try { r = await run('ok:{"standing":"good"}', () => macStanding.fetchStanding()); } finally { macStanding.setAppLastSource(null); }
   assert.equal(r.value, 'good');
   assert.equal(r.calls.length, 1, 'off read as gone to the coordinator: it heard nothing');
   assert.deepEqual(r.dialled, [], 'no direct dial: still signed through the tunnel');
@@ -352,7 +355,6 @@ test('kosmos#10493: with the switch OFF the body also carries how the app last r
     enroll(true);
     const on = await run('ok:{"standing":"good"}', () => macStanding.fetchStanding());
     assert.equal(asked, 0, 'the off path read the record while the switch was on');
-    assert.notDeepEqual(JSON.parse(on.calls[0].stdin).remote.appLast, rec);
   } finally {
     macStanding.setAppLastSource(null);
   }

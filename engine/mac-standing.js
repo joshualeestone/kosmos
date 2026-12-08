@@ -125,15 +125,16 @@ async function fetchStanding() {
        kosmos#4743: the body says {"remote":{"on":false}}, so the account page can say
        "Remote access off, last heard from ..." instead of "Answering now". No remote-access report
        field goes out. kosmos#10493: the one addition is `appLast`, how the Mac app's last run ended
-       (remote-report.js appLast, the same fields the on report carries), so a freeze is recorded
-       whatever the switch says. */
+       (remote-report.js appLast, the same fields the on report carries). A coordinator keeps it from
+       an off check-in only once kosmos-relay's half of this follow-up lands; before that it is ignored. */
     const settings = remote.read();
     if (settings.ok !== true) return null;   // #4308: an unreadable settings file says nothing, so nothing goes out
     const on = settings.on === true;
     /* POST: the Mac is identified by the signature the tunnel adds, not by anything in
        the body. The body carries this Mac's remote-access report (kosmos#4277,
        engine/remote-report.js), which a coordinator without #4277 ignores. kosmos#4743: with no
-       report (off, or on and it could not be built) the body is just `{"remote":{"on":<switch>}}`. */
+       report (off, or on and it could not be built) the body is `{"remote":{"on":<switch>}}`, plus `appLast`
+       when off (kosmos#10493, below). */
     let report = null;
     if (on) { try { report = require('./remote-report').build(); } catch { report = null; } }
     /* kosmos#4743: on, with no report built, still says on, so a computer the coordinator has
