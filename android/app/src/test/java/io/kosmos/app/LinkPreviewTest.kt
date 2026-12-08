@@ -1,6 +1,5 @@
 package io.kosmos.app
 
-import io.kosmos.app.board.BoardJson
 import io.kosmos.app.board.Chat
 import io.kosmos.app.board.LinkPreview
 import io.kosmos.app.board.Rooms
@@ -173,11 +172,14 @@ class LinkPreviewTest {
     }
 
     @Test fun aRoomPostCarriesItsPreviewAndAnOutsideRowNever() {
-        val page = Rooms.parseRoom(BoardJson.parse("""{"rows":[
-            {"kind":"post","id":"m1","at":"2026-12-08T10:00:00.000Z","text":"https://example.com","from":"dana",
-             "preview":{"url":"https://example.com/","title":"Example"}},
-            {"kind":"external","at":"2026-12-08T10:01:00.000Z","text":"https://example.com","from":"peer",
-             "preview":{"url":"https://example.com/","title":"Example"}}]}"""))!!
+        // As the app's own parse hands it over (maps and lists); plain maps, so no Robolectric for org.json.
+        val preview = mapOf("url" to "https://example.com/", "title" to "Example")
+        val page = Rooms.parseRoom(mapOf("rows" to listOf(
+            mapOf("kind" to "post", "id" to "m1", "at" to "2026-12-08T10:00:00.000Z", "text" to "https://example.com",
+                "from" to "dana", "preview" to preview),
+            mapOf("kind" to "external", "at" to "2026-12-08T10:01:00.000Z", "text" to "https://example.com",
+                "from" to "peer", "preview" to preview))))!!
+        assertEquals(2, page.rows.size)
         assertEquals("Example", page.rows.first { it.kind == Rooms.Kind.POST }.preview?.title)
         assertNull(page.rows.first { it.kind == Rooms.Kind.EXTERNAL }.preview)
     }
