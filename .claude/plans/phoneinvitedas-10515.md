@@ -12,6 +12,7 @@
 - A known difference, kept on purpose: the phone's reply header, its "also answers" jumps and the composer's "Replying to" line take the shown name, so they name a labelled guest by the label; the board's reply header (pjReplyWho) still names them by the sender's own name. The phone's reads as the row above it does; the board's is the one to change, noted on kosmos#10515.
 - Residual: two different guests with no label who both post as the joining fallback still share a run key, as before this change (the board gives every outside row its own header).
 - The long-press sheet's Block row reads "Block this person" for a guest with no name and no label (it was "Block Someone outside"), matching the dialog it opens.
+- The DEBUG sample room's block removes rows by the run key (sender name plus label), no longer by the sender name alone.
 - Not changed: a reply to a guest still starts its draft with `@` and the raw sender name (the mention addresses the sender; the label is private to the owner).
 - `Board.roomFilter`: an outside row is found by the shown name plus the label, never by the explanation line, as the board's external arm of pjRoomFilterRows.
 - Block toast: the name the Block dialog showed, its lower-case stand-ins sentence-cased, as the board's toast.
