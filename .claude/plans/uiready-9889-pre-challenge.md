@@ -2,11 +2,11 @@
 pre_challenge: true
 method: challenge-loop
 branch: uiready-9889
-diff_hash: 88b2138261c4055ffc7b909bee81fc0ceb2f9db839d4f3d28fc8bc416aca6af5
+diff_hash: f35fb7d2b3ba8c88ee14c6d956adb0df6d283bf9631bdfaf69ebf541668e0a15
 validation: passed (the four workflow tests: uilabel 65, uiready 51, treeskip 72, route 19, all ok; pre-pr passed on the first commit of the label half, 64 test files and the gates; 60 mutants of the label half, each red, bar one unbounded loop that hangs and is said in the plan. The full suite was not run locally: two workflow files, two shell tests and one package.json line, and CI runs the rest)
 subdir_audit: passed
-timestamp: 2026-12-08T04:36:26Z
-iterations: 12
+timestamp: 2026-12-08T05:18:55Z
+iterations: 13
 converged: true
 ---
 
@@ -90,3 +90,7 @@ after the rebase; main did not change either iPhone workflow file in between; th
 Review of the resolution (Sonnet 5.5, blind, one round): no blocker or warning. It measured the same five
 things independently: the non-package diff is identical before and after, the `test:shell` value is main's
 plus exactly the two parts, main moved none of the files the two tests read, no duplicate part, no merge commit.
+
+#### Iteration 13 (sonnet, the one commit after the rebase)
+- CI's shell job was red: the new workflow file lacked the top-level install-ping address every workflow carries (#6742). Added; all 14 workflow guards run, none red.
+- CONVERGED: no blocker or warning. [NIT] a blank line after the block, as ios.yml has. Accepted.
