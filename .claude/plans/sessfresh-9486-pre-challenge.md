@@ -2,11 +2,11 @@
 pre_challenge: true
 method: challenge-loop
 branch: sessfresh-9486
-diff_hash: 210786fb12a6c7c409f7fe750a98c4f06764480c982a5ecd3c6575f5dc495c24
+diff_hash: 5f4866ccbfdbd35dfac01242cfc1014abaffe1161e85a85cff7407d44eeea1a9
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-05T13:01:51Z
-iterations: 6
+timestamp: 2026-12-08T13:04:00Z
+iterations: 9
 converged: true
 ---
 
@@ -41,3 +41,10 @@ Six blind rounds; round 6 found no bug.
 #### Controls run by the author (each turned a test red)
 - no refill in the route (1) · sessionsForGather ignoring age (2) · start stamp (1) · route without margin (1)
 - margin ignored (1) · seam ignored (1) · unbounded wait (1) · no shared read (1, re-run after round 5)
+
+## Rebase onto main a1b2ab432f, 12-08 (07:04 CST), re-reviewed 3 blind rounds
+- Conflicts: engine/status.js's module.exports line (main's line plus this branch's three entries), and server.js's buildStatusBody, where main's slice 16 (an awaited launchd probe, up to LAUNCH_PROBES_WAIT_MS) went in at the same spot as this branch's refill.
+- Round 7 (Sonnet): WARNING, the refill sat before the probe wait, which could age the refilled list past its margin before the cards read it. Fixed: the refill now comes after the probe; the pin requires it (mutant: refill first, red).
+- Round 8 (Opus): WARNING, the pin's between-check rejected only const/let/if/for/try lines, so a bare await or assignment passed. Fixed: any code line between the gather and the refill fails (mutants: a bare await, an assignment, red; control: a comment-only line, green). WARNING, the margin comment overstated; reworded. MINOR (kept, design reviewed 12-05): a slow off-thread read stamped on return can replace a newer synchronous read; the refill does not take buildStatusBody's `after`.
+- Round 9 (Sonnet): no BLOCKER, no WARNING. MINORs kept as follow-ups: the probe-line strip is not anchored to its catch tail; a `/*` inside a `//` comment in that span could hide code from the pin.
+- Validation: tools/pre-pr.sh PASSED on b152f2b28c (1217 pass, 0 fail, 139 test files).
