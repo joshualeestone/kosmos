@@ -1,6 +1,7 @@
 package io.kosmos.app.chat
 
 import android.view.WindowManager
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -46,6 +47,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.key
@@ -101,6 +103,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import io.kosmos.app.board.Agents
 import io.kosmos.app.board.Chat
 import io.kosmos.app.board.ChatPoller
+import io.kosmos.app.board.ChatSearch
 import io.kosmos.app.shell.AppTextSizeScope
 import io.kosmos.app.sweep.SweepDots
 import io.kosmos.app.sweep.SweepRing
@@ -211,11 +214,31 @@ fun ChatScreen(
     // One function per format, so the rows taking it can skip recomposing while the person types.
     val time: (Long) -> String = remember(timeFormat) { { ms: Long -> timeFormat.format(java.util.Date(ms)) } }
     var blocked by rememberSaveable { mutableStateOf<String?>(null) }   // kept across a rotation, as the draft is
+    // kosmos#8046 audit item 7 (ChatView's search, kosmos#7089): the words, whether the row is open, and whether a message
+    // went while searching. Kept across a rotation; gone when the chat closes (ChatView clears them on leaving).
+    // Keyed on the session, as the draft is, so words can never carry into another agent's conversation.
+    var query by rememberSaveable(session) { mutableStateOf("") }
+    var searchOpen by rememberSaveable(session) { mutableStateOf(false) }
+    var sentWhileSearching by rememberSaveable(session) { mutableStateOf(false) }
+    var searchFocus by remember { mutableIntStateOf(0) }
+    val searching = ChatSearch.searching(query)
+    val searchMode = searchOpen || searching
+    val putSearchAway = { query = ""; searchOpen = false; sentWhileSearching = false }
+    // Android Back puts the search away before it closes the chat: this handler is composed after ChatHost's own
+    // (BackHandler(onClose)), so it wins while enabled; ChatHost's is the fallback once the search is away.
+    BackHandler(enabled = searchMode, onBack = putSearchAway)
+    // A conversation gone (a reset, the session handed back) takes the search with it, as on the iPhone. A rotation keeps
+    // the thread (the poller outlives the screen), so the search stays. Put away also when no thread is read yet: after
+    // the process is restarted, and when a read is refused before the first full read (the poller then holds none).
+    val noThread = state.thread == null
+    LaunchedEffect(noThread) { if (noThread) putSearchAway() }
 
     KeyboardLeftToTheChat()
     Column(modifier.fillMaxSize().background(p.ground).statusBarsPadding().imePadding()) {
         val header = Agents.chatHeader(agent, lost = state.notAnswering)
-        TopBar(name, header, p, onBack)
+        // Nothing to search before a conversation is read.
+        TopBar(name, header, p, onBack, onSearch = if (state.thread != null) ({ searchOpen = true; searchFocus++ }) else null)
+        if (searchMode) ChatSearchBar(query, p, searchFocus, onQuery = { query = it; sentWhileSearching = false }, onPutAway = putSearchAway)
         HorizontalDivider(color = p.separator, thickness = 0.5.dp)
         if (state.thread != null && (state.notAnswering || state.refused != null)) {
             Text(
@@ -226,10 +249,19 @@ fun ChatScreen(
             )
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
-            val thread = state.thread
+            // No earlier page while the row is open, by two guards on purpose: view hands over no pages (so none is drawn
+            // or retried) and the load at the top is a no-op (so none is asked). Keep both.
+            // While searching, the loaded rows the words match, with no earlier pages and no phone-sent bubbles
+            // (ChatSearch.view, tested). Remembered, so typing in the composer does not filter every loaded row again.
+            // A new list each time the matched words change (a search starting, ending or edited), so it opens at the
+            // newest match: editing the words changes which rows are newest, which the list's own follow would read as a
+            // new message (a false "New messages" capsule, or a jump). ChatView settles at the end on start and end too.
+            val shown = remember(state, name, query, searchMode) { ChatSearch.view(state, name, query, searchMode) }
+            val thread = shown.state.thread
             when {
-                thread != null -> Conversation(name, thread, state, p, now, time, agentRunning, onRetryPending, onRetryRow, onDelete, onPress, clock,
-                    waiting, approval, onEarlier, onRetryEarlier, working = header?.working == true, session = session)
+                thread != null -> key(ChatSearch.needle(query)) { Conversation(name, thread, shown.state, p, now, time, agentRunning, onRetryPending, onRetryRow, onDelete, onPress, clock,
+                    waiting && shown.asking, approval, if (searchMode) ({}) else onEarlier, onRetryEarlier, working = header?.working == true, session = session,
+                    loaded = shown.loaded) }
                 // A message sent before any conversation was read is still shown, with its not-sent line if it fails
                 // (ChatView's pendingBubbles under the loading and failure states).
                 else -> Column(Modifier.fillMaxSize()) {
@@ -249,19 +281,26 @@ fun ChatScreen(
                     }
                 }
             }
-            if (thread != null && thread.rows.isEmpty() && state.pending.isEmpty()) Empty(name, p)
+            val read = state.thread
+            if (read != null && read.rows.isEmpty() && state.pending.isEmpty()) Empty(name, p)
+            else if (ChatSearch.nothingMatches(state, shown, query)) NoMatch(ChatSearch.noMatch(query), p)
         }
         // A press line (why a press did not go, or that it may have) is in the danger colour, under any other line.
         val note = blocked ?: state.note
         Composer(
-            name = name, draft = draft, p = p, note = note ?: state.pressLine, noteDanger = note == null && state.pressLine != null,
+            // The search's own line comes last, so a refusal or a press line is never hidden behind it (ChatView).
+            name = name, draft = draft, p = p, note = note ?: state.pressLine ?: ChatSearch.sentWhileSearching.takeIf { sentWhileSearching },
+            noteDanger = note == null && state.pressLine != null,
             onDraft = { onDraft(it); blocked = null },
             onSend = {
                 // Chat.submit (tested): the box as it is now, not as this composition drew it, so a second tap in the
                 // same frame finds it already emptied and one message goes once. Started undispatched, so everything up
                 // to the send itself happens inside this tap.
                 scope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
-                    Chat.submit(currentDraft, { onDraft(it) }, onHoldForPress, onSend)?.let { blocked = it }
+                    // The search's line only for a message that really went (ChatSearch.sending, tested).
+                    Chat.submit(currentDraft, { onDraft(it) }, onHoldForPress) { text ->
+                        ChatSearch.sending(searching, { sentWhileSearching = it }) { onSend(text) }
+                    }?.let { blocked = it }
                 }
             },
         )
@@ -269,7 +308,7 @@ fun ChatScreen(
 }
 
 @Composable
-private fun TopBar(name: String, header: Agents.ChatHeader?, p: ChatPalette, onBack: () -> Unit) {
+private fun TopBar(name: String, header: Agents.ChatHeader?, p: ChatPalette, onBack: () -> Unit, onSearch: (() -> Unit)?) {
     // At least 52 dp, and taller when large text needs it for the name and the status under it (measured: at 1.5x the
     // word reached the divider in a fixed 52 dp).
     Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 4.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -286,7 +325,16 @@ private fun TopBar(name: String, header: Agents.ChatHeader?, p: ChatPalette, onB
                 fontWeight = if (header.strong) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1,
                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         }
+        if (onSearch != null) SearchButton(p, onSearch)
     }
+}
+
+/** No loaded row matches the words (ChatView's noMatch, the board's sentence), said by TalkBack as it appears. */
+@Composable
+private fun NoMatch(words: String, p: ChatPalette) {
+    Text(words, color = p.secondary, fontSize = 15.sp, textAlign = TextAlign.Center,
+        modifier = Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 60.dp)
+            .semantics { liveRegion = LiveRegionMode.Polite })
 }
 
 @Composable
@@ -435,6 +483,8 @@ private fun Conversation(
     onDelete: (String) -> Unit, onPress: (Chat.ChoiceOption, Chat.Choices) -> Unit, clock: () -> Long,
     waiting: Boolean, approval: Boolean, onEarlier: () -> Unit, onRetryEarlier: () -> Unit, working: Boolean = false,
     session: String = "",
+    /** While the search row is open: the whole conversation as loaded, for reply lines (ChatSearch.Loaded). */
+    loaded: ChatSearch.Loaded? = null,
 ) {
     val scope = rememberCoroutineScope()
     // The buttons' own clock: read again when an armed choice or the answered lock runs out, so they come back on then
@@ -457,15 +507,21 @@ private fun Conversation(
         listOfNotNull(earlierFailed?.let { Line.EarlierFailed(it) }) +
             Chat.items(Chat.shownRows(state.earlier, thread), now).map { Line.Item(it) } + state.pending.map { Line.Sent(it) }
     }
-    val newestMine = remember(thread) { Chat.newestMineAt(thread.rows) }
+    val newestMineHere = remember(thread) { Chat.newestMineAt(thread.rows) }
+    // While the search row is open, the normal view's: the filtered rows could make an older failed message the newest.
+    val newestMine = if (loaded != null) loaded.newestMineAt else newestMineHere
     // kosmos#8046 slice C2: what a reply answers, read against the rows shown (earlier pages included), and which replies
     // sit right under their original so their line is left out on screen (ChatView's headFor and hiddenHeads).
     val shownRows = remember(thread, state.earlier.open, state.earlier.rows) { Chat.shownRows(state.earlier, thread) }
-    val headsHidden = remember(shownRows) { Chat.repliesUnderOriginal(shownRows) }
-    val olderLeft = if (state.earlier.open) state.earlier.before else thread.olderCount
+    val underOriginal = remember(shownRows) { Chat.repliesUnderOriginal(shownRows) }
+    // While searching, no reply line is hidden: a filtered list puts rows next to each other that are not (ChatView).
+    val headsHidden = if (loaded?.searching == true) emptySet() else underOriginal
+    // Reply lines look their original up in the whole conversation as loaded, also while searching (ChatSearch.Loaded).
+    val headRows = loaded?.rows ?: shownRows
+    val olderLeft = loaded?.olderLeft ?: ChatSearch.olderLeft(state.earlier, thread)
     // Each reply's line, by row id, worked out once when what it reads changes (not per row on every composition).
-    val heads = remember(shownRows, olderLeft, name, session) {
-        shownRows.mapNotNull { r -> r.replyTo?.let { to -> Chat.replyHead(to, shownRows, name, session, olderLeft)?.let { r.id to it } } }.toMap()
+    val heads = remember(shownRows, headRows, olderLeft, name, session) {
+        shownRows.mapNotNull { r -> r.replyTo?.let { to -> Chat.replyHead(to, headRows, name, session, olderLeft)?.let { r.id to it } } }.toMap()
     }
     val list = rememberLazyListState()
     // Rows landing above the reader (an earlier page) keep the reader where they were: the first message on screen stays
@@ -558,6 +614,8 @@ private fun Conversation(
     // The top of the chat on screen: the page before it is owed, once the open has settled at the newest message.
     val topShown by remember { derivedStateOf { list.layoutInfo.visibleItemsInfo.firstOrNull()?.index == 0 } }
     val lineCount by rememberUpdatedState(lines.size)   // the newest count, for the effects below
+    // The newest load: an effect started before the search row opened must not call the load it captured then.
+    val currentOnEarlier by rememberUpdatedState(onEarlier)
     // Follow a new message down only when the reader was at the end before it came; otherwise offer the capsule. "At
     // the end" is measured against the count BEFORE the change: the layout may not be measured yet for the new count.
     val atEnd by remember { derivedStateOf { list.layoutInfo.visibleItemsInfo.lastOrNull()?.index?.let { it >= list.layoutInfo.totalItemsCount - 2 } ?: true } }
@@ -683,7 +741,7 @@ private fun Conversation(
     LaunchedEffect(topShown, opened, state.earlier, state.lastChecked, state.fullRead) {
         if (!opened) return@LaunchedEffect
         androidx.compose.runtime.withFrameNanos { }
-        if (list.layoutInfo.visibleItemsInfo.firstOrNull()?.index == 0) onEarlier()
+        if (list.layoutInfo.visibleItemsInfo.firstOrNull()?.index == 0) currentOnEarlier()
     }
     // Wider bubbles for large text, by the text size drawn: the app's own (LocalDensity under AppTextSize), not the
     // phone's alone.
