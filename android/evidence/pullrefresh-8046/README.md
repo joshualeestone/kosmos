@@ -34,6 +34,8 @@ Not measured here:
 
 - The newest message taller than the screen (`--es show tall`): measured at 0a1d936c7b, before the review rounds
   (one read, the screens identical); not retaken.
+- The app's own route for the read (ChatHost: `readOnce(markSeen = true)` in the poller's scope, and its /seen): the
+  fixture stands in a fake read in a scope of its own, so the mid-read cases show the shape, not that route.
 - The haptic tick on arming, and what TalkBack says for the dots ("Refreshing"); the plan says why TalkBack has no
   action.
 - Stylus handwriting was turned off on this throwaway boot (`settings put secure stylus_handwriting_enabled 0`) so a
