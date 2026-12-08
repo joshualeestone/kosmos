@@ -1,0 +1,64 @@
+# ownkeychain-10228: slice 2 of kosmos#10228, an own home and own keychain for a listed agy agent
+
+Stacked on geminislice-10228 (PR #10487). Rebase onto main once #10487 merges.
+
+## Finished looks like
+
+An agent the person lists in `agent-keychain-wall.json` that runs Antigravity (agy) on a Mac starts with
+`HOME=<store root>/agent-homes/<roster name>`. That home holds `Library/Keychains/login.keychain-db`, made by
+Kosmos the first time. So agy saves its sign-in in a keychain of its own, and cannot see the person's login
+keychain or their home. An agent that is not listed starts exactly as today (the built launch is identical).
+If the own keychain cannot be made, or it reads as locked, the agent does NOT start, and its log says why
+in one line. It never falls back to the person's HOME. The PR says plainly that the signed-in arm has not been
+run (Ruling 3, 12-06 15:29).
+
+## Measured (12-08, stand-ins only; on the card, comments 7519990839 and 7520016587)
+
+- Under HOME=<own home>, the keychain the Security framework uses follows HOME. With no keychain, there is no
+  default. A `login.keychain-db` there becomes the default and the only search entry. A secret saved with no
+  keychain named lands there; the person's login keychain does not get it, and the person's entries are not
+  visible. The person's own search list and default were unchanged in every arm.
+- A keychain named login.keychain-db stays unlocked after lock-keychain, and a password unlock fails on it
+  (rc 51). Other names lock and unlock correctly, but `-s` under HOME does not make them the default.
+- New keychains are lock-on-sleep, timeout 300s; `set-keychain-settings` with no options makes them no-timeout.
+- INCIDENT: a write with no usable default raised a SecurityAgent dialog. Every keychain step here therefore
+  names its keychain, runs with a timeout, and is never a write without a proven default.
+
+## Build
+
+1. `engine/keychainwall.js`: `ownHomeFor(name, runner, seams)` returns `{ home, why }`. It only acts for a
+   listed agent with runner `antigravity` on darwin; for everyone else it returns `{ home: '' }` and changes
+   nothing.
+   - The home path must have no line break, and the name must be a roster name (no `/`, no `..`).
+   - Make `<home>/Library/Keychains` (mode 700).
+   - Run `HOME=<home> /usr/bin/security create-keychain -p '' <home>/Library/Keychains/login.keychain` only if
+     the file is missing, with a 10 second timeout, then `set-keychain-settings` (no-timeout).
+   - Then `HOME=<home> /usr/bin/security default-keychain` must print that path. Otherwise refuse.
+2. Lock check without a dialog. OPEN: bash and node cannot call SecKeychainGetStatus.
+   - Candidates:
+     - (a) a small Swift helper built with the Mac app, as native-se is;
+     - (b) `security show-keychain-info`, which must first be measured on a locked keychain of another name
+       and shown never to prompt;
+     - (c) skip the check, on the measured fact that the login-named keychain does not lock in this session.
+   - Decide by measurement, (b) first.
+3. `bin/agent-supervisor.sh`, antigravity arm: ask the engine (same W/Y line protocol as the wall). If listed,
+   replace HOME in PANE_ENV with the own home. On a refusal, `say` the reason and exit without starting.
+4. Tests (`supervisor.keychainwall-10228.test.js` or a new file):
+   - not listed: the built launch is unchanged;
+   - listed: HOME is the own home;
+   - a damaged list: unchanged and says so;
+   - a refusal does not start the agent.
+   - All with a seam for `security` (no real keychain in a test), except one darwin-only arm that makes a
+     keychain under a test-owned home and proves the default follows HOME, with the person's list and default
+     checked before and after.
+5. Add-provider copy: unchanged (slice 1's sentence stands).
+
+## Not done here
+
+- The signed-in agy run: it waits for a throwaway computer (Ruling 3).
+- The Gemini CLI: it is covered by slice 2a's wall, and its sign-in is not in the keychain by the 12-06 table.
+
+## Weakest premise
+
+That a restart leaves the own login.keychain-db usable or at least locked rather than prompting. If it comes
+back locked, the agent stays stopped with a reason.
