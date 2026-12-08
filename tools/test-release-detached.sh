@@ -161,8 +161,14 @@ out="$(release_bundle_matches_tree "$T/nokc.tgz" "$BUILD")" && bad "a bundle wit
 # A built kosmos-kc in the bundle is refused until slice 2c teaches the bundle walk about it (as kosmos-se): pinned so
 # 2c changes this arm on purpose. It is never in the tree (the build compiles and signs it).
 mkdir -p "$T/bundle/app/bin"; echo 'kc' > "$T/bundle/app/bin/kosmos-kc"; bundle withkc.tgz
-out="$(release_bundle_matches_tree "$T/withkc.tgz" "$BUILD")" && bad "a bundle carrying kosmos-kc was called matching before the bundle walk knows it" || { printf '%s' "$out" | grep -q "app/bin/kosmos-kc" && ok "until slice 2c, a bundle carrying kosmos-kc is refused by the bundle walk, naming it (#10228)" || bad "refused, but not naming app/bin/kosmos-kc: $out"; }
+out="$(release_bundle_matches_tree "$T/withkc.tgz" "$BUILD")" && bad "a bundle carrying kosmos-kc was called matching before the bundle walk knows it" || { printf '%s' "$out" | grep -q "not in the tree: app/bin/kosmos-kc" && ok "until slice 2c, a bundle carrying kosmos-kc is refused by the bundle walk, naming it (#10228)" || bad "refused, but not naming app/bin/kosmos-kc: $out"; }
 rm -f "$BUILD/engine/kcpath.js" "$T/bundle/app/engine/kcpath.js" "$T/bundle/app/bin/kosmos-kc" "$BUILD/tools/build-kosmos-bundle.sh"; rmdir "$BUILD/tools" 2>/dev/null || true
+# The source folder in a variable (no "native-kc/" on any line) still re-arms the demand, by the output name.
+printf "const path = require('path'); module.exports = path.join(__dirname, '..', 'bin', 'kosmos-kc');\n" > "$BUILD/engine/kcpath.js"
+mkdir -p "$BUILD/tools"; printf 'KC_DIR="$REPO/native-kc"\nswiftc "$KC_DIR/main.swift" -o "$STAGE/app/bin/kosmos-kc"\n' > "$BUILD/tools/build-kosmos-bundle.sh"
+kcexp="$(release_bundle_expected_files "$BUILD")" || bad "the expected set could not be derived (#10228)"
+printf '%s\n' "$kcexp" | grep -qx 'app/bin/kosmos-kc' && ok "a build keeping native-kc in a variable still demands kosmos-kc (#10228)" || bad "a build with the native-kc folder in a variable did not demand kosmos-kc"
+rm -f "$BUILD/engine/kcpath.js" "$BUILD/tools/build-kosmos-bundle.sh"; rmdir "$BUILD/tools" 2>/dev/null || true
 # A tree with native-kc/main.swift and no build script cannot say whether kosmos-kc is built: refused, not passed.
 mkdir -p "$BUILD/native-kc"; echo '// kc' > "$BUILD/native-kc/main.swift"
 release_bundle_expected_files "$BUILD" >/dev/null 2>&1 && bad "native-kc/main.swift with no build script derived a set" || ok "native-kc/main.swift with no build script is refused, not silently undemanded (#10228)"
