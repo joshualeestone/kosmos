@@ -27,7 +27,14 @@ const chat = require('./engine/chat');
 const { _autohandoffTickForTest: tick } = require('./server');
 
 const ON = () => ({ autohandoff: { enabled: true, threshold: 85 } });
-const card = (name, percent) => ({ sessionName: name, context: { percent } });
+/* Real cards from the status engine (fixture-discipline: no hand-built card), with the context fill each test sets. */
+const fleet = require('./test-support/fleet');
+const BASE = (() => {
+  const b = fleet.install([fleet.agent('a', { state: 'idle' }), fleet.agent('b', { state: 'idle' })]);
+  try { return { a: { ...b.card('a') }, b: { ...b.card('b') } }; } finally { b.restore(); }
+})();
+const S = { a: BASE.a.sessionName, b: BASE.b.sessionName };
+const card = (name, percent) => ({ ...BASE[name], context: { percent } });
 
 function harness(decided, fresh) {
   const seen = { reads: 0, fresh: 0, sent: [] };
@@ -49,9 +56,9 @@ test('kosmos#9486: no prompt due, no fresh read; two due, one fresh read handed 
   const bands = new Map();
   await tick(bands, new Map(), due.read, due.fresh, ON, due.send);
   assert.equal(due.seen.fresh, 1, 'two prompts read the board twice');
-  assert.deepEqual(due.seen.sent.map((s) => s.session), ['a', 'b']);
+  assert.deepEqual(due.seen.sent.map((s) => s.session), [S.a, S.b]);
   assert.ok(due.seen.sent.every((s) => s.roster === liveRoster), 'a send was not handed the fresh reading');
-  assert.equal(bands.get('a'), 90, 'a placed prompt did not advance its band');
+  assert.equal(bands.get(S.a), 90, 'a placed prompt did not advance its band');
 });
 
 test('kosmos#9486: a fresh read that fails reaches nothing and leaves the band, so the next minute retries', async () => {
@@ -60,7 +67,7 @@ test('kosmos#9486: a fresh read that fails reaches nothing and leaves the band, 
   const out = await tick(bands, new Map(), h.read, h.fresh, ON, h.send);
   assert.equal(h.seen.sent.length, 0, 'it typed with no fresh reading');
   assert.equal(out.prompted[0].verdict, chat.DELIVERY.COULD_NOT);
-  assert.equal(bands.has('a'), false, 'a prompt that reached nothing advanced the band');
+  assert.equal(bands.has(S.a), false, 'a prompt that reached nothing advanced the band');
   const line = require('./engine/autohandoff-sweep').promptLogLine(out.prompted[0]);
   assert.match(line, /could not be typed \(the agents could not be read just before sending\)/, line);
 });
@@ -69,11 +76,11 @@ test('kosmos#9486: an agent whose fresh fill is under the threshold (handed off 
   const h = harness([card('a', 90), card('b', 92)], [card('a', 12), card('b', 93)]);
   const bands = new Map();
   const out = await tick(bands, new Map(), h.read, h.fresh, ON, h.send);
-  assert.deepEqual(h.seen.sent.map((s) => s.session), ['b'], 'the fresh session was asked for a handoff');
-  const a = out.prompted.find((p) => p.session === 'a');
+  assert.deepEqual(h.seen.sent.map((s) => s.session), [S.b], 'the fresh session was asked for a handoff');
+  const a = out.prompted.find((p) => p.session === S.a);
   assert.equal(a.verdict, chat.DELIVERY.COULD_NOT);
   assert.match(require('./engine/autohandoff-sweep').promptLogLine(a), /no longer over the threshold/);
-  assert.equal(bands.has('a'), false);
+  assert.equal(bands.has(S.a), false);
   /* Gone from the fresh reading: not prompted either. */
   const gone = harness([card('a', 90)], []);
   await tick(new Map(), new Map(), gone.read, gone.fresh, ON, gone.send);

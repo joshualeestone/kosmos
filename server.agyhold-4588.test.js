@@ -259,7 +259,8 @@ function windowAfter(anchor) {
 }
 
 const AUTOMATIC = [
-  ['autohandoff', 'lastBand: autohandoffBands,', /deliver:\s*\(session, textToSend\)\s*=>\s*\{\s*try\s*\{\s*return chat\.deliverAutomatic\(session, textToSend, roster,/],
+  /* #9486 slice 9: the send moved into autohandoffTick, whose `send` seam defaults to chat.deliverAutomatic (pinned below). */
+  ['autohandoff', 'lastBand: bands,', /deliver:\s*\(session, textToSend\)\s*=>\s*\{[\s\S]*?return send\(session, textToSend, freshRoster,/],
   ['firstreply-nudge', 'book: FIRSTREPLY_BOOK,', /deliver:\s*\(session, text, r\)\s*=>\s*chat\.deliverAutomatic\(session, text, r,/],
   ['account-notify', 'accountNotify.sweepOnce({', /deliver:\s*\(session, text\)\s*=>\s*chat\.deliverAutomatic\(session, text, safeRoster\(\),/],   // #7693: fresh at the send
   ['recommender', 'recommender.runOnce({', /deliver:\s*\(session, text\)\s*=>\s*chat\.deliverAutomatic\(session, text, roster,/],
@@ -276,6 +277,11 @@ for (const [name, anchor, re] of AUTOMATIC) {
     assert.equal(/chat\.deliver\(/.test(w), false, name + ': a plain chat.deliver( call is still in the closure');
   });
 }
+
+test('#4588 B pin: autohandoffTick\'s send seam defaults to chat.deliverAutomatic, and the timer passes no other', () => {
+  assert.match(CODE, /async function autohandoffTick\(bands, postAsked, read = sweepRosterWait, fresh = safeRoster, settings = \(\) => store\.readSettings\(\), send = chat\.deliverAutomatic\)/);
+  assert.match(CODE, /await autohandoffTick\(autohandoffBands, autohandoffPostAsked\);/, 'the timer passes its own send');
+});
 
 test('#4588 B pin: the connlost-heal timer stays on chat.deliver (it counts a try before delivering)', () => {
   const w = windowAfter('book: CONNLOST_BOOK,');
