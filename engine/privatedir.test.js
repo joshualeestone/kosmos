@@ -75,9 +75,8 @@ test('nothing can be made or written under a file, the place a refused folder po
 const HOOK = path.join(__dirname, '..', 'install', 'kosmos-report-hook.sh');
 function runHook(tmp, name = 'PreToolUse') {
   const cli = path.join(tmp, 'kosmos');
-  /* kosmos#10476: a hook from the run before can still be executing this file (a Stop's marks run in the background),
-     and on Linux opening a running file for writing fails with ETXTBSY. Write a new file and rename it over the path:
-     the rename never opens the running one, and the hook always finds a whole file. */
+  /* kosmos#10476: never open this path for writing (ETXTBSY on Linux if a copy still runs); write a new file and rename
+     it over the path. The inode check in the test below fails if it is written in place again. */
   const next = cli + '.' + process.pid + '.' + Date.now() + '.next';
   fs.writeFileSync(next, '#!/bin/bash\n[ "$1" = report ] && [ -z "${2:-}" ] && { echo "started working idle needs_you blocked stopped"; exit 0; }\nexit 0\n');
   fs.chmodSync(next, 0o755);
@@ -94,6 +93,7 @@ test('the Mac report hook keeps no state in a throttle folder that is not ours',
   fs.mkdirSync(path.join(control, 'kosmos-report-throttle'), { mode: 0o755 });   // as an earlier version left it
   fs.chmodSync(path.join(control, 'kosmos-report-throttle'), 0o755);
   runHook(control);
+  const cliIno = fs.statSync(path.join(control, 'kosmos')).ino;
   const kept = path.join(control, 'kosmos-report-throttle');
   assert.ok(fs.existsSync(kept) && fs.readdirSync(kept).length > 0, 'CONTROL: the event left no mark, so the arm below proves nothing');
   assert.equal(mode(kept), 0o700, 'the hook left its folder open to others (it was 0755)');
@@ -101,6 +101,8 @@ test('the Mac report hook keeps no state in a throttle folder that is not ours',
      as long again (and more) before saying nothing arrived. */
   const started = Date.now();
   runHook(control, 'Stop');
+  assert.notEqual(fs.statSync(path.join(control, 'kosmos')).ino, cliIno,
+    'kosmos#10476: the stand-in CLI was rewritten in place, which a still-running copy refuses on Linux (ETXTBSY)');
   const seen = path.join(kept, '_pd1.agentseen');
   while (!fs.existsSync(seen) && Date.now() - started < 5000) await new Promise((r) => setTimeout(r, 50));
   assert.ok(fs.existsSync(seen), 'CONTROL: the Stop left no background mark, so the Stop arm below proves nothing');
