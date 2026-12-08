@@ -304,3 +304,63 @@ test('review 6: a branch named worktree-fix, a submodule and a Windows path are 
     assert.equal(await rh.unsafeToOpen(path.join(fifo, '.git')), 'its .git holds something that is not a file');
   }
 });
+
+test('review 7: an include after a byte-order mark or after another header, and a link on the way to a .git file or commondir, are refused; a socket is not (CONTROL)', async () => {
+  const bom = repo('o7-bom', 1);
+  fs.writeFileSync(path.join(bom, '.git', 'config'), '﻿[include]\n\tpath = //fileserver/share/x\n' + fs.readFileSync(path.join(bom, '.git', 'config'), 'utf8'));
+  assert.equal(await rh.unsafeToOpen(path.join(bom, '.git')), 'its git settings point at other folders');
+  const two = repo('o7-twoheaders', 1);
+  fs.appendFileSync(path.join(two, '.git', 'config'), '[core][include]\n\tpath = //fileserver/share/x\n');
+  assert.equal(await rh.unsafeToOpen(path.join(two, '.git')), 'its git settings point at other folders');
+  // A .git file whose gitdir goes through a link in the working files: refused when the link names another computer,
+  // and when it leads outside the folders being exported; a link that stays inside them is followed (CONTROL).
+  const target = repo('o7-real', 1);
+  const via = path.join(BASE, 'root', 'o7-via'); fs.mkdirSync(via, { recursive: true });
+  fs.symlinkSync('/net/fileserver', path.join(via, 'lnk'));
+  fs.writeFileSync(path.join(via, '.git'), 'gitdir: lnk/repo/.git\n');
+  const touched = [];
+  const spy = Object.assign({}, fs, { lstatSync: (p, ...a) => { touched.push(String(p)); return fs.lstatSync(p, ...a); } });
+  assert.equal(await rh.unsafeToOpen(path.join(via, '.git'), spy, () => 1, [path.join(BASE, 'root')]), 'its .git file names an unusual place');
+  assert.ok(!touched.some((p) => p.startsWith('/net/')), 'a path to another computer was touched: ' + touched.filter((p) => p.startsWith('/net/')).join(' '));
+  fs.unlinkSync(path.join(via, 'lnk'));
+  fs.symlinkSync(target, path.join(via, 'lnk'));
+  fs.writeFileSync(path.join(via, '.git'), 'gitdir: lnk/.git\n');
+  assert.equal(await rh.unsafeToOpen(path.join(via, '.git'), fs, () => 1, [path.join(BASE, 'root')]), null, 'CONTROL: a link that stays inside was refused');
+  const outside = repo('o7-outsidesrc', 1);
+  const away = path.join(BASE, 'away'); fs.renameSync(outside, away);
+  fs.unlinkSync(path.join(via, 'lnk'));
+  fs.symlinkSync(away, path.join(via, 'lnk'));
+  assert.equal(await rh.unsafeToOpen(path.join(via, '.git'), fs, () => 1, [path.join(BASE, 'root')]), 'its .git file names an unusual place', 'a .git outside the exported folders was opened');
+  const cd = repo('o7-commondir', 1);
+  fs.writeFileSync(path.join(cd, '.git', 'commondir'), '../o7-via/lnk/.git\n');
+  fs.unlinkSync(path.join(via, 'lnk'));
+  fs.symlinkSync('/net/fileserver', path.join(via, 'lnk'));
+  assert.equal(await rh.unsafeToOpen(path.join(cd, '.git'), fs, () => 1, [path.join(BASE, 'root')]), 'its commondir names an unusual place');
+  // git's own file watcher keeps a socket in .git: an ordinary checkout, not refused.
+  if (process.platform !== 'win32') {
+    const sock = repo('o7-sock', 1);
+    // A socket's path must be short (about 104 bytes on macOS): made in a short folder, then moved into .git.
+    const short = fs.mkdtempSync('/tmp/k7-');
+    const server = require('net').createServer();
+    await new Promise((r) => server.listen(path.join(short, 's'), r));
+    try {
+      fs.renameSync(path.join(short, 's'), path.join(sock, '.git', 'fsmonitor--daemon.ipc'));
+      assert.equal(fs.lstatSync(path.join(sock, '.git', 'fsmonitor--daemon.ipc')).isSocket(), true, 'CONTROL: it is a socket');
+      assert.equal(await rh.unsafeToOpen(path.join(sock, '.git')), null, 'a socket in .git refused the checkout');
+    } finally { await new Promise((r) => server.close(() => r())); fs.rmSync(short, { recursive: true, force: true }); }
+  }
+});
+
+test('safeReal never touches a path to another computer, through any number of links; a local chain resolves (CONTROL)', () => {
+  const a = path.join(BASE, 'sr-a'); const b = path.join(BASE, 'sr-b');
+  fs.mkdirSync(path.join(BASE, 'sr-real'), { recursive: true });
+  fs.symlinkSync(b, a); fs.symlinkSync(path.join(BASE, 'sr-real'), b);
+  assert.equal(rh.safeReal(path.join(a, 'x')), path.join(BASE, 'sr-real', 'x'));
+  fs.unlinkSync(b); fs.symlinkSync('../../../../../../../../net/host', b);
+  const touched = [];
+  const spy = Object.assign({}, fs, { lstatSync: (p, ...o) => { touched.push(String(p)); return fs.lstatSync(p, ...o); } });
+  assert.equal(rh.safeReal(path.join(a, 'x'), spy), null);
+  assert.ok(!touched.some((p) => p.startsWith('/net')), 'touched ' + touched.join(' '));
+  fs.unlinkSync(b); fs.symlinkSync(a, b);
+  assert.equal(rh.safeReal(path.join(a, 'x')), null, 'a loop of links did not end');
+});
