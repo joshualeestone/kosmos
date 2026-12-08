@@ -164,28 +164,35 @@ test('the invite sheet does not open on a refused project, from any caller; it d
   assert.equal(sheet.hidden, false, 'control: the owner could not open the invite sheet');
 });
 
-test('an asking step opened before the refusing answer closes when it lands; for the owner it stays (control)', () => {
+test('an asking step opened before the refusing answer is left open (its Make is refused with a sentence; closing would drop what was typed)', () => {
   const S = pageFns(['fedinv-modal', 'fedinv-ask']);
   const sheet = S.rec['fedinv-modal'];
   S.rec['fedinv-ask'].hidden = false;   // the asking step (label, kind) is what shows before a code is made
   S.setState(null, 'p1');
   S.fedInviteOpen(null);
   assert.equal(sheet.hidden, false, 'setup: with no answer yet the sheet opens');
-  S.setState(answer({ owner: true, shared: true, invites: [] }), 'p1');
-  S.pjAddMenuSync();
-  assert.equal(sheet.hidden, false, 'control: an owner answer closed the sheet');
   S.setState(answer({ owner: false, invites: [] }), 'p1');
   S.pjAddMenuSync();
-  assert.equal(sheet.hidden, true, 'the sheet stayed open on a project this board only joined');
+  assert.equal(sheet.hidden, false, 'the asking step closed under the person, dropping what they typed');
+  // CONTROL: the same sync DOES close an asking step left from another project (main's rule), so the arm above is the
+  // refusal case being left alone, not a sync that closes nothing.
+  S.setState(answer({ owner: false, invites: [] }, { project: 'p2' }), 'p2');
+  S.pjAddMenuSync();
+  assert.equal(sheet.hidden, true, 'control: a sheet left from another project stayed open');
 });
 
-test('leaving a refused project makes the "+" a menu again at once (the reset), before the next answer lands', () => {
+test('entering a project after a refused one makes the "+" a menu again at once, in the order openProject uses', () => {
   const S = pageFns(['pj-add-member']);
   const p = S.rec['pj-add-member'];
   S.setState(answer({ owner: false, invites: [] }), 'p1');
   S.pjAddMenuSync();
   assert.equal(p.getAttribute('aria-haspopup'), null, 'setup: the guest "+" is not a menu');
-  S.setState(answer({ owner: false, invites: [] }, { project: 'p1' }), 'p2');
-  S.fedMembersReset();
+  // openProject: fedMembersReset (no answer), then PJ_CURRENT = the new project, then the sync.
+  S.setState(null, 'p2');
+  S.pjAddMenuSync();
   assert.equal(p.getAttribute('aria-haspopup'), 'menu', 'the next project waited for its answer to be a menu again');
+  const op = PAGE.match(/function openProject\([\s\S]*?\n\}/);
+  assert.ok(op, 'openProject not found');
+  assert.match(op[0], /\n  PJ_CURRENT = id;\n(?:  \/\/[^\n]*\n)*  pjAddMenuSync\(\);\n/,
+    'openProject does not sync the "+" right after it sets PJ_CURRENT');
 });
